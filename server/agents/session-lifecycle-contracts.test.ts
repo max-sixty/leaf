@@ -22,6 +22,7 @@ import { cmdClaim } from "../pages/hosting";
 import { cmdInit } from "../pages/vendoring";
 import { FileLock } from "../platform/file-lock";
 import { Leases } from "../platform/leases";
+import { appendEvent } from "../records/test-helpers";
 import { withActivatedPage } from "../records/activation";
 import { writeJsonFile as writeJson } from "../platform/fs-test-helpers";
 import { acknowledged, readEvents } from "../records/events";
@@ -327,11 +328,24 @@ describe("agents/session-lifecycle contracts", () => {
         inEnv(
           as(pid),
           function* () {
-            return yield* hook("claude-code", event, sid, {
+            const out: Array<string> = [];
+            const payload = {
+              hook_event_name: event,
+              session_id: sid,
               transcript_path: saved,
               ...(turn && { prompt_id: turn }),
               ...(source && { source }),
-            });
+            };
+            for (const watch of [false, true]) {
+              yield* Hooks.use((h) =>
+                h.dispatchHook("claude-code", payload, {
+                  watch,
+                  maxPasses: 1,
+                  emitStdout: (line) => Effect.sync(() => void out.push(line)),
+                }),
+              );
+            }
+            return out;
           },
           { proc },
         );
@@ -372,7 +386,16 @@ describe("agents/session-lifecycle contracts", () => {
       assert.include(opened.join(""), "answered by another process");
       assert.deepStrictEqual(yield* told(terminal, "UserPromptSubmit", "t1"), []);
       assert.deepStrictEqual(yield* told(terminal, "PostToolUse", "t1"), []);
-      yield* told(terminal, "Stop", "t1");
+      // Nor does its watch take what the user writes meanwhile.
+      yield* inEnv(as(terminal), function* () {
+        const later = DateTime.addDuration(yield* DateTime.now, Duration.minutes(1));
+        yield* appendEvent(
+          page,
+          { kind: "comment", author: "user", revision: 1, text: "Shorter still." },
+          DateTime.formatIso(later),
+        );
+      });
+      assert.deepStrictEqual(yield* told(terminal, "Stop", "t1"), []);
       assert.deepStrictEqual(yield* life, answering);
 
       // Once it has ended, the terminal's next turn is the conversation's.

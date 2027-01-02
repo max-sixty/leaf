@@ -10,6 +10,7 @@ import {
   Context,
   DateTime,
   Effect,
+  Equal,
   FileSystem,
   Layer,
   Path,
@@ -388,10 +389,9 @@ export class Wake extends Context.Service<Wake, WakeService>()(
           const harness =
             holder !== null ? harnesses.fromClaim(holder.claim, holder.session) : null;
           // A closed session's hooks run again in the process this starts.
+          const reopens = harness !== null && !(yield* harnesses.sessionOpen(harness));
           const reaches =
-            harness === null ||
-            !(yield* harnesses.sessionOpen(harness)) ||
-            (yield* harnesses.inputReaches(harness));
+            harness === null || reopens || (yield* harnesses.inputReaches(harness));
           const live =
             holder !== null && harness !== null && reaches
               ? yield* harnesses.liveTurn(harness)
@@ -408,9 +408,10 @@ export class Wake extends Context.Service<Wake, WakeService>()(
           } else if (!reaches) {
             arrives = `which \`leaf wait ${pageDir}\` hands you`;
           } else if (
-            holder !== null &&
-            holder.session !== null &&
-            unansweredWake(holder.session, state, live) !== undefined
+            reopens ||
+            (holder !== null &&
+              holder.session !== null &&
+              unansweredWake(holder.session, state, live) !== undefined)
           ) {
             arrives += `; if it didn't, \`leaf wait ${pageDir}\` hands it to you`;
           }
@@ -553,6 +554,21 @@ export class Wake extends Context.Service<Wake, WakeService>()(
           inputWakes(yield* sessions.readState(sessionId), txn.pageDir, newest) >=
             MAX_WAKE_ATTEMPTS
         ) {
+          // As after as many failed launches, so the page says to ask in the agent.
+          const failed: NudgeBackoff = {
+            ending: mark,
+            state: "failed",
+            attempts: MAX_WAKE_ATTEMPTS,
+            retryAt: null,
+          };
+          yield* sessions.updateState(sessionId, (state) =>
+            Effect.succeed([
+              Equal.equals(state.nudgeBackoff?.[pageKey], failed)
+                ? undefined
+                : withUpdatedBackoff(state, pageKey, failed),
+              undefined,
+            ] as const),
+          );
           return false;
         }
         const hookless = harnesses.specFor(harness.name).deliveryAck === "none";
@@ -775,10 +791,19 @@ export class Wake extends Context.Service<Wake, WakeService>()(
         const turn = session?.turn;
         if (harness === null || turn?.kind !== "closed" || turn.openedAt === null)
           return;
-        const reading = yield* presence.readWork(pageDir, yield* readEvents(pageDir));
-        const taken = reading.work.answers.filter(
-          (item) => item.delivery_session === claim.id,
+        const events = yield* readEvents(pageDir);
+        const opened = DateTime.toEpochMillis(turn.openedAt);
+        const delivered = new Set(
+          events.flatMap((e) =>
+            e.kind === "delivery" &&
+            e.session === claim.id &&
+            DateTime.toEpochMillis(DateTime.makeUnsafe(e.ts)) >= opened
+              ? e.events
+              : [],
+          ),
         );
+        const { answers } = (yield* presence.readWork(pageDir, events)).work;
+        const taken = answers.filter(({ input }) => delivered.has(input));
         if (taken.length === 0) return;
         const came = yield* harnesses.lastAnswer(harness, turn.openedAt, turn.closedAt);
         if (!came?.failed) return;

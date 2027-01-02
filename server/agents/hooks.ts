@@ -257,21 +257,6 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
 
         const hooked = yield* harnesses.fromHook(harnessName, sid);
         const spec = harnesses.specFor(hooked.name);
-        if (yield* harnesses.standsAside(hooked)) {
-          const resumed = payload.source === "resume";
-          if (resumed && (yield* harnesses.watchesBetweenTurns(hooked))) {
-            yield* (options?.emit ?? defaultEmitStdout)(
-              JSON.stringify(
-                harnesses.formatHookContext(
-                  hooked.name,
-                  "SessionStart",
-                  ANSWERED_ELSEWHERE,
-                ),
-              ),
-            );
-          }
-          return;
-        }
         const silent = yield* harnesses.hooksSilent(hooked);
         if (!silent && payload.hook_event_name === "UserPromptSubmit") {
           const last = yield* sessions.readLifecycle(sid);
@@ -805,6 +790,23 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
           if (answered !== null) {
             const emit = options.emitStdout ?? defaultEmitStdout;
             yield* emit(JSON.stringify(answered));
+          }
+          return;
+        }
+
+        const hooked = yield* harnesses.fromHook(harnessName, sid);
+        if (yield* harnesses.standsAside(hooked)) {
+          const resumed = normalized.source === "resume";
+          if (resumed && (yield* harnesses.watchesBetweenTurns(hooked))) {
+            yield* (options?.emitStdout ?? defaultEmitStdout)(
+              JSON.stringify(
+                harnesses.formatHookContext(
+                  hooked.name,
+                  "SessionStart",
+                  ANSWERED_ELSEWHERE,
+                ),
+              ),
+            );
           }
           return;
         }

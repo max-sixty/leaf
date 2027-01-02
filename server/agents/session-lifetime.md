@@ -311,7 +311,9 @@ Once no process has the conversation open, the page's server settles what the la
 left (`wakeInterrupted` in `wake.ts`). It wakes the session for what has come since.
 Where the turn ended on a request that failed, as when the user is signed out or at a
 usage limit, it answers each update that turn took with what Claude Code said
-(`failAnswer`), which hands the update back to the user.
+(`failAnswer`), which hands the update back to the user. Once as many runs
+as `MAX_WAKE_ATTEMPTS` have ended without taking an update, it starts no more and the
+page reads the session as `away`.
 
 Leaf sends a nudge only once something saw the session's turn end, since a
 turn it merely stopped believing in may be in the middle of a long step. It sends one

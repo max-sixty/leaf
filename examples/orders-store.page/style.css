@@ -685,8 +685,10 @@ lf-orders-shards.hover .now {
     background: var(--agent-wash);
   }
 }
+/* The sides leave room for the bar Leaf stands beside a waiting question, which would
+   otherwise stand out in the gutter, beside the next panel. */
 .note {
-  padding: 4px 16px 16px;
+  padding: 4px 24px 16px;
   background: var(--agent-wash);
   border: 1px solid var(--agent-line);
   border-top: 0;

@@ -55,7 +55,6 @@ import {
 import { scrollToElement } from "../../features/anchor-travel.js";
 import { registered } from "../../lib/effect-helpers.js";
 import { upFrom } from "../../lib/composed-tree.js";
-import { isWidgetTag } from "../../base/ui-marks.js";
 import { queryAllUnder } from "../../dom/shadow.js";
 import { DRAWING } from "../../shared/shown-box.js";
 import { closestAcross } from "../../shared/shadow-tree.js";
@@ -486,7 +485,7 @@ type Target = {
 function pictured(get: AtomRead, anchor: Anchor, picture: Element | null) {
   const element = anchor.quote || anchor.item || anchor.part ? null : elementOf(anchor);
   if (!element) return "";
-  const drawn = (at: Element) => at.matches(DRAWING) || isWidgetTag(at);
+  const drawn = (at: Element) => at.matches(DRAWING);
   const says =
     !drawn(element) &&
     textNodesUnder(element, "says", drawn, "prose", { upTo: 1 }).length > 0;

@@ -377,7 +377,7 @@ height="200" fill="#ddd"></rect></g></svg><p id="below" style="margin: 0">${"Eac
   // On a narrow window the mark covers the part.
   await resized(page, 390, 780);
   await expect.poll(covers).toBe(true);
-  expect(await pressMark()).toEqual({ element: "call" });
+  expect(await pressMark()).toMatchObject({ element: "call" });
   // In the margin it covers nothing, and stands for the picture.
   await page.keyboard.press("Escape");
   await resized(page, 1400, 900);

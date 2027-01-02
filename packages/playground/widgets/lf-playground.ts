@@ -1199,6 +1199,13 @@ function check(host: HTMLElement) {
     if (ownIn(host, `[${SUBMIT_ATTR}][name="${CSS.escape(name)}"]`).length)
       wrong(`${name} names both a field and a submit button`);
   }
+  const unnamed = ownIn<HTMLButtonElement>(host, `[${SUBMIT_ATTR}]`).filter(
+    ({ name }) => !name,
+  );
+  if (unnamed.length > 1)
+    wrong(
+      `submit buttons ${unnamed.map(labelOn).join(" and ")} have no name, so the answer can't say which was pressed; give them one name, and each a value of its own`,
+    );
   for (const { name } of ownIn<Control>(host, 'input[type="file"][name]'))
     wrong(`field ${name} is a file, which a choice can't hold`);
   for (const slot of ownIn(host, "output[for]")) {

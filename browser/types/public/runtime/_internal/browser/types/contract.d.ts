@@ -49,6 +49,7 @@ export type ServedReading = {
     "live_turn": {
         "state": "busy" | "awaiting_user" | "idle";
         "since": string;
+        "cut"?: true;
     } | null;
     "cursor": number;
     "user_unacknowledged": number;
@@ -57,6 +58,7 @@ export type ServedReading = {
     "session_name": string | null;
     "turn": string | null;
     "turn_closed": string | null;
+    "turn_cut": boolean;
     "turn_opened": string | null;
     "session_began": string | null;
     "claimed_at": string | null;

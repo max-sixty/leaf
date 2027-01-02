@@ -263,8 +263,7 @@ export const revisionLabels = (
       labels[rev] = `v${version}`;
     } else {
       const earlier = stampedRevisions.findLastIndex((stampedRev) => stampedRev < rev);
-      labels[rev] =
-        earlier >= 0 ? `Unpublished after v${newest[earlier]!}` : "Unpublished";
+      labels[rev] = earlier >= 0 ? `Edited since v${newest[earlier]!}` : "Unnumbered";
     }
   }
   return labels;

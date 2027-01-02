@@ -1359,7 +1359,7 @@ export const formatOwnTaskChoices = (
     `task${tasks.length !== 1 ? "s" : ""}: ${named}. Set each with ` +
     `\`leaf task status ${pageDir} <id> ...\`: ` +
     '`running --text "<what you are doing>"` if you go on with it; ' +
-    '`on_hold --text "<what>"` if it waits on anything else; `later` to defer it; ' +
+    '`on_hold --text "<what it waits on>"` if it waits on anything else; `later` to defer it; ' +
     'or `done|dropped --text "<detail>"` to end it'
   );
 };

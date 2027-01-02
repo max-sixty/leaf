@@ -1,0 +1,20 @@
+#!/usr/bin/env python3
+import sys, json, time, urllib.request as u
+sys.path.insert(0,'SIM')
+from cards import CARDS
+f='SIM/at'; 
+try: n=int(open(f).read())
+except Exception: n=0
+if sys.argv[1:]==['again']: n-=1
+if n>=len(CARDS): print('The day is over.'); sys.exit()
+t,ev,text=CARDS[n]; get=lambda p:u.urlopen('http://127.0.0.1:8899/'+p,timeout=100).read().decode()
+if sys.argv[1:]!=['again']:
+    for e in ev.split():
+        if e.startswith('ev/'): get(e)
+    import subprocess
+    def o(c):
+        try: return json.loads(subprocess.run(['bash','-c','. SIM/env.sh; cd HOME_DIR/work; ana '+c],capture_output=True,text=True,timeout=60).stdout)
+        except Exception as x: return repr(x)
+    agents=[{k:a.get(k) for k in('name','status','kind','cwd','sessionId')} for a in o('claude agents --json')]; pages=o('LEAF_CHECKOUT/bin/leaf page list')
+    open('SIM/cards.jsonl','a').write(json.dumps(dict(card=n+1,clock=t,real=time.strftime('%H:%M:%S'),snap=json.loads(get('snap')),agents=agents,pages=pages))+'\n'); open(f,'w').write(str(n+1))
+print(f'[{n+1}/{len(CARDS)}] It is {t}.\n{text}\n(real time {time.strftime("%H:%M:%S")})')

@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# what a hand and an eye can do in the browser
+cli() { (cd LEAF_CHECKOUT && node node_modules/playwright/cli.js cli -s=laptop "$@") 2>&1 | grep -iE "error|dialog" | head -5; }
+say() { echo "$(date +%H:%M:%S) $*" >> SIM/hand.log; }
+say "$*"
+c=$1; shift
+case $c in
+ look) n=$(printf %03d $(( $(ls PLAYER/pics | wc -l) + 1 ))); cli screenshot --type jpeg --filename PLAYER/pics/$n.jpg; echo PLAYER/pics/$n.jpg; say "= pic $n";;
+ click) cli mousemove $1 $2; cli mousedown; cli mouseup; sleep 1; exec $0 look;;
+ hover) cli mousemove $1 $2; sleep 1.2; exec $0 look;;
+ drag) cli mousemove $1 $2; cli mousedown; cli mousemove $3 $4; cli mouseup; exec $0 look;;
+ scroll) cli mousemove $1 $2; cli mousewheel 0 $3; sleep .6; exec $0 look;;
+ type) cli type "$*"; exec $0 look;;
+ press) cli press "$1"; sleep .6; exec $0 look;;
+ tabs) (cd LEAF_CHECKOUT && node node_modules/playwright/cli.js cli -s=laptop tab-list) | sed 's/?t=[^)]*//' | grep '^-';;
+ tab) cli tab-select $1; sleep .5; exec $0 look;;
+ reload) cli reload; sleep 2; exec $0 look;;
+ *) echo "look | click X Y | hover X Y | scroll X Y PIXELS (negative is up) | drag X Y X2 Y2 | type WORDS | press KEY | tabs | tab N | reload";;
+esac

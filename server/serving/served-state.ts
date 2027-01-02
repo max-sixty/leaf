@@ -382,7 +382,7 @@ const ServedReading = named(
     ),
     turn_cut: doc(
       Schema.NullOr(TurnCut),
-      "How that turn was cut short: `interrupted` by the user, or `failed`, as where a request did or its process died. Null where it wasn't.",
+      "How that turn was cut short: `failed`, where a request did or its process died in it, or `interrupted`, where the user stopped it or its process ended otherwise. Null where it wasn't.",
     ),
     turn_opened: doc(
       NullableString,

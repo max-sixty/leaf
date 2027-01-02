@@ -23,6 +23,7 @@ import {
   pointedPages,
   Sessions,
   unansweredWake,
+  wakeOpening,
 } from "./sessions";
 
 const makeLayer = (
@@ -110,19 +111,26 @@ describe("agents/sessions", () => {
         pages: { "/p": 42 },
       },
     };
-    assert.strictEqual(
-      unansweredWake(openedSession, wakeState, {
-        state: "idle",
-        since: "2026-12-24T00:03:00Z",
-      }),
-      "2026-12-24T00:02:00.000Z",
-    );
-    assert.isUndefined(
-      unansweredWake(openedSession, wakeState, {
-        state: "busy",
-        since: "2026-12-24T00:03:00Z",
-      }),
-    );
+    const soon = DateTime.makeUnsafe("2026-12-24T00:03:30Z");
+    const late = DateTime.makeUnsafe("2026-12-24T00:04:00Z");
+    const idle = { state: "idle" as const, since: "2026-12-24T00:03:00Z" };
+    // Idle from the start, in a process that the wake started or that was there before it.
+    const loading = { ...idle, starting: Date.parse("2026-12-24T00:02:59Z") };
+    const before = { ...idle, starting: Date.parse("2026-12-24T00:01:59Z") };
+    const unanswered = "2026-12-24T00:02:00.000Z";
+    for (const [live, now, came] of [
+      [idle, soon, unanswered],
+      [{ ...idle, state: "busy" as const }, soon, undefined],
+      [loading, soon, undefined],
+      [loading, late, unanswered],
+      [before, soon, unanswered],
+    ] as const) {
+      assert.strictEqual(unansweredWake(openedSession, wakeState, live, now), came);
+      assert.strictEqual(
+        wakeOpening(openedSession, wakeState, live, now),
+        live === loading && now === soon,
+      );
+    }
     assert.strictEqual(inputWakes(wakeState, "/p", "ev-5"), 2);
     assert.strictEqual(inputWakes(wakeState, "/p", "ev-6"), 0);
     assert.deepStrictEqual(

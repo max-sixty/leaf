@@ -46,7 +46,7 @@ import {
   deliveryAddress,
   rebaseCss,
 } from "./delivery";
-import { jsonScript } from "./document-markers";
+import { SOURCE_TEMPLATE_OPEN, jsonScript } from "./document-markers";
 import { ServingRuntime, type ServingResource } from "./runtime";
 
 const PAGE_ROOT = "/p/user";
@@ -210,10 +210,12 @@ const exportRuntime = (pageDir: string, outPath: string) =>
   });
 
 const templateOf = (docHtml: string): string => {
-  const marker = '<template id="lf-source">';
-  const start = docHtml.indexOf(marker);
+  const start = docHtml.indexOf(SOURCE_TEMPLATE_OPEN);
   expect(start).toBeGreaterThanOrEqual(0);
-  return docHtml.slice(start + marker.length, docHtml.lastIndexOf("</template>"));
+  return docHtml.slice(
+    start + SOURCE_TEMPLATE_OPEN.length,
+    docHtml.lastIndexOf("</template>"),
+  );
 };
 
 const cssLit = (value: string): string =>
@@ -1262,6 +1264,7 @@ describe("providers, media roots, shadow roots, entry resolution, and runtime co
           headScripts.some((s) => textOf(s.childNodes).includes("window.early")),
         ).toBe(false);
         expect(bodyEl.childNodes.filter(isHtmlElement).map((e) => e.tagName)).toEqual([
+          "noscript",
           "template",
         ]);
         const tmpl = templateOf(rtOut);

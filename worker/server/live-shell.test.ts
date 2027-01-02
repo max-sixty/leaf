@@ -23,7 +23,7 @@ import { REPO_ROOT, readWidgetFixture } from "../../server/source/journey-test-h
 import { loadRevision } from "../../server/source/revisions";
 import { resourceType } from "../../server/source/urls";
 import { startWebsiteServer } from "./http";
-import { noscriptFallback, publishPage } from "./live-shell";
+import { publishPage } from "./live-shell";
 import { PAGE_ROUTES } from "./manifest";
 import { releaseAssetRoute } from "./protocol";
 import { BASIC_PAGE_HTML, WebsiteTestLayer, initPageFixture } from "./test-fixtures";
@@ -51,25 +51,6 @@ const withWebsite = it.layer(WebsiteTestLayer, {
 });
 
 withWebsite("worker/server/live-shell revision binding", (it) => {
-  it("omits <noscript> when the template body has no visible fallback nodes", () => {
-    expect(
-      noscriptFallback(
-        '<!doctype html><html><head></head><body><template id="lf-source"><script>1</script></template>',
-      ),
-    ).toBe("");
-  });
-
-  it("unwraps author <noscript> fallback HTML while stripping scripts inside it", () => {
-    const out = noscriptFallback(
-      '<!doctype html><html><head></head><body><template id="lf-source">' +
-        "<noscript><div><p>Enable JS for chart</p><script>bad()</script></div></noscript>" +
-        "</template>",
-    );
-    expect(out).toBe(
-      "<noscript data-lf-runtime><div><p>Enable JS for chart</p></div></noscript>",
-    );
-  });
-
   it.effect.each([
     { root: "/", key: "root" },
     { root: "/examples/study", key: "examples--study" },
@@ -305,68 +286,6 @@ withWebsite("worker/server/live-shell revision binding", (it) => {
         );
         expect(yield* fs.exists(pathService.join(own, "leaf.js"))).toBe(true);
       }
-    }),
-  );
-
-  it.effect("appends a script-free <noscript> fallback after </template>", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const pathService = yield* Path.Path;
-      const { dir: root } = yield* Workspace;
-      const pageDir = pathService.join(root, "page");
-      const destination = pathService.join(root, "published");
-
-      const authored =
-        '<!doctype html><html lang="en"><head><title>Readable</title>' +
-        '<script type="module" src="./page/app.js"></script></head><body>' +
-        '<main class="layout-column">' +
-        '<style>.note::after { content: "</noscript></template>"; }</style>' +
-        "<h1>Published Heading</h1>" +
-        '<p title="</noscript></template>">Body prose with literal &lt;/noscript&gt;.</p>' +
-        "<!-- </noscript></template> -->" +
-        '<img src="./page/figure.svg" alt="Figure">' +
-        "<noscript><p>Authored noscript</p><script>window.nested = true;</script></noscript>" +
-        '<template id="sample"><p>Template child</p></template>' +
-        "<script>window.ran = true;</script>" +
-        "</main></body></html>";
-
-      yield* fs.makeDirectory(pathService.join(pageDir, "page"), {
-        recursive: true,
-      });
-      yield* fs.writeFileString(
-        pathService.join(pageDir, "page/app.js"),
-        "export const ok = true;",
-      );
-      yield* fs.writeFileString(
-        pathService.join(pageDir, "page/figure.svg"),
-        '<svg xmlns="http://www.w3.org/2000/svg"/>',
-      );
-      yield* initPageFixture(pageDir, authored);
-      yield* publishPage(pageDir, destination, "build", "/docs/example", CARD);
-
-      const doc = yield* fs.readFileString(
-        pathService.join(destination, "docs/example/index.html"),
-      );
-      const marker = "<noscript data-lf-runtime>";
-      const noscriptAt = doc.indexOf(marker);
-      expect(noscriptAt).toBeGreaterThan(0);
-
-      expect(doc.slice(0, noscriptAt)).toMatch(/<\/template>$/);
-
-      const fallback = doc.slice(
-        noscriptAt + marker.length,
-        doc.lastIndexOf("</noscript>"),
-      );
-      expect(fallback).toContain("<h1>Published Heading</h1>");
-      expect(fallback).toContain("Body prose with literal &lt;/noscript&gt;.");
-      expect(fallback).toMatch(
-        /src="\/_leaf-release\/build\/docs--example\/revisions\/r[^"]+\/page\/figure\.svg(?:\?[^"]+)?"/,
-      );
-      expect(fallback).not.toContain("<script");
-      expect(fallback).not.toContain("<template");
-      expect(fallback).toContain("<p>Authored noscript</p>");
-      expect(fallback).not.toContain("<noscript");
-      expect(fallback).not.toMatch(/<\/noscript/i);
     }),
   );
 

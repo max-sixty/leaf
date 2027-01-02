@@ -79,6 +79,20 @@ test("reading precedes modules and widgets restore their view", async ({
   await expect(page.locator("#feed .lf-activity-row")).toBeHidden();
 });
 
+test("a browser that blocks scripts shows the page's words, and says what is missing", async ({
+  browser,
+  serve,
+}) => {
+  const served = await serve(initialSource());
+  const page = await browser.newPage({ javaScriptEnabled: false });
+  await page.goto(served.url);
+  await expect(page.getByRole("note")).toContainText("blocking the page’s scripts");
+  await expect(page.getByRole("heading", { name: "Report" })).toBeVisible();
+  await expect(page.locator("#prose")).toBeVisible();
+  await expect(page.locator("#yes")).toBeVisible();
+  await page.close();
+});
+
 test("a registry that never arrives releases every authored tab", async ({
   page,
   serve,

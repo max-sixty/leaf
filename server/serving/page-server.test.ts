@@ -54,6 +54,7 @@ import {
   canonicalPath,
 } from "../storage/files";
 import { StateHome, stateHomeRoot } from "../storage/state-home";
+import { SOURCE_TEMPLATE_OPEN } from "./document-markers";
 import { writeDraft } from "./drafts";
 import { cmdMedia } from "./media";
 import { unleasedPageFingerprintMeta } from "./page-inputs";
@@ -1853,7 +1854,8 @@ it.layer(PageServerTestLayer, {
         expect(strayTextBody).toContain('data-lf-layout="column"');
         expect(strayTextBody).toContain("<style>p { color: teal }</style>");
         expect(strayTextBody).toContain(
-          '<template id="lf-source"><main class="layout-column"><h1>A plan</h1><p id="one">The first line.</p></main>',
+          SOURCE_TEMPLATE_OPEN +
+            '<main class="layout-column"><h1>A plan</h1><p id="one">The first line.</p></main>',
         );
 
         // 2. Stray <p> inside <head> also serves HTTP 200 cleanly.
@@ -1877,7 +1879,8 @@ it.layer(PageServerTestLayer, {
         const strayParaBody = yield* Effect.promise(() => strayParaRes.text());
         expect(strayParaBody).toContain("<style>p { color: navy }</style>");
         expect(strayParaBody).toContain(
-          '<template id="lf-source"><main class="layout-column"><h1>Still opens</h1><p id="two">Second line.</p></main>',
+          SOURCE_TEMPLATE_OPEN +
+            '<main class="layout-column"><h1>Still opens</h1><p id="two">Second line.</p></main>',
         );
 
         const events = yield* readEvents(pageDir);

@@ -60,8 +60,6 @@ const FEATURE_GALLERY = path.join(
 
 const FIRST_ANSWER_RE =
   /(<script[^>]*data-lf-initial-state[^>]*>)([\s\S]*?)(<\/script>)/;
-const NOSCRIPT_TAIL_RE =
-  /(?<=<\/template>)<noscript data-lf-runtime>[\s\S]*<\/noscript>$/;
 
 const PublishedPageSchema = Schema.Struct({
   directory: Schema.String,
@@ -575,14 +573,7 @@ describe("built site and edge shells", () => {
               expect(response.status, `${route}: HTTP ${response.status}`).toBe(200);
               const served = stripFirstAnswer(await response.text(), `served ${route}`);
               const published = fs.readFileSync(path.join(assets, relative), "utf8");
-              expect(
-                NOSCRIPT_TAIL_RE.test(published),
-                `${route}: missing <noscript> fallback`,
-              ).toBe(true);
-              const materialized = stripFirstAnswer(
-                published.replace(NOSCRIPT_TAIL_RE, ""),
-                `materialized ${route}`,
-              );
+              const materialized = stripFirstAnswer(published, `materialized ${route}`);
               expect(materialized, route).toBe(served);
             }
           });

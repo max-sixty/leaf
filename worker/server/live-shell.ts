@@ -6,18 +6,12 @@
  */
 import { Deferred, Effect, FileSystem, Path } from "effect";
 import { HttpServerRequest, HttpServerResponse } from "effect/http";
-import * as parse5 from "parse5";
 import { capturePageSnapshot } from "../../server/pages/snapshot";
 import { RefusedError } from "../../server/platform/refusals";
 import { readEvents } from "../../server/records/events";
 import { boundData } from "../../server/records/page-data";
 import { deliveredResource, deliveryAddress } from "../../server/serving/delivery";
-import {
-  INITIAL_STATE_OPEN,
-  SOURCE_TEMPLATE_CLOSE,
-  SOURCE_TEMPLATE_OPEN,
-  jsonScript,
-} from "../../server/serving/document-markers";
+import { INITIAL_STATE_OPEN, jsonScript } from "../../server/serving/document-markers";
 import type { PageRequestContext } from "../../server/serving/context";
 import {
   type PageRouteServices,
@@ -132,51 +126,6 @@ export const makeAnswerCapture = Effect.gen(function* () {
 });
 export type AnswerCapture = Effect.Success<typeof makeAnswerCapture>;
 
-const NOSCRIPT_STRIPPED = new Set(["script", "template"]);
-
-const stripNoscriptUnsafe = (
-  nodes: Array<parse5.DefaultTreeAdapterTypes.ChildNode>,
-): Array<parse5.DefaultTreeAdapterTypes.ChildNode> => {
-  const kept: Array<parse5.DefaultTreeAdapterTypes.ChildNode> = [];
-  for (const node of nodes) {
-    if (node.nodeName === "#comment") continue;
-    if ("tagName" in node) {
-      const tag = node.tagName.toLowerCase();
-      if (NOSCRIPT_STRIPPED.has(tag)) continue;
-      if (tag === "noscript") {
-        kept.push(...stripNoscriptUnsafe(node.childNodes));
-        continue;
-      }
-      node.childNodes = stripNoscriptUnsafe(node.childNodes);
-    }
-    kept.push(node);
-  }
-  return kept;
-};
-
-/**
- * Derive a script-free `<noscript>` fallback from `composeDocument`'s rebased
- * `<template id="lf-source">` body so published pages remain readable without JS.
- * Unwraps author `<noscript>` elements to preserve their fallback HTML while
- * stripping `<script>`, `<template>`, and comments, and neutralizes `</noscript`
- * so the fallback doesn't end `<noscript>` early in scripting-enabled parsers.
- */
-export const noscriptFallback = (composedHtml: string): string => {
-  const start = composedHtml.indexOf(SOURCE_TEMPLATE_OPEN);
-  const end = composedHtml.lastIndexOf(SOURCE_TEMPLATE_CLOSE);
-  if (start < 0 || end <= start) return "";
-  const inner = composedHtml.slice(start + SOURCE_TEMPLATE_OPEN.length, end);
-  const fragment = parse5.parseFragment(inner, { scriptingEnabled: false });
-  fragment.childNodes = stripNoscriptUnsafe(fragment.childNodes);
-  const serialized = parse5
-    .serialize(fragment)
-    .replace(/<\/(noscript)/gi, "&lt;/$1")
-    .trim();
-  return serialized.length > 0
-    ? `<noscript data-lf-runtime>${serialized}</noscript>`
-    : "";
-};
-
 /** `html` with no headers on the answer it carries, which is no server's until one gives
  * it. The edge names itself there as it gives a visitor the page
  * (`deliverDocumentAnswer`, `worker/src/storage.ts`). Where it doesn't, the tab reads no
@@ -271,7 +220,7 @@ export const publishPage = Effect.fn("liveShell.publishPage")(function* (
       const html = withoutAnswerHeaders(new TextDecoder().decode(body));
       yield* write(
         pathService.join(root, path || "index.html"),
-        new TextEncoder().encode(html + noscriptFallback(html)),
+        new TextEncoder().encode(html),
       );
     } else {
       yield* write(pathService.join(root, path), body);

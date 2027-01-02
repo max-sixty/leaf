@@ -257,6 +257,10 @@ export const authoredDocument = (
   ).pipe(
     Effect.flatMap((html) =>
       Effect.try(() => {
+        // These parses run no scripts, so delivery's markup would hide its template from
+        // them as it does in a browser that blocks scripts (`SOURCE_TEMPLATE_OPEN`,
+        // server/serving/document-markers.ts).
+        html = html.replace("<!--</noscript>", "</noscript>");
         const parsed = new DOMParser().parseFromString(html, "text/html");
         if (!parsed.body) throw new Error(`${url} holds no authored document`);
         // The browser's own parse of the whole document finds the template, in the live document.

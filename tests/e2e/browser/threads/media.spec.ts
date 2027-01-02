@@ -1377,8 +1377,8 @@ test("the viewer's keys stand at its own scope", async ({ page, serve }) => {
   );
   await page.keyboard.press("ArrowRight");
   await expect(viewer.locator(".lf-media-viewer-place")).toHaveText("2/2");
-  await page.keyboard.press("w");
-  await expect(page.locator("html")).not.toHaveAttribute("data-lf-draw-mode", "");
+  await page.keyboard.press("l");
+  await expectDesignMode(page, false);
   await closeEsc(page, viewer);
   await expect(page.locator("#second")).toBeFocused();
 });
@@ -2230,8 +2230,8 @@ test(
       if (zoomed) {
         await page.keyboard.press("z");
         await expect(shown).toHaveCSS("width", "1800px");
-      }
-      await page.keyboard.down("Alt");
+        await page.keyboard.down("Alt");
+      } else await btn(viewer, "Draw on the image", true).click();
       const box = (await shown.boundingBox())!;
       const [x, y] = [500, box.y + box.height / 2];
       await page.mouse.move(x - 40, y - 20);
@@ -2240,16 +2240,50 @@ test(
       await expect(viewer.locator(".lf-media-viewer-ink path")).toBeVisible();
       await page.mouse.move(x + 40, y + 20, { steps: 4 });
       await page.mouse.up();
-      await page.keyboard.up("Alt");
+      if (zoomed) await page.keyboard.up("Alt");
       await expect(viewer).toBeHidden();
       await expect(field).toBeFocused();
+      if (!zoomed) await modeExit(page).click();
       await field.press("Enter");
       await expect(field).toHaveCount(0);
       await expect.poll(() => strokeMiddle(served)).toEqual(shareAt(box)([x, y]));
       await page.keyboard.press("Escape");
     }
+    // Backing out of the viewer leaves no mode that would take the next press.
+    await page.locator("#screenshot a").click();
+    await btn(viewer, "Draw on the image", true).click();
+    await btn(viewer, "Close image viewer").click();
+    await expect(viewer).toBeHidden();
+    await expect(modeExit(page)).toHaveCount(0);
   },
 );
+
+test("a finger draws on the enlarged image once Draw is pressed", async ({
+  browser,
+  serve,
+}) => {
+  const served = await reportPage(serve);
+  const page = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  await openPage(page, served.url);
+  const viewer = viewerOf(page);
+  const shown = viewer.locator("img.pswp__img");
+  await page.locator("#screenshot a").tap();
+  await btn(viewer, "Draw on the image", true).tap();
+  const box = (await shown.boundingBox())!;
+  const [x, y] = [box.x + box.width * 0.6, box.y + box.height / 2];
+  const cdp = await openDevtools(page);
+  await dispatchTouch(cdp, "touchStart", [[x - 40, y - 20]]);
+  for (const step of [-20, 0, 20, 40])
+    await dispatchTouch(cdp, "touchMove", [[x + step, y + step / 2]]);
+  await dispatchTouch(cdp, "touchEnd", []);
+  await expect(viewer).toBeHidden();
+  await page.locator(".lf-anchored-comment-box .lf-compose-submit").tap();
+  await expect.poll(() => strokeMiddle(served)).toEqual(shareAt(box)([x, y]));
+});
 
 for (const exported of [false, true])
   test(`a linked image zooms, pans and returns to the report (${exported ? "exported" : "served"})`, async ({

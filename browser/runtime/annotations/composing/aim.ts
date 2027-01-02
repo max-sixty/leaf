@@ -175,7 +175,8 @@ export class Aim extends Context.Service<Aim, AimService>()("leaf/Aim") {
           if (pressHeld(get))
             return Option.getOrElse(get.self<Pointed>(), () => NOTHING);
           const at = elementFromPointAcross(x, y);
-          return { ...NOTHING, crosshair: at && !leafSurface(at) ? at : null };
+          const on = at && !leafSurface(pictureUnder(get, at));
+          return { ...NOTHING, crosshair: on ? at : null };
         }
         if (capturing(get)) return NOTHING;
         // A finger doesn't hover: its last tap is not where it stands.

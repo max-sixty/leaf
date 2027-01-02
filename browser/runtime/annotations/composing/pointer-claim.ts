@@ -29,7 +29,7 @@ import {
   Stream,
 } from "/vendor/effect-ui.js";
 import { eventSource, pressIsKeyboardActivation } from "../../base/pointer.js";
-import { invalidate } from "../../base/state-atom.js";
+import { type AtomRead, invalidate } from "../../base/state-atom.js";
 import { inChrome } from "../../base/ui-marks.js";
 import { PRESSES } from "../../dom/control-selectors.js";
 import { focusDestination } from "../../dom/focus.js";
@@ -45,6 +45,7 @@ import { hearInputs } from "../../dom/user-inputs.js";
 import { registered } from "../../lib/effect-helpers.js";
 import { closestAcross } from "../../shared/shadow-tree.js";
 import { elementFromPointAcross, leafSurface } from "../../readings/passages.js";
+import { pictureUnder } from "../../records/media.js";
 import { DocumentConfig } from "../../state/context.js";
 import { setRuntimeRootAttribute } from "../../state/root-state.js";
 import { isDesignModeActive } from "../design-mode.js";
@@ -130,7 +131,6 @@ const samePlace = (first: Element | string | null, on: Element | string) =>
     on.hasAttribute(CARRY) &&
     on.getAttribute(CARRY) === first.getAttribute(CARRY) &&
     !on.hasAttribute("data-lf-command"));
-const outside = (event: Event) => !leafSurface(event.composedPath()[0]);
 // A finger on a slider moves it from its touch events, whatever becomes of its pointer's.
 const onSlider = (event: Event) => {
   const at = eventSource(event);
@@ -149,7 +149,11 @@ export const pointerClaimLayer = Layer.effect(
     const finder = yield* PageFinder;
     const area = yield* PubSub.unbounded<AreaPointer>();
     yield* Effect.addFinalizer(() => PubSub.shutdown(area));
-    const mode = () => registry.get(pointerMode);
+    const get: AtomRead = (atom) => registry.get(atom);
+    const mode = () => get(pointerMode);
+    // Whether `event` is on the page, or on a picture of it that the viewer has enlarged.
+    const outside = (event: Event) =>
+      !leafSurface(pictureUnder(get, event.composedPath()[0] ?? null));
     const tellArea = (event: AreaPointer) => PubSub.publishUnsafe(area, event);
     // A finger's `mousedown` is still to come, and puts the caret where it tapped.
     const write = (field: Element) => {

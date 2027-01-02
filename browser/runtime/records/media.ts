@@ -82,7 +82,8 @@ import { returnFocus } from "../readings/focus-return.js";
 import { focusDestination, focused } from "../dom/focus.js";
 import { claimReachStop, placeable, releaseReachStop } from "../dom/focus-targets.js";
 import { actionPress, offerAttributes } from "../lib/controls.js";
-import { askKey, KeyScopeRows } from "../dom/keyboard/key-scopes.js";
+import { isPageModeActive } from "../dom/page-modes.js";
+import { AskKey, askKey, KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 import { DOCUMENT } from "../dom/keyboard/key-location.js";
 import { runsIf, type KeyScope } from "../dom/keyboard/key-reading.js";
 import { ScopeKeys, type ScopeKeysParts } from "../dom/keyboard/shown-keys.js";
@@ -339,14 +340,16 @@ const imageOf = (
       ? parsedFigure
       : cellHeads(from);
   const { source, alt } = opening;
+  const commentable =
+    readAtom(runtimeAtoms.hostAvailable) &&
+    !closestAcross(from, `dialog:modal, ${DRAFT_MEDIA}`);
   return {
     image: {
       url: typeof source === "string" ? source : null,
       alt,
       ...caption,
-      commentable:
-        readAtom(runtimeAtoms.hostAvailable) &&
-        !closestAcross(from, `dialog:modal, ${DRAFT_MEDIA}`),
+      commentable,
+      drawable: commentable && inPage(from) && !from.matches(INSPECTS),
     },
     item: {
       from,
@@ -444,6 +447,8 @@ const ImageSchema = Schema.Struct({
   title: InlineSchema,
   detail: InlineSchema,
   commentable: Schema.Boolean,
+  // Whether a stroke can be drawn on it, as on a picture of the page's own.
+  drawable: Schema.Boolean,
 });
 type Image = typeof ImageSchema.Type;
 
@@ -560,6 +565,7 @@ const MediaViewerMessage = UiSchema.TaggedEnum({
     scale: Schema.NullOr(Schema.Number),
   },
   PressedZoom: {},
+  PressedDraw: {},
   // Escape, Close, a press outside the image, the platform's close request,
   // PhotoSwipe's own close, or `c`, which sets `comments`.
   Dismissed: { comments: Schema.Boolean },
@@ -567,6 +573,10 @@ const MediaViewerMessage = UiSchema.TaggedEnum({
   Closed: {},
 });
 type Msg = (typeof MediaViewerMessage)["Type"];
+
+// Draw mode's own commands (annotations/composing/drawing.js).
+const DRAW_ENTER = { scope: "page", command: "draw.mode.enter" };
+const DRAW_EXIT = { scope: "draw-mode", command: "draw.mode.exit" };
 
 const DETAILS_POPOVER_ID = "lf-media-viewer-details";
 
@@ -616,9 +626,10 @@ const DismissViewer = UiCommand.make(
     args: {
       shownStep: Schema.Number,
       comments: Schema.Boolean,
+      drawMode: Schema.Boolean,
     },
   },
-  ({ shownStep, comments }) => {
+  ({ shownStep, comments, drawMode }) => {
     const { stood, items, after } = readAtom(viewerNodes);
     const land = items[shownStep]!.from;
     // Only a user who stood on the image the viewer opened on, and has stepped to
@@ -630,6 +641,8 @@ const DismissViewer = UiCommand.make(
         placeable(land) &&
         focusDestination(land, "return", { visible: true });
       if (!shown) returnFocus(comments || left ? null : stood, land);
+      // A Draw mode left standing would take the user's next press on the page.
+      if (drawMode && !after) askKey(DRAW_EXIT);
       if (!comments) return;
       scrollIntoView(land, { block: "nearest" });
       if (after) after();
@@ -790,7 +803,7 @@ const Inspect = Mount.makeStream(
       url: Schema.String,
       alt: Schema.String,
       size: SizeSchema,
-      // The step whose picture a stroke can be drawn on, where the page's `c` runs.
+      // The step whose picture a stroke can be drawn on.
       draws: Schema.NullOr(Schema.Number),
       zoom: Schema.Number,
     },
@@ -904,7 +917,7 @@ const Inspect = Mount.makeStream(
         const picture = from?.matches("img") ? from : from?.querySelector("img");
         // WebKit has it in the page only once it has decoded.
         const shown = pswp.currSlide?.content.element;
-        if (shown && picture && inPage(picture)) {
+        if (shown && picture) {
           const close = (after: () => void) => {
             documentRuntime.registry.update(viewerNodes, (on) => ({ ...on, after }));
             tell(MediaViewerMessage.Dismissed({ comments: true }));
@@ -999,6 +1012,12 @@ const viewerKeys = (model: Model, steps: boolean): KeyScope => ({
       does: runsIf(model.shown.image.commentable),
     },
     {
+      command: "image.draw",
+      keys: ["w"],
+      title: "draw on the image",
+      does: runsIf(model.shown.image.drawable),
+    },
+    {
       command: "image.zoom",
       keys: ["z"],
       title: "zoom / fit",
@@ -1030,9 +1049,11 @@ const viewerPressed = ({ command }: { command: string }) =>
     ? MediaViewerMessage.Dismissed({ comments: false })
     : command === "image.comment"
       ? MediaViewerMessage.Dismissed({ comments: true })
-      : command === "image.zoom"
-        ? MediaViewerMessage.PressedZoom()
-        : MediaViewerMessage.Stepped({ by: command === "image.previous" ? -1 : 1 });
+      : command === "image.draw"
+        ? MediaViewerMessage.PressedDraw()
+        : command === "image.zoom"
+          ? MediaViewerMessage.PressedZoom()
+          : MediaViewerMessage.Stepped({ by: command === "image.previous" ? -1 : 1 });
 
 const MediaViewer = Html.component({
   name: "MediaViewer",
@@ -1045,6 +1066,10 @@ const MediaViewer = Html.component({
       provider: GalleryPlace,
       select: (model: Model) => model.shown.step,
     },
+    drawMode: UiAtom.share(
+      Atom.make((get) => isPageModeActive(get, "draw")),
+      { name: "MediaViewer.drawMode" },
+    ),
     ink: UiAtom.share(inkOverPicture.atom, { name: "MediaViewer.ink" }),
   },
 }).make({
@@ -1090,6 +1115,10 @@ const MediaViewer = Html.component({
       $.model.zoom.zoomable
         ? $.evolve({ zoom: { ...$.model.zoom, asked: $.model.zoom.asked + 1 } })
         : $.model,
+    PressedDraw: ($) =>
+      $.run(
+        AskKey.make({ to: $.reads.drawMode ? DRAW_EXIT : DRAW_ENTER, binding: null }),
+      ),
     Dismissed: ($, { comments }) =>
       $.model.closing
         ? $.model
@@ -1097,6 +1126,7 @@ const MediaViewer = Html.component({
             DismissViewer.make({
               shownStep: $.model.shown.step,
               comments,
+              drawMode: $.reads.drawMode,
             }),
           ),
     // The dialog's `close`, which the viewer's own close brings, as does the browser
@@ -1129,7 +1159,11 @@ const viewerView = (
   keys: ScopeKeysParts,
   model: Model,
   key: number,
-  { place: { at, of }, ink }: { place: Place; ink: string },
+  {
+    place: { at, of },
+    ink,
+    drawMode,
+  }: { place: Place; ink: string; drawMode: boolean },
 ) => {
   const steps = of > 1;
   const { shown, zoom } = model;
@@ -1241,6 +1275,22 @@ const viewerView = (
                 "image.zoom",
               ),
           ),
+          shown.image.drawable
+            ? actionPress(
+                h,
+                "symbol",
+                "",
+                "Draw on the image",
+                { key: "draw", action: "draw" },
+                (press) =>
+                  keys.control(
+                    press
+                      .attr("aria-pressed", drawMode ? "true" : "false")
+                      .on("click", MediaViewerMessage.PressedDraw()),
+                    "image.draw",
+                  ),
+              )
+            : null,
           shown.image.commentable
             ? actionPress(
                 h,
@@ -1365,7 +1415,7 @@ const viewerView = (
                 url: shown.url,
                 alt: shown.image.alt,
                 size: shown.size,
-                draws: shown.image.commentable ? shown.step : null,
+                draws: shown.image.drawable ? shown.step : null,
                 zoom: zoom.asked,
               }),
             ),

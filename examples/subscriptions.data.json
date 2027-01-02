@@ -1,0 +1,17 @@
+{
+  "paid": {
+    "month": "2027-02",
+    "subscriptions": [
+      { "id": "gym", "name": "Gym", "price": 45, "day": 4 },
+      { "id": "sports", "name": "Sports channel", "price": 25, "day": 11 },
+      { "id": "audiobooks", "name": "Audiobooks", "price": 15, "day": 19 },
+      { "id": "news", "name": "News site", "price": 17, "day": 14 },
+      { "id": "language", "name": "Language app", "price": 13, "day": 23 },
+      { "id": "photos", "name": "Photo editor", "price": 12, "day": 19 },
+      { "id": "films", "name": "Films and shows", "price": 18, "day": 3 },
+      { "id": "music", "name": "Music", "price": 17, "day": 8 },
+      { "id": "storage", "name": "Cloud storage", "price": 10, "day": 5 },
+      { "id": "groceries", "name": "Grocery delivery", "price": 10, "day": 26 }
+    ]
+  }
+}

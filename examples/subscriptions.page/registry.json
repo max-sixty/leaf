@@ -1,0 +1,84 @@
+{
+  "$data": {
+    "contracts": {
+      "subscriptions": {
+        "description": "What a household pays for every month. `price` is whole dollars a month and `day` the day of the month it is charged. `month` is the next one to be charged, as `YYYY-MM`. A subscription's `id` is its name in `values`.",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "month": {
+              "type": "string",
+              "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+            },
+            "subscriptions": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "price": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "day": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 28
+                  }
+                },
+                "required": ["id", "name", "price", "day"],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": ["month", "subscriptions"],
+          "additionalProperties": false
+        }
+      }
+    }
+  },
+  "lf-year-saved": {
+    "description": "What cancelling saves over a year, against what is paid now. `for` names the widget whose `values` say `Cancel` or `Keep` by subscription; one with no answer is still paid for.",
+    "attributes": {
+      "required": ["id", "source", "for"]
+    },
+    "content": "empty",
+    "inputs": {
+      "paid": {
+        "contract": "subscriptions",
+        "source": "source",
+        "property": "paid"
+      },
+      "values": {
+        "contract": "values",
+        "reference": "for",
+        "property": "values"
+      }
+    }
+  },
+  "lf-charge-calendar": {
+    "description": "The month ahead, with each charge on its day and the cancelled ones crossed out. Pressing a charge sets `Cancel` for it in the widget that `for` names, or `Keep` where it is already cancelled. A comment on a charge names the subscription as its `item`.",
+    "attributes": {
+      "required": ["id", "source", "for"]
+    },
+    "content": "empty",
+    "inputs": {
+      "paid": {
+        "contract": "subscriptions",
+        "source": "source",
+        "property": "paid"
+      },
+      "values": {
+        "contract": "values",
+        "reference": "for",
+        "property": "values"
+      }
+    }
+  }
+}

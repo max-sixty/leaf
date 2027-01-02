@@ -101,6 +101,7 @@ import {
   closedOver,
   nativeLayerHolding,
   openRoot,
+  closedIn,
   skipper,
   composedParentNode,
   renderedParent,
@@ -867,19 +868,6 @@ function standLayout(
     const page = records.filter(
       (record) => !onSurface(record.target) && !onlyLeafBesidePage(record),
     );
-    // An attribute written inside a closed box, which draws nothing it holds (a closed
-    // tab's panel, `display: none`, a fold under `content-visibility: hidden`, or a
-    // closed disclosure), moves no target: the box keeps its size whatever it holds, and
-    // a row whose target stands there is withheld until the box draws. Opening the box is
-    // a write on the box itself, which is heard. A document a closed tab holds, drawn
-    // once the page has presented, writes only such attributes. A page's CSS can still
-    // reach out of the box for such a write, as `:has()` can, and move a target unheard
-    // where no watched box resizes. An `auto` box skips only while off screen, and a
-    // child it draws no box for may be one just hidden, so a write in one is heard.
-    const closedIn = (element: Element) => {
-      const box = skipper(element);
-      return box !== null && getComputedStyle(box).contentVisibility !== "auto";
-    };
     // A drawing keeps its box whatever is drawn in it, and a pin keeps off the whole of
     // it (pin-placement.js), so a change inside one moves only a row whose own subject
     // stands there. A page's CSS can reach out of a drawing too, unheard.
@@ -908,6 +896,15 @@ function standLayout(
       holdsRow.set(drawing, holds);
       return !holds;
     };
+    // An attribute written inside a closed box, which draws nothing it holds (a closed
+    // tab's panel, `display: none`, a fold under `content-visibility: hidden`, or a
+    // closed disclosure), moves no target: the box keeps its size whatever it holds, and
+    // a row whose target stands there is withheld until the box draws. Opening the box is
+    // a write on the box itself, which is heard. A document a closed tab holds, drawn
+    // once the page has presented, writes only such attributes. A page's CSS can still
+    // reach out of the box for such a write, as `:has()` can, and move a target unheard
+    // where no watched box resizes. An `auto` box skips only while off screen, and a
+    // child it draws no box for may be one just hidden, so a write in one is heard.
     const movedPage = page.some((record) => {
       const watched =
         (record.target instanceof Element && wantedGeometry.has(record.target)) ||

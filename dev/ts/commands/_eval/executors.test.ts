@@ -1398,7 +1398,7 @@ describe("arrangement", () => {
       ({ say, hear, page, at, inputs }) =>
         Effect.gen(function* () {
           const { server } = yield* readPageState(at.arm, at.state, page);
-          yield* say(toolResult("0", "ok"), done(`Read it at ${server!.url}`));
+          yield* say(toolResult("0", "ok"), done(`Read it at ${server!.user_url}`));
           messages.push(yield* hear);
           viewed = yield* readArmReader(at);
           yield* say(done("Fits.", { total_cost_usd: 0.5 }));

@@ -934,8 +934,8 @@ describe("server/pages/hosting", () => {
           {
             id: "registry",
             file: "registry.json",
-            contents: '{".note": {"description": "A note."}}\n',
-            named: "names no widget",
+            contents: '{"$reactions": {"emoji": "👍"}}\n',
+            named: "$reactions.emoji",
             readable: false,
           },
           {

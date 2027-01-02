@@ -622,10 +622,11 @@
 
         <h3 id="access">What listens, and the key</h3>
         <p id="access-network">
-          A page’s server listens on <code>127.0.0.1</code>. In an SSH session it
-          listens instead on the network address you connected to. If you set a
-          hostname, with <code>--host</code> or as <code>host</code> in Leaf’s config
-          file, it listens on every network the machine is on. It serves plain HTTP.
+          A page’s server listens on <code>127.0.0.1</code>. In an SSH session over a
+          private network, such as an office’s or Tailscale’s, it listens instead on the
+          address you connected to. If you set a hostname, with <code>--host</code> or
+          as <code>host</code> in Leaf’s config file, it listens on every network the
+          machine is on. It serves plain HTTP.
           <a
             class="source"
             href="https://github.com/max-sixty/leaf/blob/main/server/serving/service-record.ts"
@@ -636,7 +637,11 @@
           The link your agent gives you carries a key, and the server asks for it. One
           key covers every Leaf page on the machine. Anyone who has a link and can reach
           the machine can read all your pages and comment as you. The agent acts on
-          those comments as yours, under its usual permissions.
+          those comments as yours, under its usual permissions. Where Claude Code would
+          ask you first, Leaf allows its own commands, and reading and changing the
+          page’s files, unless a rule of yours asks about them. You’re still asked
+          before Claude reads any other file outside your project, and before a Leaf
+          command copies files into a page.
         </p>
         <p id="access-others">
           <strong>Another website open in your browser</strong> can’t read your pages or
@@ -741,6 +746,14 @@
             end. Part of Claude Code’s comment watcher is a background hook, which can
             run for a week. In a Codex session with no page, Leaf keeps a small record
             of the session and deletes it when the session ends.
+          </p>
+          <p id="hooks-plan-mode">
+            In Claude Code’s plan mode, a hook lets Claude write a page’s
+            <code>index.html</code> in Leaf’s own pages directory. Once Claude asks to
+            leave plan mode, a hook runs beside its question until you answer, and sends
+            the plan back if you press <em>Send it back</em> on its page. Only you can
+            approve it, in the terminal. Once you do, Leaf has Claude take that question
+            off the page.
           </p>
           <p id="hooks-pi">
             Pi’s extension

@@ -471,7 +471,7 @@ export const eventFacts = (
       facts["withdrawn"] = withdrawn;
       // A revision may have taken the suggestion, and so its words, off the page.
       const change = acted.kind === "action" ? acted.facts?.change : undefined;
-      if (change) facts["change"] = { old: change.old, new: change.new };
+      if (change) facts["change"] = change;
     }
     if (event.kind === "edit" && event.author !== "agent") {
       facts["was"] = event.base !== undefined ? byId.get(event.base)?.text : undefined;

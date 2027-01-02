@@ -334,7 +334,7 @@ and `facts.ts` says what the words of an action are. Nothing a tab is sent carri
   A decision of an `lf-suggestion` in the page also records the words before and after,
   whole, and where they stood (`change`). Once a revision writes the suggestion into the
   prose, Questions lists the decision under Done from that record, and withdrawing it
-  gives the agent both wordings to put back.
+  gives the agent the same record, to put the suggestion back.
 - A message records the element its anchor names (`element`), or the names of the
   elements in its `viewing` (`names`).
 

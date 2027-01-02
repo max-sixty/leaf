@@ -658,7 +658,7 @@
         },
         {
           "when": { "required": ["change"] },
-          "text": "It decided a suggestion, which is open again. If you have since folded it into prose, put the `<lf-suggestion>` back there under its id, with `change.old` and `change.new` in its slots and the markup each had."
+          "text": "It decided a suggestion, which is open again. If you have since folded it into prose, put the `<lf-suggestion>` back under its id, between the words `change.prefix` and `change.suffix` give, with `change.old` and `change.new` in its slots and the markup each had."
         }
       ],
       "error": [

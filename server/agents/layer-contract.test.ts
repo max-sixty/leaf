@@ -512,6 +512,10 @@ describe("Layer contract, docs parity, handling clauses & delivery routes", () =
       resolve: { kind: "resolve" },
       reopen: { kind: "reopen" },
       undo: { kind: "undo" },
+      "undo of a decided suggestion": {
+        kind: "undo",
+        change: { old: "slow", new: "fast" },
+      },
       error: { kind: "error" },
       render: { kind: "render" },
     };

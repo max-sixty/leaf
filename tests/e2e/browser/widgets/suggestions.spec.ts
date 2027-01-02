@@ -1066,7 +1066,7 @@ for (const width of [1200, 960])
 
 test(
   "decided changes stay in Done once the agent writes them into the prose, and Undo there tells it",
-  { tag: "@firefox" },
+  { tag: ["@firefox", "@webkit"] },
   async ({ page, serve }) => {
     const draft = (...said: [string, string, string, string]) =>
       leafPage(

@@ -487,6 +487,9 @@ describe("records/questions", () => {
     assert.deepStrictEqual(told.get("e3")?.["change"], {
       old: "was standing",
       new: "stood",
+      element: "p",
+      prefix: "Edits The piano",
+      suffix: "by the window. Nobody ha",
     });
   });
 

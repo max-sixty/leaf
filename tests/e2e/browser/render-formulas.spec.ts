@@ -18,9 +18,10 @@ import { consumeBrowserErrors } from "../harness/watches.ts";
 
 const anchors = inPage<typeof Anchors>("tests/in_page/anchors.js");
 
-const LONG = Array.from({ length: 30 }, (_, n) => `a_{${n + 1}} x^{${n + 1}}`).join(
-  " + ",
-);
+const terms = (count: number) =>
+  Array.from({ length: count }, (_, n) => `a_{${n + 1}} x^{${n + 1}}`).join(" + ");
+const LONG = terms(30);
+const TWELVE = terms(12);
 
 const display = (id: string, latex: string) =>
   `<pre id="${id}"><code class="language-math">${latex.replaceAll("&", "&amp;")}</code></pre>`;
@@ -166,7 +167,9 @@ test(
           display("longer", "J(X) = \\frac{\\int_K^X c(x)\\,dx}{X - K} \\tag{2}") +
           display("rows", "\\begin{align} a &= b \\\\ c &= d \\end{align}") +
           display("wide", `${LONG} \\tag{3}`) +
-          display("last", "a = b"),
+          display("last", "a = b") +
+          display("margin", `${TWELVE} \\tag{4}`) +
+          display("plain", TWELVE),
       ),
     );
     const page = await openPage(
@@ -185,7 +188,7 @@ test(
         );
       }),
     );
-    expect(gaps).toHaveLength(5);
+    expect(gaps).toHaveLength(6);
     expect(Math.max(...gaps)).toBeLessThan(2);
 
     // One Tab stop takes the keyboard to a wide formula and scrolls it.
@@ -210,6 +213,18 @@ test(
       await expect
         .poll(async () => (await copy.boundingBox())?.x, { message: id })
         .toBeGreaterThan(x + width);
+    }
+
+    // Where the page has a margin, a numbered equation wider than the text takes the room
+    // it needs there and shows whole, as one without a number does.
+    await page.setViewportSize({ width: 1200, height: 844 });
+    const text = (await page.locator("#short").boundingBox())!.width;
+    for (const id of ["margin", "plain"]) {
+      const block = page.locator(`#${id}`);
+      await expect
+        .poll(async () => (await block.boundingBox())!.width, { message: id })
+        .toBeGreaterThan(text + 50);
+      expect(await block.evaluate((el) => el.scrollWidth - el.clientWidth), id).toBe(0);
     }
   },
 );

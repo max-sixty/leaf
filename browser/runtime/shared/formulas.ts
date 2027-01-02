@@ -33,6 +33,9 @@ export const isFormula = (element: Element): boolean =>
 // so the `<code>` ends in the room of Copy's seat (`.lf-code-copy`, integration.css). The
 // `<pre>`, which holds the Tab stop, is the one scroller, and a wide formula would run over
 // padding of its own, so the `<code>` is as wide as the formula and its room scrolls too.
+// It is a table because that is as wide as its block or, where wider, its content, and
+// because a numbered formula's own table, whose outer cells take half its width each to
+// center the formula, has WebKit ask for endless width unless it stands in a table's cell.
 const COPY_ROOM =
   "calc(var(--lf-block-control-inset) + var(--lf-code-copy-box) + var(--lf-clear))";
 const WRAPPING = `
@@ -53,24 +56,21 @@ pre:has(> code[${FORMULA_PAINT}="display"]) {
   overflow-x: auto;
   contain: inline-size;
 }
-code[${FORMULA_PAINT}="display"],
 code[${FORMULA_PAINT}="display"] > * {
   display: block;
 }
 code[${FORMULA_PAINT}="display"] {
+  display: table;
   box-sizing: border-box;
-  width: min-content;
-  min-width: 100%;
+  width: 100%;
   padding-right: ${COPY_ROOM};
 }`;
 
 // Temml sets a numbered formula as a table as wide as its block, with the number in the
 // last cell of its row, and leaves the number at that cell's start. `-webkit-right` aligns
-// a cell's MathML in Chromium and WebKit, where `right` aligns only its words. The
-// percentages that center the formula in the table also have Chromium and WebKit ask for
-// all the room a block may take (`layouts.css`), so the formula asks for none, and a table
-// wider than its block carries the room for Copy past its number. Temml counts a page's numbers from its `<body>`, which
-// no shadow root holds, so each formula counts its own rows.
+// a cell's MathML in Chromium and WebKit, where `right` aligns only its words. WebKit
+// fills the block only with a block-level table. Temml counts a page's numbers from its
+// `<body>`, which no shadow root holds, so each formula counts its own rows.
 const NUMBERS = `
 math {
   counter-reset: tmlEqnNo;
@@ -79,12 +79,8 @@ mtd:has(> .tml-tag, .tml-eqn) {
   text-align: right;
   text-align: -webkit-right;
 }
-math.tml-display:has(> mtable :is(.tml-tag, .tml-eqn)) {
-  width: 0;
-  min-width: 100%;
-  & > mtable {
-    border-right: ${COPY_ROOM} solid transparent;
-  }
+math.tml-display > mtable:has(.tml-tag, .tml-eqn) {
+  display: table;
 }
 .lf-echo :is(mtr ~ mtr:not(mtable mtable *), .tml-eqn) {
   display: none;

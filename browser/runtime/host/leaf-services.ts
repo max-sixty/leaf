@@ -20,7 +20,7 @@ import {
   Option,
   Schema,
   Semaphore,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { CommandDispatch, PageNavigation } from "../records/app-services.js";
 import { ThreadActions } from "../records/thread/actions.js";
 import { fileRequestError } from "./file-api.js";
@@ -108,7 +108,8 @@ export class UndoAction extends silentByDefault(
 /** Where `Navigate` takes the user: one of these, told apart by its own field. */
 const Destination = Schema.Union([
   Schema.Struct({ work: Schema.String }),
-  Schema.Struct({ nextQuestionIn: Schema.String }),
+  // The region's id, or null for the whole page.
+  Schema.Struct({ nextQuestionIn: Schema.NullOr(Schema.String) }),
   Schema.Struct({
     item: Schema.String,
     reference: Schema.String,
@@ -657,10 +658,11 @@ export const leafServicesLayer = (
           Effect.sync(() => {
             if ("work" in to) void navigation.goTo(to.work, identity);
             else if ("nextQuestionIn" in to) {
+              const named = to.nextQuestionIn;
               const drawing = drawingOf(identity.scope);
-              const region =
-                drawing && elementNamed(readAtom, to.nextQuestionIn, drawing);
-              if (region) void navigation.nextWithin(region);
+              const region = named && drawing && elementNamed(readAtom, named, drawing);
+              if (region || named === null)
+                void navigation.nextQuestion(region || null, identity);
             } else
               void navigation.navigateToDatum(identity, to.reference, to.item, {
                 focus: to.focus ?? false,

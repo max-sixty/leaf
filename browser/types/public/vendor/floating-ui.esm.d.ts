@@ -8,4 +8,4 @@ export {
   offset,
   shift,
   size,
-} from "../deps/@floating-ui/dom/dist/floating-ui.dom.mjs";
+} from "../node_modules/@floating-ui/dom/dist/floating-ui.dom.mjs";

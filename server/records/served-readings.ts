@@ -814,7 +814,14 @@ export const ServedQuestion = named(
       thread: Schema.Null,
       message: Schema.Null,
       answer: Schema.NullOr(ServedAnswer),
-      passage: Schema.optionalKey(ServedAnchor),
+      passage: Schema.optionalKey(
+        Schema.Struct({
+          element: Schema.NullOr(Schema.String),
+          quote: Schema.String,
+          prefix: Schema.optionalKey(Schema.String),
+          suffix: Schema.optionalKey(Schema.String),
+        }),
+      ),
     }),
     Schema.Struct({
       ...QuestionBase,

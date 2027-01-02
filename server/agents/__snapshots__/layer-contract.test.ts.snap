@@ -233,6 +233,10 @@ exports[`Layer contract, docs parity, handling clauses & delivery routes > snaps
     "undo": [
       "handling:undo#0",
     ],
+    "undo of a decided suggestion": [
+      "handling:undo#0",
+      "handling:undo#1",
+    ],
   },
   "clauses": {
     "answering:reply#0": "If an event asks for work, post a one-line progress note before any other command, even a read: \`leaf thread reply <answer.ref> --progress --text "<what you will do>"\`. When the user asks for work outside the page, such as code, and not just an answer, first update the page's summary to say what's under way. When that work is done, first post the result in the thread, in a line and in a command that only replies. Then rewrite the opening so the first screen shows what changed this round, under a descriptive heading, and what still needs the user's attention. For code under review, show just the diff from the version they last saw, folded if long, and keep the version you now show for the next round. A real reply lights an unread dot that calls the user over and \`--progress\` does not, so reply once you have an answer or completed change, after testing the most likely counterexample to your answer. Read all waiting events and answer questions in words first with reply-only commands, since the user sees nothing until a command finishes. When your answer leaves the page wrong or out of date, declare the edit with \`--task "<edit>" --running "<line>"\`, even when the reply also asks a question. End each task with \`leaf task status <page> <reply-id> done\`, and reply with any unstated outcome, since ending a task posts nothing in the thread. For a single edit when nothing else waits, save it with your edit tool, and once it has saved answer with \`leaf thread reply <answer.ref> <declaration> <<'EOF'\`, which checks the source, activates the edit and needs no task. Run \`leaf page check\` only after the answer, even where the edit is a drawing. Move any thread whose passage you rewrote with \`--quote "<new words>"\`, and fix any answer overtaken by a later event in that answer's thread.",
@@ -277,6 +281,7 @@ exports[`Layer contract, docs parity, handling clauses & delivery routes > snaps
     "handling:reply#5": "Your widget questions in \`waiting\` stay in Questions until pressed, even if the user's words answered them. Check each one's \`text\`: if their reply settles every one and nothing else in the thread waits on them, close the thread (\`--resolve\` on a \`--done\` reply, or \`leaf thread resolve <page> <message>\`). Otherwise edit each answered widget's message to retire it (\`leaf thread edit <page> <message>\`, e.g. adding \`settled\` on \`lf-options\`).",
     "handling:resolve#0": "The user resolved this thread, clearing any questions you asked in it. Unanswered user messages or picks there still owe an answer. Any reply reopens the thread: pass \`--resolve\` on a \`--done\` reply to keep it closed, or settle with \`--no-reply\`.",
     "handling:undo#0": "The user withdrew the event in \`withdrawn\`.",
+    "handling:undo#1": "It decided a suggestion, which is open again. If you have since folded it into prose, put the \`<lf-suggestion>\` back under its id, between the words \`change.prefix\` and \`change.suffix\` give, with \`change.old\` and \`change.new\` in its slots and the markup each had.",
   },
 }
 `;

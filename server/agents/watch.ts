@@ -552,6 +552,8 @@ export const watchBetweenTurns = Effect.fn("watch.watchBetweenTurns")(function* 
 
   const interrupted = payload.hook_event_name === "Interrupt";
   const atPrompt = payload.hook_event_name === "UserPromptSubmit";
+  // The start hook takes a resumed session's pages up beside this one.
+  const atStart = payload.hook_event_name === "SessionStart";
   const nowMs = yield* Clock.currentTimeMillis;
   const beganEpochSeconds = Math.floor(nowMs) / 1000;
   const settledMs = nowMs + HOOK_TIMEOUT_SECONDS * 1000;
@@ -736,7 +738,7 @@ export const watchBetweenTurns = Effect.fn("watch.watchBetweenTurns")(function* 
           ended = "superseded";
           return null;
         }
-        if (livePages.length === 0) {
+        if (livePages.length === 0 && !(atStart && watchedPages.length === 0)) {
           ended = watchedPages.length === 0 ? "no-pages" : "server-down";
           return null;
         }

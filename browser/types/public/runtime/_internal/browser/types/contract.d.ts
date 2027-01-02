@@ -569,7 +569,12 @@ export type ServedQuestion = {
     "thread": null;
     "message": null;
     "answer": ServedAnswer | null;
-    "passage"?: ServedAnchor;
+    "passage"?: {
+        "element": string | null;
+        "quote": string;
+        "prefix"?: string;
+        "suffix"?: string;
+    };
 } | {
     "id": string;
     "prompt": ServedPrompt;

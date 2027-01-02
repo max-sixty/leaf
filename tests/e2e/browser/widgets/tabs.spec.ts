@@ -1441,6 +1441,9 @@ test("a search step onto a name in a shut drawer opens it at its bar", async ({
   await page.keyboard.press("/");
   const search = page.getByRole("searchbox", { name: "Search page text" });
   await search.fill("Zircon");
+  await expect(page.locator(".lf-page-search-status")).toHaveText("1 match");
+  await expect(strip).toBeHidden();
+  await search.press("Tab");
   await expect(page.locator(".lf-page-search-status")).toHaveText("1 of 1");
   await expect(strip).toBeVisible();
   await expect(toggle).toBeInViewport();
@@ -1449,6 +1452,7 @@ test("a search step onto a name in a shut drawer opens it at its bar", async ({
   await search.fill("");
   await expect(strip).toBeHidden();
   await search.fill("Zircon");
+  await search.press("Tab");
   await expect(strip).toBeVisible();
   await search.press("Escape");
   await expect(strip).toBeHidden();

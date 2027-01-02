@@ -78,6 +78,7 @@ import { answerDigits } from "/runtime/lib/keys.js";
 import { actionSymbol, symbolSvg } from "/runtime/lib/symbols.js";
 import { renderInline } from "/runtime/lib/inline.js";
 import { declaresCustomProperty } from "/runtime/lib/css-property.js";
+import { elementChildren } from "/runtime/lib/source-nodes.js";
 import { setAttrIfChanged, setTextIfChanged } from "/runtime/lib/dom-diff.js";
 import {
   nextTurn,
@@ -406,7 +407,7 @@ const fieldsIn = (host: Element) => {
 
 const FormArgs = Schema.Struct({
   interactive: Schema.Boolean,
-  /** Whether a setting would take an ⓘ where its pictures can open (`Parts.plain`). */
+  /** Whether a setting would take an ⓘ where its pictures can open (`partsOf`, `plain`). */
   infos: Schema.Boolean,
   /** The author's nodes, so a revision is read and filled again. */
   children: Schema.Any,
@@ -1325,22 +1326,6 @@ const Form = Mount.makeStream(
 
 // ---------- the author's nodes ----------
 
-type Parts = Readonly<{
-  submits: readonly SourceElement[];
-  /** The form they send. */
-  sent: SourceElement | undefined;
-  /** The words sent with the answer that stand among the buttons. */
-  said: readonly SourceElement[];
-  /** Each radio button's labels, with the button. */
-  picks: ReadonlyMap<SourceElement, SourceElement>;
-  /** Each node the view draws itself, and those that hold one. */
-  drawn: ReadonlySet<SourceElement>;
-  /** The settings of the choices whose options draw nothing of themselves, each of which
-   *  takes an ⓘ where its pictures can open. A view form's take none, since the preview
-   *  under them shows what they set. */
-  plain: ReadonlySet<SourceElement>;
-}>;
-
 const attrOf = (node: SourceElement, name: string) =>
   (node.attrs[name] ?? "").toLowerCase();
 
@@ -1363,103 +1348,11 @@ const isPreset = (node: SourceElement, id: string | undefined) =>
 const isControl = ({ tag }: SourceElement) =>
   ["input", "select", "textarea"].includes(tag);
 
-function partsOf({ children = [], attrs = {}, readonly, id }: Props): Parts {
-  const all: { node: SourceElement; around: readonly SourceElement[] }[] = [];
-  const visit = (nodes: readonly SourceNode[], around: readonly SourceElement[]) => {
-    for (const node of nodes) {
-      // A playground inside it, inert markup and a quotation are none of its own.
-      if (
-        typeof node === "string" ||
-        node.tag === "lf-playground" ||
-        node.tag === "template" ||
-        node.opaque ||
-        "data-lf-readonly" in { ...node.marks, ...node.attrs }
-      )
-        continue;
-      all.push({ node, around });
-      visit(node.children, [...around, node]);
-    }
-  };
-  visit(children, []);
-  const forms = all.flatMap(({ node }) => (node.tag === "form" ? [node] : []));
-  if (!forms.length) throw new Error("playground needs a <form> holding its fields");
-  // Each control's form: the one its `form` names, or else the one around it.
-  const owned = all.flatMap(({ node, around }) => {
-    const form =
-      "form" in node.attrs
-        ? forms.find(({ attrs }) => attrs.id === node.attrs.form)
-        : around.find(({ tag }) => tag === "form");
-    return form ? [{ node, form }] : [];
-  });
-  const submits = owned.filter(({ node, form }) => sends(node, form));
-  if (new Set(submits.map(({ form }) => form)).size > 1)
-    throw new Error(
-      "playground sends one form, and two have a submit button; give each its own lf-playground",
-    );
-  if (!submits.length && !readonly && !Object.hasOwn(attrs, "settled"))
-    throw new Error(
-      "playground asks a question that no button sends; give its <form> a submit button, or mark one that only explores `settled`",
-    );
-  const said = all.flatMap(({ node, around }) =>
-    node.tag === "output" && node.attrs.name && around.at(-1)?.tag === "footer"
-      ? [node]
-      : [],
-  );
-  const picks = new Map<SourceElement, SourceElement>();
-  const byId = new Map<string | undefined, SourceElement>();
-  for (const { node, around } of all) {
-    if (!isControl(node) || attrOf(node, "type") !== "radio" || !node.attrs.name)
-      continue;
-    byId.set(node.attrs.id, node);
-    const label = around.find(({ tag }) => tag === "label");
-    if (label) picks.set(label, node);
-  }
-  for (const { node } of all) {
-    const radio = node.tag === "label" && node.attrs.for && byId.get(node.attrs.for);
-    if (radio) picks.set(node, radio);
-  }
-  const viewSections = new Set(
-    all.flatMap(({ node, around }) =>
-      node.tag === "fieldset" &&
-      around.some((each) => each.tag === "form" && each !== forms[0])
-        ? [node]
-        : [],
-    ),
-  );
-  return {
-    submits: submits.map(({ node }) => node),
-    picks,
-    sent: submits[0]?.form,
-    said,
-    drawn: new Set(
-      all.flatMap(({ node, around }) =>
-        ["button", "form"].includes(node.tag) ||
-        isControl(node) ||
-        said.includes(node) ||
-        picks.has(node)
-          ? [...around, node]
-          : [],
-      ),
-    ),
-    plain: new Set(
-      all.flatMap(({ node }) => {
-        const options = node.tag === "fieldset" ? optionsOf(node, id) : [];
-        return options.length &&
-          !viewSections.has(node) &&
-          !options.some((option) => drawsItself(option.node))
-          ? [node]
-          : [];
-      }),
-    ),
-  };
-}
-
 // An option draws itself where it holds any element but its radio button, its `<small>`, and
 // its name where that wears the recommendation's chip.
 const drawsItself = ({ children }: SourceElement) =>
-  children.some(
+  elementChildren(children).some(
     (each) =>
-      typeof each !== "string" &&
       !["input", "small"].includes(each.tag) &&
       !(each.attrs.class ?? "").split(/\s+/).includes("lf-recommended"),
   );
@@ -1467,9 +1360,8 @@ const drawsItself = ({ children }: SourceElement) =>
 /** The options of `setting`, a fieldset of radios or presets, with what each sets, as form
  *  data, and the words of its `<small>`. */
 const optionsOf = (setting: SourceElement, id: string | undefined) =>
-  setting.children.flatMap((node) => {
-    if (typeof node === "string") return [];
-    const own = node.children.filter((each) => typeof each !== "string");
+  elementChildren(setting.children).flatMap((node) => {
+    const own = elementChildren(node.children);
     const { name, value } =
       own.find((each) => attrOf(each, "type") === "radio")?.attrs ?? {};
     const query = isPreset(node, id)
@@ -1481,23 +1373,112 @@ const optionsOf = (setting: SourceElement, id: string | undefined) =>
       ? []
       : [{ node, query, small: own.find(({ tag }) => tag === "small") }];
   });
+type Options = ReturnType<typeof optionsOf>;
+
+function partsOf({ children = [], attrs = {}, readonly, id }: Props) {
+  const all: { node: SourceElement; around: readonly SourceElement[] }[] = [];
+  const visit = (nodes: readonly SourceNode[], around: readonly SourceElement[]) => {
+    for (const node of elementChildren(nodes)) {
+      // A playground inside it, inert markup and a quotation are none of its own.
+      if (
+        node.tag === "lf-playground" ||
+        node.tag === "template" ||
+        node.opaque ||
+        "data-lf-readonly" in { ...node.marks, ...node.attrs }
+      )
+        continue;
+      all.push({ node, around });
+      visit(node.children, [...around, node]);
+    }
+  };
+  visit(children, []);
+
+  const forms: SourceElement[] = [];
+  const said: SourceElement[] = [];
+  const radios = new Map<string | undefined, SourceElement>();
+  const picks = new Map<SourceElement, SourceElement>();
+  const settings = new Map<SourceElement, Options>();
+  const plain = new Set<SourceElement>();
+  for (const { node, around } of all) {
+    if (node.tag === "form") forms.push(node);
+    if (node.tag === "output" && node.attrs.name && around.at(-1)?.tag === "footer")
+      said.push(node);
+    if (isControl(node) && attrOf(node, "type") === "radio" && node.attrs.name) {
+      radios.set(node.attrs.id, node);
+      const label = around.find(({ tag }) => tag === "label");
+      if (label) picks.set(label, node);
+    }
+    const options = node.tag === "fieldset" ? optionsOf(node, id) : [];
+    if (!options.length) continue;
+    settings.set(node, options);
+    if (
+      !around.some((each) => each.tag === "form" && each !== forms[0]) &&
+      !options.some((option) => drawsItself(option.node))
+    )
+      plain.add(node);
+  }
+  if (!forms.length) throw new Error("playground needs a <form> holding its fields");
+
+  // A `for` or a `form` may name what comes after it.
+  const submits: { node: SourceElement; form: SourceElement }[] = [];
+  const drawn = new Set<SourceElement>();
+  for (const { node, around } of all) {
+    const radio = node.tag === "label" && node.attrs.for && radios.get(node.attrs.for);
+    if (radio) picks.set(node, radio);
+    const form =
+      "form" in node.attrs
+        ? forms.find(({ attrs }) => attrs.id === node.attrs.form)
+        : around.find(({ tag }) => tag === "form");
+    if (form && sends(node, form)) submits.push({ node, form });
+    if (
+      ["button", "form"].includes(node.tag) ||
+      isControl(node) ||
+      said.includes(node) ||
+      picks.has(node)
+    )
+      for (const each of [...around, node]) drawn.add(each);
+  }
+  if (new Set(submits.map(({ form }) => form)).size > 1)
+    throw new Error(
+      "playground sends one form, and two have a submit button; give each its own lf-playground",
+    );
+  if (!submits.length && !readonly && !Object.hasOwn(attrs, "settled"))
+    throw new Error(
+      "playground asks a question that no button sends; give its <form> a submit button, or mark one that only explores `settled`",
+    );
+  return {
+    submits: submits.map(({ node }) => node),
+    /** The form they send. */
+    sent: submits[0]?.form,
+    /** The words sent with the answer that stand among the buttons. */
+    said,
+    /** Each radio button's labels, with the button. */
+    picks,
+    /** Each node the view draws itself, and those that hold one. */
+    drawn,
+    /** Each fieldset of options, with them. */
+    settings,
+    /** The settings of the choices whose options draw nothing of themselves, each of which
+     *  takes an ⓘ where its pictures can open. A view form's take none, since the preview
+     *  under them shows what they set. */
+    plain,
+  };
+}
 
 /** The elements that take the words of Leaf's headings (`--lf-playground-part`,
  *  `../defaults.css`) as their names, as a `<legend>` would name them. The settings' own
  *  name goes to the fieldset that holds them all, or else to their form. */
 function headed(children: readonly SourceNode[], sent: SourceElement | undefined) {
   const names = new Map<SourceElement, string>();
-  const elements = (nodes: readonly SourceNode[]) =>
-    nodes.filter((node): node is SourceElement => typeof node !== "string");
   const name = (node: SourceElement, words: string) => {
     if (!("aria-label" in node.attrs)) names.set(node, words);
   };
   const plain = (node: SourceElement) =>
     node.tag === "fieldset" &&
-    !elements(node.children).some(({ tag }) => tag === "legend");
-  const forms = elements(children).filter(({ tag }) => tag === "form");
+    !elementChildren(node.children).some(({ tag }) => tag === "legend");
+  const forms = elementChildren(children).filter(({ tag }) => tag === "form");
   for (const form of forms) {
-    const parts = elements(form.children).filter(
+    const parts = elementChildren(form.children).filter(
       (node) =>
         !["footer", "button"].includes(node.tag) && attrOf(node, "type") !== "hidden",
     );
@@ -1505,7 +1486,7 @@ function headed(children: readonly SourceNode[], sent: SourceElement | undefined
     const presets = parts.filter(
       (node) =>
         node.tag === "fieldset" &&
-        elements(node.children).some(({ attrs }) => attrs.command === "--set"),
+        elementChildren(node.children).some(({ attrs }) => attrs.command === "--set"),
     );
     for (const each of presets.filter(plain)) name(each, "Presets");
     const [first, ...others] = parts.filter((node) => !presets.includes(node));
@@ -1798,10 +1779,13 @@ const letGo = ({ held }: Model) =>
 const stands = (held: Model["held"]) => held === "aimed" || held === "pinned";
 
 /** What was last sent, the button that sent it, and whether the form still matches it. */
-function submissionState(props: Props, model: Model) {
+function submissionState(
+  props: Props,
+  model: Model,
+  submits: readonly SourceElement[],
+) {
   const sent = sentIn(props.state);
   if (!sent) return { sent, sender: undefined, matchesSubmitted: false };
-  const { submits } = partsOf(props);
   return {
     sent,
     sender:
@@ -2082,7 +2066,7 @@ export const Playground = Html.component({
       const { props, model } = $;
       if (!props.state?.choose?.available) return $;
       const { submits } = partsOf(props);
-      const { sender, matchesSubmitted } = submissionState(props, model);
+      const { sender, matchesSubmitted } = submissionState(props, model, submits);
       // Enter in a field sends the answer the user gave again.
       const button = (entered && sender) || submits[at]!;
       if (matchesSubmitted && button === sender) return $;
@@ -2133,7 +2117,15 @@ export const Playground = Html.component({
   view: (h, model) => {
     const { props } = h;
     const interactive = !props.readonly;
-    const { submits, sent: sending, said, picks, drawn, plain } = partsOf(props);
+    const {
+      submits,
+      sent: sending,
+      said,
+      picks,
+      drawn,
+      settings,
+      plain,
+    } = partsOf(props);
     const children = props.children ?? [];
     const controls = Object.hasOwn(props.attrs, "controls");
     const named = controls
@@ -2144,7 +2136,7 @@ export const Playground = Html.component({
     const choose = props.state?.choose;
     const ready = Boolean(choose?.available);
     const { sent, sender, matchesSubmitted } = interactive
-      ? submissionState(props, model)
+      ? submissionState(props, model, submits)
       : { sent: null, sender: undefined, matchesSubmitted: false };
     const marked = sent !== null && (matchesSubmitted || !settled(props));
     const delivered = Boolean(choose?.delivered);
@@ -2310,15 +2302,14 @@ export const Playground = Html.component({
     };
 
     // Which of a setting's options is selected.
-    type Options = ReturnType<typeof optionsOf>;
     const selectedIn = (options: Options, held = values) =>
       options.findIndex(({ query }) => holds(held, settingsOf(query, model.fields)));
     // The option whose ⓘ the user aims at, its setting, and its picture, which shows the
     // preview with that option set. The others' wait behind it, so moving to one keeps
     // the open frames.
     const { tip, pictured } = model;
-    const setting = [...drawn].find(({ key }) => key === tip?.setting);
-    const options = setting ? optionsOf(setting, props.id) : [];
+    const setting = [...settings.keys()].find(({ key }) => key === tip?.setting);
+    const options = (setting && settings.get(setting)) ?? [];
     const pointed = options.findIndex(({ node }) => node.key === tip?.option);
     const selectedAt = selectedIn(options);
     const drawPictures = () =>
@@ -2448,7 +2439,7 @@ export const Playground = Html.component({
         return laidOut ? drawSaid(node) : renderSource(h, node, { attrs });
       if (node.tag === "button")
         return renderSource(h, node, { attrs: interactive ? {} : { disabled: true } });
-      const own = laidOut && node.tag === "fieldset" ? optionsOf(node, props.id) : [];
+      const own = (laidOut && settings.get(node)) || [];
       // One picture for each option, and one of the live settings, which shows while none
       // of them stands.
       const infos = plain.has(node) && own.length + 1 <= (model.room ?? Infinity);

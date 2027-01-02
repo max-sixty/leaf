@@ -266,6 +266,7 @@ test(
     await expect(page.getByRole("radio", { name: "Phone" })).toBeChecked();
     await rendered(page);
     await scrollSettled(page);
-    expect(await topOf(phone)).toBe(top);
+    // WebKit scrolls by whole pixels.
+    expect(Math.abs((await topOf(phone)) - top)).toBeLessThanOrEqual(1);
   },
 );

@@ -125,12 +125,9 @@ test("a rendered Markdown caret keeps its exact source position in long and stru
   // A caret before an escaped first character stands before its backslash, which a
   // key there would otherwise split from the character it escapes, and one before
   // code's first character stays in the code, though the fence's language spells it.
-  // Code the opening line holds stands on that line.
   for (const [source, word, at] of [
     ["```py\nalpha()\n```", "alpha", 6],
     ["```sh\nsh run.sh\n```", "sh", 6],
-    ["```sh run.sh\nthen\n```", "run", 6],
-    ["```sh run.sh\nthen\n```", "then", 13],
   ]) {
     const body = document.createElement("div");
     body.innerHTML = renderMarkdown(source, {});
@@ -370,21 +367,20 @@ test("Markdown readings share one dialect, safe destinations and native structur
   const { fragmentWords, renderMarkdown, renderInlineMarkdown } =
     await import("/runtime/shared/markdown.js");
   const body = document.createElement("div");
-  // A `---` under a line is a rule, and a line's leading spaces show as typed, where a
-  // file reads a heading and code.
+  // As on GitHub, a `---` under a line makes it a heading, and four spaces make code. The
+  // heading's underline is a line the block below it stands clear of.
   body.innerHTML = renderMarkdown(
     "<div>\n**bold**\n</div>\n\n<div>\nHeading\n---\n\n    leading spaces",
   );
   assert.equal(
     body.innerHTML,
-    '<p data-lf-gap="0">&lt;div&gt;<br><strong>bold</strong><br>&lt;/div&gt;</p>\n<p data-lf-gap="1">&lt;div&gt;<br>Heading</p>\n<hr data-lf-gap="0">\n<p data-lf-gap="1">    leading spaces</p>\n',
+    '<p data-lf-gap="0">&lt;div&gt;<br><strong>bold</strong><br>&lt;/div&gt;</p>\n<h2 data-lf-gap="1">&lt;div&gt;<br>Heading</h2>\n<pre data-lf-gap="2"><code>leading spaces\n</code></pre>\n',
   );
-  // Each line of a paragraph outside a container shows the spaces it starts with, and a
-  // backslash it ends with.
+  // A paragraph drops the spaces its lines start with, and a backslash that ends one.
   body.innerHTML = renderMarkdown("if x:\n    go **on**\\\n  or\n\n  - item\n    more");
   assert.equal(
     body.querySelector("p").innerHTML,
-    "if x:<br>    go <strong>on</strong>\\<br>  or",
+    "if x:<br>go <strong>on</strong><br>or",
   );
   assert.equal(body.querySelector("li").innerHTML, "item<br>more");
   body.innerHTML = renderMarkdown("- [x] Done\n- [ ] Todo");
@@ -561,7 +557,7 @@ test("editor tokens retain native constructs and exact source syntax after parse
     ["* *e*", "*e*"],
     ["> * **b** w", "**b**"],
     ["> * a\n>   *e*", "*e*"],
-    ["__init__ and **b** in a__b__c", "**b**"],
+    ["a__b__c and __init__ and **b**", "__init__"],
   ]) {
     const emphasis = placedMarkdownTokens(source).find(({ token }) =>
       /^(em|strong)_open$/.test(token.type),
@@ -578,6 +574,7 @@ test("editor tokens retain native constructs and exact source syntax after parse
       ["&amp;", "&"],
       ["\\*", "*"],
       ["&#123;", "{"],
+      ["\\", ""],
     ],
   );
   // A task item's box stands on its brackets.
@@ -588,7 +585,7 @@ test("editor tokens retain native constructs and exact source syntax after parse
   assert.equal(task.slice(box.from, box.to), "[x]");
 });
 
-test("a fence shows the words on its opening line", async () => {
+test("a fence names its language on its opening line, and shows none of it", async () => {
   const { renderMarkdown } = await import("/runtime/lib/markdown.js");
   const code = (source) => {
     const body = document.createElement("div");
@@ -599,12 +596,7 @@ test("a fence shows the words on its opening line", async () => {
   for (const [source, expected] of [
     ["```py\nx\n```", ["language-py", "x\n"]],
     ["```  py  \nx\n```", ["language-py", "x\n"]],
-    ["```read this\nx\n```", ["", "read this\nx\n"]],
-    ["```read this\nx", ["", "read this\nx"]],
-    ["> ```read this\n> x", ["", "read this\nx"]],
-    ["```read this", ["", "read this\n"]],
-    ["```word", ["", "word\n"]],
-    ["```word\n```", ["", "word\n"]],
+    ["```read this\nx\n```", ["language-read", "x\n"]],
     ["```\nx\n```", ["", "x\n"]],
   ])
     assert.deepEqual(code(source), expected, source);
@@ -631,7 +623,8 @@ test("block markers retain native source spans inside containers and fences", as
     ["````\n```\nbody\n````", [["fence", ["````", "````"]]]],
     ["~~~\n```\nbody\n~~~", [["fence", ["~~~", "~~~"]]]],
     ["```py\nbody\n```", [["fence", ["```py", "```"]]]],
-    ["``` two words\nbody\n```", [["fence", ["```", "```"]]]],
+    ["``` two words\nbody\n```", [["fence", ["``` two words", "```"]]]],
+    ["Two\nlines\n===", [["heading_open", ["==="]]]],
     [
       "> 1. ~~~\n>    ```\n>    body",
       [

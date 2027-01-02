@@ -125,6 +125,16 @@ export const press = (w: Locator, name: string) => btn(w, name).click();
 export const radio = (s: Page | Locator, name: string) =>
   s.getByRole("radio", { name, exact: true });
 export const switchRadio = (s: Page | Locator, name: string) => radio(s, name).click();
+export const optionsOf = (w: Locator) =>
+  w.getByRole("group", { name: "Recording options", exact: true });
+/** Opens the recording's options, uses them, and closes them from the keyboard. */
+export async function inOptions(w: Locator, act: () => Promise<void>) {
+  await press(w, "Recording options");
+  await act();
+  await expect(optionsOf(w)).toBeVisible();
+  await w.page().keyboard.press("Escape");
+  await expect(optionsOf(w)).toBeHidden();
+}
 export const timelineOf = (w: Locator) =>
   w.getByRole("group", { name: "Recording timeline", exact: true });
 export const momentRow = (w: Locator, label: string) =>

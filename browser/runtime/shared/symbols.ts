@@ -107,6 +107,7 @@ const ACTIONS: Record<string, { name: string; symbol: string }> = {
   design: { name: "Design", symbol: "sliders" },
   dictate: { name: "Dictate", symbol: "microphone" },
   discard: { name: "Discard", symbol: "undo" },
+  dismiss: { name: "Dismiss", symbol: "cross" },
   draw: { name: "Draw", symbol: "scribble" },
   edit: { name: "Edit", symbol: "edit" },
   expand: { name: "Expand", symbol: "expand" },

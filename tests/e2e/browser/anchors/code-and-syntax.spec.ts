@@ -817,7 +817,6 @@ test("shell commands share colors in plain code, widgets, and diffs", async ({
     )!;
     return {
       widget: read(document.querySelector("#shell-widget")!),
-      diff: read(diff),
       source: document.querySelector("#shell-plain code")!.textContent,
       diffSource: diff.textContent,
     };
@@ -825,7 +824,15 @@ test("shell commands share colors in plain code, widgets, and diffs", async ({
   expect(spans.source).toBe(source);
   expect(spans.diffSource).toBe(source.trimEnd());
 
-  const bySurface = { plain: plainTokens, widget: spans.widget, diff: spans.diff };
+  const added = page.locator(
+    '#shell-diff [data-line][data-line-type="change-addition"]',
+  );
+  await expect.poll(() => readSyntaxHighlights(added)).not.toHaveLength(0);
+  const bySurface = {
+    plain: plainTokens,
+    widget: spans.widget,
+    diff: await readSyntaxHighlights(added),
+  };
   const plainPalette = new Set(plainTokens.map((t) => t.color));
   for (const tokens of Object.values(bySurface)) {
     for (const [color, text] of [
@@ -854,31 +861,30 @@ test("shell commands share colors in plain code, widgets, and diffs", async ({
 
   const inherited = await page.evaluate(() =>
     (window as Window & { lfUnwatched<T>(fn: () => T): T }).lfUnwatched(() => {
-      const plain = document.querySelector("#shell-plain code")!;
-      const plainRange = [...CSS.highlights.get("lf-syntax-syn-name")!].find(
-        (r) =>
-          plain.contains(r.startContainer) &&
-          (r.startContainer as Text).data.slice(r.startOffset, r.endOffset) === "leaf",
-      )!;
-      const plainHolder = plainRange.startContainer.parentElement!;
-      const spanTokens = [
-        document.querySelector("#shell-widget")!,
-        document.querySelector("#shell-diff")!,
-      ].map((root) =>
-        [...root.querySelectorAll("[data-lf-syn]")].find(
-          (token) => token.textContent === "leaf",
-        )!,
-      );
+      const holders = ["#shell-plain code", "#shell-diff"].map((selector) => {
+        const root = document.querySelector(selector)!;
+        return [...CSS.highlights.get("lf-syntax-syn-name")!].find(
+          (r) =>
+            root.contains(r.startContainer) &&
+            (r.startContainer as Text).data.slice(r.startOffset, r.endOffset) ===
+              "leaf",
+        )!.startContainer.parentElement!;
+      });
+      const token = [
+        ...document.querySelector("#shell-widget")!.querySelectorAll("[data-lf-syn]"),
+      ].find(({ textContent }) => textContent === "leaf")!;
       const readAll = () => [
-        getComputedStyle(plainHolder, "::highlight(lf-syntax-syn-name)").color,
-        ...spanTokens.map((token) => getComputedStyle(token).color),
+        ...holders.map(
+          (holder) => getComputedStyle(holder, "::highlight(lf-syntax-syn-name)").color,
+        ),
+        getComputedStyle(token).color,
       ];
       const before = readAll();
       document.documentElement.style.setProperty("--lf-syn-name", "#a12345");
       return {
         before,
         after: readAll(),
-        connected: plainHolder.isConnected && spanTokens.every((t) => t.isConnected),
+        connected: [...holders, token].every((holder) => holder.isConnected),
       };
     }),
   );
@@ -922,6 +928,15 @@ diff --git a/notes.md b/notes.md
   await waitForDiffRendered(page);
 
   await test.step("each file renders in its own language, keeps indicators unselectable, and holds scheme contrast", async () => {
+    await expect
+      .poll(() => readSyntaxHighlights(page.locator("#patch")))
+      .not.toHaveLength(0);
+    const inks = new Map<string, [string, string, string][]>();
+    for (const line of await page.locator("#patch [data-line]").all())
+      inks.set(
+        (await line.getAttribute("data-lf-item"))!,
+        (await readSyntaxHighlights(line)).map((t) => [t.style, t.text, t.fontStyle]),
+      );
     const files = await page.evaluate(() =>
       [...document.querySelectorAll("#patch details")].map((d) => {
         const p = d.querySelector(".lf-diff-path")!;
@@ -941,11 +956,7 @@ diff --git a/notes.md b/notes.md
             text: l.textContent ?? "",
             indicator: getComputedStyle(l, "::before").content,
             indicatorSelect: getComputedStyle(l, "::before").userSelect,
-            colors: [...l.querySelectorAll<HTMLElement>("[data-lf-syn]")].map((s) => [
-              s.style.color,
-              s.textContent ?? "",
-              getComputedStyle(s).fontStyle,
-            ]),
+            item: l.dataset["lfItem"]!,
           })),
           separators: [...d.querySelectorAll("[data-separator]")].map((s) =>
             (s.textContent ?? "").trim(),
@@ -967,7 +978,12 @@ diff --git a/notes.md b/notes.md
         };
       }),
     );
-    const byPath = Object.fromEntries(files.map((f) => [f.path, f.lines]));
+    const byPath = Object.fromEntries(
+      files.map((f) => [
+        f.path,
+        f.lines.map((l) => ({ ...l, colors: inks.get(l.item) ?? [] })),
+      ]),
+    );
     expect(new Set(Object.keys(byPath))).toEqual(
       new Set(["gateway/limits.py", "gateway/config.yaml", "deploy/Dockerfile"]),
     );
@@ -1154,9 +1170,22 @@ diff --git a/notes.md b/notes.md
           marks: [...line.querySelectorAll("[data-diff-span]")].map(
             (span) => span.textContent ?? "",
           ),
-          inked: [
-            ...line.querySelectorAll<HTMLElement>("[data-diff-span] [data-lf-syn]"),
-          ].map((span) => [span.style.color, span.textContent ?? ""]),
+          inked: [...CSS.highlights].flatMap(([name, highlight]) =>
+            [...highlight]
+              .filter(
+                ({ startContainer: { parentElement: at } }) =>
+                  name.startsWith("lf-syntax-") &&
+                  line.contains(at) &&
+                  at!.closest("[data-diff-span]"),
+              )
+              .map((range) => [
+                `var(--lf-${name.slice("lf-syntax-".length)})`,
+                (range.startContainer as Text).data.slice(
+                  range.startOffset,
+                  range.endOffset,
+                ),
+              ]),
+          ),
           linePaint: getComputedStyle(line.parentElement!).backgroundColor,
           prePaint: getComputedStyle(line.closest("pre")!).backgroundColor,
           markPaint: [...line.querySelectorAll("[data-diff-span]")].map((span) => {

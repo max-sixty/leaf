@@ -47,8 +47,12 @@ type Tokenized = {
 export declare function tokenHighlight(style: {
     color?: string | undefined;
 }, prefix?: string): Highlight | null;
+export type PaintedRange = readonly [Highlight, StaticRange];
+/** Paints `tokens` over the text under `parent`, which they spell in order, registering
+ * one `StaticRange` per text-node slice on its color's `lf-syntax-*` `Highlight`, and
+ * returns what it registered, for the caller to take off. The nodes stay untouched. */
+export declare function paintTokens(parent: Node, tokens: readonly SyntaxToken[]): PaintedRange[];
 export declare function tokenLines(tokens: readonly SyntaxToken[]): [SyntaxToken[], ...SyntaxToken[][]];
-export declare const hangColumns: (text: string, tab: number) => number;
 export declare function codePieces<T extends {
     text: string;
 }>(tokens: readonly T[], column: number): T[][];

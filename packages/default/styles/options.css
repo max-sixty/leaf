@@ -257,7 +257,7 @@ lf-options[multiple] > lf-option > [part~="mark"],
 lf-options[multiple] > [part~="write"]::before {
   border-radius: calc(var(--lf-r) / 2);
 }
-lf-option > [part~="mark"]:empty::before,
+lf-option > [part~="mark"]:where(:empty)::before,
 lf-options > [part~="write"]::before {
   content: "";
   display: block;
@@ -370,7 +370,7 @@ lf-options[multiple]:not(:has(> lf-option[label])) > lf-option[selected] {
     ):hover {
     --lf-surface: color-mix(in srgb, var(--lf-card) 94%, var(--lf-ink));
     border-color: var(--lf-muted);
-    & > [part~="mark"]::before {
+    & > [part~="mark"]:not([part~="kept"])::before {
       border-color: var(--lf-ink);
     }
   }

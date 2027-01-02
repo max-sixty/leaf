@@ -302,6 +302,61 @@ const testClaudeCodeRegistryAndCoordinator = Effect.fnUntraced(function* ({
     yield* harnesses.liveTurn({ name: "claude-code", session: "s1", agent: "Claude" }),
   );
 
+  // A subagent works past the interruption and on through a later prompt, and through the
+  // dialogs of its turn. What the interrupted turn started stops once the session rests.
+  {
+    const page = yield* initPage(path.join(dir, "outlived"));
+    yield* claimSession(page, { id: "s-out" });
+    const at = (event: string, prompt: string) =>
+      TestClock.adjust("1 second").pipe(
+        Effect.andThen(hook("claude-code", event, "s-out", { prompt_id: prompt })),
+      );
+    const status = (is: string) =>
+      TestClock.adjust("1 second").pipe(Effect.andThen(setReg("s-out", is)));
+    const state = actOf(page).pipe(Effect.map((a) => a.own_tasks[0]!.state));
+    yield* status("busy");
+    yield* at("UserPromptSubmit", "t1");
+    yield* declareWork(page, "Checking results", { session: "s-out" });
+    yield* at("Interrupt", "t1");
+    yield* at("UserPromptSubmit", "t2");
+    assert.strictEqual(yield* state, "running");
+    yield* status("waiting");
+    yield* status("busy");
+    assert.strictEqual(yield* state, "running");
+    yield* at("Stop", "t2");
+    yield* at("UserPromptSubmit", "t3");
+    assert.strictEqual(yield* state, "running");
+    yield* at("Stop", "t3");
+    yield* status("idle");
+    assert.strictEqual(yield* state, "stalled");
+    yield* status("busy");
+    yield* at("UserPromptSubmit", "t4");
+    assert.strictEqual(yield* state, "stalled");
+  }
+
+  // A prompt queued behind a cut turn makes the session busy again before the turn's hook
+  // is read, which is no subagent working on.
+  for (const [event, cut] of [
+    ["Interrupt", {}],
+    ["Stop", { turn_cut: true }],
+  ] as const) {
+    const sid = `s-queued-${event}`;
+    const page = yield* initPage(path.join(dir, sid));
+    yield* claimSession(page, { id: sid });
+    yield* setReg(sid, "busy");
+    yield* TestClock.adjust("1 second");
+    yield* hook("claude-code", "UserPromptSubmit", sid, { prompt_id: "t1" });
+    yield* declareWork(page, "Checking results", { session: sid });
+    yield* TestClock.adjust("1 second");
+    const ended_at = (yield* DateTime.now).epochMilliseconds / 1000;
+    yield* TestClock.adjust("20 millis");
+    yield* setReg(sid, "busy");
+    yield* TestClock.adjust("300 millis");
+    yield* hook("claude-code", event, sid, { prompt_id: "t1", ended_at, ...cut });
+    yield* hook("claude-code", "UserPromptSubmit", sid, { prompt_id: "t2" });
+    assert.strictEqual((yield* actOf(page)).own_tasks[0]!.state, "stalled", event);
+  }
+
   // A session still listening after a failed request goes on with nothing until the user
   // says so, whether or not the agent had started what it took in. One whose turn the agent
   // ended is reminded of what it left.
@@ -1226,6 +1281,54 @@ describe("agents/activity-contracts", () => {
           }),
         },
         testClaudeCodeRegistryAndCoordinator,
+      ),
+  );
+
+  it.effect.each(["claude-code", "codex", "antigravity"] as const)(
+    "a later prompt in %s goes on with what an earlier turn left running, and not with what an interruption ended",
+    (harness) =>
+      withAgentEnv(
+        { prefix: "leaf-act-cut-", sid: "s1", clock: "2026-12-01T10:00:00Z" },
+        ({ dir, path }) =>
+          Effect.gen(function* () {
+            const page = yield* initPage(path.join(dir, "page"));
+            yield* claimSession(page, { id: "s1", harness });
+            const on = (event: string, turn: string) =>
+              TestClock.adjust("1 second").pipe(
+                Effect.andThen(
+                  harness === "antigravity"
+                    ? hook(
+                        harness,
+                        event === "UserPromptSubmit" ? "PreInvocation" : event,
+                        "s1",
+                        { conversationId: "s1", invocationNum: 0 },
+                      )
+                    : hook(harness, event, "s1", { turn_id: turn }),
+                ),
+              );
+            const reasons = actOf(page).pipe(
+              Effect.map((a) => a.own_tasks.map((t) => [t.state, t.reason])),
+            );
+
+            yield* on("UserPromptSubmit", "t1");
+            yield* declareWork(page, "Watching the build");
+            // Claude Code and Codex may carry on past a Stop, which hands over what is due.
+            yield* on("Stop", "t1");
+            yield* on("UserPromptSubmit", "t2");
+            yield* declareWork(page, "Checking results");
+            assert.deepStrictEqual(yield* reasons, [
+              ["running", null],
+              ["running", null],
+            ]);
+
+            // Antigravity runs no hook for it.
+            if (harness !== "antigravity") yield* on("Interrupt", "t2");
+            yield* on("UserPromptSubmit", "t3");
+            assert.deepStrictEqual(yield* reasons, [
+              ["running", null],
+              ["stalled", "stopped"],
+            ]);
+          }),
       ),
   );
 

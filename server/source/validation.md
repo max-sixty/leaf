@@ -171,10 +171,10 @@ only evidence, since it can differ from what a widget draws. It is used to:
   words it means. If they don't hold it, the quote is taken as given, since a script may
   draw it, and the agent gets a note (`anchor-capture.ts`);
 - move a thread as a revision activates. An open thread goes to its element when the
-  files held its quote before and no longer do. When it has no element there, it goes to
-  the block that took the place of its own, as the page's history pairs them
-  (`placesTaken` in `page-history.ts`), and is detached when nothing did (`revisionMoves`
-  in `records/source-checks.ts`);
+  files held its quote before and no longer do. When it has no element there, a thread on
+  a passage goes to the block that took the place of the passage's, as the page's history
+  pairs them (`placesTaken` in `page-history.ts`). A thread left with no place is detached
+  (`revisionMoves` in `records/source-checks.ts`);
 - tell the agent about a selection in data. A change to data makes no revision and moves
   no thread. An anchor with an `identity` follows its subject from one value to the next
   ([events.md, "Anchors"](../records/events.md#anchors)). When the new value no longer

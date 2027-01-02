@@ -127,19 +127,20 @@ const quoteContext = (passages: Passages, lo: number, hi: number): QuoteContext 
   };
 };
 
-/** Says where a thread stands once the element its anchor names, or its quote where it
- *  names none, has left the page that said `was` and now says `is`: on the block that took
- *  the place of the one it was about (`placesTaken`), by that block's id or else its
- *  words. Null where nothing did. */
+/** Says where a thread on a passage stands once its words, and any element its anchor
+ *  names, have left the page that said `was` and now says `is`: on the block that took the
+ *  place of the one holding them (`placesTaken`), by that block's id or else its words.
+ *  Null where nothing did, and for a comment on a whole element, which is about that
+ *  element and not one put in its place. */
 export const successorAnchors = (was: Passages, is: Passages) => {
   const blocks = was.blocks;
   const taken = placesTaken(blocks, is.blocks);
   return (anchor: NonNullable<ServedAnchor>): ServedAnchor => {
     // Words Leaf couldn't tell from another copy claim no place to succeed to.
-    if (anchor.detached) return null;
+    if (anchor.detached || !anchor.quote) return null;
     const element = anchor.element || null;
     const [prefix, suffix] = [anchor.prefix ?? "", anchor.suffix ?? ""];
-    const hits = copies(was, anchor.quote ?? "", element);
+    const hits = copies(was, anchor.quote, element);
     const [hit, other] =
       hits.length > 1
         ? hits.filter(
@@ -148,9 +149,9 @@ export const successorAnchors = (was: Passages, is: Passages) => {
               was.text.slice(end).trimStart().startsWith(suffix.trim()),
           )
         : hits;
-    if (other !== undefined) return null;
-    const index = blocks.findLastIndex(({ id, named, span: [start, end] }) =>
-      hit ? start <= hit.start && hit.start < end : named && id === element,
+    if (!hit || other) return null;
+    const index = blocks.findLastIndex(
+      ({ span: [start, end] }) => start <= hit.start && hit.start < end,
     );
     const block = index < 0 ? null : taken(index);
     if (!block) return null;

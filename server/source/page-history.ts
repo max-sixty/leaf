@@ -186,8 +186,9 @@ const follow = (
 };
 
 /** Finds the block of `is` that stands where the block at an index of `was` stood: the
- *  one it continues as, or else, where an edit took it out, the first new block the edit
- *  put there, as where a list replaces a paragraph. Null where the edit put none. */
+ *  one it continues as, or else, where an edit took it out, one of the new blocks the edit
+ *  put there. Those replace the ones it took out in order, and the last stands for any
+ *  left over, as where two paragraphs become one. Null where the edit put none. */
 export const placesTaken = (
   was: ReadonlyArray<PassageBlock>,
   is: ReadonlyArray<PassageBlock>,
@@ -204,12 +205,13 @@ export const placesTaken = (
     let grown = 0;
     for (const { at, drop, add } of splices) {
       const from = at - grown;
-      if (from <= index && index < from + drop)
-        return (
-          is
-            .slice(at, at + add.length)
-            .find((_, i) => list[at + i]!.passage === fresh) ?? null
+      if (from <= index && index < from + drop) {
+        const added = is.filter(
+          (_, i) => at <= i && i < at + add.length && list[i]!.passage === fresh,
         );
+        const kept = list.filter(({ passage }) => from <= passage && passage < index);
+        return added[index - from - kept.length] ?? added.at(-1) ?? null;
+      }
       grown += add.length - drop;
     }
     return null;

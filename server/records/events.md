@@ -191,10 +191,9 @@ it:
 - **`kept`**, by draft, the edit the user had saved there and the agent hadn't been told
   of as this revision rewrote the draft or marked it `invalidated` ("Widget answers").
 - **`moved`**, where the revision leaves each open thread whose words or part it
-  dropped: on the thread's element where that survives; otherwise on the whole block
-  that took the place of the one it was about, by that block's id or its words
-  (`successorAnchors`); and nowhere, which detaches the thread, where the revision put
-  nothing there. It never picks words within a block: only the agent knows what its
+  dropped: on the thread's element where that survives; otherwise, for a thread on a
+  passage, on the whole block that took the place of the one holding it, by that block's
+  id or its words (`successorAnchors`); and else nowhere, which detaches the thread. It never picks words within a block: only the agent knows what its
   rewrite did with them, so only a reply places the thread on a new passage, and one that
   brings the revision and places its own thread wins. A change to data makes no revision and
   moves no thread.

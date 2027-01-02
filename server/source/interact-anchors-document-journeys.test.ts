@@ -407,6 +407,12 @@ describe("Anchor & thread-projection journeys", () => {
             next,
           ],
           [
+            "two paragraphs renamed",
+            `<p id="a">Fares rose.</p><p id="b">The ferry leaves at nine.</p>`,
+            `<p id="c">It is free.</p><p id="d">${next}</p>`,
+            { element: "d" },
+          ],
+          [
             "a repeated cell",
             "<table><tr><td>Nine</td><td>Nine</td></tr></table>",
             "<table><tr><td>Ten</td><td>Two</td></tr></table>",

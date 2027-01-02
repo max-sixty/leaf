@@ -9,7 +9,12 @@ import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { leafPage, type ServedPage, type ServeFixture } from "../../harness/serve.ts";
 import { openPage, sending } from "../../harness/waits.ts";
-import { altClick, openCompactComment } from "../aim/helpers.ts";
+import {
+  altClick,
+  enterDesignMode,
+  legendFor,
+  openCompactComment,
+} from "../aim/helpers.ts";
 
 const anchorsInPage = inPage<typeof Anchors>("tests/in_page/anchors.js");
 
@@ -38,6 +43,7 @@ export default Html.component({
             ),
           ),
         ),
+        h.p.class("total").id(h.id("total")).children("Every row is open."),
       ),
     ),
 });
@@ -170,6 +176,35 @@ test(
     });
   },
 );
+
+test("a comment on what a widget gave an id as it drew is on the widget", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  // The id is the drawing's, and the next one may not have it.
+  const served = await open(page, serve, isolatedSession.dir);
+  const total = page.locator("#rows .total");
+  await expect(total).toHaveAttribute("id", /./);
+  const last = async () =>
+    (await served.readEvents()).findLast(({ kind }) => kind === "comment")!["anchor"];
+
+  await altClick(total);
+  await openCompactComment(page, "On it");
+  await sending(page, "On it", () => page.keyboard.press("Enter"));
+  expect(await last()).toEqual({ element: "rows" });
+
+  await page.keyboard.press("Escape");
+  await total.click({ clickCount: 3 });
+  expect(await commented(page, served, "On its words")).toMatchObject({
+    element: "rows",
+    quote: "Every row is open.",
+  });
+
+  await enterDesignMode(page);
+  await expect(legendFor(page, "rows")).toBeVisible();
+  await expect(legendFor(page, (await total.getAttribute("id"))!)).toHaveCount(0);
+});
 
 test(
   "a press beside a picture's parts takes c off the part its keys stand on",

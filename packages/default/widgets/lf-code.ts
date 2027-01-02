@@ -316,7 +316,7 @@ function follow(row: HTMLSpanElement, id: string | null) {
     id && (root instanceof Document || root instanceof ShadowRoot)
       ? root.getElementById(id)
       : null;
-  if ((hands.get(scroller) ?? 0) > (followed ? (hands.get(followed) ?? 0) : 0)) return;
+  if ((hands.get(scroller) ?? 0) >= (followed ? (hands.get(followed) ?? 0) : 0)) return;
   const frame = scroller.getBoundingClientRect();
   const { top, bottom } = row.getBoundingClientRect();
   if (

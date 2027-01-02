@@ -272,8 +272,15 @@ test("the sort source lights the line each step runs and holds under the reader"
     ).toBeGreaterThanOrEqual(0);
     expect(await source.scrolled()).toBe(0);
 
+    // A film nobody has touched leaves the pane to the reader of its opening words.
+    await seek(fresh, times.merge);
+    await expect(source.lineIn("code-merge")).toHaveAttribute("data-lf-line", "1414");
+    await rendered(fresh);
+    expect(await source.scrolled()).toBe(0);
+
     // The film's next line is one the first excerpt quotes too; drawn, it would take
     // the pane there.
+    await source.scrub.press("Shift");
     await fresh.locator("#code-merge-sort").evaluate((block) => {
       block.style.display = "none";
     });

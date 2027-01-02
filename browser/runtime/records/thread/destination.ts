@@ -121,6 +121,7 @@ import { tabEntry } from "../../state/storage.js";
 import type { Side } from "@floating-ui/dom";
 import type { UserIntent } from "../../dom/user-intent.js";
 import type { ReaderDestinations } from "./primary-reader.js";
+import type { Setting } from "../recorded-settings.js";
 type ThreadRecord = NonNullable<ReturnType<typeof threadNamed>>;
 // The tab's keys for the last two threads the user was in (`lastIn`, `before`).
 // The thread the user was last in, and the one before it, which the tab keeps, since a
@@ -233,7 +234,12 @@ export type OpenThread = (
 /** Show in message and Undo's landing on an element an agent sent in a message, or on
  *  the page (features/thread-routes.js, `showElement`). */
 export type ShowElement = (
-  target: { id: string; unit?: string | undefined; message?: string },
+  target: {
+    id: string;
+    unit?: string | undefined;
+    settings?: readonly Setting[];
+    message?: string;
+  },
   intent: UserIntent,
 ) => Promise<boolean>;
 /** What travel follows of the opening (`moves`): the opening, whether the user chose the

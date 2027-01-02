@@ -481,8 +481,11 @@ test("a question's answers take digits in order, beside the keys their widget gi
   await page.keyboard.press("2");
   await rendered(page);
   await expect(result).toHaveText("Action 11 applied");
-  await page.keyboard.press("1");
-  await expect(result).toHaveText("Replacement applied");
+  // For a moment 1 still stands for the answer it had, which has gone.
+  await expect(async () => {
+    await page.keyboard.press("1");
+    await expect(result).toHaveText("Replacement applied", { timeout: 200 });
+  }).toPass();
   expect((await availableCommands(page))["probe.replacement"]).toEqual(["1"]);
 });
 

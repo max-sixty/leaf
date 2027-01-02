@@ -4686,10 +4686,6 @@ describe("two versions answering while an upload spreads", () => {
 
     const framed = { ...frame, "Sec-Fetch-Site": "same-origin" };
     expect(await words(framed)).toContain("the sample");
-    const answer = await ask(env, inside, framed);
-    expect(answer.headers.get("Content-Security-Policy")).toBe(
-      `${SAMPLE_POLICY}; frame-ancestors 'self'`,
-    );
     // What the sample's own page asks for, and the placeholder's script in its frame.
     expect(await words({ "Sec-Fetch-Mode": "cors" })).toContain("the sample");
   });

@@ -62,23 +62,17 @@ const SAMPLE_ANSWER = new Set([
   "vary",
 ]);
 
-/** A sample's own policy, and that only leaf.page's pages frame it. */
-const FRAMED_POLICY = `${SAMPLE_POLICY}; frame-ancestors 'self'`;
-
-/** Whether a page of leaf.page itself is opening a sample in its frame. */
-const opensFrame = (headers: Headers): boolean =>
-  headers.get("Sec-Fetch-Dest") === "iframe" &&
-  headers.get("Sec-Fetch-Site") === "same-origin";
-
 /** Whether a browser asks for a sample's address as a page to show, and no page of
  * leaf.page is opening it in a frame. A navigation made inside a sample, of a sample of
  * its own or of itself, comes from an origin that names no site, so it counts too. A
  * browser without `Sec-Fetch-*` headers says what it wants in `Accept`. */
 export function showsSampleAlone(headers: Headers): boolean {
   const mode = headers.get("Sec-Fetch-Mode");
-  return mode === null
-    ? (headers.get("Accept") ?? "").includes("text/html")
-    : mode === "navigate" && !opensFrame(headers);
+  if (mode === null) return (headers.get("Accept") ?? "").includes("text/html");
+  const framed =
+    headers.get("Sec-Fetch-Dest") === "iframe" &&
+    headers.get("Sec-Fetch-Site") === "same-origin";
+  return mode === "navigate" && !framed;
 }
 
 /** What `showsSampleAlone` gets: words that lead to the page at `root`, and a script that,
@@ -105,9 +99,7 @@ export const samplePlaceholder = (root: string): string =>
 export function sampleHeaders(requestHeaders: Headers, answered: Headers): Headers {
   const headers = new Headers({
     ...sampleCorsHeaders(requestHeaders),
-    "Content-Security-Policy": opensFrame(requestHeaders)
-      ? FRAMED_POLICY
-      : SAMPLE_POLICY,
+    "Content-Security-Policy": SAMPLE_POLICY,
     "X-Content-Type-Options": "nosniff",
   });
   for (const [name, value] of answered)

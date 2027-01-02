@@ -2702,6 +2702,8 @@ img[data-lf-media-zoom] {
 .lf-row,
 .lf-row-plain {
   align-content: center;
+  /* Safari gives a list item's contents `left`, so right-to-left words need it restated. */
+  text-align: start;
 }
 .lf-row {
   position: relative;
@@ -2710,7 +2712,6 @@ img[data-lf-media-zoom] {
   background-color: transparent;
   color: var(--lf-ink);
   font: inherit;
-  text-align: start;
   text-decoration: none;
   --lf-ring-at: var(--lf-focus-ring-inset);
   /* The stronger fill, of the open tab and of an accent pill. */
@@ -2888,9 +2889,9 @@ img[data-lf-media-zoom] {
    on the name's first line, its numbers ending together; the end is muted, in the small font
    as every qualifier in the chrome is, on the first line's baseline. The layout gives a
    row its padding, makes it at least 30px tall, and has it reach the target minimum
-   under a finger. A row takes this layout by naming its main part, so a way back or a
-   command in the reference keeps its own; one that offers nothing, such as a Page Map
-   status, lays out as a row with `.lf-row-plain`.
+   under a finger. A row takes this layout by naming its main part, so a way back keeps its
+   own; one that offers nothing, such as a Page Map status, lays out as a row with
+   `.lf-row-plain`.
 
    The rows of a list (`.lf-rows`) share its columns through subgrid, wrappers included,
    so names start and are cut on one edge, and rows meet edge to edge. The gaps are the
@@ -2903,7 +2904,7 @@ img[data-lf-media-zoom] {
   box-sizing: border-box;
   width: 100%;
   min-height: max(30px, var(--lf-target-min));
-  padding: 5px 8px;
+  padding: 5px var(--lf-row-pad);
   line-height: var(--lf-ui-lh);
 }
 /* The list and each row's wrapper size their rows through min-content, as tall as their
@@ -2933,7 +2934,7 @@ img[data-lf-media-zoom] {
   display: grid;
   place-items: center end;
   min-height: 1lh;
-  margin-inline-end: 8px;
+  margin-inline-end: var(--lf-row-pad);
   color: var(--lf-muted);
   font-variant-numeric: tabular-nums;
 }
@@ -2982,7 +2983,7 @@ img[data-lf-media-zoom] {
   align-items: baseline;
   justify-content: space-between;
   margin: 0;
-  padding: 5px 8px 1px;
+  padding: 5px var(--lf-row-pad) 1px;
   font: var(--lf-font-small);
   font-weight: 600;
   color: var(--lf-muted);
@@ -3012,7 +3013,7 @@ img[data-lf-media-zoom] {
    height, which the group passes on under a second name (`--lf-rows-slot`), since a
    custom property cannot read itself (base.css, at `--lf-top`). So what a landing or
    focus brings into view stands below the band (dom/geometry.js `headerInset`), and a
-   press in the band counts as shown where it sticks (surfaces.css, `--lf-head-inset`).
+   press in the band counts as shown where it sticks (element-marks.css, `--lf-head-inset`).
 
    A group that folds has a press for its band (panel/panel-helpers.js, `BandedGroups`),
    with its arrow hanging in the band's start padding, so its name starts where every
@@ -3073,7 +3074,7 @@ img[data-lf-media-zoom] {
   box-sizing: border-box;
   block-size: var(--lf-rows-band);
   margin: var(--lf-sp-1) calc(-1 * var(--lf-rows-bleed, 0px));
-  padding: 0 calc(var(--lf-rows-bleed, 0px) + 8px);
+  padding: 0 calc(var(--lf-rows-bleed, 0px) + var(--lf-row-pad));
   background: color-mix(in srgb, var(--lf-ink) 6%, var(--lf-surface));
 }
 /* A band keeps one gap on both sides, so a group of one row reads as centered between its
@@ -3115,7 +3116,7 @@ img[data-lf-media-zoom] {
   align-items: center;
   min-height: 0;
   block-size: 100%;
-  padding: 0 calc(var(--lf-rows-bleed, 0px) + 8px);
+  padding: 0 calc(var(--lf-rows-bleed, 0px) + var(--lf-row-pad));
 }
 .lf-rows-group > .lf-rows-head > .lf-row::before {
   position: absolute;
@@ -3131,7 +3132,7 @@ img[data-lf-media-zoom] {
    a band would, or it would read as one more of them. */
 .lf-rows-empty {
   margin: 0;
-  padding: 5px 8px;
+  padding: 5px var(--lf-row-pad);
   color: var(--lf-muted);
 }
 .lf-rows-group:not(:empty) + .lf-rows-empty {

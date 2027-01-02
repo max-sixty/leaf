@@ -728,10 +728,7 @@ export const refreshData = (
         !Equal.equals(held.value, op.value) ||
         held.contract !== bindings.get(op.source)
       ) {
-        yield* runLeaf(
-          ["data", "set", pageDir, op.source, "--file", "-"],
-          JSON.stringify(op.value),
-        );
+        yield* runLeaf(["data", "set", pageDir, op.source], JSON.stringify(op.value));
       }
     }
   });
@@ -830,10 +827,7 @@ export const preparePage = (
       missingMedia: options?.missingMedia,
     });
     for (const op of fixture.data) {
-      yield* runLeaf(
-        ["data", "set", pageDir, op.source, "--file", "-"],
-        JSON.stringify(op.value),
-      );
+      yield* runLeaf(["data", "set", pageDir, op.source], JSON.stringify(op.value));
     }
     const currentNote = options?.currentNote ?? "Draft as authored";
     const admit = options?.admitEvents ?? admitSeedEvents;

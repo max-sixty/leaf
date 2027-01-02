@@ -417,9 +417,8 @@ lf-trace-bookmark {
   white-space: nowrap;
   text-overflow: ellipsis;
   font-weight: 600;
-  box-shadow:
-    0 0 0 1px var(--lf-rule),
-    var(--lf-raise-1);
+  border: 1px solid var(--lf-rule);
+  box-shadow: var(--lf-raise-1);
   pointer-events: none;
 }
 .lf-trace-input-point {

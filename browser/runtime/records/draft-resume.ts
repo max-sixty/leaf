@@ -180,8 +180,8 @@ export const makeWritingResume = Effect.gen(function* () {
     return hasEditorsForContext(ctx);
   };
   // What the user most needs comes first, since the panel's row cuts a long line. It names
-  // no place that holds the words, since Threads lists no draft of a widget the page
-  // shows. A place outlives its words where another tab sent or discarded them, or the
+  // no place that holds the words, since Threads lists no draft a widget shows in its own
+  // box. A place outlives its words where another tab sent or discarded them, or the
   // browser quit before the server had them; it goes once a press finds none.
   const refuse = (ctx: string) => {
     if (draftHoldsWork(ctx)) {

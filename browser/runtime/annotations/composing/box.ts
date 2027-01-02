@@ -81,6 +81,7 @@ import { alike } from "../../base/snapshot.js";
 import type { Leaving } from "../../records/dialog-opening.js";
 import { sendMessage } from "../../records/draft-delivery.js";
 import {
+  draftsAtom,
   fieldShows,
   readEditorsForContext,
   registerDraftEditor,
@@ -96,7 +97,6 @@ import {
   commentContext,
   draftAtom,
   draftHoldsWork,
-  draftsAtom,
   isAnchoredCommentBoxDraft,
   isQuoteAlone,
   loadDraft,

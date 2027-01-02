@@ -5,7 +5,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Page } from "playwright/test";
-import { pressKeys, storedDrafts, storedDraftText } from "../../harness/actions.ts";
+import {
+  openThreads,
+  pressKeys,
+  storedDrafts,
+  storedDraftText,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage, type ServeFixture } from "../../harness/serve.ts";
 import { widgetFixture } from "../../harness/widget-fixture.ts";
@@ -94,6 +99,38 @@ test("a reload that shuts a widget's form leaves its words with the widget", asy
   await expect(comment(page)).toHaveJSProperty("value", "");
   await page.locator("#ask button").first().click();
   await expect(field(page)).toHaveJSProperty("value", WORDS);
+});
+
+test("words a widget no longer shows are listed with the user's drafts", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await halfTyped(page, serve, isolatedSession.dir, "shut");
+  const mark = page.locator(".lf-fp-icon");
+  const write = page.locator("#ask button").first();
+  const row = page.locator(`.lf-fp-draft[data-lf-draft="${DRAFT}"]`);
+  await expect(mark).not.toHaveAccessibleName(/draft/);
+
+  await write.click();
+  await expect(field(page)).toHaveCount(0);
+  await expect(mark).toHaveAccessibleName(/1 draft unsent/);
+  await write.click();
+  await expect(field(page)).toHaveJSProperty("value", WORDS);
+  await expect(mark).not.toHaveAccessibleName(/draft/);
+
+  await page.locator("h1").click();
+  await reloaded(page);
+  await expectPanelSays(page, `Draft “${WORDS}”`);
+  await expect(mark).toHaveAccessibleName(/1 draft unsent/);
+  await openThreads(page);
+  await expect(row).toContainText(WORDS);
+  await expect(row).not.toContainText("Not on the page");
+  await row.click();
+  await expect(comment(page)).toBeFocused();
+  await expect(comment(page)).toHaveJSProperty("value", WORDS);
+  await expect(mark).not.toHaveAccessibleName(/draft/);
 });
 
 test("resume writing brings a shut form's words to the page's comment", async ({

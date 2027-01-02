@@ -11,7 +11,6 @@ import {
   anchoredCommentBoxPayload,
   clearDraft,
   currentWritingPlace,
-  draftsAtom,
   loadDraft,
   moveDraft,
   replyContext,
@@ -23,6 +22,7 @@ import {
   writingCaret,
 } from "/runtime/records/drafts.js";
 import {
+  draftsAtom,
   hasEditorsForContext,
   registerDraftEditor,
   rememberWriting,

@@ -11,8 +11,9 @@ import { inlineText } from "../lib/inline.js";
 import { byRenderedOrder } from "../shared/shadow-tree.js";
 import { counted } from "../lib/text-format.js";
 import { followFiling } from "../readings/passages.js";
-import { draftAnchor, draftSends, draftsAtom } from "../records/drafts.js";
+import { draftAnchor, draftSends, widgetHome } from "../records/drafts.js";
 import {
+  draftsAtom,
   registerListedDraftDestination,
   type EditorDestination,
 } from "../records/draft-editors.js";
@@ -151,7 +152,7 @@ export const createThreads = Effect.gen(function* () {
   // of it, and its tooltip reads both whole. The rows read in the page's order, each
   // where the thread it starts or joins stands, and a search reads their subjects and
   // words.
-  // The list reads the drafts list (records/drafts.js, `draftsAtom`), which repaints
+  // The list reads the drafts list (records/draft-editors.js, `draftsAtom`), which repaints
   // it when a draft starts or stops holding words, not per keystroke. While the list
   // stands, a draft that joins it, as one another tab writes or a refusal hands back,
   // waits behind the notice that holds new threads (`notice`), and its press
@@ -167,7 +168,11 @@ export const createThreads = Effect.gen(function* () {
       const inThread = draft.part === "reply" || draft.part === "rewrite";
       const thread = state ? draftThread(draft, state) : null;
       const about = draft.part === "comment" ? (draft.payload?.about ?? null) : null;
-      const anchor = draftAnchor(draft);
+      const left = draft.part === "widget" && !widgetHome(get, draft.widget);
+      const anchor =
+        draft.part === "widget" && !left
+          ? { element: draft.widget }
+          : draftAnchor(draft);
       return {
         context: draft.context,
         // A row's key among Threads' rows, which hold focus and land a notice's press
@@ -175,13 +180,14 @@ export const createThreads = Effect.gen(function* () {
         key: `draft:${draft.context}`,
         // A reply or rewrite whose thread the log no longer holds, as an undo takes
         // one back, or a widget's words while the page lacks it, says so in Leaf's
-        // voice; a press moves its words to the page.
-        gone: draft.part === "widget" || (inThread && !thread),
+        // voice. A press on it, or on a widget's words no box shows, moves the words to
+        // the page.
+        gone: left || (inThread && !thread),
         about: thread
           ? threadName(thread)
           : inThread
             ? "Thread gone"
-            : draft.part === "widget"
+            : left
               ? "Not on the page"
               : anchorLabelWith(get, anchor, about) || "The page",
         kind: draftSends(draft),

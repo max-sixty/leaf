@@ -36,15 +36,17 @@ import { setScroll } from "../dom/arrivals.js";
 import { CARET_KEYS, selectsAll } from "../dom/control-selectors.js";
 import {
   activeDraftRecord,
-  draftsAtom,
   keepWritingPlace,
   savedWritingSelection,
   updateWritingSelection,
+  widgetHome,
+  writtenAtom,
 } from "./drafts.js";
 import type { Caret } from "../base/saved-position.js";
 import type { retainUserIntent } from "../dom/user-intent.js";
 import type { FocusKey } from "./form-preservation.js";
 import { sameFields } from "../base/snapshot.js";
+import { presentedAtom } from "../readings/presentation.js";
 
 /** A draft's text field: a `leaf-text` (annotations/composing/text-field.js) or a textarea. */
 export type DraftField = HTMLElement & { value: string };
@@ -203,6 +205,24 @@ export const fieldShows = (field: DraftField, get: AtomRead) => {
   get(boxesMoved);
   return Boolean(drawn(field));
 };
+
+/** The drafts a view lists (`writtenAtom`). A widget's own field shows its words in place,
+ *  so its draft is listed only while no box for it stands: once the page lacks the widget,
+ *  or where a widget that draws its field behind a press hasn't drawn it again, as after a
+ *  reload. Until the page has presented, a widget may still have its field to draw, and a
+ *  widget in a message has it to draw again whenever its thread opens. */
+export const draftsAtom = Atom.make((get) => {
+  const drafts = get(writtenAtom);
+  if (!drafts.some(({ part }) => part === "widget")) return drafts;
+  get(boxesMoved);
+  const presented = get(presentedAtom);
+  return drafts.filter((draft) => {
+    if (draft.part !== "widget") return true;
+    const home = widgetHome(get, draft.widget);
+    if (home === "page") return presented && !hasEditorsForContext(draft.context);
+    return home === null;
+  });
+}).pipe(Atom.withEquality(sameFields));
 
 // The drafts the user has put away: listed drafts (`draftsAtom`) that no open box
 // shows. A box is open while it is in the document and rendered, even when scrolled

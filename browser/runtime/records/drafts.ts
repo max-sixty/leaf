@@ -1037,7 +1037,7 @@ type DraftPart = "page" | "comment" | "reply" | "rewrite" | "widget";
 // - `reply`: a thread's reply box, under the thread's id;
 // - `rewrite`: a rewrite of a message, under that message's id (thread/message-edit.js).
 // - `widget`: the words a widget's verb will record (`widgetDraft`), a value rather than
-//   a message, listed only while the page shown lacks the widget whose box holds them.
+//   a message, listed only while no box for them stands on the page (`draftsAtom`).
 const PREFIX: Record<DraftPart, string> = {
   page: "page:",
   comment: "comment:",
@@ -1292,7 +1292,8 @@ export function moveDraft(from: string, to: string, text: string): string | null
 export const loadDraft = (ctx: string) => activeDraftRecord(ctx);
 export type ListedDraft = { name: string; context: string; held?: string } & (
   | { part: "comment"; payload: Partial<AnchoredCommentBoxDraft> | undefined }
-  | { part: "page" | "reply" | "rewrite" | "widget" }
+  | { part: "page" | "reply" | "rewrite" }
+  | { part: "widget"; widget: string }
 );
 
 // ---------- the drafts list ----------
@@ -1309,6 +1310,7 @@ const listedAtom = Atom.family((ctx: string) =>
     if (get(sending).has(record.attempt) || !holdsWork(record)) return null;
     const { part, name } = subject;
     const listed = { name, context: ctx, ...(record.held && { held: record.held }) };
+    if (part === "widget") return { part, ...listed, widget: widgetIn(name) };
     if (part !== "comment") return { part, ...listed };
     const about = Object.entries(record.payload ?? {}).filter(([key]) =>
       LISTED.has(key),
@@ -1316,19 +1318,18 @@ const listedAtom = Atom.family((ctx: string) =>
     return { part, ...listed, payload: Object.fromEntries(about) };
   }).pipe(Atom.withEquality(Equal.equals)),
 );
-const listed = Atom.make((get) =>
+/** Those drafts, with a widget's whether or not a box shows its words. */
+export const writtenAtom = Atom.make((get) =>
   get(contexts).flatMap((ctx) => get(listedAtom(ctx)) ?? []),
 ).pipe(Atom.withEquality(sameFields));
 const widgets = selectPart((root) => root.authoritative && root.document.authored);
-export const draftsAtom = Atom.make((get) => {
-  const drafts = get(listed);
-  if (!drafts.some(({ part }) => part === "widget")) return drafts;
+/** What holds widget `id`, the page shown or a message, null where nothing does, and
+ *  undefined before the page's state is known. */
+export const widgetHome = (get: AtomRead, id: string) => {
   const standing = get(widgets.atom);
-  return drafts.filter(
-    ({ part, name }) =>
-      part !== "widget" || (standing && !standing.has(widgetIn(name))),
-  );
-}).pipe(Atom.withEquality(sameFields));
+  if (!standing) return undefined;
+  return standing.has(id) ? descriptorOf(id)?.document.kind : null;
+};
 /** Whether the document shown has the widget the draft `ctx` is written in, with its verb. */
 export const standsInWidget = (ctx: string) => {
   const { part, name } = draftSubject(undoneFrom(ctx) ?? ctx) ?? {};
@@ -1341,8 +1342,8 @@ export const standsInWidget = (ctx: string) => {
 };
 /** The contexts of the drafts holding words the user wrote in widget `id`. */
 export const draftsOfWidget = (get: AtomRead, id: string) =>
-  get(listed)
-    .filter(({ part, name }) => part === "widget" && widgetIn(name) === id)
+  get(writtenAtom)
+    .filter((draft) => draft.part === "widget" && draft.widget === id)
     .map(({ context }) => context);
 /** Whether a draft is only the passage's own words, as Suggest starts it, with nothing
  *  of the user's in it. */
@@ -1464,7 +1465,7 @@ const advanceWritingAttempt = (ctx: string, previous: string | null, attempt: st
 export const latestSavedPageDraft = (): string | null =>
   findWritingPlace((ctx) => isSavedPageDraft(ctx) && holdsWork(activeDraftRecord(ctx)))
     ?.context ??
-  readAtom(draftsAtom).findLast(({ part }) => part === "page")?.context ??
+  readAtom(writtenAtom).findLast(({ part }) => part === "page")?.context ??
   null;
 
 // What a box that stops showing the user's words says, once: that they are kept, with

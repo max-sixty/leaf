@@ -22,8 +22,9 @@ globalThis.fetch = async (url) =>
 const { coreServicesLayer } = await import("/runtime/document-root.js");
 const { openLayer } = await import("./open-layer.mjs");
 const services = openLayer(coreServicesLayer);
-const { Drafts, anchoredCommentBoxCtx, anchoredCommentBoxPayload, draftsAtom } =
+const { Drafts, anchoredCommentBoxCtx, anchoredCommentBoxPayload } =
   await import("/runtime/records/drafts.js");
+const { draftsAtom } = await import("/runtime/records/draft-editors.js");
 const { boxDraftAtom, CommentBox } =
   await import("/runtime/annotations/composing/box.js");
 const { Atom } = await import("/vendor/effect-ui.js");

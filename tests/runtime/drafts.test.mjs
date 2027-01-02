@@ -81,7 +81,6 @@ const {
   anchoredCommentBoxPayload,
   isAnchoredCommentBoxDraft,
   draftAtom,
-  draftsAtom,
   hasWritingPlaceAtom,
   saveDraft,
   savedWritingSelection,
@@ -99,6 +98,7 @@ const { errorsAtom } = await import("/runtime/transport/errors.js");
 const { PAGE_SCOPE } = await import("/runtime/state/storage.js");
 const { readAtom } = await import("/runtime/base/state-atom.js");
 const {
+  draftsAtom,
   captureDraftEditing,
   closeDraft,
   registerDraftEditor,

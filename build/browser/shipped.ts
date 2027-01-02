@@ -26,6 +26,7 @@ interface PackageManifest {
   readonly name: string;
   readonly version?: string;
   readonly license?: string;
+  readonly repository?: string | { readonly url: string };
   readonly dependencies?: Readonly<Record<string, string>>;
 }
 
@@ -154,13 +155,23 @@ export function bundledPackages(
   return [...roots].sort();
 }
 
+/** The web address of a package's repository, which MPL-2.0 has a bundle state. npm takes
+ * any Git address there, or `owner/name` for one on GitHub. */
+function repositoryUrl({ repository }: PackageManifest): string | undefined {
+  const address = typeof repository === "string" ? repository : repository?.url;
+  const [, host = "github.com", name] =
+    address?.match(/^(?:.*?(?:\/\/|@)(?:git@)?([^/:]+)[/:])?(.+?)(?:\.git)?$/) ?? [];
+  return name && `https://${host}/${name}`;
+}
+
 const LICENSE = /^(?:licen[cs]e|copying)(?:[.-]|$)/i;
 const NOTICE = /^(?:notice|third[-_]party[-_]notices)(?:\.|$)/i;
 
 /**
  * The license text of each package, and every other notice it ships to be passed on.
  *
- * A package's license file comes first under its name, version, and declared license.
+ * A package's license file comes first under its name, version, declared license, and
+ * the address of its source where its manifest gives one.
  * Package sections sort by name and version, independent of installation paths.
  * Further documents follow under their path: a second license file, an Apache NOTICE,
  * and a renderer's own `THIRD_PARTY_NOTICES` with the texts it keeps in `LICENSES/`.
@@ -197,8 +208,11 @@ export function licenseNotices(
       const licenseText = text(
         license !== undefined ? path.join(root, license) : fallback!,
       );
+      const source = repositoryUrl(manifest);
       return [
-        `===== ${manifest.name} ${manifest.version} (${manifest.license}) =====\n${licenseText}`,
+        `===== ${manifest.name} ${manifest.version} (${manifest.license}) =====\n` +
+          (source ? `Source: ${source}\n\n` : "") +
+          licenseText,
         ...documents.map(
           (file) =>
             `===== ${manifest.name}: ${file} =====\n${text(path.join(root, file))}`,

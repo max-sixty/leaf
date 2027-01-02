@@ -174,6 +174,7 @@ import {
   refuseShadowRoot,
   queryAllUnder,
 } from "../dom/shadow.js";
+import { holdsRange, pageRange } from "../dom/native-selection.js";
 import { emptied, registry, settlementIn, upgrades } from "../state/registry.js";
 import { SUGGESTION } from "../shared/suggestion.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
@@ -405,6 +406,47 @@ export const movesOnlyLeaf = (record: MutationRecord) =>
 // append-only log, naming a section no revision holds. `leaf thread create --element`
 // refuses exactly that from the file side.
 export const pageWords = (node: Node | null) => inPage(node) && !inUi(node);
+// A selection of the page's own words, as against none, a bare caret, or one made inside
+// the runtime's own layer. That is the line between a user reaching for a passage and
+// one working the chrome, and it is the question every caller here is really asking.
+//
+// Whether anything is selected is asked of the range the user drew (`pageRange`), not
+// of `isCollapsed`. A drag wholly inside a `shadow` widget comes back from Chrome
+// with both ends clamped to the host's one place in the light DOM, so the selection
+// reports itself collapsed while it paints and copies the words: code dragged across in
+// a rendered diff raised no Comment field, and `c` opened a comment on the page with no
+// passage at all. The anchor's side is still read off the clamped node, which is the
+// host's place, and so answers for the widget the words are in.
+//
+// Firefox names an end of a drag that passes over a shadow root by the root's near side,
+// which can be Leaf's own, as in a thread or a question's Done, so an end also counts as
+// the page's where the range runs from page words to page words.
+const drawn = (sel: Selection | null): sel is Selection =>
+  holdsRange(sel) && !pageRange(sel).collapsed;
+const endsInPage = (sel: Selection, end: Node | null) => {
+  if (pageWords(end)) return true;
+  const { startContainer, endContainer } = pageRange(sel);
+  return pageWords(startContainer) && pageWords(endContainer);
+};
+export const pageSelection = () => {
+  const sel = getSelection();
+  return drawn(sel) && endsInPage(sel, sel.anchorNode) ? sel : null;
+};
+// Where a selection ends, as against where it began: the near end is what `pageSelection`
+// asks about, and the far end is the one a drag can throw. The layer stands after and to
+// the right of the document, so a hand that overshoots it puts the browser's own extension
+// through everything in between — a passage five words long, a pointer 40px past the panel
+// edge, and the capture came back holding 14,387 characters, a mark over 22,140 of them,
+// and a field whose accessible name read the whole document out.
+//
+// Not a question `pageSelection` may fold in, and ⌘A is why: select-all means the document
+// and lands its far end past the page's last words by definition, so a rule over every
+// selection would refuse the one gesture that legitimately covers everything. Which
+// gesture made it is what tells the two apart, and only the pointer release knows
+// (annotations/composing/page-selection.js, where a drag that left the document is put
+// back to what it had inside it).
+export const leftThePage = (sel = getSelection()) =>
+  drawn(sel) && !endsInPage(sel, sel.focusNode);
 // The two readings, each one predicate over a text node and named for the question it
 // answers. Anchoring reads what the user can point at: not the runtime's own words —
 // `inUi`, which a declared label answers for itself — and nothing behind a wall no label

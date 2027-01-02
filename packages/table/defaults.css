@@ -291,9 +291,9 @@ lf-table > table > tbody > tr[data-lf-table-row]:focus {
   &:dir(rtl)::before {
     scale: -1 1;
   }
-  /* A press near the marks counts as one on them. */
-  box-sizing: content-box;
-  block-size: 8px;
+  /* The marks are 8px tall, and a press near them counts as one on them. */
+  box-sizing: border-box;
+  block-size: 32px;
   border-block: 12px solid transparent;
   &[style*="--lf-table-at"]::after {
     content: "";
@@ -315,8 +315,10 @@ lf-table > table > tbody > tr[data-lf-table-row]:focus {
 }
 @media (forced-colors: active) {
   .lf-table-track {
-    --lf-table-answered: Highlight;
-    --lf-table-left: GrayText;
+    forced-color-adjust: none;
+    --lf-ink: Highlight;
+    --lf-table-answered: CanvasText;
+    --lf-table-left: color-mix(in srgb, CanvasText 30%, Canvas);
   }
 }
 
@@ -395,6 +397,7 @@ lf-table > table > tbody > tr[data-lf-table-row]:focus {
 @media print {
   .lf-table-key,
   .lf-table-next,
+  .lf-table-press,
   .lf-table-track {
     display: none;
   }

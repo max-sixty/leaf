@@ -515,7 +515,7 @@ export const Table = Html.component({
       ? `${done ? "Sent, " : ""}${open.length} left`
       : done
         ? "Sent, none left"
-        : `None left${takes && answered.length ? ": press Done" : ""}`;
+        : "None left";
     const foot = h.tfoot
       .key("lf-table-foot")
       .class("lf-table-foot")
@@ -543,7 +543,13 @@ export const Table = Html.component({
               ),
               h.span
                 .class("lf-table-count")
-                .children(hid ? `${count} \u00b7 ${hid} hidden` : count),
+                .children(
+                  count,
+                  takes && !open.length && !done && answered.length > 0
+                    ? h.span.class("lf-table-press").children(": press Done")
+                    : null,
+                  hid ? ` \u00b7 ${hid} hidden` : null,
+                ),
               takes && next
                 ? h.a
                     .class("lf-table-next")

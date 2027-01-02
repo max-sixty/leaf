@@ -2289,6 +2289,49 @@ test(
   },
 );
 
+test("a second ring in a diff leaves the comment box and the lines in place", async ({
+  page,
+  serve,
+}) => {
+  const lines = Array.from({ length: 8 }, (_, n) => `+line ${n + 1}`).join("\n");
+  const served = await openServed(
+    page,
+    serve,
+    leafPage(
+      "Review",
+      `<lf-diff id="patch"><pre>diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n@@ -0,0 +1,8 @@\n${lines}\n</pre></lf-diff>`,
+    ),
+  );
+  const field = page.locator("lf-diff").locator(FIELD);
+  const line = (n: number) =>
+    page.locator(`lf-diff [data-lf-item-label="app.py · new line ${n}"]`);
+  const ring = async (n: number) => {
+    const { x, y, height } = await boxOf(line(n));
+    await page.keyboard.down("Alt");
+    await trace(
+      page,
+      Array.from({ length: 17 }, (_, at): Point => {
+        const turn = (at / 16) * 2 * Math.PI;
+        return [x + 60 + 40 * Math.sin(turn), y + height / 2 - 9 * Math.cos(turn)];
+      }),
+      2,
+    );
+    await page.keyboard.up("Alt");
+    await expect(field).toBeFocused();
+  };
+  await ring(3);
+  await page.keyboard.type("Too close");
+  const before = await boxOf(line(6));
+  await ring(6);
+  await expect(page.locator(`${PENDING} path`)).toHaveAttribute("d", /M[^M]*M/);
+  await rendered(page);
+  expect(await boxOf(line(6))).toEqual(before);
+  await sendDrawing(page, "both rings");
+  expect((await lastEvent(served))["anchor"]).toMatchObject({
+    shown: { label: "app.py · new line 3" },
+  });
+});
+
 test("a draw press uses the exact target under its start", async ({ page, serve }) => {
   const served = await openServed(page, serve, MAP_CHOICE_PAGE);
   const trail = page.locator("#map-trail");

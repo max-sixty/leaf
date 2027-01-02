@@ -225,9 +225,10 @@ export const standingAnchor = (get: AtomRead): Anchor | null =>
 /** That, by the name of the draft it would have, or null while the box is shut. */
 export const standsBy = (get: AtomRead) =>
   get(box.atom).on ? anchoredCommentBoxCtx(standingAnchor(get)) : null;
-/** Whether the box stands beside something other than its target, read through `get`. */
+/** Whether the box stands beside something other than its target, in no outlet of that,
+ *  read through `get`. */
 export const standsApart = (get: AtomRead) =>
-  standsBy(get) !== (get(box.atom).on?.draft ?? null);
+  get(commentOfferAtom) === null && standsBy(get) !== (get(box.atom).on?.draft ?? null);
 
 /** Whether the open box holds what a user would miss, its words, pictures or drawing, read
  *  through `get`. */
@@ -272,22 +273,31 @@ const admits = (element: Element | null, writing: boolean) => {
   if (!seat || !room) return true;
   return !covered(room, seat) && !(writing && outOfWindow(room));
 };
-type Offered = { draft: string; offer: CardsOffer; takes: boolean } | null;
+type Offered = {
+  draft: string;
+  by: string | null;
+  offer: CardsOffer;
+  takes: boolean;
+} | null;
 // Each outlet is judged once, as it is first offered to the box on this draft, since it
-// grows as it takes the box.
+// grows as it takes the box, and again as a stroke goes to something else (`standsBy`),
+// which the box comes to only from an outlet out of the window: leaving one moves the
+// page below it out from under the ink.
 const offeredOutlet = Atom.make((get): Offered => {
   const at = get(box.atom);
   const draft = boxDraftOnPage(get);
   const offer =
     draft?.anchor &&
-    !standsApart(get) &&
     anchoredCommentBoxOutlet(get, { anchor: draft.anchor, about: draft.about });
   if (!at.on || !offer) return null;
   const was = Option.getOrNull(get.self<Offered>());
-  const judged = was?.draft === at.on.draft && was.offer.outlet === offer.outlet;
+  const by = standsBy(get);
+  const judged =
+    was?.draft === at.on.draft && was.by === by && was.offer.outlet === offer.outlet;
   const writing = !get(arriving) && get(userInAtom(at.on.draft));
   return {
     draft: at.on.draft,
+    by,
     offer,
     takes: judged ? was.takes : admits(elementById(offer.outlet), writing),
   };

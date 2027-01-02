@@ -548,7 +548,7 @@ export class PageFinder extends Context.Service<PageFinder, PageFinderService>()
       const refreshed = (): Search => {
         const stood = search.peek();
         const { query, reading, found, active } = stood;
-        if (!query || !pageSearchOpen(read) || reading === wholePage()) return stood;
+        if (!query || reading === wholePage()) return stood;
         const now = look(query);
         const was = found[active];
         const at = was ? now.found.findIndex((match) => sameSegments(match, was)) : -1;
@@ -604,23 +604,21 @@ export class PageFinder extends Context.Service<PageFinder, PageFinderService>()
         raiseSelection(comment);
         return beginMatchWalk(NEXT_MATCH);
       };
-      // Finds again. Where the match the user's last input showed was drawn anew, as a diff
-      // draws the rows of a file that a match in it opens, they go on to the one in its
-      // place.
-      const standing = () => search.peek().found[search.peek().active];
+      // Finds again. Where the match the user's last input showed was drawn anew among as
+      // many, as a diff draws the rows of a file that a match in it opens, they go on to
+      // the one in its place.
       const follow = () => {
-        const was = standing();
+        const { found, active } = search.peek();
+        const was = found[active];
         const replaced = was && !matchIsRangeable(was) && following();
         const open = pageSearchOpen(read);
-        if (open) refresh();
-        else if (replaced) {
-          const { query, active } = search.peek();
-          search.set({ ...look(query), active });
-        }
-        const now = replaced && standing();
-        if (!now) return;
-        show(now);
-        if (!open) land(now);
+        if (!open && !replaced) return;
+        refresh();
+        const now = search.peek();
+        const standing = now.found[now.active];
+        if (!replaced || !standing || now.found.length !== found.length) return;
+        show(standing);
+        if (!open) land(standing);
       };
       // Each change is heard in the task that made it, and answered in a later one, when
       // the first of them finds again and the rest find nothing stale.

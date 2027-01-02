@@ -13,7 +13,9 @@ spacing, and tone that fit the subject.
 Where the original itself is what the user wants to look over, such as a report to
 comment on, show it as it is: its look, words, order and every part of it, with its
 controls working. Put what you notice about it in your message or in a thread on its
-words, and add nothing around it.
+words, and add nothing around it. A document they asked you to change, such as an essay
+to cut, is different: its page also says what the changes that matter cost, and why you
+would make them.
 
 - **HTML** becomes `index.html` with its own styles and scripts, changed only where Leaf
   needs it, such as an `id` or a path.
@@ -192,8 +194,8 @@ full review at the end. Meanwhile put the change on the page: what its author sa
 does, presented as their claim, and the diff with the parts that matter first. You have
 tested none of it, so state that there is no verdict yet, and where only a review was
 asked for, add nothing of your own about how it works. Reserve places for the verdict and
-findings from the start so they fill in without moving the reader. Check, serve, hand over
-the URL in one short line, and open a review task. Add each fault as it arrives in your
-own voice without widening the subagent's claims or redoing the review. Once the whole
-review is in, add the verdict, minor faults in a collapsed list, what went unchecked, and
-any user decisions. Route follow-up questions to the same subagent.
+findings from the start so they fill in without moving the reader. Hand over the page and
+open a review task. Add each fault as it arrives in your own voice without widening the
+subagent's claims or redoing the review. Once the whole review is in, add the verdict,
+minor faults in a collapsed list, what went unchecked, and any user decisions. Route
+follow-up questions to the same subagent.

@@ -18,7 +18,7 @@
  * comes from one reading of the page, in the task that asks. A change to the page's words
  * is answered a task later, so several changes find once. Until then a match in the list
  * can have left the page: a press that steps or selects finds again first (`refresh`), and
- * the walk and a press on the marked match ask `matchIsRangeable`.
+ * the walk and a press on the marked match ask `segmentsStand` (readings/resolved-target.js).
  *
  * The marks, the count, the walk's pips and what widgets read (`PageSearch`) all derive
  * from that one state. */
@@ -74,7 +74,9 @@ import {
 import { inputCount } from "../../dom/user-inputs.js";
 import { contents, registered } from "../../lib/effect-helpers.js";
 import { syncAttrMap } from "../../shared/dom-diff.js";
-import { holds } from "../../shared/rect.js";
+import { type ClipCache, inFront, shownRect } from "../../dom/geometry.js";
+import { hasArea } from "../../lib/rect.js";
+import { holds, intersect } from "../../shared/rect.js";
 import {
   closedIn,
   closestAcross,
@@ -95,7 +97,8 @@ import {
 } from "../../readings/anchor-resolution.js";
 import { PAGE_OUTPUT_SCOPE } from "../../state/page-source.js";
 import { widgetMetaAtom } from "../../state/widget-output.js";
-import { targetBoxes } from "../../readings/key-badges/target-boxes.js";
+import { exposes } from "../../readings/key-badges/exposes.js";
+import { segmentsStand } from "../../readings/resolved-target.js";
 import {
   passageStart,
   rangeOf,
@@ -186,13 +189,6 @@ export const SearchSteps = UiAtom.share(Atom.make(searchStands), {
 
 // ---------- a match ----------
 
-// Whether a match's segments still stand where the search found them.
-const matchIsRangeable = (segments: Match) =>
-  segments.length > 0 &&
-  segments.every(
-    ({ node, start, end }) =>
-      node.isConnected && start >= 0 && start <= end && end <= node.length,
-  );
 const staticRange = (from: Segment, to: Segment) => {
   const [startContainer, startOffset] = segmentBounds(from);
   const [, , endContainer, endOffset] = segmentBounds(to);
@@ -207,13 +203,16 @@ const matchRanges = (segments: Match) =>
 
 // Whether any of a match's lines shows, clipped by what clips its own block.
 function matchShows(segments: Match) {
-  const reading = targetBoxes();
+  const clips: ClipCache = new Map();
   return segmentPieces(segments).some(({ segment, block, lines }) => {
     const holder = segment.node.parentElement;
-    const clip = block && !(holder && skipped(holder)) && reading.clipOver(block);
+    const clip = block && !(holder && skipped(holder)) && shownRect(block, clips);
     return (
       clip &&
-      lines.some((box) => reading.exposes(null, reading.clearPart(box, clip, block)))
+      lines.some((box) => {
+        const seen = inFront(intersect(box, clip), block);
+        return seen && hasArea(seen) && exposes(null, seen);
+      })
     );
   });
 }
@@ -681,7 +680,7 @@ export class PageFinder extends Context.Service<PageFinder, PageFinderService>()
       const walkStands = (get: AtomRead) => {
         const { found, active, reading } = get(search.atom);
         const segments = found[active];
-        if (!segments || !matchIsRangeable(segments)) return null;
+        if (!segments || !segmentsStand(segments)) return null;
         if (!pageSearchOpen(get)) {
           get(selectionAtom);
           if (!selectionIs(segments)) return null;
@@ -698,7 +697,7 @@ export class PageFinder extends Context.Service<PageFinder, PageFinderService>()
               ? undefined
               : found.map((match): StopMark => ({
                   ...PLAIN,
-                  ...(matchIsRangeable(match) && { label: describe(match, reading!) }),
+                  ...(segmentsStand(match) && { label: describe(match, reading!) }),
                 })),
         };
       };
@@ -918,7 +917,7 @@ export const onMarkedMatch = (event: MouseEvent) => {
   const { found, active } = search.peek();
   const segments = found[active];
   if (!pageSearchOpen(readAtom) || event.button !== 0) return false;
-  if (!segments || !matchIsRangeable(segments)) return false;
+  if (!segments || !segmentsStand(segments)) return false;
   const path = event.composedPath();
   return segmentPieces(segments).some(
     ({ block, lines }) =>

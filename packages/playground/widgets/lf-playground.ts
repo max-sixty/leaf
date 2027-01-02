@@ -2296,8 +2296,12 @@ export const Playground = Html.component({
         }),
       );
       return button
-        .on("pointerenter", ({ pointerType }) =>
-          pointerType === "touch" ? undefined : Message.AimedPreset({ query }),
+        // Only the user's own move aims. As the page scrolls a preset under a pointer at
+        // rest, every browser sends an enter, and WebKit a move of no distance too.
+        .on("pointermove", ({ pointerType, movementX, movementY }) =>
+          pointerType === "touch" || !(movementX || movementY) || model.aimed === query
+            ? undefined
+            : Message.AimedPreset({ query }),
         )
         .on("pointerleave", Message.LeftPreset({ query }))
         .on("focus", ({ focusVisible }) =>

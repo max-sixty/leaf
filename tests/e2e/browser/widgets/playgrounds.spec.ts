@@ -2300,6 +2300,37 @@ test("a preset under the pointer is neither sent nor left over an undo", async (
   await expect(preview).toHaveText("Gap of 4");
 });
 
+test("a preset scrolled under a still pointer leaves the preview alone until the pointer moves @firefox @webkit", async ({
+  page,
+  serve,
+}) => {
+  await openDoc(
+    serve,
+    page,
+    "Preset scrolled under the pointer",
+    `<h1>A card</h1><p style="block-size: 400px">Above</p>
+<lf-playground id="card" label="Which gap?"><form>
+<button id="wide" commandfor="card" command="--set" value="gap=7"
+  style="display: block; inline-size: 300px; block-size: 120px">Wide</button>
+<label for="gap">Gap</label><input id="gap" type="range" name="gap" min="1" max="9" value="4">
+<button>Use this gap</button></form><p>Gap of <output for="gap"></output></p></lf-playground>
+<p style="block-size: 1500px">Below</p>`,
+  );
+  const preview = page.locator("#card > p");
+  const wide = btn(page, "Wide", true);
+  const box = await boxOf(wide);
+  const [x, y] = [box.x + 40, box.y - 140];
+  await page.mouse.move(x, y);
+  await page.mouse.wheel(0, 200);
+  await expect.poll(() => wide.evaluate((node) => node.matches(":hover"))).toBe(true);
+  await rendered(page);
+  await expect(preview).toHaveText("Gap of 4");
+  await page.mouse.move(x + 3, y);
+  await expect(preview).toHaveText("Gap of 7");
+  await page.mouse.wheel(0, 200);
+  await expect(preview).toHaveText("Gap of 4");
+});
+
 test("a playground field written in the preview stands beside its item", async ({
   page,
   serve,
@@ -4135,6 +4166,10 @@ test("a setting tried is never marked as on its way to the agent", async ({
   await served.pickUp([(await lastAction(served)).id]);
   await told(page);
   await expect(send).toHaveAttribute("title", /^Delivered to /);
+  // Its tick is part of the button, so pointing there says the same.
+  const sendBox = await boxOf(send);
+  await page.mouse.move(sendBox.x - 4, sendBox.y - 4);
+  await expect.poll(() => send.evaluate((node) => node.matches(":hover"))).toBe(true);
   for (const marked of [send, preset, compact, bold])
     await expect(marked).toHaveAttribute("data-lf-playground-delivered", "");
 

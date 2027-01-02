@@ -549,11 +549,10 @@ export class ChartDrawing {
         `${was.getAttribute(side)}px`,
       ]);
       const arrived = () => layoutChanged(bar);
-      motion(
-        bar,
-        [{ ...Object.fromEntries(from), offset: 0 }],
-        ms,
-      )?.finished.then(arrived, arrived);
+      motion(bar, [{ ...Object.fromEntries(from), offset: 0 }], ms)?.finished.then(
+        arrived,
+        arrived,
+      );
     }
   }
 

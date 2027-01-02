@@ -846,6 +846,13 @@ describe("agents/session-lifecycle contracts", () => {
         const [told, held] = yield* clear(from, to);
         assert.strictEqual(held, to);
         assert.include(told, page);
+        // The new agent hasn't seen what the user said in the conversation it follows, nor,
+        // where that one followed a clear too, in the one before.
+        assert.include(
+          told,
+          `messages in that conversation (session ${from}), and where it opens with this ` +
+            "note too, in the one named there",
+        );
         yield* inClaude(st, to, function* () {
           yield* endInst(from);
           assert.isTrue(yield* claimActive(page));

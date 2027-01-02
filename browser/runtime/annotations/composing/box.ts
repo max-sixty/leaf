@@ -144,7 +144,9 @@ type Passage = Readonly<{
   /** "design" for a box opened in Design mode, however the mode stands at Send. */
   about: "design" | null;
   /** The draft's generation the box opened over. While it stands, the anchor and
-   *  revision here are the newer ones, and a generation written since carries its own. */
+   *  revision here are the newer ones. A generation that came since carries its own,
+   *  unless it was written on an earlier revision, as another tab's words can land after
+   *  this box opened. */
   over: string | null;
   /** What a draft started while no box shows it keeps beside its words. */
   blank: AnchoredCommentBoxDraft;
@@ -172,7 +174,11 @@ const keptDraft = (get: AtomRead, ctx: string) => {
 const draftOn = (on: Passage, stored: ReturnType<typeof activeDraft>) => {
   const kept = stored && isAnchoredCommentBoxDraft(stored.payload) ? stored : null;
   const payload = kept?.payload as ReturnType<typeof keptDraft> | undefined;
-  const { anchor, revision } = payload && kept?.attempt !== on.over ? payload : on;
+  const moved =
+    payload &&
+    kept?.attempt !== on.over &&
+    (payload.revision ?? 0) >= (on.revision ?? 0);
+  const { anchor, revision } = moved ? payload : on;
   return {
     anchor,
     revision,

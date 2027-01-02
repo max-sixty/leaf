@@ -29,7 +29,7 @@
  */
 import { kindWord } from "../readings/addressable-names.js";
 import { objectIds } from "../base/ids.js";
-import { Effect, HttpClientResponse, Schema } from "/vendor/effect-ui.js";
+import { Effect, HttpClientResponse, Schema } from "/vendor/effect.js";
 import { diffArrays } from "/vendor/jsdiff.esm.js";
 import { drawnFrom, inChrome } from "../base/ui-marks.js";
 import { queryAllUnder } from "../dom/shadow.js";

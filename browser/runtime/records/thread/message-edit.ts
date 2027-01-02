@@ -108,7 +108,7 @@
    (`undo`), which nothing could then take back, as ⌘Z takes back a deletion. ⌘Z
    withdraws the message the user sent last instead, and the empty save deletes an
    older one (the user's decision). */
-import { Atom, UiAtom } from "/vendor/effect-ui.js";
+import { Atom, UiAtom } from "/vendor/effect.js";
 import { runsIf } from "../../dom/keyboard/key-reading.js";
 import {
   clearDraft,

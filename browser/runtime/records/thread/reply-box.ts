@@ -18,7 +18,7 @@ import {
   Schema,
   UiAtom,
   UiSchema,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { activeDraftRecord, draftAtom, replyContext, saveDraft } from "../drafts.js";
 import { sendMessage } from "../draft-delivery.js";
 import { readSendFoot, SendFootSchema } from "./reply-landing.js";

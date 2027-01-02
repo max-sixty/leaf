@@ -271,6 +271,8 @@ export function tweenMotion(
 export interface HeightTransition {
   /** Capture the element's current rendered height (in layout px) before a change. */
   capture: (fromHeight?: number) => void;
+  /** The captured height a `play` would start from, else null. */
+  captured: () => number | null;
   /** Animate `height` from the captured height to natural height using theme tokens. */
   play: (options?: { durationToken?: string; easingToken?: string }) => boolean;
   /** Cancel any in-flight height animation and leave `height: auto`. */
@@ -315,6 +317,7 @@ export function createHeightTransition(
       if (measured > 0) captured = measured;
       else if (current !== null) clear();
     },
+    captured: () => captured,
     play({
       durationToken = "--lf-motion-box-resize",
       easingToken = "--lf-motion-ease",

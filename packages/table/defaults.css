@@ -434,7 +434,9 @@ tr[data-lf-table-row="settled"] > :first-child::after {
   lf-table > table {
     display: block;
     zoom: 0.85;
-    --lf-cell-inset: var(--lf-sp-1);
+    & :is(td, th) {
+      padding-inline: var(--lf-sp-1);
+    }
   }
   .lf-table-answer .lf-key-badge,
   .lf-table-next,

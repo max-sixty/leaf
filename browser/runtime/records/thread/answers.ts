@@ -29,7 +29,7 @@
      the box doesn't scroll, as the card refits around it (`unfoldBlock`); a reply row
      the send emptied shrinks with it, or at once where the turn doesn't unfold. The
      words of the user's own reply move from that row to their message instead
-     (`settleSent`), where the thread fits.
+     (`settleSent`), where the thread fits before the send as well as after it.
 
    The owner calls `measure` as each draw begins and `drawing` with the reading it drew
    once that draw has committed. It draws New reply as `awaits` says, and calls
@@ -104,7 +104,7 @@ export function threadAnswers({
   let drawn: ChangeReading | null = null;
   let priorRows: readonly TranscriptRow[] = [];
   let pendingUnfold:
-    | { kind: "message"; key: string; priorSize: number | null }
+    | { kind: "message"; key: string; priorSize: number | null; fitted: boolean }
     | { kind: "face"; priorSize: null }
     | null = null;
   // What draws the latest arrival on its way: its unfold, or its words' move from the
@@ -308,6 +308,7 @@ export function threadAnswers({
             kind: "message",
             key: tail.message.id,
             priorSize: facePriorSize,
+            fitted: (measured?.limit ?? 0) <= 0.5,
           };
         else if (tail.kind === "face")
           pendingUnfold = { kind: "face", priorSize: null };
@@ -383,9 +384,10 @@ export function threadAnswers({
         : list.querySelector<HTMLElement>(":scope > .lf-thread-working");
     if (!arrived || !showsContents(arrived)) return;
     const { priorSize } = pending;
+    const fitted = pending.kind === "message" && pending.fitted;
     arriving =
       priorSize === null
-        ? (settleSent(arrived, reply()) ?? [unfoldBlock(arrived)])
+        ? ((fitted ? settleSent(arrived, reply()) : null) ?? [unfoldBlock(arrived)])
         : [unfoldBlock(arrived, { container: list, priorSize })];
     const [played] = arriving;
     if (!played || pending.kind !== "message") return;

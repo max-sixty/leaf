@@ -1372,12 +1372,6 @@ summary {
   margin-block-start: calc(-1 * (var(--lf-mark-size) + var(--lf-jump-overhang)));
   margin-block-end: var(--lf-jump-overhang);
 }
-/* A reply the user sends moves the thread's end as it settles (`settleSent`,
-   records/thread/answers.ts), so a jump it makes needless goes at once rather than fading
-   on a moving edge. */
-.lf-thread-transcript:has(> [data-lf-append-tail]) ~ .lf-thread-jump {
-  transition: none;
-}
 .lf-thread-jump:focus {
   opacity: 1;
   visibility: visible;

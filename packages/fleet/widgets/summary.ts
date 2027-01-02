@@ -44,7 +44,7 @@ import { stillGiven, type SummaryGoal, type SummaryQuestion } from "./model.js";
 export const SummaryShows = Schema.Literals(["goals", "both", "chat"]);
 type SummaryShows = typeof SummaryShows.Type;
 
-export const SummaryGoals = Schema.Array(
+const SummaryGoals = Schema.Array(
   Schema.Struct({
     id: Schema.String,
     title: Schema.String,
@@ -101,7 +101,6 @@ const Events = UiSchema.TaggedEnum({
   Shows: { shows: SummaryShows },
   ShowedThread: { shown: Schema.NullOr(Schema.String) },
   Stood: { at: Schema.Number },
-  Outdated: {},
 });
 
 // Where the user left the goals, which they come back to once a page has had the
@@ -197,11 +196,11 @@ export const Summary = Html.component({
         ),
       );
     },
-    // The rows held under the user may read as they no longer do, so they catch up.
+    // The words the user saw stay, since a redraw would move what they press next.
     NotAnswered: ($, { key, why }) =>
-      $.evolve({ given: ({ [key]: _, ...given }) => given })
-        .run(Announce.make({ words: `Not answered: ${why}`, shown: true }))
-        .emit(Events.Outdated()),
+      $.evolve({ given: ({ [key]: _, ...given }) => given }).run(
+        Announce.make({ words: `Not answered: ${why}`, shown: true }),
+      ),
     Listed: ($) => {
       const { goals } = $.props;
       return goals ? $.evolve({ given: (given) => stillGiven(given, goals) }) : $.model;

@@ -72,7 +72,9 @@ import {
 } from "../../dom/page-modes.js";
 import { contents, registered } from "../../lib/effect-helpers.js";
 import { syncAttrMap } from "../../shared/dom-diff.js";
-import { holds } from "../../shared/rect.js";
+import { type ClipCache, inFront, shownRect } from "../../dom/geometry.js";
+import { hasArea } from "../../lib/rect.js";
+import { holds, intersect } from "../../shared/rect.js";
 import {
   holdingElement,
   isNativeLayer,
@@ -81,7 +83,7 @@ import {
   skipped,
 } from "../../shared/shadow-tree.js";
 import { anchoringIsReady } from "../../readings/anchor-resolution.js";
-import { targetBoxes } from "../../readings/key-badges/target-boxes.js";
+import { exposes } from "../../readings/key-badges/exposes.js";
 import {
   passageStart,
   rangeOf,
@@ -192,13 +194,16 @@ const matchRanges = (segments: Match) =>
 
 // Whether any of a match's lines shows, clipped by what clips its own block.
 function matchShows(segments: Match) {
-  const reading = targetBoxes();
+  const clips: ClipCache = new Map();
   return segmentPieces(segments).some(({ segment, block, lines }) => {
     const holder = segment.node.parentElement;
-    const clip = block && !(holder && skipped(holder)) && reading.clipOver(block);
+    const clip = block && !(holder && skipped(holder)) && shownRect(block, clips);
     return (
       clip &&
-      lines.some((box) => reading.exposes(null, reading.clearPart(box, clip, block)))
+      lines.some((box) => {
+        const seen = inFront(intersect(box, clip), block);
+        return seen && hasArea(seen) && exposes(null, seen);
+      })
     );
   });
 }

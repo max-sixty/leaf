@@ -24,13 +24,18 @@ import { labelText } from "../../dom/control-labels.js";
 import { focusBox } from "../../dom/focus-box.js";
 import { focusDestination } from "../../dom/focus.js";
 import { takesWords, typesText } from "../../dom/focus-targets.js";
-import { drawnBox, layoutWindow } from "../../dom/geometry.js";
+import {
+  type ClipCache,
+  drawnBox,
+  layoutWindow,
+  startsAt,
+} from "../../dom/geometry.js";
 import { nativePress, spell } from "../../dom/keyboard/bindings.js";
 import { askKey } from "../../dom/keyboard/key-scopes.js";
 import { drawnByWidget, PRESSABLE } from "../../dom/widget-elements.js";
 import { scrollToElement } from "../../features/anchor-travel.js";
 import { actionClass } from "../../shared/control-faces.js";
-import { clamp } from "../../lib/rect.js";
+import { clamp, union } from "../../lib/rect.js";
 import { overlaps } from "../../shared/rect.js";
 import { closestAcross, drawn } from "../../shared/shadow-tree.js";
 import { labelWords } from "../../lib/text-format.js";
@@ -40,7 +45,7 @@ import {
   codedHints,
   type HeldCodes,
 } from "../../readings/key-badges/hints.js";
-import { targetBoxes } from "../../readings/key-badges/target-boxes.js";
+import { exposes } from "../../readings/key-badges/exposes.js";
 import { inPage, pageQueryAll } from "../../readings/passages.js";
 import { readingRegionFor } from "../../readings/reading-regions.js";
 import { beginReplyAt } from "../../records/thread/replies.js";
@@ -279,7 +284,7 @@ export function targetReading({
   // or that corner.
   function placed(
     { kind, member, exposure }: TargetMember,
-    placement: ReturnType<typeof targetBoxes>,
+    clips: ClipCache,
     view: ReturnType<typeof layoutWindow>,
   ) {
     // Before any test of view, so a member out of view is heard too.
@@ -305,8 +310,9 @@ export function targetReading({
       heldByMode(member)
     )
       return null;
-    const rect = placement.badgeBox(member);
-    if (!rect || !placement.exposes(member, rect, exposure)) return null;
+    const start = startsAt(member, clips);
+    const rect = start && union([start]);
+    if (!rect || !exposes(member, rect, exposure)) return null;
     // Off what the target draws in its box, which can begin in padding nearer a
     // neighbor's.
     const { left, top } =
@@ -325,15 +331,13 @@ export function targetReading({
       right: Math.min(left + 2 * step, rect.right),
       bottom: Math.min(top + 2 * step, rect.bottom),
     };
-    return placement.exposes(member, corner, exposure)
-      ? { rect, at: { left, top } }
-      : null;
+    return exposes(member, corner, exposure) ? { rect, at: { left, top } } : null;
   }
 
   return (held) => {
     const own = ownKeys(read);
     const alphabet = goToHintKeys(own);
-    const placement = targetBoxes();
+    const clips: ClipCache = new Map();
     const view = layoutWindow();
     const seen = new Set<Element>();
     const found: Omit<GoToCandidate, "code">[] = [];
@@ -341,7 +345,7 @@ export function targetReading({
       for (const target of targets) {
         const { member } = target;
         if (seen.has(member) || !member.isConnected) continue;
-        const where = placed(target, placement, view);
+        const where = placed(target, clips, view);
         if (!where) continue;
         seen.add(member);
         found.push({ ...target, order, ...where, named: namedKey(target, own) });

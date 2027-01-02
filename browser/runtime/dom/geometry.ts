@@ -1400,7 +1400,7 @@ export function outOfWindow({ top, bottom }: Box) {
 // part within the visible viewport's height, less the boxes the chrome covers
 // (`uncovered`), or null where none of it is. `seenRect` reads every item through it,
 // and a box with no element of its own, a search match's line, asks it directly
-// (target-boxes.js, `clearPart`).
+// (annotations/composing/page-search.js, `matchShows`).
 export function inFront(box: Box, item: Node, rest: boolean = false) {
   const held = inViewportHeight(box);
   return held && uncovered(held, item, rest);

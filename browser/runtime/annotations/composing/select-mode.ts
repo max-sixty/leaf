@@ -20,6 +20,7 @@ import { sayKeys } from "../../dom/keyboard/shown-keys.js";
 import { runsIf, type KeyRow, type KeyScope } from "../../dom/keyboard/key-reading.js";
 import { hearScrollsAround } from "../../dom/arrivals.js";
 import { releaseFocus } from "../../dom/focus-layers.js";
+import { type ClipCache, shownRect } from "../../dom/geometry.js";
 import { PageModes, isPageModeActive, type PageMode } from "../../dom/page-modes.js";
 import { union } from "../../lib/rect.js";
 import { under } from "../../lib/composed-tree.js";
@@ -39,13 +40,12 @@ import {
   hintWalkRows,
   type HintMeasure,
 } from "../../readings/key-badges/hints.js";
-import { targetBoxes } from "../../readings/key-badges/target-boxes.js";
+import { exposes } from "../../readings/key-badges/exposes.js";
 import { visibleTargetParts } from "../../readings/visible-target-parts.js";
 import { Notifications } from "../../transport/notifications.js";
 import { pageTargets } from "../design-mode.js";
 import { CommentBox } from "./box.js";
 
-type PlacementReading = ReturnType<typeof targetBoxes>;
 type Candidate = AimTarget & {
   code: string;
   rect: Box & { width: number; height: number };
@@ -86,21 +86,17 @@ export const PickerHints = hintChips(
   (get) => searchStandsOver(get) || get(openedByFinger.atom),
 );
 
-// One reading of the room the user has, shared by every member of a pass: the clips
-// over their common ancestors are walked once, and admission, exposure, and paint read
-// the same boxes.
-const room = targetBoxes;
 // Chromium retains geometry for descendants suppressed by a closed disclosure. Ask
 // visibility before geometry so those descendants cost no box reads. A display: contents
 // addressable has no box of its own and stays eligible through a visible child.
 const hintElement = (target: AimTarget) => target.controlElement ?? target.element;
 // The elements a target shows through, as a control shows through its labels too.
 const facesOf = (target: AimTarget) => target.controlFaces ?? [hintElement(target)];
-const targetBounds = (target: AimTarget, reading: PlacementReading) =>
+const targetBounds = (target: AimTarget, clips: ClipCache) =>
   union(
     facesOf(target)
-      .map((face) => ({ face, rect: reading.visibleBounds(face) }))
-      .flatMap(({ face, rect }) => (rect && reading.exposes(face, rect) ? [rect] : [])),
+      .map((face) => ({ face, rect: shownRect(face, clips) }))
+      .flatMap(({ face, rect }) => (rect && exposes(face, rect) ? [rect] : [])),
   );
 const targetShown = (target: AimTarget) => {
   const element = hintElement(target);
@@ -118,12 +114,12 @@ const targetsOfPage = () =>
   pageTargets().filter((target) => !inChrome(hintElement(target)));
 // Those of `page` the user can see, with the box each shows.
 function shownOf(page: readonly AimTarget[]) {
-  const reading = room();
+  const clips: ClipCache = new Map();
   const targets = page
     .filter(targetShown)
     .map((target) => ({
       ...target,
-      rect: targetBounds(target, reading),
+      rect: targetBounds(target, clips),
     }))
     .filter(
       (
@@ -164,15 +160,13 @@ const NEAR_ENOUGH = 24;
  *  further than what it holds, so beside every target, one holding another about as near
  *  gives way to it, and among targets holding the point, the innermost has it. */
 export function nearestTarget({ x, y }: { x: number; y: number }) {
-  const near = shownOf(targetsOfPage())
-    .filter(({ rect }) => rect.width && rect.height)
-    .map((target) => ({
-      target,
-      distance: Math.hypot(
-        Math.max(target.rect.left - x, 0, x - target.rect.right),
-        Math.max(target.rect.top - y, 0, y - target.rect.bottom),
-      ),
-    }));
+  const near = shownOf(targetsOfPage()).map((target) => ({
+    target,
+    distance: Math.hypot(
+      Math.max(target.rect.left - x, 0, x - target.rect.right),
+      Math.max(target.rect.top - y, 0, y - target.rect.bottom),
+    ),
+  }));
   const nearest = Math.min(...near.map(({ distance }) => distance));
   const close = near.filter(
     ({ distance }) => distance <= (nearest && nearest + NEAR_ENOUGH),

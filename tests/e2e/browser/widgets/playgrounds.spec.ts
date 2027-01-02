@@ -48,6 +48,7 @@ import {
   told,
   waitForRevision,
   waitUntilReady,
+  wordBox,
   wordPoint,
 } from "../../harness/waits.ts";
 import {
@@ -3728,7 +3729,9 @@ test(
       `<h1>Frost</h1><lf-playground id="frost" label="Which cover?"><form>
 <fieldset><legend>Cover</legend>
 <label id="fleece"><input type="radio" name="cover" value="fleece" checked> Fleece overnight</label>
-<label id="glass"><input type="radio" name="cover" value="glass"> Glass cloches</label></fieldset>
+<label id="glass"><input type="radio" name="cover" value="glass"> Glass cloches</label>
+<label id="straw"><input type="radio" name="cover" value="straw"> Straw
+  <small>Free from the farm</small></label></fieldset>
 <label id="water"><input type="checkbox" name="water"> Water first</label>
 <input type="radio" name="when" value="dusk" id="at-dusk"><label id="dusk" for="at-dusk">Before dusk</label>
 <input type="hidden" name="cost" value="4"><button>Use it</button></form></lf-playground>
@@ -3769,6 +3772,15 @@ test(
       await onWord("water", "Water", 1);
       await expect(page.getByLabel("Water first")).toBeChecked();
       await expect(page.getByLabel("Glass cloches")).toBeChecked();
+    });
+    await test.step("two clicks that select no word pick", async () => {
+      const straw = page.locator("#straw");
+      const word = await wordBox(straw, "Straw");
+      await page.mouse.dblclick(word.x + word.width - 1, word.y + word.height / 2);
+      // At a name's end Chromium selects the space after it, and the others the name.
+      const selected = await page.evaluate(() => getSelection()!.toString().trim());
+      await roundTrip(page);
+      await expect(straw.getByRole("radio")).toBeChecked({ checked: !selected });
     });
   },
 );

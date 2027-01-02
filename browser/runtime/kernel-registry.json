@@ -741,7 +741,7 @@
             "required": ["detail"],
             "not": { "required": ["command"] }
           },
-          "text": "If their words leave this question open, answer any query below it and mark the widget `invalidated` to put it back in Questions without asking elsewhere."
+          "text": "If their words leave this question open, answer any query below it and mark the widget `invalidated` to put it back in Questions without asking elsewhere. Where it still has that mark from an earlier answer, renew it as the registry's `$invalidated.once` says."
         }
       ]
     },

@@ -569,7 +569,10 @@ test("a draft's field keeps its promises over generated gestures", async ({
   const served = await serve(
     leafPage(
       "Draft fuzz",
-      "<h1>Draft fuzz</h1>" +
+      // Shift+Tab out of the first draft goes to the link. With nothing before the draft,
+      // headless Firefox leaves the focus on the page's body, as a press outside the
+      // draft does, and the draft closes.
+      '<h1><a href="#d0">Draft fuzz</a></h1>' +
         cases
           .map(
             ([source], n) =>

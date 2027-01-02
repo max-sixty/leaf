@@ -747,6 +747,11 @@ const bundles = {
   // that breaks a page of this origin, whose scripts then find that its root element is no
   // `HTMLElement`, and WebKit logs a console error for each sandboxed frame. No option
   // stops it, so the edits record every frame as rrweb does one it can't see into.
+  //
+  // Works around rrweb 2.4.2: a picture asks every element for its scroll position, and the
+  // question lays out all that `content-visibility` has left alone, so a long diff froze as
+  // it opened. The edit asks only what the browser has rendered, so a picture leaves out
+  // where a box it skips was scrolled to.
   "rrweb-record": () => ({
     out: `${assets}/vendor/rrweb-record.esm.js`,
     entryPoints: [input("entries/rrweb/record.ts")],
@@ -766,6 +771,10 @@ const bundles = {
             'attributes.type !== "button" && (value || attributes.value)) attributes.value',
           ],
           ["if (isUntaintedAccessors && isUntaintedMethods) {", "{"],
+          [
+            "if (!newlyAddedElement) {\n\t\tif (n.scrollLeft)",
+            "if (!newlyAddedElement && n.checkVisibility({ contentVisibilityAuto: true })) {\n\t\tif (n.scrollLeft)",
+          ],
           [
             '!!iframe.contentDocument && !iframe.matches("[sandbox]:not([sandbox~=\\"allow-same-origin\\" i])")',
             "false",

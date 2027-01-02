@@ -691,6 +691,22 @@ describe("records/markup-checks & records/source-checks", () => {
           matchFindings(looseContainer.errors, "loose-text", "<lf-options>"),
         ).toHaveLength(1);
 
+        const pane = (body: string) =>
+          checkHtml(
+            TEST_PAGE.replace(
+              TEST_PAGE_GROUP,
+              `<lf-pane id="queue" label="Queue"><header><h2>Queue</h2></header>${body}<footer>End</footer></lf-pane>\n${TEST_PAGE_GROUP}`,
+            ),
+          );
+        const twoBodies = yield* pane("<p>First</p><ul><li>Second</li></ul>");
+        expect(
+          matchFindings(twoBodies.errors, "pane-bodies", "<lf-pane id=queue>", {
+            found: ["p", "ul"],
+          }),
+        ).toHaveLength(1);
+        const oneBody = yield* pane("<div><p>First</p><p>Second</p></div>");
+        expect(matchFindings(oneBody.errors, "pane-bodies")).toEqual([]);
+
         const badTabs = yield* checkHtml(
           TEST_PAGE.replace(
             TEST_PAGE_GROUP,

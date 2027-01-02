@@ -96,6 +96,9 @@ lf-diagram :is(.pele-lifelines, .pele-frames) {
   stroke: color-mix(in srgb, var(--lf-muted) 70%, var(--lf-surface));
 }
 lf-diagram .pele-frame-label {
-  fill: var(--lf-ink);
   font-weight: 600;
+}
+/* A label on a colored block keeps the contrasting color Pele gave it. */
+lf-diagram .pele-frame-label[fill="var(--_m)"] {
+  fill: var(--lf-ink);
 }

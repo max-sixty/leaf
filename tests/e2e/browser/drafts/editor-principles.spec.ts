@@ -306,9 +306,16 @@ test("an address that ends a line wraps in the field where the sent one does", a
     const { glyphs } = await draftDrawing.call("drawnGlyphs", draft);
     return glyphs.find(([, at]) => at === words.indexOf("https") + 1)![3];
   };
-  // The mark is 16px wide, so a step of 6px meets the widths that hold the address alone.
+  // The widths either side of the one that just holds the first line, in any font. The mark
+  // is 16px wide, so a step of 4px meets the widths that hold the address without it.
+  const fits = await sent.evaluate((draft) => {
+    const address = draft.querySelector("a")!;
+    const box = draft.getBoundingClientRect();
+    const padding = address.closest("p")!.getBoundingClientRect().left - box.left;
+    return Math.ceil(address.getBoundingClientRect().right - box.left + padding);
+  });
   const wrapped = new Set<number>();
-  for (let width = 320; width > 200; width -= 6) {
+  for (let width = fits + 8; width > fits - 24; width -= 4) {
     await page.addStyleTag({ content: `lf-draft { width: ${width}px }` });
     await rendered(page);
     const place = await top(sent);

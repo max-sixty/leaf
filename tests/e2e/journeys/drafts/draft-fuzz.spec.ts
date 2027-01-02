@@ -155,7 +155,7 @@ async function endsInHeading(draft: Locator, saved: string): Promise<boolean> {
 /** How far the field may scroll as it opens over a draft whose last line is a heading:
  *  a heading's glyphs reach below its line, which counts as overflow, and the field
  *  scrolls to show the caret at the heading's end, about 2px in Firefox and at most 1px in
- *  Chromium on Linux. */
+ *  the other engines, as Chromium does on Linux. */
 function headingScroll(lastHeading: boolean, engineName: string): number {
   return lastHeading ? (engineName === "firefox" ? 2 : 1) : 0;
 }

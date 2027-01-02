@@ -275,8 +275,9 @@ lf-suggestion:not([data-lf-state]) :is(lf-old, lf-new) > .lf-quiet {
    joiner, kept out of the link's name by its empty alternative text. Lines don't break
    before a joiner, so the mark stays on the line of the link's last character; an
    inline-block would allow a break on each side of it (CSS Text 3, "Line Breaking
-   Details"). `nowrap` keeps Firefox from breaking there in an address too long for a
-   line. An empty box would do in Firefox and WebKit, but Chromium leaves one that ends a
+   Details"). An address too long for a line can break anywhere: `nowrap` keeps Firefox
+   from parting the mark there, but WebKit can still leave it alone on the next line. An
+   empty box would do in Firefox and WebKit, but Chromium leaves one that ends a
    block out of the line's width, so the mark would hang past the edge, and an address
    would wrap differently in a field, whose every line is a block. The symbol is centered
    in the box, which is as tall as the link's font. Its height applies only in a link

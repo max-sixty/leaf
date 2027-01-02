@@ -147,7 +147,10 @@ function advance(
 }
 
 export type Reach =
-  | { reach: "reached" | "unreachable" | "refused" | "broken"; fault?: never }
+  | {
+      reach: "reached" | "unreachable" | "refused" | "deleted" | "broken";
+      fault?: never;
+    }
   | { reach: "faulted"; fault: string };
 /** The state the server serves (`server/serving/served-state.ts`), whose type the
  * build generates. The server answers `active` and `browser` null only before a page's
@@ -254,10 +257,10 @@ interface FoldInputs {
   // `unresolved` ledger; each leaves once the answer carrying it is applied.
   markingRead: ContentVersion[];
   // How the server answered the page's latest read: with a reading the page adopted
-  // (`reached`), with nothing (`unreachable`, as before its first answer, or `refused`
-  // where it refused this tab's key), with an error of its own (`faulted`, whose
-  // words `fault` keeps), or with one the page could not apply (`broken`). It is
-  // what the page's status says about the server.
+  // (`reached`), with nothing (`unreachable`, as before its first answer, `refused`
+  // where it refused this tab's key, or `deleted` where the page's folder is gone), with
+  // an error of its own (`faulted`, whose words `fault` keeps), or with one the page could
+  // not apply (`broken`). It is what the page's status says about the server.
   reach: Reach;
   // Whether a try at sending has come back with its gesture neither logged nor refused,
   // or is still out after two seconds, and something has waited to be sent ever since.

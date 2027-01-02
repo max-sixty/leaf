@@ -1,6 +1,7 @@
 /** Real-browser cross-tab smokes: cookie-jar key refusal and recovery via new tab, and
  *  a focused `<lf-draft>` editor surviving another tab's undo. Superseded move undo and
  *  pinned cross-version undo live in `tests/runtime/outbox-undo.test.mjs`. */
+import fs from "node:fs";
 import {
   PANEL_THREAD,
   pageComment,
@@ -19,7 +20,11 @@ import {
   roundTrip,
   told,
 } from "../../harness/waits.ts";
-import { consumeBrowserErrors, httpErrorConsole } from "../../harness/watches.ts";
+import {
+  consumeBrowserErrors,
+  drainBrowserErrors,
+  httpErrorConsole,
+} from "../../harness/watches.ts";
 import { heardDraftSettled } from "../drafts/helpers.ts";
 import { INLINE_PAGE } from "../navigation/helpers.ts";
 import { actions } from "./helpers.ts";
@@ -77,6 +82,46 @@ test("a tab whose key is refused keeps its comment and pick, and sends them once
   await consumeBrowserErrors(
     page,
     httpErrorConsole(401),
+    "Leaf interaction log rejected",
+  );
+});
+
+test("a tab whose page was deleted says so, and gives back the words a send was refused with", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(INLINE_PAGE);
+  await openPage(page, served.url);
+  // Moved rather than removed, since the server writes there as the folder empties.
+  fs.renameSync(served.pageDir, `${served.pageDir}-gone`);
+  const icon = page.locator(".lf-fp-icon");
+  await expect(icon).toHaveAttribute("aria-label", / · Page deleted — /);
+
+  const words = "Words for no page";
+  const field = await pageComment(page);
+  await writeField(field, words);
+  const refused = page.locator(".lf-fp-field .lf-compose-error");
+  await field.press("ControlOrMeta+Enter");
+  await expect(refused).toContainText("the page was deleted");
+  await expect(field).toHaveJSProperty("value", words);
+  // The page goes on saying so once its server has ended.
+  await page.route("**/api/**", (route) => route.abort());
+  // The first press uncovers the words, and the next sends them.
+  await field.press("ControlOrMeta+Enter");
+  await expect(refused).toBeHidden();
+  await field.press("ControlOrMeta+Enter");
+  await expect(refused).toContainText("the page was deleted");
+  await expect(field).toHaveJSProperty("value", words);
+  const pick = page.locator("#opt-a .lf-pick");
+  await pick.click();
+  await expect(pick).toHaveAttribute("aria-checked", "false");
+  await expect(icon).toHaveAttribute("aria-label", / · Page deleted — /);
+  // The page goes on asking, so close it before reading what those requests logged.
+  await page.close();
+  drainBrowserErrors(
+    page,
+    httpErrorConsole(410),
+    { chromiumOnly: true, text: "Failed to load resource: net::" },
     "Leaf interaction log rejected",
   );
 });

@@ -32,6 +32,7 @@ import {
   HttpServerRequest,
   HttpServerResponse,
 } from "effect/http";
+import { PAGE_DELETED } from "../../browser/runtime/shared/page-deleted";
 import type { Inference } from "../agents/inference/index";
 import type { Presence } from "../agents/presence";
 import { FileLock } from "../platform/file-lock";
@@ -46,7 +47,7 @@ import {
   revisionEvents,
 } from "../source/revisions";
 import { safeUnquote } from "../source/urls";
-import { VIEWER_LOCK, canonicalPath } from "../storage/files";
+import { VIEWER_LOCK, canonicalPath, initialized } from "../storage/files";
 import { type StateHome, sha256Hex } from "../storage/state-home";
 import type { ConnectionHttpClient } from "./connections";
 import {
@@ -73,6 +74,7 @@ import {
   ANOTHER_PAGE_MESSAGE,
   MAX_BODY_SIZE,
   NO_KEY_MESSAGE,
+  PAGE_DELETED_HTML,
   keyCookieName,
   keyCookies,
   presentedKey,
@@ -643,6 +645,25 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
       }
       if (!isSupportedPageMethod(method)) {
         return yield* jsonError(`unsupported method ${method}`, 501, true);
+      }
+      if (
+        options.snapshot === undefined &&
+        (opensTab || decodedPagePath.startsWith("/api/")) &&
+        !(yield* initialized(canonicalDir).pipe(
+          Effect.orElseSucceed(() => true),
+          Effect.provideContext(routeContext),
+        ))
+      ) {
+        return opensTab
+          ? HttpServerResponse.text(PAGE_DELETED_HTML, {
+              status: PAGE_DELETED.status,
+              contentType: "text/html; charset=utf-8",
+            })
+          : yield* jsonError(
+              PAGE_DELETED.error,
+              PAGE_DELETED.status,
+              method === "POST",
+            );
       }
 
       const ctx: PageRequestContext = {

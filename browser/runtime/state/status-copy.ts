@@ -279,8 +279,8 @@ function cutOff(get: AtomRead) {
 // The page's status from the server's latest answer: `state` is the reading the page
 // adopted, and `reach` how the latest read was answered (the publication's `reach`):
 // with that reading, with nothing (`unreachable`, or `refused` where the server refused
-// this tab's key rather than going away), with an error of its own (`faulted`, whose
-// words are `fault`), or with a reading the page could not apply (`broken`). The
+// this tab's key rather than going away, or `deleted` where the page's folder is gone),
+// with an error of its own (`faulted`, whose words are `fault`), or with a reading the page could not apply (`broken`). The
 // answer is the status's reading before the work lists join it (`statusModel`): its
 // `kind`, the dot's `tone`, the row's `summary`, the disclosure's `explanation`, what
 // that explanation `adds` to the summary for a seat that shows both (the floating
@@ -319,6 +319,21 @@ export function pageStatus(
       adds: "",
       asks: true,
     };
+  // Nothing brings a deleted page back from here. Words the user hasn't sent, and those a
+  // send was refused with, stand in their boxes until this tab closes.
+  if (reach === "deleted") {
+    const summary = "Page deleted — copy any words you want to keep";
+    const adds =
+      "Its folder was deleted or moved, so nothing more you do here is saved.";
+    return {
+      kind: "deleted",
+      tone: "blocked",
+      summary,
+      explanation: after(summary, adds),
+      adds,
+      asks: true,
+    };
+  }
   // A server answering with an error of its own is up and failing, which nothing the
   // user does here repairs: the page asks again on its clock, and the server's words say
   // what failed.
@@ -518,7 +533,13 @@ function workListWords({ questions, tasks }: WorkLists, agent: string) {
     ...agentWords,
   ]);
 }
-const WITHOUT_WORK_LISTS = new Set(["broken", "refused", "faulted", "unreachable"]);
+const WITHOUT_WORK_LISTS = new Set([
+  "broken",
+  "refused",
+  "deleted",
+  "faulted",
+  "unreachable",
+]);
 
 // Each reading of a reached page the user acts on differently, by a name of its own,
 // since a change of name is what the status announces (panel/page-status.js): the agent at

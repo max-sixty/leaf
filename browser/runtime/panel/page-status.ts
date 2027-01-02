@@ -112,9 +112,10 @@ class TellStatus extends Command.Service<TellStatus>()("PageStatus.tell", {
     pickUp: Schema.Boolean,
   },
 }) {}
-/** The status's Command, which the document's root provides. A refused key, or a
- *  reading the page could not apply, is an error the user should see wherever they are
- *  (transport/errors.js), held while the status says it, since it asks the user to act.
+/** The status's Command, which the document's root provides. A refused key, a deleted
+ *  page, or a reading the page could not apply, is an error the user should see wherever
+ *  they are (transport/errors.js), held while the status says it, since it asks the user
+ *  to act.
  *  An unreachable server is not: the page reconnects on its own, so the status reports
  *  it in its own face, and a change the user sends meanwhile says when it goes. */
 export const tellStatusLayer = TellStatus.toLayer(
@@ -133,7 +134,9 @@ export const tellStatusLayer = TellStatus.toLayer(
 // What the status tells as it reads `current`, having told `told`, saying `announce`.
 function tell(told: Told, current: StatusEntry, announce: string | null) {
   const { status, model } = current;
-  const blocked = ["refused", "broken"].includes(status.kind) ? status.summary : null;
+  const blocked = ["refused", "deleted", "broken"].includes(status.kind)
+    ? status.summary
+    : null;
   const { tone } = model;
   // The tone turning to working after the first reading is a moment the icon
   // answers (transport/notifications.js, `gesture`). A read that failed says nothing of the agent,

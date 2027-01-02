@@ -17,6 +17,10 @@ const ORPHAN_GRACE_MS = 1_000;
 /** How long a page is served once its session is closed and no browser asks for it. Each
  *  server holds 100 to 300 MB, so it isn't kept for good. */
 const UNATTENDED_GRACE_MS = 3_600_000;
+/** How long a server goes on answering once its page's folder is gone, so that each open
+ *  tab hears it (`PAGE_DELETED` in browser/runtime/shared/page-deleted.ts). A hidden one
+ *  may ask only once a minute (`HIDDEN_LOOK_MS` in browser/runtime/host/state-feed.ts). */
+const DELETED_GRACE_MS = 300_000;
 /** A gap between two looks that only a machine's sleep leaves. */
 const SLEPT_MS = 60_000;
 
@@ -101,7 +105,8 @@ export type ServiceEndReason = "stopped" | "replaced" | "orphaned";
  * the serving process. Resolves with the reason that ended the server once it
  * should stop. A `session` server ends soon after no session holds the page. Where one
  * holds it that no process has open, it ends an hour after a process last had it open or
- * a browser last asked for the page, or after the machine last woke.
+ * a browser last asked for the page, or after the machine last woke. One whose page's
+ * folder is gone ends `DELETED_GRACE_MS` after it finds that out.
  */
 export const watchServiceLifetime = Effect.fn("lifetime.watchServiceLifetime")(
   function* (
@@ -111,6 +116,7 @@ export const watchServiceLifetime = Effect.fn("lifetime.watchServiceLifetime")(
       readonly pollMs?: number | undefined;
       readonly orphanGraceMs?: number | undefined;
       readonly unattendedGraceMs?: number | undefined;
+      readonly deletedGraceMs?: number | undefined;
       /** Whether a process has the holding session open. */
       readonly sessionOpen?: (holder: ResolvedClaim) => Effect.Effect<boolean>;
       readonly lastRequestAt?: Effect.Effect<number>;
@@ -128,6 +134,7 @@ export const watchServiceLifetime = Effect.fn("lifetime.watchServiceLifetime")(
     );
     const pollMs = options?.pollMs ?? Duration.toMillis(IDLE_LOOK_INTERVAL);
     const orphanGraceMs = options?.orphanGraceMs ?? ORPHAN_GRACE_MS;
+    const deletedGraceMs = options?.deletedGraceMs ?? DELETED_GRACE_MS;
 
     // Told of a stop or a replacement as it is written, since a command waits for it. The
     // looks between are for what no file tells, such as a session whose process died.
@@ -156,6 +163,7 @@ export const watchServiceLifetime = Effect.fn("lifetime.watchServiceLifetime")(
     });
 
     let orphanedAtMs: number | null = null;
+    let deletedAtMs: number | null = null;
     let lastError: string | null = null;
 
     while (true) {
@@ -163,6 +171,11 @@ export const watchServiceLifetime = Effect.fn("lifetime.watchServiceLifetime")(
       yield* feed.reset;
       const check = yield* Effect.gen(function* () {
         const service = yield* pageServices.readService(canonicalDir);
+        if (service === undefined && !(yield* initialized(canonicalDir))) {
+          const nowMs = yield* Clock.currentTimeMillis;
+          deletedAtMs ??= nowMs;
+          if (nowMs - deletedAtMs < deletedGraceMs) return null;
+        }
         if (service === undefined || !service.enabled) {
           return "stopped" as const;
         }

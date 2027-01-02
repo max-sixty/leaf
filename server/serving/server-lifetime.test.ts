@@ -639,7 +639,8 @@ it.layer(LifetimeWorkspaceLayer, {
           2,
         );
 
-        // 5. Emptied page directory (no events.jsonl) retires without recreating observations.jsonl.
+        // 5. Emptied page directory (no events.jsonl) is served until its tabs could have heard,
+        //    then retires without recreating observations.jsonl.
         yield* fs.remove(tracePath);
         yield* fs.remove(p.join(page, "events.jsonl"));
         yield* SERVICE.remove(p.join(page, SERVICE_FILE));
@@ -647,6 +648,7 @@ it.layer(LifetimeWorkspaceLayer, {
           watchServiceLifetime(page, "fixture-server", {
             pollMs: 10,
             orphanGraceMs: 20,
+            deletedGraceMs: 20,
           }),
         );
         assert.strictEqual(emptiedReason, "stopped");

@@ -2458,6 +2458,23 @@ it.layer(PageServerTestLayer, {
     }),
   );
 
+  it.effect(
+    "says that a deleted page is gone, and brings none of its folder back",
+    () =>
+      onLivePage(({ ask, pageDir, post }) =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          yield* fs.remove(pageDir, { recursive: true });
+          expect((yield* ask("/api/state")).status).toBe(410);
+          const said = { kind: "comment", revision: 1, text: "Still there?" };
+          expect((yield* post("/api/event", said)).status).toBe(410);
+          const opened = yield* ask("/", { headers: { Accept: "text/html" } });
+          expect(yield* Effect.promise(() => opened.text())).toContain("Page deleted");
+          expect(yield* fs.exists(pageDir)).toBe(false);
+        }),
+      ),
+  );
+
   it.effect("answers a browser without naming the machine's folders", () =>
     onLivePage(({ ask, pageDir, post, tempRoot }) =>
       Effect.gen(function* () {

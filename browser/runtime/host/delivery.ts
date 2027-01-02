@@ -196,7 +196,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
                   // failed is no error: the gesture says that it waits (`unsentAtom`), and
                   // the status says once the page is offline.
                   retrying(
-                    serverClient.keyRefused()
+                    serverClient.cutOff() === "refused"
                       ? "Lost access — open the agent’s link in a new tab"
                       : null,
                   );

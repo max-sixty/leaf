@@ -275,6 +275,12 @@ export const NOT_READY_HTML = noticeHtml(
   "<meta http-equiv=refresh content=2>",
 );
 
+/** For a browser at a page whose folder is gone. */
+export const PAGE_DELETED_HTML = noticeHtml(
+  "Page deleted",
+  "<p>Its folder was deleted or moved.</p>",
+);
+
 /** For a browser that has the key, at an address that names another page. */
 export const ANOTHER_PAGE_HTML = noticeHtml(
   "Another page",

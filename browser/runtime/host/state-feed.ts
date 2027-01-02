@@ -57,6 +57,7 @@ import {
 } from "../transport/server-client.js";
 import type { CompletedState, StateResponse } from "../transport/server-client.js";
 import { StateApplication, type ViewMissing } from "./state-application.js";
+import { PAGE_DELETED } from "../shared/page-deleted.js";
 import { Versions } from "../features/version.js";
 import { receiveLivePages, pagesFollowedAtom } from "./live-pages.js";
 import type { ServedFreshnessEvent, ServedPagesEvent } from "../../types/contract.js";
@@ -133,14 +134,19 @@ export const readState: Effect.Effect<
                   // A refusal is not state: the server answers a missing key with error-shaped JSON
                   // at 401. A live server refusing the key and a dead one both leave the page
                   // unreachable from here; the page status says which, since only the refused key has a
-                  // recourse the user takes (`serverClient.keyRefused()`). A gateway answering for a server
+                  // recourse the user takes (`serverClient.cutOff()`). It also says where the page
+                  // was deleted, which has no state to read. A gateway answering for a server
                   // behind it that isn't there, such as the website's edge while a container starts,
                   // is no answer either. Any other failure is the live server's own, which names
                   // itself (server/serving/page-server.ts): the page says that fault rather
                   // than calling the server offline, and asks again as it would of an
                   // absent one.
                   if (res.status < 200 || res.status >= 300) {
-                    if (res.status === 401 || NO_SERVER_BEHIND.has(res.status))
+                    if (
+                      res.status === 401 ||
+                      res.status === PAGE_DELETED.status ||
+                      NO_SERVER_BEHIND.has(res.status)
+                    )
                       return { kind: "done", value: NOTHING } as const;
                     const answer = (yield* res.json.pipe(
                       Effect.orElseSucceed(() => null),
@@ -322,7 +328,7 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
         if (fault !== null) applicationState.setReach({ reach: "faulted", fault });
         else
           applicationState.setReach({
-            reach: serverClient.keyRefused() ? "refused" : "unreachable",
+            reach: serverClient.cutOff() ?? "unreachable",
           });
         tick();
       }

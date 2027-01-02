@@ -403,6 +403,15 @@ test("an unreachable server reports itself in the blocked tone; a refused key an
     adds: "",
     asks: true,
   });
+  assert.deepEqual(pageStatus(readAtom, null, { reach: "deleted" }), {
+    kind: "deleted",
+    tone: "blocked",
+    summary: "Page deleted — copy any words you want to keep",
+    explanation:
+      "Page deleted — copy any words you want to keep. Its folder was deleted or moved, so nothing more you do here is saved.",
+    adds: "Its folder was deleted or moved, so nothing more you do here is saved.",
+    asks: true,
+  });
   assert.deepEqual(
     pageStatus(readAtom, null, { reach: "faulted", fault: "KeyError: 'x'." }),
     {

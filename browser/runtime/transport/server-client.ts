@@ -88,6 +88,7 @@ import {
 import { Faults } from "../base/effect-runtime.js";
 import { midUse } from "../dom/focus.js";
 import { describeFailure, exceptionSite, exceptionText } from "../shared/exception.js";
+import { PAGE_DELETED } from "../shared/page-deleted.js";
 import { Traffic } from "./traffic.js";
 import { InteractionLog } from "./interaction-log.js";
 import { Notifications } from "./notifications.js";
@@ -403,7 +404,7 @@ export type ServerClientService = Readonly<{
   sameLayer: (identity: string) => boolean;
   admitResponse: (response: ResponseHead) => boolean;
   admitReading: (response: ResponseHead) => boolean;
-  keyRefused: () => boolean;
+  cutOff: () => "refused" | "deleted" | null;
   sessionActiveAtom: Atom.Atom<boolean>;
   sessionIsActive: () => boolean;
   onSessionActive: (listener: () => void) => () => void;
@@ -456,14 +457,15 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
 
       const sessionActive = Atom.make(!config.delivery.release);
       const agentStopped = Atom.make(false);
-      // Whether the server's latest answer refused this tab's key.
-      const keyRefused = Atom.make(false);
+      // What the server's latest answer said has cut this page off from its log: it refused
+      // this tab's key, or the page was deleted.
+      const cutOff = Atom.make<"refused" | "deleted" | null>(null);
       // Whether Leaf has asked the browser to reload the page, and whether the page's
       // `beforeunload` has taken that word (`takeLeafUnload`).
       const unload = Atom.make<"asked" | "taken" | null>(null);
       yield* Atom.mount(sessionActive);
       yield* Atom.mount(agentStopped);
-      yield* Atom.mount(keyRefused);
+      yield* Atom.mount(cutOff);
       yield* Atom.mount(unload);
       yield* Atom.mount(reloadAtom);
       yield* Atom.mount(sessionReference);
@@ -626,8 +628,15 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
           );
       }
 
-      function observeKey(response: ResponseHead) {
-        registry.set(keyRefused, response.status === KEY_REFUSED);
+      function observeCutOff({ status }: ResponseHead) {
+        registry.set(
+          cutOff,
+          status === KEY_REFUSED
+            ? "refused"
+            : status === PAGE_DELETED.status
+              ? "deleted"
+              : null,
+        );
       }
 
       function sameLayer(identity: string) {
@@ -657,7 +666,7 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
 
       function admitted(response: ResponseHead, ofThisLayer: boolean) {
         observeSession(response);
-        observeKey(response);
+        observeCutOff(response);
         // Failure responses still name session activation and its public reference. Their
         // status and error body belong to the caller, not to successful-payload admission.
         if (!isOk(response.status)) return true;
@@ -804,6 +813,14 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
         state: registry.get(runtimeAtoms.state),
       });
 
+      // A deleted page takes no event, so each is refused, and the words it sent go back
+      // to their box, where the user can copy them. Its server soon ends, and one no
+      // server answers after that is refused too.
+      const DELETED: EventAnswer = {
+        answer: { final: true, error: PAGE_DELETED.error },
+        state: null,
+      };
+
       const postEvent: ServerClientService["postEvent"] = (event) =>
         Effect.gen(function* () {
           if (config.offlineInteractive)
@@ -859,6 +876,7 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
                           return yield* new EventPostError({
                             message: "the server refused this page's key",
                           });
+                        if (response.status === PAGE_DELETED.status) return DELETED;
                         return { answer, state };
                       }),
                     ),
@@ -875,6 +893,10 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
                           error: describeFailure(error.cause ?? error),
                         });
                       }),
+                ),
+                Effect.catchIf(
+                  () => registry.get(cutOff) === "deleted",
+                  () => Effect.succeed(DELETED),
                 ),
               );
             },
@@ -1011,7 +1033,7 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
         sameLayer,
         admitResponse,
         admitReading,
-        keyRefused: () => registry.get(keyRefused),
+        cutOff: () => registry.get(cutOff),
         sessionActiveAtom: sessionActive,
         sessionIsActive: () => registry.get(sessionActive),
         onSessionActive: (listener: () => void) =>

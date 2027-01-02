@@ -412,7 +412,10 @@ or going never changes the record, so a session that takes the page after its se
 retired can revive it. Only a stop makes the record say to stay down. One server
 replacing another leaves it saying to serve the page throughout, so a replacement cut
 short at any point leaves what a server's death does. The record names the server that
-has the page, and a server that finds itself no longer named there exits.
+has the page, and a server that finds itself no longer named there exits. One whose
+page's folder has been deleted answers 410 for a few minutes before it exits, so that
+each open tab says the page was deleted rather than that it can't be reached
+(`DELETED_GRACE_MS` in `../serving/lifetime.ts`).
 
 If a server dies while `service.json` still says to serve the page, the session's
 watcher revives it, whether that is a background watch, the Codex adapter or a

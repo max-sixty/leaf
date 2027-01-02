@@ -823,6 +823,27 @@ test("a finished stop's pip is gone once it has dropped, and at once under reduc
   await expect(strip).toHaveCount(0);
 });
 
+test("the folded icon says nothing of a walk whose last stop is finished", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "One question",
+      '<lf-group id="day" label="Which day?"><h3 id="which">Which day?</h3><lf-options id="days"><lf-option id="monday">Monday</lf-option><lf-option id="friday">Friday</lf-option></lf-options></lf-group>',
+      { head: "<style>:root { --lf-motion-fold: 60s; }</style>" },
+    ),
+  );
+  await floating(page, served.url);
+  const peek = page.locator(".lf-fp-peek");
+  await fromBody(page, ".", "q");
+  await expect(peek).toHaveText("Question 1 of 1");
+  await sending(page, "the pick", () => pressKeys(page, "1"));
+  // Read once, since a wait would outlast the four seconds that any words here stand.
+  await expect(peek).not.toHaveText("Question 1 of 1");
+  expect(await peek.textContent()).toBe("");
+});
+
 test("the folded icon's status keeps its words while shown and reads the current ones next time", async ({
   page,
   serve,

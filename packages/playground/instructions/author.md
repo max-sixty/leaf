@@ -121,10 +121,9 @@ is below it. Show a change to an existing design beside that design. Call the de
 it stands “Existing”, or by its branch, such as `main`, everywhere the page names it, a
 preset included. Call the one that follows the choices “Proposed”. Offer whole designs as
 `required` radio buttons with none picked, and draw them all at once. Where picking one
-enlarges it, enlarge that same preview in place, which keeps what was typed in it, and
-start with a new design enlarged rather than Existing. Have the button say what its press
-starts, such as “Build this design”. Give a box for changes a button of its own, such as
-“Draw my changes first”.
+enlarges it, enlarge that same preview in place, which keeps what was typed in it. That
+larger preview opens on a new design rather than Existing, with the choice still unpicked.
+Have the button say what its press starts, such as “Build this design”.
 
 With `controls`, put each example in a `<figure>`: a `<figcaption>` with its name in
 `<strong>`, any `.lf-tag` chips and a short `<p>`, then the example, then any note in a

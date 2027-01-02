@@ -930,20 +930,40 @@ export function capturePlace(region: ReadingRegion | null = null): ReadingPlace 
   return view;
 }
 
+const hasText = (at: Element) =>
+  [...at.childNodes].some((node) => isText(node) && /\S/.test(node.data));
+// The run of words in no text block, as an option's are, in the nearest box round `at` that
+// holds any, or -1 where a text block stands in that box first, as round blank space. So
+// what a widget generated, as the line drawn from an option's `<small>`, is beside the
+// words it is about.
+function looseRunAt(at: Element) {
+  const runs = pageRuns();
+  for (let box: Element | null = at; box && !holdsWords(box); box = upFrom(box)) {
+    const run = runs.findIndex(
+      ({ block, segments }) =>
+        !block && isWithin(segments[startOf(segments, box!)]!.node, box),
+    );
+    if (run >= 0) return run;
+  }
+  return -1;
+}
 /** The passage the user is at, as a place read where `page`, the place the page is at, was:
  *  the line the pointer rests on, else the one that what holds their focus stands on or is
  *  about. Null where neither names words. */
 export function pointedPassage(page: ReadingPlace | null): ReadingPlace | null {
   const band = landingBand(pageScroller);
   const body = pageDocument();
-  const column = band && columnIn(null, body);
-  if (!page || !band || !column) return null;
+  if (!page || !band) return null;
   const point = pointsInPage();
   const held = recentPlaceInput() === "focus" ? focusInSight() : null;
   const mark = held && (subjectOf(held) ?? held);
   const at = mark
     ? placeHolder(mark)
-    : point && elementsAt(point.x, point.y, document).find(standsIn(column, false));
+    : point &&
+      // Whatever scrolls it or sticks it in the window, as a playground's controls do.
+      elementsAt(point.x, point.y, document).find(
+        (node) => !inChrome(node) && !inUi(node),
+      );
   if (!at || !isWithin(at, body) || inChrome(at) || (mark && !seenAtRest(mark)))
     return null;
   const y = mark ? placeBox(mark).top : point!.y;
@@ -953,20 +973,18 @@ export function pointedPassage(page: ReadingPlace | null): ReadingPlace | null {
   const { runsAt } = pageBlocks();
   let block = blockAt(at);
   while (block && !runsAt.has(block)) block = blockAt(upFrom(block));
-  // The margin beside a passage names nothing in it. A control with no words round it, as
-  // a diff's own, names the next below it.
-  if (!block && point) return null;
-  let run = block
-    ? runsAt.get(block)![0]!
-    : runs.findIndex(({ segments }) => renderedOrder(segments[0]!.node, at) > 0);
+  let run = block ? runsAt.get(block)![0]! : -1;
+  if (!block && (mark || underPointer() || hasText(at))) run = looseRunAt(at);
+  // A control with no words round it, as a diff's own, names the next below it.
+  if (run < 0 && mark)
+    run = runs.findIndex(({ segments }) => renderedOrder(segments[0]!.node, at) > 0);
   const range = document.createRange();
   // In the space between two lines they are at the lower, and under a block's last line, at
   // that one. A line whose words can't be told from others like them, as a diff's file name,
   // leaves it to the next that can.
   for (; run >= 0 && run < runs.length; run++) {
-    const { block: own, segments } = runs[run]!;
-    const from = own && isWithin(at, own) ? startOf(segments, at) : 0;
-    let line = lineAt(segments, from, band.top, foot, range);
+    const { segments } = runs[run]!;
+    let line = lineAt(segments, startOf(segments, at), band.top, foot, range);
     while (line) {
       const next = lineAt(segments, line.at, line.box.bottom, foot, range);
       const quoted = (y < line.box.bottom || !next) && lineAnchor(line.segments);

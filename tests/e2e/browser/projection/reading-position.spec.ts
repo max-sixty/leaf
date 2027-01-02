@@ -1255,6 +1255,29 @@ for (const { name, was } of [
   );
 
 test(
+  "a round opens for a pointer on words that scroll in a box of their own",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const round =
+      '<div style="position: sticky; top: 0; max-height: 300px; overflow: auto"><label id="pick"><input type="checkbox"> Show the costs</label><div style="height: 600px"></div></div>';
+    const served = await serve(review(`<h2>Round 2</h2>${round}${roundsEnd}`));
+    await openPage(page, served.baseUrl);
+    await resized(page, 1000, 800);
+    await page.locator("#pick").hover();
+    await served.publish(
+      2,
+      review(
+        `<h2>Round 2</h2><details id="round-2"><summary>Round 2</summary>${round}</details>${roundsEnd}`,
+      ),
+      "fold round 2",
+    );
+    await waitForRevision(page, 2);
+    await rendered(page);
+    await expect(page.locator("#round-2")).toHaveAttribute("open");
+  },
+);
+
+test(
   "a round stays folded for someone who pressed a button in it and scrolled on",
   { tag: ["@firefox", "@webkit"] },
   async ({ page, serve }) => {

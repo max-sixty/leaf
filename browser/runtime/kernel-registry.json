@@ -643,7 +643,7 @@
               }
             }
           },
-          "text": "Ask in a thread on the element if you need clarification. If their words override a form setting, mark the form `invalidated`, write `detail.values` with that override into markup, and update the page's opening and totals to match (keeping any edits they made since sending)."
+          "text": "Ask in a thread on the element if you need clarification. An answer stays in the user's words even when the plan moves on. For a setting or typo they ask you to change, mark the form `invalidated` and `settled` and write `detail.values` with it into markup."
         },
         {
           "when": {

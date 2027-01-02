@@ -427,9 +427,14 @@ test("original image link has a standalone target", async ({ browser, serve }) =
     leafPage(
       "Image",
       `<h1>Image</h1><a id="image" href="/media/${SAMPLE_PNG}"><img src="/media/${SAMPLE_PNG}" alt="Image"></a>` +
-        `<a href="/media/${SAMPLE_PNG}"><img src="/media/${SAMPLE_PNG}" alt="Another"></a>`,
+        `<a href="/page/another.png"><img src="/page/another.png" alt="Another"></a>`,
     ),
-    { files: { [`media/${SAMPLE_PNG}`]: examplePng(SAMPLE_PNG) } },
+    {
+      files: {
+        [`media/${SAMPLE_PNG}`]: examplePng(SAMPLE_PNG),
+        "page/another.png": examplePng(SAMPLE_PNG),
+      },
+    },
   );
   const page = await openSized(browser, served.url, 320, 720, { hasTouch: true });
   await page.locator("#image").click();

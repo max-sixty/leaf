@@ -70,7 +70,9 @@ leaf page reference <page> | jq -er '.["$data"].contracts["playwright-trace"].in
 
 Give `<video>` and `<audio>` `controls` and a label, plus `poster` on video; recordings
 compared in sync share one transport per its package instructions. Leaf accepts MP4, WebM,
-MP3, M4A, Ogg, and WAV; trim recordings since exports embed them whole (~33% larger).
+MP3, M4A, Ogg, and WAV; trim recordings since exports embed them whole (~33% larger). An
+iPhone draws nothing of a WebM that Playwright recorded, and reports no error, so convert
+it first: `ffmpeg -i film.webm -pix_fmt yuv420p film.mp4`.
 
 When the user works through a recording, show its whole transcript, each line beside its
 time, where they can correct it and quote it. Draw the quotes on the page, and any file

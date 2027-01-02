@@ -7,24 +7,16 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { cssLanguageOptions, cssRules } from "./eslint-css-rules.mjs";
-import { extraArchitectureRules } from "./eslint-js-rules.mjs";
+import {
+  DOM_QUERIES,
+  extraArchitectureRules,
+  relPosix,
+  unwrap,
+} from "./eslint-js-rules.mjs";
 import { publicRuntimeEntries } from "../server/platform/runtime-entries.ts";
 import { PAGE_PAINT_ATTRIBUTE } from "../browser/runtime/base/page-paint.ts";
 
-const repoRoot = path.dirname(import.meta.dirname);
 const sourcePattern = (name) => name.replace(/\.js$/, ".ts");
-
-/** Unwrap TypeScript type assertions (`as`, `!`, `satisfies`) around an expression. */
-const unwrap = (node) => {
-  let current = node;
-  while (
-    current?.type === "TSAsExpression" ||
-    current?.type === "TSNonNullExpression" ||
-    current?.type === "TSSatisfiesExpression"
-  )
-    current = current.expression;
-  return current;
-};
 
 const publicRuntimeModules = publicRuntimeEntries
   .map((entry) => entry.slice("runtime/".length).replaceAll(".", "\\."))
@@ -594,13 +586,6 @@ export const importLayersRule = {
 
 const pagePaintAttributeValues = new Map(Object.entries(PAGE_PAINT_ATTRIBUTE));
 
-const repoName = (context) =>
-  path
-    .relative(repoRoot, context.filename ?? context.getFilename())
-    .split(path.sep)
-    .join("/")
-    .replace(/\.ts$/, ".js");
-
 // The runtime opens and closes its native layers through `showNativeLayer` and
 // `closeNativeLayer` (dom/layer-stack.js, readings/focus-return.js), which inside a live
 // sample keep the browser's focusing steps from taking focus from the page around it or
@@ -608,7 +593,7 @@ const repoName = (context) =>
 const nativeLayersRule = {
   meta: { type: "problem", schema: [{ type: "array", items: { type: "string" } }] },
   create(context) {
-    const file = repoName(context);
+    const file = relPosix(context.filename);
     if ((context.options[0] ?? []).includes(file)) return {};
     return {
       CallExpression(node) {
@@ -640,7 +625,7 @@ const CURRENT_LOCATION_READ_MESSAGE =
 export const currentLocationReadsRule = {
   meta: { type: "problem", schema: [{ type: "array", items: { type: "string" } }] },
   create(context) {
-    const file = repoName(context);
+    const file = relPosix(context.filename);
     if ((context.options[0] ?? []).includes(file)) return {};
     return {
       MemberExpression(node) {
@@ -689,16 +674,10 @@ export const currentLocationReadsRule = {
 // dialog's own `open`. The rule reads the selector a `matches`, `closest` or
 // `querySelector(All)` call is given; the option names the owner.
 const OPEN_LAYER_SELECTOR = /:popover-open|:modal\b|dialog\[open\]/u;
-const SELECTOR_METHODS = new Set([
-  "matches",
-  "closest",
-  "querySelector",
-  "querySelectorAll",
-]);
 export const openLayersRule = {
   meta: { type: "problem", schema: [{ type: "array", items: { type: "string" } }] },
   create(context) {
-    const file = repoName(context);
+    const file = relPosix(context.filename);
     if ((context.options[0] ?? []).includes(file)) return {};
     return {
       CallExpression(node) {
@@ -707,7 +686,7 @@ export const openLayersRule = {
         if (
           callee.type !== "MemberExpression" ||
           callee.computed ||
-          !SELECTOR_METHODS.has(callee.property.name) ||
+          !DOM_QUERIES.has(callee.property.name) ||
           !selector
         )
           return;
@@ -735,7 +714,7 @@ export const openLayersRule = {
 const scrollEndsRule = {
   meta: { type: "problem", schema: [{ type: "array", items: { type: "string" } }] },
   create(context) {
-    const file = repoName(context);
+    const file = relPosix(context.filename);
     if (
       !file.startsWith("browser/runtime/") ||
       (context.options[0] ?? []).includes(file)
@@ -802,7 +781,7 @@ const PLACEMENT = new Set([
 export const movesRule = {
   meta: { type: "problem", schema: [{ type: "array", items: { type: "string" } }] },
   create(context) {
-    const file = repoName(context);
+    const file = relPosix(context.filename);
     if ((context.options[0] ?? []).includes(file)) return {};
     const text = (node) => context.sourceCode.getText(node);
     const method = (node) =>
@@ -936,7 +915,7 @@ const enclosingFunction = (node) => {
 export const layerReturnsRule = {
   meta: { type: "problem", schema: [{ type: "array", items: { type: "string" } }] },
   create(context) {
-    const file = repoName(context);
+    const file = relPosix(context.filename);
     if ((context.options[0] ?? []).includes(file)) return {};
     // Whether the function `node` runs in is `handOn`'s `land`, and synchronous.
     const landing = (node) => {
@@ -1060,14 +1039,13 @@ const architecturePlugin = {
     "root-state-ownership": {
       meta: { type: "problem", schema: [] },
       create(context) {
-        const file = runtimeName(context.filename ?? context.getFilename());
+        const file = runtimeName(context.filename);
         // The bootstrap and the prepaint run before the module graph and write only
         // what the first paint needs, before any authored revision has replaced the
         // root's attributes. state/root-state.js is the sole mutation boundary after that.
         if (["bootstrap.js", "prepaint.js", "state/root-state.js"].includes(file))
           return {};
-        const source = context.sourceCode ?? context.getSourceCode();
-        const pagePaintAttributes = pagePaintAttributeValues;
+        const source = context.sourceCode;
         const propertyName = (node) =>
           node?.type === "MemberExpression"
             ? node.computed
@@ -1143,8 +1121,7 @@ const architecturePlugin = {
           );
         };
         const isPagePaintAttributeRegistry = (node, seen = new Set()) => {
-          if (node?.type === "ChainExpression")
-            return isPagePaintAttributeRegistry(node.expression, seen);
+          node = unwrap(node);
           if (node?.type !== "Identifier") return false;
           if (importsPagePaintAttributes(node)) return true;
           const initial = initialValue(node, seen);
@@ -1152,21 +1129,17 @@ const architecturePlugin = {
         };
         const pagePaintAttributeValue = (node, seen = new Set()) => {
           node = unwrap(node);
-          if (node?.type === "ChainExpression")
-            return pagePaintAttributeValue(node.expression, seen);
           if (node?.type === "Identifier") {
             const initial = initialValue(node, seen);
             return initial ? pagePaintAttributeValue(initial, seen) : null;
           }
           const name = memberName(node);
           return name !== null && isPagePaintAttributeRegistry(node.object, seen)
-            ? (pagePaintAttributes.get(name) ?? null)
+            ? (pagePaintAttributeValues.get(name) ?? null)
             : null;
         };
         const isDocument = (node, seen = new Set()) => {
           node = unwrap(node);
-          if (node?.type === "ChainExpression")
-            return isDocument(node.expression, seen);
           if (node?.type === "Identifier") {
             if (node.name === "document" && !variable(node)?.defs.length) return true;
             const initial = initialValue(node, seen);
@@ -1182,8 +1155,6 @@ const architecturePlugin = {
         };
         const isDocumentRoot = (node, seen = new Set()) => {
           node = unwrap(node);
-          if (node?.type === "ChainExpression")
-            return isDocumentRoot(node.expression, seen);
           if (node?.type === "Identifier") {
             const initial = initialValue(node, seen);
             return initial ? isDocumentRoot(initial, seen) : false;
@@ -1194,24 +1165,8 @@ const architecturePlugin = {
             isDocument(node.object, seen)
           );
         };
-        const isRootStyle = (node, seen = new Set()) => {
-          node = unwrap(node);
-          if (node?.type === "ChainExpression")
-            return isRootStyle(node.expression, seen);
-          if (node?.type === "Identifier") {
-            const initial = initialValue(node, seen);
-            return initial ? isRootStyle(initial, seen) : false;
-          }
-          return (
-            node?.type === "MemberExpression" &&
-            propertyName(node) === "style" &&
-            isDocumentRoot(node.object, seen)
-          );
-        };
         const isRootFacade = (node, name, seen = new Set()) => {
           node = unwrap(node);
-          if (node?.type === "ChainExpression")
-            return isRootFacade(node.expression, name, seen);
           if (node?.type === "Identifier") {
             const initial = initialValue(node, seen);
             return initial ? isRootFacade(initial, name, seen) : false;
@@ -1222,6 +1177,7 @@ const architecturePlugin = {
             isDocumentRoot(node.object, seen)
           );
         };
+        const isRootStyle = (node) => isRootFacade(node, "style");
         const isRootDataset = (node) => isRootFacade(node, "dataset");
         const isRootClassList = (node) => isRootFacade(node, "classList");
         const ownsDatasetKey = (key) =>
@@ -1248,62 +1204,27 @@ const architecturePlugin = {
                 : nodes;
           return tokens.every((argument) => staticString(argument)?.startsWith("lf-"));
         };
-        const reportsRootStyleTarget = (node) =>
-          isRootStyle(node) ||
-          (node?.type === "MemberExpression" && isRootStyle(node.object));
         const report = (node, kind) =>
           context.report({
             node,
             message: `Mutate document-root ${kind} through state/root-state.js so authored revision replacement preserves ownership.`,
           });
+        // What of the document root only state/root-state.js writes, but for its styles.
+        const isRootAttribute = (target) =>
+          target.type === "MemberExpression" &&
+          ((isRootDataset(target.object) && !ownsDatasetMember(target)) ||
+            isRootClassList(target.object) ||
+            isDocumentRoot(target.object));
+        const reportWrite = (node, target) => {
+          if (isRootStyle(target) || isRootStyle(target.object))
+            report(node, "inline styles");
+          else if (isRootAttribute(target)) report(node, "attributes");
+        };
         return {
-          AssignmentExpression(node) {
-            if (reportsRootStyleTarget(node.left)) report(node, "inline styles");
-            else if (
-              node.left.type === "MemberExpression" &&
-              isRootDataset(node.left.object) &&
-              !ownsDatasetMember(node.left)
-            )
-              report(node, "attributes");
-            else if (
-              node.left.type === "MemberExpression" &&
-              isRootClassList(node.left.object)
-            )
-              report(node, "attributes");
-            else if (
-              node.left.type === "MemberExpression" &&
-              isDocumentRoot(node.left.object)
-            )
-              report(node, "attributes");
-          },
-          UpdateExpression(node) {
-            if (reportsRootStyleTarget(node.argument)) report(node, "inline styles");
-            else if (
-              node.argument.type === "MemberExpression" &&
-              isRootDataset(node.argument.object) &&
-              !ownsDatasetMember(node.argument)
-            )
-              report(node, "attributes");
-            else if (
-              node.argument.type === "MemberExpression" &&
-              isRootClassList(node.argument.object)
-            )
-              report(node, "attributes");
-            else if (
-              node.argument.type === "MemberExpression" &&
-              isDocumentRoot(node.argument.object)
-            )
-              report(node, "attributes");
-          },
+          AssignmentExpression: (node) => reportWrite(node, node.left),
+          UpdateExpression: (node) => reportWrite(node, node.argument),
           UnaryExpression(node) {
-            if (
-              node.operator === "delete" &&
-              node.argument.type === "MemberExpression" &&
-              ((isRootDataset(node.argument.object) &&
-                !ownsDatasetMember(node.argument)) ||
-                isRootClassList(node.argument.object) ||
-                isDocumentRoot(node.argument.object))
-            )
+            if (node.operator === "delete" && isRootAttribute(node.argument))
               report(node, "attributes");
           },
           CallExpression(node) {

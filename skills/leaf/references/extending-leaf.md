@@ -98,9 +98,11 @@ flags after edits. Later tag declarations replace earlier ones whole; `$` maps (
 ### Declaring a widget
 
 A declaration needs a `description`. Give it an `example` as well, for the check below
-to draw. Give the schema of each contract it reads `examples`: the check draws it with
-the first. A widget that only frames what the author wrote needs only its declaration
-and CSS.
+to draw. Give the schema of each contract the package declares `examples`: the check
+draws each widget that reads it with the first. For text in a form only your widget
+knows, such as a bound JSON file, declare the tag's `content` as `data` and the input's
+`property` as `value`, and write the text in the example's body. A widget that only
+frames what the author wrote needs only its declaration and CSS.
 
 ### Checking before handoff
 

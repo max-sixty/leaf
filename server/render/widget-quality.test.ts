@@ -215,6 +215,22 @@ describe("render/widget-quality (`package check --render`)", () => {
         assert.strictEqual(thrown!.code, "unreadable-examples");
         assert.include(String(thrown!.values["error"]), "no way to draw Attic, Barn");
 
+        // Refusing text the check made up is no fault of the widget's.
+        const { "lf-rooms": declared } = roomsRegistry();
+        const rooms = { ...declared.inputs.rooms, contract: "text-document" };
+        yield* writeFiles(pkg, {
+          "registry.json": JSON.stringify({
+            "lf-rooms": { ...declared, inputs: { rooms } },
+          }),
+        });
+        assert.deepStrictEqual(
+          (yield* widgetFindings(pkg, env)).map((f) => [
+            f.code,
+            f.values["made_up_text"],
+          ]),
+          [["unreadable-examples", ["<lf-rooms>"]]],
+        );
+
         yield* writeFiles(pkg, {
           "registry.json": JSON.stringify(
             roomsRegistry({ examples: [["Attic"], "Barn"] }),

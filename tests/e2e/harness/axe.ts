@@ -33,7 +33,10 @@ const DEFAULT_AXE_TAGS = [
 ] as const;
 
 /** Run axe-core on `target` and return serious or critical violations. Disables
- *  `scrollable-region-focusable` (Chrome 132+ natively focuses scrollers). */
+ *  `scrollable-region-focusable` (Chrome 132+ natively focuses scrollers). A target too
+ *  small where it stands is judged again at the middle of its scrollers, since a list's
+ *  sticky foot covers part of whatever the window's height leaves under its edge, and the
+ *  user scrolls that clear. */
 export async function seriousAxeViolations(
   target: Page | Frame,
   options?: { readonly skippedRules?: readonly string[] },
@@ -53,9 +56,13 @@ export async function seriousAxeViolations(
       const { axe: axeApi } = window as unknown as {
         axe: {
           run: (
-            ctx: Document,
+            ctx: Document | Element,
             opts: Record<string, unknown>,
-          ) => Promise<{ violations: AxeViolation[] }>;
+          ) => Promise<{
+            violations: (Omit<AxeViolation, "nodes"> & {
+              nodes: (AxeNode & { element?: Element })[];
+            })[];
+          }>;
         };
       };
       const { violations } = await axeApi.run(document, {
@@ -63,10 +70,52 @@ export async function seriousAxeViolations(
         resultTypes: ["violations"],
         iframes: false,
         rules: ruleConfig,
+        elementRef: true,
       });
-      return violations.filter(
-        (v) => v.impact === "serious" || v.impact === "critical",
-      );
+      const smallInReach = async (element: Element) => {
+        const scrolled: [Element, number, number][] = [];
+        for (
+          let at: Element | null = element;
+          at;
+          at =
+            at.assignedSlot ??
+            at.parentElement ??
+            (at.getRootNode() as Partial<ShadowRoot>).host ??
+            null
+        )
+          scrolled.push([at, at.scrollLeft, at.scrollTop]);
+        element.scrollIntoView({
+          block: "center",
+          inline: "center",
+          behavior: "instant",
+        });
+        try {
+          const again = await axeApi.run(element, {
+            runOnly: { type: "rule", values: ["target-size"] },
+            resultTypes: ["violations"],
+            iframes: false,
+          });
+          return again.violations.length > 0;
+        } finally {
+          for (const [box, left, top] of scrolled)
+            if (box.scrollLeft !== left || box.scrollTop !== top)
+              box.scrollTo({ left, top, behavior: "instant" });
+        }
+      };
+      const serious: AxeViolation[] = [];
+      for (const violation of violations) {
+        if (violation.impact !== "serious" && violation.impact !== "critical") continue;
+        const nodes: AxeNode[] = [];
+        for (const { element, ...node } of violation.nodes)
+          if (
+            violation.id !== "target-size" ||
+            !element ||
+            (await smallInReach(element))
+          )
+            nodes.push(node);
+        if (nodes.length > 0) serious.push({ ...violation, nodes });
+      }
+      return serious;
     },
     [[...DEFAULT_AXE_TAGS], rules] as const,
   );

@@ -34,25 +34,25 @@ export const typesAhead = (control: Element | null) =>
   Boolean(control?.matches(TYPES_AHEAD));
 
 // Native activation: Enter follows a link, Enter or Space presses a button or works a
-// <summary>, and Space checks a checkbox or radio button. The press belongs to the focused
-// control, so no scope above it runs a different Leaf command on it: a container
-// answering Enter, such as a code block's Copy, leaves a link or button inside it its own
-// press. A row that only names the press, with nothing of its own to run (a link's
-// Follow, a list naming what its buttons open), still names it, since the browser does
-// what it says. A scope on the control itself stands nearer and may take the press
-// (key-reading.ts), while a question's digits around it yield, as they yield to native
-// editing. Modified presses stay
-// with the scopes: they are the browser's or Leaf's shortcuts, not activation. A span
-// Leaf offers as a button presses as a button does, by the default action
-// shared/controls.js gives it, so it is native activation here too.
+// <summary>, and Space checks a checkbox or radio button or opens a select. The press
+// belongs to the focused control, so no scope above it runs a different Leaf command on
+// it: a container answering Enter, such as a code block's Copy, leaves a link or button
+// inside it its own press. A row that only names the press, with nothing of its own to
+// run (a link's Follow, a list naming what its buttons open), still names it, since the
+// browser does what it says. A scope on the control itself stands nearer and may take
+// the press (key-reading.ts), while a question's digits around it yield, as they yield
+// to native editing. Modified presses stay with the scopes: they are the browser's or
+// Leaf's shortcuts, not activation. A span Leaf offers as a button presses as a button
+// does, by the default action shared/controls.js gives it, so it is native activation
+// here too.
 const LINK = "a[href], area[href]";
 const ACTIVATION: readonly (readonly [string, readonly string[]])[] = [
   [LINK, ["Enter"]],
   [
-    `button, ${ROLE_BUTTON_OFFER}, details > summary, input:is([type="button"], [type="submit"], [type="reset"], [type="image"])`,
+    `button, ${ROLE_BUTTON_OFFER}, details > summary, input:is([type="button"], [type="submit"], [type="reset"], [type="image"], [type="file"], [type="color"])`,
     PRESS,
   ],
-  ['input:is([type="checkbox"], [type="radio"])', [" "]],
+  ['input:is([type="checkbox"], [type="radio"]), select', [" "]],
 ];
 // A disclosure, in either spelling a page has for one: the platform's <details>, which
 // keeps its state on itself, and ARIA's disclosure pattern, a button wearing

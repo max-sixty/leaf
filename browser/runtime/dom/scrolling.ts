@@ -41,10 +41,9 @@ import {
 } from "./arrivals.js";
 import {
   CONTROLS,
-  PLAIN_PRESSES,
-  RADIOS,
+  MEDIA_ZOOM_IMAGE,
+  PLAYER,
   SCROLL_KEYS,
-  SPACE_SCROLLS,
   scrollsUp,
 } from "./control-selectors.js";
 import { onUserInput } from "./user-inputs.js";
@@ -84,24 +83,29 @@ export function trackScrollKey(event: Event) {
     if (SCROLL_KEYS.has(event.key)) scrollKeyLast = true;
   } else scrollKeyLast = false;
 }
+// The controls a script or the browser's player works, such as a tree's row, which may
+// answer any scroll key.
+const SCRIPTED = `[role]:not([role='link'], ${MEDIA_ZOOM_IMAGE}), ${PLAYER}`;
+// Those of them that answer Space, and a radio the arrows, and leave the browser the rest.
+const PRESSED = "[role='button'], [role='checkbox'], [role='switch'], [role='radio']";
 // Whether the browser scrolls for `event`: a wheel, or a scroll key that the control it is
 // pressed on leaves to it (keyboard/text-entry.js, `leavesScroll`). A finger landing may be
 // a tap (`fingerWheel` says when it scrolls), so it doesn't say a scroll will follow.
-// It is asked before the page's scripts hear the key, so it takes as theirs every key on
-// a control they work, such as a tree's row, and Space on one that presses. Any other key
-// on a link, a button or a radio reads as a scroll: read as none, PageUp on one in a log
-// entries stream into was left to the log's keeper, whose writes cancelled it in Firefox,
-// and Space on the row a scrolled menu lands the user on (readings/reading-place.js,
-// `shownInLayer`) moved the menu without Leaf hearing that the reader had.
+// It is asked before the page's scripts hear the key, so a key one may answer is no scroll.
+// PageUp on a button, read as none, was left to the keeper of a log entries stream into,
+// whose writes cancelled it in Firefox, and Space on the row a scrolled menu lands the user
+// on (readings/reading-place.js, `shownInLayer`) moved the menu unheard.
 export const scrollsFor = (event: Event) => {
   if (event.type === "wheel") return true;
   if (!(event instanceof KeyboardEvent)) return false;
   const [at] = event.composedPath();
   const control = at instanceof Element ? at.closest(CONTROLS) : null;
-  if (control && !typesText(control) && !control.matches(SPACE_SCROLLS)) {
-    if (event.key === " " || !control.matches(`${PLAIN_PRESSES}, ${RADIOS}`))
-      return false;
-  }
+  if (
+    control?.matches(SCRIPTED) &&
+    !typesText(control) &&
+    (event.key === " " || !control.matches(PRESSED))
+  )
+    return false;
   return leavesScroll(control, pressOf(event));
 };
 /** The least a finger travels before a browser scrolls with it: 10px on iOS, and 15px in

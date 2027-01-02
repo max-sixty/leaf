@@ -132,19 +132,9 @@ const REGION_SELECTORS = [
 ];
 export const DIRECT_PRESSES = DIRECT_PRESS_SELECTORS.join(",");
 export const PRESSES = PRESS_SELECTORS.join(",");
-// The controls that leave a scroll key to the browser, which scrolls for it pressed on
-// one (scrolling.js, `scrollsFor`): a link or zoomable image takes Enter alone, so Space
-// too, and a label, which wraps its control only for a pointer, takes no key; a plain
-// press takes no key but Enter and Space, so an arrow, PageUp, PageDown, Home or End;
-// and a radio takes the arrows that move its group's choice, so PageUp, PageDown, Home
-// or End. Every other control takes those keys itself, as a select, a range or a
-// composite widget moves within itself and a field moves its caret. An element's
-// `role` overrides its tag's, so a native tag counts by its tag only without one: a
-// `<button role="treeitem">` is a tree's row, whose arrows the tree takes.
+// An element's `role` overrides its tag's, so a native tag counts by its tag only without
+// one: a `<button role="treeitem">` is a tree's row.
 const unroled = (tags: string[]) => tags.map((tag) => `${tag}:not([role])`);
-const LINKS = [...unroled(["a[href]"]), "[role='link']", MEDIA_ZOOM_IMAGE].join(",");
-export const SPACE_SCROLLS = [LINKS, ...unroled(["label"])].join(",");
-export const RADIOS = [...unroled(["input[type='radio']"]), "[role='radio']"].join(",");
 const ON_OFF = [
   ...unroled(["summary", "input[type='checkbox']"]),
   "[role='checkbox']",
@@ -158,26 +148,18 @@ export const TOGGLES = [
   "[aria-pressed]",
   "[aria-expanded]",
 ].join(",");
-export const PLAIN_PRESSES = [
-  LINKS,
-  ...SWITCHES,
-  ...unroled([
-    "button",
-    "input[type='button']",
-    "input[type='file']",
-    "input[type='image']",
-    "input[type='reset']",
-    "input[type='submit']",
-  ]),
-  "[role='button']",
-].join(",");
 // The controls whose press sets something they go on showing: a choice, a switch, a
 // dial, a disclosure, or the Reset of them all. A link or a tab takes the user somewhere,
 // and a plain button may do anything, so neither is one.
 export const SETTINGS = [
-  RADIOS,
   ...SWITCHES,
-  ...unroled(["input[type='range']", "select", "[type='reset']"]),
+  ...unroled([
+    "input[type='radio']",
+    "input[type='range']",
+    "select",
+    "[type='reset']",
+  ]),
+  "[role='radio']",
   "[aria-pressed]",
   "[role='slider']",
 ].join(",");

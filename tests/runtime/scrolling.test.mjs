@@ -28,10 +28,12 @@ test("the browser scrolls for a wheel, and for a scroll key a control leaves it"
   const link = Object.assign(document.createElement("a"), { href: "#there" });
   const radio = Object.assign(document.createElement("input"), { type: "radio" });
   const label = document.createElement("label");
+  const choice = document.createElement("select");
+  const file = Object.assign(document.createElement("input"), { type: "file" });
   const prose = document.createElement("p");
   const words = document.createElement("span");
   prose.append(words);
-  document.body.append(button, field, link, radio, label, prose);
+  document.body.append(button, field, link, radio, label, choice, file, prose);
   /** @param {Element} at @param {Event} event */
   const scrolls = (at, event) => {
     let asked = null;
@@ -55,6 +57,10 @@ test("the browser scrolls for a wheel, and for a scroll key a control leaves it"
   assert.equal(scrolls(radio, key("PageUp")), true);
   assert.equal(scrolls(radio, key(" ")), false);
   assert.equal(scrolls(label, key(" ")), true);
+  assert.equal(scrolls(choice, key(" ")), false);
+  assert.equal(scrolls(choice, key("PageDown")), false);
+  assert.equal(scrolls(file, key(" ")), false);
+  assert.equal(scrolls(file, key("PageDown")), true);
   assert.equal(scrolls(field, key("ArrowDown")), false);
   assert.equal(scrolls(field, key("PageDown")), true);
   assert.equal(scrolls(words, key(" ")), true);
@@ -68,7 +74,9 @@ test("the browser scrolls for a wheel, and for a scroll key a control leaves it"
     scrolls(button, new window.WheelEvent("wheel", { bubbles: true })),
     true,
   );
-  [button, field, link, radio, label, prose].forEach((node) => node.remove());
+  [button, field, link, radio, label, choice, file, prose].forEach((node) =>
+    node.remove(),
+  );
 });
 
 test("a role overrides its tag's, so a tree's button row takes its own arrows", () => {

@@ -25,6 +25,7 @@ import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { JOURNEY_V1, NOTED_PAGE } from "../../harness/pages.ts";
 import { leafPage, type ServedPage } from "../../harness/serve.ts";
+import { SERVED_TIMEOUT_MS } from "../../harness/session.ts";
 import {
   closePanelMenu,
   holdRoutes,
@@ -451,6 +452,55 @@ test("fresh revision turning an input into type=file leaves its words behind", a
   );
   await expect(page.locator("#where")).toHaveValue("Rome");
 });
+
+for (const [name, field, change] of [
+  [
+    "a text box",
+    '<textarea id="line" aria-label="Line">The law stands.</textarea>',
+    "stands",
+  ],
+  [
+    "an editable passage",
+    '<div id="line" role="textbox" aria-label="Line" contenteditable="true"><p>The law stands.</p><p>For now.</p></div>',
+    "stands",
+  ],
+] as const)
+  test(
+    `an edit undone in ${name} leaves nothing unsent when a revision rewrites it`,
+    { tag: ["@firefox", "@webkit"] },
+    async ({ page, serve }) => {
+      const source = leafPage("Lines", `<h1 id="subject">Lines</h1>${field}`);
+      const served = await serve(source);
+      await openPage(page, served.baseUrl);
+      const line = page.getByLabel("Line", { exact: true });
+      const read = () =>
+        line.evaluate((node) =>
+          "value" in node ? String(node.value) : node.textContent,
+        );
+      const start = await read();
+      await line.click();
+      await page.keyboard.type("Across ");
+      expect(await read()).not.toBe(start);
+      await expect(async () => {
+        await page.keyboard.press("ControlOrMeta+z");
+        expect(await read()).toBe(start);
+      }).toPass({ timeout: SERVED_TIMEOUT_MS });
+      await page.locator("#subject").click();
+      // The second revision finds the words of the first, which the user never typed.
+      for (const [revision, words] of [
+        [2, "was scrapped"],
+        [3, "was mended"],
+      ] as const) {
+        await served.publish(revision, source.replace(change, words), "Correct it");
+        await told(page);
+        await waitForRevision(page, revision);
+        await expect.poll(read).toContain(`The law ${words}.`);
+      }
+      await expect(panelField(page)).toHaveJSProperty("value", "");
+      // The author's words went, where the watch looks for the user's.
+      await consumeBrowserErrors(page, { code: "words-left-screen", words: start });
+    },
+  );
 
 test("words typed in a closed shadow root outlast the revision that redraws it", async ({
   page,

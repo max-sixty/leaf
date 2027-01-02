@@ -273,9 +273,18 @@ export const heldSecret = (node: EventTarget | null | undefined) => {
   return secrets.has(node);
 };
 
+// What a field or an editable box holds, to compare with itself alone.
+const contentOf = (node: Element) =>
+  "value" in node ? String(node.value) : node.innerHTML;
+
 export type UserInputsService = Readonly<{
   /** The controls the user has changed in this document (`UserInputs`). */
   changed: ElementList;
+  /** The fields and boxes the user typed in that hold no change of theirs now. */
+  undone(): Element[];
+  /** Counts what `node`, a field or box of `undone`, holds now as none of the user's, as
+   *  after its author has rewritten it. */
+  restart(node: Element): void;
   /** Whether the user has changed `node`, or a control in the exclusive group it
    *  stands in. */
   edited(node: Element): boolean;
@@ -289,12 +298,13 @@ export type UserInputsService = Readonly<{
     trusted `beforeinput` or `input` came from, seen as it starts, whatever the page's
     own handlers do with it, and a disclosure whose summary took a trusted `click`,
     which the browser fires for a press, a tap or a key that activates it, and for no
-    right-click or cancelled press. A control in an exclusive group counts as changed
-    where the user changed any member (`edited`), since HTML keeps the group to one
-    choice and restoring one member would undo theirs: radios of one name in one form,
-    or in one tree where they have none, and disclosures of one name in one tree. A
-    page's own script makes no trusted input, so a disclosure find-in-page opens reads
-    as the page's. Two more readings stand by what they cost: a click on a control
+    right-click or cancelled press. A field or box that holds again what it held before
+    the user typed in it, as once they undo their edit, counts as unchanged (`undone`). A
+    control in an exclusive group counts as changed where the user changed any member
+    (`edited`), since HTML keeps the group to one choice and restoring one member would
+    undo theirs: radios of one name in one form, or in one tree where they have none, and
+    disclosures of one name in one tree. A page's own script makes no trusted input, so a
+    disclosure find-in-page opens reads as the page's. Two more readings stand by what they cost: a click on a control
     inside a summary marks its disclosure, and its group, though nothing toggled, which
     needs such a control and a press during a start; and a form's native Reset is no
     change, so the arrival puts back words in the fields the user didn't touch, where
@@ -308,7 +318,23 @@ export class UserInputs extends Context.Service<UserInputs, UserInputsService>()
     UserInputs,
     Effect.gen(function* () {
       const signal = yield* Effect.abortSignal;
-      const changed = listedWeakly();
+      const touched = listedWeakly();
+      // What each held as the user first typed in it here, or null where it held words of
+      // theirs already, as after a reload.
+      const starts: WeakMap<Element, string | null> = new WeakMap();
+      const isUndone = (node: Element) =>
+        starts.has(node) && contentOf(node) === starts.get(node);
+      const changed: ElementList = {
+        has: (node) => touched.has(node) && !isUndone(node),
+        add: touched.add,
+        delete(node) {
+          touched.delete(node);
+          starts.delete(node);
+        },
+        *[Symbol.iterator]() {
+          for (const node of touched) if (!isUndone(node)) yield node;
+        },
+      };
       const changedGroups: WeakMap<Node, Set<string>> = new WeakMap();
       secretsEnding.observe(document, {
         subtree: true,
@@ -317,7 +343,7 @@ export class UserInputs extends Context.Service<UserInputs, UserInputsService>()
       });
       yield* Effect.addFinalizer(() => Effect.sync(() => secretsEnding.disconnect()));
       const noteChange = (node: Element) => {
-        changed.add(node);
+        touched.add(node);
         const group = groupOf(node);
         if (!group) return;
         const [scope, name] = group;
@@ -327,7 +353,10 @@ export class UserInputs extends Context.Service<UserInputs, UserInputsService>()
         if (!event.isTrusted) return;
         if (event.type === "beforeinput" || event.type === "input") {
           const [target] = event.composedPath();
-          if (target instanceof Element) noteChange(target);
+          if (!(target instanceof Element)) return;
+          if (event.type === "beforeinput" && !starts.has(target))
+            starts.set(target, touched.has(target) ? null : contentOf(target));
+          noteChange(target);
           return;
         }
         const summary = event
@@ -340,6 +369,10 @@ export class UserInputs extends Context.Service<UserInputs, UserInputsService>()
         window.addEventListener(type, hear, { capture: true, passive: true, signal });
       return UserInputs.of({
         changed,
+        undone: () => [...touched].filter(isUndone),
+        restart(node) {
+          starts.set(node, contentOf(node));
+        },
         edited(node) {
           if (changed.has(node)) return true;
           const group = groupOf(node);

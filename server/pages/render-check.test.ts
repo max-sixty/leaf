@@ -265,7 +265,7 @@ describe("server/pages/render-check", () => {
           });
 
           const candidate = parseSourceDocument(yield* fs.readFileString(indexPath));
-          yield* capturePageSnapshot(pageDir, candidate, 2, { url: "/" }).pipe(
+          yield* capturePageSnapshot(pageDir, candidate, 2).pipe(
             Effect.provideService(ServingRuntime, spyRuntime),
           );
           assert.deepStrictEqual(heldDuringExecute, [false]);
@@ -327,7 +327,6 @@ describe("server/pages/render-check", () => {
           );
           const artifact = yield* captureCandidateArtifact(pageDir, msgDoc, layer!);
           const snapshot = yield* capturePageSnapshot(pageDir, msgDoc, 4, {
-            url: "/",
             artifact,
             log: [],
           }).pipe(Effect.provideService(FileSystem.FileSystem, spyFs));

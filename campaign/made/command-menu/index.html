@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Command menu to try</title>
+<meta name="description" content="A working command menu with thirty invented commands. Set grouping, shortcuts, recent commands and size, then send the version to build.">
+<link rel="stylesheet" href="/page/styles.css">
+<script type="module" src="/page/menu.js"></script>
+</head>
+<body>
+<main class="layout-column">
+  <header data-width="available">
+  <h1>Command menu: try it, then send the one to build</h1>
+  <p id="lede">It starts on the version I’d build. The thirty commands and the app behind are invented.</p>
+  </header>
+
+  <lf-playground id="menu" label="Which command menu should I build?" controls="rail" data-width="available">
+    <form>
+      <fieldset>
+        <fieldset id="grouping">
+          <legend>Order</legend>
+          <label id="grouping-grouped"><input type="radio" name="grouping" value="grouped" checked> <span class="lf-recommended">Grouped</span> <small>Five headings. They take room, so the menu is taller.</small></label>
+          <label id="grouping-flat"><input type="radio" name="grouping" value="flat"> One list <small>A to Z with no headings.</small></label>
+        </fieldset>
+        <fieldset id="shortcuts">
+          <legend>Shortcuts</legend>
+          <label id="shortcuts-shown"><input type="radio" name="shortcuts" value="shown" checked> <span class="lf-recommended">Shown</span> <small>At the end of each row that has one.</small></label>
+          <label id="shortcuts-hidden"><input type="radio" name="shortcuts" value="hidden"> Hidden <small>Names only.</small></label>
+        </fieldset>
+        <fieldset id="recent">
+          <legend>Last used first</legend>
+          <label id="recent-0"><input type="radio" name="recent" value="0"> Off <small>Every command stays in its usual place.</small></label>
+          <label id="recent-3"><input type="radio" name="recent" value="3" checked> <span class="lf-recommended">Last 3</span> <small>Run a command and it opens at the top next time.</small></label>
+          <label id="recent-5"><input type="radio" name="recent" value="5"> Last 5 <small>More to hand, but the rest start lower.</small></label>
+        </fieldset>
+        <label id="fit" for="rows">Commands that fit: <output for="rows">8</output>
+          <input type="range" id="rows" name="rows" min="5" max="10" step="1" value="8">
+        </label>
+      </fieldset>
+      <footer>
+        <button>Build this menu</button>
+        <button type="reset">Reset</button>
+      </footer>
+    </form>
+    <figure id="preview">
+      <figcaption>Click the menu and type, or press <kbd data-combo="Mod+K"></kbd> to open and close it. Arrow keys, Enter and Esc work too.</figcaption>
+      <div id="app">
+        <div class="bar">
+          <strong>Documents</strong>
+          <button type="button" id="opener" aria-haspopup="dialog">Commands <kbd data-combo="Mod+K"></kbd></button>
+        </div>
+        <div class="body">
+          <ul class="side"><li>Home</li><li>Inbox</li><li class="on">Drafts</li><li>Starred</li><li>Shared with me</li><li>Trash</li></ul>
+          <div class="doc">
+            <h2>Spring launch plan</h2>
+            <p>Doors open on 14 April. The first two weeks are for members, and everyone else can book from the 28th.</p>
+            <p>Posters go to the printer by the end of March. Names on the guest list need checking before then.</p>
+            <p>Ask the venue about the side entrance and whether the lift will be working.</p>
+          </div>
+        </div>
+        <div id="palette" role="dialog" aria-label="Commands">
+          <input id="query" type="text" role="combobox" aria-expanded="true" aria-controls="results" aria-autocomplete="list" aria-label="Type a command" placeholder="Type a command" autocomplete="off" spellcheck="false">
+          <div id="results" role="listbox" aria-label="Commands"></div>
+          <div class="foot"><span>↑↓ choose</span><span>↵ run</span><span>esc close</span><span id="count"></span></div>
+        </div>
+        <p id="ran" role="status"></p>
+      </div>
+    </figure>
+  </lf-playground>
+</main>
+</body>
+</html>

@@ -673,12 +673,6 @@ test("a playground keeps one typed working state until the user chooses", async 
   await pg.getByLabel("Accent", { exact: true }).fill("#8B4A5F");
   await page.locator('input[name="title"]').fill("Ridge note; alert");
   await page.keyboard.press("Tab");
-  await roundTrip(page);
-
-  // Each committed edit records the settings, asking nothing of the agent.
-  const tunes = (await served.readEvents()).slice(before) as unknown as ActionEvent[];
-  expect(new Set(tunes.map((e) => e.verb))).toEqual(new Set(["tune"]));
-  expect(tunes.some((e) => e.attention)).toBe(false);
   const wanted = {
     accent: "#8b4a5f",
     compact: true,
@@ -686,10 +680,18 @@ test("a playground keeps one typed working state until the user chooses", async 
     title: "Ridge note; alert",
     tone: "bold",
   };
+  // The edit is sent frames after the key, so `roundTrip` could return before it.
+  await expect
+    .poll(() => lastValues(served), { message: "the typed settings were never saved" })
+    .toEqual([wanted]);
+
+  // Each committed edit records the settings, asking nothing of the agent.
+  const tunes = (await served.readEvents()).slice(before) as unknown as ActionEvent[];
+  expect(new Set(tunes.map((e) => e.verb))).toEqual(new Set(["tune"]));
+  expect(tunes.some((e) => e.attention)).toBe(false);
   const instruction =
     "Use a 17px radius, compact spacing set to on, a bold tone, #8b4a5f accents, and the title Ridge note; alert.";
   expect(await fieldValues(pg)).toEqual(wanted);
-  expect(tunes.at(-1)?.detail.values).toEqual(wanted);
   await expect(pg).toHaveAttribute(`${FIELD}title`, "Ridge note; alert");
   await expect(card).toHaveCSS("border-radius", "17px");
   await expect(card).toHaveCSS("padding", "8px");
@@ -2256,6 +2258,26 @@ test("a preset under the pointer or the keys shows the settings and the preview 
         held: "size=large&weight=light&face=serif&gap=7",
       });
     });
+});
+
+test("a recommended preset whose words show under its setting is as wide as its name", async ({
+  page,
+  serve,
+}) => {
+  const preset = (id: string, name: string) =>
+    `<button id="${id}" commandfor="paint" command="--set" value="tone=calm">${name} <small>Quiet, for a bedroom</small></button>`;
+  await openDoc(
+    serve,
+    page,
+    "Recommended preset",
+    `<lf-playground id="paint" label="Which paint?" controls="top"><form>
+<fieldset>${preset("advised", '<span class="lf-recommended">Calm</span>')}${preset("twin", "Calm")}</fieldset>
+<fieldset><legend>Tone</legend><label><input type="radio" name="tone" value="calm"> Calm</label><label><input type="radio" name="tone" value="loud" checked> Loud</label></fieldset>
+<button>Use this paint</button></form><p>Preview</p></lf-playground>`,
+  );
+  const width = async (id: string) =>
+    (await page.locator(`#${id}`).boundingBox())!.width;
+  await expect.poll(() => width("advised")).toBeCloseTo(await width("twin"), 0);
 });
 
 test("a preset under the pointer is neither sent nor left over an undo", async ({

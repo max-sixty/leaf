@@ -101,5 +101,31 @@
       text-decoration: none !important;
       list-style: none !important;
     }
+
+    /* Paper can't scroll, so a box that scrolls shows all it holds: every marked scroll
+       surface, and each box of the author's that dom/printing.js finds scrolling as
+       printing starts. What it holds wraps to the sheet first. The browser then shrinks
+       the page to fit what is wider still, which it does only for what no box clips. A
+       picture with its own proportions takes the box's width instead, and leaves the
+       page's words their size. */
+    .lf-scroll,
+    [data-lf-scroll],
+    [data-lf-scrolls],
+    [data-lf-opens-on-paper] {
+      overflow: visible !important;
+    }
+    .lf-scroll {
+      min-inline-size: auto !important;
+    }
+    [data-lf-scrolls]:not([data-lf-scrolls="across"]),
+    [data-lf-opens-on-paper] {
+      block-size: auto !important;
+      max-block-size: none !important;
+    }
+    .lf-scroll > :is(img, video, svg[viewBox]),
+    [data-lf-scroll] > :is(img, video, svg[viewBox]) {
+      max-inline-size: 100% !important;
+      block-size: auto !important;
+    }
   }
 }

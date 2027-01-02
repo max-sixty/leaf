@@ -204,8 +204,14 @@ test("a block in a workspace question fills its region", async ({ page, serve })
       { layout: "workspace" },
     ),
   );
-  await served.setData("draft-before", { name: "notes.md", text: "Ship it.\n" });
-  await served.setData("draft-after", { name: "notes.md", text: "Ship it now.\n" });
+  await served.setData("draft-before", {
+    name: "notes.md",
+    text: "Ship it.\n",
+  });
+  await served.setData("draft-after", {
+    name: "notes.md",
+    text: "Ship it now.\n",
+  });
   await openPage(page, served.url);
   await resized(page, 1728, 900);
 
@@ -248,7 +254,9 @@ test(
       leafPage(
         "Loading",
         `<h1>Loading</h1><div id="room" style="width: 320px"><p>${img}</p><table><tr><td>${img}</td><td>Beside it</td></tr></table><span style="display: inline-block">${img}</span></div>`,
-        { head: "<style>#room img { border: 2px solid; padding: 12px; }</style>" },
+        {
+          head: "<style>#room img { border: 2px solid; padding: 12px; }</style>",
+        },
       ),
       { files: { [src.slice(1)]: SHOTS.before } },
     );
@@ -710,3 +718,54 @@ test("paper keeps a heading with what follows and wraps plain preformatted text"
   const pdf = (await page.pdf({ width: "800px", height: "1000px" })).toString("latin1");
   expect(pdf.match(/\/Type\s*\/Page\b(?!s)/g)).toHaveLength(1);
 });
+
+test(
+  "paper shows all that scrolls on screen, and the page comes back as it was",
+  ALL_ENGINES,
+  async ({ browserName, page, serve }) => {
+    const cells = (tag: string) =>
+      Array.from({ length: 20 }, (_, i) => `<${tag}>Trampolining ${i}</${tag}>`).join(
+        "",
+      );
+    const served = await serve(
+      leafPage(
+        "Paper",
+        `<table id="table"><thead><tr>${cells("th")}</tr></thead><tbody><tr>${cells("td")}</tr></tbody></table>
+      <div style="display:grid;grid-template-columns:200px 200px"><div id="across" style="overflow-x:auto;zoom:0.9"><p style="width:900px;text-align:end"><span>The far end</span></p></div><p>Beside</p></div>
+      <div id="down" style="overflow-y:auto;height:60px"><p>First</p><p>Second</p><p><span>The last line</span></p></div>`,
+      ),
+    );
+    await openPage(page, served.url);
+    const author = await page.locator("#across").getAttribute("style");
+
+    await page.evaluate(() => dispatchEvent(new Event("beforeprint")));
+    await page.emulateMedia({ media: "print" });
+    for (const id of ["table", "across", "down"])
+      await expect(page.locator(`#${id}`)).toHaveCSS("overflow", "visible");
+    await page.emulateMedia({ media: null });
+    await page.evaluate(() => dispatchEvent(new Event("afterprint")));
+    await expect(page.locator("#across")).toHaveCSS("overflow-x", "auto");
+    await expect(page.locator("#across")).toHaveAttribute("style", author!);
+    await expect(page.locator("#down")).toHaveCSS("height", "60px");
+
+    test.skip(browserName !== "chromium", "Only Chromium prints to a PDF");
+    // What the sheet shows is read in its own layout, which the query's change brings: how
+    // far the last words of the two wide boxes stand past the room they have.
+    const past = page.evaluate(
+      () =>
+        new Promise<number[]>((done) => {
+          const right = (selector: string) =>
+            document.querySelector(selector)!.getBoundingClientRect().right;
+          const read = () =>
+            done([
+              right("#table td:last-child") - document.documentElement.clientWidth,
+              right("#across span") - right("#across"),
+            ]);
+          matchMedia("print").addEventListener("change", read, { once: true });
+        }),
+    );
+    await page.pdf({ format: "A4" });
+    expect(Math.max(...(await past))).toBeLessThanOrEqual(1);
+    await expect(page.locator("#across")).toHaveAttribute("style", author!);
+  },
+);

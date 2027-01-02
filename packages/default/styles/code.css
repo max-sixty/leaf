@@ -284,8 +284,7 @@ lf-code[inert][aria-busy] > lf-note {
   }
 }
 @media print {
-  .lf-code-source[data-lf-reader-wrap="wrap"] > .lf-code-line,
-  .lf-code-source[data-lf-reader-wrap="scroll"] > .lf-code-line {
+  .lf-code-source > .lf-code-line {
     white-space: pre-wrap !important;
     overflow-wrap: anywhere !important;
   }

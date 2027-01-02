@@ -147,6 +147,7 @@ import { retainUserIntent } from "./dom/user-intent.js";
 import { Application } from "./page-startup.js";
 // Leaf's text field, the editor every comment box draws (records/comment-field.js).
 import "./annotations/composing/text-field.js";
+import { printingLayer } from "./dom/printing.js";
 import { commandDispatchLayer } from "./records/pending/dispatch.js";
 import { undoLayer } from "./records/undo.js";
 import { writingResumeLayer } from "./records/draft-resume.js";
@@ -356,6 +357,7 @@ export function applicationLayer({
         reactionsLayer,
         trafficWatchLayer,
         revealOnShrink,
+        printingLayer,
         createDataProjection({ placeAgain: placement.placeAgain, refuse: refuseData }),
         ...(config.offlineInteractive
           ? []

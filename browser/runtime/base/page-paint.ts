@@ -31,6 +31,9 @@ export const RUNTIME_PAINT_ATTRIBUTE = Object.freeze({
   // On a scrollable block whose scrolling is delegated to an inner `[data-lf-scroll-box]`
   // element (readings/bounds.js; base.css stops bounding the host while set).
   scrollInner: "data-lf-scroll-inner",
+  // An author's box that scrolls with no mark of its own, while the page prints
+  // (dom/printing.js; state.css, "Paper can't scroll").
+  opensOnPaper: "data-lf-opens-on-paper",
   moreBefore: "data-lf-more-before",
   moreAfter: "data-lf-more-after",
   scrollDirection: "data-lf-scroll-direction",

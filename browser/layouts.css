@@ -269,6 +269,14 @@
     --lf-breakout-start: 0px;
     --lf-breakout-end: 0px;
   }
+  /* The sheet is the column's width on paper. Its words keep their measure, and a table
+   * or a drawing takes the whole sheet, which the browser lays out wider than the
+   * column where it shrinks the page to fit one. */
+  @media print {
+    .layout-column {
+      max-inline-size: none;
+    }
+  }
   @media screen {
     [data-lf-layout-box].layout-column {
       anchor-name: --lf-column;
@@ -346,8 +354,8 @@
    * block's inline margins, such as `margin: 1rem 0`, replaces that margin, and the
    * block then spills past the window, which the render check reports. A box wider
    * than its holder stands at the holder's start edge whatever its own direction, so
-   * the margin is on the holder's start side. A sheet has no window margin to borrow,
-   * so on paper every block keeps the prose's measure.
+   * the margin is on the holder's start side. On paper the column fills the sheet,
+   * so there is no room past it to borrow.
    *
    * Each rule below is about a block standing in the column or in a flow. */
   .layout-column,

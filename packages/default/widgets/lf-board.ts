@@ -171,8 +171,7 @@ const Holding = Subscription.make("BoardHold", null, () =>
 const LeavingGrip = Subscription.make("BoardLeftGrip", null, () =>
   listenEvents<Message>((send) => {
     const stop = onLocationChange((node, cause, left) => {
-      if (cause !== "drop" && node !== left && left)
-        send(BoardMessage.LeftGrip());
+      if (cause !== "drop" && node !== left && left) send(BoardMessage.LeftGrip());
     });
     return () => void stop();
   }),
@@ -214,8 +213,7 @@ function parseBoard(
 
 // Whether `--set` takes `value`: the empty pick, or the one option carrying it.
 const takes = (choice: Choice, value: string) =>
-  !value ||
-  choice.options.filter((option) => option.value === value).length === 1;
+  !value || choice.options.filter((option) => option.value === value).length === 1;
 
 const available = (props: Props) => Boolean(props.state?.move?.available);
 
@@ -256,15 +254,11 @@ function placementOf(
   const placed = new Map<string, string>();
   if (pending) placed.set(pending.unit, pending.value);
   for (const card of cards) {
-    const target =
-      card.shows && card.choice && columnFor(columns, card.choice.value);
+    const target = card.shows && card.choice && columnFor(columns, card.choice.value);
     if (target && target.id in value) placed.set(card.id, target.id);
   }
   const byColumn: Record<string, string[]> = Object.fromEntries(
-    Object.entries(value).map(([id, list]) => [
-      id,
-      list.filter((c) => !placed.has(c)),
-    ]),
+    Object.entries(value).map(([id, list]) => [id, list.filter((c) => !placed.has(c))]),
   );
   for (const [card, column] of placed) byColumn[column]!.push(card);
   const order = byRank(ranksOf(props, landed));
@@ -296,8 +290,7 @@ const drawn = ({ card, to, placement, pointer }: Drag): Placement =>
         }),
       );
 
-const sameSlot = (a: Slot, b: Slot) =>
-  a.column === b.column && a.index === b.index;
+const sameSlot = (a: Slot, b: Slot) => a.column === b.column && a.index === b.index;
 
 // Whether the card can stand in `column`: any column for a card the board places,
 // and for a card showing a choice one holding a value its `--set` takes.
@@ -549,12 +542,7 @@ function taken(
   const placement = placementOf(props, columns, cards, landed);
   const shown = cardOf(cards, card);
   const from = placement && slotOf(placement, card);
-  if (
-    !placement ||
-    !shown ||
-    !from ||
-    !movable(props, columns, shown, from.column)
-  )
+  if (!placement || !shown || !from || !movable(props, columns, shown, from.column))
     return null;
   return { card, from, to: from, placement, ranks: ranksOf(props, landed) };
 }
@@ -623,10 +611,7 @@ export const Board = Html.component({
           outputs: {
             values: Object.fromEntries(
               columns.flatMap((column) =>
-                (placement[column.id] ?? []).map((card) => [
-                  card,
-                  nameOf(column),
-                ]),
+                (placement[column.id] ?? []).map((card) => [card, nameOf(column)]),
               ),
             ),
           },
@@ -683,8 +668,7 @@ export const Board = Html.component({
     PressedGrab: ($, { card }) => {
       const { props, model } = $;
       const { columns, cards } = parseBoard(props.children, model.choices);
-      const grab =
-        !model.drag && taken(props, model.landed, columns, cards, card);
+      const grab = !model.drag && taken(props, model.landed, columns, cards, card);
       if (!grab) return model;
       return $.evolve({ drag: { ...grab, pointer: false } }).run(
         Announce.make({
@@ -703,8 +687,7 @@ export const Board = Html.component({
       const shown = drag && !drag.pointer && cardOf(cards, drag.card);
       const at = drag?.to;
       if (!drag || !shown || !at) return $.model;
-      const end = (column: string) =>
-        others(drag.placement, column, drag.card).length;
+      const end = (column: string) => others(drag.placement, column, drag.card).length;
       const index = at.index + dRow;
       const within = index >= 0 && index <= end(at.column);
       const ids =
@@ -714,9 +697,7 @@ export const Board = Html.component({
             : []
           : takesOf(columns, shown, at.column);
       const column =
-        dRow && within
-          ? at.column
-          : ids[ids.indexOf(at.column) + (dRow || dCol)];
+        dRow && within ? at.column : ids[ids.indexOf(at.column) + (dRow || dCol)];
       if (!column) return $.model;
       const to = landing(drag, shown, {
         column,
@@ -769,8 +750,7 @@ export const Board = Html.component({
     LeftGrip: ($) => ($.model.drag?.pointer ? $.model : cancel($)),
     CardChoice: ($, { card, choice }) => {
       const prior = $.model.choices[card] ?? null;
-      if (JSON.stringify(prior) === JSON.stringify(choice ?? null))
-        return $.model;
+      if (JSON.stringify(prior) === JSON.stringify(choice ?? null)) return $.model;
       return $.evolve({ choices: { ...$.model.choices, [card]: choice } });
     },
     MeasuredDirection: ($, { rtl }) =>
@@ -788,18 +768,13 @@ export const Board = Html.component({
     const columnViews = columns.map((column) => {
       const order = placement
         ? (placement[column.id] ?? []).filter((id) => cardIds.has(id))
-        : cards
-            .filter((card) => card.column === column.id)
-            .map((card) => card.id);
+        : cards.filter((card) => card.column === column.id).map((card) => card.id);
       return renderSource(h, column.node, {
         attrs: {
           role: "list",
           "aria-label": column.label,
           class:
-            [
-              column.node.attrs.class,
-              mark?.column === column.id ? "lf-lands-in" : "",
-            ]
+            [column.node.attrs.class, mark?.column === column.id ? "lf-lands-in" : ""]
               .filter(Boolean)
               .join(" ") || false,
           [Sortable.list]: column.id,
@@ -849,16 +824,10 @@ const TrackCards = Mount.makeStream(
           Effect.sync(() => layoutChanged(host)),
         ).pipe(Effect.forkScoped);
         if (host.matches(":dir(rtl)"))
-          Queue.offerUnsafe(
-            queue,
-            BoardMessage.MeasuredDirection({ rtl: true }),
-          );
+          Queue.offerUnsafe(queue, BoardMessage.MeasuredDirection({ rtl: true }));
         const args = yield* Queue.unbounded<Sortable.TrackDragArgs>();
         const refuse = () =>
-          void Queue.offerAllUnsafe(args, [
-            { disabled: true },
-            { disabled: false },
-          ]);
+          void Queue.offerAllUnsafe(args, [{ disabled: true }, { disabled: false }]);
         let rested = 0;
         let latest: PointerEvent | undefined;
         let dragging = false;
@@ -877,8 +846,7 @@ const TrackCards = Mount.makeStream(
               if (!isPrimary) return;
               pressed = (target as Element).closest<HTMLElement>("lf-card");
               rested = pointerType === "touch" ? timeStamp + FINGER_REST_MS : 0;
-              if (!(target as Element).closest(`[${Sortable.handle}]`))
-                refuse();
+              if (!(target as Element).closest(`[${Sortable.handle}]`)) refuse();
             },
             { signal },
           );
@@ -905,8 +873,7 @@ const TrackCards = Mount.makeStream(
               }
               if (!dragging) return;
               Queue.offerUnsafe(queue, BoardMessage.Dragged({ event }));
-              const ended =
-                event._tag === "Dropped" || event._tag === "Cancelled";
+              const ended = event._tag === "Dropped" || event._tag === "Cancelled";
               if (ended) dragging = false;
               const grip = host.querySelector<HTMLElement>(
                 `#${CSS.escape(event.id)} > .lf-grip`,

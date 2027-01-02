@@ -1038,7 +1038,11 @@ function floorOf(interval, value) {
 function maybeIntervalK(`,
           ],
           ["(v) => interval.floor(v)", "(v) => floorOf(interval, v)", 2],
-          ["(v) => interval.offset(v)", "(v) => (defined(v) ? interval.offset(v) : v)", 2],
+          [
+            "(v) => interval.offset(v)",
+            "(v) => (defined(v) ? interval.offset(v) : v)",
+            2,
+          ],
           ["(defined(v) ? i.floor(v) : v)", "(defined(v) ? floorOf(i, v) : v)"],
           // JavaScript reads a time written with no zone in the zone of whoever opens the
           // page, so it would show as another time to each reader. Plot reads it as UTC,

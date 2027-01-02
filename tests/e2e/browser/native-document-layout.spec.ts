@@ -4,7 +4,7 @@ import type { Page, Route } from "playwright/test";
 import type * as NativeDocumentLayout from "../../in_page/native_document_layout.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
-import { leafPage } from "../harness/serve.ts";
+import { leafPage, startWork } from "../harness/serve.ts";
 import {
   evaluateProbe,
   expectNear,
@@ -15,6 +15,7 @@ import {
   scrollSettled,
   waitUntilReady,
 } from "../harness/waits.ts";
+import { claimPage } from "./margin/helpers.ts";
 import { pagePath } from "./startup/helpers.ts";
 import { commentOn } from "../harness/actions.ts";
 
@@ -103,6 +104,7 @@ test("the native column is placed before widget activation", async ({
 });
 
 test("a question's words keep the column beside a wider block", async ({
+  isolatedSession,
   page,
   serve,
 }) => {
@@ -120,7 +122,7 @@ test("a question's words keep the column beside a wider block", async ({
         `<div>${q("kept", ev("kept"))}</div>` +
         `<details open><summary>More</summary><section id="disclosed"><h2 id="disclosed-head">Held in a disclosure</h2>${ev("disclosed")}</section></details>`,
     ),
-    { events: [commentOn("holds"), commentOn("disclosed-head")] },
+    { events: [commentOn("disclosed-head")] },
   );
   await openPage(page, served.url);
   await resized(page, 1728, 900);
@@ -140,6 +142,8 @@ test("a question's words keep the column beside a wider block", async ({
     expect(boxes[`${id}-evidence`]).toEqual(column);
     expect(boxes[id]).toEqual(column);
   }
+  await claimPage(served, isolatedSession.env);
+  await startWork(served, "checking that it fits", { subject: "holds" });
   const marker = page.locator('[data-lf-margin-for="holds"]');
   await expect(marker).toHaveAttribute("data-lf-place", "rail");
   expect((await marker.boundingBox())!.x).toBeLessThan(column[1] + 100);

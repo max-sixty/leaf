@@ -2738,7 +2738,7 @@ test("plain choice sent marks track their input, stay together on hidden-input t
         beforeTop: parseFloat(before.top),
         beforeLeft: parseFloat(before.left),
         beforeContent: before.content,
-        beforeMask: before.maskImage,
+        beforeImage: before.backgroundImage,
         beforeRadius: before.borderTopLeftRadius,
         afterContent: after.content,
         afterTop: parseFloat(after.top),
@@ -2754,7 +2754,7 @@ test("plain choice sent marks track their input, stay together on hidden-input t
   ] as const) {
     const g = await badgeGeometry(sel);
     expect(g.beforeSize).toBeGreaterThanOrEqual(16);
-    expect(g.beforeMask).toBe("none");
+    expect(g.beforeImage).toBe("none");
     expect(g.afterContent).not.toBe("none");
     expectNear(g.beforeLeft + g.beforeSize / 2, g.inputCenterX, 2);
     expectNear(g.beforeTop + g.beforeSize / 2, g.inputCenterY, 2);
@@ -3307,7 +3307,11 @@ test("a form held back goes to the first setting without an answer and says so",
   );
   const send = btn(page, "Send it");
   const tip = page.locator(".lf-preview");
-  for (const id of ["Prints", "Maps"]) {
+  for (const [id, reducedMotion] of [
+    ["Prints", "no-preference"],
+    ["Maps", "reduce"],
+  ] as const) {
+    await page.emulateMedia({ reducedMotion });
     await send.click();
     await expect(tip).toHaveText("Needs an answer");
     await expect(tip).toBeInViewport({ ratio: 1 });
@@ -4448,6 +4452,41 @@ data-width="available"><form>${fields}<footer><button>Use these</button>
     });
 });
 
+test(
+  "Tab brings each setting of the scene out from under the choices",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const scene = rep(
+      7,
+      (n) => `<label>Scene ${n} <input name="s${n}" value="${n}"></label>`,
+    );
+    await openDoc(
+      serve,
+      page,
+      "Scene",
+      `<h1>Scene</h1><lf-playground id="p" label="Which?" controls="top"><form>
+<label>Size <input name="size"></label><button>Use this</button></form>
+<form>${scene}</form><p>Preview</p></lf-playground>${rep(20, () => "<p>After</p>")}`,
+    );
+    // The bar stands over the scene, and on a phone under it, where Tab heads.
+    for (const [width, height, key, order] of [
+      [700, 500, "Shift+Tab", [6, 5, 4, 3, 2, 1, 0]],
+      [390, 520, "Tab", [0, 1, 2, 3, 4, 5, 6]],
+    ] as const)
+      await test.step(`${width}x${height}`, async () => {
+        await resized(page, width, height);
+        await page.getByLabel(`Scene ${order[0]}`, { exact: true }).focus();
+        for (const n of order.slice(1)) {
+          await page.keyboard.press(key);
+          await scrollSettled(page);
+          const field = page.getByLabel(`Scene ${n}`, { exact: true });
+          await expect(field).toBeFocused();
+          expect(await isUncovered(field), `Scene ${n}`).toBe(true);
+        }
+      });
+  },
+);
+
 for (const [source, control] of [
   ["p-values", "#heads"],
   ["shadow-scale", ".ws-add"],
@@ -4559,13 +4598,13 @@ test(
         .map((markup, at) =>
           bar(
             at,
-            `${markup}\n<footer><button>Use it</button><button>Change it</button></footer>`,
+            `${markup}\n<footer><button name="act" value="use">Use it</button><button name="act" value="change">Change it</button></footer>`,
           ),
         )
         .join(
           "",
         )}<lf-playground id="buttons" label="Which?" controls="top"><form><footer>
-<button>Approve the plan</button><button>Request changes</button><button>Hold for later</button>
+<button name="act" value="approve">Approve the plan</button><button name="act" value="change">Request changes</button><button name="act" value="hold">Hold for later</button>
 </footer></form><p>The preview.</p></lf-playground>`,
     );
     const middle = async (each: Locator) => {

@@ -635,7 +635,7 @@ leaf task status ./review &lt;event-id&gt; done --text "Applied drop-oldest poli
                     <code>answer.parent</code> is the message it threads under. The
                     event's <code>id</code> identifies the update to start, and
                     <code>answer.responds</code> identifies the update the reply
-                    answers. The <a href="#handling-example">example batch</a> uses
+                    answers. The <a href="#handling-example">example delivery</a> uses
                     <code>9d41b20f</code> for all three because the comment opens a new
                     thread. A later message has its own event id within that thread.
                   </p>
@@ -656,12 +656,11 @@ leaf task status ./review &lt;event-id&gt; done --text "Applied drop-oldest poli
                     submits the choice when the user presses Done.
                   </p>
                   <p id="delivery-document">
-                    A delivery is one JSON document. It contains one or more page
-                    batches, each with its events in log order, their threads, and
-                    handling instructions. Leaf keeps only which events a delivery
-                    named, so reading it again gives them as the page then stands. A
-                    delivery id supplied by the harness names the whole document; an
-                    event’s
+                    A delivery is one JSON document. It contains handling instructions
+                    and one or more page batches, each with its events in log order and
+                    their threads. Leaf keeps only which events a delivery named, so
+                    reading it again gives them as the page then stands. A delivery id
+                    supplied by the harness names the whole document; an event’s
                     <code>id</code> names one recorded event.
                     <a href="#wait-ack">Harness connections and acks</a>
                     describes how to read and confirm a delivery pointer.
@@ -708,7 +707,7 @@ leaf task status ./review &lt;event-id&gt; done --text "Applied drop-oldest poli
                       <tr>
                         <td>Event <code>handling</code></td>
                         <td>
-                          Ordered clause ids to read in the batch's
+                          Ordered clause ids to read in the delivery's
                           <code>handling</code> object.
                         </td>
                       </tr>
@@ -718,39 +717,44 @@ leaf task status ./review &lt;event-id&gt; done --text "Applied drop-oldest poli
                     The registry is Leaf's machine-readable definition of elements and
                     events. It declares event instructions under
                     <code>$events.handling</code> and response instructions under
-                    <code>$events.answering</code>. Leaf combines the applicable clauses
-                    in the batch's <code>handling</code> object. The agent follows those
-                    clauses and reads current state before answering: a newer update may
-                    already have settled the response the batch requested.
+                    <code>$events.answering</code>. The delivery's <code>handling</code>
+                    object holds each clause that applies to one of its events, once for
+                    all its pages. The agent follows those clauses and reads current
+                    state before answering: a newer update may already have settled the
+                    response the delivery requested.
                   </p>
                   <lf-sample
                     id="handling-example"
-                    label="illustrative batch excerpt; other fields omitted"
+                    label="illustrative delivery excerpt; other fields omitted"
                   >
                     <pre id="handling-json"><code class="language-json">{
   "handling": {
     "h1": "Read the thread context before answering.",
     "h2": "Write the answer with leaf thread reply using its answer.ref."
   },
-  "events": [
+  "batches": [
     {
-      "id": "9d41b20f",
-      "kind": "comment",
-      "handling": ["h1", "h2"],
-      "answer": {
-        "kind": "reply",
-        "parent": "9d41b20f",
-        "responds": "9d41b20f",
-        "ref": "6ba31df05c7e41d8:0:9d41b20f"
-      }
+      "events": [
+        {
+          "id": "9d41b20f",
+          "kind": "comment",
+          "handling": ["h1", "h2"],
+          "answer": {
+            "kind": "reply",
+            "parent": "9d41b20f",
+            "responds": "9d41b20f",
+            "ref": "9d41b20f:043a7187:/tmp/review"
+          }
+        }
+      ]
     }
   ]
 }</code></pre>
                   </lf-sample>
                   <p id="handling-example-reading">
                     The event's list selects <code>h1</code> and then
-                    <code>h2</code> from this batch. These ids belong only to that
-                    batch. The event id identifies the update being answered.
+                    <code>h2</code> from this delivery. These ids belong only to that
+                    delivery. The event id identifies the update being answered.
                   </p>
                 </details>
               </section>
@@ -3700,9 +3704,10 @@ flowchart TD
                   <pre>
 flowchart TD
   accTitle: Activity status by first matching condition
-  accDescr: Test each rule from top to bottom and stop at the first match. Otherwise continue to the next rule. An unclaimed page has no agent, active work is working, a silent turn went quiet, available input is awaits, stalled input won't wake the agent, otherwise the agent is away.
+  accDescr: Test each rule from top to bottom and stop at the first match. Otherwise continue to the next rule. An unclaimed page has no agent, active work is working, a turn cut short has stopped, a silent turn went quiet, available input is awaits, stalled input won't wake the agent, otherwise the agent is away.
   Owner["No live session&lt;br/&gt;Status: No agent"] --&gt;|otherwise| Work["Work active&lt;br/&gt;Status: Working"]
-  Work --&gt;|otherwise| Silent["Takes input, turn silent&lt;br/&gt;Status: Claude went quiet"]
+  Work --&gt;|otherwise| Cut["Takes input, turn cut short&lt;br/&gt;Status: Stopped"]
+  Cut --&gt;|otherwise| Silent["Takes input, turn silent&lt;br/&gt;Status: Claude went quiet"]
   Silent --&gt;|otherwise| Input["Takes input&lt;br/&gt;Status: Awaits"]
   Input --&gt;|otherwise| Stalled["Input stalled&lt;br/&gt;Status: Won't wake"]
   Stalled --&gt;|otherwise| Away["Status: Away"]
@@ -3790,6 +3795,13 @@ flowchart TD
                           menu’s full status counts it.</span
                         ></lf-gloss
                       >
+                    </td>
+                  </tr>
+                  <tr id="updates-reading-stopped">
+                    <th scope="row">Stopped — ask Claude to go on</th>
+                    <td>
+                      The user interrupted the turn, or a request of the agent’s failed,
+                      before it answered an update or finished what it had started.
                     </td>
                   </tr>
                   <tr id="updates-reading-quiet">

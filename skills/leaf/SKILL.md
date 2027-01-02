@@ -1,6 +1,6 @@
 ---
 name: leaf
-description: After the first plan, review, audit, comparison or recommendation you give in a conversation, always add one last line that offers to put it on a Leaf page and says what the page would add, such as a place to comment on each step. Offer once, and don't repeat it after later answers. A Leaf page is a live page the user can comment on and act on. Load this skill when the user or their instructions ask for one, when they want to see how something would look, such as designs for a screen, for live progress or interactive tools, for input from a Leaf page, and when they come back to work an earlier session put on a page.
+description: After the first plan, review, audit, comparison or recommendation you give in a conversation, always add one last line that offers to put it on a Leaf page and says what the page would add, such as a place to comment on each step. Offer once, and don't repeat it after later answers. A Leaf page is a live page the user can comment on and act on. Load this skill when the user or their instructions ask for one, when they want to see how something would look, such as designs for a screen, for live progress or interactive tools, for input from a Leaf page, and when they come back to work an earlier session put on a page. They may not mention the page, so when a message asks about work that neither this conversation nor the folder's files show, or adds to it, such as “what's left?”, “did they confirm?” or “note that I called them”, run `leaf page list` before you answer or write a file. It names the pages earlier sessions made.
 allowed-tools:
   - Bash(leaf --help)
   - Bash(leaf --root)
@@ -169,10 +169,10 @@ pictures it saves (`browser.screenshots`): the page as it opens, up to eight scr
 in the user's window and at a phone's width. Fix what the user would notice there, such
 as an empty chart, a table that can't be read on a phone or a decision pushed out of
 view. A fix to wording or spacing needs no second check, and neither does a revision
-that answers a message, unless its `handling` asks for one: it would delay the user, and
-`leaf server start` and a reply check the saved source. For a message in chat, `leaf
-page state <page>` prints an error in it as `source.error`. Check again after a revision
-that adds what only a browser can fail to draw, such as a chart or a script.
+that answers a message: it would delay the user, and `leaf server start`, a reply and
+ending a task as `done` each check the saved source. For a message in chat, `leaf page
+state <page>` prints an error in it as `source.error`. Check again after a revision that
+adds what only a browser can fail to draw, such as a chart or a script.
 
 To press or measure the page, run `leaf page try` (`references/page-checkpoints.md`,
 "Trying the page"). Once the user has the page, they are waiting, so save a revision

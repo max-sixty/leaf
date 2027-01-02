@@ -47,7 +47,8 @@ together? What should hold still as they change one thing? Put what they
 compare side by side in a container with the class `lf-compare` (its entry in
 the page reference says how), which keeps matching parts, such as captions and
 pictures, level when one side’s text wraps to more lines. Let them see the
-effect where they act, and make it clear which action sends you an answer
+effect of what they set wherever the page states the result, its heading and
+opening included, and make it clear which action sends you an answer
 (`authoring-questions.md`). A control for exploring the page can stay local.
 
 ## Show what a claim rests on

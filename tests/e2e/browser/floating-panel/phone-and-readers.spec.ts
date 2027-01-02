@@ -207,7 +207,7 @@ test("on a phone, thread head held news, long task statuses, and presses keep co
   });
 });
 
-test("on a phone a row centers its words in its height, and a folded band ends at the panel's edge", async ({
+test("on a phone a row centers its words in its height, rows stand midway between their bands, and a folded band ends at the panel's edge", async ({
   browser,
   serve,
 }) => {
@@ -236,6 +236,11 @@ test("on a phone a row centers its words in its height, and a folded band ends a
     expect(off).toBeLessThan(1);
   const [view, band] = [await boxOf(threads), await boxOf(resolved)];
   expectNear(band.y + band.height, view.y + view.height, 0.5);
+  // The rows stand as far from the band over them as from the one under them.
+  const open = await boxOf(threads.locator(".lf-rows-head").first());
+  const first = await boxOf(threads.locator(".lf-fp-thread").first());
+  const last = await boxOf(threads.locator(".lf-fp-thread").last());
+  expectNear(first.y - (open.y + open.height), band.y - (last.y + last.height), 0.5);
 
   const about = (await phoneMenu(page)).locator('.lf-fp-item[data-lf-row="about"]');
   await expect(about).toBeVisible();

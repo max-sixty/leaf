@@ -5,7 +5,7 @@
    leaking ids, interactive controls, or popovers. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Effect, Html, Schema, Scope } from "/vendor/effect-ui.js";
+import { Effect, Html, Schema, Scope } from "/vendor/effect.js";
 import { mountRoot } from "/runtime/readings/effect-root.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import {
@@ -21,7 +21,7 @@ import {
 import {
   excerptInlineOf,
   inlineOfSegments,
-  named,
+  contentLabel,
   saysInline,
   sourceInline,
   textNodesUnder,
@@ -152,7 +152,7 @@ test("inlineFromNodes and inlineFromHtml keep safe phrasing, separate blocks, an
   );
 });
 
-test("named and sourceInline unify Source and DOM spacing, edge rules, and tag-chip exclusions", () => {
+test("contentLabel and sourceInline unify Source and DOM spacing, edge rules, and tag-chip exclusions", () => {
   assert.equal(publicSourceInline, sourceInline);
   const cases = [
     [
@@ -198,10 +198,10 @@ test("named and sourceInline unify Source and DOM spacing, edge rules, and tag-c
     const host = document.createElement("div");
     host.innerHTML = markup;
     const [source] = walkSource(host, { declarations });
-    const fromSource = named(readAtom, source);
-    const fromDom = named(readAtom, host.firstElementChild);
-    assert.deepEqual(fromSource, expected, `Source named for ${markup}`);
-    assert.deepEqual(fromDom, expected, `DOM named for ${markup}`);
+    const fromSource = contentLabel(readAtom, source);
+    const fromDom = contentLabel(readAtom, host.firstElementChild);
+    assert.deepEqual(fromSource, expected, `contentLabel of Source for ${markup}`);
+    assert.deepEqual(fromDom, expected, `contentLabel of DOM for ${markup}`);
   }
 
   // sourceInline preserves phrasing adjacency inside continuous prose while skipping popovers.

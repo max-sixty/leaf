@@ -599,7 +599,7 @@ it.layer(PageExportLayer, {
         );
         assert.strictEqual(manifestRes.exitCode, 0, manifestRes.stderr);
         const setPatch = yield* runMainCliWithStdin(
-          ["data", "set", pageDir, "review-patch", "--file", "-"],
+          ["data", "set", pageDir, "review-patch"],
           manifestRes.stdout,
           { env },
         );

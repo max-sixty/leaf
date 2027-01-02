@@ -569,13 +569,13 @@ const extractWords = (
 
 // Builders that dress an element in a role's face: `[roleArgIndex, classesArgIndex]`.
 const DRESSERS: Readonly<Record<string, readonly [role: number, classes: number]>> = {
-  offerActionElement: [1, 2],
+  setButtonAttributes: [1, 2],
   offerContentElement: [1, 2],
   actionClass: [0, 1],
   buttonFace: [0, 1],
   selectableAttributes: [2, 1],
   buttonAttributes: [0, 1],
-  actionPress: [1, 2],
+  buttonView: [1, 2],
 };
 
 const readObjectConstants = (
@@ -1354,18 +1354,19 @@ describe("source/runtime-styles (stylesheets, faces, marks, delivery markers, an
           "prepaint.js": 1,
           "text-field.js": 1,
           "focus.js": 1,
+          // `c` in a frame of the page's own (dom/keyboard/framed-comment.ts).
+          "framed-comment.js": 2,
           "undo.js": 1,
           "user-place.js": 1,
           "interaction-log.js": 1,
           "block-controls.js": 1,
           "controls.js": 2,
-          "field-keys.js": 2,
+          "field-keys.js": 3,
           "command-reference.js": 1,
           "panel-view.js": 1,
           "media.js": 1,
           "launch-box.js": 1,
           "lf-file-tree.js": 1,
-          "lf-playground.js": 1,
         });
       }).pipe(Effect.provide(BunServices.layer)),
   );

@@ -1232,6 +1232,35 @@ for (const { name, was = reviewedDiff(), now } of [
     },
   );
 
+for (const { name, wrapped } of [
+  { name: "the same tabs", wrapped: (tabs: string) => tabs },
+  {
+    name: "tabs it wraps in a section",
+    wrapped: (tabs: string) => `<section id="all"><h2>All</h2>${tabs}</section>`,
+  },
+])
+  test(
+    `a revision that moves the line under the pointer to another tab leaves the user on theirs (${name})`,
+    { tag: ["@firefox", "@webkit"] },
+    async ({ page, serve }) => {
+      const rounds = (first: string, second: string) =>
+        `<lf-tabs id="rounds"><lf-tab id="now" label="Now"><p>This round.</p>${first}</lf-tab>` +
+        `<lf-tab id="before" label="Before"><p>Earlier rounds.</p>${second}</lf-tab></lf-tabs>`;
+      const served = await serve(review(rounds(reviewedWords, "")));
+      await openPage(page, served.baseUrl);
+      await page.locator("#finding-4").hover();
+      await served.publish(
+        2,
+        review(wrapped(rounds(roundTwo, reviewedWords))),
+        "move the findings",
+      );
+      await waitForRevision(page, 2);
+      await rendered(page);
+      await expect(page.getByText("Result 1 of the second round.")).toBeVisible();
+      await expect(page.locator("#finding-4")).toBeHidden();
+    },
+  );
+
 test("question repaints keep the scrolled Questions view reading across resize", async ({
   page,
   serve,
@@ -1600,13 +1629,10 @@ test("native fragment arrival stays where the browser landed it", async ({
     ),
   );
   await openPage(page, `${served.url}#arrival`);
-  const position = await page.locator("#arrival").evaluate((element) => ({
-    top: element.getBoundingClientRect().top,
-    clear: Number.parseFloat(
-      getComputedStyle(document.scrollingElement!).scrollPaddingTop,
-    ),
-  }));
-  expect(Math.abs(position.top - position.clear)).toBeLessThan(2);
+  const arrival = page.locator("#arrival");
+  const top = await arrival.evaluate((el) => el.getBoundingClientRect().top);
+  const clear = await landingInPage.call("landingTop", arrival);
+  expect(Math.abs(top - clear)).toBeLessThan(2);
 });
 
 for (const late of ["picture", "widget"] as const) {
@@ -1672,12 +1698,10 @@ ${above}
         page.getByRole("textbox", { name: "File contents", exact: true }),
       ).toContainText("Line 59 of the notes.");
     }
-    const bandTop = (await landingInPage.call("band", page)).top;
-    const landed =
-      (await page
-        .locator("#arrival")
-        .evaluate((el) => el.getBoundingClientRect().top)) - bandTop;
-    expect(Math.abs(landed)).toBeLessThan(2);
+    const arrival = page.locator("#arrival");
+    const top = await arrival.evaluate((el) => el.getBoundingClientRect().top);
+    const clear = await landingInPage.call("landingTop", arrival);
+    expect(Math.abs(top - clear)).toBeLessThan(2);
   });
 }
 

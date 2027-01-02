@@ -747,7 +747,9 @@ describe("agents/claims contracts", () => {
         "--permission-mode",
         "acceptEdits",
       ]);
-      assert.include(printed!.slice(allow + 1, rest), "Bash(leaf thread:*)");
+      const allowed = printed!.slice(allow + 1, rest);
+      assert.include(allowed, "Bash(leaf thread:*)");
+      assert.notInclude(allowed, "Bash(leaf page init:*)");
       assert.isTrue(printed!.at(-1)!.startsWith(line));
       assert.strictEqual(spawnedIn, dir);
       const removed = {
@@ -858,7 +860,8 @@ describe("agents/claims contracts", () => {
 
       for (const source of ["live", "archived", "wrong-chat", "ended-cli"] as const) {
         const subHome = p.join(codexHome, `src-${source}`);
-        const sid = `discover-${source}`;
+        // The brackets are ones a glob would read as a pattern.
+        const sid = `discover-${source}[1]`;
         const page = yield* makePage(dir, `d-${source}`);
         const folder =
           source === "archived" ? "archived_sessions" : "sessions/2026/12/03";

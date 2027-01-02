@@ -133,8 +133,9 @@ import { atLayoutPrecision } from "../lib/dom-diff.js";
 import { scrollMoves } from "../lib/scroll-range.js";
 import { carriersOf, scrollersOf } from "./scroll-containers.js";
 import { pageScroller, placeKept, startScroll } from "../dom/scrolling.js";
+import { inlineStyle } from "../shared/dom-diff.js";
 import { clippingAxes, nearestScrollBy } from "../shared/rect.js";
-import { cancelRender, nextRender } from "../lib/frame-pass.js";
+import { cancelRender, nextFrame, nextRender } from "../lib/frame-pass.js";
 import {
   nativeLayerHolding,
   nativeLayerKind,
@@ -152,6 +153,44 @@ import {
   type Destination,
   type LandingTarget,
 } from "../dom/arrival-plan.js";
+
+// The box `at` stands in that the browser skips while it is out of view, or null,
+// read from the box's style rather than from whether it is skipped now: the boxes
+// between it and the view can be skipped while its own is drawn, as naming the
+// destination's anchor for its thread's card draws it. A box an earlier landing still
+// holds drawn (`drawForLanding`) counts though its style now reads `visible`.
+const drawnForLanding = new Map<Element, string>();
+const skippableBox = (at: Element | Range) => {
+  for (let box = placeHolder(at); box; box = renderedParent(box))
+    if (drawnForLanding.has(box) || getComputedStyle(box).contentVisibility === "auto")
+      return box;
+  return null;
+};
+
+// A skipped box takes its estimated size, so geometry read inside it, which the
+// browser lays out to answer, can disagree with the stretch drawn where the jump
+// lands; Firefox also keeps the box skipped until it meets the view at an update. On
+// text that breaks other than as its estimate assumes, such as base64 in Firefox,
+// that drew lines 26 past the destination. Drawn for the jump, the box lands where
+// it is read; two frames later the browser has found it in view, and it is released. What
+// reads the screen before then, as a step Back does to keep the page where it put it,
+// finds the lines there too. Returns whether `at` stands in such a box.
+export function drawForLanding(at: Element | Range): boolean {
+  const box = skippableBox(at);
+  if (!(box instanceof HTMLElement) || drawnForLanding.has(box)) return box !== null;
+  drawnForLanding.set(box, inlineStyle(box).getPropertyValue("content-visibility"));
+  inlineStyle(box).setProperty("content-visibility", "visible");
+  nextFrame(() =>
+    nextFrame(() => {
+      const before = drawnForLanding.get(box);
+      drawnForLanding.delete(box);
+      if (before) inlineStyle(box).setProperty("content-visibility", before);
+      else inlineStyle(box).removeProperty("content-visibility");
+    }),
+  );
+  return true;
+}
+
 // A link to a widget part keeps the named widget’s margin at the document. Its part’s
 // own margins still position it in each nested scrollport.
 function namedMargin(target: LandingTarget) {
@@ -194,13 +233,14 @@ const untilClear = (move: () => boolean) => void (move() && move());
 // larger of those of the elements it starts and ends with, or whose words it does, so a
 // side list's run of a group's label and a tab keeps the room the tab's ring needs
 // (lf-tabs.js, `showTab`), and a diff's words clear the numbers that stick over them.
-function scrollMargin(where: Destination, side: MarginSide = "Top"): number {
-  if (!(where instanceof Range))
-    return (
-      Number.parseFloat(
-        getComputedStyle(where).getPropertyValue(`scroll-margin-${side.toLowerCase()}`),
-      ) || 0
-    );
+export function scrollMargin(where: Destination, side: MarginSide = "Top"): number {
+  if (!(where instanceof Range)) {
+    const style = getComputedStyle(where);
+    const read = (name: string) => Number.parseFloat(style.getPropertyValue(name)) || 0;
+    const margin = read(`scroll-margin-${side.toLowerCase()}`);
+    // Its scroll margin has the ring's room only once it has focus (element-marks.css).
+    return side === "Top" ? Math.max(margin, read("--lf-landing-clear")) : margin;
+  }
   const edge = (node: Node, at: number) => {
     const element = [node.childNodes[at], node, node.parentElement].find(
       (part) => part instanceof Element,

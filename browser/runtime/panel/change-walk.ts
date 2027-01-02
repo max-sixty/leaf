@@ -5,7 +5,7 @@
 
    Its position stands while a comparison does, whether or not the user is on a change,
    and shows in the panel's field while no other walk applies. */
-import { Atom, Effect } from "/vendor/effect-ui.js";
+import { Atom, Effect } from "/vendor/effect.js";
 import { objectIds } from "../base/ids.js";
 import type { AtomRead } from "../base/state-atom.js";
 import type { Arrival, Arrive } from "../dom/arrival-plan.js";

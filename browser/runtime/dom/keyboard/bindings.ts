@@ -19,7 +19,7 @@ import {
   Schema,
   UiAtom,
   type Html,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { preference } from "../../state/storage.js";
 import { coarsePointer } from "../../base/pointer.js";
 import { eventInvalidation, readAtom, type AtomRead } from "../../base/state-atom.js";
@@ -111,6 +111,7 @@ export const spokenBinding = (binding: string) => {
   const { key, mods } = parsed(binding);
   const spokenModifier = (mod: string) => {
     if (mod === "Mod") return MAC ? "Command" : "Control";
+    if (mod === "Alt" && MAC) return "Option";
     return mod;
   };
   const spokenKey = key === " " ? "Space" : key;

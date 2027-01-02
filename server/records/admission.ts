@@ -21,6 +21,7 @@ import {
 import { deriveEventId } from "../../browser/runtime/shared/event-id";
 import { givesAnswer } from "../../browser/runtime/shared/question";
 import { SUGGESTION } from "../../browser/runtime/shared/suggestion";
+import { namesWhole } from "../../browser/runtime/shared/thread-readings";
 import { RefusedError, toStructuredFinding } from "../platform/refusals";
 import { parseRfc3339Utc } from "../platform/rfc3339";
 import {
@@ -45,7 +46,7 @@ import {
   type KernelEventKindSpec,
   type StateDefinition,
   type VerbSpec,
-  clearsAnswer,
+  clears,
   detailSchema,
   elementDeclaration,
   kernelEventKinds,
@@ -98,6 +99,7 @@ import {
   projectedActionHolders,
   recordMembers,
   recordedOwner,
+  lateRank,
 } from "./projection";
 import { questionsInWords } from "./questions";
 import { type DistributiveOmit, isOpen } from "./work-status";
@@ -142,6 +144,7 @@ interface AdmittedMeaning {
   readonly depends: ReadonlyArray<string>;
   readonly state: StateDefinition;
   answer?: string | null;
+  rank?: string;
 }
 
 // ============================================================================
@@ -758,7 +761,7 @@ const declaredEventError = (
   if (spec === null) {
     return makeFinding("undeclared-verb", named);
   }
-  if (clearsAnswer(entry, event)) return null;
+  if (clears(entry!, event)) return null;
   const complaint = schemaComplaint(detailSchema(entry!, spec), event.detail);
   if (complaint !== null) {
     return makeFinding("invalid-detail", { ...named, ...complaint });
@@ -860,7 +863,8 @@ const heldCommentError = (
   if (
     rec === undefined ||
     elementDeclaration(registry, rec.tag) === undefined ||
-    !Equal.equals(event.anchor, { element: target })
+    event.anchor?.element !== target ||
+    !namesWhole(event.anchor)
   ) {
     return makeFinding("hold-target", { holds: target });
   }
@@ -919,65 +923,7 @@ const datumAnchorError = (
   return null;
 };
 
-const staleMoveError = (
-  view: PageView,
-  event: WidgetCommand,
-  spec: VerbSpec,
-  events: ReadonlyArray<EventRecord>,
-): AdmissionFinding | null => {
-  const newest = view.revisions[view.revisions.length - 1]!;
-  if (event.revision === newest) return null;
-  const record = spec.record;
-  if (record?.kind !== "position") return null;
-  const owner = event.widget;
-  const container = String(event.detail["value"]);
-  const readOrder = (rev: number): ReadonlyArray<string> | undefined => {
-    const reg = view.registry(rev) ?? EMPTY_COMPOSED_REGISTRY;
-    return AuthoredOrders.read(view.reading(rev, reg)).of(owner, record).get(container);
-  };
-  const madeOn = readOrder(event.revision);
-  const nowOrder = readOrder(newest);
-
-  const into = new Set<string>();
-  for (const logged of events) {
-    if (
-      logged.kind === "action" &&
-      logged.widget === owner &&
-      logged.verb === event.verb &&
-      logged.detail["value"] === container
-    ) {
-      into.add(logged.id);
-    }
-  }
-  let translated = false;
-  for (const logged of events) {
-    if (
-      logged.replaced !== undefined &&
-      logged.revision !== undefined &&
-      logged.revision > event.revision
-    ) {
-      for (const identity of Object.keys(logged.replaced.ranks)) {
-        if (into.has(identity)) {
-          translated = true;
-          break;
-        }
-      }
-    }
-    if (translated) break;
-  }
-  if (Equal.equals(madeOn, nowOrder) && !translated) return null;
-  return makeFinding("stale-move", {
-    kind: event.kind,
-    verb: event.verb,
-    widget: owner,
-    revision: event.revision,
-    newest,
-    container,
-  });
-};
-
 const recordContractError = (
-  view: PageView,
   event: WidgetCommand,
   spec: VerbSpec,
   readings: AdmissionReadings,
@@ -990,10 +936,6 @@ const recordContractError = (
   let byId: ReadonlyMap<string, LfElementRecord>;
   if (pageOwned) {
     const reading = readings.page(event.revision);
-    if (recordKind === "position") {
-      const stale = staleMoveError(view, event, spec, readings.events);
-      if (stale !== null) return stale;
-    }
     projection = reading.projection;
     byId = reading.document.byId;
   } else {
@@ -1040,7 +982,7 @@ const actionContractError = (
   const pageRec = doc.byId.get(event.widget);
   const rec = pageRec ?? threadById.get(event.widget)!;
   const spec = elementDeclaration(registry, rec.tag)!.verbs![event.verb]!;
-  return recordContractError(view, event, spec, readings, pageRec !== undefined);
+  return recordContractError(event, spec, readings, pageRec !== undefined);
 };
 
 const staleDecisionError = (
@@ -1087,6 +1029,34 @@ const staleDecisionError = (
     revision: action.revision,
     invalidated,
   });
+};
+
+/** A move from a revision since replaced, with the rank it takes in the newest. */
+const placedOnNewest = (
+  event: EventRecord,
+  readings: AdmissionReadings,
+): Result.Result<EventRecord, AdmissionFinding> => {
+  const newest = readings.view.revisions.at(-1);
+  if (event.kind !== "action" || event.meaning.scope !== "page")
+    return Result.succeed(event);
+  const { record } = event.meaning.state as StateDefinition;
+  if (record?.kind !== "position" || event.revision === newest)
+    return Result.succeed(event);
+  const now = readings.page(newest!);
+  const rank = lateRank(event, record, readings.page(event.revision), now);
+  if (rank !== undefined)
+    return Result.succeed({ ...event, meaning: { ...event.meaning, rank } });
+  const { kind, verb, widget, revision, detail } = event;
+  const held = now.document.byId.has(widget);
+  return Result.fail(
+    makeFinding("left-out-widget", {
+      kind,
+      verb,
+      widget: held ? String(detail["value"]) : widget,
+      revision,
+      newest,
+    }),
+  );
 };
 
 const unreadActionError = (
@@ -1639,6 +1609,9 @@ export const admitEvent = (
     unreadActionError(event, events, through);
   if (staleErr !== null) return Result.fail(eventRefused(staleErr, event));
 
+  const placed = placedOnNewest(event, readings);
+  if (Result.isFailure(placed)) return Result.fail(eventRefused(placed.failure, event));
+  event = placed.success;
   if (opensOnNewest(event) && view.revisions.length > 0) {
     event = Object.assign({}, event, {
       revision: view.revisions[view.revisions.length - 1]!,

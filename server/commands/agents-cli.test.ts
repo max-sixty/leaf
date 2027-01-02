@@ -370,6 +370,29 @@ withAgentsCli(SUITE, (it) => {
         assert.strictEqual(editedJson.records[0]!.kind, "thread_title");
         assert.strictEqual(editedJson.records[0]!.title, "Service Shape");
 
+        // `--quote` rewrites those words alone, where the message holds them once. A
+        // heredoc's last line end isn't among them.
+        const edit = ["thread", "edit", pageDir, createdRecord.id];
+        const reworded = yield* runMainCliWithStdin(
+          [...edit, "--quote", "Effect Context"],
+          "1000ms\n",
+          { env: baseEnv },
+        );
+        assert.strictEqual(reworded.exitCode, 0, reworded.stderr || reworded.stdout);
+        assert.strictEqual(
+          JSON.parse(reworded.stdout).records[0].text,
+          "Should we use 1000ms.Service?",
+        );
+        for (const [refusal, ...args] of [
+          ["isn't in the message", "--quote", "Layer", "--text", "b"],
+          ["stands more than once", "--quote", "00", "--text", "50"],
+          ["empty text", "--quote", "Should"],
+        ]) {
+          const refused = yield* runMainCli([...edit, ...args], { env: baseEnv });
+          assert.notStrictEqual(refused.exitCode, 0);
+          assert.include(refused.stdout + refused.stderr, refusal!);
+        }
+
         // Reply into thread by PAGE MESSAGE + --resolve, then reopen.
         const replied = yield* runMainCli(
           [
@@ -1589,7 +1612,7 @@ withAgentsCli(SUITE, (it) => {
   type HeldPage = Effect.Success<ReturnType<typeof heldPage>>;
 
   /** The turn-end check asks `message` on the page once the session's turn ends. */
-  const checkAsks = Effect.fnUntraced(function* (
+  const checkWrites = Effect.fnUntraced(function* (
     { fork, page }: HeldPage,
     message: string,
     ask: { readonly passage?: string; readonly again?: string },
@@ -1612,9 +1635,36 @@ withAgentsCli(SUITE, (it) => {
       answer: { asks, findings: [] },
       run: {},
     };
-    const { stdout } = yield* fork({ basis, text: `=== 1: Sign-off\n${message}` });
-    return JSON.parse(stdout).wrote[0].id as string;
+    return yield* fork({ basis, text: `=== 1: Sign-off\n${message}` });
   });
+  const checkAsks = (...args: Parameters<typeof checkWrites>) =>
+    checkWrites(...args).pipe(
+      Effect.map(({ stdout }) => JSON.parse(stdout).wrote[0].id as string),
+    );
+
+  it.effect("warns once of markup in a question the turn-end check asks again", () =>
+    Effect.gen(function* () {
+      const held = yield* heldPage("cli-again-warning");
+      yield* held.hook("UserPromptSubmit", { prompt: "go" });
+      const asked = yield* leafJson(
+        held.env,
+        "thread",
+        "create",
+        held.page,
+        "--title",
+        "Sign-off",
+        "--text",
+        "Who signs off?",
+        "--question",
+      );
+      yield* held.run("thread", "resolve", held.page, asked.id);
+      yield* held.hook("Stop");
+      const { stderr } = yield* checkWrites(held, "<p>**Who** signs off?</p>", {
+        again: `message:${asked.id}`,
+      });
+      assert.strictEqual(stderr.split('"literal-markdown"').length - 1, 1, stderr);
+    }),
+  );
 
   it.effect(
     "renews a page left at an earlier protocol before its session acts on it",
@@ -2215,9 +2265,9 @@ withAgentsCli(SUITE, (it) => {
         { concurrency: "unbounded" },
       );
       const says = [
-        "empty text (pass --text, --file PATH or a pipe on stdin",
-        "empty text (pass --text, --file PATH or a pipe on stdin",
-        "empty text (pass --text, --file PATH or a pipe on stdin",
+        "empty text (pass --text, or a pipe or a file (`< PATH`) on stdin, not a socket",
+        "empty text (pass --text, or a pipe or a file (`< PATH`) on stdin, not a socket",
+        "empty text (pass --text, or a pipe or a file (`< PATH`) on stdin, not a socket",
         "pass --text '' to fold without summary prose",
         "text names media the page won't show",
         "Give the one that says who acts next",
@@ -3003,48 +3053,26 @@ withAgentsCli(SUITE, (it) => {
     }),
   );
 
-  it.effect(
-    "takes a reply's words from --file, from stdin, or from neither for a title",
-    () =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const { env, leaf, pageDir } = yield* madePage("<p>Hello</p>");
-        const file = `${pageDir}/../reply.md`;
-        yield* fs.writeFileString(file, "Checked the **label** row.\n");
-        const { id } = yield* leaf(
-          "thread",
-          "create",
-          pageDir,
-          "--title=T",
-          "--text=x",
+  it.effect("takes a reply's words from stdin, and a title alone from neither", () =>
+    Effect.gen(function* () {
+      const { env, leaf, pageDir } = yield* madePage("<p>Hello</p>");
+      const { id } = yield* leaf("thread", "create", pageDir, "--title=T", "--text=x");
+      const reply = ["thread", "reply", pageDir, id];
+      const piped = (words: string, ...args: ReadonlyArray<string>) =>
+        runMainCliWithStdin(args, words, { env }).pipe(
+          Effect.map(({ stdout }) => JSON.parse(stdout)),
         );
-        const reply = ["thread", "reply", pageDir, id];
-        const piped = (words: string, ...args: ReadonlyArray<string>) =>
-          runMainCliWithStdin(args, words, { env }).pipe(
-            Effect.map(({ stdout }) => JSON.parse(stdout)),
-          );
-        const texts = [
-          yield* piped("Ignored.", ...reply, "--file", file),
-          yield* piped("From stdin.", ...reply, "--file", "-"),
-          yield* piped("Piped.", ...reply),
-        ].map(({ text }) => text);
-        assert.deepStrictEqual(texts, [
-          "Checked the **label** row.\n",
-          "From stdin.",
-          "Piped.",
-        ]);
-        const both = yield* leaf(...reply, "--text=a", "--file", file);
-        assert.strictEqual(both.exitCode, 2);
-        assert.include(both.error, "not both");
-        const renamed = yield* piped(
-          "Not the text.",
-          ...["thread", "edit", pageDir, id, "--title=Label row"],
-        );
-        assert.deepStrictEqual(
-          (renamed.records as ReadonlyArray<EventRecord>).map(({ kind }) => kind),
-          ["thread_title"],
-        );
-      }),
+      const said = yield* piped("Checked the **label** row.\n", ...reply);
+      assert.strictEqual(said.text, "Checked the **label** row.\n");
+      const renamed = yield* piped(
+        "Not the text.",
+        ...["thread", "edit", pageDir, id, "--title=Label row"],
+      );
+      assert.deepStrictEqual(
+        (renamed.records as ReadonlyArray<EventRecord>).map(({ kind }) => kind),
+        ["thread_title"],
+      );
+    }),
   );
 
   it.effect("answers an update with one emoji, and with nothing beside it", () =>

@@ -1,6 +1,6 @@
 /* When a moment was said, whose `title` says the clock time behind it, which pointing at
    the time shows (readings/title-tips.js). */
-import { Html, Schema } from "/vendor/effect-ui.js";
+import { Html, Schema } from "/vendor/effect.js";
 import { clockTime } from "../lib/clock-time.js";
 import { Said } from "./clock.js";
 

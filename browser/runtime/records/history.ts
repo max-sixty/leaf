@@ -154,7 +154,7 @@
  * close a popup a page draws by `:target` alone. Moving it takes a navigation of
  * Leaf's own, which scrolls, takes focus and ends the traversal's signal. */
 
-import { AtomRegistry, Context, Effect, Layer, type Scope } from "/vendor/effect-ui.js";
+import { AtomRegistry, Context, Effect, Layer, type Scope } from "/vendor/effect.js";
 import {
   clearSelection,
   drawnEnds,
@@ -166,7 +166,7 @@ import {
   selectionBackward,
 } from "../dom/native-selection.js";
 import { setScroll, stopWhereItStands } from "../dom/arrivals.js";
-import { deepFocus, drawn, readCaret } from "../dom/focus-targets.js";
+import { deepFocus, drawn, readCaret, typesText } from "../dom/focus-targets.js";
 import { entryInputCount, inputCount, onUserInput } from "../dom/user-inputs.js";
 import {
   focusDestination,
@@ -181,7 +181,7 @@ import { restrictUserIntent, retainUserIntent } from "../dom/user-intent.js";
 import { isRestoredNavigation, readNavigationKind } from "./document-arrival.js";
 import type { NavigationKind } from "./document-arrival.js";
 import { placeOf } from "./current-target.js";
-import { under, upFrom } from "../lib/composed-tree.js";
+import { isWithin, upFrom } from "../lib/composed-tree.js";
 import { closestAcross } from "../shared/shadow-tree.js";
 import { inChrome } from "../base/ui-marks.js";
 import { presented } from "../dom/geometry.js";
@@ -577,12 +577,9 @@ export class History extends Context.Service<History, HistoryService>()(
             ? focusByKey({ ...key, thread } as FocusKey, drawingOf, lands)
             : null;
         // A field's caret is its whole selection, and clearing the document's would
-        // collapse it.
-        if (
-          focus &&
-          (key?.caret || (focus instanceof HTMLElement && focus.isContentEditable))
-        )
-          return;
+        // collapse it, or in WebKit take it from a number or email field, which tells no
+        // caret, and with it every key typed there.
+        if (typesText(focus)) return;
         if (!focus && !record.list) landAtReading();
         clearSelection(getSelection());
       }
@@ -737,7 +734,8 @@ export class History extends Context.Service<History, HistoryService>()(
           commit() {
             if (moving === undefined) return;
             const on = focused(read);
-            const stayed = on === left || (left !== document.body && under(left, on));
+            const stayed =
+              on === left || (left !== document.body && isWithin(left, on));
             if (moving || !stayed) writeEntry(url ?? window.location.href);
             // No departure, but the entry the user stays on now names where they are.
             else if (url) replaceEntry(url);

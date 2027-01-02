@@ -848,6 +848,11 @@ lf-orders-log {
   margin-left: 5px;
   font-variant-numeric: tabular-nums;
 }
+.sels {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 10px 12px;
+}
 .sel select {
   height: 32px;
   padding: 0 28px 0 10px;

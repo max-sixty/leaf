@@ -22,7 +22,7 @@ export interface SessionChangesPublic {
 }
 
 /** Find the enclosing Git worktree root holding `directory`, or `undefined` outside Git. */
-const worktreeRoot = Effect.fn("sessionChanges.worktreeRoot")(function* (
+export const worktreeRoot = Effect.fn("sessionChanges.worktreeRoot")(function* (
   directory: string,
 ): Effect.fn.Return<
   string | undefined,

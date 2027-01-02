@@ -7,6 +7,9 @@
  *     leaf package run diff patch_manifest.ts main... | leaf data set PAGE SOURCE --contract unified-diff
  *     gh pr diff 123 | leaf package run diff patch_manifest.ts | leaf data set PAGE SOURCE --contract unified-diff
  *
+ * Given `--snapshot`, prints an id that `git diff` takes for the working tree as it stands
+ * (`snapshot`).
+ *
  * It runs Git itself because a user's settings change what `git diff` prints, a pipe
  * included: `diff.external` (difftastic) prints no patch, `color.ui=always` colors its
  * headers, and `diff.mnemonicPrefix` and `diff.noprefix` write paths `lf-diff` can't read.
@@ -25,6 +28,10 @@
  * carriage return, U+2028 and U+2029, which a patched file may hold within one. Each
  * header they read follows a section's `diff --git` line.
  */
+import { cpSync, existsSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 const MAX_BEFORE_BYTES = 256 * 1024;
 const MAX_TOTAL_BEFORE_BYTES = 4 * 1024 * 1024;
 const SECTION = /(?<=\n)(?=diff --git )/;
@@ -228,7 +235,44 @@ function patchManifest(source: string) {
   };
 }
 
+/**
+ * The id of a Git tree of the whole working tree as it stands, new files included and
+ * ignored ones left out, or undefined where Git refuses, which it says on stderr. It
+ * stages into a copy of the index, so the user's own index and branch stay as they were.
+ */
+function snapshot(): string | undefined {
+  const scratch = mkdtempSync(join(tmpdir(), "leaf-snapshot-"));
+  const env = { ...process.env, GIT_INDEX_FILE: join(scratch, "index") };
+  const git = (...args: string[]) => {
+    const ran = Bun.spawnSync(["git", "-c", "advice.addEmbeddedRepo=false", ...args], {
+      env,
+      stderr: "inherit",
+    });
+    return ran.exitCode === 0 ? ran.stdout.toString().trim() : undefined;
+  };
+  try {
+    const index = Bun.spawnSync(["git", "rev-parse", "--git-path", "index"], {
+      stderr: "inherit",
+    });
+    if (index.exitCode !== 0) return undefined;
+    // The copy keeps Git from reading every unchanged file again. It keeps the index's
+    // time too, by which Git knows to reread a file changed just after the index was.
+    const path = index.stdout.toString().trim();
+    if (existsSync(path))
+      cpSync(path, env.GIT_INDEX_FILE, { preserveTimestamps: true });
+    return git("add", "--all") === undefined ? undefined : git("write-tree");
+  } finally {
+    rmSync(scratch, { recursive: true });
+  }
+}
+
 async function main(args: readonly string[]): Promise<number> {
+  if (args[0] === "--snapshot") {
+    const id = snapshot();
+    if (id === undefined) return 1;
+    console.log(id);
+    return 0;
+  }
   let source: Uint8Array;
   if (args.length) {
     const ran = Bun.spawnSync([...GIT_DIFF, ...args], {

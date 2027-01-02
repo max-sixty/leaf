@@ -170,7 +170,10 @@
             </tr>
             <tr>
               <th scope="row">On it</th>
-              <td>The agent has said that it is working on it.</td>
+              <td>
+                The agent has said what it will do about it. Until it has seen the
+                comment itself, the comment says what it is busy with.
+              </td>
             </tr>
           </tbody>
         </table>
@@ -215,7 +218,9 @@
             <em>Stopped</em> or <em>Stopped — ask Claude to go on</em>: the agent’s turn
             ended before it answered, as when you interrupt it, its connection drops or
             its window closes. Ask it to go on, in a comment or in its own window, which
-            may say why it stopped.
+            may say why it stopped. Where a request failed, as at a usage limit, the
+            page says that instead:
+            <em>Stopped — You've hit your limit · resets 2pm</em>.
           </li>
           <li>
             <em>Claude went quiet</em>: nothing has been heard from it for 15 minutes.
@@ -236,10 +241,10 @@
             goes on trying while this browser tab is open. If you opened the page with
             an <code>ssh</code> command, run that again first, since a laptop that
             sleeps ends its connection. If the agent has quit, start it and ask it to
-            bring the page back. If you close the tab first, the words of your comments,
-            replies and edits come back as unsent drafts when you next open the page in
-            the same browser, for you to send again. Leaf also tells you if anything
-            else, such as a choice, wasn’t sent.
+            bring the page back. If you close the tab first, your comments and edits go
+            when you next open the page in the same browser, and so does a reply, unless
+            its thread has changed since. Leaf then keeps the reply as a draft, and
+            tells you that it or anything else, such as a choice, wasn’t sent.
           </li>
           <li>
             <em>Page offline — check your connection</em>: the page comes from another
@@ -256,13 +261,12 @@
       <section id="question">
         <h2>What is waiting for you</h2>
         <p id="question-what">
-          The icon counts what is waiting for you: each choice the page asks you to
-          make, each question the agent asks you in a thread, and each update you need
-          to send again. A thread’s question about a choice still open on the page
-          counts together with that choice. Click the icon, or press <kbd>o</kbd>, to
-          open Threads, the page’s conversations, and then <strong>Questions</strong>,
-          the list of what is waiting. <strong>Next question</strong>, or <kbd>q</kbd>,
-          takes you through them one at a time.
+          The icon counts the rows in Questions: each choice the page asks you to make,
+          each question the agent asks you in a thread, and each update you need to send
+          again. Click the icon, or press <kbd>o</kbd>, to open Threads, the page’s
+          conversations, and then <strong>Questions</strong>.
+          <strong>Next question</strong>, or <kbd>q</kbd>, takes you through them one at
+          a time.
         </p>
         <p id="question-answer">
           You can answer an item in the list, or press <strong>Show</strong>, the
@@ -385,8 +389,8 @@
           You can close the tab and open the same link again while the agent’s session
           is open. A chat in the Claude or Codex desktop app, or a thread in T3 Code,
           keeps it loading until you archive or delete it. Claude Code in a terminal and
-          Antigravity’s app keep it loading while a tab has the page open and for an
-          hour after, and in Claude Code a comment there still wakes the session, in the
+          Antigravity keep it loading while a tab has the page open and for an hour
+          after, and in Claude Code a comment there still wakes the session, in the
           background. The page stays on your machine with your comments and picks, and
           the link works again once you resume the session. In Codex, Pi and
           Antigravity, send it a message too. If you had the agent close the page, ask
@@ -423,9 +427,8 @@
               <p>Quit Codex, then run:</p>
               <pre><code class="language-bash">curl -fL https://github.com/max-sixty/leaf/archive/refs/heads/main.tar.gz | tar xz -C ~/.codex leaf-main &amp;&amp; rm -rf ~/.codex/leaf &amp;&amp; mv ~/.codex/leaf-main ~/.codex/leaf &amp;&amp; codex plugin add leaf@leaf</code></pre>
               <p>
-                Start Codex again within a minute and choose “Trust all and continue”,
-                or the page of the session you quit goes on looking as if Codex were
-                there.
+                Start Codex again and, if it asks about Leaf’s hooks, choose “Trust all
+                and continue”.
               </p>
             </lf-tab>
             <lf-tab id="update-antigravity" label="Antigravity">
@@ -488,7 +491,8 @@
             and how long its server runs (<code>lifetime</code>), and
             <code>leaf server stop PAGE</code> stops a page’s server. The
             <code>leaf</code> command is on the agent’s path rather than yours, so ask
-            the agent to run it.
+            the agent to run it. Inside Claude Code, <code>leaf</code> runs Leaf even if
+            you have another program of that name, so call the other by its full path.
           </p>
         </details>
         <details id="replace-key">
@@ -505,7 +509,15 @@
           <p id="removal-stop">
             First ask the agent to stop the server of each page that
             <code>leaf page list</code> shows, since removing the plugin can leave it
-            running. Then remove the plugin:
+            running.
+          </p>
+          <p id="removal-export">
+            Then ask it to export every page to a file you can keep, with the page’s
+            comments in another file. The pages are in
+            <code>~/.local/state/leaf/pages</code> and in a project’s
+            <code>.leaf</code>. Your edits to a page are not in its
+            <code>index.html</code>, so without Leaf that file shows the agent’s words
+            where you had replaced them. Now remove the plugin:
           </p>
           <lf-tabs id="remove-tabs">
             <lf-tab id="remove-claude" label="Claude Code">
@@ -526,10 +538,8 @@
             </lf-tab>
           </lf-tabs>
           <p id="removal-files">
-            Your pages and their comments are in
-            <code>~/.local/state/leaf/pages</code> and in a project’s
-            <code>.leaf</code>, so copy out any you want to keep. Then delete Leaf’s
-            files, and any project’s <code>.leaf</code>:
+            Once you have the copies you want, delete Leaf’s files, and any project’s
+            <code>.leaf</code>:
           </p>
           <pre><code class="language-bash">rm -rf ~/.local/state/leaf ~/.config/leaf ~/.cache/leaf</code></pre>
         </details>

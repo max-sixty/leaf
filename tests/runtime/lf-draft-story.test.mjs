@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import * as TestClock from "effect/testing/TestClock";
 import { Locator, Story } from "effect/ui/testing";
-import { Atom, Component, Effect, HttpClient, Layer } from "/vendor/effect-ui.js";
+import { Atom, Component, Effect, HttpClient, Layer } from "/vendor/effect.js";
 import { openLayer } from "./open-layer.mjs";
 
 const canonical = document.createElement("link");
@@ -76,6 +76,8 @@ const { AnchorTravel, Undo, WritingResume } =
   await import("/runtime/records/app-services.js");
 const { commandDispatchLayer } = await import("/runtime/records/pending/dispatch.js");
 const { UndoKeys, undoLayer } = await import("/runtime/records/undo.js");
+const { markPagePresented } = await import("/runtime/readings/presentation.js");
+markPagePresented();
 const { Drafts, RESUME_WRITING, resumeWritingPlace, widgetDraft } =
   await import("/runtime/records/drafts.js");
 const { ResumeWritingKeys, writingResumeLayer } =
@@ -1702,11 +1704,61 @@ test("kept words wait across versions, Resume writing saves on press-away, offer
   assert.equal(keptApp.editorEl("email"), null);
   assert.equal(keptApp.bodyEl("email").textContent?.trim(), "Open Monday at nine.");
   assert.deepEqual(keptApp.actionValues(), []);
-  await keptApp.openEdit("email");
+  await keptApp.resume();
   assert.equal(keptApp.editorEl("email")?.value, "Open Tuesday, and");
   await keptApp.appendText("email", " Friday.");
   await keptApp.pressAway();
   assert.deepEqual(keptApp.actionValues(), ["Open Tuesday, and Friday."]);
+
+  // Where the agent changed another paragraph, Escape saves both.
+  const mergeApp = await mountDraftApp(t, { email: "Dear Ana,\n\nOpen Monday." });
+  await mergeApp.openEdit("email");
+  await mergeApp.write("email", "Dear Ana,\n\nOpen Tuesday.");
+  await mergeApp.publish({ email: "Hello Ana,\n\nOpen Monday." });
+  await mergeApp.reopen();
+  await mergeApp.pressEscape("email");
+  assert.equal(mergeApp.editorEl("email"), null);
+  assert.deepEqual(mergeApp.actionValues(), ["Hello Ana,\n\nOpen Tuesday."]);
+
+  // With nothing to save, Escape only closes, as its key says.
+  const escapeRows = () =>
+    scopesNamed(readAtom, mergeApp.draftEl("email").dataset.lfKeyScope.split(" "))
+      .flatMap(({ rows }) => rows)
+      .filter(({ keys, does }) => keys.includes("Escape") && does === "runs")
+      .map(({ title }) => title);
+  await mergeApp.openEdit("email");
+  assert.deepEqual(escapeRows(), ["Close"]);
+  await mergeApp.write("email", "Hello Ana,");
+  assert.deepEqual(escapeRows(), ["Save"]);
+  await mergeApp.write("email", "Hello Ana,\n\nOpen Tuesday.");
+  await mergeApp.pressEscape("email");
+  assert.equal(mergeApp.editorEl("email"), null);
+  assert.equal(mergeApp.actionValues().length, 1);
+
+  // A refused save's error goes on saying why where Escape closes over its words.
+  await mergeApp.openEdit("email");
+  await mergeApp.write("email", "Hello Ana,\n\nOpen Sunday.");
+  mergeApp.setHoldEvents(true);
+  await mergeApp.pressEscape("email");
+  await mergeApp.refuseHeld();
+  mergeApp.setHoldEvents(false);
+  await mergeApp.pressEscape("email");
+  assert.equal(mergeApp.editorEl("email"), null);
+  assert.match(wordsText(readAtom(errorsAtom)[0].message), /refused/);
+  await mergeApp.resume();
+  await mergeApp.write("email", "Hello Ana,\n\nOpen Tuesday.");
+  await mergeApp.pressEscape("email");
+
+  // Nothing is kept where the user put the words back as they were, though the agent has
+  // since rewritten them.
+  await mergeApp.openEdit("email");
+  await mergeApp.write("email", "Hello Ana,");
+  await mergeApp.write("email", "Hello Ana,\n\nOpen Tuesday.");
+  await mergeApp.publish({ email: "Hello all,\n\nOpen Friday." });
+  await mergeApp.pressEscape("email");
+  assert.equal(mergeApp.editorEl("email"), null);
+  assert.equal(mergeApp.actionValues().length, 1);
+  assert.equal(readAtom(LeafDraft.family({ id: "email", verb: "edit" })), null);
 
   // 2. Press-away saves undone words Resume writing brought back; double-undo keeps offering RESUME_WRITING; Resume focuses caret at end so typing appends.
   const resApp = await mountDraftApp(t, { email: "Open Monday." });
@@ -1860,36 +1912,27 @@ test("remote saves and separate unsent drafts: one undo restores the replaced le
   await offApp.syncFromServer();
   assert.equal(offApp.bodyEl("email").textContent?.trim(), "Open Monday.");
 
-  // 3. Resume writing never joins an undone letter to an unsent one (one device and two devices).
-  for (const twoDevices of [false, true]) {
-    const sepApp = await mountDraftApp(t, { email: "Open Monday." });
-    await sepApp.openEdit("email");
-    await sepApp.write("email", "Open Tuesday.");
-    await sepApp.pressTool("email", "save");
-    if (twoDevices) {
-      await sepApp.remoteWriteDraft(widgetDraft("email", "edit"), "Open Friday.", {
-        over: "Open Tuesday.",
-      });
-    } else {
-      await sepApp.openEdit("email");
-      await sepApp.write("email", "Open Friday.");
-      await sepApp.reopen();
-      await sepApp.pressEscape("email");
-    }
-    assert.equal(sepApp.editorEl("email"), null);
-    await sepApp.undo();
-    assert.equal(sepApp.bodyEl("email").textContent?.trim(), "Open Monday.");
-    const notice = readAtom(noticeReadingAtom);
-    assert.match(wordsText(notice.message), /Undone: Edited the draft/);
-    assert.equal(notice.press, null);
+  // 3. Resume writing never joins an undone letter to one unsent from another device.
+  const sepApp = await mountDraftApp(t, { email: "Open Monday." });
+  await sepApp.openEdit("email");
+  await sepApp.write("email", "Open Tuesday.");
+  await sepApp.pressTool("email", "save");
+  await sepApp.remoteWriteDraft(widgetDraft("email", "edit"), "Open Friday.", {
+    over: "Open Tuesday.",
+  });
+  assert.equal(sepApp.editorEl("email"), null);
+  await sepApp.undo();
+  assert.equal(sepApp.bodyEl("email").textContent?.trim(), "Open Monday.");
+  const notice = readAtom(noticeReadingAtom);
+  assert.match(wordsText(notice.message), /Undone: Edited the draft/);
+  assert.equal(notice.press, null);
 
-    await sepApp.resume();
-    assert.equal(sepApp.editorEl("email")?.value, "Open Friday.");
-    await sepApp.pressTool("email", "save");
-    assert.equal(sepApp.bodyEl("email").textContent?.trim(), "Open Friday.");
-    await sepApp.resume();
-    assert.equal(sepApp.editorEl("email")?.value, "Open Tuesday.");
-  }
+  await sepApp.resume();
+  assert.equal(sepApp.editorEl("email")?.value, "Open Friday.");
+  await sepApp.pressTool("email", "save");
+  assert.equal(sepApp.bodyEl("email").textContent?.trim(), "Open Friday.");
+  await sepApp.resume();
+  assert.equal(sepApp.editorEl("email")?.value, "Open Tuesday.");
 });
 
 test("unsent taken-back words and in-flight save words outlive their tab via pagehide storage recovery", async (t) => {

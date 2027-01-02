@@ -413,6 +413,7 @@ const expectBand = (cc: CC, expected: Array<Array<string>>) =>
     `band ${JSON.stringify(expected)}`,
   );
 
+const REMOVED = "Leaf was updated or removed · Run /reload-plugins.";
 const waitPause = (
   cc: CC,
   says = "Leaf paused · Tries again at your next message or /reload-plugins.",
@@ -421,7 +422,23 @@ const waitPause = (
 const takeDebug = (cc: CC, prefix: string) =>
   takeUntil(cc.debug, (l) => l.startsWith(prefix), prefix);
 const writeLeaf = (dir: string, body: string) =>
-  Path.Path.use((p) => writeStub(p.join(dir, "bin/leaf"), body));
+  Path.Path.use((p) =>
+    Effect.andThen(
+      writeStub(p.join(dir, "server/platform/start.js"), ""),
+      writeStub(p.join(dir, "bin/leaf"), body),
+    ),
+  );
+// What Claude Code's cleanup of a replaced copy can leave: the launcher and no more.
+const keepLauncherAlone = Effect.fnUntraced(function* (dir: string) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  yield* fs.makeDirectory(path.join(dir, "bin"), { recursive: true });
+  yield* fs.copyFile(
+    path.join(yield* pluginRoot(), "bin/leaf"),
+    path.join(dir, "bin/leaf"),
+  );
+  yield* fs.chmod(path.join(dir, "bin/leaf"), 0o755);
+});
 const stubPages = (dir: string, payload: Obj) =>
   writeLeaf(
     dir,
@@ -737,7 +754,7 @@ withClaudeCode("agents/claude-code-module", (it) => {
       }),
   );
 
-  it.effect.each(["exit", "startup", "spawn"] as const)(
+  it.effect.each(["exit", "startup", "lost", "spawn"] as const)(
     "a failed pages follower reports its diagnostics (%s)",
     (failure) =>
       Effect.gen(function* () {
@@ -749,7 +766,11 @@ withClaudeCode("agents/claude-code-module", (it) => {
                   d,
                   "printf 'error: launcher failed\\nhint: try\\n' >&2\nexit 255",
                 )
-              : Effect.void,
+              : failure === "spawn"
+                ? recordLauncher(d)
+                : failure === "lost"
+                  ? keepLauncherAlone(d)
+                  : Effect.void,
           { throwSpawn: failure === "spawn" },
           true,
         );
@@ -761,11 +782,15 @@ withClaudeCode("agents/claude-code-module", (it) => {
         else if (failure === "startup") {
           expect(diag.startsWith("the pages follower failed: ")).toBe(true);
           expect(diag).toContain("bin/leaf");
-        } else
+        } else if (failure === "lost") expect(diag).toContain("has lost its files");
+        else
           expect(diag).toBe(
             "the pages follower exited with code 255: error: launcher failed\nhint: try",
           );
-        yield* waitPause(cc);
+        yield* waitPause(
+          cc,
+          failure === "startup" || failure === "lost" ? REMOVED : undefined,
+        );
       }),
   );
 
@@ -856,8 +881,8 @@ withClaudeCode("agents/claude-code-module", (it) => {
       for (const reason of ["aborted", "error"])
         yield* cc.emit("turn.complete", { reason });
       expect((yield* readLaunches(dir)).slice(3)).toEqual([
-        [HOOK, launched("Interrupt")],
-        [HOOK, { ...launched("Stop"), turn_cut: true }],
+        [HOOK, { ...launched("Interrupt"), ended_at: expect.any(Number) }],
+        [HOOK, { ...launched("Stop"), turn_cut: true, ended_at: expect.any(Number) }],
       ]);
 
       yield* cc.emit("session.end", { reason: "clear", sessionId: cc.session });
@@ -871,6 +896,25 @@ withClaudeCode("agents/claude-code-module", (it) => {
       ]);
       yield* expectEmpty(cc.diagnostics);
     }),
+  );
+
+  it.effect(
+    "a turn the user stops at a call is cut short, and one that ends wordless is not",
+    () =>
+      Effect.gen(function* () {
+        const { dir, cc } = yield* withPlugin("cc-refused", recordLauncher, {}, true);
+        const wordless = { ...ENDED, answer: "" };
+        yield* cc.emit("turn.start");
+        yield* cc.emit("tool.call", call("ls"));
+        yield* cc.send({ cancel: true });
+        yield* cc.emit("turn.complete", wordless);
+        yield* cc.emit("turn.start");
+        yield* cc.emit("tool.call", call("ls"));
+        yield* cc.emit("turn.complete", wordless);
+        // The check that follows an answered turn launches too, beside this.
+        const stops = (yield* readLaunches(dir)).filter(([argv]) => argv === HOOK);
+        expect(stops.map(([, p]) => p["turn_cut"])).toEqual([true, undefined]);
+      }),
   );
 
   it.effect("a turn ends under its own prompt before the prompt queued behind it", () =>
@@ -1068,7 +1112,7 @@ withClaudeCode("agents/claude-code-module", (it) => {
           expect(diag.startsWith("Leaf's UserPromptSubmit hook failed: ")).toBe(true);
           if (failure === "missing") expect(diag).toContain("bin/leaf");
         }
-        yield* waitPause(cc);
+        yield* waitPause(cc, failure === "missing" ? REMOVED : undefined);
 
         expect(yield* cc.emit("prompt.submit", prompt)).toEqual(prompt);
         const manual = call("leaf --help");

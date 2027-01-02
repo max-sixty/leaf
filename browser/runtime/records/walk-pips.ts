@@ -1,7 +1,7 @@
 /* A walk's stops as the strip in the floating panel's fields draws them: a pip each,
    marked by the stop's standing, or a track with a count where there are too many
    (`StopPips`). A press belongs to the stop the pip showed. */
-import { Html, Schema } from "/vendor/effect-ui.js";
+import { Html, Schema } from "/vendor/effect.js";
 import { selectableAttributes } from "../lib/controls.js";
 import { keepsFocus } from "../lib/effect-helpers.js";
 import { renderInline, InlineSchema, inlineText, joinInline } from "../lib/inline.js";
@@ -93,6 +93,7 @@ const leftBar = <Msg>(h: Html.H<Msg>, { key, stop, current }: LeftStop) =>
   h.span
     .key(`left:${key}`)
     .class("lf-stop-left")
+    .attr("data-lf-current", current ? "" : undefined)
     .attr("aria-hidden", "true")
     .children(stopBar(h, { ...stop, unread: false, working: false }, current));
 
@@ -153,8 +154,11 @@ export const StopPips = <Msg>(
       left
         .filter(({ before }) => before === of)
         .flatMap((gone) => [...leftAhead(gone.key), leftBar(h, gone)]);
+    // Where no stop is left, the strip goes with the last one and says nothing more.
     return strip
       .attr("data-lf-interactive", "")
+      .attr("data-lf-leaving", left.length ? "" : undefined)
+      .attr("aria-hidden", stops.length ? undefined : "true")
       .attr("role", "group")
       .attr("style", `--lf-stops: ${stops.length}`)
       .children([

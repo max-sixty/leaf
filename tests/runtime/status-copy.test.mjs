@@ -237,6 +237,12 @@ test("a quiet claim is dated by its last word, and a dropped one by the turn's e
     "Stopped — ask Claude to go on",
     "Stopped 5m ago. Answers and comments are saved. A comment here starts Claude again. Its own window may say why it stopped. Ask Claude to go on.",
   ]);
+  // A request that failed says why, and nothing asks for what would fail again.
+  const failure = "You've hit your limit · resets 2pm.";
+  assert.deepEqual(said({ ...quiet, ts: minutesAgo(5), reason: "stopped", failure }), [
+    "Stopped — You've hit your limit · resets 2pm",
+    "Stopped 5m ago: You've hit your limit · resets 2pm. Answers and comments are saved. Once that’s sorted, a comment here starts Claude again.",
+  ]);
   assert.deepEqual(said({ ...QUIET, detail: "", ts: null }), [
     "Not heard from Claude yet",
     "Not heard from Claude yet. Answers and comments are saved.",
@@ -449,6 +455,14 @@ test("an unreachable page asks for what the user can do, without work lists", (t
   assert.equal(networked.summary, "Page offline — check your connection");
   assert.ok(networked.adds.startsWith("No answer from devbox."));
   assert.ok(networked.adds.includes("ask Claude to bring the page back"));
+  // With the tab itself off the network, an answer waits on the user's own connection.
+  t.mock.getter(navigator, "onLine", () => false);
+  const cutOff = (sending) =>
+    pageStatus(readAtom, state(READY), { reach: "unreachable" }, sending);
+  assert.equal(cutOff(false).summary, "You’re offline");
+  assert.equal(cutOff(false).asks, false);
+  assert.equal(cutOff(true).asks, true);
+  t.mock.restoreAll();
   const hosted = { ...state(GONE), publication: { agent: "Claude" } };
   const lost = "Lost the connection — reconnecting";
   assert.deepEqual(unreachable(hosted), {

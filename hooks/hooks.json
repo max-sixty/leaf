@@ -20,6 +20,14 @@
             "command": "cd \"$CLAUDE_PLUGIN_ROOT\" 2>/dev/null && [ -x bin/leaf ] || exit 0; exec bin/leaf hook --harness claude-code --if-claimed",
             "async": true,
             "timeout": 600
+          },
+          {
+            "type": "command",
+            "command": "cd \"$CLAUDE_PLUGIN_ROOT\" 2>/dev/null && [ -x bin/leaf ] || exit 0; LEAF_DELIVERS=$CLAUDE_PID exec bin/leaf _watch-rewake hook --harness claude-code --if-claimed --watch",
+            "asyncRewake": true,
+            "rewakeMessage": "Leaf:",
+            "rewakeSummary": "Leaf wake",
+            "timeout": 604800
           }
         ]
       },
@@ -41,7 +49,28 @@
           {
             "type": "command",
             "command": "cd \"$CLAUDE_PLUGIN_ROOT\" 2>/dev/null && [ -x bin/leaf ] || exit 0; exec bin/leaf hook --harness claude-code --if-claimed",
-            "async": true,
+            "timeout": 20
+          }
+        ]
+      },
+      {
+        "matcher": "ExitPlanMode",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd \"$CLAUDE_PLUGIN_ROOT\" 2>/dev/null && [ -x bin/leaf ] || exit 0; exec bin/leaf hook --harness claude-code --if-claimed",
+            "timeout": 604800
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "ExitPlanMode",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd \"$CLAUDE_PLUGIN_ROOT\" 2>/dev/null && [ -x bin/leaf ] || exit 0; exec bin/leaf hook --harness claude-code --if-claimed",
             "timeout": 20
           }
         ]

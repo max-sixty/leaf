@@ -1,9 +1,11 @@
-/* lf-tally: how many of a region's questions are still open, whose turn each is, and the
- * way to the next one waiting on the user.
+/* lf-tally: how many of a region's questions, or the page's, are still open, whose turn
+ * each is, and the way to the next one waiting on the user.
  *
  * The region is the element `for` names, and which questions it holds is
  * `readWork(get, region)`, the rule a side list's rows read too, so the total
- * counts the questions whose marks the queue shows. A question stays open until the
+ * counts the questions whose marks the queue shows. With no `for` it counts every
+ * question on the page (`readWork(get)`), those in threads included, as the floating
+ * panel's badge does. A question stays open until the
  * page adopts the reading that admits its answer, never on a guess. The count splits the
  * open ones by the server's next actor, in the words `tally` and `tallyWords`
  * (runtime/lib/tally.js) give, which say why they split as they do. Until
@@ -11,13 +13,13 @@
  * inventory it has not seen.
  *
  * With `next`, a Next question control steps to the next question waiting on the user
- * inside the region `for` names (`Navigate`, `/runtime/leaf.js`), from where the user is,
- * so a press keeps them there rather than taking focus onto the control, as the floating
+ * among those it counts (`Navigate`, `/runtime/leaf.js`), from where the user is, so a
+ * press keeps them there rather than taking focus onto the control, as the floating
  * panel's Next question does. It is a native button: Tab and Enter reach it, and a finger
- * taps it. Pressed by keyboard, focus is on the control outside the region, so the walk
- * counts from the question the user last went to there, else the first in sight, else the
- * region's start (panel/question-walk.js says how). Once nothing in the region waits on
- * the user, the button hides so a finished tally leaves only the count chip.
+ * taps it. Pressed by keyboard, focus is on the control, so the walk counts from the
+ * question the user last went to there, else the first in sight, else the start
+ * (panel/question-walk.js says how). Once nothing it counts waits on the user, the button
+ * hides so a finished tally leaves only the count chip.
  *
  * An Effect UI component (`/runtime/leaf.js`) draws the server's reading from props, in
  * the same nodes of its own `<lf-tally>` each time. Next question stands before the count,
@@ -36,16 +38,20 @@ import {
   widgetProps,
 } from "/runtime/leaf.js";
 import { tally, tallyWords } from "/runtime/lib/tally.js";
-import { actionPress } from "/runtime/lib/controls.js";
+import { buttonView } from "/runtime/lib/controls.js";
 import { keepsFocus } from "/runtime/lib/effect-helpers.js";
 
 export type TallyReadingValue = Readonly<{
-  region: string | null;
   ready: boolean;
   words: string;
   awaitingUser: number;
   awaitingAgent: number;
 }>;
+
+/** Whether a record of the page's own reading, which holds the agent's tasks too, is a
+ *  question, in a widget or in words, that wasn't withdrawn. */
+const asked = ({ source, outcome }: ReturnType<typeof readWork>["all"][number]) =>
+  (source.kind === "widget" || source.kind === "message") && outcome !== "dropped";
 
 /** The region a tally counts: the id its `for` names, in its scope; none for the page. */
 type TallyKey = Readonly<{ address: string; scope: string }>;
@@ -60,10 +66,14 @@ export const TallyReading = UiAtom.family(
         ? (sourceById(get, address, scope || undefined) as SourceElement | undefined)
         : undefined;
       const ready = page.phase === "ready" && (!address || Boolean(target));
-      const regional = ready ? (target ? readWork(get, target) : page) : null;
-      const count = tally(regional?.all ?? [], regional?.user ?? []);
+      const regional = ready && target ? readWork(get, target) : null;
+      const count = address
+        ? tally(regional?.all ?? [], regional?.user ?? [])
+        : tally(
+            page.all.filter(asked),
+            page.work.questions.flatMap((row) => row[0] ?? []),
+          );
       return {
-        region: target ? address : null,
         ready,
         words: tallyWords(count, get(AgentName.atom)),
         awaitingUser: count.awaitingUser,
@@ -97,8 +107,9 @@ export const Tally = Html.component({
   init: () => null,
   update: {
     ClickedNext: ($) => {
-      const region = $.reads.reading.region;
-      return region ? $.run(Navigate.make({ to: { nextQuestionIn: region } })) : $;
+      if (!$.reads.reading.ready) return $;
+      const region = $.props.attrs.for || null;
+      return $.run(Navigate.make({ to: { nextQuestionIn: region } }));
     },
   },
   view: (h) => {
@@ -110,7 +121,7 @@ export const Tally = Html.component({
         ready
           ? [
               next && awaitingUser > 0
-                ? actionPress(
+                ? buttonView(
                     h,
                     "inline",
                     "lf-tally-next",

@@ -383,6 +383,10 @@ const ServedReading = named(
       Schema.Boolean,
       "Whether that turn was cut short, by the user's interrupt, a request that failed or the end of the process that ran it.",
     ),
+    cut_turns: doc(
+      Schema.Array(Schema.String),
+      "The turns of the claimant's session that were cut short and that no subagent or fork works past, whose starts hold nothing once a later turn has begun (`activity.startHolds`).",
+    ),
     turn_opened: doc(
       NullableString,
       "When that turn opened or was last renewed, or null where nothing claims the page.",
@@ -479,7 +483,7 @@ export type ServedState = typeof ServedState.Type;
 
 // --- Delta patches, endpoint responses, drafts, and neighbor listings ---
 
-type ServedChange =
+export type ServedChange =
   | { readonly at: ReadonlyArray<string>; readonly value: unknown }
   | { readonly at: ReadonlyArray<string> }
   | {
@@ -677,7 +681,7 @@ export const ServedLlmResponse = named(
 );
 export type ServedLlmResponse = typeof ServedLlmResponse.Type;
 
-const ServedPageListing = named(
+export const ServedPageListing = named(
   "PageListing",
   Schema.Struct({
     title: Schema.String,
@@ -727,6 +731,7 @@ const ServedPageListing = named(
   }),
   "What a serving page publishes for its neighbors (`listing-publisher.ts`). A neighbor substitutes its own default where the page runs a Leaf whose value for a field this one can't read (`presence.readPageListing`).",
 );
+export type ServedPageListing = typeof ServedPageListing.Type;
 
 const ServedLivePage = named(
   "LivePage",

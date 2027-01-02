@@ -24,12 +24,8 @@ import {
   WidgetType,
 } from "/vendor/codemirror.esm.js";
 import { hangColumns } from "../../shared/code-hang.js";
-import {
-  formulaElement,
-  formulasReady,
-  hasFormulaClass,
-  loadFormulas,
-} from "../../shared/formulas.js";
+import { hasFormulaClass } from "../../shared/declared-fact.js";
+import { formulaElement, formulasReady, loadFormulas } from "../../shared/formulas.js";
 import { isBlockPlacement, renderInlineMarkdown } from "../../shared/markdown.js";
 import {
   arrived,

@@ -47,7 +47,9 @@ import {
 
 const OUT = path.join(REPO_ROOT, ".tmp", "probe");
 const FRAMES_SCRIPT = path.join(REPO_ROOT, "dev", "scripts", "frames.js");
-const ANIMATIONS_SCRIPT = path.join(REPO_ROOT, "dev", "scripts", "animations.js");
+const ANIMATIONS_SCRIPTS = ["animations.js", "jumps.js"].map((file) =>
+  path.join(REPO_ROOT, "dev", "scripts", file),
+);
 const STEP_VERBS = ["press", "type", "click", "focus"] as const;
 
 const beginFrames = (expression: string): void => {
@@ -158,7 +160,7 @@ export default Command.make(
     animations: Flag.Boolean("animations").pipe(
       Flag.withDefault(false),
       Flag.withDescription(
-        "Record finite Web Animations, shadow-root CSS transitions/animations, and smooth scrolls started during --do steps or --journey; printed as `animations`.",
+        "Record finite Web Animations, shadow-root CSS transitions/animations, and smooth scrolls started during --do steps or --journey, printed as `animations`, and each part that jumped to its place beside one that moved there, printed as `jumps`.",
       ),
     ),
     log: Flag.File("log", { mustExist: true }).pipe(
@@ -280,13 +282,15 @@ export default Command.make(
     }));
 
     if (args.animations) {
-      const animJs = readFileSync(ANIMATIONS_SCRIPT, "utf8");
+      const animJs = ANIMATIONS_SCRIPTS.map((file) => readFileSync(file, "utf8")).join(
+        "\n",
+      );
       steps = [
         {
           label: "animations",
           run: async (page) => {
             await page.evaluate(animJs);
-            await page.evaluate("lfAnimations.begin()");
+            await page.evaluate("lfAnimations.begin(); lfJumps.begin()");
           },
         },
         ...steps.map((step) => ({
@@ -314,14 +318,15 @@ export default Command.make(
     }
 
     const frameExpression = Option.getOrUndefined(args.frameExpression);
-    if (frameExpression !== undefined) {
+    if (frameExpression !== undefined || args.animations) {
       const framesJs = readFileSync(FRAMES_SCRIPT, "utf8");
       steps = [
         {
           label: "frames",
           run: async (page) => {
             await page.evaluate(framesJs);
-            await page.evaluate(beginFrames, frameExpression);
+            if (frameExpression !== undefined)
+              await page.evaluate(beginFrames, frameExpression);
           },
         },
         ...steps,
@@ -380,6 +385,9 @@ export default Command.make(
                 visit.reading["animations"] = yield* evalTab(
                   "() => globalThis.lfAnimations?.end() ?? []",
                 );
+                visit.reading["jumps"] = yield* evalTab(
+                  "() => globalThis.lfJumps?.end() ?? []",
+                );
               }
               if (expression !== undefined) {
                 visit.doing = "js";
@@ -436,6 +444,6 @@ Each --do step is one input, run after the state's:
   {"kind":"reply","author":"agent","agent":"Codex","parent":"q","revision":1,"text":"Until spring, yes."}
   {"kind":"resolve","author":"user","thread":"q"}
 
-Prints one JSON line per arm, base before head, each with its commit: startup phases and resources; layout_shifts; main_thread long animation frames during startup and interaction; result (from --js or --journey); failed and traceback (under .tmp/probe/); console errors and warnings; shot (with --shot); frames (with --frames); animations (with --animations); and recording (with --record, viewable via \`dev/leaf-dev trace-server DIR/head/trace.zip\`). On --browser ios, the iPhone sets viewport/touch/motion, takes no input, lacks --record, and reports logged runtime errors instead of console.`,
+Prints one JSON line per arm, base before head, each with its commit: startup phases and resources; layout_shifts; main_thread long animation frames during startup and interaction; result (from --js or --journey); failed and traceback (under .tmp/probe/); console errors and warnings; shot (with --shot); frames (with --frames); animations and jumps (with --animations); and recording (with --record, viewable via \`dev/leaf-dev trace-server DIR/head/trace.zip\`). On --browser ios, the iPhone sets viewport/touch/motion, takes no input, lacks --record, and reports logged runtime errors instead of console.`,
   ),
 );

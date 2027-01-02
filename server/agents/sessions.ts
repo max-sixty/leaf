@@ -91,6 +91,14 @@ export const isTurnClosed = (
 export const isTurnCut = (record: SessionLifecycle | null | undefined): boolean =>
   record?.turn.kind === "closed" && record.turn.cut === true;
 
+/**
+ * Whether Codex holds back what its adapter queues. After an interrupt it starts no queued
+ * message until the user writes in the terminal (`on_thread_idle` and `wake_if_loaded`
+ * in its queue extension). A desktop chat is left out, since the adapter also wakes its app.
+ */
+export const isQueueHeld = (record: SessionLifecycle | null | undefined): boolean =>
+  isTurnCut(record) && record?.owner.kind !== "codex-chat";
+
 /** How long a wake may take to open its turn before the session may be woken again. */
 export const SUCCESSOR_SECONDS = 5;
 
@@ -296,9 +304,11 @@ export interface SessionsService {
     sessionId: string,
     owner: SessionOwner,
   ) => Effect.Effect<SessionLifecycle, LockedRecordError>;
+  /** `outlived` says that a subagent or fork of the session's works on from before. */
   readonly promptTurn: (
     sessionId: string,
     turnId?: string,
+    outlived?: boolean,
   ) => Effect.Effect<SessionLifecycle | null, LockedRecordError>;
   readonly stepTurn: (
     sessionId: string,
@@ -377,7 +387,7 @@ export interface SessionsService {
   ) => Effect.Effect<void, LockedRecordError>;
   readonly takeQueuedLines: (
     sessionId: string,
-    lines?: ReadonlyArray<string>,
+    lines: ReadonlyArray<string>,
   ) => Effect.Effect<ReadonlyArray<string>, LockedRecordError>;
   readonly listChanges: Effect.Effect<
     ReadonlyArray<SessionChanges>,
@@ -562,6 +572,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
           readonly running: boolean;
           readonly observedAt?: DateTime.Utc | undefined;
           readonly cut?: boolean | undefined;
+          readonly outlived?: boolean | undefined;
         },
       ): Effect.Effect<SessionLifecycle | null, PlatformError.PlatformError> =>
         Effect.gen(function* () {
@@ -589,9 +600,15 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
             if (record.turn.kind === "open" && record.turn.id === nextTurnId) {
               return record;
             }
+            const { outlivedTurns = [], ...rest } = record;
             return yield* writeLifecycleLocked(
               {
-                ...record,
+                ...rest,
+                ...(options.outlived && {
+                  outlivedTurns: isTurnCut(record)
+                    ? [...outlivedTurns, turnIdOf(record) ?? ""]
+                    : outlivedTurns,
+                }),
                 providerNamedTurns,
                 turn: { kind: "open", id: nextTurnId, openedAt: at },
               },
@@ -609,6 +626,10 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
                 ...closedTurnFor(record.turn, at),
                 ...(options.cut && { cut: true as const }),
               },
+              ...(options.cut &&
+                currentTurnId !== null && {
+                  cutTurns: [...(record.cutTurns ?? []), currentTurnId],
+                }),
             },
             nextRevision,
           );
@@ -657,6 +678,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
       const promptTurn = Effect.fn("Sessions.promptTurn")(function* (
         sessionId: string,
         turnId?: string,
+        outlived?: boolean,
       ): Effect.fn.Return<SessionLifecycle | null, LockedRecordError> {
         return yield* withSessionLock(sessionId, () =>
           Effect.gen(function* () {
@@ -677,7 +699,11 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
                 },
               });
             }
-            return yield* advanceTurnLocked(sessionId, { turnId, running: true });
+            return yield* advanceTurnLocked(sessionId, {
+              turnId,
+              running: true,
+              outlived,
+            });
           }),
         );
       });
@@ -795,6 +821,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
             const updated = yield* advanceTurnLocked(sessionId, {
               turnId: options?.turnId,
               running: false,
+              observedAt: options?.endedAt,
               cut: options?.cut,
             });
             return updated !== null;
@@ -839,7 +866,11 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
         yield* withSessionLock(sessionId, () =>
           Effect.gen(function* () {
             const record = yield* readLifecycle(sessionId);
-            if (record !== null && record.owner.kind === "app-server") {
+            // Codex says it of each thread as its background process restarts too.
+            if (
+              record?.owner.kind === "app-server" ||
+              record?.owner.kind === "codex-thread"
+            ) {
               return;
             }
             if (inOtherTerminal(record?.owner, options?.owner)) return;
@@ -860,7 +891,9 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
               yield* writeLifecycleLocked({
                 ...(record.owner.kind === "conversation"
                   ? { ...leftByProcess(record, at), owner: { kind: "conversation" } }
-                  : { ...record, turn: closedTurnFor(record.turn, at) }),
+                  : record.owner.kind === "antigravity"
+                    ? leftByProcess(record, at, false)
+                    : { ...record, turn: closedTurnFor(record.turn, at) }),
                 ...(options?.transcriptPath
                   ? { transcriptPath: options.transcriptPath }
                   : {}),
@@ -1062,18 +1095,11 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
 
       const takeQueuedLines = Effect.fn("Sessions.takeQueuedLines")(function* (
         sessionId: string,
-        lines?: ReadonlyArray<string>,
+        lines: ReadonlyArray<string>,
       ): Effect.fn.Return<ReadonlyArray<string>, LockedRecordError> {
-        if (lines !== undefined && lines.length === 0) return [];
+        if (lines.length === 0) return [];
         return yield* updateState<ReadonlyArray<string>>(sessionId, (cur) => {
           const existing = [...(cur.queuedLines ?? [])];
-          if (existing.length === 0) return Effect.succeed([undefined, []] as const);
-          if (lines === undefined) {
-            return Effect.succeed([
-              { ...cur, queuedLines: undefined },
-              existing,
-            ] as const);
-          }
           const taken: Array<string> = [];
           for (const line of lines) {
             const idx = existing.indexOf(line);

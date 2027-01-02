@@ -72,12 +72,13 @@ export const pressHeld = (get: AtomRead) => get(presses.atom).held;
  *  `mousedown` moves focus: from the press's start, since Safari on iOS 27 can send the
  *  click before the release, until the click, or until the press is over without one. */
 export const clickOwed = (get: AtomRead) => get(presses.atom).owed;
-/** What `atom` says, kept as a press found it until its click. Focus moves as the button
- *  goes down, and the user may yet let go elsewhere, having pressed nothing. */
+/** What `atom` says, kept as a press found it while the user holds it (`pressHeld`). Focus
+ *  moves as the button goes down, and the user may yet let go elsewhere, having pressed
+ *  nothing. */
 export const heldInPress = <A>(atom: Atom.Atom<A>) =>
   Atom.make((get): A => {
     const now = get(atom);
-    return clickOwed(get) ? Option.getOrElse(get.self<A>(), () => now) : now;
+    return pressHeld(get) ? Option.getOrElse(get.self<A>(), () => now) : now;
   });
 // How many holds widgets say stand (`HOLD`, shared/widget-events.js), each until its promise
 // settles, as it must when the element leaves the page too: one left standing would hold

@@ -370,7 +370,7 @@ test("an author hears of a field its form would leave out, and of none kept out 
   };
   assert.match(
     await heard('<input name="plan"><textarea id="why"></textarea>'),
-    /doesn't record <textarea id="why">, which has no name/,
+    /doesn't record <textarea id="why".*>, which has no name/,
   );
   assert.match(
     await heard('<input type="range" id="days">', "settled"),

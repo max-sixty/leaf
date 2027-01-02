@@ -68,7 +68,7 @@ import { setScroll } from "../dom/arrivals.js";
 import { focusDestination } from "../dom/focus.js";
 import { holdCurrentLocation } from "../dom/focus-holds.js";
 import { likeSelector, readCaret, typesText } from "../dom/focus-targets.js";
-import { TEXT_BOX } from "../dom/control-selectors.js";
+import { PLAYER, TEXT_BOX } from "../dom/control-selectors.js";
 import { heldSecret, type UserInputsService } from "../dom/user-inputs.js";
 import { isAuthoredNode } from "../base/ui-marks.js";
 import { accessibleName } from "../readings/addressable-names.js";
@@ -105,14 +105,22 @@ type ControlState =
   | { checked: boolean }
   | { chosen: string[] }
   | { value: string }
-  | { recording: string; time: number; rate: number; paused: boolean };
+  | {
+      recording: string;
+      time: number;
+      rate: number;
+      muted: boolean;
+      volume: number;
+      paused: boolean;
+    };
 
 // The state a reload carries for a control, each where the control holds it: which
-// recording a player plays, where it is, how fast, and whether it is paused; whether a
-// disclosure is open; the tick of a checkbox or radio; the values of the options chosen
-// in a select, several where it takes `multiple`; and the words in a text box or an
+// recording a player plays, where it is, how fast and how loud, and whether it is paused;
+// whether a disclosure is open; the tick of a checkbox or radio; the values of the options
+// chosen in a select, several where it takes `multiple`; and the words in a text box or an
 // input, other than a file input, whose value only the browser sets, and a field that has
-// held a secret.
+// held a secret. A video or sound without the browser's controls starts as its author has
+// it start.
 const holdsTick = (node: Element): node is HTMLInputElement =>
   node instanceof HTMLInputElement &&
   (node.type === "checkbox" || node.type === "radio");
@@ -120,14 +128,19 @@ const holdsValue = (node: Element): node is HTMLElement & { value: string } =>
   node instanceof HTMLElement &&
   (node.matches(TEXT_BOX) ||
     (node instanceof HTMLInputElement && node.type !== "file" && !holdsTick(node)));
-// The address of what a player plays, or "" until the browser picks among its sources.
-const recordingIn = (node: HTMLMediaElement) => node.src || node.currentSrc;
+const isPlayer = (node: Element): node is HTMLMediaElement =>
+  node instanceof HTMLMediaElement && node.matches(PLAYER);
+// The address its markup gives a player, which stands before the browser picks a source.
+const recordingIn = (node: HTMLMediaElement) =>
+  node.src || (node.querySelector("source")?.src ?? "");
 const controlState = (node: Element): ControlState | null => {
-  if (node instanceof HTMLMediaElement)
+  if (isPlayer(node))
     return {
       recording: recordingIn(node),
       time: node.currentTime,
       rate: node.playbackRate,
+      muted: node.muted,
+      volume: node.volume,
       paused: node.paused,
     };
   if (node instanceof HTMLDetailsElement) return { open: node.open };
@@ -146,11 +159,20 @@ const controlState = (node: Element): ControlState | null => {
 // now plays another recording starts that one afresh, and a browser that plays no sound
 // before the user's first press leaves the recording paused at its place.
 export function putControlState(node: Element, state: ControlState) {
-  if (node instanceof HTMLMediaElement && "recording" in state) {
-    const recording = recordingIn(node);
-    if (recording && recording !== state.recording) return;
-    if (node.currentTime < state.time) node.currentTime = state.time;
-    if (node.playbackRate !== state.rate) node.playbackRate = state.rate;
+  if (isPlayer(node) && "recording" in state) {
+    if (recordingIn(node) !== state.recording) return;
+    const put = () => {
+      if (recordingIn(node) !== state.recording) return;
+      if (node.currentTime < state.time) node.currentTime = state.time;
+      if (node.playbackRate !== state.rate) node.playbackRate = state.rate;
+      node.volume = state.volume;
+      node.muted = state.muted;
+    };
+    put();
+    // WebKit can drop the place, and the mute of a player at another speed, set before it
+    // has read the recording's length.
+    if (node.readyState === node.HAVE_NOTHING)
+      node.addEventListener("loadedmetadata", put, { once: true });
     if (state.paused) node.pause();
     else node.play().catch(() => {});
   } else if (node instanceof HTMLDetailsElement && "open" in state) {

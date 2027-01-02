@@ -1,8 +1,6 @@
 /** An entry's record across reloads, live version reloads, and cross-document returns:
  *  panel views, card transcript scroll, carets, selections, drafts, margin controls,
  *  tab panels, panes, and focus-visible rings when the window is away. */
-import fs from "node:fs";
-import path from "node:path";
 import { chromium, type Locator, type Page } from "playwright/test";
 import type * as ThreadsInPanel from "../../../../dev/in_page/threads_in_panel.ts";
 import type * as Checkpoint from "../../../in_page/checkpoint.ts";
@@ -30,7 +28,6 @@ import {
   RELEASE_NOTES_HTML,
 } from "../../harness/pages.ts";
 import { leafPage, LONG_PAGE, type ServeFixture } from "../../harness/serve.ts";
-import { exampleMediaDir } from "../../harness/session.ts";
 import {
   evaluateProbe,
   expectNear,
@@ -53,6 +50,7 @@ import {
 import { LINE_END } from "../aim/helpers.ts";
 import { executableRevision } from "../projection/helpers.ts";
 import { holdRuntimeReloadAtLeaf } from "../startup/helpers.ts";
+import { exampleMediaBytes } from "../threads/support.ts";
 import { widgetFiles } from "../../harness/widget-fixture.ts";
 
 test.use({ watchShifts: false });
@@ -881,13 +879,12 @@ for (const playing of [true, false])
         leafPage(
           "Interview",
           `<h1 id="title">Interview</h1><video id="tape" controls aria-label="Interview" width="320" height="180" src="/media/2930ad3df7819c50.mp4"></video>` +
-            `<button id="play" onclick="tape.currentTime = 2; tape.playbackRate = 0.5; tape.play()">0:02</button><script>window.version = "${version}";</script>`,
+            `<video id="drawing" muted width="320" height="180" src="/media/2930ad3df7819c50.mp4"></video>` +
+            `<button id="play" onclick="tape.currentTime = 2; tape.playbackRate = 0.5; tape.play(); drawing.currentTime = 4">0:02</button><script>window.version = "${version}";</script>`,
         );
       const served = await serve(source("one"), {
         files: {
-          "media/2930ad3df7819c50.mp4": fs.readFileSync(
-            path.join(exampleMediaDir(), "2930ad3df7819c50.mp4"),
-          ),
+          "media/2930ad3df7819c50.mp4": exampleMediaBytes("2930ad3df7819c50.mp4"),
         },
       });
       await openPage(page, served.baseUrl);
@@ -897,23 +894,40 @@ for (const playing of [true, false])
           at: node.currentTime,
           paused: node.paused,
           rate: node.playbackRate,
+          muted: node.muted,
+          volume: node.volume,
         }));
       await page.locator("#play").click();
       await expect.poll(async () => (await read()).at).toBeGreaterThan(2.2);
-      if (!playing) await tape.evaluate((node: HTMLVideoElement) => node.pause());
+      await tape.evaluate((node: HTMLVideoElement, playing) => {
+        node.volume = 0.125;
+        node.muted = true;
+        if (!playing) node.pause();
+      }, playing);
       await page.locator("#title").click();
       const left = await read();
+      expect(left).toMatchObject({ rate: 0.5, muted: true, volume: 0.125 });
       const born = await page.evaluate(() => performance.timeOrigin);
       await served.publish(2, source("two"), "Change the script");
-      await told(page);
       await waitForRevision(page, 2);
       expect(await page.evaluate(() => performance.timeOrigin)).not.toBe(born);
       const now = await read();
-      expect(now).toMatchObject({ paused: !playing, rate: 0.5 });
+      expect(now).toMatchObject({
+        paused: !playing,
+        rate: 0.5,
+        muted: true,
+        volume: 0.125,
+      });
       if (playing) {
         expect(now.at).toBeGreaterThan(left.at);
         await expect.poll(async () => (await read()).at).toBeGreaterThan(now.at);
       } else expectNear(now.at, left.at, 0.1);
+      // A video without controls starts as its author has it start.
+      expect(
+        await page
+          .locator("#drawing")
+          .evaluate((node: HTMLVideoElement) => node.currentTime),
+      ).toBe(0);
     },
   );
 

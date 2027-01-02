@@ -244,18 +244,17 @@ function workingMessage(
   agent: string,
 ): WorkingMessage | null {
   const workflows = thread.resolved ? [] : thread.workflows;
-  const ownTasks = thread.resolved
-    ? []
-    : thread.tasks.filter((item) => item.source.kind === "task");
   const running = workflows.find(inHand);
-  const agentMessage = messages.findLast((message) => message.author === "agent");
   const line = (
     words: string,
     { who, ...said }: Partial<Omit<WorkingMessage, "words">>,
   ): WorkingMessage | null =>
     words
       ? Object.freeze({
-          who: who || agentMessage?.by || "Agent",
+          who:
+            who ||
+            messages.findLast((message) => message.author === "agent")?.by ||
+            "Agent",
           timestamp: null,
           words: words.trim().replace(/\.$/, ""),
           feedback: null,
@@ -297,6 +296,9 @@ function workingMessage(
   // The line of the start on a task the agent opened itself on the thread: one running,
   // else one that stopped or went quiet, which keeps the line it last said. The user can
   // have written it, so it says nothing of what they have seen of a reply.
+  const ownTasks = thread.resolved
+    ? []
+    : thread.tasks.filter((item) => item.source.kind === "task");
   const ownRunning = ownTasks.find(inHand);
   if (ownRunning)
     return ownRunning.start?.text

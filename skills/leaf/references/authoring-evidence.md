@@ -11,6 +11,9 @@ edge cases, or diagnostic captures at another viewport, keep the primary pair
 unobstructed and place extra comparisons or captures in a clearly titled `<details>`
 disclosure or companion tab rather than flattening every capture into one grid or table.
 
+A picture of an app's screen shows what the user would see on opening it at that width.
+Where it is scrolled or cropped, its caption says what of the screen it leaves out.
+
 Size an inline `<svg>`'s `viewBox` near its display width so labels stay legible. To make
 its parts commentable, give each shape+label `<g>` a meaningful `id`. For parts whose
 marks must follow motion, and for a canvas or a photo, see `picture-parts.md`.

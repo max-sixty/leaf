@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Drum pattern worksheet</title>
+<meta name="description" content="Set a sixteen-step pattern for kick, snare and hi-hat, hear it, see it in drum notation, and send it to be made into a worksheet.">
+<link rel="stylesheet" href="/page/styles.css">
+</head>
+<body>
+<main>
+<header>
+<h1>Drum pattern for a worksheet</h1>
+<p>Press a square once for a hit, again for a loud hit, and a third time to clear it. In the notes, &gt; marks a loud step and the bigger note head is the drum to hit harder.</p>
+</header>
+<lf-playground id="groove" label="Which pattern goes on the worksheet?">
+<form>
+<input type="hidden" name="hat" value="x.x.x.x.x.x.x.x.">
+<input type="hidden" name="snare" value="....X.......X...">
+<input type="hidden" name="kick" value="x.......x.......">
+
+<div class="transport">
+<button type="button" id="play"><svg viewBox="0 0 20 20" aria-hidden="true"><path class="tri" d="M5 2.5v15l12.5-7.5z"/><path class="sq" d="M4 4h12v12H4z"/></svg><span id="play-word">Play</span></button>
+<div class="setting" id="tempo-setting">
+<div class="top"><label for="tempo">Speed</label><span class="val"><input type="number" id="tempo-number" form="" min="40" max="200" value="92" aria-label="Speed in beats per minute"> bpm</span></div>
+<input type="range" id="tempo" name="tempo" min="40" max="200" value="92">
+</div>
+<div class="setting" id="swing-setting">
+<div class="top"><label for="swing">Swing</label><span class="val" id="swing-word"></span></div>
+<input type="range" id="swing" name="swing" min="50" max="75" value="50" aria-describedby="swing-note">
+</div>
+<fieldset id="swing-unit">
+<legend>Swing the</legend>
+<label id="unit-8"><input type="radio" name="swung" value="8ths" checked> 8ths</label>
+<label id="unit-16"><input type="radio" name="swung" value="16ths"> 16ths</label>
+</fieldset>
+<p id="swing-note" aria-live="polite"></p>
+</div>
+
+<div id="bar" role="group" aria-label="One bar of sixteen steps. Arrow keys move between squares; Space changes one."></div>
+
+<div class="presets" id="presets">
+<span>Start from</span>
+<button type="button" id="p-rock" commandfor="groove" command="--set" value="hat=x.x.x.x.x.x.x.x.&amp;snare=....X.......X...&amp;kick=x.......x.......&amp;tempo=92&amp;swing=50&amp;swung=8ths">Basic rock</button>
+<button type="button" id="p-four" commandfor="groove" command="--set" value="hat=..X...X...X...X.&amp;snare=....x.......x...&amp;kick=x...x...x...x...&amp;tempo=120&amp;swing=50&amp;swung=8ths">Four on the floor</button>
+<button type="button" id="p-shuffle" commandfor="groove" command="--set" value="hat=X.x.X.x.X.x.X.x.&amp;snare=....X.......X...&amp;kick=x.......x.x.....&amp;tempo=112&amp;swing=67&amp;swung=8ths">Shuffle</button>
+<button type="button" id="p-funk" commandfor="groove" command="--set" value="hat=x.x.x.x.x.x.x.x.&amp;snare=....X..x.x..X..x&amp;kick=x.x.......x..x..&amp;tempo=98&amp;swing=54&amp;swung=16ths">Funk</button>
+<button type="button" id="p-hiphop" commandfor="groove" command="--set" value="hat=x.x.x.x.x.x.x.x.&amp;snare=....X.......X...&amp;kick=x......x..x.....&amp;tempo=88&amp;swing=62&amp;swung=16ths">Hip-hop</button>
+<button type="button" id="p-empty" commandfor="groove" command="--set" value="hat=................&amp;snare=................&amp;kick=................">Empty bar</button>
+</div>
+
+<section class="send" id="send">
+<h2>Send it for the worksheet</h2>
+<p>I’ll make a printable sheet with this bar drawn as above, its speed and swing, and the count underneath. All stems point up; add a note if you teach the kick with stems down.</p>
+<div class="words">
+<label id="title-field">Name of the pattern <small>optional</small><input type="text" name="title" autocomplete="off"></label>
+<label id="notes-field">Anything else for the sheet <small>optional</small><textarea name="notes" rows="2" placeholder="Such as the level, or exercises to add"></textarea></label>
+</div>
+<output name="summary" id="summary"></output>
+<div class="go"><button id="send-button">Send this pattern</button><span id="sent" role="status"></span></div>
+</section>
+</form>
+</lf-playground>
+</main>
+<script type="module" src="/page/drums.js"></script>
+</body>
+</html>

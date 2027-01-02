@@ -515,7 +515,11 @@ export const runLeafCommand = <const Name extends string, Input, E, R, ContextIn
                 : 2;
               const refusal: RefusalJson = {
                 error: [
-                  ...error.errors.map((e) => e.message),
+                  ...error.errors.map((e) =>
+                    e._tag === "UnrecognizedOption" && e.option === "--file"
+                      ? `${e.message}; give the file on stdin instead, with \`< PATH\``
+                      : e.message,
+                  ),
                   `see \`${error.commandPath.join(" ")} --help\``,
                 ].join("; "),
                 findings: [],

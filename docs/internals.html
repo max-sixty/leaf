@@ -768,7 +768,7 @@ leaf task status ./review &lt;event-id&gt; done --text "Applied drop-oldest poli
                 </p>
                 <pre
                   id="data-command"
-                ><code class="language-bash">leaf data set ./review queue-metrics --file ./metrics.json</code></pre>
+                ><code class="language-bash">leaf data set ./review queue-metrics &lt; ./metrics.json</code></pre>
                 <p id="change-commands-reading">
                   Here, the declared source <code>queue-metrics</code> receives the
                   complete value in <code>metrics.json</code>. Saving HTML changes the
@@ -2648,8 +2648,8 @@ flowchart TD
               <h2>Data lifetime</h2>
               <p id="data-survives-lede" class="gist">
                 Accepted events, external data, and unsent drafts survive closing a tab
-                or restarting the server. While the status says a connection is lost or
-                an update is not through yet, keep its tab open until it is accepted.
+                or restarting the server. While the page says that something is waiting
+                to send, keep its tab open until it is accepted.
               </p>
               <table id="data-survives-table" class="site-matrix gist">
                 <thead>
@@ -2706,9 +2706,9 @@ flowchart TD
                       <lf-gloss class="note-cue"
                         >Offline<span popover
                           >Shared across every tab and device via the page’s server;
-                          words typed or sent while the server is unreachable stay in
-                          their browser until it answers, and come back unsent if their
-                          tab closes first.</span
+                          words typed while the server is unreachable stay in their
+                          browser until it answers, and come back unsent if their tab
+                          closes first.</span
                         ></lf-gloss
                       >
                     </th>
@@ -3645,8 +3645,9 @@ flowchart TD
                       The tab can’t reach the page’s server, or the server is slow to
                       answer or couldn’t save the update. The tab keeps the update and
                       sends it again until the server saves it. If the tab closes first,
-                      the update’s words come back as an unsent draft, and an update
-                      without words is named as not sent when the page next opens.
+                      a comment, an edit, or a reply whose thread hasn’t changed goes
+                      when the page next opens in that browser, and any other update is
+                      named then as not sent.
                     </td>
                   </tr>
                   <tr id="stages-ended">
@@ -6721,9 +6722,9 @@ flowchart TD
                     <lf-gloss class="note-cue"
                       >Caveat<span popover
                         >Keep the tab open: closing it loses a choice the server hasn’t
-                        taken, which the page names when next opened. A comment’s words
-                        come back then as an unsent draft, and a form’s settings are
-                        sent.</span
+                        taken, which the page names when next opened. Comments, edits, a
+                        form’s settings and replies to unchanged threads are sent
+                        then.</span
                       ></lf-gloss
                     >
                   </td>

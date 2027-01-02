@@ -137,17 +137,21 @@
     .lf-scroll {
       min-inline-size: auto !important;
     }
+    /* What holds it grows with it, or the words after would print over its own. */
     [data-lf-scrolls]:not([data-lf-scrolls="across"]),
-    [data-lf-opens-on-paper]:not(.lf-scroll, [data-lf-scroll], [data-lf-scrolls]) {
+    [data-lf-opens-on-paper]:not(.lf-scroll, [data-lf-scroll], [data-lf-scrolls]),
+    :has([data-lf-opens-on-paper]) {
       block-size: auto !important;
       max-block-size: none !important;
     }
     @supports (zoom: attr(data-lf-scale-on-paper type(<number>))) {
       /* A browser shrinks the page for what overflows as it first lays out the sheet, so
-         a box holds its width in until it is measured. It still scrolls until then, so
-         it gives way to what stands beside it, as far as the author lets it. */
+         a box holds its width in until it is measured, and gives way to what stands
+         beside it unless the author gave it a least width. It does so clipped: a box
+         that still scrolls as the sheets are counted leaves an empty one at the end. */
       [data-lf-opens-on-paper="held"]:not([data-lf-scale-on-paper]) {
-        overflow-x: hidden !important;
+        min-inline-size: 0;
+        overflow-x: clip !important;
       }
       [data-lf-scale-on-paper]:not([data-lf-scale-on-paper=""]) {
         inline-size: auto !important;

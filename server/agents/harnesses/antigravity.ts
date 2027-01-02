@@ -6,11 +6,11 @@
  * 1s-TTL `conversation_summaries.db` SQLite fallback, `sidecar: true` URL
  * check, and `agentapi send-message` wake launcher.
  *
- * The Desktop App keeps its conversations when it quits, and runs them again in a new
- * process when it opens. So a session it holds outlives the process its owner names,
- * until the conversation is archived or deleted, and Leaf finds the new process by the
- * record the app writes as it starts (`daemon/hub_*.json`). A conversation of the `agy`
- * CLI ends with its process, since nothing but the user runs it again.
+ * The Desktop App and `agy` keep their conversations when they quit, and run them again
+ * in a new process. So a session outlives the process its owner names, until its
+ * conversation is archived or deleted. Leaf finds the app's new process by the record the
+ * app writes as it starts (`daemon/hub_*.json`). `agy` writes none and runs no hook as it
+ * opens a conversation again, so Leaf learns of its new process at the next prompt there.
  */
 import {
   Cache,
@@ -57,6 +57,7 @@ export const ANTIGRAVITY_SPEC: HarnessSpec = {
   deliveryAck: "on_return",
   adapter: false,
   stopContinues: true,
+  silentInterrupt: true,
   hookContextBytes: 48_000,
   inference: "antigravity",
   sandboxBridge: false,
@@ -119,6 +120,8 @@ interface SummaryRow {
   readonly status: string;
   readonly notFullyIdle: boolean;
   readonly hasActiveChild: boolean;
+  /** The conversation, this or one it started, that waits for the user's answer. */
+  readonly waiting: { readonly conversation: string; readonly since: string } | null;
   readonly updated: string | null;
   readonly title: string | null;
 }
@@ -132,6 +135,61 @@ const normalizeSummaryInstant = (value: unknown): string | null => {
   // Drop Go's zero time.Time (`0001-01-01`).
   if (DateTime.getPartUtc(parsed.value, "year") <= 1) return null;
   return normalized;
+};
+
+/** The fields of a protobuf message with their numbers, or null unless `bytes` is a whole,
+ *  well-formed one. Fixed-width values are left out. */
+const protobufFields = (
+  bytes: Uint8Array,
+): ReadonlyArray<readonly [number, number | Uint8Array]> | null => {
+  const fields: Array<readonly [number, number | Uint8Array]> = [];
+  let at = 0;
+  const varint = (): number => {
+    let value = 0;
+    for (let place = 1; place < 2 ** 70; place *= 128) {
+      const byte = bytes[at++];
+      if (byte === undefined) return NaN;
+      value += (byte & 127) * place;
+      if (byte < 128) return value;
+    }
+    return NaN;
+  };
+  while (at < bytes.length) {
+    const tag = varint();
+    const [field, wire] = [Math.floor(tag / 8), tag % 8];
+    if (!(field > 0)) return null;
+    if (wire === 0) {
+      const value = varint();
+      if (Number.isNaN(value)) return null;
+      fields.push([field, value]);
+    } else if (wire === 2) {
+      const length = varint();
+      fields.push([field, bytes.subarray(at, at + length)]);
+      at += length;
+    } else if (wire === 1 || wire === 5) at += wire === 1 ? 8 : 4;
+    else return null;
+    if (!(at <= bytes.length)) return null;
+  }
+  return fields;
+};
+
+/** Whether a conversation's `raw_summary` (Antigravity's `CascadeTrajectorySummary`) lists
+ *  a step that waits for the user to approve or answer in Antigravity. Neither its hooks
+ *  nor `GetConversation` say so. The message is undocumented, so whatever doesn't read
+ *  whole as such a step counts as no wait: `waiting_steps` (8), each with its `step` (1),
+ *  whose `status` (4) is `WAITING` (9), and then its index (2). */
+const waitsForUser = (summary: unknown): boolean => {
+  const read = (message: unknown) =>
+    message instanceof Uint8Array ? (protobufFields(message) ?? []) : [];
+  const values = (fields: ReturnType<typeof read>, field: number) =>
+    fields.filter(([number]) => number === field).map(([, value]) => value);
+  return values(read(summary), 8)
+    .map(read)
+    .some(
+      (waiting) =>
+        values(waiting, 2).length > 0 &&
+        values(waiting, 1).some((step) => values(read(step), 4).includes(9)),
+    );
 };
 
 const idleHasActiveChild = (summary: SummaryRow | null): boolean =>
@@ -160,41 +218,38 @@ export const readSummaryRow = Effect.fn("antigravity.readSummaryRow")(function* 
   const pathService = yield* Path.Path;
   const dbPath = pathService.resolve(appData, "conversation_summaries.db");
   const result = yield* withReadonlySqlite(fs, dbPath, (db) => {
-    const row = db
-      .query<
-        {
-          status: unknown;
-          not_fully_idle: unknown;
-          last_modified_time: unknown;
-          title: unknown;
-          has_active_child: unknown;
-        },
-        [string, string]
-      >(
-        "SELECT status, not_fully_idle, last_modified_time, title, " +
-          "CASE WHEN not_fully_idle != 0 THEN EXISTS(" +
-          "SELECT 1 FROM conversation_summaries " +
-          "WHERE parent_conversation_id = ? AND not_fully_idle != 0" +
-          ") ELSE 0 END AS has_active_child " +
-          "FROM conversation_summaries WHERE conversation_id = ?",
+    // Every column, since a name that Antigravity dropped would fail the whole reading.
+    const rows = db
+      .query<Readonly<Record<string, unknown>>, [string]>(
+        "SELECT * FROM conversation_summaries WHERE conversation_id = ?1 " +
+          "OR (parent_conversation_id = ?1 AND not_fully_idle != 0)",
       )
-      .get(sessionId, sessionId);
-    if (row === null) return null;
-    const rawNotIdle = row.not_fully_idle;
+      .all(sessionId);
+    const row = rows.find((each) => each["conversation_id"] === sessionId);
+    if (row === undefined) return null;
+    const waiting = rows.find(
+      (each) => Number(each["not_fully_idle"]) && waitsForUser(each["raw_summary"]),
+    );
+    const since = normalizeSummaryInstant(waiting?.["last_modified_time"]);
+    const rawNotIdle = row["not_fully_idle"];
     const notFullyIdle =
       typeof rawNotIdle === "number" || typeof rawNotIdle === "boolean"
         ? Boolean(rawNotIdle)
         : ["1", "true"].includes(String(rawNotIdle).trim().toLowerCase());
-    const rawTitle = row.title;
+    const rawTitle = row["title"];
     const title =
       typeof rawTitle === "string" && rawTitle.trim().length > 0
         ? rawTitle.trim()
         : null;
     return {
-      status: typeof row.status === "string" ? row.status : "",
+      status: typeof row["status"] === "string" ? row["status"] : "",
       notFullyIdle,
-      hasActiveChild: Boolean(row.has_active_child),
-      updated: normalizeSummaryInstant(row.last_modified_time),
+      hasActiveChild: rows.length > 1,
+      waiting:
+        waiting !== undefined && since !== null
+          ? { conversation: String(waiting["conversation_id"]), since }
+          : null,
+      updated: normalizeSummaryInstant(row["last_modified_time"]),
       title,
     } satisfies SummaryRow;
   });
@@ -218,13 +273,15 @@ export const makeAntigravityRuntime = (spawnObserved: SpawnObserved) =>
     const home = yield* StateHome;
     const provide = yield* providing(FileSystem.FileSystem, Path.Path);
 
-    /** The Desktop App's data directory, which its conversations stay in. */
+    /** The data directories of the Desktop App and `agy`, which their conversations stay
+     *  in. */
     const appDataDir = () => pathService.join(homeDir(), ".gemini", "antigravity");
+    const cliDataDir = () => pathService.join(homeDir(), ".gemini", "antigravity-cli");
 
-    /** Whether the Desktop App has the conversation, running or not, and unarchived. */
-    const appKeeps = (sessionId: string): Effect.Effect<boolean> =>
+    /** Whether the program whose data is in `appData` has the conversation, running or
+     *  not, and unarchived. */
+    const keepsIn = (appData: string, sessionId: string): Effect.Effect<boolean> =>
       Effect.gen(function* () {
-        const appData = appDataDir();
         const conversation = pathService.join(
           appData,
           "conversations",
@@ -239,6 +296,16 @@ export const makeAntigravityRuntime = (spawnObserved: SpawnObserved) =>
             Effect.map((annotations) => !archives(annotations)),
             Effect.orElseSucceed(() => true),
           );
+      });
+    const appKeeps = (sessionId: string) => keepsIn(appDataDir(), sessionId);
+
+    /** The data directory that keeps the conversation, whichever program it is. */
+    const keptIn = (sessionId: string): Effect.Effect<string | undefined> =>
+      Effect.gen(function* () {
+        for (const appData of [appDataDir(), cliDataDir()]) {
+          if (yield* keepsIn(appData, sessionId)) return appData;
+        }
+        return undefined;
       });
 
     /** The Desktop App's endpoint, by its own record, where it is running. */
@@ -385,8 +452,7 @@ export const makeAntigravityRuntime = (spawnObserved: SpawnObserved) =>
       lookup: (sessionId: string) =>
         Effect.gen(function* () {
           const appData =
-            (yield* readEndpoint(sessionId))?.appData ??
-            ((yield* appKeeps(sessionId)) ? appDataDir() : undefined);
+            (yield* readEndpoint(sessionId))?.appData ?? (yield* keptIn(sessionId));
           if (appData === undefined) return null;
           return yield* readSummaryRow(sessionId, appData);
         }).pipe(provide),
@@ -399,7 +465,10 @@ export const makeAntigravityRuntime = (spawnObserved: SpawnObserved) =>
           Effect.map(
             (chain) =>
               chain.find(
-                (a) => a.name === "antigravity" || a.name === "language_server",
+                (a) =>
+                  a.name === "antigravity" ||
+                  a.name === "agy" ||
+                  a.name === "language_server",
               )?.pid,
           ),
         );
@@ -482,7 +551,9 @@ export const makeAntigravityRuntime = (spawnObserved: SpawnObserved) =>
 
     const ownerLives = (sessionId: string, pid: number): Effect.Effect<boolean> =>
       Effect.gen(function* () {
-        if (!(yield* proc.pidAlive(pid)) && !(yield* appKeeps(sessionId))) return false;
+        if (!(yield* proc.pidAlive(pid)) && (yield* keptIn(sessionId)) === undefined) {
+          return false;
+        }
         const lookup = yield* Cache.get(conversationCache, sessionId);
         if (lookup._tag === "not_found") return false;
         if (
@@ -516,16 +587,33 @@ export const makeAntigravityRuntime = (spawnObserved: SpawnObserved) =>
         return { state: "busy", since };
       });
 
-    const idleTurn = (updated: string | null | undefined): LiveTurn | null => {
-      if (updated === null || updated === undefined || !isRfc3339(updated)) {
-        return null;
-      }
-      return { state: "idle", since: updated };
-    };
+    /** A turn that Leaf still has open when the conversation went idle was cut short
+     *  (`silentInterrupt`), by the user's Esc or by quitting.
+     *  Where the process that ran the turn has `quit`, the turn is over whatever was last
+     *  written of it. */
+    const idleTurn = (
+      sessionId: string,
+      updated: string | null | undefined,
+      quit = false,
+    ): Effect.Effect<LiveTurn | null, PlatformError.PlatformError> =>
+      Effect.gen(function* () {
+        const turn = (yield* sessions.readLifecycle(sessionId))?.turn;
+        const opened = turn?.kind === "open" ? turn.openedAt : undefined;
+        const at = Option.getOrUndefined(parseRfc3339Utc(updated ?? ""));
+        const cut =
+          opened !== undefined &&
+          at !== undefined &&
+          DateTime.isGreaterThanOrEqualTo(at, opened);
+        if (quit && opened !== undefined && !cut) {
+          return { state: "idle", since: DateTime.formatIso(opened) };
+        }
+        return updated && at !== undefined
+          ? { state: "idle", since: updated, ...(cut && { cut: true as const }) }
+          : null;
+      });
 
     /** The turn of a session whose owner's process has gone, before a turn of the process
-     *  that has it now makes that its owner. The turn it quit in is over, whatever was
-     *  last written of it. */
+     *  that has it now makes that its owner. */
     const turnSinceQuit = (
       sessionId: string,
       lookup: ConversationLookup,
@@ -534,16 +622,35 @@ export const makeAntigravityRuntime = (spawnObserved: SpawnObserved) =>
         const state = lookup._tag === "found" ? lookup.conversation.state : undefined;
         const updated =
           state?.updateTime ?? (yield* Cache.get(summaryCache, sessionId))?.updated;
-        if (state?.runState === "RUN_STATE_RUNNING") {
-          return yield* busyTurn(sessionId, updated);
-        }
-        const turn = (yield* sessions.readLifecycle(sessionId))?.turn;
-        const opened = turn?.kind === "open" ? turn.openedAt : undefined;
-        const at = Option.getOrUndefined(parseRfc3339Utc(updated ?? ""));
-        return opened !== undefined &&
-          (at === undefined || DateTime.isGreaterThan(opened, at))
-          ? { state: "idle", since: DateTime.formatIso(opened) }
-          : idleTurn(updated);
+        return state?.runState === "RUN_STATE_RUNNING"
+          ? yield* busyTurn(sessionId, updated)
+          : yield* idleTurn(sessionId, updated, true);
+      });
+
+    /** Since when Antigravity waits for the user's answer, or null once the conversation
+     *  that waited has gone on or stopped, which it says before its summary does. */
+    const waitingSince = (
+      sessionId: string,
+      lookup: ConversationLookup,
+      endpoint: AntigravityEndpoint | undefined,
+      summary: SummaryRow | null,
+    ): Effect.Effect<string | null> =>
+      Effect.gen(function* () {
+        if (summary === null || summary.waiting === null) return null;
+        const { conversation, since } = summary.waiting;
+        const asked =
+          conversation === sessionId || !hasAddress(endpoint)
+            ? lookup
+            : yield* fetchConversation(conversation, endpoint);
+        if (asked._tag !== "found") return since;
+        const { runState, updateTime } = asked.conversation.state ?? {};
+        const at = Option.getOrUndefined(parseRfc3339Utc(since));
+        const updated = Option.getOrUndefined(parseRfc3339Utc(updateTime ?? ""));
+        const wentOn =
+          at !== undefined &&
+          updated !== undefined &&
+          DateTime.isGreaterThan(updated, at);
+        return wentOn || runState !== "RUN_STATE_RUNNING" ? null : since;
       });
 
     const liveTurn = (
@@ -553,9 +660,11 @@ export const makeAntigravityRuntime = (spawnObserved: SpawnObserved) =>
         const sessionId = harness.session;
         const lookup = yield* Cache.get(conversationCache, sessionId);
         const pid = yield* ownerPid(sessionId);
-        if ((yield* readEndpoint(sessionId))?.pid !== pid) {
-          return yield* turnSinceQuit(sessionId, lookup);
-        }
+        const endpoint = yield* readEndpoint(sessionId);
+        if (endpoint?.pid !== pid) return yield* turnSinceQuit(sessionId, lookup);
+        const summary = yield* Cache.get(summaryCache, sessionId);
+        const waiting = yield* waitingSince(sessionId, lookup, endpoint, summary);
+        if (waiting !== null) return { state: "awaiting_user", since: waiting };
         if (lookup._tag === "found" && lookup.nonEmpty) {
           const state = lookup.conversation.state;
           const runState = state?.runState;
@@ -564,24 +673,27 @@ export const makeAntigravityRuntime = (spawnObserved: SpawnObserved) =>
             return yield* busyTurn(sessionId, updated);
           }
           if (runState === "RUN_STATE_CANCELLING") {
-            return idleTurn(updated);
+            return yield* idleTurn(sessionId, updated);
           }
           if (runState === "RUN_STATE_IDLE") {
-            const summary = yield* Cache.get(summaryCache, sessionId);
             if (idleHasActiveChild(summary)) {
               return yield* busyTurn(sessionId, updated);
             }
-            return idleTurn(updated);
+            return yield* idleTurn(sessionId, updated);
           }
           return null;
         }
-        const summary = yield* Cache.get(summaryCache, sessionId);
         const busy = summaryBusy(summary);
         if (busy === null || summary === null) return null;
         return busy
           ? yield* busyTurn(sessionId, summary.updated)
-          : idleTurn(summary.updated);
+          : yield* idleTurn(sessionId, summary.updated);
       });
+
+    const worksPast = (sessionId: string): Effect.Effect<boolean> =>
+      Cache.get(summaryCache, sessionId).pipe(
+        Effect.map((summary) => summary?.hasActiveChild === true),
+      );
 
     const sessionName = (claim: {
       readonly id: string;
@@ -620,7 +732,9 @@ export const makeAntigravityRuntime = (spawnObserved: SpawnObserved) =>
     const inputWakes = (harness: HarnessInstance): Effect.Effect<boolean> =>
       Effect.gen(function* () {
         const endpoint = yield* readEndpoint(harness.session);
-        // Input for a conversation the app isn't running wakes it once the app opens.
+        // Input for a conversation the app isn't running wakes it once the app opens. One
+        // that `agy` left waits for the user's next prompt there, since `agy` records
+        // nowhere how to reach it.
         if (endpoint === undefined) return yield* appKeeps(harness.session);
         if (!hasAddress(endpoint)) return false;
         return (yield* agentapiCommand(endpoint)) !== undefined;
@@ -740,6 +854,7 @@ export const makeAntigravityRuntime = (spawnObserved: SpawnObserved) =>
       refreshFromEnv,
       owner,
       liveTurn,
+      worksPast,
       sessionName,
       sessionOpen,
       inputWakes,

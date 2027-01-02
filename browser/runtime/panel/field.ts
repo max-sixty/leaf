@@ -105,6 +105,7 @@ import {
   NOTICE_MS,
   Notifications,
   noticeReadingAtom,
+  peekPress,
 } from "../transport/notifications.js";
 import { passingWords, readField, separated } from "./field-readings.js";
 import { NEXT_QUESTION, QUESTION_WALK } from "./question-walk.js";
@@ -260,8 +261,9 @@ const targetHintAtom = heldInPress(Atom.make(targetCommentHint));
 // end may offer the notice's press (`noticeActs`), which those words don't say, on touch
 // as on desktop, so the notice then shows. A notice stands past its time (`held`) to keep
 // its press under the user's hand, so not where there is none: on the icon's peek, which
-// draws no press (`pressless`), or once the press no longer acts (`noticeActs`). A walk
-// over its list says its place alone.
+// draws no press beside its words (`pressless`), where those words make none
+// (`peekPress`), or once the press no longer acts (`noticeActs`). A walk over its list
+// says its place alone.
 function passingFacts(
   says: ReadonlySet<string>,
   get: AtomRead,
@@ -278,7 +280,8 @@ function passingFacts(
   const acts = notice.press !== null && noticeActs(notice.press, get, threadWalk);
   const offers = !pressless && acts;
   const said = notice.about !== null && !offers && says.has(notice.about);
-  const over = notice.held && (pressless || (notice.press !== null && !acts));
+  const keeps = pressless ? peekPress(notice) : notice.press === null || acts;
+  const over = notice.held && !keeps;
   return {
     notice: notice.visible && !said && !over ? notice : null,
     goTo,
@@ -572,8 +575,8 @@ export const createField = Effect.fnUntraced(function* (
   // end keeps what it showed, and takes the change at the user's next input, when focus
   // moves, or once the pointer leaves: a press arriving there would stand where the user
   // another (browser/AGENTS.md, "The page holds still under the user's aim"). A notice's
-  // press needs no such hold: it comes and goes with its words, which say why the end
-  // changed (transport/notifications.js, `showNotice`).
+  // press holds itself, and only under a pointer resting on it
+  // (transport/notifications.js, `showNotice`).
   const pageOfferAtom = heldInPress(
     Atom.make((get): FieldPress | null =>
       get(reloadOwedAtom) || latestOffered(get(versionsAtom))
@@ -677,6 +680,10 @@ export const createField = Effect.fnUntraced(function* (
     const picked = offers && (page || offersToFinger(get)) ? get(offeredWords) : null;
     const held = offers && !picked ? get(longPressTarget) : null;
     const pageOffer = page ? get(heldOfferAtom) : null;
+    const noticed =
+      notice?.press && noticeActs(notice.press, get, threadWalk)
+        ? pressReading(notice.press, get)
+        : null;
     const reading = readField({
       thread: !page,
       keys: advertisesKeys(get) && get(quickShortcutsAtom),
@@ -692,10 +699,7 @@ export const createField = Effect.fnUntraced(function* (
         : (held?.label ?? null),
       notice: notice && {
         message: notice.message,
-        press:
-          notice.press && noticeActs(notice.press, get, threadWalk)
-            ? pressReading(notice.press, get)
-            : null,
+        press: noticed && { ...noticed, notice: true },
         owned: notice.press !== null || notice.opens !== null,
         news: notice.news,
       },

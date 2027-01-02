@@ -7,7 +7,7 @@
    publication's step until it has drawn what it now reads, as a seat does
    (host/widget-host.js, `makeWidgetHostLayer`) and a package's reader until its view has
    laid out the threads it tells it of (annotations/thread-widgets.ts, `PrimaryThreadView`). */
-import { UiAtom } from "/vendor/effect-ui.js";
+import { Effect, UiAtom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import { type AtomRead } from "../base/state-atom.js";
 import * as presentation from "../base/presentation.js";
@@ -66,6 +66,22 @@ export const projectDocument = applicationState.projectDocument;
 export const selectWidgets = applicationState.selectWidgets;
 /** Claims `region` of the page's presentation, unfinished until the returned release. */
 export const attachApplicationPresentation = presentation.hold;
+/** Says whether one owner owes `region` a draw, which it claims while it does, until the
+ *  owner's scope closes. */
+export const presentationOwed = (region: string) =>
+  Effect.acquireRelease(
+    Effect.sync(() => {
+      let release: (() => void) | null = null;
+      return (owed: boolean) => {
+        if (owed) release ??= attachApplicationPresentation(region);
+        else {
+          release?.();
+          release = null;
+        }
+      };
+    }),
+    (owe) => Effect.sync(() => owe(false)),
+  );
 export const widgetRegion = (widget: string, drawing?: string | null) =>
   drawing ? `widget:${widget}:render:${drawing}` : `widget:${widget}:render`;
 

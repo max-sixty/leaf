@@ -158,7 +158,7 @@ import { ResumeWritingKeys } from "./records/draft-resume.js";
 import { FirstUnreadKeys } from "./records/thread/read.js";
 import { pendingTasksLayer } from "./host/pending-tasks.js";
 import { inspectorLayer } from "./host/inspector.js";
-import { pageDressingLayer } from "./host/presentation-claims.js";
+import { finishDrawingLayer } from "./readings/code-highlighting.js";
 import { AboutDialog } from "./panel/page-about.js";
 import { PageViewsDialog, pageViewsLayer } from "./panel/page-views/dialog.js";
 import { questionsCountAtom } from "./state/work-list-api.js";
@@ -655,7 +655,8 @@ export const coreServicesLayer = Layer.mergeAll(
     Layer.provideMerge(coreHistoryLayer),
   ),
   DocumentLayout.layer,
-  pageDressingLayer,
+  // For code drawn outside every seat, as a paragraph's formula or a message's code block.
+  finishDrawingLayer("page:dressing"),
   pendingTasksLayer,
 );
 

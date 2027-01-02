@@ -40,7 +40,7 @@
      records/projection/data.js).
    - Holds what the widget tells Leaf in the seat's Layer (`makeWidgetHostLayer`), whose scope
      is the seat's life: the output producer (`PublishOutputs`), what it owes the page's
-     presentation (host/presentation-claims.js), whether it stands drawn at what it reads
+     presentation, whether it stands drawn at what it reads
      (`MarkRendered`), which that presentation waits on, and Leaf's Command services. None
      of it depends on the widget's element, so a page script that takes the element out
      changes nothing.
@@ -82,7 +82,7 @@ import { documentRuntime } from "../base/effect-runtime.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { immutable } from "../base/snapshot.js";
 import { actionPress } from "../lib/controls.js";
-import { contents, objectRef } from "../lib/effect-helpers.js";
+import { contents, objectRef, registered } from "../lib/effect-helpers.js";
 import { failureView, reportFailure } from "../lib/failure.js";
 import { describeFailure } from "../lib/exception.js";
 import { isViewElement } from "../lib/source-nodes.js";
@@ -95,7 +95,7 @@ import {
   sourceDataBody,
   SourceNodes,
 } from "../readings/authored-tree.js";
-import { FinishDrawing } from "../readings/code-highlighting.js";
+import { finishDrawingLayer } from "../readings/code-highlighting.js";
 import { WidgetHostFeature } from "../readings/widget-host-feature.js";
 import {
   InlineContributions,
@@ -139,8 +139,12 @@ import {
   upgrades,
   type InputDeclaration,
 } from "../state/registry.js";
-import { SUGGESTION } from "../shared/suggestion.js";
-import { whenApplicationPresented, widgetRegion } from "../state/semantic-state.js";
+import { holdRendering } from "../base/rendering.js";
+import {
+  presentationOwed,
+  whenApplicationPresented,
+  widgetRegion,
+} from "../state/semantic-state.js";
 import {
   outputProducer,
   scopeKeyOf,
@@ -167,11 +171,6 @@ import {
 } from "./leaf-services.js";
 import { WidgetOutlets } from "../records/thread/outlets.js";
 import { AnchorPlacement } from "../records/thread/anchor-placement.js";
-import {
-  presentationClaims,
-  type Claim,
-  type PresentationClaims,
-} from "./presentation-claims.js";
 
 type WidgetHostBoxPhase = "loading" | "settled" | "failed";
 type WidgetHostStatus = "loading" | "rendered" | "failed";
@@ -452,8 +451,8 @@ type WidgetHostDrawing = Readonly<{
 class WidgetHostService extends Context.Service<
   WidgetHostService,
   {
-    // What the host owes the page's presentation, until its scope closes.
-    readonly claims: PresentationClaims;
+    // Holds the page's rendering until interrupted.
+    readonly draws: Effect.Effect<never>;
     // Takes what the host says of its drawing.
     readonly say: (drawing: WidgetHostDrawing) => void;
   }
@@ -491,7 +490,6 @@ const makeWidgetHostLayer = ({ region: named, ...identity }: WidgetHostKey) => {
   const outputs = registry[identity.tag]?.outputs;
 
   const widgetHost = Effect.gen(function* () {
-    const claims = yield* presentationClaims(region);
     const atoms = yield* AtomRegistry.AtomRegistry;
     // Whether the seat stands drawn at what it now reads, which the page's presentation
     // waits on. The seat is behind from its start until it has said what it drew, and
@@ -507,24 +505,27 @@ const makeWidgetHostLayer = ({ region: named, ...identity }: WidgetHostKey) => {
         Equal.equals(get(drawing.external), drawing.drew)
       );
     });
-    let held: ReturnType<PresentationClaims["hold"]> | null = null;
-    const follow = (drawn: boolean) => {
-      if (!drawn) held ??= claims.hold({ region: true });
-      else {
-        held?.("settle");
-        held = null;
-      }
-    };
-    yield* Effect.acquireRelease(
-      Effect.sync(() => atoms.subscribe(stands, follow, { immediate: true })),
-      (stop) =>
-        Effect.sync(() => {
-          stop();
-          held?.("cancel");
-        }),
+    const owe = yield* presentationOwed(region);
+    yield* registered(() =>
+      atoms.subscribe(stands, (drawn) => owe(!drawn), { immediate: true }),
+    );
+    let standing = true;
+    yield* Effect.addFinalizer(() =>
+      Effect.sync(() => {
+        standing = false;
+      }),
     );
     const service: Context.Service.Shape<typeof WidgetHostService> = {
-      claims,
+      // The seat stops issuing the Subscription that runs this because its work landed, or
+      // the seat itself goes, which the tests' watch over moving boxes tells apart. Effect
+      // UI closes a component's Subscriptions before the Layer above it, in one task, so a
+      // microtask later the seat's scope has closed if the seat is going.
+      draws: Effect.acquireUseRelease(
+        Effect.sync(holdRendering),
+        () => Effect.never,
+        (end) =>
+          Effect.sync(() => queueMicrotask(() => end(standing ? "settle" : "cancel"))),
+      ),
       say: (drawing) => atoms.set(said, drawing),
     };
     return service;
@@ -553,10 +554,7 @@ const makeWidgetHostLayer = ({ region: named, ...identity }: WidgetHostKey) => {
     ),
     // Work that finishes what the widget drew holds the seat's region, as a task
     // announced in it does.
-    Layer.effect(
-      FinishDrawing,
-      Effect.map(WidgetHostService, ({ claims }) => claims.during),
-    ),
+    finishDrawingLayer(region),
     MarkRendered.toLayer(
       Effect.map(
         WidgetHostService,
@@ -751,11 +749,10 @@ class PlaceAgain extends Command.Service<PlaceAgain>()(
   {},
 ) {}
 
-// A Stream that holds `claim` while a component's `subscriptions` issue it.
-const claiming = (claim: Claim) =>
-  Stream.fromEffectDrain(
-    Effect.flatMap(WidgetHostService, ({ claims }) => claims.issued(claim)),
-  );
+// Holds the page's rendering while a component's `subscriptions` issue it.
+const whileDrawing = Stream.fromEffectDrain(
+  Effect.flatMap(WidgetHostService, ({ draws }) => draws),
+);
 
 // The authored children a view standing in for the widget draws, loading or failed, with
 // `fix` applied to each element among them that `skips` doesn't hold back, with its
@@ -1158,10 +1155,9 @@ export const WidgetHostInner = Html.component({
         : $.set(retrying($.model, $.model.failedProps, $.props.ext)),
   },
   subscriptions: ({ props }) => [
-    props.drawing &&
-      Subscription.make("leaf/WidgetHostDrawing", claiming({ rendering: true })),
+    props.drawing && Subscription.make("leaf/WidgetHostDrawing", whileDrawing),
     ...props.holds.map((id) =>
-      Subscription.make("leaf/WidgetHostHold", id, () => claiming({ rendering: true })),
+      Subscription.make("leaf/WidgetHostHold", id, () => whileDrawing),
     ),
   ],
   view: (h, model) => {
@@ -1376,9 +1372,7 @@ function makeWidgetHost(errors: ErrorsService, serverClient: ServerClientService
           ext.originMarks[PAGE_PAINT_ATTRIBUTE.invalidated],
         [PAGE_PAINT_ATTRIBUTE.userOverride]:
           ext.originMarks[PAGE_PAINT_ATTRIBUTE.userOverride],
-        ...(node.tag === SUGGESTION
-          ? { [PAGE_PAINT_ATTRIBUTE.settlement]: ext.settlement ?? undefined }
-          : {}),
+        [PAGE_PAINT_ATTRIBUTE.settlement]: ext.settlement ?? undefined,
       };
       const root: WidgetRoot = {
         attrs: mergeSourceAttrs(node, {

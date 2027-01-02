@@ -1,7 +1,7 @@
 /* The page's wait for the drawing of an element Leaf's tree doesn't draw: a page's
    custom element, an iframe a live sample loads, or whatever else says with
    `pending-task` that its drawing is under way (lib/pending-task.ts). Such an element has
-   no component to hold a claim for it (presentation-claims.ts), so this module hears the
+   no component to hold the page for it, so this module hears the
    event at the document and reads what it needs off the element's place in the page. A
    widget's own work doesn't need it: its view holds the page with a busy `Tell`.
 

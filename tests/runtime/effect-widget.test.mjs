@@ -2934,7 +2934,7 @@ const Listed = Html.component({
     ),
 });
 
-test("an answer keeps its digit as others come and go, and one that arrives takes a digit free in its place", async () => {
+test("an answer keeps its digit as others come and go, and one that arrives takes a digit no other has", async () => {
   const tag = registerWidget(`lf-listed-${++tags}`, Listed);
   const id = `listed-${tags}`;
   const digits = () =>
@@ -2960,7 +2960,7 @@ test("an answer keeps its digit as others come and go, and one that arrives take
       ["coffee", "2"],
     ]);
     assert.deepEqual(await answers(["milk", "tea", "coffee"]), [
-      ["milk"],
+      ["milk", "3"],
       ["tea", "1"],
       ["coffee", "2"],
     ]);
@@ -2971,7 +2971,7 @@ test("an answer keeps its digit as others come and go, and one that arrives take
     ])
       assert.deepEqual(await answers([one, other, "coffee"]), [
         [one, "1"],
-        [other],
+        [other, "3"],
         ["coffee", "2"],
       ]);
     assert.deepEqual(await answers(["undo"]), [["undo", "1"]]);

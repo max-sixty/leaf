@@ -183,7 +183,7 @@ export const snapshotPhase = Effect.fn("evalPages.snapshotPhase")(function* (
       return {
         source: page,
         page: path.relative(run.directory, destination),
-        url: state?.server?.url ?? null,
+        url: state?.server?.local_url ?? null,
       } satisfies ArchivedPage;
     }),
   );

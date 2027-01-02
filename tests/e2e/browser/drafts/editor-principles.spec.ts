@@ -153,7 +153,7 @@ const TABLE = `Words
 See the **guide**`;
 
 test(
-  "a row of a table shows its source while the caret is in it",
+  "a row of a table shows its syntax while the caret is in it",
   { tag: ["@firefox", "@webkit"] },
   async ({ page, serve }) => {
     const { field } = await openDraft(page, serve, TABLE);

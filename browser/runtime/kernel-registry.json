@@ -11,6 +11,7 @@
       "--lf-accent-tint",
       "--lf-allocates-space",
       "--lf-available-width",
+      "--lf-badge-corner",
       "--lf-block-frame",
       "--lf-block-gap",
       "--lf-bottom",
@@ -60,6 +61,7 @@
       "--lf-raise-1",
       "--lf-raise-2",
       "--lf-ring-at",
+      "--lf-row-pad",
       "--lf-rows-foot",
       "--lf-rule",
       "--lf-sans",
@@ -113,6 +115,7 @@
       "lf-row-end",
       "lf-row-lead",
       "lf-row-main",
+      "lf-row-plain",
       "lf-rows",
       "lf-rows-empty",
       "lf-rows-group",
@@ -144,6 +147,7 @@
       "data-lf-more-before",
       "data-lf-more-below",
       "data-lf-offer",
+      "data-lf-one-mark",
       "data-lf-open-key",
       "data-lf-part",
       "data-lf-partial",
@@ -265,6 +269,7 @@
       "picture",
       "progress",
       "q",
+      "rb",
       "ruby",
       "s",
       "samp",
@@ -286,6 +291,18 @@
       "wbr"
     ],
     "why-phrasing": "HTML's phrasing content, the elements a line of words runs through, less the autonomous custom elements, which stand in a line only where their widget declares `inline`. A suggestion's slot holding an element outside it is a block (`base.css`, held to this list by `build/registry.test.ts`). Both readings read it (`enter` in readings/passages.js, `server/source/passages.ts`): an element outside it, a text block or a widget among them, starts words of its own, parted from those around it by a space, while two runs of words that meet where an element in it starts or ends meet at an edge, a place a word may end, so the browser finds `<span>one</span><span>two</span>` quoted as one word or as two. So it decides the words a capture writes to the log and whether a logged quote still resolves. It also decides what a version comparison marks: the element that changed words are read in, whatever its tag.",
+    "silent": [
+      "head",
+      "script",
+      "style",
+      "template",
+      "noscript",
+      "textarea",
+      "rt",
+      "rtc",
+      "rp"
+    ],
+    "why-silent": "The elements whose text is none of the page's words: code, what stands unread, a field's default value, and the readings over a word (`<ruby>仕事<rt>しごと</rt></ruby>` reads \"仕事\"), which would part the word from the one after it. So search, quotes and the names both runtimes give an element leave them out. The browser's reading for a version comparison keeps them, since an author may change one.",
     "context": 24,
     "why-context": "How many characters of context a selection's anchor keeps on each side of its quote at first. The browser knows which occurrence the user selected, and widens the context until the resolver finds that one. An agent's quote carries the context around the one copy the page's files hold, and none where they hold the words zero or several times, so then only a sole copy answers it.",
     "closing": ".,;:!?…)]}'’”»",
@@ -696,7 +713,7 @@
         },
         {
           "when": { "not": { "required": ["command"] } },
-          "text": "In the same revision, fix anything their pick made untrue: overturned advice, plans or patches built on another pick, and the page's title and opening. Settle earlier answered questions whose work succeeded, such as adding `settled` on `lf-options` and trimming prose above them. Once no question holds up the work, open the page on what was agreed (`SKILL.md`, \"Respond to input\")."
+          "text": "In the same revision, fix anything their pick made untrue: overturned advice, plans or patches built on another pick, and the page's title and opening. Settle earlier answered questions whose work succeeded, such as adding `settled` on `lf-options` and trimming prose above them. Once no question holds up the work, open the page on what was agreed before you start it (`SKILL.md`, \"Respond to input\")."
         },
         {
           "when": { "required": ["command"] },

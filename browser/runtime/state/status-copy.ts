@@ -80,7 +80,7 @@ const toneOf = (activity: Activity) =>
 //   `silentSince` dates the silence by the reading's own `ts`, which the server
 //   already sets to that ending.
 // - `work` names the step, in Leaf's voice since the harness observed it
-//   (glossary.md, "Reader-facing words"), which for a dialog in the agent's own window
+//   (reader-facing-words.md), which for a dialog in the agent's own window
 //   says the user answers it there, since nothing on the page does.
 // - `waiting` phrases updates no turn has taken in yet (server/records/activity.ts), or
 //   `""` when none.
@@ -119,8 +119,7 @@ const after = (head: string, words: string, step = false) =>
       : `${head}${head.endsWith(".") ? "" : "."} ${words}`;
 
 // The page's status for an unreachable server or a state the page cannot apply, in
-// Leaf's voice like every sentence the agent didn't write (glossary.md,
-// "Reader-facing words").
+// Leaf's voice like every sentence the agent didn't write (reader-facing-words.md).
 // A refused key leaves the page as cut off as a dead server, but the server is up and
 // only the user can end it. Opening the link in another tab sets the key this tab's
 // next request carries, so its pending changes send without a reload. The link is the
@@ -227,11 +226,13 @@ function statusWords({
   // so the line keeps the invitation (the user's choice, over a separate "listening"
   // while one is).
   if (presence === "here" && !blocked) return [invite, invite, ""];
-  // What the agent had in hand ended with its turn, by an interrupt or a failed request,
-  // and nothing goes on with it until the user says so. Only the agent's window says which.
+  // What the agent had in hand ended with its turn, by an interrupt, a failed request or
+  // the end of its process, as where the user's connection to the machine it ran on
+  // dropped. Nothing goes on with it until the user says so, here or in the agent's
+  // window, and only that window says which, where it is still open.
   if (presence === "here" && left) {
     const act = `ask ${agent} to go on`;
-    const why = `${saved} ${capitalized(agent)}’s own window may say why.`;
+    const why = `${saved} A comment here starts ${agent} again. Its own window may say why it stopped.`;
     return [
       `Stopped — ${act}`,
       `${dated}. ${why} ${capitalized(act)}.`,
@@ -334,10 +335,13 @@ export function pageStatus(
   // An unreachable server is reported, and the user asked to act only where they can: the
   // page retries on its own, the words being written are kept as drafts, and a change the
   // user sends meanwhile says itself that it is waiting. Unless the browser says it has no
-  // network (`cutOff`), a tab can't tell a session that ended while the tab was hidden from
-  // a dropped network, so a local page's words are true of both. No session of the user's
-  // can bring back a hosted copy (`publication`). The icon turns red, except where the
-  // last reading had already said that no session holds the page.
+  // network (`cutOff`), a tab can't tell a server that stopped from a connection that
+  // dropped. At another machine's address the connection is the likelier and the user's to
+  // mend, so the words begin there. At this computer's own address the page may be on this
+  // computer, or come through an SSH tunnel, which a laptop that slept ends while the agent
+  // is fine, so the summary blames neither and the rest says what to do about each. No
+  // session of the user's can bring back a hosted copy (`publication`). The icon turns red, except where the last reading had already said
+  // that no session holds the page.
   if (reach !== "reached") {
     const agent = state?.agent ?? "the agent";
     // A tab that has read no state draws the page as its author wrote it, as one the
@@ -351,11 +355,17 @@ export function pageStatus(
         ? ["Lost the connection — reconnecting", ""]
         : cutOff(get)
           ? ["You’re offline", "This page catches up once you’re back online."]
-          : [
-              `Page offline — ask ${agent} to bring it back`,
-              `If ${agent} has quit, start it first.`,
-              true,
-            ];
+          : LOOPBACK.has(location.hostname)
+            ? [
+                `Page offline — ${agent} or your connection stopped`,
+                `If you opened it with an ssh command, run that again. Otherwise ask ${agent} to bring it back, and if ${agent} has quit, start it first.`,
+                true,
+              ]
+            : [
+                "Page offline — check your connection",
+                `No answer from ${location.hostname}. If this computer is on its network or VPN, ask ${agent} to bring the page back.`,
+                true,
+              ];
     return {
       kind: "unreachable",
       tone: isUnclaimed(state) ? "" : "blocked",

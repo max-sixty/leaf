@@ -46,7 +46,7 @@ export const hasWorkflowLine = (
 ): workflow is Extract<Workflow, { detail: string; detail_seq: number }> =>
   workflow.detail !== null;
 
-// Each standing's word, said by whoever says it (glossary.md, "Reader-facing words";
+// Each standing's word, said by whoever says it (reader-facing-words.md;
 // base/voice.js). Leaf speaks in the agent's voice where what the agent would say is
 // reliable: it started the update, or a progress message of its own stands after it,
 // such as the one a line fork posts (On it), or it answered. Everything else is

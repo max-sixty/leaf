@@ -1,8 +1,8 @@
 /* Drafts read as Markdown, their controls marks on a small toolbar inside the box's
    top-right corner (sticking as tall blocks scroll), so the box is its prose at rest
    and its editor while editing, and neither grows nor narrows for its controls. The
-   frame holds focus, and print retains saved prose. On screen it keeps the reading
-   measure as its prose does (base.css), its outer width the measure. */
+   frame holds focus, and paper shows the one that is open. On screen it keeps the
+   reading measure as its prose does (base.css), its outer width the measure. */
 lf-draft {
   display: block;
   --lf-draft-pad-block: 10px;
@@ -105,8 +105,13 @@ lf-draft > pre {
 @media not screen {
   .lf-draft-prompt,
   .lf-draft-tools,
-  lf-draft > .lf-draft-saved {
+  lf-draft > .lf-draft-saved,
+  lf-draft:has(> .lf-draft-edit) > .lf-draft-body {
     display: none;
+  }
+  /* Paper drops what Leaf offers the user (state.css), but these are their words. */
+  lf-draft > .lf-draft-edit {
+    display: block !important;
   }
 }
 @media screen {

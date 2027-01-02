@@ -563,10 +563,16 @@ test("double-clicking selects prose and Edit carries selection in place", async 
   await expect(pencil).toHaveAttribute("aria-expanded", "false");
   expect(await boxOf(page.locator("#draft-ops"))).toEqual(host);
 
+  await page.emulateMedia({ media: "print" });
+  expect(await page.locator("#draft-ops").innerText()).toBe(DRAFT_TEXT);
+  await page.emulateMedia({ media: "screen" });
+
   await draftControl(page, "edit", "draft-ops").click();
   await expect(editor).toBeVisible();
   await page.emulateMedia({ media: "print" });
-  expect(await page.locator("#draft-ops").innerText()).toBe(DRAFT_TEXT);
+  await expect(editor).toBeVisible();
+  // The editor's words are in its shadow tree, so nothing else prints.
+  expect(await page.locator("#draft-ops").innerText()).toBe("");
   await page.emulateMedia({ media: "screen" });
 });
 

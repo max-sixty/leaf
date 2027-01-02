@@ -995,10 +995,7 @@
             }
           }
         },
-        "browser": {
-          "required": ["kind", "revision"],
-          "not": { "required": ["question"] }
-        }
+        "browser": { "not": { "required": ["question"] } }
       },
       "reply": {
         "message": true,
@@ -1169,7 +1166,7 @@
           }
         },
         "browser": {
-          "required": ["kind", "parent", "revision"],
+          "required": ["revision"],
           "not": {
             "anyOf": [
               {
@@ -1258,7 +1255,7 @@
             }
           ]
         },
-        "browser": { "required": ["kind", "message", "text", "base"] }
+        "browser": { "required": ["base"] }
       },
       "summary": {
         "record": {
@@ -1325,7 +1322,7 @@
           "required": ["attention", "id", "ts", "author", "kind", "seq", "messages"],
           "additionalProperties": false
         },
-        "browser": { "required": ["kind", "messages"] }
+        "browser": {}
       },
       "seen": {
         "bookkeeping": true,
@@ -1344,7 +1341,7 @@
           "required": ["attention", "id", "ts", "author", "kind", "seq", "revision"],
           "additionalProperties": false
         },
-        "browser": { "required": ["kind", "revision"] }
+        "browser": {}
       },
       "thread_title": {
         "record": {
@@ -1630,7 +1627,7 @@
           "required": ["attention", "id", "ts", "author", "kind", "seq", "thread"],
           "additionalProperties": false
         },
-        "browser": { "required": ["kind", "thread"] }
+        "browser": {}
       },
       "reopen": {
         "undoable": true,
@@ -1651,7 +1648,7 @@
           "required": ["attention", "id", "ts", "author", "kind", "seq", "thread"],
           "additionalProperties": false
         },
-        "browser": { "required": ["kind", "thread"] }
+        "browser": {}
       },
       "action": {
         "undoable": true,
@@ -1720,10 +1717,7 @@
           ],
           "additionalProperties": false
         },
-        "browser": {
-          "properties": { "through_seq": { "type": "integer" } },
-          "required": ["kind", "widget", "verb", "detail", "revision"]
-        }
+        "browser": { "properties": { "through_seq": { "type": "integer" } } }
       },
       "delivery": {
         "record": {
@@ -1797,7 +1791,7 @@
           "required": ["attention", "id", "ts", "author", "kind", "seq", "undoes"],
           "additionalProperties": false
         },
-        "browser": { "required": ["kind", "undoes"] }
+        "browser": {}
       },
       "version": {
         "record": {
@@ -1855,7 +1849,7 @@
           "required": ["attention", "id", "ts", "author", "kind", "seq", "text"],
           "additionalProperties": false
         },
-        "browser": { "required": ["kind", "text"] }
+        "browser": {}
       },
       "render": {
         "record": {

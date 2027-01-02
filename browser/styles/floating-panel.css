@@ -291,6 +291,7 @@
     --lf-motion-icon-miss: 230ms;
     --lf-motion-icon-error: 440ms;
     --lf-motion-icon-delivery: 520ms;
+    --lf-motion-icon-step: 2200ms;
     --lf-motion-icon-version: 640ms;
     --lf-motion-icon-reply: 500ms;
     --lf-motion-icon-new-question: 580ms;
@@ -327,14 +328,6 @@
     ) {
       transition: scale var(--lf-motion-icon-pose) var(--lf-motion-ease);
     }
-  }
-  /* While the agent works, a stepped sap pulse rises up the midrib channel (~11 steps/s,
-     matching `lf-sheen`'s 24-step cadence so idle pages avoid 60 fps SVG repaints). It
-     rests out of sight with the other marks of work (surfaces.css). Reduced motion
-     collapses the duration via state.css. */
-  .lf-fp-icon[data-lf-tone="working"] > svg[data-lf-symbol="leaf"] .lf-midrib-glint {
-    stroke: currentColor;
-    animation: lf-runtime-4f3c2a8d-icon-sap var(--lf-motion-icon-sap) steps(24) infinite;
   }
   /* While the agent is away the icon droops from its stem via individual rotate/scale
      properties so gestures animating `transform` compose without snapping upright. */
@@ -853,7 +846,7 @@
        the two. */
     --lf-sheen-rest: 0.69;
     --lf-sheen-ink: var(--lf-ink);
-    animation: lf-sheen var(--lf-motion-sheen) infinite alternate;
+    animation: lf-sheen var(--lf-motion-sheen);
   }
   /* A status that asks the user to act reads in its tone's ink, the icon's color made
      legible as words, at full strength as the menu's line does, so a request stands
@@ -2551,15 +2544,5 @@
     opacity: 0;
     translate: 0 14px;
     margin-inline-start: calc(-1 * var(--lf-stop-pushed, 0px));
-  }
-}
-@keyframes lf-runtime-4f3c2a8d-icon-sap {
-  from {
-    stroke-dashoffset: 42;
-    opacity: 0.92;
-  }
-  to {
-    stroke-dashoffset: -115;
-    opacity: 0.92;
   }
 }

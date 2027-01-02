@@ -1,43 +1,40 @@
-/** The marks of an agent's work under way, the sheen, the halo and the line up Leaf's icon,
- *  run only where the user can see them: each one running redraws its page at every
- *  refresh. */
+/** The marks of an agent's work: the sheen and the line up Leaf's icon pass once as a step of
+ *  it starts, and the halo pulses for as long as it goes on, where the user can see it. Each
+ *  one running redraws its page, so a page where nothing happens draws nothing. */
 import type { Frame, Page } from "playwright/test";
 import { expect, test } from "../harness/fixtures.ts";
 import { leafPage, type ServedPage } from "../harness/serve.ts";
 import { contentFrameOf, openPage, waitUntilReady } from "../harness/waits.ts";
 import { claimPage } from "./margin/helpers.ts";
 
-const WORDS = "The retry budget is three attempts before a person reviews it. ";
-
 /** Show the agent at work on `subject`. */
 async function work(
   served: ServedPage,
   env: NodeJS.ProcessEnv,
   subject: string,
-): Promise<void> {
+): Promise<string> {
   await claimPage(served, env);
   const says = ["--title", "Move the budget", "--text", "Moving the budget"];
-  await served.run(
+  const { id } = await served.leafJson<{ readonly id: string }>(
     ["task", "create", served.pageDir, subject, "--status", "running", ...says],
     { env },
   );
+  return id;
 }
 
-const running = (page: Page | Frame, name: string, on = "*") =>
+const running = (page: Page | Frame, name: string) =>
   page.evaluate(
-    ([name, selector]) =>
+    (name) =>
       document
         .getAnimations()
         .filter(
           (a) =>
             a instanceof CSSAnimation &&
-            a.animationName.endsWith(name!) &&
-            a.playState === "running" &&
-            (a.effect as KeyframeEffect).target!.matches(selector!),
+            a.animationName.endsWith(name) &&
+            a.playState === "running",
         ).length,
-    [name, on],
+    name,
   );
-const sheens = (page: Page | Frame, on?: string) => running(page, "lf-sheen", on);
 
 test(
   "a page Fleet keeps out of sight rests until it is shown again",
@@ -74,94 +71,49 @@ test(
     await page.locator("lf-fleet").getByText("Open · no agent").click();
 
     const working = await show("At work");
-    const marks = () => running(working, "");
-    await expect.poll(marks).toBe(3);
+    const halos = () => running(working, "-halo");
+    await expect.poll(halos).toBe(1);
     await show("At rest");
-    await expect.poll(marks).toBe(0);
+    await expect.poll(() => running(working, "")).toBe(0);
     await show("At work");
-    await expect.poll(marks).toBe(3);
+    await expect.poll(halos).toBe(1);
   },
 );
 
 test(
-  "the sheen moves twelve times a second",
+  "the marks of work move once as each step starts",
   { tag: ["@firefox", "@webkit"] },
   async ({ isolatedSession, page, serve }) => {
     const served = await serve(leafPage("Plan", "<h1>Plan</h1>"));
-    await work(served, isolatedSession.env, "page");
+    const task = await work(served, isolatedSession.env, "page");
     await openPage(page, served.url);
-    await expect.poll(() => sheens(page)).toBe(1);
-    const places = await page
-      .locator(".lf-fp-field .lf-compose-placeholder-words")
-      .evaluate((words) => {
-        const [sheen] = words.getAnimations();
-        sheen!.pause();
-        return Array.from({ length: 100 }, (_, i) => {
-          sheen!.currentTime = i * 10;
-          return getComputedStyle(words).maskPosition;
-        });
-      });
-    expect(places.filter((place, i) => place !== places[i - 1])).toHaveLength(12);
+    const words = ".lf-fp-field .lf-compose-placeholder-words";
+    await expect(page.locator(words)).toHaveText("Moving the budget");
+    const moving = () => page.evaluate(() => document.getAnimations().length);
+    await expect.poll(moving).toBe(0);
+
+    await page.evaluate(() => {
+      const moved = new Set<string | null>();
+      const look = () => {
+        for (const { effect } of document.getAnimations())
+          moved.add((effect as KeyframeEffect).target!.getAttribute("class"));
+        requestAnimationFrame(look);
+      };
+      look();
+      Object.assign(window, { lfMoved: moved });
+    });
+    await served.run(
+      ["task", "status", served.pageDir, task, "running", "--text", "Checking it"],
+      { env: isolatedSession.env },
+    );
+    await expect(page.locator(words)).toHaveText("Checking it");
+    await expect.poll(moving).toBe(0);
+    expect(
+      await page.evaluate(() => [
+        ...(window as unknown as { lfMoved: Set<string> }).lfMoved,
+      ]),
+    ).toEqual(
+      expect.arrayContaining(["lf-compose-placeholder-words", "lf-midrib-glint"]),
+    );
   },
 );
-
-test("words typed over the agent's status stop its sheen", async ({
-  isolatedSession,
-  page,
-  serve,
-}) => {
-  const served = await serve(leafPage("Plan", "<h1>Plan</h1>"));
-  await work(served, isolatedSession.env, "page");
-  await openPage(page, served.url);
-  await expect.poll(() => sheens(page)).toBe(1);
-
-  await page.keyboard.press("c");
-  await page.keyboard.type("Hello");
-  await page.keyboard.press("Escape");
-  await expect(page.locator('leaf-text[data-lf-says="status"]')).toBeAttached();
-  await expect.poll(() => sheens(page)).toBe(0);
-
-  await page.keyboard.press("c");
-  await page.keyboard.press("ControlOrMeta+a");
-  await page.keyboard.press("Backspace");
-  await page.keyboard.press("Escape");
-  await expect.poll(() => sheens(page)).toBe(1);
-});
-
-test("a thread's working line rests while it is scrolled out of view", async ({
-  isolatedSession,
-  page,
-  serve,
-}) => {
-  const comment = {
-    id: "c0000001",
-    kind: "comment" as const,
-    author: "user" as const,
-    revision: 1,
-  };
-  const served = await serve(leafPage("Plan", "<h1>Plan</h1>"), {
-    events: [
-      { ...comment, author: "user", text: "Can it wait?" },
-      ...Array.from({ length: 12 }, () => ({
-        kind: "reply" as const,
-        author: "agent" as const,
-        parent: comment.id,
-        revision: 1,
-        text: WORDS.repeat(4),
-      })),
-    ],
-  });
-  await work(served, isolatedSession.env, comment.id);
-  await openPage(page, served.url);
-  await page.keyboard.press("t");
-  const words = page.locator(".lf-thread-working-words");
-  await words.scrollIntoViewIfNeeded();
-  const running = () => sheens(page, ".lf-thread-working-words");
-  await expect.poll(running).toBe(1);
-
-  await page.locator(".lf-msg").last().hover();
-  await page.mouse.wheel(0, -20_000);
-  await expect.poll(running).toBe(0);
-  await page.mouse.wheel(0, 20_000);
-  await expect.poll(running).toBe(1);
-});

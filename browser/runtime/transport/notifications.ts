@@ -99,6 +99,7 @@ export type Moment =
   | "miss"
   | "error"
   | "delivery"
+  | "step"
   | "version"
   | "reply"
   | "new-question"

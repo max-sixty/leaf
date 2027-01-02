@@ -768,14 +768,14 @@ export const createField = Effect.fnUntraced(function* (
   // where the user stands drawn apart before it, so the ink a status that asks wears
   // stays the status's (floating-panel.css). The editor draws them from their data
   // (`ledStatusNodes`). Null, for no words, leaves the native placeholder.
-  function fieldHint({ says, words, lead }: FieldReading): Hint | null {
+  function fieldHint({ says, words, lead }: FieldReading, tone: string): Hint | null {
     if (!wordsText(words)) return null;
     const parts = [words].flat();
     const leadParts = says === "status" ? lead : [];
-    return hint(ledStatusNodes, {
-      lead: leadParts,
-      rest: parts.slice(leadParts.length),
-    });
+    const rest = parts.slice(leadParts.length);
+    // Each step of the agent's work is drawn anew, so the sheen passes over it once.
+    const step = says === "status" && tone === "working" ? wordsText(rest) : "";
+    return hint(ledStatusNodes, { lead: leadParts, rest }, step);
   }
 
   // The field under the view standing now: the page's box, or the open thread's reply,
@@ -809,7 +809,7 @@ export const createField = Effect.fnUntraced(function* (
               ? `Reply to ${threadTitle(key, get(threadStateAtom))}`
               : PAGE_FIELD_NAME,
         hint: wordsText(now.words),
-        hintParts: fieldHint(now),
+        hintParts: fieldHint(now, panelStatus(get).tone),
         enters: now.end,
         pips: now.pips,
         closed,

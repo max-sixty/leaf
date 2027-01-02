@@ -143,7 +143,6 @@ import { Exposure } from "./read.js";
 import {
   DELETED,
   arrivalTint,
-  restSheenOutOfView,
   authoredMessage,
   drawWords,
   editedWords,
@@ -340,7 +339,7 @@ function holdStepRoom(face: HTMLElement, words: HTMLElement) {
 }
 
 // A step's face wears the arrival tint as it first draws, where it arrives in a thread
-// already drawn, holds its room (`holdStepRoom`), and rests its sheen out of view.
+// already drawn, and holds its room (`holdStepRoom`).
 const FaceArrival = Mount.make(
   "ThreadMessages.face",
   { args: { tint: Schema.Boolean } },
@@ -352,13 +351,11 @@ const FaceArrival = Mount.make(
           face,
           face.querySelector<HTMLElement>(".lf-thread-working-words")!,
         ),
-        unwatch: restSheenOutOfView(face),
       })),
-      ({ played, letGo, unwatch }) =>
+      ({ played, letGo }) =>
         Effect.sync(() => {
           played?.cancel();
           letGo();
-          unwatch();
         }),
     ).pipe(Effect.andThen(Effect.never), Effect.as(Component.noop)),
 );
@@ -1502,7 +1499,10 @@ export function faceView<M>(
             }),
           )
         : words
-      ).children(face.words),
+      ).children(
+        // Keyed, so each step's words are drawn anew and the sheen passes over them once.
+        h.div.key(face.words).class("lf-step-words").children(face.words),
+      ),
     );
 }
 

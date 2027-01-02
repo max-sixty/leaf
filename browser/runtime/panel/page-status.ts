@@ -99,17 +99,21 @@ const standingAtom = Atom.debounce(
   "2.5 seconds",
 );
 
-// The agent's tone, as the status last told it, or null before it has read one.
-const Told = Schema.Struct({ tone: Schema.NullOr(Schema.String) });
+// The agent's tone and the status's words, as the status last told them, or null before it
+// has read any.
+const Told = Schema.Struct({
+  tone: Schema.NullOr(Schema.String),
+  words: Schema.NullOr(Schema.String),
+});
 type Told = typeof Told.Type;
 
 /** What one reading of the status tells: the error it holds, the words it announces and
- *  whether the icon answers the agent picking up work. */
+ *  what the icon answers, the agent picking up work or going on to another step of it. */
 class TellStatus extends Command.Service<TellStatus>()("PageStatus.tell", {
   args: {
     blocked: Schema.NullOr(Schema.String),
     announce: Schema.NullOr(Schema.String),
-    pickUp: Schema.Boolean,
+    moment: Schema.NullOr(Schema.Literals(["delivery", "step"])),
   },
 }) {}
 /** The status's Command, which the document's root provides. A refused key, or a
@@ -121,11 +125,11 @@ export const tellStatusLayer = TellStatus.toLayer(
   Effect.gen(function* () {
     const hold = (yield* Errors).holdingError({ announce: false });
     const say = yield* Notifications;
-    return ({ blocked, announce, pickUp }) =>
+    return ({ blocked, announce, moment }) =>
       Effect.sync(() => {
         hold(blocked);
         if (announce !== null) say.announce(announce);
-        if (pickUp) say.gesture("delivery");
+        if (moment) say.gesture(moment);
       });
   }),
 );
@@ -139,9 +143,17 @@ function tell(told: Told, current: StatusEntry, announce: string | null) {
   // answers (transport/notifications.js, `gesture`). A read that failed says nothing of the agent,
   // so the tone it shows is passed over: work the page reconnects to isn't picked up.
   const pickUp = told.tone !== null && tone === "working" && told.tone !== tone;
+  // Work under way moves the icon as each step of it starts, so a page where nothing new
+  // happens draws nothing.
+  const step =
+    tone === "working" && told.words !== null && told.words !== model.summary;
   return {
-    told: { tone: tone === "blocked" ? told.tone : tone },
-    args: { blocked, announce, pickUp },
+    told: tone === "blocked" ? told : { tone, words: model.summary },
+    args: {
+      blocked,
+      announce,
+      moment: pickUp ? ("delivery" as const) : step ? ("step" as const) : null,
+    },
   };
 }
 
@@ -159,7 +171,7 @@ export const PageStatus = Html.component({
     standing: { provider: Standing, onChange: () => Message.Stood() },
   },
 }).make({
-  init: () => ({ tone: null }),
+  init: () => ({ tone: null, words: null }),
   update: {
     Read: ($) => {
       const { told, args } = tell($.model, $.reads.entry, null);

@@ -3,6 +3,7 @@
    directly by `lib/symbols.ts` (`SYMBOLS.leaf`, `shared/svg-shapes.ts`). */
 import { AsyncResult, Atom, AtomRegistry, Effect, Option } from "/vendor/effect-ui.js";
 import { drawnPanelIcon } from "./panel-nodes.js";
+import { pageShows } from "../base/frame-visibility.js";
 import { motionPlays } from "../dom/motion.js";
 import { motionTime } from "../lib/motion-timing.js";
 import {
@@ -53,7 +54,7 @@ function playAnatomical(
   const midribGlint = part(svg, "midrib-glint");
 
   // Put color inside keyframes rather than inline styles so `fill: "none"` reverts
-  // cleanly and never leaves the `working` sap pulse stuck in green or red.
+  // cleanly and never leaves a glint stuck in green or red.
   const pulseGlint = (
     idx: number,
     delay: number,
@@ -167,6 +168,18 @@ function playAnatomical(
         pulseGlint(i, 60 + i * 48, 280);
       });
       shootMidrib(0, 460);
+      break;
+    // A step of the work under way: the line rises once up the midrib, in steps since
+    // each redraws the page.
+    case "step":
+      run(
+        midribGlint,
+        [
+          { strokeDashoffset: "42", opacity: 0.92, stroke: "currentColor" },
+          { strokeDashoffset: "-115", opacity: 0.92, stroke: "currentColor" },
+        ],
+        { easing: "steps(24)" },
+      );
       break;
     case "version":
       run(leaf, [
@@ -478,7 +491,7 @@ export const makeGestureFollower = () => {
           answered = beat;
           const mark =
             moment && drawnPanelIcon()?.querySelector('svg[data-lf-symbol="leaf"]');
-          if (!mark) return;
+          if (!mark || !pageShows()) return;
           for (const anim of playing) anim.cancel();
           playing = [];
           const step = moment === "walk" ? walkStep++ : 0;

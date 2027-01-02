@@ -439,15 +439,21 @@ export type HintView<D> = (
 /** Words of the owner's own, which the placeholder draws with `view` and compares as
  *  `data`, so equal words draw nothing. Made with `hint`, which checks that the two go
  *  together. */
-export type Hint = { readonly view: HintView<unknown>; readonly data: unknown };
+export type Hint = {
+  readonly view: HintView<unknown>;
+  readonly data: unknown;
+  /** Words under another key are drawn anew, so their sheen passes again. */
+  readonly key: string;
+};
 /** Words a box's placeholder says: plain words, or the owner's own. */
 export type HintWords = string | Hint;
 
 /** Words of a box's owner's own (`Hint`): `view` draws `data`, which is the view's to
  *  draw. */
-export const hint = <D>(view: HintView<D>, data: D): Hint => ({
+export const hint = <D>(view: HintView<D>, data: D, key = ""): Hint => ({
   view: view as HintView<unknown>,
   data,
+  key,
 });
 export const HintWordsSchema = Schema.declare<HintWords>(
   (value): value is HintWords =>
@@ -498,6 +504,7 @@ export const BoxHint = Html.component({
           ? [
               h.span.class("lf-compose-placeholder-lead").children(drawHint(h, lead)),
               h.span
+                .key(typeof words === "string" ? "" : words.key)
                 .class("lf-compose-placeholder-words")
                 .attr("dir", "ltr")
                 .children(drawHint(h, words)),

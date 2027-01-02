@@ -2298,6 +2298,10 @@ test("a preset under the pointer is neither sent nor left over an undo", async (
   await expect(preview).toHaveText("Gap of 7");
   await undo(page);
   await expect(preview).toHaveText("Gap of 4");
+  const { x, y } = await boxOf(wide);
+  await page.mouse.move(x + 4, y + 4);
+  await rendered(page);
+  await expect(preview).toHaveText("Gap of 4");
 });
 
 test("a preset scrolled under a still pointer leaves the preview alone until the pointer moves @firefox", async ({

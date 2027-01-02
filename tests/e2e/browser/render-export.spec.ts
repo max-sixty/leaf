@@ -1597,7 +1597,7 @@ test("a dark page's copy prints its words dark, its marks in color and its boxes
   );
   const { page } = await openStatic(browser, session, served.pageDir, "dark.html");
   await page.emulateMedia({ media: "print" });
-  // Where the user prints backgrounds, the browser leaves the words light.
+  // The browser darkens no words where the user prints backgrounds, so they need it.
   await expect(page.locator("body")).toHaveCSS("background-color", "rgb(17, 17, 17)");
   await expect(page.locator("#words")).toHaveCSS("print-color-adjust", "economy");
   await expect(page.locator("#chip")).toHaveCSS("print-color-adjust", "exact");

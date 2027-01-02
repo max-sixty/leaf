@@ -81,3 +81,22 @@ Object.assign(PROBES, {
   "near-toggle-twice-slowly": { page: "examples/medicines.html", async play(m, a) { const b = m.p.locator("button[aria-pressed]", { hasText: /send it/ }).filter({ visible: true }).first(), had = await count(a); await m.press(b, { rest: 900 }); await m.press(b, { rest: 900 }); const n = (await count(a)) - had; return [n !== 2, `${n} recorded`]; } },
   "near-a-word-doubled-clicked": { page: "school-trip", async play(m) { const b = await m.p.locator("#trip-rain").boundingBox(), x = b.x + 60, y = b.y + 12; await m.glide(x, y); await m.p.mouse.dblclick(x, y, { delay: 40 }); await nap(700); const f = await m.facts(); return [!f.selection, `«${f.selection}» ${f.open}`]; } },
 });
+// ---------- the repair of the board: every place the dropped card was drawn in, frame by frame ----------
+const placed = (edit, { keys, at = "held", lag = 0 } = {}) => ({ page: "examples/triage-board.html", async play(m, a) {
+  if (lag) await m.p.route(/api\/event/, async (r) => { await nap(lag); await r.continue(); });
+  await m.p.evaluate(() => { window.__at = []; const look = () => { const c = document.querySelector("#card-search"), k = c?.closest("lf-column"), cards = k ? [...k.querySelectorAll("lf-card")].map((e) => e.id.slice(5)) : []; const s = `${k?.id.slice(4)}: ${cards.join(" ")}`; if (window.__at.at(-1) !== s) window.__at.push(s); requestAnimationFrame(look); }; look(); });
+  const act = () => a.revise(edit);
+  // Between Logout and Avatar.
+  if (keys) { await m.p.locator("#card-search .lf-grip").focus(); await m.key("Enter", 300); await m.key("ArrowLeft", 400); if (at === "held") { await act(); await nap(900); } const going = at === "drop" ? act() : null; await m.key("Enter", 900); await going; }
+  else await drag(m, "card-search", "#card-avatar", { where: 0.1, ...(at === "held" ? { mid: act } : { drop: act }) });
+  await nap(1500 + lag); const seen = await m.p.evaluate(() => window.__at), log = (await a.log()).filter((e) => e.author === "user");
+  const last = seen.at(-1), order = last.split(": ")[1]?.split(" ") ?? [], i = order.indexOf("search");
+  const beside = keys ? i >= 0 : order[i + 1] === "avatar";
+  const jumped = seen.slice(seen.findIndex((s) => s.startsWith("defer")) + 1).some((s) => s.startsWith("repro"));
+  return [log.length !== 1 || !last.startsWith("defer") || !beside || jumped, `${log.length} recorded; ${seen.join(" → ")}`];
+} });
+const added = (h) => h.replace('<lf-card id="card-logout"', PUSH + '<lf-card id="card-logout"'), out = (h) => h.replace(/<lf-card id="card-logout"[\s\S]*?<\/lf-card\s*>/, "");
+Object.assign(PROBES, {
+  "kept-drag-added": placed(added), "kept-drag-out": placed(out), "kept-drag-at-drop": placed(added, { at: "drop" }), "kept-drag-slow": placed(added, { lag: 600 }),
+  "kept-keys-added": placed(added, { keys: true }), "kept-keys-out": placed(out, { keys: true }), "kept-keys-at-drop": placed(added, { keys: true, at: "drop" }),
+});

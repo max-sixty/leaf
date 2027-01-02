@@ -12,7 +12,7 @@ import {
   Schema,
   Scope,
   UiAtom,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { documentRuntimeFor } from "/runtime/base/effect-runtime.js";
 import { widgetHostLayer } from "/runtime/host/widget-host.js";
 import { contents } from "/runtime/lib/effect-helpers.js";

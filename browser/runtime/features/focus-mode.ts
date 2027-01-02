@@ -9,7 +9,7 @@
    "focus", target, expanded, land }` over `embed-host.ts` and lands focus directly on
    the focused question through Leaf's canonical arrival rule so digits `1`–`9`, `c`,
    `⌘Z`, and `Escape` work natively inside the frame. */
-import { Atom, AtomRegistry, Effect, Layer, Stream } from "/vendor/effect-ui.js";
+import { Atom, AtomRegistry, Effect, Layer, Stream } from "/vendor/effect.js";
 import { landingDue, parentFocusAtom } from "../base/embed-host.js";
 import type { AtomRead } from "../base/state-atom.js";
 import { inChrome } from "../base/ui-marks.js";

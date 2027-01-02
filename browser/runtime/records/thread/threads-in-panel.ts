@@ -20,7 +20,7 @@
 
    `chooseThreadsInPanel` is the one writer. Readers ask `threadsInPanel(get)`; a renderer
    that reads it repaints when it changes. */
-import { Schema } from "/vendor/effect-ui.js";
+import { Schema } from "/vendor/effect.js";
 import { type AtomRead, stateOf } from "../../base/state-atom.js";
 import { tabEntry } from "../../state/storage.js";
 import type { NotificationsService } from "../../transport/notifications.js";

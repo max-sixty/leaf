@@ -13,7 +13,7 @@ import {
   Mount,
   Schema,
   Stream,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 
 const BodyReading = Schema.Struct({
   // The messages a body shows, each in the version it draws.

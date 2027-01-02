@@ -204,7 +204,8 @@ Any widget can read a `data/` source for itself. So share what only the page kno
 the user picked, typed or set, or where they are. Share it as it stands, whether or not
 they have sent it.
 
-**Widgets you write together** share a `UiAtom`, which a module they all import exports:
+**Widgets that show one thing together**, such as four drawings of one walk, share a
+`UiAtom`, which a module they all import exports:
 
 ```js
 export const Place = UiAtom.share(Atom.make(0).pipe(Atom.keepAlive), {
@@ -213,20 +214,21 @@ export const Place = UiAtom.share(Atom.make(0).pipe(Atom.keepAlive), {
 ```
 
 Each reads it under `reads`, as `{ place: Place }`, and sets it with
-`$.run(Place.set(6.9))`. None of them owns it, so any can be taken off the page. Every
-widget on the page that imports it shares the one value. `Atom.make(stream)` runs its
-stream once in a tab, however many widgets read it, as Leaf's `Work` does.
+`$.run(Place.set(6.9))`. None of them owns it, so any can be taken off the page. There is
+one value for the whole page. `Atom.make(stream)` runs its stream once in a tab, however
+many widgets read it, as Leaf's `Work` does.
 
-**Widgets written apart**, as yours and Leaf's are, share through a data contract, bound by
-id. The holder declares an output, and the reader names the holder in `for`. Use the
-contract that says what the value means to the user, so that the page's author can put
-another holder in its place:
+**Where one widget holds the value**, share it through a data contract, bound by id. That is
+so where the widget records it, where a page could hold two of them, and where the widgets
+were written apart, as yours and Leaf's were. The holder declares an output, and the reader
+names the holder in `for`. Use the contract that says what the value means to the user, so
+that the page's author can put another holder in its place:
 
 | What the user does                     | Contract        | Its value                     |
 | -------------------------------------- | --------------- | ----------------------------- |
 | picks one of several, or stands at one | `choice`        | which one, and all of them    |
 | sets several things                    | `values`        | each one's value, by its name |
-| narrows a list                         | `rows`          | the ids of the rows that show |
+| narrows a list                         | `rows`          | the ids of the rows that match |
 | writes                                 | `text-document` | the words                     |
 
 Declare one of your own only for a value that none of these fits.
@@ -236,7 +238,8 @@ from `view` with `Tell(h, { props: { outputs } })` when a value depends on `h.re
 input `"reference": "for"`, and `"source": "source"` too where the agent's data could supply
 the same value, as `lf-metric` does.
 
-On a press or a drag, a reader asks the holder with
+Where the contract says how to set it, as `choice` and `values` do, a reader asks the holder
+on a press or a drag with
 `Invoke.make({ to, command: "--set", value, label })`, where `to` is the holder's id, and a
 button asks with `commandfor`, `command="--set"` and `value`. The contract says how `value`
 is written. The holder does what the user's own press there would do, recording it where

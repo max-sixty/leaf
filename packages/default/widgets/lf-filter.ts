@@ -532,6 +532,7 @@ export const Filter = Html.component({
 
     interface Entry {
       readonly key: string;
+      readonly id?: string | undefined;
       readonly values: readonly string[];
       readonly digits: readonly string[];
       readonly numbers: readonly (number | null)[];
@@ -541,7 +542,7 @@ export const Filter = Html.component({
     }
     const read: readonly (Omit<Entry, "digits" | "numbers"> & Pick<Row, "langs">)[] =
       directRows
-        ? [...directRows].map(([{ key }, row]) => ({ key, ...row }))
+        ? [...directRows].map(([{ key, attrs }, row]) => ({ key, id: attrs.id, ...row }))
         : sharedItems.map((item) => ({
             ...item,
             values: fields.map(({ name }) => item.attrs[slug(name)] ?? ""),
@@ -761,11 +762,9 @@ export const Filter = Html.component({
 
     // What another widget reads: the rows that match, whether or not Find has brought
     // back another.
-    const matching = directRows
-      ? [...directRows.keys()].flatMap(({ attrs: { id } }, i) =>
-          id && passes(entries[i]!) ? [id] : [],
-        )
-      : entries.filter((entry) => passes(entry)).map(({ key }) => key);
+    const matching = entries.flatMap((entry) =>
+      entry.id && passes(entry) ? [entry.id] : [],
+    );
     const attrs = (node: SourceElement) =>
       visibleDirect.has(node.key)
         ? {}

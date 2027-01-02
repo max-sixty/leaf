@@ -874,11 +874,15 @@ function stepMove(
 }
 
 // Opens `card`, or the Summary for null, as a press on its pip does.
-function jump($: DeckStep, card: number | null) {
-  const cards = viewChildren($.props.children);
+function jump(
+  $: DeckStep,
+  cards: readonly SourceElement[],
+  card: number | null,
+  reading: DeckReadingValue,
+) {
   const open = indexOfKey(cards, $.model.open);
   const back = card !== null && open !== null && card < open;
-  return requestMove($, cards, card, $.reads.reading, back ? "back" : "step");
+  return requestMove($, cards, card, reading, back ? "back" : "step");
 }
 
 function followReading(
@@ -1016,12 +1020,12 @@ export const Deck = Html.component({
         $.reads.reading,
         "step",
       ),
-    Jump: ($, { card }) => jump($, card),
+    Jump: ($, { card }) =>
+      jump($, viewChildren($.props.children), card, $.reads.reading),
     Asked: ($, { card: id }) => {
-      const at = viewChildren($.props.children).findIndex(
-        ({ attrs }) => attrs.id === id,
-      );
-      return id && at < 0 ? $.model : jump($, id ? at : null);
+      const cards = viewChildren($.props.children);
+      const at = cards.findIndex(({ attrs }) => attrs.id === id);
+      return id && at < 0 ? $.model : jump($, cards, id ? at : null, $.reads.reading);
     },
     HeldFloor: ($, { floor }) => $.evolve({ floor }),
     Cooled: ($, { id }) =>

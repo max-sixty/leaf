@@ -384,6 +384,7 @@ const optionsFilterReport = (
     }
     return {
       key: node.key,
+      id: option.id,
       selected: picked.has(option.id),
       attrs,
       text: `${option.name} ${sourceText(node)}`,

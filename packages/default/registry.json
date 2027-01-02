@@ -4,7 +4,7 @@
       "choice": {
         "description": "A pick among options, shaped like a `<select>`'s. `value` is the value of the picked option, the one value every picked option carries where the pick holds several, and the empty string where the pick is empty or its options carry different values. `options` lists each option in order, with the `value` it answers with and the `label` that names it. `disabled` is true while the user can't change the pick.",
         "instructions": {
-          "producer": "Take the invoker command `--set`, whose button's `value` is an option's value, or the empty string for the empty pick. Where `disabled` is false and exactly one option carries that value, do what the user's own press on that option does, or empty the pick. Where that records it, the button's words name the change. Take no other request: a value two options carry doesn't say which the user picks. Publish the new `choice` in the task that takes the request, and whenever else its value changes."
+          "producer": "Take the invoker command `--set`, whose button's `value` is an option's value, or the empty string for the empty pick. Where `disabled` is false and exactly one option carries that value, pick it as the user's own press would, or empty a pick that can be empty. Setting what already stands changes nothing. Where that records it, the button's words name the change. Take no other request: a value two options carry doesn't say which the user picks. Publish the new `choice` in the task that takes the request, and whenever else its value changes."
         },
         "schema": {
           "type": "object",
@@ -29,13 +29,13 @@
         }
       },
       "rows": {
-        "description": "The ids of the rows a widget shows, in order, such as the ones a filter lets through.",
+        "description": "The ids of the rows that match a filter, in order. A row with no id isn't listed.",
         "schema": { "type": "array", "items": { "type": "string" } }
       },
       "values": {
         "description": "What the user has set in a widget, by name: each field of a form, each row's answer in a table, the column of each card on a board. A value is text, a number, true or false, a list where several are picked, and null where none is. It follows each change as the user makes it, sent or not.",
         "instructions": {
-          "producer": "Take the invoker command `--set`, whose button's `value` is one name and its value as form data (`gym=Cancel`): do what the user's own change of it does, and leave the rest. An empty value clears it, where it can hold none. Ignore a name or a value the widget doesn't offer. Where that records it, the button's words name the change."
+          "producer": "Take the invoker command `--set`, whose button's `value` is one name and its value as form data (`gym=Cancel`): give that name that value as the user's own change would, and leave the rest. Setting what already stands changes nothing. An empty value clears a name that can hold none. Ignore a name or a value the widget doesn't offer. Where that records this change alone, the button's words name it."
         },
         "schema": {
           "type": "object",

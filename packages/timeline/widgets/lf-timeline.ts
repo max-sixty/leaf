@@ -292,6 +292,10 @@ function stateAt(event: TimelineEvent, now: number) {
 const describe = (reading: TimelineReading, event: TimelineEvent) =>
   `${reading.lanes[event.lane]?.name}: ${wholeLabel(event)}`;
 
+/** What names a step to another widget: its first event. */
+const idOf = (reading: TimelineReading, step: TimelineReading["steps"][number]) =>
+  reading.events[step.events[0]!]!.id;
+
 const TimelineProps = Schema.Struct(widgetProps);
 type TimelineProps = typeof TimelineProps.Type;
 export const TimelineKept = Kept.atom({
@@ -676,10 +680,12 @@ export const Timeline = Html.component({
               props: {
                 outputs: {
                   choice: {
-                    value: step ? reading.events[step.events[0]!]!.id : "",
-                    options: reading.events.map(({ id, label }) => ({
-                      value: id,
-                      label,
+                    value: step ? idOf(reading, step) : "",
+                    options: reading.steps.map((each) => ({
+                      value: idOf(reading, each),
+                      label: each.events
+                        .map((index) => reading.events[index]!.label)
+                        .join(", "),
                     })),
                     disabled: false,
                   },

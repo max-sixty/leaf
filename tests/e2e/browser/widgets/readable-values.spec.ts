@@ -6,6 +6,7 @@ import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage } from "../../harness/serve.ts";
 import { openPage } from "../../harness/waits.ts";
 import { widgetFiles } from "../../harness/widget-fixture.ts";
+import { waitForLanded } from "./deck-helpers.ts";
 
 const holders: readonly {
   name: string;
@@ -48,6 +49,18 @@ const holders: readonly {
   },
 ];
 
+const reader = (contract: string) =>
+  widgetFiles(
+    "lf-values-reader",
+    {
+      description: "What another widget publishes.",
+      attributes: { properties: { ask: { type: "string" } }, required: ["id", "for"] },
+      content: "empty",
+      inputs: { values: { contract, reference: "for", property: "values" } },
+    },
+    "values-reader",
+  );
+
 for (const { name, markup, start, cancelsGas } of holders)
   test(`another widget reads and sets what the user set in ${name}`, async ({
     page,
@@ -58,23 +71,7 @@ for (const { name, markup, start, cancelsGas } of holders)
         "Paid for",
         `<h1>Paid for</h1>${markup}<lf-values-reader id="reader" for="held" ask="gym=cancel"></lf-values-reader>`,
       ),
-      {
-        files: widgetFiles(
-          "lf-values-reader",
-          {
-            description: "What the user set in another widget.",
-            attributes: {
-              properties: { ask: { type: "string" } },
-              required: ["id", "for"],
-            },
-            content: "empty",
-            inputs: {
-              values: { contract: "values", reference: "for", property: "values" },
-            },
-          },
-          "values-reader",
-        ),
-      },
+      { files: reader("values") },
     );
     await openPage(page, served.baseUrl);
     const expectRead = (values: object) =>
@@ -117,7 +114,10 @@ const placed: readonly {
     contract: "choice",
     markup: `<lf-deck id="held"><section id="rent" label="Rent"><p>Rent it</p></section>
 <section id="buy" label="Buy"><p>Buy it</p></section></lf-deck>`,
-    press: (page) => page.getByRole("button", { name: "Next" }).click(),
+    press: async (page) => {
+      await page.getByRole("button", { name: "Next" }).click();
+      await waitForLanded(page);
+    },
     start: (value) => ({
       value: value || "rent",
       options: [
@@ -132,33 +132,23 @@ const placed: readonly {
     contract: "choice",
     markup: `<lf-timeline id="held" label="Move"><lf-lane id="lane" label="You">
 <lf-event id="rent" at="0" label="Rent"></lf-event>
-<lf-event id="buy" at="10" label="Buy"></lf-event></lf-lane></lf-timeline>`,
+<lf-event id="buy" at="10" label="Buy"></lf-event>
+<lf-event id="move" at="10" label="Move in"></lf-event></lf-lane></lf-timeline>`,
     press: async (page) => {
       for (const _ of [1, 2])
         await page.getByRole("button", { name: "Next" }).first().click();
     },
+    // One step for the two events at one time, as Next takes them.
     start: (value) => ({
       value,
       options: [
         { value: "rent", label: "Rent" },
-        { value: "buy", label: "Buy" },
+        { value: "buy", label: "Buy, Move in" },
       ],
       disabled: false,
     }),
   },
 ];
-
-const reader = (contract: string) =>
-  widgetFiles(
-    "lf-values-reader",
-    {
-      description: "What another widget publishes.",
-      attributes: { properties: { ask: { type: "string" } }, required: ["id", "for"] },
-      content: "empty",
-      inputs: { values: { contract, reference: "for", property: "values" } },
-    },
-    "values-reader",
-  );
 
 for (const { name, markup, contract, press, start } of placed)
   test(`another widget follows and moves where the user is in ${name}`, async ({
@@ -184,23 +174,32 @@ for (const { name, markup, contract, press, start } of placed)
     await expectRead(start("rent"));
   });
 
-test("another widget reads which rows a filter lets through", async ({
-  page,
-  serve,
-}) => {
-  const served = await serve(
-    leafPage(
-      "Homes",
-      `<h1>Homes</h1><lf-filter id="held"><table><thead><tr><th>Home</th></tr></thead><tbody>
+for (const [what, rows] of [
+  [
+    "rows",
+    `<table><thead><tr><th>Home</th></tr></thead><tbody>
 <tr id="oak"><td>Oak Street</td></tr><tr id="elm"><td>Elm Street</td></tr>
-<tr id="bay"><td>Bay Road</td></tr></tbody></table></lf-filter>
+<tr id="bay"><td>Bay Road</td></tr></tbody></table>`,
+  ],
+  [
+    "options",
+    `<lf-options id="home"><lf-option id="oak" label="Oak Street"></lf-option>
+<lf-option id="elm" label="Elm Street"></lf-option>
+<lf-option id="bay" label="Bay Road"></lf-option></lf-options>`,
+  ],
+] as const)
+  test(`another widget reads which ${what} match a filter`, async ({ page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Homes",
+        `<h1>Homes</h1><lf-filter id="held">${rows}</lf-filter>
 <lf-values-reader id="reader" for="held"></lf-values-reader>`,
-    ),
-    { files: reader("rows") },
-  );
-  await openPage(page, served.baseUrl);
-  const read = page.locator("#reader output");
-  await expect(read).toHaveText('["oak","elm","bay"]');
-  await page.locator("#held input").first().fill("street");
-  await expect(read).toHaveText('["oak","elm"]');
-});
+      ),
+      { files: reader("rows") },
+    );
+    await openPage(page, served.baseUrl);
+    const read = page.locator("#reader output");
+    await expect(read).toHaveText('["oak","elm","bay"]');
+    await page.locator("#held input").first().fill("street");
+    await expect(read).toHaveText('["oak","elm"]');
+  });

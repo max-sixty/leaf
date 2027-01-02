@@ -370,7 +370,7 @@ one opens a turn, the page reads the session as `away`, so it tells the user to 
 the agent.
 
 Antigravity and T3 Code depend on nudges. Claude Code needs one where its watch failed or
-timed out, after a resume or a clear until the first prompt starts a watch, and where the
+timed out, after a clear until the first prompt starts a watch, and where the
 user interrupted the turn in which the session claimed its first page, since the watch
 that started with that turn found no page and exited. The adapter and the host open turns
 themselves and take none.

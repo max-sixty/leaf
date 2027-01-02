@@ -701,8 +701,7 @@ export const captureCandidateArtifact = Effect.fn("revisions.captureCandidateArt
 );
 
 // What an element or a stylesheet draws from a file, so its new bytes reach an open page
-// by its address. Code reads any other type: a page's script, a widget from the page or
-// from any package, or a preview's script.
+// by its address. Only code reads any other type.
 const DRAWN_TYPES = [
   "text/html",
   "text/css",
@@ -714,22 +713,30 @@ const DRAWN_TYPES = [
 ];
 
 /**
- * Digest of inputs an open document cannot patch in place: among them each file code may
- * read, such as JSON or CSV, since nothing tells the code to read the file again. Whether
- * the page holds code that reads one isn't asked, since no list of what can hold code
- * covers every reader.
+ * Digest of inputs an open document cannot patch in place: among them, on a page
+ * with code of its own, each file the code may read, such as JSON or CSV, since nothing
+ * tells it to read the file again. That code is a script, or a module under `page/`, such
+ * as a widget's.
  */
 export const reloadDigest = (
   document: SourceDocument,
   artifact: Pick<RevisionArtifact, "packages" | "resources">,
 ): string => {
+  const authored = (logical: string) => logical.startsWith("/page/");
+  const coded =
+    [...artifact.resources.keys()].some(
+      (logical) =>
+        authored(logical) && resourceType(logical) === "application/javascript",
+    ) ||
+    [...document.inlineScripts, ...document.externalScripts].some(({ attrs }) =>
+      isExecutableScript(attrs),
+    );
   const modules: Record<string, string> = {};
   for (const [logical, resource] of artifact.resources) {
     const type = resourceType(logical);
     const data =
-      logical.startsWith("/page/") &&
-      !DRAWN_TYPES.some((drawn) => type.startsWith(drawn));
-    if (type === "application/javascript" || data) {
+      authored(logical) && !DRAWN_TYPES.some((drawn) => type.startsWith(drawn));
+    if (type === "application/javascript" || (coded && data)) {
       modules[logical] = resource.digest;
     }
   }
@@ -763,6 +770,7 @@ export const reloadDigest = (
     canonicalJsonBytes({
       packages: artifact.packages,
       annotations: annotationMode(document),
+      page_declarations: artifact.resources.get(PAGE_DECLARATIONS)?.digest ?? null,
       modules,
       scripts,
     }),

@@ -133,9 +133,14 @@ describe("placement pins", () => {
       controls: [box(110, 50, 140, 70)],
       drawings: [box(150, 50, 180, 70)],
       targets: [
-        { for: "t0", parts: [box(20, 20, 40, 40)], blocks: [box(60, 20, 100, 40)] },
-        { for: "t1", parts: [box(20, 100, 40, 120)], blocks: [] },
-        { for: "t2", parts: [box(20, 140, 40, 160)], blocks: [] },
+        {
+          for: "t0",
+          parts: [box(20, 20, 40, 40)],
+          run: false,
+          blocks: [box(60, 20, 100, 40)],
+        },
+        { for: "t1", parts: [box(20, 100, 40, 120)], run: false, blocks: [] },
+        { for: "t2", parts: [box(20, 140, 40, 160)], run: false, blocks: [] },
       ],
       pins: [
         { for: "t0", row: 0, place: "pin", entries: [box(10, 20, 210, 75)] },
@@ -169,12 +174,27 @@ describe("placement pins", () => {
       markers: [],
       controls: [],
       drawings: [],
-      targets: [{ for: "quote-deep-p", parts: [box(10, 10, 50, 30)], blocks: [] }],
+      targets: [
+        {
+          for: "quote-deep-p",
+          parts: [box(10, 10, 50, 30)],
+          run: false,
+          blocks: [],
+        },
+      ],
       pins: [
         { for: "quote-deep-p", row: 0, place: "pin", entries: [box(100, 10, 120, 30)] },
       ],
     };
     expect(unaccepted(quoteDeep, farReading, "desktop")).toEqual([]);
+    const over: PinReading = {
+      ...farReading,
+      targets: [{ ...farReading.targets[0]!, run: true }],
+      pins: [{ ...farReading.pins[0]!, entries: [box(30, 10, 60, 30)] }],
+    };
+    expect(unaccepted(quoteDeep, over, "desktop")).toEqual([
+      ["deciding", "quote-deep-p"],
+    ]);
     expect(frameForPinCase([farReading])).toEqual([0, 0, 216, 116]);
 
     const makeArm = (commit: string): PinArmResult => ({
@@ -191,6 +211,7 @@ describe("placement pins", () => {
                 {
                   for: c.anchors[0]!.element,
                   parts: [box(12, 12, 40, 25)],
+                  run: false,
                   blocks: [],
                 },
               ],

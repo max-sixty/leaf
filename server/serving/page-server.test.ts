@@ -1631,7 +1631,7 @@ it.layer(PageServerTestLayer, {
   );
 
   it.effect(
-    "tells an open tab of its claim and its session's turns, and not of the session's other records",
+    "tells an open tab of its claim, its session's turns and dialogs, and not of the session's other records",
     () =>
       Effect.gen(function* () {
         const home = yield* StateHome;
@@ -1676,6 +1676,12 @@ it.layer(PageServerTestLayer, {
         const before = yield* reading;
         yield* sessions.queueLines(session, ["Leaf: a line for the next prompt."]);
         expect(yield* reading).toBe(before);
+        // The call a dialog asks about is drawn on the page.
+        const ask = { at: yield* DateTime.now, call: { tool: "Bash" } };
+        yield* sessions.updateState(session, (state) =>
+          Effect.succeed([{ ...state, asks: [ask] }, undefined] as const),
+        );
+        yield* hears;
         yield* sessions.endSession(session);
       }),
   );

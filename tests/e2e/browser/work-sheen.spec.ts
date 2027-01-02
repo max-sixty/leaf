@@ -1,5 +1,5 @@
-/** The sheen that marks an agent's work under way runs only where the user can see it:
- *  each one running redraws its page at every refresh. */
+/** The marks of an agent's work under way, the sheen and the halo, run only where the user
+ *  can see them: each one running redraws its page at every refresh. */
 import type { Frame, Page } from "playwright/test";
 import { expect, test } from "../harness/fixtures.ts";
 import { leafPage, type ServedPage } from "../harness/serve.ts";
@@ -22,30 +22,40 @@ async function work(
   );
 }
 
-const sheens = (page: Page | Frame, on = "") =>
+const running = (page: Page | Frame, name: string, on = "*") =>
   page.evaluate(
-    (selector) =>
+    ([name, selector]) =>
       document
         .getAnimations()
         .filter(
           (a) =>
             a instanceof CSSAnimation &&
-            a.animationName === "lf-sheen" &&
+            a.animationName.endsWith(name!) &&
             a.playState === "running" &&
-            (a.effect as KeyframeEffect).target!.matches(selector || "*"),
+            (a.effect as KeyframeEffect).target!.matches(selector!),
         ).length,
-    on,
+    [name, on],
   );
+const sheens = (page: Page | Frame, on?: string) => running(page, "lf-sheen", on);
 
 test(
   "a page Fleet keeps out of sight rests until it is shown again",
   { tag: ["@firefox", "@webkit"] },
   async ({ isolatedSession, page, serve }) => {
+    const asked = {
+      id: "c0000001",
+      kind: "comment" as const,
+      author: "user" as const,
+      revision: 1,
+      text: "Can it wait?",
+      anchor: { element: "plan" },
+    };
     for (const title of ["At work", "At rest"]) {
-      const served = await serve(leafPage(title, `<h1>${title}</h1>`), {
+      const served = await serve(leafPage(title, `<h1 id="plan">${title}</h1>`), {
         lifetime: "persistent",
+        events: [asked],
       });
-      if (title === "At work") await work(served, isolatedSession.env, "page");
+      if (title === "At work") await work(served, isolatedSession.env, asked.id);
     }
     const fleet = await serve(
       leafPage("Fleet", '<lf-fleet id="fleet"></lf-fleet>', { layout: "workspace" }),
@@ -63,11 +73,12 @@ test(
     await page.locator("lf-fleet").getByText("Open · no agent").click();
 
     const working = await show("At work");
-    await expect.poll(() => sheens(working)).toBe(1);
+    const marks = async () => [await sheens(working), await running(working, "-halo")];
+    await expect.poll(marks).toEqual([1, 1]);
     await show("At rest");
-    await expect.poll(() => sheens(working)).toBe(0);
+    await expect.poll(marks).toEqual([0, 0]);
     await show("At work");
-    await expect.poll(() => sheens(working)).toBe(1);
+    await expect.poll(marks).toEqual([1, 1]);
   },
 );
 

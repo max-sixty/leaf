@@ -140,17 +140,10 @@ const SOLID: SvgAttrs = { fill: "currentColor", stroke: "none" };
 const CHECK = "m3 8.25 3.15 3.15L13 4.75";
 
 const SYMBOLS: Record<string, readonly SvgShape[]> = {
-  // Work in hand: the halo, a pale square that a reply's dot can stand on (controls.css).
+  // Work in hand: the halo, a square that controls.css pales and pulses, and that a
+  // reply's dot can stand on.
   activity: [
-    rect({
-      x: "2.5",
-      y: "2.5",
-      width: "11",
-      height: "11",
-      rx: "2",
-      "fill-opacity": "0.5",
-      ...SOLID,
-    }),
+    rect({ x: "2.5", y: "2.5", width: "11", height: "11", rx: "2", ...SOLID }),
   ],
   add: [path("M8 3v10M3 8h10")],
   change: [

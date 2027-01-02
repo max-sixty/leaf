@@ -509,12 +509,7 @@ const makeWidgetHostLayer = ({ region: named, ...identity }: WidgetHostKey) => {
     yield* registered(() =>
       atoms.subscribe(stands, (drawn) => owe(!drawn), { immediate: true }),
     );
-    let standing = true;
-    yield* Effect.addFinalizer(() =>
-      Effect.sync(() => {
-        standing = false;
-      }),
-    );
+    const scope = yield* Effect.scope;
     const service: Context.Service.Shape<typeof WidgetHostService> = {
       // The seat stops issuing the Subscription that runs this because its work landed, or
       // the seat itself goes, which the tests' watch over moving boxes tells apart. Effect
@@ -524,7 +519,11 @@ const makeWidgetHostLayer = ({ region: named, ...identity }: WidgetHostKey) => {
         Effect.sync(holdRendering),
         () => Effect.never,
         (end) =>
-          Effect.sync(() => queueMicrotask(() => end(standing ? "settle" : "cancel"))),
+          Effect.sync(() =>
+            queueMicrotask(() =>
+              end(scope.state._tag === "Closed" ? "cancel" : "settle"),
+            ),
+          ),
       ),
       say: (drawing) => atoms.set(said, drawing),
     };

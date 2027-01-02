@@ -133,7 +133,6 @@ export const HearHost = Command.make(
 
 if (inSample) {
   let upgraded = false;
-  let arriving = false;
   // A parent cannot inspect focus in this opaque document, so report whether the user is
   // on one of its controls.
   onLocationChange((node) =>
@@ -186,8 +185,7 @@ if (inSample) {
     // Presentation is not this document's whole arrival: work it deferred, its own
     // samples' children included, lands later, and the containing page reads as
     // arriving until it has.
-    if (upgraded && !arriving && pagePresented()) {
-      arriving = true;
+    if (upgraded && pagePresented()) {
       stamps.disconnect();
       void whenArrived().then(() => {
         measure();
@@ -211,8 +209,7 @@ if (inSample) {
     inspect();
   };
   const stamps = new MutationObserver(inspect);
-  stamps.observe(document, {
-    subtree: true,
+  stamps.observe(document.body, {
     attributeFilter: ["data-lf-upgraded", "data-lf-presented"],
   });
   inspect();

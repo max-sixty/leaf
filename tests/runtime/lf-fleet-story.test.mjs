@@ -1047,6 +1047,38 @@ test("Not now puts off what the strip names and goes on, and an answer turns it 
   });
 });
 
+test("one put off again as it comes round is held, and Fleet takes the user to it no more until it changes", () => {
+  const film = "a".repeat(32);
+  const question = `${film}:widget:q1`;
+  const asking = (title) => {
+    const page = rawPage(film, "Cut the film", { questions: ["q1"] });
+    return fleetPages({ ...page, questions: [{ ...page.questions[0], title }] });
+  };
+  const off = (turn) =>
+    fleetProps({
+      state: {
+        defer: unitMap({
+          [question]: { question, says: "q1|", unread: [], turn },
+        }),
+      },
+    });
+  const on = Locator.className("lf-fleet-line-on");
+  sceneTest(Fleet, off(1), (s) => {
+    setupFleetScene(s, { pages: asking("q1") });
+    s.expect(on).toHaveText("Hold until it changes");
+    s.click(on);
+    const { args } = s.pending.find(
+      ({ command }) => command.name === RecordAction.key,
+    ).command;
+    assert.equal(args.detail.turn, 0);
+    s.resolve(RecordAction, Component.noop);
+    s.props(off(0));
+    s.expect(on).toHaveCount(0);
+    s.shared(FleetLivePages, asking("Reworded"));
+    s.expect(on).toHaveText("Not now");
+  });
+});
+
 test("an addressed page keeps its place over the line, and sessions without a page ask for one", () => {
   const importer = "a".repeat(32);
   const baffles = "b".repeat(32);
@@ -1240,7 +1272,9 @@ test("a row in Not now whose question changes stays there until the user leaves 
   const film = "a".repeat(32);
   const question = `${film}:widget:q1`;
   const state = {
-    defer: unitMap({ [question]: { question, says: "q1|", unread: [], turn: 1 } }),
+    defer: unitMap({
+      [question]: { question, says: "q1|", unread: [], turn: 1 },
+    }),
   };
   const page = rawPage(film, "Cut the film", { questions: ["q1"] });
   const reworded = (title) =>

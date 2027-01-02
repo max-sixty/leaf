@@ -938,13 +938,16 @@ test("one put off goes to the end of the line, and the rest of its page comes be
   const [a1, a2, b1] = lineOf(pages).now;
   let off = putOff({}, a1);
   assert.deepEqual(inOrder(lineOf(pages, off)), [["Ask a2", "Ask b1"], ["Ask a1"]]);
-  assert.equal(nextInLine(lineOf(pages, off), "a").key, a2.key);
-  assert.equal(nextInLine(lineOf(pages, off), "b").key, b1.key);
+  assert.equal(nextInLine(lineOf(pages, off), "a", off).key, a2.key);
+  assert.equal(nextInLine(lineOf(pages, off), "b", off).key, b1.key);
 
   // Once all are put off they come round, the longest ago first.
   off = putOff(putOff(off, b1), a2);
   assert.deepEqual(inOrder(lineOf(pages, off)), [[], ["Ask a1", "Ask b1", "Ask a2"]]);
-  assert.equal(nextInLine(lineOf(pages, off), "b").key, a1.key);
+  assert.equal(nextInLine(lineOf(pages, off), "b", off).key, a1.key);
+  // One held as it came round is passed over.
+  const held = { ...off, [a1.key]: { ...off[a1.key], turn: 0 } };
+  assert.equal(nextInLine(lineOf(pages, held), "b", held).key, b1.key);
   const [entry] = entriesOf([pages[0]]);
   assert.equal(isPutOff(entry, off), true);
   assert.equal(isPutOff(entry, putOff({}, a1)), false);
@@ -959,7 +962,7 @@ test("one put off goes to the end of the line, and the rest of its page comes be
 
   const answered = lineOf([livePage({ page_key: "a", questions: [question("a2")] })]);
   assert.equal(waitsOn(answered, "a").key, a2.key);
-  assert.equal(nextInLine(lineOf([]), "a"), null);
+  assert.equal(nextInLine(lineOf([]), "a", {}), null);
 });
 
 test("one put off takes its place again once its words, its choices or its session's messages change", () => {

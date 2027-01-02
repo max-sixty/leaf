@@ -299,7 +299,8 @@ export type Waits = Readonly<{
 }>;
 
 /** What the user put off, by `Waits.key`, each as it stood then. The latest has the
- *  highest `turn`. */
+ *  highest `turn`. One put off again as it came round has 0, and waits out of line until
+ *  it changes. */
 export type PutOff = Readonly<
   Record<string, Omit<LfFleet["defer"]["detail"], "question">>
 >;
@@ -1222,8 +1223,12 @@ export const waitsOn = (
 export const nextInLine = (
   { now, later }: ReturnType<typeof waitingLine>,
   pageKey: string | null,
+  off: PutOff,
 ): Waits | null =>
-  now.find((one) => one.pageKey === pageKey) ?? now[0] ?? later[0] ?? null;
+  now.find((one) => one.pageKey === pageKey) ??
+  now[0] ??
+  later.find(({ key }) => off[key]!.turn > 0) ??
+  null;
 
 /** The address names the shown page by the start of its key (`?page=`), so a reload,
  *  a bookmark or a copied address comes back to Fleet showing that page. A page can

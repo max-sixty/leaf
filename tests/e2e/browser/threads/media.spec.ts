@@ -1292,12 +1292,7 @@ test("capture's keys claim the page until Escape puts it away", async ({
   serve,
 }) => {
   const { page } = await openCapturePage(browser, serve);
-  await page.keyboard.press("?");
-  await page
-    .locator('.lf-command-reference [role=option][data-lf-command="capture.area.open"]')
-    .click();
-  const surface = page.getByRole("region", { name: "Capture area", exact: true });
-  await expect(surface).toBeVisible();
+  const surface = await openCaptureArea(page);
   const area = surface.locator(".lf-region-selection");
   await expect(area).toBeHidden();
   await page.keyboard.press("ArrowLeft");

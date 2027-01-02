@@ -7,10 +7,10 @@ Specialized layout and styling rules that build on `page-layout.md` and
 
 Where notes or an aside fill the margin, set `data-rail="none"` on `body`
 (`page-layout.md`, "The rail and the margin") so comment markers sit on their passages
-instead. Add `var(--lf-top)` to a sticky aside's `top`. Links, Tab and Leaf's keys land clear of
-a sticky or fixed bar, but comment marks and Copy draw over it unless `--lf-top` is raised
-for the content that scrolls under it. `extending-styling.md` ("Reading regions, sticky
-headers, motion, and notices") has the CSS.
+instead. Add `var(--lf-top)` to a sticky aside's `top`. Links, Tab and Leaf's keys land
+clear of a sticky or fixed bar. Comment marks and Copy draw over it unless `--lf-top` is
+raised for the content that scrolls under it. `extending-styling.md` ("Reading regions,
+sticky headers, motion, and notices") has the CSS.
 
 ## Page-owned annotations
 

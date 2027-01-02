@@ -31,8 +31,9 @@ components, state, data, and keyboard commands.
   the box has a mount already, use `ReadingRegions`. Leave `overscroll-behavior` alone,
   so that the page scrolls on from the box's edge.
 - **A sticky header** stands at `top: var(--lf-top)`, below what already sticks there.
-  Raise `--lf-top` by its height for the content under it, so that comment marks and Copy
-  pass beneath the header rather than over it:
+  Raise `--lf-top` by its height for the content under it. Comment marks and Copy then
+  pass beneath the header, and an element that a script scrolls to with the browser's own
+  `scrollIntoView` stops below it:
 
   ```css
   lf-x {

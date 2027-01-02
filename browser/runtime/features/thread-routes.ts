@@ -96,7 +96,7 @@ import {
   Option,
   Scope,
   Stream,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { type AtomRead, firstReading, readAtom } from "../base/state-atom.js";
 import { registered } from "../lib/effect-helpers.js";
 import { closestAcross, renderedUnder } from "../shared/shadow-tree.js";

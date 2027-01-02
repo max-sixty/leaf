@@ -14,7 +14,7 @@ import {
   Renderer,
   Schema,
   Stream,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import type { View } from "effect/ui";
 import { cancelRender, nextRender, sizeObserver } from "./frame-pass.js";
 

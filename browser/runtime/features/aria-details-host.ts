@@ -50,7 +50,7 @@ import {
   Effect,
   Mount,
   Schema,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { RUNTIME_PROJECTED_ATTRIBUTE } from "../base/page-paint.js";
 import { declareSide } from "../records/current-target.js";
 import { focused, onLocationChange } from "../dom/focus.js";

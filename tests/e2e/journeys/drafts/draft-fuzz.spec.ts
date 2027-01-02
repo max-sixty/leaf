@@ -10,14 +10,17 @@
  *  on, though lines may move down as one of those takes another row for its source. A
  *  press, its pointer moving a little before the release, puts the caret at the character
  *  under it and selects nothing, and a drag selects from the character it began on to the
- *  one it ended on. A press anywhere else in the field selects nothing either. An arrow
- *  key held down takes the caret to the end of the draft, never back and never past a
- *  line.
+ *  one it ended on. A press anywhere else in the field puts the caret in the nearest
+ *  line. An arrow key held down takes the caret to the end of the draft, never back, never
+ *  past a line and never inside a character. Shift with the right arrow and then the left
+ *  returns the selection to where it began. With the down arrow and then the up it returns
+ *  to the line it began in, whose Markdown the selection may have hidden on the way. The
+ *  field draws what a new one holding the same words and selection draws, whatever route
+ *  it took there.
  *  Saving then records the words as typed, which open again unchanged, every word the
  *  saved draft draws standing where it drew it, and saving again records nothing. The
- *  letters checked are those of every word, each found by where it ends in the source
- *  while the caret reveals no markup on its line. The one move left to an engine is
- *  `headingScroll`'s.
+ *  letters checked are those of every word, each found by where it ends in the source.
+ *  The one move left to an engine is `headingScroll`'s.
  *
  *  The budget is fixed (`DRAFTS` per engine), and the seed changes each day, so each
  *  nightly run explores new drafts. A failure names its seed, draft and gestures;
@@ -43,6 +46,7 @@ import {
   rendered,
   roundTrip,
 } from "../../harness/waits.ts";
+import { takeBrowserErrors } from "../../harness/watches.ts";
 import {
   caretTruthfulProbe,
   draftBoxes,
@@ -54,9 +58,14 @@ test.use({ watchShifts: false });
 
 const draftDrawing = inPage<typeof DraftDrawing>("tests/in_page/draft_drawing.js");
 
-const LINES: readonly string[] = JSON.parse(
-  fs.readFileSync(path.join(REPO_ROOT, "tests", "draft_fuzz_lines.json"), "utf8"),
-) as string[];
+// The Node fuzzer's lines, and one of characters that take several code units, which its
+// model of a plain text box counts one by one.
+const LINES: readonly string[] = [
+  ...(JSON.parse(
+    fs.readFileSync(path.join(REPO_ROOT, "tests", "draft_fuzz_lines.json"), "utf8"),
+  ) as string[]),
+  "Bravo cafe\u0301 \u{1F469}\u200D\u{1F469}\u200D\u{1F467} \u6F22\u5B57 **n\u00E9** end.",
+];
 const DRAFTS = Number.parseInt(process.env["LEAF_FUZZ_DRAFTS"] ?? "24", 10);
 
 // Gestures by how often each comes, weighted toward those only a browser carries out.
@@ -75,6 +84,7 @@ const GESTURES = [
     "click-anywhere",
   ],
   ...["hold:ArrowDown", "hold:ArrowUp", "hold:ArrowRight", "hold:ArrowLeft"],
+  ...["out-and-back:ArrowDown", "out-and-back:ArrowRight"],
   ...["paste", "paste"],
   ...["Enter", "Shift+Enter", "Tab", "Shift+Tab", "Backspace", "Delete"],
   ...["insert:Z", "type:x", "type:Q", "type: ", "type:-", "type:#", "type:>", "type:*"],
@@ -122,6 +132,15 @@ function generated(rng: SeededRng): string {
   const count = rng.int(1, 7);
   return Array.from({ length: count }, () => rng.pick(LINES)).join("\n");
 }
+
+const lineAt = (source: string, at: number) => source.slice(0, at).split("\n").length;
+
+/** Each place the caret can stand in `source`: before a character, or at the end. */
+const characterStops = (source: string) =>
+  new Set([
+    ...Array.from(new Intl.Segmenter().segment(source), ({ index }) => index),
+    source.length,
+  ]);
 
 /** Whether the saved draft draws a heading from the last line of its source. */
 async function endsInHeading(draft: Locator, saved: string): Promise<boolean> {
@@ -264,9 +283,10 @@ async function play(
       }
       await rendered(page);
       const [start, end] = await readCaret(editor);
-      const near = (at: number, pressed: number | null) =>
-        pressed === null || at === pressed || at === pressed + 1;
-      const ends = to && [point, to].sort((a, b) => (a.at ?? 0) - (b.at ?? 0));
+      const near = (at: number, pressed: readonly [number, number] | null) =>
+        pressed === null || pressed.includes(at);
+      const ends =
+        to && [point, to].sort((a, b) => (a.at?.[0] ?? 0) - (b.at?.[0] ?? 0));
       if (gesture === "click")
         check(
           start === end && near(start, point.at),
@@ -280,11 +300,12 @@ async function play(
           `dragged ${ends[0]!.at} to ${ends[1]!.at}, selection ${start}-${end}`,
         );
     } else if (gesture === "click-anywhere") {
-      const field = (await editor.boundingBox())!;
-      const [x, y] = [
-        field.x + rng.next() * field.width,
-        field.y + rng.next() * field.height,
-      ];
+      const point = await draftDrawing.call("fieldPoint", draft, {
+        across: rng.next(),
+        down: rng.next(),
+      });
+      if (!point) continue;
+      const { x, y } = point;
       gestures.push(`${gesture} at ${Math.round(x)},${Math.round(y)}`);
       await page.mouse.move(x, y);
       await page.mouse.down();
@@ -292,13 +313,17 @@ async function play(
       await page.mouse.up();
       await rendered(page);
       const [start, end] = await readCaret(editor);
-      check(start === end, "a press selected", `selection ${start}-${end}`);
+      check(
+        start === end && point.from <= start && start <= point.to,
+        "a press selected or left its line",
+        `pressed ${point.from}-${point.to}, selection ${start}-${end}`,
+      );
     } else if (gesture.startsWith("hold:")) {
       gestures.push(gesture);
       const key = gesture.slice(5);
       const forward = key === "ArrowDown" || key === "ArrowRight";
       const end = forward ? was.length : 0;
-      const line = (at: number) => was.slice(0, at).split("\n").length;
+      const stops = characterStops(was);
       await setCaret(editor, was.length - end);
       let [at] = await readCaret(editor);
       for (let next = -1; next !== at;) {
@@ -306,12 +331,57 @@ async function play(
         await page.keyboard.press(key);
         [next] = await readCaret(editor);
         check(
-          (forward ? next >= at : next <= at) && Math.abs(line(next) - line(at)) < 2,
-          "a held arrow turned back or skipped a line",
+          (forward ? next >= at : next <= at) &&
+            Math.abs(lineAt(was, next) - lineAt(was, at)) < 2 &&
+            stops.has(next),
+          "a held arrow turned back, skipped a line or stopped inside a character",
           `from ${at} to ${next}`,
         );
       }
-      check(line(at) === line(end), "a held arrow stuck", `at ${at}`);
+      check(lineAt(was, at) === lineAt(was, end), "a held arrow stuck", `at ${at}`);
+    } else if (gesture.startsWith("out-and-back:")) {
+      const out = gesture.slice(13);
+      // Within the spaces that indent a line, which never show, the arrows pass several
+      // places at once, so start from a line's start or past them.
+      const from = rng.pick(
+        [...characterStops(was)].filter(
+          (at) => !/(?:^|\n)[ >]+$/.test(was.slice(0, at)),
+        ),
+      );
+      const presses = rng.int(1, 5);
+      gestures.push(`${gesture} ${presses} from ${from}`);
+      await setCaret(editor, from);
+      const head = () =>
+        editor.evaluate((f) => {
+          const { selectionStart, selectionEnd, selectionDirection } =
+            f as HTMLTextAreaElement;
+          return selectionDirection === "backward" ? selectionStart : selectionEnd;
+        });
+      let far = from;
+      let stuck = false;
+      for (let n = 0; n < presses; n += 1) {
+        await page.keyboard.press(`Shift+${out}`);
+        const next = await head();
+        stuck ||= next === far;
+        far = next;
+      }
+      // Down on the last line goes to its end, from where Up keeps another column.
+      if (
+        stuck ||
+        (out === "ArrowDown" && lineAt(was, far) === lineAt(was, was.length))
+      )
+        continue;
+      const back = out === "ArrowDown" ? "ArrowUp" : "ArrowLeft";
+      for (let n = 0; n < presses; n += 1) await page.keyboard.press(`Shift+${back}`);
+      const [start, end] = await readCaret(editor);
+      check(
+        out === "ArrowDown"
+          ? lineAt(was, start) === lineAt(was, from) &&
+              lineAt(was, end) === lineAt(was, from)
+          : start === from && end === from,
+        "Shift and the arrows did not return",
+        `out to ${far}, back to ${start}-${end}`,
+      );
     } else if (gesture === "paste") {
       gestures.push(`paste ${pasted}`);
       await page.keyboard.press("ControlOrMeta+v");
@@ -380,6 +450,8 @@ async function play(
       );
       hadEdit = true;
     }
+    const leftover = await draftDrawing.call("leftover", draft);
+    check(leftover === null, "the route left its mark", JSON.stringify(leftover));
     const caretErr = await caretTruthfulProbe(page, draft);
     check(caretErr === null, "caret truthfulness", caretErr ?? "");
   }
@@ -414,64 +486,44 @@ async function play(
     "reopening",
     `saved ${JSON.stringify(saved)}, reopened ${JSON.stringify(reopenedValue)}`,
   );
-  // The reopened field takes up the selection the user closed on, which can be a
-  // range, as a Redo leaves one over the words it brings back. A range reveals the
-  // markup of the constructs it touches, while `drawnGlyphs` sets aside only a
-  // collapsed caret's line, so read with the caret collapsed at the end.
-  await editor.evaluate((f) => {
-    const ta = f as HTMLTextAreaElement;
-    ta.setSelectionRange(ta.value.length, ta.value.length);
-  });
-  await rendered(page);
-  const reopenedEnd = await draftDrawing.call("drawnGlyphs", draft);
-  const openedEndBoxes = await draftBoxes(draft);
   const allowed = headingScroll(lastHeading, engineName);
+  const scrolled = await editor.evaluate((field) => field.scrollTop);
   check(
-    reopenedEnd.scroll <= allowed,
+    scrolled <= allowed,
     "opening scrolled the field",
-    `saved ${JSON.stringify(saved)}, scrolled ${reopenedEnd.scroll}px`,
+    `saved ${JSON.stringify(saved)}, scrolled ${scrolled}px`,
   );
 
-  // Move the caret off the last line. When there is only one source line (even
-  // if it wraps), selecting everything encloses every construct, revealing none.
-  await editor.evaluate((f) => {
-    const ta = f as HTMLTextAreaElement;
-    if (ta.value.includes("\n")) ta.setSelectionRange(0, 0);
-    else ta.select();
-  });
+  // A selection round all the words shows none of their Markdown.
+  await editor.evaluate((field) => (field as HTMLTextAreaElement).select());
   await rendered(page);
-  const reopenedStart = await draftDrawing.call("drawnGlyphs", draft);
-  const openedStartBoxes = await draftBoxes(draft);
-  const moved = movedGlyphs(drawn, reopenedEnd, reopenedStart);
+  const opened = await draftDrawing.call("drawnGlyphs", draft);
+  const openedBoxes = await draftBoxes(draft);
+  // A last line of markers alone is where the next words go, and the field draws it as it
+  // will with them (`BARE`, field-editor-reading.ts). Sent, it takes no room, and an empty
+  // task's box is its brackets.
+  const lastLine = saved.lastIndexOf("\n") + 1;
+  const trailingEmpty =
+    /^(?:[ \t]*>[ \t]*)*(?:[ \t]*(?:[-*+]|\d+[.)])(?:[ \t]+\[[ xX]\])?)?[ \t]*$/.test(
+      saved.slice(lastLine),
+    );
+  const moved = movedGlyphs(
+    drawn.glyphs.filter(([, at]) => !trailingEmpty || at === null || at <= lastLine),
+    opened,
+  );
   check(
     moved.length === 0,
     "opening moved words",
     `saved ${JSON.stringify(saved)}, moved ${JSON.stringify(moved)}`,
   );
 
-  // Compare boxes from a read whose caret line did not grow or shrink from revealed
-  // syntax (a picture's source row, wrapped inline markup, or a formula). Where both
-  // reads' did, skip total height and check only container boxes.
-  const endChanged =
-    reopenedEnd.reveals ||
-    Math.abs(reopenedEnd.caretHeight - reopenedStart.lastHeight) > 0.5;
-  const startChanged =
-    reopenedStart.reveals ||
-    Math.abs(reopenedStart.caretHeight - reopenedEnd.firstHeight) > 0.5;
-  const [reopened, openedBoxes, caretChanged] = !endChanged
-    ? ([reopenedEnd, openedEndBoxes, endChanged] as const)
-    : !startChanged
-      ? ([reopenedStart, openedStartBoxes, startChanged] as const)
-      : ([reopenedEnd, openedEndBoxes, endChanged] as const);
-
-  // Empty drafts, trailing blank lines, or empty block-marker lines (`>`, `-`, `1.`)
-  // collapse in saved HTML while the editor keeps a line for the caret.
-  const trailingEmpty = /^(?:[ \t]*>[ \t]*)*(?:[ \t]*(?:[-*+]|\d+[.)]))?[ \t]*$/.test(
-    saved.split("\n").at(-1) ?? "",
-  );
+  // An item whose marker stands alone over its words begins at the marker's line in the
+  // field, and at its words as sent.
+  const bareItem = /^(?:[ \t]*>)*[ \t]*(?:[-*+]|\d+[.)])[ \t]*\n/m.test(saved);
   const boxDiffs = draftBoxParityDiffs(savedBoxes, openedBoxes, {
-    scroll: reopened.scroll,
-    checkHeight: !trailingEmpty && !caretChanged,
+    scroll: opened.scroll,
+    checkHeight: !trailingEmpty,
+    checkItemTops: !bareItem,
   });
   check(
     boxDiffs.length === 0,
@@ -487,6 +539,13 @@ async function play(
     "saving again",
     `saved ${JSON.stringify(saved)}`,
   );
+
+  // An edit can leave a formula no one could typeset, which the page reports as it draws
+  // the source.
+  const problems = takeBrowserErrors(page).filter(
+    ({ values }) => !String(values["text"]).includes("A formula failed to typeset"),
+  );
+  check(problems.length === 0, "the page reported a problem", JSON.stringify(problems));
 }
 
 test("a draft's field keeps its promises over generated gestures", async ({

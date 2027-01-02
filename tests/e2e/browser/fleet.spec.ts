@@ -700,6 +700,29 @@ test.describe("under a finger", () => {
     },
   );
 
+  for (const chosen of [false, true])
+    test(
+      `Send sends with the options open${chosen ? ", and one of them chosen" : ""}`,
+      { tag: "@webkit" },
+      async ({ page, serve }) => {
+        const served = await serve(FLEET, ON_FLEET);
+        await openPage(page, served.url);
+        await page.locator("lf-fleet .lf-fleet-ribbon [aria-expanded]").tap();
+        await page.getByRole("button", { name: "New session" }).tap();
+        const dialog = page.getByRole("dialog", { name: "New session" });
+        await writeField(textField(dialog, { name: "Prompt", exact: true }), PROMPT);
+        await dialog.getByRole("button", { name: "Options" }).tap();
+        const codex = dialog.getByRole("radio", { name: "Codex" });
+        if (chosen) await codex.tap();
+        await expect(codex).toBeVisible();
+        const send = dialog.getByRole("button", { name: /^(Send|Start)/ });
+        await sending(page, "the launch", async () =>
+          page.touchscreen.tap(...(await center(send))),
+        );
+        await expect(dialog).toBeHidden();
+      },
+    );
+
   test(
     "Ask for a page waits for a tap on its row",
     { tag: "@webkit" },

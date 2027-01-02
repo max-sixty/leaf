@@ -234,7 +234,9 @@ export function hearLayers(root: Document | ShadowRoot) {
 }
 
 // Whether `path` is away from a menu of Leaf's or a widget's that the browser or the kit
-// closes itself. The kit's trigger names its popup only while the popup is open.
+// closes itself. The kit's trigger names its popup only while the popup is open. Choices
+// that go along with a field's words, such as New session's harness, are the field's own,
+// so a press in the field, as on its Send, is not away from them.
 const awayFromMenu = (path: EventTarget[]) =>
   nativeLayers().some(({ root, source }) => {
     const popup = root.dataset["dialogPortal"];
@@ -245,7 +247,10 @@ const awayFromMenu = (path: EventTarget[]) =>
           `[aria-expanded="true"][aria-controls="${CSS.escape(popup)}"]`,
         )
       : (source ?? popoverOpener(root));
-    return !opener || !path.includes(opener);
+    const own = opener?.matches("[data-lf-with-words]")
+      ? opener.closest(".lf-compose-field")
+      : opener;
+    return !own || !path.includes(own);
   });
 
 /** The document's layers, heard for as long as its root stands. */

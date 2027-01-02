@@ -1474,8 +1474,7 @@ test("a card is one press to leave however it came to its thread", async ({
     const sentId = String((await served.readEvents()).at(-1)!["id"]);
     await expect(
       preview.locator(`.lf-page-thread[data-lf-thread="${sentId}"]`),
-    ).toBeVisible();
-    await expect(page.locator(`#${option} .lf-pick`)).toBeFocused();
+    ).toBeFocused();
     return sentId;
   };
 
@@ -1504,17 +1503,11 @@ test("a card is one press to leave however it came to its thread", async ({
 
   await test.step("a send from a control", async () => {
     await sendFromControl("job-mounts", "Worth checking before the frost.");
-    await page.keyboard.press("Escape");
-    await expect(preview).toBeHidden();
-    await expect(page.locator("#job-mounts .lf-pick")).toBeFocused();
+    await leaveCard(page);
   });
 
   await test.step("a send from a control, then t", async () => {
     const shown = await sendFromControl("br-steel", "A third thought.");
-    // From the control, the walk's first stop is the control's own thread.
-    await page.keyboard.press("t");
-    await expect(card).toBeFocused();
-    await expect(card).toHaveAttribute("data-lf-thread", shown);
     await page.keyboard.press("t");
     await expect(card).not.toHaveAttribute("data-lf-thread", shown);
     await expect(card).toBeFocused();
@@ -1525,9 +1518,7 @@ test("a card is one press to leave however it came to its thread", async ({
     await putCardAway(page);
     await openThreads(page);
     await sendFromControl("tl-clamp", "A fourth thought.");
-    await page.keyboard.press("Escape");
-    await expect(preview).toBeHidden();
-    await expect(page.locator("#tl-clamp .lf-pick")).toBeFocused();
+    await leaveCard(page);
   });
 });
 

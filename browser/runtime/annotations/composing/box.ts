@@ -39,7 +39,7 @@ import {
   until,
 } from "../../base/state-atom.js";
 import { isLocationWithin, focusDestination, focused } from "../../dom/focus.js";
-import { blurToReading, widgetLeft } from "../../readings/focus-return.js";
+import { blurToReading } from "../../readings/focus-return.js";
 import { drawn } from "../../dom/focus-targets.js";
 import { covered, outOfWindow, placeBox, seenRect } from "../../dom/geometry.js";
 import { advertisesKeys, spell } from "../../dom/keyboard/bindings.js";
@@ -841,7 +841,6 @@ const make = Effect.gen(function* () {
       : (get(placement.atom)?.frame() ?? null);
     const point = pointIn(get, targetAt(get, anchor));
     const from = heldAt();
-    const widget = from && widgetLeft(get, from);
     const intent = retainUserIntent();
     const sent = sendMessage(
       ctx,
@@ -883,9 +882,8 @@ const make = Effect.gen(function* () {
     const available = () =>
       !get(box.atom).on && loadDraft(ctx) === null && !pageSelection();
     if (lands && available() && intent()) {
-      // Land where any send leaves the user (`landSent`): on the widget with keys
-      // they came from, else on the conversation's card or title, never back on any other
-      // page target.
+      // Land where any send leaves the user (`landSent`): on the conversation's card or
+      // title, never back on its page target.
       const destination = await threads.open(sent.id, {
         part: "thread",
         focus: true,
@@ -895,8 +893,7 @@ const make = Effect.gen(function* () {
         origin,
       });
       const thread = destination && closestAcross(destination, THREAD);
-      if (available() && intent() && thread)
-        intent.handoff(() => landSent(thread, widget));
+      if (available() && intent() && thread) intent.handoff(() => landSent(thread));
     }
     // A send that lands the user nowhere, its conversation unshown or a later gesture
     // taking over, lets them go from the box it took down.

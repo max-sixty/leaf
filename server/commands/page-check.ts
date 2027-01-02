@@ -18,7 +18,7 @@ export const pageCheckCommand = resultCommand(
     render: Flag.Boolean("render").pipe(
       Flag.withDefault(false),
       Flag.withDescription(
-        "also check the drawn page's layout, from a phone to a wide window, and save more screenshots, which takes longer",
+        "also check the drawn page's layout across window widths and its SVG label contrast in light and dark schemes, and save more screenshots, which takes longer",
       ),
     ),
   },

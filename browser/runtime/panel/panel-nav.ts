@@ -13,7 +13,7 @@ import { readPageControls } from "../base/page-controls.js";
 import { coarsePointer } from "../base/pointer.js";
 import { modeSays } from "../dom/keyboard/shown-keys.js";
 import { isLocationWithin, focusDestination, focused, pressLed } from "../dom/focus.js";
-import { leaveChrome } from "../readings/focus-return.js";
+import { blurToReading } from "../readings/focus-return.js";
 import { PageModes } from "../dom/page-modes.js";
 import { closestAcross, renderedUnder } from "../shared/shadow-tree.js";
 import { earlierEntries, type EntryRecord } from "../records/history.js";
@@ -273,7 +273,7 @@ const makePanelNav = Effect.gen(function* () {
   // leaving focus on nothing as the view goes. One standing anywhere else stays there.
   function putPanelAway() {
     const opened = panelNodes()?.opened;
-    if (opened && isLocationWithin(read, opened)) leaveChrome(read);
+    if (opened && isLocationWithin(read, opened)) blurToReading();
     closePanel();
   }
   function closePanel() {

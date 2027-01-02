@@ -8,7 +8,6 @@
 import { offerAttributes } from "../../lib/controls.js";
 import {
   Atom,
-  AtomRegistry,
   Command,
   Component,
   Effect,
@@ -34,7 +33,6 @@ import { CommentField, RestPressSchema, CommentFieldProps } from "../comment-fie
 import { HintWordsSchema } from "../field-frame.js";
 import { WalkStopsSchema } from "../walk-pips.js";
 import { landInThread, landSent } from "./landing.js";
-import { widgetLeft } from "../../readings/focus-return.js";
 
 // ---------------------------------------------------------------------------
 // The reply box
@@ -109,7 +107,6 @@ const sendLayer = SendReply.toLayer(
   Effect.gen(function* () {
     const { commands, keepsWriter } = yield* ThreadActions;
     const sessions = yield* EditorSessions;
-    const registry = yield* AtomRegistry.AtomRegistry;
     return ({ thread, raw, lands }) =>
       Effect.gen(function* () {
         const refs = yield* Renderer.Refs;
@@ -137,11 +134,7 @@ const sendLayer = SendReply.toLayer(
           return null;
         }
         if (!lands) return null;
-        if (!keepsWriter(input))
-          landSent(
-            input,
-            widgetLeft((atom) => registry.get(atom), input),
-          );
+        if (!keepsWriter(input)) landSent(input);
         return { foot };
       });
   }),

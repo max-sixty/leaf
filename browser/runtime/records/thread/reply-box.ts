@@ -65,16 +65,21 @@ type Shrinking = HTMLElement & { [SHRINK]?: HeightTransition };
 /** The shrink of the reply row `row` (the header), where a box stands in it. */
 export const replyShrink = (row: Element | null | undefined) =>
   (row as Shrinking | null | undefined)?.[SHRINK] ?? null;
-// A press that enters an empty reply quotes the words selected in the thread's messages
-// (landing.js). They are read as the press begins, since the caret it places, or iOS,
-// takes the selection before its click.
-const quotesOnPress = (row: HTMLElement, signal: AbortSignal) => {
+// A finger's tap that enters an empty reply quotes the words selected in the thread's
+// messages (landing.js), as it has no key to. A mouse's press only places the caret,
+// since the user may have copied the words to paste them. They are read as the tap
+// begins, since iOS can take the selection before its click, and the tap is cancelled so
+// that focus waits for the click, which WebKit otherwise gives to what holds the box.
+const quotesOnTap = (row: HTMLElement, signal: AbortSignal) => {
   let words = "";
   const pressed = (event: PointerEvent) => {
     const box = event.target as InputField;
     const enters =
-      !event.defaultPrevented && event.button === 0 && box.matches(TEXT_FIELD);
+      event.pointerType === "touch" &&
+      !event.defaultPrevented &&
+      box.matches(TEXT_FIELD);
     words = enters && !box.value ? wordsSelected(box, true) : "";
+    if (words) event.preventDefault();
   };
   const clicked = ({ target }: Event) => {
     if (words && (target as Element).matches(TEXT_FIELD))
@@ -101,7 +106,7 @@ const RowActs = Mount.make("ReplyBox.row", {}, (row: HTMLElement) =>
   ).pipe(
     Effect.andThen(Effect.abortSignal),
     Effect.map((signal) => {
-      quotesOnPress(row, signal);
+      quotesOnTap(row, signal);
       return Component.noop;
     }),
   ),

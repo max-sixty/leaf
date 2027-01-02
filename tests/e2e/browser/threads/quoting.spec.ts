@@ -76,21 +76,19 @@ for (const surface of ["card", "panel"] as const)
       await page.keyboard.press("Escape");
       await selectFrom(answer, "8,655");
       await box.click();
-      await holds("> 8,655\n\n");
-      await page.keyboard.press("ControlOrMeta+z");
       await holds("");
 
       let written = "";
-      for (const [from, to, quote] of [
-        ["8,655", "8,655", "> 8,655"],
-        ["North", "318", "> North\t318"],
-        ["__rate__", "__rate__", "> `__rate__`"],
-        ["h", "h", "> h"],
-        ["Set", "__rate__", "> Set it with `__rate__`"],
-        ["rate = 4", "rate * 2", "> ```\n> rate = 4\n> fare = rate * 2\n> ```"],
+      for (const [within, from, to, quote] of [
+        [answer, "8,655", "8,655", "> 8,655"],
+        [answer, "North", "318", "> North\t318"],
+        [answer, "__rate__", "__rate__", "> `__rate__`"],
+        [answer.locator("math").first(), "h", "h", "> h"],
+        [answer, "Set", "__rate__", "> Set it with `__rate__`"],
+        [answer, "rate = 4", "rate * 2", "> ```\n> rate = 4\n> fare = rate * 2\n> ```"],
       ] as const)
         await test.step(`${quote}, after the words already written`, async () => {
-          await selectFrom(answer, from, answer, to);
+          await selectFrom(within, from, within, to);
           await page.keyboard.press("c");
           written += `${written && "\n\n"}${quote}\n\n`;
           await holds(written);

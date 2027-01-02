@@ -10,9 +10,9 @@
    Entering a thread's reply carries the words the user selected in its messages into it
    as a Markdown quote (`wordsSelected`), so the agent reads which words they mean. A
    key, as `c` or Enter, adds the quote after the words the reply holds, so a second
-   passage adds to the first. A press in the box enters an empty reply so (reply-box.js,
-   `quotesOnPress`), and in one already begun only places the caret. ⌘Z takes a quote
-   out.
+   passage adds to the first. A finger's tap enters an empty reply so (reply-box.js,
+   `quotesOnTap`), and in one already begun only places the caret, as a mouse's press
+   always does. ⌘Z takes a quote out.
 
    Send leaves the box by that same way out, onto its thread (`landSent`), whichever
    box sent and whichever control sent it: a reply's box in a margin card, a seat or

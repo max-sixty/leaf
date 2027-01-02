@@ -164,6 +164,7 @@ import { replyIsEditing } from "../../records/thread/replies.js";
 import { placedThread } from "../../records/thread/placement.js";
 import {
   leaveMargin,
+  reportRevision,
   primaryOwner,
   release,
   supplyCard,
@@ -1846,8 +1847,11 @@ export class MarginOverlay extends Context.Service<
                 // The thread stays open where the card can't stand it, which the reading of
                 // where it is drawn puts in a seat or the floating panel once the card lets go,
                 // with the user who was in it (records/thread/destination.js, `drawnAtom`,
-                // `carry`).
+                // `carry`). A revision under way holds the thread where it was drawn, which
+                // would leave it drawn nowhere once the card has let go, as where the revision
+                // wraps its passage in a suggestion.
                 case "yield":
+                  reportRevision(null);
                   card.yieldPlace();
                   postBatch = () => closedPreview(prevIntent);
                   return;

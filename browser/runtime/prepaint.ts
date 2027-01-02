@@ -71,7 +71,9 @@
   // server/serving/delivery.ts).
   root.toggleAttribute("data-lf-interactive", true);
 
-  // The user's press, key, edit or touch shows the document stayed. Any of those, or a
+  // The user's press, key, edit or touch shows the document stayed. A script's event
+  // shows nothing: a page that starts after its reload has begun puts carried fields
+  // back, and each sends an `input`. Any of these events, or a
   // wheel turn, on a page that couldn't start is them leaving the place the entry's
   // record holds (records/history.js), which the reload that starts the page would
   // otherwise put them back to, so the entry drops it, and what the page passes on
@@ -83,7 +85,7 @@
   // which is not this realm's Event.
   const heard = (event: Event) => {
     if (!(event instanceof Event)) return;
-    if (event.type !== "wheel") stayed();
+    if (event.isTrusted && event.type !== "wheel") stayed();
     if (
       document.readyState !== "loading" &&
       root.hasAttribute("data-lf-startup-error") &&

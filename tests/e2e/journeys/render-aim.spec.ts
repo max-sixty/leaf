@@ -189,7 +189,10 @@ for (const { name, requiredPaths } of AIM_PRESS_CASES) {
           [r.left + Math.min(8, r.width / 2), r.top + Math.min(8, r.height / 2)],
           [r.left + r.width / 2, r.top + r.height / 2],
         ];
-        for (const [x, y] of spots) {
+        // Firefox reports a pointer at whole pixels, where a fraction can name a neighbor.
+        for (const [x, y] of spots.map(
+          (spot) => spot.map(Math.round) as [number, number],
+        )) {
           let at: Element | null = document.elementFromPoint(x, y);
           for (
             let inner = at?.shadowRoot?.elementFromPoint(x, y);
@@ -251,9 +254,11 @@ for (const { name, requiredPaths } of AIM_PRESS_CASES) {
       await page.keyboard.down("Alt");
       const promised = await aimedId(page);
       const armed = await renderAim.call("cursorAt", page, point[0], point[1]);
-      const expected = armed.control
-        ? [resting, "default"]
-        : [promised ? "pointer" : "default"];
+      const expected = promised
+        ? ["pointer"]
+        : armed.control
+          ? [resting, "default"]
+          : ["default"];
       expect(
         expected,
         `holding ⌥ over ${label} in ${name} promised ${String(promised)} and pointed a ${String(armed.cursor)} cursor at it`,

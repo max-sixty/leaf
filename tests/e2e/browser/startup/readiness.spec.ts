@@ -60,7 +60,9 @@ import {
   answerAsAnotherRuntime,
   askedAgain,
   collectErrorTexts,
+  drainHeldPageLeft,
   holdRuntimeReloadAtLeaf,
+  leafReload,
   pagePath,
   wakePage,
 } from "./helpers.ts";
@@ -237,7 +239,7 @@ async function fromAnotherRuntime(route: Route): Promise<boolean> {
 async function restartUnderAnotherRuntime(page: Page, served: Served) {
   const unroute = await answerAsAnotherRuntime(page);
   try {
-    await afterWake(page.waitForNavigation(), served);
+    await afterWake(leafReload(page), served);
     await waitUntilReady(page);
   } finally {
     await unroute();
@@ -281,7 +283,7 @@ async function reloadTwice(
     await page.route("**/leaf.js", answer),
   ];
   try {
-    await afterWake(page.waitForNavigation({ waitUntil: "commit" }), served);
+    await afterWake(leafReload(page, { waitUntil: "commit" }), served);
     await arrived.promise;
     // No frame comes while the reload holds the old page on screen.
     await page.waitForFunction(() => document.readyState !== "loading", undefined, {
@@ -294,11 +296,12 @@ async function reloadTwice(
       await Promise.all(held.map(passOn));
     } else {
       await Promise.all([
-        page.waitForNavigation({ waitUntil: "commit" }),
+        leafReload(page, { waitUntil: "commit" }),
         ...held.map(answer),
       ]);
     }
     await waitUntilReady(page);
+    drainHeldPageLeft(page);
   } finally {
     page.off("request", onRequest);
     for (const route of routes) await route.dispose().catch(() => {});
@@ -1125,7 +1128,7 @@ test("words typed before the root fails come back after its reload", async ({
   await typeEverywhere(page);
   await page.evaluate(() => Object.assign(globalThis, { lfFailRoot: true }));
   await Promise.all([
-    page.waitForNavigation(),
+    leafReload(page),
     served.publish(
       2,
       leafPage("Restarted", EVERY_EDITABLE.replace("Inside.", "Revised.")),
@@ -1963,7 +1966,7 @@ test("checkpoints survive hidden tabs, pre-start hiding, back-to-entry, recovery
       page,
       { initialRuntimeReload: true },
       async ({ probeHeld, releaseProbe }) => {
-        await afterWake(page.waitForNavigation({ waitUntil: "commit" }), served);
+        await afterWake(leafReload(page, { waitUntil: "commit" }), served);
         await probeHeld;
         const nav = page.waitForNavigation({ waitUntil: "commit" });
         releaseProbe();
@@ -2340,7 +2343,7 @@ for (const view of ["card", "panel"] as const)
         expect(await timeOrigin(page)).toBe(origin);
         await expect(reply).toBeFocused();
       },
-      () => Promise.all([page.waitForNavigation(), page.keyboard.press("Escape")]),
+      () => Promise.all([leafReload(page), page.keyboard.press("Escape")]),
     );
     // No reload keeps a scrolled box's offset, the maintainer's pick.
     const kept = async () => {
@@ -2414,7 +2417,7 @@ test("a reload by the user while Leaf's waits on a page script carries every wor
   await typeEverywhere(page);
   const unroute = await answerAsAnotherRuntime(page);
   const scripts = await holdMatching(page, () => true, "**/held.js");
-  await afterWake(page.waitForNavigation({ waitUntil: "commit" }), served);
+  await afterWake(leafReload(page, { waitUntil: "commit" }), served);
   await scripts.next();
   await expect(page.locator("#town")).toHaveValue("Paris");
   await page.locator("#town").click();
@@ -2452,7 +2455,7 @@ test("runtime reloads defer while typing, flush sends and picks, and restore pan
       expect(await timeOrigin(fresh)).toBe(origin);
       await expect(field).toBeFocused();
       await expectDraft(fresh, "Hello world");
-      await Promise.all([fresh.waitForNavigation(), fresh.keyboard.press("Escape")]);
+      await Promise.all([leafReload(fresh), fresh.keyboard.press("Escape")]);
       await waitUntilReady(fresh);
     } finally {
       await unroute();
@@ -2484,7 +2487,7 @@ test("runtime reloads defer while typing, flush sends and picks, and restore pan
         expect(await timeOrigin(page)).toBe(origin);
         await expect(note).toHaveValue("draft kept");
       },
-      () => Promise.all([page.waitForNavigation(), page.locator("#after").click()]),
+      () => Promise.all([leafReload(page), page.locator("#after").click()]),
     );
     expect(await timeOrigin(page)).not.toBe(origin);
     await expect(note).toHaveValue("draft kept");

@@ -240,4 +240,6 @@ test("a recording opens at the last half minute, and holds nothing it doesn't pl
   await time.press("End");
   await window.getByRole("button", { name: "Play", exact: true }).click();
   await expect(played).toHaveText(first!);
+  // Playing draws further pictures, which Firefox warns of as it did the first.
+  drainBrowserErrors(page, "Blocked script execution", "This page is in Quirks Mode");
 });

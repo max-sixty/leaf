@@ -50,7 +50,7 @@ import {
 } from "../../harness/watches.ts";
 import { altClick, COMMENT_FIELD, LINE_END } from "../aim/helpers.ts";
 import { executableRevision } from "../projection/helpers.ts";
-import { holdRuntimeReloadAtLeaf } from "../startup/helpers.ts";
+import { holdRuntimeReloadAtLeaf, leafReload } from "../startup/helpers.ts";
 import { widgetFiles } from "../../harness/widget-fixture.ts";
 
 test.use({ watchShifts: false });
@@ -1836,10 +1836,7 @@ for (const focusBack of [false, true]) {
       await revise(page, served, 3, reworded, "third");
       await held;
       if (focusBack) return;
-      await Promise.all([
-        page.waitForNavigation({ waitUntil: "commit" }),
-        publishFourth(),
-      ]);
+      await Promise.all([leafReload(page, { waitUntil: "commit" }), publishFourth()]);
     });
     if (focusBack) {
       await editingBack();

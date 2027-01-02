@@ -136,8 +136,11 @@ test("the starter package init writes draws and records", async ({
       .filter((e) => e.kind === "action")
       .map((e) => [e["widget"], e["verb"], e["detail"]]);
 
+  const stood = await no.boundingBox();
   await sending(page, "the choice", () => yes.click());
   await expect(yes).toHaveAttribute("aria-pressed", "true");
+  await expect(yes.locator(".lf-picked")).toBeVisible();
+  expect(await no.boundingBox(), "a pick moves no other answer").toEqual(stood);
   expect(await chosen()).toEqual([["thing", "choose", { value: "yes" }]]);
 
   await undo(page);

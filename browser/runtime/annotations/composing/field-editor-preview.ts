@@ -87,14 +87,19 @@ const unseen = Decoration.mark({
   class: "lf-md-unseen",
   attributes: { "aria-hidden": "true" },
 });
-// A container's marker in its source, a quote's `>` or an item's bullet or number, and
-// the run of them that opens a line (`decorate`), which holds the room kept at its end.
-const unseenMarker = (kind: "quote" | "item") =>
+// A container's marker in its source, a quote's `>`, an item's bullet or number or the
+// spaces that indent a later line, and the run of them that opens a line (`decorate`),
+// which holds the room kept at its end.
+const unseenMarker = (kind: "quote" | "item" | "indent") =>
   Decoration.mark({
     class: `lf-md-marker lf-md-${kind}-marker lf-md-unseen`,
     attributes: { "aria-hidden": "true" },
   });
-const unseenMarkers = { quote: unseenMarker("quote"), item: unseenMarker("item") };
+const unseenMarkers = {
+  quote: unseenMarker("quote"),
+  item: unseenMarker("item"),
+  indent: unseenMarker("indent"),
+};
 const shownQuoteMarker = Decoration.mark({
   class: "lf-md-marker lf-md-quote-marker lf-md-mark",
 });
@@ -119,9 +124,17 @@ const cellFaces = {
   center: cellFace("center"),
   right: cellFace("right"),
 } as const;
-// A row's source in one line across the table: a cell of no width, whose words run on over
-// the cells after it. The delimiter row's stands there always, unseen until the caret comes.
-const rowSource = Decoration.mark({ class: "lf-md-row-source", inclusive: true });
+// A row's source in one line across the table: a cell of no width (`rowRoom`), whose words
+// run on over the cells after it. The delimiter row's stands there always, unseen until the
+// caret comes. The cell stays at the table's near edge as a table too wide for the box
+// scrolls. The source starts after it (`inclusiveStart`), since of two marks on one range,
+// CodeMirror draws the later to start inside the other.
+const rowRoom = Decoration.mark({ class: "lf-md-row-room", inclusive: true });
+const rowSource = Decoration.mark({
+  class: "lf-md-row-source",
+  inclusiveStart: false,
+  inclusiveEnd: true,
+});
 // Those cells, unseen, each a line of `cells`. They keep the table's columns as wide as
 // they were drawn and the row at least as tall, so showing its source moves no other row.
 // A caret stop beside them (`cm-widgetBuffer`) would stand in the table as one more cell.
@@ -395,7 +408,7 @@ function decorate(state: EditorState, { placed, items }: Reading) {
   type Marker = {
     from: number;
     to: number;
-    kind: "quote" | "item";
+    kind: "quote" | "item" | "indent";
     level: number;
     line: number;
   };
@@ -405,6 +418,11 @@ function decorate(state: EditorState, { placed, items }: Reading) {
     const line = opening.get(marker.line);
     if (line) line.push(marker);
     else opening.set(marker.line, [marker]);
+  };
+  // The spaces that indent a line inside a quote or an item. They belong to no one
+  // container, so no container's marker stands outside them (`level`).
+  const indent = (line: number, from: number, to: number) => {
+    if (from < to) open({ from, to, kind: "indent", level: Infinity, line });
   };
   // The containers, and what an item's box wears.
   const held: {
@@ -599,6 +617,12 @@ function decorate(state: EditorState, { placed, items }: Reading) {
       // stands for takes the padding on the code's own line.
       const markers = placement.markers ?? [];
       const { body, first: opened } = codeRows(state, placement);
+      // While the caret is in it, the block shows both its fence lines' marks, and one that
+      // isn't closed has no bottom, or it would seem to end in a line the caret can't
+      // reach. Those lines stand for the message's code padding, and the padding keeps its
+      // room with no line in it, so nothing moves.
+      const shown = reveals(state, from, end);
+      const unclosed = shown && markers.length === 1;
       eachLine(state.doc, from, to, (each) => {
         const first = each.from <= from;
         const last = each.to + 1 >= to;
@@ -607,6 +631,7 @@ function decorate(state: EditorState, { placed, items }: Reading) {
           first && !markers.length ? " lf-md-code-pad-start" : "",
           last ? " lf-md-code-last" : "",
           last && markers.length < 2 ? " lf-md-code-pad-end" : "",
+          last && unclosed ? " lf-md-code-unclosed" : "",
         ].join("");
         const kept = body[each.number - opened];
         // A code line's rows hang from its indent, as the sent block's do
@@ -626,14 +651,10 @@ function decorate(state: EditorState, { placed, items }: Reading) {
         const code = start + lead - indentation(kept);
         // Outside every item and quote, the spaces that make a line code show while the
         // caret is among them, as those before a paragraph's words do (below).
-        if (token.level > 0 || !reveals(state, start, code)) add(start, code, hide);
+        if (token.level > 0) indent(each.from, start, code);
+        else if (!reveals(state, start, code)) add(start, code, hide);
       });
-      // A fence's lines stand for the message's code padding, and each shows its
-      // marks while the caret is on it.
-      for (const [a, b] of markers) {
-        const fence = state.doc.lineAt(a);
-        add(a, b, reveals(state, fence.from, fence.to) ? dim : unseen);
-      }
+      for (const [a, b] of markers) add(a, b, shown ? dim : unseen);
     } else if (token.type === "table_open") {
       // A table is a box around its rows (`box`), each row a line, laid out as the
       // message's table is. The row the caret is in shows its source in one line, as wide
@@ -655,7 +676,7 @@ function decorate(state: EditorState, { placed, items }: Reading) {
         ).range(rule.from),
       );
       leads.push([rule.from, token.level]);
-      runs.push(rowSource.range(rule.from, rule.to));
+      runs.push(rowRoom.range(rule.from, rule.to), rowSource.range(rule.from, rule.to));
       add(after(rule.from, token.level), rule.to, shown ? dim : unseen);
     } else if (isBlockPlacement(placement, "tr_open") && table && from < table.to) {
       // A row's cells are the source between its `|`s the renderer's split found
@@ -688,7 +709,7 @@ function decorate(state: EditorState, { placed, items }: Reading) {
             side: 1,
           }).range(row.to),
         );
-        runs.push(rowSource.range(row.from, row.to));
+        runs.push(rowRoom.range(row.from, row.to), rowSource.range(row.from, row.to));
         for (const [a, b] of spans) {
           if (pipe(a - 1)) add(a - 1, a, dim);
           if (b === spans.at(-1)?.[1] && pipe(b)) add(b, b + 1, dim);
@@ -741,9 +762,8 @@ function decorate(state: EditorState, { placed, items }: Reading) {
       }
     } else if (item && isBlockPlacement(placement, "list_item_open")) {
       const { depth, number, end: stop } = item;
-      // An item's later lines stand under its words, their indent hidden as the
-      // message drops it, and never revealed, so the words don't jump as the caret
-      // arrives: a paragraph's whole indent, and in code what the code's reading drops
+      // An item's later lines stand under its words, their indent in the gap beside them
+      // (`indent`): a paragraph's whole indent, and in code what the code's reading drops
       // (above). A nested item, read after its parent, takes its own lines.
       const head = state.doc.lineAt(from);
       const [at, end] = placement.markers[0];
@@ -808,10 +828,10 @@ function decorate(state: EditorState, { placed, items }: Reading) {
   }
   // The spaces that lead a line, after its containers' markers, the message drops: an
   // item's indent on its later lines, and those before a paragraph's words, a heading's or
-  // a quote's marker. They stay hidden, never revealed, so the words don't jump as the
-  // caret arrives or leaves, but on a line drawn as typed, and outside every item and quote
-  // while the caret is among them, since a fourth makes the line code. A nested item's own
-  // line keeps its indent in its marker.
+  // a quote's marker. Inside an item or a quote they stand in the gap beside the words, as
+  // a marker does, so the caret goes through them and moves no word. Outside, where there
+  // is no gap, they are hidden but while the caret is among them, since a fourth makes the
+  // line code. A nested item's own line keeps its indent in its marker.
   const indents = new Set();
   for (const [from, level] of leads) {
     if (typed(from, level)) continue;
@@ -821,7 +841,8 @@ function decorate(state: EditorState, { placed, items }: Reading) {
     if (opening.get(from)?.some((m) => m.kind === "item" && m.from === start)) continue;
     indents.add(start);
     const end = start + indentation(state.sliceDoc(start, state.doc.lineAt(from).to));
-    if (level > 0 || !reveals(state, start, end)) add(start, end, hide);
+    if (level > 0) indent(from, start, end);
+    else if (!reveals(state, start, end)) add(start, end, hide);
   }
   // The markers that open a line stand, in order, in the insets of the containers they
   // open, right to left from the line's words, unseen while the caret is away, so
@@ -843,7 +864,8 @@ function decorate(state: EditorState, { placed, items }: Reading) {
         continue;
       }
       const run = groups.at(-1);
-      if (run && marker.from === run.at(-1)!.to) run.push(marker);
+      if (marker.kind !== "indent" && run && marker.from === run.at(-1)!.to)
+        run.push(marker);
       else groups.push([marker]);
     }
     const unmarked = around

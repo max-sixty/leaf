@@ -359,14 +359,7 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
                     );
                     return {
                       kind: "deliver" as const,
-                      presented: presented(
-                        {
-                          id: recorded.id,
-                          batches: recorded.batches.map((b) => ({ ...b })),
-                        },
-                        ackMsg,
-                        { printed: true },
-                      ),
+                      presented: presented(recorded, ackMsg, { printed: true }),
                     };
                   }
                   return { kind: "idle" as const, lost: srv.lost };

@@ -743,11 +743,11 @@ describe("server/pages/hosting", () => {
         const original = yield* readLayerRecord(page);
         expect(original).toEqual({ packages: ["reading", "diff"] });
 
-        // Older shape with extra fields -> writeRefusal says older-protocol(36), `page init` renews keeping packages.
+        // Older shape with extra fields -> writeRefusal says older-protocol(0.36), `page init` renews keeping packages.
         yield* fs.writeFileString(
           layerPath,
           JSON.stringify({
-            format: "leaf-layer/36",
+            format: "leaf-layer/0.36",
             packages: original!.packages,
             theme: { name: "reading", source: "default" },
             generation: "old-token",
@@ -756,7 +756,7 @@ describe("server/pages/hosting", () => {
         );
         const foreign = yield* writeRefusal(page);
         expect(foreign?.code).toBe("older-protocol");
-        expect(foreign?.values["recorded"]).toBe(36);
+        expect(foreign?.values["recorded"]).toBe("0.36");
 
         yield* cmdInit(page);
         expect(yield* writeRefusal(page)).toBeNull();
@@ -766,7 +766,7 @@ describe("server/pages/hosting", () => {
         yield* fs.writeFileString(
           layerPath,
           JSON.stringify({
-            format: `leaf-layer/${KERNEL_PROTOCOL + 1}`,
+            format: "leaf-layer/999.0",
             selection: { packages: original!.packages },
           }),
         );

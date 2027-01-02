@@ -140,7 +140,8 @@ const serverStartCommand = resultCommand(
         claim === null
           ? { source_error: (yield* activateSource(pageDir)).error }
           : yield* handoffPage(pageDir);
-      const unseen = handoff.source_error === null && (yield* viewedAt(pageDir)) === null;
+      const unseen =
+        handoff.source_error === null && (yield* viewedAt(pageDir)) === null;
       return { url, ...(unseen && { next: SEND_LINK }), ...service, ...handoff };
     }).pipe(Effect.provide(LiveLayer)),
 ).pipe(

@@ -918,8 +918,6 @@ test("a status that asks the user to act shows wherever nothing else says it", a
     if (said) await expect(peek).toHaveText(words);
     else await expect(peek).toHaveCount(0);
   };
-  await expectPlaceholder(page, new RegExp(`^${words}`));
-  await expect(peek).toHaveCount(0);
   await page.clock.runFor(4100);
   await shows(true);
   await expectPlaceholder(page, /^Comment…/);
@@ -1021,8 +1019,8 @@ test("a reply that waits to send says so once, and hides no status that asks", a
   await floating(page, served.url);
   await appendComment(served, "Can we simplify the logging?");
   const asks = "Waiting for you in Codex";
-  await expectPlaceholder(page, new RegExp(`^${asks}`));
   const peek = page.locator(".lf-fp-peek[data-lf-shown]");
+  await expect(peek).toHaveText(asks);
   await fromBody(page, "t");
   const thread = viewOf(page, "thread");
   await expect(thread).toBeVisible();

@@ -45,8 +45,20 @@
    retargeting answers that: a user inside a widget's shadow tree is inside the scope
    holding the widget.
 
+   Where nobody restores one, as where a page's script or a widget took away the button
+   the user pressed, `droppedLayer` puts them on the control now nearest to where it
+   stood, a frame later, so their keys go on working there and no widget has to hand them
+   on. An owner that has somewhere better to put them still does, then or later. Left
+   where the browser put them are someone who was typing, as their next keys are words,
+   someone who pressed with a pointer, as no ring would show where they now stood, and
+   someone with no control in the window to go to.
+
    A hold is a reading and nothing more, so one its caller never restores, such as a
    batch's that commits, costs nothing. */
+import { Effect, Layer } from "/vendor/effect-ui.js";
+import { hostIn, upFrom } from "../lib/composed-tree.js";
+import { registered } from "../lib/effect-helpers.js";
+import { nextRender } from "../lib/frame-pass.js";
 import {
   closestAcross,
   excludedByInert,
@@ -62,21 +74,30 @@ import {
   likeSelector,
   placeable,
   readCaret,
+  staysFocused,
+  tabStops,
+  typesText,
 } from "./focus-targets.js";
 import { inputCount } from "./user-inputs.js";
-import { focusDestination, lastPlace, userAt } from "./focus.js";
+import {
+  focusDestination,
+  lastPlace,
+  onLocationChange,
+  pressLed,
+  userAt,
+} from "./focus.js";
 
 type StandInDestination = Element | boolean | null | void;
 type StandInResult = StandInDestination | PromiseLike<StandInDestination>;
 type StandIn = StandInResult | (() => StandInResult);
 type FocusRestore = (...standIns: StandIn[]) => boolean | PromiseLike<boolean>;
 
-// The node hidden or removed by a change that left the user with no current location.
+// The node hidden, disabled or removed by a change that left the user with no current location.
 const dropped = () => {
   const at = deepFocus();
   if (at && at !== document.body) return null;
   const { node } = lastPlace();
-  return node && !drawn(node) ? node : null;
+  return node && !staysFocused(node) ? node : null;
 };
 
 // A list of keyed items names its place by `key`, the attribute each item carries. The
@@ -221,3 +242,63 @@ function holdOn(held: Element): FocusRestore {
     return false;
   };
 }
+
+const inWindow = (node: Element) => {
+  const { top, bottom, left, right } = node.getBoundingClientRect();
+  return bottom > 0 && top < innerHeight && right > 0 && left < innerWidth;
+};
+// The control nearest to `stood`, in the innermost box around it that has one: what was
+// drawn again in place of `was`, else one like it, as the next row's Remove, else any; of
+// those, the first after it, else the last before it. Where the user did nothing there,
+// as the agent's change took it, only the same control drawn again is theirs: their next
+// key would press another that they never aimed at.
+function nearest(stood: Range, was: Element, acted: boolean): Element | null {
+  const like = likeSelector(was);
+  let box = isElement(stood.startContainer)
+    ? stood.startContainer
+    : upFrom(stood.startContainer);
+  for (; box?.isConnected && box !== document.body; box = upFrom(box)) {
+    const tree = stood.startContainer.getRootNode();
+    const isAfter = (stop: Element) => stood.comparePoint(hostIn(stop, tree)!, 0) > 0;
+    const around = tabStops(box).filter((stop) => !typesText(stop) && inWindow(stop));
+    const stops = [
+      ...around.filter(isAfter),
+      ...around.filter((stop) => !isAfter(stop)).reverse(),
+    ];
+    const alike = stops.filter((stop) => stop.matches(like));
+    const near =
+      alike.find((stop) => stop.textContent === was.textContent) ??
+      (acted ? (alike[0] ?? stops[0]) : null);
+    if (near) return near;
+    stood.setStartBefore(box);
+    stood.collapse(true);
+  }
+  return null;
+}
+/** Keeps the user on a control where the one they were on goes and nobody puts them
+ *  anywhere (see the header), for as long as the document's root stands. */
+export const droppedLayer = Layer.effectDiscard(
+  Effect.suspend(() => {
+    // The browser keeps a range where its node stood as the nodes around it come and go.
+    const stood = document.createRange();
+    let inputs = 0;
+    const standAt = (node: Element) => {
+      if (!node.isConnected) return;
+      stood.setStartBefore(node);
+      stood.collapse(true);
+    };
+    return registered(() =>
+      onLocationChange((node, cause) => {
+        if (node) {
+          inputs = inputCount();
+          return standAt(node);
+        }
+        const held = cause === "drop" ? holdCurrentLocation() : null;
+        if (!held || pressLed() || typesText(held.node)) return;
+        standAt(held.node);
+        const acted = inputCount() > inputs;
+        nextRender(() => held.restore(() => nearest(stood, held.node, acted)));
+      }),
+    );
+  }),
+);

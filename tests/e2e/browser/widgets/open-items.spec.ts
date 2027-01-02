@@ -149,7 +149,7 @@ test("unifies all categories, takes recommendations, acts without duplication, d
     await oi
       .locator("lf-open-item#oi-stop-btn")
       .getByRole("button", { name: "Take up" })
-      .click();
+      .press("Enter");
     await expectCounts(oi, {
       decision: 2,
       recommended: 1,
@@ -172,7 +172,7 @@ test("unifies all categories, takes recommendations, acts without duplication, d
     await oi
       .locator("lf-open-item#oi-stop-btn")
       .getByRole("button", { name: "Undo" })
-      .click();
+      .press("Enter");
     await expectCounts(oi, {
       decision: 2,
       recommended: 1,
@@ -251,7 +251,7 @@ test("unifies all categories, takes recommendations, acts without duplication, d
     await oi
       .locator("lf-open-item#oi-two-pass")
       .getByRole("button", { name: "Dismiss" })
-      .click();
+      .press("Enter");
     await expectCounts(oi, {
       decision: 2,
       recommended: 1,

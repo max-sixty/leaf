@@ -41,7 +41,7 @@
    - `press`: the browser's focus for a press, on what it landed on, or a placement
      pressing a control for them. It opens nothing on arrival;
    - `return`: Leaf or the browser put them back, as a closing layer does;
-   - `drop`: a change hid or removed the node they were on. That node stays the last place
+   - `drop`: a change hid, disabled or removed the node they were on. That node stays the last place
      (`lastPlace`) until they act or are placed, so the owner of the change can put them
      back (focus-holds.ts).
 
@@ -92,6 +92,7 @@ import {
   nativeFocusTarget,
   placeable,
   releaseReachStop,
+  staysFocused,
   typesText,
   type FocusDestination,
 } from "./focus-targets.js";
@@ -486,7 +487,9 @@ function look(read: AtomRead, how?: PlacementCause | null) {
   } else if (node && cause !== "drop")
     arrive(
       read,
-      drawn(node) ? put(null, "move", { pressed }) : put(node, "drop", { pressed }),
+      staysFocused(node)
+        ? put(null, "move", { pressed })
+        : put(node, "drop", { pressed }),
     );
 }
 

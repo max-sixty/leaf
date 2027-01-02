@@ -293,7 +293,8 @@ test("invalidated question keeps location on question or control, and withdrawn 
   });
 
   await test.step("withdrawn question leaves focus on body", async () => {
-    const mark = page.locator("#lk-two .lf-pick");
+    // The user does nothing on the mark, so the agent's change puts them on no other.
+    const mark = page.locator("#lk-three .lf-pick");
     await mark.focus();
     await expect(mark).toBeFocused();
 

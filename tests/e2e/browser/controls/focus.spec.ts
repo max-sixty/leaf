@@ -1295,3 +1295,68 @@ test(
     ]);
   },
 );
+
+test(
+  "a control that goes leaves the user on the nearest one left",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Packing",
+        `<h1>Packing</h1>
+<div id="picked"><p>Picked</p><ul>${["Tent", "Stove", "Map"]
+          .map(
+            (name) => `<li>${name} <button class="off">Take off ${name}</button></li>`,
+          )
+          .join("")}</ul><button id="all">Take all off</button></div>
+<div id="size"></div>
+<div id="weeks"><button id="before">Week before</button><button id="after">Week after</button></div>
+<div id="name"><input id="typed"><button>Save</button></div>
+<script type="module">
+  const size = document.querySelector("#size");
+  const draw = () => (size.innerHTML = "<button>Less</button><button>More</button>");
+  draw();
+  size.addEventListener("click", draw);
+  document.querySelector("#picked").addEventListener("click", ({ target }) => {
+    if (target.id === "all") target.hidden = true;
+    else target.closest("li")?.remove();
+  });
+  const before = document.querySelector("#before");
+  before.addEventListener("click", () => (before.disabled = true));
+  const typed = document.querySelector("#typed");
+  typed.addEventListener("keydown", () => typed.remove());
+</script>`,
+      ),
+    );
+    await openPage(page, served.url);
+    const button = (name: string) => page.getByRole("button", { name, exact: true });
+    const press = async (name: string) => {
+      await tabOnto(button(name));
+      await page.keyboard.press("Enter");
+    };
+
+    await press("Take off Stove");
+    await expect(button("Take off Map")).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(button("Take off Tent")).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(button("Take all off")).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(button("Less")).toBeFocused();
+
+    await press("More");
+    await expect(button("More")).toBeFocused();
+    await press("Week before");
+    await expect(button("Week after")).toBeFocused();
+
+    // The next keys of someone typing are words, which would press a button.
+    await page.locator("#typed").click();
+    await page.keyboard.press("a");
+    await expect(page.locator("#typed")).toHaveCount(0);
+    await rendered(page);
+    await rendered(page);
+    expect(await page.evaluate(() => document.activeElement === document.body)).toBe(
+      true,
+    );
+  },
+);

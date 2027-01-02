@@ -97,6 +97,10 @@ export const drawn = (node: Element | null | undefined) =>
   !excludedByInert(node) &&
   node.checkVisibility({ visibilityProperty: true });
 
+// Whether the browser leaves focus on `node`: it takes it from one hidden or disabled.
+export const staysFocused = (node: Element) =>
+  drawn(node) && !node.matches(":disabled");
+
 export const boxless = (node: Element) => getComputedStyle(node).display === "contents";
 // Whether a placement can put the user on `node`, or on what it draws.
 export const placeable = (node: Element | null | undefined) =>

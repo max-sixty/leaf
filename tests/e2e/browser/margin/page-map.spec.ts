@@ -1197,6 +1197,37 @@ test("a live version that rewords an annotated element renames its map group", a
   await expect(dialog.locator(".lf-page-map-group:visible")).toHaveCount(0);
 });
 
+test("a live version that rewrites a thread's passage keeps the user on its map row", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(REWORDED_PAGE, {
+    events: [
+      {
+        kind: "comment",
+        author: "user",
+        revision: 1,
+        text: "Is this the plan?",
+        anchor: { element: "topic", quote: "Alpha" },
+      },
+    ],
+  });
+  await openPage(page, served.baseUrl);
+  const dialog = await openMapDialog(page);
+  const row = mapButton(dialog, "Open thread: Is this the plan?");
+  await mapSearch(dialog).press("ArrowDown");
+  await expect(row).toBeFocused();
+  fs.writeFileSync(
+    path.join(served.pageDir, "index.html"),
+    REWORDED_PAGE.replace("Alpha plan", "Omega plan"),
+    "utf8",
+  );
+  await told(page);
+  await expect(dialog.getByRole("heading", { name: /Omega plan/ })).toBeVisible();
+  await rendered(page);
+  await expect(row).toBeFocused();
+});
+
 test("a version comparison joins the same map and leaves with it", async ({
   page,
   serve,

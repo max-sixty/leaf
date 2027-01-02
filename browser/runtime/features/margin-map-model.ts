@@ -49,8 +49,9 @@ type ControlAction<O extends Offer> = ActionBase & {
   item?: never;
   visibleWords?: never;
 };
-const dialogItemKey = (entry: { key: string }, item: Item) =>
-  JSON.stringify(["item", entry.key, contributionItemKey(item)]);
+// An item stands in one group, which a rewrite of its passage can replace.
+const dialogItemKey = (item: Item) =>
+  JSON.stringify(["item", contributionItemKey(item)]);
 
 function dialogControlKey(
   entry: { key: string },
@@ -95,7 +96,7 @@ export function marginMapGroups<O extends Offer>(
           const visibleLabel = saidOf(item) || item.text || entryTitle;
           return {
             kind: "item",
-            key: dialogItemKey(entry, item),
+            key: dialogItemKey(item),
             entry,
             item,
             symbol: itemFace(item).symbol,

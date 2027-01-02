@@ -1359,6 +1359,30 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
               as <code>--lf-accent</code> cross it, and a page can style what the widget
               exposes with <code>::part</code>.
             </p>
+            <p id="shadow-drawing">
+              To let a library draw in a shadow root, declare
+              <code>"shadow": true</code> and stage the root on the widget’s own
+              element:
+            </p>
+            <pre
+              id="shadow-module"
+            ><code class="language-ts">const Draw = Mount.make("DrawMap", { args: {} }, (element: Element) =&gt;
+  Effect.sync(() =&gt; {
+    const box = document.createElement("div");
+    mountShadowRoot(element, [box]);
+    drawMap(box); // the library’s call
+    return Component.noop;
+  }),
+);
+// in the component
+view: (h) =&gt; renderHost(h, (root) =&gt; root.onMount(Draw({}))),</code></pre>
+            <p id="shadow-staged">
+              <code>mountShadowRoot</code> comes from <code>/runtime/leaf.js</code>. It
+              puts Leaf’s styles and <code>widget-shadow.css</code> in the root, and
+              lets the user comment on words there. A root that the library attaches
+              itself has neither. Mounted on an element inside the widget instead,
+              <code>:host(lf-signoff)</code> matches nothing.
+            </p>
           </section></lf-tab
         >
         <lf-tab id="registry-keys" label="Registry keys"

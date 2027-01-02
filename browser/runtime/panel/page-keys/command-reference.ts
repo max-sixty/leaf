@@ -86,11 +86,11 @@ import { dismissPopovers, returnFocus } from "../../readings/focus-return.js";
 import { QuickShortcuts, spell, spokenBinding } from "../../dom/keyboard/bindings.js";
 import { beginWalk, listWalkPosition } from "../../records/walk-position.js";
 import {
-  stepText,
+  bindingStep,
   keySequenceModel,
+  neutralSteps,
   KeySequence,
 } from "../../dom/keyboard/key-sequence.js";
-import type { KeySequenceStep } from "../../dom/keyboard/key-sequence.js";
 import { focusDestination, focused, shownFocus } from "../../dom/focus.js";
 import { placeable } from "../../dom/focus-targets.js";
 import { presented } from "../../dom/geometry.js";
@@ -162,7 +162,6 @@ const ReferenceEntrySchema = Schema.Struct({
   id: Schema.String,
   sectionId: Schema.String,
   sectionTitle: Schema.String,
-  steps: Schema.Array(Schema.String),
   keySequence: Schema.NullOr(KeySequenceSchema),
   title: Schema.String,
   description: Schema.String,
@@ -197,27 +196,6 @@ const commandReferenceBinding = (value: string | null | undefined) =>
     .replace(/^\s+/, "")
     .replace(/\s+/g, " ");
 
-const referenceKeySteps = (
-  keys: readonly (readonly string[])[],
-  shown: readonly string[],
-): KeySequenceStep[] => {
-  const [binding, ...rest] = shown;
-  const spokenIndex =
-    binding !== undefined && !rest.length
-      ? keys.map(stepText).lastIndexOf(spell(binding))
-      : -1;
-  return keys.map((one, index) => {
-    const text = stepText(one);
-    return {
-      text,
-      keys: one,
-      spoken:
-        index === spokenIndex && binding !== undefined ? spokenBinding(binding) : text,
-      state: "neutral",
-    };
-  });
-};
-
 // The catalog from the keyboard's reading where `?` was pressed
 // (dom/keyboard/key-reading.ts), which says each command once, innermost scope first, with
 // the keys that run it there.
@@ -236,30 +214,25 @@ function readingCatalog(commands: readonly KeyCommand[]): ReferenceCatalog {
           .sort((left, right) => exit(left) - exit(right))
           .map((command) => {
             const { at, description, keys, through, label, runs } = command;
-            const shown = through.map(spell);
-            const keySteps = through.length
-              ? shown.map((key) => [key])
+            const steps = through.length
+              ? neutralSteps(through)
               : label !== null
-                ? [[label]]
+                ? neutralSteps([label])
                 : keys.length
-                  ? [keys.map(spell)]
+                  ? [bindingStep(keys)]
                   : [];
-            const steps = keySteps.map(stepText);
             // Titles are written for the surface that shows them most: a compact lowercase
             // word for a hint, a sentence for a route only the reference shows. Listed
             // together, the reference starts every one with a capital, as a menu does.
             const name = capitalized(command.title);
             const words = commandReferenceWords(
-              `${at.command} ${title} ${steps.join(" ")} ${name} ${description}`,
+              `${at.command} ${title} ${steps.map(({ text }) => text).join(" ")} ${name} ${description}`,
             );
             return {
               id: at.command,
               sectionId,
               sectionTitle: title,
-              steps,
-              keySequence: steps.length
-                ? keySequenceModel(referenceKeySteps(keySteps, keys))
-                : null,
+              keySequence: steps.length ? keySequenceModel(steps) : null,
               title: name,
               description,
               actionable: runs,
@@ -268,8 +241,13 @@ function readingCatalog(commands: readonly KeyCommand[]): ReferenceCatalog {
                   display: spell(key),
                   spoken: spokenBinding(key),
                 })),
-                ...(shown.length
-                  ? [{ display: shown.join(" "), spoken: shown.join(" ") }]
+                ...(through.length
+                  ? [
+                      {
+                        display: steps.map(({ text }) => text).join(" "),
+                        spoken: steps.map(({ spoken }) => spoken).join(" "),
+                      },
+                    ]
                   : []),
               ],
               words,
@@ -293,9 +271,14 @@ const headingItem = (key: string, id: string, title: string) =>
 const commandItem = (entry: ReferenceEntry, promoted: boolean) =>
   ({ kind: "entry", key: `entry:${entry.id}`, entry, promoted }) as const;
 
-// What the meta line says of the row ↑↓ selects. The row already shows its title.
-const selectionMeta = (entry: ReferenceEntry) =>
-  [entry.description || entry.title, entry.steps[0]].filter(Boolean).join(" · ");
+// What the meta line says of the row ↑↓ selects, which already shows its title, and what
+// a listener hears of it.
+const selectionMeta = ({ description, title, keySequence }: ReferenceEntry) => {
+  const keys = keySequence?.steps.map(({ text }) => text).join(" ");
+  const said = (words: string | undefined) =>
+    [description || title, words].filter(Boolean).join(" · ");
+  return { shown: said(keys), said: said(keySequence?.label) };
+};
 
 // The frozen catalog ranked by the search's words, without reading its rendered rows:
 // what the results show, in order, each row keyed by its command, and the commands among
@@ -390,12 +373,12 @@ function projectCommandReference(catalog: ReferenceCatalog, state: Model) {
   const ids = visibleCommands.map(({ id }) => id);
   const stepped = visibleCommands.find(({ id }) => id === state.steppedCommandId);
   const selectedCommandId = chosenMatch(ids[0], stepped?.id, state.query);
+  const note =
+    state.notice ?? (ranked.query ? `${ranked.shown} of ${ranked.total}` : "");
   return {
     ...ranked,
     ids,
-    metadata: stepped
-      ? selectionMeta(stepped)
-      : (state.notice ?? (ranked.query ? `${ranked.shown} of ${ranked.total}` : "")),
+    metadata: stepped ? selectionMeta(stepped) : { shown: note, said: note },
     selectedCommandId,
     tabStopCommandId: selectedCommandId ?? ids[0] ?? null,
   };
@@ -872,7 +855,7 @@ const EntryView = (
   // Whitespace in these cells is observable to accessibility and command consumers.
   const cells = [
     h.span
-      .class("lf-command-reference-action")
+      .class("lf-row-main lf-command-reference-action")
       .children(
         h.span.class("lf-command-reference-title-words").children(entry.title),
         promoted
@@ -880,10 +863,12 @@ const EntryView = (
           : null,
       ),
     h.span
-      .class("lf-command-reference-key")
+      .class("lf-row-lead lf-command-reference-key")
       .children(entry.keySequence ? KeySequence(h, entry.keySequence) : null),
     entry.description
-      ? h.span.class("lf-command-reference-description").children(entry.description)
+      ? h.span
+          .class("lf-row-end lf-command-reference-description")
+          .children(entry.description)
       : null,
   ];
   const row = entry.actionable
@@ -1160,8 +1145,12 @@ export const CommandReference = Html.component({
             }),
             h.div
               .class("lf-command-reference-meta")
+              .attr("aria-hidden", "true")
+              .children(shown.metadata.shown),
+            h.span
+              .class("lf-quiet")
               .attr("aria-live", "polite")
-              .children(shown.metadata),
+              .children(shown.metadata.said),
             // The results scroll under their group headings, a reading region of their
             // own, which takes a Tab stop where it has something out of sight.
             ReadingRegions(h, {

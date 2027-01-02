@@ -848,6 +848,76 @@ test("the folded icon's status keeps its words while shown and reads the current
   await expect(page.locator(".lf-fp-peek")).toHaveText("Saved for later");
 });
 
+test("a status that asks the user to act shows wherever nothing else says it", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(LONG_PAGE);
+  const say = await served.claimForCodex();
+  let waits = true;
+  await page.route("**/api/state*", async (route) => {
+    // Asked for whole, since an answer otherwise leaves out what the tab already holds.
+    const { "leaf-state-key": _held, ...headers } = route.request().headers();
+    const response = await route.fetch({ headers });
+    const state = (await response.json()) as { activity: Record<string, unknown> };
+    if (waits) state.activity["step"] = { kind: "awaiting_user", since: null };
+    await route.fulfill({ response, json: state });
+  });
+  await page.clock.install();
+  await floating(page, served.url);
+  const asked = await appendComment(served, "Can we simplify the logging?");
+  const words = "Waiting for you in Codex";
+  const peek = page.locator(".lf-fp-peek[data-lf-shown]");
+  const shows = async (said: boolean) => {
+    await settled(page);
+    await expect(peek).toHaveCount(0);
+    await page.clock.runFor(4100);
+    if (said) await expect(peek).toHaveText(words);
+    else await expect(peek).toHaveCount(0);
+  };
+  await expectPlaceholder(page, new RegExp(`^${words}`));
+
+  await test.step("a draft in the field", async () => {
+    await writeField(field(page), "Is this the");
+    await shows(true);
+    await expect(field(page)).toHaveJSProperty("value", "Is this the");
+    await writeField(field(page), "");
+    await page.keyboard.press("Escape");
+    await expect(peek).toHaveCount(0);
+    await expectPlaceholder(page, new RegExp(`^${words}`));
+  });
+
+  await test.step("an answered thread open in the panel", async () => {
+    await fromBody(page, "t");
+    await expect(viewOf(page, "thread")).toBeVisible();
+    await say({ responds: asked }, "Yes. I'll cut the debug lines.");
+    await expect(viewOf(page, "thread").locator(".lf-msg")).toHaveCount(2);
+    await shows(true);
+    await pressKeys(page, "Escape");
+    await expect(peek).toHaveCount(0);
+  });
+
+  await test.step("Leaf's menu, which says it itself", async () => {
+    await fromBody(page, "o");
+    for (let i = 0; i < 3; i++) await pressKeys(page, "ArrowLeft");
+    await expect(viewOf(page, "menu")).toContainText(words);
+    await shows(false);
+    await pressKeys(page, "Escape");
+  });
+
+  await test.step("the panel folded, whose icon keeps its tooltip away", async () => {
+    await fromBody(page, ".");
+    await expectRest(page, "mark");
+    await shows(true);
+    await page.locator(".lf-fp-icon").hover();
+    await page.clock.runFor(2000);
+    await expect(page.getByRole("tooltip")).toHaveCount(0);
+    waits = false;
+    await appendComment(served, "Or drop it?");
+    await expect(peek).toHaveCount(0);
+  });
+});
+
 test("the field's title gives a status whole only where the field cuts it short", async ({
   page,
   serve,

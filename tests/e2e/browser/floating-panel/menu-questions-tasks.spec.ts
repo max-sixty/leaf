@@ -509,13 +509,18 @@ test("a failed save surfaces as an error in field, Errors, and Versions until fi
   await saveSource(served, page, second.replace("</main>", ""));
   await expectSays(page, "error");
   await expect(page.locator("#saved-text")).toHaveText("First valid save.");
-  await expectPlaceholder(page, /^Latest edit not shown/);
+  await expectPlaceholder(page, /^Latest edit not shown — ask .+ to fix it/);
   const menu = await panelMenu(page);
   await expect(menu.locator('[data-lf-row="errors"]')).toContainText("1");
   await menu.locator('.lf-fp-item[data-lf-row="versions"]').click();
   const failed = viewOf(page, "versions").locator(".lf-fp-failed");
   await expect(failed).toContainText("Latest edit couldn’t be shown");
-  await expect(failed.locator(".lf-fp-failed-error")).not.toBeEmpty();
+  // The check's own words are for the agent, so they wait behind a disclosure.
+  const found = failed.locator(".lf-fp-failed-error");
+  await expect(found).toBeHidden();
+  await failed.locator("summary").click();
+  await expect(found).toBeVisible();
+  await expect(found).not.toBeEmpty();
   await pressKeys(page, "Escape");
   await panelSettled(page, true, "menu");
   await pressKeys(page, "Escape");

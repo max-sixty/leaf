@@ -185,6 +185,9 @@ export type WidgetKeys = ScopeKeysParts & {
  *  from the same Model that disables its button, and each press sends its row's
  *  message, as a click on the control does.
  *
+ *  Keys Leaf can't read, as two rows with one `id` or one key, cost those rows their keys
+ *  and nothing of the drawing, and the agent hears of them (dom/keyboard/key-scopes.ts).
+ *
  *  The keys report while the user is where the view's `scope` stands. A widget that asks
  *  a question (`question`, as `h.props.id` names it) gives its answers, the rows marked
  *  `answer`, their digits (records/questions/digits.ts), which report while the user is

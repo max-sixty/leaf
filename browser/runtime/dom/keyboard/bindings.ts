@@ -8,8 +8,8 @@
    Binding spelling is canonical: modifiers are ordered `Mod`, `Alt`, `Shift`, and
    single-letter keys are lowercase. A produced punctuation glyph carries no Shift prefix
    because the keyboard layout owns that modifier. A scope is checked in that form as its
-   owner reports it (key-reading.ts, `checkedScope`), and `parsed` and `pressesOf` share
-   the supported modifiers `Mod`, `Alt`, and `Shift`. Unknown modifier names are errors
+   owner reports it (key-reading.ts, `readScope`), and `parsed` and `pressesOf` share
+   the supported modifiers `Mod`, `Alt`, and `Shift`. Unknown modifier names are faults
    rather than bindings that accidentally fire on a bare key. `spell` is the one
    platform-aware display of a binding. A command id is dotted and lowercase (`COMMAND_ID`), so the
    current sentence is never used as an identifier. */
@@ -151,13 +151,12 @@ const NAMED_KEY =
 // One canonical spelling for one press. Modifier order and the case of an alphabetic key
 // do not change what `pressesOf` matches, so allowing either to vary would let one scope
 // offer the same press twice under two spellings. A scope is required to use this form
-// (key-reading.ts, `checkedScope`).
-export const canonicalBinding = (binding: string, command: string) => {
+// (key-reading.ts, `readScope`).
+/** Why `command` can't bind `binding` as it is written, or null where it can. */
+export const bindingProblem = (binding: string, command: string) => {
   const { key, mods } = parsed(binding);
-  if ([...key].length > 1 && !NAMED_KEY.test(key))
-    throw new Error(
-      `leaf: ${command} binds ${binding}, which Leaf knows no key by; write what KeyboardEvent.key says, such as "ArrowLeft", or " " for the space bar`,
-    );
+  if ([...key].length !== 1 && !NAMED_KEY.test(key))
+    return `leaf: ${command} binds ${binding}, which Leaf knows no key by; write what KeyboardEvent.key says, such as "ArrowLeft", or " " for the space bar`;
   const letter = key.length === 1 && key.toLowerCase() !== key.toUpperCase();
   const named = key === " " || key.length > 1;
   const canonicalKey = letter ? key.toLowerCase() : key;
@@ -167,7 +166,10 @@ export const canonicalBinding = (binding: string, command: string) => {
   const canonicalMods = MODIFIERS.filter(
     (mod) => mods.includes(mod) && (mod !== "Shift" || letter || named),
   );
-  return [...canonicalMods, canonicalKey].join("+");
+  const canonical = [...canonicalMods, canonicalKey].join("+");
+  return binding === canonical
+    ? null
+    : `leaf: ${command} binds ${binding}; write the canonical ${canonical}`;
 };
 
 // A binding's machine-readable spelling for assistive technology. `Mod` is the one

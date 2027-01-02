@@ -27,17 +27,13 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { contents, registered } from "../../lib/effect-helpers.js";
+import { contents, nextPass, registered } from "../../lib/effect-helpers.js";
 import { readAtom, type AtomRead } from "../../base/state-atom.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
 import { objectIds } from "../../base/ids.js";
-import {
-  KeyAddress,
-  KeyRow,
-  KeyScope,
-  checkedScope,
-  sameAddress,
-} from "./key-reading.js";
+import { reportFailure } from "../../shared/failure.js";
+import { KEY_SCOPE } from "./key-location.js";
+import { KeyAddress, KeyRow, KeyScope, readScope, sameAddress } from "./key-reading.js";
 
 /** A press of a command: which, by which key, or null for one asked for without its key. */
 const KeyPress = Schema.Struct({
@@ -129,34 +125,57 @@ const RowsMessage = UiSchema.TaggedEnum({
   HeardPress: { press: KeyPress },
 });
 const owners = objectIds();
+// Tells the agent what an owner's commands got wrong, by the widget that draws them, if
+// one does: where its own keys stand (`of`), since a question's scope stands on the
+// group around the widget too.
+const tellFaults = ({ scope, of }: KeyScope, [first, ...more]: readonly string[]) => {
+  const named = (name: string) =>
+    document.querySelector(`[${KEY_SCOPE}~="${CSS.escape(name)}"]`);
+  const at = (of !== undefined && named(of)) || named(scope);
+  reportFailure(
+    at ?? document.documentElement,
+    new Error(more.length ? `${first}, and ${more.length} more such` : first),
+  );
+};
 // Files an owner's scope until its next one, or until the owner goes. The scope is
 // taken back a microtask later, once the next one has replaced it, so an owner keeps
 // its order among the owners of its place, which `?` lists its commands in.
 const File = Command.make(
   "Keyboard.file",
-  { args: { owner: Schema.Number, scope: KeyScope }, mode: "switch" },
-  ({ owner, scope }) =>
-    registered(() => {
-      const under = filedUnder(scope.scope);
-      const release = registry.mount(under);
-      registry.update(under, (filed) => new Map(filed).set(owner, scope));
-      return () =>
-        queueMicrotask(() => {
-          registry.update(under, (filed) =>
-            filed.get(owner) === scope
-              ? new Map([...filed].filter(([one]) => one !== owner))
-              : filed,
-          );
-          release();
-        });
-    }).pipe(Effect.andThen(Effect.never), Effect.scoped),
+  { args: { owner: Schema.Number, given: KeyScope }, mode: "switch" },
+  ({ owner, given }) =>
+    Effect.gen(function* () {
+      const { scope, faults } = readScope(given);
+      yield* registered(() => {
+        const under = filedUnder(scope.scope);
+        const release = registry.mount(under);
+        registry.update(under, (filed) => new Map(filed).set(owner, scope));
+        return () =>
+          queueMicrotask(() => {
+            registry.update(under, (filed) =>
+              filed.get(owner) === scope
+                ? new Map([...filed].filter(([one]) => one !== owner))
+                : filed,
+            );
+            release();
+          });
+      });
+      if (faults.length) {
+        // A widget's own element takes the scope's name in a later draw.
+        yield* nextPass;
+        tellFaults(scope, faults);
+      }
+      return yield* Effect.never;
+    }).pipe(Effect.scoped),
 );
 
 /** Reports an owner's commands while the owner draws it, and tells the owner each press of
  *  one. It draws nothing.
  *
- *  The scope is checked as the owner gives it (key-reading.ts, `checkedScope`), once for
- *  each value: one that can't be read fails this reporter alone. */
+ *  The scope is read as the owner gives it (key-reading.ts, `readScope`), once for each
+ *  value. A widget may draw its rows from data that changes long after its author tried
+ *  it, so what can't be read costs its rows their keys, never the drawing around them,
+ *  and the agent hears of it as of any failure of the widget. */
 export const KeyScopeRows = Component.define({
   name: "KeyScopeRows",
   props: Schema.Struct({
@@ -176,12 +195,11 @@ export const KeyScopeRows = Component.define({
 }).logic({
   init: ($) => {
     const owner = owners({});
-    return $.set(owner).run(File.make({ owner, scope: checkedScope($.props.scope) }));
+    return $.set(owner).run(File.make({ owner, given: $.props.scope }));
   },
   onPropsChange: () => RowsMessage.Rescoped(),
   update: {
-    Rescoped: ($) =>
-      $.run(File.make({ owner: $.model, scope: checkedScope($.props.scope) })),
+    Rescoped: ($) => $.run(File.make({ owner: $.model, given: $.props.scope })),
     HeardPress: ($, { press }) => {
       const row = pressedRow(press.to, [$.props.scope]);
       return row

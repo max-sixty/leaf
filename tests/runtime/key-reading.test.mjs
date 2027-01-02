@@ -7,7 +7,7 @@ import { Component, HtmlCommand } from "/vendor/effect-ui.js";
 import { QuickShortcuts } from "/runtime/dom/keyboard/bindings.js";
 import { Keyboard } from "/runtime/dom/keyboard/shown-keys.js";
 import { KeyScopeRows } from "/runtime/dom/keyboard/key-scopes.js";
-import { checkedScope, readKeys } from "/runtime/dom/keyboard/key-reading.js";
+import { readKeys, readScope } from "/runtime/dom/keyboard/key-reading.js";
 import {
   CaptureReference,
   CommandReference,
@@ -275,15 +275,10 @@ test("the list is what works here, each command once, innermost scope first", ()
   );
 });
 
-test("a declaration that can't be read is refused, with what to change", () => {
+test("a row that can't be read loses its key and says what to change", () => {
   /** @param {any[]} rows */
-  const refusal = (...rows) => {
-    try {
-      checkedScope(around("a scope", rows));
-    } catch (error) {
-      return /** @type {Error} */ (error).message.replace("leaf: ", "");
-    }
-  };
+  const refusal = (...rows) =>
+    readScope(around("a scope", rows)).faults[0]?.replace("leaf: ", "");
   const copy = (/** @type {string[]} */ keys, facts = {}) => row("a.copy", keys, facts);
   assert.equal(
     refusal(copy(["x"]), row("a.cut", ["x"])),
@@ -303,13 +298,30 @@ test("a declaration that can't be read is refused, with what to change", () => {
     "a scope names copy, which is not a command id, such as panel.close",
   );
   // A name no key has would leave the command without a key that runs it.
-  for (const name of ["Lft", "Space", "Shift+left", "Esc"])
+  for (const name of ["Lft", "Space", "Shift+left", "Esc", "10", ""])
     assert.equal(
       refusal(copy([name])),
       `a.copy binds ${name}, which Leaf knows no key by; write what KeyboardEvent.key says, such as "ArrowLeft", or " " for the space bar`,
     );
   assert.equal(refusal(copy([" ", "Mod+PageUp", "F12", "MediaPlayPause"])), undefined);
   assert.equal(refusal(row("school-week.copy", ["x"])), undefined);
+  // Rows drawn from data: each key that can be read runs the first row that has it.
+  const { scope } = readScope(
+    around("a scope", [
+      row("a.one", ["1"]),
+      row("a.one", ["2"]),
+      row("a.ten", ["10", "t"]),
+      row("a.tin", ["t"]),
+    ]),
+  );
+  assert.deepEqual(
+    scope.rows.map(({ command, keys }) => [command, keys]),
+    [
+      ["a.one", ["1"]],
+      ["a.ten", ["t"]],
+      ["a.tin", []],
+    ],
+  );
   assert.equal(
     refusal(copy(["x"], { last: true })),
     "a.copy is last for a key other than Escape",
@@ -390,8 +402,8 @@ test("the innermost mode standing names its words and its way out with that row'
   });
   assert.equal(read(at([null]), [draw]).mode?.says, "Draw");
   assert.equal(read(at([null]), [shared]).mode, null);
-  assert.throws(
-    () => checkedScope({ ...draw, mode: { says: "Draw", exit: "draw.leave" } }),
+  assert.match(
+    String(readScope({ ...draw, mode: { says: "Draw", exit: "draw.leave" } }).faults),
     /no row for/,
   );
 });

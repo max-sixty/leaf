@@ -41,13 +41,13 @@
    key only after (`spokenFor`), so a letter of another script stays with the list that
    takes letters or the scope that binds it.
 
-   A scope is checked as it is reported (`checkedScope`), so one that gives a key two
-   commands, or misspells one, fails its own report and leaves every other standing. */
+   A scope is read as it is reported (`readScope`), so a row that takes a key another has,
+   or misspells one, loses that key and leaves everything else standing. */
 import { HtmlKeyboard, Schema, type Html } from "/vendor/effect-ui.js";
 import {
   COMMAND_ID,
   bindingEnabledFor,
-  canonicalBinding,
+  bindingProblem,
   latinPress,
   parsed,
   pressesOf,
@@ -193,46 +193,54 @@ export const KeyScope = Schema.Union([
 ]);
 export type KeyScope = typeof KeyScope.Type;
 
-/** `scope`, or the reason it can't be read, for its owner. */
-export function checkedScope(scope: KeyScope): KeyScope {
+/** `scope` as the keyboard takes it, and what its owner must mend. A command named twice
+ *  stands once, and a key Leaf can't read, or one an earlier row has, is left off its
+ *  row, so each key that works runs one thing. */
+export function readScope(scope: KeyScope): {
+  readonly scope: KeyScope;
+  readonly faults: readonly string[];
+} {
   const where = scope.title ?? scope.scope;
+  const faults: string[] = [];
   const commands = new Set<string>();
   const takes = new Map<string, KeyRow>();
   const exit = scope.stands === "around" ? undefined : scope.mode?.exit;
   if (exit !== undefined && !scope.rows.some((row) => row.command === exit))
-    throw new Error(
-      `leaf: ${where} names ${exit} its way out, which it has no row for`,
-    );
-  for (const row of scope.rows) {
+    faults.push(`leaf: ${where} names ${exit} its way out, which it has no row for`);
+  const rows = scope.rows.flatMap((row) => {
+    if (commands.has(row.command)) {
+      faults.push(`leaf: ${where} declares ${row.command} twice`);
+      return [];
+    }
+    commands.add(row.command);
     if (!COMMAND_ID.test(row.command))
-      throw new Error(
+      faults.push(
         `leaf: ${where} names ${row.command}, which is not a command id, such as panel.close`,
       );
-    if (commands.has(row.command))
-      throw new Error(`leaf: ${where} declares ${row.command} twice`);
-    commands.add(row.command);
     if (row.last && row.keys.some((key) => key !== "Escape"))
-      throw new Error(`leaf: ${row.command} is last for a key other than Escape`);
+      faults.push(`leaf: ${row.command} is last for a key other than Escape`);
     if (row.misses && scope.claims !== "all")
-      throw new Error(
-        `leaf: ${row.command} takes misses in a scope that claims no key`,
-      );
-    for (const key of row.keys) {
-      const canonical = canonicalBinding(key, row.command);
-      if (key !== canonical)
-        throw new Error(
-          `leaf: ${row.command} binds ${key}; write the canonical ${canonical}`,
-        );
-      if (row.does !== "runs" && row.does !== "pending") continue;
+      faults.push(`leaf: ${row.command} takes misses in a scope that claims no key`);
+    const keys = row.keys.filter((key) => {
+      const problem = bindingProblem(key, row.command);
+      if (problem) {
+        faults.push(problem);
+        return false;
+      }
+      if (row.does !== "runs" && row.does !== "pending") return true;
       const prior = takes.get(key);
-      if (prior)
-        throw new Error(
+      if (prior) {
+        faults.push(
           `leaf: ${where} has two live meanings for ${key}: ${prior.title}; ${row.title}`,
         );
+        return false;
+      }
       takes.set(key, row);
-    }
-  }
-  return scope;
+      return true;
+    });
+    return [keys.length === row.keys.length ? row : { ...row, keys }];
+  });
+  return { scope: faults.length ? { ...scope, rows } : scope, faults };
 }
 
 /** The keys the focused control answers itself: its typing, the letters that choose an

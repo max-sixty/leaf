@@ -12,6 +12,7 @@ import {
   rendered,
 } from "../../harness/waits.ts";
 import { pageWidgets, widgetFixture } from "../../harness/widget-fixture.ts";
+import { consumeBrowserErrors } from "../../harness/watches.ts";
 import { goToAddress } from "../navigation/helpers.ts";
 
 test.use({ watchShifts: false });
@@ -418,12 +419,27 @@ test(
     );
     await openPage(page, served.url);
     const boxes = page.locator("#probe span[tabindex]");
-    await expect(boxes).toHaveCount(3);
+    await expect(boxes).toHaveCount(10);
 
     await boxes.nth(1).focus();
     await page.keyboard.press("ArrowRight");
     await expect(boxes.nth(1)).toHaveText("Ann at 1");
     await expect(boxes.nth(0)).toHaveText("Ann at 0");
+
+    // The second Ann has no command of her own, so her digit does nothing.
+    await page.keyboard.press("4");
+    await expect(page.locator("#probe output")).toHaveText("picked 3");
+    await page.keyboard.press("2");
+    await rendered(page);
+    await expect(page.locator("#probe output")).toHaveText("picked 3");
+    await page.keyboard.press("1");
+    await expect(page.locator("#probe output")).toHaveText("picked 0");
+
+    // The agent hears of it, by the widget it is in.
+    await consumeBrowserErrors(
+      page,
+      '<lf-keyboard-probe id="probe"> failed: leaf: Picking a box declares box.pick-ann twice',
+    );
   },
 );
 

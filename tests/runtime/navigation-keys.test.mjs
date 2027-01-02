@@ -12,7 +12,7 @@ window.fetch = async () =>
   new Response("", { status: 200, headers: { "content-type": "text/css" } });
 
 import { readAtom } from "/runtime/base/state-atom.js";
-import { checkedScope } from "/runtime/dom/keyboard/key-reading.js";
+import { readScope } from "/runtime/dom/keyboard/key-reading.js";
 import { keyReading } from "/runtime/dom/keyboard/shown-keys.js";
 import { acceptData } from "/runtime/host/data.js";
 import { PageKeys } from "/runtime/panel/page-keys/page.js";
@@ -534,26 +534,7 @@ test("native controls keep their own keys from enclosing scopes and leave the pa
   );
 });
 
-test("scopes refuse duplicate live keys and shadow outer scopes binding by binding", async (t) => {
-  assert.throws(
-    () =>
-      checkedScope({
-        scope: "ambiguous",
-        stands: "around",
-        title: "Ambiguous",
-        rows: [
-          { command: "test.first", title: "First meaning", keys: ["F2"], does: "runs" },
-          {
-            command: "test.second",
-            title: "Second meaning",
-            keys: ["F2"],
-            does: "runs",
-          },
-        ],
-      }),
-    /two live meanings for F2/,
-  );
-
+test("two commands one of which runs share a key, and scopes shadow outer scopes binding by binding", async (t) => {
   const exclusive = {
     scope: "exclusive",
     stands: "around",
@@ -568,7 +549,7 @@ test("scopes refuse duplicate live keys and shadow outer scopes binding by bindi
       },
     ],
   };
-  assert.doesNotThrow(() => checkedScope(exclusive));
+  assert.deepEqual(readScope(exclusive).faults, []);
 
   const host = document.createElement("div");
   host.innerHTML = `

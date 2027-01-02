@@ -1,7 +1,6 @@
 export {
   codePieces,
   ensureSyntaxLanguage,
-  hangColumns,
   type PaintedRange,
   paintTokens,
   sourceCodeLanguage,
@@ -10,3 +9,4 @@ export {
   tokenHighlight,
   tokenLines,
 } from "../shared/syntax-tokens.js";
+export { hangColumns } from "../shared/code-hang.js";

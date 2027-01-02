@@ -884,7 +884,7 @@ lf-orders-log {
   padding: 0 8px;
   border-radius: 6px;
 }
-/* The column heads stay in view down the log, and a row Leaf scrolls to lands below them. */
+/* The column heads stay in view down the log. */
 .lhead {
   position: sticky;
   top: var(--lf-top, 0px);
@@ -907,7 +907,6 @@ lf-orders-log {
 }
 .lrow.q {
   cursor: pointer;
-  scroll-margin-top: calc(var(--lf-top, 0px) + 34px);
 }
 .lrow.q.open {
   background-color: var(--inset);

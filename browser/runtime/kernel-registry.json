@@ -60,6 +60,7 @@
       "--lf-raise-1",
       "--lf-raise-2",
       "--lf-ring-at",
+      "--lf-row-pad",
       "--lf-rows-foot",
       "--lf-rule",
       "--lf-sans",

@@ -768,11 +768,10 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     padding-inline: var(--lf-rows-bleed);
   }
   /* The reference is a list a reader scans for a command and then reads its keys, so
-     each key leads the words it runs, as Gmail's `?` sets it: its keys, set against
-     the command, then the command, then its description. The keys
-     share one column, as wide as `g letters`, so every command starts on one edge;
-     a step's alternatives stand as keys of their own, two to a line, so Move's six
-     take three. The user chose this over three others: each key 10px after
+     each key leads the words it runs, as Gmail's `?` sets it: its keys, then the
+     command, then its description. The keys share one column, as wide as `g letters`,
+     so every command starts on one edge; a step's alternatives stand as keys of their
+     own, two to a line, so Move's six take three. The user chose this over three others: each key 10px after
      its command, which zigzagged down the list; keys at the row's end, a dialog's
      width from their words; and one column after the widest command. Rejected too: a
      table whose key column is a fixed 104px, which stands a lone key some 80px from its
@@ -1643,7 +1642,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     display: contents;
   }
   .lf-page-map-body > .lf-rows-empty {
-    margin-inline: -8px;
+    margin-inline: calc(-1 * var(--lf-row-pad));
   }
 
   @media (forced-colors: active) {

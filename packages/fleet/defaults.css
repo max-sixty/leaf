@@ -54,7 +54,7 @@ lf-fleet {
   --lf-fleet-lead: 14px;
   /* Where a row's name starts: past the shared row's padding, the mark's column and the
    * gap after it (controls.css, `.lf-row`). */
-  --lf-fleet-name: calc(8px + var(--lf-fleet-lead) + 8px);
+  --lf-fleet-name: calc(2 * var(--lf-row-pad) + var(--lf-fleet-lead));
   background: var(--lf-surface);
 }
 
@@ -227,12 +227,13 @@ lf-fleet {
   .lf-rows-group > .lf-rows-head,
   .lf-rows-group > .lf-rows-head > .lf-fleet-band-toggle {
     padding-inline: calc(var(--lf-fleet-inset, 0px) + var(--lf-fleet-name))
-      calc(var(--lf-fleet-inset, 0px) + 8px);
+      calc(var(--lf-fleet-inset, 0px) + var(--lf-row-pad));
   }
 
   .lf-rows-group > .lf-rows-head > .lf-fleet-band-toggle::before {
     inset-inline-start: calc(
-      var(--lf-fleet-inset, 0px) + 8px + (var(--lf-fleet-lead) - 0.8em) / 2
+      var(--lf-fleet-inset, 0px) + var(--lf-row-pad) + (var(--lf-fleet-lead) - 0.8em) /
+        2
     );
   }
 
@@ -416,14 +417,9 @@ lf-fleet {
     background: var(--lf-ok);
   }
 
-  /* Summary's dot follows its name, and stands where it does whether or not a count
-   * comes after it. */
+  /* Summary's dot follows its name. */
   .lf-fleet-row-main > .lf-fleet-unread {
     align-self: center;
-  }
-
-  .lf-fleet-row-main:last-child > .lf-fleet-unread {
-    margin-inline-end: calc(12px + var(--lf-fleet-count-size));
   }
 
   .lf-fleet-row-end > .lf-fleet-unread {
@@ -509,7 +505,7 @@ lf-fleet {
     content: "";
     position: absolute;
     inset-block: -1px 0;
-    inset-inline-start: calc(-8px - var(--lf-fleet-lead) / 2);
+    inset-inline-start: calc(-1 * var(--lf-row-pad) - var(--lf-fleet-lead) / 2);
     border-inline-start: 1px solid var(--lf-rule);
   }
 
@@ -625,7 +621,7 @@ lf-fleet {
 
     /* Requests and Summary have no ··· to keep clear of. */
     :is(.lf-fleet-request, .lf-fleet-summary-row, .lf-fleet-unpaged) > .lf-fleet-row {
-      padding-inline-end: 8px;
+      padding-inline-end: var(--lf-row-pad);
     }
 
     .lf-fleet-more-slot {
@@ -1149,7 +1145,7 @@ lf-fleet {
     padding: 0;
     font: var(--lf-font-ui);
     /* The list's inset and the shared row's padding, so all its words start on one line. */
-    --lf-fleet-pop-inset: calc(var(--lf-sp-1) + 8px);
+    --lf-fleet-pop-inset: calc(var(--lf-sp-1) + var(--lf-row-pad));
     overflow: hidden;
   }
 
@@ -1266,12 +1262,12 @@ lf-fleet {
   }
 
   .lf-fleet-pop-act {
-    padding-inline: 8px;
+    padding-inline: var(--lf-row-pad);
     font: var(--lf-font-small);
   }
 
   .lf-fleet-pop-link {
-    margin-inline: auto 8px;
+    margin-inline: auto var(--lf-row-pad);
     font: var(--lf-font-small);
     color: var(--lf-accent);
     text-decoration: none;

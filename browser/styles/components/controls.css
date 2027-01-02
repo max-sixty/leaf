@@ -2862,7 +2862,7 @@ img[data-lf-media-zoom] {
   box-sizing: border-box;
   width: 100%;
   min-height: max(30px, var(--lf-target-min));
-  padding: 5px 8px;
+  padding: 5px var(--lf-row-pad);
   line-height: var(--lf-ui-lh);
 }
 /* The list and each row's wrapper size their rows through min-content, as tall as their
@@ -2892,7 +2892,7 @@ img[data-lf-media-zoom] {
   display: grid;
   place-items: center end;
   min-height: 1lh;
-  margin-inline-end: 8px;
+  margin-inline-end: var(--lf-row-pad);
   color: var(--lf-muted);
   font-variant-numeric: tabular-nums;
 }
@@ -2941,7 +2941,7 @@ img[data-lf-media-zoom] {
   align-items: baseline;
   justify-content: space-between;
   margin: 0;
-  padding: 5px 8px 1px;
+  padding: 5px var(--lf-row-pad) 1px;
   font: var(--lf-font-small);
   font-weight: 600;
   color: var(--lf-muted);
@@ -3032,7 +3032,7 @@ img[data-lf-media-zoom] {
   box-sizing: border-box;
   block-size: var(--lf-rows-band);
   margin: var(--lf-sp-1) calc(-1 * var(--lf-rows-bleed, 0px));
-  padding: 0 calc(var(--lf-rows-bleed, 0px) + 8px);
+  padding: 0 calc(var(--lf-rows-bleed, 0px) + var(--lf-row-pad));
   background: color-mix(in srgb, var(--lf-ink) 6%, var(--lf-surface));
 }
 /* A band keeps one gap on both sides, so a group of one row reads as centered between its
@@ -3074,7 +3074,7 @@ img[data-lf-media-zoom] {
   align-items: center;
   min-height: 0;
   block-size: 100%;
-  padding: 0 calc(var(--lf-rows-bleed, 0px) + 8px);
+  padding: 0 calc(var(--lf-rows-bleed, 0px) + var(--lf-row-pad));
 }
 .lf-rows-group > .lf-rows-head > .lf-row::before {
   position: absolute;
@@ -3090,7 +3090,7 @@ img[data-lf-media-zoom] {
    a band would, or it would read as one more of them. */
 .lf-rows-empty {
   margin: 0;
-  padding: 5px 8px;
+  padding: 5px var(--lf-row-pad);
   color: var(--lf-muted);
 }
 .lf-rows-group:not(:empty) + .lf-rows-empty {

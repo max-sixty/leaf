@@ -44,10 +44,12 @@ import {
   widgetProps,
   withKeys,
   onLocationChange,
+  onPress,
 } from "/runtime/leaf.js";
 import { bodyText } from "/runtime/lib/data-body.js";
 import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { setAttrIfChanged } from "/runtime/lib/dom-diff.js";
+import { motionTime } from "/runtime/lib/motion-timing.js";
 import { measure } from "/runtime/lib/shown-box.js";
 import { placedTip } from "/runtime/lib/tooltip.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
@@ -538,6 +540,13 @@ const ChartSurface = Mount.makeStream(
         });
 
         let compiled: { source: string; body: Function } | undefined;
+        let drawnValues: unknown;
+        let pressed = false;
+        const unhear = onPress(() => {
+          pressed = true;
+          return () => void (pressed = false);
+        });
+        yield* Effect.addFinalizer(() => Effect.sync(unhear));
         const drawPlot = Stream.runForEach(Stream.fromQueue(redraw), () =>
           Effect.gen(function* () {
             const bundle = yield* Effect.promise(loadPlot);
@@ -572,6 +581,10 @@ const ChartSurface = Mount.makeStream(
             place = again(place);
             away = again(away);
             drawing = next;
+            // While the user holds a press, as to drag a slider, the bars stay with it.
+            if (before && values !== drawnValues && !pressed)
+              next.moveFrom(before, motionTime("--lf-motion-fold", node));
+            drawnValues = values;
             clearWalk();
             next.nodes.dot.id = shown.ring;
             next.present(at);

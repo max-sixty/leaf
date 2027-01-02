@@ -154,6 +154,10 @@ export interface HarnessesService {
     event: string,
     message: string,
   ) => Readonly<Record<string, unknown>>;
+  readonly worksPast: (
+    harness: HarnessInstance,
+    ended: DateTime.Utc,
+  ) => Effect.Effect<boolean>;
   readonly reconcileTurn: (
     harness: HarnessInstance,
     payload: HookPayload,
@@ -436,6 +440,9 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
         formatHookContext: (name, event, message) =>
           runtimes[name].formatHookContext?.(event, message) ??
           defaultHookContext(event, message),
+        worksPast: (harness, ended) =>
+          runtimes[harness.name].worksPast?.(harness.session, ended) ??
+          Effect.succeed(false),
         reconcileTurn: (harness, payload, expected) =>
           runtimes[harness.name].reconcileTurn?.(harness, payload, expected) ??
           Effect.succeed(expected),

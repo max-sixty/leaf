@@ -1830,7 +1830,7 @@ withTaskWorkspace(STATE_MACHINE_SUITE, (it) => {
               addr,
               "--progress",
               "--text",
-              "Waiting on the build",
+              "Waiting on `the` **build**",
             );
             assert.deepStrictEqual(prog["start"], { item: ownId });
           }

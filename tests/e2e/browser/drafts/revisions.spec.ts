@@ -51,6 +51,7 @@ import {
   withContext,
   writeDraftElsewhere,
 } from "./helpers.ts";
+import { leafReload } from "../startup/helpers.ts";
 
 interface RevWindow extends Window {
   __lfEditingDraft?: { node: Node; parent: Node; next: Node | null };
@@ -270,10 +271,7 @@ test("empty panel reply stays focused across in-place revision and defers execut
   await expect(meta).toHaveAttribute("content", String(rev + 1));
   await expect(ed).toBeFocused();
 
-  await Promise.all([
-    page.waitForNavigation({ waitUntil: "commit" }),
-    blurActive(page),
-  ]);
+  await Promise.all([leafReload(page, { waitUntil: "commit" }), blurActive(page)]);
   await waitUntilReady(page);
   await waitForRevision(page, rev + 2);
   expect(await timeOrigin(page)).not.toBe(birth);

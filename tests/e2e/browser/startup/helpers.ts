@@ -12,7 +12,7 @@ import {
 import { authenticatedUrl, leafPage, type ServeFixture } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
 import { holdRoutes } from "../../harness/waits.ts";
-import { consumeBrowserErrors } from "../../harness/watches.ts";
+import { consumeBrowserErrors, drainBrowserErrors } from "../../harness/watches.ts";
 import { widgetFixture } from "../../harness/widget-fixture.ts";
 
 export const askedAgain = (url: string) =>
@@ -208,6 +208,24 @@ export function wakePage(served: Served, text = "Wake.") {
   return served.appendEvent({ kind: "comment", author: "user", revision: 1, text });
 }
 
+/** The document that comes of a reload Leaf asks for. Leaf marks the address first
+ *  (`reloadDocument` in browser/runtime/transport/server-client.ts), which Firefox reports
+ *  as a navigation of its own before the reload, so this waits for the new document to
+ *  take the mark off. */
+export const leafReload = (
+  page: Page,
+  options: { readonly waitUntil?: "commit" } = {},
+) =>
+  page.waitForNavigation({
+    ...options,
+    url: (url) => !url.searchParams.has("_leaf-reload"),
+  });
+
+/** Firefox warns of a layout it forces itself as a page is left that its entry still
+ *  holds back (`blocking="render"`), even one with no script of its own. */
+export const drainHeldPageLeft = (page: Page) =>
+  drainBrowserErrors(page, "Layout was forced before the page was fully loaded");
+
 export async function afterWake<T>(
   wait: Promise<T>,
   served: Served,
@@ -227,10 +245,11 @@ export async function holdRuntimeReloadAtLeaf(
   const unroute = await answerAsAnotherRuntime(page);
   try {
     await holdRoutes(page, "**/leaf.js", async (held) => {
-      await afterWake(page.waitForNavigation({ waitUntil: "commit" }), served);
+      await afterWake(leafReload(page, { waitUntil: "commit" }), served);
       await held;
       await page.waitForFunction(() => document.readyState !== "loading");
       await whileHeld();
+      drainHeldPageLeft(page);
     });
   } finally {
     await unroute();

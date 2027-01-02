@@ -2323,8 +2323,9 @@
   .lf-fp-icon[data-lf-anchored][data-lf-cleared] > .lf-badges > .lf-fp-badge {
     box-shadow: 0 0 0 2px var(--lf-ok-tint);
   }
+  /* A press on the seat's border is the icon's too, past the button's own 1px. */
   .lf-fp-icon[data-lf-anchored]::after {
-    inset: 0;
+    inset: -2px;
   }
   .lf-fp-icon[data-lf-anchored] > .lf-badges {
     inset: calc(-1 * (var(--lf-badge-seat) + 1px))

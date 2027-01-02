@@ -104,10 +104,11 @@ test("an icon seat holds the icon, toggles cleanly, and isolates chrome rest", a
   await expect(panel.locator(".lf-fp-icon")).toHaveCount(0);
 
   const [seatBox, iconBox] = await Promise.all([boxOf(seat), boxOf(leaf)]);
-  for (const k of ["x", "y", "width", "height"] as const)
-    expectNear(iconBox[k], seatBox[k], 1);
-
-  await leaf.click();
+  // The button fills the box inside its border, and a press on the border is on it too.
+  for (const k of ["x", "y"] as const) expectNear(iconBox[k], seatBox[k], 1);
+  for (const k of ["width", "height"] as const)
+    expectNear(iconBox[k], seatBox[k] - 2, 0.5);
+  await page.mouse.click(seatBox.x + seatBox.width / 2, seatBox.y + 0.5);
   await expect(panel).toHaveAttribute("data-lf-open", "threads");
   await expect(leaf).toHaveAttribute("aria-expanded", "true");
   await expect(leaf).toHaveAttribute("aria-label", /^Close\b/);

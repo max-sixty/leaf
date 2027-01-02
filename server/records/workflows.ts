@@ -14,7 +14,7 @@ import {
 } from "../../browser/runtime/shared/work-status";
 import { getOrInsert } from "../platform/util";
 import type { LfElementRecord } from "../source/html";
-import type { SourceReading } from "../source/reading";
+import { type SourceReading, questionSources } from "../source/reading";
 import type { ComposedRegistry } from "../source/registry";
 import { type EventMap, type EventRecord, knownInput } from "./events";
 import { goalSteps } from "./goals";
@@ -28,6 +28,7 @@ import {
   type QuestionRecord,
   applyTaskGates,
   pageQuestions,
+  settledClears,
   threadQuestionReadings,
 } from "./questions";
 import type { ServedAsk, ServedStart, ServedWorkflow } from "./served-readings";
@@ -69,15 +70,20 @@ interface Handoff {
   readonly newest: ReadonlyMap<string, number>;
 }
 
+/** What the agent must hear of a change to: the questions that wait on someone or have an
+ *  answer, each with the event that answered it, the clears on settled ones, and the
+ *  answers the agent owes. */
 interface AttentionReading {
-  readonly questions: ReadonlyArray<string>;
+  readonly questions: ReadonlyArray<readonly [id: string, answer: string | null]>;
+  readonly clears: ReadonlyArray<string>;
   readonly answers: ReadonlyArray<string>;
 }
 
 export const attentionReading = (work: WorkReading): AttentionReading => ({
-  questions: work.questions.unanswered
-    .filter((item) => item.next_actor !== null)
-    .map((item) => item.id),
+  questions: work.questions.all
+    .filter(({ next_actor, answer }) => next_actor !== null || answer !== null)
+    .map(({ id, answer }) => [id, answer?.event?.id ?? null]),
+  clears: work.settledClears,
   answers: work.updates.all
     .filter((record) => record.next_actor === "agent")
     .map((record) => record.id),
@@ -531,6 +537,20 @@ export class WorkReading {
       this._questions = collection(records);
     }
     return this._questions;
+  }
+
+  get settledClears(): ReadonlyArray<string> {
+    const { page, thread, structure, registry } = this;
+    return [
+      ...(page !== null
+        ? settledClears(page.reading.questionSources, page.projection, page.registry)
+        : []),
+      ...settledClears(
+        questionSources(structure, registry),
+        thread.projection,
+        registry,
+      ),
+    ];
   }
 
   private get handoff(): Handoff {

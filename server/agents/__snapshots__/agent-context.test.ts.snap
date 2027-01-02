@@ -291,8 +291,8 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "applies_to": [
         "handling.action",
       ],
-      "chars": 58,
-      "opening": "The user cleared their answer, so the question asks",
+      "chars": 273,
+      "opening": "The user cleared their answer, so correct whatever on",
       "when": [
         {
           "properties": {

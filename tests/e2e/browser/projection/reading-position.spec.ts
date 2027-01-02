@@ -1001,6 +1001,14 @@ for (const { name, was, now, line, down = 0 } of [
     line: "Finding 20 names",
   },
   {
+    name: "prose put in a tab that isn't showing",
+    was: reviewedWords,
+    now:
+      `<lf-tabs id="rounds"><lf-tab id="round-2" label="Second round">${roundTwo}</lf-tab>` +
+      `<lf-tab id="round-1" label="First round">${reviewedWords}</lf-tab></lf-tabs>`,
+    line: "Finding 20 names",
+  },
+  {
     name: "a diff put in a closed section",
     was: reviewedDiff(),
     now: `${roundTwo}${FIRST_REVIEW}${reviewedDiff()}</details>`,

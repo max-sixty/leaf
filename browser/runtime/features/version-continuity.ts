@@ -412,10 +412,13 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
     if (!read) return restoreView(view, currentIntent);
     const { page, folded } = read;
     const reading = { ...view, page };
-    if (folded.words) reveal(folded.words, currentIntent);
+    const shown = folded.words && reveal(folded.words, currentIntent);
     restoreView(reading, currentIntent);
-    if (!folded.widget) return;
-    await revealAnchor(folded.widget, folded.anchor, currentIntent);
+    // A widget draws what opens in it, such as a tab's view, after the reveal returns.
+    if (folded.widget)
+      await revealAnchor(folded.widget, folded.anchor, currentIntent);
+    else if (shown?.pending) await shown.ready;
+    else return;
     if (currentIntent()) restoreOnceDrawn(reading, currentIntent);
   }
 

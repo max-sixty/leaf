@@ -92,6 +92,8 @@ function livePage(overrides = {}) {
   };
 }
 
+const NONE = new Set();
+
 test("parseRepoWorktree recognizes Codex, linked worktree, and workspace layouts", () => {
   assert.deepEqual(parseRepoWorktree(null), {
     repo: "No repository",
@@ -175,7 +177,7 @@ test("normalizePages classifies standing, urgency, and terminal vs stranded band
   );
   const sections = buildRailSections(entries, {
     search: "",
-    off: {},
+    putOff: NONE,
     requests: [],
     heldRequests: null,
     railOrder: {},
@@ -423,7 +425,7 @@ test("the summary counts what waits under each goal, in the agent's order", () =
 
 const OPTIONS = {
   search: "",
-  off: {},
+  putOff: NONE,
   requests: [],
   heldRequests: null,
   railOrder: {},
@@ -513,7 +515,7 @@ test("a session left with only messages to read moves to Unread, whatever its ra
     })),
   });
   const asking = listed([QUESTION]);
-  const before = syncRailOrder(railEntries(asking), {}, {}, 0);
+  const before = syncRailOrder(railEntries(asking), NONE, {}, 0);
   assert.deepEqual(keys(sections(asking, before.order, ranked)[0]), [
     "top",
     "works",
@@ -521,7 +523,7 @@ test("a session left with only messages to read moves to Unread, whatever its ra
     "silent",
   ]);
   const answered = listed([]);
-  const after = syncRailOrder(railEntries(answered), {}, before.order, before.seq);
+  const after = syncRailOrder(railEntries(answered), NONE, before.order, before.seq);
   assert.deepEqual(
     sections(answered, after.order, ranked).map((s) => [s.id, keys(s)]),
     [
@@ -555,7 +557,7 @@ test("the agent's rank orders rows within each group, with rows it left out last
   });
   // A repeated row keeps its first place.
   assert.equal(order.c.rank, 1);
-  const { order: railOrder } = syncRailOrder(railEntries(pages), {}, {}, 0);
+  const { order: railOrder } = syncRailOrder(railEntries(pages), NONE, {}, 0);
   // `d` ranks first, and stands first though its agent is at work.
   assert.deepEqual(keys(sections(pages, railOrder, order)[0]), ["d", "c", "a", "b"]);
 });
@@ -583,7 +585,7 @@ test("a session marked finished stands under Finished only while it has nothing 
   const drawn = (pages, slots) =>
     sections(pages, slots, order).map((s) => [s.id, keys(s), s.open]);
   const idle = listed({});
-  const first = syncRailOrder(railEntries(idle, {}, order), {}, {}, 0);
+  const first = syncRailOrder(railEntries(idle, {}, order), NONE, {}, 0);
   assert.deepEqual(drawn(idle, first.order), [
     ["finished", ["a", "b"], true],
     ["quiet", ["c"], false],
@@ -599,9 +601,9 @@ test("a session marked finished stands under Finished only while it has nothing 
   const entries = railEntries(busy, {}, order);
   const b = entries.find(({ key }) => key === "b");
   assert.equal(finishedAs(b, order), null);
-  const held = syncRailOrder(entries, {}, first.order, first.seq, true);
+  const held = syncRailOrder(entries, NONE, first.order, first.seq, true);
   assert.deepEqual(drawn(busy, held.order)[0], ["finished", ["a", "b"], true]);
-  const released = syncRailOrder(entries, {}, held.order, held.seq);
+  const released = syncRailOrder(entries, NONE, held.order, held.seq);
   assert.deepEqual(drawn(busy, released.order), [
     ["working", ["b"], true],
     ["finished", ["a"], true],
@@ -610,7 +612,12 @@ test("a session marked finished stands under Finished only while it has nothing 
 
   // Once it stops, the agent hasn't judged what that turn left.
   const stopped = listed({ turn: "turn-2" });
-  const settled = syncRailOrder(railEntries(stopped, {}, order), {}, released.order, 9);
+  const settled = syncRailOrder(
+    railEntries(stopped, {}, order),
+    NONE,
+    released.order,
+    9,
+  );
   assert.deepEqual(drawn(stopped, settled.order), [
     ["finished", ["a"], true],
     ["quiet", ["b", "c"], false],
@@ -632,12 +639,12 @@ test("a session that leaves the listing keeps a row in its place, with nothing t
     })),
   });
   const held = railEntries(normalizePages(pages, BASE), {}, order);
-  const slots = syncRailOrder(held, {}, {}, 0);
+  const slots = syncRailOrder(held, NONE, {}, 0);
   const entries = withGone(
     railEntries(normalizePages([pages[2]], BASE), {}, order),
     held,
   );
-  const railOrder = syncRailOrder(entries, {}, slots.order, slots.seq, true).order;
+  const railOrder = syncRailOrder(entries, NONE, slots.order, slots.seq, true).order;
   const built = (finishedOpen) =>
     buildRailSections(entries, {
       ...OPTIONS,
@@ -673,7 +680,7 @@ test("a new row places at once; another move waits while the move is held", () =
     [asks("a"), livePage({ page_key: "b", title: "B" })],
     BASE,
   );
-  const s1 = syncRailOrder(railEntries(first), {}, {}, 0);
+  const s1 = syncRailOrder(railEntries(first), NONE, {}, 0);
   assert.equal(s1.order.a.band, "needs_attention");
   assert.equal(s1.order.b.band, "quiet");
 
@@ -683,7 +690,7 @@ test("a new row places at once; another move waits while the move is held", () =
     BASE,
   );
   const entries = railEntries(next);
-  const held = syncRailOrder(entries, {}, s1.order, s1.seq, true);
+  const held = syncRailOrder(entries, NONE, s1.order, s1.seq, true);
   assert.deepEqual(held.order.a, s1.order.a);
   assert.deepEqual(held.order.b, s1.order.b);
   assert.equal(held.order.c.band, "needs_attention");
@@ -709,7 +716,7 @@ test("a new row places at once; another move waits while the move is held", () =
   assert.equal(isHeld(row("b"), held.order), false);
 
   // Once the reader leaves, both moves apply; a moved row joins its group's end.
-  const released = syncRailOrder(entries, {}, held.order, held.seq);
+  const released = syncRailOrder(entries, NONE, held.order, held.seq);
   assert.equal(released.order.a.band, "quiet");
   assert.equal(isHeld(row("a"), released.order), false);
   assert.deepEqual(
@@ -950,10 +957,8 @@ test("one put off goes to the end of the line, and the rest of its page comes be
   ]);
   assert.equal(isPutOff(stalled, off), false);
 
-  // The strip stays on what the user came to, and on nothing once that is answered.
   const answered = lineOf([livePage({ page_key: "a", questions: [question("a2")] })]);
-  assert.equal(waitsOn(answered, "a", null).key, a2.key);
-  assert.equal(waitsOn(answered, "a", a1.key), null);
+  assert.equal(waitsOn(answered, "a").key, a2.key);
   assert.equal(nextInLine(lineOf([]), "a"), null);
 });
 
@@ -1306,9 +1311,9 @@ test("a session New session started leads the list until the user has opened a p
   );
 
   // Opening one moves it once the reader has left the sidebar, and no other row until then.
-  const before = syncRailOrder(entries(), {}, {}, 0);
+  const before = syncRailOrder(entries(), NONE, {}, 0);
   const sync = (held) =>
-    syncRailOrder(entries("second"), {}, before.order, before.seq, held).order;
+    syncRailOrder(entries("second"), NONE, before.order, before.seq, held).order;
   const held = { railOrder: sync(true) };
   assert.deepEqual(shown(entries("second"), held), shown(entries()));
   assert.deepEqual(shown(entries("second"), { railOrder: sync(false) }), [

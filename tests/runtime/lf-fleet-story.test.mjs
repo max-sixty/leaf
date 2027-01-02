@@ -1217,7 +1217,7 @@ test("Summary counts what waits under each goal, and adapts when narrow", () => 
   });
 });
 
-test("the strip stands on the question the user picked, and on one asked as they read", () => {
+test("a question asked as the user reads brings no strip over the page, and one they pick or go on to does", () => {
   const film = "a".repeat(32);
   const asking = (...questions) =>
     fleetPages(rawPage(film, "Cut the film", { questions }));
@@ -1225,12 +1225,38 @@ test("the strip stands on the question the user picked, and on one asked as they
     setupFleet(s, { pages: asking() });
     assert.equal(s.model.at, null);
     s.shared(FleetLivePages, asking("q1", "q2"));
+    assert.equal(s.model.at, null);
+    s.send({ _tag: "GoOn" }).resolve(HtmlCommand.ScrollIntoView, { found: true });
     assert.equal(s.model.at, `${film}:widget:q1`);
     s.send({ _tag: "SelectPage", pageKey: film, target: "q2", thread: null }).resolve(
       HtmlCommand.ScrollIntoView,
       { found: true },
     );
     assert.equal(s.model.at, `${film}:widget:q2`);
+  });
+});
+
+test("a row in Not now whose question changes stays there until the user leaves the sidebar", () => {
+  const film = "a".repeat(32);
+  const question = `${film}:widget:q1`;
+  const state = {
+    defer: unitMap({ [question]: { question, says: "q1|", unread: [], turn: 1 } }),
+  };
+  const page = rawPage(film, "Cut the film", { questions: ["q1"] });
+  const reworded = (title) =>
+    fleetPages({
+      ...page,
+      questions: page.questions.map((one) => ({ ...one, title })),
+    });
+  storyTest(Fleet, fleetProps({ state }), (s) => {
+    setupFleet(s, { pages: fleetPages(page) });
+    s.send({ _tag: "PointerInRail", inside: true });
+    assert.deepEqual(s.model.held.putOff, [`session-${film}`]);
+    s.shared(FleetLivePages, reworded("Once"));
+    assert.equal(s.model.railOrder[s.model.held.putOff[0]], undefined);
+    s.send({ _tag: "PointerInRail", inside: false });
+    s.shared(FleetLivePages, reworded("Twice"));
+    assert.equal(Object.keys(s.model.railOrder).length, 1);
   });
 });
 

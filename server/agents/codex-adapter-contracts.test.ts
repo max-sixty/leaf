@@ -326,7 +326,7 @@ interface TaskEnv {
     turn?: string | null,
     extra?: Rec,
   ) => Effect.Effect<string, unknown>;
-  readonly begin: (turn?: string) => Effect.Effect<string, unknown>;
+  readonly begin: (turn?: string, prompt?: string) => Effect.Effect<string, unknown>;
   readonly adapterStep: () => Effect.Effect<boolean, unknown>;
   readonly offers: () => OffersHandle;
   readonly restartAdapter: () => void;
@@ -503,9 +503,9 @@ const withCodexTask = <A, E, R>(
           );
           return out.join("\n");
         });
-      const begin = (turn = "user-turn") =>
+      const begin = (turn = "user-turn", prompt?: string) =>
         provide(rollout.started(turn)).pipe(
-          Effect.andThen(hook("UserPromptSubmit", turn)),
+          Effect.andThen(hook("UserPromptSubmit", turn, prompt ? { prompt } : {})),
         );
 
       return yield* use({
@@ -1878,10 +1878,7 @@ describe("codex adapter contracts — desktop wake, partial ack, pointer windows
             const later1 = yield* t.comment("And the footer");
             assert.isFalse(yield* t.adapterStep());
             const q1 = t.queued[0]!;
-            yield* t.rollout.started("queued-turn");
-            yield* t.hook("UserPromptSubmit", "queued-turn", {
-              prompt: deliveryPointerXml(q1),
-            });
+            yield* t.begin("queued-turn", deliveryPointerXml(q1));
             yield* delivery.cmdDeliveryRead(q1);
             const postOut = yield* t.hook("PostToolUse", "queued-turn");
             assert.deepStrictEqual(inlinedIds(postOut), [later1.id]);
@@ -1922,10 +1919,7 @@ describe("codex adapter contracts — desktop wake, partial ack, pointer windows
 
             // 4. Interrupted queued turn spends pointer -> next comment queues all unread.
             const spent = t.queued.at(-1)!;
-            yield* t.rollout.started("interrupted-q");
-            yield* t.hook("UserPromptSubmit", "interrupted-q", {
-              prompt: deliveryPointerXml(spent),
-            });
+            yield* t.begin("interrupted-q", deliveryPointerXml(spent));
             assert.strictEqual(yield* t.hook("PostToolUse", "interrupted-q"), "");
             yield* t.rollout.aborted("interrupted-q");
             yield* t.hook("Interrupt", "interrupted-q");
@@ -2007,10 +2001,7 @@ describe("codex adapter contracts — desktop wake, partial ack, pointer windows
           yield* t.rollout.completed("typed-turn");
           assert.isFalse(yield* t.adapterStep());
 
-          yield* t.rollout.started("queued-turn");
-          const qPromptOut = yield* t.hook("UserPromptSubmit", "queued-turn", {
-            prompt: deliveryPointerXml(qId),
-          });
+          const qPromptOut = yield* t.begin("queued-turn", deliveryPointerXml(qId));
           if (answered) assert.strictEqual(qPromptOut, "");
           else if (qPromptOut.length > 0)
             assert.isUndefined(inlineDelivery(hookContext(qPromptOut)));
@@ -2068,10 +2059,7 @@ describe("codex adapter contracts — desktop wake, partial ack, pointer windows
           ]);
 
           const q0 = t.queued[0]!;
-          yield* t.rollout.started("q-stop");
-          yield* t.hook("UserPromptSubmit", "q-stop", {
-            prompt: deliveryPointerXml(q0),
-          });
+          yield* t.begin("q-stop", deliveryPointerXml(q0));
           assert.strictEqual(yield* t.hook("PostToolUse", "q-stop"), "");
           assert.strictEqual(yield* t.hook("PostToolUse", "q-stop"), "");
           const again = pointedId(hookContext(yield* t.hook("Stop", "q-stop")));
@@ -2367,10 +2355,7 @@ describe("codex adapter contracts — approval wait, Stop policy race & reminder
           yield* t.rollout.completed("provider");
           yield* t.comment("New comment B");
           assert.isTrue(yield* t.adapterStep());
-          yield* t.rollout.started("next");
-          yield* t.hook("UserPromptSubmit", "next", {
-            prompt: deliveryPointerXml(t.queued.at(-1)!),
-          });
+          yield* t.begin("next", deliveryPointerXml(t.queued.at(-1)!));
           yield* t.comment("New comment C");
           const reason = hookContext(yield* t.hook("Stop", "next"));
           assert.include(reason, "Leaf needs attention:");

@@ -1403,7 +1403,7 @@ test(
       ),
       { files: shotFiles() },
     );
-    const thread = await appendComment(served, "Too dark", {
+    await appendComment(served, "Too dark", {
       anchor: { element: "discussed" },
     });
     await openPage(page, served.url);
@@ -1476,7 +1476,10 @@ test(
     ).toBeVisible();
     await page.keyboard.press("Escape");
     await commentFromViewer();
-    expect((await storedDrafts(page))[`reply:${thread}`]?.text).toBe(words);
+    // The picture takes a thread of its own, past the one on the paragraph around it.
+    expect((await storedDrafts(page))['comment:[["element","third"]]']?.text).toBe(
+      words,
+    );
   },
 );
 

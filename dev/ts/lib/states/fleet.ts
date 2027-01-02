@@ -578,6 +578,17 @@ export async function fleetComposerPicture(
   await pasteScreenshot(page, ctx, field);
 }
 
+/** A request of several lines. Under a finger on a phone its last line reaches the
+ *  actions, which then stand on a row of their own. */
+export async function fleetComposerLong(page: Playwright.Page): Promise<void> {
+  await writeNewSession(
+    page,
+    "Typing a comment on a phone needs work. Two things I found in the past minute:\n" +
+      "- the caret stood to the left of the letters\n" +
+      "- every line stops well short of the edge",
+  );
+}
+
 export async function fleetComposerOptions(page: Playwright.Page): Promise<void> {
   await writeNewSession(page, "Say when each version was made");
   await page.getByRole("button", { name: "Options", exact: true }).click();

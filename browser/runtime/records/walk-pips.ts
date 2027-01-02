@@ -11,13 +11,12 @@ import { tooltip } from "../lib/tooltip.js";
  *  marks"): what it is (`mark`), one waiting on the user, an open thread whose turn is
  *  the agent's or no one's, a draft the user hasn't sent, a resolved thread that still
  *  stands on the page, as while it holds a draft (`settled`), or a stop with no standing,
- *  as a search's match has (`plain`); whether it holds news the user hasn't read; and,
- *  while the agent works on it, the work's newest step (thread/workflow.ts, `threadStep`),
- *  else null. */
+ *  as a search's match has (`plain`); whether it holds news the user hasn't read; and
+ *  whether the agent works on it now. */
 const StopMarkSchema = Schema.Struct({
   mark: Schema.Literals(["user", "thread", "draft", "settled", "plain"]),
   unread: Schema.Boolean,
-  step: Schema.NullOr(Schema.Number),
+  working: Schema.Boolean,
   label: Schema.optional(InlineSchema),
 });
 export type StopMark = typeof StopMarkSchema.Type;
@@ -48,7 +47,7 @@ export type WalkStops = typeof WalkStopsSchema.Type;
 export const PLAIN: StopMark = Object.freeze({
   mark: "plain",
   unread: false,
-  step: null,
+  working: false,
 });
 // The most stops the strip draws as a pip each: past it a stop's share of the strip's
 // 180px (floating-panel.css, `.lf-stops`) falls under 4px, too narrow to tell one from
@@ -81,12 +80,7 @@ const stopBar = <Msg>(h: Html.H<Msg>, stop: StopMark, current: boolean) =>
     .attr("data-lf-current", current ? "" : undefined)
     .children(
       // The halo, round the pip rather than under the dot on its corner.
-      stop.step === null
-        ? null
-        : h.span
-            .key(`step:${stop.step}`)
-            .class("lf-stop-halo")
-            .attr("data-lf-step", String(stop.step)),
+      stop.working ? h.span.class("lf-stop-halo") : null,
       stop.unread
         ? h.span
             .class("lf-unread-dot")
@@ -100,7 +94,7 @@ const leftBar = <Msg>(h: Html.H<Msg>, { key, stop, current }: LeftStop) =>
     .key(`left:${key}`)
     .class("lf-stop-left")
     .attr("aria-hidden", "true")
-    .children(stopBar(h, { ...stop, unread: false, step: null }, current));
+    .children(stopBar(h, { ...stop, unread: false, working: false }, current));
 
 /** A walk's stops as pips (`WalkStops`), drawn in `slot="start"` ahead of the field's
  *  placeholder words, each marked for the theme to color (floating-panel.css), the one

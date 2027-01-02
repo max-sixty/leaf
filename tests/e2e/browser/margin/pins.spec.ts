@@ -34,7 +34,7 @@ import {
   solidSvg,
 } from "../../harness/pages.ts";
 import { addTestWidgetPackage, leafPage } from "../../harness/serve.ts";
-import { exampleMediaDir, REPO_ROOT } from "../../harness/session.ts";
+import { exampleMediaBytes, REPO_ROOT } from "../../harness/session.ts";
 import {
   expectNear,
   marginsLaidOut,
@@ -347,16 +347,16 @@ test.describe("pin seating, folding, and controls", () => {
     browser,
     serve,
   }) => {
-    const mediaDir = exampleMediaDir();
     const html = fs.readFileSync(
       path.join(REPO_ROOT, "examples", "release-notes.html"),
       "utf8",
     );
-    const pngs = ["051bee487bfb5d13.png", "a99a1b63048502d0.png"] as const;
+    const pngs = [
+      "051bee487bfb5d13.1800x746.png",
+      "a99a1b63048502d0.1800x746.png",
+    ] as const;
     const served = await serve(html, {
-      files: Object.fromEntries(
-        pngs.map((f) => [`media/${f}`, fs.readFileSync(path.join(mediaDir, f))]),
-      ),
+      files: Object.fromEntries(pngs.map((f) => [`media/${f}`, exampleMediaBytes(f)])),
     });
     const page = await openNewPage(browser, served.url, PHONE);
     await marginsLaidOut(page);

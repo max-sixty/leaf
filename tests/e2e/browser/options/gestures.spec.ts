@@ -652,6 +652,8 @@ test(
       }
       await press("#bare img");
       await expect(picked).toHaveCount(0);
+      // The next page opens the same log.
+      await roundTrip(page);
       await page.close();
     }
   },

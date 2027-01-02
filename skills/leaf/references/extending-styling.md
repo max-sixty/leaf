@@ -70,7 +70,7 @@ components, state, data, and keyboard commands.
   the choice the user presses. Its value selects the mark, as in
   `data-lf-one-mark='[aria-selected="true"]'`. That element's whole ground and border
   slide, in its `::before`, so draw anything else it shows in another box. `radioGroup`
-  sets it already.
+  sets it already. The attribute is experimental, so a later Leaf may change or drop it.
 - **A change the user didn't make** is said with `Announce`, to a screen reader, and in
   the panel too with `shown: true`.
 

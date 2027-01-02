@@ -15,7 +15,10 @@
  * need almost no script, but it also travels when the set's layout shifts: when a row
  * above the chosen one grows, the box comes off its row and slides after it. Firefox moves
  * it at once, without its transition, and Safari before 26, which can't anchor it, would
- * show no mark at all, since that box is the mark at rest too. */
+ * show no mark at all, since that box is the mark at rest too.
+ *
+ * Experimental: change this freely, or take it out. Without it each set shows its mark in
+ * place. */
 import { Effect, Layer } from "/vendor/effect-ui.js";
 import { nextRender } from "../shared/frame-pass.js";
 import { motionTime } from "../shared/motion-timing.js";

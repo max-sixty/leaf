@@ -147,11 +147,11 @@ targets for one keystroke and one wheel step.
 
 A page saves its authored content, its log, its unsent words and its package selection;
 the serving Leaf supplies the runtime, state, composed layer and rendering.
-`$events.protocol` is the semantic version of what a page saves. A Leaf opens every page
-of its own major version up to its own minor, or before 1.0 only its own number's. So
-from 1.0 a saved name, such as a widget's verb, stays, and a change adds beside it. The
-build refuses too low a move, but can't see a saved value take a new meaning, which is
-major (`server/source/layer-registry.md`, "Page protocol").
+`$events.protocol` is the semantic version of what a page saves. A Leaf promises to open
+every page of its own major version up to its own minor, or before 1.0 only its own
+number's. So from 1.0 a saved name, such as a widget's verb, stays, and a change adds
+beside it. The build refuses too low a move, but can't see a saved value take a new
+meaning, which is major (`server/source/layer-registry.md`, "Page protocol").
 
 ## Fix the underlying issue
 

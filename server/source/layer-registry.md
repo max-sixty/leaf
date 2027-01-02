@@ -57,8 +57,11 @@ over.
 ## Page protocol
 
 `$events.protocol` (`browser/runtime/kernel-registry.json`) is the semantic version,
-`major.minor`, of what a page saves. A Leaf opens every page of its own major version, up
-to its own minor. Before 1.0 it opens only its own number's.
+`major.minor`, of what a page saves. A Leaf promises to open every page of its own major
+version, up to its own minor, and before 1.0 only its own number's. It renews an earlier
+page beyond that promise too, where it knows every kind in the log ("A page at another
+protocol"), and an answer saved under a name since renamed is then lost without a word.
+So the change that first raises the major also has renewal refuse the pages before it.
 
 What a page saves is its log, `layer.json`, `drafts.json` with the comment box's payload
 (`$events.draft`), and what those and its source name of Leaf's own widgets: each tag's

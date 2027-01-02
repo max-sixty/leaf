@@ -1507,8 +1507,9 @@ flowchart TD
                   The page protocol is the semantic version of what a page saves, which
                   one Leaf writes and another must read: its log,
                   <code>layer.json</code>, unsent words and, from 1.0, the attributes
-                  and verbs of Leaf’s own widgets. A Leaf opens every page of its own
-                  major version up to its own minor, or before 1.0 of its own number.
+                  and verbs of Leaf’s own widgets. A Leaf promises to open every page of
+                  its own major version up to its own minor, or before 1.0 of its own
+                  number.
                   The build works out which number a change moves and refuses a lower
                   one (<a
                     href="https://github.com/max-sixty/leaf/blob/main/server/source/layer-registry.md#page-protocol"

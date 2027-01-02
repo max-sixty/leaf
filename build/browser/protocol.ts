@@ -132,7 +132,7 @@ export function protocolRefusal(
       `Raise $events.protocol in browser/runtime/kernel-registry.json from ${was} to ${following(was, needs)}, or undo an unintended change, then run pnpm run build:browser.`,
       ...(needs === "major" && protocolNumbers(was)[0] > 0
         ? [
-            "A higher major version stops this Leaf from opening every page saved so far, so it needs the maintainer. Keep the saved names and add to them instead. Where the change is to something only this branch added, first take protocol-baseline.json back from main.",
+            "A higher major version gives up every page saved so far, so it needs the maintainer. Keep the saved names and add to them instead. Where the change is to something only this branch added, first take protocol-baseline.json back from main.",
           ]
         : []),
     )

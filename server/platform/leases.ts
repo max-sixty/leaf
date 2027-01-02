@@ -47,8 +47,8 @@ export const protocolOrder = (a: string, b: string): number => {
   return major - otherMajor || minor - otherMinor;
 };
 
-/** The protocols whose pages one Leaf's successors open: its major version's, or before
- *  1.0 only its own. */
+/** The protocols whose pages one Leaf's successors promise to open: its major version's,
+ *  or before 1.0 only its own. */
 export const protocolRange = (protocol: string): string => {
   const [major] = protocolNumbers(protocol);
   return major === 0 ? protocol : String(major);

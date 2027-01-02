@@ -7,6 +7,7 @@
  * from the menu, resolves current words through shared travel, refusing a missing or
  * ambiguous passage rather than choosing another occurrence. */
 import {
+  holdsRange,
   pageRange,
   selectEnds,
   selectionBackward,
@@ -64,7 +65,7 @@ export const selectionAnchor = (sel: Selection): CapturedAnchor | null => {
 // which can be Leaf's own, as in a thread or a question's Done, so an end also counts as
 // the page's where the range runs from page words to page words.
 const drawn = (sel: Selection | null): sel is Selection =>
-  sel !== null && sel.rangeCount > 0 && !pageRange(sel).collapsed;
+  holdsRange(sel) && !pageRange(sel).collapsed;
 const endsInPage = (sel: Selection, end: Node | null) => {
   if (pageWords(end)) return true;
   const { startContainer, endContainer } = pageRange(sel);

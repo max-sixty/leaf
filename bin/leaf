@@ -119,8 +119,12 @@ if [ -n "${SANDBOX_RUNTIME:-}" ]; then
     unset NO_PROXY no_proxy
     run_bun _bridge-run "$@"
 fi
+case "${1:-}" in
+hook) [ -d "${XDG_STATE_HOME:-$HOME/.local/state}/leaf" ] || exit 0 ;;
+esac
 case "$*" in
-"hook "*" --pages" | session-end) ;;
-"hook "*) [ -d "${XDG_STATE_HOME:-$HOME/.local/state}/leaf" ] || exit 0 ;;
+"hook "*" --pages" | "hook "*" --watch")
+    exec "$bun" --no-install --no-env-file --config=/dev/null "$root/hooks/scripts/session-client.ts" "$@"
+    ;;
 esac
 run_bun "$@"

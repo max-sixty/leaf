@@ -1,7 +1,7 @@
 /**
  * Full serving & browser-backed Effect `Layer` composition root
  * (`LiveServingLayer`) for commands that host, export, picture, or render-check
- * pages (`server run`, `server _serve`, `page export`, `page render-drawing`,
+ * pages (`server run`, `server _serve`, `server _session`, `page export`, `page render-drawing`,
  * `page check`, `page _read`, `package check --render`).
  *
  * Kept separate from `server/live-layer.ts` so hooks and lightweight CLI

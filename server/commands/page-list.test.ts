@@ -515,6 +515,9 @@ describe("commands/page-list", () => {
           ]),
           [[closed, "Done in November", null, null]],
         );
+        const presence = yield* Presence;
+        assert.strictEqual(yield* presence.offlinePages(dir), 1);
+        assert.strictEqual(yield* presence.offlinePages(closed), 0);
       }).pipe(Effect.provide(makeUnitLayer({ XDG_STATE_HOME: dir })));
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );

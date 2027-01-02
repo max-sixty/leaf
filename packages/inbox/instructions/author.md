@@ -8,6 +8,10 @@ leaf package run inbox start.ts
 
 Pass `--port PORT`, `--host NAME`, `--page DIR`, or `--layout queue|split` to match your setup. The script creates a page under `${XDG_STATE_HOME:-~/.local/state}/leaf/pages/inbox` when none exists and serves it with `leaf server start --lifetime persistent`.
 
+It reads only pages a server has up, and says how many it didn't read. When the user asks
+you to check those, read `questions` in `leaf page state <page>` for each page that
+`leaf page list` gives no `url`, and run `leaf server start <page>` on each that has any.
+
 ## Markup
 
 Place `<lf-inbox id="inbox"></lf-inbox>` inside `<main class="layout-workspace">` with `--package ui --package inbox`:

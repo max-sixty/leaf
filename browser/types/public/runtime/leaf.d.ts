@@ -22,7 +22,7 @@ export { Clock } from "./_internal/browser/runtime/state/clock.js";
 export { Kept } from "./_internal/browser/runtime/state/storage.js";
 export { Draft } from "./_internal/browser/runtime/records/draft-delivery.js";
 export { AgentName, PageHistory } from "./_internal/browser/runtime/state/semantic-state.js";
-export { LivePages } from "./_internal/browser/runtime/host/live-pages.js";
+export { OfflinePages, LivePages } from "./_internal/browser/runtime/host/live-pages.js";
 export { renderSource, SourceNodes, sourceText } from "./_internal/browser/runtime/readings/authored-tree.js";
 export { markdownSource } from "./_internal/browser/runtime/records/page-markdown.js";
 export { SourceElementRef } from "./_internal/browser/runtime/readings/widget-host-feature.js";

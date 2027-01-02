@@ -14,7 +14,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
-import { LivePages, RecordAction } from "/runtime/leaf.js";
+import { OfflinePages, LivePages, RecordAction } from "/runtime/leaf.js";
 import { receiveLivePages } from "/runtime/host/live-pages.js";
 import {
   flattenLiveDecisions,
@@ -125,6 +125,7 @@ const withKeys = (scene, kept = defaultKept) => {
   scene.shared(AdvertisesKeys, true);
   scene.shared(InboxKept, kept);
   scene.shared(LivePages, null);
+  scene.shared(OfflinePages, 0);
   ackMounts(scene);
 };
 
@@ -194,6 +195,23 @@ test("split layout cold-opens first decision, SetLayout persists via Kept, and S
       );
     },
   );
+});
+
+test("the queue says how many offline pages it didn't read, whether or not others ask", () => {
+  const words = "2 offline pages not read. Ask Claude to check them.";
+  for (const [pages, none] of [
+    [[], "No questions."],
+    [PAGES, ""],
+  ])
+    sceneTest(Inbox, makeProps(), (s) => {
+      withKeys(s);
+      s.shared(LivePages, pages);
+      const lines = () =>
+        s.all(Locator.className("lf-rows-empty")).map((line) => Locator.textOf(line));
+      assert.deepEqual(lines(), none ? [none] : []);
+      s.shared(OfflinePages, 2);
+      assert.deepEqual(lines(), none ? [none, words] : [words]);
+    });
 });
 
 test("answering or withdrawing keeps active pane open until OpenNext preserves queue order or FrameReturn returns", () => {

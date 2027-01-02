@@ -847,8 +847,12 @@ export type ServedTraceResponse = typeof ServedTraceResponse.Type;
 
 export const ServedPagesEvent = named(
   "PagesEvent",
-  Schema.Struct({ reading: Schema.String, pages: Schema.Array(ServedLivePage) }),
-  "The data of a `pages` event on the stream `GET /api/stream?pages=1` holds open (`sse.ts`), sent as the stream opens and whenever the machine's other live pages move: `pages` in title order (`listing-publisher.pagesFingerprint`), and `reading`, the token naming them. It holds no consistency with the page's own reading. A capture, such as an export or a render check's, and a sample list none.",
+  Schema.Struct({
+    reading: Schema.String,
+    pages: Schema.Array(ServedLivePage),
+    offline: NonNegativeInt,
+  }),
+  "The data of a `pages` event on the stream `GET /api/stream?pages=1` holds open (`sse.ts`), sent as the stream opens and whenever the machine's other live pages move: `pages` in title order (`listing-publisher.pagesFingerprint`), `offline`, how many other pages the machine has that no server has up (`presence.offlinePages`), and `reading`, the token naming both. It holds no consistency with the page's own reading. A capture, such as an export or a render check's, and a sample list none.",
 );
 
 export const ServedRefusal = named(

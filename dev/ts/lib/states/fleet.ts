@@ -101,12 +101,13 @@ const openFleetSidebar = async (page: Playwright.Page): Promise<void> => {
   }
 };
 
-/** Load the page again with `pages` as the machine's live pages. */
+/** Load the page again with `pages` as the machine's live pages, beside `offline` others. */
 export const serveListing = async (
   page: Playwright.Page,
   pages: ReadonlyArray<FleetRow>,
+  offline = 0,
 ): Promise<void> => {
-  const listing = JSON.stringify({ reading: "fixture", pages });
+  const listing = JSON.stringify({ reading: "fixture", pages, offline });
   // This stands in for the whole stream, the page's own news included, so the page keeps
   // the state it read as it loaded and can't catch up with a later one.
   await page.route("**/api/stream*", async (route) => {

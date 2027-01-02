@@ -274,10 +274,17 @@ export const frozenStream =
       ...(includePages ? [{ event: "pages" as const, data: EMPTY_PAGES_JSON }] : []),
     ]);
 
-const pagesJson = (listed: ReadonlyArray<Readonly<Record<string, unknown>>>): string =>
-  JSON.stringify({ reading: pagesFingerprint(listed), pages: listed });
+const pagesJson = (
+  listed: ReadonlyArray<Readonly<Record<string, unknown>>>,
+  offline: number,
+): string =>
+  JSON.stringify({
+    reading: pagesFingerprint(listed, offline),
+    pages: listed,
+    offline,
+  });
 
-const EMPTY_PAGES_JSON = pagesJson([]);
+const EMPTY_PAGES_JSON = pagesJson([], 0);
 
 const feedStream = <A>(
   ref: SubscriptionRef.SubscriptionRef<FeedState<A>>,
@@ -411,9 +418,14 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
   );
   const refreshFreshness = freshnessLock.withPermits(1)(readFreshness);
 
-  const refreshPages = provideAll(presence.otherPages(canonicalDir)).pipe(
-    Effect.flatMap((listed) =>
-      SubscriptionRef.set(pagesRef, Result.succeed(pagesJson(listed))),
+  const refreshPages = provideAll(
+    Effect.all([
+      presence.otherPages(canonicalDir),
+      presence.offlinePages(canonicalDir),
+    ]),
+  ).pipe(
+    Effect.flatMap(([listed, offline]) =>
+      SubscriptionRef.set(pagesRef, Result.succeed(pagesJson(listed, offline))),
     ),
   );
 

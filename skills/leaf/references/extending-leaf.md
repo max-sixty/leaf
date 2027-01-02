@@ -277,6 +277,8 @@ before the widget's `reads` are bound.
   takes the page's `page_key`, the question's `id`, the `id` of one of the offer's
   `choices` (or `null` to take the answer back) and the offer's `reading`. That page
   records it as a press there. If it refuses, the Command fails with words to show.
+  `OfflinePages` counts the machine's pages that no server has up, which the list leaves
+  out, so that a view of every page can say what it hasn't read.
 
 When incoming updates to a live reading or bound input would shift what the user is
 reading, mount `HoldReading` from `/runtime/leaf.js`, as `lf-activity.ts` does. It emits

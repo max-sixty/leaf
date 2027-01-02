@@ -33,8 +33,12 @@ import type { ServedLivePage, ServedPagesEvent } from "../../types/contract.js";
 // The list held, in title order (server/agents/presence.ts), with the reading that
 // names it, so a stream that connects again and sends the list unchanged publishes
 // nothing.
-type Held = Readonly<{ reading: string; pages: readonly ServedLivePage[] | null }>;
-const UNREAD: Held = Object.freeze({ reading: "", pages: null });
+type Held = Readonly<{
+  reading: string;
+  pages: readonly ServedLivePage[] | null;
+  offline: number;
+}>;
+const UNREAD: Held = Object.freeze({ reading: "", pages: null, offline: 0 });
 const held = createStateAtom<Held>(UNREAD, {
   equals: (before, after) => before.reading === after.reading,
 });
@@ -65,6 +69,16 @@ export const LivePages = UiAtom.share(
   { name: "leaf/LivePages" },
 );
 
+/** How many other pages this machine has that no server has up, so `LivePages` leaves them
+ *  out, or 0 until the list has been heard. Subscribing asks the freshness stream for it. */
+export const OfflinePages = UiAtom.share(
+  Atom.make((get) => {
+    get(watched);
+    return get(held.atom).offline;
+  }),
+  { name: "leaf/OfflinePages" },
+);
+
 /** Whether a reactive reader follows the list, so the freshness stream asks for it. */
 export const pagesFollowedAtom = Atom.make((get) => {
   get(followMoved);
@@ -72,6 +86,6 @@ export const pagesFollowedAtom = Atom.make((get) => {
 });
 
 /** Hold the list a `pages` event of the freshness stream brings. */
-export function receiveLivePages({ reading, pages }: ServedPagesEvent) {
-  held.set(Object.freeze({ reading, pages: Object.freeze(pages) }));
+export function receiveLivePages({ reading, pages, offline }: ServedPagesEvent) {
+  held.set(Object.freeze({ reading, pages: Object.freeze(pages), offline }));
 }

@@ -407,6 +407,10 @@ export interface PresenceService {
    * whether or not a server runs for them, and any other page whose server is up.
    */
   readonly knownPages: Effect.Effect<Set<string>>;
+  /** How many pages other than `ownPageDir` the state home knows that no server has up. */
+  readonly offlinePages: (
+    ownPageDir: string,
+  ) => Effect.Effect<number, PlatformError.PlatformError>;
   /** Single-file lookup for one neighbor listing by `page_key` (O(1)). */
   readonly otherPage: (
     ownPageDir: string,
@@ -897,6 +901,15 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
         );
       }).pipe(provide);
 
+      const offlinePages: PresenceService["offlinePages"] = Effect.fn(
+        "Presence.offlinePages",
+      )(function* (ownPageDir) {
+        const offline = yield* knownPages;
+        offline.delete(yield* canonicalPath(ownPageDir));
+        for (const { page } of yield* neighborCandidates) offline.delete(page);
+        return offline.size;
+      }, provide);
+
       const otherPage: PresenceService["otherPage"] = Effect.fn("Presence.otherPage")(
         function* (ownPageDir, pageKey) {
           if (
@@ -939,6 +952,7 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
         livePages,
         otherPages,
         knownPages,
+        offlinePages,
         otherPage,
       });
     }),

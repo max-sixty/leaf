@@ -4,3 +4,6 @@ import { ServedLivePage } from "../../types/contract.js";
 /** Shared `UiAtom` of this machine's other live pages (`/runtime/leaf.js`, `LivePages`),
  *  or null until the list has been heard. Subscribing asks the freshness stream for it. */
 export declare const LivePages: UiAtom.Shared<"leaf/LivePages", readonly ServedLivePage[] | null>;
+/** How many other pages this machine has that no server has up, so `LivePages` leaves them
+ *  out, or 0 until the list has been heard. Subscribing asks the freshness stream for it. */
+export declare const OfflinePages: UiAtom.Shared<"leaf/OfflinePages", number>;

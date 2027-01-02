@@ -20,7 +20,7 @@ const openInbox = async (page: Playwright.Page) => {
   );
   baffles.questions[0]!.title = "Which poles need one?";
   baffles.questions[1]!.title = "Steel or polycarbonate?";
-  await serveListing(page, [camera, baffles]);
+  await serveListing(page, [camera, baffles], 2);
   return page.locator("#inbox");
 };
 

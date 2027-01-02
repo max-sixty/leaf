@@ -163,10 +163,11 @@ export const pageListingPath = Effect.fnUntraced(function* (
   return home.pageListingPath(canonicalDir);
 });
 
-/** Content hash of the `otherPages` list. */
+/** Content hash of what a `pages` event brings. */
 export const pagesFingerprint = (
   pages: ReadonlyArray<Readonly<Record<string, unknown>>>,
-): string => sha256Hex(JSON.stringify(pages)).slice(0, 16);
+  offline: number,
+): string => sha256Hex(JSON.stringify([pages, offline])).slice(0, 16);
 
 /**
  * Start a scoped background Effect fiber that keeps `<state-home>/page-listings/<key>.json`

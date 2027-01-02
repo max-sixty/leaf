@@ -4,7 +4,8 @@
  * directly from `LivePages` (zero extra server endpoint or polling), and opens each
  * decision inside a warm `?focus=` frame of its own page. Focus lands straight on the
  * asking question so every native Leaf control, digit shortcut (`1`–`9`), anchored
- * comment draft, and `⌘Z` undo works unchanged.
+ * comment draft, and `⌘Z` undo works unchanged. A page no server has up lists no questions
+ * here, so the queue's last line counts those pages.
  *
  * The active pane never swaps away while the user is reading or writing in it: if its
  * question leaves the open list (answered or withdrawn), the pane stays open with a
@@ -27,6 +28,7 @@ import {
   type RenderedKeys,
   renderHost,
   renderSource,
+  OfflinePages,
   Focus,
   Kept,
   LivePages,
@@ -198,6 +200,7 @@ export const Inbox = Html.component({
       provider: LivePages,
       onChange: () => InboxMessage.SyncOpen(),
     },
+    offline: { provider: OfflinePages },
     kept: {
       provider: InboxKept,
       select: (_model, props) => props,
@@ -355,7 +358,7 @@ export const Inbox = Html.component({
     const props = h.props;
     const readonly = Boolean(props.readonly);
     const livePages = h.reads.livePages;
-    const kept = h.reads.kept;
+    const { offline, kept } = h.reads;
     const layout = layoutOf(props, kept);
     const currentView = viewOf(model, layout);
     const loading = !readonly && livePages === null;
@@ -597,6 +600,16 @@ export const Inbox = Html.component({
                                   )
                               : null,
                           )
+                        : null,
+
+                      offline > 0 && !model.search
+                        ? h.p
+                            .class("lf-rows-empty")
+                            .children(
+                              offline === 1
+                                ? "1 offline page not read. Ask Claude to check it."
+                                : `${offline} offline pages not read. Ask Claude to check them.`,
+                            )
                         : null,
                     ),
                   ),

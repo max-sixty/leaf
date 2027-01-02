@@ -106,7 +106,7 @@ export { Clock } from "./state/clock.js";
 export { Kept } from "./state/storage.js";
 export { Draft } from "./records/draft-delivery.js";
 export { AgentName, PageHistory } from "./state/semantic-state.js";
-export { LivePages } from "./host/live-pages.js";
+export { OfflinePages, LivePages } from "./host/live-pages.js";
 export { renderSource, SourceNodes, sourceText } from "./readings/authored-tree.js";
 export { markdownSource } from "./records/page-markdown.js";
 export { SourceElementRef } from "./readings/widget-host-feature.js";

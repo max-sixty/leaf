@@ -689,7 +689,7 @@ it.layer(servingWorkspaceLayer({ prefix: "leaf-serving-unit-" }), {
         expect(neighbors.every((n) => !("page" in n) && !("server_id" in n))).toBe(
           true,
         );
-        expect(pagesFingerprint(neighbors)).toMatch(/^[0-9a-f]{16}$/);
+        expect(pagesFingerprint(neighbors, 0)).toMatch(/^[0-9a-f]{16}$/);
 
         // Lifetime supervision exits cleanly when service.json changes serverId
         const pageServices = yield* PageServices;

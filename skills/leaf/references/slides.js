@@ -102,13 +102,11 @@ document.body.addEventListener("click", ({ target }) => {
   Focus.to(talk(), "move");
   act(name);
 });
-// Keys typed in a field, Leaf's comment box included, are never the talk's.
+// A key goes to what has the focus, so a field, a tab or a chart in a slide keeps its own.
 document.body.addEventListener("keydown", (event) => {
   const { target, key } = event;
   if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
-  if (target !== document.body && !target.closest("#talk")) return;
-  if (target.closest("input, textarea, select, [contenteditable]")) return;
-  if (key === " " && target.closest("button")) return;
+  if (target !== document.body && target !== talk()) return;
   const keys = (arrow, ...others) =>
     key === arrow || (presenting() && others.includes(key));
   if (keys("ArrowRight", "ArrowDown", "PageDown", " ")) act("next");

@@ -1,7 +1,8 @@
 /** What a speaker relies on in a talk built as the guide says (references/slides.md):
- *  their slide stays through a revision, typed words never turn a slide, full screen
- *  shows the notes and the time until N hides them, and a chart on a slide nobody opened
- *  is drawn for the handout. Its author hears of a slide that holds more than fits. */
+ *  their slide stays through a revision, keys meant for a control in a slide or for a
+ *  comment never turn a slide, full screen shows the notes and the time until N hides
+ *  them, and a chart on a slide nobody opened is drawn for the handout. Its author hears
+ *  of a slide that holds more than fits. */
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -25,7 +26,11 @@ const slide = (id: string, words: string, more = "") =>
   `<section id="${id}" data-minutes="1.5"><h2 id="${id}-h">${words}</h2>${more}
 <aside id="${id}-notes">Say ${words}.</aside></section>`;
 const WHY = slide("why", "Mondays are late");
-const HOW = slide("how", "One more person");
+const HOW = slide(
+  "how",
+  "One more person",
+  `<details id="more"><summary>More</summary><input id="name"></details>`,
+);
 const DAYS = slide(
   "days",
   "By day",
@@ -49,6 +54,15 @@ test("a talk keeps the speaker's slide, and presents it with its notes and the t
   await expect(page.locator("#days")).toHaveAttribute("hidden", "until-found");
   await expect(page.locator('#chart [data-lf-plot="bar"] rect')).toHaveCount(2);
   await page.keyboard.press("ArrowRight");
+  await expect(shown).toHaveId("how");
+
+  await page.locator("#more summary").focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.locator("#name")).toBeVisible();
+  await page.locator("#name").focus();
+  await page.keyboard.type("Ana n");
+  await page.keyboard.press("ArrowLeft");
+  await expect(page.locator("#name")).toHaveValue("Ana n");
   await expect(shown).toHaveId("how");
 
   await selectWords(page, "#how-h");

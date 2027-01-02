@@ -55,6 +55,22 @@ code[${FORMULA_PAINT}="display"] > * {
   display: block;
 }`;
 
+// Temml sets a numbered formula as a table as wide as its block, with the number in the
+// last cell of its row, and leaves the number at that cell's start. `-webkit-right` aligns
+// a cell's MathML in Chromium and WebKit, where `right` aligns only its words. The
+// percentages that center the formula in the table also have Chromium and WebKit ask for
+// all the room a block may take (`layouts.css`), so the formula asks for what its cells
+// need, which WebKit doesn't heed.
+const NUMBERS = `
+mtd:has(> .tml-tag, .tml-eqn) {
+  text-align: right;
+  text-align: -webkit-right;
+}
+math.tml-display:has(> mtable :is(.tml-tag, .tml-eqn)) {
+  width: min-content;
+  min-width: 100%;
+}`;
+
 let loadedTemml: {
   renderer: typeof Temml;
   sheet: CSSStyleSheet;
@@ -73,7 +89,7 @@ export const loadFormulas = (
   const ready = (temmlReady ??= import("/vendor/temml.esm.js")
     .then(({ default: renderer, styles }) => {
       const sheet = new CSSStyleSheet();
-      sheet.replaceSync(styles);
+      sheet.replaceSync(styles + NUMBERS);
       const faces = [...sheet.cssRules]
         .filter((rule) => rule instanceof window.CSSFontFaceRule)
         .map((rule) => rule.cssText);

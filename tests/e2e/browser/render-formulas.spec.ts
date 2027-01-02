@@ -116,6 +116,36 @@ test(
   },
 );
 
+test(
+  "a numbered formula has its number at the block's right edge",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const display = (id: string, latex: string) =>
+      `<pre id="${id}"><code class="language-math">${latex}</code></pre>`;
+    const served = await serve(
+      leafPage(
+        "Numbered formulas",
+        "<h1>Cost</h1>" +
+          display("short", "a = b \\tag{1}") +
+          display("longer", "J(X) = \\frac{\\int_K^X c(x)\\,dx}{X - K} \\tag{2}") +
+          display("rows", "\\begin{align} a &= b \\\\ c &= d \\end{align}"),
+      ),
+    );
+    await openPage(page, served.url);
+    const gaps = await page.evaluate(() =>
+      [...document.querySelectorAll("pre > code")].flatMap((block) => {
+        const edge = block.getBoundingClientRect().right;
+        const root = block.querySelector("span")!.shadowRoot!;
+        return [...root.querySelectorAll("mtr > :last-child > mtext")].map((number) =>
+          Math.abs(edge - number.getBoundingClientRect().right),
+        );
+      }),
+    );
+    expect(gaps).toHaveLength(4);
+    expect(Math.max(...gaps)).toBeLessThan(2);
+  },
+);
+
 test("travel reaches a comment on a formula alone", async ({ page, serve }) => {
   const served = await serve(
     leafPage(

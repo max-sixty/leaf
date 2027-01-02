@@ -1,9 +1,10 @@
-/* Code blocks and text documents paint each token color through separate highlights
+/* Code blocks, diffs and text documents paint each token color through separate highlights
    named by the color's variable (lib/syntax-tokens.js, `tokenHighlight`):
    `browser/runtime/marks.css` declares `lf-syntax-*` on `[data-lf-syntax]` and its
-   descendants, and `packages/default/styles/text-document.css` declares `lf-token-*` on
+   descendants, `packages/diff/styles/diff-drawn.css` declares them on a diff's lines, and
+   `packages/default/styles/text-document.css` declares `lf-token-*` on
    windowed text-document rows so scrolling a document never touches plain code blocks.
-   Every color the token theme gives must have both, or its tokens stand in plain ink. */
+   Every color the token theme gives must have each, or its tokens stand in plain ink. */
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -17,6 +18,10 @@ const marksCss = readFileSync(
 );
 const textDocumentCss = readFileSync(
   new URL("../../packages/default/styles/text-document.css", import.meta.url),
+  "utf8",
+);
+const diffCss = readFileSync(
+  new URL("../../packages/diff/styles/diff-drawn.css", import.meta.url),
   "utf8",
 );
 
@@ -36,6 +41,13 @@ test("every token color has the highlight rule that paints it", () => {
         `\\[data-lf-syntax\\]::highlight\\(lf-syntax-${name}\\),\\s*\\[data-lf-syntax\\] \\*::highlight\\(lf-syntax-${name}\\) \\{\\s*color: var\\(--lf-${name}\\);`,
       ),
       `marks.css has no rule painting lf-syntax-${name}`,
+    );
+    assert.match(
+      diffCss,
+      new RegExp(
+        `\\[data-line\\] span::highlight\\(lf-syntax-${name}\\) \\{\\s*color: var\\(--lf-${name}\\);`,
+      ),
+      `diff-drawn.css has no rule painting lf-syntax-${name}`,
     );
     assert.match(
       textDocumentCss,

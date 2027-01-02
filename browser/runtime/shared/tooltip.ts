@@ -510,8 +510,13 @@ export const tooltip = <Msg, B extends View.PartTarget<"button" | "a">, R = neve
   });
 
 const PlacedTooltipEvents = UiSchema.TaggedEnum({ Dismissed: {} });
-const PlacedTooltipMessage = UiSchema.TaggedEnum({ PutAway: { below: Schema.Number } });
-// Its model is its turn, which it takes as its drawer draws it.
+const PlacedTooltipMessage = UiSchema.TaggedEnum({
+  PutAway: { below: Schema.Number },
+  Placed: { anchorHidden: Schema.Boolean },
+});
+// Its model is its turn, which it takes as its drawer draws it, and whether the kit
+// reports its anchor out of view or gone, when `data-anchor-hidden` hides it rather than
+// letting it paint where the kit placed it against no box.
 const PlacedTooltip = Html.component({
   name: "leaf/PlacedTooltip",
   props: Schema.Struct({
@@ -519,29 +524,31 @@ const PlacedTooltip = Html.component({
     side: Schema.optional(Positioning.Side),
     hoverable: Schema.optional(Schema.Boolean),
   }),
-  model: Schema.Number,
+  model: Schema.Struct({ turn: Schema.Number, anchorHidden: Schema.Boolean }),
   message: PlacedTooltipMessage,
   events: PlacedTooltipEvents,
   reads: {
     putAway: {
       provider: OpenTooltips,
       optional: true,
-      report: (turn) => turn,
+      report: ({ turn }) => turn,
       onChange: (below) => PlacedTooltipMessage.PutAway({ below }),
     },
   },
   slots: ["face"],
   restore: false,
 }).make({
-  init: () => nextTurn(),
+  init: () => ({ turn: nextTurn(), anchorHidden: false }),
   update: {
     PutAway: ($, { below }) =>
-      $.model < below ? $.emit(PlacedTooltipEvents.Dismissed()) : $,
+      $.model.turn < below ? $.emit(PlacedTooltipEvents.Dismissed()) : $,
+    Placed: ($, { anchorHidden }) => $.evolve({ anchorHidden }),
   },
-  view: (h) => {
+  view: (h, { anchorHidden }) => {
     const { at, side = "top", hoverable = false } = h.props;
     return tooltipBox(h)
       .attr("data-lf-placed", hoverable ? undefined : "")
+      .attr("data-anchor-hidden", anchorHidden ? "" : undefined)
       .popover("manual", true)
       .attr("style", `${BOX};${Positioning.positionerStyle("fixed")}`)
       .onMount(
@@ -552,7 +559,11 @@ const PlacedTooltip = Html.component({
               ? { side, anchorSelector: at }
               : { side, anchorSelector: ":root", anchorRect: at },
           ),
-        ).pipe(Mount.map(() => Component.noop)),
+        ).pipe(
+          Mount.map(({ anchorHidden }) =>
+            PlacedTooltipMessage.Placed({ anchorHidden }),
+          ),
+        ),
       )
       .children(h.div.class("lf-preview-face").children(h.slots.face));
   },

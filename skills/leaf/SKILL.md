@@ -173,10 +173,10 @@ pictures it saves (`browser.screenshots`): the page as it opens, up to eight scr
 in the user's window and at a phone's width. Fix what the user would notice there, such
 as an empty chart, a table that can't be read on a phone or a decision pushed out of
 view. A fix to wording or spacing needs no second check, and neither does a revision
-that answers a message, unless its `handling` asks for one: it would delay the user, and
-`leaf server start` and a reply check the saved source. For a message in chat, `leaf
-page state <page>` prints an error in it as `source.error`. Check again after a revision
-that adds what only a browser can fail to draw, such as a chart or a script.
+that answers a message: it would delay the user, and `leaf server start`, a reply and
+ending a task as `done` each check the saved source. For a message in chat, `leaf page
+state <page>` prints an error in it as `source.error`. Check again after a revision that
+adds what only a browser can fail to draw, such as a chart or a script.
 
 To press or measure the page, run `leaf page try` (`references/page-checkpoints.md`,
 "Trying the page"). Once the user has the page, they are waiting, so save a revision

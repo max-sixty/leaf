@@ -91,7 +91,7 @@ questions and tasks, and the lists that show them are the work lists.
 | **Start** | The agent's word that it has an item in hand | `start`, `started_by`, `task status … running`, `--running`; “On it” |
 | **Status line** | A start's text: what the agent says it is doing | `activity.detail`, `Workflow.detail`, `--text`; “Working” until there is one |
 | **Progress message** | An interim agent reply, which answers nothing | `progress`, `--progress`, `completed_by` |
-| **Working message** | The agent's current line in a thread, shown until an answer replaces it | `detail_seq` |
+| **Working message** | The agent's current line in a thread, shown until an answer replaces it, and marked “Ended” while that answer waits behind a notice | `detail_seq`; “Ended” |
 | **Handoff** | The agent's word that it has finished with the source it saved | `handoff`, `leaf wait` |
 
 ## Delivery

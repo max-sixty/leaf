@@ -68,7 +68,7 @@ import {
 test.use({ watchShifts: false });
 
 const WAITING = "Leaf couldn’t start. This page reloads when it can.";
-const STOPPED = "Leaf couldn’t start. Reload to try again.";
+const BLOCKED = "Leaf couldn’t start, because this browser didn’t load its scripts.";
 const FAILED_ENTRY_ERRORS = [
   "dynamically imported module",
   "ERR_INTERNET_DISCONNECTED",
@@ -429,7 +429,7 @@ async function recoverFromFailedEntry(
       await page.waitForFunction(() =>
         document.documentElement.hasAttribute("data-lf-startup-error"),
       );
-      await expect(page.getByText(STOPPED)).toBeVisible();
+      await expect(page.getByText(BLOCKED)).toBeVisible();
     }
   });
 }

@@ -111,7 +111,8 @@
   // served page's bootstrap answers by saying the page has a problem where it is the
   // page's own, and otherwise by asking its server for the page again where it is
   // incomplete, and by waiting for a server that can start the page (bootstrap.js);
-  // an export has no server to wait for. A later fault only takes the mark off where
+  // an export has no server to wait for. That event also names which of Leaf's files the
+  // browser didn't load (`missing`), where that is the fault. A later fault only takes the mark off where
   // it is incomplete, which the bootstrap reads when it acts.
   //
   // A page that can't start takes no typing or choices, and sends no form, until a load
@@ -151,8 +152,11 @@
   const fault = (
     reason: string,
     incomplete: boolean,
-    error: unknown = null,
-    page: boolean = false,
+    {
+      error = null,
+      page = false,
+      missing = null,
+    }: { error?: unknown; page?: boolean; missing?: "scripts" | "styles" | null } = {},
   ) =>
     window.lfDocumentLifetime.whenActive(`fault ${reason}`, () => {
       const first = !root.hasAttribute("data-lf-startup-error");
@@ -184,7 +188,9 @@
                 : {}),
             }
           : null;
-      window.dispatchEvent(new CustomEvent("lf-startup-fault", { detail: { page } }));
+      window.dispatchEvent(
+        new CustomEvent("lf-startup-fault", { detail: { page, missing } }),
+      );
     });
   // The theme's <link> follows this script, and the runtime's module can run before the
   // sheet has loaded, as WebKit's does on a loaded machine. What the first draw reads of
@@ -207,9 +213,9 @@
         target instanceof HTMLScriptElement &&
         target.matches("[type=module][data-lf-runtime]")
       )
-        fault("entry module did not load", true);
+        fault("entry module did not load", true, { missing: "scripts" });
       else if (target instanceof HTMLLinkElement && target.matches(THEME_LINK))
-        fault("theme stylesheet did not load", true);
+        fault("theme stylesheet did not load", true, { missing: "styles" });
       else if (target === window && !document.body?.hasAttribute("data-lf-upgraded"))
         // A browser that treats the script as another origin gives "Script error." and
         // nothing else, so the file and line ride along: between them they are enough
@@ -217,22 +223,20 @@
         fault(
           `${event.message || "uncaught error"} (${event.filename || "?"}:${event.lineno ?? "?"})`,
           false,
-          event.error ?? null,
+          { error: event.error ?? null },
         );
     },
     true,
   );
   window.addEventListener("lf-startup-failed", (event) =>
-    fault(
-      event.detail?.reason || "the page reported it could not start",
-      true,
-      event.detail?.error ?? null,
-      event.detail?.page === true,
-    ),
+    fault(event.detail?.reason || "the page reported it could not start", true, {
+      error: event.detail?.error ?? null,
+      page: event.detail?.page === true,
+    }),
   );
   if (!("parse" in URL)) {
     root.toggleAttribute("data-lf-outdated", true);
-    fault("the browser is older than Leaf needs", true, null, true);
+    fault("the browser is older than Leaf needs", true, { page: true });
   }
 
   // Which page this document is, as the prefix of what the browser tab keeps for it.

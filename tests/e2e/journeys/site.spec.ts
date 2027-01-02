@@ -1041,7 +1041,7 @@ test("a document on a dead release asks for one replacement", async ({
   await page.route(`${url}?*`, answer);
   await page.goto(url, { waitUntil: "load" });
 
-  const banner = page.getByText("Leaf couldn’t start. Reload to try again.");
+  const banner = page.getByText("Leaf couldn’t start, because this browser didn’t load its");
   await expect(banner).toBeVisible();
   for (let i = 0; i < 3; i += 1) {
     await page.clock.runFor(1000);

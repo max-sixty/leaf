@@ -152,7 +152,7 @@ import type {
   // everything it is going to get. A fault that is the page's own (`page`) is answered by
   // no server: the page holds what its author wrote, so the notice says the page has a
   // problem and waits for nothing.
-  function recover(page: boolean) {
+  function recover({ page, missing }: WindowEventMap["lf-startup-fault"]["detail"]) {
     if (recovering) return;
     recovering = true;
     // The notice says the page has not started, and a page that has upgraded whole has
@@ -175,7 +175,11 @@ import type {
       : page
         ? "Leaf couldn’t start: this page has a problem its author needs to fix."
         : recovered
-          ? "Leaf couldn’t start. Reload to try again."
+          ? // Its server answered with this document, so the browser may be what keeps the
+            // files out.
+            missing
+            ? `Leaf couldn’t start, because this browser didn’t load its ${missing}. If reloading doesn’t help, an extension or a company’s settings may be blocking them. You can read this page, but not comment or answer on it.`
+            : "Leaf couldn’t start. Reload to try again."
           : "Leaf couldn’t start. This page reloads when it can.";
     status.style.paddingInline = "1rem";
     if (!page) {
@@ -256,5 +260,5 @@ import type {
   }
 
   // The prepaint names each startup fault and marks the page for it (prepaint.js).
-  window.addEventListener("lf-startup-fault", (event) => recover(event.detail.page));
+  window.addEventListener("lf-startup-fault", (event) => recover(event.detail));
 })();

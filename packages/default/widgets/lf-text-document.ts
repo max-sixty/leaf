@@ -49,37 +49,11 @@
  * marks name the value's origin with its text, before awaiting the frame's
  * presentation.
  *
- * How it is drawn. An Effect UI component (`/runtime/leaf.js`) draws the frame in
- * `WidgetHost`'s box, before the `<pre>` the page wrote, which the view stops
- * drawing once the document has drawn: the figure and its caption, the lf-tabs set and
- * its two panels, the listing's `pre`, `code` and rows, the Markdown preview's Source
- * nodes (`renderSource`), an HTML preview's frame and the text it loads, and the press
- * under the readings with its count, from the Model. The Model holds the input's
- * reading the readings last drew (`drawn`), its value and where the value came from,
- * the listing of its rows (`listing`), the Markdown preview's Source nodes
- * (`previewNodes`), the HTML frame's last loaded text (`loadedFrame`), what the reader
- * did and what the page measured of what they see: whether they asked for the whole
- * document (`all`), whether the reading shown runs past its bound (`overflows`), the
- * height the Source tab keeps (`previewBlock`), and how long a line of the listing is
- * (`lineLength`). Leaf requires
- * the words a widget shows and the marks naming their value to change together
- * (records/projection/data.js), and a new value's rows are ready only once its grammar
- * has loaded (`Grammar`). So the caption, the count, the marks and the origin they name,
- * the rows, the Markdown preview and the frame's text are the drawn reading's: once its
- * grammar is ready, `Revised` lists its rows against the rows drawn (`relist`) and
- * builds its Markdown preview (`previewMarkdown`), and the view draws them in the draw
- * that names it, before the browser paints. Three Mounts do what the renderer can't draw:
- *
- * - On the host (`Readings`), off-screen draw deferral (`drawLater`) and box
- *   measurements (`holdSource`, `measureMore`).
- * - On the Markdown preview when `for` names an editor (`PreviewEditMount`), double-click
- *   to jump to a source line.
- * - On the listing's `code` (`ListingDrawing`), the browser's work on the rows the
- *   view draws: the runs it draws, their color, the drawn heights a new size leaves
- *   out of date, and the line length it measures for `update`.
- *
- * `WidgetHost` marks `data-lf-rendered` on the element the view draws once the first drawing
- * stands.
+ * Leaf requires the words a widget shows and the marks naming their value to change
+ * together (records/projection/data.js), and a new value's rows are ready only once its
+ * grammar has loaded (`Grammar`). So everything drawn of a value, its caption, count,
+ * marks, rows, Markdown preview and HTML frame, is the last ready reading's, which the
+ * Model holds (`drawn`), and `Revised` moves them all to the next in one draw.
  *
  * Rejected simpler alternatives (maintainer decision):
  * - Dropping the JS `pre-wrap` height simulator (`lineColumns`, `rowLines`, `forget()`,

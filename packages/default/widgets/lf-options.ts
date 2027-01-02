@@ -6,22 +6,11 @@
  * nothing draws it: the option shows the title its author writes in it, as a group shows
  * the heading written in it. An option without one is named by its words.
  *
- * How it is drawn (single-tree Effect UI):
- * - The group draws its own `<lf-options>`, which holds the settled row, every authored
- *   child from `props.children` directly, as the author wrote it, then what the user
- *   answered in their own words, the field they write it in, and Done. `OptionItem`
- *   (`option-face.ts`) draws each `<lf-option>` with `selected`,
- *   `hidden="until-found"`, key badge, mark (`OptionMark`), and § reference, and
- *   `OwnAnswer` draws the user's words as a picked one, and `RemovedPick` a pick whose
- *   option the author has since taken out.
- * - `choice` output is reported to `Leaf` (which `WidgetHost` publishes to `Output`),
- *   `--choose` invoker commands arrive through `Leaf`, and `settledOpen` is kept in
- *   `OptionsKept`.
- * - `ShowChoice`, the Mount on `<lf-options>`, hears there what its view's handlers
- *   can't: a click on an option's body, which `aimedAt` tells from one on something
- *   working inside it, and `beforematch` on a collapsed option. It holds nothing: a
- *   click picks where the option's mark is a live checkbox, the one the view draws
- *   while the group takes picks, and `update` decides the rest. */
+ * `ShowChoice`, the Mount on `<lf-options>`, hears there what its view's handlers can't:
+ * a click on an option's body, which `aimedAt` tells from one on something working inside
+ * it, and `beforematch` on a collapsed option. It holds nothing: a click picks where the
+ * option's mark is a live checkbox, the one the view draws while the group takes picks,
+ * and `update` decides the rest. */
 import {
   Atom,
   Command,

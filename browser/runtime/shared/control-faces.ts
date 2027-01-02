@@ -55,7 +55,7 @@
      words name elsewhere (`data-lf-link`), as an own task's word opens its row in Tasks
      (records/thread/messages.js), is underlined at rest as a link is.
    - `row`: one row of a list or menu, whose words are what the reader scans, so they
-     stand in the ink, and paper keeps them (state.css); the row under the pointer or the keys is washed, and the row
+     stand in the ink; the row under the pointer or the keys is washed, and the row
      the list stands on (`aria-current`) wears the accent's stripe and tint, or the
      user's where it is the user's location (`aria-current="location"`). The row
      of the thread whose passage the pointer is on (`.lf-mark-hover`) stands in that

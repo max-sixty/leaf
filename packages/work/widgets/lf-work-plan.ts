@@ -221,6 +221,7 @@ export const WorkPlan = Html.component({
         const element = act
           ? h.button
               .attrs(buttonAttributes("row", "lf-plan-line"))
+              .attr("data-lf-echo", "")
               .attr("disabled", h.props.readonly ? "" : undefined)
               .on("click", Message.Open({ id }))
           : h.div.class("lf-plan-line lf-row-plain");

@@ -765,6 +765,7 @@ const OpenItems = Html.component({
       const holder = opts.onClick
         ? h.button
             .attrs(buttonAttributes("row", "lf-oi-row-btn"))
+            .attr("data-lf-echo", "")
             .attr("data-lf-oi-focus", opts.focusKey)
             .attr("disabled", readonly ? "" : undefined)
             .on("click", opts.onClick)

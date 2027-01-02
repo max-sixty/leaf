@@ -55,6 +55,7 @@ export const AgentWork = Html.component({
         const holder = row.linked
           ? h.button
               .attrs(buttonAttributes("row", "lf-agent-line"))
+              .attr("data-lf-echo", "")
               .attr("disabled", h.props.readonly ? "" : undefined)
               .on(
                 "click",

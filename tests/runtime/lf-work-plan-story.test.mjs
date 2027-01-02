@@ -223,6 +223,7 @@ test("WorkPlan, AgentWork, and MyWork show ready-empty states and disable button
     noopLayer,
   );
 
+  // Readonly disables the row button while keeping data-lf-echo="" for print visibility.
   adoptWork({
     questions: [question("pilot", { title: "Who goes first?", target: "who" })],
   });
@@ -233,6 +234,7 @@ test("WorkPlan, AgentWork, and MyWork show ready-empty states and disable button
       Effect.sync(() => {
         const btn = play.root.get(HtmlLocator.role("button"));
         assert.equal(btn.attrs.disabled, "");
+        assert.equal(btn.attrs["data-lf-echo"], "");
       }),
     noopLayer,
   );
@@ -281,10 +283,12 @@ test("WorkPlan, AgentWork, and MyWork follow the same answer, delivery transfer,
       readonly: false,
     });
 
-    // Initial state: running task + unanswered question.
+    // Initial state: running task + unanswered question (with print-echo buttons).
     yield* agent.expect(Locator.text("Checking access")).toExist();
     yield* shared.expect(Locator.text("Checking access")).toExist();
     yield* mine.expect(HtmlLocator.role("button")).toHaveCount(1);
+    assert.equal(mine.root.get(HtmlLocator.role("button")).attrs["data-lf-echo"], "");
+    assert.equal(shared.root.get(HtmlLocator.role("button")).attrs["data-lf-echo"], "");
     yield* mine.expect(Locator.text("Who goes first?")).toExist();
 
     // User answers "Staff only": queued update task appears in AgentWork and WorkPlan transfer;

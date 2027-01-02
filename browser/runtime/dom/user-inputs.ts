@@ -223,8 +223,9 @@ const listedWeakly = (): ElementList => {
   };
 };
 
-// The exclusive group `node` stands in, as its scope and its kind and name.
-const groupOf = (node: Element): [Node, string] | null => {
+/** The exclusive group `node`, a radio or a disclosure, stands in, as its scope and its
+ *  kind and name. */
+export const groupOf = (node: Element): [Node, string] | null => {
   if (node instanceof HTMLInputElement && node.type === "radio" && node.name)
     return [node.form ?? node.getRootNode(), `radio ${node.name}`];
   const name = node instanceof HTMLDetailsElement && node.getAttribute("name");

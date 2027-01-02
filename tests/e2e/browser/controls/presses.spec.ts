@@ -825,6 +825,8 @@ test(
 <label id="large"><input type="radio" name="van"> Large van</label></p>
 <p><label id="keys"><input type="radio" name="keys"> Collect the keys</label></p>
 <details><summary id="fold">What it costs</summary><p>Ninety pounds.</p></details>
+<details name="one"><summary id="rail">By rail</summary><p>One trip.</p></details>
+<details name="one" open><summary>By van</summary><p>Two trips.</p></details>
 <p id="after">Nothing else is settled.</p>`,
       ),
       {
@@ -871,6 +873,7 @@ test(
       ["#large", "Large", []],
       ["#keys", "Collect", []],
       ["#fold", "What", []],
+      ["#rail", "rail", []],
     ] as const)
       for (const clicks of [2, 3, "2, dragged on", 1] as const)
         await test.step(`${control}, clicks: ${clicks}`, async () => {

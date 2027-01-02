@@ -7,7 +7,7 @@
    first click acts at once, and the one that selects words leaves the page as it stood
    before the first. What a widget around the words recorded is undone, which puts back
    even an answer not yet given. Where nothing was recorded, a toggle is pressed again,
-   and a radio gives its group back the choice it had. Neither is done by letting the
+   and a group of radios or folds that holds one choice gets back the one it had. Neither is done by letting the
    second click through, which drops the selection in WebKit.
 
    Only recorded acts, ticks, radios and folds go back. A button's work, a tab, and a radio
@@ -16,7 +16,7 @@
 import { Effect } from "/vendor/effect-ui.js";
 import { pressIsKeyboardActivation } from "../../base/pointer.js";
 import { TOGGLES } from "../../dom/control-selectors.js";
-import { hearInputs } from "../../dom/user-inputs.js";
+import { groupOf, hearInputs } from "../../dom/user-inputs.js";
 import {
   drawnByWidget,
   pressedControl,
@@ -27,8 +27,8 @@ type FirstClick = Readonly<{
   control: Element | null;
   /** What the control works: a label's own control, or itself. */
   on: Element | null;
-  /** The radio of its group that was chosen, where it is one. */
-  chosen: HTMLInputElement | null;
+  /** What was chosen in its group, where the group holds one choice (`chosenWith`). */
+  chosen: HTMLElement | null;
   /** The ids around the click, of which a widget's says that what it records is its own. */
   around: ReadonlySet<string>;
   acts: (() => boolean)[];
@@ -36,24 +36,34 @@ type FirstClick = Readonly<{
 
 const isRadio = (el: Element | null): el is HTMLInputElement =>
   el instanceof HTMLInputElement && el.type === "radio";
-const chosenBeside = (radio: HTMLInputElement) =>
-  [
-    ...(
-      radio.getRootNode() as Document | ShadowRoot
-    ).querySelectorAll<HTMLInputElement>(
-      `input[type=radio][name="${CSS.escape(radio.name)}"]:checked`,
+// The press of what was chosen in the group of one choice that `on` chooses in: its
+// checked radio, or its open disclosure's summary.
+function chosenWith(on: Element | null) {
+  const member = on?.matches("summary") ? on.parentElement : on;
+  if (!(isRadio(member) || member instanceof HTMLDetailsElement)) return null;
+  const group = groupOf(member);
+  const chosen = [
+    ...(member.getRootNode() as Document | ShadowRoot).querySelectorAll<HTMLElement>(
+      "input[type=radio]:checked, details[name][open]",
     ),
-  ].find(({ form }) => form === radio.form) ?? null;
+  ].find((each) => {
+    if (each === member) return true;
+    const [scope, name] = groupOf(each) ?? [];
+    return group !== null && scope === group[0] && name === group[1];
+  });
+  return chosen instanceof HTMLDetailsElement
+    ? chosen.querySelector<HTMLElement>(":scope > summary")
+    : (chosen ?? null);
+}
 
 // Wherever the second click landed: its press can drag on past the control, whose click
 // then lands on what holds both ends, or meet other words that the first click moved there.
 function takeBack({ on, chosen, acts }: FirstClick) {
   const undone = acts.reverse().filter((undo) => undo());
   if (undone.length) return;
-  if (on instanceof HTMLElement && on.matches(TOGGLES)) on.click();
-  else if (!isRadio(on) || chosen === on) return;
-  else if (chosen) chosen.click();
-  else if (!drawnByWidget(on)) {
+  if (chosen && chosen !== on) chosen.click();
+  else if (on instanceof HTMLElement && on.matches(TOGGLES)) on.click();
+  else if (isRadio(on) && !chosen && !drawnByWidget(on)) {
     on.checked = false;
     for (const type of ["input", "change"])
       on.dispatchEvent(new Event(type, { bubbles: true }));
@@ -87,7 +97,7 @@ export const makeFirstClick = Effect.gen(function* () {
         return;
       }
       const on = control instanceof HTMLLabelElement ? control.control : control;
-      const chosen = isRadio(on) ? chosenBeside(on) : null;
+      const chosen = chosenWith(on);
       const around = new Set(
         click.composedPath().map((node) => (node instanceof Element ? node.id : "")),
       );

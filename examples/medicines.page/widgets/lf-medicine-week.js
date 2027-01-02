@@ -672,7 +672,7 @@ function top({ h, page }) {
         .children(
           h.b.children(
             left.length
-              ? `${spelled(left.length)} ${left.length < going.length ? "more " : ""}${left.length === 1 ? "medicine" : "medicines"} can go in the box tonight.${dark ? " Dark compartments also wait on an answer." : ""}`
+              ? `${spelled(left.length)} ${left.length < going.length ? "more " : ""}${left.length === 1 ? "medicine" : "medicines"} can go in tonight.${dark ? " Dark compartments also wait on an answer." : ""}`
               : !going.length
                 ? "Nothing more goes in yet."
                 : `All ${spelled(going.length).toLowerCase()} that can go in are in.`,

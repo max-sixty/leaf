@@ -15,7 +15,8 @@ import { closestAcross, renderedUnder } from "../shared/shadow-tree.js";
 // The control the user's keys started from in a widget, then the widget, which stands
 // where a redraw replaced the control. A place that takes focus only by the stop Leaf lends
 // it, as a question `q` reaches does, is no control: a user put back on it would answer
-// the question with their next digit.
+// the question with their next digit. The widget whose control they were just on is still
+// theirs on such a stop, as where a redraw took that control and they came back to the widget.
 const left = createStateAtom<readonly Element[]>([]);
 
 /** Whether the user is on a control in a widget, whose keys they are using. */
@@ -48,7 +49,8 @@ export const keysLeftLayer = Layer.effectDiscard(
       const at = registry.get(keysStartAt);
       if (inChrome(at)) return;
       const widget = closestAcross(at, `[${KEY_SCOPE}]`);
-      left.set(at && widget && !onLentStop(at) ? [at, widget] : []);
+      const theirs = at && (!onLentStop(at) || registry.get(left.atom).includes(at));
+      left.set(theirs && widget ? [at, widget] : []);
     };
     // A press can move the keys with no focus move, as on a button in Safari. Focus that
     // leaves a node for nothing waits for its cause: a box that a send took down dropped

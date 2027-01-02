@@ -205,6 +205,31 @@ test(
   },
 );
 
+test(
+  "a widget that takes no focus gets its keys back after each comment, its button drawn anew",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ isolatedSession, page, serve }) => {
+    const served = await serve(leafPage("Counter", `<h1>Counter</h1>${PROBE}`), {
+      packages: ["ui", hostKeys(isolatedSession.dir)],
+    });
+    await openPage(page, served.url);
+    const thread = page
+      .locator(".lf-margin-preview, .lf-fp-view")
+      .filter({ visible: true });
+    const pressed = pressing(page, page.locator("#probe"));
+    await page.getByRole("button", { name: "Count", exact: true }).click();
+    for (const says of ["2", "3"]) {
+      await page.keyboard.press("c");
+      await page.keyboard.type("too dark");
+      await sending(page, "the comment", () => page.keyboard.press("Enter"));
+      await expect(thread).toHaveCount(1);
+      await page.keyboard.press("Escape");
+      await expect(thread).toHaveCount(0);
+      await pressed(says);
+    }
+  },
+);
+
 // The widgets' parts share one Tab stop, so a user put on the question, the card or nothing
 // finds the arrows dead.
 test(

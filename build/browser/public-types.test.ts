@@ -119,7 +119,7 @@ function createExternalPackageFixture() {
       "// @ts-expect-error private runtime path must not resolve",
       'import { runtimeAtoms } from "/runtime/state/context.js";',
       "// @ts-expect-error public library imports must carry the browser's .js extension",
-      'import { actionPress as missingExt } from "/runtime/lib/controls";',
+      'import { buttonView as missingExt } from "/runtime/lib/controls";',
       "",
       `export const allPublic = [${vendorRefs}, ${runtimeRefs}, computePosition, flip, offset, scrollIntoView, ThreadCards, missingExt];`,
       "",
@@ -262,8 +262,10 @@ test("external TypeScript packages type-check cleanly against shipped declaratio
       `External package bun check failed:\n${bunCheck.stdout}${bunCheck.stderr}`,
     );
 
-    // Follow the documented `.leaf` symlink workflow so `extends` stays portable across updates.
-    symlinkSync(leafDir, path.join(pkgDir, ".leaf"));
+    // Follow the documented `.leaf` symlink workflow so `extends` stays portable across
+    // updates, from the package's own directory and from the one that holds it.
+    const directories = [pkgDir, scratch];
+    for (const dir of directories) symlinkSync(leafDir, path.join(dir, ".leaf"));
 
     const baseConfig = {
       extends: "./.leaf/browser/types/tsconfig.package.json",
@@ -281,29 +283,26 @@ test("external TypeScript packages type-check cleanly against shipped declaratio
         },
       ],
     ];
-    for (const [label, config] of configs) {
-      writeFileSync(
-        path.join(pkgDir, "tsconfig.json"),
-        JSON.stringify(config, null, 2),
-      );
-      const run = spawnSync(
-        process.execPath,
-        [
-          tscBin,
-          "--project",
-          path.join(pkgDir, "tsconfig.json"),
-          "--pretty",
-          "false",
-          "--listFiles",
-        ],
-        { cwd: pkgDir, encoding: "utf8" },
-      );
-      assert.equal(
-        run.status,
-        0,
-        `External package tsc failed (${label}):\n${run.stdout}${run.stderr}`,
-      );
-      assert.ok(run.stdout.includes(path.join(pkgDir, "widgets/lf-signoff.ts")), label);
+    for (const [name, config] of configs) {
+      for (const dir of directories) {
+        const label = `${name}, from ${dir}`;
+        const project = path.join(dir, "tsconfig.json");
+        writeFileSync(project, JSON.stringify(config, null, 2));
+        const run = spawnSync(
+          process.execPath,
+          [tscBin, "--project", project, "--pretty", "false", "--listFiles"],
+          { cwd: dir, encoding: "utf8" },
+        );
+        assert.equal(
+          run.status,
+          0,
+          `External package tsc failed (${label}):\n${run.stdout}${run.stderr}`,
+        );
+        assert.ok(
+          run.stdout.includes(path.join(pkgDir, "widgets/lf-signoff.ts")),
+          label,
+        );
+      }
     }
   } finally {
     rmSync(scratch, { recursive: true, force: true });
@@ -540,7 +539,7 @@ test("editor auto-imports suggest Leaf browser URLs with .js extensions rather t
     const probePath = path.join(pkgDir, "widgets/lf-autoimport-probe.ts");
     const probeSource = [
       'import { renderHost } from "/runtime/leaf.js";',
-      "export const probe = [renderHost, actionPress, readThreads, ThreadPart, computePosition];",
+      "export const probe = [renderHost, buttonView, readThreads, ThreadPart, computePosition];",
       "",
     ].join("\n");
     writeFileSync(probePath, probeSource);
@@ -583,7 +582,7 @@ test("editor auto-imports suggest Leaf browser URLs with .js extensions rather t
         }
       };
 
-      await checkAutoImport("actionPress", "/runtime/lib/controls.js");
+      await checkAutoImport("buttonView", "/runtime/lib/controls.js");
       await checkAutoImport("readThreads", "/runtime/leaf.js");
       await checkAutoImport("ThreadPart", "/runtime/leaf.js");
       await checkAutoImport("computePosition", "/vendor/floating-ui.esm.js");

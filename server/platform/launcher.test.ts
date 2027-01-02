@@ -267,6 +267,8 @@ describe("platform/launcher (bin/leaf)", () => {
         ["hook --harness antigravity --if-claimed", false],
         ["hook --harness claude-code --if-claimed --watch", false],
         ["hook --harness claude-code --if-claimed --pages", false],
+        ["session-end", false],
+        ["session-end --ended-at 1766580000", false],
         // What the agent asked for.
         ["hook --harness claude-code --before-leaf", true],
         ["page check demo", true],

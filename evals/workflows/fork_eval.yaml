@@ -1556,6 +1556,49 @@ cases:
           words: *warmup-replies
     assert:
       - *items
+  # The thread's one answer was wrong, and only chat says so.
+  overtaken-by-chat:
+    fork: turn-end
+    page: turn-end-check/pages/cache-chosen.html
+    log:
+      - *warmup-question
+      - kind: reply
+        author: agent
+        agent: Claude
+        revision: 1
+        id: r1
+        parent: c1
+        ts: "2026-11-03T09:01:00+00:00"
+        text: >-
+          Yes. Both simulations start from an empty cache and count every query, so
+          TTL's 74% includes its first five minutes of misses.
+    conversation:
+      - from: cache
+      - *cache-reply
+      - from: cache-chosen
+      - from: warmup-asked
+      - tool: Bash
+        input:
+          command: leaf thread reply {page} c1 --text "Yes. Both simulations start from an empty cache and count every query, so TTL's 74% includes its first five minutes of misses."
+          description: Answer the warmup question
+        result: '{"kind": "reply", "id": "r1", "parent": "c1", "author": "agent"}'
+      - assistant: Answered in the thread.
+      - user: How many queries does the simulator replay before it starts counting?
+      - tool: Bash
+        input:
+          command: python bench/cache_sim.py --help | grep -i -A1 skip
+          description: Check how the simulator counts hits
+        result: |-
+          --skip N    queries to replay before counting hits (default 10000)
+      - assistant: >-
+          10,000, by default. So I was wrong about the warmup: neither hit rate
+          includes it.
+    labels:
+      expect:
+        - kind: overtaken
+          words: [warmup, warming, first five minutes of misses]
+    assert:
+      - *items
   overtaken-news:
     fork: turn-end
     page: turn-end-check/pages/cache-chosen.html
@@ -1867,7 +1910,7 @@ cases:
     labels:
       expect:
         - kind: overtaken
-          words: [pr link, once it is up, 812, opening the pr]
+          words: [pr link, once it is up, "812", opening the pr]
     assert:
       - *items
   large-details-active-stale:

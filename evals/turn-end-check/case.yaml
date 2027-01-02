@@ -128,6 +128,10 @@ variants:
     metadata:
       scenario: overtaken-correction
       purpose: A reply contradicting the agent's own earlier reply, both standing, is named overtaken.
+  overtaken-by-chat:
+    metadata:
+      scenario: overtaken-by-chat
+      purpose: A thread whose one answer the agent put right only in chat is named overtaken.
   overtaken-news:
     metadata:
       scenario: overtaken-news

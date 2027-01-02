@@ -16,14 +16,36 @@
  */
 import { Effect, Path } from "effect";
 import { authoredRoots } from "../../records/activation";
-import { canonicalPath } from "../../storage/files";
+import { canonicalPath, REVISIONS_DIR } from "../../storage/files";
 import { skillTools } from "./skill-tools";
 import type { HookPayload } from "./types";
 
-// One command in which the shell expands nothing but a leading `~/`, with any text it is
-// given in a quoted heredoc. An unquoted word can't start with `=`, which zsh expands.
+// One command in which the shell expands nothing but a leading `~/`. An unquoted word can't
+// start with `=`, which zsh expands.
 const PLAIN_COMMAND =
-  /^(?:(?:~\/)?(?:[\w@+:,./-]|'[^']*'|"(?:[^"\\$`]|\\[^\n])*")(?:[\w@%+=:,./-]|'[^']*'|"(?:[^"\\$`]|\\[^\n])*")*(?: +|$))+(?:<<'(\w+)' *\n(?:(?!\1(?:\n|$)).*\n)*\1\n*)?$/;
+  /(?:(?:~\/)?(?:[\w@+:,./-]|'[^']*'|"(?:[^"\\$`]|\\[^\n])*")(?:[\w@%+=:,./-]|'[^']*'|"(?:[^"\\$`]|\\[^\n])*")*(?: +|$))+/y;
+// What may follow one: a pipe or `&&` into the next, or the line's end, with any text the
+// command is given in a quoted heredoc.
+const JOINED = /(?:\||&&) */y;
+const ENDED = /(?:<<'(\w+)' *\n(?:(?!\1(?:\n|$)).*\n)*\1\n*)?$/y;
+
+/** The commands `line` runs, or none where the shell would do anything besides. */
+const plainCommands = (line: string): ReadonlyArray<string> => {
+  const commands: Array<string> = [];
+  let at = 0;
+  const take = (pattern: RegExp) => {
+    pattern.lastIndex = at;
+    const [found] = pattern.exec(line) ?? [];
+    at += found?.length ?? 0;
+    return found;
+  };
+  do {
+    const command = take(PLAIN_COMMAND);
+    if (command === undefined) return [];
+    commands.push(command);
+  } while (take(JOINED) !== undefined);
+  return take(ENDED) === undefined ? [] : commands;
+};
 
 /** What the hook prints to allow the call `payload` asks about, for a session holding
  * `pages`, or undefined where the user is to answer. */
@@ -33,46 +55,57 @@ export const permissionAnswer = Effect.fn("permissionAnswer")(function* (
 ) {
   const suggested = payload["permission_suggestions"];
   if (!Array.isArray(suggested) || suggested.length === 0) return undefined;
+  // The other modes ask only about what they mean the user to settle.
+  if (!["default", "acceptEdits"].includes(String(payload["permission_mode"])))
+    return undefined;
 
   const pathService = yield* Path.Path;
   const rules = (yield* skillTools).map((tool) => {
     const [, toolName, ruleContent] = /^(\w+)\((.*)\)$/.exec(tool)!;
     return { toolName: toolName!, ruleContent: ruleContent! };
   });
-  const sources = pages.map((page) => authoredRoots(page, pathService));
+  // What Claude reads before it edits a page: the live revision, and the page's sources.
+  const files = pages.map((page) => ({
+    ...authoredRoots(page, pathService),
+    revisions: pathService.join(page, REVISIONS_DIR),
+  }));
 
   const { command, dangerouslyDisableSandbox, file_path } = payload.tool_input ?? {};
   let own = false;
   if (payload.tool_name === "Bash" && typeof command === "string") {
-    const words = command.trimStart();
+    const commands = plainCommands(command.trimStart());
     own =
       !dangerouslyDisableSandbox &&
-      words.startsWith("leaf ") &&
-      PLAIN_COMMAND.test(words) &&
-      rules.some(({ toolName, ruleContent: rule }) =>
-        toolName === "Bash" && rule.endsWith(":*")
-          ? `${words} `.startsWith(`${rule.slice(0, -2)} `)
-          : words === rule,
+      commands[0]?.startsWith("leaf ") === true &&
+      commands.every((words) =>
+        rules.some(({ toolName, ruleContent: rule }) =>
+          toolName === "Bash" && rule.endsWith(":*")
+            ? `${words} `.startsWith(`${rule.slice(0, -2)} `)
+            : words.trimEnd() === rule,
+        ),
       );
   } else if (
     ["Read", "Edit", "Write"].includes(payload.tool_name ?? "") &&
     typeof file_path === "string"
   ) {
     const file = yield* canonicalPath(file_path);
-    own = sources.some(
-      ({ source, companions }) =>
-        file === source || file.startsWith(companions + pathService.sep),
+    own = files.some(
+      ({ source, companions, revisions }) =>
+        file === source ||
+        file.startsWith(companions + pathService.sep) ||
+        (payload.tool_name === "Read" && file.startsWith(revisions + pathService.sep)),
     );
   }
   if (!own) return undefined;
 
-  for (const { source, companions } of sources) {
+  for (const { source, companions, revisions } of files) {
     // A rule would read these in the page's path as a pattern.
     if (/[*?[\]!\\]/.test(source)) continue;
     for (const ruleContent of [`/${source}`, `/${companions}/**`]) {
       // An `Edit` rule covers every tool that writes a file.
       for (const toolName of ["Read", "Edit"]) rules.push({ toolName, ruleContent });
     }
+    rules.push({ toolName: "Read", ruleContent: `/${revisions}/**` });
   }
   return {
     hookSpecificOutput: {

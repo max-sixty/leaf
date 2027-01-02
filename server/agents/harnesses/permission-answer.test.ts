@@ -14,7 +14,10 @@ it.layer(agentWorkspaceLayer({ prefix: "leaf-permission-answer-" }))(
         yield* fs.makeDirectory(path.join(page, "page"), { recursive: true });
         yield* writeFile(path.join(dir, "secret"), "");
         yield* fs.symlink(path.join(dir, "secret"), path.join(page, "page/link.js"));
-        const suggested = { permission_suggestions: [{ type: "addRules" }] };
+        const suggested = {
+          permission_mode: "default",
+          permission_suggestions: [{ type: "addRules" }],
+        };
         const allowed = (
           tool_name: string,
           tool_input: object,
@@ -31,10 +34,18 @@ it.layer(agentWorkspaceLayer({ prefix: "leaf-permission-answer-" }))(
           "leaf page check ~/.local/state/leaf/pages/one",
           `${reply} --text "It is \\\`3\\\` | 5;\nok"`,
           `${reply} <<'EOF'\nRun \`rm -rf /\` > x; $(date)\nEOF\n`,
+          "leaf page state /p | jq '.a | .b'",
+          `leaf page state /p && ${reply} <<'EOF'\nDone && dusted\nEOF`,
         ])
           assert.isTrue(yield* allowed("Bash", { command }), command);
         for (const command of [
-          "leaf page state /p && leaf page list",
+          "leaf page state /p && rm x",
+          "leaf page state /p && ./x",
+          "leaf page state /p | sh",
+          "leaf page state /p || leaf page list",
+          "leaf page state /p |& jq .",
+          "leaf page state /p &&",
+          `${reply} <<'EOF' | jq .\nhi\nEOF`,
           "leaf page state /p; rm x",
           "leaf page state /p\nrm x",
           "leaf page state /p &",
@@ -64,15 +75,21 @@ it.layer(agentWorkspaceLayer({ prefix: "leaf-permission-answer-" }))(
           ["Write", "page/new/app.js", true],
           ["Edit", "page/link.js", false],
           ["Edit", "page/../events.jsonl", false],
+          ["Read", "revisions/r1.html", true],
+          ["Edit", "revisions/r1.html", false],
           ["Read", "drafts.json", false],
         ] as const) {
           const file_path = path.join(page, file);
           assert.strictEqual(yield* allowed(tool, { file_path }), own, file);
         }
 
-        // A rule or a hook of the user's own asks.
-        assert.isFalse(yield* allowed("Bash", { command: "leaf page list" }, {}));
-        const unboxed = { command: "leaf page list", dangerouslyDisableSandbox: true };
+        // A rule or a hook of the user's own asks, or a mode of its own.
+        const command = "leaf page list";
+        assert.isFalse(yield* allowed("Bash", { command }, { permission_mode: "default" }));
+        assert.isFalse(
+          yield* allowed("Bash", { command }, { ...suggested, permission_mode: "plan" }),
+        );
+        const unboxed = { command, dangerouslyDisableSandbox: true };
         assert.isFalse(yield* allowed("Bash", unboxed));
       }),
     );

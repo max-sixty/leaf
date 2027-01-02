@@ -197,6 +197,7 @@ export type DiagnosticServices =
   | ServerClient
   | StateFeed
   | ThreadActions
+  | UserInputs
   | Versions
   | AnchorPlacement;
 

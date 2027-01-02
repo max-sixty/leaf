@@ -9,6 +9,7 @@ import { inPage } from "../../harness/in-page.ts";
 import { leafPage, type ServedPage, type ServeFixture } from "../../harness/serve.ts";
 import { pageWidgets, widgetFixture } from "../../harness/widget-fixture.ts";
 import { openPage, sending, waitUntilReady } from "../../harness/waits.ts";
+import { consumeBrowserErrors } from "../../harness/watches.ts";
 
 // Data moves the rows here, once the user's hands are off them.
 test.use({ watchShifts: false });
@@ -56,6 +57,7 @@ async function own(page: Page, serve: ServeFixture, kind = "") {
 }
 const row = (page: Page, name: string) => page.locator(`#own [data-row="${name}"]`);
 const field = (page: Page, name: string) => row(page, name).locator("leaf-text");
+const why = (page: Page, name: string) => row(page, name).getByLabel("Why");
 const comment = (page: Page) => page.locator('.lf-fp-field leaf-text[name="comment"]');
 const type = async (box: Locator, words: string) => {
   await box.click();
@@ -122,4 +124,60 @@ test("words of a field a reload hides are kept", async ({ page, serve }) => {
   await reload(page);
   await expect(page.locator("#why")).toBeHidden();
   await expect(comment(page)).toHaveJSProperty("value", "Why: Too tall");
+});
+
+for (const kind of ["id", "name"])
+  test(`a plain field’s ${kind} brings its words back`, async ({ page, serve }) => {
+    const served = await own(page, serve, kind);
+    await type(why(page, "oak"), "Too tall");
+    await type(field(page, "elm"), "Prune it");
+    await arrive(page, served, ["ash", "oak", "elm"]);
+    // The second reload carries what the first put back.
+    await reload(page);
+    await reload(page);
+    await expect(page.locator("#own [data-row]").first()).toHaveText(/ash/);
+    await expect(why(page, "oak")).toHaveValue("Too tall");
+    await expect(why(page, "ash")).toHaveValue("");
+    await expect(field(page, "elm")).toHaveJSProperty("value", "Prune it");
+    await expect(comment(page)).toHaveJSProperty("value", "");
+    expect(await acts(served)).toEqual([]);
+
+    // The row gone, they wait where the user can find them.
+    await served.setData("trees", ["ash", "elm"]);
+    await reload(page);
+    await expect(comment(page)).toHaveJSProperty("value", "Why: Too tall");
+  });
+
+for (const kind of ["label", "model"])
+  test(`words a ${kind} can’t place join the comment`, async ({ page, serve }) => {
+    await own(page, serve, kind);
+    await type(why(page, "oak"), "Too tall");
+    await reload(page);
+    for (const name of ["oak", "elm", "ash"])
+      await expect(why(page, name)).toHaveValue("");
+    await expect(comment(page)).toHaveJSProperty("value", "Why: Too tall");
+  });
+
+test("recorded words and the widget’s stay out", async ({ page, serve }) => {
+  const served = await own(page, serve, "label");
+  await type(why(page, "oak"), "Too tall");
+  await sending(page, "the words", () => page.keyboard.press("Enter"));
+  expect(await acts(served)).toEqual([{ row: "oak", text: "Too tall" }]);
+  await type(why(page, "elm"), "tall");
+  await why(page, "elm").evaluate((input: HTMLInputElement) => {
+    input.value = "Say why";
+  });
+  await consumeBrowserErrors(page, { code: "words-left-screen", words: "tall" });
+  await reload(page);
+  await expect(comment(page)).toHaveJSProperty("value", "");
+});
+
+test("a reload records no tick again", async ({ page, serve }) => {
+  const served = await own(page, serve);
+  const tick = page.getByLabel("Fell oak");
+  await sending(page, "the tick", () => tick.click());
+  await reload(page);
+  await expect(tick).toBeChecked();
+  await sending(page, "the tick taken back", () => tick.click());
+  expect(await acts(served)).toEqual([{ value: "+oak" }, { value: "-oak" }]);
 });

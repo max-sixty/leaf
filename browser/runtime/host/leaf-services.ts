@@ -37,6 +37,7 @@ import { invokeWidget } from "../readings/widget-reveals.js";
 import { readAtom } from "../base/state-atom.js";
 import { keyLocation } from "../dom/keyboard/key-location.js";
 import { sayKeys } from "../dom/keyboard/shown-keys.js";
+import { UserInputs } from "../dom/user-inputs.js";
 import { asked, sendDraft } from "../records/draft-delivery.js";
 import { actionAttempt, loadDraft, widgetDraftHolding } from "../records/drafts.js";
 import { datumAnchorFor } from "../records/thread/surfaces.js";
@@ -511,6 +512,7 @@ export const leafServicesLayer = (
   | CommandDispatch
   | PageNavigation
   | ServerClient
+  | UserInputs
 > =>
   Layer.mergeAll(
     sharedServicesLayer,
@@ -591,11 +593,13 @@ export const leafServicesLayer = (
       Effect.gen(function* () {
         const commandDispatch = yield* CommandDispatch;
         const atoms = yield* AtomRegistry.AtomRegistry;
+        const inputs = yield* UserInputs;
         return (action) =>
           delivered(() => {
             const { id, tag } = identity;
             const { attempt, ...record } = action;
             if (!id) return null;
+            inputs.recorded();
             const dispatch = (sent?: { attempt: string | undefined; wrote: Wrote }) =>
               commandDispatch.recordWidgetAction(
                 identity,

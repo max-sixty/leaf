@@ -288,6 +288,12 @@ export type UserInputsService = Readonly<{
   changed: ElementList;
   /** The fields and boxes whose edit the user has undone, until they edit them again. */
   undone: Iterable<Element>;
+  /** The words the user last left in each field they typed in, which a widget may have
+   *  written over since. */
+  words: WeakMap<Element, string>;
+  /** Forgets the words of the field whose own event is being handled, such as its Enter
+   *  or `change`, as the widget records an action for it: the log has them now. */
+  recorded(): void;
   /** Whether the user has changed `node`, or a control in the exclusive group it
    *  stands in. */
   edited(node: Element): boolean;
@@ -327,6 +333,8 @@ export class UserInputs extends Context.Service<UserInputs, UserInputsService>()
       // What each held as the user's edit of it began, where it held no words of theirs.
       const starts: WeakMap<Element, string | null> = new WeakMap();
       const changedGroups: WeakMap<Node, Set<string>> = new WeakMap();
+      const words: WeakMap<Element, string> = new WeakMap();
+      let latest: WeakRef<Event> | null = null;
       secretsEnding.observe(document, {
         subtree: true,
         attributeFilter: ["type", "autocomplete"],
@@ -349,6 +357,8 @@ export class UserInputs extends Context.Service<UserInputs, UserInputsService>()
           if (event.type === "beforeinput" && !changed.has(target))
             starts.set(target, contentOf(target));
           noteChange(target);
+          if (event.type === "input" && "value" in target)
+            words.set(target, String(target.value));
           const start = starts.get(target);
           if (event.type === "input" && start != null && contentOf(target) === start) {
             changed.delete(target);
@@ -364,9 +374,18 @@ export class UserInputs extends Context.Service<UserInputs, UserInputsService>()
       };
       for (const type of ["beforeinput", "input", "click"])
         window.addEventListener(type, hear, { capture: true, passive: true, signal });
+      const handle = (event: Event) => void (latest = new WeakRef(event));
+      for (const type of ["keydown", "input", "change", "focusout"])
+        window.addEventListener(type, handle, { capture: true, passive: true, signal });
       return UserInputs.of({
         changed,
         undone,
+        words,
+        recorded() {
+          // An event has a path only while it is handled.
+          const [target] = latest?.deref()?.composedPath() ?? [];
+          if (target instanceof Element) words.delete(target);
+        },
         edited(node) {
           if (changed.has(node)) return true;
           const group = groupOf(node);

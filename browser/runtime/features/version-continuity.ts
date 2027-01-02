@@ -133,6 +133,7 @@ import { inputScroller } from "../readings/scroll-containers.js";
 import { focusPlace } from "../readings/user-place.js";
 import { fieldFor, keepTyped, restoreCarry } from "../records/form-preservation.js";
 import type { CarryRecord, TypedWords } from "../records/form-preservation.js";
+import { drawnField, restoreDrawn } from "../records/drawn-fields.js";
 import { keepOnPage } from "../records/draft-resume.js";
 import { resolveDocumentArrival } from "../records/document-arrival.js";
 import type { NavigationKind } from "../records/document-arrival.js";
@@ -202,7 +203,9 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
   }[] = [];
   const control = (record: CarryRecord | TypedWords) =>
     "words" in record
-      ? fieldFor(get(applicationState.atom), record)
+      ? record.drawn === undefined
+        ? fieldFor(get(applicationState.atom), record)
+        : drawnField(record.drawn)
       : elementById(record.id, pageDocument());
   // A record is older than what the user has typed since the document arrived into the
   // control it names, or into the one that stood for it then, as before a page's own
@@ -1313,7 +1316,10 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
           root,
           unchanged().filter(
             (record): record is TypedWords =>
-              "words" in record && !keepTyped(record, fieldFor(root, record), inputs),
+              "words" in record &&
+              !(record.drawn === undefined
+                ? keepTyped(record, fieldFor(root, record), inputs)
+                : restoreDrawn(record, inputs)),
           ),
           notifications,
         );

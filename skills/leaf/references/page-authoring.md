@@ -71,7 +71,10 @@ when it stays in view.
 Link each pull request, issue, commit, URL, and file or source line with a known
 destination in every section, decision and reply that names it, since the user may reach
 that one first and opens what it names to check it. A link to an `id` on the page
-previews its target on hover or focus.
+previews its target on hover or focus. For a saved file you cite, link the path that
+`leaf page media <page> <file>` prints, followed by `#:~:text=` and the words you rest on,
+percent-encoded, which the browser opens it at. The command copies the whole file, so
+whoever opens the page can read all of it.
 
 ## Read the page reference
 

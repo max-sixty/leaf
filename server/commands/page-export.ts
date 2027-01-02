@@ -137,7 +137,7 @@ export const pageMediaCommand = resultCommand(
     ),
     files: Argument.String("files").pipe(
       Argument.variadic({ min: 1 }),
-      Argument.withDescription("Media files to copy into the page."),
+      Argument.withDescription("Files to copy into the page."),
     ),
   },
   PageMediaResultSchema,
@@ -148,9 +148,11 @@ export const pageMediaCommand = resultCommand(
       return { files: copied };
     }).pipe(Effect.provide(LiveAgentsLayer)),
 ).pipe(
-  Command.withShortDescription("Add images, video, or audio to the page."),
+  Command.withShortDescription(
+    "Add images, video, audio, or a source it cites to the page.",
+  ),
   Command.withDescription(
-    "Copy images, video, or audio into the page. `files` pairs each `source` file with the `path` to write in index.html or a message.",
+    "Copy images, video, audio, or a source the page cites (a saved web page, a PDF, or any text) into the page, where whoever opens the page can read it. `files` pairs each `source` file with the `path` to write in index.html or a message.",
   ),
 );
 

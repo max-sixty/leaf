@@ -32,6 +32,11 @@ export const MEDIA_TYPES: Readonly<Record<string, string>> = {
   ".m4a": "audio/mp4",
   ".ogg": "audio/ogg",
   ".wav": "audio/wav",
+  // A source a page cites: a saved web page, a paper, or any other text, stored as `.txt`.
+  ".html": "text/html",
+  ".htm": "text/html",
+  ".pdf": "application/pdf",
+  ".txt": "text/plain",
 };
 
 const CONTENT_TYPES: Readonly<Record<string, string>> = {
@@ -39,18 +44,15 @@ const CONTENT_TYPES: Readonly<Record<string, string>> = {
   ".mjs": "application/javascript",
   ".css": "text/css",
   ".json": "application/json",
-  ".html": "text/html",
   ".woff2": "font/woff2",
   ".woff": "font/woff",
   ".ttf": "font/ttf",
   ".otf": "font/otf",
   ".wasm": "application/wasm",
-  ".txt": "text/plain",
   ".md": "text/markdown",
   // Source text here; the tables below know the ending as MPEG video.
   ".ts": "text/plain",
   ".mts": "text/plain",
-  ".pdf": "application/pdf",
   ...MEDIA_TYPES,
 };
 

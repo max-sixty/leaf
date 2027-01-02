@@ -695,15 +695,12 @@ test("search counts the words a shut disclosure or fold holds, without its CSS",
   await page.keyboard.press("/");
   const status = searchStatus(page);
   await searchBox(page).fill("needle");
-  // A word its CSS hides counts until its box opens, and a step opens the first's.
-  await expect(status).toHaveText("6 matches");
-  await searchBox(page).press("Tab");
+  // A word its CSS hides counts until its box opens, and travel opens the first's.
   await expect(status).toHaveText("1 of 6");
   await searchBox(page).fill("needle hidden");
   await expect(status).toHaveText("0 of 0");
   await searchBox(page).fill("needle inner fold");
-  await expect(status).toHaveText("1 match");
-  await searchBox(page).press("Enter");
+  await expect(status).toHaveText("1 of 1");
   await expect(page.locator("#fold")).toBeVisible();
 });
 

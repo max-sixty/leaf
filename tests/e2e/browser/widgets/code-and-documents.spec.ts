@@ -1138,7 +1138,7 @@ test("a document in a tab nobody opened holds its whole text", async ({
   await expect(tab).toHaveAttribute("aria-selected", "false");
   await page.keyboard.press("/");
   await page.keyboard.type("needle_2");
-  await expect(page.locator(".lf-page-search-status")).toHaveText("1 match");
+  await expect(page.locator(".lf-page-search-status")).toHaveText("1 of 1");
   await page.keyboard.press("Enter");
   await expect(tab).toHaveAttribute("aria-selected", "true");
   const row = page.locator("#doc-2 .lf-text-document-run > *", {
@@ -1179,7 +1179,7 @@ test("searching a markdown document stays on its active reading", async ({
 
   await page.keyboard.press("/");
   await page.keyboard.type("lets");
-  await expect(page.locator(".lf-page-search-status")).toHaveText("1 match");
+  await expect(page.locator(".lf-page-search-status")).toHaveText("1 of 1");
   await page.keyboard.press("Enter");
   await expect(essayTab).toHaveAttribute("aria-selected", "true");
   await expect(previewTab).toHaveAttribute("aria-selected", "true");

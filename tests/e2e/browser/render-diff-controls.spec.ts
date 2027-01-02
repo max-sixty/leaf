@@ -262,6 +262,28 @@ for (const how of ["collapsed", 'view="file"'])
       await page.keyboard.press("n");
       await expect.poll(selectedIn).toEqual(["lines", "lines there, "]);
       await expect(line("lines there")).toBeInViewport({ ratio: 1 });
+
+      // A file closed again waits for a step as one never opened does, by its words and by
+      // its name.
+      if (how !== "collapsed") return;
+      await page.keyboard.press("Escape");
+      await page.evaluate(() => scrollTo(0, 0));
+      await scrollSettled(page);
+      for (const file of ["second.py", "third.py"])
+        await page.locator(".lf-diff-head", { hasText: file }).click();
+      await expect.poll(openFiles).toEqual([]);
+      await page.locator("h1").click();
+      for (const [words, counted] of [
+        ["second_needle", "1 match"],
+        ["second.py", "1 of 1"],
+      ] as const) {
+        await page.keyboard.press("/");
+        await page.getByRole("searchbox", { name: "Search page text" }).fill(words);
+        await expect(status).toHaveText(counted);
+        await rendered(page);
+        expect(await openFiles()).toEqual([]);
+        await page.keyboard.press("Escape");
+      }
     },
   );
 

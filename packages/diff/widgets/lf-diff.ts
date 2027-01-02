@@ -163,6 +163,7 @@ import {
   noop,
   objectRef,
   objectSchema,
+  registered,
 } from "/runtime/lib/effect-helpers.js";
 import { setAttrIfChanged, layoutPx } from "/runtime/lib/dom-diff.js";
 import { clamp } from "/runtime/lib/rect.js";
@@ -585,8 +586,9 @@ function sourceLines(file: FileDiffMetadata): SourceLine[] {
 
 // The words of a file's hunks, a line of its own for each of its `sourceLines`. What parts
 // two lines is no space, so no search finds words that run from one into the next, as
-// none does across two drawn rows.
-const PARTS_LINES = "\ufffc\n";
+// none does across two drawn rows, and draws nothing where a match is named by the words
+// around it.
+const PARTS_LINES = "\u2063\n";
 const wordsOf = (file: ParsedFile) =>
   file.hunks
     .flatMap(({ hunkContent }) => hunkContent)
@@ -1969,8 +1971,35 @@ const Search = Mount.makeStream("SearchDiffFiles", {}, (box: HTMLElement) =>
 // A language whose grammar failed to load fails the same way for every file in it.
 const failures = new WeakSet<object>();
 
-// Paints the syntax colors of a file's rows over their text, once the reader nears the
-// file and again as its rows change. Colors that fail leave the text in plain ink.
+// Whether the reader is near `node`, told as that changes: the first time as `whenNear`
+// says, which a check can ask of every file, and then until a window more away.
+const nearness = (node: HTMLElement) =>
+  Stream.callback<boolean>((queue) =>
+    registered(() => {
+      let came = false;
+      const observer = new IntersectionObserver(
+        (entries) => {
+          const near = entries.at(-1)!.isIntersecting;
+          came ||= near;
+          if (came) Queue.offerUnsafe(queue, near);
+        },
+        { rootMargin: "200%", scrollMargin: "1200px" },
+      );
+      const stop = whenNear(node, () => {
+        Queue.offerUnsafe(queue, true);
+        observer.observe(node);
+      });
+      return () => {
+        stop();
+        observer.disconnect();
+      };
+    }),
+  ).pipe(Stream.changes);
+
+// Paints the syntax colors of a file's rows over their text while the reader is near the
+// file, again as its rows change, and takes them off as it closes or is left behind, since
+// WebKit goes through every range on the page each time it draws. Colors that fail leave
+// the text in plain ink.
 const PaintSyntax = Mount.make(
   "PaintDiffSyntax",
   { args: { file: objectRef<ParsedFile>(), rendering: objectRef<Rendering>() } },
@@ -1979,11 +2008,9 @@ const PaintSyntax = Mount.make(
       let painted: ReturnType<typeof paintTokens> = [];
       const clear = () => {
         for (const [highlight, range] of painted) highlight.delete(range);
+        painted = [];
       };
       yield* Effect.addFinalizer(() => Effect.sync(clear));
-      yield* Effect.callback<void>((resume) =>
-        Effect.sync(whenNear(pre, () => resume(Effect.void))),
-      );
       const paint = async ({
         file,
         rendering,
@@ -2010,9 +2037,12 @@ const PaintSyntax = Mount.make(
         };
       };
       yield* changes.pipe(
-        Stream.switchMap((args) =>
+        Stream.zipLatest(nearness(pre)),
+        Stream.switchMap(([args, near]) =>
           Stream.fromEffect(
-            Effect.tryPromise(() => afterPresentation(() => paint(args))).pipe(
+            Effect.tryPromise(() =>
+              near ? afterPresentation(() => paint(args)) : Promise.resolve(clear),
+            ).pipe(
               Effect.andThen((land) => Effect.sync(land)),
               Effect.catch(({ cause }) =>
                 Effect.sync(() => {
@@ -3091,11 +3121,7 @@ function view(h: H, props: DiffProps, model: DiffModel) {
                     },
                   }),
                 ]
-              : derived.entries.flatMap(({ source, wanted, current }) =>
-                  "file" in source && wanted && !current
-                    ? [Tell(h, { key: `busy:${source.path}`, props: { busy: true } })]
-                    : [],
-                )),
+              : []),
             drawn(keys),
             // The author's patch stands until the files take its place.
             ...(ready || failed
@@ -3109,6 +3135,14 @@ function view(h: H, props: DiffProps, model: DiffModel) {
                     ),
                 ]
               : (props.children ?? []).map((node) => renderSource(h, node))),
+            // Last, since WebKit styles every row after an element that comes or goes.
+            ...(failed
+              ? []
+              : derived.entries.flatMap(({ source, wanted, current }) =>
+                  "file" in source && wanted && !current
+                    ? [Tell(h, { key: `busy:${source.path}`, props: { busy: true } })]
+                    : [],
+                )),
           ]),
         ),
       ),

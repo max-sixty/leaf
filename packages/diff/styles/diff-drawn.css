@@ -30,6 +30,9 @@
       var(--lf-diff-r-end);
   }
   :scope > .lf-diff-body {
+    /* A busy element's cursor (marks.css) would reach every row by inheritance as each
+       file is drawn, and WebKit styles them all again for it, twice a file. */
+    cursor: auto;
     --lf-diff-head-inset: 10px;
     --lf-diff-opener: 28px;
   }

@@ -3,9 +3,11 @@
 
 /* Delivery feedback follows reading content into every declared shadow stage.
    A busy action control keeps its cursor: the document's chrome sheet alone owns its
-   feedback, which waits so that a quick answer shows nothing. */
+   feedback, which waits so that a quick answer shows nothing. A control in a busy
+   element is asked only under the pointer, since WebKit otherwise styles every one again
+   as the element turns busy, such as a diff's thousand comment buttons. */
 [aria-busy="true"]:not(button, [role="button"]),
-[aria-busy="true"] :is(button, [role="button"]) {
+[aria-busy="true"] :is(button, [role="button"]):hover {
   cursor: progress;
 }
 /* The start of what a scroller holds, for chrome standing beside words its scroll

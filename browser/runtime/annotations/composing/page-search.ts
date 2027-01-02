@@ -78,8 +78,8 @@ import { type ClipCache, inFront, shownRect } from "../../dom/geometry.js";
 import { hasArea } from "../../lib/rect.js";
 import { holds, intersect } from "../../shared/rect.js";
 import {
-  closedIn,
   closestAcross,
+  closings,
   drawn,
   holdingElement,
   isNativeLayer,
@@ -586,21 +586,46 @@ export class PageFinder extends Context.Service<PageFinder, PageFinderService>()
         const ranges = Object.freeze(found.map(matchRange));
         return { query, reading, found, ranges, active: -1 };
       };
+      // The item of a widget's data a match stands in, where the widget keeps the words of
+      // places it hasn't drawn (`WidgetMeta["addressAt"]`).
+      const keptItem = (match: Match) => {
+        const item = closestAcross(match[0]!.node, DATUM);
+        const widget = item && drawingWidget(item);
+        const addressAt = widget && read(widgetMetaAtom(widget.localName))?.addressAt;
+        return addressAt ? { item, widget, addressAt } : null;
+      };
+      // Whether such a widget has closed the place a match stands in, as a diff closes a
+      // file, rather than the author's tab or disclosure around the widget.
+      const awaitsStep = (match: Match) => {
+        const kept = keptItem(match);
+        if (!kept) return false;
+        let inner: Node = match[0]!.node;
+        for (let at = renderedParent(inner); at && at !== kept.widget;) {
+          if (closings(at, inner).length) return true;
+          inner = at;
+          at = renderedParent(at);
+        }
+        return false;
+      };
       const holderOf = (match: Match) => match[0]!.node.parentElement!;
-      // How far down the window a match ends, or where its words aren't drawn, the box
-      // around them that is, since asking theirs lays them out.
+      // How far down the window a match ends. Words that wait for the window or for a step
+      // to be drawn end with the drawn box around them, since asking theirs lays them out.
       const bottomOf = (match: Match) => {
         let box = skipper(holderOf(match));
-        if (!box) return segmentsBox(match).bottom;
+        if (
+          !box ||
+          (getComputedStyle(box).contentVisibility !== "auto" && !awaitsStep(match))
+        )
+          return segmentsBox(match).bottom;
         while (!drawn(box)) box = renderedParent(box) ?? document.body;
         return box.getBoundingClientRect().bottom;
       };
-      // Typing opens nothing, so words land on the first match from the top of the window
-      // down that no closed box holds, else the first such on the page, else on none.
+      // Words land on the first match from the top of the window down, else the first on the
+      // page, passing over a widget's closed places, which a step opens and typing doesn't.
       const firstOf = (found: readonly Match[]) => {
-        const open = (match: Match) => !closedIn(holderOf(match));
-        const below = found.findIndex((match) => open(match) && bottomOf(match) > 0);
-        return below < 0 ? found.findIndex(open) : below;
+        const shows = (match: Match) => !awaitsStep(match);
+        const below = found.findIndex((match) => shows(match) && bottomOf(match) > 0);
+        return below < 0 ? found.findIndex(shows) : below;
       };
       // The match a step goes to from none: on from the top of the window, or back from it.
       const fromHere = (found: readonly Match[], direction: Step) => {
@@ -636,15 +661,11 @@ export class PageFinder extends Context.Service<PageFinder, PageFinderService>()
       // before this one.
       const keptLine = (match: Match) => {
         const { node, start } = match[0]!;
-        const item = closestAcross(node, DATUM);
-        const widget = item && drawingWidget(item);
-        const line =
-          widget &&
-          read(widgetMetaAtom(widget.localName))?.addressAt?.(
-            item.getAttribute("data-lf-item")!,
-            start,
-            widgetDataOf(widget),
-          );
+        const kept = keptItem(match);
+        if (!kept) return null;
+        const { widget, item, addressAt } = kept;
+        const key = item.getAttribute("data-lf-item")!;
+        const line = addressAt(key, start, widgetDataOf(widget));
         if (!line) return null;
         const along = read(search.atom).found.filter(
           ([first]) =>

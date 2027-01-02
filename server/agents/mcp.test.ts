@@ -354,54 +354,56 @@ describe("leaf mcp server", () => {
     );
 
     // Codex starts the server before the agent can install anything, and never again.
-    it.effect("a session that starts without Bun gets Leaf's tool once it's there", () =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const pathService = yield* Path.Path;
-        const { dir } = yield* Workspace;
-        const tools = pathService.join(dir, "tools");
-        const bunDir = pathService.join(dir, ".bun/bin");
-        yield* fs.makeDirectory(tools);
-        yield* fs.makeDirectory(bunDir, { recursive: true });
-        for (const tool of ["cat", "tr"]) {
-          yield* fs.symlink((yield* findExecutable(tool))!, `${tools}/${tool}`);
-        }
-        const session = yield* talkToServer(
-          ChildProcess.make(yield* launcher(), ["mcp"], {
-            cwd: dir,
-            env: { ...SCRUBBED_ENV, HOME: dir, PATH: tools },
-            extendEnv: true,
-          }),
-        );
-        const opened = yield* session.initialize("2025-06-18");
-        assert.strictEqual(opened["protocolVersion"], "2025-06-18");
-        const offered = yield* session.request(1, "tools/list", {});
-        assert.deepStrictEqual(offered["result"], { tools: [tool] });
+    it.effect(
+      "a session that starts without Bun gets Leaf's tool once it's there",
+      () =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const { dir } = yield* Workspace;
+          const tools = pathService.join(dir, "tools");
+          const bunDir = pathService.join(dir, ".bun/bin");
+          yield* fs.makeDirectory(tools);
+          yield* fs.makeDirectory(bunDir, { recursive: true });
+          for (const tool of ["cat", "tr"]) {
+            yield* fs.symlink((yield* findExecutable(tool))!, `${tools}/${tool}`);
+          }
+          const session = yield* talkToServer(
+            ChildProcess.make(yield* launcher(), ["mcp"], {
+              cwd: dir,
+              env: { ...SCRUBBED_ENV, HOME: dir, PATH: tools },
+              extendEnv: true,
+            }),
+          );
+          const opened = yield* session.initialize("2025-06-18");
+          assert.strictEqual(opened["protocolVersion"], "2025-06-18");
+          const offered = yield* session.request(1, "tools/list", {});
+          assert.deepStrictEqual(offered["result"], { tools: [tool] });
 
-        const version = { args: ["--version"], cwd: dir };
-        yield* session.callRun(2, version);
-        const missing = yield* session.receive();
-        assert.strictEqual(missing["id"], 2);
-        const told = missing["result"] as {
-          readonly isError: boolean;
-          readonly content: ReadonlyArray<{ readonly text: string }>;
-        };
-        assert.isTrue(told.isError);
-        assert.match(told.content[0]!.text, /^Leaf needs Bun .*installing-bun\.md/);
+          const version = { args: ["--version"], cwd: dir };
+          yield* session.callRun(2, version);
+          const missing = yield* session.receive();
+          assert.strictEqual(missing["id"], 2);
+          const told = missing["result"] as {
+            readonly isError: boolean;
+            readonly content: ReadonlyArray<{ readonly text: string }>;
+          };
+          assert.isTrue(told.isError);
+          assert.match(told.content[0]!.text, /^Leaf needs Bun .*installing-bun\.md/);
 
-        yield* fs.symlink(process.execPath, `${bunDir}/bun`);
-        yield* session.callRun(3, version);
-        const ran = yield* session.receive();
-        assert.strictEqual(ran["id"], 3);
-        assert.deepInclude(ran["result"], { isError: false });
-        assert.deepStrictEqual(
-          (yield* session.request(4, "tools/list", {}))["result"],
-          offered["result"],
-        );
+          yield* fs.symlink(process.execPath, `${bunDir}/bun`);
+          yield* session.callRun(3, version);
+          const ran = yield* session.receive();
+          assert.strictEqual(ran["id"], 3);
+          assert.deepInclude(ran["result"], { isError: false });
+          assert.deepStrictEqual(
+            (yield* session.request(4, "tools/list", {}))["result"],
+            offered["result"],
+          );
 
-        yield* session.closeStdin();
-        assert.strictEqual(Number(yield* session.handle.exitCode), 0);
-      }),
+          yield* session.closeStdin();
+          assert.strictEqual(Number(yield* session.handle.exitCode), 0);
+        }),
     );
 
     it.effect(

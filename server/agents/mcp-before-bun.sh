@@ -16,7 +16,7 @@ hello=""
 
 # The value of the message's first "$1", a number or a string with no comma or brace.
 field() {
-    value=${message#*\"$1\":}
+    value=${message#*\""$1"\":}
     printf '%s' "${value%%[,\}]*}"
 }
 answer() {
@@ -45,7 +45,6 @@ while IFS= read -r message; do
         fi
         answer "\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"$why\"}],\"isError\":true}"
         ;;
-    *'"method":"ping"'*) answer '"result":{}' ;;
     *'"id":'*) answer '"error":{"code":-32601,"message":"Method not found"}' ;;
     esac
 done

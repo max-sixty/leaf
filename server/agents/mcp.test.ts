@@ -20,7 +20,11 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { TestClock } from "effect/testing";
 import codexManifest from "../../.codex-plugin/plugin.json";
 import { runLeafCommand } from "../platform/cli-presenter";
-import { runScrubbed } from "../platform/launcher-test-helpers";
+import {
+  hostWithoutTools,
+  runScrubbed,
+  SCRUBBED_ENV,
+} from "../platform/launcher-test-helpers";
 import { ProcessInfo } from "../platform/process-info";
 import { signalExitCode, signalNumber } from "../platform/run-main";
 import { readData } from "../source/data";
@@ -139,7 +143,6 @@ const spawnStdioMcpServer = Effect.fn("test.spawnStdioMcpServer")(function* (opt
 }) {
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
-  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
 
   const repoRoot = pathService.resolve(import.meta.dirname, "..", "..");
   const effectPath = pathService.join(repoRoot, "node_modules/effect/dist/index.js");
@@ -176,19 +179,28 @@ runMain(
 );
 `;
   yield* fs.writeFileString(scriptPath, script);
+  return yield* talkToServer(
+    ChildProcess.make(process.execPath, ["--no-install", scriptPath], {
+      cwd: options.dir,
+      extendEnv: true,
+      ...(options.env !== undefined ? { env: options.env } : {}),
+    }),
+  );
+});
 
+/** Start the MCP server `command` runs, and speak to it as Codex does. */
+const talkToServer = Effect.fn("test.talkToServer")(function* (
+  command: ChildProcess.StandardCommand,
+) {
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const stdinQueue = yield* Queue.unbounded<Uint8Array, Cause.Done>();
   const stdoutQueue = yield* Queue.unbounded<string, Cause.Done>();
   const encoder = new TextEncoder();
 
   const handle = yield* spawner.spawn(
-    ChildProcess.make(process.execPath, ["--no-install", scriptPath], {
-      cwd: options.dir,
+    ChildProcess.make(command.command, command.args, {
+      ...command.options,
       stdin: Stream.fromQueue(stdinQueue),
-      stdout: "pipe",
-      stderr: "pipe",
-      extendEnv: true,
-      ...(options.env !== undefined ? { env: options.env } : {}),
     }),
   );
 
@@ -341,6 +353,57 @@ describe("leaf mcp server", () => {
           code: ChildProcessSpawner.ExitCode(0),
         });
       }),
+    );
+
+    // Codex starts the server before the agent can install anything, and never again.
+    it.effect(
+      "a session that starts without Bun gets Leaf's tool once it's there",
+      () =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const { dir, env, homeBun } = yield* hostWithoutTools;
+          const leaf = yield* launcher();
+          const session = yield* talkToServer(
+            ChildProcess.make(leaf, ["mcp"], {
+              cwd: dir,
+              env: { ...SCRUBBED_ENV, ...env },
+              extendEnv: true,
+            }),
+          );
+          // Codex opens with this, and goes on to `initialize` at this error.
+          const discovered = yield* session.request(0, "server/discover", {});
+          assert.deepInclude(discovered["error"], { code: -32601 });
+          const opened = yield* session.initialize("2025-06-18");
+          assert.strictEqual(opened["protocolVersion"], "2025-06-18");
+          const offered = yield* session.request(1, "tools/list", {});
+
+          const version = { args: ["--version"], cwd: dir };
+          yield* session.callRun(2, version);
+          const missing = yield* session.receive();
+          assert.strictEqual(missing["id"], 2);
+          const told = missing["result"] as {
+            readonly isError: boolean;
+            readonly content: ReadonlyArray<{ readonly text: string }>;
+          };
+          assert.isTrue(told.isError);
+          assert.match(told.content[0]!.text, /^Leaf needs Bun .*installing-bun\.md/);
+
+          const bun = (yield* runScrubbed(leaf, ["_bun"])).stdout.trim();
+          yield* fs.makeDirectory(pathService.dirname(homeBun), { recursive: true });
+          yield* fs.symlink(bun, homeBun);
+          yield* session.callRun(3, version);
+          const ran = yield* session.receive();
+          assert.strictEqual(ran["id"], 3);
+          assert.deepInclude(ran["result"], { isError: false });
+          assert.deepStrictEqual(
+            (yield* session.request(4, "tools/list", {}))["result"],
+            offered["result"],
+          );
+
+          yield* session.closeStdin();
+          assert.strictEqual(Number(yield* session.handle.exitCode), 0);
+        }),
     );
 
     it.effect(
@@ -773,7 +836,7 @@ describe("leaf mcp server", () => {
     );
 
     it.effect(
-      "does not leak LEAF_STDIN_PIPED=0 into nested scripts piping to `leaf data set`, while forwarding MCP stdin when given",
+      "does not leak LEAF_STDIN_PIPED=0 into nested scripts piping to `leaf data set`, while forwarding the MCP call's stdin when given",
       () =>
         Effect.gen(function* () {
           const { dir, stateHome, at, fs, path: pathService } = yield* Workspace;
@@ -814,6 +877,7 @@ esac
           );
           yield* fs.chmod(launcherPath, 0o700);
 
+          yield* fs.writeFileString(at("value.json"), '"from a file by mcp"');
           const session = yield* spawnStdioMcpServer({
             dir,
             launcher: launcherPath,
@@ -839,11 +903,11 @@ esac
             "piped from nested script",
           );
 
-          // Explicit MCP `stdin`: LEAF_STDIN_PIPED=1 lets `leaf data set` read the socketpair stdin.
+          // Explicit MCP `stdin_file`: LEAF_STDIN_PIPED=1 lets `leaf data set` read the socketpair stdin.
           yield* session.callRun(2, {
             args: ["direct-data-set"],
             cwd: dir,
-            stdin: '"direct from mcp stdin"',
+            stdin_file: "value.json",
           });
           const directRes = yield* session.receive();
           const directResult = directRes["result"] as {
@@ -852,10 +916,7 @@ esac
           };
           assert.strictEqual(directResult.isError, false, JSON.stringify(directResult));
           const afterDirect = yield* readData(pageDir, candidate!.registry);
-          assert.strictEqual(
-            afterDirect.sources["notes"]?.value,
-            "direct from mcp stdin",
-          );
+          assert.strictEqual(afterDirect.sources["notes"]?.value, "from a file by mcp");
 
           yield* session.closeStdin();
           yield* session.handle.exitStatus;

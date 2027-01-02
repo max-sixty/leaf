@@ -32,14 +32,13 @@ type ActivationContext = ActivationRequest & { entry: OwnedEntry };
 type Activate = (activation: string, context: ActivationContext) => unknown;
 export type ContributionOffer = ContributionModel & {
   source: () => ContributionSource;
-  // The key scope of the question the contribution's source asks, where it asks one
+  // The key scope of the question the contribution's target asks, where it asks one
   // (`askedBy`), which every control drawn for it carries among its key scopes.
   question: string | null;
 };
 export type ContributionSource = {
   key: string;
-  target: () => Element | null;
-  source: () => Element | null;
+  target: Element;
   read: () => ReadingOptions;
   activate: Activate | undefined;
   reading: ContributionReading;
@@ -64,19 +63,18 @@ type ContributionRegistration = {
   update: (options?: { focus?: string | null }) => void;
   unregister: () => void;
 };
-const text = (value: unknown) => String(value ?? "").trim();
-// The question a contribution's source asks, where it is a widget that declares it asks
+// The question a contribution's target asks, where it is a widget that declares it asks
 // (`question`): the scope of that widget's question, `widget:<id>`.
-const askedBy = (source: Element | null) =>
-  source?.id && declarationFor(source)?.question
-    ? questionScope(`widget:${source.id}`)
+const askedBy = (target: Element) =>
+  target.id && declarationFor(target)?.question
+    ? questionScope(`widget:${target.id}`)
     : null;
 function readPublication(
   offered: {
     key: string;
     read: () => ReadingOptions;
     activate: Activate | undefined;
-    source: () => Element | null;
+    target: Element;
   },
   source: () => ContributionSource,
 ) {
@@ -92,7 +90,7 @@ function readPublication(
     key: offered.key,
     reading: Object.freeze({ ...fields, hasReadings: readings.length > 0 }),
     source,
-    question: askedBy(offered.source()),
+    question: askedBy(offered.target),
   });
   return { reading, readingActions, model };
 }
@@ -112,31 +110,21 @@ const changed = () => invalidateKeys([CONTRIBUTIONS]);
 
 export const contributionEntries = () => contributions.values();
 
-type ContributionTarget = Element | null | (() => Element | null);
 export function registerContribution({
   key,
   target,
-  source = target,
   read,
   activate,
 }: {
   key: string;
-  target: ContributionTarget;
-  source?: ContributionTarget;
+  target: Element;
   read: () => ReadingOptions;
   activate?: Activate;
 }): ContributionRegistration {
-  const owner = text(key);
-  if (!owner) throw new TypeError("A contribution needs a key");
-  // A target is an element or a function returning the one that anchors the action
-  // now. Consumers call it each time they read the contributions, which they read again
-  // only on a change to them, so a function whose answer moves publishes it (`update`).
-  const targetOf = typeof target === "function" ? target : () => target;
-  const sourceOf =
-    source === target ? targetOf : typeof source === "function" ? source : () => source;
+  if (!key) throw new TypeError("A contribution needs a key");
   const sourceCapability = () => offered;
   const publication = readPublication(
-    { key: owner, read, activate, source: sourceOf },
+    { key, read, activate, target },
     sourceCapability,
   );
 
@@ -154,7 +142,7 @@ export function registerContribution({
     },
     activate(entryKey, context = {}) {
       if (!contributions.has(offered)) return false;
-      const current = entry(text(entryKey));
+      const current = entry(entryKey);
       if (
         !current ||
         !current.visible ||
@@ -175,7 +163,7 @@ export function registerContribution({
     // Puts the user on the entry's control, saying what moved them (dom/focus.js,
     // `focusDestination`), once a surface shows it.
     focus(entryKey, cause, surface = null) {
-      requestControlFocus(offered, text(entryKey), cause, surface);
+      requestControlFocus(offered, entryKey, cause, surface);
     },
     // A focus asked for with an update lands on the control the script's draw leaves:
     // two updates in one script (an undo shown pending, then its publication) draw once
@@ -184,7 +172,7 @@ export function registerContribution({
     update({ focus = null } = {}) {
       publishReading(offered);
       changed();
-      if (focus != null) requestControlFocus(offered, text(focus), "return");
+      if (focus != null) requestControlFocus(offered, focus, "return");
     },
     unregister() {
       if (!contributions.delete(offered)) return;
@@ -193,9 +181,8 @@ export function registerContribution({
     },
   });
   const offered: ContributionSource = {
-    key: owner,
-    target: targetOf,
-    source: sourceOf,
+    key,
+    target,
     read,
     activate,
     ...publication,

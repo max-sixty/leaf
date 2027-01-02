@@ -121,8 +121,8 @@ and retained values where they matter, measured geometry for spatial claims, pai
 screenshots for hierarchy, spacing, and paint. For motion, capture the path as well as
 the endpoints, using
 `dev/leaf-dev probe --animations` alongside `--frames` or `--record` to log finite
-Web Animations, CSS transitions and animations (shadow roots included), and
-multi-frame smooth scrolls. Judge against `browser/AGENTS.md`, "Motion is brief and
+Web Animations, CSS transitions and animations (shadow roots included), multi-frame
+smooth scrolls, and the parts that jumped beside one that moved (`jumps`). Judge against `browser/AGENTS.md`, "Motion is brief and
 keeps the user oriented", and a motion review chosen from
 `../developing-leaf/references/external-ui-skills.md`.
 `HOLD_MOTION` patches `Element.prototype.animate`, which CSS animations bypass, so

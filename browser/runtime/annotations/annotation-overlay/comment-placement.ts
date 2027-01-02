@@ -425,15 +425,16 @@ export function commentAttachment({
   // An element, or a whole block's words, holds its surface from its top to its foot.
   const held = !first || passage?.whole;
   // A window too narrow for cards has no margin and turns the box into no card there, so
-  // the box stands by the selected words themselves, over the rest of their paragraph,
-  // rather than past it over whatever comes next.
-  const beside =
+  // the box stands over or under the selected words' own lines, over the rest of their
+  // paragraph or table row, rather than past it over whatever comes next. One side of a
+  // line always has room there, as neither side of a tall row may.
+  const lines =
     first && passage?.box && !windowHoldsCard()
-      ? { clear: passage.box, extent: passage.box, room: NO_ROOM }
+      ? new DOMRect(extent.left, passage.box.top, extent.width, passage.box.height)
       : null;
   return {
     ...near,
-    ...beside,
+    ...(lines && { clear: lines, extent: lines, room: NO_ROOM }),
     contextNode: context,
     row: (first ?? extent).top,
     firstRow: held ? extent.top : first.top,
@@ -1082,10 +1083,7 @@ export function commentPlacement() {
     // The room across the columns the surface stands in where the boundary lets it
     // stand, so chrome beside it takes none of its height (`commentBoundary`). The last
     // one read when the surface reads its answer (`plane`) is the room the answer stood
-    // in. floating.js solves the placement again at the box's old size only after that
-    // (`position`), and that solve writes it again. We could consider, in future,
-    // returning `shown` and `heldIn` in the answer's middleware data, so `plane` reads
-    // the answer it is given and the order of the two solves stops mattering.
+    // in.
     let shown: Room = boundary;
     let columns: Columns | null = null;
     // The room from the edge the surface is held by to the boundary, in client pixels,

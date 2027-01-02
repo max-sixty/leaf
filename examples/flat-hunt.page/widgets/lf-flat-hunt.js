@@ -31,7 +31,7 @@ import {
 } from "/runtime/leaf.js";
 import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
 import { nextFrame } from "/runtime/lib/frame-pass.js";
-import { hold } from "/runtime/lib/widget-events.js";
+import { holdRevisions } from "/runtime/lib/widget-events.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
 import * as H from "../hunt.js";
 import * as L from "../letters.js";
@@ -392,7 +392,7 @@ const Round = Mount.makeStream("lf-flat-hunt/Round", {}, (list) =>
     on("pointerdown", (event) => {
       const row = event.target.closest(".num")?.closest("li");
       if (!row || event.button) return;
-      drag = { id: row.dataset.stop, release: hold(list) };
+      drag = { id: row.dataset.stop, release: holdRevisions(list) };
       list.setPointerCapture(event.pointerId);
     });
     on("pointermove", ({ clientY }) => {
@@ -1766,12 +1766,12 @@ function everyPlace(h, reading, title, about) {
                             ).length;
                             return [
                               over.length
-                                ? H.listed(
+                                ? `flagged, not ruled out: ${H.listed(
                                     over.map(
                                       (home) =>
                                         `${home.place.street} (${money(home.upfront)})`,
                                     ),
-                                  )
+                                  )}`
                                 : "",
                               silent ? `asking ${silent} others` : "",
                             ]
@@ -2687,7 +2687,7 @@ function letters(h, reading, plan) {
         mail.length
           ? h.p
               .class("where")
-              .children("Click any letter to edit its wording before handing over.")
+              .children("Edit any letter’s wording before you hand it over.")
           : sent
             ? null
             : h.p
@@ -2875,7 +2875,7 @@ function sideBySide(h, reading) {
     ),
     numbers("A week between you", ({ week }) => week, H.hours),
     (reading.hunt.upfrontCap || homes.some(({ facts }) => facts.upfront)) && [
-      "To move in",
+      "Move-in cash",
       homes.map(({ place, facts, upfrontOver }) =>
         facts.upfront
           ? [

@@ -40,6 +40,7 @@ import {
   sending,
   told,
   waitForRevision,
+  wordPoint,
 } from "../../harness/waits.ts";
 import { widgetFixture } from "../../harness/widget-fixture.ts";
 import { INLINE_PAGE } from "./helpers.ts";
@@ -533,6 +534,45 @@ for (const [label, replyParagraphs] of [
     await expect(reply).toBeVisible();
   });
 }
+
+test("a press on marked words opens their thread in a box that only takes focus", async ({
+  page,
+  serve,
+}) => {
+  const html = leafPage(
+    "stops",
+    `<h1 id="t">Stops</h1>
+<lf-code id="code"><pre><code class="language-python">
+limit = 1
+# the marked code
+</code></pre></lf-code>
+<div id="box" tabindex="0" style="height: 5rem; overflow: auto">
+<p>Here are the marked words.</p><p style="height: 20rem">More.</p></div>
+<div id="press" role="button" tabindex="0">Here is the marked label.</div>`,
+  );
+  const comments = [
+    ["code", "the marked code"],
+    ["box", "the marked words"],
+    ["press", "the marked label"],
+  ] as const;
+  const events = comments.map(([element, quote], at) =>
+    userComment(`About the ${element}.`, { element, quote }, { id: `b000000${at}` }),
+  );
+  await openPage(page, (await serve(html, { events })).url);
+  const open = page.locator(".lf-margin-preview .lf-page-thread:focus-within");
+  const pressWords = async (words: string) => {
+    const { x, y } = await wordPoint(page.locator("body"), words);
+    await page.mouse.click(x, y);
+    await rendered(page);
+  };
+  // The button keeps its press. The threads opened after it show that one opens by then.
+  await pressWords("marked label");
+  expect(await open.count()).toBe(0);
+  await pressWords("marked code");
+  await expect(open).toContainText("About the code.");
+  await pressWords("marked words");
+  await expect(open).toContainText("About the box.");
+});
 
 test("the page marks the comment the user is located in", async ({ page, serve }) => {
   const served = await serve(INLINE_PAGE);
@@ -1082,6 +1122,31 @@ test("a commented block says so to a screen reader user", async ({ page, serve }
   await expectCommentNotes(page, "#p2", 1);
   expect((await accessibleDetails(page, "#p1"))[0]).toMatch(/^2 comments on /);
   expect((await accessibleDetails(page, "#p2"))[0]).toMatch(/^1 comment on /);
+});
+
+test("a traced box that sticks in its scroller moves its ring inside as a scroll sticks it", async ({
+  page,
+  serve,
+}) => {
+  const line = "The rest of the log goes on for a line or two.";
+  const served = await serve(
+    leafPage(
+      "Log",
+      `<div id="log" style="height: 200px; overflow: auto; padding: 0 20px"><p>${line}</p>
+<p id="stuck" style="position: sticky; top: 0">Today</p>
+${Array.from({ length: 30 }, () => `<p>${line}</p>`).join("\n")}</div>`,
+    ),
+    { events: [userComment("Which day?", { element: "stuck" })] },
+  );
+  await openPage(page, served.url);
+  const stuck = page.locator("#stuck");
+  await (await commentNote(page, "#stuck")).focus();
+  await expect(stuck).toHaveAttribute("data-lf-traced", "comment");
+  await expect(stuck).not.toHaveAttribute("data-lf-flush", /inside/);
+  await page.locator("#log").evaluate((log) => log.scrollTo(0, 300));
+  await expect(stuck).toHaveAttribute("data-lf-flush", /inside/);
+  await page.locator("#log").evaluate((log) => log.scrollTo(0, 0));
+  await expect(stuck).not.toHaveAttribute("data-lf-flush", /inside/);
 });
 
 test("any focus on a note rings its block and follows it redrawn", async ({

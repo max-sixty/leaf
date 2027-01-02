@@ -1358,6 +1358,18 @@ test("a chart says the value under the pointer and the keyboard", async ({
   await expect(chart).toBeFocused();
   await expect(preview).toBeVisible();
   expect(await said(page)).toEqual(["features", "hours 21", "week w1"]);
+  const places = "Arrow keys move between points and series";
+  // The drawing and the tooltip stay out of the accessibility tree the chart speaks for.
+  await expect(chart.getByRole("img")).toHaveCount(0);
+  await expect(chart).toMatchAriaSnapshot(`
+    - 'toolbar "Hours by week: features 21 and 18, fixes 9 and 14"'
+  `);
+  await expect(chart).toHaveAccessibleName(
+    "Hours by week: features 21 and 18, fixes 9 and 14",
+  );
+  await expect(chart).toHaveAccessibleDescription(
+    `features, hours 21, week w1, Point 1 of 2. ${places}`,
+  );
 
   await walkWords.call("hear", page);
   for (const [key, words] of [
@@ -1387,6 +1399,8 @@ test("a chart says the value under the pointer and the keyboard", async ({
   await page.mouse.move(...(await column(page, "hours", "w2", 0.2)));
   await page.mouse.move(...(await column(page, "hours", "w2", 0.15)));
   await expect(details).toHaveText(["hours 14", "week w2"]);
+  const week2 = `fixes, hours 14, week w2, Point 2 of 2. ${places}`;
+  await expect(chart).toHaveAccessibleDescription(week2);
   await page.keyboard.press("Tab");
   await expect(chart).toBeFocused();
   await page.mouse.move(2, 2);
@@ -1394,6 +1408,15 @@ test("a chart says the value under the pointer and the keyboard", async ({
   expect(await said(page)).toEqual(["fixes", "hours 14", "week w2"]);
   await page.keyboard.press("ArrowLeft");
   await expect(details).toHaveText(["hours 9", "week w1"]);
+  await page.keyboard.press("Escape");
+  await expect(preview).toBeHidden();
+  // Focus coming back lands where Escape let go, and the chart says so beforehand.
+  await page.keyboard.press("Shift+Tab");
+  await expect(chart).toHaveAccessibleDescription(
+    `fixes, hours 9, week w1, Point 1 of 2. ${places}`,
+  );
+  await page.keyboard.press("Tab");
+  expect(await said(page)).toEqual(["fixes", "hours 9", "week w1"]);
   await page.keyboard.press("Escape");
   await expect(preview).toBeHidden();
   await expect(ring).toBeHidden();
@@ -1983,7 +2006,7 @@ test("Alt takes a chart's axis, legend entry, or text", async ({ page, serve }) 
 
   const chart = page.locator("#p-parts");
   await expect(chart.locator("svg[role=img]")).toBeVisible();
-  await expect(chart.getByRole("img")).toHaveCount(1);
+  await expect(chart.getByRole("img")).toHaveCount(0);
   await rendered(page);
   await expect(page.locator(".lf-visual-action")).toHaveText([
     "Respond to chart",
@@ -2059,6 +2082,55 @@ test("Alt takes a chart's axis, legend entry, or text", async ({ page, serve }) 
   );
 });
 
+test(
+  "Alt on an amount printed beside a bar takes the bar",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const body = `((cost) => ({ariaLabel: "Cost of each job", marks: [
+      Plot.barX(cost, {x: "gbp", y: "job"}),
+      Plot.text(cost, {x: "gbp", y: "job", text: "gbp", dx: 4, textAnchor: "start"})]}))(
+      [{job: "drain", gbp: 900}, {job: "plaster", gbp: 420}, {job: "skip", gbp: 420}])`;
+    const stack = `{ariaLabel: "Rain by week", marks: [
+      Plot.barY([{week: "one", side: "north", mm: 12}, {week: "one", side: "south", mm: 20}],
+        {x: "week", y: "mm", fill: "side"}),
+      Plot.text([{week: "one", mm: 32}], {x: "week", y: "mm", text: "mm", dy: -8})]}`;
+    const served = await serve(
+      leafPage(
+        "amounts",
+        chartMarkup("p-amounts", body) + chartMarkup("p-stack", stack),
+      ),
+    );
+    await openPage(page, served.url);
+    const quote = page.locator("#lf-anchored-comment-box-quote");
+    for (const [chart, nth, words] of [
+      // Two bars have this amount.
+      ["p-amounts", 2, "gbp 420, job skip"],
+      // The total of a stack is no one bar's.
+      ["p-stack", 0, "32"],
+    ] as const) {
+      const amount = page.locator(`#${chart} [data-lf-plot=text] text`).nth(nth);
+      await amount.scrollIntoViewIfNeeded();
+      const b = await boxOf(amount);
+      const [x, y] = [b.x + b.width / 2, b.y + b.height / 2];
+      await page.mouse.move(x, y);
+      await dwelt(page);
+      await page.keyboard.down("Alt");
+      await page.mouse.click(x, y);
+      await page.keyboard.up("Alt");
+      await expect(quote).toHaveText(`\u00a7 chart \u00b7 ${words}`);
+      await page.keyboard.press("Escape");
+      await expect(page.locator(".lf-anchored-comment-box-draft")).toBeHidden();
+    }
+
+    // A click on the amount chooses the bar, as one on the bar does, and `c` takes it.
+    const amount = page.locator("#p-amounts [data-lf-plot=text] text").first();
+    await amount.scrollIntoViewIfNeeded();
+    await amount.click();
+    await page.keyboard.press("c");
+    await expect(quote).toHaveText("\u00a7 chart \u00b7 gbp 900, job drain");
+  },
+);
+
 test("c after a click on a point takes that point", async ({ page, serve }) => {
   await openPage(page, (await serve(POINTS_PAGE)).url);
   const quote = page.locator("#lf-anchored-comment-box-quote");
@@ -2122,6 +2194,9 @@ test("c after a click on a point takes that point", async ({ page, serve }) => {
     await expect(press).toHaveCount(0);
     await page.keyboard.press("c");
     await expect(page.locator('.lf-fp-field leaf-text[name="comment"]')).toBeFocused();
+    // The first Escape goes back to the chart they clicked, and the next lets go of it.
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#p-dots")).toBeFocused();
     await page.keyboard.press("Escape");
   });
 
@@ -2479,37 +2554,86 @@ test("leaving a pointed comment hands focus to its point", async ({ page, serve 
   await expectStandsOnWeekThree(page);
 });
 
-test("a link to a chart's point puts the reader on it", async ({ page, serve }) => {
-  const served = await serve(
-    POINTS_PAGE.replace(
-      '<button id="before">Before</button>',
-      `<a id="to-point" href="#p-dots:${POINT_IDS["p-dots"]}">Week 3</a>`,
-    ),
-  );
-  await openPage(page, served.url);
-  await expect(page.locator("#p-dots svg[role=img]")).toBeVisible();
-  await page.locator("#to-point").focus();
-  await page.keyboard.press("Enter");
-  await expect(page.locator("#p-dots")).toBeFocused();
-  await expectStandsOnWeekThree(page);
-});
+test(
+  "a link to a chart's point puts the reader on it",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(
+      POINTS_PAGE.replace(
+        '<button id="before">Before</button>',
+        `<a id="to-point" href="#p-dots:${POINT_IDS["p-dots"]}">Week 3</a>`,
+      ),
+    );
+    await openPage(page, served.url);
+    await expect(page.locator("#p-dots svg[role=img]")).toBeVisible();
+    const chart = page.locator("#p-dots");
+    // A reader says the description focus finds, and would say a later change to it again.
+    const heard = await chart.evaluateHandle((el) => {
+      const said: (string | null)[] = [];
+      const say = () => {
+        const words = el.getAttribute("aria-description");
+        if (el.matches(":focus") && words !== said.at(-1)) said.push(words);
+      };
+      el.addEventListener("focus", say);
+      new MutationObserver(say).observe(el, { attributeFilter: ["aria-description"] });
+      return said;
+    });
+    await page.locator("#to-point").focus();
+    await page.keyboard.press("Enter");
+    await expect(chart).toBeFocused();
+    await expectStandsOnWeekThree(page);
+    await rendered(page);
+    expect(await heard.jsonValue()).toEqual([
+      expect.stringMatching(/^week 3, .*Point 3 of 4\./),
+    ]);
+  },
+);
 
-test("a link to another point moves a focused chart's reading to it", async ({
-  page,
-  serve,
-}) => {
-  await openPage(page, (await serve(POINTS_PAGE)).url);
-  await expect(page.locator("#p-dots svg[role=img]")).toBeVisible();
-  const chart = await focusDots(page);
-  await page.keyboard.press("ArrowRight");
-  expect(await said(page)).toEqual(["week 2", "sessions 5,200"]);
-  await page.evaluate((hash: string) => {
-    location.hash = hash;
-  }, `#p-dots:${POINT_IDS["p-dots"]}`);
-  await expect(page).toHaveURL(/#p-dots:/);
-  await expect(chart).toBeFocused();
-  await expectStandsOnWeekThree(page);
-});
+test(
+  "a revision under a listener on a chart says their point's new value and count",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const weeks = (hours: readonly number[]) =>
+      leafPage(
+        "hours",
+        `<h1 id="t">Hours</h1>${chartMarkup(
+          "weeks",
+          `{ariaLabel: "Hours by week", marks: [Plot.barY(${JSON.stringify(
+            hours.map((spent, i) => ({ week: `w${i + 1}`, spent })),
+          )}, {x: "week", y: "spent"})]}`,
+        )}`,
+      );
+    const served = await serve(weeks([4, 7]));
+    await openPage(page, served.baseUrl);
+    const chart = page.locator("#weeks");
+    await expect(chart.locator("svg[role=img]")).toBeVisible();
+    await chart.focus();
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowRight");
+    await served.publish(2, weeks([4, 9, 5]), "a third week");
+    await expect(chart).toHaveAccessibleDescription(/spent 9, .*Point 2 of 3\./);
+    await expect(chart).toBeFocused();
+  },
+);
+
+test(
+  "a link to another point moves a focused chart's reading to it",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    await openPage(page, (await serve(POINTS_PAGE)).url);
+    await expect(page.locator("#p-dots svg[role=img]")).toBeVisible();
+    const chart = await focusDots(page);
+    await page.keyboard.press("ArrowRight");
+    expect(await said(page)).toEqual(["week 2", "sessions 5,200"]);
+    await page.evaluate((hash: string) => {
+      location.hash = hash;
+    }, `#p-dots:${POINT_IDS["p-dots"]}`);
+    await expect(page).toHaveURL(/#p-dots:/);
+    await expect(chart).toBeFocused();
+    await expectStandsOnWeekThree(page);
+    await expect(chart).toHaveAccessibleDescription(/^week 3, /);
+  },
+);
 
 test("c on a commented point continues its thread beside one on the chart", async ({
   page,

@@ -16,6 +16,7 @@ import {
 } from "effect";
 import {
   RefusedError,
+  errorMessage,
   formatLocalIsoFromMs,
   formatQuoted,
   localNowIso,
@@ -83,20 +84,6 @@ export interface StoredData {
   readonly sources: Readonly<Record<string, DataSourceEntry>>;
 }
 
-export class DataContractError extends Schema.TaggedError<
-  DataContractError,
-  { readonly brand: unique symbol }
->()("DataContractError", {
-  message: Schema.String,
-}) {}
-
-export class JmesPathError extends Schema.TaggedError<
-  JmesPathError,
-  { readonly brand: unique symbol }
->()("JmesPathError", {
-  message: Schema.String,
-}) {}
-
 /** Source value revision digest: first 16 hex chars of SHA-256 over JSON. */
 export const valueRevision = (value: unknown): string =>
   sha256Hex(JSON.stringify(value)).slice(0, 16);
@@ -104,18 +91,6 @@ export const valueRevision = (value: unknown): string =>
 // ============================================================================
 // Data contracts & JMESPath resource extraction
 // ============================================================================
-
-export const jmespathSearch = (
-  expression: string,
-  value: unknown,
-): Result.Result<unknown, JmesPathError> =>
-  Result.try({
-    try: () => jmespathEval(value as JSONValue, expression),
-    catch: (error) =>
-      new JmesPathError({
-        message: error instanceof Error ? error.message : String(error),
-      }),
-  });
 
 const isValidResourceUrl = (url: string): boolean => {
   if (SERVED_MEDIA_RE.test(url)) return true;
@@ -129,48 +104,42 @@ const isValidResourceUrl = (url: string): boolean => {
 };
 
 /**
- * Extract declared media URLs from a validated data payload via JMESPath.
- * Fails with `DataContractError` on bad syntax, non-string selections, or
- * invalid URLs.
+ * Extract declared media URLs from a validated data payload via JMESPath, refusing bad
+ * syntax, non-string selections, and invalid URLs.
  */
 export const resourceUrls = (
   value: unknown,
   declaration: Pick<DataContractSpec, "resources">,
-): Result.Result<ReadonlySet<string>, DataContractError> => {
-  const urls = new Set<string>();
-  const expressions = declaration.resources ?? [];
-  for (const expression of expressions) {
-    const selectedResult = jmespathSearch(expression, value);
-    if (Result.isFailure(selectedResult)) {
-      return Result.fail(
-        new DataContractError({
-          message: `resource expression ${formatQuoted(expression)}: ${selectedResult.failure.message}`,
-        }),
-      );
-    }
-    const selected = selectedResult.success;
-    if (selected === null || selected === undefined) continue;
-    const list = typeof selected === "string" ? [selected] : selected;
-    if (!Array.isArray(list) || list.some((item) => typeof item !== "string")) {
-      return Result.fail(
-        new DataContractError({
-          message: `resource expression ${formatQuoted(expression)} must select URL strings`,
-        }),
-      );
-    }
-    for (const url of list as ReadonlyArray<string>) {
-      if (!isValidResourceUrl(url)) {
-        return Result.fail(
-          new DataContractError({
-            message: `resource expression ${formatQuoted(expression)}: ${formatQuoted(url)} must be a /media/ path that \`leaf page media\` printed, or an HTTP(S) URL`,
-          }),
+): Result.Result<ReadonlySet<string>, RefusedError> =>
+  Result.gen(function* () {
+    const urls = new Set<string>();
+    for (const expression of declaration.resources ?? []) {
+      const named = `resource expression ${formatQuoted(expression)}`;
+      const selected = yield* Result.try({
+        try: () => jmespathEval(value as JSONValue, expression),
+        catch: (error) =>
+          new RefusedError({ reason: `${named}: ${errorMessage(error)}` }),
+      });
+      if (selected === null || selected === undefined) continue;
+      const list = typeof selected === "string" ? [selected] : selected;
+      if (!Array.isArray(list) || !list.every((item) => typeof item === "string")) {
+        return yield* Result.fail(
+          new RefusedError({ reason: `${named} must select URL strings` }),
         );
       }
-      urls.add(url);
+      for (const url of list) {
+        if (!isValidResourceUrl(url)) {
+          return yield* Result.fail(
+            new RefusedError({
+              reason: `${named}: ${formatQuoted(url)} must be a /media/ path that \`leaf page media\` printed, or an HTTP(S) URL`,
+            }),
+          );
+        }
+        urls.add(url);
+      }
     }
-  }
-  return Result.succeed(urls);
-};
+    return urls;
+  });
 
 const formatJsonPath = (path: ReadonlyArray<SchemaPathSegment>): string => {
   let out = "$";
@@ -630,10 +599,6 @@ export const dataErrors = (stored: StoredData): ReadonlyArray<string> => {
   }
   return errors;
 };
-
-/** Turn a `DataContractError` into a `RefusedError`. */
-export const dataRefused = (err: DataContractError): RefusedError =>
-  new RefusedError({ reason: err.message });
 
 /** Subset of `stored` keeping only the sources named in `names`. */
 export const dataOf = (stored: StoredData, names: ReadonlySet<string>): StoredData => {

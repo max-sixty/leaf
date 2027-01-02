@@ -48,7 +48,7 @@ import {
   type RecordCorruptError,
 } from "../platform/refusals";
 import { SignalExit, signalExitCode } from "../platform/run-main";
-import { randomHex, shellQuote } from "../platform/util";
+import { randomHex, shellJoin } from "../platform/util";
 import { withActivatedPage } from "../records/activation";
 import { answerCommand, blockingAnswers, workLists } from "../records/activity";
 import { writeRefusal } from "../records/admission";
@@ -99,6 +99,7 @@ import {
 } from "../storage/files";
 import type { LockedRecordError } from "../storage/records";
 import { StateHome, stateHomeRoot } from "../storage/state-home";
+import { keepStateHomeReadme } from "./state-home-readme";
 
 const SpawnAnswerSchema = Schema.Struct({
   url: Schema.optionalKey(Schema.NonEmptyString),
@@ -167,7 +168,7 @@ const takeServerLock = Effect.fnUntraced(function* (canonicalDir: string) {
         new RefusedError({
           reason:
             `a process still holds ${lockPath} and did not stop; ` +
-            `inspect it with \`lsof ${shellQuote(lockPath)}\`, stop it, and retry`,
+            `inspect it with \`${shellJoin("lsof", lockPath)}\`, stop it, and retry`,
         }),
       ),
     ),
@@ -247,7 +248,7 @@ export const serverReading = Effect.fn("hosting.serverReading")(function* (
       page: canonicalDir,
       lifetime,
       ...(lifetime === "persistent"
-        ? { stop: `leaf server stop ${shellQuote(canonicalDir)}` }
+        ? { stop: shellJoin("leaf", "server", "stop", canonicalDir) }
         : {}),
       runtime: service.runtime,
     },
@@ -566,8 +567,8 @@ export const cmdClose = Effect.fn("hosting.cmdClose")(function* (
           reason:
             `${ownTasks.length} open task${ownTasks.length !== 1 ? "s" : ""}: ${named}. ` +
             "End each before closing with " +
-            '`leaf task status <page> <id> done --text "<where the result is>"`, or ' +
-            '`leaf task status <page> <id> dropped --text "<why>"`.',
+            `\`${shellJoin("leaf", "task", "status", canonicalDir)} <id> done --text "<where the result is>"\`, or ` +
+            `\`${shellJoin("leaf", "task", "status", canonicalDir)} <id> dropped --text "<why>"\`.`,
         });
       }
       return { session: resolved?.claim.id ?? null };
@@ -726,7 +727,7 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
     const token = yield* pageServices.hostKey;
     const runtimeInfo = yield* servingLeaf;
 
-    const { spawnObserved } = yield* makeObservedSpawner(
+    const spawnObserved = yield* makeObservedSpawner(
       yield* ChildProcessSpawner.ChildProcessSpawner,
     );
     const pressDeps = yield* Effect.context<
@@ -946,6 +947,7 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
       delivery.retireGoneDeliveries.pipe(Effect.asVoid, Effect.ignore),
       scope,
     );
+    yield* Effect.forkIn(keepStateHomeReadme.pipe(Effect.ignore), scope);
 
     // Starting leaves code that won't run again, which the engine otherwise keeps for as
     // long as the server runs. Deprecated in Bun, whose `gc` doesn't free it.

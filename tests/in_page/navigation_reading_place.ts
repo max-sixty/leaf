@@ -20,7 +20,7 @@ import {
   shownBox,
 } from "/runtime/check-api.js";
 import { scrollIntoView, shownWindow } from "/runtime/leaf.js";
-import { landOn, band as pageBand } from "./landing.js";
+import { landingTop, landOn, band as pageBand } from "./landing.js";
 
 type Region = NonNullable<ReturnType<typeof readingRegionFor>>;
 type Place = NonNullable<ReturnType<typeof capturePlace>>;
@@ -243,7 +243,7 @@ export function landCarried() {
 
 /** Bring `#box`, then `#tall`, 30px into the window's foot, reading of each whether it
  *  fits whole and whether it already shows, then land `#tall`: whether it then shows,
- *  its top, and the top of the page's band. */
+ *  its top, and where the page lands it. */
 export function landPartlyShown() {
   const partly = (node: Element): [boolean, boolean] => {
     scrollBy({
@@ -259,7 +259,7 @@ export function landPartlyShown() {
     readings,
     landed: alreadyShown(tall),
     top: tall.getBoundingClientRect().top,
-    band: pageBand().top,
+    clear: landingTop(tall),
   };
 }
 
@@ -287,8 +287,9 @@ export function landWholeInPane() {
 }
 
 /** With `#short-pane` 100px above the band's top, land `#long`, longer than the pane:
- *  whether it showed, how much of it the user saw and its top before, then the pane's
- *  scroll, what the user sees, its top and whether it shows after. */
+ *  whether it showed, how much of it the user saw and its top before, the room it keeps
+ *  above it, then the pane's scroll, what the user sees, its top and whether it shows
+ *  after. */
 export function landLongerThanPane() {
   const pane = find("#short-pane");
   const box = find("#long");
@@ -304,6 +305,7 @@ export function landLongerThanPane() {
   landOn(box);
   return {
     before,
+    room: Number.parseFloat(getComputedStyle(box).scrollMarginTop),
     pane: pane.scrollTop,
     seen: seenHeight(box),
     top: Math.round(box.getBoundingClientRect().top),

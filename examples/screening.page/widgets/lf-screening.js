@@ -103,6 +103,7 @@ const Size = { width: Schema.Number, height: Schema.Number, narrow: Schema.Boole
 const PHONE = "(width < 73.75rem)";
 const Msg = UiSchema.TaggedEnum({
   Sized: Size,
+  Barred: { height: Schema.Number },
   Went: { to: Schema.String },
   Closed: {},
   Sought: { words: Schema.String },
@@ -133,9 +134,12 @@ const Msg = UiSchema.TaggedEnum({
 
 const Model = Schema.Struct({
   size: Schema.Struct(Size),
+  bar: Schema.Number,
   // A paper opened from the picture, ahead of its pile's own order.
   open: Schema.NullOr(Schema.String),
   trips: Schema.Number,
+  // The pile a sheet (Change, Record or Find) was opened over, for the press that closes it.
+  under: Schema.String,
   aimed: Schema.NullOr(Schema.String),
   aimedRule: Schema.NullOr(Schema.String),
   // What a paper's decision still asks: `why` it is out (on a phone), or which paper it is
@@ -268,6 +272,21 @@ const Field = Mount.makeStream("lf-screening/Field", {}, (host) =>
     const sizes = sizeObserver(() => nextRender(measure));
     sizes.observe(host);
     measure();
+    return () => sizes.disconnect();
+  }),
+);
+
+// How tall the bar stands, with the reasons that open over it on a phone.
+const Bar = Mount.makeStream("lf-screening/Bar", {}, (bar) =>
+  listenEvents((send) => {
+    const why = bar.querySelector(".why");
+    const sizes = sizeObserver(() => {
+      const { top, bottom } = bar.getBoundingClientRect();
+      const over = why?.offsetHeight ? why.getBoundingClientRect().top : top;
+      send(Msg.Barred({ height: Math.ceil(bottom - Math.min(top, over)) }));
+    });
+    sizes.observe(bar);
+    if (why) sizes.observe(why);
     return () => sizes.disconnect();
   }),
 );
@@ -456,12 +475,8 @@ const CHECKED = {
   in: "Should have been in",
 };
 
-const DESKS = [
-  ...[...LEFT, ...RIGHT].map(([lane]) => lane),
-  "criteria",
-  "record",
-  "find",
-];
+const SHEETS = ["criteria", "record", "find"];
+const DESKS = [...[...LEFT, ...RIGHT].map(([lane]) => lane), ...SHEETS];
 const deskOf = (desk) =>
   desk && (DESKS.includes(desk) || desk.startsWith("rule:")) ? desk : START;
 
@@ -614,6 +629,7 @@ const Screening = Html.component({
   },
 }).make({
   init: () => ({
+    bar: 0,
     size: {
       width: 0,
       height: 0,
@@ -621,6 +637,7 @@ const Screening = Html.component({
     },
     open: null,
     trips: 0,
+    under: START,
     aimed: null,
     aimedRule: null,
     asking: "",
@@ -634,13 +651,25 @@ const Screening = Html.component({
       $.evolve({
         size: { width: size.width, height: size.height, narrow: size.narrow },
       }),
-    Went: ($, { to }) =>
-      $.evolve({
+    Barred: ($, { height }) => $.evolve({ bar: height }),
+    // A sheet's button pressed again puts the sheet away.
+    Went: ($, { to }) => {
+      const lies = deskOf($.reads.desk);
+      const under = SHEETS.includes(lies) ? $.model.under : lies;
+      return $.evolve({
         open: null,
         asking: "",
         aimedRule: null,
         trips: $.model.trips + 1,
-      }).run(keep($, "desk", to)),
+        under,
+      }).run(
+        keep(
+          $,
+          "desk",
+          to === lies && SHEETS.includes(to) && !$.model.open ? under : to,
+        ),
+      );
+    },
     // What lay on the desk waits under the paper, and comes back when it is settled.
     Opened: ($, { id }) => $.evolve({ open: id, aimed: null, asking: "" }),
     Closed: ($) => $.evolve({ open: null, asking: "" }),
@@ -861,13 +890,20 @@ const Screening = Html.component({
     const desk = deskOf(h.reads.desk);
     const all = standing(h.props, meant(drafted(desk, model.open, h.reads.draft)));
     return renderHost(h, (root) =>
-      root.class(`at-${model.open ? "one" : desk}`).children(
-        criteria(h, model, all),
-        h.div
-          .key("desk")
-          .class("desk")
-          .children(picture(h, model, all), piles(h, all), sheet(h, model, all, data)),
-      ),
+      root
+        .class(`at-${model.open ? "one" : desk}`)
+        .style({ "--bar": `${model.bar}px` })
+        .children(
+          criteria(h, model, all),
+          h.div
+            .key("desk")
+            .class("desk")
+            .children(
+              picture(h, model, all),
+              piles(h, all),
+              sheet(h, model, all, data),
+            ),
+        ),
     );
   },
 });
@@ -1738,6 +1774,7 @@ function single(h, model, all) {
     ),
     h.div
       .key("bar")
+      .onMount(Bar())
       .class(`bar${model.asking === "why" ? " asking" : ""}`)
       .children(
         model.asking === "twice" ? which(h, model, row, all) : null,
@@ -2203,6 +2240,7 @@ function checking(h, model, all) {
     ),
     h.div
       .key("bar")
+      .onMount(Bar())
       .class("bar checks")
       .children(
         options.map(([said, title]) =>
@@ -2436,6 +2474,7 @@ function editor(h, model, all) {
     drafting
       ? h.div
           .key("bar")
+          .onMount(Bar())
           .class("bar lock")
           .children(
             h.button

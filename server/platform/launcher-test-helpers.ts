@@ -12,6 +12,7 @@ import { runProcess } from "../commands/cli-test-helpers";
 import { launcher } from "../storage/files";
 import { HARNESS_IDENTITY_ENV_VARS, SANDBOX_ENV_VARS } from "./env";
 import { writeFile } from "./fs-test-helpers";
+import { findExecutable } from "./which";
 
 export const SCRUBBED_ENV: Readonly<Record<string, undefined>> = Object.fromEntries(
   [
@@ -49,7 +50,30 @@ export const writeBunStub = (filePath: string, body: string, version = "1.5.0") 
     `case "$*" in --version | *"--print Bun.version") echo "${version}"; exit 0 ;; esac\n${body}`,
   );
 
+export const tempDir = FileSystem.FileSystem.use((fs) =>
+  fs.makeTempDirectoryScoped({ prefix: "leaf-launcher-" }),
+);
+
 const checkout = path.resolve(import.meta.dirname, "../..");
+
+/** The environment of a host without `bun` or `uv`, whose PATH holds only the tools that
+ * Leaf's shell scripts run. */
+export const hostWithoutTools = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const dir = yield* tempDir;
+  const [tools, home] = [path.join(dir, "no-tools"), path.join(dir, "home")];
+  yield* fs.makeDirectory(tools);
+  yield* fs.makeDirectory(home);
+  for (const tool of ["cat", "dirname", "tr"]) {
+    yield* fs.symlink((yield* findExecutable(tool))!, path.join(tools, tool));
+  }
+  return {
+    dir,
+    tools,
+    homeBun: path.join(home, ".bun/bin/bun"),
+    env: { PATH: tools, HOME: home, PLUGIN_ROOT: checkout },
+  };
+});
 
 /** Install this checkout's Leaf at `root`, as a harness does. */
 export const copyInto = (root: string) => {

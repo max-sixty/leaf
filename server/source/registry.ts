@@ -25,7 +25,7 @@ import {
   formatFindingText,
   formatQuoted,
 } from "../platform/refusals";
-import { getOrInsert } from "../platform/util";
+import { getOrInsert, shellJoin } from "../platform/util";
 import {
   checkSchema,
   dereferenceSchema,
@@ -130,6 +130,17 @@ export const DATA_CONTRACT_NAME = "[a-z0-9][a-z0-9-]*(?:/[a-z0-9][a-z0-9-]*)*";
 export const RANK = "[0-9a-z]*[1-9a-z]";
 
 export const MODULES = "$modules";
+
+/** Where each declared widget's module stands, by the `/widgets/` address it has. */
+export const widgetAliases = (
+  registry: Pick<ComposedRegistry, "$modules">,
+): Readonly<Record<string, string>> =>
+  Object.fromEntries(
+    Object.entries(registry.$modules).map(([tag, path]) => [
+      `/widgets/${tag}.js`,
+      `/${path}`,
+    ]),
+  );
 export const INPUT_BINDINGS = ["source", "reference"] as const;
 const LAYER_OWNED_EVENTS = ["handling", "answering"] as const;
 const LAYER_OWNED_EVENTS_SET: ReadonlySet<string> = new Set(LAYER_OWNED_EVENTS);
@@ -494,6 +505,7 @@ export const GUARANTEES = {
   shows: "the user sees what the agent wrote",
   readAsWritten: "the user's recorded decisions are read as they were written",
   captured: "each revision draws every file it names, the same wherever it is shown",
+  runs: "the user keeps a working page until the agent saves one whose code loads",
   confined: "no file from outside the page enters a revision or its export",
 } as const;
 
@@ -582,10 +594,29 @@ const CAPTURE_FINDING_TEMPLATES = {
     () =>
       "neither the package nor Leaf's public modules have this file. To import another package's module, name it from the root, as in `/widgets/<tag>.js`",
   ),
+  "import-unserved": capture(
+    () =>
+      "the page serves no module by this name. Its code imports its own files under page/, a public module such as /runtime/leaf.js, a module under /widgets/ of a package the page selects, or an http(s) URL",
+    GUARANTEES.runs,
+  ),
+  "import-name": capture(
+    (v: { readonly name: string }) =>
+      v.name === "default"
+        ? "has no default export; a widget's module exports its component with `export default`"
+        : `exports no \`${v.name}\``,
+    GUARANTEES.runs,
+  ),
   "module-type": capture((v: { readonly specifier?: string }) =>
     v.specifier !== undefined && /\.[cm]?tsx?$/i.test(v.specifier)
       ? "a module dependency must be JavaScript or JSON. A `.ts` file works only under widgets/, imported by its `.js` path"
-      : "a module dependency must be JavaScript or JSON",
+      : v.specifier?.endsWith(".json")
+        ? 'a browser reads JSON as a module only where the import says so: `import data from "./data.json" with { type: "json" }`'
+        : "a module dependency must be JavaScript or JSON",
+  ),
+  "json-syntax": capture(
+    (v: { readonly error: string }) =>
+      `a script imports this file, and it isn't JSON: ${v.error}`,
+    GUARANTEES.runs,
   ),
   "module-outside-page": capture(
     () =>
@@ -626,7 +657,7 @@ const FINDING_TEMPLATES = {
   ),
   "no-layer": plain(
     (v: { readonly page: string }) =>
-      `${v.page} has no layer.json this Leaf can read; run \`leaf page init ${v.page}\` first`,
+      `${v.page} has no layer.json this Leaf can read; run \`${shellJoin("leaf", "page", "init", v.page)}\` first`,
     GUARANTEES.selected,
   ),
   "layer-unavailable": plain(
@@ -649,7 +680,7 @@ const FINDING_TEMPLATES = {
       `${v.page} was initialized by a Leaf at page protocol ${v.recorded},` +
       ` and this Leaf (${v.leaf}) speaks protocol ${v.protocol},` +
       ` so it cannot serve the page or write its log. Update the page's Leaf runtime` +
-      ` with \`leaf page init ${v.page}\`.`,
+      ` with \`${shellJoin("leaf", "page", "init", v.page)}\`.`,
     GUARANTEES.readAsWritten,
   ),
   "newer-protocol": plain(
@@ -1141,13 +1172,20 @@ interface DetailSpec {
   readonly words?: boolean | undefined;
 }
 
-/** Whether an act clears its widget's answer with `{ value: null }`. What that means is
- *  Leaf's to say (`givesAnswer`), so the verb's own schema has no part in it. */
-export const clearsAnswer = (
-  entry: { readonly question?: string | undefined } | undefined,
+/** Whether `{ value: null }` clears what `verb` records: an attribute's value, which then
+ *  reads as an element without the attribute does, or the answer to the widget's question. */
+export const clearable = (
+  entry: Pick<ElementDeclaration, "question" | "verbs">,
+  verb: string,
+): boolean => verb === entry.question || entry.verbs?.[verb]?.record?.kind === "value";
+
+/** Whether an act clears what its verb records. What that means is Leaf's to say, so the
+ *  attribute's or the verb's own schema has no part in it. */
+export const clears = (
+  entry: Pick<ElementDeclaration, "question" | "verbs">,
   { verb, detail }: { verb: string; detail: Readonly<Record<string, unknown>> },
 ): boolean =>
-  verb === entry?.question && !givesAnswer(detail) && Object.keys(detail).length === 1;
+  clearable(entry, verb) && !givesAnswer(detail) && Object.keys(detail).length === 1;
 
 /** Derive the event payload schema for a widget verb (recorded effect or custom detail). */
 export const detailSchema = (

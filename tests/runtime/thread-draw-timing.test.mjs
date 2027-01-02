@@ -56,11 +56,7 @@ test("a reply read twice before its first draw still arrives in its tint", async
   });
   const answer = said("answer", { seq: 2, parent: "question" });
   const [thread] = serveThreads("tinted", [{ messages: [question] }]);
-  const card = mountCard(thread.id, {
-    reply: { actions: {} },
-    reaction: { actions: {} },
-    resolution: {},
-  });
+  const card = mountCard(thread.id);
   t.after(() => {
     card.end();
     Element.prototype.animate = animate;

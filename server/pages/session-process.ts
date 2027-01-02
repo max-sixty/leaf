@@ -54,7 +54,7 @@ import {
   readLeaseRecord,
 } from "../platform/leases";
 import { ExitStatusError, RefusedError, errorMessage } from "../platform/refusals";
-import { randomBase64Url, shellQuote, timingSafeEqualString } from "../platform/util";
+import { randomBase64Url, shellJoin, timingSafeEqualString } from "../platform/util";
 import { isRunningLeaf } from "../source/layer";
 import { pluginRoot } from "../storage/files";
 import { StateHome } from "../storage/state-home";
@@ -186,7 +186,7 @@ export const runSessionProcess = Effect.fn("sessionProcess.run")(function* (
         new RefusedError({
           reason:
             `the process that holds ${leasePath} gave no answer; ` +
-            `inspect it with \`lsof ${shellQuote(leasePath)}\`, stop it, and retry`,
+            `inspect it with \`${shellJoin("lsof", leasePath)}\`, stop it, and retry`,
         }),
     }),
   );

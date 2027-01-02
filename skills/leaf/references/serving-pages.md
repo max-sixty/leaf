@@ -22,9 +22,25 @@ live sample.
 - **When `$ARGUMENTS` asks for `--export`**: finish checks (`SKILL.md`, "Check and
   review"), export into the project's user-files location, and return the `file://` URL
   without starting a server or waiting. Exporting a live page does not end its session.
+- **Linked files**: a link to a bound file (`/files/ID`) needs the page's server, so a copy
+  locks it. Send the file beside the copy.
 - **Privacy**: exports strip all conversation records—threads, attachments, tasks, plan,
   and version notes—but keep everything in page markup and bound data, so remove private
   context before sharing.
+
+## For someone else
+
+Whoever holds a page's link can read every Leaf page this machine serves, with its
+questions, threads and unsent words, and act as the user. So when someone else will read
+a page or comment on it, give the user a file to send, even where they asked for a link,
+and with it the line or two to send, which says they can just reply in their own words.
+Someone who reads or comments gets a copy. For people who are to answer set questions,
+write a small HTML file. Until its script runs, it is plain text, with no box or button
+around an answer: the questions, and a line asking for the answers in a reply. Its
+script then gives them answers to tap and a button that writes the message they send
+back, with their name in it (“iPhone preview caveat”). The user still has a page of
+their own, to check the questions before they go out and see the answers you add as they
+come back.
 
 ## Address and authentication
 
@@ -56,10 +72,9 @@ does.
 - **Change host**: where no tunnel will do, restart with
   `leaf server start <page> --host <reachable-name>`. Overlay names work even if
   unresolved locally, and a container with a published port uses its host's name. Ask
-  first, because this exposes every Leaf page served on this machine to that network,
-  where anyone with the link can read and act as the user. Users with a permanent host can
-  set `host = "<reachable-name>"` in `~/.config/leaf/config.toml`. Export if no route
-  works.
+  first, because anyone on that network with the link can then use it ("For someone
+  else"). Users with a permanent host can set `host = "<reachable-name>"` in
+  `~/.config/leaf/config.toml`. Export if no route works.
 
 ## Claude cloud sessions
 
@@ -120,11 +135,21 @@ page, act on pending user choices, carry open work and standing outcomes into a 
 page's markup—widget state and threads do not transfer—link the old page for history,
 serve the new one with the same lifetime, and close and stop the old one.
 
+## Working on a page another session holds
+
+The user's input goes to the session that holds the page, and the page shows only the work
+any other session declares. So before you start your part, open a task for it there with
+`--status running` (`SKILL.md`, "Author the page"), write its line anew within every 15
+minutes, which is how long a line counts, and end the task when the part is up.
+
 ## Taking up a page from another session
 
-1. Find it with `leaf page list`; closed pages are omitted though their directories
-   remain.
-2. Run `leaf server start <page>` to serve and claim it. If another live session holds it,
-   take over with `leaf page claim <page>` once the user asks.
+1. Find it with `leaf page list`. It leaves out closed pages. Its `closed` counts those in
+   the directory it names, and one kept in a project stands in that project's `.leaf/`.
+2. Run `leaf server start <page>` before any other work. It serves the page and claims it
+   from any session the user has closed, though `leaf page list` shows that session as
+   `session_alive`, since a comment can still wake it. It refuses where the other session
+   is still open: tell the user so, and take the page with `leaf page claim <page>` once
+   they want it here.
 3. Read `leaf page state <page>` and `active.file` (`authoring-revisions.md`, "Read before
    editing").

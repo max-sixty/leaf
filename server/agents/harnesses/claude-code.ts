@@ -13,13 +13,12 @@ import {
   Predicate,
   Schema,
 } from "effect";
-import type { ChildProcessSpawner } from "effect/process";
 import { homeDir, sendUnixSocket, settledFileStamp } from "../../platform/fs-ops";
-import type { ProcessInfo } from "../../platform/process-info";
+import { ProcessInfo } from "../../platform/process-info";
 import { RefusedError } from "../../platform/refusals";
-import { readEnv } from "../../platform/util";
+import { providing, readEnv } from "../../platform/util";
 import { canonicalPath, fileStamp } from "../../storage/files";
-import type { ServedDoing } from "../../records/served-readings";
+import type { SessionCall } from "../../records/activity";
 import { makeClaudeTranscripts } from "../claude-transcript";
 import {
   type LiveTurn,
@@ -28,12 +27,7 @@ import {
   type SessionOwner,
   terminalPid,
 } from "../schemas";
-import {
-  isSessionLive,
-  isTurnClosed,
-  type SessionsService,
-  turnIdOf,
-} from "../sessions";
+import { isSessionLive, isTurnClosed, Sessions, turnIdOf } from "../sessions";
 import {
   HARNESS_CACHE_TTL,
   type HarnessInstance,
@@ -42,29 +36,21 @@ import {
   type HookPayload,
   type LastAnswer,
   type NudgeOptions,
+  type SpawnObserved,
   isRegularFile,
   linesHolding,
-  makeObservedSpawner,
   processRunsByPid,
   readIntEnv,
   savedTranscript,
   SCRUBBED_IDENTITY_OVERLAY,
 } from "./types";
-import { skillTools } from "./skill-tools";
+import { commentTools } from "./skill-tools";
 
 const QUESTION_MARK = "🍃";
 const PROMPT_TURN_MARK = "#";
 
 export const CLAUDE_CODE_SPEC: HarnessSpec = {
-  name: "claude-code",
   defaultAgent: "Claude",
-  sessionVariables: ["CLAUDE_CODE_SESSION_ID"],
-  identityVariables: [
-    "CLAUDE_CODE_SESSION_ID",
-    "CLAUDE_PID",
-    "CLAUDE_JOB_DIR",
-    "CLAUDE_CODE_HOST_SESSION_ID",
-  ],
   deliveryAck: "transcript",
   adapter: false,
   stopContinues: false,
@@ -117,6 +103,7 @@ const ClaudeRegistryEntrySchema = Schema.fromJsonString(
     promptedAt: Schema.optional(Schema.NullOr(Schema.Finite)),
     statusUpdatedAt: Schema.optional(Schema.NullOr(Schema.Finite)),
     status: Schema.optional(Schema.NullOr(Schema.String)),
+    waitingFor: Schema.optional(Schema.NullOr(Schema.String)),
     name: Schema.optional(Schema.NullOr(Schema.String)),
     cwd: Schema.optional(Schema.NullOr(Schema.String)),
     messagingSocketPath: Schema.optional(Schema.NullOr(Schema.String)),
@@ -179,12 +166,22 @@ const decodeClaudePermissionMode = Schema.decodeUnknownOption(
 // Room for a turn's last answers and what Claude Code writes after them.
 const TRANSCRIPT_TAIL_BYTES = 256 * 1024;
 
-export const LIVE_STATUS_MAP: Readonly<Record<string, LiveTurn["state"]>> = {
+const LIVE_STATUS_MAP: Readonly<Record<string, LiveTurn["state"]>> = {
   busy: "busy",
   waiting: "awaiting_user",
   idle: "idle",
   shell: "idle",
 };
+
+/** What a registry entry says its session is doing, or `undefined` where it says nothing
+ *  Leaf knows. Claude Code also says `waiting` between turns while the user has a menu of
+ *  their own open, such as `/model`, where nothing waits for their answer. */
+export const liveState = (
+  entry: ClaudeRegistryEntry | undefined,
+): LiveTurn["state"] | undefined =>
+  entry?.status === "waiting" && entry.waitingFor === "dialog open"
+    ? "idle"
+    : LIVE_STATUS_MAP[entry?.status ?? ""];
 
 interface KeptRegistryFile {
   readonly stamp: string;
@@ -225,14 +222,6 @@ export const readClaudeCodeRegistry = Effect.fn("claudeCode.readRegistry")(funct
   return records as ReadonlyArray<ClaudeRegistryEntry>;
 });
 
-export interface ClaudeCodeDeps {
-  readonly fs: FileSystem.FileSystem;
-  readonly pathService: Path.Path;
-  readonly proc: ProcessInfo["Service"];
-  readonly spawner: ChildProcessSpawner.ChildProcessSpawner["Service"];
-  readonly sessions: SessionsService;
-}
-
 /** Claude Code's configuration directory. */
 export const claudeCodeConfigDir = Effect.gen(function* () {
   const pathService = yield* Path.Path;
@@ -258,14 +247,15 @@ export const claudeCodeTranscriptPath = Effect.fn("claudeCode.transcriptPath")(
   },
 );
 
-export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
+export const makeClaudeCodeRuntime = (spawnObserved: SpawnObserved) =>
   Effect.gen(function* () {
-    const { fs, pathService, proc, spawner, sessions } = deps;
-    const { spawnObserved } = yield* makeObservedSpawner(spawner);
+    const fs = yield* FileSystem.FileSystem;
+    const pathService = yield* Path.Path;
+    const proc = yield* ProcessInfo;
+    const sessions = yield* Sessions;
+    const provide = yield* providing(FileSystem.FileSystem, Path.Path);
 
-    const configDir = claudeCodeConfigDir.pipe(
-      Effect.provideService(Path.Path, pathService),
-    );
+    const configDir = claudeCodeConfigDir.pipe(provide);
 
     // Kept under the folder's stamp, which a session that registers or leaves moves at
     // once. Claude Code rewrites a status in place, so one can be as old as the cache.
@@ -276,10 +266,7 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
       lookup: Effect.fnUntraced(function* (_stamp: string | null) {
         return yield* Effect.flatMap(configDir, (dir) =>
           readClaudeCodeRegistry(dir, registryFiles),
-        ).pipe(
-          Effect.provideService(FileSystem.FileSystem, fs),
-          Effect.provideService(Path.Path, pathService),
-        );
+        ).pipe(provide);
       }),
     });
 
@@ -288,7 +275,7 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
     ): Effect.Effect<ReadonlyArray<ClaudeRegistryEntry>> =>
       configDir.pipe(
         Effect.flatMap((dir) => fileStamp(pathService.join(dir, "sessions"))),
-        Effect.provideService(FileSystem.FileSystem, fs),
+        provide,
         Effect.flatMap((stamp) => Cache.get(registryCache, stamp)),
         Effect.map((all) => all.filter((r) => r.sessionId === sessionId)),
       );
@@ -382,8 +369,7 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
         }
         if (jobRecord.value.sessionId === sessionId) {
           const resolved = yield* canonicalPath(jobDir).pipe(
-            Effect.provideService(FileSystem.FileSystem, fs),
-            Effect.provideService(Path.Path, pathService),
+            provide,
             Effect.orElseSucceed(() => pathService.resolve(jobDir)),
           );
           return { kind: "job", dir: resolved };
@@ -508,9 +494,8 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
           harness.session,
           terminalPid(harness.saved),
         );
-        if (typeof current?.status !== "string") return null;
-        if (typeof current.statusUpdatedAt !== "number") return null;
-        const mapped = LIVE_STATUS_MAP[current.status];
+        if (typeof current?.statusUpdatedAt !== "number") return null;
+        const mapped = liveState(current);
         if (mapped === undefined) return null;
         const instant = DateTime.make(current.statusUpdatedAt);
         if (Option.isNone(instant)) return null;
@@ -526,7 +511,7 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
     const doing = (
       harness: HarnessInstance,
       opened: DateTime.DateTime,
-    ): Effect.Effect<ServedDoing | null> =>
+    ): Effect.Effect<SessionCall | null> =>
       transcriptPath(harness.session).pipe(
         Effect.flatMap((path) =>
           path === undefined ? Effect.succeed(null) : readCalls(path, opened),
@@ -744,7 +729,7 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
      * The arguments that run one turn of a closed conversation and end. `claude -c` then
      * finds the conversation with that turn in it, as it doesn't one that `--bg` has run.
      * A resume keeps the model but not the permission mode. Nobody can approve a command,
-     * so the ones the Leaf skill allows are allowed here too, or Claude couldn't answer.
+     * so the ones a comment may have it run are allowed, or Claude couldn't answer.
      */
     const printArgs = (sessionId: string, text: string) =>
       Effect.gen(function* () {
@@ -760,7 +745,7 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
           sessionId,
           ...(mode === undefined ? [] : ["--permission-mode", mode.permissionMode]),
           "--allowedTools",
-          ...(yield* skillTools.pipe(
+          ...(yield* commentTools.pipe(
             Effect.provideService(FileSystem.FileSystem, fs),
             Effect.provideService(Path.Path, pathService),
             Effect.orDie,
@@ -901,12 +886,6 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
         return delivers === undefined || delivers !== claudePid;
       });
 
-    const inputReaches = (harness: HarnessInstance): Effect.Effect<boolean> =>
-      sessions.readState(harness.session).pipe(
-        Effect.map((state) => state?.hooksRan === true),
-        Effect.orElseSucceed(() => false),
-      );
-
     const retitle = (
       sessionId: string,
       questions: number,
@@ -923,7 +902,6 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
       });
 
     const runtime: HarnessRuntime = {
-      spec: CLAUDE_CODE_SPEC,
       processPid,
       fromClaim,
       owner,
@@ -942,11 +920,9 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
       enteredContext,
       hooksSilent,
       standsAside,
-      inputReaches,
       processRuns: processRunsByPid(processPid, proc),
       inputUnpicked: () => "Leaf's hook puts them in your context at your next turn.",
-      retitle,
     };
 
-    return { runtime, jobLives, conversationLives, appLives };
+    return { runtime, retitle, jobLives, conversationLives, appLives };
   });

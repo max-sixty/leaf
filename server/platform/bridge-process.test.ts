@@ -246,11 +246,13 @@ describe("platform/bridge-process (end-to-end bin/leaf through SandboxBridge)", 
         const refused = yield* runHeldOpen(set);
         assert.strictEqual(refused.exitCode, 1);
         assert.include(refused.stdout, "no JSON given");
-        // A command that names stdin itself reads it.
-        const read = yield* runScrubbed(leaf, [...set, "--file", "-"], {
-          env,
-          stdin: "{",
-        });
+        const read = yield* runScrubbed(
+          "sh",
+          ["-c", 'printf "{" | "$@"', "_", leaf, ...set],
+          {
+            env,
+          },
+        );
         assert.strictEqual(read.exitCode, 1);
         assert.include(read.stdout, "invalid JSON (");
       }),

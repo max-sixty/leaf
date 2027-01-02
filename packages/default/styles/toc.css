@@ -204,7 +204,10 @@ html:not([data-lf-interactive]) [data-lf-view] {
       }
       html[data-lf-interactive]
         body:not([data-lf-go-to-active])
-        lf-toc[data-lf-toc-covered]:not(:hover, :focus-within) {
+        lf-toc[data-lf-toc-covered]:not(
+          :hover:not([data-lf-toc-strayed]),
+          :focus-within
+        ) {
         opacity: 0;
         z-index: 0;
       }
@@ -301,7 +304,8 @@ html:not([data-lf-interactive]) [data-lf-view] {
         overflow: visible clip;
         max-height: 2lh;
         padding-block: 0 2px;
-        padding-inline: calc(var(--lf-toc-indent) - 8px) 2px;
+        padding-inline-start: calc(var(--lf-toc-indent) - 8px);
+        padding-inline-end: 2px;
         -webkit-box-orient: vertical;
         -webkit-line-clamp: 2;
         top: -0.5lh;
@@ -332,8 +336,8 @@ html:not([data-lf-interactive]) [data-lf-view] {
         opacity: 0;
         transition: opacity var(--lf-motion-fold) ease-out;
       }
-      lf-toc:is(:hover, :focus-within) [data-lf-toc-on],
-      lf-toc:is(:hover, :focus-within) .lf-toc-rows::after {
+      lf-toc:is(:hover:not([data-lf-toc-strayed]), :focus-within) [data-lf-toc-on],
+      lf-toc:is(:hover:not([data-lf-toc-strayed]), :focus-within) .lf-toc-rows::after {
         opacity: 1;
         pointer-events: auto;
       }

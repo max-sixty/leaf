@@ -338,11 +338,11 @@ function holds(get: AtomRead) {
  *  they have left one, at the stop they are on the way to. */
 export function positionOf(walk: Walk, get: AtomRead): WalkPosition | null {
   const stops = get(walk.stops);
-  if (!stops.length) return null;
   const at = currentLocationOrigin(get);
   const under = get(flight.atom);
   const on = walk.on(get, at) ?? (under?.walk === walk ? under.key : null);
-  if (on === null && !walk.stands?.(get, at) && !holds(get)) return null;
+  if (stops.length && on === null && !walk.stands?.(get, at) && !holds(get))
+    return null;
   const labeled = stops.length <= CLICKABLE_PIPS_AT_MOST;
   return {
     target: stops.find((stop) => stop.key === on)?.key ?? null,

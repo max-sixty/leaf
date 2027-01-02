@@ -9,7 +9,7 @@ import { useTempDirs } from "../test-helpers.ts";
 import { armMissingMedia, armRecords } from "./arm-records.ts";
 import { runArmLeaf } from "./arms.ts";
 import { REPO_ROOT } from "./repo.ts";
-import { admitLogEvents, VisitsLayer, type VisitsServices } from "./visits.ts";
+import { VisitsLayer, type VisitsServices } from "./visits.ts";
 
 const makeTemp = useTempDirs("leaf-visits-test-");
 
@@ -125,7 +125,7 @@ export const withPageTransaction = (pageDir, _opts, fn) =>
   return fakeArm;
 };
 
-describe("admitLogEvents & arm-scoped server helpers", () => {
+describe("arm-scoped server helpers", () => {
   it("admits comment, reply, and resolve without injecting revision into resolve", async () => {
     const scratch = makeTemp();
     const pageDir = path.join(scratch, "page");
@@ -145,36 +145,32 @@ describe("admitLogEvents & arm-scoped server helpers", () => {
       ]),
     );
 
-    const logPath = path.join(scratch, "events.jsonl");
-    writeFileSync(
-      logPath,
-      [
-        JSON.stringify({
-          kind: "comment",
-          author: "user",
-          revision: 1,
-          id: "q",
-          text: "Can the gutters wait?",
-          anchor: { element: "gutters" },
-        }),
-        JSON.stringify({
-          kind: "reply",
-          author: "agent",
-          agent: "Codex",
-          parent: "q",
-          revision: 1,
-          text: "Until spring, yes.",
-        }),
-        JSON.stringify({
-          kind: "resolve",
-          author: "user",
-          thread: "q",
-        }),
-      ].join("\n") + "\n",
-      "utf8",
+    await run(
+      armRecords({
+        armDir: REPO_ROOT,
+        pageDir,
+        events: [
+          {
+            kind: "comment",
+            author: "user",
+            revision: 1,
+            id: "q",
+            text: "Can the gutters wait?",
+            anchor: { element: "gutters" },
+          },
+          {
+            kind: "reply",
+            author: "agent",
+            agent: "Codex",
+            parent: "q",
+            revision: 1,
+            text: "Until spring, yes.",
+          },
+          { kind: "resolve", author: "user", thread: "q" },
+        ],
+        logPath: "events.jsonl",
+      }),
     );
-
-    await run(admitLogEvents(REPO_ROOT, pageDir, logPath));
     const events = await run(readEvents(pageDir));
     const kinds = events.map((ev) => ev.kind);
     expect(kinds).toContain("comment");

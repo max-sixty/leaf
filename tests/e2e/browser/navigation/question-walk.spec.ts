@@ -946,6 +946,45 @@ test("questions sharing context keep their source identity", async ({
   }
 });
 
+const WHICH_FIX = {
+  hold: "Hold",
+  upgrade: "Upgrade everything",
+  small: "Small fix",
+};
+const whichFix = (ids: (keyof typeof WHICH_FIX)[], evidence: number) =>
+  leafPage(
+    "which fix",
+    '<h1 id="h">Base image</h1><lf-group id="ask"><h2 id="ask-h">Which fix?</h2>' +
+      "<p>The build log says the base image is old.</p>".repeat(evidence) +
+      '<lf-options id="fix">' +
+      ids
+        .map(
+          (id) => `<lf-option id="${id}"><strong>${WHICH_FIX[id]}</strong></lf-option>`,
+        )
+        .join("") +
+      "</lf-options></lf-group>",
+  );
+
+test("a question's digits read in order down it once a revision adds an option", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(whichFix(["hold", "upgrade"], 1));
+  await openPage(page, served.baseUrl);
+  await page.keyboard.press("q");
+  const faces = page.locator("#fix lf-option > .lf-key-badge[data-lf-key-face]");
+  await expectKeyFaces(faces, "1", "2");
+
+  await reviseSource(served, whichFix(["hold", "small", "upgrade"], 1));
+  await expectKeyFaces(faces, "1", "2", "3");
+  // And the same after a reload, as in any other window.
+  await openPage(page, served.baseUrl);
+  await page.keyboard.press("q");
+  await expectKeyFaces(faces, "1", "2", "3");
+  await page.keyboard.press("3");
+  await expect(page.locator("#upgrade")).toHaveAttribute("selected", "");
+});
+
 test("digits leave a question the user scrolled away from", async ({ page, serve }) => {
   const served = await serve(
     leafPage(

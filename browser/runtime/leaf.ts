@@ -52,6 +52,7 @@ import { KEY_SCOPE } from "./dom/keyboard/key-location.js";
 import type { KeyRow, KeyScope } from "./dom/keyboard/key-reading.js";
 import { KeyScopeRows } from "./dom/keyboard/key-scopes.js";
 import { ScopeKeys, type ScopeKeysParts } from "./dom/keyboard/shown-keys.js";
+import { AnswerDigits } from "./host/answer-digits.js";
 import type { InputReading as Reading } from "./host/data.js";
 import {
   RecordAction,
@@ -73,7 +74,6 @@ import {
   widgetProps,
 } from "./readings/widget-primitives.js";
 import type { WidgetField } from "./records/comment-field.js";
-import { AnswerDigits } from "./records/questions/digits.js";
 import { growthMovesReading } from "./records/thread/deferred-updates.js";
 import { viewMembers } from "./records/views.js";
 import { runtimeAtoms } from "./state/context.js";
@@ -487,7 +487,7 @@ const fieldMarks = (scope: string, bindings: readonly string[]) => {
  *
  *  The keys report while the user is where the view's `scope` stands. A widget that asks
  *  a question (`question`, as `h.props.id` names it) gives its answers, the rows marked
- *  `answer`, their digits (records/questions/digits.ts), which report while the user is
+ *  `answer`, their digits (host/answer-digits.ts), which report while the user is
  *  in the question's own scope, whose name Leaf puts on the widget's host and on each
  *  place that stands for the question (state/work/source.ts, `questionScope`). */
 export function withKeys<
@@ -518,8 +518,8 @@ export function withKeys<
     readonly id?: string;
     readonly readonly?: boolean;
   };
-  const question =
-    answers.length && asking && !readonly ? questionScope(`widget:${asking}`) : null;
+  const asks = answers.length && asking && !readonly ? asking : null;
+  const question = asks && questionScope(`widget:${asks}`);
   return ScopeKeys(h, {
     key: `keys:${own}`,
     // The keys stand around the widget's own drawing, so a failure there is the
@@ -536,11 +536,11 @@ export function withKeys<
           onEmit: pressed,
         }),
         at === "host" && HostKeyScope(h, { key: "host", props: { keyScope: name } }),
-        question &&
+        asks &&
           AnswerDigits(h, {
             key: "digits",
             props: {
-              question,
+              id: asks,
               of: name,
               title,
               answers: answers.map((row) => ({

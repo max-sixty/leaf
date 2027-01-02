@@ -2903,50 +2903,74 @@ test("a digit answers a widget's question while the user is on the group round i
   }
 });
 
-const listed = Atom.make(/** @type {readonly string[]} */ ([]));
-// A widget whose answers are the ids the atom above holds, as a revision changes them.
-const Listed = Html.component({
-  name: "Listed",
-  props: Schema.Struct({ ...widgetProps }),
-  model: Schema.Null,
-  message: Answering,
-  reads: { ids: UiAtom.share(listed, { name: "Listed.ids" }) },
-}).make({
-  init: () => null,
-  update: { Picked: ($) => $.model },
-  view: (h) =>
-    renderHost(h, (root) =>
-      root.children(
-        withKeys(
-          h,
-          {
-            title: "In the question",
-            rows: h.reads.ids.map((id) => ({
-              id: `pick.${id}`,
-              title: id,
-              answer: true,
-              message: Answering.Picked({ id }),
-            })),
-          },
-          () => h.output,
+test("the digits read in order as answers come and go, and a press as they move gives the answer its digit stood by", async (t) => {
+  // The moment a press still counts for the digits before ends as the test says.
+  /** @type {(() => void)[]} */
+  const moments = [];
+  const { setTimeout: start } = globalThis;
+  t.mock.method(
+    globalThis,
+    "setTimeout",
+    (/** @type {() => void} */ run, /** @type {number} */ ms) => {
+      if (ms < 500) return start(run, ms);
+      return moments.push(run);
+    },
+  );
+  /** @type {string[]} */
+  const picked = [];
+  const listed = Atom.make(/** @type {readonly string[]} */ (["tea", "coffee"]));
+  // A widget whose answers are the ids the atom above holds, as a revision changes them.
+  const Listed = Html.component({
+    name: "Listed",
+    props: Schema.Struct({ ...widgetProps }),
+    model: Schema.Null,
+    message: Answering,
+    reads: { ids: UiAtom.share(listed, { name: "Listed.ids" }) },
+  }).make({
+    init: () => null,
+    update: {
+      Picked: ($, { id }) => {
+        picked.push(id);
+        return $.model;
+      },
+    },
+    view: (h) =>
+      renderHost(h, (root) =>
+        root.children(
+          withKeys(
+            h,
+            {
+              title: "In the question",
+              rows: h.reads.ids.map((id) => ({
+                id: `pick.${id}`,
+                title: id,
+                answer: true,
+                message: Answering.Picked({ id }),
+              })),
+            },
+            () => h.output,
+          ),
         ),
       ),
-    ),
-});
-
-test("an answer keeps its digit as others come and go, and one that arrives takes a digit no other has", async () => {
+  });
   const tag = registerWidget(`lf-listed-${++tags}`, Listed);
   const id = `listed-${tags}`;
-  const digits = () =>
-    keyReading(readAtom)
-      ?.input.scopes.find(({ scope }) => scope === `question:widget:${id}`)
-      ?.rows.map(({ title, keys }) => [title, ...keys]);
-  const answers = async (/** @type {readonly string[]} */ ids) => {
+  const scope = `question:widget:${id}`;
+  const revised = async (/** @type {readonly string[]} */ ids) => {
     documentRuntime.registry.set(listed, ids);
     await settled();
-    return digits();
+    return keyReading(readAtom)
+      ?.input.scopes.find((one) => one.scope === scope)
+      ?.rows.map(({ title, keys }) => [title, ...keys]);
   };
-  documentRuntime.registry.set(listed, ["tea", "coffee"]);
+  const press = async (/** @type {string} */ digit) => {
+    const at = keyReading(readAtom)?.reading.bindings.find(
+      ({ binding, to }) => binding === digit && to.scope === scope,
+    );
+    if (at) askKey(at.to, digit);
+    await settled();
+    return picked.splice(0);
+  };
   const mountedTree = mountMarkup(`<${tag} id="${id}"></${tag}>`, { keys: true });
   try {
     await whenApplicationPresented();
@@ -2955,28 +2979,22 @@ test("an answer keeps its digit as others come and go, and one that arrives take
     el.tabIndex = -1;
     el.focus();
     await settled();
-    assert.deepEqual(digits(), [
+    assert.deepEqual(await revised(["tea", "milk", "coffee"]), [
       ["tea", "1"],
+      ["milk", "2"],
+      ["coffee", "3"],
+    ]);
+    assert.deepEqual(await press("2"), ["coffee"]);
+    assert.deepEqual(await revised(["milk", "coffee"]), [
+      ["milk", "1"],
       ["coffee", "2"],
     ]);
-    assert.deepEqual(await answers(["milk", "tea", "coffee"]), [
-      ["milk", "3"],
-      ["tea", "1"],
-      ["coffee", "2"],
-    ]);
-    // A question whose options are replaced again and again, beside answers that stay.
-    for (const [one, other] of [
-      ["juice", "water"],
-      ["soup", "bread"],
-    ])
-      assert.deepEqual(await answers([one, other, "coffee"]), [
-        [one, "1"],
-        [other, "3"],
-        ["coffee", "2"],
-      ]);
-    assert.deepEqual(await answers(["undo"]), [["undo", "1"]]);
+    assert.deepEqual(await press("1"), [], "an answer that has gone gives no other");
+    for (const end of moments.splice(0)) end();
+    await settled();
+    assert.deepEqual(await press("1"), ["milk"]);
     const ids = Array.from({ length: 10 }, (_, at) => `answer-${at}`);
-    assert.deepEqual((await answers(ids))?.at(-1), ["answer-9"]);
+    assert.deepEqual((await revised(ids))?.at(-1), ["answer-9"]);
   } finally {
     mountedTree.close();
   }

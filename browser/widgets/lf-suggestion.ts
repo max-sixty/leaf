@@ -5,7 +5,11 @@
  *
  * The log owns the absolute outcome, so reloads and tabs converge. Once that outcome
  * stands, the surviving slot remains and the retired slot folds away as trackable
- * motion. Undo remains while that decision can still be withdrawn. The optimistic
+ * motion. Undo stands beside a decision made in this document while it can still be
+ * withdrawn. In a document opened since, the words stand alone, as finished text, and
+ * Questions' Done lists the decision with its Undo, which also shows beside the words
+ * while the user is at them. So the suggestion stays in the page's markup once decided:
+ * it is what Done reads the words before and after from. The optimistic
  * content and Undo carry visual feedback; a live announcement says the same decision
  * without restating it on screen. Both are drawn from the reading, the press's pending
  * decision included, so Undo is live from the press on and a refusal, which restores
@@ -298,6 +302,8 @@ const SuggestionMount = Mount.makeStream(
         let folding: Animation | null = null;
         let margin: ReturnType<typeof registerContribution> | null = null;
         let pendingFocus = false;
+        // Whether the decision in force was made in this document.
+        let decidedHere = false;
         let lastFocusedSlot: "lf-old" | "lf-new" | null = null;
 
         const oldSlot = () => host.querySelector(":scope > lf-old");
@@ -316,7 +322,10 @@ const SuggestionMount = Mount.makeStream(
         const subject = (cap?: number) =>
           changeSubject(current.children, current.id, readAtom, cap);
 
-        const offered = () => offeredFor(current.outcome, current.undoable);
+        const offered = () =>
+          current.outcome && !decidedHere && !current.keys.undo?.length
+            ? []
+            : offeredFor(current.outcome, current.undoable);
 
         const focusKey = () => (current.outcome ? "undo" : "accept");
 
@@ -325,6 +334,7 @@ const SuggestionMount = Mount.makeStream(
           // Clear any page selection inside the suggestion before moving or retiring its
           // words; otherwise reconciliation can reconstruct the range and reopen Comment.
           getSelection()?.removeAllRanges();
+          decidedHere = true;
           send(SuggestionMessage.Decided({ outcome, label: label() }));
           return true;
         };

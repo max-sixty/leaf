@@ -6,7 +6,14 @@
  *  `tests/runtime/lf-suggestion-story.test.mjs`. */
 import type { Page } from "playwright/test";
 import type * as RenderedWords from "../../../in_page/rendered_words.ts";
-import { appendComment, boxOf, panelField, undo } from "../../harness/actions.ts";
+import {
+  appendComment,
+  boxOf,
+  panelField,
+  openQuestions,
+  showDone,
+  undo,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import {
@@ -756,6 +763,38 @@ test("a settled boxless suggestion keeps its own margin identity", async ({
   await marginBtn(page, "sug", "accept").click();
   await expect(item.getByRole("button", { name: /^Undo accepting/ })).toBeVisible();
   await expect(item.locator(".lf-margin-receipt")).toHaveCount(0);
+});
+
+test("a page opened again after a decision shows plain words, and Questions undoes it", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(SUGGESTION_PAGE);
+  await openPage(page, served.url);
+  await sending(page, "the rejection", async () => {
+    await (await unfoldedButton(marginBtn(page, "sug-refill", "reject"))).click();
+  });
+  await expect(marginBtn(page, "sug-refill", "undo")).toBeVisible();
+  const decided = (await served.readEvents()).find((event) => event.kind === "action")!;
+  await served.run(["task", "status", served.pageDir, decided.id, "done"]);
+
+  await page.reload();
+  await waitUntilReady(page);
+  const words = page.locator("#sug-refill");
+  await expect(words.locator("lf-old")).toBeVisible();
+  await expect(words.locator("lf-new")).toBeHidden();
+  await expect(marginBtn(page, "sug-refill", "undo")).toHaveCount(0);
+
+  await openQuestions(page);
+  const row = (await showDone(page, "Questions")).filter({ hasText: "Rejected" });
+  await expect(row).toContainText(
+    "Refill every feeder each morning. → Refill a feeder",
+  );
+  await sending(page, "the undo", () =>
+    row.getByRole("button", { name: /^Undo/ }).click(),
+  );
+  await expect(words).not.toHaveAttribute("data-lf-state");
+  await expect(marginBtn(page, "sug-refill", "accept")).toBeVisible();
 });
 
 test("a decision from another tab hands a user in the retired slot to Undo", async ({

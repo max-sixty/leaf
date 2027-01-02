@@ -594,7 +594,7 @@
               }
             }
           },
-          "text": "The user decided a suggestion (`accept` keeps `lf-new`, `reject` keeps `lf-old`). The page already shows the outcome and they may be deciding the next one, so wait until other suggestions settle (unless something else must change), then replace each decided suggestion with its kept branch and ids as plain prose."
+          "text": "The user decided a suggestion (`accept` keeps `lf-new`, `reject` keeps `lf-old`). The page already shows the outcome as plain prose, so leave the suggestion in the markup: Questions lists what they decided, with its Undo, only while it stands there."
         },
         {
           "when": {

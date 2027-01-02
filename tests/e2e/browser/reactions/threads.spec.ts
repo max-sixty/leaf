@@ -781,7 +781,15 @@ test("a reaction is a thread before any reply, and resolve is its floor", async 
   expect((await painted(page, ["merge-both"])).washed).toContain("onedocumentoffline");
   await expectOpenThreads(page, 1);
 
-  await served.run(["thread", "reply", served.pageDir, id, "--text", QUESTIONED]);
+  await served.run([
+    "thread",
+    "reply",
+    served.pageDir,
+    id,
+    "--text",
+    QUESTIONED,
+    "--question",
+  ]);
   await told(page);
   await expectOpenThreads(page, 1);
   const thread = await openPanelThread(page, id);

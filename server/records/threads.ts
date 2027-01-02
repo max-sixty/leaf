@@ -327,7 +327,9 @@ const actionRestsOn = (
   const named = sends(event)
     ? held
     : event.meaning.depends.filter((id) => held.has(id));
-  return [...new Set([event.widget, ...named])];
+  // A member the page no longer holds can still be taken back by a revision that held it.
+  const gone = pickedMembers(event).filter((id) => !inside.has(id));
+  return [...new Set([event.widget, ...named, ...gone])];
 };
 
 export const invalidatedUnder = (
@@ -349,12 +351,33 @@ const filterStringMap = (
   return out;
 };
 
+/** The members that `action` picks, where it records a set of them. */
+export const pickedMembers = (action: EventMap["action"]): ReadonlyArray<string> =>
+  action.meaning.state?.record?.["kind"] === "attribute"
+    ? ((action.detail["value"] ?? []) as ReadonlyArray<string>)
+    : [];
+
+/** What each element `event` names was called when the user acted. */
+export const actionNames = (event: EventMap["action"]): Map<string, string> =>
+  new Map([
+    ...Object.entries(event.facts?.excerpts ?? {}),
+    ...Object.entries(event.facts?.names ?? {}),
+  ]);
+
+/** The members `action` picked that the page no longer holds, by id, with the name each
+ *  had: a reading's own fact (`withRemoved`), which no logged action carries. */
+export const removedPicks = (
+  action: EventMap["action"],
+): Readonly<Record<string, string>> =>
+  action.meaning.state?.record?.["kind"] === "attribute"
+    ? ((action.detail["removed"] ?? {}) as Readonly<Record<string, string>>)
+    : {};
+
 const withoutMembers = (
   action: EventMap["action"],
   dropped: (member: string) => boolean,
 ): EventMap["action"] => {
-  if (action.meaning.state?.record?.["kind"] !== "attribute") return action;
-  const value = (action.detail["value"] ?? []) as ReadonlyArray<string>;
+  const value = pickedMembers(action);
   const gone = new Set(value.filter(dropped));
   if (gone.size === 0) return action;
   return {
@@ -388,6 +411,33 @@ export const invalidatedReading = (
   const words = reading.detail["words"] as ReadonlyArray<string> | undefined;
   if (value.length === 0 && !words?.length) return null;
   return unanswered(reading);
+};
+
+/**
+ * `action` on a page whose markup no longer holds every member it picked, as where a
+ * revision renames an option. Each lost member stays in the pick under `detail.removed`,
+ * apart from both the members the page holds and the user's own words. Where that leaves
+ * neither, their answer names nothing the page offers, so the question asks again.
+ */
+const withRemoved = (
+  action: EventMap["action"],
+  held: ReadonlySet<string>,
+): EventMap["action"] => {
+  const reading = withoutMembers(action, (member) => !held.has(member));
+  if (reading === action) return action;
+  const names = actionNames(action);
+  const lost = pickedMembers(action).filter((member) => !held.has(member));
+  const kept = {
+    ...reading,
+    detail: {
+      ...reading.detail,
+      removed: Object.fromEntries(lost.map((id) => [id, names.get(id) ?? id])),
+    },
+  };
+  const written = (action.detail["words"] ?? []) as ReadonlyArray<string>;
+  return pickedMembers(reading).length === 0 && written.length === 0
+    ? unanswered(kept)
+    : kept;
 };
 
 /** `action` as a revision that asks its widget's question again leaves it: its state
@@ -478,7 +528,23 @@ export class InForce {
   }
 
   winner(coordinate: Coordinate): EventMap["action"] | null {
-    return mapLast(this.at.get(coordinateKey(coordinate)));
+    return this.onPage(mapLast(this.at.get(coordinateKey(coordinate))));
+  }
+
+  /** `action` as the page's own markup leaves it, once the log has had its say. */
+  private onPage<A extends EventMap["action"] | null>(
+    action: A,
+  ): A | EventMap["action"] {
+    const held = action === null ? undefined : this.inside.get(action.widget);
+    return action === null || held === undefined ? action : withRemoved(action, held);
+  }
+
+  private changed(
+    coordinate: Coordinate,
+    before: EventMap["action"] | null,
+    after: EventMap["action"] | null,
+  ): Change {
+    return { coordinate, before: this.onPage(before), after: this.onPage(after) };
   }
 
   winners(): Map<
@@ -492,7 +558,10 @@ export class InForce {
     for (const [key, actions] of this.at) {
       const last = mapLast(actions);
       if (last !== null) {
-        result.set(key, { coordinate: this.coordByKey.get(key)!, event: last });
+        result.set(key, {
+          coordinate: this.coordByKey.get(key)!,
+          event: this.onPage(last),
+        });
       }
     }
     return result;
@@ -502,7 +571,7 @@ export class InForce {
     const result = new Map<string, EventMap["action"]>();
     for (const [identity, key] of this.coordOfId) {
       const action = this.at.get(key)?.get(identity);
-      if (action !== undefined) result.set(identity, action);
+      if (action !== undefined) result.set(identity, this.onPage(action));
     }
     return result;
   }
@@ -516,12 +585,7 @@ export class InForce {
     return [];
   }
 
-  private admit(logged: EventMap["action"]): Array<Change> {
-    const held = this.inside.get(logged.widget);
-    const action =
-      held === undefined
-        ? logged
-        : withoutMembers(logged, (member) => !held.has(member));
+  private admit(action: EventMap["action"]): Array<Change> {
     if (sends(action)) {
       getOrInsert(this.sent, action.widget, () => new LastMap()).set(action.id, action);
     }
@@ -546,7 +610,7 @@ export class InForce {
     for (const identity of actionRestsOn(reading, this.inside)) {
       getOrInsert(this.resting, identity, () => new Set()).add(action.id);
     }
-    return [{ coordinate, before, after: reading }];
+    return [this.changed(coordinate, before, reading)];
   }
 
   private lastSent(widget: string): EventMap["action"] | null {
@@ -581,7 +645,7 @@ export class InForce {
     this.remove(identity);
     this.sent.get(coordinate[0])?.delete(identity);
     const after = mapLast(this.at.get(key));
-    return after !== before ? [{ coordinate, before, after }] : [];
+    return after !== before ? [this.changed(coordinate, before, after)] : [];
   }
 
   private restate(
@@ -601,11 +665,7 @@ export class InForce {
           continue;
         const after = unanswered(action);
         if (mapLast(bucket) === action) {
-          changes.push({
-            coordinate: this.coordByKey.get(key)!,
-            before: action,
-            after,
-          });
+          changes.push(this.changed(this.coordByKey.get(key)!, action, after));
         }
         bucket.set(actionId, after);
       }
@@ -649,7 +709,7 @@ export class InForce {
       }
       const after = mapLast(bucket);
       if (after !== before) {
-        changes.push({ coordinate, before, after });
+        changes.push(this.changed(coordinate, before, after));
       }
     }
     return changes;

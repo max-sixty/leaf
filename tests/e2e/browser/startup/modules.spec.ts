@@ -237,6 +237,7 @@ test("a page loads only the widget modules its markup uses, and loads a reply's 
         '<lf-option id="store-redis" label="Redis"><strong>Redis</strong></lf-option>' +
         '<lf-option id="store-cookie" label="A signed cookie"><strong>A signed cookie</strong>' +
         "</lf-option></lf-options></lf-group>",
+      "--question",
     ],
     isolatedSession.env,
   );

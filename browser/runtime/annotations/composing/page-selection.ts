@@ -207,11 +207,10 @@ export function raiseSelection(comment: Comment) {
   const at = boxAnchor(readAtom);
   const words = selectedWords(readAtom);
   const beside = words !== null && sameWords(words, at);
-  const holdsUser = boxHoldsUser(readAtom);
   const offers = coarsePointer.matches || HOME === "panel";
   if (beside || (words && offers)) return;
   if (words) comment.open(words, { focus: false });
-  else if (!anchoringIsReady() || (at?.quote && !holdsUser)) comment.putAway();
+  else if (!anchoringIsReady() || barePassage(readAtom)) comment.putAway();
 }
 /** Escape lets go of the selection and the box's captured target. */
 export function dismissSelection(comment: Comment) {

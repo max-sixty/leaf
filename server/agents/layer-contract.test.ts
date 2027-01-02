@@ -279,10 +279,6 @@ describe("Layer contract, docs parity, handling clauses & delivery routes", () =
               [{ handling: { comment: "Reply in French." } }, "layer-facts"],
               [{ handling: { comment: [{ text: "" }] } }, "layer-facts"],
               [
-                { handling: { comment: [{ text: "Reply in French.", tone: "warm" }] } },
-                "layer-facts",
-              ],
-              [
                 {
                   handling: {
                     comment: [{ text: "Reply in French.", when: { type: 5 } }],

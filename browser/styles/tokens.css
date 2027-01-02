@@ -150,8 +150,8 @@
      `--lf-landing-top`, base.css), in two parts: how much of the sticky-header slot it
      covers whole (`--lf-top-covered`: on the root, the head room, a pinned layout
      header, and a page tab strip), and the room it leaves below that
-     for a landing's focus ring (`--lf-landing-room`). The layer's focus margin reads
-     both (shadow.css, at `--lf-head-inset`), and a box that scrolls restarts them
+     for a landing's focus ring (`--lf-landing-room`). The margin every box keeps reads
+     both (element-marks.css, at `--lf-head-inset`), and a box that scrolls restarts them
      (state.css). */
   --lf-top-covered: calc(
     var(--lf-head-room) + var(--lf-root-headers, 0px) + var(--lf-layout-head-h, 0px)
@@ -162,6 +162,9 @@
      a band that folds its group is a press with no room for a reach, and a list's bands
      share one height. */
   --lf-rows-band: max(var(--lf-msg-head-height), var(--lf-target-min));
+  /* The room at a row's sides and between its mark and its name (controls.css, `.lf-row`).
+     What lines up with a row's words or marks, such as a band's name, is placed by it. */
+  --lf-row-pad: 8px;
   /* Stacking: one ascending ladder for everything the runtime lifts over the page.
      A number local to a component's own stacking context stays where it is written.
      A popover or modal dialog takes no rung: the top layer paints over every z-index,

@@ -1031,6 +1031,45 @@ function maybeIntervalK(`,
           ],
           ["(v) => interval.floor(v)", "(v) => floorOf(interval, v)", 2],
           ["(defined(v) ? i.floor(v) : v)", "(defined(v) ? floorOf(i, v) : v)"],
+          // JavaScript reads a time written with no zone in the zone of whoever opens the
+          // page, so it would show as another time to each reader. Plot reads it as UTC,
+          // except where the chart asks for the reader's own: on a `time` scale, or in a
+          // bin by a `Plot.timeInterval`.
+          ["    ? parse(x)\n", "    ? parse(/T[\\d:.]+$/.test(x) ? `${x}Z` : x)\n"],
+          [
+            "\n// Some channels may allow a string constant to be specified;",
+            `
+const localDate = (x) => (typeof x === "string" ? parse(x) : coerceDate(x));
+
+// Some channels may allow a string constant to be specified;`,
+          ],
+          [
+            '    case "utc":\n    case "time":\n      options = coerceType(channels, options, coerceDates);',
+            `    case "utc":
+      options = coerceType(channels, options, coerceDates);
+      break;
+    case "time":
+      options = coerceType(channels, options, (values) => map$1(values, localDate));`,
+          ],
+          // A bin takes strings for numbers unless its cuts are dates, so one cut by count
+          // would draw nothing.
+          [
+            "const bin = (data) => {\n    let V",
+            "const bin = (data, scale) => {\n    let V",
+          ],
+          [
+            "if (isTemporal(V) || isTimeThresholds(thresholds)) {\n      V = map$1(V, coerceDate, Float64Array);",
+            `if (isTemporal(V) || isTemporalString(V) || isTimeThresholds(thresholds)) {
+      const local = scale?.type === "time" || thresholds?.[intervalType] === "time";
+      V = map$1(V, local ? localDate : coerceDate, Float64Array);`,
+          ],
+          [
+            "const bin = bing(bx, by, data);",
+            "const bin = bing(bx, by, data, plotOptions);",
+          ],
+          ["function bing(bx, by, data) {", "function bing(bx, by, data, scales) {"],
+          ["const EX = bx?.(data);", "const EX = bx?.(data, scales?.x);"],
+          ["const EY = by?.(data);", "const EY = by?.(data, scales?.y);"],
           [
             'labelAnchor ?? (scale.bandwidth ? "center" : "top")',
             'labelAnchor ?? "top"',

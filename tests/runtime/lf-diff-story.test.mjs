@@ -50,6 +50,7 @@ const patch = (path, lines = 1) =>
   Array.from({ length: lines }, (_, line) => `-old ${line}\n+new ${line}\n`).join("");
 
 const props = {
+  attrs: {},
   refusal: null,
   singleFile: false,
   collapsed: false,

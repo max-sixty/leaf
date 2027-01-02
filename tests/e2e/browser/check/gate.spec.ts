@@ -1,6 +1,8 @@
 /** What the render gate behind `leaf page check --render` finds on a page. */
 import http from "node:http";
+import type { AddressInfo } from "node:net";
 import path from "node:path";
+import { Duration } from "effect";
 import type * as WidgetVerbs from "../../../in_page/widget_verbs.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
@@ -719,6 +721,48 @@ for (const [name, turns] of [
     else expect(findings.filter((f) => f.code === "still-drawing")).toHaveLength(1);
   });
 }
+
+test("a page slow to draw each width is read at those it has time for", async ({
+  serve,
+  watchedBrowser,
+}) => {
+  const served = await serve(
+    leafPage("Slow to resize", "<h1>Slow to resize</h1><p>Words.</p>"),
+  );
+  const { findings, complete } = await renderRevision(
+    watchedBrowser.unwatched,
+    served.url,
+    { sweepLimit: Duration.zero },
+  );
+  expect(complete).toBe(true);
+  expect(findings.map((f) => [f.code, f.values["read"]])).toEqual([["slow-resize", 1]]);
+});
+
+test(
+  "a picture that never comes doesn't hold the check",
+  { tag: "@firefox" },
+  async ({ serve, watchedBrowser }) => {
+    const silent = http.createServer(() => undefined);
+    await new Promise<void>((listening) =>
+      silent.listen(0, "127.0.0.1", () => listening()),
+    );
+    try {
+      const { port } = silent.address() as AddressInfo;
+      const served = await serve(
+        leafPage(
+          "A late picture",
+          `<h1 id="t">A late picture</h1><img id="late" alt="" width="200" height="100"` +
+            ` src="http://127.0.0.1:${port}/late.png">`,
+        ),
+      );
+      const reading = await renderRevision(watchedBrowser.unwatched, served.url);
+      expect([reading.complete, reading.findings]).toEqual([true, []]);
+    } finally {
+      silent.closeAllConnections();
+      silent.close();
+    }
+  },
+);
 
 test("a widget that throws on the replay fails the check", async ({
   isolatedSession,

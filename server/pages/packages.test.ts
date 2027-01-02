@@ -5,6 +5,7 @@ import { FileLock } from "../platform/file-lock";
 import { writeJsonFile } from "../platform/fs-test-helpers";
 import {
   cmdReference,
+  extractAuthorDescription,
   LAYER_FILE,
   namedPackage,
   selectablePackages,
@@ -19,7 +20,6 @@ import {
   cmdPackageList,
   cmdPackageRun,
   cmdPackageTypes,
-  extractAuthorDescription,
   hasInlineScriptMetadata,
   resolveUvBinary,
   starterElementDeclaration,
@@ -115,6 +115,50 @@ describe("package check on TypeScript widgets", () => {
           "widgets/lf-note.js": "export default {};\n",
         }),
         { status: 1, found: [["stale-types", "registry.d.ts"]] },
+      );
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("refuses a worked example that a page would refuse", () =>
+    Effect.gen(function* () {
+      const kit = starterElementDeclaration("lf-kit");
+      const checked = (size: Record<string, unknown>) =>
+        checkWidget({
+          "registry.json": JSON.stringify({
+            "lf-kit": {
+              ...kit,
+              attributes: { properties: { choice: { enum: ["yes", "no"] }, size } },
+              example:
+                '<lf-group id="q" label="Go ahead?"><lf-kit id="kit" size="3"></lf-kit></lf-group>',
+            },
+          }),
+        });
+      // An attribute's value is text, so no value a page writes is an integer.
+      assert.deepStrictEqual(
+        [yield* checked({ type: "string" }), yield* checked({ type: "integer" })].map(
+          ({ found, status }) => [status, ...found.map(([code]) => code)],
+        ),
+        [[0], [1, "attribute-schema"]],
+      );
+
+      // What the example links within itself has to fit; `elsewhere` is the page's.
+      const joined = (contract: string) =>
+        checkWidget({
+          "registry.json": JSON.stringify({
+            "lf-kit": {
+              ...kit,
+              inputs: { choice: { contract, reference: "for" } },
+              example:
+                '<lf-group id="q" label="Which?"><lf-options id="pick"><lf-option id="one">One</lf-option></lf-options>' +
+                '<lf-kit id="kit" for="pick"></lf-kit><lf-kit id="far" for="elsewhere"></lf-kit></lf-group>',
+            },
+          }),
+        });
+      assert.deepStrictEqual(
+        [yield* joined("choice"), yield* joined("text-document")].map(({ found }) =>
+          found.some(([code]) => code === "output-contract"),
+        ),
+        [false, true],
       );
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
@@ -636,6 +680,13 @@ describe("pages/packages (init, install, list, and run)", () => {
         if (missingErr._tag === "RefusedError") {
           assert.include(missingErr.reason, "is not a package directory");
         }
+
+        // A folder that holds nothing of a package's, as the one above a package does.
+        const parent = yield* cmdPackageCheck(pathService.join(tmp, "src")).pipe(
+          Effect.provide(envLayer),
+        );
+        assert.strictEqual(parent.status, 1);
+        assert.include(parent.findings[0]!.text, "is not a package directory");
 
         assert.isFalse(
           yield* fs.exists(storeDir),

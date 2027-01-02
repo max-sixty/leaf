@@ -12,7 +12,7 @@ declare global {
     tag: string;
     id: string;
     output: string;
-    contract: string;
+    contract: string | null;
     value: unknown;
   }) => Promise<void>;
   var __leafOutputsReported: () => boolean;

@@ -338,6 +338,7 @@ describe("commands/page-list", () => {
           const fEntry = byPage.get(fresh)!;
           assert.strictEqual(fEntry.url, pageUrl(fresh, "127.0.0.1", 59102, token));
           assert.isNull(fEntry.questions);
+          assert.strictEqual(fEntry.lifetime, "session");
 
           const fMid = midScan.find((entry) => entry.page === fresh)!;
           assert.strictEqual(fMid.questions, 0);
@@ -345,6 +346,7 @@ describe("commands/page-list", () => {
 
           const oEntry = byPage.get(otherLeaf)!;
           assert.strictEqual(oEntry.url, otherUrl);
+          assert.isNull(oEntry.lifetime);
           assert.strictEqual(oEntry.questions, 1);
           assert.deepStrictEqual(oEntry.threads, { open: 2, unread: 1 });
           assert.isTrue(oEntry.session_alive);
@@ -355,6 +357,7 @@ describe("commands/page-list", () => {
           assert.isFalse(afterByPage.has(persistent));
           assert.isFalse(yield* fs.exists(pListing));
           assert.isNull(afterByPage.get(fresh)!.url);
+          assert.isNull(afterByPage.get(fresh)!.lifetime);
         }).pipe(Effect.provide(makeUnitLayer({ XDG_STATE_HOME: dir })));
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );

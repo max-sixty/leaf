@@ -32,7 +32,7 @@ export { PrimaryThreadView, readThreads, ThreadCards, ThreadMark, ThreadPart, Th
 export { frameFor } from "./_internal/browser/runtime/dom/arrivals.js";
 export { readAtom } from "./_internal/browser/runtime/base/state-atom.js";
 export { mountShadowRoot } from "./_internal/browser/runtime/shadow-root.js";
-export { onUserInput } from "./_internal/browser/runtime/dom/user-inputs.js";
+export { heldSecret, onUserInput } from "./_internal/browser/runtime/dom/user-inputs.js";
 export { retainUserIntent } from "./_internal/browser/runtime/dom/user-intent.js";
 export { langForPath } from "./_internal/browser/runtime/state/registry.js";
 export declare const replaceEntry: (url?: string | URL | null | undefined, state?: unknown) => void;
@@ -76,7 +76,7 @@ export declare const InputReading: <T = unknown>() => Schema.declare<Reading<T>,
 export declare const widgetContract: <Verbs>() => {
     props: {
         id: Schema.optional<Schema.String>;
-        attrs: Schema.optional<Schema.declare<Readonly<Record<string, string>>, Readonly<Record<string, string>>>>;
+        attrs: Schema.declare<Readonly<Record<string, string>>, Readonly<Record<string, string>>>;
         children: Schema.optional<Schema.declare<readonly import("./leaf.js").SourceNode[], readonly import("./leaf.js").SourceNode[]>>;
         readonly: Schema.optional<Schema.Boolean>;
         surface: Schema.optional<Schema.Literals<readonly ["page", "message"]>>;

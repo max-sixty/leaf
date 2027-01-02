@@ -1,4 +1,4 @@
-/* Who says each word a seat shows about the work (glossary.md, "Reader-facing words").
+/* Who says each word a seat shows about the work (reader-facing-words.md).
 
    Every such word is said by the agent or by Leaf, and each speaker has one face on
    every surface: the agent's words are regular and upright, as its messages are set,
@@ -10,11 +10,10 @@
    placeholder, wears the run's one voice (`voiceOf`, floating-panel.css). A
    string is said by no one: a name, such as a thread's title or a mode's, or where the
    user stands in a walk, which the interface states in its own face, but for a seat
-   that also carries the agent's words, where Leaf says them (glossary.md,
-   "Reader-facing words"; panel/field-readings.js). An empty box's
-   words are Leaf's, each ending in an ellipsis: a comment box's Reply… or Comment…
-   (`REPLY_HINT`, `COMMENT_HINT`), and a search's prompt, such as Find…, which
-   every search box marks as Leaf's.
+   that also carries the agent's words, where Leaf says them (reader-facing-words.md;
+   panel/field-readings.js). An empty box's words are Leaf's, each ending in an
+   ellipsis: a comment box's Reply… or Comment… (`REPLY_HINT`, `COMMENT_HINT`), and a
+   search's prompt, such as Find…, which every search box marks as Leaf's.
    So a seat never decides a voice: each word reaches it with its speaker, or as the
    interface's own. */
 import type { Html } from "/vendor/effect-ui.js";

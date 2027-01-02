@@ -9,6 +9,7 @@
 import { Predicate } from "effect";
 import { FAILSAFE_SCHEMA, load } from "js-yaml";
 import MarkdownIt from "markdown-it";
+import cjkFriendly from "markdown-it-cjk-friendly";
 import taskLists from "markdown-it-task-lists";
 import * as parse5 from "parse5";
 import kernelRegistry from "../../browser/runtime/kernel-registry.json";
@@ -63,13 +64,7 @@ export const COLLAPSE_RE = new RegExp(
     .replace(/[\\\]^/-]/g, "\\$&")}]+`,
   "g",
 );
-const UNQUOTABLE: ReadonlySet<string> = new Set([
-  "script",
-  "style",
-  "head",
-  "textarea",
-  "noscript",
-]);
+const SILENT: ReadonlySet<string> = new Set(SPEC.silent);
 
 // A block shorter than a short sentence, such as a heading, a label or a table
 // cell holding a value, is scanned rather than read, so its words count apart.
@@ -94,6 +89,7 @@ const renderedWords = (markup: string, imageAlt = false): string => {
 
 const md = createMarkdownDialect({
   Parser: MarkdownIt,
+  cjkFriendly,
   taskLists,
   baseUrl: "https://page.invalid/",
   renderedWords,
@@ -101,6 +97,7 @@ const md = createMarkdownDialect({
 
 const fileMd = createMarkdownDialect({
   Parser: MarkdownIt,
+  cjkFriendly,
   taskLists,
   file: { FAILSAFE_SCHEMA, load },
   baseUrl: "https://page.invalid/",
@@ -110,6 +107,7 @@ const fileMd = createMarkdownDialect({
 const messageMd = (() => {
   const parser = createMarkdownDialect({
     Parser: MarkdownIt,
+    cjkFriendly,
     taskLists,
     html: true,
     baseUrl: "https://page.invalid/",
@@ -402,7 +400,7 @@ export const pagePassages = (
     const silenced =
       Boolean(parent?.silenced) ||
       retiredBy !== undefined ||
-      UNQUOTABLE.has(tag) ||
+      SILENT.has(tag) ||
       (attrs.class ?? "").split(/\s+/).includes("lf-ui");
     if (parent !== undefined && !silenced && parentId !== undefined) {
       bearing.add(parentId);
@@ -549,6 +547,7 @@ const MARKUP = {
       );
     return "content" in node ? node.content : [];
   },
+  silent: SILENT,
 };
 
 /** Author-facing element name, matching `addressableName` in
@@ -664,7 +663,7 @@ export const countPageWords = (document: SourceDocument, registry: PageRegistryM
         prose: BLOCKS.has(tag) || Boolean(parent?.prose),
         silenced:
           Boolean(parent?.silenced) ||
-          UNQUOTABLE.has(tag) ||
+          SILENT.has(tag) ||
           (attrs.class ?? "").split(/\s+/).includes("lf-ui"),
         withheld:
           (Boolean(parent?.withheld) && !member) ||

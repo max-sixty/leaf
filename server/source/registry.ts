@@ -25,7 +25,7 @@ import {
   formatFindingText,
   formatQuoted,
 } from "../platform/refusals";
-import { getOrInsert } from "../platform/util";
+import { getOrInsert, shellJoin } from "../platform/util";
 import {
   checkSchema,
   dereferenceSchema,
@@ -626,7 +626,7 @@ const FINDING_TEMPLATES = {
   ),
   "no-layer": plain(
     (v: { readonly page: string }) =>
-      `${v.page} has no layer.json this Leaf can read; run \`leaf page init ${v.page}\` first`,
+      `${v.page} has no layer.json this Leaf can read; run \`${shellJoin("leaf", "page", "init", v.page)}\` first`,
     GUARANTEES.selected,
   ),
   "layer-unavailable": plain(
@@ -649,7 +649,7 @@ const FINDING_TEMPLATES = {
       `${v.page} was initialized by a Leaf at page protocol ${v.recorded},` +
       ` and this Leaf (${v.leaf}) speaks protocol ${v.protocol},` +
       ` so it cannot serve the page or write its log. Update the page's Leaf runtime` +
-      ` with \`leaf page init ${v.page}\`.`,
+      ` with \`${shellJoin("leaf", "page", "init", v.page)}\`.`,
     GUARANTEES.readAsWritten,
   ),
   "newer-protocol": plain(
@@ -1141,13 +1141,20 @@ interface DetailSpec {
   readonly words?: boolean | undefined;
 }
 
-/** Whether an act clears its widget's answer with `{ value: null }`. What that means is
- *  Leaf's to say (`givesAnswer`), so the verb's own schema has no part in it. */
-export const clearsAnswer = (
-  entry: { readonly question?: string | undefined } | undefined,
+/** Whether `{ value: null }` clears what `verb` records: an attribute's value, which then
+ *  reads as an element without the attribute does, or the answer to the widget's question. */
+export const clearable = (
+  entry: Pick<ElementDeclaration, "question" | "verbs">,
+  verb: string,
+): boolean => verb === entry.question || entry.verbs?.[verb]?.record?.kind === "value";
+
+/** Whether an act clears what its verb records. What that means is Leaf's to say, so the
+ *  attribute's or the verb's own schema has no part in it. */
+export const clears = (
+  entry: Pick<ElementDeclaration, "question" | "verbs">,
   { verb, detail }: { verb: string; detail: Readonly<Record<string, unknown>> },
 ): boolean =>
-  verb === entry?.question && !givesAnswer(detail) && Object.keys(detail).length === 1;
+  clearable(entry, verb) && !givesAnswer(detail) && Object.keys(detail).length === 1;
 
 /** Derive the event payload schema for a widget verb (recorded effect or custom detail). */
 export const detailSchema = (

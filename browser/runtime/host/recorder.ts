@@ -26,7 +26,7 @@
 
    rrweb doesn't see some of what Leaf draws, so this tells it, as attributes the player
    reads (`build/entries/rrweb/player.ts`): which popovers are open, and what stands in a
-   closed shadow root (`closedStage`). What a canvas, a frame of another origin or a CSS
+   closed shadow root (`closedStage`). What a canvas, a frame of this origin or a CSS
    highlight draws is missing from a recording. */
 import { AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
 import type { eventWithTime } from "/vendor/rrweb-record.esm.js";

@@ -982,7 +982,7 @@ withTaskWorkspace(OWN_TASKS_SUITE, (it) => {
           closeErr.message,
           `1 open task: ${ownTask.id} (Rebuild the banner quieter)`,
         );
-        assert.include(closeErr.message, "leaf task status <page> <id> done");
+        assert.include(closeErr.message, `leaf task status ${p.pageDir} <id> done`);
 
         const end = yield* p.taskStatus(ownTask.id, "done", ["--text", "version 2"]);
         assert.deepStrictEqual(

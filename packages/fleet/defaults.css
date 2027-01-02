@@ -631,7 +631,7 @@ lf-fleet {
 
     /* Requests and Summary have no ··· to keep clear of. */
     :is(.lf-fleet-request, .lf-fleet-summary-row, .lf-fleet-unpaged) > .lf-fleet-row {
-      padding-inline-end: var(--lf-sp-2);
+      padding-inline-end: 8px;
     }
 
     .lf-fleet-more-slot {
@@ -1272,12 +1272,12 @@ lf-fleet {
   }
 
   .lf-fleet-pop-act {
-    padding-inline: var(--lf-sp-2);
+    padding-inline: 8px;
     font: var(--lf-font-small);
   }
 
   .lf-fleet-pop-link {
-    margin-inline: auto var(--lf-sp-2);
+    margin-inline: auto 8px;
     font: var(--lf-font-small);
     color: var(--lf-accent);
     text-decoration: none;

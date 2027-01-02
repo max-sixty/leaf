@@ -30,7 +30,6 @@ import {
   rendered,
   sending,
   told,
-  waitUntilReady,
 } from "../../harness/waits.ts";
 import { reactionOn } from "../reactions/helpers.ts";
 import { expectPreviewWords } from "../startup/helpers.ts";
@@ -289,12 +288,14 @@ test("working status sheen animates words only and responds to media preferences
       const status = /Drafting the rollout/;
       await expectPlaceholder(page, status);
       const waitSheen = (want: boolean) =>
-        page.waitForFunction((w: boolean) => {
-          const el = document.querySelector(
-            ".lf-fp-field .lf-compose-placeholder-words",
-          );
-          return Boolean(el) && (getComputedStyle(el!).maskImage !== "none") === w;
-        }, want);
+        page.waitForFunction(
+          (w: boolean) =>
+            document
+              .querySelector(".lf-fp-field .lf-compose-placeholder-words")
+              ?.getAnimations({ subtree: true })
+              .some((a) => a.playState === "running") === w,
+          want,
+        );
 
       await waitSheen(true);
       await assertSheenMovesWordsOnly(
@@ -306,30 +307,12 @@ test("working status sheen animates words only and responds to media preferences
 
       await page.emulateMedia({ reducedMotion: "reduce" });
       await waitSheen(false);
-      expect(await words.evaluate((n) => getComputedStyle(n).color)).toBe(
-        await tokenColor(page, "--lf-muted"),
-      );
       await page.emulateMedia({ reducedMotion: "no-preference" });
       await waitSheen(true);
 
       await page.emulateMedia({ forcedColors: "active" });
-      await page.reload();
-      await waitUntilReady(page);
-      await page.waitForFunction(() =>
-        document
-          .querySelector(".lf-fp-field .lf-compose-placeholder-words")
-          ?.getAnimations()
-          .some(
-            (a) =>
-              (a as CSSAnimation).animationName === "lf-sheen" &&
-              a.playState === "running",
-          ),
-      );
-      expect(await words.evaluate((n) => getComputedStyle(n).maskImage)).toBe("none");
-
+      await waitSheen(false);
       await page.emulateMedia({ forcedColors: "none" });
-      await page.reload();
-      await waitUntilReady(page);
       await waitSheen(true);
 
       const handle = (await words.elementHandle())!;

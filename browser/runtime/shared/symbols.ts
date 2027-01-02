@@ -11,7 +11,13 @@
 import type { View } from "effect/ui";
 import type { Html } from "/vendor/effect.js";
 
-import { symbolShapes, type SvgShape } from "./svg-shapes.js";
+import {
+  LEAF_LINES,
+  LEAF_RIGHT_LOBE,
+  LEAF_SIZE,
+  symbolShapes,
+  type SvgShape,
+} from "./svg-shapes.js";
 
 const SVG = "http://www.w3.org/2000/svg";
 
@@ -54,6 +60,35 @@ export const symbolSvg = <Msg>(h: Html.H<Msg>, symbol: string, className: string
  *  reply to read are separate facts. */
 export const halo = <Msg>(h: Html.H<Msg>, dot: View.Content<Msg> | null) =>
   h.span.class("lf-halo").children(symbolSvg(h, "activity", "lf-halo-symbol"), dot);
+
+/** Passes a highlight over the words it stands last in, while an agent works on what they
+ *  say (surfaces.css, `.lf-sheen`). */
+export const sheen = <Msg>(h: Html.H<Msg>) =>
+  h.span.key("sheen").class("lf-sheen").attr("aria-hidden", "true");
+
+/** Writes the lines of text on Leaf's mark, which it stands over, while the agent works
+ *  (floating-panel.css, `.lf-fp-writing`). The lines are cut out of the mark's right lobe,
+ *  so a strip of that lobe covers each, and shrinks toward the line's end to write it. */
+export const leafWriting = <Msg>(h: Html.H<Msg>) => {
+  const share = (units: number) => `${(100 * units) / LEAF_SIZE}%`;
+  return h.span
+    .key("writing")
+    .class("lf-fp-writing")
+    .attr("aria-hidden", "true")
+    .children(
+      LEAF_LINES.map(({ x, cy, width }) => {
+        // Past the line by enough to cover its softened edge, and short of the next line.
+        const [end, top, bottom] = [x + width + 0.6, cy - 1.9, cy + 1.9];
+        return h.svg
+          .attr("viewBox", `0 0 ${LEAF_SIZE} ${LEAF_SIZE}`)
+          .style({
+            clipPath: `inset(${share(top)} ${share(LEAF_SIZE - end)} ${share(LEAF_SIZE - bottom)} 0)`,
+            transformOrigin: `${share(end)} 0`,
+          })
+          .children(h.path.attr("d", LEAF_RIGHT_LOBE));
+      }),
+    );
+};
 
 const buildShape = (shape: SvgShape): SVGElement => {
   const node = document.createElementNS(SVG, shape[0]);

@@ -2673,7 +2673,8 @@ img[data-lf-media-zoom] {
    stand in the ink at the list's own type. Under a hovering pointer or the keys, the
    offer's wash (`--lf-offer-hover`) lies over whatever ground the row has, as an image,
    so a list's own tint shows through it; the row a list's search has chosen is the keys'
-   target, as in the command reference. The current item (`aria-current`) has a
+   target, as in the command reference. `--lf-row-wash` holds the wash the row wears, for
+   what paints the row's ground over its words (surfaces.css, `.lf-sheen`). The current item (`aria-current`) has a
    stripe and tint. A selected tab uses a stronger tint alone, so it stands out
    beside a hovered tab, and its muted words step up to `--lf-ink` to stay legible on it. In forced colors the tint disappears, so the stripe
    marks selection there. Every row reserves its width to keep the text still.
@@ -2719,11 +2720,13 @@ img[data-lf-media-zoom] {
     [role="option"][aria-selected="true"]
   ),
 [data-lf-chosen] > * > .lf-row:nth-child(1 of .lf-row) {
-  background-image: linear-gradient(var(--lf-offer-hover), var(--lf-offer-hover));
+  --lf-row-wash: var(--lf-offer-hover);
+  background-image: linear-gradient(var(--lf-row-wash), var(--lf-row-wash));
 }
 @media (hover: hover) {
   .lf-row:where(:not(:disabled, [aria-disabled="true"])):hover {
-    background-image: linear-gradient(var(--lf-offer-hover), var(--lf-offer-hover));
+    --lf-row-wash: var(--lf-offer-hover);
+    background-image: linear-gradient(var(--lf-row-wash), var(--lf-row-wash));
   }
 }
 /* A row whose thread is on the user's turn says so in its words alone (`.lf-row-end`,

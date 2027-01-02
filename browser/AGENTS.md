@@ -223,10 +223,12 @@ tooltip alone.
 - An arriving message has its full height in its first frame, since the code that keeps
   the user's place measures it then (`runtime/dom/motion.js`).
 - An animation ends by itself. Only a mark of work in progress runs on while the agent
-  works, and stops in a page out of sight: the sheen over working words, the icon's midrib
-  sap pulse, and the halo, which stands once for each thing in hand and pulses in a way
+  works, and stops in a page out of sight: the sheen over working words, the lines the
+  leaf writes on the icon, and the halo, which stands once for each thing in hand and pulses in a way
   that a list of them can carry all day (`styles/components/controls.css`, "The halo").
-  `leaf-dev bench-idle` measures what these marks cost in Fleet on a phone.
+  Each slides, scales or fades a box that is already painted, since one that repaints at
+  each step keeps the browser at work all day. `leaf-dev bench-idle` measures what they
+  cost in Fleet on a phone.
   Script plays motion through `motion` (`runtime/dom/motion.js`), which answers the
   reduced-motion setting.
 

@@ -95,6 +95,7 @@ import { asReadingRegion } from "../../readings/reading-regions.js";
 import { DrawingScope } from "../../readings/widget-primitives.js";
 import { buttonView } from "../../lib/controls.js";
 import { symbolSvg } from "../../lib/symbols.js";
+import { sheen } from "../../shared/symbols.js";
 import { escapeMarkup, renderMarkdown } from "../../lib/markdown.js";
 import { pageLinks } from "../page-markdown.js";
 import { foldsAtom, type Folds, summaryRanges } from "./summary-ranges.js";
@@ -143,7 +144,6 @@ import { Exposure } from "./read.js";
 import {
   DELETED,
   arrivalTint,
-  restSheenOutOfView,
   authoredMessage,
   drawWords,
   editedWords,
@@ -340,7 +340,7 @@ function holdStepRoom(face: HTMLElement, words: HTMLElement) {
 }
 
 // A step's face wears the arrival tint as it first draws, where it arrives in a thread
-// already drawn, holds its room (`holdStepRoom`), and rests its sheen out of view.
+// already drawn, and holds its room (`holdStepRoom`).
 const FaceArrival = Mount.make(
   "ThreadMessages.face",
   { args: { tint: Schema.Boolean } },
@@ -352,13 +352,11 @@ const FaceArrival = Mount.make(
           face,
           face.querySelector<HTMLElement>(".lf-thread-working-words")!,
         ),
-        unwatch: restSheenOutOfView(face),
       })),
-      ({ played, letGo, unwatch }) =>
+      ({ played, letGo }) =>
         Effect.sync(() => {
           played?.cancel();
           letGo();
-          unwatch();
         }),
     ).pipe(Effect.andThen(Effect.never), Effect.as(Component.noop)),
 );
@@ -1471,7 +1469,6 @@ export function faceView<M>(
     .key("face")
     .class("lf-thread-working")
     .attr("aria-live", "polite")
-    .attr("data-lf-live", face.live ? "" : undefined)
     .attr("data-lf-append-tail", "")
     .onMount(FaceArrival({ tint: arrived }))
     .children(
@@ -1502,7 +1499,7 @@ export function faceView<M>(
             }),
           )
         : words
-      ).children(face.words),
+      ).children(face.words, face.live ? sheen(h) : null),
     );
 }
 

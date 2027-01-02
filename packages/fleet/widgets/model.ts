@@ -609,17 +609,22 @@ export const readPutOff = (state: FleetState | undefined): PutOff =>
     Object.entries(state?.defer?.units ?? {}).map(([key, { detail }]) => [key, detail]),
   );
 
-/** Whether what waits is as it stood when the user put it off. Reading a message is no
- *  change. */
+/** Whether what waits is as it stood when the user put it off. A message they
+ *  haven't read brings it back, and once read, without an answer, it is put off as before. */
 export const stillOff = ({ key, says, unread }: Waits, off: PutOff): boolean => {
   const then = off[key];
   return then?.says === says && unread.every((id) => then.unread.includes(id));
 };
 
-/** Whether everything an entry asks of the user is put off. */
+/** Whether everything an entry asks of the user is put off. One whose agent has stalled
+ *  needs them for that too. */
 export function isPutOff(entry: RailEntry, off: PutOff): boolean {
   const asked = waitsIn(entry);
-  return asked.length > 0 && asked.every((one) => stillOff(one, off));
+  return (
+    entry.standing.mark !== "stalled" &&
+    asked.length > 0 &&
+    asked.every((one) => stillOff(one, off))
+  );
 }
 
 function pageMatches(page: FleetPage, needle: string): boolean {
@@ -1288,7 +1293,7 @@ function waitsIn(entry: RailEntry): readonly Waits[] {
     ...(standing.mark === "awaiting_user"
       ? [
           {
-            key: `${pageKey}:awaiting_user`,
+            key: `${entry.key}:awaiting_user`,
             pageKey,
             pageTitle: title,
             item: null,

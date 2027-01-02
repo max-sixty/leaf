@@ -89,7 +89,7 @@ import {
 import type { WakeNotifier } from "./services";
 
 const PAGE_ROOT_PREFIX_RE = /^\/[0-9a-f]{16}(?=\/|$)/;
-const BESIDE_ROUTE_RE = /^\/api\/files\/[^/]+\/beside$/;
+const RELATIVE_FILE_RE = /^\/api\/files\/[^/]+\/relative$/;
 const SUPPORTED_PAGE_METHODS: ReadonlySet<string> = new Set([
   "GET",
   "HEAD",
@@ -162,7 +162,7 @@ const isHousekeepingRoute = (method: string, address: string): boolean => {
     path.startsWith("/probes/") ||
     path.startsWith("/page/") ||
     path.startsWith("/media/") ||
-    BESIDE_ROUTE_RE.test(path)
+    RELATIVE_FILE_RE.test(path)
   ) {
     return true;
   }

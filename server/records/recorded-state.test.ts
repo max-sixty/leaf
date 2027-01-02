@@ -335,11 +335,19 @@ describe("records/recorded-state admission & composition", () => {
       '<main><lf-local id="local" value="next">Local</lf-local></main>',
       composeBase({ "lf-local": scalarDecl }, ["page/widgets/lf-local.js"]),
     );
-    assert.isTrue(
-      Result.isSuccess(admit(scalarView, act("local", "first", { value: "next" }))),
-    );
-    for (const bad of ["forbidden", "other", 1]) {
-      refuseEvent(admit(scalarView, act("local", "first", { value: bad })));
+    // A null clears the attribute, whatever its schema takes.
+    for (const value of ["next", null]) {
+      assert.isTrue(
+        Result.isSuccess(admit(scalarView, act("local", "first", { value }))),
+      );
+    }
+    for (const bad of [
+      { value: "forbidden" },
+      { value: "other" },
+      { value: 1 },
+      { value: null, words: ["later"] },
+    ]) {
+      refuseEvent(admit(scalarView, act("local", "first", bad)));
     }
   });
 
@@ -527,7 +535,7 @@ describe("records/vocabulary history, wakeups, and revised state definitions", (
           const dir = path.join(tmp, `${declares}-${declaration}`);
           yield* writePage(dir, {
             html,
-            files: { "page/widgets/lf-pick.js": "export function upgrade() {}\n" },
+            files: { "page/widgets/lf-pick.js": "export default null;\n" },
           });
           const publish = Effect.fnUntraced(function* (declared: boolean, ver: number) {
             const pick = stateful();
@@ -603,7 +611,7 @@ describe("records/vocabulary history, wakeups, and revised state definitions", (
         yield* writePage(renameDir, {
           html: localHtml,
           files: {
-            "page/widgets/lf-local.js": "export function upgrade() {}\n",
+            "page/widgets/lf-local.js": "export default null;\n",
             "page/registry.json": JSON.stringify({ "lf-local": local }),
           },
         });
@@ -647,7 +655,7 @@ describe("records/vocabulary history, wakeups, and revised state definitions", (
         yield* writePage(remDir, {
           html: localHtml,
           files: {
-            "page/widgets/lf-local.js": "export function upgrade() {}\n",
+            "page/widgets/lf-local.js": "export default null;\n",
             "page/registry.json": JSON.stringify({ "lf-local": stateful() }),
           },
         });
@@ -734,7 +742,7 @@ describe("records/vocabulary history, wakeups, and revised state definitions", (
           yield* writePage(dir, {
             html,
             files: {
-              "page/widgets/lf-local.js": "export function upgrade() {}\n",
+              "page/widgets/lf-local.js": "export default null;\n",
               "page/registry.json": JSON.stringify({ "lf-local": local }),
             },
           });
@@ -856,5 +864,10 @@ describe("records/vocabulary history, wakeups, and revised state definitions", (
       state: ["leave"],
       inForce: ["leave"],
     });
+    // A clear stands whichever values a revision offers.
+    const cleared = Result.getOrThrow(
+      admit(view, act("checkout", "first", { value: null }, { revision: 3 }), log),
+    );
+    assert.deepStrictEqual(stands(4, [...log, cleared]).state, [null]);
   });
 });

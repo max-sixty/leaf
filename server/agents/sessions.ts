@@ -91,6 +91,14 @@ export const isTurnClosed = (
 export const isTurnCut = (record: SessionLifecycle | null | undefined): boolean =>
   record?.turn.kind === "closed" && record.turn.cut === true;
 
+/**
+ * Whether Codex holds back what its adapter queues. After an interrupt it starts no queued
+ * message until the user writes in the terminal (`on_thread_idle` and `wake_if_loaded`
+ * in its queue extension). A desktop chat is left out, since the adapter also wakes its app.
+ */
+export const isQueueHeld = (record: SessionLifecycle | null | undefined): boolean =>
+  isTurnCut(record) && record?.owner.kind !== "codex-chat";
+
 /** How long a wake may take to open its turn before the session may be woken again. */
 export const SUCCESSOR_SECONDS = 5;
 
@@ -377,7 +385,7 @@ export interface SessionsService {
   ) => Effect.Effect<void, LockedRecordError>;
   readonly takeQueuedLines: (
     sessionId: string,
-    lines?: ReadonlyArray<string>,
+    lines: ReadonlyArray<string>,
   ) => Effect.Effect<ReadonlyArray<string>, LockedRecordError>;
   readonly listChanges: Effect.Effect<
     ReadonlyArray<SessionChanges>,
@@ -839,7 +847,11 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
         yield* withSessionLock(sessionId, () =>
           Effect.gen(function* () {
             const record = yield* readLifecycle(sessionId);
-            if (record !== null && record.owner.kind === "app-server") {
+            // Codex says it of each thread as its background process restarts too.
+            if (
+              record?.owner.kind === "app-server" ||
+              record?.owner.kind === "codex-thread"
+            ) {
               return;
             }
             if (inOtherTerminal(record?.owner, options?.owner)) return;
@@ -1062,18 +1074,11 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
 
       const takeQueuedLines = Effect.fn("Sessions.takeQueuedLines")(function* (
         sessionId: string,
-        lines?: ReadonlyArray<string>,
+        lines: ReadonlyArray<string>,
       ): Effect.fn.Return<ReadonlyArray<string>, LockedRecordError> {
-        if (lines !== undefined && lines.length === 0) return [];
+        if (lines.length === 0) return [];
         return yield* updateState<ReadonlyArray<string>>(sessionId, (cur) => {
           const existing = [...(cur.queuedLines ?? [])];
-          if (existing.length === 0) return Effect.succeed([undefined, []] as const);
-          if (lines === undefined) {
-            return Effect.succeed([
-              { ...cur, queuedLines: undefined },
-              existing,
-            ] as const);
-          }
           const taken: Array<string> = [];
           for (const line of lines) {
             const idx = existing.indexOf(line);

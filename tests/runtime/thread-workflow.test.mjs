@@ -7,6 +7,7 @@ import {
   strongestWorkflow,
   datedWords,
   threadLeading,
+  threadStep,
   ownTaskSince,
   workflowSince,
   workflowWord,
@@ -423,7 +424,7 @@ test("an own task whose start stopped keeps its last line on the thread, no long
 });
 
 test("the leading record gives an open question on the user precedence over agent work", () => {
-  const work = workflow("a", WORKING);
+  const work = workflow("a", WORKING, { detail: "Measuring", detail_seq: 8 });
   const question = record("message", "user");
   const thread = {
     resolved: null,
@@ -441,6 +442,11 @@ test("the leading record gives an open question on the user precedence over agen
     since: null,
     workflow: null,
   });
+  // The work goes on meanwhile, so the thread's halo still shows it.
+  assert.equal(threadStep(thread), 8);
+  const held = workflow("a", AWAITING_USER, { detail: "Measuring", detail_seq: 8 });
+  assert.equal(threadStep({ ...thread, workflows: [held], tasks: [] }), null);
+  assert.equal(threadStep({ ...thread, resolved: {} }), null);
 });
 
 test("a thread an open own task holds waits on the agent in the task's words", () => {

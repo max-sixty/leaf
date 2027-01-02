@@ -486,6 +486,10 @@ const CHECK_TEMPLATES = {
     (_at, v: { readonly path: string }) => `no ${v.path}; write index.html first`,
     GUARANTEES.serves,
   ),
+  "skipped-log-lines": defineTemplate(
+    (_at, v: { readonly path: string; readonly lines: ReadonlyArray<number> }) =>
+      `${v.path} holds no event Leaf can read at line ${v.lines.join(", ")}; \`sed -n <line>p\` shows it`,
+  ),
   "not-utf8": defineTemplate(
     (_at, v: { readonly path: string; readonly error: string }) =>
       `${v.path} is not UTF-8: ${v.error}`,
@@ -850,6 +854,10 @@ const CHECK_TEMPLATES = {
   "unpointable-wide": defineTemplate(
     (_at, v: { readonly elements: ReadonlyArray<AuthoredBlock> }) =>
       `unpointable \u2014 a comment aimed at a block with no id lands on the whole of the element named: ${authoredBlocks(v.elements)}; give each block its own id`,
+  ),
+  "no-data": defineTemplate(
+    (at, v: { readonly line: number; readonly source: string }) =>
+      `${lineAt(at, v.line)} has no data: ${formatQuoted(v.source)} holds no value; \`leaf data set PAGE ${v.source}\` stores one`,
   ),
   "unreadable-data": defineTemplate(
     (_at, v: { readonly source: string; readonly error: string }) =>

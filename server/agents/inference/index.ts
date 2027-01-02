@@ -452,7 +452,8 @@ export class Inference extends Context.Service<Inference, InferenceService>()(
             const threadReply = yield* appServerRequest(conn, "thread/start", 2, {
               model: CODEX_MODEL,
               cwd: request.pageDir,
-              progress: true,
+              // Codex's own setting: without it, each answer stays in the user's list of chats.
+              ephemeral: true,
               approvalPolicy: "never",
               sandbox: "read-only",
               baseInstructions: request.instructions,

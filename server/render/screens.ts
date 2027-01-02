@@ -10,7 +10,7 @@ import { collectPageErrors, standInOtherPages, unreadyFinding } from "./console"
 import { hasFinding, readProbeFinding, type RenderFinding } from "./findings";
 import { saysAgain } from "./page-code";
 import {
-  askedAgain,
+  openChecked,
   evaluateProbe,
   type PlaywrightOpError,
   RENDER_VIEWPORT,
@@ -298,7 +298,7 @@ const openScreenPage = (
     yield* standInOtherPages(page, options?.liveOrigins ?? []);
     const errors: Array<RenderFinding> = [];
     collectPageErrors(page, errors, false);
-    yield* tryPlaywright(() => page.goto(askedAgain(url)));
+    yield* tryPlaywright(() => openChecked(page, url));
     const readyOutcome = yield* Effect.gen(function* () {
       yield* waitUntilReady(page, undefined, { fixedServer: true });
       yield* startNearWork(page, undefined, { fixedServer: true });

@@ -10,7 +10,7 @@ import {
 } from "../../dom/keyboard/key-reading.js";
 import { keyReading, type reachOf } from "../../dom/keyboard/shown-keys.js";
 import { HINT_KEYS, hintState } from "../../readings/key-badges/hints.js";
-import type { targetBoxes } from "../../readings/key-badges/target-boxes.js";
+import type { union } from "../../lib/rect.js";
 
 /** A visible target: what taking it does, and whether that presses or enters it, so a
  *  page key that reaches it can be its code. */
@@ -28,7 +28,7 @@ export type NamedKey = { code: string; binding?: string };
 export type GoToCandidate = TargetMember & {
   code: string;
   order: number;
-  rect: NonNullable<ReturnType<ReturnType<typeof targetBoxes>["badgeBox"]>>;
+  rect: NonNullable<ReturnType<typeof union>>;
   at: { left: number; top: number };
   named: NamedKey | null;
 };

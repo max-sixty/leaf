@@ -38,8 +38,9 @@ When no delivery is at hand, such as after compaction, `activity.answers` in
 The user sees nothing of your work until you write a line. Follow an update's `handling`
 for its progress message; for work that outlasts a turn, including a task the user opened
 by pressing a page widget, use `leaf task` (`SKILL.md`, "Author the page"). Outside
-Claude Code, refresh a task's status line when resuming after an interruption. Skip tasks
-for single-turn work or routine housekeeping such as packages, restarts, or merges.
+Claude Code, refresh a task's status line when resuming after an interruption. Open no
+task of your own for single-turn work or routine housekeeping such as packages, restarts,
+or merges; an edit a reply still owes the page is declared in the reply.
 
 For multi-step work that spans turns, especially when steps wait on the user, open a
 parent goal task before starting and attach each step, subtask, or question at creation
@@ -59,10 +60,10 @@ the parent goal once its steps end; neither closes the other automatically.
 
 ## Long-running work
 
-Follow `SKILL.md`, "Stay responsive", while workers run. Review what they return, bring
-the page up to date (`authoring-revisions.md`, "Keep the current page current"), and
-reply in the asking thread with links. Work needing its own user conversation belongs in
-its own session and page.
+Follow `SKILL.md`, "Stay responsive", while workers run. Review what they return, reply in
+the asking thread with the result, and then bring the page up to date
+(`authoring-revisions.md`, "Keep the current page current"). Work needing its own user
+conversation belongs in its own session and page.
 
 Brief workers for what the page needs: evidence behind findings, and for decisions, the
 question, result-titled options, and concrete comparisons (`authoring-questions.md`, "What a
@@ -129,7 +130,7 @@ existing question. Progress and FYI messages ask no question.
 
 An answer grants only what its question asked.
 
-Inspect both lists before handoff, before waiting, and after taking in an answer:
+Inspect both lists before ending a turn or waiting, and after taking in an answer:
 
 ```bash
 leaf page state <page> | jq '{source, questions, tasks, work_lists}'

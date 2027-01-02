@@ -197,7 +197,7 @@ export function quoteReading(get: AtomRead, thread: ThreadRecord) {
         ? leafText("Changed")
         : null;
   const quoteInline =
-    !moved && words && placement?.kind === "passage"
+    !moved && words && !quoted?.shown?.excerpt && placement?.kind === "passage"
       ? inlineOfSegments(placement.segments, placement.place) || words
       : quotedWords(quoted);
   return Object.freeze({

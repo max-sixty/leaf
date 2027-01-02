@@ -15,7 +15,7 @@ import {
 import { type CommandObservationSummary } from "../platform/cli-presenter";
 import { noteFindings } from "../platform/command-result";
 import { FileLock } from "../platform/file-lock";
-import { getOrInsert, randomHex, shellQuote } from "../platform/util";
+import { getOrInsert, randomHex, shellJoin } from "../platform/util";
 import {
   RefusedError,
   type StructuredFinding,
@@ -181,28 +181,28 @@ export const agentFindings = {
     makeStructuredFinding(
       "server-down",
       "warning",
-      `${page}: server is not running; restart it with \`leaf server start ${page}\``,
+      `${page}: server is not running; restart it with \`${shellJoin("leaf", "server", "start", page)}\``,
       { page },
     ),
   notTakenUp: (page: string, error: string): StructuredFinding =>
     makeStructuredFinding(
       "not-taken-up",
       "warning",
-      `${page}: this session held the page before and couldn't take it up again: ${error}. \`leaf server start ${page}\` serves and holds it`,
+      `${page}: this session held the page before and couldn't take it up again: ${error}. \`${shellJoin("leaf", "server", "start", page)}\` serves and holds it`,
       { page, error },
     ),
   notOwned: (pages: ReadonlyArray<string>): StructuredFinding =>
     makeStructuredFinding(
       "not-owned",
       "warning",
-      `not watching ${pages.join(", ")}: this session doesn't hold ${pages.length === 1 ? "it" : "them"}; \`leaf page claim ${pages.length === 1 ? pages[0] : "<page>"}\` takes ${pages.length === 1 ? "it" : "one"}`,
+      `not watching ${pages.join(", ")}: this session doesn't hold ${pages.length === 1 ? "it" : "them"}; \`${pages.length === 1 ? shellJoin("leaf", "page", "claim", pages[0]!) : "leaf page claim <page>"}\` takes ${pages.length === 1 ? "it" : "one"}`,
       { pages },
     ),
   heldForSession: (page: string, holder: string): StructuredFinding =>
     makeStructuredFinding(
       "held-for-a-session",
       "warning",
-      `not watching ${page}: ${holder} holds it, and this command runs outside any agent session; \`leaf page claim ${page}\` in one takes it over`,
+      `not watching ${page}: ${holder} holds it, and this command runs outside any agent session; \`${shellJoin("leaf", "page", "claim", page)}\` in one takes it over`,
       { page, holder },
     ),
   nothingToWatch: (page: string | null): StructuredFinding =>
@@ -266,18 +266,18 @@ export const agentFindings = {
       { revision, error, held },
       { refuses: true, keeps: KEEPS_PASSAGE },
     ),
-  uncheckedPart: (element: string, part: string): StructuredFinding =>
+  uncheckedPart: (pageDir: string, element: string, part: string): StructuredFinding =>
     makeStructuredFinding(
       "unchecked-part",
       "warning",
-      `nothing has drawn #${element} as the page now stands, so Leaf didn't check part ${formatQuoted(part)}; \`leaf page state <page> ${element}\` draws it and lists its parts`,
+      `nothing has drawn #${element} as the page now stands, so Leaf didn't check part ${formatQuoted(part)}; \`${shellJoin("leaf", "page", "state", pageDir, element)}\` draws it and lists its parts`,
       { element, part },
     ),
-  undrawnItems: (element: string): StructuredFinding =>
+  undrawnItems: (pageDir: string, element: string): StructuredFinding =>
     makeStructuredFinding(
       "undrawn-items",
       "warning",
-      `nothing has drawn #${element} as the page now stands; \`leaf page check <page> --render\` draws it, and then \`leaf page state <page> ${element}\` lists any items of its data that --part takes`,
+      `nothing has drawn #${element} as the page now stands; \`${shellJoin("leaf", "page", "check", pageDir, "--render")}\` draws it, and then \`${shellJoin("leaf", "page", "state", pageDir, element)}\` lists any items of its data that --part takes`,
       { element },
     ),
   partOnWhole: (
@@ -303,7 +303,7 @@ export const agentFindings = {
     makeStructuredFinding(
       "open-own-task",
       "warning",
-      `your task ${formatQuoted(title)} is still open, since a reply ends no task; \`leaf task status ${page} ${task} done --text "<where the result is>"\` ends it`,
+      `your task ${formatQuoted(title)} is still open, since a reply ends no task; \`${shellJoin("leaf", "task", "status", page, task, "done", "--text")} "<where the result is>"\` ends it`,
       { page, task, title },
     ),
   // Which to hold is the rule that a delivery's `questions` carry
@@ -427,7 +427,7 @@ export const agentFindings = {
     makeStructuredFinding(
       "link-in-container",
       "warning",
-      `this is a container, and \`url\` may open only inside it. In the message that gives the link, say so and ask whether Leaf may listen on the container's network, where other containers can open the page with its link. Once they agree, run \`leaf server start ${shellQuote(pageDir)} --host ADDRESS\` with the address \`hostname -i\` prints. That link opens on the Linux computer that runs the container. From a computer that reaches that one over SSH, it opens with 127.0.0.1 in place of ADDRESS while \`${tunnelCommand("ADDRESS", port)}\` runs there, with what they usually give \`ssh\` in place of HOST, such as any \`-p\` or \`-J\`. Docker Desktop opens only a port that the container published when it started, which \`--port\` serves on, at 127.0.0.1`,
+      `this is a container, and \`url\` may open only inside it. In the message that gives the link, say so and ask whether Leaf may listen on the container's network, where other containers can open the page with its link. Once they agree, run \`${shellJoin("leaf", "server", "start", pageDir, "--host", "ADDRESS")}\` with the address \`hostname -i\` prints. That link opens on the Linux computer that runs the container. From a computer that reaches that one over SSH, it opens with 127.0.0.1 in place of ADDRESS while \`${tunnelCommand("ADDRESS", port)}\` runs there, with what they usually give \`ssh\` in place of HOST, such as any \`-p\` or \`-J\`. Docker Desktop opens only a port that the container published when it started, which \`--port\` serves on, at 127.0.0.1`,
       { url },
     ),
   turnNotOpened: (): StructuredFinding =>
@@ -470,7 +470,7 @@ export const agentFindings = {
         ]
           .filter((part) => part.length > 0)
           .join(", ") +
-        ` still on it; run \`leaf page claim ${v.page}\` to take it back`,
+        ` still on it; run \`${shellJoin("leaf", "page", "claim", v.page)}\` to take it back`,
       v,
     ),
   reviveRefused: (page: string, error: string): StructuredFinding =>
@@ -520,7 +520,7 @@ export const agentFindings = {
     makeStructuredFinding(
       "server-stays-down",
       "warning",
-      `${page}'s server stays down; \`leaf server start ${page}\` serves it again.`,
+      `${page}'s server stays down; \`${shellJoin("leaf", "server", "start", page)}\` serves it again.`,
       { page },
     ),
   deliveryPartlyAcknowledged: (delivery: string, refusal: string): StructuredFinding =>
@@ -949,12 +949,13 @@ export const loggedHere = Effect.fn("pageOps.loggedHere")(function* (
  * note to give beside it, or a refusal where the page would show the thread nowhere.
  */
 const drawnPart = (
+  pageDir: string,
   element: string,
   part: string,
   visual: DrawnVisual | undefined,
 ): Result.Result<StructuredFinding | null, string> => {
   if (visual === undefined) {
-    return Result.succeed(agentFindings.uncheckedPart(element, part));
+    return Result.succeed(agentFindings.uncheckedPart(pageDir, element, part));
   }
   const drew = visual.parts.map(({ id }) => id);
   const kind = part.slice(0, part.indexOf(":") + 1);
@@ -1053,14 +1054,14 @@ export const capturePageAnchor = Effect.fn("pageOps.capturePageAnchor")(function
     const { element, part } = target;
     return yield* unanchorable(
       drawn === undefined
-        ? agentFindings.undrawnItems(element!).text
-        : `#${element} drew no part or item ${formatQuoted(part!)} when the page was last drawn; \`leaf page state <page> ${element}\` lists what it drew`,
+        ? agentFindings.undrawnItems(canonical, element!).text
+        : `#${element} drew no part or item ${formatQuoted(part!)} when the page was last drawn; \`${shellJoin("leaf", "page", "state", canonical, element!)}\` lists what it drew`,
     );
   }
   const findings: Array<StructuredFinding> = [];
   const { element, part } = result.success.anchor;
   if (element !== null && part !== undefined) {
-    const checked = drawnPart(element, part, drawn);
+    const checked = drawnPart(canonical, element, part, drawn);
     if (Result.isFailure(checked)) return yield* unanchorable(checked.failure);
     if (checked.success !== null) findings.push(checked.success);
   }
@@ -1379,7 +1380,7 @@ export const formatOwnTaskChoices = (
   return (
     `Leaf sees no work of yours going on for ${tasks.length} waiting ` +
     `task${tasks.length !== 1 ? "s" : ""}: ${named}. Set each with ` +
-    `\`leaf task status ${pageDir} <id> ...\`: ` +
+    `\`${shellJoin("leaf", "task", "status", pageDir)} <id> ...\`: ` +
     '`running --text "<what you are doing>"` if you go on with it; ' +
     '`on_hold --text "<what it waits on>"` if it waits on anything else; `later` to defer it; ' +
     'or `done|dropped --text "<detail>"` to end it'

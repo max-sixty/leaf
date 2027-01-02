@@ -43,14 +43,8 @@ const dataSetCommand = resultCommand(
     ),
     text: Flag.optional(
       Flag.String("text").pipe(
-        Flag.withDescription("The value (JSON, or text with --raw)."),
-      ),
-    ),
-    file: Flag.optional(
-      Flag.String("file").pipe(
-        Flag.withMetavar("PATH"),
         Flag.withDescription(
-          "Read the value from PATH, - for stdin; with neither option, from piped stdin.",
+          "The value (JSON, or text with --raw); without it, from stdin.",
         ),
       ),
     ),
@@ -68,18 +62,18 @@ const dataSetCommand = resultCommand(
     ),
   },
   DataSetResultSchema,
-  ({ contract, file, page, raw, source, text }) =>
+  ({ contract, page, raw, source, text }) =>
     Effect.gen(function* () {
       const pageDir = yield* writablePageDir(page);
       let value: unknown;
       if (raw) {
-        const body = yield* readBodyInput(text, file);
+        const body = yield* readBodyInput(text);
         if (body === undefined) {
           return yield* new RefusedError({ reason: `no text given (${NO_BODY})` });
         }
         value = body;
       } else {
-        value = yield* parseJsonBody(text, file);
+        value = yield* parseJsonBody(text);
       }
       return yield* cmdDataSet(pageDir, source, value, {
         contract: Option.getOrUndefined(contract),

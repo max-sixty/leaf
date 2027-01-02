@@ -964,6 +964,10 @@ lf-fleet {
     /* Where the thread's column starts, which the bar's title and controls keep to. */
     --lf-fleet-column: max(var(--lf-sp-2), (100% - 46rem) / 2);
     position: relative;
+    /* Keeps the way back to the latest message (`.lf-fleet-latest`) from making the box
+     * around the chat scrollable (browser/browser-support.md, "A box anchored inside a
+     * scroller, in Chromium 158"), which Chrome on Android scrolls, Fleet's bar with it. */
+    overflow: clip;
     display: grid;
     grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr);
     min-block-size: 0;

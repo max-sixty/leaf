@@ -906,6 +906,13 @@ const bundles = {
               "utf8",
             ).trim()})`,
           ],
+          // Temml names the maths fonts of a Mac and of Android by their PostScript
+          // names, which no browser finds on Linux. The sans one comes last, so that
+          // Chromium takes the Latin Modern of a TeX installation, its `math`, first.
+          [
+            "'STIXTwoMath-Regular', 'NotoSansMath-Regular', math;",
+            `"STIX Two Math", 'STIXTwoMath-Regular', 'NotoSansMath-Regular', math, "Noto Sans Math";`,
+          ],
         ],
       },
     ],

@@ -968,7 +968,10 @@ test("a glide whose destination turns out nearer than planned never leaves it", 
       drawn,
       drawn.toSorted((a, b) => a - b),
     );
-    assert.ok(drawn.every((top) => top >= 300 && top <= standsAt), String(drawn));
+    assert.ok(
+      drawn.every((top) => top >= 300 && top <= standsAt),
+      String(drawn),
+    );
   }
   box.remove();
 });

@@ -44,11 +44,8 @@ import { noteObservation } from "../records/observations";
 import { type DrawnVisual, drawnVisuals } from "../records/render-reading";
 import {
   AuthoredOrders,
-  attributeMarks,
   foldedPositions,
-  foldedValue,
   loggedWords,
-  markupValue,
   pageReading,
   stateProjection,
 } from "../records/projection";
@@ -337,7 +334,11 @@ export const agentFindings = {
     ),
   changedMeanwhile: (
     pageDir: string,
-    changes: ReadonlyArray<{ readonly widget: string; readonly did: string }>,
+    changes: ReadonlyArray<{
+      readonly widget: string;
+      readonly did: "made" | "took back";
+      readonly act: object;
+    }>,
     handling: ReadonlyArray<string>,
   ): StructuredFinding => {
     const widgets = [...new Set(changes.map(({ widget }) => widget))];
@@ -347,7 +348,7 @@ export const agentFindings = {
     return makeStructuredFinding(
       "changed-meanwhile",
       "warning",
-      `since you last heard from the page, the user ${changes.map(({ did }) => did).join("; ")}. ${reads.join(" and ")} prints what stands now. ${handling.join(" ")}`,
+      `since you last heard from the page, the user ${changes.map(({ widget, did, act }) => `${did} ${JSON.stringify(act)} on \`${widget}\``).join("; ")}. ${reads.join(" and ")} prints what stands now. ${handling.join(" ")}`,
       { changes },
     );
   },
@@ -1286,54 +1287,30 @@ const changesUnheard = (
   const byId = new Map(events.map((event) => [event.id, event]));
 
   // The page's widgets and those in its threads, each read at once, when first needed.
-  const sourceOf = ({
-    byId,
-    spoken,
-    projection,
-    revision,
-  }: Pick<typeof thread, "byId" | "spoken" | "projection"> & {
-    readonly revision: number | null;
-  }) => {
-    let then: typeof projection | undefined;
-    return {
-      byId,
-      spoken,
-      projection,
-      orders: new AuthoredOrders(byId, registry),
-      then: () => (then ??= stateProjection(before, byId, spoken, registry, revision)),
+  const sameBefore = (
+    { spoken, projection }: Pick<typeof thread, "spoken" | "projection">,
+    byId: typeof thread.byId,
+    revision: number | null,
+  ) => {
+    let was: typeof projection | undefined;
+    const orders = new AuthoredOrders(byId, registry);
+    return (acted: EventMap["action"]): boolean => {
+      was ??= stateProjection(before, byId, spoken, registry, revision);
+      const { widget, verb } = acted;
+      const record = projection.classified.get(acted.id)?.spec.record;
+      const key = coordinateKey(eventCoordinate(acted));
+      const [then, now] = [was, projection].map((reading) =>
+        record?.kind === "position"
+          ? foldedPositions(widget, verb, record, orders, reading)
+          : reading.actions.get(key)?.event.detail,
+      );
+      return Equal.equals(then, now);
     };
   };
-  const onPage = sourceOf({ ...page, byId: page.document.byId });
-  const inThreads = sourceOf({ ...thread, revision: null });
-
-  const cameToNothing = (acted: EventMap["action"]): boolean => {
-    const source = onPage.byId.has(acted.widget) ? onPage : inThreads;
-    const spec = source.projection.classified.get(acted.id)?.spec;
-    if (spec === undefined) return false;
-    const key = coordinateKey(eventCoordinate(acted));
-    const [was, is] = [source.then(), source.projection].map((projection) => {
-      if (spec.record?.kind === "position") {
-        return foldedPositions(
-          acted.widget,
-          acted.verb,
-          spec.record,
-          source.orders,
-          projection,
-        );
-      }
-      const stands = projection.actions.get(key)?.event;
-      if (spec.record === undefined) return stands?.detail;
-      return stands !== undefined
-        ? foldedValue(stands, spec)
-        : markupValue(
-            acted.meaning.unit,
-            spec,
-            source.byId,
-            attributeMarks(source.byId, source.spoken, registry),
-          );
-    });
-    return Equal.equals(was, is);
-  };
+  const onPage = sameBefore(page, page.document.byId, page.revision);
+  const inThreads = sameBefore(thread, thread.byId, null);
+  const cameToNothing = (acted: EventMap["action"]) =>
+    (page.document.byId.has(acted.widget) ? onPage : inThreads)(acted);
 
   return changesSince(events, work, told).flatMap((change) => {
     const acted = change.kind === "undo" ? byId.get(change.undoes) : change;
@@ -1344,24 +1321,6 @@ const changesUnheard = (
       ? [[change, acted] as const]
       : [];
   });
-};
-
-/** What the log records of a quiet act, in the agent's terms. */
-const recordedChange = (acted: EventMap["action"]): string => {
-  const did = actionSummary(acted);
-  const on = `\`${acted.widget}\``;
-  switch (did.form) {
-    case "move":
-      return `moved “${did.unit}”${did.to === undefined ? "" : ` in “${did.to}”`} on ${on}`;
-    case "edit":
-      return `rewrote ${on}`;
-    case "choice":
-      return `set ${on} to ${did.chosen.map((name) => `“${name}”`).join(", ") || "nothing"}`;
-    case "set":
-      return `set ${on} to ${JSON.stringify(did.value)}`;
-    case "verb":
-      return `\`${did.verb}\` ${JSON.stringify(acted.detail)} on ${on}`;
-  }
 };
 
 /** What to tell the agent, as it acts on the user's input or reports it done, of changes
@@ -1381,7 +1340,8 @@ export const changedMeanwhile = (
       pageDir,
       changes.map(([change, acted]) => ({
         widget: acted.widget,
-        did: `${change === acted ? "" : "took back: "}${recordedChange(acted)}`,
+        did: change === acted ? "made" : "took back",
+        act: actionSummary(acted),
       })),
       clauses({ sent: false }).filter((text) => !always.has(text)),
     ),

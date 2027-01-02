@@ -861,7 +861,10 @@ describe("what the user changed beside an open question", () => {
 
         yield* move("01");
         const [started] = yield* status("running");
-        assert.include(started, "moved “Export” in “Order” on `plan`");
+        assert.include(
+          started,
+          'made {"form":"move","unit":"Export","to":"Order"} on `plan`',
+        );
         assert.include(started, `leaf page state ${p.pageDir} plan`);
         assert.include(started, "`invalidated` asks it again");
 
@@ -873,7 +876,7 @@ describe("what the user changed beside an open question", () => {
 
         yield* onPlan(p, "note", "edit", { value: "Ships on Monday." });
         const [finished] = yield* status("done");
-        assert.include(finished, "rewrote `note`");
+        assert.include(finished, 'made {"form":"edit"} on `note`');
         assert.notInclude(finished, "Export");
         assert.deepStrictEqual(yield* p.deliverable, []);
       }),

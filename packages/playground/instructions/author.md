@@ -58,12 +58,12 @@ The reader compares drawings, so draw each option where they pick it. Where a se
 options can each be drawn small and still read, such as a color, a typeface, a layout's
 outline, a button, a line of text, a small chart or a Leaf widget in an inline
 `<lf-sample>`, put the drawing in each option's own `<label>`, after its words, and in
-each preset's button. Leaf gives CSS there the values that option would set, with the
-other settings as the reader has them. Each drawing then has its name beside it, and the
-row of options is the whole comparison. Draw every option of such a setting, or none.
-Draw a control there as a `<span>`, since a real button or link takes the press that
-would pick the option. An option that holds any element but its radio button and its
-`<small>` counts as drawn.
+each preset's button. Leaf gives CSS there the values that option would set, with every
+other setting as the page starts it. Each drawing then shows one change from the design
+the page starts on, and stays as it is while the reader picks others. The preview shows
+their picks together. Draw every option of such a setting, or none. Draw a control there as a
+`<span>`, since a real button or link takes the press that would pick the option. An
+option that holds any element but its radio button and its `<small>` counts as drawn.
 
 With `controls`, the thing the choices change stands once, after the form, and Leaf gives
 the choices a place beside or above it. Leave a setting undrawn where a small drawing

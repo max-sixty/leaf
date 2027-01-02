@@ -758,6 +758,28 @@ describe("agents/wait contracts", () => {
         );
         assert.strictEqual(got, expected, argv.join(" "));
       }
+      // A printed run ends its session with it, unless the session is a conversation that
+      // a terminal left.
+      for (const left of [false, true]) {
+        const sid = `s-print-${String(left)}`;
+        const owner = yield* runWith(
+          claudeEnv(dir, sid),
+          Effect.gen(function* () {
+            if (left)
+              yield* Sessions.use((s) => s.ensure(sid, { kind: "conversation" }));
+            const hs = yield* Harnesses;
+            return yield* hs.owner((yield* hs.fromEnv)!);
+          }),
+          {
+            proc: fakeProcLayer({
+              ancestry: [{ pid: process.pid, name: "claude" }],
+              alivePids: new Set([process.pid]),
+              argvByPid: { [process.pid]: ["claude", "-p", "hello"] },
+            }),
+          },
+        );
+        assert.strictEqual(owner.kind, left ? "conversation" : "pid");
+      }
 
       // 2. Lease probe reads through an atomic inode handoff (`newerEnds: false | true`).
       for (const newerEnds of [false, true]) {

@@ -705,6 +705,8 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
         );
         if (ctx.source.writable) {
           yield* observeReader(ctx.source.pageDir, body);
+          // No watch hears this record, and the page's listing says whether it was opened.
+          yield* ctx.source.notifyChanged;
         }
         return emptyPlain204;
       }),

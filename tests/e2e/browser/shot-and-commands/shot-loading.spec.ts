@@ -314,6 +314,7 @@ test("a shot keeps the reader's inspection as its captures are replaced and refu
   await slider.click();
   await imageOptions(shot).click();
   await shot.getByRole("radio", { name: "100%", exact: true }).click();
+  await page.keyboard.press("Escape");
   const divider = shot.getByRole("slider");
   await divider.press("Home");
   await divider.press("ArrowRight");

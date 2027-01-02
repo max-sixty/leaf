@@ -16,7 +16,7 @@ import {
   writeField,
 } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
-import { samplePng, tokenColor } from "../harness/rings.ts";
+import { ringsDrawn, samplePng, tokenColor } from "../harness/rings.ts";
 import { leafPage, type ServedPage, startServer } from "../harness/serve.ts";
 import {
   openPage,
@@ -510,6 +510,8 @@ test("new session starts in the harness and model picked from its ⋯", async ({
   // By key the row takes focus, and Return, as Escape, goes back to the words.
   await page.keyboard.press("Tab");
   await expect(chosen("Antigravity")).toBeFocused();
+  // Its own ring is the only one: the words' goes as focus leaves them.
+  expect((await ringsDrawn(page)).map((ring) => ring.focused)).toEqual([true]);
   await page.keyboard.press("Enter");
   await expect(harness("Antigravity")).toBeFocused();
   await page.keyboard.press("Enter");

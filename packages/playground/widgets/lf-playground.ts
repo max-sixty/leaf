@@ -23,10 +23,11 @@
  * Beyond HTML and CSS, this module does what the browser can't: it puts each value where
  * CSS can read it (`data-lf-playground-field-*` and `--lf-playground-field-*`, on the tag
  * and on live samples), fills `<output for>`, and records, so that Undo takes back a reset
- * too. A radio button's label and a preset hold the properties of what they set, so that a
- * style query, which takes the nearest value, draws what is in them as it would stand once
- * picked. While the user aims at a preset, all of these but the form hold what it would
- * set, so the preview and the settings show the press before it is made. */
+ * too. A radio button's label and a preset hold the properties of what they set, and of
+ * what the page starts on for every other field, so that a style query, which takes the
+ * nearest value, draws in each the change it makes. Only the preview follows what is
+ * picked: a drawing that did would change size, and move the options beside it. While the
+ * user aims at a preset, the preview and the settings show what it would set. */
 import {
   AtomRegistry,
   Command,
@@ -2191,7 +2192,11 @@ export const Playground = Html.component({
             ),
         );
     };
-    // The style of an option or a preset: what it sets, under the author's own.
+    // The style of an option or a preset: what it sets, over what the page starts on, and
+    // under the author's own.
+    const { properties: starts } = appearanceOf(
+      model.fields.map((field) => ({ ...field, value: field.start })),
+    );
     const asPicked = (node: SourceElement, settings: Values) => {
       const { properties } = appearanceOf(
         model.fields.flatMap((field) =>
@@ -2200,7 +2205,7 @@ export const Playground = Html.component({
             : [],
         ),
       );
-      const own = Object.entries(properties).map(
+      const own = Object.entries({ ...starts, ...properties }).map(
         ([name, value]) => `${name}: ${value}; `,
       );
       return own.join("") + (node.attrs.style ?? "") || undefined;

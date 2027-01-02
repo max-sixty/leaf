@@ -4554,7 +4554,7 @@ test("a narrow pane of a workspace keeps the preview over its choices", async ({
   expect(form.y + form.height).toBeLessThanOrEqual(pane.y + pane.height);
 });
 
-test("what an option or a preset holds is drawn with it picked, and the rest as it stands", async ({
+test("an option or a preset is drawn over what the page starts on, so picking another moves none", async ({
   page,
   serve,
 }) => {
@@ -4596,9 +4596,18 @@ test("what an option or a preset holds is drawn with it picked, and the rest as 
     bold: "red 700",
     proposed: "black 400",
   };
+  const boxes = () =>
+    page
+      .locator("#type :is(label, button)")
+      .evaluateAll((all) => all.map((each) => each.getBoundingClientRect().toJSON()));
   expect(await drawn()).toEqual(start);
-  await page.getByRole("radio", { name: "Red" }).click();
-  await expect.poll(drawn).toEqual({ ...start, light: "red 400", proposed: "red 400" });
+  const stood = await boxes();
+  await page.locator("#loud").hover();
+  await expect.poll(drawn).toEqual({ ...start, proposed: "red 700" });
+  expect(await boxes()).toEqual(stood);
+  await page.getByRole("radio", { name: "Bold" }).click();
+  await expect.poll(drawn).toEqual({ ...start, proposed: "black 700" });
+  expect(await boxes()).toEqual(stood);
 });
 
 // An agent answers a press in the page, and on a phone everything else after the buttons is

@@ -1333,9 +1333,10 @@ flowchart TD
                 <p id="claude-activity">
                   Leaf reads Claude Code's session registry to tell whether a session is
                   busy, waiting or idle. If nothing is watching the page, Leaf can
-                  message the session through its socket, or resume a retired background
-                  session, or one whose terminal was closed, with
-                  <code>claude --bg --resume</code>. The socket accepting a message
+                  message the session through its socket, resume a retired background
+                  session with <code>claude --bg --resume</code>, or run one turn of a
+                  conversation whose terminal was closed with
+                  <code>claude -p --resume</code>. The socket accepting a message
                   doesn't show that the agent read it.
                 </p>
               </details>

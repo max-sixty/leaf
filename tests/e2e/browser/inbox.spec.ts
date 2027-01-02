@@ -315,6 +315,41 @@ test("a question asked in a thread is answered in the thread", async ({
   ]);
 });
 
+test("the question stays in place as its page is shown in full", async ({
+  browser,
+  serve,
+}) => {
+  const open = (html: string, ...extra: string[]) =>
+    serve(html, { packages: ["ui", ...extra], reading: false, lifetime: "persistent" });
+  const filler = "<p>The budget covers three attempts.</p>".repeat(30);
+  await open(
+    MULTI_PAGE_HTML.replace("</header>", `</header>${filler}`).replace(
+      "</main>",
+      `${filler}</main>`,
+    ),
+  );
+  const queue = await open(INBOX_QUEUE_HTML, "inbox");
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  await openPage(page, queue.baseUrl);
+  await page
+    .locator("lf-inbox .lf-inbox-row")
+    .filter({ hasText: "Default client timeout?" })
+    .click();
+  const frame = page.frameLocator("lf-inbox iframe:not([inert])");
+  const question = frame.locator("#dec-timeout");
+  await expect(question).toBeFocused();
+  const top = async () => (await question.boundingBox())!.y;
+  const stood = await top();
+  for (const [press, shows] of [
+    ["Show full page", true],
+    ["Show question", false],
+  ] as const) {
+    await page.getByRole("button", { name: press }).click();
+    await expect(frame.locator("#dec-backoff")).toBeVisible({ visible: shows });
+    await expect.poll(async () => Math.abs((await top()) - stood)).toBeLessThan(2);
+  }
+});
+
 test("the queue is one Tab stop, on the row the user is at", async ({
   browser,
   serve,

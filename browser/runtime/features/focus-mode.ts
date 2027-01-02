@@ -17,6 +17,7 @@ import { reveal } from "../dom/widget-elements.js";
 import { setAttrIfChanged, syncAttrMap, trackSingleAttr } from "../shared/dom-diff.js";
 import { isTask } from "../shared/work-status.js";
 import { elementNamed } from "../readings/anchor-resolution.js";
+import { holdPlaceOf } from "../readings/user-place.js";
 import { threadList } from "../records/thread/state.js";
 import { workAtom } from "../records/work/place.js";
 import { runtimeAtoms } from "../state/context.js";
@@ -107,11 +108,19 @@ export const focusModeLayer = ({
         const root = document.documentElement;
         const shown = slice === document.body ? null : slice;
         const alone = expanded ? null : shown;
+        // The question stays where the user reads it as the page comes up around it and
+        // goes again.
+        const turned = expanded !== root.hasAttribute("data-lf-focus-expanded");
+        const keep =
+          turned && shown?.hasAttribute("data-lf-focus-slice")
+            ? holdPlaceOf(shown)
+            : null;
         setAttrIfChanged(root, "data-lf-focus", target);
         setAttrIfChanged(root, "data-lf-focus-expanded", expanded ? "1" : null);
         markSlice(shown);
         markHidden(new Map((alone ? outside(alone) : []).map((el) => [el, "1"])));
         if (alone) reveal(alone, () => true);
+        keep?.();
         setAttrIfChanged(root, "data-lf-focus-due", null);
       };
       yield* Effect.addFinalizer(() => Effect.sync(() => mark(UNFOCUSED, null)));

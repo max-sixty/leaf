@@ -15,20 +15,15 @@
    `keepDiscard`) and gives them back here (`giveBackWords`).
 
    `sendDraft` snapshots the current record, checks ownership immediately before POST,
-   and settles only that attempt. A page that closed before the
-   answer came leaves what it sent to the next one opened (`resendLayer`). */
+   and settles only that attempt. */
 
-import { Atom, Effect, Layer, type Scope, UiAtom } from "/vendor/effect-ui.js";
+import { Atom, Effect, type Scope, UiAtom } from "/vendor/effect-ui.js";
 import { deriveEventId } from "../shared/event-id.js";
 import { randomId } from "../base/ids.js";
-import { firstReading } from "../base/state-atom.js";
-import { runtimeAtoms } from "../state/context.js";
-import { Sending } from "./app-services.js";
 import { focusDestination } from "../dom/focus.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { registered } from "../lib/effect-helpers.js";
 import {
-  Drafts,
   RESUME_WRITING,
   activeDraft,
   activeDraftRecord,
@@ -237,19 +232,6 @@ export function sendMessage<T extends PromiseLike<unknown>>(
     });
   return { attempt: current.attempt, id, delivery };
 }
-
-/** Sends what the user pressed Send on in a page that closed before the log answered.
- *  The attempt is the one it was sent under, so the log takes it once. */
-export const resendLayer = Layer.effectDiscard(
-  Effect.gen(function* () {
-    const { resend } = yield* Drafts;
-    const { post } = yield* Sending;
-    yield* firstReading((get) => get(runtimeAtoms.state)).pipe(
-      Effect.andThen(Effect.sync(() => resend(post))),
-      Effect.forkScoped,
-    );
-  }),
-);
 
 // Words an undo took back from the log, given back to the draft they were written in
 // (records/undo.js, `withdraw`), so taking a message back puts it to draft rather than

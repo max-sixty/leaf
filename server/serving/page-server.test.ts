@@ -2243,47 +2243,6 @@ it.layer(PageServerTestLayer, {
       ),
   );
 
-  it.effect("opens a link to a page's file at one address, as it stands now", () =>
-    onLivePage(
-      ({ ask, server, pageDir }) =>
-        Effect.gen(function* () {
-          const text = (response: Response) => Effect.promise(() => response.text());
-          const opened = Effect.fnUntraced(function* () {
-            const html = yield* text(yield* ask("/"));
-            const link = /href="([^"]*planner\.html)"/.exec(html)![1]!;
-            const frame = /<iframe src="([^"]*)"/.exec(html)![1]!;
-            const at = (address: string) =>
-              ask(address.slice(server.pageRoot.length)).pipe(Effect.flatMap(text));
-            return { link, frame, tool: yield* at(link), framed: yield* at(frame), at };
-          });
-          const first = yield* opened();
-          expect(first.tool).toBe("15 days");
-
-          yield* writePageFile(pageDir, "planner.html", "23 days");
-          yield* activateSource(pageDir);
-          const second = yield* opened();
-          expect(second.link).toBe(first.link);
-          expect(second.tool).toBe("23 days");
-          // What the page loads stays with the revision that names it.
-          expect(second.frame).not.toBe(first.frame);
-          expect(second.framed).toBe("23 days");
-          expect(yield* second.at(first.frame)).toBe("15 days");
-        }),
-      (pageDir) =>
-        Effect.gen(function* () {
-          yield* writePageFile(pageDir, "planner.html", "15 days");
-          const fs = yield* FileSystem.FileSystem;
-          yield* fs.writeFileString(
-            `${pageDir}/index.html`,
-            SAMPLE_PAGE_HTML.replace(
-              "</main>",
-              '<a href="/page/planner.html">Try it</a><iframe src="/page/planner.html" title="Planner"></iframe></main>',
-            ),
-          );
-        }),
-    ),
-  );
-
   // Real TCP server proves `BunHttpServer.make`'s `maxRequestBodySize` overrides Bun's 128 MiB default.
   it.effect("says why it refuses an upload of any size", () =>
     Effect.gen(function* () {

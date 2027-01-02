@@ -797,15 +797,35 @@ for (const replaced of [false, true])
         (await served.readEvents())
           .filter((event) => event.kind === "comment")
           .map((event) => event["text"]);
-      await expect.poll(said).toEqual(["Kept"]);
+      // The page sends the words once the store has said that they still stand, and each
+      // write waits for the one before it. An ended draft's says no words.
+      const landed = new Set<Route>();
+      const landOwn = async () => {
+        for (const write of [...writesOf(hold, "Kept"), ...writesOf(hold, "")])
+          if (!landed.has(write)) {
+            landed.add(write);
+            await land(write);
+          }
+      };
+      await expect
+        .poll(async () => {
+          await landOwn();
+          return said();
+        })
+        .toEqual(["Kept"]);
       await page.keyboard.press("c");
       const field = await typeOnArrival(page, "More words");
 
       await refuse(writesOf(hold, "Ke")[0]!);
-      for (const late of ["resent Kept", "Kept"])
-        for (const write of writesOf(hold, late)) await land(write);
+      for (const write of writesOf(hold, "resent Kept")) await land(write);
       expect((await draftsOnServer(page))["general"]?.text).not.toBe("Kept");
-      const typedWrite = await waitForWrite(hold, "More words");
+      await expect
+        .poll(async () => {
+          await landOwn();
+          return writesOf(hold, "More words").length;
+        })
+        .toBeGreaterThan(0);
+      const typedWrite = writesOf(hold, "More words")[0]!;
       await hold.dispose();
       await land(typedWrite);
       for (const route of hold.reads.splice(0)) await route.continue();

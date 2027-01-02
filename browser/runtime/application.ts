@@ -26,7 +26,7 @@ import { AtomRegistry, Context, Effect, Layer, Scheduler } from "/vendor/effect-
 import type { AtomRead } from "./base/state-atom.js";
 import { deriveEventId } from "./shared/event-id.js";
 import { randomId } from "./base/ids.js";
-import { resendLayer, sendMessage } from "./records/draft-delivery.js";
+import { sendMessage } from "./records/draft-delivery.js";
 import { draftsOfWidget, loadDraft } from "./records/drafts.js";
 import { EditorSessions } from "./records/editor-sessions.js";
 import { shutUnanswered, shutUnsent } from "./shared/copied-controls.js";
@@ -478,7 +478,6 @@ export function applicationLayer({
       ),
     ),
     Layer.provideMerge(undoLayer),
-    Layer.provideMerge(resendLayer),
     Layer.provideMerge(writingResumeLayer),
     Layer.provideMerge(
       Layer.mergeAll(

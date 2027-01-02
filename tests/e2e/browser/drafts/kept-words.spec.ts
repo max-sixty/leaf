@@ -239,7 +239,7 @@ test.describe("kept unsent words and acts across outages", () => {
           const pendingUrl = await outage([page], async () => {
             await page.keyboard.press(SEND);
             await page.waitForURL("**thread=*");
-            await unanswered(page);
+            await expect.poll(() => keptActs(page)).toBe(1);
             return page.url();
           });
           const reopened = await reopen(pendingUrl);
@@ -319,9 +319,8 @@ test.describe("kept unsent words and acts across outages", () => {
           await pick(page, "north");
           await composeWith(page, "h1", FIRST);
           await page.keyboard.press(SEND);
-          await unanswered(page);
         });
-        await leftBehind(user, port, "North");
+        await leftBehind(user, port, "North", 2);
         await served.publish(
           2,
           TRIP_PAGE.replace('label="Where?"', 'label="Which way?"'),

@@ -14,7 +14,7 @@ import {
 } from "../../browser/runtime/shared/work-status";
 import { getOrInsert } from "../platform/util";
 import type { LfElementRecord } from "../source/html";
-import type { SourceReading } from "../source/reading";
+import { type SourceReading, questionSources } from "../source/reading";
 import type { ComposedRegistry } from "../source/registry";
 import { type EventMap, type EventRecord, knownInput } from "./events";
 import { goalSteps } from "./goals";
@@ -26,6 +26,7 @@ import {
 } from "./projection";
 import {
   type QuestionRecord,
+  answeredInMarkup,
   applyTaskGates,
   pageQuestions,
   threadQuestionReadings,
@@ -70,9 +71,11 @@ interface Handoff {
 }
 
 /** What the agent must hear of a change to: the questions that wait on someone or have an
- *  answer, each with the event that answered it, and the answers the agent owes. */
+ *  answer, each with the event that answered it, the settled ones whose markup holds the
+ *  answer, and the answers the agent owes. */
 interface AttentionReading {
   readonly questions: ReadonlyArray<readonly [id: string, answer: string | null]>;
+  readonly inMarkup: ReadonlyArray<string>;
   readonly answers: ReadonlyArray<string>;
 }
 
@@ -80,6 +83,7 @@ export const attentionReading = (work: WorkReading): AttentionReading => ({
   questions: work.questions.all
     .filter(({ next_actor, answer }) => next_actor !== null || answer !== null)
     .map(({ id, answer }) => [id, answer?.event?.id ?? null]),
+  inMarkup: work.answeredInMarkup,
   answers: work.updates.all
     .filter((record) => record.next_actor === "agent")
     .map((record) => record.id),
@@ -533,6 +537,22 @@ export class WorkReading {
       this._questions = collection(records);
     }
     return this._questions;
+  }
+
+  get answeredInMarkup(): ReadonlyArray<string> {
+    const { page, thread, structure, registry } = this;
+    const inThreads = questionSources(structure, registry).asking;
+    return [
+      ...(page !== null
+        ? answeredInMarkup(
+            page.reading.questionSources.asking,
+            page,
+            page.document.byId,
+            page.registry,
+          )
+        : []),
+      ...answeredInMarkup(inThreads, thread, thread.byId, registry),
+    ];
   }
 
   private get handoff(): Handoff {

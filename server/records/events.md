@@ -248,7 +248,8 @@ later replies and revisions don't change it, and every consumer reads the stamp 
   save that left out a change (`unmerged`; `settledAttention` in `admission.ts`), or
   when it changes a question, a question's answer or an owed answer (`attentionReading`
   in `workflows.ts`). So the agent hears of an answer cleared after it settled the
-  question, as it hears of one undone. A quiet act (`isQuiet` in
+  question, as it hears of one undone, even where only the markup of the settled widget
+  held that answer (`answeredInMarkup` in `questions.ts`). A quiet act (`isQuiet` in
   `../../browser/runtime/shared/question.ts`) changes none of these.
 - An `undo` has it whenever the event it withdraws did, or was an edit a revision `kept`,
   since the agent may have been told of that event. The withdrawn event itself is no

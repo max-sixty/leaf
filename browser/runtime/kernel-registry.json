@@ -526,7 +526,7 @@
               }
             }
           },
-          "text": "The user cleared their answer, so the question asks again."
+          "text": "The user cleared their answer, so correct whatever on the page rested on it. The question asks again by itself unless the widget is `settled` or its thread is closed. There, if the choice is still open, take `settled` off, or ask again in a reply, which reopens the thread."
         },
         {
           "when": {

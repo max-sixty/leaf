@@ -331,6 +331,30 @@ test.each(["on the page once it is settled", "in a thread once that has closed"]
   },
 );
 
+test.each([
+  ["settled", ' settled=""', true],
+  ["still asking", "", false],
+])(
+  "tells the agent of a cleared answer that only the markup held where the question is %s",
+  (_, settled, told) => {
+    const registry = composeDefaultLayer();
+    const html = `<lf-options id="date"${settled}><lf-option id="sat" label="Sat" selected>Sat</lf-option></lf-options>`;
+    const reading = createSourceReading(
+      parseSourceDocument(`<main>${html}</main>`),
+      registry,
+    );
+    const cleared = admit(
+      createMemoryPageView({ revisions: new Map([[1, reading]]) }),
+      [],
+      {
+        ...{ kind: "action", author: "user", revision: 1, widget: "date" },
+        ...{ verb: "choose", detail: { value: null } },
+      },
+    );
+    expect(cleared).toMatchObject({ success: { attention: told } });
+  },
+);
+
 describe("Event admission refusal classes & enrichment", () => {
   test("schema, unknown-kind, unknown-revision, activation-owner, and browserCommandError", () => {
     const view = makeView();

@@ -4,7 +4,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
 {
   "budget_summary": {
     "delivery_clauses_distinct_count": 39,
-    "delivery_clauses_distinct_total_chars": 12951,
+    "delivery_clauses_distinct_total_chars": 13166,
     "delivery_framing_chars": {
       "cut_short": 171,
       "inline_opening": 79,
@@ -380,8 +380,8 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "applies_to": [
         "handling.action",
       ],
-      "chars": 58,
-      "opening": "The user cleared their answer, so the question asks",
+      "chars": 273,
+      "opening": "The user cleared their answer, so correct whatever on",
       "when": [
         {
           "properties": {

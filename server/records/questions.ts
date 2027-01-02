@@ -17,6 +17,8 @@ import {
   type PageReading,
   type StateProjection,
   type ThreadMarkupReading,
+  attributeMarks,
+  markupValue,
   onceAsked,
   foldedValue,
   retirementOutcomes,
@@ -290,6 +292,31 @@ const reduceQuestions = (params: {
     });
   }
   return records;
+};
+
+/**
+ * The settled widgets whose markup holds the answer, as where the user gave it in chat or
+ * a thread, and on which no act of theirs stands. Such an answer isn't on the question's
+ * record, which holds only what they answered on the widget.
+ */
+export const answeredInMarkup = (
+  asking: QuestionSources["asking"],
+  { projection, spoken }: Pick<PageReading, "projection" | "spoken">,
+  byId: ThreadMarkupReading["byId"],
+  registry: ComposedRegistry,
+): Array<string> => {
+  const settled = asking.filter(([record]) => !asks(record, registry));
+  if (settled.length === 0) return [];
+  const marks = attributeMarks(byId, spoken, registry);
+  return settled.flatMap(([{ attrs, tag }]) => {
+    const { question: verb, verbs } = elementDeclaration(registry, tag)!;
+    const spec = verbs![verb!]!;
+    const unit = attrs.id;
+    if (!unit || !spec.record) return [];
+    if (projection.actions.has(coordinateKey([unit, unit, verb!]))) return [];
+    const value = markupValue(unit, spec, byId, marks);
+    return (Array.isArray(value) ? value.length > 0 : Boolean(value)) ? [unit] : [];
+  });
 };
 
 /** The questions the page's document asks. */

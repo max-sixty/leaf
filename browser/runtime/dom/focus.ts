@@ -546,6 +546,8 @@ export function focusDestination(
     placing = outer;
   }
   if (caret && holdsCaret(element)) element.setSelectionRange(...caret);
+  // A number or email field takes no range, and is read only as selected whole.
+  else if (caret && caret[1] > caret[0] && isHTML(element, "input")) element.select();
   return landed;
 }
 

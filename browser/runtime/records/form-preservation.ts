@@ -70,7 +70,7 @@ import { holdCurrentLocation } from "../dom/focus-holds.js";
 import { likeSelector, readCaret, typesText } from "../dom/focus-targets.js";
 import { TEXT_BOX } from "../dom/control-selectors.js";
 import { heldSecret, type UserInputsService } from "../dom/user-inputs.js";
-import { isAuthoredNode } from "../base/ui-marks.js";
+import { drawnFrom, isAuthoredNode } from "../base/ui-marks.js";
 import { accessibleName } from "../readings/addressable-names.js";
 import { hostIn, upFrom } from "../lib/composed-tree.js";
 import {
@@ -197,9 +197,16 @@ export function nameIn(holder: Element, active: Element): FocusKey {
     ...(nth >= 0 && { at: [like, nth] as [string, number] }),
   };
 }
+// The whole of a number or email field as the caret, where the user has selected it, so
+// that what they type next replaces it. Those fields tell no caret, but the document's
+// selection says what is selected in the one with focus.
+const wholeSelected = (active: Element): Caret | null =>
+  holdsValue(active) && active.value && String(getSelection()) === active.value
+    ? [0, active.value.length]
+    : null;
 export function focusKey(active: Element | null): FocusKey | null {
   if (!active || active === document.body) return null;
-  const caret = readCaret(active);
+  const caret = readCaret(active) ?? wholeSelected(active);
   const withCaret = (key: FocusKey): FocusKey => (caret ? { ...key, caret } : key);
   const drawing = closestAcross(active, THREAD);
   const whole = drawing && wholeThread(drawing);
@@ -347,6 +354,21 @@ const identity = (node: Element): FieldIdentity => {
 // The form a control belongs to. A widget that records a form's fields draws their values
 // itself, and one put back here would read as the page's script setting it.
 const formOf = (node: Element) => (node as Partial<HTMLInputElement>).form ?? null;
+/** Whether a reload Leaf asks for gives `node`, the field of the page the user is in, back
+ *  as they left it: in focus, by its name, and holding what they typed. One whose words
+ *  would go to the page's draft instead, or nowhere, doesn't come back: a field nothing
+ *  names, one the page's script made, an editable box, a secret, or one whose value
+ *  leaves out what it shows, as a date half filled in. A field a widget draws is the
+ *  widget's to keep, which Leaf can't tell. */
+export const reloadReturns = (node: Element | null): boolean =>
+  node !== null &&
+  typesText(node) &&
+  holdsValue(node) &&
+  drawnFrom(node) !== null &&
+  !heldSecret(node) &&
+  !(node as Partial<HTMLInputElement>).validity?.badInput &&
+  Object.keys(identity(node)).length > 0 &&
+  focusKey(node) !== null;
 // Whether two controls are one field: the same `name` in the same widget, or neither in
 // a widget that records it, where their id has already said so.
 const sameField = (one: FieldIdentity, other: FieldIdentity) =>

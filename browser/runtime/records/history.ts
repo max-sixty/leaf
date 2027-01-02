@@ -166,7 +166,7 @@ import {
   selectionBackward,
 } from "../dom/native-selection.js";
 import { setScroll, stopWhereItStands } from "../dom/arrivals.js";
-import { deepFocus, drawn, readCaret } from "../dom/focus-targets.js";
+import { deepFocus, drawn, readCaret, typesText } from "../dom/focus-targets.js";
 import { entryInputCount, inputCount, onUserInput } from "../dom/user-inputs.js";
 import {
   focusDestination,
@@ -577,12 +577,9 @@ export class History extends Context.Service<History, HistoryService>()(
             ? focusByKey({ ...key, thread } as FocusKey, drawingOf, lands)
             : null;
         // A field's caret is its whole selection, and clearing the document's would
-        // collapse it.
-        if (
-          focus &&
-          (key?.caret || (focus instanceof HTMLElement && focus.isContentEditable))
-        )
-          return;
+        // collapse it, or in WebKit take it from a number or email field, which tells no
+        // caret, and with it every key typed there.
+        if (typesText(focus)) return;
         if (!focus && !record.list) landAtReading();
         clearSelection(getSelection());
       }

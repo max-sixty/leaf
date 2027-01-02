@@ -129,8 +129,18 @@ import type {
 } from "../readings/reading-regions.js";
 import { inputScroller } from "../readings/scroll-containers.js";
 import { focusPlace } from "../readings/user-place.js";
-import { fieldFor, keepTyped, restoreCarry } from "../records/form-preservation.js";
-import type { CarryRecord, TypedWords } from "../records/form-preservation.js";
+import {
+  fieldFor,
+  focusByKey,
+  keepTyped,
+  reloadReturns,
+  restoreCarry,
+} from "../records/form-preservation.js";
+import type {
+  CarryRecord,
+  FocusKey,
+  TypedWords,
+} from "../records/form-preservation.js";
 import { keepOnPage } from "../records/draft-resume.js";
 import { resolveDocumentArrival } from "../records/document-arrival.js";
 import type { NavigationKind } from "../records/document-arrival.js";
@@ -1275,6 +1285,14 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
       currentIntent.handoff(() => {});
     };
     restoreArrived();
+    // The user who was in a field of the page goes on typing there from now, rather than
+    // once the page has presented, when the rest of the record returns them: a key typed
+    // in between would be a command of Leaf's or nothing, and would end that return.
+    const field = left?.focus;
+    if (field && "id" in field)
+      currentIntent.handoff(() =>
+        focusByKey(field as FocusKey, () => null, reloadReturns),
+      );
     // The arrival in order, all of it the restoration's work (records/history.js,
     // `run`).
     const landArrival = () =>

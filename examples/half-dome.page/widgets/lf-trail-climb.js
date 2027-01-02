@@ -27,10 +27,11 @@ const scaleOf = ({ trail }) => {
     levels.push(feet);
   return { up: (feet) => (100 * (ceiling - feet)) / (ceiling - floor), levels };
 };
-// The round miles to mark along it.
+// The round miles to mark along it, short of the last, whose label the end's would cover.
 const milesOf = (total) => {
   const step = [1, 2, 5, 10].find((miles) => total / miles <= 4) ?? 20;
-  return Array.from({ length: Math.ceil(total / step) - 1 }, (_, i) => step * (i + 1));
+  const count = Math.floor(total / step - 0.5);
+  return Array.from({ length: count }, (_, i) => step * (i + 1));
 };
 const STEP = 0.1;
 

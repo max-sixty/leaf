@@ -895,61 +895,62 @@ test("resume writing opens the shut box an undo gives words back to (rewrite)", 
   await expect(box).toHaveJSProperty("value", `${words} And more.`);
 });
 
-test(
-  "a package widget's undone record waits for Resume writing, until another is saved",
-  async ({ isolatedSession, page, serve }) => {
-    const pkgDir = path.join(isolatedSession.dir, "note-pkg");
-    addTestWidgetPackage(pkgDir, "lf-note", {
-      moduleFixture: "note-box.js",
-      declaration: {
-        content: "data",
-        verbs: { write: { record: { kind: "body" } } },
-        example: '<lf-note id="note-example"><pre>Saved words.</pre></lf-note>',
-      },
-    });
-    const served = await serve(
-      leafPage(
-        "Note",
-        '<h1>Note</h1><lf-note id="note"><pre>Saved words.</pre></lf-note>',
-      ),
-      { packages: [...EXAMPLE_PACKAGES, pkgDir] },
+test("a package widget's undone record waits for Resume writing, until another is saved", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  const pkgDir = path.join(isolatedSession.dir, "note-pkg");
+  addTestWidgetPackage(pkgDir, "lf-note", {
+    moduleFixture: "note-box.js",
+    declaration: {
+      content: "data",
+      verbs: { write: { record: { kind: "body" } } },
+      example: '<lf-note id="note-example"><pre>Saved words.</pre></lf-note>',
+    },
+  });
+  const served = await serve(
+    leafPage(
+      "Note",
+      '<h1>Note</h1><lf-note id="note"><pre>Saved words.</pre></lf-note>',
+    ),
+    { packages: [...EXAMPLE_PACKAGES, pkgDir] },
+  );
+  await openPage(page, served.url);
+  const box = page.getByRole("textbox", { name: "Note" });
+  const words = "Words the user wrote, then took back.";
+  const save = async (text: string) => {
+    await writeField(box, text);
+    await sending(page, "the note", () =>
+      page.getByRole("button", { name: "Save", exact: true }).click(),
     );
-    await openPage(page, served.url);
-    const box = page.getByRole("textbox", { name: "Note" });
-    const words = "Words the user wrote, then took back.";
-    const save = async (text: string) => {
-      await writeField(box, text);
-      await sending(page, "the note", () =>
-        page.getByRole("button", { name: "Save", exact: true }).click(),
-      );
-    };
-    await save(words);
-    await expect(page.locator("#note .note-saved")).toHaveText(words);
-    await expect(box).toHaveJSProperty("value", "");
-    await undo(page);
-    await expect(page.locator("#note .note-saved")).toHaveText("Saved words.");
-    await expect(box).toHaveJSProperty("value", "");
-    const resume = page.locator(".lf-fp-field .lf-compose-press");
-    await expect(resume).toContainText("Resume writing");
-    const icon = page.locator(".lf-fp-icon");
-    await expect(icon).toHaveAccessibleName(/1 draft unsent/);
-    await page.reload();
-    await waitUntilReady(page);
-    await expect(icon).toHaveAccessibleName(/1 draft unsent/);
-    await page.locator("h1").click();
-    await pressKeys(page, "g", "i");
-    await expect(box).toBeFocused();
-    await expect(box).toHaveJSProperty("value", words);
+  };
+  await save(words);
+  await expect(page.locator("#note .note-saved")).toHaveText(words);
+  await expect(box).toHaveJSProperty("value", "");
+  await undo(page);
+  await expect(page.locator("#note .note-saved")).toHaveText("Saved words.");
+  await expect(box).toHaveJSProperty("value", "");
+  const resume = page.locator(".lf-fp-field .lf-compose-press");
+  await expect(resume).toContainText("Resume writing");
+  const icon = page.locator(".lf-fp-icon");
+  await expect(icon).toHaveAccessibleName(/1 draft unsent/);
+  await page.reload();
+  await waitUntilReady(page);
+  await expect(icon).toHaveAccessibleName(/1 draft unsent/);
+  await page.locator("h1").click();
+  await pressKeys(page, "g", "i");
+  await expect(box).toBeFocused();
+  await expect(box).toHaveJSProperty("value", words);
 
-    await save(words);
-    await undo(page);
-    await expect(icon).toHaveAccessibleName(/1 draft unsent/);
-    await save("Other words.");
-    await expect(icon).not.toHaveAccessibleName(/draft/);
-    expect(await storedDrafts(page)).toEqual({});
-    await page.locator("h1").click();
-    await pressKeys(page, "g", "i");
-    await rendered(page);
-    await expect(box).toHaveJSProperty("value", "");
-  },
-);
+  await save(words);
+  await undo(page);
+  await expect(icon).toHaveAccessibleName(/1 draft unsent/);
+  await save("Other words.");
+  await expect(icon).not.toHaveAccessibleName(/draft/);
+  expect(await storedDrafts(page)).toEqual({});
+  await page.locator("h1").click();
+  await pressKeys(page, "g", "i");
+  await rendered(page);
+  await expect(box).toHaveJSProperty("value", "");
+});

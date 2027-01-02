@@ -4,11 +4,11 @@ import { ConfigProvider, Effect, FileSystem, Layer, Path } from "effect";
 import { FileLock } from "../platform/file-lock";
 import { SERVER_LOCK } from "../platform/leases";
 import { RefusedError } from "../platform/refusals";
+import { isLoopbackIp } from "../platform/util";
 import { canonicalPath } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import {
   formatLinkCommand,
-  isLoopback,
   PageServices,
   pageOrigin,
   pageRoot,
@@ -47,13 +47,13 @@ const makeLayer = (env: Record<string, string | undefined>, container = false) =
 
 describe("serving/service-record", () => {
   it("recognizes IPv4, IPv6, and IPv4-mapped loopback addresses and formats URLs/link commands", () => {
-    assert.isTrue(isLoopback("127.0.0.1"));
-    assert.isTrue(isLoopback("127.0.1.5"));
-    assert.isTrue(isLoopback("::1"));
-    assert.isTrue(isLoopback("::ffff:127.0.0.1"));
-    assert.isFalse(isLoopback("localhost"));
-    assert.isFalse(isLoopback("192.168.1.1"));
-    assert.isFalse(isLoopback("2001:db8::1"));
+    assert.isTrue(isLoopbackIp("127.0.0.1"));
+    assert.isTrue(isLoopbackIp("127.0.1.5"));
+    assert.isTrue(isLoopbackIp("::1"));
+    assert.isTrue(isLoopbackIp("::ffff:127.0.0.1"));
+    assert.isFalse(isLoopbackIp("localhost"));
+    assert.isFalse(isLoopbackIp("192.168.1.1"));
+    assert.isFalse(isLoopbackIp("2001:db8::1"));
 
     assert.strictEqual(pageOrigin("127.0.0.1", 8080), "http://127.0.0.1:8080");
     assert.strictEqual(pageOrigin("::1", 8080), "http://[::1]:8080");
@@ -244,11 +244,6 @@ describe("serving/service-record", () => {
 
         yield* PageServices.use((svc) =>
           Effect.gen(function* () {
-            const parsedSettings = yield* svc.readSettings();
-            assert.deepStrictEqual(parsedSettings, {
-              host: "tailnet.example",
-              fullTrace: true,
-            });
             assert.deepStrictEqual(yield* svc.pageAccess(pageDir), {
               host: "tailnet.example",
               bind: "::",

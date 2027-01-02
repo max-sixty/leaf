@@ -187,7 +187,7 @@ export interface ThreadService {
     text: string,
     options: {
       readonly session: string;
-      readonly fence: (txn: PageTransactionHandle) => Effect.Effect<boolean>;
+      readonly fence: (reading: PageWorkReading) => boolean;
     },
   ) => Effect.Effect<EventRecord | null, ThreadError>;
   readonly failAnswer: (
@@ -207,7 +207,11 @@ export interface ThreadService {
     pageDir: string,
     message: string,
     text: string | undefined,
-    options?: { readonly title?: string | undefined },
+    options?: {
+      readonly title?: string | undefined;
+      /** The record whose words `text` rewrites, refused once another has replaced them. */
+      readonly base?: string | undefined;
+    },
   ) => Effect.Effect<ReadonlyArray<EventRecord>, ThreadError>;
   readonly cmdSummarize: (
     pageDir: string,
@@ -980,7 +984,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
               const reading = yield* presence.readWork(txn.pageDir, txn.events);
               const owed = reading.work.replyOwed(threadId);
               if (owed === null || owed.kind !== "reply") return null;
-              if (!(yield* options.fence(txn))) return null;
+              if (!options.fence(reading)) return null;
               return yield* appendReplyLocked(txn, reading, {
                 agent: current.claim.agent,
                 session: current.claim.id,
@@ -1095,6 +1099,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
                 ...(identity ?? {}),
                 message,
                 text,
+                ...(options?.base !== undefined ? { base: options.base } : {}),
                 ...(active !== null && drawnMarkup(text) !== ""
                   ? { revision: active.revision }
                   : {}),

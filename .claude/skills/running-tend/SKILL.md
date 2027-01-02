@@ -132,9 +132,10 @@ look, doesn't make it theirs:
 
 - **One candidate needs no entry.** Take it, and say what the others would have cost.
   Which layer a fix goes in is yours too.
-- **Every candidate needs one.** Before asking, look for a fix that gives up nothing,
-  starting from what the code, its dependencies and the platform already do for the case.
-  If you find none, say in the request what you tried.
+- **Every candidate needs one, or costs more than you'd take on unasked**, as patching a
+  dependency does. Before asking, look for a fix that gives up nothing, starting from
+  what the code, its dependencies and the platform already do for the case. If you find
+  none, say in the request what you tried.
 - **Only Landing's approval is missing.** Open the pull request, which is the request.
 
 ## Issue queues

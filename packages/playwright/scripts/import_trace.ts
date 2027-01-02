@@ -186,6 +186,8 @@ function storeMedia(
   page: string,
   rasters: ReadonlyArray<readonly [Uint8Array, string]>,
 ): Array<string> {
+  const leaf = process.env["LEAF_BIN"];
+  if (!leaf) throw new Error("LEAF_BIN is not set: start this with leaf package run");
   const scratch = mkdtempSync(join(tmpdir(), "leaf-playwright-images-"));
   try {
     const paths = rasters.map(([raw, suffix], index) => {
@@ -197,7 +199,10 @@ function storeMedia(
     // A trace may hold more images than one command line can name.
     for (let start = 0; start < paths.length; start += 100) {
       const { exitCode, stdout, stderr } = Bun.spawnSync([
-        ...[process.env["LEAF_BIN"]!, "page", "media", page],
+        leaf,
+        "page",
+        "media",
+        page,
         ...paths.slice(start, start + 100),
       ]);
       if (exitCode !== 0) {

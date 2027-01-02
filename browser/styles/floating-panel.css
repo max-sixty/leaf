@@ -259,7 +259,7 @@
       user-select: none;
     }
   }
-  &.lf-fp-seats {
+  &.lf-chrome.lf-fp-seats {
     position: fixed;
     inset: 8px;
     z-index: var(--lf-z-panel);

@@ -644,8 +644,8 @@ toggling their parent's `display`, with and without
 
 Where laying out the sheet changes what an `@container` rule answers, and the rule gives an
 element another `display` or a `::before` or `::after`, Firefox 162 prints nothing of that
-element. So on its paper the rows of an `lf-table` always stack, whatever the sheet's width
-(`packages/table/defaults.css`). Recheck by printing
+element. So the rows of an `lf-table` stack only on a screen, and print as a table at any
+width (`packages/table/defaults.css`). Recheck by printing
 `div { container-type: inline-size } @container (width > 1px) { p { display: flex } }`
 with a `<p>` in the `<div>`; its words print once the gap closes.
 

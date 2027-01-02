@@ -295,7 +295,10 @@ for (const { label, touch, words } of [
         await expect(field).toBeFocused();
         await expect(field).toHaveJSProperty("value", words);
         expect(await selectionText(page)).toBe("");
-        await expect(action).toBeHidden();
+        // A finger's bar goes back to the passage its open box is about.
+        if (touch)
+          await expect(action).toHaveAttribute("placeholder", /Earlier subject/);
+        else await expect(action).toBeHidden();
 
         await selectInBrowser();
         await (touch ? action.tap() : action.click());

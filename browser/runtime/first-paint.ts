@@ -45,7 +45,8 @@ const still = (element: Element) => {
 /** `template`'s content as the root will lay it out, marked and inert. */
 const copyOf = (template: HTMLTemplateElement, declarations: Declarations) => {
   const copy = template.content.cloneNode(true) as DocumentFragment;
-  for (const script of copy.querySelectorAll("script")) script.remove();
+  for (const unused of copy.querySelectorAll("script, :is(audio, video) > source"))
+    unused.remove();
   const drawn = new Map<MarkableElement, Element>();
   const read = (element: Element, view: boolean): MarkableElement => {
     // Read by name, since a form's `attributes` is its field of that name.

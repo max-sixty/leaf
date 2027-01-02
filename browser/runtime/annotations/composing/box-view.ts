@@ -68,7 +68,7 @@ import { CommentField, type ShelfDrawing } from "../../records/comment-field.js"
 import { leaveCommand } from "../../records/dialog-opening.js";
 import { OpenMethod, optionsPress, optionsRow } from "../../records/field-options.js";
 import { reactionAvailable, ThreadActions } from "../../records/thread/actions.js";
-import { anchorLabelWith } from "../../records/thread/messages.js";
+import { anchorLabelWith, targetNameWith } from "../../records/thread/messages.js";
 import { runtimeAtoms } from "../../state/context.js";
 import { sourceNodeById } from "../../state/widget-output.js";
 import type { Anchor } from "../../../types/domain.js";
@@ -103,16 +103,12 @@ const COMMENT_FIELD = "lf-comment-field";
 // What the box draws
 // ---------------------------------------------------------------------------
 
-// The name of what `anchor` points at, as the box says it, without the section sign a
-// heading's name starts with.
-const targetName = (label: string) => label.replace(/^§\s*/, "");
 // What the box's own line says the comment is about: the words it quotes, else the name
-// of the thing alone, without the kind of thing it is (`quote`).
-const aboutWith = (get: AtomRead, anchor: Anchor, quote: string) =>
+// of the thing alone, without the kind of thing it is (`label`).
+const aboutWith = (get: AtomRead, anchor: Anchor, label: string) =>
   anchor.quote || anchor.part || !anchor.element
-    ? targetName(quote)
-    : inlineText(addressableLabelWith(get, sourceNodeById(get, anchor.element))) ||
-      targetName(quote);
+    ? label
+    : inlineText(addressableLabelWith(get, sourceNodeById(get, anchor.element))) || label;
 const offeredQuote = (get: AtomRead) => {
   const words = get(offeredWords);
   return words && `“${quotedWords(words)}”`;
@@ -128,9 +124,10 @@ const openBox = (get: AtomRead) => {
   if (!on || !draft) return null;
   const { anchor, about, suggest, drawing } = draft;
   const quote = anchor ? inlineText(anchorLabelWith(get, anchor, about)) : "";
+  const label = targetNameWith(get, anchor, about);
   return {
-    label: targetName(quote),
-    about: anchor && aboutWith(get, anchor, quote),
+    label,
+    about: anchor && aboutWith(get, anchor, label),
     quote,
     suggest,
     reactions: get(runtimeAtoms.hostAvailable)

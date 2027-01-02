@@ -11,8 +11,8 @@ edge cases, or diagnostic captures at another viewport, keep the primary pair
 unobstructed and place extra comparisons or captures in a clearly titled `<details>`
 disclosure or companion tab rather than flattening every capture into one grid or table.
 
-A picture of an app's screen shows what the user would see on opening it at that width.
-Where it is scrolled or cropped, its caption says what of the screen it leaves out.
+A picture of an app's whole screen shows what the user would see on opening it at that
+width. Where it is scrolled down, its caption says so.
 
 Keep the script that took a page's pictures of an app in `<page>/files/`, and run it
 whole before each later handoff, so that the pictures of the app as it now stands take

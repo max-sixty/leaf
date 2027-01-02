@@ -1,6 +1,7 @@
 /* Versions, a view of the floating panel (panel/panel-nav.js, `VIEWS`). Where the
-   agent's latest save failed its check, it says first what the check found, which the
-   error points here to read (features/version-picker.js, `holdFailedSave`); then the versions
+   agent's latest save failed its check, it says first that the page is the one before it,
+   with what the check found, worded for the agent, behind a disclosure
+   (features/version-picker.js, `holdFailedSave`); then the versions
    the picker lists, each a press that travels there and says the note its stamp gave
    it after its name, cut to the row and whole on hover, or whole under the name for a
    pointer that can't hover (floating-panel.css). A column at the rows' end holds
@@ -142,10 +143,16 @@ export const versionsListView = <Msg>(
           .class("lf-fp-failed")
           .children(
             h.b.children(latest.label ?? ""),
-            h.p
-              .class("lf-fp-failed-error")
-              .pipe(asReadingRegion({ name: "" }))
-              .children(latest.error ?? ""),
+            h.p.children(
+              "It failed Leaf’s check, so this is the page from before that edit.",
+            ),
+            h.details.children(
+              h.summary.children("What the check found"),
+              h.p
+                .class("lf-fp-failed-error")
+                .pipe(asReadingRegion({ name: "" }))
+                .children(latest.error ?? ""),
+            ),
           )
       : null,
     h.div

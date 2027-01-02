@@ -247,16 +247,19 @@
   --lf-warn-ink: light-dark(#8a5a12, #e2bb75);
   --lf-danger: light-dark(#b4402f, #d98b7a);
   --lf-danger-ink: light-dark(#9c3526, #e0a091);
-  /* Corners come in three sizes, set by what wears them: the scale GitHub's Primer and
-     Web Awesome's defaults share. A mark no taller than a line of text (a chip, a key, a
-     count, inline code, a checkbox, a mark, a word's highlight) takes --lf-r-s.
-     A control or a box in the page's flow (a button, a field, a margin entry, a menu
-     row, a code block, an option list) takes --lf-r. A surface floating over the page
-     that holds controls (the floating panel and its menu, a thread card, a dialog) takes
+  /* Corners come in four sizes, set by what wears them: the scale GitHub's Primer and Web
+     Awesome's defaults share, and a smaller one for dots, which --lf-r-s would draw as
+     circles. A filled dot takes --lf-r-xs. A mark no taller than a line of text (a chip,
+     a key, a count, inline code, a checkbox, a mark, a word's highlight) takes --lf-r-s.
+     A control or a box in the page's flow (a button, a field, a margin entry, a menu row,
+     a code block, an option list) takes --lf-r. A surface floating over the page that
+     holds controls (the floating panel and its menu, a thread card, a dialog) takes
      --lf-r-l, so the controls inside it stay clear of its corners. Only what is round by
-     meaning is round: a dot, a radio mark. A theme sets --lf-r, and
-     the other two are half and twice it (below), so one length squares or rounds every
-     corner. */
+     meaning is round: a choice that takes one answer, where a square takes several; an
+     outlined dot, since an outlined square is a box to tick; a point on a line, such as a
+     slider's handle or a stop on the contents map; and a comment in the Time view, where
+     a square is a pick. A theme sets --lf-r, and the others are stepped from it (below),
+     so one length squares or rounds every corner. */
   --lf-r: 6px;
   /* The least room between a box and its frame's edge that reads as standing clear of
      the edge rather than nearly meeting it (browser/AGENTS.md, "A box inside a frame
@@ -878,12 +881,13 @@
      own: the suite asks the browser which rule drew a ring it sees, and the token is
      what tells that rule from a contour painted in the same ink. */
   --lf-focus-shadow: 0 0 0 var(--lf-focus-ring-w) var(--lf-ok);
-  /* The corners stepped from --lf-r: half it for a mark, twice it for a floating
-     surface, and the frame's less its hairline for a box that meets a hairline frame's
-     edge from inside, such as a toolbar's end mark, so
-     the box's edge, and a ring drawn inside it, follows the frame's inner curve
+  /* The corners stepped from --lf-r: a sixth of it for a dot, half it for a mark, twice
+     it for a floating surface, and the frame's less its hairline for a box that meets a
+     hairline frame's edge from inside, such as a toolbar's end mark, so the box's edge,
+     and a ring drawn inside it, follows the frame's inner curve
      (browser/AGENTS.md, "A box inside a frame either meets its edge or stands clear of
      it"). */
+  --lf-r-xs: calc(var(--lf-r) / 6);
   --lf-r-s: calc(var(--lf-r) / 2);
   --lf-r-l: calc(var(--lf-r) * 2);
   --lf-r-in: calc(var(--lf-r) - 1px);

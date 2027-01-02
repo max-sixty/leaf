@@ -21,6 +21,9 @@ after them, in plain words. With `controls`, Leaf shows those words in one line 
 setting: the option's the reader points at or steps onto, or else the selected one's. The
 example of `lf-playground` has all of these.
 
+Mark the answer you advise as in any question, with `lf-recommended` round its name: an
+option's, or a preset's where you advise the whole bundle.
+
 Put a one-shot action on the preview, such as replaying an animation, in the scene too, as
 an unstyled `<button type="button">` after its settings. To head such buttons, give them a
 `<fieldset>` with its own `<legend>`, and put it and the settings' fieldsets inside one
@@ -63,7 +66,8 @@ other setting as the page starts it. Each drawing then shows one change from the
 the page starts on, and stays as it is while the reader picks others. The preview shows
 their picks together. Draw every option of such a setting, or none. Draw a control there as a
 `<span>`, since a real button or link takes the press that would pick the option. An
-option that holds any element but its radio button and its `<small>` counts as drawn.
+option that holds any element but its radio button, its `<small>` and a name marked
+`lf-recommended` counts as drawn.
 
 With `controls`, the thing the choices change stands once, after the form, and Leaf gives
 the choices a place beside or above it. Leave a setting undrawn where a small drawing
@@ -121,12 +125,18 @@ is below it. Show a change to an existing design beside that design. Call the de
 it stands “Existing”, or by its branch, such as `main`, everywhere the page names it, a
 preset included. Call the one that follows the choices “Proposed”. Offer whole designs as
 `required` radio buttons with none picked, and draw them all at once. Where picking one
-enlarges it, enlarge that same preview in place, which keeps what was typed in it.
+enlarges it, enlarge that same preview in place, which keeps what was typed in it. A page
+that shows one design large before any is picked shows a new one rather than Existing,
+and its radio buttons stay unpicked. Have the button say what its press starts, such as
+“Build this design”.
 
 With `controls`, put each example in a `<figure>`: a `<figcaption>` with its name in
 `<strong>`, any `.lf-tag` chips and a short `<p>`, then the example, then any note in a
-`<small>`. Side by side, the figures go in `.lf-compare`. Give an example with no edges
-of its own a card, as `.talk` has in the example of `lf-playground`.
+`<small>`. Side by side, the figures go in `.lf-compare`. The reader should see at a
+glance where each example starts and ends, and never take its words for the page's. Leaf
+draws an edge round a picture placed straight in the figure. Give any other example with
+no edges of its own, such as bare words, a table or a chart, a card, as `.talk` has in
+the example of `lf-playground`.
 
 `controls="rail"` places the choices beside the preview, for one that is narrow or tall,
 such as a phone's screen or a card, and `controls="top"` above it, for one that wants the

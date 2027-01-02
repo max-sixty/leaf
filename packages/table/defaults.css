@@ -143,6 +143,10 @@ lf-table > table > tbody > tr,
   border: 1.5px solid color-mix(in srgb, var(--lf-muted) 50%, var(--lf-surface));
   border-radius: 50%;
 }
+/* A row takes one answer, so its pick keeps the circle it fills. */
+.lf-table-mark > .lf-picked {
+  border-radius: 50%;
+}
 .lf-table-mark:has(> .lf-recommended)::before {
   border-color: var(--lf-accent);
 }

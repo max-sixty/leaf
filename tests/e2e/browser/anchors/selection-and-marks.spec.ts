@@ -916,7 +916,8 @@ test("floating comment box keeps one compact face, retains passage on focus, and
     });
     expect(resting.hint).toBe(resting.placeholder);
     expect(resting.pressKey).toEqual(resting.key);
-    expect(resting.inset).toBeGreaterThanOrEqual(4);
+    // Firefox measures this 4px inset as 3.99997, a rounding in its rectangles.
+    expect(resting.inset).toBeGreaterThanOrEqual(3.999);
 
     const readFamily = (locator: ReturnType<Page["locator"]>) =>
       locator.evaluate((el) => {

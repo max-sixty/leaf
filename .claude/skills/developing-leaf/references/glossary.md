@@ -85,13 +85,13 @@ questions and tasks, and the lists that show them are the work lists.
 | **Work status** | The status of a piece of work: its next actor, state, reason and outcome | `WorkStatus` |
 | **Next actor** | Whose turn it is: the user's, the agent's or nobody's | `next_actor`; “Your turn”, “Waiting on me”, “Waiting on Claude” |
 | **State** | `waiting`, `running`, `stalled`, `later`, `on_hold` or `ended`; a page that owes nothing reads `idle` | `state`; “On it”, “Still to do”, “Later”, “Stopped”, “Waiting on CI” |
-| **Reason** | What the state leaves out: `awaiting_user`, `delivery_failed`, `stopped`, `quiet` or `undelivered` | `reason`; “Waiting for you in Claude”, “Not answered”, “Stopped”, “Claude went quiet”, “Still queued for Claude” |
+| **Reason** | What the state leaves out: `awaiting_user`, `refused`, `delivery_failed`, `stopped`, `quiet` or `undelivered` | `reason`; “Waiting for you in Claude”, “Refused in Claude”, “Not answered”, “Stopped”, “Claude went quiet”, “Still queued for Claude” |
 | **Outcome** | How an ended item ended: `done`, `failed` or `dropped` | `outcome` |
 | **Intervention** | What the page asks the user to do for the agent's session | `activity.intervention` (`nudge`, `reclaim`); “Won't wake Claude — ask in Claude” |
 | **Start** | The agent's word that it has an item in hand | `start`, `started_by`, `task status … running`, `--running`; “On it” |
 | **Status line** | A start's text: what the agent says it is doing | `activity.detail`, `Workflow.detail`, `--text`; “Working” until there is one |
 | **Progress message** | An interim agent reply, which answers nothing | `progress`, `--progress`, `completed_by` |
-| **Working message** | The agent's current line in a thread, shown until an answer replaces it | `detail_seq` |
+| **Working message** | The agent's current line in a thread, shown until an answer replaces it, and marked “Ended” while that answer waits behind a notice | `detail_seq`; “Ended” |
 | **Handoff** | The agent's word that it has finished with the source it saved | `handoff`, `leaf wait` |
 
 ## Delivery
@@ -142,6 +142,7 @@ documents each thread command.
 | **Comment** | The message that opens a thread, from either side | `comment`, `thread create` |
 | **Reply** | A later message in a thread, from either side | `reply`, `thread reply` |
 | **Options** | What a box offers beside its words, behind a ⋯ before Send; the comment box's are its *other responses* | `records/field-options.ts`; “Options”, “Other responses” |
+| **Options menu** | A quiet ⋯ on a widget's own line and the box of seldom-needed controls it opens | `optionsMenu` (`shared/controls.ts`), named for what it sets; “Image options”, “Sidebar options” |
 | **Reaction** | A comment or reply that is one emoji | `emoji`, `--emoji`; “Add reaction”, “Other responses” |
 | **Anchor** | Where a thread stands on the page: an element, one of its visual parts, or a passage | `anchor`, `--quote`, `--element`, `--part`; “§ …” |
 | **Passage** | The text a comment points at, a list of segments (`server/source/validation.md`) | `quote`, `prefix`, `suffix`, `--quote` |
@@ -164,7 +165,7 @@ the events that activate and publish them.
 | **Page history** | Every passage of every revision, where a passage is a whole block of the page, numbered for as long as it lasts (`server/source/page-history.ts`) | `GET /api/history`, `historyAtom` |
 | **Version** | A revision the agent published with the next public number | `version`, `page publish`, `--version N`; “v4”, “Versions”, “v3 (last seen)” |
 | **Version note** | The agent's words publishing a version | `version_notes`, `page publish --text` |
-| **Unpublished** (source) | A revision the agent hasn't published as a version | `active.version: null`; “Unpublished”, “Unpublished after v1”, “Showing Unpublished” |
+| **Unpublished** (source) | A revision the agent hasn't published as a version | `active.version: null`; “Current”, “Current · edited since v1” and, on an older one, “Edited since v1” or “Unnumbered” |
 | **Last visit** | The newest unpublished revision the user saw before the live one | `last_visit`; “Your last visit”, “An earlier visit” |
 | **Ready** | A newer revision the live page holds while the user works, which Open latest takes | `latest.ready`; “v4 is ready”, or “A newer page is ready” for one with no number |
 | **Draft** (comment) | Words the user wrote in a comment box and hasn't sent, kept with what they are about | `drafts`; “Draft”, “Drafts” |

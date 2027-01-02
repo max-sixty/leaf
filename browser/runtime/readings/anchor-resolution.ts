@@ -264,7 +264,13 @@ const pictureAt = (node: Node | null) => {
 export function withPicture(anchor: Anchor, hit: Node | null): Anchor {
   if (anchor.quote || anchor.item || anchor.part || anchor.shown?.label) return anchor;
   const picture = pictureAt(hit);
-  if (!picture) return anchor;
+  const element = elementOf(anchor);
+  // A shape its author gave an id and a name is already what the comment is on.
+  if (
+    !picture ||
+    (element !== picture && isWithin(element, picture) && calledBy(element!))
+  )
+    return anchor;
   const figure = closestAcross(picture, "figure");
   const words = figure?.querySelector("figcaption");
   const caption = words ? excerptWords(wordsIn(words), LABEL_WORDS) : "";

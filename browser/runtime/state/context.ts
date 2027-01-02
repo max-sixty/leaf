@@ -4,7 +4,7 @@
    publication. */
 import { Context, Layer, UiAtom } from "/vendor/effect-ui.js";
 import { selectPart } from "./semantic-state.js";
-import { offlinePayload, resourceAddress } from "../shared/runtime-resource.js";
+import { documentDelivery } from "../shared/runtime-resource.js";
 import type { AtomRead } from "../base/state-atom.js";
 import type { AuthoredAllocations } from "../../types/contract.js";
 
@@ -39,19 +39,16 @@ export function shareUrl(root: string) {
   return url.href;
 }
 
-/** Read a document's mechanical delivery and addressing configuration from its DOM markers. */
-export function readDocumentConfig(doc: Document = document): DocumentConfigShape {
-  const pagePath = doc.location?.pathname ?? location.pathname;
-  const liveRoot = pagePath.endsWith("/");
+/** Read the document's mechanical delivery and addressing configuration from its DOM markers. */
+export function readDocumentConfig(): DocumentConfigShape {
+  const liveRoot = location.pathname.endsWith("/");
   const pageRoot =
-    doc.querySelector<HTMLLinkElement>('link[rel="canonical"][data-lf-runtime]')
+    document.querySelector<HTMLLinkElement>('link[rel="canonical"][data-lf-runtime]')
       ?.href ?? null;
-  const served = doc.querySelector<HTMLScriptElement>(
+  const served = document.querySelector<HTMLScriptElement>(
     "script[data-lf-runtime][data-lf-server]",
   );
-  const offlineMarker = doc.querySelector<HTMLScriptElement>(
-    'script[type="application/json"][data-lf-runtime][data-lf-offline]',
-  );
+  const { marker: offlineMarker, payload: offline, addressOf } = documentDelivery;
   const delivery: DocumentDelivery = Object.freeze({
     layer: (served ?? offlineMarker)?.dataset.lfLayer,
     release: served?.dataset.lfRelease,
@@ -62,13 +59,11 @@ export function readDocumentConfig(doc: Document = document): DocumentConfigShap
   const shareRoot = served?.dataset.lfShareUrl;
   type Allocations = AuthoredAllocations;
   const allocation = <A extends keyof Allocations>(name: A): Allocations[A] | null =>
-    doc.body?.getAttribute(name) as Allocations[A] | null;
+    document.body?.getAttribute(name) as Allocations[A] | null;
   const annotationMode: Allocations["data-annotations"] =
     allocation("data-annotations") ?? "overlay";
-  const offline = offlinePayload(doc);
   const offlineInteractive = offline !== null;
   const pageUrl = (path: string) => new URL(path, pageRoot ?? undefined).href;
-  const addressOf = resourceAddress(doc, offline);
   const runtimeResource = (path: string) => {
     const address = addressOf(path);
     if (address === undefined)
@@ -100,7 +95,7 @@ export function readDocumentConfig(doc: Document = document): DocumentConfigShap
 }
 
 // Read once for legacy synchronous imports; root Layers compose `DocumentConfig.layer`.
-const initialConfig = readDocumentConfig(document);
+const initialConfig = readDocumentConfig();
 
 export class DocumentConfig extends Context.Service<
   DocumentConfig,

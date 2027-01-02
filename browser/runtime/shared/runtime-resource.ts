@@ -13,23 +13,26 @@ export const layerRoot = (doc: Document | DocumentFragment | Element) => {
   return entry?.dataset.lfEntry?.replace(/leaf\.js$/, "") ?? "";
 };
 
-/** What an interactive export carries for its runtime, or null on a served page. */
-export const offlinePayload = (doc: Document) => {
-  const marker = doc.querySelector(
+const readDelivery = () => {
+  const root = layerRoot(document);
+  const marker = document.querySelector<HTMLScriptElement>(
     'script[type="application/json"][data-lf-runtime][data-lf-offline]',
   );
-  return marker && JSON.parse(marker.textContent || "null");
-};
-
-/** Reads the address of a file of Leaf's by its path, undefined for one an export left
- *  out. */
-export const resourceAddress = (doc: Document, offline = offlinePayload(doc)) => {
-  const root = layerRoot(doc);
-  return (path: string): string | undefined => {
-    if (offline === null)
-      return root ? new URL(`.${path}`, new URL(root, doc.baseURI)).href : path;
-    const located = new URL(path, doc.baseURI);
-    const resource = offline.resources[located.pathname];
-    return typeof resource === "string" ? resource + located.hash : undefined;
+  /** What an interactive export carries for its runtime, or null on a served page. */
+  const payload = marker && JSON.parse(marker.textContent || "null");
+  return {
+    marker,
+    payload,
+    /** The address of a file of Leaf's, undefined for one an export left out. */
+    addressOf(path: string): string | undefined {
+      if (payload === null)
+        return root ? new URL(`.${path}`, new URL(root, document.baseURI)).href : path;
+      const located = new URL(path, document.baseURI);
+      const resource = payload.resources[located.pathname];
+      return typeof resource === "string" ? resource + located.hash : undefined;
+    },
   };
 };
+
+/** This document's delivery, read once, since an export's table can run to megabytes. */
+export const documentDelivery = readDelivery();

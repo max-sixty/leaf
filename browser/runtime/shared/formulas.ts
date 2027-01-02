@@ -13,7 +13,7 @@
    A browser can stretch a bracket, a brace or a root only with a maths font. A computer
    without one downloads Leaf's with Temml, and a formula stays as its source until both
    are in, so it changes its look and size once. */
-import { resourceAddress } from "./runtime-resource.js";
+import { documentDelivery } from "./runtime-resource.js";
 import { inBaseLayer } from "../lib/base-layer.js";
 import { setAttrIfChanged } from "./dom-diff.js";
 import { hasFormulaClass } from "./declared-fact.js";
@@ -121,7 +121,7 @@ const adoptOnPage = (rules: string) => {
 const mathFontReady = async () => {
   const sources = INSTALLED.map((name) => `local("${name}")`);
   // An interactive export leaves the font out where its page holds no formula.
-  const address = resourceAddress(document)("/vendor/stix-two-math.woff2");
+  const address = documentDelivery.addressOf("/vendor/stix-two-math.woff2");
   if (address) sources.push(`url("${address}") format("woff2")`);
   adoptOnPage(`@font-face { font-family: ${MATH_FACE}; src: ${sources.join(", ")}; }`);
   await document.fonts.load(`1em ${MATH_FACE}`).catch(() => {});

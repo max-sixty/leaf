@@ -75,6 +75,7 @@ import {
   hostedSampleLayer,
 } from "./host/sample-child.js";
 import { currentLocationLayer, steppedOnto } from "./dom/focus.js";
+import { keysLeftLayer } from "./readings/keys-left.js";
 import { chosenMarkLayer } from "./dom/chosen-mark.js";
 import { pressLayer } from "./dom/press.js";
 import { placeInputLayer, recentPlaceInput } from "./readings/user-place.js";
@@ -687,6 +688,7 @@ export const coreServicesLayer = Layer.mergeAll(
 const pageInputsLayer = Layer.mergeAll(
   pressLayer,
   currentLocationLayer,
+  keysLeftLayer,
   placeInputLayer,
   userInputsLayer,
   scrollAimLayer,

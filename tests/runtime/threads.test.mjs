@@ -523,17 +523,8 @@ const readerView = (seen, { holds = false } = {}) =>
         ),
       ),
   });
-// The acts the reader's thread cards take, standing still.
-const cardCommands = {
-  reply: {},
-  reaction: {},
-  placedAt: () => null,
-  invalidate() {},
-  reveal() {},
-};
 // The reader's registration, as the page's thread presenter takes it.
 const readerApplication = (registered) => ({
-  commands: cardCommands,
   registerThreadPresentation: (_owner, open) => {
     registered.push(open);
     return () => {};
@@ -913,7 +904,6 @@ test("a primary reader that fails releases primary ownership back to the panel",
   ]);
   try {
     const mounted = mountWidget(nextTag(), "failing-reader", FailReader, {
-      commands: cardCommands,
       registerThreadPresentation: (owner, open, keeps) =>
         attachPrimary({ owner, open, reader: readerAt(owner), keeps }),
       closeIn: () => {},

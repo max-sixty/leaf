@@ -70,7 +70,7 @@ export const pressesOn = ({
       // What each press does; one left out is a type error.
       const act = PanelEvents.match({
         PressedBack: () => nav.goBack(),
-        PressedClose: nav.closePanel,
+        PressedClose: nav.putPanelAway,
         PressedShowOnPage: thread.showOpenOnPage,
         EnteredReply: thread.enterReply,
         PressedStepThread: ({ delta }) => thread.stepThread(delta, get),

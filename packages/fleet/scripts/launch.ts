@@ -297,7 +297,8 @@ export async function launchSession(request: unknown, page: string, notes: Notes
 
 /** Start a session on `request` that answers the launch `asked` of `fleet`, on the page that
  *  holds the user's words, and show it in Fleet: on the launch's row, and then by that page
- *  once the session holds it, which Fleet sees to where it can. `place` is `Notes.place`.
+ *  once the session holds it, which Fleet sees to where it can. `place` is `Notes.place`,
+ *  and `elsewhere` a directory to start in where the harness refuses `request`'s.
  *  The result is `launchSession`'s, with what kept Fleet from showing a session that did
  *  start (`unshown`). */
 export async function launchAsked(
@@ -305,15 +306,20 @@ export async function launchAsked(
   asked: Asked,
   request: Readonly<Record<string, unknown>>,
   place?: string,
+  elsewhere?: string,
 ) {
   const harness = String(request["harness"]);
   const own = firstPage(fleet.page, asked);
   const shown = shownOn(own.page, harness);
   const prompt = asked.detail["prompt"];
-  const result = await launchSession({ ...request, prompt }, fleet.page, {
-    ...(place === undefined ? {} : { place }),
-    shown,
-  });
+  const notes = { ...(place === undefined ? {} : { place }), shown };
+  let result = await launchSession({ ...request, prompt }, fleet.page, notes);
+  if (!result.ok && elsewhere !== undefined)
+    result = await launchSession(
+      { ...request, prompt, repo: elsewhere },
+      fleet.page,
+      notes,
+    );
   if (!result.ok) return result;
   const { session_id: started, cwd } = result;
   try {
@@ -352,7 +358,7 @@ export async function main(args: readonly string[]): Promise<number> {
   const usable = args.length === 1 || (args.length === 2 && asked?.verb === "launch");
   const result = usable
     ? await (asked
-        ? launchAsked({ page, url: fleetServer(page) }, asked, Object(request))
+        ? launchAsked({ page, ...fleetServer(page) }, asked, Object(request))
         : launchSession(request, page, { shown: SHOWN }))
     : {
         ok: false as const,

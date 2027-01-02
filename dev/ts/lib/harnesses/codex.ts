@@ -14,6 +14,7 @@ import type { BunServices } from "@effect/platform-bun";
 import { Duration, Effect, Queue } from "effect";
 import type { CliError } from "effect/cli";
 import {
+  type AppServerConnection,
   appServerHandshake,
   appServerRequest,
   connectAppServer,
@@ -22,7 +23,6 @@ import {
 } from "../../../../server/agents/app-server.ts";
 import { formatLocalIsoFromMs } from "../../../../server/platform/refusals.ts";
 import { shellQuote } from "../../../../server/platform/util.ts";
-import type { WebSocketConnection } from "../../../../server/platform/websocket.ts";
 import { asUserError, checkFlag } from "../errors.ts";
 import {
   asRecord,
@@ -248,7 +248,7 @@ export type CodexTask = ReturnType<typeof makeCodexTask>;
  * `observe` takes each message, and whether it is of this task.
  */
 export const makeCodexTask = (
-  connection: WebSocketConnection,
+  connection: AppServerConnection,
   observe?: (message: CodexMessage, own: boolean) => void,
 ) => {
   let nextId = 0;
@@ -309,7 +309,7 @@ export const makeCodexTask = (
     const raw = yield* connection
       .receive(Duration.millis(Math.max(1, Math.round(seconds * 1000))))
       .pipe(
-        Effect.catchTag("WebSocketTimeoutError", () => Effect.undefined),
+        Effect.catchTag("TimeoutError", () => Effect.undefined),
         Effect.mapError(asUserError),
       );
     if (raw === undefined) return;

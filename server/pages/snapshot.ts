@@ -65,7 +65,6 @@ import { sha256Hex } from "../storage/state-home";
 const textEncoder = new TextEncoder();
 
 export interface CapturePageSnapshotOptions {
-  readonly url: string;
   readonly artifact?: RevisionArtifact | undefined;
   readonly executing?: ExecutingArtifact | undefined;
   readonly process?: boolean | undefined;
@@ -74,7 +73,6 @@ export interface CapturePageSnapshotOptions {
   readonly events?: ReadonlyArray<EventRecord> | undefined;
   readonly tx?: PageTransactionHandle | undefined;
   readonly publication?: ServedReading["publication"] | undefined;
-  readonly preview?: ServedReading["preview"] | undefined;
   readonly drafts?: DraftsReading | undefined;
   readonly files?: Readonly<Record<string, GrantedFileEntry>> | undefined;
   /** Let the page's requests read the files bound to it, which no copy that leaves the
@@ -119,7 +117,7 @@ export const capturePageSnapshot = Effect.fn("snapshot.capturePageSnapshot")(fun
   pageDir: string,
   document: SourceDocument,
   revision: number,
-  options: CapturePageSnapshotOptions,
+  options: CapturePageSnapshotOptions = {},
 ): Effect.fn.Return<
   CapturedPageSnapshot,
   RefusedError | FileLockError | LockTimeoutError | PlatformError.PlatformError,
@@ -286,7 +284,6 @@ export const capturePageSnapshot = Effect.fn("snapshot.capturePageSnapshot")(fun
         data,
         files: options.files ?? {},
         presence: present,
-        preview: options.preview,
         publication: options.publication,
         sourceError: options.sourceError ?? null,
         viewRevision: base.shown,

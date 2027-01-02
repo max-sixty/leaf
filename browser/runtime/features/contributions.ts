@@ -63,7 +63,6 @@ type ContributionRegistration = {
   update: (options?: { focus?: string | null }) => void;
   unregister: () => void;
 };
-const text = (value: unknown) => String(value ?? "").trim();
 // The question a contribution's target asks, where it is a widget that declares it asks
 // (`question`): the scope of that widget's question, `widget:<id>`.
 const askedBy = (target: Element) =>
@@ -122,11 +121,10 @@ export function registerContribution({
   read: () => ReadingOptions;
   activate?: Activate;
 }): ContributionRegistration {
-  const owner = text(key);
-  if (!owner) throw new TypeError("A contribution needs a key");
+  if (!key) throw new TypeError("A contribution needs a key");
   const sourceCapability = () => offered;
   const publication = readPublication(
-    { key: owner, read, activate, target },
+    { key, read, activate, target },
     sourceCapability,
   );
 
@@ -144,7 +142,7 @@ export function registerContribution({
     },
     activate(entryKey, context = {}) {
       if (!contributions.has(offered)) return false;
-      const current = entry(text(entryKey));
+      const current = entry(entryKey);
       if (
         !current ||
         !current.visible ||
@@ -165,7 +163,7 @@ export function registerContribution({
     // Puts the user on the entry's control, saying what moved them (dom/focus.js,
     // `focusDestination`), once a surface shows it.
     focus(entryKey, cause, surface = null) {
-      requestControlFocus(offered, text(entryKey), cause, surface);
+      requestControlFocus(offered, entryKey, cause, surface);
     },
     // A focus asked for with an update lands on the control the script's draw leaves:
     // two updates in one script (an undo shown pending, then its publication) draw once
@@ -174,7 +172,7 @@ export function registerContribution({
     update({ focus = null } = {}) {
       publishReading(offered);
       changed();
-      if (focus != null) requestControlFocus(offered, text(focus), "return");
+      if (focus != null) requestControlFocus(offered, focus, "return");
     },
     unregister() {
       if (!contributions.delete(offered)) return;
@@ -183,7 +181,7 @@ export function registerContribution({
     },
   });
   const offered: ContributionSource = {
-    key: owner,
+    key,
     target,
     read,
     activate,

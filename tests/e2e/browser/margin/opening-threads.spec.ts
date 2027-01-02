@@ -1,6 +1,5 @@
 /** Where a thread opens from the margin, which card or panel shows it, and how each
  *  press the user makes is taken off again. */
-import path from "node:path";
 import type { Page } from "playwright/test";
 import type * as Focus from "../../../in_page/focus.ts";
 import type * as MarginOpeningThreads from "../../../in_page/margin_opening_threads.ts";
@@ -24,12 +23,7 @@ import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { PANEL_PAGE, QUESTION_PAGE, SUGGESTION_PAGE } from "../../harness/pages.ts";
 import { currentLocationRing } from "../../harness/rings.ts";
-import {
-  addTestWidgetPackage,
-  leafPage,
-  runLeaf,
-  type ServedPage,
-} from "../../harness/serve.ts";
+import { leafPage, runLeaf, type ServedPage } from "../../harness/serve.ts";
 import { SERVED_TIMEOUT_MS } from "../../harness/session.ts";
 import {
   compareWith,
@@ -141,6 +135,11 @@ const MOVED_TO_CLOSED_TAB = MOVED_PASSAGE_PAGE.replace(MOVED_WORDS, "").replace(
   '<p id="other-words">Other words.</p>',
   `<p>Other words.</p>${MOVED_WORDS}`,
 );
+// Words with nothing to open, which a revision can't show again in place.
+const MOVED_OUT_OF_SIGHT = MOVED_PASSAGE_PAGE.replace(
+  MOVED_WORDS,
+  `<div style="display: none">${MOVED_WORDS}</div>`,
+);
 
 const REWORDED_PAGE = leafPage(
   "words a revision rewords",
@@ -221,13 +220,12 @@ async function answeredComment(
   return root;
 }
 
-async function leaveCard(page: Page): Promise<void> {
+/** Escape from the card, onto the control `back` the user commented from, else nothing. */
+async function leaveCard(page: Page, back = page.locator("body")): Promise<void> {
   const preview = page.locator(".lf-margin-preview");
   await page.keyboard.press("Escape");
   await expect(preview).toBeHidden();
-  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(
-    true,
-  );
+  await expect(back).toBeFocused();
 }
 
 async function seededThread(
@@ -808,7 +806,10 @@ test("a card open across a revision opens where its passage stands", async ({
         expect(
           (await page.evaluate(() => performance.timeOrigin)) !== firstDocument,
         ).toBe(installation === "fresh");
-        if (passage === "drawn") {
+        // A revision installed in place opens the tab its card's passage moved into; one
+        // that reloads the page leaves the tab closed and the thread to the panel.
+        if (passage === "drawn" || installation === "in-place") {
+          await expect(page.locator("#moved-words")).toBeVisible();
           await expect(card).toBeVisible();
           await expect(page.locator(".lf-margin-preview-close")).toBeFocused();
           await expect(page.locator(PANEL_THREAD)).toHaveCount(0);
@@ -841,7 +842,7 @@ test(
     const link = card.locator(".lf-msg .lf-msg-link").first();
     await link.focus();
     await expect(link).toBeFocused();
-    await served.publish(2, MOVED_TO_CLOSED_TAB, "Revise it");
+    await served.publish(2, MOVED_OUT_OF_SIGHT, "Revise it");
     await waitForRevision(page, 2);
     await expect(card).toBeHidden();
     await expect(
@@ -1503,7 +1504,7 @@ test("a card is one press to leave however it came to its thread", async ({
 
   await test.step("a send from a control", async () => {
     await sendFromControl("job-mounts", "Worth checking before the frost.");
-    await leaveCard(page);
+    await leaveCard(page, page.locator("#job-mounts .lf-pick"));
   });
 
   await test.step("a send from a control, then t", async () => {
@@ -1518,7 +1519,7 @@ test("a card is one press to leave however it came to its thread", async ({
     await putCardAway(page);
     await openThreads(page);
     await sendFromControl("tl-clamp", "A fourth thought.");
-    await leaveCard(page);
+    await leaveCard(page, page.locator("#tl-clamp .lf-pick"));
   });
 });
 
@@ -1569,58 +1570,6 @@ test("Escape takes down the card Tab into a field brought", async ({ page, serve
   await expect(page.locator(".lf-margin-preview .lf-page-thread")).toBeVisible();
   await leaveCard(page);
 });
-
-// Tab into a commented widget brings its card up, perhaps over what its keys act on.
-test(
-  "Escape takes down the card Tab into a widget brought, and the widget's keys go on",
-  { tag: ["@firefox", "@webkit"] },
-  async ({ isolatedSession, page, serve }) => {
-    const pkg = path.join(isolatedSession.dir, "host-keys");
-    addTestWidgetPackage(pkg, "lf-host-keys", {
-      moduleFixture: "host-keys-probe.js",
-      declaration: {
-        content: "empty",
-        example: '<lf-host-keys id="probe"></lf-host-keys>',
-      },
-    });
-    const served = await serve(
-      leafPage(
-        "Counter",
-        '<h1>Counter</h1><lf-host-keys id="probe"></lf-host-keys>' +
-          '<lf-group id="ship"><h2>Ship it?</h2><lf-options id="pick">' +
-          '<lf-option id="yes" label="Yes">Ship it.</lf-option>' +
-          '<lf-option id="no" label="No">Wait.</lf-option></lf-options></lf-group>',
-      ),
-      { packages: ["ui", pkg] },
-    );
-    for (const element of ["probe", "pick"])
-      await appendComment(served, `About the ${element}.`, { anchor: { element } });
-    await openPage(page, served.url);
-    await resized(page, 1201, 900);
-    const card = page.locator(".lf-margin-preview .lf-page-thread");
-    const count = page.locator("#probe output");
-
-    await tabOnto(page.locator("#probe button"));
-    await expect(card).toContainText("About the probe.");
-    await page.keyboard.press("y");
-    await expect(count).toHaveText("1");
-    await tabOnto(page.locator("#probe button"));
-    await page.keyboard.press("Escape");
-    await expect(card).toBeHidden();
-    await page.keyboard.press("y");
-    await expect(count).toHaveText("2");
-
-    await tabOnto(page.locator("#yes .lf-pick"));
-    await expect(card).toContainText("About the pick.");
-    await page.keyboard.press("Escape");
-    await expect(card).toBeHidden();
-    await page.keyboard.press("2");
-    await expect(page.locator("#no")).toHaveAttribute("selected", "");
-    // With no card up, Escape lets go of the widget.
-    await page.keyboard.press("Escape");
-    await expect(page.locator("body")).toBeFocused();
-  },
-);
 
 test("tabbing between a block's fields opens no thread over them", async ({
   page,

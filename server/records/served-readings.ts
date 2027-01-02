@@ -390,6 +390,10 @@ const WorkflowBase = {
     Schema.Boolean,
     "Whether a turn of the agent's has taken it in: a harness opened it into one, handed it back, or the agent started or began answering it.",
   ),
+  waits_on: doc(
+    Schema.NullOr(Schema.Struct({ call: NullableString })),
+    "While no turn has taken it in and the session is at work: the call the session has to finish first, in the agent's own words, or null where the page has no work in hand or the session runs no call it described.",
+  ),
   ts: NullableString,
   delivery_seq: NullableInt,
   delivery_session: NullableString,
@@ -690,18 +694,6 @@ export const ServedMessage = named(
   "A logged comment or reply as a served thread holds it, with its latest edit's words, and its current content version (`threads.contentVersion`), which the browser marks read once its words have been shown. An agent's message carries the name it is shown under as `agent` (`events.agentName`).",
 );
 export type ServedMessage = typeof ServedMessage.Type;
-
-named(
-  "ContentVersion",
-  Schema.Struct({
-    message: doc(Schema.String, "The message's event id."),
-    version: doc(
-      Schema.String,
-      "The content version's id, which a `read` event names.",
-    ),
-  }),
-  "One version of an agent message's content: the message, and its latest edit's id or else its own (`threads.contentVersion`).",
-);
 
 // --- Questions, tasks, and work lists ---
 

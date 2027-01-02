@@ -93,7 +93,12 @@ import { byRenderedOrder, closestAcross } from "../shared/shadow-tree.js";
 import { motionPlays } from "../dom/motion.js";
 import { motionTime } from "../lib/motion-timing.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
-import { followDrawn, pageQueryAll, saysInline } from "../readings/passages.js";
+import {
+  followDrawn,
+  pageDocument,
+  pageQueryAll,
+  saysInline,
+} from "../readings/passages.js";
 import {
   renderInline,
   InlineSchema,
@@ -1393,8 +1398,29 @@ const MediaKeysMessage = UiSchema.TaggedEnum({
 // unless it leads to its own image, else an image `isZoomableImage` accepts.
 const pressedImages = Subscription.make("MediaKeys.pressed", null, () =>
   listenEvents<typeof MediaKeysMessage.Type>((_send, signal) => {
+    // A script or widget that changes the page as an image is pressed, as by drawing a field
+    // that labels the spot, has answered the press, and the viewer would cover the answer.
+    // What Leaf paints on the page as it hears a press is no answer.
+    let answered = false;
+    const answers = new MutationObserver((changes) => {
+      answered ||= changes.some(
+        ({ attributeName }) => !attributeName?.startsWith("data-lf-"),
+      );
+    });
+    const pressing = ({ target }: MouseEvent) => {
+      answers.disconnect();
+      answered = false;
+      if (target instanceof HTMLImageElement)
+        answers.observe(pageDocument(), {
+          attributes: true,
+          characterData: true,
+          childList: true,
+          subtree: true,
+        });
+    };
     const pressed = (event: MouseEvent) => {
-      if (event.defaultPrevented || !plainPress(event)) return;
+      answers.disconnect();
+      if (answered || event.defaultPrevented || !plainPress(event)) return;
       // The path ends at the document and the window, and an element whose id is
       // `matches` puts an object at `window.matches`, so only elements are asked.
       const path = event
@@ -1409,7 +1435,8 @@ const pressedImages = Subscription.make("MediaKeys.pressed", null, () =>
       event.preventDefault();
       openViewer(opened, focused(readAtom));
     };
-    document.addEventListener("click", pressed, { signal });
+    window.addEventListener("click", pressing, { capture: true, signal });
+    window.addEventListener("click", pressed, { signal });
   }),
 );
 /** Enter on an image the viewer opens, reported while the user is on one, and a press

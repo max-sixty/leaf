@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Recipe card design</title>
+<meta name="description" content="Try photo shape, name size, details and save button on nine recipe cards, then send the card you like.">
+<link rel="stylesheet" href="/page/styles.css">
+<script type="module" src="/page/save.js"></script>
+</head>
+<body>
+<main class="layout-column">
+  <div id="intro" data-width="available">
+  <h1>A recipe card worth clicking</h1>
+  <p class="lede">Your front page is rows of cards, and nobody clicks the good ones. Change the card and all nine change with it. Send me the one you like and I'll write it up as HTML and CSS for your site.</p>
+  </div>
+  <lf-playground id="card-design" label="Which card should the front page use?" controls="rail" data-width="available">
+  <form>
+    <fieldset>
+      <button id="preset-reason" type="button" commandfor="card-design" command="--set" value="shape=wide&amp;size=25&amp;why=true&amp;rating=true&amp;time=true&amp;ingredients=false&amp;level=false&amp;save=photo"><span class='lf-recommended'>Give a reason</span> <small>Says why to cook it, so a great recipe stands out from an ordinary one.</small></button>
+      <button id="preset-picture" type="button" commandfor="card-design" command="--set" value="shape=tall&amp;size=18&amp;why=false&amp;rating=true&amp;time=false&amp;ingredients=false&amp;level=false&amp;save=photo">Picture first <small>Tall photo, small name. Needs strong photos.</small></button>
+      <button id="preset-tonight" type="button" commandfor="card-design" command="--set" value="shape=round&amp;size=20&amp;why=false&amp;rating=true&amp;time=true&amp;ingredients=true&amp;level=true&amp;save=foot">Can I cook it tonight? <small>Every fact and a labelled Save. The busiest card.</small></button>
+    </fieldset>
+    <fieldset>
+        <fieldset id="set-shape">
+          <legend>Photo shape</legend>
+          <label id="shape-wide"><input type="radio" name="shape" value="wide"> Wide <small>More cards fit a screen. Crops top and bottom.</small></label>
+          <label id="shape-square"><input type="radio" name="shape" value="square" checked> Square <small>Keeps a whole plate in the picture.</small></label>
+          <label id="shape-tall"><input type="radio" name="shape" value="tall"> Tall <small>Most food, longest page. Crops the sides.</small></label>
+          <label id="shape-round"><input type="radio" name="shape" value="round"> Round <small>Needs the dish centred in every photo.</small></label>
+        </fieldset>
+        <label id="set-size" for="size">Name size, <output for="size">20</output> px
+          <input type="range" id="size" name="size" min="15" max="32" value="20">
+        </label>
+        <fieldset id="set-details">
+          <legend>Details</legend>
+          <label id="show-why"><input type="checkbox" name="why"> Why cook it</label>
+          <label id="show-rating"><input type="checkbox" name="rating" checked> Rating</label>
+          <label id="show-time"><input type="checkbox" name="time" checked> Time</label>
+          <label id="show-ingredients"><input type="checkbox" name="ingredients"> Ingredients</label>
+          <label id="show-level"><input type="checkbox" name="level"> Difficulty</label>
+        </fieldset>
+        <fieldset id="set-save">
+          <legend>Save button</legend>
+          <label id="save-photo"><input type="radio" name="save" value="photo" checked> On the photo <small>Covers a corner of the picture.</small></label>
+          <label id="save-name"><input type="radio" name="save" value="name"> By the name <small>Names wrap sooner to make room.</small></label>
+          <label id="save-foot"><input type="radio" name="save" value="foot"> At the foot <small>Says Save in words. Adds a row to every card.</small></label>
+        </fieldset>
+    </fieldset>
+    <footer>
+      <button>Send this card</button>
+      <button type="reset">Reset</button>
+    </footer>
+  </form>
+  <figure id="front-page">
+    <figcaption><strong>Front page</strong> <p>I invented the recipes and ratings and drew the pictures.</p></figcaption>
+    <div class="site"><div class="cards">
+      <article class="card" id="card-gnocchi">
+        <div class="photo"><img id="photo-gnocchi" src="/page/img/gnocchi.jpg" alt="A blue plate of fried gnocchi with sage leaves" width="800" height="800"></div>
+        <h3 class="name">Brown butter gnocchi with crispy sage</h3>
+        <p class="why">Shop-bought gnocchi, fried until the edges crunch.</p>
+        <ul class="facts">
+          <li class="rating"><span class="star" aria-hidden="true">★</span> 4.8<span class="sr"> out of 5</span></li>
+          <li class="time">25 min</li>
+          <li class="ingredients">6 ingredients</li>
+          <li class="level">Easy</li>
+        </ul>
+        <button type="button" class="save" aria-pressed="false" aria-label="Save Brown butter gnocchi with crispy sage"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 3.5h11v17L12 16l-5.5 4.5z"/></svg><span class="word">Save</span></button>
+      </article>
+      <article class="card" id="card-aubergine">
+        <div class="photo"><img id="photo-aubergine" src="/page/img/aubergine.jpg" alt="Three glazed aubergine halves on white rice" width="800" height="800"></div>
+        <h3 class="name">Sticky miso aubergine on rice</h3>
+        <p class="why">Tastes like a slow roast and needs one tray.</p>
+        <ul class="facts">
+          <li class="rating"><span class="star" aria-hidden="true">★</span> 4.9<span class="sr"> out of 5</span></li>
+          <li class="time">45 min</li>
+          <li class="ingredients">8 ingredients</li>
+          <li class="level">Easy</li>
+        </ul>
+        <button type="button" class="save" aria-pressed="false" aria-label="Save Sticky miso aubergine on rice"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 3.5h11v17L12 16l-5.5 4.5z"/></svg><span class="word">Save</span></button>
+      </article>
+      <article class="card" id="card-toast">
+        <div class="photo"><img id="photo-toast" src="/page/img/toast.jpg" alt="Two slices of toast covered in tomato and basil" width="800" height="800"></div>
+        <h3 class="name">Tuesday tomato toast</h3>
+        <p class="why">Salt the tomatoes first and the bread stays crisp.</p>
+        <ul class="facts">
+          <li class="rating"><span class="star" aria-hidden="true">★</span> 4.1<span class="sr"> out of 5</span></li>
+          <li class="time">10 min</li>
+          <li class="ingredients">5 ingredients</li>
+          <li class="level">Easy</li>
+        </ul>
+        <button type="button" class="save" aria-pressed="false" aria-label="Save Tuesday tomato toast"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 3.5h11v17L12 16l-5.5 4.5z"/></svg><span class="word">Save</span></button>
+      </article>
+      <article class="card" id="card-prawns">
+        <div class="photo"><img id="photo-prawns" src="/page/img/prawns.jpg" alt="Prawns in red oil in a black pan" width="800" height="800"></div>
+        <h3 class="name">Chilli garlic prawns</h3>
+        <p class="why">The oil left in the pan is the best part, so buy bread.</p>
+        <ul class="facts">
+          <li class="rating"><span class="star" aria-hidden="true">★</span> 4.7<span class="sr"> out of 5</span></li>
+          <li class="time">15 min</li>
+          <li class="ingredients">7 ingredients</li>
+          <li class="level">Medium</li>
+        </ul>
+        <button type="button" class="save" aria-pressed="false" aria-label="Save Chilli garlic prawns"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 3.5h11v17L12 16l-5.5 4.5z"/></svg><span class="word">Save</span></button>
+      </article>
+      <article class="card" id="card-soup">
+        <div class="photo"><img id="photo-soup" src="/page/img/soup.jpg" alt="An orange bowl of bean soup with lemon slices" width="800" height="800"></div>
+        <h3 class="name">Lemon and white bean soup</h3>
+        <p class="why">Two tins and a lemon, and it tastes like you tried.</p>
+        <ul class="facts">
+          <li class="rating"><span class="star" aria-hidden="true">★</span> 4.4<span class="sr"> out of 5</span></li>
+          <li class="time">30 min</li>
+          <li class="ingredients">9 ingredients</li>
+          <li class="level">Easy</li>
+        </ul>
+        <button type="button" class="save" aria-pressed="false" aria-label="Save Lemon and white bean soup"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 3.5h11v17L12 16l-5.5 4.5z"/></svg><span class="word">Save</span></button>
+      </article>
+      <article class="card" id="card-galette">
+        <div class="photo"><img id="photo-galette" src="/page/img/galette.jpg" alt="A round open pie filled with blackberries" width="800" height="800"></div>
+        <h3 class="name">Blackberry galette</h3>
+        <p class="why">A pie with no tin. The messier the fold, the better.</p>
+        <ul class="facts">
+          <li class="rating"><span class="star" aria-hidden="true">★</span> 4.8<span class="sr"> out of 5</span></li>
+          <li class="time">1 hr 10</li>
+          <li class="ingredients">7 ingredients</li>
+          <li class="level">Medium</li>
+        </ul>
+        <button type="button" class="save" aria-pressed="false" aria-label="Save Blackberry galette"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 3.5h11v17L12 16l-5.5 4.5z"/></svg><span class="word">Save</span></button>
+      </article>
+      <article class="card" id="card-leeks">
+        <div class="photo"><img id="photo-leeks" src="/page/img/leeks.jpg" alt="Charred leeks on red sauce on an oval platter" width="800" height="800"></div>
+        <h3 class="name">Charred leeks with almond romesco</h3>
+        <p class="why">Burn them on purpose. The middles turn to silk.</p>
+        <ul class="facts">
+          <li class="rating"><span class="star" aria-hidden="true">★</span> 4.3<span class="sr"> out of 5</span></li>
+          <li class="time">40 min</li>
+          <li class="ingredients">10 ingredients</li>
+          <li class="level">Medium</li>
+        </ul>
+        <button type="button" class="save" aria-pressed="false" aria-label="Save Charred leeks with almond romesco"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 3.5h11v17L12 16l-5.5 4.5z"/></svg><span class="word">Save</span></button>
+      </article>
+      <article class="card" id="card-shakshuka">
+        <div class="photo"><img id="photo-shakshuka" src="/page/img/shakshuka.jpg" alt="Five eggs in a pan of chopped greens" width="800" height="800"></div>
+        <h3 class="name">Green shakshuka</h3>
+        <p class="why">Uses up every tired green in the fridge.</p>
+        <ul class="facts">
+          <li class="rating"><span class="star" aria-hidden="true">★</span> 4.6<span class="sr"> out of 5</span></li>
+          <li class="time">25 min</li>
+          <li class="ingredients">11 ingredients</li>
+          <li class="level">Easy</li>
+        </ul>
+        <button type="button" class="save" aria-pressed="false" aria-label="Save Green shakshuka"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 3.5h11v17L12 16l-5.5 4.5z"/></svg><span class="word">Save</span></button>
+      </article>
+      <article class="card" id="card-cake">
+        <div class="photo"><img id="photo-cake" src="/page/img/cake.jpg" alt="A dark chocolate cake with one slice gone" width="800" height="800"></div>
+        <h3 class="name">Olive oil chocolate cake</h3>
+        <p class="why">One bowl, no mixer, and better on the second day.</p>
+        <ul class="facts">
+          <li class="rating"><span class="star" aria-hidden="true">★</span> 4.9<span class="sr"> out of 5</span></li>
+          <li class="time">55 min</li>
+          <li class="ingredients">8 ingredients</li>
+          <li class="level">Medium</li>
+        </ul>
+        <button type="button" class="save" aria-pressed="false" aria-label="Save Olive oil chocolate cake"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 3.5h11v17L12 16l-5.5 4.5z"/></svg><span class="word">Save</span></button>
+      </article>
+    </div></div>
+  </figure>
+  </lf-playground>
+</main>
+</body>
+</html>

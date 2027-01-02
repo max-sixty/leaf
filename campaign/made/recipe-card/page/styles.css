@@ -1,0 +1,89 @@
+:root {
+  color-scheme: light dark;
+  --lf-paper: light-dark(#eef0ee, #171a19);
+  --lf-ink: light-dark(#1d2421, #e9eeeb);
+  --lf-accent: light-dark(#a3264f, #f08bab);
+}
+body { margin: 0; background: var(--lf-paper); color: var(--lf-ink); font: 16px/1.5 var(--lf-sans); }
+h1 { margin: 0 0 6px; font-size: 1.75rem; line-height: 1.15; letter-spacing: -.015em; text-wrap: balance; }
+.lede { margin: 0; max-width: 100ch; text-wrap: pretty; }
+main.layout-column { padding-block: 16px 40px; }
+#card-design { margin-block: 14px 0; }
+#set-details { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
+
+/* The recipe site */
+.site {
+  container-type: inline-size;
+  --ground: light-dark(#fff, #221d22);
+  --type: light-dark(#2b1826, #f6edf2);
+  --quiet: light-dark(#6a5564, #bcaab6);
+  --berry: light-dark(#a3264f, #ff9dbb);
+  --line: light-dark(#dccfd7, #4d414a);
+  padding: clamp(14px, 2.4vw, 28px);
+  border: 1px solid var(--lf-rule);
+  border-radius: 10px;
+  background: var(--ground);
+  color: var(--type);
+  font: 15px/1.4 Seravek, "Gill Sans Nova", Ubuntu, Calibri, "Source Sans 3", "DejaVu Sans", sans-serif;
+}
+.cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 26px; margin-bottom: -32px; }
+@container (width >= 30rem) { .cards { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+/* Five shared rows, so names and facts stay level across a row of cards. */
+.card {
+  display: grid;
+  grid-row: span 5;
+  grid-template-rows: subgrid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding-bottom: 32px;
+  align-items: start;
+}
+.photo { grid-area: 1 / 1 / 2 / -1; aspect-ratio: 1; overflow: hidden; border-radius: 8px; }
+.photo img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.name {
+  grid-area: 2 / 1 / 3 / -1;
+  margin: 12px 0 0;
+  font-size: calc(var(--lf-playground-field-size, 20) * 1px);
+  font-weight: 700;
+  line-height: 1.14;
+  letter-spacing: -.012em;
+  overflow-wrap: break-word;
+  text-wrap: balance;
+}
+.why { grid-area: 3 / 1 / 4 / -1; margin: 6px 0 0; color: var(--quiet); text-wrap: pretty; }
+.facts { grid-area: 4 / 1 / 5 / -1; display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 8px 0 0; padding: 0; list-style: none; font-size: 14px; font-variant-numeric: tabular-nums; }
+.rating { font-weight: 700; }
+.star { color: light-dark(#c77700, #ffc04d); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+#front-page .save {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  box-sizing: border-box; min-width: 44px; height: 44px; margin: 0; padding: 0;
+  border: 1px solid transparent; border-radius: 999px;
+  background: var(--ground); color: var(--berry);
+  font: inherit; font-weight: 700; cursor: pointer;
+}
+.save svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
+#front-page .save[aria-pressed="true"] svg { fill: currentColor; }
+#front-page .save:focus-visible { outline: 3px solid var(--berry); outline-offset: 2px; }
+.save .word { display: none; }
+
+/* Photo shape */
+#card-design[data-lf-playground-field-shape="wide"] .photo { aspect-ratio: 16 / 10; }
+#card-design[data-lf-playground-field-shape="tall"] .photo { aspect-ratio: 4 / 5; }
+#card-design[data-lf-playground-field-shape="round"] .photo { border-radius: 50%; }
+
+/* Details */
+#card-design[data-lf-playground-field-why="false"] .why,
+#card-design[data-lf-playground-field-rating="false"] .rating,
+#card-design[data-lf-playground-field-time="false"] .time,
+#card-design[data-lf-playground-field-ingredients="false"] .ingredients,
+#card-design[data-lf-playground-field-level="false"] .level { display: none; }
+#card-design[data-lf-playground-field-rating="false"][data-lf-playground-field-time="false"][data-lf-playground-field-ingredients="false"][data-lf-playground-field-level="false"] .facts { display: none; }
+
+/* Save button */
+#card-design[data-lf-playground-field-save="photo"] .save { grid-area: 1 / 2; margin: 10px; box-shadow: 0 1px 5px rgb(0 0 0 / .35); z-index: 1; }
+#card-design[data-lf-playground-field-save="name"] .name { grid-column: 1 / 2; }
+#card-design[data-lf-playground-field-save="name"] .save { grid-area: 2 / 2; margin: 4px -8px 0 4px; background: none; }
+#card-design[data-lf-playground-field-save="foot"] .save { grid-area: 5 / 1 / 6 / -1; margin-top: 12px; border-color: var(--line); border-radius: 8px; }
+#card-design[data-lf-playground-field-save="foot"] .word { display: inline; }

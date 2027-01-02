@@ -987,7 +987,7 @@ test("a choice in a thread the page shows stays there with Questions open", asyn
 });
 
 test(
-  "a thread choice's card keeps showing the choice as its thread opens and closes",
+  "a thread choice stands in its card while the walk is there, and in Questions once it closes",
   { tag: "@firefox" },
   async ({ page, serve }) => {
     const served = await serve(
@@ -1018,16 +1018,16 @@ test(
     await page.keyboard.press("q");
     await expect(margin.locator("#ship")).toBeVisible();
     await expect(view).toBeVisible();
-    await expect(card.locator("#ship")).toBeVisible();
+    await expect(card.locator("#ship")).toBeHidden();
 
     await sending(page, "the margin pick", () => page.keyboard.press("1"));
     await expect(margin.locator("#ship-friday")).toHaveAttribute("selected", "");
-    await expect(card.locator("#ship-friday")).toHaveAttribute("selected", "");
 
     await page.keyboard.press("Escape");
     await expect(margin.locator("#ship")).toBeHidden();
     await expect(view).toBeVisible();
-    await expect(card.locator("#ship")).toBeVisible();
+    await openLine(card);
+    await expect(card.locator("#ship-friday")).toHaveAttribute("selected", "");
   },
 );
 

@@ -1,7 +1,7 @@
 /* Leaf's own landing: the scroll that brings a target clear of the chrome
    (readings/landing-scroll.ts), the band it lands targets in, and the moment a trip's
    landing starts. */
-import { landingBand } from "/runtime/check-api.js";
+import { landingBand, scrollMargin } from "/runtime/check-api.js";
 import { scrollIntoView } from "/runtime/leaf.js";
 
 /** Bring `target` clear of the panel as a Tab's arrival does, moving nothing where the
@@ -22,7 +22,7 @@ export function band(): { top: number; bottom: number } {
 /** Where the page lands the top of `target` in the window: the top of its band, past the
  *  room `target` keeps above it. */
 export function landingTop(target: Element): number {
-  return band().top + Number.parseFloat(getComputedStyle(target).scrollMarginTop);
+  return band().top + scrollMargin(target);
 }
 
 /** Run `then` once, before the next trip's first frame. A trip adds its return stop and

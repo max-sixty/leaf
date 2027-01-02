@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sign-up password step</title>
+<meta name="description" content="Type in a sign-up form and choose when it points out a password mistake, how it helps, and what it says.">
+<link rel="stylesheet" href="/page/styles.css">
+<script type="module" src="/page/signup.js"></script>
+</head>
+<body>
+<main>
+  <h1>The password step in sign-up</h1>
+  <p id="intro">People give up on sign-up at the password. Change the settings, type in the form, and press <strong>Build this version</strong> when it feels right. I haven’t seen your form: its fields and password rules here are stand-ins, and the build will use yours.</p>
+
+  <div id="bench">
+  <lf-playground id="password-step" label="Which password step should I build?" controls="rail">
+    <form>
+      <fieldset>
+        <fieldset id="when">
+          <legend>Point out a mistake</legend>
+          <label id="when-typing"><input type="radio" name="when" value="while-typing"> While typing <small>Red from the first letter, before anyone could have finished</small></label>
+          <label id="when-leaving"><input type="radio" name="when" value="on-leaving-field" checked> <span class="lf-recommended">On leaving the field</span> <small>Lets them finish, and tells them while the password is still in mind</small></label>
+          <label id="when-submit"><input type="radio" name="when" value="on-create-account"> On Create account <small>Quiet until the button, then sends them back up the form</small></label>
+        </fieldset>
+        <fieldset id="help">
+          <legend>Password help</legend>
+          <label id="help-rules"><input type="radio" name="help" value="rules-listed" checked> <span class="lf-recommended">Rules listed</span> <small>Everything asked for is there at the start, and ticks off as it’s met</small></label>
+          <label id="help-bar"><input type="radio" name="help" value="strength-bar"> Strength bar <small>Takes less room, but can’t say what is missing</small></label>
+          <label id="help-both"><input type="radio" name="help" value="both"> Both <small>The most to read, and the two say much the same thing</small></label>
+        </fieldset>
+        <fieldset id="message">
+          <legend>Message</legend>
+          <label id="message-fix"><input type="radio" name="message" value="what-to-add" checked> <span class="lf-recommended">“Add a number”</span> <small>Says what to do next, counting only what’s left</small></label>
+          <label id="message-rule"><input type="radio" name="message" value="the-rule"> “Must have a number” <small>States the rule that was broken</small></label>
+          <label id="message-generic"><input type="radio" name="message" value="just-invalid"> “Invalid password” <small>Says it’s wrong and leaves them to work out why</small></label>
+        </fieldset>
+      </fieldset>
+      <footer>
+        <button>Build this version</button>
+        <button type="reset">Reset</button>
+      </footer>
+    </form>
+
+    <div id="preview">
+      <section id="live" aria-labelledby="live-title">
+        <h2 id="live-title">Type in this one</h2>
+        <p class="note">Make up a password. It isn’t saved or sent.</p>
+        <div class="product" id="signup" role="form" aria-label="Sample sign-up form">
+          <p class="product-title">Create your account</p>
+          <div class="field" id="email-field">
+            <label for="email">Email</label>
+            <input id="email" type="text" inputmode="email" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="email-error">
+            <p class="error one" id="email-error" role="status"></p>
+          </div>
+          <div class="field" id="password-field">
+            <label for="password">Password</label>
+            <input id="password" type="password" autocomplete="new-password" aria-describedby="password-help password-error">
+            <div class="help" id="password-help"></div>
+            <p class="error" id="password-error" role="status"></p>
+          </div>
+          <button type="button" id="create">Create account</button>
+          <p class="done" id="done" role="status"></p>
+        </div>
+        <button type="button" id="clear">Clear and start again</button>
+      </section>
+      <section id="moments" aria-labelledby="moments-title">
+        <h2 id="moments-title">One attempt, at three moments</h2>
+        <p class="note">Someone types “sunny”, which breaks all three rules.</p>
+        <div id="stills"></div>
+      </section>
+    </div>
+  </lf-playground>
+  </div>
+  <p class="note" id="constant">In every version, a mistake that has been pointed out updates as they type and goes once it’s fixed, and Create account always checks both fields. The small notch under an option marks the one I’d pick.</p>
+</main>
+</body>
+</html>

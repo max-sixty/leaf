@@ -17,9 +17,12 @@
    `t`, `q`, `j` and `d` walk, `r` resolves, and `c` or Enter opens the box again for a
    follow-up. The user chose this over keeping the caret in the box for a quick
    follow-up: a walk key pressed just after Send is far more common than words typed
-   on, and in the box it types a letter instead. A package's reader that `keeps` them,
-   as a chat's does, leaves them in the box (destination.js, `keepsWriter`). Returning to
-   the page is a separate navigation gesture. */
+   on, and in the box it types a letter instead. One who went straight to the box from a
+   widget with keys is back in that widget instead (editor-sessions.js, `wroteFrom`), so
+   its keys go on, and the same walks, `r` and `c` still answer there unless the widget
+   binds them. A package's reader that `keeps` them, as a chat's does, leaves them in the
+   box (destination.js, `keepsWriter`). Returning to any other place on the page is a
+   separate navigation gesture. */
 import { fitsWhole, scrollIntoView } from "../../readings/landing-scroll.js";
 import { seenRect } from "../../dom/geometry.js";
 import { focusDestination, focused } from "../../dom/focus.js";
@@ -92,14 +95,18 @@ function returnToThread(thread: Element) {
   if (!(box && seenRect(box, new Map()))) scrollIntoView(thread, { block: "nearest" });
 }
 
-// Send ends text entry and keeps the user in the conversation (the header): from `node`,
-// the box sent from or the thread a send started, it hands them back as Escape from the
-// box does, keeping the draft's session, which the send's acceptance ends
-// (replies.js). Leaving the card belongs to navigation, not Send.
-export function landSent(node: Element) {
+// Send ends text entry (the header): from `node`, the box sent from or the thread a send
+// started, it hands them back to `widget`, the widget they went straight to the box from,
+// while it is in view, with the thread still open beside it, else as Escape from the box
+// does. It keeps the draft's session, which the send's acceptance ends (replies.js).
+// Leaving the card belongs to navigation, not Send.
+export function landSent(node: Element, widget: readonly Element[] = []) {
   const back = backFrom(node);
   if (!back) return;
-  goBack(back);
+  const returned = widget.some(
+    (at) => seenRect(at, new Map()) && focusDestination(at, "return"),
+  );
+  if (!returned) goBack(back);
   awaitAnswer(back.target);
 }
 

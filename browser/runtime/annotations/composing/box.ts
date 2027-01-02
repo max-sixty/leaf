@@ -107,6 +107,7 @@ import {
   EditorSessions,
   type InputField,
   userInAtom,
+  wroteFrom,
 } from "../../records/editor-sessions.js";
 import { readAttachedMedia } from "../../records/media.js";
 import type { ThreadActions } from "../../records/thread/actions.js";
@@ -841,6 +842,7 @@ const make = Effect.gen(function* () {
       : (get(placement.atom)?.frame() ?? null);
     const point = pointIn(get, targetAt(get, anchor));
     const from = heldAt();
+    const widget = wroteFrom(get);
     const intent = retainUserIntent();
     const sent = sendMessage(
       ctx,
@@ -882,8 +884,9 @@ const make = Effect.gen(function* () {
     const available = () =>
       !get(box.atom).on && loadDraft(ctx) === null && !pageSelection();
     if (lands && available() && intent()) {
-      // Land where any send leaves the user (`landSent`): on the conversation's card or
-      // title, never back on its page target.
+      // Land where any send leaves the user (`landSent`): on the widget with keys they
+      // came from, else on the conversation's card or title, never back on any other page
+      // target.
       const destination = await threads.open(sent.id, {
         part: "thread",
         focus: true,
@@ -893,7 +896,8 @@ const make = Effect.gen(function* () {
         origin,
       });
       const thread = destination && closestAcross(destination, THREAD);
-      if (available() && intent() && thread) intent.handoff(() => landSent(thread));
+      if (available() && intent() && thread)
+        intent.handoff(() => landSent(thread, widget));
     }
     // A send that lands the user nowhere, its conversation unshown or a later gesture
     // taking over, lets them go from the box it took down.

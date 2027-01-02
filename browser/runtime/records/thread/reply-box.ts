@@ -8,6 +8,7 @@
 import { offerAttributes } from "../../lib/controls.js";
 import {
   Atom,
+  AtomRegistry,
   Command,
   Component,
   Effect,
@@ -26,7 +27,7 @@ import { TEXT_FIELD } from "../../dom/control-selectors.js";
 import { runsIf } from "../../dom/keyboard/key-reading.js";
 import { createHeightTransition, type HeightTransition } from "../../dom/motion.js";
 import { editable } from "../../state/thread/model.js";
-import { EditorSessions, sessionAtom } from "../editor-sessions.js";
+import { EditorSessions, sessionAtom, wroteFrom } from "../editor-sessions.js";
 import { threadNamed, threadStateAtom } from "./state.js";
 import { ThreadActions } from "./actions.js";
 import { CommentField, RestPressSchema, CommentFieldProps } from "../comment-field.js";
@@ -107,6 +108,7 @@ const sendLayer = SendReply.toLayer(
   Effect.gen(function* () {
     const { commands, keepsWriter } = yield* ThreadActions;
     const sessions = yield* EditorSessions;
+    const registry = yield* AtomRegistry.AtomRegistry;
     return ({ thread, raw, lands }) =>
       Effect.gen(function* () {
         const refs = yield* Renderer.Refs;
@@ -115,6 +117,7 @@ const sendLayer = SendReply.toLayer(
         if (!row || !input) return null;
         const ctx = replyContext(thread);
         const foot = readSendFoot(input);
+        const from = wroteFrom((atom) => registry.get(atom));
         const shrink = replyShrink(row);
         if (shrink && !shrink.active()) shrink.cancel();
         shrink?.capture();
@@ -134,7 +137,7 @@ const sendLayer = SendReply.toLayer(
           return null;
         }
         if (!lands) return null;
-        if (!keepsWriter(input)) landSent(input);
+        if (!keepsWriter(input)) landSent(input, from);
         return { foot };
       });
   }),

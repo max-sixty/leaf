@@ -57,18 +57,26 @@ import {
   FiberMap,
   FiberSet,
   Layer,
+  Option,
   RcMap,
   Scope,
 } from "/vendor/effect-ui.js";
 import { unhandledKeyedRunner, unhandledRunner } from "../base/effect-runtime.js";
 import { withRenderingHold } from "../base/rendering.js";
+import { inChrome } from "../base/ui-marks.js";
 import {
   invalidate,
   invalidation,
   readAtom,
   type AtomRead,
 } from "../base/state-atom.js";
-import { focusDestination, focused, onLocationChange } from "../dom/focus.js";
+import {
+  focusDestination,
+  focused,
+  keysStartAt,
+  onLocationChange,
+} from "../dom/focus.js";
+import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import { drawn, typesText } from "../dom/focus-targets.js";
 import { dragHeld, onPressAway, pressHeld } from "../dom/press.js";
 import { entryInputCount } from "../dom/user-inputs.js";
@@ -172,6 +180,24 @@ export const SESSION = "data-lf-session";
 /** The session the node stands in, by the box or control naming it (`SESSION`). */
 export const sessionAt = (node: Node | null | undefined) =>
   closestAcross(node ?? null, `[${SESSION}]`)?.getAttribute(SESSION) ?? null;
+
+type Writing = Readonly<{ session: string | null; from: readonly Element[] }>;
+const writing = Atom.make((get): Writing => {
+  const at = get(keysStartAt);
+  const session = sessionAt(at);
+  const was = Option.getOrNull(get.self<Writing>());
+  if (session !== null)
+    return {
+      session,
+      from: was && [null, session].includes(was.session) ? was.from : [],
+    };
+  const widget = inChrome(at) ? null : closestAcross(at, `[${KEY_SCOPE}]`);
+  return { session, from: at && widget ? [at, widget] : [] };
+});
+/** The widget whose keys the user went straight from into the box they are in: the control
+ *  those keys started from, then the widget, which stands where a redraw replaced the
+ *  control. None where they came from anywhere else, such as the thread's own card. */
+export const wroteFrom = (get: AtomRead) => get(writing).from;
 
 /** The sessions the user is writing in, by key. The engagement of each is written as it
  *  begins and as it ends, and nowhere else. */
@@ -495,6 +521,7 @@ export class EditorSessions extends Context.Service<
         );
       const end = (key: string) => runTask(FiberMap.remove(engaging, key));
 
+      yield* Atom.mount(writing);
       // Focus arriving in a box begins the user's writing there, unless it was only put
       // back in an empty one, as in a box just sent from. In a thread's empty reply it
       // begins only where a Tab brought them in from outside it.

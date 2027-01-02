@@ -30,7 +30,7 @@
    the page, releasing the target, or pressing outside that place dismisses it, but for a
    card the user is writing a reply in, which focus moving leaves standing
    (`followCurrentLocation`). Escape inside closes it beside the target; Send keeps focus
-   on its thread. The card shows the threads of the innermost target holding the user's
+   on its thread, or gives it back to the widget with keys the user wrote from. The card shows the threads of the innermost target holding the user's
    place that has any, up to `questionBound` (records/current-target.js), and never those
    of a target inside it: a thread on a question's options shows from the options, not
    from the question (`arrivedEntry`). No card accompanies a user in the widget that draws

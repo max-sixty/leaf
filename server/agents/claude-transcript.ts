@@ -122,7 +122,9 @@ export const makeClaudeTranscripts = (fs: FileSystem.FileSystem) => {
       const turn = calls.filter(({ since }) => !isBefore(since, opened));
       readings.set(path, { tail: state, calls: turn });
       const latest = turn.at(-1)?.message;
-      const open = turn.filter(({ message, returned }) => message === latest && !returned);
+      const open = turn.filter(
+        ({ message, returned }) => message === latest && !returned,
+      );
       const call =
         open.length > 0
           ? open.find(({ text }) => text !== null)

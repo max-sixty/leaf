@@ -144,7 +144,6 @@ import {
   scrollToEnd,
 } from "../dom/scrolling.js";
 import { runtimeAtoms } from "../state/context.js";
-import { readPageSourceIndex } from "../state/widget-output.js";
 import { sourceHolds, type SourceIndex } from "../state/page-source.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { focused } from "../dom/focus.js";
@@ -1022,7 +1021,7 @@ export function foldedPassage(view: ReadingPlace, before: SourceIndex) {
     if (!switcher) continue;
     const stood = viewChildren(before.byId.get(switcher.id)?.children);
     const theirs = stood.find((member) => sourceHolds(before, member, view.element));
-    const gone = theirs && !readPageSourceIndex(readAtom).byId.has(theirs.attrs.id!);
+    const gone = theirs && !switcher.querySelector(`#${CSS.escape(theirs.attrs.id!)}`);
     if (stood.length && !gone) return null;
   }
   if (words) return closedOver(words.node) && { words: holder };

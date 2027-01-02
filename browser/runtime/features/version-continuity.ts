@@ -407,6 +407,7 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
 
   // The view a revision restores, with the passage the user is at, and whether what they
   // are at is the control they last pressed, as where their pointer still rests on Send.
+  // No record says whether a key pressed the control holding focus, so it counts as pressed.
   function captureThroughRevision() {
     const view = captureView();
     const pressed = get(keysStartAt);

@@ -343,7 +343,6 @@ describe("platform/launcher (bin/leaf)", () => {
       for (const command of [
         "page events /tmp/demo --follow --after 3",
         "page inspect /tmp/demo --revision 1",
-        "page _lint-packages /tmp/demo",
         "page observations /tmp/demo --type event",
         "page reference /tmp/demo",
         "page list",

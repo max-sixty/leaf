@@ -10,6 +10,7 @@
 import { Predicate } from "effect";
 import {
   completeDeclarations,
+  clearable,
   detailSchema,
   elementDeclaration,
   type ElementDeclaration,
@@ -169,7 +170,7 @@ export const pascalCase = (name: string): string =>
 function verbType(entry: ElementDeclaration, verb: string, spec: VerbSpec): string {
   const schema = detailSchema(entry, spec) as JsonSchemaObject;
   const detail = typeOf(schema);
-  const cleared = entry.question === verb ? ['{ "value": null; }'] : [];
+  const cleared = clearable(entry, verb) ? ['{ "value": null; }'] : [];
   const action = ` action: ${[detail, ...cleared].join(" | ")};`;
   if (spec.record?.kind === "position") {
     return `{ kind: "position"; detail: ${detail};${action} }`;
@@ -182,9 +183,7 @@ function verbType(entry: ElementDeclaration, verb: string, spec: VerbSpec): stri
     spec.record?.kind === "attribute"
       ? `${detail} & { "removed"?: { [key: string]: string; }; }`
       : detail;
-  const held = !spec.record
-    ? [`Partial<${detail}>`, ...cleared]
-    : [kept, ...(spec.record.kind === "value" ? ['{ "value": null; }'] : cleared)];
+  const held = !spec.record ? [`Partial<${detail}>`, ...cleared] : [kept, ...cleared];
   return `{ kind: "widget"; detail: ${held.join(" | ")};${action} }`;
 }
 

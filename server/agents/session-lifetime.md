@@ -253,9 +253,13 @@ turn, it does so as well for new input that needs an answer, for each unanswered
 that the agent doesn't have in hand, and for each of the agent's own tasks that is
 waiting or stalled. On leaf.page, where nothing the agent does outlasts its turn
 (`endsWithTurn`), it does so for an unanswered update in hand too. Once Stop has kept a
-turn going, it does so again in that turn only for new input that needs an answer. Where a watch does follow, the turn ends on the
-answer it wrote, and the watch opens another turn for what it left. That answer is then
-the turn's last message, which is all that Claude Code's focus view shows.
+turn going, it does so again in that turn only for new input that needs an answer.
+Where a watch does follow, the turn ends on the answer it wrote, and the watch opens
+another turn for what it left. That answer is then the turn's last message, which is all
+that Claude Code's focus view shows. Codex's terminal prints whatever Stop hands the turn
+over the answer, so there Stop hands a pointer, and only for one the turn was given and
+never read or for input that no adapter would carry. The adapter opens another turn for
+the rest.
 
 **A reminder comes once.** It names the item and what the agent can do about it, and
 isn't given again until the item moves: a new delivery of it, a change of its status, or
@@ -327,8 +331,7 @@ conversation keeps its model. Leaf starts it in the conversation's own folder (`
 in the session's record), the only one Claude Code finds it from, and in the permission
 mode its transcript last had. Where that folder has gone, Leaf starts nothing and the
 page reads the session as `away`. Nobody is there to approve anything, so Leaf allows the
-commands the Leaf skill's `allowed-tools` lists, less `leaf page init`
-(`harnesses/skill-tools.ts`), and asks the agent to say on the page what was refused.
+commands that a comment may have Claude run (`harnesses/skill-tools.ts`), and asks the agent to say on the page what was refused.
 
 One process owns a conversation's turn. While a printed run is at its turn, the hooks of
 a terminal that opens the conversation do nothing, so it takes none of the run's

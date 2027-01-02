@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Overpaying the mortgage</title>
+<meta name="description" content="Try extra monthly payments or a lump sum on a 180,000 mortgage at 4.6%, test a rate rise, and send the plan for a letter to the bank.">
+<link rel="stylesheet" href="/page/styles.css">
+<script type="module" src="/page/page.js"></script>
+</head>
+<body>
+<main>
+<header>
+  <h1>Paying the mortgage off early</h1>
+  <p class="soft lede">You owe 180,000 at 4.6% with 22 years left from January 2027. That's about 1,085 a month, ending January 2049. The amounts below are only an example, so put in your own.</p>
+</header>
+
+<lf-playground id="plan" label="What overpayment plan should the letter ask the bank for?">
+<div class="bench">
+  <div class="result" id="result" aria-live="polite">
+    <div class="figures">
+      <div class="date"><p>Paid off in</p><span class="big" id="r-date"></span><p id="r-sooner"></p></div>
+      <div><p>Interest saved</p><span class="big" id="r-saved"></span><p id="r-scene" class="soft"></p></div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <form class="plan-form" id="plan-form">
+      <div class="field" id="extra-field">
+        <label for="extra">Extra each month</label>
+        <input type="number" id="extra" name="extra" min="0" max="5000" step="any" value="100" required inputmode="decimal" aria-describedby="extra-note">
+        <input type="range" id="extra-slider" form="" data-sets="extra" min="0" max="1000" step="25" value="100" aria-label="Extra each month, slider">
+        <span class="error" id="extra-note"></span>
+      </div>
+      <div class="field" id="lump-field">
+        <label for="lump">Lump sum now</label>
+        <input type="number" id="lump" name="lump" min="0" max="180000" step="any" value="5000" required inputmode="decimal" aria-describedby="lump-note">
+        <input type="range" id="lump-slider" form="" data-sets="lump" min="0" max="50000" step="500" value="5000" aria-label="Lump sum now, slider">
+        <span class="error" id="lump-note"></span>
+      </div>
+      <p class="sends"><strong>Your plan:</strong> <output name="summary" id="summary"></output></p>
+      <button class="send" id="send">Send me this plan</button>
+      <p class="after"><span class="todo">I'll draft the letter on this page for you to check and send.</span><span class="done">Plan sent. The letter will appear on this page for you to check and send.</span></p>
+    </form>
+  </div>
+
+  <figure class="picture" id="balance-figure">
+    <figcaption><h2>What you'd still owe</h2>
+    <p class="key"><span class="k-plan" id="key-plan"></span><span class="k-plain" id="key-plain"></span></p></figcaption>
+    <div id="balance"></div>
+    <p id="readout"></p>
+  </figure>
+
+    <form class="rate-form" id="rate-form">
+      <div class="field" id="rate-field">
+        <label for="rate">What if the rate goes to <output for="rate">4.6</output>%</label>
+        <input type="range" id="rate" name="rate" min="4.6" max="9.6" step="0.1" value="4.6">
+      </div>
+      <div class="field" id="from-field">
+        <label for="from">Starting</label>
+        <select id="from" name="from">
+          <option value="0" selected>Now</option>
+          <option value="1">January 2028</option>
+          <option value="2">January 2029</option>
+          <option value="3">January 2030</option>
+          <option value="5">January 2032</option>
+          <option value="10">January 2037</option>
+        </select>
+      </div>
+    </form>
+</div>
+</lf-playground>
+
+<section id="ways">
+  <h2>Monthly, lump sum, or both</h2>
+  <p class="soft" id="ways-scene"></p>
+  <div class="lf-scroll">
+  <table id="ways-table">
+    <thead><tr><th scope="col">You pay</th><th scope="col">Paid off</th><th scope="col">Sooner by</th><th scope="col">Total interest</th><th scope="col">Saved</th></tr></thead>
+    <tbody id="ways-body"></tbody>
+  </table>
+  </div>
+  <details id="years">
+    <summary>What you'd owe each year</summary>
+    <table id="years-table">
+      <thead><tr><th scope="col">Month</th><th scope="col">Nothing extra</th><th scope="col">Your plan</th></tr></thead>
+      <tbody id="years-body"></tbody>
+    </table>
+  </details>
+</section>
+
+<section id="rates">
+  <h2>If the rate goes up, so does the payment you can't skip</h2>
+  <p class="soft">Your plan, if the rate changes <span id="rates-from"></span>. The extra is yours to stop if the bank's payment gets too high, though you'd then finish later than shown.</p>
+  <div class="lf-scroll">
+  <table id="rates-table">
+    <thead><tr><th scope="col">Rate</th><th scope="col">Bank's payment</th><th scope="col">With your extra</th><th scope="col">Paid off</th><th scope="col">Plan saves</th></tr></thead>
+    <tbody id="rates-body"></tbody>
+  </table>
+  </div>
+</section>
+
+<section id="bank">
+  <h2>What the letter needs to settle with the bank</h2>
+  <ul class="checks">
+    <li id="cap"><h3>Is there a charge for paying early?</h3>
+      <p>Some fixed-rate deals charge for overpaying beyond a yearly limit, often 10% of the balance. <span id="cap-figure"></span> The savings here leave out any charge. The letter will ask for it in writing before any money moves.</p></li>
+    <li id="keep-payment"><h3>Will they keep your payment the same?</h3>
+      <p>After a lump sum, some banks lower the monthly payment and leave the end date alone, which saves much less. The letter will ask them to keep the payment and finish sooner. <span id="lower-example"></span></p></li>
+  </ul>
+  <details id="assumptions">
+    <summary>How the figures are worked out</summary>
+    <ul>
+      <li>Interest is charged monthly at a twelfth of the yearly rate. The first payment is in February 2027.</li>
+      <li>I worked out the 1,085 a month from your balance, rate and years. If your statement says something else, comment here and I'll correct the page.</li>
+      <li>The lump sum goes in straight away, and the extra starts with the next payment.</li>
+      <li>When the rate changes, the bank resets its payment to the amount that would still clear the mortgage in January 2049 without your overpayments. You keep paying your extra on top.</li>
+      <li>Savings compare your plan with paying nothing extra at the same rates.</li>
+    </ul>
+  </details>
+</section>
+</main>
+</body>
+</html>

@@ -1,6 +1,0 @@
-/* As a pane's body, the editor fills the pane and scrolls inside itself, so it takes back
- * the room a pane's body keeps for a scrollbar of its own (layouts.css), which would end
- * its header and line highlight short of the pane's edge. */
-[data-lf-reading-role="pane"] > lf-file-editor {
-  scrollbar-gutter: auto;
-}

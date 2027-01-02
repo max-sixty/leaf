@@ -27,6 +27,7 @@ lf-file-editor {
   padding: 0;
   border: 0;
   border-radius: 0;
+  scrollbar-gutter: auto;
   --lf-top-start: 0px;
 }
 /* What the editor's view draws. One fixed status slot in the header holds the resting

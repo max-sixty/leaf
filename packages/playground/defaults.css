@@ -1151,6 +1151,7 @@ lf-playground[controls="rail"] {
       align-content: stretch;
       min-block-size: 0;
       margin-block: 0;
+      scrollbar-gutter: auto;
 
       &:has(> form ~ form) {
         grid-template-rows: auto auto minmax(max(12rem, 50dvh), 1fr);

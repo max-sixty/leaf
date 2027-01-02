@@ -35,13 +35,15 @@
     font-style: italic;
   }
 }
-/* The foot of a list is shaded while rows go on below it. The ground stands at the end of
- * the rows, where it covers the shade as they reach it. */
+/* A line stands at the foot of a list while rows go on below it. The ground stands at the
+ * end of the rows, where it covers the line as they reach it. It scrolls with the rows, so
+ * it stops at the scrollbar's room, and the line stops there too. */
 :host(.lf-file-tree-rows) [data-file-tree-virtualized-scroll] {
   background:
     linear-gradient(transparent, var(--lf-surface) 60%) 0 calc(100% + 1px) / 100% 32px
       no-repeat local,
-    linear-gradient(var(--lf-rule), var(--lf-rule)) 0 100% / 100% 1px no-repeat;
+    linear-gradient(var(--lf-rule), var(--lf-rule)) 0 100% /
+      calc(100% - var(--trees-scrollbar-gutter-measured, 0px)) 1px no-repeat;
 }
 /* A name has the row's whole width over the two lines a row holds, and the file's counts
  * end its last line, or stand on the next where that line is full. */

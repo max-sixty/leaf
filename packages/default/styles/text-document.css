@@ -384,6 +384,7 @@ lf-text-document iframe.lf-text-document-preview {
    it, with no inset of its own, as a file editor there does. */
 [data-lf-reading-role="pane"] > lf-text-document {
   padding: 0;
+  scrollbar-gutter: auto;
   --lf-top-start: 0px;
   & .lf-text-document-view {
     border: 0;

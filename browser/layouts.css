@@ -685,7 +685,6 @@
         /* A sticking box stops at the scroller's padding edge, so the slot starts where
          * the body's padding says (`--lf-top-start`, elements.css). */
         --lf-top: var(--lf-top-start);
-        scrollbar-gutter: stable;
         --lf-holds-height: 1;
       }
       /* A page's own pane is a task of its own, so a wheel or reading key spent at its

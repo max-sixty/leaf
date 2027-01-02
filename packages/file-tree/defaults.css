@@ -9,6 +9,7 @@ lf-file-tree {
   min-inline-size: 0;
   min-block-size: 0;
   margin: var(--lf-block-gap) 0;
+  scrollbar-gutter: auto;
   --lf-holds-height: 1;
   /* Claims the height a question's group has left (layouts.css). */
   --lf-full-height: inherit;

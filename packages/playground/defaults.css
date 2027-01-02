@@ -112,9 +112,11 @@ lf-playground {
  * radio, matching the submit button's chosen and edited faces. An unchecked sent checkbox
  * leaves its empty box uncovered (outlined in green beside green words) so it never reads
  * as checked or floats a badge over neighboring rows. `::before` anchors to the in-flow
- * input (falling back inside the trailing top corner when page CSS hides the input with
- * `position: absolute`, as on custom radio tiles), and `::after` locks onto `::before`
- * via `anchor(inside)`. */
+ * input and takes its size, or 12px where page CSS shrinks the input out of sight. Where
+ * it hides the input with `position: absolute`, as on custom radio tiles, the mark falls
+ * back to 12px inside the trailing top corner: a tile is often no wider than its words,
+ * and a group that clips its corners would cut a mark outside it. `::after` locks onto
+ * `::before` via `anchor(inside)`. */
 label[data-lf-playground-sent]:not(:has(input:checked)),
 button[command="--set"][data-lf-playground-sent]:not([aria-pressed="true"]) {
   color: var(--lf-ok-ink);
@@ -143,12 +145,12 @@ label[data-lf-playground-sent]:where(
     anchor-name: --lf-playground-mark;
   }
   label[data-lf-playground-sent]::before {
-    --lf-playground-badge: max(16px, anchor-size(height, 16px));
+    --lf-playground-badge: max(12px, anchor-size(height, 12px));
     anchor-name: --lf-playground-badge;
     position-anchor: --lf-playground-mark;
-    inset-block: calc(anchor(center, 12px) - var(--lf-playground-badge) / 2) auto;
+    inset-block: calc(anchor(center, 7px) - var(--lf-playground-badge) / 2) auto;
     inset-inline: calc(
-        anchor(center, calc(100% - 12px)) - var(--lf-playground-badge) / 2
+        anchor(center, calc(100% - 7px)) - var(--lf-playground-badge) / 2
       )
       auto;
     background-image: none;
@@ -480,7 +482,12 @@ lf-playground[controls="rail"] {
     }
     /* Each as tall as the send button, at the middle of its row. */
     :where(fieldset > button[command="--set"]) {
-      margin-block: calc((var(--lf-playground-control) - var(--lf-control-height)) / 2);
+      margin-block-start: calc(
+        (var(--lf-playground-control) - var(--lf-control-height)) / 2
+      );
+      margin-block-end: calc(
+        (var(--lf-playground-control) - var(--lf-control-height)) / 2
+      );
     }
   }
   /* A box's own mark stands on the settings' edge, its padding outside it. */
@@ -585,8 +592,12 @@ lf-playground[controls="rail"] {
       font-size: max(var(--lf-input-text-min), 1em);
     }
   }
-  :where(input[type="color"]) {
+  /* A width in percent counts for nothing in the label's own, so both have the floor. */
+  :where(label:has(> input[type="color"])) {
     min-inline-size: 3rem;
+  }
+  :where(input[type="color"]) {
+    inline-size: max(3rem, 100%);
     padding: var(--lf-sp-1);
     border: 1px solid var(--lf-rule);
     border-radius: var(--lf-r);
@@ -860,7 +871,10 @@ lf-playground[controls="rail"] {
       margin-inline-start: auto;
 
       & > button {
-        margin-block: calc(
+        margin-block-start: calc(
+          (var(--lf-playground-control) - var(--lf-control-height)) / 2
+        );
+        margin-block-end: calc(
           (var(--lf-playground-control) - var(--lf-control-height)) / 2
         );
       }
@@ -1034,11 +1048,6 @@ lf-playground[controls="rail"] {
       & > :not(form) {
         --lf-top: var(--lf-playground-top);
         --lf-bottom: var(--lf-playground-deck, 0px);
-
-        &,
-        & * {
-          scroll-margin-block-end: var(--lf-bottom);
-        }
       }
     }
   }

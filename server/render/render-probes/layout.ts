@@ -184,9 +184,10 @@ export function outOfReach() {
 }
 
 // Whether any control of Leaf's floating panel, which every page offers at rest, shows in
-// the window. Only the page's own CSS can hide them all.
+// the window, where a page's `<lf-icon>` may seat its icon. Only the page's own CSS can hide
+// them all.
 const controlsShow = (): boolean =>
-  [...document.querySelectorAll(".lf-floating-panel button")].some(
+  [...document.querySelectorAll(":is(.lf-floating-panel, lf-icon) button")].some(
     (button) =>
       button.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
       shownRect(button, new Map()) !== null,

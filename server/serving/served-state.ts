@@ -381,7 +381,7 @@ const ServedReading = named(
     ),
     turn_cut: doc(
       Schema.Boolean,
-      "Whether that turn was cut short, by the user's interrupt or a request that failed.",
+      "Whether that turn was cut short, by the user's interrupt, a request that failed or the end of the process that ran it.",
     ),
     turn_opened: doc(
       NullableString,

@@ -55,7 +55,7 @@ import {
   readPageLog,
   unacknowledged,
 } from "../records/events";
-import { PageServices, pageUrl } from "../serving/service-record";
+import { PageServices, type ServiceRecord, pageUrl } from "../serving/service-record";
 import {
   type LoadedRevision,
   pageUnreadable,
@@ -626,13 +626,13 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
             { concurrency: "unbounded" },
           );
 
+        const now = yield* DateTime.now;
         const wake =
           active !== null && active.session !== null
-            ? (unansweredWake(active.session, sessionState, liveTurn) ?? null)
+            ? (unansweredWake(active.session, sessionState, liveTurn, now) ?? null)
             : null;
         const opening =
-          active !== null &&
-          wakeOpening(active.session, sessionState, yield* DateTime.now);
+          active !== null && wakeOpening(active.session, sessionState, liveTurn, now);
         // A retry of a wake that failed has yet to show it can start the session.
         const failed =
           active !== null &&
@@ -641,11 +641,17 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
             turnEnding(active.session),
           );
 
+        let servedTurn: LiveTurn | null = null;
+        if (liveTurn !== null) {
+          const { starting: _starting, ...turn } = liveTurn;
+          servedTurn = turn;
+        }
+
         return {
           listening,
           unanswered_wake: wake,
           session_alive: resolved !== null ? active !== null : null,
-          live_turn: liveTurn,
+          live_turn: servedTurn,
           doing,
           held: askedCall(liveTurn, sessionState) ?? sessionState?.refused ?? null,
           session_name: sessionName,
@@ -965,7 +971,10 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
 
 export interface UnlistedPageStatus {
   readonly listing: LivePageListing | undefined;
-  readonly url: string | null;
+  /** The running server of a page that has published no listing. */
+  readonly server:
+    | { readonly service: ServiceRecord; readonly url: string }
+    | undefined;
 }
 
 /**
@@ -986,20 +995,19 @@ export const unlistedPageStatus = Effect.fn("presence.unlistedPageStatus")(funct
   if (candidate !== undefined && candidate.page === canonicalPageDir) {
     const verified = yield* verifyLiveCandidate(candidate);
     if (verified !== undefined) {
-      return {
-        listing: verified.listing,
-        url: verified.listing.url,
-      };
+      return { listing: verified.listing, server: undefined };
     }
   }
   const service = yield* pageServices.runningServer(canonicalPageDir);
-  if (service !== undefined) {
-    const token = yield* pageServices.readHostKey;
-    const url =
-      token !== undefined
-        ? pageUrl(canonicalPageDir, service.host, service.port, token)
-        : null;
-    return { listing: undefined, url };
-  }
-  return { listing: undefined, url: null };
+  const token = service !== undefined ? yield* pageServices.readHostKey : undefined;
+  return {
+    listing: undefined,
+    server:
+      service !== undefined && token !== undefined
+        ? {
+            service,
+            url: pageUrl(canonicalPageDir, service.host, service.port, token),
+          }
+        : undefined,
+  };
 });

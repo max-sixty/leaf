@@ -26,7 +26,7 @@
 
    rrweb doesn't see some of what Leaf draws, so this tells it, as attributes the player
    reads (`build/entries/rrweb/player.ts`): which popovers are open, and what stands in a
-   closed shadow root (`closedStage`). What a canvas, a frame of another origin or a CSS
+   closed shadow root (`closedStage`). What a canvas, a frame of this origin or a CSS
    highlight draws is missing from a recording. */
 import { AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
 import type { eventWithTime } from "/vendor/rrweb-record.esm.js";
@@ -59,10 +59,11 @@ export const copyOf = (recording: Recording): eventWithTime[] => {
 };
 
 // A key as the strip says it: a letter's Shift shows in its capital, and a modifier held
-// alone says nothing until the key it goes with.
+// alone says nothing until the key it goes with. Chromium sends a field it
+// autofills a keydown with no key, which says nothing either.
 const spelled = (event: KeyboardEvent) => {
   const { key, altKey, shiftKey } = event;
-  if (MODIFIER_KEYS.includes(key)) return null;
+  if (!key || MODIFIER_KEYS.includes(key)) return null;
   if (heldSecret(event.composedPath()[0])) return "•";
   const mod = event.ctrlKey || event.metaKey;
   const held = [

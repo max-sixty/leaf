@@ -244,7 +244,7 @@ describe("commands/page-list", () => {
             }),
           );
           assert.deepStrictEqual(
-            noKeyList.map(({ page, url }) => [page, url]),
+            noKeyList.map(({ page, user_url }) => [page, user_url]),
             [
               [fresh, null],
               [persistent, null],
@@ -336,20 +336,23 @@ describe("commands/page-list", () => {
 
           const byPage = new Map(duringLocks.map((entry) => [entry.page, entry]));
           assert.strictEqual(byPage.size, 3);
-          assert.isNull(byPage.get(persistent)!.url);
+          assert.isNull(byPage.get(persistent)!.user_url);
           assert.isTrue(yield* fs.exists(pListing));
 
           const fEntry = byPage.get(fresh)!;
-          assert.strictEqual(fEntry.url, pageUrl(fresh, "127.0.0.1", 59102, token));
+          assert.strictEqual(
+            fEntry.user_url,
+            pageUrl(fresh, "127.0.0.1", 59102, token),
+          );
           assert.isNull(fEntry.questions);
           assert.strictEqual(fEntry.lifetime, "session");
 
           const fMid = midScan.find((entry) => entry.page === fresh)!;
           assert.strictEqual(fMid.questions, 0);
-          assert.strictEqual(fMid.url, pageUrl(fresh, "127.0.0.1", 59102, token));
+          assert.strictEqual(fMid.user_url, pageUrl(fresh, "127.0.0.1", 59102, token));
 
           const oEntry = byPage.get(otherLeaf)!;
-          assert.strictEqual(oEntry.url, otherUrl);
+          assert.strictEqual(oEntry.user_url, otherUrl);
           assert.isNull(oEntry.lifetime);
           assert.strictEqual(oEntry.questions, 1);
           assert.deepStrictEqual(oEntry.threads, { open: 2, unread: 1 });
@@ -360,7 +363,7 @@ describe("commands/page-list", () => {
           const afterByPage = new Map(afterRelease.map((entry) => [entry.page, entry]));
           assert.isFalse(afterByPage.has(persistent));
           assert.isFalse(yield* fs.exists(pListing));
-          assert.isNull(afterByPage.get(fresh)!.url);
+          assert.isNull(afterByPage.get(fresh)!.user_url);
           assert.isNull(afterByPage.get(fresh)!.lifetime);
         }).pipe(Effect.provide(makeUnitLayer({ XDG_STATE_HOME: dir })));
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
@@ -507,10 +510,10 @@ describe("commands/page-list", () => {
 
         const listed = yield* pageList();
         assert.deepStrictEqual(
-          listed.map(({ page, title, url, claim_session }) => [
+          listed.map(({ page, title, user_url, claim_session }) => [
             page,
             title,
-            url,
+            user_url,
             claim_session,
           ]),
           [[closed, "Done in November", null, null]],

@@ -107,6 +107,7 @@ const InboxMessage = UiSchema.TaggedEnum({
   BackToQueue: {},
   ToggleExpanded: {},
   SetSearch: { value: Schema.String },
+  ClearedSearch: {},
   ToggledFind: {},
   DismissSearch: {},
   ToggleParkedBand: {},
@@ -290,6 +291,8 @@ export const Inbox = Html.component({
     ToggleExpanded: ($) => $.evolve({ expanded: !$.model.expanded }),
 
     SetSearch: ($, { value }) => $.evolve({ search: value }),
+    ClearedSearch: ($) =>
+      $.evolve({ search: "" }).run(HtmlCommand.focus(SearchRef, () => Component.noop)),
 
     ToggledFind: ($) =>
       $.model.search === null
@@ -443,22 +446,28 @@ export const Inbox = Html.component({
         .on("focus", InboxMessage.Reached({ decision }))
         .on("click", InboxMessage.OpenDecision({ decision }))
         .children(
-          h.div.class("lf-inbox-row-top").children(
+          h.span.class("lf-row-lead").children(
             h.span
               .class("lf-inbox-dot")
               .attr("data-lf-inbox-state", muted ? "parked" : "ready")
               .attr("aria-hidden", "true"),
-            h.span.class("lf-inbox-row-title").children(decision.title),
           ),
           h.div
-            .class("lf-inbox-row-meta")
+            .class("lf-row-main")
             .children(
-              h.span.children(provenanceLabel(decision)),
-              decision.kind !== "widget"
-                ? h.span
-                    .class("lf-tag")
-                    .children(decision.kind === "message" ? "Reply" : "Send it again")
-                : null,
+              h.div.class("lf-inbox-row-title").children(decision.title),
+              h.div
+                .class("lf-inbox-row-meta")
+                .children(
+                  h.span.children(provenanceLabel(decision)),
+                  decision.kind !== "widget"
+                    ? h.span
+                        .class("lf-tag")
+                        .children(
+                          decision.kind === "message" ? "Reply" : "Send it again",
+                        )
+                    : null,
+                ),
             ),
         );
     };
@@ -517,7 +526,7 @@ export const Inbox = Html.component({
                             .on("input", ({ value }) =>
                               InboxMessage.SetSearch({ value }),
                             ),
-                        onClear: InboxMessage.SetSearch({ value: "" }),
+                        onClear: InboxMessage.ClearedSearch(),
                       }).key("search")
                     : null,
                   actionPress(
@@ -575,7 +584,7 @@ export const Inbox = Html.component({
 
                       openCount > 0
                         ? h.div
-                            .class("lf-inbox-rows")
+                            .class("lf-inbox-rows lf-rows")
                             .children(open.map((d) => drawDecisionRow(d, false)))
                         : null,
 
@@ -594,7 +603,7 @@ export const Inbox = Html.component({
                               ),
                             kept.parkedOpen
                               ? h.div
-                                  .class("lf-inbox-rows")
+                                  .class("lf-inbox-rows lf-rows")
                                   .children(
                                     parkedItems.map((d) => drawDecisionRow(d, true)),
                                   )

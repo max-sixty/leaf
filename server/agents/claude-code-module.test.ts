@@ -850,7 +850,7 @@ withClaudeCode("agents/claude-code-module", (it) => {
         context: ["from Leaf"],
       });
       expect((yield* readLaunches(dir)).slice(1)).toEqual([
-        ["hook --harness claude-code", launched("PreToolUse")],
+        ["hook --harness claude-code --before-leaf", launched("PreToolUse")],
         [HOOK, launched("PostToolBatch")],
       ]);
 
@@ -872,6 +872,25 @@ withClaudeCode("agents/claude-code-module", (it) => {
       ]);
       yield* expectEmpty(cc.diagnostics);
     }),
+  );
+
+  it.effect(
+    "a turn the user stops at a call is cut short, and one that ends wordless is not",
+    () =>
+      Effect.gen(function* () {
+        const { dir, cc } = yield* withPlugin("cc-refused", recordLauncher, {}, true);
+        const wordless = { ...ENDED, answer: "" };
+        yield* cc.emit("turn.start");
+        yield* cc.emit("tool.call", call("ls"));
+        yield* cc.send({ cancel: true });
+        yield* cc.emit("turn.complete", wordless);
+        yield* cc.emit("turn.start");
+        yield* cc.emit("tool.call", call("ls"));
+        yield* cc.emit("turn.complete", wordless);
+        // The check that follows an answered turn launches too, beside this.
+        const stops = (yield* readLaunches(dir)).filter(([argv]) => argv === HOOK);
+        expect(stops.map(([, p]) => p["turn_cut"])).toEqual([true, undefined]);
+      }),
   );
 
   it.effect("a turn ends under its own prompt before the prompt queued behind it", () =>

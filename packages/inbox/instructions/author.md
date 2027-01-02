@@ -10,7 +10,7 @@ Pass `--port PORT`, `--host NAME`, `--page DIR`, or `--layout queue|split` to ma
 
 It reads only pages a server has up, and says how many it didn't read. When the user asks
 you to check those, read `questions` in `leaf page state <page>` for each page that
-`leaf page list` gives no `url`, and run `leaf server start <page>` on each that has any.
+`leaf page list` gives no `user_url`, and run `leaf server start <page>` on each that has any.
 
 ## Markup
 

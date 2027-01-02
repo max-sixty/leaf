@@ -23,7 +23,7 @@ import {
 import { readShipped } from "../platform/shipped-js";
 import { stripTypeScript } from "../platform/render-host";
 import { isShippedAssetPath, servedNames, tsToJsName } from "../platform/ts-names";
-import { readEnv, shellQuote } from "../platform/util";
+import { readEnv, shellJoin } from "../platform/util";
 import { findOnPath } from "../platform/which";
 import {
   joinErrors,
@@ -67,7 +67,7 @@ import {
 import {
   composeRegistry,
   type ComposedRegistry,
-  declarationWarnings,
+  declarationFindings,
   elementDeclaration,
   findingsToRefusedError,
   HTML_NAME,
@@ -115,6 +115,9 @@ const PackageListEntrySchema = Schema.Struct({
   ...AvailablePackageSchema.fields,
   always: Schema.Boolean.annotateKey({
     description: "true for the default package composed into every page",
+  }),
+  path: Schema.String.annotateKey({
+    description: "directory of the copy a page selects by this name",
   }),
 }).annotate({ identifier: "PackageListEntry" });
 
@@ -487,6 +490,7 @@ export const cmdPackageList = Effect.fn("packages.cmdPackageList")(
       Effect.map(summarizePackage(each), (summary) => ({
         ...summary,
         always: each.name === "default",
+        path: each.root,
       })),
     );
     return { packages };
@@ -757,7 +761,7 @@ const typeFindings = Effect.fnUntraced(function* (
         values: { file: typesPath },
         text:
           `${typesPath} isn't what registry.json generates, so the widgets can't be ` +
-          `checked against it; run \`leaf package types ${shellQuote(pkg.root)}\``,
+          `checked against it; run \`${shellJoin("leaf", "package", "types", pkg.root)}\``,
       },
     ] satisfies ReadonlyArray<SourceFinding>;
   }
@@ -864,7 +868,7 @@ export const cmdPackageCheck = Effect.fn("packages.cmdPackageCheck")(function* (
     yield* checkRuns(root, declarations, scripts);
     const browserFacts = yield* readShippedBrowserFacts();
     const findings: Array<SourceFinding> = [
-      ...declarationWarnings(
+      ...declarationFindings(
         declarations,
         composition.registry,
         `${pkg.root}/registry.json`,

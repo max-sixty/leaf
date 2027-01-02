@@ -220,6 +220,9 @@ export type RailOrder = Readonly<Record<string, RailSlot>>;
 
 export type FleetSession = DataFleetSessions["sessions"][number];
 
+/** A page on this machine, whether or not it has ended, with every title it has had. */
+export type KnownPage = NonNullable<DataFleetSessions["pages"]>[number];
+
 /** Each harness Fleet starts, lists and messages sessions of, by its name. */
 export const HARNESS_NAMES: Readonly<Record<FleetSession["harness"], string>> = {
   "claude-code": "Claude Code",
@@ -239,6 +242,8 @@ export type RailSection = Readonly<{
   drawn: readonly RailEntry[];
   // Running sessions holding no page Fleet lists, in the band of their own.
   sessions: readonly FleetSession[];
+  // Pages that have ended, which a search finds.
+  ended: readonly KnownPage[];
   /** What a band that folds is remembered by, and how many it holds. */
   fold: Readonly<{ toggle: CollapsibleBand; count: number }> | null;
   open: boolean;
@@ -337,7 +342,7 @@ export function parseRepoWorktree(cwd: string | null): {
 }
 
 /** Where a session works, as its repository and worktree, or null where nothing says. */
-function repoLocation(cwd: string | null): string | null {
+export function repoLocation(cwd: string | null): string | null {
   if (!cwd) return null;
   const { repo, worktree } = parseRepoWorktree(cwd);
   return worktree ? `${repo} · ${worktree}` : repo;
@@ -620,47 +625,43 @@ export function parkedPages(
   );
 }
 
-function pageMatches(page: FleetPage, needle: string): boolean {
-  return (
-    page.title.toLowerCase().includes(needle) ||
-    (page.session_name ?? "").toLowerCase().includes(needle) ||
-    page.repo.toLowerCase().includes(needle) ||
-    page.worktree.toLowerCase().includes(needle) ||
-    page.agent.toLowerCase().includes(needle) ||
-    page.standing?.text.toLowerCase().includes(needle) ||
-    page.questions.some((item) => (item.title ?? "").toLowerCase().includes(needle)) ||
-    page.unread_threads.some((thread) =>
-      (thread.title ?? "").toLowerCase().includes(needle),
-    )
-  );
-}
+/** What a filter finds an entry by: what Fleet holds of it, its row's second line and the
+ *  agent's reason included. */
+const entryText = (
+  entry: RailEntry,
+  order: AgentOrder,
+  titles: ReadonlyMap<string, readonly string[]>,
+): string =>
+  [
+    entry.title,
+    entry.standing.text,
+    order[entry.key]?.why,
+    ...entry.pages.flatMap((page) => [
+      ...[page.title, page.session_name, page.repo, page.worktree, page.agent],
+      ...[page.standing?.text, ...(titles.get(page.page_key) ?? [])],
+      ...[...page.questions, ...page.unread_threads].map(({ title }) => title),
+    ]),
+  ].join("\n");
 
-/** The entries a filter's words match, in their title, how they stand or any of their
- *  pages. */
-function filterEntries(
-  entries: readonly RailEntry[],
-  query: string,
-): readonly RailEntry[] {
-  const needle = query.trim().toLowerCase();
-  if (!needle) return entries;
-  return entries.filter(
-    (entry) =>
-      entry.title.toLowerCase().includes(needle) ||
-      entry.standing.text.toLowerCase().includes(needle) ||
-      entry.pages.some((page) => pageMatches(page, needle)),
-  );
-}
+const requestText = ({ title, line }: FleetRequest) => `${title}\n${line ?? ""}`;
 
-function filterRequests(
-  requests: readonly FleetRequest[],
-  query: string,
-): readonly FleetRequest[] {
-  const needle = query.trim().toLowerCase();
-  return requests.filter(
-    ({ title, line }) =>
-      title.toLowerCase().includes(needle) ||
-      (line ?? "").toLowerCase().includes(needle),
-  );
+const sessionText = (session: FleetSession) =>
+  [session.name, sessionPlace(session), session.cwd].join("\n");
+
+const knownText = ({ titles }: KnownPage) => titles.join("\n");
+
+/** Says which of `texts`, all that a filter searches, hold the most of its words, in any
+ *  order. A word of one or two letters counts only where no longer one is typed. */
+export function filterOf(query: string, texts: readonly string[]) {
+  const typed = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const long = typed.filter((word) => !/^[a-z]{1,2}$/.test(word));
+  const words = long.length > 0 ? long : typed;
+  const held = (text: string) => {
+    const searched = text.toLowerCase();
+    return words.filter((word) => searched.includes(word)).length;
+  };
+  const most = Math.max(Math.min(words.length, 1), ...texts.map(held));
+  return (text: string) => held(text) >= most;
 }
 
 /** Each unparked entry's slot: a new entry joins the end of its group, and an existing
@@ -799,14 +800,33 @@ export function buildRailSections(
     /** The session holding the Fleet page. */
     readonly agent: string | null;
     readonly sessionsOpen: boolean;
+    /** Every page on this machine. */
+    readonly known: readonly KnownPage[];
   },
 ): readonly RailSection[] {
   const { heldRequests } = options;
-  const filtered = filterEntries(entries, options.search);
-  const requests = filterRequests(options.requests, options.search).filter((request) =>
+  const searching = options.search.trim().length > 0;
+  const titles = new Map(options.known.map((page) => [page.page_key, page.titles]));
+  const textOf = (entry: RailEntry) => entryText(entry, options.agentOrder, titles);
+  const shown = new Set(entries.flatMap(({ pages }) => pages.map((p) => p.page_key)));
+  const ended = options.known.filter(
+    ({ page_key }) => searching && !shown.has(page_key),
+  );
+  const joining = options.requests.filter((request) =>
     requestJoins(request, heldRequests),
   );
-  const searching = options.search.trim().length > 0;
+  const pageless = sessionsWithoutPage(options.sessions, [
+    options.agent,
+    ...entries.map((entry) => entry.session),
+  ]);
+  const matches = filterOf(options.search, [
+    ...entries.map(textOf),
+    ...joining.map(requestText),
+    ...pageless.map(sessionText),
+    ...ended.map(knownText),
+  ]);
+  const filtered = entries.filter((entry) => matches(textOf(entry)));
+  const requests = joining.filter((request) => matches(requestText(request)));
   const parkedList = filtered.filter((entry) => isParked(entry, options.parked));
   const unparked = filtered.filter((entry) => !isParked(entry, options.parked));
   const leads = (request: FleetRequest) =>
@@ -831,9 +851,8 @@ export function buildRailSections(
   for (const entry of unparked) buckets[slot(entry).band].push(entry);
   const sections: RailSection[] = [];
   const add = (id: string, label: string, holds: Partial<RailSection>) => {
-    if (!holds.requests?.length && !holds.entries?.length && !holds.sessions?.length) {
-      return;
-    }
+    const { requests, entries, sessions, ended } = holds;
+    if (![requests, entries, sessions, ended].some((rows) => rows?.length)) return;
     sections.push({
       id,
       label,
@@ -841,6 +860,7 @@ export function buildRailSections(
       entries: [],
       drawn: (holds.open ?? true) ? (holds.entries ?? []) : [],
       sessions: [],
+      ended: [],
       fold: null,
       open: true,
       showInlineUnpark: false,
@@ -927,16 +947,13 @@ export function buildRailSections(
     open: searching || options.parkedOpen,
     showInlineUnpark: true,
   });
-  const unpaged = sessionsWithoutPage(
-    options.sessions,
-    [options.agent, ...entries.map((entry) => entry.session)],
-    options.search,
-  );
+  const unpaged = pageless.filter((session) => matches(sessionText(session)));
   add("sessions", "Sessions without a page", {
     sessions: unpaged,
     fold: { toggle: "sessions", count: unpaged.length },
     open: searching || options.sessionsOpen,
   });
+  add("ended", "Ended", { ended: ended.filter((page) => matches(knownText(page))) });
   return sections;
 }
 
@@ -956,24 +973,14 @@ export const sessionKey = ({
 
 /** The running sessions but those `holding` a page, the Fleet page or one Fleet lists,
  *  as each page's listing names its session (`claim_session`), in the order
- *  `fleet-sessions` gives them, that a filter's words match as they match a row: in
- *  the session's name, where it runs or its directory. Each harness lists its sessions
- *  apart from any Leaf, so this shows a session whose page Fleet's Leaf can't read
- *  beside one that never opened a page. */
-function sessionsWithoutPage(
+ *  `fleet-sessions` gives them. Each harness lists its sessions apart from any Leaf, so
+ *  this shows a session whose page Fleet's Leaf can't read beside one that never opened a
+ *  page. */
+const sessionsWithoutPage = (
   sessions: readonly FleetSession[],
   holding: readonly (string | null)[],
-  search = "",
-): readonly FleetSession[] {
-  const needle = search.trim().toLowerCase();
-  return sessions.filter(
-    (session) =>
-      !holding.includes(session.session) &&
-      [session.name, sessionPlace(session), session.cwd ?? ""].some((text) =>
-        text.toLowerCase().includes(needle),
-      ),
-  );
-}
+): readonly FleetSession[] =>
+  sessions.filter((session) => !holding.includes(session.session));
 
 /** The rows an entry draws, by the key each row's press goes by: a session of several
  *  pages draws its own row, by its key, over a row for each page; a one-page entry draws
@@ -1000,11 +1007,12 @@ export const sectionRows = ({
 /** The rows a reader can act on, in the rail's order: each request that opens a thread
  *  by its id, and each entry's rows (`entryRows`). */
 export const railRows = (sections: readonly RailSection[]): readonly string[] =>
-  sections
-    .flatMap(sectionRows)
-    .flatMap((row) =>
+  sections.flatMap((section) => [
+    ...sectionRows(section).flatMap((row) =>
       "pages" in row ? entryRows(row) : row.thread === null ? [] : [row.id],
-    );
+    ),
+    ...section.ended.map(({ page_key }) => page_key),
+  ]);
 
 export const visiblePagesInSections = (
   sections: readonly RailSection[],

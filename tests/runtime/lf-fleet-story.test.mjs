@@ -1905,6 +1905,48 @@ test("the chat reads whose turn a thread is, the agent's line in it and what is 
 
 // ---------- 7. Exhaustive Story.explore state-space invariants across Fleet and Summary ----------
 
+test("a search ends in a row that asks Fleet's chat with the words typed, and opens a page that has ended", () => {
+  const ended = "b".repeat(32);
+  const known = {
+    ...{ page_key: ended, page: "/pages/b", cwd: "/work/leaf.film" },
+    titles: ["Wrapping up", "Gray edges on the film"],
+  };
+  const props = fleetProps({
+    sessions: { agent: null, sessions: [], pages: [known] },
+  });
+  sceneTest(Fleet, props, (s) => {
+    setupFleetScene(s, { pages: fleetPages(rawPage("a".repeat(32), "Cut the film")) });
+    s.click(HtmlLocator.role("button", { name: "Find a page" }));
+    resolveCmd(s, "Fleet.focusSearch", Component.noop);
+    const search = HtmlLocator.role("searchbox", { name: "Find a page" });
+    const rows = Locator.className("lf-fleet-row");
+
+    // Words of a title the page had before find it, and its row says which.
+    s.type(search, "gray edges");
+    s.expect(rows).toHaveCount(2);
+    s.click(HtmlLocator.role("button", { name: /Gray edges on the film/ }));
+    s.expectExact(
+      RecordAction.make({
+        verb: "reopen",
+        detail: { page_key: ended, page: "/pages/b" },
+        summary: "Opened an ended page",
+      }),
+    ).resolve(RecordAction, "admitted");
+    s.expect(Locator.text("Opening Wrapping up…")).toExist();
+
+    s.type(search, "film");
+    s.expect(rows).toHaveCount(3);
+    s.type(search, "no such words ");
+    s.expect(Locator.text("Nothing matches.")).toExist();
+    s.click(HtmlLocator.role("button", { name: "Ask Fleet “no such words”" }));
+    s.resolve(Focus, Component.noop);
+    s.expectExact(
+      ThreadAction.make({ action: { kind: "start", text: "no such words" } }),
+    ).resolve(ThreadAction, Component.noop);
+    ackMounts(s);
+  });
+});
+
 test("Story.explore: Fleet Sweep bounds, focusSeq monotonicity, and transition invariants", () => {
   const p1 = "a".repeat(32);
   const p2 = "b".repeat(32);

@@ -590,6 +590,7 @@ export interface EventMap {
             "ranks": {
                 [key: string]: string;
             };
+            "title"?: string;
         };
         "invalidated"?: ReadonlyArray<string>;
         "kept"?: {

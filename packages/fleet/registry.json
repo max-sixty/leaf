@@ -129,7 +129,7 @@
         }
       },
       "fleet-sessions": {
-        "description": "The agent sessions running on this machine, as each harness lists them: each session's harness, its id there (`session`), its name and working directory (`cwd`) as the harness gives them, and what it has changed (`changes`). `changes` holds the worktrees and branches its agent named with `leaf session set`, or else the worktree at `cwd`, each with the lines it adds and removes against where it left the default branch on `origin`. A worktree or branch Git can't read is left out. `agent` is the id of the session that ran `sessions.ts` to list them, or null where no session did, and a new session starts in its harness unless the user picks another. Fleet lists the other sessions that hold none of its rows, as each row's `claim_session` says, under Sessions without a page, and shows what each session has changed: the lines that haven't landed, in total, on its row, and every worktree and branch in its row's menu. `models` holds, by harness, the models it offers a new session, as it names them, which New session offers.",
+        "description": "The agent sessions running on this machine, as each harness lists them: each session's harness, its id there (`session`), its name and working directory (`cwd`) as the harness gives them, and what it has changed (`changes`). `changes` holds the worktrees and branches its agent named with `leaf session set`, or else the worktree at `cwd`, each with the lines it adds and removes against where it left the default branch on `origin`. A worktree or branch Git can't read is left out. `agent` is the id of the session that ran `sessions.ts` to list them, or null where no session did, and a new session starts in its harness unless the user picks another. Fleet lists the other sessions that hold none of its rows, as each row's `claim_session` says, under Sessions without a page, and shows what each session has changed: the lines that haven't landed, in total, on its row, and every worktree and branch in its row's menu. `models` holds, by harness, the models it offers a new session, as it names them, which New session offers. `pages` holds every page on this machine, those that have ended included, by its directory (`page`), each title it has had, the latest first, and where its session worked: Fleet's search finds a page by them.",
         "instructions": {
           "producer": "Write it with `leaf package run fleet sessions.ts watch`, as the fleet package's instructions say, rather than by hand."
         },
@@ -201,6 +201,34 @@
                   }
                 },
                 "required": ["harness", "session", "name", "cwd", "changes"],
+                "additionalProperties": false
+              }
+            },
+            "pages": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "page_key": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "page": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "titles": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "minItems": 1
+                  },
+                  "cwd": {
+                    "type": ["string", "null"]
+                  }
+                },
+                "required": ["page_key", "page", "titles", "cwd"],
                 "additionalProperties": false
               }
             },
@@ -296,6 +324,23 @@
         },
         "unit": "request",
         "runs": "new-session.ts"
+      },
+      "reopen": {
+        "detail": {
+          "properties": {
+            "page_key": {
+              "type": "string",
+              "minLength": 1
+            },
+            "page": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": ["page_key", "page"]
+        },
+        "unit": "page_key",
+        "runs": "reopen.ts"
       },
       "end": {
         "detail": {

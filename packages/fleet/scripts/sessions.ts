@@ -319,10 +319,32 @@ export async function watch(
   const changes = new Changes();
   let held: DataFleetSessions | undefined;
   let models: Models = {};
+  let listed = "";
+  let every: NonNullable<DataFleetSessions["pages"]> = [];
   let readings = 0;
   const update = async () => {
     if (readings++ % MODELS_EVERY === 0) models = await offeredModels();
     const { own: fleet, pages } = fleetListing(page);
+    // Reading each page's log takes a second or more, and a page that ended keeps its own.
+    const now = JSON.stringify(pages.map((one) => [one.page_key, one.title]));
+    if (now !== listed)
+      every = (
+        JSON.parse(leaf(["page", "list", "--all"])).pages as Readonly<{
+          page: string;
+          page_key: string;
+          title: string;
+          past_titles: string[];
+          session_cwd: string | null;
+        }>[]
+      )
+        .filter((one) => one.page_key !== fleet.page_key)
+        .map((one) => ({
+          page_key: one.page_key,
+          page: one.page,
+          titles: [one.title, ...one.past_titles],
+          cwd: one.session_cwd,
+        }));
+    listed = now;
     // Before the harnesses' lists, which then hold each of these that still runs.
     const rows = await sessionsWithRows(fleet.local_url);
     const sessions = await runningSessions();
@@ -350,6 +372,7 @@ export async function watch(
           .get(session.session)!
           .flatMap((place) => found.get(placeKey(place)) ?? []),
       })),
+      pages: every,
       models,
     };
     if (!Bun.deepEquals(held, value)) setData(page, SESSIONS, JSON.stringify(value));

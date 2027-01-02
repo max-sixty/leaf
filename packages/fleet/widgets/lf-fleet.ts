@@ -99,7 +99,13 @@
  * page holds focus (`runtime/base/embed-host.ts`). On a row, a session's own included,
  * ArrowDown/ArrowUp move focus without opening its page, ArrowUp from the first row
  * returns to a filter holding words, and ArrowRight on the shown row enters the framed
- * page. In the filter, ArrowDown/ArrowUp jump to the first or last row. */
+ * page. In the filter, ArrowDown/ArrowUp jump to the first or last row.
+ *
+ * While the filter holds words, the last row asks Fleet's chat with them (`AskChat`), since
+ * what the user remembers of the work is often in no title Fleet holds. Enter reaches it
+ * where nothing matches. The filter also finds pages that have ended, by every title
+ * they had (the `pages` of `fleet-sessions`), and opening one starts its server again
+ * (`scripts/reopen.ts`). */
 import {
   Atom,
   Command,
@@ -139,6 +145,7 @@ import {
   withKeys,
   OpenThread,
   readThreads,
+  ThreadAction,
   backgroundFlash,
 } from "/runtime/leaf.js";
 import type {
@@ -179,6 +186,9 @@ import {
   isHeld,
   isParked,
   type FleetSession,
+  filterOf,
+  type KnownPage,
+  repoLocation,
   needsAttention,
   normalizePages,
   pageAfterPark,
@@ -237,6 +247,9 @@ export const LivePages = UiAtom.share(
 );
 
 const NO_PAGES: readonly FleetPage[] = [];
+
+// The row that asks Fleet's chat with the words in the filter, by its `RowRef` key.
+const ASK = "ask";
 
 /** How the page's threads stand, for the ones that answer a request. */
 export const Threads = UiAtom.share(
@@ -430,6 +443,8 @@ const FleetMessage = UiSchema.TaggedEnum({
   },
   StepPage: { delta: Schema.Number, enter: Schema.Boolean },
   ShowSummary: {},
+  Reopen: { key: Schema.String, page: Schema.String },
+  AskChat: {},
   StepRowFocus: { delta: Schema.Number },
   FocusRowAt: { last: Schema.Boolean },
   OpenFirstMatch: {},
@@ -764,6 +779,7 @@ function railOf(
     sessions,
     agent,
     sessionsOpen: kept.sessionsOpen,
+    known: props.sessions?.value?.pages ?? [],
   });
   const visible = visiblePagesInSections(sections);
   return {
@@ -782,8 +798,10 @@ function railOf(
     sections,
     visible,
     selectedKey: resolveSelectedKey(pages, visible, model),
-    /** The rail's rows, Summary first where no filter narrows them to pages. */
-    rows: [...(model.search?.trim() ? [] : [SUMMARY]), ...railRows(sections)],
+    /** The rail's rows: Summary first, or with words in the filter, Ask Fleet last. */
+    rows: model.search?.trim()
+      ? [...railRows(sections), ...(reads.pages ? [ASK] : [])]
+      : [SUMMARY, ...railRows(sections)],
     /** What the summary shows, whatever the rail groups by or is filtered to. */
     summary: () => {
       const now = summaryGoals(entries, parked, goals, ranks);
@@ -1590,6 +1608,32 @@ function renderUnpaged(
     );
 }
 
+/** A page that has ended, over the title it had that the search found it by. A press
+ *  serves it again. */
+function renderEnded(
+  h: Html.H<FleetMessage>,
+  { page_key: key, page, titles, cwd }: KnownPage,
+  search: string,
+  readonly: boolean,
+) {
+  const [title, ...past] = titles;
+  const found = filterOf(search, titles);
+  const text = found(title!) ? repoLocation(cwd) : past.find(found);
+  const lines = rowLines(h, {
+    mark: null,
+    title: title!,
+    subtitle: { text: text ?? "", voice: "interface", tone: "default", dated: false },
+    ts: null,
+  });
+  return h.div
+    .key(key)
+    .class("lf-fleet-row-shell lf-fleet-unpaged")
+    .attr("data-lf-glide", key)
+    .children(
+      rowPress(h, key, false, FleetMessage.Reopen({ key, page }), lines, readonly),
+    );
+}
+
 /** A request's row: what the user asked over how it stands, which opens the thread holding
  *  the answer where it has one. A launch reads "Starting" until its session has started. */
 function renderRequest(
@@ -1932,6 +1976,23 @@ export const Fleet = Html.component({
       );
     },
     ShowSummary: ($) => $.evolve(showing($.model, SUMMARY)).run(focusSummary()),
+    // The page shows once its server is up and it stands in the list.
+    Reopen: ($, { key, page }) =>
+      $.evolve(showing($.model, key, { focus: true })).run(
+        RecordAction.make({
+          verb: "reopen",
+          detail: { page_key: key, page },
+          summary: "Opened an ended page",
+        }),
+      ),
+    // The summary shows first, so its chat is the one that opens the thread.
+    AskChat: ($) =>
+      $.evolve({ ...showing($.model, SUMMARY), search: null }).run(
+        focusSummary(),
+        ThreadAction.make({
+          action: { kind: "start", text: ($.model.search ?? "").trim() },
+        }),
+      ),
     StepPage: ($, { delta, enter }) => {
       const { visible, selectedKey, rows } = railOf($);
       const order = [
@@ -2348,6 +2409,8 @@ export const Fleet = Html.component({
 
     // The filter's keys stand on its field, where Enter and the arrows come before the
     // keys its text claims, and on its box, so Escape there leaves the filter too.
+    const ended = sections.flatMap((section) => section.ended);
+    const firstEnded = ended.find(({ page_key }) => page_key === rows[0]);
     const filterKeys: RenderedKeys<FleetMessage> = {
       title: "In Fleet’s search",
       rows: [
@@ -2357,7 +2420,15 @@ export const Fleet = Html.component({
           keys: ["Enter"],
           travels: true,
           when: rows.length > 0,
-          message: FleetMessage.OpenFirstMatch(),
+          message:
+            rows[0] === ASK
+              ? FleetMessage.AskChat()
+              : firstEnded
+                ? FleetMessage.Reopen({
+                    key: firstEnded.page_key,
+                    page: firstEnded.page,
+                  })
+                : FleetMessage.OpenFirstMatch(),
         },
         {
           id: "fleet.filter.first",
@@ -2391,6 +2462,7 @@ export const Fleet = Html.component({
           (child) => typeof child !== "string" && child.tag === "lf-icon",
         );
     const hasSeat = iconNodes.length > 0;
+    const opening = ended.find(({ page_key }) => page_key === selectedKey);
     const listEmpty = loading
       ? "Loading pages…"
       : searching
@@ -2428,6 +2500,32 @@ export const Fleet = Html.component({
         .class("lf-fleet-row-shell lf-fleet-summary-row")
         .children(onSummary ? shownRow.scope(row) : row);
     };
+
+    const drawAskRow = () =>
+      h.div
+        .key(ASK)
+        .class("lf-fleet-row-shell lf-fleet-summary-row lf-fleet-ask-row")
+        .children(
+          rowPress(
+            h,
+            ASK,
+            false,
+            FleetMessage.AskChat(),
+            [
+              h.span
+                .class("lf-row-lead")
+                .children(symbolSvg(h, "comment", "lf-fleet-summary-icon")),
+              h.span
+                .class("lf-row-main lf-fleet-row-main")
+                .children(
+                  h.span
+                    .class("lf-fleet-row-title")
+                    .children(`Ask Fleet “${(model.search ?? "").trim()}”`),
+                ),
+            ],
+            readonly,
+          ),
+        );
 
     const drawBand = (section: RailSection, shownRow: WidgetKeys) => {
       const rowOptions = {
@@ -2491,7 +2589,13 @@ export const Fleet = Html.component({
                     .children(section.label),
                   h.span
                     .class("lf-row-end lf-fleet-band-count")
-                    .children(String(section.requests.length + section.entries.length)),
+                    .children(
+                      String(
+                        section.requests.length +
+                          section.entries.length +
+                          section.ended.length,
+                      ),
+                    ),
                 ),
           section.open || section.drawn.length > 0
             ? h.div.class("lf-fleet-band-rows").children(
@@ -2508,6 +2612,9 @@ export const Fleet = Html.component({
                       renderUnpaged(h, session, rowOptions),
                     )
                   : null,
+                section.ended.map((page) =>
+                  renderEnded(h, page, model.search ?? "", readonly),
+                ),
               )
             : null,
         );
@@ -2635,7 +2742,9 @@ export const Fleet = Html.component({
                   // sessions holding no page, the one band left.
                   sections.every(
                     (section) =>
-                      section.entries.length === 0 && section.requests.length === 0,
+                      section.entries.length === 0 &&
+                      section.requests.length === 0 &&
+                      !searching,
                   )
                     ? h.div.class("lf-fleet-list-empty").children(
                         h.p.class("lf-rows-empty").children(listEmpty),
@@ -2651,6 +2760,7 @@ export const Fleet = Html.component({
                       )
                     : null,
                   sections.map((section) => drawBand(section, shownRow)),
+                  rows.includes(ASK) ? drawAskRow() : null,
                 ),
             ),
           ),
@@ -2822,13 +2932,17 @@ export const Fleet = Html.component({
                               }),
                             )
                         : null,
-                      selectedKey === null && !loading
+                      (selectedKey === null && !loading) || opening
                         ? h.div
                             .class("lf-fleet-stage-empty")
                             .children(
                               h.p
                                 .class("lf-fleet-stage-empty-title")
-                                .children("No other live pages"),
+                                .children(
+                                  opening
+                                    ? `Opening ${opening.titles[0]}…`
+                                    : "No other live pages",
+                                ),
                             )
                         : null,
                     ),

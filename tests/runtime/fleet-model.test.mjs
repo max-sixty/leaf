@@ -181,6 +181,7 @@ test("normalizePages classifies standing, urgency, and terminal vs stranded band
   const sections = buildRailSections(entries, {
     group: "attention",
     search: "",
+    known: [],
     parked: {},
     requests: [],
     heldRequests: null,
@@ -485,6 +486,7 @@ test("an answer given in the summary stands until the list has it, and no longer
 const OPTIONS = {
   group: "attention",
   search: "",
+  known: [],
   parked: {},
   requests: [],
   heldRequests: null,
@@ -764,6 +766,13 @@ test("a new row places at once; another move waits while the move is held", () =
   assert.deepEqual(
     sections(next, held.order, {}, "page one").map((s) => [s.id, keys(s)]),
     [["needs_attention", ["a"]]],
+  );
+  // Its words match in any order, in the agent's reason too, and the rows that hold the
+  // most of them stand.
+  const reason = { c: { why: "Umlaut fix merged" } };
+  assert.deepEqual(
+    sections(next, held.order, reason, "page merged the umlaut").map((s) => keys(s)),
+    [["c"]],
   );
 
   // `a` is held above its band, which its row draws muted; `b` waits below its own.

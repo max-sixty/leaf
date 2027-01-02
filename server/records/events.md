@@ -182,7 +182,8 @@ The same event carries what the revision changes, so no reader sees the revision
 it:
 
 - **`replaced`**, what the old revision held that the new one lacks and, where the new
-  one reorders a container, the new rank of each move into it ("Position moves"). The
+  one reorders a container, the new rank of each move into it ("Position moves"), and the
+  old revision's title where the new one has another. The
   live markup and all the `replaced` fields before it say what every earlier revision
   held, so no reader has to parse an earlier revision.
 - **`invalidated`**, the ids the new revision marks `invalidated` and the old one didn't, or

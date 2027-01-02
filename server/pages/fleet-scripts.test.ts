@@ -23,6 +23,7 @@ import {
   BUN_SCRIPT_FLAGS,
   fleetScriptsDir,
   inTempDir,
+  makeFleetPage,
   readExeArgvs,
   readExeRuns,
   readJsonl,
@@ -332,7 +333,10 @@ const makeListedFixture = Effect.fnUntraced(function* (dir: string) {
     }
     yield* fs.writeFileString(agentsPath, JSON.stringify(agents));
     yield* fs.writeFileString(namedPath, JSON.stringify({ sessions: state.named }));
-    const pages = [own, ...state.pages];
+    const pages = [own, ...state.pages].map((page) => ({
+      ...{ page_key: page.page, title: "", past_titles: [], session_cwd: null },
+      ...page,
+    }));
     yield* fs.writeFileString(listingPath, JSON.stringify({ pages }));
   });
 
@@ -1431,8 +1435,11 @@ console.log("gemini-4-neon-high\\tGemini Neon (High)");`,
         { id: "gemini-4-neon-high", name: "Gemini Neon (High)" },
       ]);
       assert.deepStrictEqual(written, [
-        [dataSet, { agent: "s1", sessions: [{ ...session, changes: [] }], models }],
-        [dataSet, { agent: null, sessions: [], models }],
+        [
+          dataSet,
+          { agent: "s1", sessions: [{ ...session, changes: [] }], pages: [], models },
+        ],
+        [dataSet, { agent: null, sessions: [], pages: [], models }],
       ]);
     },
   );
@@ -1485,6 +1492,58 @@ console.log("gemini-4-neon-high\\tGemini Neon (High)");`,
           },
         ],
       );
+    },
+  );
+
+  inTempDir(
+    "watch lists every page that has a title, and reads them again once a page changes",
+    function* ({ dir }) {
+      const listed = yield* makeListedFixture(dir);
+      const ended = {
+        ...{ page: "/p", page_key: "p", local_url: null, claim_session: null },
+        ...{ title: "Wrapping up", past_titles: ["Gray edges"], session_cwd: "/work" },
+      };
+      listed.state.pages = [ended];
+      yield* listed.write;
+      const watching = yield* listed.startWatch();
+      yield* watching.passed;
+      yield* watching.step;
+      yield* watching.passed;
+      listed.state.pages = [{ ...ended, title: "Done" }];
+      yield* listed.write;
+      yield* watching.step;
+      yield* watching.passed;
+      const known = (titles: ReadonlyArray<string>) => [
+        { page_key: "p", page: "/p", titles, cwd: "/work" },
+      ];
+      assert.deepStrictEqual(
+        (yield* listed.readStored).map(({ value }) => value["pages"]),
+        [known(["Wrapping up", "Gray edges"]), known(["Done", "Gray edges"])],
+      );
+      const reads = yield* readExeArgvs(listed.binDir, "leaf");
+      assert.lengthOf(
+        reads.filter((argv) => argv.includes("--all")),
+        2,
+      );
+    },
+  );
+
+  inTempDir(
+    "reopening a page serves it until it is closed",
+    function* ({ fs, path, dir }) {
+      const fleet = yield* makeFleetPage(path.join(dir, "fleet"));
+      const events = ["/one", "/two"].map((page, index) => ({
+        ...{ id: `a${index}`, kind: "action", verb: "reopen", detail: { page } },
+      }));
+      yield* fs.writeFileString(
+        path.join(fleet.beside, "events.jsonl"),
+        events.map((event) => `${JSON.stringify(event)}\n`).join(""),
+      );
+      const ran = yield* fleet.run("reopen.ts", [fleet.directory, "a1"]);
+      assert.strictEqual(ran.exitCode, 0, ran.stderr);
+      assert.deepStrictEqual((yield* fleet.calls).at(-1), [
+        ...["server", "start", "/two", "--lifetime", "persistent"],
+      ]);
     },
   );
 

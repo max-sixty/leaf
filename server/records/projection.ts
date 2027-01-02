@@ -695,6 +695,7 @@ export interface ReplacedRecord {
   readonly ids: ReadonlyArray<string>;
   readonly bindings: Readonly<Record<string, string>>;
   readonly ranks: Readonly<Record<string, string>>;
+  readonly title?: string;
 }
 
 export const replaced = (
@@ -710,6 +711,7 @@ export const replaced = (
   for (const source of [...prevBindings.keys()].sort()) {
     if (!kept.has(source)) droppedBindings[source] = prevBindings.get(source)!;
   }
+  const { title } = previous.document;
   return {
     asked: [...previous.reading.asks].filter((id) => !current.asks.has(id)).sort(),
     ids: [...previous.document.ids]
@@ -717,8 +719,14 @@ export const replaced = (
       .sort(),
     bindings: droppedBindings,
     ranks: Object.fromEntries(translatedRanks(previous, current)),
+    ...(title && title !== current.document.title ? { title } : {}),
   };
 };
+
+/** The titles the page has had before its present one, the latest first. */
+export const replacedTitles = (events: ReadonlyArray<EventRecord>): string[] => [
+  ...new Set(events.flatMap(({ replaced }) => replaced?.title ?? []).toReversed()),
+];
 
 export const onceAsked = (
   events: ReadonlyArray<EventRecord>,

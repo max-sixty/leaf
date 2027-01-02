@@ -32,7 +32,7 @@
 import type { AtomRead } from "../base/state-atom.js";
 import { inChrome, MESSAGE_BODY } from "../base/ui-marks.js";
 import { focused } from "../dom/focus.js";
-import { under } from "../lib/composed-tree.js";
+import { isWithin } from "../lib/composed-tree.js";
 import {
   builtIn,
   byRenderedOrder,
@@ -84,12 +84,12 @@ export function questionHolding(
 ) {
   if (!node) return null;
   const scope = closestAcross(node, MESSAGE_BODY);
-  const holds = (element: Element | null) => element && under(node, element);
+  const holds = (element: Element | null) => element && isWithin(node, element);
   let held: { item: Question | Task; at: Element } | null = null;
   for (const item of questionsAround(candidates, node)) {
     const { source, node: target } = questionPlace(item, candidates, scope);
     const at = holds(source) ? source : holds(target) ? target : null;
-    if (at && (!held || (at !== held.at && under(at, held.at)))) held = { item, at };
+    if (at && (!held || (at !== held.at && isWithin(at, held.at)))) held = { item, at };
   }
   return held?.item ?? null;
 }
@@ -168,7 +168,8 @@ export function questionAsked(get: AtomRead, node: Node | null | undefined) {
   const whole = wholeThread(view);
   const inventory = readWork(get);
   const held = questionHolding(inventory, node ?? null);
-  if (held && under(questionPlace(held, inventory, whole).source, whole)) return null;
+  if (held && isWithin(questionPlace(held, inventory, whole).source, whole))
+    return null;
   const thread = threadNamed(drawnThreadId(view) ?? "", get(threadStateAtom));
   // The live open widget questions this drawing of the thread draws, in rendered order.
   const drawn = byRenderedOrder(

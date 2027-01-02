@@ -19,11 +19,11 @@ import { homeDir } from "../../platform/fs-ops";
 import { readLeaseRecord } from "../../platform/leases";
 import type { ProcessInfo } from "../../platform/process-info";
 import { RefusedError } from "../../platform/refusals";
-import { readEnv, shellJoin } from "../../platform/util";
+import { providing, readEnv, shellJoin } from "../../platform/util";
 import { htmlElements, isHtmlText } from "../../source/html";
-import type { StateHomeService } from "../../storage/state-home";
+import { StateHome } from "../../storage/state-home";
 import { type LiveTurn, type SessionLifecycle, type SessionOwner } from "../schemas";
-import { isTurnOpen, type SessionsService } from "../sessions";
+import { isTurnOpen, Sessions } from "../sessions";
 import {
   defaultHookContext,
   HARNESS_CACHE_TTL,
@@ -82,10 +82,7 @@ const unwrapHookPrompts = (text: string): string => {
 };
 
 export const CODEX_SPEC: HarnessSpec = {
-  name: "codex",
   defaultAgent: "Codex",
-  sessionVariables: ["LEAF_SESSION_ID", "CODEX_THREAD_ID"],
-  identityVariables: ["LEAF_SESSION_ID", "CODEX_THREAD_ID"],
   deliveryAck: "transcript",
   adapter: true,
   stopContinues: true,
@@ -102,15 +99,6 @@ const CodexIndexLineSchema = Schema.fromJsonString(
 );
 const decodeCodexIndexLine = Schema.decodeUnknownOption(CodexIndexLineSchema);
 
-export interface CodexDeps {
-  readonly fs: FileSystem.FileSystem;
-  readonly pathService: Path.Path;
-  readonly proc: ProcessInfo["Service"];
-  readonly sessions: SessionsService;
-  readonly fileLock: FileLock["Service"];
-  readonly home: StateHomeService;
-}
-
 /** Resolve `$CODEX_HOME`, defaulting to `~/.codex`. */
 export const codexHome: Effect.Effect<string, never, Path.Path> = Effect.gen(
   function* () {
@@ -119,11 +107,16 @@ export const codexHome: Effect.Effect<string, never, Path.Path> = Effect.gen(
   },
 );
 
-export const makeCodexRuntime = (deps: CodexDeps) =>
+export const makeCodexRuntime = (proc: ProcessInfo["Service"]) =>
   Effect.gen(function* () {
-    const { fs, pathService, proc, sessions, fileLock, home } = deps;
+    const fs = yield* FileSystem.FileSystem;
+    const pathService = yield* Path.Path;
+    const sessions = yield* Sessions;
+    const home = yield* StateHome;
+    const fileLock = yield* FileLock;
+    const provide = yield* providing(FileSystem.FileSystem, Path.Path, FileLock);
 
-    const codexHomeDir = codexHome.pipe(Effect.provideService(Path.Path, pathService));
+    const codexHomeDir = codexHome.pipe(provide);
 
     const threadNamesCache = yield* Effect.cachedWithTTL(
       Effect.gen(function* () {
@@ -263,8 +256,7 @@ export const makeCodexRuntime = (deps: CodexDeps) =>
 
     const adapterLive = (sessionId: string): Effect.Effect<boolean> =>
       readLeaseRecord(home.sessionLeasePath(sessionId, "wait")).pipe(
-        Effect.provideService(FileLock, fileLock),
-        Effect.provideService(FileSystem.FileSystem, fs),
+        provide,
         Effect.map((leaf) => leaf !== undefined),
       );
 
@@ -368,7 +360,6 @@ export const makeCodexRuntime = (deps: CodexDeps) =>
       listening ? adapterLive(harness.session) : Effect.succeed(false);
 
     const runtime: HarnessRuntime = {
-      spec: CODEX_SPEC,
       processPid,
       owner,
       sessionName,

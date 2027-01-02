@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type * as Anchors from "../../in_page/anchors.ts";
 import {
+  exportBundle,
   openPanelThread,
   openQuestions,
   openThreads,
@@ -21,7 +22,7 @@ const anchors = inPage<typeof Anchors>("tests/in_page/anchors.js");
 const terms = (count: number) =>
   Array.from({ length: count }, (_, n) => `a_{${n + 1}} x^{${n + 1}}`).join(" + ");
 const LONG = terms(30);
-const TWELVE = terms(12);
+const FOURTEEN = terms(14);
 
 const display = (id: string, latex: string) =>
   `<pre id="${id}"><code class="language-math">${latex.replaceAll("&", "&amp;")}</code></pre>`;
@@ -102,6 +103,74 @@ test(
 );
 
 test(
+  "a computer with no maths font downloads Leaf's for a formula alone",
+  { tag: "@webkit" },
+  async ({ page, serve }) => {
+    // The computer running the test may have a maths font.
+    await page.addInitScript(() => {
+      const replaceSync = CSSStyleSheet.prototype.replaceSync;
+      CSSStyleSheet.prototype.replaceSync = function (css) {
+        replaceSync.call(this, css.replace(/local\("[^"]*"\), /g, ""));
+      };
+    });
+    const downloads: string[] = [];
+    page.on("request", (request) => {
+      if (request.url().endsWith(".woff2")) downloads.push(request.url());
+    });
+    const plain = await serve(leafPage("Plain", "<h1>Proof</h1><p>None yet.</p>"));
+    await openPage(page, plain.url);
+    expect(downloads).toEqual([]);
+
+    const formula = await serve(
+      leafPage(
+        "Formula",
+        '<h1>Proof</h1><pre><code class="language-math">' +
+          "\\left\\{\\begin{matrix} a \\\\ b \\\\ c \\\\ d \\end{matrix}\\right.</code></pre>",
+      ),
+    );
+    await openPage(page, formula.url);
+    expect(downloads).toHaveLength(1);
+    await expect(page.locator("pre code math")).toHaveCSS("font-family", /^LeafMath,/);
+  },
+);
+
+test("only an exported page with a formula carries the maths font, with its license", async ({
+  isolatedSession,
+  serve,
+}) => {
+  const font = fs
+    .readFileSync(path.join(REPO_ROOT, "browser/vendor/stix-two-math.woff2"))
+    .toString("base64");
+  const license = "SIL OPEN FONT LICENSE Version 1.1";
+  const exported = async (body: string, ...flags: string[]) => {
+    // A package that Leaf doesn't ship, as the suite's own, might draw a formula.
+    const served = await serve(leafPage("Export", `<h1>Cost</h1>${body}`), {
+      packages: [],
+    });
+    const out = path.join(isolatedSession.dir, "export.html");
+    await served.run(["page", "export", served.pageDir, "--out", out, ...flags]);
+    return fs.readFileSync(out, "utf8");
+  };
+  const carried = (html: string) => [html.includes(font), html.includes(license)];
+  const interactive = async (body: string) =>
+    JSON.stringify(exportBundle(await exported(body, "--runtime"))).includes(font);
+
+  const explained =
+    "<p>Write <code>language-math</code>, or <code>$`x`$</code> in Markdown.</p>";
+  expect(carried(await exported(explained))).toEqual([false, false]);
+  expect(await interactive(explained)).toBe(false);
+
+  const entity = '<p><code class="language&#45;math">\\sqrt{x}</code></p>';
+  expect(carried(await exported(entity))).toEqual([true, true]);
+  const markdown =
+    '<lf-text-document id="notes" label="Notes" preview="markdown">' +
+    "<pre>Takes $&#96;\\sqrt{x}&#96;$ days.</pre></lf-text-document>";
+  expect(await interactive(markdown)).toBe(true);
+  const script = '<script>document.querySelector("h1").title = "Cost";</script>';
+  expect(await interactive(script)).toBe(true);
+});
+
+test(
   "a comment on one term of a formula names the term",
   { tag: ["@firefox", "@webkit"] },
   async ({ page, serve }) => {
@@ -168,8 +237,8 @@ test(
           display("rows", "\\begin{align} a &= b \\\\ c &= d \\end{align}") +
           display("wide", `${LONG} \\tag{3}`) +
           display("last", "a = b") +
-          display("margin", `${TWELVE} \\tag{4}`) +
-          display("plain", TWELVE),
+          display("margin", `${FOURTEEN} \\tag{4}`) +
+          display("plain", FOURTEEN),
       ),
     );
     const page = await openPage(

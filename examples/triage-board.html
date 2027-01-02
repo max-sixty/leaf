@@ -49,7 +49,8 @@
         <p class="lf-lede" id="triage-lede">
           Seven bugs are open, and I think only one should hold the release: a database
           migration that runs again on every deploy. The next migration pays out account
-          credits, so it would pay them twice. Drag a card if you’d decide differently.
+          credits, so it would pay them twice. Drag a card by its dots if you’d decide
+          differently.
         </p>
       </header>
 
@@ -75,7 +76,7 @@
             schedule.</lf-card
           >
         </lf-column>
-        <lf-column id="col-defer" label="Defer from 2.4">
+        <lf-column id="col-defer" label="Later than 2.4.1">
           <lf-card id="card-logout" label="Logout fails with an expired session"
             ><strong>Logout fails with an expired session</strong> Trying again works.
             The fix depends on session changes that aren’t ready.</lf-card
@@ -113,10 +114,9 @@
             does nothing. 0042 credits everyone we billed twice in March, and a second
             run would credit them again.
           </p>
-          <p>The other six look safe to leave for a week.</p>
+          <p>The other six can wait.</p>
         </section>
         <section id="triage-moves">
-          <h2>Recent moves</h2>
           <lf-activity id="triage-activity"></lf-activity>
         </section>
       </aside>

@@ -149,8 +149,8 @@ export type FieldFacts = {
   standing: () => readonly (string | Said)[];
   /** where words typed in the field go */
   destination: () => Words;
-  /** the status's words */
-  status: () => Words;
+  /** the status's words, or null while the box over the field says them */
+  status: () => Words | null;
   /** the mode's Close */
   close: () => BoxPress | null;
   /** a live multi-stop page walk's forward press */
@@ -268,7 +268,8 @@ const FIELD_READINGS: readonly FieldReading[] = Object.freeze([
     end: "moment",
     offers: true,
   },
-  // The agent's status, always, in the status's words (page-status.js). One that
+  // The agent's status in its own words (page-status.js), until one that asks the user to
+  // act has the box over the field (field.ts, `statusStandsAtom`). One that
   // reports reads dimmer than anything written, with the one sheen that marks work under
   // way while the agent works; one that asks the user to act reads in its tone's ink,
   // and where the user stands keeps the quiet face before it (floating-panel.css).
@@ -276,6 +277,14 @@ const FIELD_READINGS: readonly FieldReading[] = Object.freeze([
     says: "status",
     field: "page",
     claims: (f) => f.status(),
+    lead: "standing",
+    end: "moment",
+  },
+  // The box over the field says the status, so the field says where words typed in it go.
+  {
+    says: "destination",
+    field: "page",
+    claims: (f) => f.destination(),
     lead: "standing",
     end: "moment",
   },
@@ -350,7 +359,10 @@ function endOf(
     return f.keys ? wordsText(f.destination()) : "";
   }
   // A notice passes in a moment, and under a finger keeps the whole line.
-  const says = wordsText(words) && (f.keys || reading.says === "status");
+  const says =
+    reading.says !== "destination" &&
+    wordsText(words) &&
+    (f.keys || reading.says === "status");
   return (
     (!f.still && f.pagePress()) ||
     (!f.still && f.commentPress?.()) ||

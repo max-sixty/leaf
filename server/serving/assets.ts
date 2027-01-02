@@ -374,7 +374,9 @@ export const servePageFile = Effect.fn("assets.servePageFile")(function* (
         deliveryAddress(ctx.pageRoot, assetRoot),
       );
       if (resource !== undefined)
-        return yield* resourceResponse(resource, { "Leaf-Layer": artifact.layerIdentity });
+        return yield* resourceResponse(resource, {
+          "Leaf-Layer": artifact.layerIdentity,
+        });
     }
     return yield* notFound;
   }).pipe(catchRefused(404));

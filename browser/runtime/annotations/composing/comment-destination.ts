@@ -58,6 +58,7 @@ import { landInThread, threadInput } from "../../records/thread/landing.js";
 import { placedThread } from "../../records/thread/placement.js";
 import { threadNamed, threadStateAtom } from "../../records/thread/state.js";
 import { threadsHereAtom } from "../../records/thread/thread-keys.js";
+import { DRAWING } from "../../shared/shown-box.js";
 import {
   box,
   boxAnchor,
@@ -124,9 +125,19 @@ function focusedPlace(get: AtomRead, here: Here, now: boolean) {
   // The threads beside a gap are its neighbor's, not the removed words'.
   if (target?.revision) return { here: target, threadId: null, reply: null };
   const active = heldThread(get) ?? shownFocus(get) ?? (target ? at : null);
+  const threadId = here.threadAtCurrentLocation(get, active);
+  // A ring or an arrow on a picture is about one spot of it, so a comment on the picture
+  // starts a thread of its own, even beside the ring's card.
+  if (
+    target?.element.matches(DRAWING) &&
+    !heldThread(get) &&
+    threadId &&
+    threadNamed(threadId, get(threadStateAtom))?.root.drawing
+  )
+    return { here: target, threadId: null, reply: null };
   return {
     here: target,
-    threadId: here.threadAtCurrentLocation(get, active),
+    threadId,
     // The reply box of the thread the user is at: the one they hold, else the one drawn
     // with their visible place (or accompanying body focus).
     reply: threadInput(get, here.threadHere(get, active)),

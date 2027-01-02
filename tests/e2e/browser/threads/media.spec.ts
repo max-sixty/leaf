@@ -1481,6 +1481,59 @@ test(
 );
 
 test(
+  "Comment in the viewer starts a thread of its own beside a ring's",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Ringed picture",
+        `<h1>Ringed picture</h1><p><img id="wall" src="${SHOT_SRC.before}" width="300" height="150" alt="Wall"></p>`,
+      ),
+      { files: shotFiles() },
+    );
+    await served.appendEvent({
+      kind: "comment",
+      author: "user",
+      revision: 1,
+      text: "Is the frame rotten?",
+      anchor: { element: "wall" },
+      drawing: {
+        strokes: [
+          [
+            [200, 50],
+            [230, 80],
+            [200, 50],
+          ],
+        ],
+        box: [300, 150],
+        viewport: [1280, 720],
+        scheme: "light",
+      },
+    });
+    await openPage(page, served.url);
+    const fromViewer = async (words: string) => {
+      await page.locator("#wall").click();
+      await viewerOf(page)
+        .getByRole("button", { name: "Comment on the image" })
+        .click();
+      await page.keyboard.type(words);
+      await sending(page, words, () => page.keyboard.press("Enter"));
+    };
+    await fromViewer("And the crack?");
+    await fromViewer("How long is it?");
+    const said = (await served.readEvents()).filter(({ kind }) =>
+      ["comment", "reply"].includes(kind),
+    );
+    expect(said.map(({ kind, text }) => [kind, text])).toEqual([
+      ["comment", "Is the frame rotten?"],
+      ["comment", "And the crack?"],
+      ["reply", "How long is it?"],
+    ]);
+    expect(said[2]?.["parent"]).toBe(said[1]?.["id"]);
+  },
+);
+
+test(
   "a finger zooms an open image, comments on it, and closes it by a tap beside it",
   { tag: "@webkit" },
   async ({ browser, serve }) => {

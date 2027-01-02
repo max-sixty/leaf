@@ -401,6 +401,21 @@ const readScripts = Effect.fn("packages.readScripts")(function* (
   return scripts;
 });
 
+/** Every file the package at `root` gives a page or a command, refusing a folder that
+ *  gives none. */
+const readWholePackage = Effect.fn("packages.readWholePackage")(function* (
+  root: string,
+) {
+  if ((yield* statIfExists(root))?.type === "Directory") {
+    const [pkg, scripts] = yield* Effect.all([
+      readPackageBytes(root),
+      readScripts(root),
+    ]);
+    if (pkg.bytes.size > 0 || scripts.length > 0) return [pkg, scripts] as const;
+  }
+  return yield* new RefusedError({ reason: `${root} is not a package directory` });
+});
+
 /** The host's `uv`, which runs the Python `script`: `$UV`, or else `uv` on `$PATH` or
  *  where uv's installer puts it. */
 export const resolveUvBinary = Effect.fn("packages.resolveUvBinary")(function* (
@@ -786,11 +801,7 @@ export const cmdPackageCheck = Effect.fn("packages.cmdPackageCheck")(function* (
   const root = yield* canonicalPath(expandHome(rawPath, pathService));
 
   return yield* Effect.gen(function* () {
-    if ((yield* statIfExists(root))?.type !== "Directory") {
-      return yield* new RefusedError({ reason: `${root} is not a package directory` });
-    }
-    const pkg = yield* readPackageBytes(root);
-    const scripts = yield* readScripts(root);
+    const [pkg, scripts] = yield* readWholePackage(root);
     const composition = yield* checkPackageLayer(pkg);
     const declarations = yield* packageDeclarations(pkg);
     yield* checkRuns(root, declarations, scripts);
@@ -922,13 +933,7 @@ export const cmdPackageInstall = Effect.fn("packages.cmdPackageInstall")(functio
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
   const source = yield* canonicalPath(expandHome(rawSource, pathService));
-  if ((yield* statIfExists(source))?.type !== "Directory") {
-    return yield* new RefusedError({ reason: `${source} is not a package directory` });
-  }
-  const [pkg, scripts] = yield* withPackageLock(
-    source,
-    Effect.all([readPackageBytes(source), readScripts(source)]),
-  );
+  const [pkg, scripts] = yield* withPackageLock(source, readWholePackage(source));
   yield* checkPackageLayer(pkg);
   yield* checkRuns(source, yield* packageDeclarations(pkg), scripts);
   if (!HTML_NAME_RE.test(pkg.name)) {

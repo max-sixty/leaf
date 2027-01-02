@@ -33,8 +33,6 @@ export const isFormula = (element: Element): boolean =>
 // keeping the block's room and scrolling in it where it is too wide for the column. A
 // formula can't wrap, so the block is contained: it asks what holds it for no width,
 // and a wide formula scrolls rather than widening a flex item or a grid track.
-// Copy stands over the end of a code block's first line, where a formula has its number,
-// so the formula ends before Copy's seat (`.lf-code-copy`, integration.css).
 const WRAPPING = `
 code[${FORMULA_PAINT}] {
   font: inherit;
@@ -48,9 +46,6 @@ pre:has(> code[${FORMULA_PAINT}="display"]) {
   color: inherit;
   background: none;
   border-color: transparent;
-  padding-right: calc(
-    var(--lf-block-control-inset) + var(--lf-code-copy-box) + var(--lf-clear)
-  );
   white-space: normal;
   overflow-x: auto;
   contain: inline-size;

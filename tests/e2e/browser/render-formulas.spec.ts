@@ -147,16 +147,6 @@ test(
     expect(gaps).toHaveLength(4);
     expect(Math.max(...gaps)).toBeLessThan(2);
 
-    // Copy stands over the end of a code block's first line, and clear of a number.
-    await page.locator("#short").hover();
-    const copy = page.locator(".lf-chrome .lf-code-copy");
-    await expect(copy).toBeVisible();
-    const number = await page
-      .locator("#short mtext")
-      .filter({ hasText: "1" })
-      .evaluate((el) => el.getBoundingClientRect().right);
-    expect(number).toBeLessThan((await copy.boundingBox())!.x);
-
     // Echoed among words, where LaTeX allows no number, the formula is still drawn.
     const { id } = await served.postEvent({
       kind: "comment",

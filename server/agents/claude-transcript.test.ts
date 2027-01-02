@@ -20,7 +20,8 @@ const call = (second: number, message: string, id: string, rest: object = {}) =>
 const result = (second: number, id: string, rest: object = {}) =>
   line(second, "", { type: "tool_result", tool_use_id: id, ...rest });
 
-/** What each stretch of a transcript, appended to the ones before, says is being done. */
+/** What each stretch of a transcript, appended to the ones before, says is being done,
+ *  in parentheses once the call has returned. */
 const saying = (...stretches: ReadonlyArray<string>) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
@@ -33,7 +34,8 @@ const saying = (...stretches: ReadonlyArray<string>) =>
     const said: Array<string | null> = [];
     for (const stretch of stretches) {
       yield* fs.writeFileString(file, stretch, { flag: "a" });
-      said.push((yield* read(file, OPENED))?.text ?? null);
+      const made = yield* read(file, OPENED);
+      said.push(made === null || made.open ? (made?.text ?? null) : `(${made.text})`);
     }
     return said;
   }).pipe(Effect.scoped, Effect.provide(BunServices.layer));
@@ -46,7 +48,7 @@ describe("what the agent says of the call it is making", () => {
       assert.deepStrictEqual(yield* saying(both, result(12, "b"), result(13, "a")), [
         "Run a",
         "Run a",
-        "Run b",
+        "(Run b)",
       ]);
     }),
   );
@@ -58,7 +60,7 @@ describe("what the agent says of the call it is making", () => {
         const crashed = call(11, "m1", "a") + result(12, "a") + call(13, "m2", "b");
         assert.deepStrictEqual(
           yield* saying(crashed, call(14, "m3", "c"), result(15, "c")),
-          ["Run b", "Run c", "Run c"],
+          ["Run b", "Run c", "(Run c)"],
         );
       }),
   );
@@ -82,7 +84,7 @@ describe("what the agent says of the call it is making", () => {
       const edit = call(13, "m2", "e", { name: "Edit", input: {} });
       assert.deepStrictEqual(
         yield* saying(call(11, "m1", "a") + result(12, "a"), edit, result(14, "e")),
-        ["Run a", null, "Run a"],
+        ["(Run a)", null, "(Run a)"],
       );
     }),
   );
@@ -93,18 +95,18 @@ describe("what the agent says of the call it is making", () => {
       const opened = call(11, "m1", "a") + result(12, "a");
       const looked =
         call(13, "m2", "p", { name: "Read", input: {} }) + result(14, "p", picture);
-      assert.deepStrictEqual(yield* saying(opened + looked), ["Run a"]);
-      assert.deepStrictEqual(yield* saying(opened, looked), ["Run a", "Run a"]);
+      assert.deepStrictEqual(yield* saying(opened + looked), ["(Run a)"]);
+      assert.deepStrictEqual(yield* saying(opened, looked), ["(Run a)", "(Run a)"]);
       const since = call(13, "m2", "r", { name: "Read", input: {} }) + result(14, "r");
       const printed = call(11, "m1", "a") + result(12, "a", picture);
-      assert.deepStrictEqual(yield* saying(printed + since), ["Run a"]);
+      assert.deepStrictEqual(yield* saying(printed + since), ["(Run a)"]);
       // Claude Code's own copy of a request, which says no time.
       const copy = {
         type: "api-request-blob",
         message: { content: [{ type: "tool_use" }] },
       };
       const copies = `${JSON.stringify({ ...copy, more: "x".repeat(300_000) })}\n`;
-      assert.deepStrictEqual(yield* saying(opened + copies), ["Run a"]);
+      assert.deepStrictEqual(yield* saying(opened + copies), ["(Run a)"]);
     }),
   );
 });

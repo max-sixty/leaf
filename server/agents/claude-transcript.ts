@@ -14,7 +14,7 @@ import {
 } from "effect";
 import { parseRfc3339DateTime } from "../platform/rfc3339";
 import { readBack, readTail, type TailState } from "../records/events";
-import type { ServedDoing } from "../records/served-readings";
+import type { SessionCall } from "../records/activity";
 import { isAbsentError } from "../storage/files";
 
 const decodeEntry = Schema.decodeUnknownOption(
@@ -98,7 +98,7 @@ export const makeClaudeTranscripts = (fs: FileSystem.FileSystem) => {
     function* (
       path: string,
       opened: DateTime.DateTime,
-    ): Effect.fn.Return<ServedDoing | null, PlatformError.PlatformError> {
+    ): Effect.fn.Return<SessionCall | null, PlatformError.PlatformError> {
       const held = readings.get(path);
       const appended =
         held &&
@@ -129,7 +129,9 @@ export const makeClaudeTranscripts = (fs: FileSystem.FileSystem) => {
         open.length > 0
           ? open.find(({ text }) => text !== null)
           : turn.findLast(({ text }) => text !== null);
-      return call?.text ? { text: call.text, since: call.since } : null;
+      return call?.text
+        ? { text: call.text, since: call.since, open: open.includes(call) }
+        : null;
     },
     Effect.catchIf(isAbsentError, () => Effect.succeed(null)),
   );

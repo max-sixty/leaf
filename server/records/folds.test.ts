@@ -573,8 +573,12 @@ describe("a comment the agent posted a progress line under", () => {
   });
   const activityOf = (events: ReadonlyArray<EventRecord>, rest: object) =>
     workState("/tmp/p", events, source, 1, { ...present, ...rest }, NOW).activity;
-  const calledAt = (since: string) => ({
-    doing: { text: "Push the branch", since: `2026-12-24T${since}:00.000Z` },
+  const calledAt = (since: string, open = true) => ({
+    doing: {
+      text: "Push the branch",
+      since: `2026-12-24T${since}:00.000Z`,
+      open,
+    },
   });
 
   test("the newer of a task's line and the turn's call says what the agent is doing", () => {
@@ -582,6 +586,15 @@ describe("a comment the agent posted a progress line under", () => {
     expect(activity.doing?.text).toBe("Push the branch");
     expect(activity.detail).toBe("waiting for the link check in CI");
     expect(activityOf([task], calledAt("11:56")).doing).toBeNull();
+  });
+
+  test("an update no turn has taken in waits on the call the session is making", () => {
+    const asked = said("comment", "c1", 2, "user", { text: "Stop" });
+    const waitsOn = (rest: object) =>
+      activityOf([asked], rest).workflows.map((item) => item.waits_on);
+    expect(waitsOn(calledAt("11:58"))).toEqual(["Push the branch"]);
+    expect(waitsOn(calledAt("11:58", false))).toEqual([null]);
+    expect(waitsOn({})).toEqual([null]);
   });
 
   test("a page with no work in hand says nothing of the session's call", () => {

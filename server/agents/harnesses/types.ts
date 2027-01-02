@@ -21,7 +21,7 @@ import { HARNESS_IDENTITY_ENV_VARS } from "../../platform/env";
 import type { ProcessInfo } from "../../platform/process-info";
 import { RefusedError, errorMessage } from "../../platform/refusals";
 import { readEnv } from "../../platform/util";
-import type { ServedDoing } from "../../records/served-readings";
+import type { SessionCall } from "../../records/activity";
 import type { LiveTurn, PageClaim, SessionLifecycle, SessionOwner } from "../schemas";
 
 /** TTL for per-process harness caches so long-lived page servers refresh within 1s. */
@@ -198,7 +198,7 @@ export interface HarnessRuntime {
   readonly doing?: (
     harness: HarnessInstance,
     opened: DateTime.DateTime,
-  ) => Effect.Effect<ServedDoing | null>;
+  ) => Effect.Effect<SessionCall | null>;
   /** How the turn that ran from `opened` to `closed` came out. */
   readonly lastAnswer?: (
     harness: HarnessInstance,

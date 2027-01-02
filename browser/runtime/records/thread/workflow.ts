@@ -81,6 +81,12 @@ const UNCLAIMED = leafText("No agent");
 // A thread settled, wherever its state is said.
 export const RESOLVED = leafText("Resolved");
 
+// An update no turn has taken in yet, and the call the agent has to finish first where the
+// server knows it. An open thread says so beside a line fork's progress message, which
+// speaks for the agent before it has seen the update, so its On it never stands alone.
+export const queuedWord = ({ waits_on }: Workflow, agent: string) =>
+  leafText(`Queued for ${agent}${waits_on ? ` while “${waits_on}” runs` : ""}`);
+
 // A workflow's word, or null where it says none. An update still waiting past the
 // pickup grace (`activity.PICKUP_GRACE`) says so, one held by a dialog the user answers
 // in the agent's own window says so, whether the agent has started it or not, one a

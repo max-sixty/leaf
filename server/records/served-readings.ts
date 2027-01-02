@@ -402,6 +402,10 @@ const WorkflowBase = {
     Schema.Boolean,
     "Whether a turn of the agent's has taken it in: a harness opened it into one, handed it back, or the agent started or began answering it.",
   ),
+  waits_on: doc(
+    NullableString,
+    "While no turn has taken it in: the call the session has to finish first, in the agent's own words. Null where the harness keeps no record of its calls, or the session runs none it described.",
+  ),
   ts: NullableString,
   delivery_seq: NullableInt,
   delivery_session: NullableString,

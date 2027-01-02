@@ -848,6 +848,7 @@ describe("records/workflows — pure folds & ordering", () => {
       ts: NOW,
       delivery_seq: null,
       delivery_session: null,
+      waits_on: null,
       delivery_turn: null,
       handed_seq: null,
       agent: null,

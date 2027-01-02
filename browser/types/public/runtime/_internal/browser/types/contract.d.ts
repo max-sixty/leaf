@@ -298,6 +298,7 @@ export type ServedWorkflow = {
     "state": ServedWorkflowState;
     "reason": ServedWorkReason;
     "delivered": boolean;
+    "waits_on": string | null;
     "ts": string | null;
     "delivery_seq": number | null;
     "delivery_session": string | null;
@@ -334,6 +335,7 @@ export type ServedWorkflow = {
     "state": ServedWorkflowState;
     "reason": ServedWorkReason;
     "delivered": boolean;
+    "waits_on": string | null;
     "ts": string | null;
     "delivery_seq": number | null;
     "delivery_session": string | null;
@@ -370,6 +372,7 @@ export type ServedWorkflow = {
     "state": ServedWorkflowState;
     "reason": ServedWorkReason;
     "delivered": boolean;
+    "waits_on": string | null;
     "ts": string | null;
     "delivery_seq": number | null;
     "delivery_session": string | null;
@@ -406,6 +409,7 @@ export type ServedWorkflow = {
     "state": ServedWorkflowState;
     "reason": ServedWorkReason;
     "delivered": boolean;
+    "waits_on": string | null;
     "ts": string | null;
     "delivery_seq": number | null;
     "delivery_session": string | null;

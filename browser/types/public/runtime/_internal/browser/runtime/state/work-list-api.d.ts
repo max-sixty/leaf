@@ -129,6 +129,7 @@ export declare const workListsAtom: Atom.Atom<{
             readonly state: import("../../types/contract.js").ServedWorkflowState;
             readonly reason: import("../../types/contract.js").ServedWorkReason;
             readonly delivered: boolean;
+            readonly waits_on: string | null;
             readonly ts: string | null;
             readonly delivery_seq: number | null;
             readonly delivery_session: string | null;
@@ -170,6 +171,7 @@ export declare const workListsAtom: Atom.Atom<{
             readonly state: import("../../types/contract.js").ServedWorkflowState;
             readonly reason: import("../../types/contract.js").ServedWorkReason;
             readonly delivered: boolean;
+            readonly waits_on: string | null;
             readonly ts: string | null;
             readonly delivery_seq: number | null;
             readonly delivery_session: string | null;
@@ -211,6 +213,7 @@ export declare const workListsAtom: Atom.Atom<{
             readonly state: import("../../types/contract.js").ServedWorkflowState;
             readonly reason: import("../../types/contract.js").ServedWorkReason;
             readonly delivered: boolean;
+            readonly waits_on: string | null;
             readonly ts: string | null;
             readonly delivery_seq: number | null;
             readonly delivery_session: string | null;
@@ -252,6 +255,7 @@ export declare const workListsAtom: Atom.Atom<{
             readonly state: import("../../types/contract.js").ServedWorkflowState;
             readonly reason: import("../../types/contract.js").ServedWorkReason;
             readonly delivered: boolean;
+            readonly waits_on: string | null;
             readonly ts: string | null;
             readonly delivery_seq: number | null;
             readonly delivery_session: string | null;
@@ -420,6 +424,7 @@ export declare const workListsAtom: Atom.Atom<{
             readonly state: import("../../types/contract.js").ServedWorkflowState;
             readonly reason: import("../../types/contract.js").ServedWorkReason;
             readonly delivered: boolean;
+            readonly waits_on: string | null;
             readonly ts: string | null;
             readonly delivery_seq: number | null;
             readonly delivery_session: string | null;
@@ -461,6 +466,7 @@ export declare const workListsAtom: Atom.Atom<{
             readonly state: import("../../types/contract.js").ServedWorkflowState;
             readonly reason: import("../../types/contract.js").ServedWorkReason;
             readonly delivered: boolean;
+            readonly waits_on: string | null;
             readonly ts: string | null;
             readonly delivery_seq: number | null;
             readonly delivery_session: string | null;
@@ -502,6 +508,7 @@ export declare const workListsAtom: Atom.Atom<{
             readonly state: import("../../types/contract.js").ServedWorkflowState;
             readonly reason: import("../../types/contract.js").ServedWorkReason;
             readonly delivered: boolean;
+            readonly waits_on: string | null;
             readonly ts: string | null;
             readonly delivery_seq: number | null;
             readonly delivery_session: string | null;
@@ -543,6 +550,7 @@ export declare const workListsAtom: Atom.Atom<{
             readonly state: import("../../types/contract.js").ServedWorkflowState;
             readonly reason: import("../../types/contract.js").ServedWorkReason;
             readonly delivered: boolean;
+            readonly waits_on: string | null;
             readonly ts: string | null;
             readonly delivery_seq: number | null;
             readonly delivery_session: string | null;
@@ -703,6 +711,7 @@ export declare const workListsAtom: Atom.Atom<{
             readonly state: import("../../types/contract.js").ServedWorkflowState;
             readonly reason: import("../../types/contract.js").ServedWorkReason;
             readonly delivered: boolean;
+            readonly waits_on: string | null;
             readonly ts: string | null;
             readonly delivery_seq: number | null;
             readonly delivery_session: string | null;
@@ -744,6 +753,7 @@ export declare const workListsAtom: Atom.Atom<{
             readonly state: import("../../types/contract.js").ServedWorkflowState;
             readonly reason: import("../../types/contract.js").ServedWorkReason;
             readonly delivered: boolean;
+            readonly waits_on: string | null;
             readonly ts: string | null;
             readonly delivery_seq: number | null;
             readonly delivery_session: string | null;
@@ -785,6 +795,7 @@ export declare const workListsAtom: Atom.Atom<{
             readonly state: import("../../types/contract.js").ServedWorkflowState;
             readonly reason: import("../../types/contract.js").ServedWorkReason;
             readonly delivered: boolean;
+            readonly waits_on: string | null;
             readonly ts: string | null;
             readonly delivery_seq: number | null;
             readonly delivery_session: string | null;
@@ -826,6 +837,7 @@ export declare const workListsAtom: Atom.Atom<{
             readonly state: import("../../types/contract.js").ServedWorkflowState;
             readonly reason: import("../../types/contract.js").ServedWorkReason;
             readonly delivered: boolean;
+            readonly waits_on: string | null;
             readonly ts: string | null;
             readonly delivery_seq: number | null;
             readonly delivery_session: string | null;
@@ -994,6 +1006,7 @@ export declare const workListsAtom: Atom.Atom<{
             readonly state: import("../../types/contract.js").ServedWorkflowState;
             readonly reason: import("../../types/contract.js").ServedWorkReason;
             readonly delivered: boolean;
+            readonly waits_on: string | null;
             readonly ts: string | null;
             readonly delivery_seq: number | null;
             readonly delivery_session: string | null;
@@ -1035,6 +1048,7 @@ export declare const workListsAtom: Atom.Atom<{
             readonly state: import("../../types/contract.js").ServedWorkflowState;
             readonly reason: import("../../types/contract.js").ServedWorkReason;
             readonly delivered: boolean;
+            readonly waits_on: string | null;
             readonly ts: string | null;
             readonly delivery_seq: number | null;
             readonly delivery_session: string | null;
@@ -1076,6 +1090,7 @@ export declare const workListsAtom: Atom.Atom<{
             readonly state: import("../../types/contract.js").ServedWorkflowState;
             readonly reason: import("../../types/contract.js").ServedWorkReason;
             readonly delivered: boolean;
+            readonly waits_on: string | null;
             readonly ts: string | null;
             readonly delivery_seq: number | null;
             readonly delivery_session: string | null;
@@ -1117,6 +1132,7 @@ export declare const workListsAtom: Atom.Atom<{
             readonly state: import("../../types/contract.js").ServedWorkflowState;
             readonly reason: import("../../types/contract.js").ServedWorkReason;
             readonly delivered: boolean;
+            readonly waits_on: string | null;
             readonly ts: string | null;
             readonly delivery_seq: number | null;
             readonly delivery_session: string | null;
@@ -1277,6 +1293,7 @@ export declare const workListsAtom: Atom.Atom<{
             readonly state: import("../../types/contract.js").ServedWorkflowState;
             readonly reason: import("../../types/contract.js").ServedWorkReason;
             readonly delivered: boolean;
+            readonly waits_on: string | null;
             readonly ts: string | null;
             readonly delivery_seq: number | null;
             readonly delivery_session: string | null;
@@ -1318,6 +1335,7 @@ export declare const workListsAtom: Atom.Atom<{
             readonly state: import("../../types/contract.js").ServedWorkflowState;
             readonly reason: import("../../types/contract.js").ServedWorkReason;
             readonly delivered: boolean;
+            readonly waits_on: string | null;
             readonly ts: string | null;
             readonly delivery_seq: number | null;
             readonly delivery_session: string | null;
@@ -1359,6 +1377,7 @@ export declare const workListsAtom: Atom.Atom<{
             readonly state: import("../../types/contract.js").ServedWorkflowState;
             readonly reason: import("../../types/contract.js").ServedWorkReason;
             readonly delivered: boolean;
+            readonly waits_on: string | null;
             readonly ts: string | null;
             readonly delivery_seq: number | null;
             readonly delivery_session: string | null;
@@ -1400,6 +1419,7 @@ export declare const workListsAtom: Atom.Atom<{
             readonly state: import("../../types/contract.js").ServedWorkflowState;
             readonly reason: import("../../types/contract.js").ServedWorkReason;
             readonly delivered: boolean;
+            readonly waits_on: string | null;
             readonly ts: string | null;
             readonly delivery_seq: number | null;
             readonly delivery_session: string | null;
@@ -1568,6 +1588,7 @@ export declare const workListsAtom: Atom.Atom<{
             readonly state: import("../../types/contract.js").ServedWorkflowState;
             readonly reason: import("../../types/contract.js").ServedWorkReason;
             readonly delivered: boolean;
+            readonly waits_on: string | null;
             readonly ts: string | null;
             readonly delivery_seq: number | null;
             readonly delivery_session: string | null;
@@ -1609,6 +1630,7 @@ export declare const workListsAtom: Atom.Atom<{
             readonly state: import("../../types/contract.js").ServedWorkflowState;
             readonly reason: import("../../types/contract.js").ServedWorkReason;
             readonly delivered: boolean;
+            readonly waits_on: string | null;
             readonly ts: string | null;
             readonly delivery_seq: number | null;
             readonly delivery_session: string | null;
@@ -1650,6 +1672,7 @@ export declare const workListsAtom: Atom.Atom<{
             readonly state: import("../../types/contract.js").ServedWorkflowState;
             readonly reason: import("../../types/contract.js").ServedWorkReason;
             readonly delivered: boolean;
+            readonly waits_on: string | null;
             readonly ts: string | null;
             readonly delivery_seq: number | null;
             readonly delivery_session: string | null;
@@ -1691,6 +1714,7 @@ export declare const workListsAtom: Atom.Atom<{
             readonly state: import("../../types/contract.js").ServedWorkflowState;
             readonly reason: import("../../types/contract.js").ServedWorkReason;
             readonly delivered: boolean;
+            readonly waits_on: string | null;
             readonly ts: string | null;
             readonly delivery_seq: number | null;
             readonly delivery_session: string | null;

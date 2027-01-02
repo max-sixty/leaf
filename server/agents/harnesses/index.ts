@@ -26,7 +26,7 @@ import { ProcessInfo } from "../../platform/process-info";
 import type { RefusedError } from "../../platform/refusals";
 import { readEnv } from "../../platform/util";
 import { StateHome } from "../../storage/state-home";
-import type { ServedDoing } from "../../records/served-readings";
+import type { SessionCall } from "../../records/activity";
 import type { LiveTurn, PageClaim, SessionLifecycle, SessionOwner } from "../schemas";
 import { isSessionLive, Sessions } from "../sessions";
 import { ANTIGRAVITY_SPEC, makeAntigravityRuntime } from "./antigravity";
@@ -148,7 +148,7 @@ export interface HarnessesService {
   readonly doing: (
     harness: HarnessInstance,
     opened: DateTime.DateTime,
-  ) => Effect.Effect<ServedDoing | null>;
+  ) => Effect.Effect<SessionCall | null>;
   readonly lastAnswer: (
     harness: HarnessInstance,
     opened: DateTime.Utc,

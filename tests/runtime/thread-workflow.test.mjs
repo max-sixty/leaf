@@ -316,8 +316,8 @@ test("a fork's progress message is the thread's step, live until its update wait
     ts: "2026-11-05T10:00:03Z",
     progress: true,
   };
-  const step = (standing) => {
-    const forked = workflow("root", { ...standing, delivered: false });
+  const step = (standing, rest = { delivered: false }) => {
+    const forked = workflow("root", { ...standing, ...rest });
     const [record] = readThreadRecords(
       [servedThread([root, line], { leading: forked.task })],
       THREAD_BOARD,
@@ -329,7 +329,19 @@ test("a fork's progress message is the thread's step, live until its update wait
     const { working } = threadReading(record, "Claude");
     return [working?.words, working?.timestamp, working?.live, working?.condition];
   };
-  assert.deepEqual(step(WORKING), ["Looking at the build", line.ts, true, null]);
+  // Leaf says beside it that the agent has yet to see the message, until it has.
+  const queued = (text) => [
+    "Looking at the build",
+    line.ts,
+    true,
+    { text, voice: "leaf" },
+  ];
+  assert.deepEqual(step(WORKING), queued("Queued for Claude"));
+  assert.deepEqual(
+    step(WORKING, { delivered: false, waits_on: "Run the tests" }),
+    queued("Queued for Claude while “Run the tests” runs"),
+  );
+  assert.deepEqual(step(WORKING, {}), ["Looking at the build", line.ts, true, null]);
   assert.deepEqual(step(AWAITING_USER), ["Looking at the build", line.ts, false, null]);
 });
 

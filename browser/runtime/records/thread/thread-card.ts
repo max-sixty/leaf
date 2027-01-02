@@ -101,6 +101,7 @@ import {
   inHand,
   ownTaskWord,
   workflowWord,
+  queuedWord,
   hasWorkflowLine,
 } from "./workflow.js";
 import { leafText } from "../../base/voice.js";
@@ -289,7 +290,11 @@ function workingMessage(
         words: lastProgress.body.plainText,
         position: lastProgress.sequence,
         live: running?.reason === null,
-        condition: null,
+        // A line fork wrote it before the agent saw the message.
+        condition:
+          running && running.reason === null && !running.delivered
+            ? queuedWord(running, agent)
+            : null,
         agent: running?.agent,
       }
     : null;

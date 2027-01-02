@@ -102,6 +102,9 @@ const isQuiet = (
 
 export type SessionPhase = "unstarted" | "open" | "closed" | "ended";
 
+/** What the agent said of a call it made, and whether that call has yet to return. */
+export type SessionCall = ServedDoing & { readonly open: boolean };
+
 export interface PresenceReading {
   readonly session_alive: boolean | null;
   readonly listening: boolean;
@@ -125,7 +128,7 @@ export interface PresenceReading {
     readonly state: string | null;
     readonly since: string | null;
   }> | null;
-  readonly doing?: ServedDoing | null;
+  readonly doing?: SessionCall | null;
   readonly cursor?: number;
   readonly [key: string]: unknown;
 }
@@ -470,6 +473,7 @@ const resolveWorkflowStatuses = (
       state,
       reason,
       delivered: takenIn,
+      waits_on: null,
       thread: null,
       queued: pickup === "queued" && !(start !== null && held),
       handling,
@@ -688,6 +692,13 @@ export const canonicalActivity = (
     }
   }
 
+  // Input reaches a working session only between its steps.
+  if (turn.step?.kind === "working" && present.doing?.open) {
+    for (const item of mutableWorkflows) {
+      if (!item.delivered) item.waits_on = present.doing.text;
+    }
+  }
+
   // A call the harness refused is said on what its turn took in or started and still owes.
   const unanswered =
     held &&
@@ -801,8 +812,10 @@ export const canonicalActivity = (
   const lineAt = detail === "" ? null : parseMoment(ts);
   const calledAt = parseMoment(called?.since);
   const doing =
-    calledAt !== null && (lineAt === null || DateTime.isGreaterThan(calledAt, lineAt))
-      ? called
+    called !== null &&
+    calledAt !== null &&
+    (lineAt === null || DateTime.isGreaterThan(calledAt, lineAt))
+      ? { text: called.text, since: called.since }
       : null;
 
   const servedAnswers: Array<ServedAnswer> = answers.map((item) => ({

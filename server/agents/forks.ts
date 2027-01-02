@@ -26,7 +26,9 @@
  *   for a message the fork didn't see. A line that fails the check is dropped.
  * - While the line shows, the waiting messages show as **On it** (`lined` in
  *   `records/activity.ts`), as the maintainer chose. The line starts no work on them,
- *   so the session is still nudged about messages it hasn't picked up.
+ *   so the session is still nudged about messages it hasn't picked up, and until it
+ *   picks one up Leaf says beside the line that the message is queued, and behind which
+ *   call (`queuedWord` in `browser/runtime/records/thread/workflow.ts`).
  * - The page's diagnostics record each question asked (`fork_asked`) and what came of
  *   it (`fork_outcome`), so a fork that never answers shows. `leaf-dev logs timeline`
  *   shows them beside the session's transcript.

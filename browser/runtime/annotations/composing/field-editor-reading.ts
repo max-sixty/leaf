@@ -5,10 +5,10 @@
  * it will once it holds a word (`read`). Both the live preview and the editing commands
  * share this reading through CodeMirror's `reading` StateField.
  */
-import { StateField, Transaction } from "/vendor/codemirror.esm.js";
+import { StateField } from "/vendor/codemirror.esm.js";
 import { LEAF } from "../../shared/markdown-dialect.js";
 import { placedMarkdownTokens, isBlockPlacement } from "../../shared/markdown.js";
-import type { EditorState, Line, Text } from "@codemirror/state";
+import type { EditorState, Line, Text, Transaction } from "@codemirror/state";
 import type { Token } from "markdown-it";
 import type { BlockPlacement, PlacedToken } from "../../shared/markdown.js";
 
@@ -49,21 +49,19 @@ const STARTING = new RegExp(
   `^(?:[\\s>]|${MARKS})*(?:${MARKS}|[-+*=]{1,2}|\\d{1,9}[.)]|#{1,6})$`,
 );
 
-// Where the draft reads as if the word the user is about to type were there, if anywhere.
-// Both kinds of line read as they will be sent once the caret leaves them.
+// Where the draft reads as if the word the user is about to type were there, if anywhere:
+// at the end of the caret's line, on two kinds of line. Each reads as it will be sent once
+// the caret leaves it.
 //
-// - An empty last line, while the caret is on it, stands in whichever block its words will
-//   join, as a line of an open fence's code.
-// - A line that is `STARTING`, while the caret is at its end, since the user typed there
-//   (`typed`), reads as the line it is becoming. Markdown gives its first keys other
-//   meanings: a `-` under a line of words makes those words a heading, and the `*` of
-//   `- *word*` is a bullet in a bullet. The maintainer asked that a draft not pass through
-//   those.
-const nextWord = ({ doc, selection: { main } }: EditorState, typed: boolean) => {
+// - An empty last line stands in whichever block its words will join, as a line of an open
+//   fence's code.
+// - A line that is `STARTING` reads as the line it is becoming. Markdown gives its first
+//   keys other meanings: a `-` under a line of words makes those words a heading, and the
+//   `*` of `- *word*` is a bullet in a bullet. The maintainer asked that a draft not pass
+//   through those.
+const nextWord = ({ doc, selection: { main } }: EditorState) => {
   const { to, text } = doc.lineAt(main.head);
-  const waits =
-    (to === doc.length && /^[\s>]*$/.test(text)) ||
-    (typed && main.head === to && STARTING.test(text));
+  const waits = (to === doc.length && /^[\s>]*$/.test(text)) || STARTING.test(text);
   return main.empty && waits ? to : null;
 };
 
@@ -243,20 +241,16 @@ function codeStart(
 
 // The words as the renderer that will draw them reads them (`read`), taken again when they
 // change or the next word's place does. The preview and the keys read it from the state.
-const readField = (state: EditorState, word: number | null) => {
+const readField = (state: EditorState) => {
+  const word = nextWord(state);
   const placed = read(state.doc.toString(), word);
   return { placed, items: readItems(placed, state.doc), word };
 };
 export type Reading = ReturnType<typeof readField>;
 export const reading = StateField.define({
-  create: (state) => readField(state, nextWord(state, false)),
-  update: (value, tr) => {
-    const typed = tr.docChanged
-      ? tr.annotation(Transaction.userEvent) !== undefined
-      : tr.state.selection.main.head === value.word;
-    const word = nextWord(tr.state, typed);
-    return tr.docChanged || word !== value.word ? readField(tr.state, word) : value;
-  },
+  create: readField,
+  update: (value, tr) =>
+    tr.docChanged || nextWord(tr.state) !== value.word ? readField(tr.state) : value,
 });
 
 // Whether a paragraph shows each space its source holds between its words: a message's or

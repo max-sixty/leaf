@@ -152,9 +152,6 @@ and Leaf's dialogs take it as their `--lf-paper`, and the fields that widgets dr
 on it too. Leaf's ink has to read on it, near black in the light scheme and near white
 in the dark. `--lf-box-paper: var(--lf-paper)` gives them the page's color.
 
-Each box's edge is drawn in its `box-shadow`. A theme that removes shadows gives each
-part a `border` in `chrome.css` instead, or the page's words seem to run on into the box.
-
 Any other rule for Leaf's chrome goes in `chrome.css`. Reach the page around it as
 `html.dark & [part~="panel"]`. One-answer marks, outlined dots, the contents map's marks
 and thin indicator bars don't follow `--lf-r`, so a theme with square corners everywhere

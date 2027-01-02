@@ -268,8 +268,11 @@ reading, mount `HoldReading` from `/runtime/leaf.js`, as `lf-activity.ts` does. 
 `sourceInline` and a task row's `detail` give words that can hold markup, such as `<code>`.
 Draw them with `renderInline` from `/runtime/lib/inline.js`.
 
-Words drawn inside a control are left out of comments, search and print unless the
-element has `data-lf-said`, as a name the user presses to open it needs.
+Words drawn inside a control are left out of comments and search unless the element has
+`data-lf-said`. A printed page leaves out a control, and an exported copy grays it. Where a
+button's words are the name of something the widget shows, as in a list of tables whose
+names open them, give the button `data-lf-echo`, which prints the name and keeps it dark in
+a copy. `data-lf-said` does that too.
 
 ## Keyboard commands, focus, and input
 

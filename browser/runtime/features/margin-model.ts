@@ -151,7 +151,6 @@ export type MarginRow<O extends Offer = Offer> = MarginGroup<O> & {
   controls: readonly Control<O>[];
   afterControls: readonly Control<O>[];
   choices: readonly ReadingChoice[];
-  state: State;
   hasMarginHost: boolean;
   workflowCarrier: WorkflowCarrier | null;
 };
@@ -184,27 +183,14 @@ export function annotationItems<O extends Offer>(entry: MarginRow<O>) {
   return entry.items.filter((item) => !item.owner || !represented.has(item.owner));
 }
 
-// One target has one lifecycle reading. Failure outranks work in flight, which
-// outranks an open interaction; the ordinary idle state never forces peers open.
-// Generated acknowledgment readings are settled server facts, so only a face that
-// explicitly declares an interaction state joins this axis.
-const deriveEntryState = (entry: Pick<MarginGroup, "offers" | "items">) => {
-  const states = [
-    ...entry.offers.map(contributionState),
-    ...entry.items.map((item) => item.state ?? item.workflowFace?.state ?? "idle"),
-  ];
-  return (
-    states.sort(
-      (left, right) =>
-        contributionEntryStateRank(left) - contributionEntryStateRank(right),
-    )[0] ?? "idle"
+// Whether anything about the target is under way or has failed, which keeps its cluster
+// open. Generated acknowledgment readings are settled server facts, so only a face that
+// explicitly declares an interaction state counts.
+export const entryEngaged = (entry: Pick<MarginGroup, "offers" | "items">) =>
+  entry.offers.some((offered) => contributionState(offered) !== "idle") ||
+  entry.items.some(
+    (item) => (item.state ?? item.workflowFace?.state ?? "idle") !== "idle",
   );
-};
-// Every state but idle keeps the cluster open, so the reading is the absence of idle
-// rather than a second list of states beside the grammar's.
-const entryState = <O extends Offer>(entry: MarginRow<O>) => entry.state;
-export const entryEngaged = <O extends Offer>(entry: MarginRow<O>) =>
-  entry.state !== "idle";
 
 // A target's agent work rides on its primary control (`workflowCarrier`); every other
 // control shows the receipt its contribution gave it. Each control item carries the
@@ -600,14 +586,10 @@ function optionGroupProjection<O extends Offer>(
     direct[direct.length - 1] = forcedThread;
   const firstSpilled = items.find((item) => !direct.includes(item));
   return Object.freeze({
-    entry,
-    entryKey: entry.key,
     label: `${entryEngaged(entry) || folded ? "Actions" : "More options"} for ${spokenSubject(inlineText(entry.title))}`,
     hidden: !optionsOpen || direct.length === 0,
-    items: Object.freeze(items),
     spill: needsSpill
       ? Object.freeze({
-          count: hidden,
           first: firstSpilled,
           label: `Show ${hidden} more in Page Map`,
         })
@@ -669,7 +651,6 @@ export function clusterProjection<O extends Offer>(
   // A contribution that declares no kind is an action, as a reading with none is.
   const kind = folds && primary ? (primary.offered.reading.kind ?? "action") : null;
   return Object.freeze({
-    primary,
     hasOptions,
     optionsOpen,
     folded: folds,
@@ -682,15 +663,11 @@ export function clusterProjection<O extends Offer>(
       folds,
     ),
     direct: Object.freeze(shown ? [shown] : []),
-    entry,
-    kind: "page",
     label: `Page actions for ${subject}`,
     toggle: kind ? KINDS[kind] : TOGGLE,
     moreLabel: kind
       ? `${KINDS[kind].label}, ${subject}`
       : `More options for ${subject}`,
-    offers: entry.offers,
-    state: entryState(entry),
     target: entry.targetId || entry.key,
   });
 }
@@ -747,7 +724,6 @@ export function marginRow<O extends Offer>(
     controls,
     afterControls,
     choices: deriveReadingChoices(items),
-    state: deriveEntryState({ offers: group.offers, items }),
     hasMarginHost:
       controls.length > 0 ||
       afterControls.length > 0 ||

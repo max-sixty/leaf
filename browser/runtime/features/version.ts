@@ -124,6 +124,7 @@ import {
 } from "../records/leaf-root.js";
 import { stageAuthoredStates } from "../records/projection/authored.js";
 import { AnchorPlacement } from "../records/thread/anchor-placement.js";
+import { reportRevision } from "../records/thread/destination.js";
 import {
   drawDescriptors,
   stageWidgetDescriptors,
@@ -1020,6 +1021,7 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
               descriptors,
             },
             draw: Effect.gen(function* () {
+              reportRevision(currentIntent);
               if (arriving?.revision === target.revision) {
                 const { scope } = arriving;
                 arriving = null;
@@ -1067,7 +1069,7 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
               restoreCarryScroll = restoreCarry(carry.records, inputs, carry.held);
               currentIntent.handoff(restoreFocus);
               show({ ...shown(), source, root: layerRoot(doc) });
-            }),
+            }).pipe(Effect.onError(() => Effect.sync(() => reportRevision(null)))),
             land: Effect.promise(() =>
               continuity.landContinuity(async () => {
                 continuity.releaseHolds();
@@ -1075,6 +1077,7 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
                 host.refreshLayout();
                 if (currentIntent()) {
                   await continuity.restoreThroughRevision(view, currentIntent);
+                  reportRevision(null);
                   restoreCarryScroll();
                   const control = underPointer();
                   unseen =
@@ -1097,7 +1100,7 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
                 });
                 notifications.gesture("version");
               }),
-            ),
+            ).pipe(Effect.ensuring(Effect.sync(() => reportRevision(null)))),
           };
         }
 

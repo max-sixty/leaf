@@ -49,6 +49,7 @@ import {
 } from "./control-selectors.js";
 import { onUserInput } from "./user-inputs.js";
 import { typesText } from "./focus-targets.js";
+import { pressOf } from "../base/field-keys.js";
 import { DISCLOSURE, leavesScroll } from "./keyboard/text-entry.js";
 import { motionPlays } from "./motion.js";
 import { builtIn, drawn, skipped } from "../shared/shadow-tree.js";
@@ -101,13 +102,7 @@ export const scrollsFor = (event: Event) => {
     if (event.key === " " || !control.matches(`${PLAIN_PRESSES}, ${RADIOS}`))
       return false;
   }
-  return leavesScroll(control, {
-    key: event.key,
-    shift: event.shiftKey,
-    ctrl: event.ctrlKey,
-    meta: event.metaKey,
-    alt: event.altKey,
-  });
+  return leavesScroll(control, pressOf(event));
 };
 /** The least a finger travels before a browser scrolls with it: 10px on iOS, and 15px in
  *  Chromium, which sends the page no move short of that. */

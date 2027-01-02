@@ -187,7 +187,8 @@ for (const [name, open] of [
         ["PageDown", true],
         ["End", true],
         ["Control", false],
-        ["End", true],
+        // A Mac's browsers scroll nothing with it.
+        ["End", process.platform !== "darwin"],
       ]);
       expect(await page.evaluate(() => scrollY)).toBe(0);
     },

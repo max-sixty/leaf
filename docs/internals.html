@@ -511,10 +511,10 @@ sequenceDiagram
                   id="handoff-commands"
                 ><code class="language-bash">leaf page init --package reading --package diagram ./review
 # Write ./review/index.html with the harness's file tools.
+leaf thread create ./review --title "Importer queue policy" --question --text "Which queue policy fits the importer?"
 leaf server start ./review
 leaf page check ./review --render
-leaf page publish ./review --text "Queue policy ready for review"
-leaf thread create ./review --title "Importer queue policy" --question --text "Which queue policy fits the importer?"</code></pre>
+leaf page publish ./review --text "Queue policy ready for review"</code></pre>
                 <p id="handoff-checkpoint">
                   This example is a record meant to be revisited, so the agent reviews
                   and publishes it after handing it over. A quick page needs only

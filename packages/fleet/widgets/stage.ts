@@ -22,8 +22,7 @@
  * Back on the second would change the first, out of the user's sight.
  *
  * The tab names that page too, before Fleet, so a narrow tab and each entry in the
- * browser's history tell one page from another. Writing a title that already stands
- * would drop the count Leaf keeps in front of it, so only a new one is written. */
+ * browser's history tell one page from another. */
 import { Effect, Mount, Queue, Schema, Stream } from "/vendor/effect-ui.js";
 import { Focus, onLocationChange, replaceEntry } from "/runtime/leaf.js";
 import { createEmbedStagePool } from "/runtime/lib/embed-stage.js";

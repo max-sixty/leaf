@@ -253,13 +253,13 @@ const ChartSurface = Mount.makeStream(
         // It is written here rather than in the view, which draws after a link to a point
         // has focused the chart. Under focus a reader says each change, so a point just
         // heard, as a step says its own (`Announce`), changes nothing.
-        const describe = (focused = holdsFocus()) => {
+        const describe = () => {
           const reading = drawing?.reading;
           const point = reading && landing(reading);
           if (!host) return;
           if (!point) return setAttrIfChanged(host, "aria-description", null);
           const words = placeWords(reading, point);
-          if (focused && words === heard) return;
+          if (holdsFocus() && words === heard) return;
           heard = words;
           const moves = reading.series.length > 1 ? "points and series" : "points";
           setAttrIfChanged(
@@ -408,13 +408,12 @@ const ChartSurface = Mount.makeStream(
         host?.addEventListener(
           "blur",
           () => {
-            if (by === "pointer") return describe(false);
+            if (by === "pointer") return describe();
             place = at ?? place;
             away = at;
             // The ring goes back to the pointer, where that is on another point by now.
             const under = over && pointer ? drawing?.hit(pointer.x, pointer.y) : null;
             select(under && under !== away ? under : null, "pointer");
-            describe(false);
           },
           { signal },
         );

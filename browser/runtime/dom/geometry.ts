@@ -1042,7 +1042,7 @@ function insideAt(box: Element) {
 // Whether the first words in `box` stand in a line of its own, not in a block it holds.
 function laysOutWords(box: Element) {
   let at = firstWords(box)?.parentElement;
-  while (at && at !== box && getComputedStyle(at).display.startsWith("inline"))
+  while (at && at !== box && getComputedStyle(at).display === "inline")
     at = at.parentElement;
   return at === box;
 }

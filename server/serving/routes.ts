@@ -490,7 +490,7 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
       "/api/files/:name/relative",
       Effect.gen(function* () {
         const ctx = yield* PageRequest;
-        if (ctx.isSample || !ctx.keyed || !ctx.source.writable) return yield* notFound;
+        if (ctx.isSample || !ctx.keyed) return yield* notFound;
         const binding = (yield* HttpRouter.params)["name"] ?? "";
         const boundPath = (yield* boundPaths(ctx.source.pageDir)).get(binding);
         if (boundPath === undefined) return yield* notFound;

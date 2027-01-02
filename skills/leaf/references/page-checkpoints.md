@@ -36,7 +36,9 @@ unchecked.
 
 To press or measure the page, run `leaf page try <page> <script>`, a file holding
 `export default async (page) => { … }` that gets a Playwright page. It runs on a copy,
-since Leaf records what your own browser presses on the page as the user's.
+since Leaf records what your own browser presses on the page as the user's. The
+copy shows no data for a file bound from outside the page; `leaf page check --render`
+pictures it.
 
 ## Page inventory
 

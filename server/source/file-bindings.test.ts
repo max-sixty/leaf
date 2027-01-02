@@ -995,6 +995,14 @@ it.layer(FileBindingsWorkspaceLayer, {
             const prevGet = yield* ask("/api/files/notes");
             assert.strictEqual(prevGet.status, 200);
             assert.strictEqual(yield* readText(prevGet), "null");
+            // A check of the page draws the pictures a bound README names.
+            yield* fs.writeFileString(target, "edited\n");
+            assert.strictEqual(
+              (yield* ask(
+                `/api/files/notes/relative?path=${pathService.basename(target)}`,
+              )).status,
+              200,
+            );
             assert.strictEqual(
               (yield* ask("/api/files/notes", { body: posted })).status,
               403,

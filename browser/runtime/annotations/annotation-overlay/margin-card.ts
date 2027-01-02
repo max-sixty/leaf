@@ -364,7 +364,6 @@ type Reading = {
 
 type ShownCardProps = {
   readonly threadKey: string;
-  readonly itemId: string;
   readonly entryKey: string;
   readonly route: string | null;
   readonly ariaLabel: string;
@@ -638,7 +637,6 @@ export function createMarginCard({
     return {
       shown: shown && {
         threadKey: shown.threadKey,
-        itemId: shown.item.id,
         entryKey: shown.entry.key,
         route: shown.intent.route,
         ariaLabel: cardAriaLabel(shown.entry, shown.item),
@@ -1580,23 +1578,20 @@ export function createMarginCard({
                   ? h.div
                       .key(active.threadKey)
                       .class("lf-margin-thread")
-                      .attr("data-lf-margin-entry", active.itemId)
                       .children(
-                        h.div.class("lf-margin-thread-body").children(
-                          ThreadCard(h, {
-                            key: active.threadKey,
-                            props: {
-                              thread: active.threadKey,
-                              surface: "margin",
-                              folded: false,
-                              leaving: fading,
-                              line: active.line,
-                              region: "margin-thread",
-                            },
-                            onEmit: (event: ThreadCardEvents) =>
-                              MarginCardMessage.Heard({ event }),
-                          }),
-                        ),
+                        ThreadCard(h, {
+                          key: active.threadKey,
+                          props: {
+                            thread: active.threadKey,
+                            surface: "margin",
+                            folded: false,
+                            leaving: fading,
+                            line: active.line,
+                            region: "margin-thread",
+                          },
+                          onEmit: (event: ThreadCardEvents) =>
+                            MarginCardMessage.Heard({ event }),
+                        }),
                       )
                   : null,
               ),

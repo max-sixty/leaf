@@ -709,9 +709,7 @@ for (const route of ["a click", "the icon's key", "a Go-to code"] as const)
 
       await test.step("a thread's card, drawn again beside its passage", async () => {
         await page.keyboard.press("t");
-        await expect(
-          page.locator(".lf-margin-thread-body .lf-page-thread"),
-        ).toBeFocused();
+        await expect(page.locator(".lf-margin-thread .lf-page-thread")).toBeFocused();
         await sending(page, "the resolve", () =>
           runs("resolve", "thread.resolution.resolve"),
         );

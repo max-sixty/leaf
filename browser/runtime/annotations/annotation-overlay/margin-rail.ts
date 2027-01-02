@@ -886,7 +886,6 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
                 .attrs({
                   ...buttonAttributes("entry", "lf-margin-spill lf-margin-entry"),
                   ...entryAttributes(spillRecord, { relation: false }),
-                  "data-lf-spill-count": String(spill.count),
                 })
                 .on("focusin", entered(SPILL, "options"))
                 .on("click", RowMessage.Pressed({ id: SPILL }))
@@ -916,7 +915,6 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
           "aria-label": cluster.label,
           "data-lf-options-open": cluster.optionsOpen ? "" : undefined,
           "data-lf-folded": cluster.folded ? "" : undefined,
-          "data-lf-state": cluster.state,
         })
         .on("focusout", ({ within }) => (within ? undefined : RowMessage.Left()))
         .onMount(

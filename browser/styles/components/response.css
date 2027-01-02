@@ -978,7 +978,3 @@ leaf-composition-field > .lf-compose-field ~ .lf-compose-media {
 .lf-anchored-comment-box[data-lf-presentation="inline"] *::after {
   box-sizing: inherit;
 }
-/* Only a floating box is carried (surface-grip.js), so a seated one shows no grip. */
-.lf-anchored-comment-box[data-lf-presentation="inline"] > .lf-surface-grip {
-  display: none;
-}

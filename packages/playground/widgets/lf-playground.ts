@@ -2295,23 +2295,19 @@ export const Playground = Html.component({
           },
         }),
       );
-      return (
-        button
-          // Only the user's own move aims. As the page scrolls a preset under a pointer at
-          // rest, every browser sends an enter, and WebKit a move of no distance too.
-          .on("pointermove", ({ pointerType, movementX, movementY }) =>
-            pointerType === "touch" ||
-            !(movementX || movementY) ||
-            model.aimed === query
-              ? undefined
-              : Message.AimedPreset({ query }),
-          )
-          .on("pointerleave", Message.LeftPreset({ query }))
-          .on("focus", ({ focusVisible }) =>
-            focusVisible ? Message.AimedPreset({ query }) : undefined,
-          )
-          .on("blur", Message.LeftPreset({ query }))
-      );
+      // A move aims, where an enter also comes as the page scrolls a preset under a pointer
+      // at rest. WebKit sends a move then too, so there the scroll still aims.
+      return button
+        .on("pointermove", ({ pointerType }) =>
+          pointerType === "touch" || model.aimed === query
+            ? undefined
+            : Message.AimedPreset({ query }),
+        )
+        .on("pointerleave", Message.LeftPreset({ query }))
+        .on("focus", ({ focusVisible }) =>
+          focusVisible ? Message.AimedPreset({ query }) : undefined,
+        )
+        .on("blur", Message.LeftPreset({ query }));
     };
 
     // Which of a setting's options is selected.

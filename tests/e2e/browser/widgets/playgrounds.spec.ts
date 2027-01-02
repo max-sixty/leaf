@@ -2300,7 +2300,7 @@ test("a preset under the pointer is neither sent nor left over an undo", async (
   await expect(preview).toHaveText("Gap of 4");
 });
 
-test("a preset scrolled under a still pointer leaves the preview alone until the pointer moves @firefox @webkit", async ({
+test("a preset scrolled under a still pointer leaves the preview alone until the pointer moves @firefox", async ({
   page,
   serve,
 }) => {

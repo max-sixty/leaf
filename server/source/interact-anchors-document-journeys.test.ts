@@ -369,7 +369,7 @@ describe("Anchor & thread-projection journeys", () => {
       }),
     ));
 
-  it("stands an unsectioned quote on the block that took its block's place", () =>
+  it("detaches unsectioned quotes when their words change", () =>
     J.withJourneyPage("leaf-unsectioned-", (c) =>
       Effect.gen(function* () {
         const orig = J.inMain("<p>Alpha</p>");
@@ -381,73 +381,9 @@ describe("Anchor & thread-projection journeys", () => {
         yield* c.stamp("Revised");
         expect(
           buildThreads(yield* c.events(), { within: new Map() }).get(root.id)?.anchor,
-        ).toMatchObject({ element: null, quote: "Beta" });
-        const refused = yield* c.reply(root.id, "Updated.");
-        expect(refused.exitCode).not.toBe(0);
-        expect(`${refused.stdout}${refused.stderr}`).toContain("left it on the words");
+        ).toBeNull();
         const mv = yield* c.replyJson(root.id, "Updated.", "--quote", "Beta");
         expect(mv.anchor.quote).toBe("Beta");
-      }),
-    ));
-
-  it("follows a commented sentence through what an edit does to its block", () =>
-    J.withJourneyPage("leaf-successor-", (c) =>
-      Effect.gen(function* () {
-        const lead = "<p>Boats follow the tide.</p>";
-        const tail = "<p>Dogs travel free.</p>";
-        const said = "<p>The ferry leaves at nine.</p>";
-        const next = "Boats run hourly until dusk.";
-        const cases: ReadonlyArray<readonly [string, string, string, unknown]> = [
-          ["gains an id", said, `<p id="f">${next}</p>`, { element: "f" }],
-          ["becomes a list", said, `<ul><li>${next}</li><li>Or not.</li></ul>`, next],
-          [
-            "both reworded",
-            `<p>Fares rose.</p>${said}`,
-            `<p>It is free.</p><p>${next}</p>`,
-            next,
-          ],
-          [
-            "two paragraphs renamed",
-            `<p id="a">Fares rose.</p><p id="b">The ferry leaves at nine.</p>`,
-            `<p id="c">It is free.</p><p id="d">${next}</p>`,
-            { element: "d" },
-          ],
-          [
-            "a repeated cell",
-            "<table><tr><td>Nine</td><td>Nine</td></tr></table>",
-            "<table><tr><td>Ten</td><td>Two</td></tr></table>",
-            "Two",
-          ],
-          ["is cut", said, "", null],
-          [
-            "is cut beside an edit",
-            `<p>Fares rose by a pound.</p>${said}`,
-            "<p>Fares rose by two pounds.</p>",
-            null,
-          ],
-        ];
-        for (const [name, was, is, expected] of cases) {
-          yield* c.writeHtml(J.inMain(`${lead}${was}${tail}`));
-          yield* c.stamp(`before: ${name}`);
-          const repeated = was.includes("Nine");
-          const root = yield* c.cmd({
-            kind: "comment",
-            author: "user",
-            revision: yield* c.latestRev(),
-            text: name,
-            anchor: repeated
-              ? { element: null, quote: "Nine", prefix: "tide. Nine", suffix: "Dogs" }
-              : { element: null, quote: "The ferry leaves at nine." },
-          });
-          yield* c.writeHtml(J.inMain(`${lead}${is}${tail}`));
-          yield* c.stamp(`after: ${name}`);
-          const anchor = buildThreads(yield* c.events(), { within: new Map() }).get(
-            root.id,
-          )?.anchor;
-          if (typeof expected === "string")
-            expect(anchor, name).toMatchObject({ element: null, quote: expected });
-          else expect(anchor, name).toEqual(expected);
-        }
       }),
     ));
 

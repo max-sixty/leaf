@@ -853,13 +853,13 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
                       checked,
                     );
                     const rewritten = moved.filter(
-                      (m) =>
-                        m.thread === threadId &&
-                        (m.element !== null || m.quote !== undefined),
+                      (m) => m.thread === threadId && m.element !== null,
                     );
                     if (rewritten.length > 0) {
                       return yield* refusedFromFindings(
-                        rewritten.map((m) => agentFindings.rewrittenAnchor(m)),
+                        rewritten.map((m) =>
+                          agentFindings.rewrittenAnchor(m.thread, m.element!),
+                        ),
                       );
                     }
                   }

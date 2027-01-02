@@ -208,8 +208,6 @@ export interface PassageBlock {
   readonly words: string;
   /** On a text block, all it says, as the browser's `says` reads the element. */
   readonly says: string;
-  /** Where it stands in the passages' text, with every block inside it. */
-  readonly span: readonly [number, number];
 }
 
 export interface Passages {
@@ -503,14 +501,7 @@ export const pagePassages = (
         const says = BLOCKS.has(node.tagName) ? text.slice(start, end).trim() : words;
         const id = ids.at(-1) ?? null;
         return says
-          ? {
-              tag: node.tagName,
-              id,
-              named: wid !== undefined,
-              words,
-              says,
-              span: [start, end] as const,
-            }
+          ? { tag: node.tagName, id, named: wid !== undefined, words, says }
           : [];
       });
     },

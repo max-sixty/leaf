@@ -19,7 +19,6 @@ import {
   type AnchorCaptureError,
   captureAnchor,
   copies,
-  successorAnchors,
 } from "../source/anchor-capture";
 import { declaredDataBindings, suppliedSources } from "../source/data";
 import {
@@ -806,7 +805,6 @@ export const revisionMoves = Effect.fn("sourceChecks.revisionMoves")(function* (
     return currPassages;
   };
 
-  let successor: ReturnType<typeof successorAnchors> | undefined;
   const moves: Record<string, ServedAnchor | null> = {};
   for (const thread of buildThreads(events, previous).values()) {
     const anchor = thread.anchor;
@@ -850,12 +848,7 @@ export const revisionMoves = Effect.fn("sourceChecks.revisionMoves")(function* (
       missing = element !== null && element.length > 0 && !surviving;
     }
     if (missing) {
-      moves[thread.id] =
-        surviving && element !== null
-          ? { element }
-          : (successor ??= successorAnchors(getPrevPassages(), getCurrPassages()))(
-              anchor,
-            );
+      moves[thread.id] = surviving && element !== null ? { element } : null;
     }
   }
   return moves;

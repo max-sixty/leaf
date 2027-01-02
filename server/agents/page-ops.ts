@@ -31,12 +31,7 @@ import {
   workState,
 } from "../records/activity";
 import type { EventMap, EventRecord } from "../records/events";
-import {
-  type MovedThread,
-  PLACEMENTS,
-  makeCheckFinding,
-  movedOnto,
-} from "../records/findings";
+import { PLACEMENTS, makeCheckFinding } from "../records/findings";
 import { noteObservation } from "../records/observations";
 import { type DrawnVisual, drawnVisuals } from "../records/render-reading";
 import { loggedWords, pageReading } from "../records/projection";
@@ -369,12 +364,12 @@ export const agentFindings = {
       {},
       { refuses: true, keeps: KEEPS_OWED },
     ),
-  rewrittenAnchor: (moved: MovedThread): StructuredFinding =>
+  rewrittenAnchor: (thread: string, element: string): StructuredFinding =>
     makeStructuredFinding(
       "rewritten-anchor",
       "error",
-      `a revision dropped what thread ${formatQuoted(moved.thread)} pointed at and left it on ${movedOnto(moved)}; say where it stands now on this reply: ${PLACEMENTS}`,
-      { ...moved },
+      `a revision dropped what thread ${formatQuoted(thread)} pointed at and left it on element ${formatQuoted(element)}; say where it stands now on this reply: ${PLACEMENTS}`,
+      { thread, element },
       { refuses: true, keeps: KEEPS_PLACED },
     ),
   editAnsweredWidget: (

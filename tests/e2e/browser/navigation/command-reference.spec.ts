@@ -1135,6 +1135,7 @@ test("the reference walks, ranks and runs the commands that work where it opened
     await search.fill("g c");
     await page.keyboard.press("ArrowDown");
     await expect(reference.locator("[aria-live]")).toHaveText(/ · g then Shift\+c$/);
+    await expect(reference.locator(".lf-command-reference-meta")).toHaveText(/ · g C$/);
     await expect(
       commands.first().getByRole("group", { name: "g then Shift+c" }),
     ).toHaveText("gC");

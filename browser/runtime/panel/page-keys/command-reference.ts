@@ -86,12 +86,11 @@ import { dismissPopovers, returnFocus } from "../../readings/focus-return.js";
 import { QuickShortcuts, spell, spokenBinding } from "../../dom/keyboard/bindings.js";
 import { beginWalk, listWalkPosition } from "../../records/walk-position.js";
 import {
-  stepText,
+  bindingStep,
   keySequenceModel,
   neutralSteps,
   KeySequence,
 } from "../../dom/keyboard/key-sequence.js";
-import type { KeySequenceStep } from "../../dom/keyboard/key-sequence.js";
 import { focusDestination, focused, shownFocus } from "../../dom/focus.js";
 import { placeable } from "../../dom/focus-targets.js";
 import { presented } from "../../dom/geometry.js";
@@ -197,17 +196,6 @@ const commandReferenceBinding = (value: string | null | undefined) =>
     .replace(/^\s+/, "")
     .replace(/\s+/g, " ");
 
-// A step's keys as the reference draws them, and as a listener hears them.
-const keyStep = (bindings: readonly string[]): KeySequenceStep => {
-  const keys = bindings.map(spell);
-  return {
-    text: stepText(keys),
-    keys,
-    spoken: stepText(bindings.map(spokenBinding)),
-    state: "neutral",
-  };
-};
-
 // The catalog from the keyboard's reading where `?` was pressed
 // (dom/keyboard/key-reading.ts), which says each command once, innermost scope first, with
 // the keys that run it there.
@@ -227,11 +215,11 @@ function readingCatalog(commands: readonly KeyCommand[]): ReferenceCatalog {
           .map((command) => {
             const { at, description, keys, through, label, runs } = command;
             const steps = through.length
-              ? through.map((key) => keyStep([key]))
+              ? neutralSteps(through)
               : label !== null
                 ? neutralSteps([label])
                 : keys.length
-                  ? [keyStep(keys)]
+                  ? [bindingStep(keys)]
                   : [];
             // Titles are written for the surface that shows them most: a compact lowercase
             // word for a hint, a sentence for a route only the reference shows. Listed
@@ -256,8 +244,8 @@ function readingCatalog(commands: readonly KeyCommand[]): ReferenceCatalog {
                 ...(through.length
                   ? [
                       {
-                        display: through.map(spell).join(" "),
-                        spoken: through.map(spokenBinding).join(" "),
+                        display: steps.map(({ text }) => text).join(" "),
+                        spoken: steps.map(({ spoken }) => spoken).join(" "),
                       },
                     ]
                   : []),
@@ -283,12 +271,14 @@ const headingItem = (key: string, id: string, title: string) =>
 const commandItem = (entry: ReferenceEntry, promoted: boolean) =>
   ({ kind: "entry", key: `entry:${entry.id}`, entry, promoted }) as const;
 
-// What the meta line says of the row ↑↓ selects, its keys as a listener hears them, since
-// it is a live region. The row already shows its title.
-const selectionMeta = (entry: ReferenceEntry) =>
-  [entry.description || entry.title, entry.keySequence?.label]
-    .filter(Boolean)
-    .join(" · ");
+// What the meta line says of the row ↑↓ selects, which already shows its title, and what
+// a listener hears of it.
+const selectionMeta = ({ description, title, keySequence }: ReferenceEntry) => {
+  const keys = keySequence?.steps.map(({ text }) => text).join(" ");
+  const said = (words: string | undefined) =>
+    [description || title, words].filter(Boolean).join(" · ");
+  return { shown: said(keys), said: said(keySequence?.label) };
+};
 
 // The frozen catalog ranked by the search's words, without reading its rendered rows:
 // what the results show, in order, each row keyed by its command, and the commands among
@@ -383,12 +373,12 @@ function projectCommandReference(catalog: ReferenceCatalog, state: Model) {
   const ids = visibleCommands.map(({ id }) => id);
   const stepped = visibleCommands.find(({ id }) => id === state.steppedCommandId);
   const selectedCommandId = chosenMatch(ids[0], stepped?.id, state.query);
+  const note =
+    state.notice ?? (ranked.query ? `${ranked.shown} of ${ranked.total}` : "");
   return {
     ...ranked,
     ids,
-    metadata: stepped
-      ? selectionMeta(stepped)
-      : (state.notice ?? (ranked.query ? `${ranked.shown} of ${ranked.total}` : "")),
+    metadata: stepped ? selectionMeta(stepped) : { shown: note, said: note },
     selectedCommandId,
     tabStopCommandId: selectedCommandId ?? ids[0] ?? null,
   };
@@ -1153,8 +1143,12 @@ export const CommandReference = Html.component({
             }),
             h.div
               .class("lf-command-reference-meta")
+              .attr("aria-hidden", "true")
+              .children(shown.metadata.shown),
+            h.span
+              .class("lf-quiet")
               .attr("aria-live", "polite")
-              .children(shown.metadata),
+              .children(shown.metadata.said),
             // The results scroll under their group headings, a reading region of their
             // own, which takes a Tab stop where it has something out of sight.
             ReadingRegions(h, {

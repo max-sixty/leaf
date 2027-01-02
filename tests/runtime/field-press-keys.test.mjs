@@ -1,6 +1,5 @@
-/* The panel's field offers a notice's press by the keys that would make its command now,
-   read from the keyboard's reading, so the field's reading follows the command as its
-   owner says it can run. */
+/* The panel's field offers a press while its command can run, read from the keyboard's
+   reading, so the field's reading follows the command as its owner says it can run. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { useBoot } from "./boot.mjs";
@@ -113,7 +112,7 @@ test("inputs with a resting pointer do not rebuild the page reading when its off
   }
 });
 
-test("window blur keeps a press between actions and keeps it cleared while the caret stays in a text box", async (t) => {
+test("a press stands through a window blur and a caret in a text box", async (t) => {
   await hostKeyboard(t, undefined, undefined, undefined, boot.context);
   const originalHasFocus = document.hasFocus;
   let windowFocused = true;
@@ -177,18 +176,13 @@ test("window blur keeps a press between actions and keeps it cleared while the c
     await settled();
     assert.equal(endWord(), "Next question");
 
-    // Moving the caret into a text box clears the press, and switching windows while
-    // the caret stays there does not bring it back.
+    // It stands while the caret is in a text box, where its key doesn't run.
     windowFocused = true;
     window.dispatchEvent(new window.Event("focus"));
     focusDestination(input, "move");
     await settled();
-    assert.equal(endWord(), null);
-
-    windowFocused = false;
-    window.dispatchEvent(new window.Event("blur"));
-    await settled();
-    assert.equal(endWord(), null);
+    assert.equal(endWord(), "Next question");
+    assert.deepEqual(documentRuntime.registry.get(field.reading).end.keys, []);
   } finally {
     withdraw();
     applicationState.adopt(servedState({ taken: 2 }));

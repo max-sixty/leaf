@@ -149,12 +149,12 @@ export const PLAIN_PRESSES = [
   "[role='button']",
 ].join(",");
 // The controls whose press sets something they go on showing: a choice, a switch, a
-// dial, a disclosure. A link or a tab takes the user somewhere, and a plain button may do
-// anything, so neither is one.
+// dial, a disclosure, or the Reset of them all. A link or a tab takes the user somewhere,
+// and a plain button may do anything, so neither is one.
 export const SETTINGS = [
   RADIOS,
   ...SWITCHES,
-  ...unroled(["input[type='range']", "select"]),
+  ...unroled(["input[type='range']", "select", "[type='reset']"]),
   "[aria-pressed]",
   "[role='slider']",
 ].join(",");

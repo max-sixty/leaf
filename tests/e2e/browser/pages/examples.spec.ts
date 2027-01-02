@@ -463,7 +463,7 @@ test("the queue page works from the number in its box", async ({ page, serve }) 
   await openPage(page, (await serve.authored("queue")).url);
   const work = page.getByRole("spinbutton", { name: "Average work per request" });
   for (const [typed, shown] of [
-    ["20000", "20.0 s"],
+    ["20000", "20 s"],
     ["0", "0.0 ms"],
     ["200", "200 ms"],
   ] as const) {

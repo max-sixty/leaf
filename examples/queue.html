@@ -98,7 +98,7 @@
             aria-label="Load: how busy the workers are, in percent"
           />
           <div id="axis">
-            <span class="quiet">Drag here or the chart</span
+            <span class="quiet">Drag the load</span
             ><button
               type="button"
               class="act"
@@ -137,7 +137,7 @@
             <p class="big">
               <span><strong id="mean"></strong> average</span
               ><span><strong id="multiple"></strong> the work itself</span
-              ><span><strong id="p95"></strong> slowest 5% exceed</span>
+              ><span><strong id="p95"></strong> or less for 95%</span>
             </p>
             <div class="bar" aria-hidden="true">
               <i id="bar-work"></i><i id="bar-wait"></i>
@@ -233,7 +233,7 @@
           </thead>
           <tbody>
             <tr id="two-one">
-              <th scope="row">One server<span class="quiet">as now</span></th>
+              <th scope="row">One server<span class="quiet">at full speed</span></th>
               <td class="total num"></td>
               <td class="split">
                 <div class="bar" aria-hidden="true">

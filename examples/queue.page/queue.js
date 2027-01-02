@@ -37,7 +37,7 @@ function settings() {
 function time(ms) {
   if (ms < 10) return `${ms.toFixed(1)} ms`;
   if (ms < 999.5) return `${Math.round(ms)} ms`;
-  return `${(ms / 1000).toFixed(ms < 9995 ? 2 : 1)} s`;
+  return `${(ms / 1000).toFixed(ms < 9950 ? 1 : 0)} s`;
 }
 const times = (x) => `${x < 10 ? x.toFixed(1) : Math.round(x)}×`;
 const count = (n) => (n < 10 ? n.toFixed(1) : String(Math.round(n)));
@@ -155,7 +155,8 @@ function curvePoints(workers, even) {
   for (let p = 0; p <= 99.5; p += 0.5) {
     const y = 1 + longRun(Math.max(p, 0.01) / 100, workers, even).wait;
     pts.push([p, Math.min(y, Y_TOP)]);
-    if (y >= Y_TOP) break;
+    // One worker at 96% takes 25×, the top, which floating point can put just under it.
+    if (y > Y_TOP - 1e-9) break;
   }
   return pts;
 }

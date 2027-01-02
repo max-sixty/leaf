@@ -513,6 +513,70 @@ test("a shot's divider stands between its labels' captures and lands where it is
     expect(frame.height).toBeLessThanOrEqual(220);
 });
 
+test(
+  "a click sweeps a shot's divider to the other end, and a drag or a key keeps it in hand",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ browser, serve }) => {
+    const { page } = await openShots(
+      browser,
+      serve,
+      railPage().replace("</head>", "<style>:root { --lf-motion-fold: 60s; }</style></head>"),
+      undefined,
+      { reducedMotion: "no-preference" },
+    );
+    const comparison = page.locator(".lf-shotcomparison");
+    const face = comparison.locator(".lf-shot-divider-handle");
+    await comparison.scrollIntoViewIfNeeded();
+    // Where the two pictures meet, the line and the handle stand, each as a share of the
+    // slider. A page whose sweep lasts a minute holds it where a reading puts it.
+    const drawnAt = (progress?: number) =>
+      comparison.evaluate((slider, at) => {
+        const [sweep] = slider.getAnimations();
+        if (sweep && at !== undefined) {
+          sweep.pause();
+          sweep.currentTime = at * Number(sweep.effect!.getTiming().duration);
+        }
+        const { left, width } = slider.getBoundingClientRect();
+        const share = (x: number) => Math.round(((x - left) / width) * 100);
+        const middle = (part: string) => {
+          const box = slider.querySelector(part)!.getBoundingClientRect();
+          return share(box.left + box.width / 2);
+        };
+        return [
+          share(slider.querySelector(".lf-shotframe")!.getBoundingClientRect().right),
+          middle(".lf-shot-divider-line"),
+          middle(".lf-shot-divider-handle"),
+        ];
+      }, progress);
+    const { width, height } = await boxOf(comparison);
+    await comparison.click({ position: { x: 20, y: height / 4 } });
+    await expect(comparison).toHaveAttribute("data-lf-position", "100");
+    expect(await drawnAt(0)).toEqual([50, 50, 50]);
+    const [midway, ...rest] = await drawnAt(0.1);
+    expect(midway).toBeGreaterThan(55);
+    expect(midway).toBeLessThan(95);
+    expect(rest).toEqual([midway, midway]);
+
+    // A click on the way turns it back from where it is.
+    await comparison.click({ position: { x: 20, y: height / 4 } });
+    await expect(comparison).toHaveAttribute("data-lf-position", "0");
+    expect(await drawnAt(0)).toEqual([midway, midway, midway]);
+    expect(await drawnAt(1)).toEqual([0, 0, 0]);
+
+    await comparison.getByRole("slider").press("Shift+ArrowRight");
+    await expect(comparison).toHaveAttribute("data-lf-position", "10");
+    expect(await drawnAt()).toEqual([10, 10, 10]);
+    const grip = await boxOf(face);
+    const [x, y] = [grip.x + grip.width / 2, grip.y + grip.height / 2];
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + width / 2, y);
+    await expect(comparison).toHaveAttribute("data-lf-position", "60");
+    expect(await drawnAt()).toEqual([60, 60, 60]);
+    await page.mouse.up();
+  },
+);
+
 test("a key after a press on a shot's divider rings it", async ({ browser, serve }) => {
   const { page } = await openShots(browser, serve, railPage());
   const comparison = page.locator("lf-shot .lf-shotcomparison");

@@ -722,6 +722,7 @@ export const Shot = Html.component({
                       .attrs({
                         ...generated,
                         "data-lf-position": String(model.position),
+                        ...(model.dragged ? { "data-lf-dragged": "" } : {}),
                       })
                       .style({ "--lf-shot-position": `${model.position}%` })
                       .on("pointerdown", ({ button }) =>

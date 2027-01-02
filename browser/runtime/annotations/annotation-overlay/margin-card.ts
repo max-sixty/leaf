@@ -87,12 +87,13 @@
    send (`keptLine`). News at the thread's end waits behind the thread's notice while it
    would move what the user has in hand, and shows once they let go (`endNewsMoves`;
    records/editor-sessions.js, `inHandAtom`): a press, an open list, or a box they write
-   in, unless the line kept is that box's own or the box is an empty reply. Held by
-   its foot, the card also keeps still what they read above it, except on a question
-   they have answered there, where they wait for the reply. Otherwise news shows at
-   once. A pointer resting on Resolve or a message's control has nothing in hand, so
-   that news may carry the control from under it, as the floating panel's growth does
-   (panel/panel.js, the user's choice).
+   in, unless the line kept is that box's own or the box is an empty reply. Over
+   words selected in the thread the card keeps its height, so news goes on below
+   them, behind New reply. Held by its foot, the card also keeps still what they read
+   above it, except on a question they have answered there, where they wait for the
+   reply. Otherwise news shows at once. A pointer resting on Resolve or a message's
+   control has nothing in hand, so that news may carry the control from under it, as
+   the floating panel's growth does (panel/panel.js, the user's choice).
 
    The user chose this rule as the platform's: CSS scroll anchoring prefers a focused text
    field or the find match as the node it keeps still, and neither it nor Floating UI
@@ -218,6 +219,7 @@ import { spokenSubject } from "../../base/contribution-model.js";
 import { labelWords } from "../../lib/text-format.js";
 import { elementBorderFrame } from "../../dom/element-axes.js";
 import { focusDestination, onLocationChange, focused } from "../../dom/focus.js";
+import { selectionAtom, selectsIn } from "../../dom/native-selection.js";
 import { afterPress } from "../../dom/press.js";
 import { leaveCommand, type Leaving } from "../../records/dialog-opening.js";
 import { holdFocus } from "../../dom/focus-holds.js";
@@ -335,6 +337,8 @@ type PlacementSession = {
   // The opener the card was last placed from, whose change places it afresh.
   opener: Element | null;
   width: number | null;
+  // How tall the card last stood, in its own layout pixels.
+  height: number | null;
   wide: boolean;
   context: Node | null;
   followed: boolean;
@@ -684,6 +688,8 @@ export function createMarginCard({
     if (!card || !standing || standing.key !== shown?.threadKey) return false;
     const [hand, work] = readAtom(newsHoldAtom);
     if (hand === "press") return true;
+    // Over words selected in the thread the card keeps its height (`measureThreadCard`).
+    if (selectsIn(transcriptOf(card))) return false;
     const { active, line } = keptLine(card, standing.side);
     // Held by its top the card still rises for an answer that outgrows the room under it,
     // and widens for a long one, so either moves what the user has in hand.
@@ -1001,6 +1007,7 @@ export function createMarginCard({
                   side: commentPlacement(),
                   opener: null,
                   width: null,
+                  height: null,
                   wide: false,
                   context: null,
                   followed: false,
@@ -1039,6 +1046,10 @@ export function createMarginCard({
                     cap,
                     height + Math.max(0, scrollLimit(transcript) - reading.scroll),
                   );
+                // Words selected in the thread stay where they are: what arrives goes on
+                // below the transcript's fold, behind New reply.
+                if (active.height !== null && selectsIn(transcript))
+                  cap = Math.min(cap, active.height);
                 const worn = parseFloat(card.style.getPropertyValue("max-height"));
                 const scrolls = (box: Element | null) =>
                   Boolean(box && box.scrollHeight > box.clientHeight + 0.5);
@@ -1210,6 +1221,7 @@ export function createMarginCard({
                       active.wide ? Math.min(cardMeasure(), width, carried) : narrow;
                     const outgrown = () =>
                       !kept.writing &&
+                      !selectsIn(transcript) &&
                       standsTall(card.querySelectorAll(".lf-msg-text:not([hidden] *)"));
                     const stoodNarrow = Math.abs(card.offsetWidth - narrow) < 0.5;
                     if (!active.wide && stoodNarrow && outgrown()) active.wide = true;
@@ -1264,6 +1276,7 @@ export function createMarginCard({
                   place.element,
                 );
                 active.arriving = false;
+                active.height = elementBorderFrame(card).height;
                 if (held?.key === active.threadKey) held = null;
                 const { scale } = active.side.landed(position);
                 const anew = !active.followed;
@@ -1428,6 +1441,15 @@ export function createMarginCard({
               });
               yield* registered(() =>
                 registry.subscribe(rowMoved, () => session && placeNow(session)),
+              );
+              // The card takes its own height again once the user lets go of the words.
+              let selecting = false;
+              yield* registered(() =>
+                registry.subscribe(selectionAtom, () => {
+                  const selects = selectsIn(transcriptOf(card));
+                  if (selecting && !selects) afterPress(schedule);
+                  selecting = selects;
+                }),
               );
               for (const moved of [roomMoved, roomChanged])
                 yield* registered(() => registry.subscribe(moved, schedule));

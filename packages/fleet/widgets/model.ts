@@ -320,6 +320,8 @@ export type Waits = Readonly<{
    *  read in its session (`stillOff`). */
   says: string;
   unread: readonly string[];
+  /** Whether it stands at a message that came since the user put it off. */
+  news?: boolean;
 }>;
 
 /** What the user put off, by `Waits.key`, each as it stood then. The latest has the
@@ -1319,6 +1321,17 @@ function waitsIn(entry: RailEntry): readonly Waits[] {
   ];
 }
 
+/** What waits, at the unread message that brought it back where one did. */
+const atNews = (one: Waits, { pages }: RailEntry, off: PutOff): Waits => {
+  const then = off[one.key]?.unread;
+  if (!then) return one;
+  for (const { page_key: pageKey, unread_threads } of pages)
+    for (const { id: thread, last_unread } of unread_threads)
+      if (!then.includes(`${pageKey}:${last_unread}`))
+        return { ...one, pageKey, target: null, thread, news: true };
+  return one;
+};
+
 /** What waits on the user in an entry that they haven't put off. */
 const asksNow = (entry: RailEntry, off: PutOff) =>
   waitsIn(entry).filter((one) => !stillOff(one, off));
@@ -1332,7 +1345,9 @@ export function waitingLine(
   off: PutOff,
   order: AgentOrder,
 ): Readonly<{ now: readonly Waits[]; later: readonly Waits[]; elsewhere: number }> {
-  const all = entries.toSorted(byRank(order)).flatMap(waitsIn);
+  const all = entries
+    .toSorted(byRank(order))
+    .flatMap((entry) => waitsIn(entry).map((one) => atNews(one, entry, off)));
   return {
     now: all.filter((one) => !stillOff(one, off)),
     later: all

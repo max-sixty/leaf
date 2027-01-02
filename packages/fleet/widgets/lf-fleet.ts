@@ -1809,7 +1809,7 @@ function renderLine(
       again
         ? says("Put off")
         : here && off[here.key]
-          ? says("Changed since you put it off")
+          ? says(`${here.news ? "New message" : "Changed"} since you put it off`)
           : null,
       left > 0
         ? h.span

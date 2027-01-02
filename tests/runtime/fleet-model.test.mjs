@@ -1055,8 +1055,18 @@ test("one put off takes its place again once its words, its choices or its sessi
   );
   assert.equal(again({ title: "Ask it otherwise" }, message("m1")), true);
   assert.equal(again({ offer: offer("r2") }, message("m1")), true);
-  // A new message brings it back until it is read. Reading it answers nothing.
-  assert.equal(again({}, message("m2")), true);
+  // A new message brings it back until it is read, and is where the strip then goes.
+  // Reading it answers nothing.
+  const at = (...args) => {
+    const [{ target, thread, news = false }] = lineOf(page(...args), off).now;
+    return [target, thread, news];
+  };
+  assert.deepEqual(at({}, message("m2")), [null, "t1", true]);
+  assert.deepEqual(at({ title: "Ask it otherwise" }, message("m1")), [
+    "a1",
+    null,
+    false,
+  ]);
   assert.equal(again({}), false);
 
   // The next prompt in an agent's window is another question.

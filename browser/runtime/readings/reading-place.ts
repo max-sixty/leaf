@@ -372,7 +372,12 @@ function* linesDown(
   for (let top = edge; top < bottom; top += STRIP)
     for (const [rank, { x, known }] of asked.entries()) {
       if (rank === nearest?.rank) continue;
-      const [first]: Iterable<Line> = down(x, top, Math.min(top + STRIP, bottom), known);
+      const [first]: Iterable<Line> = down(
+        x,
+        top,
+        Math.min(top + STRIP, bottom),
+        known,
+      );
       if (!first) continue;
       if (
         nearest &&

@@ -41,6 +41,7 @@ import {
 } from "../source/registry";
 import {
   RevisionCache,
+  type CandidateArtifact,
   type RevisionArtifact,
   captureCandidateArtifact,
   latestRevision,
@@ -990,7 +991,7 @@ export const checkSource = Effect.fn("sourceChecks.checkSource")(function* (
     })),
   );
 
-  let artifact: RevisionArtifact | null = null;
+  let artifact: CandidateArtifact | null = null;
   if (pageCandidate !== null) {
     const captureResult = yield* Effect.result(
       captureCandidateArtifact(pageDir, document, pageCandidate),
@@ -1011,14 +1012,21 @@ export const checkSource = Effect.fn("sourceChecks.checkSource")(function* (
   if (pageCandidate !== null) {
     const { declarations, packages, registry: composed } = pageCandidate;
     const path = pathService.join(pageDir, "page", "registry.json");
-    // A change to the page is refused while it declares a name Leaf doesn't know. A
-    // revision that already stands, as on a page opened after Leaf was updated, goes on
-    // without it.
+    // A change to the page is refused while it declares a name Leaf doesn't know, or runs
+    // a script no browser could load. A revision that already stands, as on a page opened
+    // after Leaf was updated, goes on with a warning: refusing it would keep no better
+    // page, and would hold back the agent's replies.
     for (const finding of declarationFindings(declarations, composed, path))
       allFindings.push(
         toStructuredFinding(
           rev.unchanged ? { ...finding, severity: "warning" } : finding,
         ),
+      );
+    for (const fault of artifact?.faults ?? [])
+      allFindings.push(
+        rev.unchanged
+          ? { ...fault, severity: "warning", refuses: false, text: fault.said }
+          : fault,
       );
     allFindings.push(...(yield* packageAdvice(packages, composed)));
   }

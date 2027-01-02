@@ -144,7 +144,8 @@ lf-open-items .lf-oi-row-btn {
   align-items: start;
   box-sizing: border-box;
   inline-size: 100%;
-  padding-block: var(--lf-sp-2);
+  /* Room for a press centered on the title's line, which is taller on a touch screen. */
+  padding-block: max(var(--lf-sp-2), (var(--lf-target-min) - 1lh) / 2 + var(--lf-sp-1));
   padding-inline: var(--lf-sp-1);
   overflow-wrap: anywhere;
 }
@@ -421,6 +422,7 @@ lf-open-items .lf-oi-take {
       ". body body"
       ". actions actions";
     row-gap: var(--lf-sp-1);
+    padding-block: var(--lf-sp-2);
   }
 
   lf-open-item > :not([data-lf-gen]) {

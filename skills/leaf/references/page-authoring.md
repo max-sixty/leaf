@@ -161,11 +161,14 @@ selected themes. Beyond a short draft, put CSS and scripts in `page/`, linked as
   `<pre>` with `&`, `<`, and `>` escaped. Use `<pre>` inside thread replies or when the
   text contains `</script>`.
 - Put whatever the user will print, send or hand over on the page itself, even when they
-  ask for a file or ask in a thread: prose such as an email in an editable draft, and a
-  laid-out piece as it will print, in HTML rather than a picture so that they can comment
-  on its words. Make a PDF or picture of it from that copy, and again after each change. A
-  file that the user can edit themselves, such as a Word document, holds the words instead,
-  and the page shows them (`authoring-files.md`).
+  ask for a file or ask in a thread. Words that they may change, such as an email, a reply,
+  a pull request's text or a commit message, go in an editable draft and stay there until
+  they are sent. When the user says to send them, read the draft's current words with
+  `leaf page state`, and only then write any file that the command needs. A laid-out piece
+  goes as it will print, in HTML rather than a picture so that they can comment on its
+  words. Make a PDF or picture of it from that copy, and again after each change. A file
+  that the user can edit themselves, such as a Word document, holds the words instead, and
+  the page shows them (`authoring-files.md`).
 - Wrap wide drawings, pictures, videos, or timelines in `.lf-scroll`. On unthemed pages,
   wrap wide `<table>`s too; themed tables scroll automatically.
 

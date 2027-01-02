@@ -1326,6 +1326,9 @@ withAgentsCli(SUITE, (it) => {
           read.batches.map((batch: { page: string }) => batch.page),
           [kept],
         );
+        for (const { handling, batches } of [unacknowledged, read]) {
+          assert.deepStrictEqual(Object.keys(handling), batches[0].events[0].handling);
+        }
 
         yield* fs.rename(kept, pathService.join(dir, "elsewhere-too"));
         for (const args of [
@@ -1440,43 +1443,50 @@ withAgentsCli(SUITE, (it) => {
       }),
   );
 
-  it.effect(
-    "a session that lost the page is told to claim it before it answers late",
-    () =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const pathService = yield* Path.Path;
-        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-late-" });
-        const stateHome = pathService.join(dir, "state");
-        const late = sessionEnv(stateHome, "late");
-        const page = yield* stampedPage(late, pathService.join(dir, "page"));
-        const asked = yield* comment(page, "Please look at this");
-        const claim = `(\`leaf page claim ${page}\` first, since this session does not hold the page)`;
-        const answerFrom = (env: typeof late, text: string) =>
-          leafJson(env, "thread", "reply", page, asked.id, "--text", text).pipe(
-            Effect.map((posted) => String(posted.findings[0].values.answer)),
-          );
-        yield* leafJson(late, "page", "claim", page);
-        assert.notInclude(yield* answerFrom(late, "In time"), claim);
+  it.effect("naming an update answers it, unless another session holds the page", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-late-" });
+      const stateHome = pathService.join(dir, "state");
+      const late = sessionEnv(stateHome, "late");
+      const page = yield* stampedPage(late, pathService.join(dir, "page"));
+      const asked = yield* comment(page, "Please look at this");
+      const claim = `(\`leaf page claim ${page}\` first, since this session does not hold the page)`;
+      const reply = (...args: ReadonlyArray<string>) =>
+        ["thread", "reply", page, asked.id, "--text", ...args] as const;
+      yield* leafJson(sessionEnv(stateHome, "taker"), "page", "claim", page);
+      const beside = yield* leafJson(late, ...reply("Too late"));
+      assert.isUndefined(beside.responds);
+      assert.include(beside.findings[0].values.answer, claim);
+      const named = yield* runMainCli(
+        [
+          "thread",
+          "create",
+          page,
+          "--element",
+          asked.id,
+          "--title",
+          "T",
+          "--text",
+          "Hi",
+        ],
+        { env: late },
+      );
+      assert.include(JSON.parse(named.stdout).error, claim);
 
-        yield* leafJson(sessionEnv(stateHome, "taker"), "page", "claim", page);
-        assert.include(yield* answerFrom(late, "Too late"), claim);
-        const named = yield* runMainCli(
-          [
-            "thread",
-            "create",
-            page,
-            "--element",
-            asked.id,
-            "--title",
-            "T",
-            "--text",
-            "Hi",
-          ],
-          { env: late },
-        );
-        assert.include(JSON.parse(named.stdout).error, claim);
-      }),
+      // Refused before it posts, so the user never reads the answer twice.
+      yield* leafJson(late, "page", "claim", page);
+      const undeclared = yield* runMainCli([...reply("In time")], { env: late });
+      assert.include(JSON.parse(undeclared.stdout).error, asked.id);
+      const answered = yield* leafJson(late, ...reply("In time", "--done"));
+      assert.strictEqual(answered.responds, asked.id);
+      assert.isUndefined(answered.findings);
+      const again = yield* leafJson(late, ...reply("In time", "--done"));
+      assert.strictEqual(again.id, answered.id);
+      const after = yield* leafJson(late, ...reply("And one thing more"));
+      assert.isUndefined(after.responds);
+    }),
   );
 
   it.effect("a prompt hook that can't record its delivery fails, saying why", () =>
@@ -1629,7 +1639,7 @@ withAgentsCli(SUITE, (it) => {
             yield* fs.writeFileString(
               layer,
               JSON.stringify({
-                format: `leaf-layer/${KERNEL_PROTOCOL - 1}`,
+                format: "leaf-layer/0.1",
                 packages: [],
               }),
             );
@@ -1663,7 +1673,7 @@ withAgentsCli(SUITE, (it) => {
         yield* fs.writeFileString(
           `${page}/layer.json`,
           JSON.stringify({
-            format: `leaf-layer/${KERNEL_PROTOCOL - 1}`,
+            format: "leaf-layer/0.1",
             packages: [],
           }),
         );
@@ -1716,7 +1726,7 @@ withAgentsCli(SUITE, (it) => {
         yield* run("session", "end", "cli-renew-left");
         yield* run("page", "claim", page);
         const record = JSON.stringify({
-          format: `leaf-layer/${KERNEL_PROTOCOL - 1}`,
+          format: "leaf-layer/0.1",
           packages: [],
         });
         yield* fs.writeFileString(`${left}/layer.json`, record);
@@ -1878,7 +1888,7 @@ withAgentsCli(SUITE, (it) => {
     Effect.gen(function* () {
       const { comment, env, page } = yield* heldPage("cli-unknown-widget");
       const refused = yield* runMainCliWithStdin(
-        ["thread", "reply", page, comment],
+        ["thread", "reply", page, comment, "--done"],
         'Here:\n\n<lf-diagram id="w1"></lf-diagram>\n',
         { env },
       );
@@ -2273,10 +2283,7 @@ withAgentsCli(SUITE, (it) => {
         assert.deepStrictEqual(codes(yield* quoted(element, "Alpha line")), []);
       }
       const twice = yield* quoted("notes", "Beta");
-      assert.deepStrictEqual(
-        twice.findings?.map(({ code, values }) => [code, values["found"]]),
-        [["unplaced-quote", 2]],
-      );
+      assert.include(twice.error, "'Beta' stands 2 times on the page, in #notes");
     }),
   );
 
@@ -2634,18 +2641,29 @@ withAgentsCli(SUITE, (it) => {
         const u1 = yield* comment(page, "Why this plan?");
         yield* comment(page, "What will it cost?");
 
-        // Undelivered reply by PAGE MESSAGE succeeds and notes `leaf wait <page>`.
+        // Naming another message of the thread posts beside the update, and notes
+        // `leaf wait <page>` until the update is delivered.
+        const line = [
+          "thread",
+          "reply",
+          page,
+          u1.id,
+          "--progress",
+          "--text",
+          "Looking",
+        ];
+        const { id: looking } = yield* leafJson(env, ...line);
         const undelivered = yield* leafJson(
           env,
           "thread",
           "reply",
           page,
-          u1.id,
+          looking,
           "--text",
           "Answer",
         );
         assert.isUndefined(undelivered.findings);
-        assert.strictEqual(undelivered.parent, u1.id);
+        assert.strictEqual(undelivered.parent, looking);
         const undeliveredNotes = yield* nextHookNotes();
         assert.strictEqual(undeliveredNotes.length, 1);
         assert.include(undeliveredNotes[0]!, `leaf wait ${page}`);
@@ -2668,7 +2686,7 @@ withAgentsCli(SUITE, (it) => {
         assert.include(JSON.parse(badPageRef.stdout).error, "unknown answer reference");
 
         const doneWhileOwed = yield* runMainCli(
-          ["thread", "reply", page, u1.id, "--text", "Answer", "--done"],
+          ["thread", "reply", page, looking, "--text", "Answer", "--done"],
           { env },
         );
         assert.strictEqual(doneWhileOwed.exitCode, 1);
@@ -2677,7 +2695,7 @@ withAgentsCli(SUITE, (it) => {
         assert.include(doneJson.error, `leaf thread reply ${ref}`);
 
         // Plain reply while delivered & owed succeeds and next hook notes exact ref.
-        yield* leafJson(env, "thread", "reply", page, u1.id, "--text", "Answer");
+        yield* leafJson(env, "thread", "reply", page, looking, "--text", "Answer");
         const deliveredNotes = yield* nextHookNotes();
         assert.strictEqual(deliveredNotes.length, 1);
         assert.include(deliveredNotes[0]!, `leaf thread reply ${ref}`);

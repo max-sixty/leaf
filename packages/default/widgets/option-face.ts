@@ -47,6 +47,8 @@ export const Face = Schema.Struct({
   mark: Schema.Literals(["press", "image", "none"]),
   checked: Schema.Boolean,
   kept: Schema.Boolean,
+  // A pick whose option the author took out, which a press only takes back.
+  gone: Schema.optionalKey(Schema.Boolean),
   delivered: Schema.Boolean,
   name: Schema.String,
   available: Schema.Boolean,
@@ -211,7 +213,13 @@ const OptionMark = Html.component({
         .attr("aria-label", face.name)
         .attr(
           "title",
-          face.delivered ? "Delivered" : face.kept ? "Press to confirm" : undefined,
+          face.gone
+            ? "Press to take back"
+            : face.delivered
+              ? "Delivered"
+              : face.kept
+                ? "Press to confirm"
+                : undefined,
         )
         .attr("aria-checked", face.checked ? "true" : "false")
         .attr("aria-disabled", face.available ? "false" : "true")
@@ -304,48 +312,78 @@ export const OptionItem = <Msg>(
   return renderSource(h, node, { attrs, children });
 };
 
-export const OwnAnswer = <Msg>(
+/** What an answer's row shares, whatever it holds. */
+type AnswerRow<Msg> = Readonly<{
+  face: Face;
+  press: Msg;
+  walk: (binding: string) => Msg;
+  collapsed: boolean;
+}>;
+
+/** The row of an answer no option of the author's holds, drawn as a picked one, and its
+ *  mark. */
+const answerRow = <Msg>(
   h: Html.H<Msg>,
-  {
-    groupId,
-    words,
-    face,
-    press,
-    walk,
-    collapsed,
-  }: {
-    groupId: string;
-    words: string;
-    face: Face;
-    press: Msg;
-    walk: (binding: string) => Msg;
-    collapsed: boolean;
-  },
-) =>
-  h
+  key: string,
+  option: string,
+  { face, press, walk, collapsed }: AnswerRow<Msg>,
+) => ({
+  row: h
     .el("lf-option")
-    .key(`own:${words}`)
+    .key(key)
     .attr("data-lf-gen", "1")
     .attr("selected", "")
     .attr("hidden", collapsed ? "until-found" : undefined)
-    .attr("data-lf-focus-face", face.mark === "press" ? "" : undefined)
-    .children(
-      face.mark === "press"
-        ? OptionMark(h, {
-            key: `mark:own:${words}`,
-            props: { option: words, groupId: "", offered: true, face, picks: [] },
-            onEmit: {
-              Picked: () => press,
-              Walked: ({ binding }) => walk(binding),
-            },
-          })
-        : StaticMark(h, face),
-      h.div
-        .key("words")
-        .class("lf-own-words lf-markdown-body lf-ui")
-        .attr("data-lf-echo", "")
-        .children(renderSource(h, markdownSource(words, `own:${groupId}:${words}`))),
-    );
+    .attr("data-lf-focus-face", face.mark === "press" ? "" : undefined),
+  mark:
+    face.mark === "press"
+      ? OptionMark(h, {
+          key: `mark:${key}`,
+          props: { option, groupId: "", offered: true, face, picks: [] },
+          onEmit: {
+            Picked: () => press,
+            Walked: ({ binding }) => walk(binding),
+          },
+        })
+      : StaticMark(h, face),
+});
+
+export const OwnAnswer = <Msg>(
+  h: Html.H<Msg>,
+  { groupId, words, ...drawn }: AnswerRow<Msg> & { groupId: string; words: string },
+) => {
+  const { row, mark } = answerRow(h, `own:${words}`, words, drawn);
+  return row.children(
+    mark,
+    h.div
+      .key("words")
+      .class("lf-own-words lf-markdown-body lf-ui")
+      .attr("data-lf-echo", "")
+      .children(renderSource(h, markdownSource(words, `own:${groupId}:${words}`))),
+  );
+};
+
+export const REMOVED = "no longer offered";
+
+/** A pick whose option the author took out, by the name it had. */
+export const RemovedPick = <Msg>(
+  h: Html.H<Msg>,
+  { id, name, ...drawn }: AnswerRow<Msg> & { id: string; name: string },
+) => {
+  const { row, mark } = answerRow(h, `removed:${id}`, id, drawn);
+  return row.children(
+    mark,
+    h.div
+      .key("name")
+      .class("lf-own-words lf-ui")
+      .attr("data-lf-echo", "")
+      .children(
+        h.strong.children(name),
+        " ",
+        h.small.class("lf-tag").children(REMOVED),
+      ),
+  );
+};
 
 export const ownAnswers = (group: Element): Element[] => [
   ...group.querySelectorAll(":scope > lf-option[data-lf-gen]"),

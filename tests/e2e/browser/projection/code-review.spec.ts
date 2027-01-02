@@ -906,7 +906,7 @@ test("a diff line's comment follows the line an agent's reply quotes, once the u
   await runLeaf(
     [
       ...["thread", "reply", served.pageDir, comment],
-      ...["--quote", line("run_time"), "--text", "Done."],
+      ...["--quote", line("run_time"), "--done", "--text", "Done."],
     ],
     isolatedSession.env,
   );

@@ -106,7 +106,9 @@ export async function read(anchors: readonly Anchor[]) {
     const el = byId(anchor.element);
     const rects = anchor.quote
       ? quoted(el, anchor.quote).getClientRects()
-      : el.getClientRects();
+      : (el.tagName === "LF-SUGGESTION" ? [...el.children] : [el]).flatMap((part) => [
+          ...part.getClientRects(),
+        ]);
     // Every other block in the case, as far as it shows: not a run of words, since an
     // inline box spans the empty ends of its lines, and neither the target's own nor
     // holding it.
@@ -120,7 +122,12 @@ export async function read(anchors: readonly Anchor[]) {
           getComputedStyle(other).display !== "inline",
       )
       .flatMap((other) => boxes(other, [other.getBoundingClientRect()]));
-    return { for: anchor.element, parts: boxes(el, rects), blocks };
+    return {
+      for: anchor.element,
+      parts: boxes(el, rects),
+      run: Boolean(anchor.quote) || el.tagName === "LF-SUGGESTION",
+      blocks,
+    };
   });
   // Each comment's row: its target's, one per passage, in the order the target's words
   // run, its own row first, as the margin orders its rows.

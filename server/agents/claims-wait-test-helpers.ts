@@ -21,7 +21,6 @@ import { withActivatedPage } from "../records/activation";
 import { type EventRecord, readEvents } from "../records/events";
 import { withPageTransaction } from "../records/transaction";
 import type { PageServices } from "../serving/service-record";
-import { KERNEL_PROTOCOL } from "../storage/files";
 import { Claims } from "./claims";
 import { Delivery } from "./delivery";
 import { Hooks } from "./hooks";
@@ -147,8 +146,7 @@ export const expectRefused = <A, E, R>(eff: Effect.Effect<A, E, R>) =>
     }),
   );
 
-export const writeOldProtocol = (pageDir: string) =>
-  writeLayer(pageDir, KERNEL_PROTOCOL - 1);
+export const writeOldProtocol = (pageDir: string) => writeLayer(pageDir, "0.1");
 
 export const claimActive = (page: string) =>
   Claims.use((c) => c.read(page).pipe(Effect.flatMap(c.isActive)));

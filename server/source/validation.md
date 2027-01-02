@@ -146,8 +146,9 @@ domain as the same site, so a site on one of those can show the page in a frame.
 A JSON route takes only a body declared `application/json`, which a browser sends to
 another origin only once that origin allows it, as only a live sample's routes do. Every
 response carries `X-Content-Type-Options: nosniff`, and the data and media routes serve
-only JSON and admitted image, video and audio types, so neither can become a script
-module. An SVG in page media answers under a `sandbox` policy, so it opens as a picture.
+only JSON and the types in `MEDIA_TYPES` (`source/urls.ts`), so neither can become a
+script module. An SVG in page media answers under a `sandbox` policy, so it opens as a
+picture.
 Every answer under a live sample's address carries the sandbox its frame has
 (`SAMPLE_POLICY`), so the sample keeps an origin of its own however it is opened.
 
@@ -163,9 +164,11 @@ Leaf also reads the page's words from its files (`passages.ts`), and that readin
 only evidence, since it can differ from what a widget draws. It is used to:
 
 - fill in an agent's anchor. `leaf thread create` checks that the element it names
-  exists, and takes the quote as given. If the files hold the quote once, the anchor
-  stores the words beside it, and the element around it where the agent named none. If
-  they hold it several times or not at all, the agent gets a note (`anchor-capture.ts`);
+  exists. If the files hold the quote once, the anchor stores the words beside it, and the
+  element around it where the agent named none. If they hold it several times, the command
+  is refused, naming the elements that hold it, since the agent can quote more of the
+  words it means. If they don't hold it, the quote is taken as given, since a script may
+  draw it, and the agent gets a note (`anchor-capture.ts`);
 - move a thread as a revision activates. An open thread goes to its element when the
   files held its quote before and no longer do, and is detached when the element has
   gone too (`revisionMoves` in `records/source-checks.ts`);

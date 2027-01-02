@@ -650,7 +650,10 @@ test("empty thread and question walks announce No open threads and No questions"
   const sharedLayers = Layer.mergeAll(
     notificationsLayer,
     Layer.succeed(ThreadWalk, emptyWalk),
-    Layer.succeed(PageNavigation, { questions: emptyWalk }),
+    Layer.succeed(PageNavigation, {
+      questions: emptyWalk,
+      openQuestions: emptyWalk,
+    }),
     Layer.succeed(AnchorTravel, { arrive: () => Promise.resolve(false) }),
     Layer.succeed(Versions, { endComparison: () => {} }),
     documentRuntime.layer,

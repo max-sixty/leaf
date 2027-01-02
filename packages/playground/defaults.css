@@ -1021,7 +1021,7 @@ lf-playground[controls="rail"] {
           var(--lf-playground-foot-height, 0px) + var(--lf-playground-foot) + 7.25rem
         );
         max-block-size: max(50dvh, var(--lf-playground-least));
-        /* As in the column beside the preview. */
+        /* The buttons stand over its lower edge too. */
         scroll-padding-block-end: calc(7rem + var(--lf-playground-foot));
         /* A fade at its edge would show the preview under it. */
         mask-image: none;

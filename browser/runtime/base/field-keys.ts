@@ -43,31 +43,22 @@ import { composingKey } from "../lib/keys.js";
 import { isHTML } from "../shared/shadow-tree.js";
 
 type Press = HtmlSubscription.GlobalPayload<Html.KeyPayload>;
-type Hearer = (press: Press, heard: () => void) => void;
-const hearers: Set<{ hear: Hearer; native: boolean }> = new Set();
-/** Hear the keys handed over, until the returned function is called. A `native` hearer
- *  leaves the browser its own answer to a key it hears. */
-export const hearHandedKeys = (hear: Hearer, native: boolean) => {
-  const hearer = { hear, native };
-  hearers.add(hearer);
-  return () => void hearers.delete(hearer);
+/** Hears `press`, calling `prevent` unless the browser answers it too, and returns whether
+ *  Leaf runs something for it. */
+type Hearer = (press: Press, prevent: () => void) => boolean;
+const hearers: Set<Hearer> = new Set();
+/** Hear the keys handed over, until the returned function is called. */
+export const hearHandedKeys = (hear: Hearer) => {
+  hearers.add(hear);
+  return () => void hearers.delete(hear);
 };
 
 /** Hand `event` to the keyboard. Returns whether Leaf ran something for it, and prevents
- *  it unless the browser answers it too. The first hearer to hear a key ends it: a press
- *  can change what the keys do before the next hearer is asked. The keyboard has already
- *  weighed the field the key was typed in (dom/keyboard/key-reading.js), so it reads as
- *  typed nowhere. */
+ *  it unless the browser answers it too. The keyboard has already weighed the field the
+ *  key was typed in (dom/keyboard/key-reading.js), so it reads as typed nowhere. */
 export function handKey(event: KeyboardEvent) {
   const press = pressOf(event);
-  for (const { hear, native } of hearers) {
-    let heard = false;
-    hear(press, () => (heard = true));
-    if (!heard) continue;
-    if (!native) event.preventDefault();
-    return true;
-  }
-  return false;
+  return [...hearers].some((hear) => hear(press, () => event.preventDefault()));
 }
 
 /** `event` as Effect UI reads a key on the document, typed nowhere and outside any

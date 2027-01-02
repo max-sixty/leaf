@@ -47,36 +47,22 @@ const ListenerMessage = UiSchema.TaggedEnum({
   HeldKey: {},
 });
 
+// A key held down on a command that waits is Leaf's too, and does nothing.
+const WAITS = "waits" as const;
 // The reading has already weighed the field the user types in and the modal around them
-// (key-reading.ts), so every row it binds runs there.
-const THERE = { whileTyping: true, whileModal: true };
-const waiting = (waits: readonly string[]) =>
-  waits.flatMap(pressesOf).flatMap((press) =>
-    [false, true].map((repeat) => ({
-      ...press,
-      ...THERE,
-      repeat,
-      message: ListenerMessage.HeldKey(),
-    })),
-  );
-// Escape's last step is the close request's to ask for (`CloseRequests`), so no key has it.
-const shortcuts = (bindings: readonly KeyBinding[]) =>
-  bindings
-    .filter(({ last }) => !last)
-    .flatMap(({ binding, repeat, to }) =>
-      pressesOf(binding).flatMap((press) => {
-        const message = ListenerMessage.PressedKey({ binding, to });
-        const there = { ...press, ...THERE };
-        return [
-          { ...there, message },
-          {
-            ...there,
-            repeat: true,
-            message: repeat ? message : ListenerMessage.HeldKey(),
-          },
-        ];
-      }),
-    );
+// (key-reading.ts), so every row it binds runs there; whether a held key runs it again is
+// the listener's to say.
+const rowsOf = <T>(binding: string, message: T) =>
+  pressesOf(binding).map((press) => ({
+    ...press,
+    whileTyping: true,
+    whileModal: true,
+    repeat: true,
+    message,
+  }));
+// Whether the browser answers the key last heard as well, which the listener says as it
+// hears the key and the source of its events (`KeyListener`) leaves to the browser.
+let leavesBrowser = false;
 
 // A printed key, as a binding names it, for the command that takes misses: a letter in its
 // lower case with the Shift that made it, any other character as it is. Null for any
@@ -94,7 +80,7 @@ const printedKey = ({ key, shift, ctrl, meta, alt }: Html.KeyPayload) => {
    page's content first, and one it prevents runs nothing of Leaf's. Leaf runs a page's
    scripts once it has drawn the page (records/leaf-root.ts, `runHeadScripts`), so the
    page's listeners on the document and the window stand after this one, and hear only the
-   keys Leaf leaves (`hearing`). */
+   keys Leaf leaves (`HeardKeys`). */
 const KeyListener = Component.define({
   name: "KeyListener",
   props: Schema.Struct({
@@ -102,10 +88,6 @@ const KeyListener = Component.define({
     waits: Schema.Array(Schema.String),
     typed: KeyTyped,
     misses: Schema.NullOr(KeyAddress),
-    // Which keys no row binds this listener hears as misses: the printed ones and Enter,
-    // which it keeps from the browser, or every other, which the browser answers as well.
-    // The command may hand the user back to a button that the same Enter would press.
-    printed: Schema.Boolean,
     // The keys the focused control answers itself, as Space presses a button, which a
     // miss leaves to it.
     spares: Schema.Array(Schema.String),
@@ -121,25 +103,38 @@ const KeyListener = Component.define({
     PressedKey: ($, { binding, to }) => $.run(AskKey.make({ to, binding })),
     HeldKey: ($) => $.model,
   },
-  subscriptions: ({
-    props: { bindings, waits, typed, misses, printed, spares, quick },
-  }) => {
-    const table = matching(
-      [...shortcuts(bindings), ...waiting(waits)],
+  subscriptions: ({ props: { bindings, waits, typed, misses, spares, quick } }) => {
+    const table = matching<KeyBinding | typeof WAITS>(
+      [
+        // Escape's last step is the close request's to ask for (`CloseRequests`), so no
+        // key has it.
+        ...bindings
+          .filter(({ last }) => !last)
+          .flatMap((bound) => rowsOf(bound.binding, bound)),
+        ...waits.flatMap((binding) => rowsOf(binding, WAITS)),
+      ],
       spokenFor(typed),
     );
     const hear = (press: HtmlSubscription.GlobalPayload<Html.KeyPayload>) => {
       const bound = table(press);
-      if (bound || !misses || press.defaultPrevented || press.composing) return bound;
+      if (bound) {
+        leavesBrowser = bound !== WAITS && bound.native;
+        return bound === WAITS || (press.repeat && !bound.repeat)
+          ? ListenerMessage.HeldKey()
+          : ListenerMessage.PressedKey({ binding: bound.binding, to: bound.to });
+      }
+      if (!misses || press.defaultPrevented || press.composing) return undefined;
       // A modifier alone is half a press: the Shift that capitalizes G comes ahead of it.
       if (MODIFIER_KEYS.includes(press.key)) return undefined;
       const binding = printedKey(latinPress(press));
       if (
-        (binding !== null || press.key === "Enter") !== printed ||
         spares.includes(binding ?? press.key) ||
         (binding !== null && !bindingEnabledFor(binding, quick))
       )
         return undefined;
+      // The command may hand the user back to a button that the same Enter would press, so
+      // the browser answers neither Enter nor a printed key a miss takes.
+      leavesBrowser = binding === null && press.key !== "Enter";
       return press.repeat
         ? ListenerMessage.HeldKey()
         : ListenerMessage.PressedKey({ binding, to: misses });
@@ -147,50 +142,53 @@ const KeyListener = Component.define({
     return [HtmlSubscription.onDocument("keydown", hear, { preventDefault: true })];
   },
 });
-/* The host's own source, with the keys handed over from short of the document heard as a
-   key on the document is. A `native` listener takes its keys and leaves the browser its
-   own answer as well, as Tab goes on from a list a command closes. A key the taking
-   listener takes stops there, short of the `native` one after it and of the page's.
-   A row's command runs after the listener returns, and Firefox's Tab doesn't go on
-   from a node focused that late, as Chromium's does, so the command of a `native` row
-   leaves focus where the browser's answer starts. */
-const hearing = (native: boolean) =>
-  KeyListener.pipe(
-    Component.provide(
-      Layer.effect(
-        HtmlSubscription.GlobalEvents,
-        Effect.gen(function* () {
-          const host = yield* HtmlSubscription.GlobalEvents;
-          return {
-            listen: (target, event, options, listener) => {
-              const on: EventTarget = target === "document" ? document : window;
-              let pressed: Event | null = null;
-              // `listen` hands over a payload, not the event, which `note` holds to stop.
-              const note = (heard: Event) => void (pressed = heard);
-              on.addEventListener(event, note, options);
-              const off = host.listen(target, event, options, (payload, prevent) => {
-                const press = pressed;
-                pressed = null;
-                listener(payload, () => {
-                  if (native) return;
-                  prevent();
-                  press?.stopImmediatePropagation();
-                });
+/* `KeyListener` on the host's own source, with the keys handed over from short of the
+   document heard as a key on the document is. A key it takes stops there, short of the
+   page's listeners, unless the browser answers it as well (`native`), as Tab goes on from
+   a list a command closes. A row's command runs after the listener returns, and Firefox's
+   Tab doesn't go on from a node focused that late, as Chromium's does, so the command of a
+   `native` row leaves focus where the browser's answer starts. */
+const HeardKeys = KeyListener.pipe(
+  Component.provide(
+    Layer.effect(
+      HtmlSubscription.GlobalEvents,
+      Effect.gen(function* () {
+        const host = yield* HtmlSubscription.GlobalEvents;
+        return {
+          listen: (target, event, options, listener) => {
+            const on: EventTarget = target === "document" ? document : window;
+            let pressed: Event | null = null;
+            // `listen` hands over a payload, not the event, which `note` holds to stop.
+            const note = (heard: Event) => void (pressed = heard);
+            on.addEventListener(event, note, options);
+            const off = host.listen(target, event, options, (payload, prevent) => {
+              const press = pressed;
+              pressed = null;
+              listener(payload, () => {
+                if (leavesBrowser) return;
+                prevent();
+                press?.stopImmediatePropagation();
               });
-              const offHanded = hearHandedKeys(listener, native);
-              return () => {
-                on.removeEventListener(event, note, options);
-                off();
-                offHanded();
-              };
-            },
-          } satisfies HtmlSubscription.GlobalEvents;
-        }),
-      ),
+            });
+            const offHanded = hearHandedKeys((press, prevent) => {
+              let heard = false;
+              listener(press, () => {
+                heard = true;
+                if (!leavesBrowser) prevent();
+              });
+              return heard;
+            });
+            return () => {
+              on.removeEventListener(event, note, options);
+              off();
+              offHanded();
+            };
+          },
+        } satisfies HtmlSubscription.GlobalEvents;
+      }),
     ),
-  );
-const TakingListener = hearing(false);
-const NativeListener = hearing(true);
+  ),
+);
 
 /* The platform's close request: Android's back gesture, or an Escape that no listener on
    the page prevented (HTML, "Close requests and close watchers"). Every step Escape has can
@@ -342,26 +340,13 @@ export const Keys = Html.component({
     const { bindings, waits, typed, closes, misses } = reading;
     const layers = input.location.around.filter((at) => "layer" in at).length;
     return contents(h, [
-      TakingListener(h, {
+      HeardKeys(h, {
         key: "keys",
         props: {
-          bindings: bindings.filter(({ native }) => !native),
+          bindings,
           waits,
           typed,
           misses,
-          printed: true,
-          spares: input.location.control.presses,
-          quick: h.reads.quick,
-        },
-      }),
-      NativeListener(h, {
-        key: "native",
-        props: {
-          bindings: bindings.filter(({ native }) => native),
-          waits: [],
-          typed,
-          misses,
-          printed: false,
           spares: input.location.control.presses,
           quick: h.reads.quick,
         },

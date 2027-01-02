@@ -1217,7 +1217,9 @@ export class MarginOverlay extends Context.Service<
       // Whether a widget's keys reach the user inside the target the card stands beside.
       const usesKeysAt = (get: AtomRead, entry: Entry) => {
         const at = get(keysStartAt);
-        return under(at, targetFor(entry)) && closestAcross(at, `[${KEY_SCOPE}]`) !== null;
+        return (
+          under(at, targetFor(entry)) && closestAcross(at, `[${KEY_SCOPE}]`) !== null
+        );
       };
       // The card's step, where the user stands to take it: in the card, in the cluster it
       // hangs from, in the target using a widget's keys, or nowhere, as after a press on

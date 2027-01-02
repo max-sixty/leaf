@@ -1,10 +1,10 @@
-// The height of a walk against the miles walked. It owns the place the reader is looking
-// at, which every other drawing of the walk reads and asks it to change.
+// The height of a walk against the miles walked, with a mark at the place the reader is
+// looking at.
 
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   InputReading,
-  Leaf,
+  Invoke,
   renderHost,
   widgetProps,
   withKeys,
@@ -40,29 +40,31 @@ const milesOf = (total) => {
 };
 const STEP = 0.1;
 
+const placeOf = (props) => props.place?.value ?? 0;
 const go = ($, mi) => {
   const walk = walkOf($.props);
-  return walk ? $.evolve({ mi: clamp(mi, 0, length(walk)) }) : $;
+  return walk
+    ? $.run(
+        Invoke.make({
+          to: $.props.attrs.for,
+          command: "--set",
+          value: String(clamp(mi, 0, length(walk))),
+        }),
+      )
+    : $;
 };
 
 export default Html.component({
   name: "TrailClimb",
-  props: Schema.Struct({ ...widgetProps, walk: Schema.optional(InputReading()) }),
-  model: Schema.Struct({ mi: Schema.Number }),
+  props: Schema.Struct({
+    ...widgetProps,
+    walk: Schema.optional(InputReading()),
+    place: Schema.optional(InputReading()),
+  }),
+  model: Schema.Null,
   message: Msg,
-  reads: {
-    leaf: {
-      provider: Leaf,
-      optional: true,
-      onChange: (ask) =>
-        ask?._tag === "Invoke" && ask.command === "--go"
-          ? Msg.Went({ mi: Number(ask.value) })
-          : undefined,
-      report: ({ mi }, props) => ({ outputs: { place: walkOf(props) ? mi : null } }),
-    },
-  },
 }).make({
-  init: ($) => ({ mi: Number($.props.attrs?.at ?? 0) }),
+  init: () => null,
   update: {
     At: ($, { x }) => {
       const walk = walkOf($.props);
@@ -70,13 +72,14 @@ export default Html.component({
     },
     // A step that would pass a stop lands on it, so the keys reach each one.
     Stepped: ($, { by }) => {
-      const from = $.model.mi;
+      const from = placeOf($.props);
       const between = ({ mi }) => (mi - from) * (mi - from - by) < -1e-6;
       return go($, walkOf($.props)?.stops.find(between)?.mi ?? from + by);
     },
-    Went: ($, { mi }) => (Number.isFinite(mi) ? go($, mi) : $),
+    Went: ($, { mi }) => go($, mi),
   },
-  view: (h, { mi }) => {
+  view: (h) => {
+    const mi = placeOf(h.props);
     const walk = walkOf(h.props);
     if (!walk) return renderHost(h, (root) => root);
     const total = length(walk);

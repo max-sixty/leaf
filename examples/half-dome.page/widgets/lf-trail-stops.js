@@ -28,7 +28,7 @@ export default Html.component({
   update: {
     Went: ($, { mi }) => {
       const to = $.props.attrs?.for;
-      return to ? $.run(Invoke.make({ to, command: "--go", value: String(mi) })) : $;
+      return to ? $.run(Invoke.make({ to, command: "--set", value: String(mi) })) : $;
     },
   },
   view: (h) => {

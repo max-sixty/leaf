@@ -43,7 +43,7 @@ export default Html.component({
       const found = under(walk, x * width, y * height, placeOf($.props) ?? 0);
       const to = $.props.attrs?.for;
       return found && to
-        ? $.run(Invoke.make({ to, command: "--go", value: String(found.mi) }))
+        ? $.run(Invoke.make({ to, command: "--set", value: String(found.mi) }))
         : $;
     },
   },

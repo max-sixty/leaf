@@ -84,7 +84,7 @@ export default Html.component({
       const [first, last] = spanOf(sky);
       const minutes = 60 * (first + x * (last - first) - hourOf(start));
       const value = String(milesAt(walk, clamp(minutes, 0, lasts(walk))));
-      return $.run(Invoke.make({ to, command: "--go", value }));
+      return $.run(Invoke.make({ to, command: "--set", value }));
     },
     Picked: ($, { start }) =>
       $.run(

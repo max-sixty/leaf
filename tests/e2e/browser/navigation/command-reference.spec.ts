@@ -165,6 +165,14 @@ test("the reference keeps its complete keyboard layer", async ({ page, serve }) 
   await expect(close.locator('svg[data-lf-symbol="cross"]')).toHaveCount(1);
   const search = page.getByRole("combobox", { name: "Search commands" });
   await expect(search).toBeFocused();
+  // Its keys are the size of every other key Leaf draws.
+  expect(
+    await helpEl
+      .locator("kbd:visible")
+      .evaluateAll((keys) => [
+        ...new Set(keys.map((key) => key.getBoundingClientRect().height)),
+      ]),
+  ).toEqual([16]);
 
   await page.keyboard.press("Escape");
   await expect(helpEl).toBeHidden();

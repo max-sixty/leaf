@@ -2595,7 +2595,6 @@ img[data-lf-media-zoom] {
    Questions (`user`) and Threads (`thread`) from neutral actions, each setting its
    role's ink on its role's tint (tokens.css). */
 .lf-inline-action[data-lf-control] {
-  --lf-key-badge-size: 16px;
   gap: 5px;
   min-height: 24px;
   padding: 0 6px;
@@ -2608,9 +2607,6 @@ img[data-lf-media-zoom] {
 }
 .lf-inline-action[data-lf-control]:has(> .lf-binding-sequence) {
   padding-inline: 7px 3px;
-}
-.lf-inline-action[data-lf-control] .lf-key-badge {
-  padding: 0 3px;
 }
 .lf-inline-action[data-lf-control][data-lf-tone="user"] {
   color: var(--lf-ok-ink);

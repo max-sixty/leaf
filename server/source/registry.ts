@@ -742,7 +742,7 @@ const FINDING_TEMPLATES = {
       readonly unit: string;
     }) =>
       `verb \`${v.verb}\` (\`verbs\`) names a \`unit\` its \`${v.kind}\` record` +
-      ` already decides (${formatQuoted(v.unit)}); leave \`unit\` out`,
+      ` already decides (${formatQuoted(v.unit)}); leave \`unit\` out, or, to keep a state for each member, declare a \`detail\` that names it in place of \`record\``,
   ),
   "attribute-content": declared(
     (v: {

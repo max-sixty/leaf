@@ -1376,6 +1376,16 @@ const drawnHere = () => {
     return drawn;
   };
 };
+/** What the page draws now of a selection's segments, as the runs the selection paints:
+ *  hidden words part them, as a filter's hidden rows do a drag down its list. */
+export function drawnRuns(segments: Segment[]) {
+  const draws = drawnHere();
+  const runs: Segment[][] = [[]];
+  for (const segment of segments)
+    if (draws(segment.node)) runs.at(-1)!.push(segment);
+    else if (runs.at(-1)!.length) runs.push([]);
+  return runs;
+}
 /** Whether the page draws what `element` holds now, by what the browser computes: the
  * nearest box at or over it (`display: contents` makes none) is drawn
  * (`checkVisibility`) and shows what it holds rather than skipping it

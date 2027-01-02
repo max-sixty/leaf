@@ -26,6 +26,19 @@ export declare const PageHistory: UiAtom.Shared<"leaf/PageHistory", {
             readonly prefix?: string;
             readonly suffix?: string;
             readonly detached?: true;
+            readonly passages?: readonly {
+                readonly element?: string | null;
+                readonly quote: string;
+                readonly item?: string;
+                readonly from?: string;
+                readonly source?: string;
+                readonly source_revision?: string;
+                readonly value?: string;
+                readonly identity?: string;
+                readonly prefix?: string;
+                readonly suffix?: string;
+                readonly detached?: true;
+            }[];
             readonly name?: string;
             readonly shown?: {
                 readonly label?: string;
@@ -44,6 +57,19 @@ export declare const PageHistory: UiAtom.Shared<"leaf/PageHistory", {
             readonly prefix?: string;
             readonly suffix?: string;
             readonly detached?: true;
+            readonly passages?: readonly {
+                readonly element?: string | null;
+                readonly quote: string;
+                readonly item?: string;
+                readonly from?: string;
+                readonly source?: string;
+                readonly source_revision?: string;
+                readonly value?: string;
+                readonly identity?: string;
+                readonly prefix?: string;
+                readonly suffix?: string;
+                readonly detached?: true;
+            }[];
             readonly name?: string;
             readonly shown?: {
                 readonly label?: string;
@@ -62,6 +88,19 @@ export declare const PageHistory: UiAtom.Shared<"leaf/PageHistory", {
             readonly prefix?: string;
             readonly suffix?: string;
             readonly detached?: true;
+            readonly passages?: readonly {
+                readonly element?: string | null;
+                readonly quote: string;
+                readonly item?: string;
+                readonly from?: string;
+                readonly source?: string;
+                readonly source_revision?: string;
+                readonly value?: string;
+                readonly identity?: string;
+                readonly prefix?: string;
+                readonly suffix?: string;
+                readonly detached?: true;
+            }[];
             readonly name?: string;
             readonly shown?: {
                 readonly label?: string;
@@ -80,6 +119,19 @@ export declare const PageHistory: UiAtom.Shared<"leaf/PageHistory", {
             readonly prefix?: string;
             readonly suffix?: string;
             readonly detached?: true;
+            readonly passages?: readonly {
+                readonly element?: string | null;
+                readonly quote: string;
+                readonly item?: string;
+                readonly from?: string;
+                readonly source?: string;
+                readonly source_revision?: string;
+                readonly value?: string;
+                readonly identity?: string;
+                readonly prefix?: string;
+                readonly suffix?: string;
+                readonly detached?: true;
+            }[];
             readonly name?: string;
             readonly shown?: {
                 readonly label?: string;
@@ -98,6 +150,19 @@ export declare const PageHistory: UiAtom.Shared<"leaf/PageHistory", {
             readonly prefix?: string;
             readonly suffix?: string;
             readonly detached?: true;
+            readonly passages?: readonly {
+                readonly element?: string | null;
+                readonly quote: string;
+                readonly item?: string;
+                readonly from?: string;
+                readonly source?: string;
+                readonly source_revision?: string;
+                readonly value?: string;
+                readonly identity?: string;
+                readonly prefix?: string;
+                readonly suffix?: string;
+                readonly detached?: true;
+            }[];
             readonly name?: string;
             readonly shown?: {
                 readonly label?: string;
@@ -116,6 +181,19 @@ export declare const PageHistory: UiAtom.Shared<"leaf/PageHistory", {
             readonly prefix?: string;
             readonly suffix?: string;
             readonly detached?: true;
+            readonly passages?: readonly {
+                readonly element?: string | null;
+                readonly quote: string;
+                readonly item?: string;
+                readonly from?: string;
+                readonly source?: string;
+                readonly source_revision?: string;
+                readonly value?: string;
+                readonly identity?: string;
+                readonly prefix?: string;
+                readonly suffix?: string;
+                readonly detached?: true;
+            }[];
             readonly name?: string;
             readonly shown?: {
                 readonly label?: string;
@@ -134,6 +212,19 @@ export declare const PageHistory: UiAtom.Shared<"leaf/PageHistory", {
             readonly prefix?: string;
             readonly suffix?: string;
             readonly detached?: true;
+            readonly passages?: readonly {
+                readonly element?: string | null;
+                readonly quote: string;
+                readonly item?: string;
+                readonly from?: string;
+                readonly source?: string;
+                readonly source_revision?: string;
+                readonly value?: string;
+                readonly identity?: string;
+                readonly prefix?: string;
+                readonly suffix?: string;
+                readonly detached?: true;
+            }[];
             readonly name?: string;
             readonly shown?: {
                 readonly label?: string;
@@ -152,6 +243,19 @@ export declare const PageHistory: UiAtom.Shared<"leaf/PageHistory", {
             readonly prefix?: string;
             readonly suffix?: string;
             readonly detached?: true;
+            readonly passages?: readonly {
+                readonly element?: string | null;
+                readonly quote: string;
+                readonly item?: string;
+                readonly from?: string;
+                readonly source?: string;
+                readonly source_revision?: string;
+                readonly value?: string;
+                readonly identity?: string;
+                readonly prefix?: string;
+                readonly suffix?: string;
+                readonly detached?: true;
+            }[];
             readonly name?: string;
             readonly shown?: {
                 readonly label?: string;
@@ -170,6 +274,19 @@ export declare const PageHistory: UiAtom.Shared<"leaf/PageHistory", {
             readonly prefix?: string;
             readonly suffix?: string;
             readonly detached?: true;
+            readonly passages?: readonly {
+                readonly element?: string | null;
+                readonly quote: string;
+                readonly item?: string;
+                readonly from?: string;
+                readonly source?: string;
+                readonly source_revision?: string;
+                readonly value?: string;
+                readonly identity?: string;
+                readonly prefix?: string;
+                readonly suffix?: string;
+                readonly detached?: true;
+            }[];
             readonly name?: string;
             readonly shown?: {
                 readonly label?: string;
@@ -242,6 +359,19 @@ export declare const PageHistory: UiAtom.Shared<"leaf/PageHistory", {
             readonly prefix?: string;
             readonly suffix?: string;
             readonly detached?: true;
+            readonly passages?: readonly {
+                readonly element?: string | null;
+                readonly quote: string;
+                readonly item?: string;
+                readonly from?: string;
+                readonly source?: string;
+                readonly source_revision?: string;
+                readonly value?: string;
+                readonly identity?: string;
+                readonly prefix?: string;
+                readonly suffix?: string;
+                readonly detached?: true;
+            }[];
             readonly name?: string;
             readonly shown?: {
                 readonly label?: string;
@@ -260,6 +390,19 @@ export declare const PageHistory: UiAtom.Shared<"leaf/PageHistory", {
             readonly prefix?: string;
             readonly suffix?: string;
             readonly detached?: true;
+            readonly passages?: readonly {
+                readonly element?: string | null;
+                readonly quote: string;
+                readonly item?: string;
+                readonly from?: string;
+                readonly source?: string;
+                readonly source_revision?: string;
+                readonly value?: string;
+                readonly identity?: string;
+                readonly prefix?: string;
+                readonly suffix?: string;
+                readonly detached?: true;
+            }[];
             readonly name?: string;
             readonly shown?: {
                 readonly label?: string;
@@ -278,6 +421,19 @@ export declare const PageHistory: UiAtom.Shared<"leaf/PageHistory", {
             readonly prefix?: string;
             readonly suffix?: string;
             readonly detached?: true;
+            readonly passages?: readonly {
+                readonly element?: string | null;
+                readonly quote: string;
+                readonly item?: string;
+                readonly from?: string;
+                readonly source?: string;
+                readonly source_revision?: string;
+                readonly value?: string;
+                readonly identity?: string;
+                readonly prefix?: string;
+                readonly suffix?: string;
+                readonly detached?: true;
+            }[];
             readonly name?: string;
             readonly shown?: {
                 readonly label?: string;
@@ -296,6 +452,19 @@ export declare const PageHistory: UiAtom.Shared<"leaf/PageHistory", {
             readonly prefix?: string;
             readonly suffix?: string;
             readonly detached?: true;
+            readonly passages?: readonly {
+                readonly element?: string | null;
+                readonly quote: string;
+                readonly item?: string;
+                readonly from?: string;
+                readonly source?: string;
+                readonly source_revision?: string;
+                readonly value?: string;
+                readonly identity?: string;
+                readonly prefix?: string;
+                readonly suffix?: string;
+                readonly detached?: true;
+            }[];
             readonly name?: string;
             readonly shown?: {
                 readonly label?: string;
@@ -314,6 +483,19 @@ export declare const PageHistory: UiAtom.Shared<"leaf/PageHistory", {
             readonly prefix?: string;
             readonly suffix?: string;
             readonly detached?: true;
+            readonly passages?: readonly {
+                readonly element?: string | null;
+                readonly quote: string;
+                readonly item?: string;
+                readonly from?: string;
+                readonly source?: string;
+                readonly source_revision?: string;
+                readonly value?: string;
+                readonly identity?: string;
+                readonly prefix?: string;
+                readonly suffix?: string;
+                readonly detached?: true;
+            }[];
             readonly name?: string;
             readonly shown?: {
                 readonly label?: string;
@@ -332,6 +514,19 @@ export declare const PageHistory: UiAtom.Shared<"leaf/PageHistory", {
             readonly prefix?: string;
             readonly suffix?: string;
             readonly detached?: true;
+            readonly passages?: readonly {
+                readonly element?: string | null;
+                readonly quote: string;
+                readonly item?: string;
+                readonly from?: string;
+                readonly source?: string;
+                readonly source_revision?: string;
+                readonly value?: string;
+                readonly identity?: string;
+                readonly prefix?: string;
+                readonly suffix?: string;
+                readonly detached?: true;
+            }[];
             readonly name?: string;
             readonly shown?: {
                 readonly label?: string;
@@ -350,6 +545,19 @@ export declare const PageHistory: UiAtom.Shared<"leaf/PageHistory", {
             readonly prefix?: string;
             readonly suffix?: string;
             readonly detached?: true;
+            readonly passages?: readonly {
+                readonly element?: string | null;
+                readonly quote: string;
+                readonly item?: string;
+                readonly from?: string;
+                readonly source?: string;
+                readonly source_revision?: string;
+                readonly value?: string;
+                readonly identity?: string;
+                readonly prefix?: string;
+                readonly suffix?: string;
+                readonly detached?: true;
+            }[];
             readonly name?: string;
             readonly shown?: {
                 readonly label?: string;
@@ -368,6 +576,19 @@ export declare const PageHistory: UiAtom.Shared<"leaf/PageHistory", {
             readonly prefix?: string;
             readonly suffix?: string;
             readonly detached?: true;
+            readonly passages?: readonly {
+                readonly element?: string | null;
+                readonly quote: string;
+                readonly item?: string;
+                readonly from?: string;
+                readonly source?: string;
+                readonly source_revision?: string;
+                readonly value?: string;
+                readonly identity?: string;
+                readonly prefix?: string;
+                readonly suffix?: string;
+                readonly detached?: true;
+            }[];
             readonly name?: string;
             readonly shown?: {
                 readonly label?: string;
@@ -386,6 +607,19 @@ export declare const PageHistory: UiAtom.Shared<"leaf/PageHistory", {
             readonly prefix?: string;
             readonly suffix?: string;
             readonly detached?: true;
+            readonly passages?: readonly {
+                readonly element?: string | null;
+                readonly quote: string;
+                readonly item?: string;
+                readonly from?: string;
+                readonly source?: string;
+                readonly source_revision?: string;
+                readonly value?: string;
+                readonly identity?: string;
+                readonly prefix?: string;
+                readonly suffix?: string;
+                readonly detached?: true;
+            }[];
             readonly name?: string;
             readonly shown?: {
                 readonly label?: string;
@@ -458,6 +692,19 @@ export declare const PageHistory: UiAtom.Shared<"leaf/PageHistory", {
             readonly prefix?: string;
             readonly suffix?: string;
             readonly detached?: true;
+            readonly passages?: readonly {
+                readonly element?: string | null;
+                readonly quote: string;
+                readonly item?: string;
+                readonly from?: string;
+                readonly source?: string;
+                readonly source_revision?: string;
+                readonly value?: string;
+                readonly identity?: string;
+                readonly prefix?: string;
+                readonly suffix?: string;
+                readonly detached?: true;
+            }[];
             readonly name?: string;
             readonly shown?: {
                 readonly label?: string;
@@ -476,6 +723,19 @@ export declare const PageHistory: UiAtom.Shared<"leaf/PageHistory", {
             readonly prefix?: string;
             readonly suffix?: string;
             readonly detached?: true;
+            readonly passages?: readonly {
+                readonly element?: string | null;
+                readonly quote: string;
+                readonly item?: string;
+                readonly from?: string;
+                readonly source?: string;
+                readonly source_revision?: string;
+                readonly value?: string;
+                readonly identity?: string;
+                readonly prefix?: string;
+                readonly suffix?: string;
+                readonly detached?: true;
+            }[];
             readonly name?: string;
             readonly shown?: {
                 readonly label?: string;
@@ -494,6 +754,19 @@ export declare const PageHistory: UiAtom.Shared<"leaf/PageHistory", {
             readonly prefix?: string;
             readonly suffix?: string;
             readonly detached?: true;
+            readonly passages?: readonly {
+                readonly element?: string | null;
+                readonly quote: string;
+                readonly item?: string;
+                readonly from?: string;
+                readonly source?: string;
+                readonly source_revision?: string;
+                readonly value?: string;
+                readonly identity?: string;
+                readonly prefix?: string;
+                readonly suffix?: string;
+                readonly detached?: true;
+            }[];
             readonly name?: string;
             readonly shown?: {
                 readonly label?: string;
@@ -512,6 +785,19 @@ export declare const PageHistory: UiAtom.Shared<"leaf/PageHistory", {
             readonly prefix?: string;
             readonly suffix?: string;
             readonly detached?: true;
+            readonly passages?: readonly {
+                readonly element?: string | null;
+                readonly quote: string;
+                readonly item?: string;
+                readonly from?: string;
+                readonly source?: string;
+                readonly source_revision?: string;
+                readonly value?: string;
+                readonly identity?: string;
+                readonly prefix?: string;
+                readonly suffix?: string;
+                readonly detached?: true;
+            }[];
             readonly name?: string;
             readonly shown?: {
                 readonly label?: string;
@@ -530,6 +816,19 @@ export declare const PageHistory: UiAtom.Shared<"leaf/PageHistory", {
             readonly prefix?: string;
             readonly suffix?: string;
             readonly detached?: true;
+            readonly passages?: readonly {
+                readonly element?: string | null;
+                readonly quote: string;
+                readonly item?: string;
+                readonly from?: string;
+                readonly source?: string;
+                readonly source_revision?: string;
+                readonly value?: string;
+                readonly identity?: string;
+                readonly prefix?: string;
+                readonly suffix?: string;
+                readonly detached?: true;
+            }[];
             readonly name?: string;
             readonly shown?: {
                 readonly label?: string;
@@ -548,6 +847,19 @@ export declare const PageHistory: UiAtom.Shared<"leaf/PageHistory", {
             readonly prefix?: string;
             readonly suffix?: string;
             readonly detached?: true;
+            readonly passages?: readonly {
+                readonly element?: string | null;
+                readonly quote: string;
+                readonly item?: string;
+                readonly from?: string;
+                readonly source?: string;
+                readonly source_revision?: string;
+                readonly value?: string;
+                readonly identity?: string;
+                readonly prefix?: string;
+                readonly suffix?: string;
+                readonly detached?: true;
+            }[];
             readonly name?: string;
             readonly shown?: {
                 readonly label?: string;
@@ -566,6 +878,19 @@ export declare const PageHistory: UiAtom.Shared<"leaf/PageHistory", {
             readonly prefix?: string;
             readonly suffix?: string;
             readonly detached?: true;
+            readonly passages?: readonly {
+                readonly element?: string | null;
+                readonly quote: string;
+                readonly item?: string;
+                readonly from?: string;
+                readonly source?: string;
+                readonly source_revision?: string;
+                readonly value?: string;
+                readonly identity?: string;
+                readonly prefix?: string;
+                readonly suffix?: string;
+                readonly detached?: true;
+            }[];
             readonly name?: string;
             readonly shown?: {
                 readonly label?: string;
@@ -584,6 +909,19 @@ export declare const PageHistory: UiAtom.Shared<"leaf/PageHistory", {
             readonly prefix?: string;
             readonly suffix?: string;
             readonly detached?: true;
+            readonly passages?: readonly {
+                readonly element?: string | null;
+                readonly quote: string;
+                readonly item?: string;
+                readonly from?: string;
+                readonly source?: string;
+                readonly source_revision?: string;
+                readonly value?: string;
+                readonly identity?: string;
+                readonly prefix?: string;
+                readonly suffix?: string;
+                readonly detached?: true;
+            }[];
             readonly name?: string;
             readonly shown?: {
                 readonly label?: string;
@@ -602,6 +940,19 @@ export declare const PageHistory: UiAtom.Shared<"leaf/PageHistory", {
             readonly prefix?: string;
             readonly suffix?: string;
             readonly detached?: true;
+            readonly passages?: readonly {
+                readonly element?: string | null;
+                readonly quote: string;
+                readonly item?: string;
+                readonly from?: string;
+                readonly source?: string;
+                readonly source_revision?: string;
+                readonly value?: string;
+                readonly identity?: string;
+                readonly prefix?: string;
+                readonly suffix?: string;
+                readonly detached?: true;
+            }[];
             readonly name?: string;
             readonly shown?: {
                 readonly label?: string;
@@ -674,6 +1025,19 @@ export declare const PageHistory: UiAtom.Shared<"leaf/PageHistory", {
             readonly prefix?: string;
             readonly suffix?: string;
             readonly detached?: true;
+            readonly passages?: readonly {
+                readonly element?: string | null;
+                readonly quote: string;
+                readonly item?: string;
+                readonly from?: string;
+                readonly source?: string;
+                readonly source_revision?: string;
+                readonly value?: string;
+                readonly identity?: string;
+                readonly prefix?: string;
+                readonly suffix?: string;
+                readonly detached?: true;
+            }[];
             readonly name?: string;
             readonly shown?: {
                 readonly label?: string;
@@ -692,6 +1056,19 @@ export declare const PageHistory: UiAtom.Shared<"leaf/PageHistory", {
             readonly prefix?: string;
             readonly suffix?: string;
             readonly detached?: true;
+            readonly passages?: readonly {
+                readonly element?: string | null;
+                readonly quote: string;
+                readonly item?: string;
+                readonly from?: string;
+                readonly source?: string;
+                readonly source_revision?: string;
+                readonly value?: string;
+                readonly identity?: string;
+                readonly prefix?: string;
+                readonly suffix?: string;
+                readonly detached?: true;
+            }[];
             readonly name?: string;
             readonly shown?: {
                 readonly label?: string;
@@ -710,6 +1087,19 @@ export declare const PageHistory: UiAtom.Shared<"leaf/PageHistory", {
             readonly prefix?: string;
             readonly suffix?: string;
             readonly detached?: true;
+            readonly passages?: readonly {
+                readonly element?: string | null;
+                readonly quote: string;
+                readonly item?: string;
+                readonly from?: string;
+                readonly source?: string;
+                readonly source_revision?: string;
+                readonly value?: string;
+                readonly identity?: string;
+                readonly prefix?: string;
+                readonly suffix?: string;
+                readonly detached?: true;
+            }[];
             readonly name?: string;
             readonly shown?: {
                 readonly label?: string;
@@ -728,6 +1118,19 @@ export declare const PageHistory: UiAtom.Shared<"leaf/PageHistory", {
             readonly prefix?: string;
             readonly suffix?: string;
             readonly detached?: true;
+            readonly passages?: readonly {
+                readonly element?: string | null;
+                readonly quote: string;
+                readonly item?: string;
+                readonly from?: string;
+                readonly source?: string;
+                readonly source_revision?: string;
+                readonly value?: string;
+                readonly identity?: string;
+                readonly prefix?: string;
+                readonly suffix?: string;
+                readonly detached?: true;
+            }[];
             readonly name?: string;
             readonly shown?: {
                 readonly label?: string;
@@ -746,6 +1149,19 @@ export declare const PageHistory: UiAtom.Shared<"leaf/PageHistory", {
             readonly prefix?: string;
             readonly suffix?: string;
             readonly detached?: true;
+            readonly passages?: readonly {
+                readonly element?: string | null;
+                readonly quote: string;
+                readonly item?: string;
+                readonly from?: string;
+                readonly source?: string;
+                readonly source_revision?: string;
+                readonly value?: string;
+                readonly identity?: string;
+                readonly prefix?: string;
+                readonly suffix?: string;
+                readonly detached?: true;
+            }[];
             readonly name?: string;
             readonly shown?: {
                 readonly label?: string;
@@ -764,6 +1180,19 @@ export declare const PageHistory: UiAtom.Shared<"leaf/PageHistory", {
             readonly prefix?: string;
             readonly suffix?: string;
             readonly detached?: true;
+            readonly passages?: readonly {
+                readonly element?: string | null;
+                readonly quote: string;
+                readonly item?: string;
+                readonly from?: string;
+                readonly source?: string;
+                readonly source_revision?: string;
+                readonly value?: string;
+                readonly identity?: string;
+                readonly prefix?: string;
+                readonly suffix?: string;
+                readonly detached?: true;
+            }[];
             readonly name?: string;
             readonly shown?: {
                 readonly label?: string;
@@ -782,6 +1211,19 @@ export declare const PageHistory: UiAtom.Shared<"leaf/PageHistory", {
             readonly prefix?: string;
             readonly suffix?: string;
             readonly detached?: true;
+            readonly passages?: readonly {
+                readonly element?: string | null;
+                readonly quote: string;
+                readonly item?: string;
+                readonly from?: string;
+                readonly source?: string;
+                readonly source_revision?: string;
+                readonly value?: string;
+                readonly identity?: string;
+                readonly prefix?: string;
+                readonly suffix?: string;
+                readonly detached?: true;
+            }[];
             readonly name?: string;
             readonly shown?: {
                 readonly label?: string;
@@ -800,6 +1242,19 @@ export declare const PageHistory: UiAtom.Shared<"leaf/PageHistory", {
             readonly prefix?: string;
             readonly suffix?: string;
             readonly detached?: true;
+            readonly passages?: readonly {
+                readonly element?: string | null;
+                readonly quote: string;
+                readonly item?: string;
+                readonly from?: string;
+                readonly source?: string;
+                readonly source_revision?: string;
+                readonly value?: string;
+                readonly identity?: string;
+                readonly prefix?: string;
+                readonly suffix?: string;
+                readonly detached?: true;
+            }[];
             readonly name?: string;
             readonly shown?: {
                 readonly label?: string;
@@ -818,6 +1273,19 @@ export declare const PageHistory: UiAtom.Shared<"leaf/PageHistory", {
             readonly prefix?: string;
             readonly suffix?: string;
             readonly detached?: true;
+            readonly passages?: readonly {
+                readonly element?: string | null;
+                readonly quote: string;
+                readonly item?: string;
+                readonly from?: string;
+                readonly source?: string;
+                readonly source_revision?: string;
+                readonly value?: string;
+                readonly identity?: string;
+                readonly prefix?: string;
+                readonly suffix?: string;
+                readonly detached?: true;
+            }[];
             readonly name?: string;
             readonly shown?: {
                 readonly label?: string;

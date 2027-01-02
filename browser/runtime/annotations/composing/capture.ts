@@ -24,7 +24,10 @@ import {
 import { pointAt } from "../../readings/segment-text.js";
 import { sentenceUnits, textUnits } from "../../shared/text-alignment.js";
 import { excerptWords } from "../../shared/text-format.js";
-import { anchorForRange, anchoringIsReady } from "../../readings/anchor-resolution.js";
+import {
+  anchorForSelection,
+  anchoringIsReady,
+} from "../../readings/anchor-resolution.js";
 import { takesLetters } from "../../dom/focus-targets.js";
 import { focused } from "../../dom/focus.js";
 import { createStateAtom, readAtom, type AtomRead } from "../../base/state-atom.js";
@@ -43,7 +46,7 @@ import type { PageReading } from "../../readings/passages.js";
 // selected inside a typeset formula quote all of it, so the anchor also shows which they
 // were (`shown`, server/records/events.md).
 export const selectionAnchor = (sel: Selection): CapturedAnchor | null => {
-  const anchor = anchorForRange(pageRange(sel));
+  const anchor = anchorForSelection(pageRange(sel));
   const excerpt = anchor?.quote && excerptWords(wordsInTree(sel), SHOWN_WORDS);
   return anchor && excerpt ? { ...anchor, shown: { excerpt } } : anchor;
 };

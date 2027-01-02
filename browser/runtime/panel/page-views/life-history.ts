@@ -124,8 +124,9 @@ function readingOf(passages: PastRevision["passages"]) {
 /** The passage of `revision` that something said stands on, by what the anchor says of the
  *  revision it was made in. A quote is found as it is on the page (`findQuote`), first
  *  under the id it was made in and then anywhere, since the history holds only each
- *  passage's nearest id. */
-function standing({ passages }: PastRevision, { ids, anchor }: Said) {
+ *  passage's nearest id. What was said of several passages stands on the first. */
+function standing({ passages }: PastRevision, { ids, anchor: said }: Said) {
+  const anchor = said?.passages?.[0] ?? said;
   const holding = passages.filter(({ words }) => words);
   const under = (id: string) => holding.filter((one) => one.id === id);
   if (!anchor?.quote) {

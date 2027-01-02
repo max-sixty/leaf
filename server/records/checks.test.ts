@@ -299,13 +299,13 @@ describe("records/markup-checks & records/source-checks", () => {
     await runScoped(
       Effect.gen(function* () {
         const html1 =
-          '<!doctype html><html><head><title>V1</title></head><body><section id="s1"><p>Original phrase here.</p></section><section id="s2"><p>Doomed section.</p></section></body></html>';
+          '<!doctype html><html><head><title>V1</title></head><body><section id="s1"><p>Original phrase here.</p></section><section id="s2"><p>Doomed section.</p></section><ul id="rows"><li>Oak desk</li><li>Pine shelf</li><li>Oak stool</li><li>Oak chair</li></ul></body></html>';
         const pageDir = yield* makeTempPage(html1);
         const candidate = yield* readPageCandidate(pageDir);
         const registry = candidate!.registry;
         const prevReading = createSourceReading(parseSourceDocument(html1), registry);
         const nextDoc = parseSourceDocument(
-          '<!doctype html><html><head><title>V2</title></head><body><section id="s1"><p>Completely rewritten words.</p></section></body></html>',
+          '<!doctype html><html><head><title>V2</title></head><body><section id="s1"><p>Completely rewritten words.</p></section><ul id="rows"><li>Oak chair</li><li>Elm shelf</li></ul></body></html>',
         );
         const nextReading = createSourceReading(nextDoc, registry);
 
@@ -332,6 +332,21 @@ describe("records/markup-checks & records/source-checks", () => {
             anchor: { element: "s2" },
             attention: true,
           },
+          ...["Oak stool", "Oak chair"].map((last, at) => ({
+            id: `t-rows-${at}`,
+            seq: 3 + at,
+            ts: "2026-12-24T10:02:00+00:00",
+            kind: "comment" as const,
+            author: "user" as const,
+            revision: 1,
+            text: "Note on two rows, past a hidden one",
+            anchor: {
+              element: "rows",
+              quote: `Oak desk ${last}`,
+              passages: ["Oak desk", last].map((quote) => ({ element: "rows", quote })),
+            },
+            attention: true,
+          })),
         ];
 
         const moves = yield* revisionMoves(
@@ -344,6 +359,8 @@ describe("records/markup-checks & records/source-checks", () => {
         expect(moves).toEqual({
           "t-quote": { element: "s1" },
           "t-gone": null,
+          // Neither row is there; of the other thread's rows, one still is.
+          "t-rows-0": { element: "rows" },
         });
 
         const cleanErrs = authoredDocumentChecks(

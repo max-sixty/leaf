@@ -4,14 +4,15 @@
    the application provides the overlay's margin as `Margin`, and a page that draws its
    own annotations reads the default, a margin with nothing in it. */
 import { type AtomRegistry, Context, Effect, type Scope } from "/vendor/effect-ui.js";
+import type { Box } from "../base/box.js";
 import type { InventoryRow } from "../features/annotation-inventory.js";
 
 /** What the page asks of its margin: the target a control in it stands for and whether a
  *  target's row holds a node, the entries it shows, what each says and its press, the
  *  choices it shows for a target, and the thread a control opens; to put its card away,
  *  open a widget's thread, let go of an entry the Page Map acts on and say where the user
- *  lands for it, and lay itself out now; and the floating comment box's placement beside
- *  its target. */
+ *  lands for it, and lay itself out now; the floating comment box's placement beside
+ *  its target; and the page's content a surface by a target would hide. */
 export type MarginService = Readonly<{
   closeCard: () => void;
   pressMark: (widget: string) => boolean;
@@ -34,6 +35,9 @@ export type MarginService = Readonly<{
     never,
     AtomRegistry.AtomRegistry | Scope.Scope
   >;
+  /** The words, controls and drawings the page shows within `band`, as a pin for
+   *  `target` keeps off them (annotation-overlay/pin-placement.js, `pageCover`). */
+  pageCover: (target: Element, band: Pick<Box, "top" | "bottom">) => readonly Box[];
 }>;
 const nothing = () => {};
 export const Margin = Context.Reference<MarginService>("leaf/Margin", {
@@ -52,5 +56,6 @@ export const Margin = Context.Reference<MarginService>("leaf/Margin", {
     mapFocusTarget: () => null,
     flushLayout: nothing,
     placeComment: () => Effect.succeed(nothing),
+    pageCover: () => [],
   }),
 });

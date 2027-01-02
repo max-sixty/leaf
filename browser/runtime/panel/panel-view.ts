@@ -133,6 +133,7 @@ import { DoPress } from "./presses.js";
 import { AnchoredCommentBox } from "../annotations/composing/box-view.js";
 import { CommentOutlet } from "../annotations/composing/box.js";
 import { PanelAnchor } from "./icon.js";
+import { KeepPeekClear } from "./peek-place.js";
 import { CommentField, StandsWhereTheUserIs } from "../records/comment-field.js";
 import { PAGE_DRAFT } from "../records/drafts.js";
 import { ReplyBox } from "../records/thread/reply-box.js";
@@ -2135,6 +2136,7 @@ export const FloatingPanelView = (
             .class("lf-fp-peek")
             .attr("data-lf-shown", peek !== null ? "" : undefined)
             .attr("data-lf-kind", peek?.kind ?? undefined)
+            .onMount(KeepPeekClear())
             .children(peekContent(h, peek)),
           actionPress(
             h,

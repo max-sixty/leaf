@@ -71,6 +71,7 @@ import { box, commentOfferAtom } from "../composing/box.js";
 import { inkStands } from "../composing/drawing-ink.js";
 import { marksFor } from "../comment-marks.js";
 import { placeComment } from "./composing/floating-response.js";
+import { pageCover } from "./pin-placement.js";
 import { CARD_SCOPE, createMarginCard, type MarginCardChrome } from "./margin-card.js";
 import { floatingEditorFollows } from "./floating.js";
 import {
@@ -2088,6 +2089,7 @@ export class MarginOverlay extends Context.Service<
         mapFocusTarget: (entry) => rowNamed(entry.key)?.marker ?? null,
         flushLayout: () => marginLayoutNow()?.flush(),
         placeComment,
+        pageCover,
       };
       return Layer.mergeAll(
         Layer.succeed(Margin, margin),

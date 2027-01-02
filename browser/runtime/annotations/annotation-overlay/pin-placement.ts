@@ -1034,3 +1034,18 @@ export function placePinEntry(
   if (entry.fold) folds.stand(entry.read.row, on);
   return rect;
 }
+
+/** What the page shows within `band` that a surface standing by `target` would hide, as
+ *  the pins read it (`coverIn`): words, controls and drawings, `target` itself left out. */
+export function pageCover(target: Element, band: Band): readonly Box[] {
+  const still = stillBox(target);
+  const standing = still ? [] : blockControlBoxes();
+  const sticky = still ? null : stickyAround(target);
+  const read = (root: Element) =>
+    coverIn(root, band, target, new Map(), pageScroller, standing, childIndex(), sticky)
+      .cover;
+  const page = read(pageDocument());
+  if (!still) return page;
+  const over = still.getBoundingClientRect();
+  return [...read(still), ...page.flatMap((box) => clearOf(box, over))];
+}

@@ -2365,6 +2365,8 @@
       position-try: most-block-size flip-block;
       justify-self: anchor-center;
       margin: var(--lf-floating-gap) 16px;
+      /* Clear of the page's words (`panel/peek-place.ts`). */
+      translate: var(--lf-fp-peek-shift, 0);
     }
   }
   /* `position-area` makes the window's strip above the seat, or below it on

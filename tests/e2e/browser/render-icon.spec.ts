@@ -8,6 +8,8 @@ import {
   boxOf,
   center,
   pasteImage,
+  readEdges,
+  rectsMeet,
   setVisibility,
   writeField,
 } from "../harness/actions.ts";
@@ -900,4 +902,38 @@ test("the seated Leaf says only what the page and Leaf do not show", async ({
   await expect(peek).toHaveText(/^Undone: /);
   await page.clock.runFor(4000);
   await expect(peek).toBeHidden();
+});
+
+test("what the seated Leaf says stands clear of the page's words", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "icon-words",
+      '<header style="display:flex;justify-content:flex-end;gap:24px;padding:8px 12px">' +
+        '<a id="link" href="#title">The box</a><lf-icon id="icon-seat"></lf-icon></header>' +
+        '<main style="max-width:none;margin:0;padding:0"><p id="number" ' +
+        'style="margin:8px 0 8px 200px;width:max-content">Ring (413) 555-0170</p>' +
+        '<h1 id="title">Words by an icon</h1></main>',
+    ),
+  );
+  await appendComment(served, "Is this the right number?");
+  await page.setViewportSize({ width: 900, height: 800 });
+  await openPage(page, served.url);
+  const peek = page.locator(".lf-fp-peek");
+  const seat = page.locator("#icon-seat");
+  const number = page.locator("#number");
+  await expect(peek).toHaveText("No agent");
+  expect((await readEdges(peek)).top).toBeGreaterThan((await readEdges(seat)).bottom);
+
+  // A narrower window brings the words under it, which it then stands clear of.
+  await page.setViewportSize({ width: 420, height: 800 });
+  const covered = async () => {
+    const at = await readEdges(peek);
+    const words = [number, page.locator("#link"), seat].map(readEdges);
+    return (await Promise.all(words)).some((box) => rectsMeet(at, box));
+  };
+  await expect.poll(covered).toBe(false);
+  await expect(peek).toBeVisible();
 });

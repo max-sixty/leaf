@@ -941,6 +941,14 @@ test("one put off goes to the end of the line, and the rest of its page comes be
   const [entry] = entriesOf([pages[0]]);
   assert.equal(isPutOff(entry, off), true);
   assert.equal(isPutOff(entry, putOff({}, a1)), false);
+  // A stall is for the user to see, whatever they put off.
+  const [stalled] = entriesOf([
+    {
+      ...pages[0],
+      activity: { ...pages[0].activity, state: "stalled", reason: "quiet" },
+    },
+  ]);
+  assert.equal(isPutOff(stalled, off), false);
 
   // The strip stays on what the user came to, and on nothing once that is answered.
   const answered = lineOf([livePage({ page_key: "a", questions: [question("a2")] })]);
@@ -969,7 +977,9 @@ test("one put off takes its place again once its words, its choices or its sessi
   );
   assert.equal(again({ title: "Ask it otherwise" }, message("m1")), true);
   assert.equal(again({ offer: offer("r2") }, message("m1")), true);
+  // A new message brings it back until it is read. Reading it answers nothing.
   assert.equal(again({}, message("m2")), true);
+  assert.equal(again({}), false);
 
   // The next prompt in an agent's window is another question.
   const prompt = (since) => [

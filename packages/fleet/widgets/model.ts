@@ -17,7 +17,7 @@
  * session: a finished page of a busy session shows no ring. Where a session holds one
  * page, their one row says both.
  *
- * Rail order in Attention grouping (maintainer choice, Fleet agent-order page, 18 Dec
+ * Rail order (maintainer choice, Fleet agent-order page, 18 Dec
  * 2026): the listing settles an entry's band. Needs attention holds the entries that need
  * an answer or have gone quiet, and Unread, below it, those that only have messages to
  * read. So answering a session's last question moves it down at once, without waiting for
@@ -38,14 +38,14 @@
  * since holding it would hide it. A filter shows the entries it
  * matches in that same order.
  *
- * New leads the list, whatever it is grouped by: the sessions the user started from New
+ * New leads the list: the sessions the user started from New
  * session, latest first, from the press until they have opened a page of each (the
  * maintainer's pick, 1 Jan 2027, over Requests and over Running, where a new row stood
  * below everything that needed attention). Opening one moves it by the rule above.
  *
  * The agent also names the goals the user is working towards and files each session under
- * one, which Summary shows (`summaryGoals`). The rail has the one order, which the strip's
- * line follows, so the row after the shown one is where the strip goes next.
+ * one, which Summary shows (`summaryGoals`). The rail has the one order, by need, and the
+ * strip's line goes by the same ranks.
  *
  * Finished, below those at work, is the band of quiet sessions the agent marked `finished`
  * in its order, each with its reason, which says what came of the session, and an ×
@@ -56,9 +56,8 @@
  * unasked (the maintainer's pick, 30 Dec 2026).
  *
  * An entry in Needs attention or Unread shows the agent's reason for its place as its
- * second line
- * while something waits on the user there and nothing changed since the agent read it
- * (`agentReason`): a question asked or answered, or a thread gaining unread messages
+ * second line while something waits on the user there and nothing changed since the agent
+ * read it (`agentReason`): a question asked or answered, or a thread gaining unread messages
  * (`waitingChanged`, which reads a thread's newest unread message, so any reply counts,
  * read thread or not), on any of its pages (`sessionWaiting`). Reading a thread is no
  * change, since the order stands. `scripts/order.ts` wakes the agent for new questions.
@@ -77,7 +76,7 @@
  *
  * What waits on the user stands in one line (`waitingLine`), which the strip over a page
  * walks (`lf-fleet.ts`): each question and each stop in an agent's window, by the agent's
- * rank of the sessions, as the rail shows them in Attention. Not now puts one off: it goes
+ * rank of the sessions. Not now puts one off: it goes
  * to the end, after those put off before it, so each comes back once nothing else waits.
  * It takes its own place again as soon as its words or choices change or its session
  * says something the user hasn't read (`stillOff`). No clock brings one back, since no
@@ -289,12 +288,10 @@ export type RowSubtitle = Readonly<{
 export type Waits = Readonly<{
   key: string;
   pageKey: string;
-  pageTitle: string;
   item: string | null;
   label: string;
   target: string | null;
   thread: string | null;
-  offer: ServedLivePage["questions"][number]["offer"];
   /** What the user puts off: its words and choices as they stand, and what they haven't
    *  read in its session (`stillOff`). */
   says: string;
@@ -608,17 +605,22 @@ export const readPutOff = (state: FleetState | undefined): PutOff =>
     Object.entries(state?.defer?.units ?? {}).map(([key, { detail }]) => [key, detail]),
   );
 
-/** Whether what waits is as it stood when the user put it off. Reading a message is no
- *  change. */
+/** Whether what waits is as it stood when the user put it off. A message they
+ *  haven't read brings it back, and once read, without an answer, it is put off as before. */
 export const stillOff = ({ key, says, unread }: Waits, off: PutOff): boolean => {
   const then = off[key];
   return then?.says === says && unread.every((id) => then.unread.includes(id));
 };
 
-/** Whether everything an entry asks of the user is put off. */
+/** Whether everything an entry asks of the user is put off. One whose agent has stalled
+ *  needs them for that too. */
 export function isPutOff(entry: RailEntry, off: PutOff): boolean {
   const asked = waitsIn(entry);
-  return asked.length > 0 && asked.every((one) => stillOff(one, off));
+  return (
+    entry.standing.mark !== "stalled" &&
+    asked.length > 0 &&
+    asked.every((one) => stillOff(one, off))
+  );
 }
 
 function pageMatches(page: FleetPage, needle: string): boolean {
@@ -1155,21 +1157,19 @@ export function rowTooltipDetail(page: FleetPage, entry: RailEntry | null): stri
 /** What waits on the user in an entry: the question in its agent's window, at its first
  *  page, then its pages' open questions. */
 function waitsIn(entry: RailEntry): readonly Waits[] {
-  const { standing, pages, title, waiting } = entry;
+  const { standing, pages, waiting } = entry;
   const { unread } = waiting;
   const [{ page_key: pageKey }] = pages;
   return [
     ...(standing.mark === "awaiting_user"
       ? [
           {
-            key: `${pageKey}:awaiting_user`,
+            key: `${entry.key}:awaiting_user`,
             pageKey,
-            pageTitle: title,
             item: null,
             label: standing.text,
             target: null,
             thread: null,
-            offer: null,
             says: standing.ts ?? "",
             unread,
           },
@@ -1179,12 +1179,10 @@ function waitsIn(entry: RailEntry): readonly Waits[] {
       page.questions.map(({ id, title, target, thread, offer }) => ({
         key: `${page.page_key}:${id}`,
         pageKey: page.page_key,
-        pageTitle: page.title,
         item: id,
         label: title || "Untitled question",
         target,
         thread,
-        offer,
         says: `${title ?? ""}|${offer?.reading ?? ""}`,
         unread,
       })),

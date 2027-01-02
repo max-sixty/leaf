@@ -12,8 +12,9 @@
  *
  * Goals and the chat stand side by side, and a switch behind the head's ⋯ gives either the
  * whole width. Goals alone hides the chat, so the threads waiting there are marked beside
- * the ⋯. A narrow summary has room for one side, so the switch there has no Both. A container query can't
- * say which choice stands, so script reads the summary's width (`Room`). */
+ * the ⋯. A narrow summary has room for one side, so the switch there has no Both. A
+ * container query can't say which choice stands, so script reads the summary's width
+ * (`Room`). */
 import { Html, Mount, Schema, Stream, UiSchema } from "/vendor/effect-ui.js";
 import { asReadingRegion, itemMarks } from "/runtime/leaf.js";
 import { optionsMenu, radioGroup } from "/runtime/lib/controls.js";
@@ -96,8 +97,6 @@ export const Summary = Html.component({
     at: Schema.Number,
     // Whether the reader is in the summary, where the chat's rows hold their places.
     held: Schema.Boolean,
-    // Counts each time the chat's rows held under the reader settle (`GlideRows`).
-    glide: Schema.Number,
   }),
   model: Schema.Struct({
     narrow: Schema.Boolean,
@@ -195,7 +194,6 @@ export const Summary = Html.component({
             linked: shows === "both" ? goals.map(({ id }) => id) : [],
             hidden: shows === "goals",
             held: h.props.held && shows !== "goals",
-            glide: h.props.glide,
           },
           onEmit: {
             Showed: ({ shown }) => Message.ShowedThread({ shown }),

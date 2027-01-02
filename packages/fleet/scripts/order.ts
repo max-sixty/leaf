@@ -96,10 +96,11 @@ nothing in hand may still have a pull request in review, and look at its page wh
 listing doesn't say. The "why" of a finished session says what came of it, such as "your
 pick, merged". An order that leaves the mark out takes it away.
 
-Name the "goals" the sessions serve, which Fleet's summary shows: a few broad things the user is working towards, that someone who has forgotten the sessions
-would recognize as theirs. A goal outlives the sessions under it, so keep the last ones,
-with their ids, while they fit, and add, split or drop one when the work changes. The user's
-own words for a goal win over yours. Each has:
+Name the "goals" the sessions serve, which Fleet's summary shows: a few broad things the
+user is working towards, that someone who has forgotten the sessions would recognize as
+theirs. A goal outlives the sessions under it, so keep the last ones, with their ids,
+while they fit, and add, split or drop one when the work changes. The user's own words
+for a goal win over yours. Each has:
 
 - "id": a short word, the same from order to order;
 - "title": what the user wants, in a few words, for example "Make checkout faster";

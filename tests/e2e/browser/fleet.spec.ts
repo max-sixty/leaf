@@ -1045,14 +1045,14 @@ test("Fleet arrives at the first question in line, and the strip goes to the nex
   const next = strip.getByRole("button", { name: "Next" });
   await expect(next).toBeVisible();
   expect(await boxes(next)).toEqual(stood);
-  await expect(strip).toContainText("Only what you put off is left · 1");
+  await expect(strip).toContainText("1 put off");
   await next.click();
   await expect(framed.locator("#cut-ask")).toBeFocused();
   expect(await loaded?.evaluate((frame) => frame.isConnected)).toBe(true);
   await expect(strip).toContainText("Put off");
 
   pages[0] = { ...cut, questions: [] };
-  await expect(strip).toContainText("Nothing waits on you");
+  await expect(strip).toContainText("No questions left");
 });
 
 test("going on from another page puts the user on a loaded page's thread", async ({

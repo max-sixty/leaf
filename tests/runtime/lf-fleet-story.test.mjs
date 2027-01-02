@@ -1040,11 +1040,9 @@ test("Not now puts off what the strip names and goes on, and an answer turns it 
     s.resolve(HtmlCommand.ScrollIntoView, { found: true });
     stands(s, "q3");
     s.shared(FleetLivePages, asking(["q1"], []));
-    s.expect(
-      Locator.text("Only what you put off is left · 1", { exact: false }),
-    ).toExist();
+    s.expect(Locator.text("1 put off", { exact: false })).toExist();
     s.shared(FleetLivePages, asking([], []));
-    s.expect(Locator.inside(strip, Locator.text("Nothing waits on you"))).toExist();
+    s.expect(Locator.inside(strip, Locator.text("No questions left"))).toExist();
     s.expect(on).toHaveCount(0);
   });
 });
@@ -1070,7 +1068,7 @@ test("an addressed page keeps its place over the line, and sessions without a pa
     assert.equal(s.model.at, null);
     s.send({ _tag: "GoOn" }).resolve(HtmlCommand.ScrollIntoView, { found: true });
     assert.equal(s.model.selectedKey, baffles);
-    assert.equal(s.model.at, `${baffles}:awaiting_user`);
+    assert.equal(s.model.at, `session-${baffles}:awaiting_user`);
   });
 
   // 2. Sessions without a page: folded band, search filter, and AskForPage, which keeps
@@ -1185,7 +1183,6 @@ test("Summary counts what waits under each goal, and adapts when narrow", () => 
     thread: null,
     at: 0,
     held: false,
-    glide: 0,
     ...overrides,
   });
 
@@ -1220,6 +1217,23 @@ test("Summary counts what waits under each goal, and adapts when narrow", () => 
   });
 });
 
+test("the strip stands on the question the user picked, and on one asked as they read", () => {
+  const film = "a".repeat(32);
+  const asking = (...questions) =>
+    fleetPages(rawPage(film, "Cut the film", { questions }));
+  storyTest(Fleet, fleetProps(), (s) => {
+    setupFleet(s, { pages: asking() });
+    assert.equal(s.model.at, null);
+    s.shared(FleetLivePages, asking("q1", "q2"));
+    assert.equal(s.model.at, `${film}:widget:q1`);
+    s.send({ _tag: "SelectPage", pageKey: film, target: "q2", thread: null }).resolve(
+      HtmlCommand.ScrollIntoView,
+      { found: true },
+    );
+    assert.equal(s.model.at, `${film}:widget:q2`);
+  });
+});
+
 // ---------- 6. The Summary's chat (`Messages`): its list, a thread in its place, Resolve ----------
 
 const messagesProps = (overrides = {}) => ({
@@ -1228,7 +1242,6 @@ const messagesProps = (overrides = {}) => ({
   linked: ["squirrels"],
   hidden: false,
   held: true,
-  glide: 0,
   ...overrides,
 });
 const openChat = (s, threads, reading) => {
@@ -1693,7 +1706,7 @@ test("Story.explore: what the strip stands on, focusSeq monotonicity, and transi
     invariant: ({ model }) => {
       if (model.at !== null)
         assert.ok(
-          model.at.startsWith(model.selectedKey),
+          model.at.includes(model.selectedKey),
           "the strip is of the shown page",
         );
     },

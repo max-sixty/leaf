@@ -631,7 +631,7 @@ const localMissingMedia: MissingMediaFinder = (pageDir, documents) =>
   }).pipe(Effect.mapError(asUserError));
 
 /**
- * Materialize missing `/media/<digest><ext>` references discovered by the server's
+ * Materialize missing `/media/` references discovered by the server's
  * candidate artifact capture (`missing-media` findings) from `options.assets` or the
  * checkout's pinned asset tree.
  */

@@ -164,7 +164,7 @@ export const versionsListView = <Msg>(
             VersionView,
             row,
             opensAt(reading, row),
-            selection.on && selection.base === row.revision,
+            selection.base === row.revision,
             stop === versionKey(row),
             stop === compareKey(versionKey(row)),
           ),

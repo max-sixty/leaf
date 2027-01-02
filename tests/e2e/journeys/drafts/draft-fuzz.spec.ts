@@ -564,7 +564,11 @@ test("a draft's field keeps its promises over generated gestures", async ({
   const served = await serve(
     leafPage(
       "Draft fuzz",
-      "<h1>Draft fuzz</h1>" +
+      // A control before the first draft gives its Shift+Tab somewhere on the page to
+      // go. Tabbing past the document's start leaves headless Firefox focused on the
+      // body with `document.hasFocus()` still true, which the draft reads as a press
+      // away and saves on, where a browser window's toolbar would take focus.
+      "<h1>Draft fuzz</h1><button type='button'>Before the drafts</button>" +
         cases
           .map(
             ([source], n) =>

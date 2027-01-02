@@ -82,7 +82,7 @@ export const inChrome = (node: Node | null) =>
 // and paper strikes the same bargain with it as with data-lf-said — the press goes,
 // the words stay.
 //
-// Neither marker touches data-lf-offer. That attribute is `offerAttributes`' mark: a
+// Neither marker touches data-lf-offer. That attribute is `controlAttributes`' mark: a
 // control a widget injected, true for the mark's whole life however it is worded, and
 // four passes ask it (print, the drag guard `reachedForWords` in dom/widget-elements.js,
 // the render check, and the theme's one pressable rule, which reads the value to tell a
@@ -94,9 +94,7 @@ export const inChrome = (node: Node | null) =>
 // A module writes these markers on its own nodes (extending-leaf.md, "Connection and Effect lifetimes"), and the runtime's views mark a box whose contents they write with
 // `data-lf-gen`. Words a module writes unmarked are the
 // page's: the version comparison reads sources (`features/version.js`), so they never read as
-// a change, but `wrote` keeps them and a quote can run across them. One of the
-// runtime's writers writes `data-lf-gen` itself: records/page-markdown.js serializes
-// its media button as HTML.
+// a change, but `wrote` keeps them and a quote can run across them.
 
 // A label a widget declared as the page speaking, which the anchor pass reads over the
 // chrome it sits in.

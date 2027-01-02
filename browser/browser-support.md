@@ -262,6 +262,21 @@ Linux; a plain page with the same boxes keeps the width, so what sets it off isn
 Recheck on a Mac: take the width out and run
 `a press inside a full view sample leaves the sample its width` in WebKit.
 
+### A press on a box anchored in nested scrollers, in WebKit
+
+Where a fixed box is anchored to a row in a scroller, and the fixed box holding it is
+anchored to that scroller, a scroll of the box around the scroller leaves WebKit taking
+presses where the box stood before. It draws the box in the right place. So a comment's
+marker beside a row of a log or table that scrolls inside a pane couldn't be pressed once
+the pane had scrolled. Any style change on the box or around it ends it, so in WebKit the
+margin writes a property on those markers at the end of such a scroll (`margin-layout.ts`,
+`carryPresses`).
+
+Recheck:
+`a marker in a log takes its press after the pane around the log scrolls`
+(`tests/e2e/browser/margin/scrollers.spec.ts`) fails in WebKit without that write. Once it
+passes, delete the write. Seen on January 2, 2027 in WebKit build 2413.
+
 ### An anchor inside an SVG foreignObject in Chromium
 
 A box anchored to HTML inside an SVG `<foreignObject>` takes its `anchor()` fallback,
@@ -811,6 +826,16 @@ brought the user to the group, so the ring goes at the first arrow. Left as it i
 the filled radio is the one that holds focus. Recheck on two radios of one name: focus the
 first, press ArrowDown, and read whether the focused one matches `:focus-visible`.
 
+### Tab after a press inside a control in WebKit
+
+After a press on an element inside a focused `<summary>`, option or other control, WebKit
+steps from that element, not from the control. Tab from a `<summary>`, and Shift+Tab from
+any of them, then lands back on the control, however often it is pressed. Leaf gives the
+control its focus anew before the step (`browser/runtime/dom/focus.ts`,
+`currentLocationLayer`). Recheck: click the bold words in
+`<details><summary><strong>Words</strong></summary></details><button>Next</button>`, press
+Tab, and read `document.activeElement`.
+
 ### A tap's click held or dropped on an iPhone
 
 WebKit on an iPhone holds a tap's click while it looks for anything the tap may have
@@ -1080,13 +1105,25 @@ keeps the place.
 
 ### A layout during a scroll event in WebKit
 
-Once a layout runs while WebKit sends a box's `scroll` event, as one does where a listener
-reads `scrollTop`, WebKit holds nothing in that box still again: whatever grows above the
-reader moves the page under them. A comment in WebKit's own source says so
+Once a layout runs while WebKit sends a box's `scroll` event, WebKit holds nothing in that
+box still again: whatever grows above the reader moves the page under them. A comment in
+WebKit's own source says so
 ([`adjustScrollPositionForAnchoring`](https://github.com/WebKit/WebKit/blob/main/Source/WebCore/page/scrolling/ScrollAnchoringController.cpp)).
-Leaf's own listeners read layout so on every page, and a page's script can. Recheck on a
-plain page: add `addEventListener("scroll", () => scrollY)`, scroll with the wheel past a
-box, make the box taller, and read whether the text moved.
+Where a wheel or a key scrolled, a listener that only reads `scrollTop` is enough. Where a
+link or a script did, the listener must also have changed the layout before it reads.
+
+So a wheel or a key ends the hold on most Leaf pages, since the runtime's own listeners
+and the recorder's read `scrollTop`. Left as it is, because putting those reads off adds
+work to each wheel step in every engine. A table of contents, which changes the layout at
+each scroll, reads in the frame's pass instead (`packages/default/widgets/lf-toc.ts`,
+`scrolled`), so a passage that a link or Leaf opened stays in place. A page whose own
+script changes the layout and then reads it in a `scroll` listener still loses it there.
+
+Recheck on a plain page of 80 paragraphs under an empty `div`. Scroll, make the `div`
+300px tall, and read whether the text moved. It moves with
+`addEventListener("scroll", () => scrollY)` after a wheel or Page Down, and not after
+`scrollTo(0, 600)`. It moves after that too where the listener first changes a fixed
+box's text and then reads the box's `offsetHeight`.
 
 ### Scroll anchoring to a moving block in WebKit
 
@@ -1100,13 +1137,18 @@ keeps the place in every engine" in WebKit.
 
 ### A size container's first layout in WebKit
 
-WebKit lays out an element with `container-type` once without anything in it, and then
-again with its content. So where a change hides one such box and shows another, the page
-is short for the first layout, and a page scrolled further than that leaves it is taken
-up, often to its top, as by pressing a tab of an `<lf-tabs>` or picking a recording in an
-`<lf-trace-compare>`. Recheck: on a page scrolled 250px, set `hidden` on a `div` and clear
-it on another, each holding a `container-type: inline-size` box of 1,300px at the page's
-end, and read `scrollY`.
+WebKit lays out an element with `container-type` once without anything a change newly
+draws in it, and then again with it. So where a change hides one such box and shows
+another, the page is short for the first layout, and a page scrolled further than that
+leaves it is taken up, often to its top. Leaf puts the page back as a widget's view
+switches (`browser/runtime/records/views.ts`, `show`), as by pressing a tab of an
+`<lf-tabs>` or picking a recording in an `<lf-trace-compare>`. Left as it is where a
+page's own script or CSS makes such a switch, and between a text document's Preview and
+Source.
+
+Recheck: on a page scrolled 250px, set `hidden` on a `div` and clear it on another, each
+holding a `container-type: inline-size` box of 1,300px at the page's end, and read
+`scrollY`.
 
 ### Percentage scroll margins in Chromium
 

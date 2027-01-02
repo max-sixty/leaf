@@ -6,9 +6,10 @@
  * Exports `FilterShare` so custom filter widgets and filterable children such as
  * `lf-options` can coordinate without coupling to `lf-filter`'s UI:
  * - A filterable child reads `FilterShare` (`optional: true`), reports
- *   `Array<{ key, selected?, attrs, text }>`, marks hidden items with
+ *   `Array<{ key, id?, selected?, attrs, text }>`, marks hidden items with
  *   `hidden="until-found"` and `data-lf-filter-hidden="<key>"`, and relies on bubbling
- *   `beforematch` for reveal.
+ *   `beforematch` for reveal. `id` is the item's own, and the filter's `rows` output
+ *   lists only items that have one.
  * - A custom filter host provides `FilterShare` (`name: "Filter"`, value `string[] | null`
  *   of visible item keys, `collects` the child reports) and listens for `beforematch` on
  *   its host element.

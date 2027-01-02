@@ -1023,8 +1023,8 @@ function drawImage({ h, model, reading, stand, readonly, origin }: Drawing) {
       .class("lf-trace-images")
       .style({
         "--lf-trace-widest": size ? `${size.width}px` : undefined,
-        "--lf-trace-fitted": size ? size.height / size.width : undefined,
-        "--lf-trace-grown": Math.max(1, image?.width ?? 1),
+        "--lf-trace-fitted": size ? String(size.height / size.width) : undefined,
+        "--lf-trace-grown": String(Math.max(1, image?.width ?? 1)),
       })
       .attr("aria-busy", waits(model, pending) ? "true" : undefined)
       .children(

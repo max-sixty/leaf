@@ -204,17 +204,9 @@ lf-fleet {
   }
 
   .lf-fleet-list-empty {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: var(--lf-sp-1);
     padding-block: var(--lf-sp-2);
     font: var(--lf-font-small);
     text-align: center;
-  }
-
-  .lf-fleet-clear-filter {
-    font: var(--lf-font-small);
   }
 
   .lf-fleet-band {
@@ -812,6 +804,18 @@ lf-fleet {
 
   .lf-fleet-summary-row {
     margin-block-end: var(--lf-sp-1);
+  }
+
+  /* Stays in view below however many rows match. */
+  .lf-fleet-ask-row {
+    position: sticky;
+    inset-block-end: 0;
+    z-index: 1;
+    margin-block-end: 0;
+    padding-block: var(--lf-sp-1);
+    background: var(--lf-surface);
+    /* Over the rows that pass under the list's padding below it. */
+    box-shadow: 0 var(--lf-rows-foot) var(--lf-surface);
   }
 
   /* Its count is a number rather than a badge, so it stands on the name's own line. */

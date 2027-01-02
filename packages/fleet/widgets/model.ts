@@ -741,49 +741,29 @@ export function isPutOff(entry: RailEntry, off: PutOff): boolean {
   );
 }
 
-function pageMatches(page: FleetPage, needle: string): boolean {
-  return (
-    page.title.toLowerCase().includes(needle) ||
-    (page.session_name ?? "").toLowerCase().includes(needle) ||
-    page.repo.toLowerCase().includes(needle) ||
-    page.worktree.toLowerCase().includes(needle) ||
-    page.agent.toLowerCase().includes(needle) ||
-    page.standing?.text.toLowerCase().includes(needle) ||
-    page.questions.some((item) => (item.title ?? "").toLowerCase().includes(needle)) ||
-    page.unread_threads.some((thread) =>
-      (thread.title ?? "").toLowerCase().includes(needle),
-    )
-  );
-}
+/** What a filter finds an entry by: what Fleet holds of it, its row's second line and the
+ *  agent's reason included. */
+const entryText = (entry: RailEntry, order: AgentOrder): string =>
+  [
+    entry.title,
+    entry.standing.text,
+    order[entry.key]?.why,
+    ...(entry.unpaged ? [sessionPlace(entry.unpaged), entry.unpaged.cwd] : []),
+    ...entry.pages.flatMap((page) => [
+      ...[page.title, page.session_name, page.repo, page.worktree, page.agent],
+      page.standing?.text,
+      ...[...page.questions, ...page.unread_threads].map(({ title }) => title),
+    ]),
+  ].join("\n");
 
-/** The entries a filter's words match, in their title, how they stand or any of their
- *  pages. */
-function filterEntries(
-  entries: readonly RailEntry[],
-  query: string,
-): readonly RailEntry[] {
-  const needle = query.trim().toLowerCase();
-  if (!needle) return entries;
-  return entries.filter(
-    (entry) =>
-      entry.title.toLowerCase().includes(needle) ||
-      entry.standing.text.toLowerCase().includes(needle) ||
-      entry.pages.some((page) => pageMatches(page, needle)) ||
-      (entry.unpaged && sessionMatches(entry.unpaged, needle)),
-  );
-}
-
-function filterRequests(
-  requests: readonly FleetRequest[],
-  query: string,
-): readonly FleetRequest[] {
-  const needle = query.trim().toLowerCase();
-  return requests.filter(
-    ({ title, line }) =>
-      title.toLowerCase().includes(needle) ||
-      (line ?? "").toLowerCase().includes(needle),
-  );
-}
+/** Whether a text holds every word of `query`, in any order. */
+const holdsWords = (query: string) => {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  return (text: string) => {
+    const searched = text.toLowerCase();
+    return words.every((word) => searched.includes(word));
+  };
+};
 
 /** The slot of each entry but those put off: a new entry joins the end of its group, and an existing
  *  entry whose band changed moves to the end of its new one unless `held`, when it keeps
@@ -874,10 +854,14 @@ export function buildRailSections(
     readonly sessionsOpen: boolean;
   },
 ): readonly RailSection[] {
-  const filtered = filterEntries(entries, options.search);
-  const requests = filterRequests(options.requests, options.search).filter(
-    requestJoins,
+  const holds = holdsWords(options.search);
+  const filtered = entries.filter((entry) =>
+    holds(entryText(entry, options.agentOrder)),
   );
+  const asked = options.requests.filter(({ title, line }) =>
+    holds(`${title}\n${line ?? ""}`),
+  );
+  const requests = asked.filter(requestJoins);
   const searching = options.search.trim().length > 0;
   const putOff = filtered.filter((entry) => options.putOff.has(entry.key));
   const standing = filtered.filter((entry) => !options.putOff.has(entry.key));
@@ -966,7 +950,7 @@ export function buildRailSections(
   });
   // The sessions Fleet ended stand there too, the last first, once their rows have gone.
   const shown = new Set(entries.map(({ key }) => key));
-  const ended = filterRequests(options.requests, options.search)
+  const ended = asked
     .filter((one) => one.verb === "end" && !one.failed && !shown.has(one.about ?? ""))
     .slice(0, ENDED_SHOWN);
   const unpaged = folding("sessions", searching || options.sessionsOpen);
@@ -993,11 +977,6 @@ export function sessionPlace(session: FleetSession): string {
 
 export const sessionName = (session: FleetSession) =>
   session.name || "Untitled session";
-
-const sessionMatches = (session: FleetSession, needle: string) =>
-  [session.name, sessionPlace(session), session.cwd ?? ""].some((text) =>
-    text.toLowerCase().includes(needle),
-  );
 
 /** What tells a session from every other, across harnesses. */
 export const sessionKey = ({

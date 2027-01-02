@@ -100,7 +100,11 @@
  * page holds focus (`runtime/base/embed-host.ts`). On a row, a session's own included,
  * ArrowDown/ArrowUp move focus without opening its page, ArrowUp from the first row
  * returns to a filter holding words, and ArrowRight on the shown row enters the framed
- * page. In the filter, ArrowDown/ArrowUp jump to the first or last row. */
+ * page. In the filter, ArrowDown/ArrowUp jump to the first or last row.
+ *
+ * While the filter holds words, the last row asks Fleet's chat with them (`AskChat`), since
+ * what the user remembers of the work is often in no title Fleet holds. Enter reaches it
+ * where nothing matches. */
 import {
   Atom,
   Command,
@@ -139,6 +143,7 @@ import {
   withKeys,
   OpenThread,
   readThreads,
+  ThreadAction,
   backgroundFlash,
 } from "/runtime/leaf.js";
 import type {
@@ -235,6 +240,9 @@ export const LivePages = UiAtom.share(
 );
 
 const NO_PAGES: readonly FleetPage[] = [];
+
+// The row that asks Fleet's chat with the words in the filter, by its `RowRef` key.
+const ASK = "ask";
 
 /** How the page's threads stand, for the ones that answer a request. */
 export const Threads = UiAtom.share(
@@ -402,6 +410,7 @@ const FleetMessage = UiSchema.TaggedEnum({
   },
   StepPage: { delta: Schema.Number, enter: Schema.Boolean },
   ShowSummary: {},
+  AskChat: {},
   StepRowFocus: { delta: Schema.Number },
   FocusRowAt: { last: Schema.Boolean },
   OpenFirstMatch: {},
@@ -410,7 +419,6 @@ const FleetMessage = UiSchema.TaggedEnum({
   SummaryThread: { shown: Schema.NullOr(Schema.String) },
   SetSearch: { query: Schema.String },
   ClearedSearch: {},
-  ClearFilter: {},
   LookedAway: { away: Schema.Boolean },
   ToggleRailHidden: {},
   ToggleRailOverlay: { open: Schema.NullOr(Schema.Boolean) },
@@ -750,8 +758,10 @@ function railOf(
     sections,
     visible,
     selectedKey,
-    /** The rail's rows, Summary first where no filter narrows them to pages. */
-    rows: [...(model.search?.trim() ? [] : [SUMMARY]), ...railRows(sections)],
+    /** The rail's rows: Summary first, or with words in the filter, Ask Fleet last. */
+    rows: model.search?.trim()
+      ? [...railRows(sections), ...(reads.pages ? [ASK] : [])]
+      : [SUMMARY, ...railRows(sections)],
     /** What the summary shows, whatever the rail is filtered to. */
     summary: () => summaryGoals(listed, off, agentGoals(props.order?.value), latest),
   };
@@ -1902,6 +1912,14 @@ export const Fleet = Html.component({
       ).run(showRow(pageKey));
     },
     ShowSummary: ($) => $.evolve(showing($, SUMMARY)).run(focusSummary()),
+    // The summary shows first, so its chat is the one that opens the thread.
+    AskChat: ($) =>
+      $.evolve({ ...showing($, SUMMARY), search: null }).run(
+        focusSummary(),
+        ThreadAction.make({
+          action: { kind: "start", text: ($.model.search ?? "").trim() },
+        }),
+      ),
     StepPage: ($, { delta, enter }) => {
       const { visible, selectedKey, rows } = railOf($);
       const order = [
@@ -1961,12 +1979,6 @@ export const Fleet = Html.component({
         FleetKept.set($.props, { ...$.reads.kept, railHidden }),
       );
     },
-    // The empty list's Clear search goes away as the rows come back, so the user lands
-    // in the filter they cleared.
-    ClearFilter: ($) =>
-      $.evolve({ search: "", popover: null }).run(
-        FocusSearchCmd.make({ openIfHidden: false }),
-      ),
     ToggleRailOverlay: ($, { open }) =>
       $.evolve({
         ...inRail($, { railOverlayOpen: open ?? !$.model.railOverlayOpen }),
@@ -2323,7 +2335,8 @@ export const Fleet = Html.component({
           keys: ["Enter"],
           travels: true,
           when: rows.length > 0,
-          message: FleetMessage.OpenFirstMatch(),
+          message:
+            rows[0] === ASK ? FleetMessage.AskChat() : FleetMessage.OpenFirstMatch(),
         },
         {
           id: "fleet.filter.first",
@@ -2357,11 +2370,7 @@ export const Fleet = Html.component({
           (child) => typeof child !== "string" && child.tag === "lf-icon",
         );
     const hasSeat = iconNodes.length > 0;
-    const listEmpty = loading
-      ? "Loading pages…"
-      : searching
-        ? "Nothing matches."
-        : "No other live pages.";
+    const listEmpty = loading ? "Loading pages…" : "No other live pages.";
 
     const drawSummaryRow = (shownRow: WidgetKeys) => {
       const row = h.button
@@ -2394,6 +2403,32 @@ export const Fleet = Html.component({
         .class("lf-fleet-row-shell lf-fleet-summary-row")
         .children(onSummary ? shownRow.scope(row) : row);
     };
+
+    const drawAskRow = () =>
+      h.div
+        .key(ASK)
+        .class("lf-fleet-row-shell lf-fleet-summary-row lf-fleet-ask-row")
+        .children(
+          rowPress(
+            h,
+            ASK,
+            false,
+            FleetMessage.AskChat(),
+            [
+              h.span
+                .class("lf-row-lead")
+                .children(symbolSvg(h, "comment", "lf-fleet-summary-icon")),
+              h.span
+                .class("lf-row-main lf-fleet-row-main")
+                .children(
+                  h.span
+                    .class("lf-fleet-row-title")
+                    .children(`Ask Fleet “${(model.search ?? "").trim()}”`),
+                ),
+            ],
+            readonly,
+          ),
+        );
 
     const drawBand = (section: RailSection, shownRow: WidgetKeys) => {
       const rowOptions = {
@@ -2574,21 +2609,13 @@ export const Fleet = Html.component({
                   rows.includes(SUMMARY) ? drawSummaryRow(shownRow) : null,
                   // Where no page or request stands, the notice says so above the
                   // sessions holding no page, the one band left.
-                  sections.every(({ id }) => id === "sessions")
-                    ? h.div.class("lf-fleet-list-empty").children(
-                        h.p.class("lf-rows-empty").children(listEmpty),
-                        searching
-                          ? h.button
-                              .attrs(
-                                buttonAttributes("inline", "lf-fleet-clear-filter"),
-                              )
-                              .attr("disabled", readonly ? "" : undefined)
-                              .on("click", FleetMessage.ClearFilter())
-                              .children("Clear search")
-                          : null,
-                      )
+                  !searching && sections.every(({ id }) => id === "sessions")
+                    ? h.div
+                        .class("lf-fleet-list-empty")
+                        .children(h.p.class("lf-rows-empty").children(listEmpty))
                     : null,
                   sections.map((section) => drawBand(section, shownRow)),
+                  rows.includes(ASK) ? drawAskRow() : null,
                 ),
             ),
           ),

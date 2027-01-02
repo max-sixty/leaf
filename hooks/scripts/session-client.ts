@@ -44,7 +44,11 @@ export async function runInSession(
     payload: JSON.parse(payload),
     env: process.env,
   });
-  const record = path.join(HOME, "sessions", `${key}.process.${sha256(ROOT).slice(0, 12)}`);
+  const record = path.join(
+    HOME,
+    "sessions",
+    `${key}.process.${sha256(ROOT).slice(0, 12)}`,
+  );
 
   let drops = 0;
   // `Claims` keeps a link here for each page the session holds.
@@ -90,7 +94,10 @@ async function ask(
     };
     const response = await fetch(`http://127.0.0.1:${port}/hook`, init);
     if (response.status === 400 || response.status === 500)
-      return { exit: 1, error: `Leaf's process for this session answered ${response.status}` };
+      return {
+        exit: 1,
+        error: `Leaf's process for this session answered ${response.status}`,
+      };
     if (!response.ok || !response.body) return undefined;
     const decoder = new TextDecoder();
     let text = "";
@@ -124,7 +131,8 @@ function startProcess(session: string): Promise<string | undefined> {
   return new Promise((resolve) => {
     let answer = "";
     const answered = () => {
-      if (!answer.trim()) return resolve("Leaf's process for this session did not start");
+      if (!answer.trim())
+        return resolve("Leaf's process for this session did not start");
       resolve(JSON.parse(answer).error);
     };
     child.on("error", (error) => resolve(`could not start: ${error.message}`));

@@ -974,10 +974,7 @@ const spawnDetachedServer = Effect.fn("hosting.spawnDetachedServer")(function* (
 ): Effect.fn.Return<
   string | undefined,
   RefusedError | StillStartingError | PlatformError.PlatformError,
-  | ChildProcessSpawner.ChildProcessSpawner
-  | Claims
-  | FileSystem.FileSystem
-  | Path.Path
+  ChildProcessSpawner.ChildProcessSpawner | Claims | FileSystem.FileSystem | Path.Path
 > {
   const pathService = yield* Path.Path;
   const canonicalDir = yield* canonicalPath(pageDir);

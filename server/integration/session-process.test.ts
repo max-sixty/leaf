@@ -67,7 +67,9 @@ const sessionWithPages = Effect.fnUntraced(function* (session: string) {
           ({ argv }) =>
             argv.includes("_session") &&
             argv.includes(session) &&
-            argv.some((arg) => arg.startsWith(pathService.resolve(from, "../../server"))),
+            argv.some((arg) =>
+              arg.startsWith(pathService.resolve(from, "../../server")),
+            ),
         ),
       ),
       Effect.provide(ProcessInfo.layer),
@@ -85,9 +87,8 @@ const sessionWithPages = Effect.fnUntraced(function* (session: string) {
       const page = pathService.join(dir, name);
       yield* leaf("page", "init", "--no-packages", page);
       yield* fs.writeFileString(pathService.join(page, "index.html"), PAGE_HTML);
-      const { url } = yield* Effect.acquireRelease(
-        leaf("server", "start", page),
-        () => leaf("server", "stop", page).pipe(Effect.scoped, Effect.orDie),
+      const { url } = yield* Effect.acquireRelease(leaf("server", "start", page), () =>
+        leaf("server", "stop", page).pipe(Effect.scoped, Effect.orDie),
       );
       return { page, url: String(url) };
     }),
@@ -140,31 +141,33 @@ describe("integration/session-process", () => {
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
-  it.live("gives its pages to the process of a copy of Leaf that replaces its own", () =>
-    Effect.gen(function* () {
-      const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-      const pathService = yield* Path.Path;
-      const { hook, installed, onlyProcess, pages, processes } =
-        yield* sessionWithPages("updated");
-      const { bin, copy } = installed("second");
+  it.live(
+    "gives its pages to the process of a copy of Leaf that replaces its own",
+    () =>
+      Effect.gen(function* () {
+        const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+        const pathService = yield* Path.Path;
+        const { hook, installed, onlyProcess, pages, processes } =
+          yield* sessionWithPages("updated");
+        const { bin, copy } = installed("second");
 
-      const prompted = yield* spawner.spawn(hook(bin, "UserPromptSubmit"));
-      assert.strictEqual(Number(yield* prompted.exitCode), 0);
+        const prompted = yield* spawner.spawn(hook(bin, "UserPromptSubmit"));
+        assert.strictEqual(Number(yield* prompted.exitCode), 0);
 
-      for (const { page, url } of pages) {
-        yield* eventually(
-          SERVICE.read(pathService.join(page, SERVICE_FILE)).pipe(
-            Effect.map((service) =>
-              JSON.stringify(service?.runtime).includes(copy) ? true : undefined,
+        for (const { page, url } of pages) {
+          yield* eventually(
+            SERVICE.read(pathService.join(page, SERVICE_FILE)).pipe(
+              Effect.map((service) =>
+                JSON.stringify(service?.runtime).includes(copy) ? true : undefined,
+              ),
             ),
-          ),
+          );
+          assert.isTrue(yield* answers(url));
+        }
+        yield* eventually(
+          processes().pipe(Effect.map((left) => left.length === 0 || undefined)),
         );
-        assert.isTrue(yield* answers(url));
-      }
-      yield* eventually(
-        processes().pipe(Effect.map((left) => left.length === 0 || undefined)),
-      );
-      yield* onlyProcess(bin);
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+        yield* onlyProcess(bin);
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 });

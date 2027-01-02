@@ -38,7 +38,12 @@ export const ANSWER_INSTRUCTION =
   "words with `--text` and says whose turn it leaves with `--done`, `--question` or " +
   '`--task "<what you owe>"`.';
 
-export const HOOK_HARNESS_NAMES = ["claude-code", "codex", "pi", "antigravity"] as const;
+export const HOOK_HARNESS_NAMES = [
+  "claude-code",
+  "codex",
+  "pi",
+  "antigravity",
+] as const;
 export type HookHarnessName = (typeof HOOK_HARNESS_NAMES)[number];
 
 export type EnvironmentHarnessName = HookHarnessName | "t3-code";

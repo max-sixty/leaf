@@ -238,10 +238,7 @@ const askToServe = (address: typeof AddressSchema.Type, asked: ServeRequest) =>
   ).pipe(
     Effect.flatMap((response) =>
       response.status === 200
-        ? Effect.flatMap(
-            response.json,
-            Schema.decodeUnknownEffect(ServeAnswerSchema),
-          )
+        ? Effect.flatMap(response.json, Schema.decodeUnknownEffect(ServeAnswerSchema))
         : Effect.undefined,
     ),
     Effect.orElseSucceed((): ServeAnswer | undefined => undefined),

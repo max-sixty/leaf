@@ -78,12 +78,16 @@ Leaf asks this of page code:
 - **Persist user answers through widgets**: send every answer through a widget that
   declares `verbs`, such as `lf-options`, `lf-draft`, a playground, or a page widget that
   calls `RecordAction` (`extending-verbs.md`).
-- **Coordinate keyboard shortcuts**: Leaf listens after page elements, so calling
-  `preventDefault()` on a focused element (or `body`) blocks Leaf's binding, while
-  `document`/`window` listeners hear only keys Leaf leaves unhandled. Leaf leaves letters
-  and digits to focused inputs, `select`, ARIA menu/tree/listbox/combobox roles, and
-  `role="application"`, and stops keys typed inside Leaf's own comment/draft/search
-  boxes.
+- **Coordinate keyboard shortcuts**: put a page's shortcuts on `document` or `window`,
+  without `capture`, where they hear only the keys Leaf leaves unhandled. Leaf listens
+  after page elements, so `preventDefault()` on a focused element (or `body`) blocks
+  Leaf's binding, and so does a listener with `capture`, anywhere, which hears each key
+  before Leaf does. Leaf leaves letters and digits to focused inputs, `select`, ARIA
+  menu/tree/listbox/combobox roles, and `role="application"`. Keys typed in Leaf's own
+  comment, draft and search boxes never reach a page script's listeners, so a script
+  needs no check for them, only for the page's own fields. Two kinds of listener with
+  `capture` still hear them, and must leave them alone: one that is `passive`, and one a
+  page widget's module adds as the page starts.
 - **Survive in-place revisions**: attach listeners on `body`, which survives revisions and
   a widget drawing its element anew (as its code arrives, and as it fails or recovers),
   and act only on events whose target is in your own content, such as

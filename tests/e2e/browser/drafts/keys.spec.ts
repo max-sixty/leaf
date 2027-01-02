@@ -299,6 +299,78 @@ test("keys typed into Leaf fields never bubble to the page", async ({
   expect(await heard()).toContain("main keydown b");
 });
 
+/** A deck's shortcuts as authors write them, heard in capture: the page's check for a
+ *  text field can't see into Leaf's, whose host is all it is told of. */
+const DECK_PAGE = leafPage(
+  "Deck",
+  `<h1 id="h">Deck</h1><p id="slide">Slide 1</p>
+  <input id="own" aria-label="Own">
+  <lf-draft id="draft-ops"><pre>Run it.</pre></lf-draft>`,
+  {
+    head: `<script>
+  window.taken = [];
+  const typing = () => document.activeElement.matches("input, textarea, [contenteditable]");
+  for (const [where, target] of [["window", window], ["document", document], ["body", document.body]])
+    for (const type of ["keydown", "keypress", "keyup"])
+      target.addEventListener(type, (event) => {
+        if (typing() && document.activeElement.id === "own") return;
+        if (!" fFe".includes(event.key) && event.key !== "Backspace") return;
+        window.taken.push(where + " " + type + " " + event.key);
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }, true);
+</script>`,
+  },
+);
+
+test(
+  "words typed in Leaf's fields arrive whole on a page whose shortcuts listen in capture",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(DECK_PAGE);
+    await openPage(page, served.url);
+    const taken = () =>
+      page.evaluate(() => (window as unknown as { taken: string[] }).taken.splice(0));
+
+    await page.locator("#own").focus();
+    await page.keyboard.type("a b");
+    await expect(page.locator("#own")).toHaveValue("a b");
+    await page.locator("#own").blur();
+    await page.keyboard.press("f");
+    expect(await taken(), "the page's own shortcut").toContain("window keydown f");
+
+    await compose(page, "#h");
+    await taken();
+    await page.keyboard.type("Cut this PDF slidee");
+    await page.keyboard.press("Backspace");
+    await expect(page.locator(".lf-response-control")).toHaveJSProperty(
+      "value",
+      "Cut this PDF slide",
+    );
+    expect(await taken()).toEqual([]);
+    await sending(page, "the comment", () => page.keyboard.press("Enter"));
+
+    await draftControl(page, "edit", "draft-ops").click();
+    const editor = page.locator("#draft-ops leaf-text");
+    await expect(editor).toBeFocused();
+    await taken();
+    await page.keyboard.press("End");
+    await page.keyboard.type(" Then f");
+    await expect(editor).toHaveJSProperty("value", "Run it. Then f");
+    expect(await taken()).toEqual([]);
+    await page.keyboard.press("Escape");
+    await expect(editor).toHaveCount(0);
+
+    await page.keyboard.press("/");
+    const search = page.getByRole("searchbox", { name: "Search page text" });
+    await expect(search).toBeFocused();
+    await taken();
+    await page.keyboard.type("the f");
+    await expect(search).toHaveValue("the f");
+    expect(await taken()).toEqual([]);
+  },
+);
+
 async function pageStep(page: Page): Promise<number> {
   const band = await landing.call("band", page);
   return (band.bottom - band.top) * 0.6;

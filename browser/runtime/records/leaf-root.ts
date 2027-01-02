@@ -18,6 +18,7 @@ import {
 } from "../readings/authored-tree.js";
 import { inSample } from "../base/sample-port.js";
 import { drawnFrom } from "../base/ui-marks.js";
+import { keepFieldKeysFromPage } from "../dom/keyboard/page-listeners.js";
 import {
   indexSource,
   PAGE_OUTPUT_SCOPE,
@@ -167,6 +168,7 @@ const INLINE_SCRIPT_MARK = "leaf.headScript";
 export async function runHeadScripts(scripts: readonly ExtractedScript[]) {
   await whenApplicationPresented();
   if (scripts.length) {
+    keepFieldKeysFromPage();
     const releaseHold = holdRendering();
     // A document's `load` waits for its frames, and a frame whose document is open never
     // finishes, so a `load` still to come can't land among the scripts, as Firefox's does

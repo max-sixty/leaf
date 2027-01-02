@@ -17,6 +17,7 @@ a revision or a closed layer moves focus.
 This file holds the keyboard policy they share. Each module's header owns its contract:
 `key-reading.ts` the fields of a scope and a row and the order a key is read in,
 `key-scopes.ts` how a view reports its commands, asks for one and hears a press,
+`page-listeners.ts` which keys a page's own listeners pass over,
 `shown-keys.ts` the one reading of what each key does now, `keyboard.ts` when Leaf hears a
 key.
 
@@ -83,7 +84,10 @@ Leaf's keys work the same on every page, so a key on one of Leaf's own surfaces 
 Leaf's before any listener of the page's outside it but one in capture. Such keys, and a
 key at a control out of sight, are handed to the keyboard short of the document
 (`base/field-keys.ts`, `handKey`), and one Leaf runs there reaches none of the page's
-listeners in bubble.
+listeners in bubble. A key typed in a field Leaf builds reaches no listener a page's
+script adds, in capture either (`page-listeners.ts`). A listener of Leaf's own that hears
+those keys in capture from outside the field, and may be added after the page's scripts,
+is `passive`.
 
 ## Escape
 

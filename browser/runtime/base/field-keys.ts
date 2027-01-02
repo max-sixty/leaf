@@ -13,8 +13,8 @@
  *   (panel/page-keys/controller.js).
  *
  * A key Leaf runs at any of these stops there, so none of the page's listeners in bubble
- * hears it, whatever that listener asks of the key; one in capture still may
- * (dom/keyboard/AGENTS.md).
+ * hears it, whatever that listener asks of the key. One in capture still may, except
+ * where the key is typed in a field Leaf builds (dom/keyboard/page-listeners.ts).
  *
  * Keys typed into a field Leaf builds stay with Leaf: the comment box and every other
  * `leaf-text` (annotations/composing/text-field.js), and Leaf's search boxes. Page
@@ -26,8 +26,9 @@
  * `keepFieldKeys` stops each keydown, keypress and keyup at the field's host as it
  * bubbles out, once the field's own handling has run, and hands each keydown over
  * there. No listener outside the field, the page's or Leaf's, hears it bubble, so
- * Leaf's other readers of these keys listen in capture; a page listener in capture
- * still hears it. A field's `input` still reaches the page, as a textarea's does.
+ * Leaf's other readers of these keys listen in capture. The listeners a page's scripts
+ * add in capture pass over these keys (dom/keyboard/page-listeners.ts). A field's
+ * `input` still reaches the page, as a textarea's does.
  *
  * Rejected: the host answering `isContentEditable`, which reveal.js asks of the focused
  * element but a check by tag or selector never does, and a page that checks nothing
@@ -108,12 +109,22 @@ export const KeepChromeKeys = Mount.make("KeepChromeKeys", {}, (node: HTMLElemen
   ).pipe(Effect.as(Component.noop)),
 );
 
+const fields = new WeakSet<EventTarget>();
+/** Whether `event`, as a listener outside the field hears it, is on its way to or from a
+ *  field Leaf builds. */
+export function inField(event: Event) {
+  const path = event.composedPath();
+  const field = path.findIndex((node) => fields.has(node));
+  return field >= 0 && path.indexOf(event.currentTarget!) > field;
+}
+
 /** Hands each keydown typed in `host`, a field Leaf builds, to the keyboard, and lets no
  *  key of it bubble past the field. In a native search field, a key the field's own view
  *  prevented stays with that view, which may answer its own arrows and Enter, as the
  *  keyboard leaves one it hears on the document. A `leaf-text` hands over every key: its
  *  editor prevents keys, such as ↑ on an empty reply, that Leaf still answers. */
 export function keepFieldKeys(host: HTMLElement) {
+  fields.add(host);
   const search = isHTML(host, "input");
   for (const type of ["keydown", "keypress", "keyup"] as const)
     host.addEventListener(type, (event) => {

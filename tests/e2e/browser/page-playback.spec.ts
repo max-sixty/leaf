@@ -157,14 +157,36 @@ test(
     await openPlayback(page);
     const file = fs.readFileSync(await download(page, testInfo), "utf8");
     expect(file).toContain("plainwords");
-    for (const secret of [
-      "hunter2",
-      "plugh",
-      "41111111",
-      "written-in",
-      "sent-in",
-      key,
-    ])
+    for (const secret of ["hunter2", "plugh", "41111111", "written-in", "sent-in", key])
       expect(file).not.toContain(secret);
   },
 );
+
+test("a recording is the last half minute, and lets go of what came long before", async ({
+  page,
+  serve,
+}, testInfo) => {
+  const served = await serve(
+    leafPage("Words", '<h1 id="words">Words</h1><p id="p">one</p>'),
+  );
+  await page.clock.install();
+  await openPage(page, served.baseUrl);
+  await recorder.call("recording", page);
+  const say = (words: string) =>
+    page.locator("#p").evaluate((p, words) => (p.textContent = words), words);
+  for (const words of ["two", "three", "four"]) {
+    await say(`${words} words`);
+    await page.clock.runFor(40_000);
+  }
+  await say("five words");
+  await page.clock.runFor(1_000);
+
+  const window = await openPlayback(page);
+  await expect(window.getByLabel("Time")).toHaveAttribute("max", /^30[01]00$/);
+  await expect(stageOf(page).locator("#p")).toHaveText("four words");
+  await window.getByLabel("Time").press("End");
+  await expect(stageOf(page).locator("#p")).toHaveText("five words");
+  const file = fs.readFileSync(await download(page, testInfo), "utf8");
+  expect(file).toContain("four words");
+  expect(file).not.toContain("two words");
+});

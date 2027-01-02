@@ -193,6 +193,7 @@ iframe {
 }
 .controls {
   display: flex;
+  flex-wrap: wrap;
   /* As tall as what may stand beside them. */
   min-height: max(var(--lf-control-height, 32px), var(--lf-target-min, 0px));
   align-items: center;

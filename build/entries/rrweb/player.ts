@@ -100,7 +100,12 @@ export async function openPlayer(box: HTMLElement, events: eventWithTime[]) {
   };
   const rows = Object.entries(ROWS).map(([row, name]) => {
     const own = marks.filter((mark) => mark.row === row).map(markView);
-    return element("div", "row", element("span", "name", name), element("div", "lane", ...own));
+    return element(
+      "div",
+      "row",
+      element("span", "name", name),
+      element("div", "lane", ...own),
+    );
   });
   const root = box.shadowRoot ?? box.attachShadow({ mode: "open" });
   root.replaceChildren(
@@ -121,7 +126,9 @@ export async function openPlayer(box: HTMLElement, events: eventWithTime[]) {
     useVirtualDom: false,
     // Nothing records what a canvas or a frame of another origin holds, so each shows as
     // an empty place rather than as a blank the user might take for the fault.
-    insertStyleRules: ["canvas, iframe { outline: 1px solid GrayText; outline-offset: -1px; }"],
+    insertStyleRules: [
+      "canvas, iframe { outline: 1px solid GrayText; outline-offset: -1px; }",
+    ],
   });
   const { wrapper, iframe } = replayer;
   iframe.title = "The page as it was";

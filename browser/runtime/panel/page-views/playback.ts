@@ -60,7 +60,11 @@ async function selfContained(events: eventWithTime[]) {
       const blob = await (await fetched(href)).blob();
       return dataUrl(blob.type, await blob.bytes());
     };
-    if (!files.has(href)) files.set(href, read().catch(() => href));
+    if (!files.has(href))
+      files.set(
+        href,
+        read().catch(() => href),
+      );
     return files.get(href)!;
   };
   const sheets = new Map<string, Promise<string>>();
@@ -210,23 +214,22 @@ export const PagePlayback = Html.component({
       return says("The last half minute could not be played.");
     if (!AsyncResult.isSuccess(playback)) return says("Reading the last half minute");
     if (!playback.value) return says("Nothing was recorded on this page.");
-    return h.div
-      .class("lf-playback")
-      .onMount(Play({ events: playback.value }))
-      .children(
-        // The player seats them beside its controls, so they wait for it.
-        played
-          ? [
-              h.span
-                .class("lf-page-view-quiet")
-                .attr("role", "status")
-                .children(unsaved ? "The file could not be made." : HOLDS),
-              h.button
-                .attrs(buttonAttributes("word"))
-                .on("click", Message.PressedDownload())
-                .children("Download"),
-            ]
-          : null,
-      );
+    return (
+      h.div
+        .class("lf-playback")
+        // The player seats what it holds beside its controls, so all of it shows at once.
+        .attr("data-lf-opening", played ? undefined : "")
+        .onMount(Play({ events: playback.value }))
+        .children(
+          h.span
+            .class("lf-page-view-quiet")
+            .attr("role", "status")
+            .children(unsaved ? "The file could not be made." : HOLDS),
+          h.button
+            .attrs(buttonAttributes("word"))
+            .on("click", Message.PressedDownload())
+            .children("Download"),
+        )
+    );
   },
 });

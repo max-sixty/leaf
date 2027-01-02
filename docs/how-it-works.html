@@ -968,6 +968,17 @@
             also keeps the words you type, paste and select, except in password fields,
             and Leaf deletes nothing.
           </p>
+          <p id="page-recording">
+            An open page also keeps the last half minute of what it drew and of the keys
+            you pressed, so that Playback, which About this page leads to, can show you
+            something odd again
+            <a
+              class="source"
+              href="https://github.com/max-sixty/leaf/blob/main/browser/runtime/host/recorder.ts"
+              >recorder.ts</a
+            >. It stays in the tab unless you press Download there. The file holds the
+            whole page and what you typed, except in password and card fields.
+          </p>
           <p id="config-keys">
             Leaf reads <code>config.toml</code> and never writes it. The other settings
             are <code>host</code>, the name that new pages are served at, and

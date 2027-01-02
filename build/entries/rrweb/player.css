@@ -61,6 +61,7 @@ iframe {
 }
 .controls {
   display: flex;
+  flex-wrap: wrap;
   /* As tall as what may stand beside them. */
   min-height: max(var(--lf-control-height, 32px), var(--lf-target-min, 0px));
   align-items: center;
@@ -85,7 +86,16 @@ button {
     clip-path: polygon(10% 0, 100% 50%, 10% 100%);
   }
   &[aria-label="Pause"]::before {
-    clip-path: polygon(10% 0, 38% 0, 38% 100%, 62% 100%, 62% 0, 90% 0, 90% 100%, 10% 100%);
+    clip-path: polygon(
+      10% 0,
+      38% 0,
+      38% 100%,
+      62% 100%,
+      62% 0,
+      90% 0,
+      90% 100%,
+      10% 100%
+    );
   }
 }
 .clock {

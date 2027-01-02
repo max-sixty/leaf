@@ -28,6 +28,7 @@ import { AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
 import type { eventWithTime } from "/vendor/rrweb-record.esm.js";
 import { closedStage } from "../base/closed-stages.js";
 import { createStateAtom, until } from "../base/state-atom.js";
+import { spell } from "../dom/keyboard/bindings.js";
 import { nativeLayers, watchLayerChanges } from "../dom/layer-stack.js";
 import { handsBusy, hearInputs, heldSecret } from "../dom/user-inputs.js";
 import { noop } from "../lib/effect-helpers.js";
@@ -51,16 +52,19 @@ export const copyOf = (recording: Recording): eventWithTime[] => {
   return JSON.parse(key ? text.replaceAll(key, "") : text);
 };
 
-const MODIFIERS = ["Control", "Alt", "Shift", "Meta"] as const;
+const MODIFIERS = ["Control", "Alt", "Shift", "Meta"];
 // A key as the strip says it: a letter's Shift shows in its capital, and a modifier held
 // alone says nothing until the key it goes with.
-const chordOf = (event: KeyboardEvent) => {
-  if ((MODIFIERS as readonly string[]).includes(event.key)) return null;
+const spelled = (event: KeyboardEvent) => {
+  const { key, altKey, shiftKey } = event;
+  if (MODIFIERS.includes(key)) return null;
   if (heldSecret(event.composedPath()[0])) return "•";
-  const held = MODIFIERS.filter(
-    (name) => event.getModifierState(name) && (event.key.length > 1 || name !== "Shift"),
-  );
-  return [...held, event.key].join("+");
+  const held = [
+    (event.ctrlKey || event.metaKey) && "Mod",
+    altKey && "Alt",
+    shiftKey && key.length > 1 && "Shift",
+  ].filter(Boolean);
+  return held.length || key.length > 1 ? spell([...held, key].join("+")) : key;
 };
 
 export const recorderLayer = Layer.effectDiscard(
@@ -182,11 +186,9 @@ export const recorderLayer = Layer.effectDiscard(
         const mark = (row: "keys" | "leaf", label: string | null) => {
           if (label) record.addCustomEvent(row, label);
         };
-        hearInputs(
-          (event) => mark("keys", chordOf(event as KeyboardEvent)),
-          signal,
-          ["keydown"],
-        );
+        hearInputs((event) => mark("keys", spelled(event as KeyboardEvent)), signal, [
+          "keydown",
+        ]);
         let newest = registry.get(errorsAtom)[0]?.id;
         for (const unhear of [
           watchLayerChanges(() => tellPopovers()),
@@ -209,7 +211,11 @@ export const recorderLayer = Layer.effectDiscard(
             ...held.map((event) =>
               event.timestamp < from ? { ...event, timestamp: from } : event,
             ),
-            { type: EventType.Custom, data: { tag: END, payload: null }, timestamp: now },
+            {
+              type: EventType.Custom,
+              data: { tag: END, payload: null },
+              timestamp: now,
+            },
           ];
         });
 

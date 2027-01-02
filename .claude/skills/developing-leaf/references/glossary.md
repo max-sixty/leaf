@@ -202,8 +202,6 @@ protocol.
 | **In force** | An event that no undo or invalidating revision has taken back (`threads.InForce`) | `in_force` |
 | **Withdrawn** | An event the user's undo took back | `withdrawn`; “Deleted”, “withdrawn”, and “undone” where Undo is refused |
 | **Undo** | Withdrawing one of the user's events (`records/undo.ts`) | `undo`, `undoes`; “Undo” |
-| **Recording** | The last half minute of what a page drew, kept in its tab (`host/recorder.ts`), and, in `packages/playwright`, a trace | `recorderAtom`, `Recording` |
-| **Playback** | A recording drawn again as it happened, over a strip of what the user and Leaf did, in the page or from its file | `PlaybackView`; “Playback” |
 
 ## Pages, packages and layers
 
@@ -286,6 +284,8 @@ page's own boxes.
 | **Wording** | What a passage said from one revision until it was next rewritten | `PassageLife.wordings` |
 | **Unseen** | The page view of what has never been on the user's screen, and what was rewritten after it had been. It says “on your screen”, never “read” | “Unseen”; `PageUnseen`, `panel/page-views/unseen.ts` |
 | **Mark** (in Unseen) | A passage, a table's row, or all that one closed box hides, as `new`, `changed` or `seen` | “Never on your screen”, “Rewritten since”, “On your screen for 4 min”; `Mark` in `unseen-history.ts` |
+| **Playback** | The page view that draws the last half minute again, over a **strip** of what the user and Leaf did, here and in the file it downloads | “Playback”; `PagePlayback`, `panel/page-views/playback.ts` |
+| **Recording** | What Playback plays: the last half minute of what the page drew, kept in its tab. In `packages/playwright`, a trace | `Recording`, `recorderAtom` in `host/recorder.ts` |
 | **Comment box** | The box where the user writes a comment, reply or rewrite, wherever it stands | |
 | **Comment field** | The editor in every comment box, with its frame, shelf and Send | `CommentField` |
 | **Panel's comment field** | The comment field in the panel's row, for a page comment or the open thread's reply | |

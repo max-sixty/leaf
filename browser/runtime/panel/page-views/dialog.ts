@@ -29,7 +29,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
 import { inSample } from "../../base/sample-port.js";
-import { readAtom, type AtomRead } from "../../base/state-atom.js";
+import type { AtomRead } from "../../base/state-atom.js";
 import type { KeyScope } from "../../dom/keyboard/key-reading.js";
 import { KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
@@ -126,7 +126,7 @@ export const openPageView = (view: string, returnTo: Element | null) =>
     view,
     returnTo,
     place: placeHere(),
-    recording: readAtom(recorderAtom)?.() ?? null,
+    recording: documentRuntime.registry.get(recorderAtom)?.() ?? null,
   }));
 export const recordingAtom = Atom.map(
   viewsOpening,

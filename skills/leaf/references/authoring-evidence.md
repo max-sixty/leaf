@@ -64,3 +64,7 @@ leaf page reference <page> | jq -er '.["$data"].contracts["playwright-trace"].in
 Give `<video>` and `<audio>` `controls` and a label, plus `poster` on video; recordings
 compared in sync share one transport per its package instructions. Leaf accepts MP4, WebM,
 MP3, M4A, Ogg, and WAV; trim recordings since exports embed them whole (~33% larger).
+
+When the user works through a recording, show its whole transcript, each line beside its
+time, where they can correct it and quote it. Draw the quotes on the page, and any file
+you write, from that one copy, so that a correction holds in all of them.

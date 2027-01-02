@@ -6,8 +6,10 @@
  *
  * An installed copy's first command runs `build.ts cached`, which writes to a folder of
  * the user's cache (`compiled.ts`), since bytecode serves only the Bun that made it
- * (another reads the JavaScript instead). leaf.page's image and a pull request's CI run
- * it with no argument, and it writes into the copy it is in, over `start.js`.
+ * (another reads the JavaScript instead). That run comes once for each update, so it also
+ * deletes the copies that earlier updates replaced (`dropReplacedCopies`). leaf.page's
+ * image and a pull request's CI run it with no argument, and it writes into the copy it is
+ * in, over `start.js`.
  *
  * `build.ts executable` instead writes one program that holds Bun and Leaf's server over
  * that copy's `bin/leaf`, and the copy then runs with no Bun installed. CI compiles and
@@ -24,16 +26,7 @@ const root = path.resolve(import.meta.dirname, "../..");
 const cached = process.argv[2] === "cached" ? compiledFolder(root) : undefined;
 const to = cached ?? root;
 
-if (cached !== undefined) {
-  // Drop what was compiled from copies that have been updated or removed since.
-  const all = path.dirname(cached);
-  for (const link of fs.globSync("*/copy", { cwd: all })) {
-    const folder = path.join(all, path.dirname(link));
-    if (compiledFolder(fs.readlinkSync(path.join(all, link))) !== folder)
-      fs.rmSync(folder, { recursive: true, force: true });
-  }
-  fs.symlinkSync(root, path.join(cached, "copy"));
-}
+if (cached !== undefined) fs.symlinkSync(root, path.join(cached, "copy"));
 
 // leaf.page's image comes with the copy its pages were published with.
 const kernel = path.join(to, "dist/kernel");
@@ -80,4 +73,48 @@ if (process.argv[2] === "executable") {
       path.join(platform, file.replace("start.js", "start.js.tmp")),
       path.join(platform, file),
     );
+}
+
+// Last, since the first build after many updates has thousands of files to delete.
+if (cached !== undefined) {
+  dropReplacedCopies();
+  // Drop what was compiled from copies that have been updated or removed since.
+  const all = path.dirname(cached);
+  for (const link of fs.globSync("*/copy", { cwd: all })) {
+    const folder = path.join(all, path.dirname(link));
+    if (compiledFolder(fs.readlinkSync(path.join(all, link))) !== folder)
+      fs.rmSync(folder, { recursive: true, force: true });
+  }
+}
+
+/**
+ * Delete each copy of Leaf that Claude Code has replaced and nothing uses. Claude Code
+ * marks a replaced copy (`.orphaned_at`) and keeps it for 14 days, at about 70 MB a copy.
+ * A running Claude Code process holds a lease (`.in_use/<pid>`) on the copy it loaded. A
+ * page server or bridge can outlive that lease, and its arguments name its copy.
+ *
+ * Claude Code documents neither file. The session that started this build should hold a
+ * lease on this copy, so where none does, leases can't be trusted and nothing is deleted.
+ */
+function dropReplacedCopies() {
+  const ps = Bun.spawnSync(["ps", "-axww", "-o", "args="]);
+  if (!ps.success || !isLeased(root)) return;
+  const running = ps.stdout.toString();
+  const copies = path.dirname(root);
+  for (const marker of fs.globSync("*/.orphaned_at", { cwd: copies })) {
+    const name = path.dirname(marker);
+    const copy = path.join(copies, name);
+    if (running.includes(`/${name}/`) || isLeased(copy)) continue;
+    fs.rmSync(copy, { recursive: true, force: true });
+  }
+}
+
+function isLeased(copy: string) {
+  return fs.globSync(".in_use/*", { cwd: copy }).some((lease) => {
+    try {
+      return process.kill(Number(path.basename(lease)), 0);
+    } catch (error) {
+      return (error as NodeJS.ErrnoException).code !== "ESRCH";
+    }
+  });
 }

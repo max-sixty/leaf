@@ -355,6 +355,9 @@ for the session its environment names.
 
 **How a new version of Leaf arrives.** Claude Code installs it at a new path and moves a
 running session to it at `/reload-plugins`, or when a new process of the session starts.
+The new copy's first command starts a build in the background, which ends by deleting
+each replaced copy that no Claude Code process holds and no process runs from
+(`../platform/build.ts`).
 Codex, Pi and Antigravity replace their one copy in place, so the next hook runs it.
 
 A page server, the Codex adapter and Pi's watch outlive the hooks that start them. None

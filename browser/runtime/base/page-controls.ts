@@ -14,8 +14,10 @@
  * null. A row that is a view of the panel's own, such as Threads, has no press: the panel
  * opens the view. A row stands until what its registration returns withdraws it.
  *
- * No row stands in the panel's own row: what a gesture does next, a finger does on what
- * the gesture acts on (dom/keyboard/AGENTS.md, "Touch routes").
+ * An `exit` row is the way out of the mode the user is in, such as page search or
+ * Draw mode (panel/page-keys/touch-controls.js), which stands in the panel's row before the
+ * icon as a ✕. No other row stands in the panel's row: what a gesture does next, a
+ * finger does on what the gesture acts on (dom/keyboard/AGENTS.md, "Touch routes").
  *
  * Each field may be a value or a function `(get: AtomRead) => T` read when the rows are
  * read, so an atom reading the rows follows what each field reads through `get`; a
@@ -46,6 +48,8 @@ type PageControl = {
   urgent?: PageControlField<string | null>;
   disabled?: PageControlField<boolean>;
   stays?: PageControlField<boolean>;
+  exit?: boolean;
+  action?: PageControlField<string>;
   press?: (held: SavedPosition | null, binding?: string | null) => unknown;
 };
 
@@ -64,10 +68,16 @@ export function registerPageControl(row: PageControl) {
   };
 }
 
-/** The rows offered now, each read through `get`; the menu arranges them (panel/menu.ts). */
-export function readPageControls(get: AtomRead) {
+/** The rows offered now, each read through `get`; the menu arranges them (panel/menu.ts).
+ * `exitOnly` evaluates only mode exit rows so resting modes do not subscribe to menu-only
+ * row inputs. */
+export function readPageControls(
+  get: AtomRead,
+  { exitOnly = false }: { exitOnly?: boolean } = {},
+) {
   get(revision);
   return [...rows.values()]
+    .filter((row) => !exitOnly || Boolean(row.exit))
     .filter((row) => read(row.offered, get) ?? true)
     .map((row) =>
       Object.freeze({
@@ -78,6 +88,8 @@ export function readPageControls(get: AtomRead) {
         command: row.command ?? null,
         keysOf: row.keysOf ?? null,
         urgent: read(row.urgent, get) ?? null,
+        exit: Boolean(row.exit),
+        action: read(row.action, get) ?? null,
         disabled: Boolean(read(row.disabled, get)),
         stays: Boolean(read(row.stays, get)),
         press: row.press ?? null,

@@ -36,7 +36,7 @@ import {
 } from "../annotations/composing/long-press.js";
 import { hint } from "../records/field-frame.js";
 import { holdsDraft, writesIn } from "../records/comment-field.js";
-import { registerPageControl } from "../base/page-controls.js";
+import { readPageControls, registerPageControl } from "../base/page-controls.js";
 import { pressIsKeyboardActivation } from "../base/pointer.js";
 import { type AtomRead, createStateAtom, readAtom, until } from "../base/state-atom.js";
 import {
@@ -109,7 +109,7 @@ import { passingWords, readField } from "./field-readings.js";
 import { NEXT_QUESTION, QUESTION_WALK } from "./question-walk.js";
 import { ThreadWalk } from "./thread-walk.js";
 import { goToWords } from "./page-keys/go-to-state.js";
-import { addressOf, leaveMode, pressesOf } from "./page-keys/touch-controls.js";
+import { addressOf, pressesOf } from "./page-keys/touch-controls.js";
 import { statusNodes, type StatusWord } from "./panel-helpers.js";
 import { LATEST_VERSION_COMMAND, threadByKey, threadTitle } from "./panel-routes.js";
 import { PageModes } from "../dom/page-modes.js";
@@ -490,13 +490,20 @@ export const createField = Effect.fnUntraced(function* (
   // stands only where the page shows keys. It reads the mode from the keyboard's
   // reading, as `fieldExit` does.
   function modeClose(get: AtomRead): BoxPress | null {
-    const { closes, mode } = keyReading(get).reading;
-    if (!mode) return null;
-    const ends = closes && sameAddress(closes, mode.exit);
+    const held = keyReading(get).reading.mode;
+    const exit = held
+      ? readPageControls(get, { exitOnly: true }).find((entry) => entry.exit)
+      : null;
+    if (!held || !exit) return null;
+    const reading = keyReading(get).reading;
+    const ends =
+      reading?.closes && reading.mode
+        ? sameAddress(reading.closes, reading.mode.exit)
+        : false;
     return {
       word: actionName("close"),
       keys: ends ? ["Escape"] : [],
-      run: leaveMode,
+      run: () => exit.press?.(null),
       hint: true,
     };
   }

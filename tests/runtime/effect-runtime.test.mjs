@@ -33,7 +33,7 @@ import {
   readingReturn,
 } from "/runtime/base/reading-continuity.js";
 import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
-import { registerPageControl } from "/runtime/base/page-controls.js";
+import { readPageControls, registerPageControl } from "/runtime/base/page-controls.js";
 import { makeClearedAtom } from "/runtime/panel/icon-gestures.js";
 import { Notifications } from "/runtime/transport/notifications.js";
 import { createPanel } from "/runtime/panel/panel.js";
@@ -381,6 +381,27 @@ test("statusEntryAtom deduplicates unchanged clock ticks from the first tick onw
   await boot.get(ServerClock).tickClock(() => {});
   await boot.get(ServerClock).tickClock(() => {});
   assert.equal(notifications, 0);
+});
+
+test("readPageControls reads no row's fields but an exit's under exitOnly", () => {
+  let valueReads = 0;
+  registerPageControl({
+    key: "test:gated-control",
+    label: "Gated control",
+    value: () => {
+      valueReads += 1;
+      return "v";
+    },
+    press: () => {},
+  });
+
+  const exits = Atom.make((get) => readPageControls(get, { exitOnly: true }));
+  documentRuntime.registry.get(exits);
+  assert.equal(valueReads, 0);
+
+  const every = Atom.make((get) => readPageControls(get));
+  documentRuntime.registry.get(every);
+  assert.equal(valueReads, 1);
 });
 
 // A preference the user arranges, under its own key so no other test's write reaches it.

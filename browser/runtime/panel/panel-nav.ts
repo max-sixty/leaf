@@ -9,8 +9,9 @@
    moves as the state these acts leave changes (box-motion.js), so no act here moves it. */
 import { Atom, AtomRegistry, Context, Effect, Layer } from "/vendor/effect-ui.js";
 import { type AtomRead, createStateAtom, readAtom, until } from "../base/state-atom.js";
+import { readPageControls } from "../base/page-controls.js";
 import { coarsePointer } from "../base/pointer.js";
-import { keyReading } from "../dom/keyboard/shown-keys.js";
+import { modeSays } from "../dom/keyboard/shown-keys.js";
 import {
   isLocationWithin,
   focusDestination,
@@ -30,8 +31,6 @@ import { urlThreadId } from "../records/thread/address.js";
 import { drawnThreadId, THREAD } from "../records/thread/selectors.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 import type { ChromeRest } from "../state/storage.js";
-import { capitalized } from "../lib/text-format.js";
-import { leaveMode } from "./page-keys/touch-controls.js";
 import { contentTop } from "./box-motion.js";
 import {
   panelRouteKey,
@@ -413,15 +412,20 @@ const makePanelNav = Effect.gen(function* () {
   // stands, on the page, in a thread and under the menu alike. An open view's Close stands
   // on the view's own line; the menu's search, which holds the field while the menu
   // stands, has no ✕ of its own, so a mode the menu opened over keeps its ✕ in view. It
-  // asks the keyboard's reading whether a mode stands now, so the draw a
+  // asks the keyboard's reading whether a mode stands now (`modeSays`), so the draw a
   // search's close makes, which no longer names the search, draws no ✕ for it.
   function fieldExit(get: AtomRead) {
     const search = panel.search(get);
     if (search === "threads")
       return { label: "Close search", press: closeThreadSearch, disabled: false };
-    const { mode } = keyReading(get).reading;
-    return mode
-      ? { label: capitalized(mode.title), press: leaveMode, disabled: !mode.runs }
+    if (modeSays(get) === null) return null;
+    const exit = readPageControls(get, { exitOnly: true }).find((entry) => entry.exit);
+    return exit
+      ? {
+          label: exit.label,
+          press: () => exit.press?.(null),
+          disabled: Boolean(exit.disabled),
+        }
       : null;
   }
 

@@ -103,7 +103,10 @@ export function createMenu(panel: PanelStoreService) {
     const left = new Map(
       [
         ...errorRows(get),
-        ...readPageControls(get).map((entry) => controlRow(entry, get)),
+        ...readPageControls(get)
+          // A mode's way out stands at the panel's row's end.
+          .filter((entry) => !entry.exit)
+          .map((entry) => controlRow(entry, get)),
       ].map((row) => [row.key, row]),
     );
     const take = (keys: Iterable<string>) =>

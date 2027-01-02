@@ -63,7 +63,7 @@ test("a line a datum holds twice is found at the copy the user selected", () => 
     assert.equal(anchor?.item, "doc");
     const resolved = resolveAnchor(anchor);
     assert.equal(resolved?.kind, "passage");
-    assert.equal(resolved.exact, true);
+    assert.equal(resolved.status, "exact");
     assert.deepEqual(
       resolved.segments.map(({ node, start, end }) => [node, start, end]),
       [[line, 0, line.data.length]],
@@ -265,7 +265,7 @@ test("a selection from the space before a datum into its line is captured on the
   const anchor = anchorForRange(range);
   assert.equal(anchor?.item, "doc");
   assert.equal(anchor?.quote, "Alpha");
-  assert.equal(resolveAnchor(anchor)?.exact, true);
+  assert.equal(resolveAnchor(anchor)?.status, "exact");
 });
 
 // A widget's data drawn as lines, each a datum of its own, as a diff draws its lines.
@@ -323,7 +323,7 @@ test("a selection across two of a widget's data names both and is found again", 
   assert.equal(anchor?.shown?.label, "Service api – Service worker");
   const resolved = resolveAnchor(anchor);
   assert.equal(resolved?.kind, "passage");
-  assert.equal(resolved.exact, true);
+  assert.equal(resolved.status, "exact");
   assert.deepEqual(words(resolved.segments), [
     "reach a reader who has only",
     "that text",
@@ -375,7 +375,7 @@ test("pointing in a datum names the passage its widget marks there, by its words
     assert.equal(target.anchor.item, "doc");
     assert.equal(target.anchor.quote, "Repeated line");
     const resolved = resolveAnchor(target.anchor);
-    assert.equal(resolved?.exact, true);
+    assert.equal(resolved?.status, "exact");
     assert.equal(resolved.segments[0]?.node, paragraph.firstChild, `the ${copy} copy`);
   }
   const cell = captured(aimTargetAt(table.querySelectorAll("td")[1].firstChild));

@@ -101,6 +101,14 @@
  * loading CodeMirror with the page, adding its bytes to those before the server's
  * state shows, for a capability most openings never use.
  *
+ * The host says it is editable to a page that asks, by its `contenteditable` attribute and
+ * `isContentEditable`. A page's own key handler, such as a deck's, asks whether the thing
+ * typed into is editable before it takes a letter, and sees only the host. The attribute's
+ * value is `inherit`, which the browser doesn't read as editable. Rejected: `true`, which
+ * left select all on the page selecting nothing in Chromium and WebKit, and Enter dead on
+ * a button slotted into the field in Firefox. A page's rule for `[contenteditable]`
+ * reaches the host as one for `leaf-text` would.
+ *
  * The content node inside is the field's one textbox, where focus and assistive
  * technology land: it wears the host's `aria-label`, the placeholder as
  * `aria-placeholder`, and the host's description through `ariaDescribedByElements`, the one reference that reaches from
@@ -818,6 +826,7 @@ class LeafText extends HTMLElement {
     // A tab stop, as a textarea is: delegation already stops Tab in the words, and a
     // host reading -1 is one every stop-counting walk would miss.
     if (!this.hasAttribute("tabindex")) this.tabIndex = 0;
+    setAttrIfChanged(this, "contenteditable", "inherit");
     this.#root.adoptedStyleSheets = [sheet, marksSheet];
     if (this.#length) this.#build();
     else this.#describe();
@@ -1034,6 +1043,10 @@ class LeafText extends HTMLElement {
   #paintEmpty() {
     if (this.#length) this.#states.delete("placeholder-shown");
     else this.#states.add("placeholder-shown");
+  }
+
+  get isContentEditable() {
+    return true;
   }
 
   get value(): string {

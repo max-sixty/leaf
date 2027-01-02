@@ -20,24 +20,41 @@ import { excerptWords } from "../lib/text-format.js";
 import { spanIn, wholePage } from "./passages.js";
 import type { PageReading, Segment } from "./passages.js";
 import { copiesOf } from "./quote-search.js";
-import { neighborhood, spanOf, unparted } from "./segment-text.js";
+import { firstPassing, neighborhood, spanOf, unparted } from "./segment-text.js";
 
-// Search finds a word however its letters are written, as the browser's own find does:
-// in either case, in full or half width, and with or without its accents or vowel
-// points. The collator says which marks only accent a letter, since a Hindi vowel sign
-// is a letter of its own. A kana's voicing mark makes another letter, which only the
-// Japanese reader's find, and no collator, says.
-const letters = new Intl.Collator("und", { sensitivity: "base" });
+// Search finds a word however its letters are written, as the browser's own find does.
+// The platform's collator says which letters are one: in either case, in full or half
+// width, with or without accents or vowel points, and in any script's digits. It also
+// says which characters are no letter at all, such as the tatweel that stretches an
+// Arabic word or a soft hyphen, while a Hindi vowel sign is a letter of its own. Its
+// `usage: "search"` is made for whole words: asked of one letter, it reads 국 as 구 and,
+// in Safari, a Thai vowel as nothing. The collator reads a small, voiced or katakana kana
+// as the plain one, which no reader's find does for all three, so kana stay as written.
+// It reads in English for everyone: "und" means the browser's own language, and Korean's
+// order takes thousands of Chinese characters for one letter.
+const letters = new Intl.Collator("en", { sensitivity: "base" });
+const KANA = /[\p{sc=Hira}\p{sc=Kana}\u3099\u309a]/u;
+// The first letter met of each that the collator reads as one, in its order, and ""
+// for what is no letter. ASCII comes first, since `foldLetters` takes it as it is.
+const met = [""];
+function firstMet(letter: string) {
+  const at = firstPassing(met, (other) => letters.compare(other, letter) >= 0);
+  const other = met[at];
+  if (other !== undefined && !letters.compare(other, letter)) return other;
+  met.splice(at, 0, letter);
+  return letter;
+}
+for (let code = 32; code < 127; code++) firstMet(String.fromCharCode(code));
 const MARKED = /\P{ASCII}\p{M}*|\p{ASCII}\p{M}+/gu;
 const folds = new Map<string, string>();
 function foldLetter(written: string) {
   let folded = folds.get(written);
   if (folded === undefined) {
-    folded = written
-      .normalize("NFKD")
-      .replace(/(?![\u3099\u309a])\p{M}/gu, (mark) =>
-        letters.compare("a", `a${mark}`) ? mark : "",
-      )
+    // Lowercase first, so that ẞ is read as ß, whose capitals are SS.
+    folded = Array.from(written.toLowerCase().normalize("NFKD"), (letter) =>
+      KANA.test(letter) ? letter : firstMet(letter),
+    )
+      .join("")
       .normalize("NFC")
       .toUpperCase();
     folds.set(written, folded);

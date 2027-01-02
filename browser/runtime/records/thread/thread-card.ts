@@ -58,16 +58,6 @@
    margin card takes it too, so one mechanism serves both, and that mechanism's rule at
    its end, under the user's request for one thread view (margin-card.js).
 
-   On a surface with its own scroller, once the card has fitted any pending answer against the transcript's settled height, a single new
-   last row (message or working face) unfolds from collapsed height (`unfoldBlock`,
-   dom/motion.js) when the scroller does not overflow (`scrollLimit <= 0.5`), New reply
-   is not waiting, the paint is not revealing held news, and reading is continuous
-   (`readingIsContinuous()`). When the scroller overflows or New reply is waiting, the
-   unfold is dropped and any reply-row shrink animation is cancelled so scroll position
-   moves one way. In-flow page seats (no `scroller`) draw arrivals and clear their reply
-   box at settled height immediately so scroll anchoring and window-foot send landings
-   hold the page still.
-
    Two jumps stand over that box, presses that take it to the messages' start or end
    (thread-view.js, `jump`), each shown by its container's rules while some of the messages stand
    past its edge (surfaces.css), as chat apps float one at a conversation's foot. A
@@ -94,7 +84,6 @@ import {
   threadPassage,
 } from "./messages.js";
 import { drawingLink } from "./message-links.js";
-import { changeResolution } from "./folding.js";
 import { threadLeading, inHand, ownTaskWord, workflowWord } from "./workflow.js";
 import { leafText } from "../../base/voice.js";
 import { type AtomRead } from "../../base/state-atom.js";
@@ -109,7 +98,6 @@ import type { Immutable } from "../../base/snapshot.js";
 import type { Said } from "../../base/voice.js";
 import type { Workflow } from "../../../types/domain.js";
 import type { readThreadRecords } from "../../state/thread/model.js";
-import type { ThreadActs } from "./actions.js";
 
 export type ThreadRecord = Immutable<ReturnType<typeof readThreadRecords>[number]>;
 type MessageReading = ReturnType<typeof messageReading>;
@@ -131,7 +119,6 @@ export type ThreadReading = {
   resolved: boolean;
   leading: ReturnType<typeof threadLeading>;
   resolvedBy: string;
-  resolution: { kind: "resolve" | "reopen"; word: string; label: string };
   summaries: ThreadRecord["summaries"];
   messages: readonly MessageReading[];
   working: WorkingMessage | null;
@@ -356,14 +343,6 @@ function workingMessage(
 // agent.
 export function threadReading(thread: ThreadRecord, agent: string): ThreadReading {
   const resolved = Boolean(thread.resolved);
-  // A resolution in flight has already flipped `resolved`, because what the page can
-  // draw of a gesture stands in the turn that sends it. The control the user is left
-  // looking at is therefore the opposite one, live at once: a press sends the opposite
-  // resolution after the first, as the ledger orders them. A delivery status is not the
-  // result, so there is no "Resolving…" state to name.
-  const kind = resolved ? "reopen" : "resolve";
-  const word = resolved ? "Reopen" : "Resolve";
-  const label = resolved ? word : "Resolve thread";
   const leading = threadLeading(thread, agent);
   // An answer says what it leaves (a question, `--task`); its head says so while that
   // stands: a question the user still owes words to, or a task the agent opened itself
@@ -417,11 +396,6 @@ export function threadReading(thread: ThreadRecord, agent: string): ThreadReadin
     // reads where it never reads that name.
     resolvedBy:
       thread.resolved?.author === "agent" ? `Resolved by ${thread.resolved.agent}` : "",
-    resolution: Object.freeze({
-      kind,
-      word,
-      label,
-    }),
     summaries: Object.freeze(thread.summaries),
     messages: Object.freeze(messages),
     working: workingMessage(thread, messages, agent),
@@ -447,26 +421,17 @@ export const threadReadingAtom = Atom.family((key: string) =>
   }).pipe(Atom.keepAlive, Atom.withEquality(Equal.equals)),
 );
 
-export type ThreadCommands = {
-  reply: { actions: Pick<ThreadActs, "reply" | "edit"> };
-  reaction: { actions: Pick<ThreadActs, "setReaction"> };
-  resolution: Omit<
-    Parameters<typeof changeResolution>[0],
-    "parent" | "key" | "resolved" | "prepareLanding" | "notifications" | "read"
-  >;
-  showTask: (task: string) => unknown;
-};
-
 // The resolution as the view draws it: Reopen on a resolved thread, naming who resolved
-// it, and Resolve on an open one.
+// it, and Resolve on an open one. A resolution in flight has already flipped `resolved`,
+// so the control turns into the opposite one at once: a press sends the opposite
+// resolution after the first, as the ledger orders them, and no "Resolving…" stands
+// between them.
 export const resolutionProps = ({
-  resolution,
+  resolved,
   resolvedBy,
-}: Pick<ThreadReading, "resolution" | "resolvedBy">): ResolutionProps => {
-  const reopen = resolution.kind === "reopen";
-  return {
-    reopen,
-    label:
-      reopen && resolvedBy ? `${resolvedBy} · ${resolution.label}` : resolution.label,
-  };
-};
+}: Pick<ThreadReading, "resolved" | "resolvedBy">): ResolutionProps => ({
+  reopen: resolved,
+  label: resolved
+    ? [resolvedBy, "Reopen"].filter(Boolean).join(" · ")
+    : "Resolve thread",
+});

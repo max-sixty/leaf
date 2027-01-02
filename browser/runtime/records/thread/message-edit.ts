@@ -449,8 +449,7 @@ export function holdShown(
 
 /** How a rewrite of the message `id`, which says `said`, ends: where the user lands as
  *  it closes, `land` for a close and `saved` for a save, and `back` into it where
- *  the log refuses that save, the message view's own close (`closed`), and whether ↑
- *  opened it (`walked`). */
+ *  the log refuses that save, and whether ↑ opened it (`walked`). */
 export type RewriteEnding = {
   id: string;
   said: string;
@@ -458,7 +457,6 @@ export type RewriteEnding = {
   land: () => unknown;
   saved: () => unknown;
   back: () => unknown;
-  closed: (options: { discard: boolean; fallbackLand: boolean }) => void;
 };
 // The rewrite closes where its landing puts the user: a closing box shows no more of
 // its draft, settled by a save.
@@ -473,19 +471,11 @@ const leave = (
   closeRewrite(id, { discard });
   if (says) notifications.announce(says);
 };
-const finish = (
-  { closed }: RewriteEnding,
-  discard: boolean,
-  fallbackLand: boolean,
-  says: string | null,
-  notifications: NotificationsService,
-) => {
-  if (says) notifications.announce(says);
-  closed({ discard, fallbackLand });
-};
 
 /** Discard: the editor closes and throws away changed words, which ⌘Z puts back
- *  (records/undo.js, `takeDiscard`); an unchanged one only stops editing. */
+ *  (records/undo.js, `takeDiscard`); an unchanged one only stops editing. One that ↑
+ *  opened lands the user. Any other leaves them for the message's Edit, and gives back
+ *  the landing for a message that draws none. */
 export function discardRewrite(
   ending: RewriteEnding,
   notifications: NotificationsService,
@@ -493,20 +483,22 @@ export function discardRewrite(
   const { id, said, walked, land } = ending;
   const says = rewriteUnchanged(id, said) ? "Stopped editing" : null;
   if (!says) discardDraft(rewriteContext(id));
-  if (walked) return leave(id, true, land, says, notifications);
-  finish(ending, true, true, says, notifications);
+  leave(id, true, walked ? land : null, says, notifications);
+  return walked ? null : land;
 }
 
 /** Escape and Back: the editor closes keeping changed words, which the message says it
- *  holds (`KeptRewrite`). */
+ *  holds (`KeptRewrite`). Lands as a discard does, except that where the message draws no
+ *  Edit the user stays where they are. */
 export function keepRewrite(
   ending: RewriteEnding,
   notifications: NotificationsService,
 ) {
   if (rewriteUnchanged(ending.id, ending.said))
     return discardRewrite(ending, notifications);
-  finish(ending, false, false, null, notifications);
+  leave(ending.id, false, null, null, notifications);
   notifications.notice("Edit kept", { about: "edit" });
+  return () => {};
 }
 
 /** Save: words the message already says close the editor and send nothing; any others

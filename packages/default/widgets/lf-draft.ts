@@ -350,6 +350,7 @@ const drawBody = (h: Html.H<DraftMsg>, { saved, nodes }: typeof DrawnWords.Type)
     .attr("data-lf-authored", "")
     .attr("data-lf-source-words", saved)
     .class("lf-draft-body lf-markdown-body")
+    .attr("dir", "auto")
     .children(renderSource(h, nodes));
 
 // The draft's own element: one cohesive host Mount owning its DOM listeners, draft-store

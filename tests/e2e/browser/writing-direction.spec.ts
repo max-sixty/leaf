@@ -8,7 +8,7 @@ import {
 } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { leafPage } from "../harness/serve.ts";
-import { openPage, sending } from "../harness/waits.ts";
+import { openPage, pressDraftControl, sending } from "../harness/waits.ts";
 
 test.use({ watchShifts: false });
 
@@ -353,6 +353,46 @@ test("a phrase in rendered Markdown stands where the same phrase stands on a pag
     expect(later, marked).toBeLessThan(first!);
   }
 });
+
+test(
+  "an Arabic draft on an English page reads from the right, where its editor shows it",
+  ALL_ENGINES,
+  async ({ page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Letter",
+        `<h1>Letter</h1><lf-draft id="draft"><pre>
+نبدأ بملف \`config.yaml\` ثم ننقل الرفوف.
+
+- أولاً: نقيس</pre></lf-draft>`,
+      ),
+    );
+    await page.addInitScript(KEEP_ROOTS);
+    await openPage(page, served.url);
+
+    /** How far each word starts from the right of what holds them all. */
+    const places = (node: ElementWithTestRoot) => {
+      const root = node.testRoot?.querySelector(".cm-content") ?? node;
+      const { right } = root.getBoundingClientRect();
+      return ["نبدأ", "الرفوف", "أولاً"].map((word) => {
+        const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+        while (walk.nextNode()) {
+          const at = walk.currentNode.textContent!.indexOf(word);
+          if (at < 0) continue;
+          const r = document.createRange();
+          r.setStart(walk.currentNode, at);
+          r.setEnd(walk.currentNode, at + word.length);
+          return Math.round(right - r.getBoundingClientRect().right);
+        }
+        throw new Error(`no ${word}`);
+      });
+    };
+    const read = await page.locator("#draft .lf-draft-body").evaluate(places);
+    expect(read[0]).toBe(0);
+    await pressDraftControl(page, "edit", "draft");
+    expect(await page.locator("#draft leaf-text").evaluate(places)).toEqual(read);
+  },
+);
 
 test(
   "a drawing on an Arabic page looks as it does elsewhere",

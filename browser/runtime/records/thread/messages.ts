@@ -1070,9 +1070,12 @@ function coordinatePlace(
   // What was pressed in a widget's drawing or the picture pressed, where the section's
   // own name doesn't say it.
   const label = anchor.shown?.label;
-  const more = label && !inlineText(section).includes(label) ? ` · ${label}` : "";
+  const more = label && !names(inlineText(section), label) ? ` · ${label}` : "";
   return joinInline(["§ ", section, more], "");
 }
+// Whether a place's words name `thing`, as one of the things they name. A longer name that
+// only holds its letters, as "Figure 1" does a tick's "1", names something else.
+const names = (place: string, thing: string) => place.split(" · ").includes(thing);
 // The element the page draws or a message holds by `id`, read through `get`, which
 // follows an element bearing the id coming or going (passages.js, `followId`).
 const drawnAt = (get: AtomRead, id: string) => {
@@ -1136,7 +1139,9 @@ export const anchorPlaceWith = (
     [
       about === "design" ? "design" : null,
       // Outside Design, a place says what was pressed (`shown`), a picture's name too.
-      about !== "design" && anchor?.name && anchor.shown?.label?.includes(anchor.name)
+      about !== "design" &&
+      anchor?.name &&
+      names(anchor.shown?.label ?? "", anchor.name)
         ? null
         : anchor?.name,
       coordinatePlace(get, anchor, about, gone),

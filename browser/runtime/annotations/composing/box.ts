@@ -617,7 +617,7 @@ const make = Effect.gen(function* () {
    *  it stands on this anchor, and one that takes no focus leaves the user on their way
    *  there. `drawing` is a change to the draft, which its history holds. A kept draft keeps
    *  the words its place showed when it was begun. On a whole widget, where every press
-   *  shares one draft, a press on something else gives its own. */
+   *  shares one draft, a press on something else it names gives its own. */
   const open = (
     to: Anchor | null,
     {
@@ -639,7 +639,8 @@ const make = Effect.gen(function* () {
     const begun = kept?.text || kept?.drawing ? kept.anchor : null;
     const fresh = to && shown(to);
     const then = begun?.shown;
-    const keeps = then && (to?.item || to?.part || then.label === fresh?.shown?.label);
+    const now = fresh?.shown?.label;
+    const keeps = then && (to?.item || to?.part || !now || then.label === now);
     const anchor = fresh && { ...fresh, ...(keeps && { shown: then }) };
     const at = get(box.atom);
     const same = at.on && at.on.draft === draft ? at : null;

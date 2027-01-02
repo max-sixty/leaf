@@ -18,7 +18,6 @@ import {
   Schema,
 } from "effect";
 import { shellJoin } from "../platform/util";
-import { isExecutableScript } from "../../browser/runtime/shared/script-kind";
 import { fsyncDirectories, systemErrorMessage } from "../platform/fs-ops";
 import {
   RefusedError,
@@ -726,32 +725,33 @@ const DRAWN_TYPES = [
 ];
 
 /**
- * Digest of inputs an open document cannot patch in place: among them, on a page
- * with code of its own, each file the code may read, such as JSON or CSV, since nothing
- * tells it to read the file again. That code is a script, or a module under `page/`, such
- * as a widget's.
+ * The digest of each file under `page/` that only code reads, such as JSON or CSV, by its
+ * path. An open page reloads for a changed one it has read only as it loaded
+ * (browser/runtime/features/version.ts).
  */
+export const dataDigests = (
+  artifact: Pick<RevisionArtifact, "resources">,
+): Readonly<Record<string, string>> =>
+  Object.fromEntries(
+    [...artifact.resources].flatMap(([logical, { digest }]) => {
+      const type = resourceType(logical);
+      return logical.startsWith("/page/") &&
+        type !== "application/javascript" &&
+        !DRAWN_TYPES.some((drawn) => type.startsWith(drawn))
+        ? [[logical, digest]]
+        : [];
+    }),
+  );
+
+/** Digest of inputs no open document can patch in place. */
 export const reloadDigest = (
   document: SourceDocument,
   artifact: Pick<RevisionArtifact, "packages" | "resources">,
 ): string => {
-  const authored = (logical: string) => logical.startsWith("/page/");
-  const coded =
-    [...artifact.resources.keys()].some(
-      (logical) =>
-        authored(logical) && resourceType(logical) === "application/javascript",
-    ) ||
-    [...document.inlineScripts, ...document.externalScripts].some(({ attrs }) =>
-      isExecutableScript(attrs),
-    );
   const modules: Record<string, string> = {};
   for (const [logical, resource] of artifact.resources) {
-    const type = resourceType(logical);
-    const data =
-      authored(logical) && !DRAWN_TYPES.some((drawn) => type.startsWith(drawn));
-    if (type === "application/javascript" || (coded && data)) {
+    if (resourceType(logical) === "application/javascript")
       modules[logical] = resource.digest;
-    }
   }
   const allScripts = [
     ...document.inlineScripts.map((s) => ({

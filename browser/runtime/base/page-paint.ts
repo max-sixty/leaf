@@ -144,6 +144,8 @@ export const RUNTIME_PROJECTED_ATTRIBUTE = Object.freeze({
   target: "target",
 });
 
+// The mark on the browser's timeline of when the page presented.
+export const PRESENTED_MARK = "lf-presented";
 export const PAGE_PAINT_ATTRIBUTE = Object.freeze({
   class: "class",
   viewMembers: "data-lf-view-members",

@@ -293,26 +293,11 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
   // place recorded before it opened stands until the reader scrolls.
   const behindModal = (region: ReadingRegion | null) =>
     !nativeModalAdmits(region?.body ?? pageDocument());
-  // The places the document's arrival returned the reader to. One they haven't left since
-  // is still theirs as the document goes, even where the page no longer draws it, as while
-  // a widget they were reading fails.
-  const arrived = new WeakSet<ReadingPlace>();
-  const standing = (region: ReadingRegion | null, leaving: boolean) => {
-    const place = places.get(region?.id ?? PAGE);
-    const box = effectiveScroller(region);
-    const stays = () =>
-      place &&
-      arrived.has(place.reading) &&
-      !readerChose(box, place.choices) &&
-      !inputSince(box, place.inputs);
-    return (
-      ((behindModal(region) || (leaving && stays())) && place?.reading) ||
-      capturePlace(region)
-    );
-  };
-  const departingView = () => captureView(true);
+  const standing = (region: ReadingRegion | null) =>
+    (behindModal(region) && places.get(region?.id ?? PAGE)?.reading) ||
+    capturePlace(region);
 
-  function captureView(leaving = false): CapturedView {
+  function captureView(): CapturedView {
     dropGonePlaces();
     const active = activeReadingRegion(readingRegions());
     const regions: Record<string, ReadingPlace> = Object.fromEntries(
@@ -322,11 +307,11 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
       if (!shownRegionBounds(region)) continue;
       if (regionScrollBehavior(region) !== "bounded" && region.id !== active?.id)
         continue;
-      const reading = standing(region, leaving);
+      const reading = standing(region);
       if (reading) regions[region.id] = reading;
     }
     return {
-      page: standing(null, leaving),
+      page: standing(null),
       partShown: fragmentShown(fragmentAddress(location.hash)),
       revision: get(runtimeAtoms.revision),
       activeRegion: active?.id,
@@ -1293,7 +1278,7 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
       () => {
         if (anchoringIsReady() && !history.pendingRestoration()?.owes())
           savedViews.set({
-            ...departingView(),
+            ...captureView(),
             newestShown: Math.max(
               savedView?.newestShown ?? 0,
               get(runtimeAtoms.revision) ?? 0,
@@ -1343,8 +1328,6 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
         standWhereLeft();
         stopHearing();
         if (!currentIntent()) return;
-        for (const reading of [left?.page, ...Object.values(left?.regions ?? {})])
-          if (reading) arrived.add(reading);
         await history.returnToRecord(restoration, url, restoreOnceDrawn);
         // A URL aimed somewhere has already landed there (`landFragment`).
         if (
@@ -1369,7 +1352,6 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
   return {
     departing,
     captureView,
-    departingView,
     restoreThroughRevision,
     releaseHolds: () => holds.clear(),
     captureEditingContinuity,

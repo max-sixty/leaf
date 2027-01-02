@@ -1,0 +1,105 @@
+:root {
+  color-scheme: light dark;
+  --lf-paper: light-dark(#fbfbfc, #16191f);
+  --lf-ink: light-dark(#1d2430, #e6e9ef);
+  --lf-accent: light-dark(#2456b8, #8fb2ff);
+}
+body { background: var(--lf-paper); color: var(--lf-ink); font: 16px/1.5 system-ui, sans-serif; }
+h1 { margin: 0 0 0.4rem; font-size: 1.6rem; line-height: 1.25; text-wrap: balance; }
+main > p { margin: 0 0 1rem; }
+
+#empty-inbox .windows {
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
+  gap: 1.25rem;
+}
+#empty-inbox[data-lf-playground-field-window="full"] .windows {
+  grid-template-columns: minmax(0, 1fr);
+}
+#empty-inbox figure { margin: 0; min-inline-size: 0; }
+#own-heading-field, #own-line-field { flex: 1 1 100%; }
+#empty-inbox label:has(> input:disabled) { display: none; }
+
+/* The mail app's own look: always light, whatever the page's theme. */
+.app {
+  color-scheme: light;
+  display: grid;
+  grid-template: 28px 1fr / 128px minmax(0, 1fr);
+  block-size: 420px;
+  overflow: hidden;
+  border: 1px solid #b8bdc7;
+  border-radius: 10px;
+  background: #fff;
+  color: #1d2430;
+  font: 14px/1.45 system-ui, sans-serif;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.14);
+}
+.app .bar {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-inline: 11px;
+  background: #e4e7ed;
+  border-block-end: 1px solid #cfd4dd;
+}
+.app .bar i { inline-size: 10px; block-size: 10px; border-radius: 50%; background: #b3bac6; }
+.app .side {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 8px;
+  background: #f2f4f8;
+  border-inline-end: 1px solid #dde1e8;
+}
+.app .side b { padding: 0 9px 8px; font-size: 15px; }
+.app .side span { padding: 5px 9px; border-radius: 6px; }
+.app .side .on { background: #d9e4fa; color: #1c4797; font-weight: 600; }
+.app .pane { display: grid; place-items: center; padding: 12px; background: #fff; }
+
+.message {
+  --pic: 104px; --head: 20px; --text: 14px;
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  max-inline-size: 100%;
+}
+[data-lf-playground-field-size="small"] .message { --pic: 72px; --head: 16px; --text: 13px; }
+[data-lf-playground-field-size="large"] .message { --pic: 152px; --head: 26px; --text: 16px; }
+.message .pic { inline-size: var(--pic); block-size: auto; margin-block-end: 14px; }
+.message p { margin: 0; max-inline-size: 24em; overflow-wrap: anywhere; text-wrap: balance; }
+.message .heading { font-size: var(--head); font-weight: 650; line-height: 1.25; }
+.message .line { margin-block-start: 5px; font-size: var(--text); color: #586274; }
+.message .go {
+  margin-block-start: 16px;
+  padding: 0.45em 1em;
+  border-radius: 7px;
+  background: #2c62c9;
+  color: #fff;
+  font-size: var(--text);
+  font-weight: 600;
+}
+#empty-inbox:not([data-lf-playground-field-picture="envelope"]) .envelope,
+#empty-inbox:not([data-lf-playground-field-picture="sunrise"]) .sunrise,
+#empty-inbox:not([data-lf-playground-field-next="read"]) .read,
+#empty-inbox:not([data-lf-playground-field-next="write"]) .write { display: none; }
+
+/* In view while the settings beside them scroll. */
+@media (width >= 1220px) {
+  #empty-inbox[data-lf-playground-field-window="beside"] .windows {
+    position: sticky;
+    inset-block-start: calc(var(--lf-top, 0px) + 0.5rem);
+    align-self: start;
+  }
+}
+/* Too narrow for two windows abreast, so the view has nothing to switch. */
+@media (width < 1220px) {
+  #empty-inbox > form:has(#window) { display: none; }
+}
+@media (width < 36rem) {
+  .app { block-size: 330px; }
+  .message, [data-lf-playground-field-size] .message { zoom: 0.9; }
+  .app { grid-template-columns: 92px minmax(0, 1fr); font-size: 13px; }
+  .app .side { padding-inline: 4px; }
+}

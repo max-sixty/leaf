@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>All-read inbox</title>
+<meta name="description" content="Try what the mail app shows once every message has been read, and send the version to build.">
+<link rel="stylesheet" href="/page/styles.css">
+<script type="module" src="/page/words.js"></script>
+</head>
+<body>
+<main class="layout-column">
+  <h1>What should the inbox show once all mail is read?</h1>
+  <p id="intro">Today the app goes blank white after the last message, as if it had broken. Try the settings, then send the version you want put in. I haven’t seen your app, so this window and its folders are a stand-in.</p>
+
+  <lf-playground id="empty-inbox" label="What should the inbox show once all mail is read?" controls="rail" data-width="available">
+    <form>
+      <fieldset id="presets">
+        <button id="preset-words" type="button" commandfor="empty-inbox" command="--set" value="words=none-unread&amp;picture=none&amp;size=small&amp;next=nothing">Just say so <small>Two quiet lines, no picture and no button</small></button>
+        <button id="preset-onward" type="button" commandfor="empty-inbox" command="--set" value="words=caught-up&amp;picture=envelope&amp;size=medium&amp;next=read"><span class="lf-recommended">Say so, then lead on</span> <small>Shows that nothing is broken, and leads back to the mail they’ve read</small></button>
+        <button id="preset-moment" type="button" commandfor="empty-inbox" command="--set" value="words=all-done&amp;picture=sunrise&amp;size=large&amp;next=nothing">Make a moment of it <small>A big sunrise, and nothing more to do</small></button>
+      </fieldset>
+      <fieldset>
+        <fieldset id="words">
+          <legend>What it says</legend>
+          <label id="words-caught-up"><input type="radio" name="words" value="caught-up" checked> You’re all caught up <small>New mail will show up here.</small></label>
+          <label id="words-none-unread"><input type="radio" name="words" value="none-unread"> No unread mail <small>You’ve read everything in your inbox.</small></label>
+          <label id="words-all-done"><input type="radio" name="words" value="all-done"> That’s everything <small>Enjoy the quiet.</small></label>
+          <label id="words-own"><input type="radio" name="words" value="own"> My own words <small>Type them in the two boxes.</small></label>
+        </fieldset>
+        <label id="own-heading-field" for="own-heading">Your heading
+          <input id="own-heading" name="own-heading" maxlength="60" autocomplete="off" disabled></label>
+        <label id="own-line-field" for="own-line">Your line under it
+          <input id="own-line" name="own-line" maxlength="120" autocomplete="off" disabled></label>
+        <fieldset id="picture">
+          <legend>Picture</legend>
+          <label id="picture-none"><input type="radio" name="picture" value="none"> None <small>Words alone</small></label>
+          <label id="picture-envelope"><input type="radio" name="picture" value="envelope" checked> Envelope <small>An opened envelope with a tick</small></label>
+          <label id="picture-sunrise"><input type="radio" name="picture" value="sunrise"> Sunrise <small>A sun coming up over hills</small></label>
+        </fieldset>
+        <fieldset id="size">
+          <legend>Size, words and picture</legend>
+          <label id="size-small"><input type="radio" name="size" value="small"> Small <small>Heading 16 px, picture 72 px</small></label>
+          <label id="size-medium"><input type="radio" name="size" value="medium" checked> Medium <small>Heading 20 px, picture 104 px</small></label>
+          <label id="size-large"><input type="radio" name="size" value="large"> Large <small>Heading 26 px, picture 152 px</small></label>
+        </fieldset>
+        <fieldset id="next">
+          <legend>Something to do next</legend>
+          <label id="next-nothing"><input type="radio" name="next" value="nothing"> Nothing <small>No button</small></label>
+          <label id="next-read"><input type="radio" name="next" value="read" checked> Show read mail <small>A button that lists the mail they’ve read</small></label>
+          <label id="next-write"><input type="radio" name="next" value="write"> Write a message <small>A button that opens a new message</small></label>
+        </fieldset>
+      </fieldset>
+      <footer>
+        <button>Put this version in</button>
+        <button type="reset">Reset</button>
+      </footer>
+    </form>
+    <form>
+      <fieldset>
+        <fieldset id="window">
+          <legend>Window</legend>
+          <label id="window-beside"><input type="radio" name="window" value="beside" checked> Side by side</label>
+          <label id="window-full"><input type="radio" name="window" value="full"> Full width</label>
+        </fieldset>
+      </fieldset>
+    </form>
+    <div class="windows">
+      <figure id="proposed">
+        <figcaption><strong>Proposed</strong> <p>Follows your settings.</p></figcaption>
+        <div class="app">
+        <div class="bar" aria-hidden="true"><i></i><i></i><i></i></div>
+        <div class="side">
+          <b>Mail</b>
+          <span class="on">Inbox</span><span>Starred</span><span>Sent</span><span>Drafts</span><span>Archive</span><span>Bin</span>
+        </div>
+        <div class="pane">
+          <div class="message">
+            <svg id="shown-envelope" class="pic envelope" viewBox="0 0 120 100" role="img" aria-label="Opened envelope with a tick">
+              <path d="M16 44 60 12l44 32v46a4 4 0 0 1-4 4H20a4 4 0 0 1-4-4z" fill="#b9cdf3"/>
+              <path d="M28 20h64v50H28z" fill="#fff" stroke="#8ba9e4" stroke-width="2"/>
+              <path d="m46 42 10 10 19-20" fill="none" stroke="#2c62c9" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="m16 46 44 28 44-28v44a4 4 0 0 1-4 4H20a4 4 0 0 1-4-4z" fill="#dbe6fb" stroke="#8ba9e4" stroke-width="2" stroke-linejoin="round"/>
+            </svg>
+            <svg id="shown-sunrise" class="pic sunrise" viewBox="0 0 120 100" role="img" aria-label="Sun coming up over hills">
+              <path d="M60 8v10M27 21l7 8M93 21l-7 8M10 50h10M100 50h10" stroke="#f0b13c" stroke-width="5" stroke-linecap="round"/>
+              <circle cx="60" cy="54" r="26" fill="#f8c95c"/>
+              <path d="M4 94V74q28-22 58-4t54-6v30z" fill="#9cc7a4"/>
+              <path d="M4 94V84q34-14 62-3t50-3v16z" fill="#5f9f70"/>
+            </svg>
+            <p class="heading" id="shown-heading">You’re all caught up</p>
+            <p class="line" id="shown-line">New mail will show up here.</p>
+            <span class="go read">Show read mail</span>
+            <span class="go write">Write a message</span>
+          </div>
+        </div>
+        </div>
+      </figure>
+      <figure id="existing">
+        <figcaption><strong>Existing</strong> <p>Blank once the last message is read.</p></figcaption>
+        <div class="app">
+        <div class="bar" aria-hidden="true"><i></i><i></i><i></i></div>
+        <div class="side">
+          <b>Mail</b>
+          <span class="on">Inbox</span><span>Starred</span><span>Sent</span><span>Drafts</span><span>Archive</span><span>Bin</span>
+        </div>
+        <div class="pane"></div>
+        </div>
+      </figure>
+    </div>
+  </lf-playground>
+
+</main>
+</body>
+</html>

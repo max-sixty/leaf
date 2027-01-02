@@ -297,7 +297,7 @@ test("a row settled in words isn't left: Enter passes it, Done leaves it out, an
   });
   sceneTest(Table, makeProps({ marks, settled: "all" }), (s) => {
     withKeysShown(s);
-    s.expect(Locator.className("lf-table-count")).toHaveText("None left: press Done");
+    s.expect(Locator.className("lf-table-count")).toHaveText("None left");
     s.expect(Locator.attr("id", "csv")).toHaveAttribute(
       "data-lf-table-row",
       "answered",

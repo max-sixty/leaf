@@ -324,28 +324,48 @@ test("a row answered in a comment settles without moving the marks, and the user
   await sending(page, "the last row", () => answer(page, "csv", "Keep").click());
   await expect(count).toHaveText("None left: press Done");
 
-  // Words replace a press, which leaves no mark of the user's on the row.
-  await saveSource(
-    served,
-    page,
-    settled
-      .replace('<tr id="nav"', '<tr id="nav" invalidated settled')
-      .replace('<lf-table id="branches"', '<lf-table id="branches" settled'),
-  );
+  // Marks that no Done has sent keep the question open, though no row is left.
+  await expectQuestions(page, 1);
+  await sending(page, "Done with no row left", () => done.click());
+  await expect(count).toHaveText("Sent, none left");
+  await expectQuestions(page, 0);
+
+  // Words replace a press, which leaves no mark of the user's on the row, and the Done that
+  // sent it no longer stands. The other marks do.
+  const replaced = settled.replace('<tr id="nav"', '<tr id="nav" invalidated settled');
+  await saveSource(served, page, replaced);
   await stands(page, {
     csv: ["answered", "Keep"],
     nav: ["settled", ""],
     tax: ["settled", ""],
+    pdf: ["answered", "Keep"],
   });
-  await expectQuestions(page, 0);
+  await expect(done).toHaveAttribute("aria-pressed", "false");
+  await expect(count).toHaveText("None left: press Done");
+  await expectQuestions(page, 1);
 
-  // A press on a settled row is the user's, and comes before the agent's account.
+  // A settled table asks for nothing, and its Done still sends a change of mind.
+  await saveSource(
+    served,
+    page,
+    replaced.replace('<lf-table id="branches"', '<lf-table id="branches" settled'),
+  );
+  await expect(count).toHaveText("None left");
+  await expectQuestions(page, 0);
   await sending(page, "a press on a settled row", () =>
     answer(page, "tax", "Delete").click(),
   );
   await stands(page, { tax: ["answered", "Delete"] });
+  await sending(page, "Done on a settled table", () => done.click());
+  await expect(count).toHaveText("Sent, none left");
   await sending(page, "the press again", () => answer(page, "tax", "Delete").click());
   await stands(page, { tax: ["settled", ""] });
+  // The ring's key follows the count, whose words changed as Done was taken back and as
+  // the table settled.
+  drainBrowserErrors(page, {
+    code: "moved-without-input",
+    node: ["#text", "span.lf-table-key"],
+  });
 });
 
 test("a filter that swaps rows of one height moves the count", async ({

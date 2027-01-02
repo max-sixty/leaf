@@ -120,6 +120,7 @@ function read(widget: Pick<TableProps, "attrs" | "children" | "state">) {
   // An answer that a revision no longer offers is no answer to it.
   const offered = (answer: unknown) => answers.find((each) => each === answer) ?? "";
   const units = widget.state?.mark?.units ?? {};
+  const settled = Object.hasOwn(widget.attrs, "settled");
   const [table] = elements(widget, "table");
   if (!table) problems.push("lf-table wraps one <table>, as its own child");
   else if (!elements(table, "thead").length)
@@ -141,8 +142,8 @@ function read(widget: Pick<TableProps, "attrs" | "children" | "state">) {
     const given = units[id]?.detail;
     const ruling = offered(given?.answer);
     const recommended = offered(ruling ? given?.recommended : advised);
-    const settled = [widget, node].some(({ attrs }) => Object.hasOwn(attrs, "settled"));
-    const stands = ruling ? "answered" : settled ? "settled" : "left";
+    const ended = settled || Object.hasOwn(node.attrs, "settled");
+    const stands = ruling ? "answered" : ended ? "settled" : "left";
     rows.set(node, { id, name, recommended, ruling, stands });
   }
   const list = [...rows.values()];
@@ -170,6 +171,8 @@ function read(widget: Pick<TableProps, "attrs" | "children" | "state">) {
     done: sent !== null && list.every(({ id, ruling }) => (sent[id] ?? "") === ruling),
     /** Whether the agent has that answer. */
     delivered: Boolean(done?.delivered),
+    /** Whether the agent ended the table's question, which then asks for no press. */
+    settled,
     problems,
   };
 }
@@ -414,8 +417,18 @@ export const Table = Html.component({
   },
   view: (h, { at, hidden }) => {
     const { readonly, children } = h.props;
-    const { answers, table, rows, list, answered, left, done, delivered, problems } =
-      read(h.props);
+    const {
+      answers,
+      table,
+      rows,
+      list,
+      answered,
+      left,
+      done,
+      delivered,
+      settled,
+      problems,
+    } = read(h.props);
     // The row the columns are named in.
     const head = elements(table, "thead")
       .flatMap((section) => elements(section, "tr"))
@@ -423,7 +436,6 @@ export const Table = Html.component({
     const columns = head ? cellsOf(head).map(words) : [];
     const facts = Math.max(0, ...[...rows.keys()].map((row) => cellsOf(row).length));
     const takes = live(h.props);
-    const settled = Object.hasOwn(h.props.attrs, "settled");
     const shows = ({ id }: Row) => !hidden.includes(id);
     const stop =
       [...list.filter(({ id }) => id === at), ...left, ...list].find(shows) ?? list[0];
@@ -578,7 +590,7 @@ export const Table = Html.component({
                 .class("lf-table-count")
                 .children(
                   count,
-                  takes && !open.length && !done && answered.length > 0
+                  takes && !settled && !open.length && !done && answered.length > 0
                     ? h.span.class("lf-table-press").children(": press Done")
                     : null,
                   hid ? ` \u00b7 ${hid} hidden` : null,

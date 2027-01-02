@@ -3320,9 +3320,15 @@ export function watchShifts({
       const row = source
         .closest(":has(.lf-thread-reply)")
         ?.querySelector(":scope > .lf-thread-reply, :scope > :has(.lf-thread-reply)");
-      const over = (at) =>
-        restingBox(source, at).bottom - (restingBox(row, at)?.top ?? Infinity);
-      const uncovered = Math.max(0, over(first) - Math.max(0, over(last)));
+      // How much of the row the thread's turns stand over.
+      const over = (at) => {
+        const turns = restingBox(source, at),
+          under = restingBox(row, at);
+        return under && under.left < turns.right && turns.left < under.right
+          ? Math.max(0, turns.bottom - under.top)
+          : 0;
+      };
+      const uncovered = Math.max(0, over(first) - over(last));
       uncovers = uncovered ? row : null;
       const rise =
         placed || around.every(({ at }) => paintAt(port, at)?.rises)

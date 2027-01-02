@@ -343,6 +343,7 @@ export function threadAnswers({
     const margin = Number.parseFloat(getComputedStyle(body).marginBlockStart);
     const lifted = margin + stood + rest.top - at.bottom - at.height;
     const over = box()!.closest(".lf-fp-opened") ?? transcript();
+    const panelRow = row.closest(".lf-fp-row");
     const ms = motionTime("--lf-motion-fold", sent);
     const parts = [
       motion(
@@ -361,17 +362,13 @@ export function threadAnswers({
         ms,
       ),
       motion(row, { opacity: [0, 0, 1], offset: [0, 0.65, 1] }, ms),
-      motion(
-        row.closest(".lf-fp-row") ?? row,
-        { backgroundImage: ["none", "none"], offset: [0, 0.8] },
-        ms,
-      ),
+      panelRow &&
+        motion(panelRow, { backgroundImage: ["none", "none"], offset: [0, 0.8] }, ms),
     ];
     shrink.cancel();
     // What the user does in the box next shows at once, with everything at rest.
     const end = () => parts.forEach((part) => part?.cancel());
-    for (const act of ["input", "mousedown", "focusin"])
-      row.addEventListener(act, end, { once: true });
+    row.addEventListener("focusin", end, { once: true });
     return parts;
   }
 

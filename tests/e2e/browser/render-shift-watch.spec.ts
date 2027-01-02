@@ -1339,15 +1339,20 @@ test("an answer's rise stays permitted in the run its card's own opening began",
 test("a card rises by the reply row its sent message uncovers, and no further", async ({
   browser,
 }) => {
-  // The message grows 40px and comes up 30px off the row it started over.
-  for (const extra of [0, 7])
-    await stepPage(browser, `uncovered row extra=${extra}`, async (page) => {
+  // The message grows 40px and comes up 30px off the row it started over. A row in another
+  // card uncovers nothing.
+  for (const { extra, uncovered, row } of [
+    { extra: 0, uncovered: 30, row: "margin-top:-30px" },
+    { extra: 7, uncovered: 30, row: "margin-top:-30px" },
+    { extra: 30, uncovered: 0, row: "position:fixed;left:600px;bottom:0;width:280px" },
+  ])
+    await stepPage(browser, `uncovered=${uncovered} extra=${extra}`, async (page) => {
       await openDoc(
         page,
         `<!doctype html><body style="margin:0;font:16px monospace">
         <section id="port" data-lf-runtime data-lf-rises style="position:fixed;left:0;bottom:0;width:280px">
         <button id="head" style="display:block">Close</button><div id="source" data-lf-reflow="append"><p style="margin:0;height:40px">Reading.</p></div>
-        <div id="row" class="lf-thread-reply" style="height:44px;margin-top:-30px"></div></section></body>`,
+        <div id="row" class="lf-thread-reply" style="height:44px;${row}"></div></section></body>`,
       );
       await paint(page);
       const top = () => page.evaluate<number>(`head.getBoundingClientRect().top`);
@@ -1356,7 +1361,7 @@ test("a card rises by the reply row its sent message uncovers, and no further", 
         `(()=>{const p=Object.assign(document.createElement("p"),{textContent:"Sent."});p.style.cssText="margin:0;height:40px";source.append(p);row.style.marginTop="0";port.style.paddingBottom="${extra}px";})()`,
       );
       await paint(page);
-      expect(await top()).toBe(before - 70 - extra);
+      expect(await top()).toBe(before - 40 - uncovered - extra);
       if (extra) await expectNamedMove(page, "button#head");
     });
 });

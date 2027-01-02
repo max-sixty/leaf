@@ -45,7 +45,7 @@ import {
   type KernelEventKindSpec,
   type StateDefinition,
   type VerbSpec,
-  clearsAnswer,
+  clears,
   detailSchema,
   elementDeclaration,
   kernelEventKinds,
@@ -758,7 +758,7 @@ const declaredEventError = (
   if (spec === null) {
     return makeFinding("undeclared-verb", named);
   }
-  if (clearsAnswer(entry, event)) return null;
+  if (clears(entry!, event)) return null;
   const complaint = schemaComplaint(detailSchema(entry!, spec), event.detail);
   if (complaint !== null) {
     return makeFinding("invalid-detail", { ...named, ...complaint });

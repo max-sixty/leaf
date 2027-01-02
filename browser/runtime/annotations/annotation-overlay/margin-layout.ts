@@ -1095,9 +1095,14 @@ function standLayout(
     // the rows after the first read no column: a column read restyles the page, and a
     // first paint registers every row.
     watchFirstGeometry();
-    // An undone decision's pair stands by its words again, rather than holding the place
-    // its Undo gave way to.
-    if (before?.options.answers === "settled" && options.answers === "waiting")
+    // An undone decision's pair stands by its words again in the rail, rather than holding
+    // the place its Undo gave way to. A pin keeps its seat: let go here, it was seated by
+    // words still unfolding, and moved again under the pointer once they had.
+    if (
+      before?.options.answers === "settled" &&
+      options.answers === "waiting" &&
+      postures.get(row) === "rail"
+    )
       pushes.delete(row);
     if (
       before &&

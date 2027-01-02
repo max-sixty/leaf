@@ -63,7 +63,7 @@ import {
   Effect,
   Layer,
   Option,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { standingReactions } from "../margin-reactions.js";
 import {
   boxAnchor,

@@ -22,11 +22,11 @@
      (readings/formulas.js). They are the page's words to every reader of its text, the file
      the server reads and a comment's quote among them, so a quote across an age holds
      the time the author wrote and still finds its passage after the age has ticked,
-     where a quote of the age would lose it at the next tick. An age pays what a
-     formula pays for that: a thread's mark stands on the words round it and not on
-     it, and Leaf's page search finds the written time and not the age. A served
-     page draws the words until the runtime has defined the element. A file that runs no script can't keep an age, so a static
-     export draws the words too, or the clock time of a moment where the author wrote
+     where a quote of the age would lose it at the next tick. An age pays for
+     that: a thread's mark stands on the words round it and not on it, and Leaf's page
+     search finds the written time and not the age. A served page draws the words until
+     the runtime has defined the element. A file that runs no script can't keep an age,
+     so a static export draws the words too, or the clock time of a moment where the author wrote
      none (server/pages/static-export.js).
    - It is an Effect UI component published as a custom element
      (`BrowserHost.defineElement`), each age a small root of its own in its shadow root,
@@ -54,7 +54,7 @@
      an inline block takes no underline or strike from a link or an `<s>` round it,
      parts from an opening bracket before it, lets a comma after it start the next
      line, and is undone by a page that restyles the element. */
-import { BrowserHost, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
+import { BrowserHost, Effect, Html, Mount, Schema, Stream } from "/vendor/effect.js";
 import { clockTime } from "./lib/clock-time.js";
 import { setAttrIfChanged } from "./lib/dom-diff.js";
 import { AgeWords } from "./state/clock.js";

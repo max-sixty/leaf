@@ -72,7 +72,7 @@ export const CardFace = Schema.Struct({
 });
 export type CardFace = typeof CardFace.Type;
 
-/** What a card reports up to its enclosing `BoardCardShare` scope. */
+/** What a card reports up to its board (`CardChoiceShare`). */
 export const CardChoiceReport = Schema.Struct({
   id: Schema.String,
   choice: Schema.NullOr(Choice),
@@ -104,6 +104,12 @@ export const BoardCardShare = Component.sharedKey({
   schema: Schema.NullOr(CardFace),
   message: BoardCardMessage,
   receives: BOARD_CARD_TAGS,
+});
+
+/** Share key `lf-board` provides around all its cards, collecting their reports. */
+export const CardChoiceShare = Component.sharedKey({
+  name: "BoardCardChoices",
+  schema: Schema.Null,
   reports: CardChoiceReport,
 });
 
@@ -233,8 +239,9 @@ export const Card = Html.component({
   model: Schema.Null,
   message: CardMessage,
   reads: {
-    face: {
-      provider: BoardCardShare,
+    face: { provider: BoardCardShare, optional: true },
+    choices: {
+      provider: CardChoiceShare,
       optional: true,
       report: (_model, props): CardChoiceReport => ({
         id: props.id ?? "",

@@ -20,7 +20,7 @@ import {
   Schema,
   UiAtom,
   UiSchema,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 import type { KeyScope } from "../../dom/keyboard/key-reading.js";
 import { KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
@@ -30,8 +30,8 @@ import { walkStepRows } from "../../shared/keys.js";
 import { counted, excerptWords } from "../../shared/text-format.js";
 import { Destination, ViewEvents } from "./dialog.js";
 import { type Room, ReadRoom, layOut } from "./map.js";
-import { redline } from "./story.js";
-import { dayOf, lasted } from "./time-history.js";
+import { DAY, redline } from "./story.js";
+import { lasted } from "./time-history.js";
 import { type Mark, type Unseen, unseenAtom } from "./unseen-history.js";
 
 const UnseenReading = UiAtom.share(unseenAtom, { name: "PageUnseen.reading" });
@@ -281,7 +281,7 @@ const summaryOf = ({ marks, fresh, rewritten, began, unknown }: Unseen) => {
   if (rewritten)
     return `About ${about(rewritten)} words here were rewritten after they had been on your screen.`;
   return unknown
-    ? `Nothing here is new to your screen since ${dayOf(began)}.`
+    ? `Nothing here is new to your screen since ${DAY.format(began)}.`
     : "Everything here has been on your screen.";
 };
 

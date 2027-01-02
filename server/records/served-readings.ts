@@ -298,6 +298,10 @@ const CompactActivityBase = {
     Schema.optionalKey(Schema.NullOr(ServedCall)),
     "The call the harness refused in the last turn, while that turn owes an answer, or null.",
   ),
+  failure: doc(
+    Schema.optionalKey(Schema.NullOr(Schema.String)),
+    "While `stopped`, what the harness told the user in its own window of the request that failed, such as a usage limit and when it resets, or null.",
+  ),
 };
 
 const compactActivityBranches = <F extends Schema.Struct.Fields>(extra: F) =>
@@ -389,6 +393,10 @@ const WorkflowBase = {
   delivered: doc(
     Schema.Boolean,
     "Whether a turn of the agent's has taken it in: a harness opened it into one, handed it back, or the agent started or began answering it.",
+  ),
+  waits_on: doc(
+    Schema.NullOr(Schema.Struct({ call: NullableString })),
+    "While no turn has taken it in and the session is at work: the call the session has to finish first, in the agent's own words, or null where the page has no work in hand or the session runs no call it described.",
   ),
   ts: NullableString,
   delivery_seq: NullableInt,

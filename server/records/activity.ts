@@ -35,6 +35,7 @@ import type {
   ServedWorkflowState,
 } from "./served-readings";
 import {
+  type DistributiveOmit,
   STRANDED,
   type WorkStatusState,
   type WorkRecord,
@@ -106,6 +107,9 @@ const isQuiet = (
 
 export type SessionPhase = "unstarted" | "open" | "closed" | "ended";
 
+/** What the agent said of a call it made, and whether that call has yet to return. */
+export type SessionCall = ServedDoing & { readonly open: boolean };
+
 export interface PresenceReading {
   readonly session_alive: boolean | null;
   readonly listening: boolean;
@@ -118,6 +122,8 @@ export interface PresenceReading {
   readonly turn_opened?: string | null;
   readonly turn_closed?: string | null;
   readonly turn_cut?: boolean;
+  readonly cut_turns?: ReadonlyArray<string>;
+  readonly failure?: string | null;
   readonly held?: Readonly<{
     readonly call: ServedCall;
     readonly refused_turn?: string | null;
@@ -129,7 +135,7 @@ export interface PresenceReading {
     readonly state: string | null;
     readonly since: string | null;
   }> | null;
-  readonly doing?: ServedDoing | null;
+  readonly doing?: SessionCall | null;
   readonly cursor?: number;
   readonly [key: string]: unknown;
 }
@@ -170,7 +176,7 @@ export interface Turn {
   readonly cut: boolean;
 }
 
-export type ServedAnswer = ServedWorkflow & {
+export type ServedAnswer = DistributiveOmit<ServedWorkflow, "waits_on"> & {
   readonly task: string;
   readonly queued: boolean;
   readonly handling: boolean;
@@ -233,6 +239,7 @@ export const startHolds = (
   ) {
     return true;
   }
+  if (start.turn && present.cut_turns?.includes(start.turn)) return false;
   const began = parseMoment(present.session_began);
   const startTs = parseMoment(start.ts);
   return (
@@ -371,7 +378,7 @@ const startLapse = (
   return isQuiet(start.ts, now, WORKING_GRACE) ? "quiet" : null;
 };
 
-type WorkflowStatus = Types.Mutable<ServedWorkflow> & {
+type WorkflowStatus = Types.Mutable<DistributiveOmit<ServedWorkflow, "waits_on">> & {
   queued: boolean;
   handling: boolean;
 };
@@ -802,8 +809,10 @@ export const canonicalActivity = (
   const lineAt = detail === "" ? null : parseMoment(ts);
   const calledAt = parseMoment(called?.since);
   const doing =
-    calledAt !== null && (lineAt === null || DateTime.isGreaterThan(calledAt, lineAt))
-      ? called
+    called !== null &&
+    calledAt !== null &&
+    (lineAt === null || DateTime.isGreaterThan(calledAt, lineAt))
+      ? { text: called.text, since: called.since }
       : null;
 
   const servedAnswers: Array<ServedAnswer> = answers.map((item) => ({
@@ -822,8 +831,15 @@ export const canonicalActivity = (
     else if (bucket === "undelivered") counts.undelivered++;
   }
 
+  // Input reaches a working session only between its steps. Like `doing`, the call's words
+  // show only on a page with work in hand: anyone with the page's link can read them.
+  const waitsOn =
+    turn.step?.kind === "working" ? { call: called?.open ? called.text : null } : null;
   const servedWorkflowsList: Array<ServedWorkflow> = mutableWorkflows.map(
-    ({ queued: _q, handling: _h, ...wf }) => wf,
+    ({ queued: _q, handling: _h, ...wf }) => ({
+      ...wf,
+      waits_on: wf.delivered ? null : waitsOn,
+    }),
   );
   const nextTransition = earliestMoment(deadlines);
   const shared = {
@@ -836,6 +852,7 @@ export const canonicalActivity = (
       nextTransition !== null ? DateTime.formatIsoOffset(nextTransition) : null,
     step: turn.step,
     refused: unanswered.length > 0 ? present.held!.call : null,
+    failure: reason === "stopped" ? (present.failure ?? null) : null,
     workflows: servedWorkflowsList,
     own_tasks: ownTasks,
     records: resolveRecordStatuses(updates, servedWorkflowsList),

@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { useBoot } from "./boot.mjs";
-import { Atom, Context, Effect, Exit, Layer, Scope } from "/vendor/effect-ui.js";
+import { Atom, Context, Effect, Exit, Layer, Scope } from "/vendor/effect.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { blurToReading } from "/runtime/readings/focus-return.js";
@@ -650,7 +650,10 @@ test("empty thread and question walks announce No open threads and No questions"
   const sharedLayers = Layer.mergeAll(
     notificationsLayer,
     Layer.succeed(ThreadWalk, emptyWalk),
-    Layer.succeed(PageNavigation, { questions: emptyWalk }),
+    Layer.succeed(PageNavigation, {
+      questions: emptyWalk,
+      openQuestions: emptyWalk,
+    }),
     Layer.succeed(AnchorTravel, { arrive: () => Promise.resolve(false) }),
     Layer.succeed(Versions, { endComparison: () => {} }),
     documentRuntime.layer,

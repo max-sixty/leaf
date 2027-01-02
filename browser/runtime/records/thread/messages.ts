@@ -22,7 +22,7 @@ import {
   Mount,
   Schema,
   UiAtom,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { DOMPurify } from "/vendor/purify.esm.js";
 import { contents, registered } from "../../lib/effect-helpers.js";
 import { tooltipFace } from "../../shared/tooltip.js";
@@ -60,6 +60,7 @@ import {
   threadAtWork,
   threadTurn,
   threadWord,
+  waitWords,
   workflowWord,
 } from "./workflow.js";
 import {
@@ -984,6 +985,7 @@ export function messageReading(
     base: message.content_version,
     workflow,
     workflowWord: workflowWord(workflow, agent),
+    waitWords: workflow && waitWords(workflow, agent),
     // An own task's word opens Tasks at the task's row (`showTask`).
     opens: "Open Tasks",
     body: Object.freeze({

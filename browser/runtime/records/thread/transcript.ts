@@ -80,11 +80,12 @@ import {
   Stream,
   UiAtom,
   UiSchema,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { counted } from "../../lib/text-format.js";
 import { focusDestination } from "../../dom/focus.js";
 import { elementBorderFrame } from "../../dom/element-axes.js";
 import { layoutPx } from "../../lib/dom-diff.js";
+import { TitleWhereCut } from "../../lib/tooltip.js";
 import { sizeObserver } from "../../lib/frame-pass.js";
 import { worksInside } from "../../dom/widget-elements.js";
 import { drawNodes } from "../../readings/authored-tree.js";
@@ -323,9 +324,9 @@ const MarkdownWords = Mount.make(
 );
 
 // A step's face keeps the room of the tallest step it has shown at its width, so a
-// shorter one that takes its place leaves the reply box under it where it stands.
-function holdStepRoom(face: HTMLElement) {
-  const words = face.querySelector<HTMLElement>(".lf-thread-working-words")!;
+// shorter one that takes its place leaves the reply box under it where it stands. What a
+// message waits for keeps its room the same way once the agent has taken the message in.
+function holdStepRoom(face: HTMLElement, words: HTMLElement) {
   let width = 0;
   let tallest = 0;
   const sizes = sizeObserver(() => {
@@ -347,7 +348,10 @@ const FaceArrival = Mount.make(
     Effect.acquireRelease(
       Effect.sync(() => ({
         played: tint ? arrivalTint(face) : null,
-        letGo: holdStepRoom(face),
+        letGo: holdStepRoom(
+          face,
+          face.querySelector<HTMLElement>(".lf-thread-working-words")!,
+        ),
         unwatch: restSheenOutOfView(face),
       })),
       ({ played, letGo, unwatch }) =>
@@ -357,6 +361,13 @@ const FaceArrival = Mount.make(
           unwatch();
         }),
     ).pipe(Effect.andThen(Effect.never), Effect.as(Component.noop)),
+);
+
+const WaitRoom = Mount.make("ThreadMessages.wait", {}, (box: HTMLElement) =>
+  Effect.acquireRelease(
+    Effect.sync(() => holdStepRoom(box, box.querySelector<HTMLElement>("span")!)),
+    (letGo) => Effect.sync(letGo),
+  ).pipe(Effect.andThen(Effect.never), Effect.as(Component.noop)),
 );
 
 // ---------------------------------------------------------------------------
@@ -1359,6 +1370,17 @@ const ThreadMessageNoDeps = Html.component({
         copyKeys(h, copying, message, h.reads.here),
         head,
         body,
+        message.workflow
+          ? h.div
+              .key("wait")
+              .class("lf-msg-wait")
+              .onMount(WaitRoom({}))
+              .children(
+                h.span
+                  .onMount(TitleWhereCut({}))
+                  .children(message.waitWords && voicedNodes(h, message.waitWords)),
+              )
+          : null,
         reactKeys(h, message, copying, { palette, reacting: model.reacting }),
         message.reactions
           ? reactionStrip(h, message.reactions, palette, {

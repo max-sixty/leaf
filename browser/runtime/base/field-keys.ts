@@ -35,7 +35,7 @@ import {
   Mount,
   type Html,
   type HtmlSubscription,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { composingKey } from "../lib/keys.js";
 import { isHTML } from "../shared/shadow-tree.js";
 
@@ -112,6 +112,20 @@ export const KeepChromeKeys = Mount.make("KeepChromeKeys", {}, (node: HTMLElemen
  *  editor prevents keys, such as ↑ on an empty reply, that Leaf still answers. */
 export function keepFieldKeys(host: HTMLElement) {
   const search = isHTML(host, "input");
+  // A letter still held from the press that brought the user here, as `c` opens a comment,
+  // repeats as no words of theirs.
+  let pressed = false;
+  host.addEventListener("focusin", () => (pressed = false));
+  host.addEventListener(
+    "keydown",
+    (event) => {
+      pressed ||= !event.repeat;
+      if (pressed || event.key.length > 1) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    },
+    { capture: true },
+  );
   for (const type of ["keydown", "keypress", "keyup"] as const)
     host.addEventListener(type, (event) => {
       if (type === "keydown") {

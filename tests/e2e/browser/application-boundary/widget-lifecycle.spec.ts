@@ -71,7 +71,7 @@ for (const lifetime of ["shadow-child", "shadow-host"] as const) {
         },
         {
           "lf-local.js": widgetFixture("local-widget"),
-          "lf-controller-stage.js": widgetFixture("controller-stage"),
+          "lf-controller-stage.js": widgetFixture("shadow-staged"),
         },
       ),
     });

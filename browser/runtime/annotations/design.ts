@@ -37,7 +37,7 @@ import {
   Subscription,
   UiAtom,
   UiSchema,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { Notifications } from "../transport/notifications.js";
 import { contents, objectSchema } from "../lib/effect-helpers.js";
 import { shifted } from "../lib/rect.js";
@@ -246,6 +246,7 @@ const UNMOVING = new Set<string>([
   RUNTIME_PAINT_ATTRIBUTE.overItem,
   RUNTIME_PAINT_ATTRIBUTE.crosshair,
   RUNTIME_PAINT_ATTRIBUTE.markedWords,
+  RUNTIME_PAINT_ATTRIBUTE.markedDrawing,
   RUNTIME_PAINT_ATTRIBUTE.searchWords,
   // A title while the pointer is on it, and what says it then (readings/title-tips.js).
   "title",

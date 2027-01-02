@@ -23,7 +23,7 @@
           This branch shows each run’s status as a badge. Six screens, before and after.
         </p>
         <p id="parts-progress">
-          <lf-tally id="parts-left" for="parts-cases" next></lf-tally>
+          <lf-tally id="parts-left" for="parts-cases"></lf-tally>
         </p>
       </header>
 
@@ -36,19 +36,15 @@
           <div class="layout-column">
             <lf-group
               id="parts-run-list-ask"
-              label="Does the run list's Status column look right?"
+              label="Does the run list’s Status column look right?"
             >
-              <h2>Does the run list's Status column look right?</h2>
+              <h2>Does the run list’s Status column look right?</h2>
               <p class="capture-facts" id="parts-run-list-facts">
                 <code>/runs</code> · 1280 × 800 at 2× · light · Chromium 158
               </p>
               <p id="parts-run-list-result">
                 The new Status column comes after Run. The other columns are as they
                 were.
-              </p>
-              <p id="parts-run-list-check">
-                This is part of the screen. For all of it, choose
-                <strong>Full frame</strong> from Image options (…).
               </p>
               <lf-shot
                 id="parts-run-list-shot"
@@ -57,7 +53,7 @@
                 before="/media/a376980e3d9f4b13.2560x1600.png"
                 after="/media/177ff887342a17b9.2560x1600.png"
                 density="2"
-                focus="0 176 736 318"
+                focus="256 176 1024 318"
               ></lf-shot>
               <lf-options id="parts-run-list-review" across>
                 <lf-option
@@ -105,7 +101,7 @@
                 before="/media/6d4bae3bc6c69859.2560x1600.png"
                 after="/media/c5a3984ae0b13965.2560x1600.png"
                 density="2"
-                focus="0 176 736 318"
+                focus="256 176 1024 318"
               ></lf-shot>
               <lf-options id="parts-run-list-dark-review" across>
                 <lf-option
@@ -243,9 +239,9 @@
           <div class="layout-column">
             <lf-group
               id="parts-overview-ask"
-              label="Keep Overview's recent-run rows 4 px taller?"
+              label="Keep Overview’s recent-run rows 4 px taller?"
             >
-              <h2>Keep Overview's recent-run rows 4 px taller?</h2>
+              <h2>Keep Overview’s recent-run rows 4 px taller?</h2>
               <p class="capture-facts" id="parts-overview-facts">
                 <code>/</code> · 1280 × 800 at 2× · light · Chromium 158
               </p>
@@ -271,9 +267,9 @@
                 </lf-option>
                 <lf-option
                   id="parts-overview-restore"
-                  label="Keep Overview's rows at main's height"
+                  label="Keep Overview’s rows at main’s height"
                 >
-                  <strong>Keep Overview's rows at main's height</strong>
+                  <strong>Keep Overview’s rows at main’s height</strong>
                   <small class="lf-tag warn">re-capture</small>
                   <p>Leave the extra space only in tables that show a badge.</p>
                 </lf-option>

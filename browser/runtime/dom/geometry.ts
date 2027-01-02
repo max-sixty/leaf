@@ -597,11 +597,11 @@ export const inWindow = (
   el: Element,
   style: CSSStyleDeclaration = getComputedStyle(el),
 ) => isHTML(el) && fixedInWindow(el, style) && !style.positionAnchor?.startsWith("--");
-// The box a sticky box moves within, its containing block: the first box around it that
-// holds blocks, past `display: contents` and inline wrappers, or `stop` where the climb
-// reaches it first.
-export function stickyHolder(sticky: Element, stop: Element | null = null) {
-  let parent = renderedParent(sticky);
+// The block holding `node`, which a sticky box moves within and a run of words wraps in:
+// the first box around it that holds blocks, past `display: contents` and inline wrappers,
+// or `stop` where the climb reaches it first.
+export function blockHolding(node: Element, stop: Element | null = null) {
+  let parent = renderedParent(node);
   while (
     parent &&
     parent !== stop &&
@@ -642,7 +642,7 @@ export function sticks(
   const { scroller, band, padTop, padBottom, top: topLine, foot: footLine } = lines;
   const box = sticky.getBoundingClientRect();
   // Where that holder is the scroller itself, its scrolled content rather than its frame.
-  const parent = stickyHolder(sticky, scroller);
+  const parent = blockHolding(sticky, scroller);
   const content = band.top - scroller.scrollTop;
   const holder =
     parent === scroller

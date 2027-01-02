@@ -13,7 +13,7 @@ import { readObservations } from "../records/observations";
 import { withPageTransaction } from "../records/transaction";
 import { acceptEvent } from "../serving/event-endpoint";
 import { RevisionCache } from "../source/revisions";
-import { EVENTS_FILE, KERNEL_PROTOCOL, pluginRoot } from "../storage/files";
+import { EVENTS_FILE, pluginRoot } from "../storage/files";
 import { StateHome, pageKeyOfCanonical } from "../storage/state-home";
 import { TEST_PAGE, TEST_PAGE_GROUP, appendEvent } from "../records/test-helpers";
 import { queuedAgentLines } from "./agent-queue";
@@ -770,9 +770,9 @@ const testFollowerMovedOn = (moved: "protocol" | "removed") =>
                 mutated = true;
                 if (moved === "protocol") {
                   const bumped = JSON.parse(origKernelReg) as {
-                    $events: { protocol: number };
+                    $events: { protocol: string };
                   };
-                  bumped.$events.protocol = KERNEL_PROTOCOL + 1;
+                  bumped.$events.protocol = "999.0";
                   yield* fs.writeFileString(fakeKernelReg, JSON.stringify(bumped));
                 } else {
                   yield* fs.remove(fakeBin);

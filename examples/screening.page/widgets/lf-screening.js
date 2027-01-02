@@ -103,6 +103,7 @@ const Size = { width: Schema.Number, height: Schema.Number, narrow: Schema.Boole
 const PHONE = "(width < 73.75rem)";
 const Msg = UiSchema.TaggedEnum({
   Sized: Size,
+  Barred: { height: Schema.Number },
   Went: { to: Schema.String },
   Closed: {},
   Sought: { words: Schema.String },
@@ -133,6 +134,7 @@ const Msg = UiSchema.TaggedEnum({
 
 const Model = Schema.Struct({
   size: Schema.Struct(Size),
+  bar: Schema.Number,
   // A paper opened from the picture, ahead of its pile's own order.
   open: Schema.NullOr(Schema.String),
   trips: Schema.Number,
@@ -268,6 +270,21 @@ const Field = Mount.makeStream("lf-screening/Field", {}, (host) =>
     const sizes = sizeObserver(() => nextRender(measure));
     sizes.observe(host);
     measure();
+    return () => sizes.disconnect();
+  }),
+);
+
+// How tall the bar stands, with the reasons that open over it on a phone.
+const Bar = Mount.makeStream("lf-screening/Bar", {}, (bar) =>
+  listenEvents((send) => {
+    const why = bar.querySelector(".why");
+    const sizes = sizeObserver(() => {
+      const { top, bottom } = bar.getBoundingClientRect();
+      const over = why?.offsetHeight ? why.getBoundingClientRect().top : top;
+      send(Msg.Barred({ height: Math.ceil(bottom - Math.min(top, over)) }));
+    });
+    sizes.observe(bar);
+    if (why) sizes.observe(why);
     return () => sizes.disconnect();
   }),
 );
@@ -614,6 +631,7 @@ const Screening = Html.component({
   },
 }).make({
   init: () => ({
+    bar: 0,
     size: {
       width: 0,
       height: 0,
@@ -634,6 +652,7 @@ const Screening = Html.component({
       $.evolve({
         size: { width: size.width, height: size.height, narrow: size.narrow },
       }),
+    Barred: ($, { height }) => $.evolve({ bar: height }),
     Went: ($, { to }) =>
       $.evolve({
         open: null,
@@ -861,13 +880,20 @@ const Screening = Html.component({
     const desk = deskOf(h.reads.desk);
     const all = standing(h.props, meant(drafted(desk, model.open, h.reads.draft)));
     return renderHost(h, (root) =>
-      root.class(`at-${model.open ? "one" : desk}`).children(
-        criteria(h, model, all),
-        h.div
-          .key("desk")
-          .class("desk")
-          .children(picture(h, model, all), piles(h, all), sheet(h, model, all, data)),
-      ),
+      root
+        .class(`at-${model.open ? "one" : desk}`)
+        .style({ "--bar": `${model.bar}px` })
+        .children(
+          criteria(h, model, all),
+          h.div
+            .key("desk")
+            .class("desk")
+            .children(
+              picture(h, model, all),
+              piles(h, all),
+              sheet(h, model, all, data),
+            ),
+        ),
     );
   },
 });
@@ -1738,6 +1764,7 @@ function single(h, model, all) {
     ),
     h.div
       .key("bar")
+      .onMount(Bar())
       .class(`bar${model.asking === "why" ? " asking" : ""}`)
       .children(
         model.asking === "twice" ? which(h, model, row, all) : null,
@@ -2203,6 +2230,7 @@ function checking(h, model, all) {
     ),
     h.div
       .key("bar")
+      .onMount(Bar())
       .class("bar checks")
       .children(
         options.map(([said, title]) =>
@@ -2436,6 +2464,7 @@ function editor(h, model, all) {
     drafting
       ? h.div
           .key("bar")
+          .onMount(Bar())
           .class("bar lock")
           .children(
             h.button

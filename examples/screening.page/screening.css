@@ -1607,9 +1607,9 @@ lf-screening .lever .to-ask[aria-pressed="true"] {
   .abstract {
     font-size: 16.5px;
   }
-  /* The bar's height, which a comment's mark on the paper keeps under. */
-  :has(+ .bar) {
-    --lf-bottom: 73px;
+  /* A comment's mark on the paper keeps under the bar and the reasons over it. */
+  lf-screening :has(+ .bar) {
+    --lf-bottom: var(--bar);
   }
   .bar {
     position: sticky;

@@ -136,9 +136,12 @@ main > header #drawer-asked {
   main > header {
     position: static;
   }
+  #feel {
+    --deck: clamp(180px, 34dvh, 360px);
+  }
   #feel > #feel-stage {
     --shrink: 0.5;
-    --tall: clamp(180px, 34dvh, 360px);
+    --tall: var(--deck);
     grid-row: 1;
     position: sticky;
     top: 0;
@@ -159,7 +162,7 @@ main > header #drawer-asked {
   /* The height of the drawers, so that a comment's mark on a slider passes under them
      as the slider does. */
   #feel > form {
-    --lf-top: calc(clamp(180px, 34dvh, 360px) + 101px);
+    --lf-top: calc(var(--deck) + 101px);
   }
   #feel > form:first-of-type {
     position: static;

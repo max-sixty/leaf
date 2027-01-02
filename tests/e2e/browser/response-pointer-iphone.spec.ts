@@ -10,7 +10,7 @@ import {
 import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
 import { leafPage, runLeaf } from "../harness/serve.ts";
-import { openPage, rendered, scrollSettled, told } from "../harness/waits.ts";
+import { openPage, rendered, told } from "../harness/waits.ts";
 
 test.use({ ...devices["iPhone 15"], browserName: "webkit" });
 test.skip(
@@ -218,15 +218,15 @@ test("a comment begun on chosen words is still on them once its box has scrolled
     });
 });
 
-// Chrome on Android sends the page a finger's landing and its lift as the finger stops a
-// scroll, and every phone a cancelled press as one starts it, with no mouse event or
-// click for either. No engine a test drives does.
+// The page hears a finger that stops a scroll land and lift, as it can hear a tap, and a
+// finger that starts one land and be cancelled. Neither sends a mouse event or a click,
+// and no engine a test drives sends the first.
 test("a scroll by finger leaves the comment box open, and a tap puts it away", async ({
   page,
   serve,
 }) => {
   const served = await serve(
-    HARBOUR.replace("</p>", '</p><p id="tall" style="block-size: 300vh">Notes.</p>'),
+    HARBOUR.replace("</p>", '</p><p id="plain" style="margin-top: 20rem">Notes.</p>'),
   );
   await openPage(page, served.url);
   await selectFerry(page);
@@ -236,7 +236,7 @@ test("a scroll by finger leaves the comment box open, and a tap puts it away", a
   const press = async (ending: "pointerup" | "pointercancel") => {
     await page.evaluate((end) => {
       for (const type of ["pointerdown", end])
-        document.querySelector("#tall")!.dispatchEvent(
+        document.querySelector("#plain")!.dispatchEvent(
           new PointerEvent(type, {
             pointerType: "touch",
             isPrimary: true,
@@ -247,22 +247,14 @@ test("a scroll by finger leaves the comment box open, and a tap puts it away", a
     }, ending);
     await rendered(page);
   };
-  await page.evaluate(async () => {
-    const moved = new Promise((heard) =>
-      document.addEventListener("scroll", heard, { once: true }),
-    );
-    scrollBy({ top: innerHeight, behavior: "smooth" });
-    await moved;
-  });
   await press("pointerup");
   await expect(box).toHaveCount(1);
-  await scrollSettled(page);
 
   await box.evaluate((field: HTMLElement) => field.blur());
   await press("pointercancel");
   await expect(box).toHaveCount(1);
 
-  await press("pointerup");
+  await page.locator("#plain").tap();
   await expect(box).toHaveCount(0);
 });
 

@@ -568,10 +568,11 @@ Firefox, the rule can go.
 
 Firefox doesn't draw a skipped box that a script scrolls into until the next rendering
 update, so a landing computed from its estimated size shows another stretch of a long
-text. Leaf's travel to an anchor draws the box it lands in for the jump
-(`features/anchor-travel.ts`, `drawForLanding`). The first row of a run still moves in
-Firefox and WebKit even then, when the run above it is drawn at another height than its
-estimate; Leaf sizes a text document's runs to their lines, which keeps the two close.
+text. Leaf's travel to an anchor, and its return to a place the user read, draw the box
+they land in for the jump (`readings/landing-scroll.ts`, `drawForLanding`). The first row
+of a run still moves in Firefox and WebKit even then, when the run above it is drawn at
+another height than its estimate; Leaf sizes a text document's runs to their lines, which
+keeps the two close.
 
 Recheck: on a page of 200 undrawn runs of 20 wrapped rows, scroll a row to 150px below
 the window's top and read its place over the next frames; the gap closes once it stays
@@ -1072,6 +1073,17 @@ WebKit reveals a match inside `hidden="until-found"` without scrolling to it ([b
 304174](https://webkit.org/b/304174), open on December 21, 2026). This is the published
 bug, not a local reproduction. Recheck Safari's own find on text in a diff file that the
 diff's filter has folded away.
+
+### Find-in-page and a skipped child of a disclosure in WebKit
+
+`window.find` in WebKit 27.2 selects a match in a `content-visibility: auto` box it is
+skipping, but doesn't scroll to it where the box is an open `<details>`'s own child.
+Any box between the two mends it, so a diff skips each file's `code` rather than the
+`pre` its disclosure holds (`packages/diff/styles/diff-drawn.css`). Safari's own find bar
+hasn't been tried. Recheck: on a page of 60 paragraphs, then a `<details open>` holding
+a `<pre>` of 200 rows with `content-visibility: auto` and
+`contain-intrinsic-block-size: 4000px`, find the text of row 180 and read `scrollY`; the
+gap closes once it isn't 0.
 
 ### State-preserving content reordering
 

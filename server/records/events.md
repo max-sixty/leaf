@@ -124,7 +124,10 @@ An anchor on something other than authored words uses other fields:
 - **`shown`** is what the user saw, which the browser records for the agent. It
   identifies nothing: the thread stands by the fields above. Both its fields are read as
   the user begins the comment, cut at 500 characters. `label` is what the page calls an
-  item or part, such as “The copper box”, which their comment box shows. `excerpt` is an
+  item or part, such as “The copper box”, which their comment box shows. On a whole
+  widget it is instead the control, row or words they pressed in what the widget drew,
+  by its words and, where others say the same, its place, as
+  `Drop here · button 3 of 28`. `excerpt` is an
   item's words, where they quoted none, or the words they selected inside an open shadow
   tree, as drawn, where `quote` holds all the tree stands for, as a typeset formula's
   LaTeX. An item's words leave out hidden ones and what a widget inside draws, and are

@@ -79,3 +79,27 @@ test("a comment on a mark stands on the whole element, however its marks change"
   document.querySelector("circle")?.before(document.createElement("circle"));
   stands();
 });
+
+test("a press inside a widget's own drawing says what it was on", () => {
+  page(
+    `<lf-rota id="rota"></lf-rota><figure id="fig"><p class="prose">Told</p></figure>`,
+  );
+  const rota = /** @type {HTMLElement} */ (document.querySelector("lf-rota"));
+  /** @type {any} */ (rota).lfDrawn = { widget: {} };
+  rota.innerHTML = `<section class="gap"><p>Amara</p><p>Ben</p></section>
+    <span><span class="tab">Alpha</span></span><button><b class="dev">Dev</b> <i>0 h</i></button>
+    <button class="lf-ui fourth">Fourth</button>
+    <button class="a">Drop here</button><button class="b">Drop here</button>
+    <div class="day">Wed 6 Jan</div>
+    <svg><g role="button" aria-label="1 Teas"><rect class="tea"></rect></g></svg>`;
+  /** @param {string} label */
+  const says = (label) => ({ element: "rota", shown: { label } });
+  assert.deepEqual(pressed(".dev"), says("Dev 0 h"));
+  assert.deepEqual(pressed(".gap"), { element: "rota" });
+  assert.deepEqual(pressed(".tab"), says("Alpha"));
+  assert.deepEqual(pressed(".fourth"), says("Fourth"));
+  assert.deepEqual(pressed(".b"), says("Drop here · button 4 of 4"));
+  assert.deepEqual(pressed(".day"), says("Wed 6 Jan"));
+  assert.deepEqual(pressed(".tea"), says("1 Teas"));
+  assert.deepEqual(pressed(".prose"), { element: "fig" });
+});

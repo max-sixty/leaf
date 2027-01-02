@@ -30,7 +30,7 @@ import {
   renderAim,
   SELECT_HINT,
 } from "./helpers.ts";
-import { widgetFiles } from "../../harness/widget-fixture.ts";
+import { pageWidgets, widgetFiles } from "../../harness/widget-fixture.ts";
 
 test.use({ watchShifts: false });
 
@@ -786,4 +786,41 @@ test("a comment on a dot says which one, and keeps its words as the drawing gain
     name: "circle 2 of 4",
   });
   await expect(icon).toHaveAccessibleName(/1 draft unsent/);
+});
+
+test("a comment on a control a widget drew says which one, the last the user pointed at", async ({
+  page,
+  serve,
+}) => {
+  const rota = `import { Html, Schema } from "/vendor/effect-ui.js";
+    import { renderHost, widgetProps } from "/runtime/leaf.js";
+    export default Html.component({
+      name: "Rota", props: Schema.Struct(widgetProps),
+      model: Schema.Null, message: Schema.Never,
+    }).make({
+      init: () => null, update: {},
+      view: (h) => renderHost(h, (root) => root.children(
+        ["Amara", "Dev"].map((name) => h.button.key(name).children(name)))),
+    });`;
+  const served = await serve(
+    leafPage("Rota", '<h1 id="t">Rota</h1><lf-rota id="rota"></lf-rota>'),
+    {
+      files: pageWidgets(
+        { "lf-rota": { description: "A rota.", content: "empty" } },
+        { "lf-rota.js": rota },
+      ),
+    },
+  );
+  await openPage(page, served.baseUrl);
+  await altClick(page.getByRole("button", { name: "Amara" }));
+  await openCompactComment(page, "New here");
+  await page.keyboard.press("Escape");
+  await altClick(page.getByRole("button", { name: "Dev" }));
+  const field = await openCompactComment(page);
+  await expect(field).toHaveJSProperty("value", "New here");
+  await sending(page, "the comment", () => page.keyboard.press("ControlOrMeta+Enter"));
+  expect((await lastComment(served))["anchor"]).toEqual({
+    element: "rota",
+    shown: { label: "Dev" },
+  });
 });

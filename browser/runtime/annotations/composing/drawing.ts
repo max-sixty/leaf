@@ -227,7 +227,7 @@ function drawnOn(get: AtomRead, { clientX: x, clientY: y }: PointerEvent) {
   const target = capturedTarget(aimTargetAt(at) ?? nearestTarget({ x, y }));
   if (!target) return null;
   const { element } = target;
-  const { name: _, ...anchor } = target.anchor;
+  const { name: _, shown: __, ...anchor } = target.anchor;
   const drawing = draftDrawing(get, anchor);
   return {
     anchor,

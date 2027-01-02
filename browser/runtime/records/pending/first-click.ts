@@ -29,7 +29,9 @@ type FirstClick = Readonly<{
   on: Element | null;
   /** The radio of its group that was chosen, where it is one. */
   chosen: HTMLInputElement | null;
-  acts: { widget: string; takeBack: () => boolean }[];
+  /** The ids around the click, of which a widget's says that what it records is its own. */
+  around: ReadonlySet<string>;
+  acts: (() => boolean)[];
 }>;
 
 const isRadio = (el: Element | null): el is HTMLInputElement =>
@@ -43,15 +45,11 @@ const chosenBeside = (radio: HTMLInputElement) =>
     ),
   ].find(({ form }) => form === radio.form) ?? null;
 
-function takeBack({ control, on, chosen, acts }: FirstClick, click: MouseEvent) {
-  const around = new Set(
-    click.composedPath().map((node) => (node instanceof Element ? node.id : "")),
-  );
-  const undone = acts
-    .filter(({ widget }) => around.has(widget))
-    .reverse()
-    .filter((act) => act.takeBack());
-  if (undone.length || control !== pressedControl(click)) return;
+// Wherever the second click landed: its press can drag on past the control, whose click
+// then lands on what holds both ends, or meet other words that the first click moved there.
+function takeBack({ on, chosen, acts }: FirstClick) {
+  const undone = acts.reverse().filter((undo) => undo());
+  if (undone.length) return;
   if (on instanceof HTMLElement && on.matches(TOGGLES)) on.click();
   else if (!isRadio(on) || chosen === on) return;
   else if (chosen) chosen.click();
@@ -85,19 +83,22 @@ export const makeFirstClick = Effect.gen(function* () {
       if (click.detail > 1) {
         if (!words) return;
         first = null;
-        if (before) takeBack(before, click);
+        if (before) takeBack(before);
         return;
       }
       const on = control instanceof HTMLLabelElement ? control.control : control;
       const chosen = isRadio(on) ? chosenBeside(on) : null;
-      first = words ? null : { control, on, chosen, acts: [] };
+      const around = new Set(
+        click.composedPath().map((node) => (node instanceof Element ? node.id : "")),
+      );
+      first = words ? null : { control, on, chosen, around, acts: [] };
     },
     { capture: true, signal },
   );
   hearInputs(() => (first = null), signal, ["keydown"]);
   return {
     recorded: (widget: string, undo: () => boolean) => {
-      first?.acts.push({ widget, takeBack: undo });
+      if (first?.around.has(widget)) first.acts.push(undo);
     },
   };
 });

@@ -824,7 +824,8 @@ test(
 <p><label><input type="radio" name="van" checked> Small van</label>
 <label id="large"><input type="radio" name="van"> Large van</label></p>
 <p><label id="keys"><input type="radio" name="keys"> Collect the keys</label></p>
-<details><summary id="fold">What it costs</summary><p>Ninety pounds.</p></details>`,
+<details><summary id="fold">What it costs</summary><p>Ninety pounds.</p></details>
+<p id="after">Nothing else is settled.</p>`,
       ),
       {
         files: widgetFiles(
@@ -871,15 +872,23 @@ test(
       ["#keys", "Collect", []],
       ["#fold", "What", []],
     ] as const)
-      for (const clickCount of [2, 3, 1])
-        await test.step(`${control}, ${clickCount} clicks`, async () => {
+      for (const clicks of [2, 3, "2, dragged on", 1] as const)
+        await test.step(`${control}, clicks: ${clicks}`, async () => {
           await page.mouse.click(4, 4);
           const before = await stands();
           const sent = (await verbs()).length;
           const { x, y } = await wordPoint(page.locator(control), word);
-          await page.mouse.click(x, y, { clickCount });
+          if (typeof clicks === "number")
+            await page.mouse.click(x, y, { clickCount: clicks });
+          else {
+            await page.mouse.click(x, y);
+            const on = await wordPoint(page.locator("#after"), "settled");
+            await page.mouse.down({ clickCount: 2 });
+            await page.mouse.move(on.x, on.y, { steps: 5 });
+            await page.mouse.up({ clickCount: 2 });
+          }
           await roundTrip(page);
-          if (clickCount === 1) return expect(await stands()).not.toEqual(before);
+          if (clicks === 1) return expect(await stands()).not.toEqual(before);
           expect(await stands()).toEqual(before);
           expect(await selectionText(page)).toContain(word);
           expect((await verbs()).slice(sent)).toEqual(recorded);

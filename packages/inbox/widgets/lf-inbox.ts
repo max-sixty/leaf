@@ -446,21 +446,23 @@ export const Inbox = Html.component({
               .attr("data-lf-inbox-state", muted ? "parked" : "ready")
               .attr("aria-hidden", "true"),
           ),
-          h.div.class("lf-row-main").children(
-            h.div.class("lf-inbox-row-title").children(decision.title),
-            h.div
-              .class("lf-inbox-row-meta")
-              .children(
-                h.span.children(provenanceLabel(decision)),
-                decision.kind !== "widget"
-                  ? h.span
-                      .class("lf-tag")
-                      .children(
-                        decision.kind === "message" ? "Reply" : "Send it again",
-                      )
-                  : null,
-              ),
-          ),
+          h.div
+            .class("lf-row-main")
+            .children(
+              h.div.class("lf-inbox-row-title").children(decision.title),
+              h.div
+                .class("lf-inbox-row-meta")
+                .children(
+                  h.span.children(provenanceLabel(decision)),
+                  decision.kind !== "widget"
+                    ? h.span
+                        .class("lf-tag")
+                        .children(
+                          decision.kind === "message" ? "Reply" : "Send it again",
+                        )
+                    : null,
+                ),
+            ),
         );
     };
 

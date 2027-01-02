@@ -794,7 +794,9 @@ body:has(> .lf-chrome[data-lf-presses-mark])
      landing room around it as a margin. The description follows its command's words,
      so they take only their own width. */
   .lf-command-reference-row {
-    grid-template-columns: [lead] auto [main] minmax(0, max-content) [end] minmax(0, 1fr);
+    grid-template-columns:
+      [lead] auto [main] minmax(0, max-content)
+      [end] minmax(0, 1fr);
     scroll-margin-block: var(--lf-focus-ring-landing);
   }
   /* The title comes first in the row's name, which a listener hears, so the keys take

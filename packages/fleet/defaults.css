@@ -1002,7 +1002,6 @@ lf-fleet {
     .lf-fleet-open + .lf-fleet-open {
       border-block-start: 1px solid var(--lf-rule);
     }
-
   }
 
   .lf-fleet-thread > .lf-row-main {

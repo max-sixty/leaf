@@ -269,9 +269,12 @@ message to does the same.
 
 ## Commands
 
-Every command names the page's directory. Where `leaf` isn't on `PATH`, run
-`../../bin/leaf` from this file's directory; if that is missing, report that the plugin is
-incomplete. If it needs Bun, install it (`references/installing-bun.md`).
+Every command names the page's directory. Keep a shell line that runs `leaf` to `leaf` and
+`jq` commands, joined by `&&` or `|`, with each path written out rather than in a variable,
+and change the page with your edit tool. Your harness may otherwise stop to ask the user
+about the line, in a window they aren't at while they use the page. Where `leaf` isn't on
+`PATH`, run `../../bin/leaf` from this file's directory; if that is missing, report that
+the plugin is incomplete. If it needs Bun, install it (`references/installing-bun.md`).
 
 When Leaf blocks the work, tell the user what you wanted to do and how the interface
 blocked it, and offer to file an issue in the Leaf repository with the improvement and how

@@ -59,6 +59,19 @@ export async function planErase(page: Playwright.Page): Promise<void> {
   await scrollSettled(page);
 }
 
+/** The work review's plan, a tree of steps under each goal. */
+export async function workByGoal(page: Playwright.Page): Promise<void> {
+  await page.getByRole("tab", { name: "By goal", exact: true }).click();
+  await settle(page);
+}
+
+/** The work review's questions and tasks, with the folds under them open. */
+export async function workFoldsOpen(page: Playwright.Page): Promise<void> {
+  for (const fold of await page.locator(".lf-work-fold > summary:visible").all())
+    await fold.click();
+  await settle(page);
+}
+
 export async function recordedVideo(page: Playwright.Page): Promise<void> {
   await page
     .locator("#bg-gallery-tabs")

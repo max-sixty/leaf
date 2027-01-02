@@ -1105,7 +1105,13 @@ test("an arrival on a change takes in the words that explain it and stops there"
       ),
     };
   });
-  expectNear(landed.sentence, landed.clear, 2, landed);
+  const sentence = page.locator("#sc-api-why");
+  expectNear(
+    landed.sentence,
+    await landingInPage.call("landingTop", sentence),
+    2,
+    landed,
+  );
   expect(landed.heading < landed.clear && landed.clear <= landed.change).toBe(true);
   expect(landed.foot).toBeLessThanOrEqual(landed.view);
 

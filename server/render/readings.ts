@@ -139,6 +139,18 @@ interface SweepRun {
   finding: RenderFinding;
 }
 
+/** How many pixels a finding says something is out by, or 0 where it gives no size. */
+const pixelsOut = ({ values }: RenderFinding): number =>
+  Math.max(
+    0,
+    ...["past", "lost", "across", "down"]
+      .map((key) => values?.[key])
+      .filter((value) => typeof value === "number"),
+  );
+
+/** Group each fault into unbroken width runs. A run gives the largest size the fault
+ *  reached in it, which can be at either end: a page too wide for a phone is worst at its
+ *  narrowest, and a block placed from a wide column's start at its widest. */
 const aggregateSwept = <Sample>(
   readings: ReadonlyArray<readonly [number, Sample]>,
   extractFaults: (sample: Sample) => Map<string, RenderFinding>,
@@ -152,7 +164,8 @@ const aggregateSwept = <Sample>(
       const prev = latest.get(key);
       if (prev !== undefined && prev.step === step - 1) {
         prev.run.widths.push(width);
-        prev.run.finding = finding;
+        if (pixelsOut(finding) >= pixelsOut(prev.run.finding))
+          prev.run.finding = finding;
         latest.set(key, { step, run: prev.run });
       } else {
         const run: SweepRun = { widths: [width], finding };

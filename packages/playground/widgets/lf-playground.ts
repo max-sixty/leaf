@@ -50,10 +50,12 @@ import {
   alreadyShown,
   authoredPage,
   declare,
+  contentLabel,
   drawnFrom,
   heldSecret,
   onPress,
   PresentCopy,
+  type readAtom,
   reveal,
   passageText as wordsOf,
 } from "/runtime/leaf.js";
@@ -69,7 +71,7 @@ import {
 } from "/runtime/lib/frame-pass.js";
 import { answerDigits } from "/runtime/lib/keys.js";
 import { actionSymbol, symbolSvg } from "/runtime/lib/symbols.js";
-import { renderInline } from "/runtime/lib/inline.js";
+import { inlineText, renderInline } from "/runtime/lib/inline.js";
 import { declaresCustomProperty } from "/runtime/lib/css-property.js";
 import { elementChildren } from "/runtime/lib/source-nodes.js";
 import { setAttrIfChanged, setTextIfChanged } from "/runtime/lib/dom-diff.js";
@@ -326,6 +328,78 @@ const authored = (controls: readonly Control[]): Json => {
     : read(copies(controls));
 };
 
+// ---------- what the user reads of it ----------
+
+/** Whether a label or a group speaks for one field: it holds no other, but that a box for
+ *  words may stand beside options, as “Why?” does beside Pass and Fail. */
+const isAlone = (field: Control, holder: Element) =>
+  [
+    ...holder.querySelectorAll<Control>("input:not([type=hidden]), select, textarea"),
+  ].every(
+    (other) =>
+      other.name === field.name || (isOption(field) && kindOf([other]) === "text"),
+  );
+const isOption = ({ type }: Control) => type === "radio" || type === "checkbox";
+
+/** The name the page plainly gives a control or a group: the author's `aria-label`, which
+ *  the Source tells from Leaf's own, or the words of `caption`, its `<label>` or
+ *  `<legend>`, less what shows or explains a value there. Otherwise "", since a wrong name
+ *  is worse than the field's own. */
+function nameOn(
+  get: typeof readAtom,
+  field: Control,
+  named: Element,
+  caption: Element | null | undefined,
+) {
+  const label = drawnFrom(named)?.attrs["aria-label"]?.trim();
+  if (label || !caption || !isAlone(field, caption)) return label ?? "";
+  const words = caption.cloneNode(true) as Element;
+  for (const aside of words.querySelectorAll(
+    "small, select, datalist, output, [aria-hidden=true]",
+  ))
+    aside.remove();
+  return inlineText(contentLabel(get, words)).replace(/\s+/g, " ").trim();
+}
+
+/** A field's answer as the page words it, such as “Surface: Plain”, or "" where it has
+ *  none. A field the page gives no name goes by its `name`, unless it is the `sole` one,
+ *  which the playground's question names. */
+function wordedIn(get: typeof readAtom, controls: readonly Control[], sole: boolean) {
+  const first = controls[0]!;
+  const ownName = (control: Control) =>
+    nameOn(get, control, control, control.labels?.[0]);
+  const group = first.closest("form :is(fieldset, [role=group], [role=radiogroup])");
+  const groupName =
+    group && isAlone(first, group)
+      ? nameOn(get, first, group, group.querySelector(":scope > legend"))
+      : "";
+  // A box by itself, such as “Ask again”, is its own question, whatever its `value`.
+  const box =
+    kindOf(controls) === "box" ||
+    (first.type === "checkbox" && controls.length === 1 && !groupName);
+  const picked = controls
+    .filter(enabled)
+    .flatMap((control) =>
+      isSelect(control)
+        ? [...control.selectedOptions]
+            .filter((option) => option.value && offered(option))
+            .map(({ label }) => label)
+        : "checked" in control && control.checked
+          ? [ownName(control) || control.value]
+          : [],
+    );
+  const value = box
+    ? picked.length
+      ? "on"
+      : "off"
+    : words(isOption(first) || isSelect(first) ? picked : read(controls), ", ");
+  if (!value.trim()) return "";
+  const shared = !box && (isOption(first) || controls.length > 1);
+  const name =
+    (shared ? groupName : ownName(first)) || (sole && !box ? "" : first.name);
+  return name ? `${name}${/[?:]$/.test(name) ? "" : ":"} ${value}` : value;
+}
+
 const settingsOf = (
   query: string,
   fields: readonly Pick<Field, "name" | "kind" | "options">[],
@@ -422,7 +496,7 @@ const reading = (
   Stream.callback<Msg, never, AtomRegistry.AtomRegistry>((queue) =>
     Effect.gen(function* () {
       const registry = yield* AtomRegistry.AtomRegistry;
-      const get: Parameters<typeof wordsOf>[0] = (atom) => registry.get(atom);
+      const get: typeof readAtom = (atom) => registry.get(atom);
       const send = (message: Msg) => {
         Queue.offerUnsafe(queue, message);
       };
@@ -924,11 +998,20 @@ const reading = (
           report("user");
           const at = document.activeElement;
           const entered = at instanceof HTMLInputElement && at.form === form;
-          const submitted = () =>
+          const submitted = () => {
+            const fields = [...fieldsIn(host)].filter(
+              ([, controls]) => controls[0]!.form === form && controls.some(enabled),
+            );
             send(
               Message.Submitted({
                 button: ownIn(host, `[${SUBMIT_ATTR}]`).indexOf(button),
                 entered,
+                worded: Object.fromEntries(
+                  fields.map(([name, controls]) => [
+                    name,
+                    wordedIn(get, controls, fields.length === 1),
+                  ]),
+                ),
                 spoken: Object.fromEntries(
                   ownIn<HTMLOutputElement>(host, "output[name]")
                     .filter((output) => !output.form || output.form === form)
@@ -939,6 +1022,7 @@ const reading = (
                 ),
               }),
             );
+          };
           if (!Object.keys(args.aimed).length) return submitted();
           // A key sent the form while the pointer rests on a preset, so the words sent
           // with it may say what that preset would set. A task after the preview lets go
@@ -1485,11 +1569,7 @@ const HeldBack = Schema.Struct({ says: Schema.String, at: Schema.String });
 const fieldWords = (field: Control) => {
   const group = field.type === "radio" && field.closest("fieldset");
   const named =
-    group &&
-    group.querySelector(":scope > legend") &&
-    [...group.querySelectorAll<Control>("input, select, textarea")].every(
-      ({ name }) => name === field.name,
-    );
+    group && group.querySelector(":scope > legend") && isAlone(field, group);
   if (named) return "fieldset:focus-within:not(:has(fieldset:focus-within)) > legend";
   const label = field.labels?.[0];
   if (!label) return ":focus";
@@ -1538,11 +1618,12 @@ export const PlaygroundMessage = UiSchema.TaggedEnum({
   Pictured: { state: PictureState },
   MeasuredRoom: { room: Schema.Number },
   /** Enter in a field submits by the first button. `spoken` is what each `<output name>`
-   *  said. */
+   *  said, and `worded` each field's answer as the page words it. */
   Submitted: {
     button: Schema.Number,
     entered: Schema.Boolean,
     spoken: Schema.Record(Schema.String, Schema.String),
+    worded: Schema.Record(Schema.String, Schema.String),
   },
   HeldBack: { held: Schema.NullOr(HeldBack) },
   WasReset: { form: Schema.Number },
@@ -1981,7 +2062,7 @@ export const Playground = Html.component({
       );
       return set($, model, over(props, model, settingsWith(starts)));
     },
-    Submitted: ($, { button: at, entered, spoken }) => {
+    Submitted: ($, { button: at, entered, spoken, worded }) => {
       const { props, model } = $;
       if (!props.state?.choose?.available) return $;
       const { submits } = partsOf(props);
@@ -2010,7 +2091,12 @@ export const Playground = Html.component({
             }),
             ...(Object.keys(says).length && { says }),
           },
-          summary: answerIn(values, says) || said,
+          // What is sent, in the words the page showed. An `<output>` of a field's own
+          // `name` speaks for the field.
+          summary:
+            Object.values({ ...says, ...worded, ...says })
+              .filter(Boolean)
+              .join(" · ") || said,
         }),
       );
     },
@@ -2472,15 +2558,6 @@ export const Playground = Html.component({
     });
   },
 });
-
-const answerIn = (values: Values, says: Readonly<Record<string, string>>) => {
-  const rest = Object.entries(values)
-    .filter(([name, item]) => !(name in says) && words(item))
-    .map(([name, item]) => `${name}: ${words(item, ", ")}`);
-  return [...Object.values(says).map((said) => words(said)), rest.join(", ")]
-    .filter(Boolean)
-    .join(" · ");
-};
 
 const leaving = Subscription.make(
   "PlaygroundLeave",

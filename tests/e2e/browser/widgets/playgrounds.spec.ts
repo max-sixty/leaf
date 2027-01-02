@@ -125,6 +125,7 @@ interface ActionEvent {
   readonly widget: string;
   readonly revision: number;
   readonly attention: boolean;
+  readonly summary?: string;
   readonly detail: ActionDetail;
 }
 
@@ -3450,6 +3451,90 @@ test(
     expect(await boxes(), "once changed").toEqual(before);
   },
 );
+
+test("an answer reads in the words the page plainly gives each field, or else by its name", async ({
+  page,
+  serve,
+}) => {
+  const mark = (name: string) =>
+    `<label><input type="radio" name="${name}" value="p"> Pass</label>
+<label><input type="radio" name="${name}" value="f" checked>
+  <span><i aria-hidden="true">A bad answer</i> <b>Fail</b> <small>Doesn't hold up</small></span></label>`;
+  const range = (attributes: string) =>
+    `<input type="range" min="0" max="9" value="4" ${attributes}>`;
+  // Each part of the form, and what it is recorded as.
+  const parts: readonly (readonly [string, string])[] = [
+    [
+      `<fieldset><legend>Is it true?</legend>${mark("true")}</fieldset>`,
+      "Is it true? Fail",
+    ],
+    [`<fieldset aria-label="Brief">${mark("brief")}</fieldset>`, "Brief: Fail"],
+    [
+      `<fieldset><legend>Is it kind?</legend>${mark("kind")}<label>Why? <input name="why" value="because"></label></fieldset>`,
+      "Is it kind? Fail · Why? because",
+    ],
+    [
+      `<fieldset><legend>Two in one</legend>${mark("one")}${mark("other")}</fieldset>`,
+      "one: Fail · other: Fail",
+    ],
+    [
+      `<fieldset><legend>Faults</legend><label><input type="checkbox" name="faults" value="l" checked> Too long</label>
+<label><input type="checkbox" name="faults" value="v" checked> Vague</label></fieldset>`,
+      "Faults: Too long, Vague",
+    ],
+    [
+      `<label><span>Severity</span> <select name="severity"><option value="1">Minor</option></select></label>`,
+      "Severity: Minor",
+    ],
+    [
+      `<label>Priority <select name="priority"><option value="" disabled selected>Choose…</option><option>High</option></select></label>`,
+      "",
+    ],
+    [`<label><input type="checkbox" name="again"> Ask again</label>`, "Ask again: off"],
+    [
+      `<label><input type="checkbox" name="agreed" value="yes" checked> I agree</label>`,
+      "I agree: on",
+    ],
+    [`<label>Size <output></output> ${range('name="size"')}</label>`, "size: 4"],
+    [
+      `<label for="weight">Weight <output for="weight"></output> ${range('id="weight" name="weight"')}</label>`,
+      "Weight: 4",
+    ],
+    [
+      `<label>City <input name="city" list="cities" value="Rome"><datalist id="cities"><option>Paris</option><option>Oslo</option></datalist></label>`,
+      "City: Rome",
+    ],
+    [
+      `<label>From <input name="from" value="May"> to <input name="to" value="June"></label>`,
+      "from: May · to: June",
+    ],
+    [
+      `<label for="note">Note</label><textarea id="note" name="note">Slow</textarea>`,
+      "Note: Slow",
+    ],
+    [`<textarea aria-label="Empty" name="empty"></textarea>`, ""],
+  ];
+  const served = await openDoc(
+    serve,
+    page,
+    "Marks",
+    `<lf-playground id="marks" label="How good is it?"><form>
+${parts.map(([html]) => `<div>${html}</div>`).join("\n")}<button>Send</button></form></lf-playground>
+<lf-playground id="one" label="Is it ready?"><form>${mark("ready")}<button>Send it</button></form></lf-playground>
+<lf-playground id="laid" label="Shall we?" controls="top"><form>
+<fieldset><label><input type="checkbox" name="agreed" value="yes" checked> I agree</label></fieldset>
+<footer><button>Send that</button></footer></form></lf-playground>`,
+  );
+  const sent = async (id: string) => {
+    await sending(page, id, () => page.locator(`#${id} button`).click());
+    return (await lastAction(served)).summary?.split(" · ");
+  };
+  expect(await sent("marks")).toEqual(
+    parts.flatMap(([, says]) => (says ? says.split(" · ") : [])),
+  );
+  expect(await sent("one")).toEqual(["Fail"]);
+  expect(await sent("laid")).toEqual(["I agree: on"]);
+});
 
 test(
   "a form held back goes to the first setting without an answer, opens the fold or tab it is in, and says so",

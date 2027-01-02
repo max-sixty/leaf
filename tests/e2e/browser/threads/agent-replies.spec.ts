@@ -241,47 +241,127 @@ test(
     const transcript = thread.locator(".lf-thread-transcript");
     const news = thread.locator(".lf-thread-news");
     const line = thread.locator(".lf-thread-working");
-    const ask = async (text: string) => {
-      await writeField(thread.locator("leaf-text").first(), text);
-      await sending(page, "asking in the card", () =>
-        page.keyboard.press("ControlOrMeta+Enter"),
-      );
-      await expect(thread.getByText(text)).toBeVisible();
-      await told(page);
-      const sent = (event: ServedEvent) =>
-        event.kind === "reply" && event.author === "user";
-      return String((await served.readEvents()).findLast(sent)!.id);
-    };
-    const work = async (responds: string) => {
-      await say({ responds }, "Looking it up", { progress: true });
-      await told(page);
-      await expect(line).toBeVisible();
-    };
-    const answered = async (text: string) => {
-      await told(page);
-      await expect(thread.getByText(text)).toBeInViewport();
-      await expect(line).toHaveCount(0);
-    };
+    await writeField(thread.locator("leaf-text").first(), "Is the hall free in June?");
+    await sending(page, "asking in the card", () =>
+      page.keyboard.press("ControlOrMeta+Enter"),
+    );
+    await expect(thread.getByText("Is the hall free in June?")).toBeVisible();
+    await told(page);
+    const asked = (await served.readEvents()).findLast(
+      (event) => event.kind === "reply" && event.author === "user",
+    )!;
+    await say({ responds: asked.id }, "Looking it up", { progress: true });
+    await told(page);
+    await expect(line).toBeVisible();
 
-    await test.step("a summary, while the user reads an older message", async () => {
-      const responds = await ask("Is the hall free in June?");
-      await work(responds);
-      const read = byEvent(thread, said[2]!);
-      await transcript.hover();
-      const { y } = (await read.boundingBox())!;
-      await page.mouse.wheel(0, y - (await transcript.boundingBox())!.y - 40);
-      await expect(read).toBeInViewport();
-      await rendered(page);
-      const resting = await read.boundingBox();
-      await summarizeThread(served, said[0]!, said.at(-1)!, "Short notes.", "Notes");
-      await say({ responds }, "Only the first week.");
-      await told(page);
-      await expect(news).toHaveText("1 new");
-      await rendered(page);
-      expect(await read.boundingBox()).toEqual(resting);
-      await page.mouse.wheel(0, 9999);
-      await answered("Only the first week.");
+    const read = byEvent(thread, said[2]!);
+    await transcript.hover();
+    const { y } = (await read.boundingBox())!;
+    await page.mouse.wheel(0, y - (await transcript.boundingBox())!.y - 40);
+    await expect(read).toBeInViewport();
+    await rendered(page);
+    const resting = await read.boundingBox();
+    await summarizeThread(served, said[0]!, said.at(-1)!, "Short notes.", "Notes");
+    await say({ responds: asked.id }, "Only the first week.");
+    await told(page);
+    await expect(news).toHaveText("1 new");
+    await rendered(page);
+    expect(await read.boundingBox()).toEqual(resting);
+    await page.mouse.wheel(0, 9999);
+    await expect(thread.getByText("Only the first week.")).toBeInViewport();
+    await expect(line).toHaveCount(0);
+  },
+);
+
+// Words selected in the thread stand where they were while replies arrive below them, in
+// a thread that scrolls and in one whose surface would grow.
+for (const surface of ["margin", "panel", "phone"] as const)
+  for (const earlier of [1, 9])
+    test(
+      `selected words stay put as replies arrive (${surface}, ${earlier} earlier)`,
+      { tag: "@webkit" },
+      async ({ page, serve }) => {
+        const served = await serve(PANEL_PAGE);
+        const root = await appendComment(served, "What did the venue cost?", {
+          anchor: { element: "h-how" },
+        });
+        for (let i = 0; i < earlier; i++)
+          await served.appendEvent({
+            kind: "reply",
+            author: "agent",
+            agent: "Codex",
+            parent: root,
+            text: `The hall, in week ${i}.`,
+          });
+        await served.appendEvent({
+          kind: "reply",
+          author: "user",
+          parent: root,
+          text: "And who booked it?",
+        });
+        const responds = String((await served.readEvents()).at(-1)!.id);
+        const say = await served.claimForCodex();
+        await say({ responds }, "Looking it up", { progress: true });
+        await openPage(page, served.url);
+        if (surface === "phone") await resized(page, 390, 844);
+        const thread =
+          surface === "margin"
+            ? await openMarginCard(page, root, "h-how")
+            : await openPanelThread(page, root);
+        await expect(thread.locator(".lf-thread-working")).toBeInViewport();
+        await rendered(page);
+        const words = thread.getByText(`The hall, in week ${earlier - 1}.`);
+        await words.dblclick({ position: { x: 36, y: 8 } });
+        await rendered(page);
+        const selected = await page.evaluate(() => String(getSelection()));
+        expect(selected.trim()).not.toBe("");
+        const stood = await words.boundingBox();
+
+        const answer = "It cost £185, with the kitchen and the chairs. ".repeat(6);
+        await say({ responds }, answer);
+        await told(page);
+        await expect(thread.getByText("It cost £185").first()).toBeAttached();
+        await rendered(page);
+        expect(await words.boundingBox()).toEqual(stood);
+        await served.appendEvent({
+          kind: "reply",
+          author: "agent",
+          agent: "Codex",
+          parent: root,
+          text: "Ana booked it.",
+        });
+        await told(page);
+        await expect(page.locator(".lf-new-reply")).toBeVisible();
+        await rendered(page);
+        expect(await words.boundingBox()).toEqual(stood);
+        expect(await page.evaluate(() => String(getSelection()))).toBe(selected);
+      },
+    );
+
+test(
+  "an answer waits for the press under way in the panel",
+  { tag: "@webkit" },
+  async ({ page, serve }) => {
+    const served = await serve(PANEL_PAGE);
+    const root = await appendComment(served, "What did the venue cost?", {
+      anchor: { element: "h-how" },
     });
+    const say = await served.claimForCodex();
+    await say({ responds: root }, "Looking it up", { progress: true });
+    await openPage(page, served.url);
+    const thread = await openPanelThread(page, root);
+    await rendered(page);
+    const words = byEvent(thread, root).getByText("What did the venue cost?");
+    await words.hover();
+    await page.mouse.down();
+    await rendered(page);
+    const stood = await words.boundingBox();
+    await say({ responds: root }, "It cost £185, with the kitchen. ".repeat(9));
+    await told(page);
+    await rendered(page);
+    expect(await words.boundingBox()).toEqual(stood);
+    await page.mouse.up();
+    await expect(thread.getByText("It cost £185").first()).toBeInViewport();
   },
 );
 

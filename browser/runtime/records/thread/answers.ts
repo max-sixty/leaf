@@ -18,7 +18,9 @@
      would pass that start stays where it is, and moves only to clear the message above
      of New reply. So does a box in which the mouse rests on a control, such as Copy on
      the last message, which the user may be about to press. While the user rewrites one of
-     the messages the box stays where it is. The answer to the user's own send then comes
+     the messages, or has words selected in them (`selectsIn`), the box stays where it is,
+     and the surface holds the height it stands at (panel/box-motion.ts, `followCaret`;
+     margin-card.ts, `measureThreadCard`). The answer to the user's own send then comes
      into the panel's view, past those starts (reply-landing.js, `landAnswer`). The thread
      places what arrives once the box stands at its size (`settled`). Later growth, as
      when a picture in the last reply loads, is the box's to follow, and it asks first
@@ -37,6 +39,7 @@ import { setAttrIfChanged } from "../../lib/dom-diff.js";
 import { stepTo, SCROLL_SLACK, watchHeld } from "../../dom/scrolling.js";
 import { scrollLimit } from "../../shared/scroll-range.js";
 import { readerScrolls, setScroll } from "../../dom/arrivals.js";
+import { selectsIn } from "../../dom/native-selection.js";
 import { scrollIntoView } from "../../readings/landing-scroll.js";
 import { underPointer } from "../../readings/user-place.js";
 import { scrollAxes } from "../../dom/element-axes.js";
@@ -253,6 +256,7 @@ export function threadAnswers({
     const places =
       !stands &&
       !rewritten() &&
+      !selectsIn(transcript()) &&
       !readerScrolls(scroller) &&
       !aimedIn(scroller) &&
       stood.limit - top <= SCROLL_SLACK;
@@ -418,6 +422,7 @@ export function threadAnswers({
       const scroller = box();
       if (!drawn || !scroller || scroller.scrollHeight <= before.extent + 0.5)
         return false;
+      if (selectsIn(transcript())) return true;
       const from = startsKept(drawn)
         .map(({ id }) => transcriptMessage(transcript(), id))
         .find((message) => message && headInSight(message, scroller));

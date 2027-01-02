@@ -419,3 +419,88 @@ lf-table > table > tbody > tr[data-lf-table-row]:focus {
     font: var(--lf-font-small);
   }
 }
+
+/* ---------- Rows bound as data, one at a time ---------- */
+
+/* The bar stands over the row and sticks there, so the answers stay under the pointer
+ * whatever the next row's length. */
+.lf-one-bar {
+  --lf-one-top: var(--lf-table-top);
+  position: sticky;
+  inset-block-start: var(--lf-one-top);
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--lf-sp-2) var(--lf-sp-3);
+  padding-block: var(--lf-sp-2);
+  border-block-end: 1px solid var(--lf-rule);
+  background: var(--lf-surface);
+  font: var(--lf-font-ui);
+}
+.lf-one-answers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--lf-sp-2);
+}
+.lf-one-answer {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--lf-sp-2);
+  min-block-size: 2.25rem;
+  padding-inline: var(--lf-sp-3);
+  font-weight: 600;
+}
+.lf-one-answer > .lf-key-badge {
+  position: static;
+}
+/* The field and the reason it leaves share one line, so neither moves the row. */
+.lf-one-field,
+.lf-one-reason {
+  flex: 1 1 14rem;
+  min-inline-size: 0;
+  min-block-size: 2.875rem;
+}
+.lf-one-field {
+  display: flex;
+  align-items: center;
+  gap: var(--lf-sp-2);
+  & > .lf-key-badge {
+    position: static;
+  }
+  & > :last-child {
+    flex: 1;
+    min-inline-size: 0;
+  }
+}
+.lf-one-reason {
+  overflow: hidden;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lf-one-place {
+  flex: 1 0 100%;
+  display: flex;
+  align-items: center;
+  gap: var(--lf-sp-2);
+  color: var(--lf-muted);
+  font-variant-numeric: tabular-nums;
+}
+.lf-one-done {
+  margin-inline-start: auto;
+}
+.lf-one-card {
+  padding-block: var(--lf-sp-3);
+  outline: none;
+  /* A picture shows whole between the bar and Leaf's panel, past the width of prose. */
+  & p:has(> img) {
+    max-inline-size: none;
+  }
+  & img {
+    display: block;
+    max-inline-size: 100%;
+    max-block-size: calc(100dvh - 11rem - var(--lf-foot-room));
+    object-fit: contain;
+  }
+}

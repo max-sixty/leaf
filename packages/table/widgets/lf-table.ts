@@ -61,12 +61,10 @@ import {
   sourceText,
   Focus,
   scrollIntoView,
-  widgetContract,
   type WidgetKeys,
   withKeys,
   rowWalk,
 } from "/runtime/leaf.js";
-import type { LfTable } from "../registry.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { listenEvents } from "/runtime/lib/effect-helpers.js";
 import { reportFailure } from "/runtime/lib/failure.js";
@@ -75,15 +73,19 @@ import { answerDigits, rowWalkKeys } from "/runtime/lib/keys.js";
 import { elementChildren } from "/runtime/lib/source-nodes.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
 import { labelWords } from "/runtime/lib/text-format.js";
+import { OneByOne } from "./one-by-one.js";
+import {
+  answersOf,
+  live,
+  offeredIn,
+  type Row,
+  rule,
+  send,
+  standing,
+  TableProps,
+} from "./rulings.js";
 
 // ---------- The table as its markup and the user's rulings leave it ----------
-
-/** `recommended` is what the user answered, or what the agent recommends until they do. */
-type Row = Readonly<{ id: string; name: string; recommended: string; ruling: string }>;
-
-const { props, RecordAction } = widgetContract<LfTable>();
-const TableProps = Schema.Struct(props);
-type TableProps = typeof TableProps.Type;
 
 const elements = (
   node: { readonly children?: readonly SourceNode[] | undefined } | undefined,
@@ -103,9 +105,8 @@ const words = (node: SourceElement) =>
 
 function read(widget: Pick<TableProps, "attrs" | "children" | "state">) {
   const problems: string[] = [];
-  const answers = (widget.attrs.answers ?? "").split(",").map((each) => each.trim());
-  // An answer that a revision no longer offers is no answer to it.
-  const offered = (answer: unknown) => answers.find((each) => each === answer) ?? "";
+  const answers = answersOf(widget);
+  const offered = (answer: unknown) => offeredIn(answers, answer);
   const units = widget.state?.mark?.units ?? {};
   const [table] = elements(widget, "table");
   if (!table) problems.push("lf-table wraps one <table>, as its own child");
@@ -130,32 +131,11 @@ function read(widget: Pick<TableProps, "attrs" | "children" | "state">) {
     const recommended = offered(ruling ? given?.recommended : advised);
     rows.set(node, { id, name, recommended, ruling });
   }
-  const list = [...rows.values()];
-  const done = widget.state?.done;
-  const sent = done?.detail.answered ?? null;
   return {
-    answers,
     table,
     rows,
-    list,
-    answered: list.filter(({ ruling }) => ruling),
-    left: list.filter(({ ruling }) => !ruling),
-    changed: list.filter(
-      ({ recommended, ruling }) => recommended && ruling && ruling !== recommended,
-    ),
-    /** The user's answers counted in the author's words: "26 Delete, 6 Keep". */
-    tally: answers
-      .map((answer) => [list.filter(({ ruling }) => ruling === answer).length, answer])
-      .filter(([count]) => count)
-      .map((counted) => counted.join(" "))
-      .join(", "),
-    /** Whether Done has sent an answer that the user hasn't taken back. */
-    sent: sent !== null,
-    /** Whether that answer says each answer the rows show. */
-    done: sent !== null && list.every(({ id, ruling }) => (sent[id] ?? "") === ruling),
-    /** Whether the agent has that answer. */
-    delivered: Boolean(done?.delivered),
     problems,
+    ...standing(answers, [...rows.values()], widget.state),
   };
 }
 
@@ -295,33 +275,6 @@ const Attend = Mount.makeStream(
 
 // ---------- The component ----------
 
-const live = ({ readonly, state }: TableProps) =>
-  !readonly && Boolean(state?.mark?.available);
-
-const takeBack = () =>
-  RecordAction.make({
-    verb: "done",
-    detail: { value: null },
-    summary: "Took back the answers",
-  });
-
-// Gives the row `answer`, or clears the one it has, once the answers Done sent are taken back.
-const rule = (props: TableProps, row: Row, answer: string | null) =>
-  live(props)
-    ? [
-        ...(read(props).sent ? [takeBack()] : []),
-        RecordAction.make({
-          verb: "mark",
-          detail: {
-            row: row.id,
-            answer,
-            ...(answer && row.recommended && { recommended: row.recommended }),
-          },
-          summary: `${answer ?? "Cleared"}: ${row.name}`,
-        }),
-      ]
-    : [];
-
 const rowKeys = (answers: readonly string[]): RenderedKeys<TableMessage> => {
   const digits = answerDigits(answers.map((title) => ({ title })));
   return {
@@ -362,36 +315,28 @@ export const Table = Html.component({
     Answered: ($, { row: id, answer }) => {
       const row = read($.props).list.find((each) => each.id === (id ?? $.model.at));
       if (!row) return $.model;
-      return $.run(...rule($.props, row, answer === row.ruling ? null : answer));
+      return $.run(
+        ...rule(
+          $.props,
+          read($.props).sent,
+          row,
+          answer === row.ruling ? null : answer,
+        ),
+      );
     },
     Agreed: ($) => {
       const { at } = $.model;
       const row = read($.props).list.find(({ id }) => id === at);
       if (!row?.ruling && !row?.recommended) return $.model;
       return $.run(
-        ...(row.ruling ? [] : rule($.props, row, row.recommended)),
+        ...(row.ruling ? [] : rule($.props, read($.props).sent, row, row.recommended)),
         Walk.make({ binding: "Enter" }).pipe(Command.asNoop),
       );
     },
     Walked: ($, { binding }) => $.run(Walk.make({ binding }).pipe(Command.asNoop)),
     PressedDone: ($) => {
-      const { answered, changed, left, tally, done } = read($.props);
-      if (!live($.props) || !answered.length || done) return $.model;
-      return $.run(
-        RecordAction.make({
-          verb: "done",
-          detail: {
-            answered: Object.fromEntries(
-              answered.map(({ id, ruling }) => [id, ruling]),
-            ),
-            changed: changed.map(({ id }) => id),
-            left: Object.fromEntries(
-              left.map(({ id, recommended }) => [id, recommended || null]),
-            ),
-          },
-          summary: tally,
-        }),
-      );
+      const now = read($.props);
+      return now.answered.length && !now.done ? $.run(...send($.props, now)) : $.model;
     },
   },
   view: (h, { at, hidden }) => {
@@ -613,4 +558,19 @@ export const Table = Html.component({
   },
 });
 
-export default Table satisfies WidgetComponent;
+// Rows the page binds as data are shown one at a time (one-by-one.ts).
+const LfTable = Html.component({
+  name: "LfTable",
+  props: TableProps,
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) =>
+    h.props.attrs.source === undefined
+      ? Table(h, { key: "table", props: h.props })
+      : OneByOne(h, { key: "one-by-one", props: h.props }),
+});
+
+export default LfTable satisfies WidgetComponent;

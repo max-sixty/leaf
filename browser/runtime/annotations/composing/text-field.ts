@@ -138,6 +138,11 @@
  * words' last row, and once the row reaches it, on a row of its own below
  * (`:state(foot-taken)`), so the words never cover it.
  *
+ * `:state(words-focused)` says the words hold focus, which a press in the field's light
+ * tree never turns on. Every stylesheet reads it, since the field's `:focus` inside a
+ * `:has()` isn't followed in WebKit (browser/browser-support.md, "A focused field inside
+ * `:has()` in WebKit"), and `:focus-within` takes in those presses.
+ *
  * Leaf's key dispatcher owns submission and Escape. Return inserts a newline unless
  * its owner cancels `lf-edit-return` to reserve the press for submission. Android's
  * EditContext supplies no native insertion after CodeMirror handles the press, so this
@@ -757,6 +762,8 @@ class LeafText extends HTMLElement {
       if (!this.#frame.contains(event.relatedTarget as Node | null))
         holdPage(this, this.#view?.contentDOM ?? this.#rest);
     });
+    for (const type of ["focusin", "focusout"])
+      this.#frame.addEventListener(type, () => this.#readFocus());
     this.#frame.append(this.#placeholderLayer, this.#rest);
     this.#foot.name = "foot";
     this.#foot.className = "lf-field-foot";
@@ -875,6 +882,12 @@ class LeafText extends HTMLElement {
         }
       },
     };
+  }
+
+  // The root's active element is one of its own, never a press slotted into it.
+  #readFocus() {
+    if (this.#root.activeElement) this.#states.add("words-focused");
+    else this.#states.delete("words-focused");
   }
 
   // The field's model as it stands: the editor's state, the state a destroyed editor
@@ -1061,6 +1074,8 @@ class LeafText extends HTMLElement {
   // A field put back anywhere in the task that took it out keeps its editor, as one an
   // Effect UI draw places in its flush, a microtask after the draw that took it away.
   disconnectedCallback() {
+    // Firefox and WebKit send no `focusout` as focus goes with a removed node.
+    this.#readFocus();
     setTimeout(() => {
       if (this.isConnected) return;
       this.#states.delete("ready");

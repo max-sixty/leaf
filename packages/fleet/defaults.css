@@ -1096,8 +1096,8 @@ lf-fleet {
   /* On a phone held sideways the keyboard leaves about 120px, which the box typed in
    * needs. */
   @media (height <= 30rem) and (pointer: coarse) {
-    .lf-fleet-summary-head:has(~ * leaf-text:focus-within),
-    .lf-fleet-chat-bar:has(~ * leaf-text:focus-within) {
+    .lf-fleet-summary-head:has(~ * leaf-text:state(words-focused)),
+    .lf-fleet-chat-bar:has(~ * leaf-text:state(words-focused)) {
       display: none;
     }
   }

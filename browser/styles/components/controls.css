@@ -322,13 +322,13 @@ svg[data-lf-symbol][data-lf-tone="muted"] {
    on it or inside it, a rewrite's field included, or one of its pickers is open, and
    not for a press's focus alone: a pressed Copy keeps focus, and its message's controls
    stayed lit while the pointer read the next message. Whatever else stands with them
-   reads the same switch. A field shows its focus as its host's `:focus-within`, since
-   a shadow host never matches `:focus-visible`. */
+   reads the same switch. A field says itself that its words hold focus, since a shadow
+   host never matches `:focus-visible`. */
 @media (hover: hover) {
   .lf-msg:is(
     :hover,
     :focus-visible,
-    :has(:focus-visible, leaf-text:focus-within),
+    :has(:focus-visible, leaf-text:state(words-focused)),
     :has(.lf-msg-control[aria-expanded="true"])
   ) {
     --lf-msg-offered: 1;
@@ -1832,17 +1832,15 @@ img[data-lf-media-zoom] {
    its edge or, where it meets a card's edge, over it, and the anchored comment box's
    choices share their frame and focus paint. Where a surface around the field frames
    it, as the floating panel and an option group do, it has none. A field shows its
-   words' focus, and not its buttons': it
-   rings while its `leaf-text` holds focus, which a field's words always show, so the
-   field reads the host's `:focus-within`, which a shadow host matches, not its
-   `:focus-visible`, which a host never does. */
+   words' focus, and not its buttons': it rings while its `leaf-text` says its words hold
+   focus, which a field's words always show. */
 .lf-compose-field[data-lf-focus-face],
 .lf-response-face {
   border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
   background: var(--lf-card);
 }
-.lf-compose-field[data-lf-focus-face]:has(> leaf-text:focus-within) {
+.lf-compose-field[data-lf-focus-face]:has(> leaf-text:state(words-focused)) {
   border-color: transparent;
 }
 .lf-response-face:focus-visible {
@@ -2210,7 +2208,7 @@ img[data-lf-media-zoom] {
 .lf-ui :is(textarea, leaf-text):where(:not(.lf-compose-field > leaf-text)),
 :is(textarea, leaf-text).lf-ui:where(:not(.lf-compose-field > leaf-text)) {
   --lf-ring-at: 0px;
-  &:is(:focus-visible, leaf-text:focus-within) {
+  &:is(:focus-visible, leaf-text:state(words-focused)) {
     border-color: transparent;
   }
 }

@@ -762,9 +762,11 @@ page's own words is a span with a role (`browser/runtime/lib/controls.ts`,
 When focus moves into a shadow tree, WebKit doesn't look again at a rule that finds the
 tree's host by `:has(host:focus)`, so the rule waits for something else to restyle the
 element. `leaf-text` holds its words in such a tree, so a comment box or draft drew no
-ring until the user typed. The stylesheets read `leaf-text:focus-within`, which WebKit
-does follow. Recheck: give `div:has(x-field:focus)` an outline, focus an editable box in
-the shadow root of an `x-field` inside the `div`, and read the outline.
+ring until the user typed. WebKit does follow a custom state there, so the field sets
+`words-focused` and the stylesheets read that. `:focus-within` is followed too, but also
+matches while a press in the field's light tree has focus. Recheck: give
+`div:has(x-field:focus)` an outline, focus an editable box in the shadow root of an
+`x-field` inside the `div`, and read the outline.
 
 ### A selection written during focus in WebKit
 

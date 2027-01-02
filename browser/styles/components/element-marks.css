@@ -80,14 +80,12 @@
    explicit suppression below or a higher-layer carrier replaces it. Controls and reading
    destinations follow the browser's `:focus-visible`, so pointer focus can reveal controls
    without drawing a ring, and a shadow host, which holds focus only for a control inside
-   it, gets no band. Leaf's text field (`leaf-text`) rings from `:focus-within`, because a
-   field shows its focus however the user arrived and its host never matches
-   `:focus-visible`. Every sheet reads it that way rather than from the host's `:focus`,
-   which WebKit doesn't look for again inside a `:has()` (browser/browser-support.md, "A
-   focused field inside `:has()` in WebKit"). At no weight, so a carrier's band or a
-   page's focus rule wins. */
+   it, gets no band. Leaf's text field (`leaf-text`) rings while it says its words hold
+   focus (`:state(words-focused)`, annotations/composing/text-field.ts), because a field
+   shows its focus however the user arrived and its host never matches `:focus-visible`.
+   At no weight, so a carrier's band or a page's focus rule wins. */
 :where(:focus-visible),
-:where(leaf-text:focus-within) {
+:where(leaf-text:state(words-focused)) {
   outline: var(--lf-focus-ring);
   outline-offset: var(--lf-band-gap);
 }
@@ -111,7 +109,7 @@
    hides its own ring, and an overlay face (`data-lf-focus-face="over"`) draws its ring on
    `::after` (surfaces.css). Unwrapped from `:where()` so it outranks `:where([data-lf-mark])`
    when a focus mark is stamped. */
-[data-lf-focus-face="control"]:is(:focus-visible, leaf-text:focus-within),
+[data-lf-focus-face="control"]:is(:focus-visible, leaf-text:state(words-focused)),
 [data-lf-focus-face="over"]:focus-visible {
   outline: none;
 }
@@ -277,7 +275,7 @@
     [data-lf-proxied],
     [data-lf-mark~="focus"],
     :focus-visible,
-    leaf-text:focus-within
+    leaf-text:state(words-focused)
   )
 ),
 :where(
@@ -285,7 +283,7 @@
     [data-lf-proxied],
     [data-lf-mark~="focus"],
     :focus-visible,
-    leaf-text:focus-within
+    leaf-text:state(words-focused)
   )
 ),
 :where(
@@ -293,7 +291,7 @@
     [data-lf-proxied],
     [data-lf-mark~="focus"],
     :focus-visible,
-    leaf-text:focus-within
+    leaf-text:state(words-focused)
   )
 ) {
   --lf-band-from: calc(-1 * var(--lf-band-edge) - var(--lf-band-reach-left));
@@ -357,9 +355,9 @@
 /* Tier 1 — Here outranks every Tier 2 mark on a shared box: closed 2px solid `--lf-ok`. */
 :where([data-lf-proxied]),
 :where([data-lf-mark~="focus"]),
-:where([data-lf-aimed]:is(:focus-visible, leaf-text:focus-within)),
-:where([data-lf-traced]:is(:focus-visible, leaf-text:focus-within)),
-:where([data-lf-mark]:is(:focus-visible, leaf-text:focus-within)) {
+:where([data-lf-aimed]:is(:focus-visible, leaf-text:state(words-focused))),
+:where([data-lf-traced]:is(:focus-visible, leaf-text:state(words-focused))),
+:where([data-lf-mark]:is(:focus-visible, leaf-text:state(words-focused))) {
   --lf-band-w: var(--lf-focus-ring-w);
   --lf-band-ink: var(--lf-ok);
 }
@@ -368,11 +366,14 @@
    nested face so inner focus never leaks outward, and outranking Tier 2 brackets on the face. */
 :where(
   [data-lf-focus-face=""]:has(
-      [data-lf-focus-face="control"]:is(:focus-visible, leaf-text:focus-within)
+      [data-lf-focus-face="control"]:is(:focus-visible, leaf-text:state(words-focused))
     ):not(
       :has(
         :is([data-lf-focus-face=""], [data-lf-focus-face="over"])
-          [data-lf-focus-face="control"]:is(:focus-visible, leaf-text:focus-within)
+          [data-lf-focus-face="control"]:is(
+            :focus-visible,
+            leaf-text:state(words-focused)
+          )
       )
     )
 ) {
@@ -425,7 +426,7 @@
       [data-lf-proxied],
       [data-lf-mark~="focus"],
       :focus-visible,
-      leaf-text:focus-within
+      leaf-text:state(words-focused)
     )
   ) {
     outline-style: none !important;

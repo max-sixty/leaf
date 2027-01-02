@@ -205,7 +205,7 @@
   }
   /* The box's border keeps the card's ground under its ring. */
   .lf-anchored-comment-box:not([data-lf-presentation="inline"])
-    .lf-compose-field:has(> leaf-text:focus-within) {
+    .lf-compose-field:has(> leaf-text:state(words-focused)) {
     border-color: var(--lf-card);
   }
   .lf-anchored-comment-box:not([data-lf-presentation="inline"]) .lf-compose-error {
@@ -414,7 +414,7 @@
     z-index: 1;
   }
   .lf-anchored-comment-box[data-lf-carried]
-    .lf-compose-field:not(:has(> leaf-text:focus-within)) {
+    .lf-compose-field:not(:has(> leaf-text:state(words-focused))) {
     border-color: color-mix(in srgb, var(--lf-accent) 55%, var(--lf-rule));
     transition: border-color var(--lf-motion-disclosure) var(--lf-motion-grip-delay);
   }
@@ -424,7 +424,7 @@
   }
   @media (hover: hover) {
     .lf-anchored-comment-box:has(> .lf-surface-grip:hover)
-      .lf-compose-field:not(:has(> leaf-text:focus-within)) {
+      .lf-compose-field:not(:has(> leaf-text:state(words-focused))) {
       border-color: color-mix(in srgb, var(--lf-accent) 55%, var(--lf-rule));
       transition: border-color var(--lf-motion-disclosure) var(--lf-motion-grip-delay);
     }

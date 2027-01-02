@@ -1,0 +1,182 @@
+[
+ {
+  "key": 0,
+  "info": 0,
+  "on": 0,
+  "set": "",
+  "option": "Just say so Two quiet lines, no picture ",
+  "worded": true,
+  "drew": 499,
+  "stood": true,
+  "standsAfter": false,
+  "lines": [
+   [
+    0,
+    "Two quiet lines, no picture and no button"
+   ],
+   [
+    47,
+    "Shows that nothing is broken, and leads back to the mail they’ve read"
+   ],
+   [
+    293,
+    "Two quiet lines, no picture and no button"
+   ]
+  ],
+  "marks": [
+   [
+    13,
+    "pointerdown"
+   ],
+   [
+    181,
+    "pointerup"
+   ]
+  ],
+  "picked": "true"
+ },
+ {
+  "key": 2,
+  "info": 3,
+  "on": 3,
+  "set": "What it says",
+  "option": "You’re all caught up New mail will show ",
+  "worded": true,
+  "drew": 491,
+  "stood": true,
+  "standsAfter": false,
+  "lines": [
+   [
+    0,
+    "New mail will show up here."
+   ],
+   [
+    61,
+    "You’ve read everything in your inbox."
+   ],
+   [
+    250,
+    "New mail will show up here."
+   ]
+  ],
+  "marks": [
+   [
+    12,
+    "pointerdown"
+   ],
+   [
+    178,
+    "pointerup"
+   ]
+  ],
+  "picked": true
+ },
+ {
+  "key": 3,
+  "info": 8,
+  "on": 8,
+  "set": "Picture",
+  "option": "Envelope An opened envelope with a tick",
+  "worded": true,
+  "drew": 591,
+  "stood": true,
+  "standsAfter": false,
+  "lines": [
+   [
+    0,
+    "An opened envelope with a tick"
+   ],
+   [
+    91,
+    "Words alone"
+   ],
+   [
+    285,
+    "An opened envelope with a tick"
+   ]
+  ],
+  "marks": [
+   [
+    24,
+    "pointerdown"
+   ],
+   [
+    199,
+    "pointerup"
+   ]
+  ],
+  "picked": true
+ },
+ {
+  "key": 4,
+  "info": 11,
+  "on": 11,
+  "set": "Size, words and picture",
+  "option": "Medium Heading 20 px, picture 104 px",
+  "worded": true,
+  "drew": 623,
+  "stood": true,
+  "standsAfter": false,
+  "lines": [
+   [
+    1,
+    "Heading 20 px, picture 104 px"
+   ],
+   [
+    58,
+    "Heading 16 px, picture 72 px"
+   ],
+   [
+    289,
+    "Heading 20 px, picture 104 px"
+   ]
+  ],
+  "marks": [
+   [
+    14,
+    "pointerdown"
+   ],
+   [
+    194,
+    "pointerup"
+   ]
+  ],
+  "picked": true
+ },
+ {
+  "key": 5,
+  "info": 14,
+  "on": 14,
+  "set": "Something to do next",
+  "option": "Show read mail A button that lists the m",
+  "worded": true,
+  "drew": 526,
+  "stood": true,
+  "standsAfter": false,
+  "lines": [
+   [
+    0,
+    "A button that lists the mail they’ve read"
+   ],
+   [
+    66,
+    "No button"
+   ],
+   [
+    266,
+    "A button that lists the mail they’ve read"
+   ]
+  ],
+  "marks": [
+   [
+    16,
+    "pointerdown"
+   ],
+   [
+    192,
+    "pointerup"
+   ]
+  ],
+  "picked": true
+ }
+]

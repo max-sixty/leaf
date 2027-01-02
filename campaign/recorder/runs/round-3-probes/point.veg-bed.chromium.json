@@ -1,0 +1,59 @@
+[
+ {
+  "kind": "preset",
+  "start": -1,
+  "place": "top",
+  "name": "Empty the bed",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   980,
+   900
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": -1,
+  "place": "near",
+  "name": "Empty the bed",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   80,
+   0
+  ],
+  "tall": [
+   980,
+   900
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": 0,
+  "place": "top",
+  "name": "Empty the bed",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   900,
+   900
+  ]
+ }
+]

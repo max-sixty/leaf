@@ -1,0 +1,12 @@
+{
+ "pressed": 62,
+ "presets": 4,
+ "inPreview": 4,
+ "lost": [
+  {
+   "name": "Chat with us",
+   "id": "proposed-laptop-launcher",
+   "press": 1
+  }
+ ]
+}

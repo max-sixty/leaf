@@ -1,0 +1,146 @@
+[
+ {
+  "key": 1,
+  "info": 1,
+  "on": 1,
+  "set": "Chosen nights",
+  "option": "Nights only 3 nights fill 3 squares; the",
+  "worded": true,
+  "drew": 2510,
+  "stood": true,
+  "standsAfter": false,
+  "lines": [
+   [
+    0,
+    "3 nights fill 3 squares; the leaving day stays plain"
+   ],
+   [
+    62,
+    "Fills the leaving day too, so 3 nights fill 4 squares"
+   ],
+   [
+    264,
+    "3 nights fill 3 squares; the leaving day stays plain"
+   ]
+  ],
+  "marks": [
+   [
+    16,
+    "pointerdown"
+   ],
+   [
+    182,
+    "pointerup"
+   ]
+  ],
+  "picked": true
+ },
+ {
+  "key": 2,
+  "info": 4,
+  "on": 4,
+  "set": "Months",
+  "option": "Two Side by side; stacked on a phone",
+  "worded": true,
+  "drew": 2466,
+  "stood": true,
+  "standsAfter": false,
+  "lines": [
+   [
+    0,
+    "Side by side; stacked on a phone"
+   ],
+   [
+    75,
+    "A stay into the next month is cut off"
+   ],
+   [
+    290,
+    "Side by side; stacked on a phone"
+   ]
+  ],
+  "marks": [
+   [
+    19,
+    "pointerdown"
+   ],
+   [
+    187,
+    "pointerup"
+   ]
+  ],
+  "picked": true
+ },
+ {
+  "key": 3,
+  "info": 6,
+  "on": 6,
+  "set": "Week starts on",
+  "option": "Sunday Weekends split across two rows",
+  "worded": true,
+  "drew": 3216,
+  "stood": true,
+  "standsAfter": false,
+  "lines": [
+   [
+    0,
+    "Weekends split across two rows"
+   ],
+   [
+    84,
+    "Friday to Sunday sit together"
+   ],
+   [
+    349,
+    "Weekends split across two rows"
+   ]
+  ],
+  "marks": [
+   [
+    22,
+    "pointerdown"
+   ],
+   [
+    200,
+    "pointerup"
+   ]
+  ],
+  "picked": true
+ },
+ {
+  "key": 4,
+  "info": 9,
+  "on": 9,
+  "set": "Price on each night",
+  "option": "Shown Dearer nights show before choosing",
+  "worded": true,
+  "drew": 1977,
+  "stood": true,
+  "standsAfter": false,
+  "lines": [
+   [
+    0,
+    "Dearer nights show before choosing"
+   ],
+   [
+    68,
+    "Only the total shows"
+   ],
+   [
+    274,
+    "Dearer nights show before choosing"
+   ]
+  ],
+  "marks": [
+   [
+    11,
+    "pointerdown"
+   ],
+   [
+    177,
+    "pointerup"
+   ]
+  ],
+  "picked": true
+ }
+]

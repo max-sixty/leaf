@@ -1,0 +1,164 @@
+[
+ {
+  "info": 0,
+  "on": 0,
+  "set": "",
+  "option": "Existing",
+  "worded": false,
+  "drew": null,
+  "stood": false,
+  "standsAfter": false,
+  "lines": [
+   [
+    0,
+    ""
+   ]
+  ],
+  "marks": [
+   [
+    103,
+    "pointerdown"
+   ],
+   [
+    297,
+    "pointerup"
+   ]
+  ],
+  "picked": "true"
+ },
+ {
+  "info": 4,
+  "on": 4,
+  "set": "Where it sits",
+  "option": "Bottom right The usual corner, on top of",
+  "worded": true,
+  "drew": null,
+  "stood": false,
+  "standsAfter": true,
+  "lines": [
+   [
+    2,
+    "The usual corner, on top of the buy button"
+   ]
+  ],
+  "marks": [
+   [
+    114,
+    "pointerdown"
+   ],
+   [
+    301,
+    "pointerup"
+   ]
+  ],
+  "picked": true
+ },
+ {
+  "info": 9,
+  "on": 9,
+  "set": "Size when closed",
+  "option": "Small 44 px, about the smallest that is ",
+  "worded": true,
+  "drew": null,
+  "stood": false,
+  "standsAfter": true,
+  "lines": [
+   [
+    2,
+    "44 px, about the smallest that is easy to tap"
+   ]
+  ],
+  "marks": [
+   [
+    164,
+    "pointerdown"
+   ],
+   [
+    351,
+    "pointerup"
+   ]
+  ],
+  "picked": true
+ },
+ {
+  "info": 13,
+  "on": 13,
+  "set": "Face",
+  "option": "No face A speech bubble when closed, a n",
+  "worded": true,
+  "drew": null,
+  "stood": false,
+  "standsAfter": true,
+  "lines": [
+   [
+    1,
+    "A speech bubble when closed, a name when open"
+   ]
+  ],
+  "marks": [
+   [
+    183,
+    "pointerdown"
+   ],
+   [
+    366,
+    "pointerup"
+   ]
+  ],
+  "picked": true
+ },
+ {
+  "info": 17,
+  "on": 17,
+  "set": "Messages when open",
+  "option": "Outlined boxes White boxes with a thin b",
+  "worded": true,
+  "drew": null,
+  "stood": false,
+  "standsAfter": true,
+  "lines": [
+   [
+    1,
+    "White boxes with a thin border"
+   ]
+  ],
+  "marks": [
+   [
+    137,
+    "pointerdown"
+   ],
+   [
+    329,
+    "pointerup"
+   ]
+  ],
+  "picked": true
+ },
+ {
+  "info": 19,
+  "on": 19,
+  "set": "Times when open",
+  "option": "Under each message The most exact, and t",
+  "worded": true,
+  "drew": null,
+  "stood": false,
+  "standsAfter": true,
+  "lines": [
+   [
+    2,
+    "The most exact, and the most to read"
+   ]
+  ],
+  "marks": [
+   [
+    115,
+    "pointerdown"
+   ],
+   [
+    299,
+    "pointerup"
+   ]
+  ],
+  "picked": true
+ }
+]

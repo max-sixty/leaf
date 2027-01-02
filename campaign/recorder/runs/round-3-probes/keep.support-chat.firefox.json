@@ -1,0 +1,16 @@
+{
+ "pressed": 61,
+ "presets": 4,
+ "lost": [],
+ "places": [
+  "proposed-laptop-launcher",
+  "existing-laptop-launcher"
+ ],
+ "tried": 1,
+ "dropped": [
+  {
+   "from": "proposed-laptop-launcher",
+   "setting": "Existing"
+  }
+ ]
+}

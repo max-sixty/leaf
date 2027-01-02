@@ -1,0 +1,145 @@
+[
+ {
+  "info": 0,
+  "on": 0,
+  "set": "",
+  "option": "Just say so Two quiet lines, no picture ",
+  "worded": true,
+  "drew": null,
+  "stood": true,
+  "standsAfter": false,
+  "lines": [
+   [
+    0,
+    "Two quiet lines, no picture and no button"
+   ],
+   [
+    58,
+    "Shows that nothing is broken, and leads back to the mail they’ve read"
+   ],
+   [
+    304,
+    "Two quiet lines, no picture and no button"
+   ]
+  ],
+  "marks": [
+   [
+    19,
+    "pointerdown"
+   ],
+   [
+    185,
+    "pointerup"
+   ]
+  ],
+  "picked": "true"
+ },
+ {
+  "info": 4,
+  "on": 4,
+  "set": "What it says",
+  "option": "No unread mail You’ve read everything in",
+  "worded": true,
+  "drew": null,
+  "stood": true,
+  "standsAfter": false,
+  "lines": [
+   [
+    0,
+    "You’ve read everything in your inbox."
+   ]
+  ],
+  "marks": [
+   [
+    9,
+    "pointerdown"
+   ],
+   [
+    174,
+    "pointerup"
+   ]
+  ],
+  "picked": true
+ },
+ {
+  "info": 7,
+  "on": 7,
+  "set": "Picture",
+  "option": "None Words alone",
+  "worded": true,
+  "drew": null,
+  "stood": true,
+  "standsAfter": false,
+  "lines": [
+   [
+    0,
+    "Words alone"
+   ]
+  ],
+  "marks": [
+   [
+    13,
+    "pointerdown"
+   ],
+   [
+    181,
+    "pointerup"
+   ]
+  ],
+  "picked": true
+ },
+ {
+  "info": 10,
+  "on": 10,
+  "set": "Size, words and picture",
+  "option": "Small Heading 16 px, picture 72 px",
+  "worded": true,
+  "drew": null,
+  "stood": true,
+  "standsAfter": false,
+  "lines": [
+   [
+    0,
+    "Heading 16 px, picture 72 px"
+   ]
+  ],
+  "marks": [
+   [
+    11,
+    "pointerdown"
+   ],
+   [
+    176,
+    "pointerup"
+   ]
+  ],
+  "picked": true
+ },
+ {
+  "info": 13,
+  "on": 13,
+  "set": "Something to do next",
+  "option": "Nothing No button",
+  "worded": true,
+  "drew": null,
+  "stood": true,
+  "standsAfter": false,
+  "lines": [
+   [
+    0,
+    "No button"
+   ]
+  ],
+  "marks": [
+   [
+    11,
+    "pointerdown"
+   ],
+   [
+    176,
+    "pointerup"
+   ]
+  ],
+  "picked": true
+ }
+]

@@ -1,0 +1,110 @@
+[
+ {
+  "info": 1,
+  "on": 1,
+  "set": "Chosen nights",
+  "option": "Nights only 3 nights fill 3 squares; the",
+  "worded": true,
+  "drew": null,
+  "stood": false,
+  "standsAfter": true,
+  "lines": [
+   [
+    1,
+    "3 nights fill 3 squares; the leaving day stays plain"
+   ]
+  ],
+  "marks": [
+   [
+    123,
+    "pointerdown"
+   ],
+   [
+    315,
+    "pointerup"
+   ]
+  ],
+  "picked": true
+ },
+ {
+  "info": 4,
+  "on": 4,
+  "set": "Months",
+  "option": "Two Side by side; stacked on a phone",
+  "worded": true,
+  "drew": null,
+  "stood": false,
+  "standsAfter": true,
+  "lines": [
+   [
+    1,
+    "Side by side; stacked on a phone"
+   ]
+  ],
+  "marks": [
+   [
+    97,
+    "pointerdown"
+   ],
+   [
+    363,
+    "pointerup"
+   ]
+  ],
+  "picked": true
+ },
+ {
+  "info": 6,
+  "on": 6,
+  "set": "Week starts on",
+  "option": "Sunday Weekends split across two rows",
+  "worded": true,
+  "drew": null,
+  "stood": false,
+  "standsAfter": true,
+  "lines": [
+   [
+    1,
+    "Weekends split across two rows"
+   ]
+  ],
+  "marks": [
+   [
+    120,
+    "pointerdown"
+   ],
+   [
+    300,
+    "pointerup"
+   ]
+  ],
+  "picked": true
+ },
+ {
+  "info": 9,
+  "on": 9,
+  "set": "Price on each night",
+  "option": "Shown Dearer nights show before choosing",
+  "worded": true,
+  "drew": null,
+  "stood": false,
+  "standsAfter": true,
+  "lines": [
+   [
+    1,
+    "Dearer nights show before choosing"
+   ]
+  ],
+  "marks": [
+   [
+    97,
+    "pointerdown"
+   ],
+   [
+    303,
+    "pointerup"
+   ]
+  ],
+  "picked": true
+ }
+]

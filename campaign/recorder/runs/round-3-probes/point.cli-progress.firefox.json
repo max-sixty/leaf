@@ -1,0 +1,458 @@
+[
+ {
+  "kind": "preset",
+  "start": -1,
+  "place": "top",
+  "name": "Quiet",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   1077,
+   1077
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": -1,
+  "place": "foot",
+  "name": "Quiet",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   177,
+   177
+  ],
+  "tall": [
+   1077,
+   1077
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": -1,
+  "place": "top",
+  "name": "Steady bar",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   1077,
+   1077
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": -1,
+  "place": "foot",
+  "name": "Steady bar",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   177,
+   177
+  ],
+  "tall": [
+   1077,
+   1077
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": -1,
+  "place": "top",
+  "name": "Full log",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   1077,
+   1077
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": -1,
+  "place": "foot",
+  "name": "Full log",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   177,
+   177
+  ],
+  "tall": [
+   1077,
+   1077
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": 0,
+  "place": "top",
+  "name": "Quiet",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   1077,
+   1077
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": 0,
+  "place": "foot",
+  "name": "Quiet",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   177,
+   177
+  ],
+  "tall": [
+   1077,
+   1077
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": 0,
+  "place": "top",
+  "name": "Steady bar",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   1077,
+   1077
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": 0,
+  "place": "foot",
+  "name": "Steady bar",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   177,
+   177
+  ],
+  "tall": [
+   1077,
+   1077
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": 0,
+  "place": "top",
+  "name": "Full log",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   1077,
+   1077
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": 0,
+  "place": "foot",
+  "name": "Full log",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   177,
+   177
+  ],
+  "tall": [
+   1077,
+   1077
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": 1,
+  "place": "top",
+  "name": "Quiet",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   1077,
+   1077
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": 1,
+  "place": "foot",
+  "name": "Quiet",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   177,
+   177
+  ],
+  "tall": [
+   1077,
+   1077
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": 1,
+  "place": "top",
+  "name": "Steady bar",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   1077,
+   1077
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": 1,
+  "place": "foot",
+  "name": "Steady bar",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   177,
+   177
+  ],
+  "tall": [
+   1077,
+   1077
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": 1,
+  "place": "top",
+  "name": "Full log",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   1077,
+   1077
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": 1,
+  "place": "foot",
+  "name": "Full log",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   177,
+   177
+  ],
+  "tall": [
+   1077,
+   1077
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": 2,
+  "place": "top",
+  "name": "Quiet",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   1077,
+   1077
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": 2,
+  "place": "foot",
+  "name": "Quiet",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   177,
+   177
+  ],
+  "tall": [
+   1077,
+   1077
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": 2,
+  "place": "top",
+  "name": "Steady bar",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   1077,
+   1077
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": 2,
+  "place": "foot",
+  "name": "Steady bar",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   177,
+   177
+  ],
+  "tall": [
+   1077,
+   1077
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": 2,
+  "place": "top",
+  "name": "Full log",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   1077,
+   1077
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": 2,
+  "place": "foot",
+  "name": "Full log",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   177,
+   177
+  ],
+  "tall": [
+   1077,
+   1077
+  ]
+ }
+]

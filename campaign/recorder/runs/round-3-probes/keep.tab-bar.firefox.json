@@ -1,0 +1,12 @@
+{
+ "pressed": 156,
+ "presets": 3,
+ "lost": [],
+ "places": [
+  "p-scroll",
+  "e-scroll",
+  "e-tab-chat"
+ ],
+ "tried": 51,
+ "dropped": []
+}

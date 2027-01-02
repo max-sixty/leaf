@@ -1,0 +1,601 @@
+[
+ {
+  "kind": "preset",
+  "start": -1,
+  "place": "top",
+  "name": "Named Every item says what it is, and the current ",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   900,
+   900
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": -1,
+  "place": "top",
+  "name": "Words only No icon to misread, and the bar stays l",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   900,
+   900
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": -1,
+  "place": "top",
+  "name": "Existing Icons, a colour change and a dot",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   900,
+   900
+  ]
+ },
+ {
+  "kind": "info",
+  "start": -1,
+  "place": "near",
+  "name": "Preview Named",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   900,
+   900
+  ],
+  "pic": {
+   "box": [
+    716,
+    237,
+    384,
+    88
+   ],
+   "preview": 0.04,
+   "own": 0,
+   "others": 0
+  }
+ },
+ {
+  "kind": "info",
+  "start": -1,
+  "place": "near",
+  "name": "Preview Words only",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   900,
+   900
+  ],
+  "pic": {
+   "box": [
+    716,
+    237,
+    384,
+    240
+   ],
+   "preview": 0.12,
+   "own": 0,
+   "others": 0
+  }
+ },
+ {
+  "kind": "info",
+  "start": -1,
+  "place": "near",
+  "name": "Preview Existing",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   900,
+   900
+  ],
+  "pic": {
+   "box": [
+    716,
+    277,
+    384,
+    240
+   ],
+   "preview": 0.12,
+   "own": 0,
+   "others": 0
+  }
+ },
+ {
+  "kind": "info",
+  "start": -1,
+  "place": "near",
+  "name": "Preview Icon and label",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   900,
+   900
+  ],
+  "pic": {
+   "box": [
+    716,
+    419,
+    384,
+    88
+   ],
+   "preview": 0.04,
+   "own": 0,
+   "others": 0
+  }
+ },
+ {
+  "kind": "info",
+  "start": -1,
+  "place": "near",
+  "name": "Preview Labels alone",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   900,
+   900
+  ],
+  "pic": {
+   "box": [
+    716,
+    384,
+    384,
+    88
+   ],
+   "preview": 0.04,
+   "own": 0,
+   "others": 0
+  }
+ },
+ {
+  "kind": "info",
+  "start": -1,
+  "place": "near",
+  "name": "Preview Icons alone",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   900,
+   900
+  ],
+  "pic": {
+   "box": [
+    716,
+    384,
+    384,
+    88
+   ],
+   "preview": 0.04,
+   "own": 0,
+   "others": 0
+  }
+ },
+ {
+  "kind": "info",
+  "start": -1,
+  "place": "near",
+  "name": "Preview Pill",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   900,
+   900
+  ],
+  "pic": {
+   "box": [
+    716,
+    383,
+    384,
+    88
+   ],
+   "preview": 0.04,
+   "own": 0,
+   "others": 0
+  }
+ },
+ {
+  "kind": "info",
+  "start": -1,
+  "place": "near",
+  "name": "Preview Line",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   900,
+   900
+  ],
+  "pic": {
+   "box": [
+    716,
+    383,
+    384,
+    88
+   ],
+   "preview": 0.04,
+   "own": 0,
+   "others": 0
+  }
+ },
+ {
+  "kind": "info",
+  "start": -1,
+  "place": "near",
+  "name": "Preview Solid",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   900,
+   900
+  ],
+  "pic": {
+   "box": [
+    716,
+    383,
+    384,
+    88
+   ],
+   "preview": 0.04,
+   "own": 0,
+   "others": 0
+  }
+ },
+ {
+  "kind": "info",
+  "start": -1,
+  "place": "near",
+  "name": "Preview Colour",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   900,
+   900
+  ],
+  "pic": {
+   "box": [
+    716,
+    418,
+    384,
+    88
+   ],
+   "preview": 0.04,
+   "own": 0,
+   "others": 0
+  }
+ },
+ {
+  "kind": "info",
+  "start": -1,
+  "place": "near",
+  "name": "Preview Number",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   900,
+   900
+  ],
+  "pic": {
+   "box": [
+    716,
+    518,
+    384,
+    91
+   ],
+   "preview": 0.04,
+   "own": 0,
+   "others": 0
+  }
+ },
+ {
+  "kind": "info",
+  "start": -1,
+  "place": "near",
+  "name": "Preview Beside",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   900,
+   900
+  ],
+  "pic": {
+   "box": [
+    716,
+    518,
+    384,
+    91
+   ],
+   "preview": 0.04,
+   "own": 0,
+   "others": 0
+  }
+ },
+ {
+  "kind": "info",
+  "start": -1,
+  "place": "near",
+  "name": "Preview Dot",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   900,
+   900
+  ],
+  "pic": {
+   "box": [
+    716,
+    584,
+    384,
+    61
+   ],
+   "preview": 0.03,
+   "own": 0,
+   "others": 0
+  }
+ },
+ {
+  "kind": "preset",
+  "start": 0,
+  "place": "top",
+  "name": "Words only No icon to misread, and the bar stays l",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   900,
+   900
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": 0,
+  "place": "top",
+  "name": "Existing Icons, a colour change and a dot",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   900,
+   900
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": 1,
+  "place": "top",
+  "name": "Named Every item says what it is, and the current ",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   900,
+   900
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": 1,
+  "place": "top",
+  "name": "Words only No icon to misread, and the bar stays l",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   900,
+   900
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": 1,
+  "place": "top",
+  "name": "Existing Icons, a colour change and a dot",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   900,
+   900
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": 2,
+  "place": "top",
+  "name": "Named Every item says what it is, and the current ",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   900,
+   900
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": 2,
+  "place": "top",
+  "name": "Words only No icon to misread, and the bar stays l",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   900,
+   900
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": 2,
+  "place": "top",
+  "name": "Existing Icons, a colour change and a dot",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   900,
+   900
+  ]
+ }
+]

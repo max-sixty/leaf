@@ -1,0 +1,64 @@
+[
+ {
+  "info": 1,
+  "on": 1,
+  "set": "",
+  "option": "Orange, blue and signs My suggestion",
+  "worded": true,
+  "drew": null,
+  "stood": true,
+  "standsAfter": false,
+  "lines": [
+   [
+    0,
+    "My suggestion"
+   ],
+   [
+    52,
+    ""
+   ],
+   [
+    238,
+    "My suggestion"
+   ]
+  ],
+  "marks": [
+   [
+    50,
+    "pointerdown"
+   ],
+   [
+    183,
+    "pointerup"
+   ]
+  ],
+  "picked": "true"
+ },
+ {
+  "info": 3,
+  "on": 3,
+  "set": "Plus and minus signs",
+  "option": "Shown Readable even with no color at all",
+  "worded": true,
+  "drew": null,
+  "stood": true,
+  "standsAfter": false,
+  "lines": [
+   [
+    0,
+    "Readable even with no color at all"
+   ]
+  ],
+  "marks": [
+   [
+    41,
+    "pointerdown"
+   ],
+   [
+    184,
+    "pointerup"
+   ]
+  ],
+  "picked": true
+ }
+]

@@ -1,0 +1,919 @@
+[
+ {
+  "kind": "preset",
+  "start": -1,
+  "place": "top",
+  "name": "Just say so Two quiet lines, no picture and no but",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   1169,
+   1169
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": -1,
+  "place": "foot",
+  "name": "Just say so Two quiet lines, no picture and no but",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   269,
+   269
+  ],
+  "tall": [
+   1169,
+   1169
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": -1,
+  "place": "top",
+  "name": "Say so, then lead on Shows that nothing is broken,",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   1169,
+   1169
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": -1,
+  "place": "foot",
+  "name": "Say so, then lead on Shows that nothing is broken,",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   269,
+   269
+  ],
+  "tall": [
+   1169,
+   1169
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": -1,
+  "place": "top",
+  "name": "Make a moment of it A big sunrise, and nothing mor",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   1169,
+   1169
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": -1,
+  "place": "foot",
+  "name": "Make a moment of it A big sunrise, and nothing mor",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   269,
+   269
+  ],
+  "tall": [
+   1169,
+   1169
+  ]
+ },
+ {
+  "kind": "info",
+  "start": -1,
+  "place": "near",
+  "name": "Preview Just say so",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   1169,
+   1169
+  ],
+  "pic": {
+   "box": [
+    704,
+    335,
+    384,
+    240
+   ],
+   "preview": 0.19,
+   "own": 0,
+   "others": 0
+  }
+ },
+ {
+  "kind": "info",
+  "start": -1,
+  "place": "near",
+  "name": "Preview Say so, then lead on",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   1169,
+   1169
+  ],
+  "pic": {
+   "box": [
+    704,
+    375,
+    384,
+    240
+   ],
+   "preview": 0.19,
+   "own": 0,
+   "others": 0
+  }
+ },
+ {
+  "kind": "info",
+  "start": -1,
+  "place": "near",
+  "name": "Preview Make a moment of it",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   1169,
+   1169
+  ],
+  "pic": {
+   "box": [
+    704,
+    415,
+    384,
+    240
+   ],
+   "preview": 0.19,
+   "own": 0,
+   "others": 0
+  }
+ },
+ {
+  "kind": "info",
+  "start": -1,
+  "place": "near",
+  "name": "Preview You’re all caught up",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   113,
+   113
+  ],
+  "tall": [
+   1169,
+   1169
+  ],
+  "pic": {
+   "box": [
+    704,
+    228,
+    384,
+    240
+   ],
+   "preview": 0.19,
+   "own": 0,
+   "others": 0
+  }
+ },
+ {
+  "kind": "info",
+  "start": -1,
+  "place": "near",
+  "name": "Preview No unread mail",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   149,
+   149
+  ],
+  "tall": [
+   1169,
+   1169
+  ],
+  "pic": {
+   "box": [
+    704,
+    228,
+    384,
+    240
+   ],
+   "preview": 0.19,
+   "own": 0,
+   "others": 0
+  }
+ },
+ {
+  "kind": "info",
+  "start": -1,
+  "place": "near",
+  "name": "Preview That’s everything",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   179,
+   179
+  ],
+  "tall": [
+   1169,
+   1169
+  ],
+  "pic": {
+   "box": [
+    704,
+    228,
+    384,
+    240
+   ],
+   "preview": 0.19,
+   "own": 0,
+   "others": 0
+  }
+ },
+ {
+  "kind": "info",
+  "start": -1,
+  "place": "near",
+  "name": "Preview My own words",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   179,
+   179
+  ],
+  "tall": [
+   1169,
+   1169
+  ],
+  "pic": {
+   "box": [
+    704,
+    228,
+    384,
+    240
+   ],
+   "preview": 0.19,
+   "own": 0,
+   "others": 0
+  }
+ },
+ {
+  "kind": "info",
+  "start": -1,
+  "place": "near",
+  "name": "Preview None",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   215,
+   215
+  ],
+  "tall": [
+   1169,
+   1169
+  ],
+  "pic": {
+   "box": [
+    704,
+    228,
+    384,
+    240
+   ],
+   "preview": 0.19,
+   "own": 0,
+   "others": 0
+  }
+ },
+ {
+  "kind": "info",
+  "start": -1,
+  "place": "near",
+  "name": "Preview Envelope",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   215,
+   215
+  ],
+  "tall": [
+   1169,
+   1169
+  ],
+  "pic": {
+   "box": [
+    704,
+    228,
+    384,
+    240
+   ],
+   "preview": 0.19,
+   "own": 0,
+   "others": 0
+  }
+ },
+ {
+  "kind": "info",
+  "start": -1,
+  "place": "near",
+  "name": "Preview Sunrise",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   251,
+   251
+  ],
+  "tall": [
+   1169,
+   1169
+  ],
+  "pic": {
+   "box": [
+    704,
+    297,
+    384,
+    171
+   ],
+   "preview": 0.13,
+   "own": 0,
+   "others": 0
+  }
+ },
+ {
+  "kind": "info",
+  "start": -1,
+  "place": "near",
+  "name": "Preview Small",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   269,
+   269
+  ],
+  "tall": [
+   1169,
+   1169
+  ],
+  "pic": {
+   "box": [
+    704,
+    296,
+    384,
+    240
+   ],
+   "preview": 0.14,
+   "own": 0,
+   "others": 0
+  }
+ },
+ {
+  "kind": "info",
+  "start": -1,
+  "place": "near",
+  "name": "Preview Medium",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   269,
+   269
+  ],
+  "tall": [
+   1169,
+   1169
+  ],
+  "pic": {
+   "box": [
+    704,
+    296,
+    384,
+    240
+   ],
+   "preview": 0.14,
+   "own": 0,
+   "others": 0
+  }
+ },
+ {
+  "kind": "info",
+  "start": -1,
+  "place": "near",
+  "name": "Preview Large",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   269,
+   269
+  ],
+  "tall": [
+   1169,
+   1169
+  ],
+  "pic": {
+   "box": [
+    704,
+    332,
+    384,
+    240
+   ],
+   "preview": 0.11,
+   "own": 0,
+   "others": 0
+  }
+ },
+ {
+  "kind": "info",
+  "start": -1,
+  "place": "near",
+  "name": "Preview Nothing",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   269,
+   269
+  ],
+  "tall": [
+   1169,
+   1169
+  ],
+  "pic": {
+   "box": [
+    704,
+    418,
+    384,
+    240
+   ],
+   "preview": 0.05,
+   "own": 0,
+   "others": 0
+  }
+ },
+ {
+  "kind": "info",
+  "start": -1,
+  "place": "near",
+  "name": "Preview Show read mail",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   269,
+   269
+  ],
+  "tall": [
+   1169,
+   1169
+  ],
+  "pic": {
+   "box": [
+    704,
+    418,
+    384,
+    240
+   ],
+   "preview": 0.05,
+   "own": 0,
+   "others": 0
+  }
+ },
+ {
+  "kind": "info",
+  "start": -1,
+  "place": "near",
+  "name": "Preview Write a message",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   269,
+   269
+  ],
+  "tall": [
+   1169,
+   1169
+  ],
+  "pic": {
+   "box": [
+    704,
+    617,
+    384,
+    77
+   ],
+   "preview": 0,
+   "own": 0,
+   "others": 0
+  }
+ },
+ {
+  "kind": "preset",
+  "start": 0,
+  "place": "foot",
+  "name": "Just say so Two quiet lines, no picture and no but",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   269,
+   269
+  ],
+  "tall": [
+   1169,
+   1169
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": 0,
+  "place": "top",
+  "name": "Say so, then lead on Shows that nothing is broken,",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   1169,
+   1169
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": 0,
+  "place": "foot",
+  "name": "Say so, then lead on Shows that nothing is broken,",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   269,
+   269
+  ],
+  "tall": [
+   1169,
+   1169
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": 0,
+  "place": "top",
+  "name": "Make a moment of it A big sunrise, and nothing mor",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   1169,
+   1169
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": 0,
+  "place": "foot",
+  "name": "Make a moment of it A big sunrise, and nothing mor",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   269,
+   269
+  ],
+  "tall": [
+   1169,
+   1169
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": 1,
+  "place": "top",
+  "name": "Just say so Two quiet lines, no picture and no but",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   1169,
+   1169
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": 1,
+  "place": "foot",
+  "name": "Just say so Two quiet lines, no picture and no but",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   269,
+   269
+  ],
+  "tall": [
+   1169,
+   1169
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": 1,
+  "place": "top",
+  "name": "Say so, then lead on Shows that nothing is broken,",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   1169,
+   1169
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": 1,
+  "place": "foot",
+  "name": "Say so, then lead on Shows that nothing is broken,",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   269,
+   269
+  ],
+  "tall": [
+   1169,
+   1169
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": 1,
+  "place": "top",
+  "name": "Make a moment of it A big sunrise, and nothing mor",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   1169,
+   1169
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": 1,
+  "place": "foot",
+  "name": "Make a moment of it A big sunrise, and nothing mor",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   269,
+   269
+  ],
+  "tall": [
+   1169,
+   1169
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": 2,
+  "place": "top",
+  "name": "Just say so Two quiet lines, no picture and no but",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   1169,
+   1169
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": 2,
+  "place": "foot",
+  "name": "Just say so Two quiet lines, no picture and no but",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   269,
+   269
+  ],
+  "tall": [
+   1169,
+   1169
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": 2,
+  "place": "top",
+  "name": "Say so, then lead on Shows that nothing is broken,",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   1169,
+   1169
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": 2,
+  "place": "foot",
+  "name": "Say so, then lead on Shows that nothing is broken,",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   269,
+   269
+  ],
+  "tall": [
+   1169,
+   1169
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": 2,
+  "place": "top",
+  "name": "Make a moment of it A big sunrise, and nothing mor",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   1169,
+   1169
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": 2,
+  "place": "foot",
+  "name": "Make a moment of it A big sunrise, and nothing mor",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   269,
+   269
+  ],
+  "tall": [
+   1169,
+   1169
+  ]
+ }
+]

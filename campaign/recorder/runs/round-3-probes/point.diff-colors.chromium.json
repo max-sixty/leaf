@@ -1,0 +1,236 @@
+[
+ {
+  "kind": "preset",
+  "start": -1,
+  "place": "top",
+  "name": "Existing",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   1355,
+   1355
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": -1,
+  "place": "top",
+  "name": "Orange, blue and signs My suggestion",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   1355,
+   1355
+  ]
+ },
+ {
+  "kind": "info",
+  "start": -1,
+  "place": "near",
+  "name": "Preview Existing",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   1355,
+   1355
+  ],
+  "pic": {
+   "box": [
+    689,
+    254,
+    384,
+    240
+   ],
+   "preview": 0.18,
+   "own": 0,
+   "others": 0
+  }
+ },
+ {
+  "kind": "info",
+  "start": -1,
+  "place": "near",
+  "name": "Preview Orange, blue and signs",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   1355,
+   1355
+  ],
+  "pic": {
+   "box": [
+    689,
+    294,
+    384,
+    240
+   ],
+   "preview": 0.18,
+   "own": 0,
+   "others": 0
+  }
+ },
+ {
+  "kind": "info",
+  "start": -1,
+  "place": "near",
+  "name": "Preview Hidden",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   235,
+   235
+  ],
+  "tall": [
+   1355,
+   1355
+  ],
+  "pic": {
+   "box": [
+    689,
+    228,
+    384,
+    240
+   ],
+   "preview": 0.18,
+   "own": 0,
+   "others": 0
+  }
+ },
+ {
+  "kind": "info",
+  "start": -1,
+  "place": "near",
+  "name": "Preview Shown",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   235,
+   235
+  ],
+  "tall": [
+   1355,
+   1355
+  ],
+  "pic": {
+   "box": [
+    689,
+    228,
+    384,
+    240
+   ],
+   "preview": 0.18,
+   "own": 0,
+   "others": 0
+  }
+ },
+ {
+  "kind": "preset",
+  "start": 0,
+  "place": "top",
+  "name": "Existing",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   1355,
+   1355
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": 0,
+  "place": "top",
+  "name": "Orange, blue and signs My suggestion",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   1355,
+   1355
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": 1,
+  "place": "top",
+  "name": "Existing",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   1355,
+   1355
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": 1,
+  "place": "top",
+  "name": "Orange, blue and signs My suggestion",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   1355,
+   1355
+  ]
+ }
+]

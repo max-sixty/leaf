@@ -1,0 +1,548 @@
+[
+ {
+  "kind": "preset",
+  "start": -1,
+  "place": "top",
+  "name": "Plain quiz One point a question and nothing else",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   2192,
+   2192
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": -1,
+  "place": "foot",
+  "name": "Plain quiz One point a question and nothing else",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   1292,
+   1292
+  ],
+  "tall": [
+   2192,
+   2192
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": -1,
+  "place": "top",
+  "name": "Closer finish Joker, double last round, 3-point bo",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   2192,
+   2192
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": -1,
+  "place": "foot",
+  "name": "Closer finish Joker, double last round, 3-point bo",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   1292,
+   1292
+  ],
+  "tall": [
+   2192,
+   2192
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": -1,
+  "place": "top",
+  "name": "Wide open Five rounds, joker, triple last round, 4",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   2192,
+   2192
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": -1,
+  "place": "foot",
+  "name": "Wide open Five rounds, joker, triple last round, 4",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   1292,
+   1292
+  ],
+  "tall": [
+   2192,
+   2192
+  ]
+ },
+ {
+  "kind": "info",
+  "start": -1,
+  "place": "near",
+  "name": "Preview Plain quiz",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   919,
+   919
+  ],
+  "tall": [
+   2192,
+   2192
+  ],
+  "pic": {
+   "box": [
+    638,
+    66,
+    384,
+    228
+   ],
+   "preview": 0.11,
+   "own": 0,
+   "others": 0
+  }
+ },
+ {
+  "kind": "info",
+  "start": -1,
+  "place": "near",
+  "name": "Preview Closer finish",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   587,
+   587
+  ],
+  "tall": [
+   2192,
+   2192
+  ],
+  "pic": {
+   "box": [
+    638,
+    106,
+    384,
+    240
+   ],
+   "preview": 0.11,
+   "own": 0,
+   "others": 0
+  }
+ },
+ {
+  "kind": "info",
+  "start": -1,
+  "place": "near",
+  "name": "Preview Wide open",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   295,
+   295
+  ],
+  "tall": [
+   2192,
+   2192
+  ],
+  "pic": {
+   "box": [
+    638,
+    146,
+    384,
+    228
+   ],
+   "preview": 0.11,
+   "own": 0,
+   "others": 0
+  }
+ },
+ {
+  "kind": "preset",
+  "start": 0,
+  "place": "top",
+  "name": "Plain quiz One point a question and nothing else",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   2192,
+   2192
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": 0,
+  "place": "foot",
+  "name": "Plain quiz One point a question and nothing else",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   1292,
+   1292
+  ],
+  "tall": [
+   2192,
+   2192
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": 0,
+  "place": "top",
+  "name": "Closer finish Joker, double last round, 3-point bo",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   2192,
+   2192
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": 0,
+  "place": "foot",
+  "name": "Closer finish Joker, double last round, 3-point bo",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   1292,
+   1292
+  ],
+  "tall": [
+   2192,
+   2192
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": 0,
+  "place": "top",
+  "name": "Wide open Five rounds, joker, triple last round, 4",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   2192,
+   2192
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": 0,
+  "place": "foot",
+  "name": "Wide open Five rounds, joker, triple last round, 4",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   1292,
+   1292
+  ],
+  "tall": [
+   2192,
+   2192
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": 1,
+  "place": "top",
+  "name": "Plain quiz One point a question and nothing else",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   1292,
+   1292
+  ],
+  "tall": [
+   2192,
+   2192
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": 1,
+  "place": "near",
+  "name": "Plain quiz One point a question and nothing else",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   919,
+   919
+  ],
+  "tall": [
+   2192,
+   2192
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": 1,
+  "place": "top",
+  "name": "Closer finish Joker, double last round, 3-point bo",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   2192,
+   2192
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": 1,
+  "place": "foot",
+  "name": "Closer finish Joker, double last round, 3-point bo",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   1292,
+   1292
+  ],
+  "tall": [
+   2192,
+   2192
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": 1,
+  "place": "top",
+  "name": "Wide open Five rounds, joker, triple last round, 4",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   2192,
+   2192
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": 1,
+  "place": "foot",
+  "name": "Wide open Five rounds, joker, triple last round, 4",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   1292,
+   1292
+  ],
+  "tall": [
+   2192,
+   2192
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": 2,
+  "place": "top",
+  "name": "Plain quiz One point a question and nothing else",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   2192,
+   2192
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": 2,
+  "place": "foot",
+  "name": "Plain quiz One point a question and nothing else",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   1292,
+   1292
+  ],
+  "tall": [
+   2192,
+   2192
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": 2,
+  "place": "top",
+  "name": "Closer finish Joker, double last round, 3-point bo",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   2192,
+   2192
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": 2,
+  "place": "foot",
+  "name": "Closer finish Joker, double last round, 3-point bo",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   1292,
+   1292
+  ],
+  "tall": [
+   2192,
+   2192
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": 2,
+  "place": "top",
+  "name": "Wide open Five rounds, joker, triple last round, 4",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   2192,
+   2192
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": 2,
+  "place": "foot",
+  "name": "Wide open Five rounds, joker, triple last round, 4",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   1292,
+   1292
+  ],
+  "tall": [
+   2192,
+   2192
+  ]
+ }
+]

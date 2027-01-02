@@ -25,6 +25,18 @@ node campaign/recorder/sum.mjs /tmp/sweep --all
 - `judge.mjs` says what is a fault. It has no browser in it and takes a record.
 - `runs/` holds each run's JSON, and `runs/round-2/` that of the ten pages recorded after it.
 
+Three narrower probes do what the recorder's one pass can't, each a `--journey` too, with
+its settings in its header. Their round-3 readings are in `runs/round-3-probes/`.
+
+- `pointing.mjs`: whether pointing alone moves the preset or ⓘ the pointer is on.
+- `keep-focus.mjs`: whether repeated key presses, or a mouse press on a setting from inside
+  the preview, leave focus on nothing.
+- `info-then-press.mjs`: an ⓘ pressed and then its option, with the picture still open or
+  still on its way. The recorder closes each picture first, which hides what that does.
+
+A tap in WebKit can put back a scroll that the recorder's script made just before it, which
+reads as the control moving by the distance of that scroll.
+
 ## What it says
 
 A finding is **sure** where no page would want it: a setting's words that change and

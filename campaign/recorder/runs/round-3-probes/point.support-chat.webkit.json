@@ -1,0 +1,1052 @@
+[
+ {
+  "kind": "preset",
+  "start": -1,
+  "place": "top",
+  "name": "Existing",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   900,
+   900
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": -1,
+  "place": "top",
+  "name": "Tucked above",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   900,
+   900
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": -1,
+  "place": "top",
+  "name": "In the row",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   900,
+   900
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": -1,
+  "place": "top",
+  "name": "Side tab",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   900,
+   900
+  ]
+ },
+ {
+  "kind": "info",
+  "start": -1,
+  "place": "near",
+  "name": "Preview Existing",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   900,
+   900
+  ],
+  "pic": {
+   "box": [
+    716,
+    209,
+    384,
+    240
+   ],
+   "preview": 0.11,
+   "own": 0,
+   "others": 0
+  }
+ },
+ {
+  "kind": "info",
+  "start": -1,
+  "place": "near",
+  "name": "Preview Tucked above",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   900,
+   900
+  ],
+  "pic": {
+   "box": [
+    716,
+    209,
+    384,
+    240
+   ],
+   "preview": 0.11,
+   "own": 0,
+   "others": 0
+  }
+ },
+ {
+  "kind": "info",
+  "start": -1,
+  "place": "near",
+  "name": "Preview In the row",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   900,
+   900
+  ],
+  "pic": {
+   "box": [
+    716,
+    249,
+    384,
+    240
+   ],
+   "preview": 0.11,
+   "own": 0,
+   "others": 0
+  }
+ },
+ {
+  "kind": "info",
+  "start": -1,
+  "place": "near",
+  "name": "Preview Side tab",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   900,
+   900
+  ],
+  "pic": {
+   "box": [
+    716,
+    249,
+    384,
+    240
+   ],
+   "preview": 0.11,
+   "own": 0,
+   "others": 0
+  }
+ },
+ {
+  "kind": "info",
+  "start": -1,
+  "place": "near",
+  "name": "Preview Bottom right",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   900,
+   900
+  ],
+  "pic": {
+   "box": [
+    716,
+    349,
+    384,
+    171
+   ],
+   "preview": 0.08,
+   "own": 0,
+   "others": 0
+  }
+ },
+ {
+  "kind": "info",
+  "start": -1,
+  "place": "near",
+  "name": "Preview Above the button",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   900,
+   900
+  ],
+  "pic": {
+   "box": [
+    716,
+    385,
+    384,
+    118
+   ],
+   "preview": 0.06,
+   "own": 0,
+   "others": 0
+  }
+ },
+ {
+  "kind": "info",
+  "start": -1,
+  "place": "near",
+  "name": "Preview Beside the button",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   900,
+   900
+  ],
+  "pic": {
+   "box": [
+    716,
+    421,
+    384,
+    110
+   ],
+   "preview": 0.05,
+   "own": 0,
+   "others": 0
+  }
+ },
+ {
+  "kind": "info",
+  "start": -1,
+  "place": "near",
+  "name": "Preview Bottom left",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   900,
+   900
+  ],
+  "pic": {
+   "box": [
+    716,
+    432,
+    384,
+    70
+   ],
+   "preview": 0.03,
+   "own": 0,
+   "others": 0
+  }
+ },
+ {
+  "kind": "info",
+  "start": -1,
+  "place": "near",
+  "name": "Preview Right edge",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   900,
+   900
+  ],
+  "pic": null
+ },
+ {
+  "kind": "info",
+  "start": -1,
+  "place": "near",
+  "name": "Preview Small",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   900,
+   900
+  ],
+  "pic": {
+   "box": [
+    716,
+    432,
+    384,
+    120
+   ],
+   "preview": 0.06,
+   "own": 0,
+   "others": 0
+  }
+ },
+ {
+  "kind": "info",
+  "start": -1,
+  "place": "near",
+  "name": "Preview Medium",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   900,
+   900
+  ],
+  "pic": {
+   "box": [
+    716,
+    432,
+    384,
+    114
+   ],
+   "preview": 0.05,
+   "own": 0,
+   "others": 0
+  }
+ },
+ {
+  "kind": "info",
+  "start": -1,
+  "place": "near",
+  "name": "Preview Large",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   900,
+   900
+  ],
+  "pic": {
+   "box": [
+    716,
+    432,
+    384,
+    128
+   ],
+   "preview": 0.06,
+   "own": 0,
+   "others": 0
+  }
+ },
+ {
+  "kind": "info",
+  "start": -1,
+  "place": "near",
+  "name": "Preview With words",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   900,
+   900
+  ],
+  "pic": {
+   "box": [
+    716,
+    432,
+    384,
+    107
+   ],
+   "preview": 0.05,
+   "own": 0,
+   "others": 0
+  }
+ },
+ {
+  "kind": "info",
+  "start": -1,
+  "place": "near",
+  "name": "Preview No face",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   900,
+   900
+  ],
+  "pic": null
+ },
+ {
+  "kind": "info",
+  "start": -1,
+  "place": "near",
+  "name": "Preview Only when open",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   900,
+   900
+  ],
+  "pic": {
+   "box": [
+    716,
+    433,
+    384,
+    116
+   ],
+   "preview": 0.06,
+   "own": 0,
+   "others": 0
+  }
+ },
+ {
+  "kind": "info",
+  "start": -1,
+  "place": "near",
+  "name": "Preview Always",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   900,
+   900
+  ],
+  "pic": {
+   "box": [
+    716,
+    433,
+    384,
+    116
+   ],
+   "preview": 0.06,
+   "own": 0,
+   "others": 0
+  }
+ },
+ {
+  "kind": "info",
+  "start": -1,
+  "place": "near",
+  "name": "Preview Filled bubbles",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   900,
+   900
+  ],
+  "pic": {
+   "box": [
+    716,
+    240,
+    384,
+    240
+   ],
+   "preview": 0.11,
+   "own": 0,
+   "others": 0
+  }
+ },
+ {
+  "kind": "info",
+  "start": -1,
+  "place": "near",
+  "name": "Preview Outlined boxes",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   900,
+   900
+  ],
+  "pic": {
+   "box": [
+    716,
+    276,
+    384,
+    240
+   ],
+   "preview": 0.11,
+   "own": 0,
+   "others": 0
+  }
+ },
+ {
+  "kind": "info",
+  "start": -1,
+  "place": "near",
+  "name": "Preview Plain text",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   900,
+   900
+  ],
+  "pic": {
+   "box": [
+    716,
+    276,
+    384,
+    240
+   ],
+   "preview": 0.11,
+   "own": 0,
+   "others": 0
+  }
+ },
+ {
+  "kind": "info",
+  "start": -1,
+  "place": "near",
+  "name": "Preview Under each message",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   900,
+   900
+  ],
+  "pic": {
+   "box": [
+    716,
+    362,
+    384,
+    240
+   ],
+   "preview": 0.11,
+   "own": 0,
+   "others": 0
+  }
+ },
+ {
+  "kind": "info",
+  "start": -1,
+  "place": "near",
+  "name": "Preview Under each turn",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   900,
+   900
+  ],
+  "pic": {
+   "box": [
+    716,
+    398,
+    384,
+    240
+   ],
+   "preview": 0.11,
+   "own": 0,
+   "others": 0
+  }
+ },
+ {
+  "kind": "info",
+  "start": -1,
+  "place": "near",
+  "name": "Preview Inside the message",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   900,
+   900
+  ],
+  "pic": {
+   "box": [
+    716,
+    434,
+    384,
+    240
+   ],
+   "preview": 0.11,
+   "own": 0,
+   "others": 0
+  }
+ },
+ {
+  "kind": "info",
+  "start": -1,
+  "place": "near",
+  "name": "Preview Only after a pause",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   900,
+   900
+  ],
+  "pic": {
+   "box": [
+    716,
+    470,
+    384,
+    240
+   ],
+   "preview": 0.11,
+   "own": 0,
+   "others": 0
+  }
+ },
+ {
+  "kind": "preset",
+  "start": 0,
+  "place": "near",
+  "name": "Existing",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   900,
+   900
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": 0,
+  "place": "top",
+  "name": "Tucked above",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   900,
+   900
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": 0,
+  "place": "top",
+  "name": "In the row",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   900,
+   900
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": 0,
+  "place": "top",
+  "name": "Side tab",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   900,
+   900
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": 1,
+  "place": "top",
+  "name": "Existing",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   900,
+   900
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": 1,
+  "place": "top",
+  "name": "Tucked above",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   900,
+   900
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": 1,
+  "place": "top",
+  "name": "In the row",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   900,
+   900
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": 1,
+  "place": "top",
+  "name": "Side tab",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   900,
+   900
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": 2,
+  "place": "top",
+  "name": "Existing",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   900,
+   900
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": 2,
+  "place": "top",
+  "name": "Tucked above",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   900,
+   900
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": 2,
+  "place": "top",
+  "name": "In the row",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   900,
+   900
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": 2,
+  "place": "top",
+  "name": "Side tab",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   900,
+   900
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": 3,
+  "place": "top",
+  "name": "Existing",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   900,
+   900
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": 3,
+  "place": "top",
+  "name": "Tucked above",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   900,
+   900
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": 3,
+  "place": "top",
+  "name": "In the row",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   900,
+   900
+  ]
+ },
+ {
+  "kind": "preset",
+  "start": 3,
+  "place": "top",
+  "name": "Side tab",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   900,
+   900
+  ]
+ }
+]

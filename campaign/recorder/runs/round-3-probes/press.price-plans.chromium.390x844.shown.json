@@ -1,0 +1,182 @@
+[
+ {
+  "key": 1,
+  "info": 1,
+  "on": 1,
+  "set": "Plans in",
+  "option": "Rows One under another, so each plan is ",
+  "worded": true,
+  "drew": 357,
+  "stood": true,
+  "standsAfter": false,
+  "lines": [
+   [
+    0,
+    "One under another, so each plan is read on its own"
+   ],
+   [
+    54,
+    "Side by side, so prices line up across plans"
+   ],
+   [
+    309,
+    "One under another, so each plan is read on its own"
+   ]
+  ],
+  "marks": [
+   [
+    53,
+    "pointerdown"
+   ],
+   [
+    237,
+    "pointerup"
+   ]
+  ],
+  "picked": true
+ },
+ {
+  "key": 2,
+  "info": 2,
+  "on": 2,
+  "set": "Plan picked out",
+  "option": "Solo Steers people to the cheapest plan",
+  "worded": true,
+  "drew": 394,
+  "stood": true,
+  "standsAfter": false,
+  "lines": [
+   [
+    0,
+    "Steers people to the cheapest plan"
+   ],
+   [
+    50,
+    "Steers people to the middle plan"
+   ],
+   [
+    313,
+    "Steers people to the cheapest plan"
+   ]
+  ],
+  "marks": [
+   [
+    49,
+    "pointerdown"
+   ],
+   [
+    236,
+    "pointerup"
+   ]
+  ],
+  "picked": true
+ },
+ {
+  "key": 3,
+  "info": 6,
+  "on": 6,
+  "set": "Picked out by",
+  "option": "Color A yellow ground, with no words add",
+  "worded": true,
+  "drew": 383,
+  "stood": true,
+  "standsAfter": false,
+  "lines": [
+   [
+    0,
+    "A yellow ground, with no words added"
+   ],
+   [
+    40,
+    "A tag that says “Not sure? Start here”"
+   ],
+   [
+    302,
+    "A yellow ground, with no words added"
+   ]
+  ],
+  "marks": [
+   [
+    39,
+    "pointerdown"
+   ],
+   [
+    227,
+    "pointerup"
+   ]
+  ],
+  "picked": true
+ },
+ {
+  "key": 4,
+  "info": 9,
+  "on": 9,
+  "set": "Price first",
+  "option": "Yearly The lower price is the big one, a",
+  "worded": true,
+  "drew": 362,
+  "stood": true,
+  "standsAfter": false,
+  "lines": [
+   [
+    0,
+    "The lower price is the big one, and needs a year up front"
+   ],
+   [
+    33,
+    "The price without a commitment is the big one"
+   ],
+   [
+    260,
+    "The lower price is the big one, and needs a year up front"
+   ]
+  ],
+  "marks": [
+   [
+    32,
+    "pointerdown"
+   ],
+   [
+    208,
+    "pointerup"
+   ]
+  ],
+  "picked": true
+ },
+ {
+  "key": 5,
+  "info": 11,
+  "on": 11,
+  "set": "Features each",
+  "option": "5 The deciding three and two everyday on",
+  "worded": true,
+  "drew": 401,
+  "stood": true,
+  "standsAfter": false,
+  "lines": [
+   [
+    0,
+    "The deciding three and two everyday ones"
+   ],
+   [
+    45,
+    "Only the features that decide between plans"
+   ],
+   [
+    291,
+    "The deciding three and two everyday ones"
+   ]
+  ],
+  "marks": [
+   [
+    43,
+    "pointerdown"
+   ],
+   [
+    219,
+    "pointerup"
+   ]
+  ],
+  "picked": true
+ }
+]

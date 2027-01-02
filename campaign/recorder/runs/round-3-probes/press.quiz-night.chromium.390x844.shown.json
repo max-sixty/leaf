@@ -1,0 +1,38 @@
+[
+ {
+  "key": 0,
+  "info": 1,
+  "on": 1,
+  "set": "",
+  "option": "Closer finish Joker, double last round, ",
+  "worded": true,
+  "drew": 624,
+  "stood": true,
+  "standsAfter": false,
+  "lines": [
+   [
+    0,
+    "Joker, double last round, 3-point bonus"
+   ],
+   [
+    41,
+    "One point a question and nothing else"
+   ],
+   [
+    294,
+    "Joker, double last round, 3-point bonus"
+   ]
+  ],
+  "marks": [
+   [
+    40,
+    "pointerdown"
+   ],
+   [
+    216,
+    "pointerup"
+   ]
+  ],
+  "picked": "true"
+ }
+]

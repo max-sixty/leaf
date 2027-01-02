@@ -1,0 +1,392 @@
+[
+ {
+  "kind": "info",
+  "start": -1,
+  "place": "near",
+  "name": "Preview Columns",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   988,
+   988
+  ],
+  "pic": {
+   "box": [
+    680,
+    295,
+    384,
+    218
+   ],
+   "preview": 0.13,
+   "own": 0,
+   "others": 0
+  }
+ },
+ {
+  "kind": "info",
+  "start": -1,
+  "place": "near",
+  "name": "Preview Rows",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   988,
+   988
+  ],
+  "pic": {
+   "box": [
+    680,
+    295,
+    384,
+    218
+   ],
+   "preview": 0.13,
+   "own": 0,
+   "others": 0
+  }
+ },
+ {
+  "kind": "info",
+  "start": -1,
+  "place": "near",
+  "name": "Preview Solo",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   988,
+   988
+  ],
+  "pic": {
+   "box": [
+    680,
+    381,
+    384,
+    240
+   ],
+   "preview": 0.15,
+   "own": 0,
+   "others": 0
+  }
+ },
+ {
+  "kind": "info",
+  "start": -1,
+  "place": "near",
+  "name": "Preview Team",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   988,
+   988
+  ],
+  "pic": {
+   "box": [
+    680,
+    381,
+    384,
+    196
+   ],
+   "preview": 0.12,
+   "own": 0,
+   "others": 0
+  }
+ },
+ {
+  "kind": "info",
+  "start": -1,
+  "place": "near",
+  "name": "Preview Company",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   0,
+   0
+  ],
+  "tall": [
+   988,
+   988
+  ],
+  "pic": {
+   "box": [
+    680,
+    417,
+    384,
+    240
+   ],
+   "preview": 0.15,
+   "own": 0,
+   "others": 0
+  }
+ },
+ {
+  "kind": "info",
+  "start": -1,
+  "place": "near",
+  "name": "Preview Label",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   60,
+   60
+  ],
+  "tall": [
+   988,
+   988
+  ],
+  "pic": {
+   "box": [
+    680,
+    229,
+    384,
+    239
+   ],
+   "preview": 0.15,
+   "own": 0,
+   "others": 0
+  }
+ },
+ {
+  "kind": "info",
+  "start": -1,
+  "place": "near",
+  "name": "Preview Color",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   60,
+   60
+  ],
+  "tall": [
+   988,
+   988
+  ],
+  "pic": {
+   "box": [
+    680,
+    228,
+    384,
+    240
+   ],
+   "preview": 0.15,
+   "own": 0,
+   "others": 0
+  }
+ },
+ {
+  "kind": "info",
+  "start": -1,
+  "place": "near",
+  "name": "Preview Size",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   60,
+   60
+  ],
+  "tall": [
+   988,
+   988
+  ],
+  "pic": {
+   "box": [
+    680,
+    228,
+    384,
+    240
+   ],
+   "preview": 0.15,
+   "own": 0,
+   "others": 0
+  }
+ },
+ {
+  "kind": "info",
+  "start": -1,
+  "place": "near",
+  "name": "Preview Monthly",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   88,
+   88
+  ],
+  "tall": [
+   988,
+   988
+  ],
+  "pic": {
+   "box": [
+    680,
+    427,
+    384,
+    99
+   ],
+   "preview": 0.06,
+   "own": 0,
+   "others": 0
+  }
+ },
+ {
+  "kind": "info",
+  "start": -1,
+  "place": "near",
+  "name": "Preview Yearly",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   88,
+   88
+  ],
+  "tall": [
+   988,
+   988
+  ],
+  "pic": {
+   "box": [
+    680,
+    427,
+    384,
+    99
+   ],
+   "preview": 0.06,
+   "own": 0,
+   "others": 0
+  }
+ },
+ {
+  "kind": "info",
+  "start": -1,
+  "place": "near",
+  "name": "Preview 3",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   88,
+   88
+  ],
+  "tall": [
+   988,
+   988
+  ],
+  "pic": {
+   "box": [
+    680,
+    540,
+    384,
+    89
+   ],
+   "preview": 0.05,
+   "own": 0,
+   "others": 0
+  }
+ },
+ {
+  "kind": "info",
+  "start": -1,
+  "place": "near",
+  "name": "Preview 5",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   88,
+   88
+  ],
+  "tall": [
+   988,
+   988
+  ],
+  "pic": {
+   "box": [
+    680,
+    552,
+    384,
+    78
+   ],
+   "preview": 0.05,
+   "own": 0,
+   "others": 0
+  }
+ },
+ {
+  "kind": "info",
+  "start": -1,
+  "place": "near",
+  "name": "Preview 8",
+  "by": [
+   0,
+   0
+  ],
+  "on": true,
+  "scroll": [
+   88,
+   88
+  ],
+  "tall": [
+   988,
+   988
+  ],
+  "pic": {
+   "box": [
+    680,
+    487,
+    384,
+    143
+   ],
+   "preview": 0.09,
+   "own": 0,
+   "others": 0
+  }
+ }
+]

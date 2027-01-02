@@ -1,0 +1,74 @@
+[
+ {
+  "key": 0,
+  "info": 1,
+  "on": 1,
+  "set": "",
+  "option": "Orange, blue and signs My suggestion",
+  "worded": true,
+  "drew": 421,
+  "stood": true,
+  "standsAfter": false,
+  "lines": [
+   [
+    1,
+    "My suggestion"
+   ],
+   [
+    75,
+    ""
+   ],
+   [
+    321,
+    "My suggestion"
+   ]
+  ],
+  "marks": [
+   [
+    21,
+    "pointerdown"
+   ],
+   [
+    213,
+    "pointerup"
+   ]
+  ],
+  "picked": "true"
+ },
+ {
+  "key": 3,
+  "info": 2,
+  "on": 2,
+  "set": "Plus and minus signs",
+  "option": "Hidden Only color tells removed from add",
+  "worded": true,
+  "drew": 492,
+  "stood": true,
+  "standsAfter": false,
+  "lines": [
+   [
+    0,
+    "Only color tells removed from added"
+   ],
+   [
+    78,
+    "Readable even with no color at all"
+   ],
+   [
+    267,
+    "Only color tells removed from added"
+   ]
+  ],
+  "marks": [
+   [
+    15,
+    "pointerdown"
+   ],
+   [
+    183,
+    "pointerup"
+   ]
+  ],
+  "picked": true
+ }
+]

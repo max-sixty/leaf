@@ -1,0 +1,202 @@
+[
+ {
+  "key": 0,
+  "info": 0,
+  "on": 0,
+  "set": "",
+  "option": "Existing",
+  "worded": false,
+  "drew": 1309,
+  "stood": true,
+  "standsAfter": false,
+  "lines": [
+   [
+    0,
+    ""
+   ]
+  ],
+  "marks": [
+   [
+    69,
+    "pointerdown"
+   ],
+   [
+    238,
+    "pointerup"
+   ]
+  ],
+  "picked": "true"
+ },
+ {
+  "key": 2,
+  "info": 5,
+  "on": 5,
+  "set": "Where it sits",
+  "option": "Above the button Rests just over the buy",
+  "worded": true,
+  "drew": 1444,
+  "stood": true,
+  "standsAfter": false,
+  "lines": [
+   [
+    0,
+    "Rests just over the buy button, and opens upward over the details"
+   ],
+   [
+    64,
+    "The usual corner, on top of the buy button"
+   ],
+   [
+    332,
+    "Rests just over the buy button, and opens upward over the details"
+   ]
+  ],
+  "marks": [
+   [
+    62,
+    "pointerdown"
+   ],
+   [
+    229,
+    "pointerup"
+   ]
+  ],
+  "picked": true
+ },
+ {
+  "key": 3,
+  "info": 9,
+  "on": 9,
+  "set": "Size when closed",
+  "option": "Small 44 px, about the smallest that is ",
+  "worded": true,
+  "drew": 5302,
+  "stood": false,
+  "standsAfter": false,
+  "lines": [
+   [
+    0,
+    "44 px, about the smallest that is easy to tap"
+   ]
+  ],
+  "marks": [
+   [
+    14,
+    "pointerdown"
+   ],
+   [
+    195,
+    "pointerup"
+   ]
+  ],
+  "picked": true
+ },
+ {
+  "key": 4,
+  "info": 14,
+  "on": 14,
+  "set": "Face",
+  "option": "Only when open A speech bubble when clos",
+  "worded": true,
+  "drew": 957,
+  "stood": true,
+  "standsAfter": false,
+  "lines": [
+   [
+    0,
+    "A speech bubble when closed"
+   ],
+   [
+    73,
+    "A speech bubble when closed, a name when open"
+   ],
+   [
+    345,
+    "A speech bubble when closed"
+   ]
+  ],
+  "marks": [
+   [
+    71,
+    "pointerdown"
+   ],
+   [
+    239,
+    "pointerup"
+   ]
+  ],
+  "picked": true
+ },
+ {
+  "key": 5,
+  "info": 17,
+  "on": 17,
+  "set": "Messages when open",
+  "option": "Outlined boxes White boxes with a thin b",
+  "worded": true,
+  "drew": 939,
+  "stood": true,
+  "standsAfter": false,
+  "lines": [
+   [
+    0,
+    "White boxes with a thin border"
+   ],
+   [
+    70,
+    "Yours on the right in color"
+   ],
+   [
+    326,
+    "White boxes with a thin border"
+   ]
+  ],
+  "marks": [
+   [
+    68,
+    "pointerdown"
+   ],
+   [
+    246,
+    "pointerup"
+   ]
+  ],
+  "picked": true
+ },
+ {
+  "key": 6,
+  "info": 20,
+  "on": 20,
+  "set": "Times when open",
+  "option": "Under each turn Once after each person’s",
+  "worded": true,
+  "drew": 886,
+  "stood": true,
+  "standsAfter": false,
+  "lines": [
+   [
+    0,
+    "Once after each person’s last message"
+   ],
+   [
+    79,
+    "The most exact, and the most to read"
+   ],
+   [
+    370,
+    "Once after each person’s last message"
+   ]
+  ],
+  "marks": [
+   [
+    77,
+    "pointerdown"
+   ],
+   [
+    258,
+    "pointerup"
+   ]
+  ],
+  "picked": true
+ }
+]

@@ -1,0 +1,146 @@
+[
+ {
+  "key": 0,
+  "info": 1,
+  "on": 1,
+  "set": "",
+  "option": "Words only No icon to misread, and the b",
+  "worded": true,
+  "drew": 649,
+  "stood": true,
+  "standsAfter": false,
+  "lines": [
+   [
+    0,
+    "No icon to misread, and the bar stays low"
+   ],
+   [
+    92,
+    "Every item says what it is, and the current one has a shape as well as a colour"
+   ],
+   [
+    320,
+    "No icon to misread, and the bar stays low"
+   ]
+  ],
+  "marks": [
+   [
+    15,
+    "pointerdown"
+   ],
+   [
+    217,
+    "pointerup"
+   ]
+  ],
+  "picked": "true"
+ },
+ {
+  "key": 2,
+  "info": 3,
+  "on": 3,
+  "set": "Names",
+  "option": "Icon and label Needs no guessing, but th",
+  "worded": true,
+  "drew": 704,
+  "stood": true,
+  "standsAfter": false,
+  "lines": [
+   [
+    0,
+    "Needs no guessing, but the words are small"
+   ],
+   [
+    88,
+    "Larger words, with no shape to spot at a glance"
+   ],
+   [
+    324,
+    "Needs no guessing, but the words are small"
+   ]
+  ],
+  "marks": [
+   [
+    12,
+    "pointerdown"
+   ],
+   [
+    182,
+    "pointerup"
+   ]
+  ],
+  "picked": true
+ },
+ {
+  "key": 3,
+  "info": 6,
+  "on": 6,
+  "set": "Current item",
+  "option": "Pill A tinted shape behind it, visible w",
+  "worded": true,
+  "drew": 884,
+  "stood": true,
+  "standsAfter": false,
+  "lines": [
+   [
+    0,
+    "A tinted shape behind it, visible without colour"
+   ],
+   [
+    118,
+    "A bar along the top edge"
+   ],
+   [
+    288,
+    "A tinted shape behind it, visible without colour"
+   ]
+  ],
+  "marks": [
+   [
+    17,
+    "pointerdown"
+   ],
+   [
+    186,
+    "pointerup"
+   ]
+  ],
+  "picked": true
+ },
+ {
+  "key": 4,
+  "info": 10,
+  "on": 10,
+  "set": "Count",
+  "option": "Number How many, in a badge on the corne",
+  "worded": true,
+  "drew": 671,
+  "stood": true,
+  "standsAfter": false,
+  "lines": [
+   [
+    0,
+    "How many, in a badge on the corner"
+   ],
+   [
+    72,
+    "How many, as plain text next to the item"
+   ],
+   [
+    286,
+    "How many, in a badge on the corner"
+   ]
+  ],
+  "marks": [
+   [
+    11,
+    "pointerdown"
+   ],
+   [
+    179,
+    "pointerup"
+   ]
+  ],
+  "picked": true
+ }
+]

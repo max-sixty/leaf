@@ -360,6 +360,8 @@ export const reportTravel = (intent: UserIntent | null, thread: string | null = 
 /** A revision reports the user's intent as it starts to draw, and null once it has put
  *  them back where they were, or failed to. */
 export const reportRevision = (intent: UserIntent | null) => revising.set(intent);
+/** Whether a revision being installed has yet to put the user back, read through `get`. */
+export const isRevising = (get: AtomRead) => get(revising.atom) !== null;
 /** Whether a navigation to `thread` is under way, read through `get`. */
 export const traveling = (get: AtomRead, thread: string) =>
   get(travel.atom)?.thread === thread;

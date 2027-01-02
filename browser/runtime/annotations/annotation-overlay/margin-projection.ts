@@ -165,6 +165,7 @@ import { threadNamed, threadStateAtom } from "../../records/thread/state.js";
 import { replyIsEditing } from "../../records/thread/replies.js";
 import { placedThread } from "../../records/thread/placement.js";
 import {
+  isRevising,
   leaveMargin,
   primaryOwner,
   release,
@@ -1779,7 +1780,10 @@ export class MarginOverlay extends Context.Service<
             const room = windowHoldsCard();
             const prevIntent = card.intent();
             const nextInventory = pageInventory();
-            if (!prevIntent || card.preparing()) {
+            // A revision's draw can take the control the card hangs from before it draws it
+            // again, so the card keeps its place until the revision has put the user back,
+            // as the reading of where its thread is drawn does (`reportRevision`).
+            if (!prevIntent || card.preparing() || isRevising(read)) {
               cardInventory.set(nextInventory);
               syncOpener();
               return;
@@ -1916,6 +1920,7 @@ export class MarginOverlay extends Context.Service<
             get(threadStateAtom),
             get(openOptions),
             get(foldedRowsAtom),
+            isRevising(get),
           ]);
           // One gesture can move the trace's source more than once: a close that clears it and
           // the focus it hands back that names the same target again. The trace paints what the

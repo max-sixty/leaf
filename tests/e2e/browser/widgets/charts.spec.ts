@@ -1397,6 +1397,46 @@ test("a chart in a shut tab draws when the tab opens", async ({ page, serve }) =
   await expect(page.locator("#tab-chart svg[role=img]")).toBeVisible();
 });
 
+test("a chart whose numbers change in a shut tab makes room for its words", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "chart in a tab",
+      `<h1 id="t">Views</h1><lf-playground id="settings" settled><form>
+<label><input type="radio" name="month" value="April" checked> April</label>
+<label><input type="radio" name="month" value="May"> May</label>
+</form></lf-playground><lf-tabs id="views"><lf-tab id="numbers" label="Numbers">` +
+        chartMarkup(
+          "tab-chart",
+          '{ariaLabel: `Hours in ${values.month}`, y: {label: null}, marks: [Plot.barX([{team: "a team with a long name", hours: {April: 4, May: 9}[values.month]}], {x: "hours", y: "team"})]}',
+          'for="settings"',
+        ) +
+        '</lf-tab><lf-tab id="words" label="Words"><p id="p">Some words.</p></lf-tab></lf-tabs>',
+    ),
+  );
+  await openPage(page, served.url);
+  const chart = page.locator("#tab-chart");
+  // How far the name's start stands inside the drawing.
+  const inset = () =>
+    chart.locator("svg[role=img]").evaluate((svg) => {
+      const name = [...svg.querySelectorAll("text")].find((text) =>
+        text.textContent!.startsWith("a team"),
+      )!;
+      return name.getBoundingClientRect().left - svg.getBoundingClientRect().left;
+    });
+  await expect(chart).toHaveAccessibleName("Hours in April");
+  expect(await inset()).toBeGreaterThanOrEqual(-1);
+
+  await page.getByRole("tab", { name: "Words" }).click();
+  await page.getByRole("radio", { name: "May" }).check();
+  await rendered(page);
+  await page.getByRole("tab", { name: "Numbers" }).click();
+  await expect(chart).toHaveAccessibleName("Hours in May");
+  expect(await inset()).toBeGreaterThanOrEqual(-1);
+});
+
 test("a chart first laid out on paper draws at its stated height", async ({
   page,
   serve,

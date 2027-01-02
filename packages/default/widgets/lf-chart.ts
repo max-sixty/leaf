@@ -518,7 +518,8 @@ const ChartSurface = Mount.makeStream(
             const changed =
               next.source !== shown.source || next.values !== shown.values;
             shown = next;
-            if (changed && width) draw();
+            // A drawing reads its words' widths, so a hidden chart waits until it shows.
+            if (changed && width) measure(node, draw);
             if (drawing) handleAction(drawing, next.action);
           }),
         );

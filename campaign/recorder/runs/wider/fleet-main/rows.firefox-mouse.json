@@ -1,0 +1,6537 @@
+[
+ {
+  "what": "a session starts asking, new",
+  "when": "before",
+  "aimed": {
+   "control": "Number the nest boxes Why number the nest boxes is here",
+   "row": "Number the nest boxes",
+   "key": "0011001100110011001100110011001100110011001100110011001100110011",
+   "in": null
+  },
+  "took": {
+   "row": "New: bat survey",
+   "control": "New: bat survey 1 Which field first?"
+  },
+  "shown": "New: bat survey",
+  "wrong": true,
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1",
+   "name": "Number the nest boxes Why number the nest boxes is here",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Number the nest boxes",
+   "box": [
+    6,
+    733,
+    263,
+    52
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 6201,
+   "control": "New: bat survey 1 Which field first?",
+   "row": "New: bat survey",
+   "key": "0029002900290029002900290029002900290029002900290029002900290029",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 7240,
+    "control": "New: bat survey 1 Which field first?",
+    "row": "New: bat survey",
+    "key": "0029002900290029002900290029002900290029002900290029002900290029",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    86
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet",
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:1>iframe.lf-fleet-frame:2"
+  ],
+  "found": [
+   {
+    "kind": "aim-moves",
+    "sure": true,
+    "phase": "pointing",
+    "press": [
+     1085,
+     2123
+    ],
+    "from": 902,
+    "until": null,
+    "by": [
+     0,
+     86
+    ],
+    "others": 5,
+    "most": 86,
+    "why": {},
+    "box": [
+     6,
+     819,
+     263,
+     52
+    ],
+    "says": "what the user is aiming at moved"
+   },
+   {
+    "kind": "aim-lost",
+    "sure": true,
+    "phase": "pointing",
+    "press": [
+     1085,
+     2123
+    ],
+    "from": 902,
+    "until": null,
+    "on": "control New: bat survey 1 Which field first?",
+    "by": [
+     0,
+     0
+    ],
+    "says": "the pointer is no longer on what it pressed"
+   },
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1085,
+     2123
+    ],
+    "from": 2262,
+    "until": null,
+    "to": "New: bat survey",
+    "had": "2 23 Summary 4 Publish the winter survey 3 Importer release ",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 3005,
+  "point": [
+   96,
+   759
+  ],
+  "marks": [
+   [
+    71,
+    "go"
+   ],
+   [
+    1156,
+    "down"
+   ],
+   [
+    2194,
+    "up"
+   ]
+  ],
+  "frames": 150,
+  "watched": 406,
+  "worst": 24,
+  "hit": [
+   [
+    111,
+    "target"
+   ],
+   [
+    973,
+    "control New: bat survey 1 Which field first?"
+   ]
+  ],
+  "picture": "00-before.jpg"
+ },
+ {
+  "what": "a session starts asking, new",
+  "when": "held",
+  "aimed": {
+   "control": "Number the nest boxes Why number the nest boxes is here",
+   "row": "Number the nest boxes",
+   "key": "0011001100110011001100110011001100110011001100110011001100110011",
+   "in": null
+  },
+  "took": {
+   "row": null,
+   "control": null
+  },
+  "shown": "Ship the importer release",
+  "wrong": true,
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1",
+   "name": "Number the nest boxes Why number the nest boxes is here",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Number the nest boxes",
+   "box": [
+    6,
+    733,
+    263,
+    52
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 5705,
+   "control": "Number the nest boxes Why number the nest boxes is here",
+   "row": "Number the nest boxes",
+   "key": "0011001100110011001100110011001100110011001100110011001100110011",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 6753,
+    "control": null,
+    "row": null,
+    "key": null,
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    86
+   ]
+  },
+  "focus": [
+   "#fleet",
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1"
+  ],
+  "found": [
+   {
+    "kind": "taken-away",
+    "sure": false,
+    "phase": "pointing",
+    "press": [
+     891,
+     1938
+    ],
+    "from": 77,
+    "until": 1261,
+    "for": 1184,
+    "was": [],
+    "became": [],
+    "count": 2,
+    "where": [
+     "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>span.lf-fleet-more-slot:1>button.lf-symbol-action:1",
+     "div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>span.lf-fleet-more-slot:1>button.lf-symbol-action:1>svg.lf-action-symbol:1"
+    ],
+    "names": [
+     "Details and actions for Number the nest boxes"
+    ],
+    "box": [
+     241,
+     845,
+     24,
+     24
+    ],
+    "says": "what pointing showed goes as the press starts"
+   },
+   {
+    "kind": "aim-lost",
+    "sure": true,
+    "phase": "held",
+    "press": [
+     891,
+     1938
+    ],
+    "from": 1149,
+    "until": null,
+    "by": [
+     0,
+     86
+    ],
+    "on": "control New: bat survey 1 Which field first?",
+    "others": 5,
+    "most": 86,
+    "why": {},
+    "box": [
+     6,
+     819,
+     263,
+     52
+    ],
+    "says": "the pointer is no longer on what it pressed"
+   }
+  ],
+  "ms": 2494,
+  "point": [
+   96,
+   759
+  ],
+  "marks": [
+   [
+    65,
+    "go"
+   ],
+   [
+    956,
+    "down"
+   ],
+   [
+    2003,
+    "up"
+   ]
+  ],
+  "frames": 129,
+  "watched": 405,
+  "worst": 23,
+  "hit": [
+   [
+    133,
+    "target"
+   ],
+   [
+    1214,
+    "control New: bat survey 1 Which field first?"
+   ]
+  ],
+  "picture": "00-held.jpg"
+ },
+ {
+  "what": "a session starts, at work",
+  "when": "before",
+  "aimed": {
+   "control": "Number the nest boxes Why number the nest boxes is here",
+   "row": "Number the nest boxes",
+   "key": "0011001100110011001100110011001100110011001100110011001100110011",
+   "in": null
+  },
+  "took": {
+   "row": "New: bat survey",
+   "control": "New: bat survey Starting"
+  },
+  "shown": "New: bat survey",
+  "wrong": true,
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1",
+   "name": "Number the nest boxes Why number the nest boxes is here",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Number the nest boxes",
+   "box": [
+    6,
+    733,
+    263,
+    52
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 6479,
+   "control": "New: bat survey Starting",
+   "row": "New: bat survey",
+   "key": "0029002900290029002900290029002900290029002900290029002900290029",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 7542,
+    "control": "New: bat survey Starting",
+    "row": "New: bat survey",
+    "key": "0029002900290029002900290029002900290029002900290029002900290029",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    86
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet",
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:1>iframe.lf-fleet-frame:2"
+  ],
+  "found": [
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "held",
+    "press": [
+     1091,
+     2151
+    ],
+    "from": 1240,
+    "until": 2371,
+    "for": 1131,
+    "was": [
+     0.75
+    ],
+    "became": [
+     0.8
+    ],
+    "count": 1,
+    "where": [
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1>span.lf-row-lead:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1"
+    ],
+    "names": [],
+    "box": [
+     14.5,
+     744,
+     13.5,
+     13.5
+    ],
+    "says": "faded and came back"
+   },
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1091,
+     2151
+    ],
+    "from": 2513,
+    "until": 2597,
+    "for": 84,
+    "was": [
+     0.75
+    ],
+    "became": [
+     0.7
+    ],
+    "count": 1,
+    "where": [
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1>span.lf-row-lead:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1"
+    ],
+    "names": [],
+    "box": [
+     14.5,
+     744,
+     13.5,
+     13.5
+    ],
+    "says": "faded and came back"
+   },
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1091,
+     2151
+    ],
+    "from": 2914,
+    "until": 3797,
+    "for": 883,
+    "was": [
+     0.8
+    ],
+    "became": [
+     0.85
+    ],
+    "count": 1,
+    "where": [
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1>span.lf-row-lead:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1"
+    ],
+    "names": [],
+    "box": [
+     14.5,
+     744,
+     13.5,
+     13.5
+    ],
+    "says": "faded and came back"
+   },
+   {
+    "kind": "aim-moves",
+    "sure": true,
+    "phase": "pointing",
+    "press": [
+     1091,
+     2151
+    ],
+    "from": 915,
+    "until": null,
+    "by": [
+     0,
+     86
+    ],
+    "others": 5,
+    "most": 86,
+    "why": {},
+    "box": [
+     6,
+     819,
+     263,
+     52
+    ],
+    "says": "what the user is aiming at moved"
+   },
+   {
+    "kind": "aim-lost",
+    "sure": true,
+    "phase": "pointing",
+    "press": [
+     1091,
+     2151
+    ],
+    "from": 915,
+    "until": null,
+    "on": "control New: bat survey Starting",
+    "by": [
+     0,
+     0
+    ],
+    "says": "the pointer is no longer on what it pressed"
+   },
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1091,
+     2151
+    ],
+    "from": 2313,
+    "until": null,
+    "to": "New: bat survey",
+    "had": "2 23 Summary 4 Publish the winter survey 3 Importer release ",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 4262,
+  "point": [
+   96,
+   759
+  ],
+  "marks": [
+   [
+    64,
+    "go"
+   ],
+   [
+    1155,
+    "down"
+   ],
+   [
+    2215,
+    "up"
+   ]
+  ],
+  "frames": 207,
+  "watched": 400,
+  "worst": 31,
+  "hit": [
+   [
+    115,
+    "target"
+   ],
+   [
+    979,
+    "control New: bat survey Starting"
+   ]
+  ],
+  "picture": "01-before.jpg"
+ },
+ {
+  "what": "a session starts, at work",
+  "when": "held",
+  "aimed": {
+   "control": "Number the nest boxes Why number the nest boxes is here",
+   "row": "Number the nest boxes",
+   "key": "0011001100110011001100110011001100110011001100110011001100110011",
+   "in": null
+  },
+  "took": {
+   "row": null,
+   "control": null
+  },
+  "shown": "Ship the importer release",
+  "wrong": true,
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1",
+   "name": "Number the nest boxes Why number the nest boxes is here",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Number the nest boxes",
+   "box": [
+    6,
+    733,
+    263,
+    52
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 7510,
+   "control": "Number the nest boxes Why number the nest boxes is here",
+   "row": "Number the nest boxes",
+   "key": "0011001100110011001100110011001100110011001100110011001100110011",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 8621,
+    "control": null,
+    "row": null,
+    "key": null,
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    86
+   ]
+  },
+  "focus": [
+   "#fleet",
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1"
+  ],
+  "found": [
+   {
+    "kind": "taken-away",
+    "sure": false,
+    "phase": "pointing",
+    "press": [
+     894,
+     2001
+    ],
+    "from": 61,
+    "until": 1306,
+    "for": 1245,
+    "was": [],
+    "became": [],
+    "count": 2,
+    "where": [
+     "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>span.lf-fleet-more-slot:1>button.lf-symbol-action:1",
+     "div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>span.lf-fleet-more-slot:1>button.lf-symbol-action:1>svg.lf-action-symbol:1"
+    ],
+    "names": [
+     "Details and actions for Number the nest boxes"
+    ],
+    "box": [
+     241,
+     845,
+     24,
+     24
+    ],
+    "says": "what pointing showed goes as the press starts"
+   },
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "held",
+    "press": [
+     894,
+     2001
+    ],
+    "from": 1246,
+    "until": 2736,
+    "for": 1490,
+    "was": [
+     0.7
+    ],
+    "became": [
+     0.75
+    ],
+    "count": 1,
+    "where": [
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1>span.lf-row-lead:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1"
+    ],
+    "names": [],
+    "box": [
+     14.5,
+     744,
+     13.5,
+     13.5
+    ],
+    "says": "faded and came back"
+   },
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     894,
+     2001
+    ],
+    "from": 3532,
+    "until": 3618,
+    "for": 86,
+    "was": [
+     0.95
+    ],
+    "became": [
+     1
+    ],
+    "count": 1,
+    "where": [
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1>span.lf-row-lead:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1"
+    ],
+    "names": [],
+    "box": [
+     14.5,
+     744,
+     13.5,
+     13.5
+    ],
+    "says": "faded and came back"
+   },
+   {
+    "kind": "aim-lost",
+    "sure": true,
+    "phase": "held",
+    "press": [
+     894,
+     2001
+    ],
+    "from": 1193,
+    "until": null,
+    "by": [
+     0,
+     86
+    ],
+    "on": "control New: bat survey Starting",
+    "others": 5,
+    "most": 86,
+    "why": {},
+    "box": [
+     6,
+     819,
+     263,
+     52
+    ],
+    "says": "the pointer is no longer on what it pressed"
+   }
+  ],
+  "ms": 4186,
+  "point": [
+   96,
+   759
+  ],
+  "marks": [
+   [
+    64,
+    "go"
+   ],
+   [
+    958,
+    "down"
+   ],
+   [
+    2065,
+    "up"
+   ]
+  ],
+  "frames": 200,
+  "watched": 399,
+  "worst": 28,
+  "hit": [
+   [
+    113,
+    "target"
+   ],
+   [
+    1257,
+    "control New: bat survey Starting"
+   ]
+  ],
+  "picture": "01-held.jpg"
+ },
+ {
+  "what": "a session starts, at work",
+  "when": "before",
+  "aimed": {
+   "control": "Ring numbers import Checking",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": null
+  },
+  "took": {
+   "row": "Ring numbers import",
+   "control": "Ring numbers import Checking"
+  },
+  "shown": "Ring numbers import",
+  "wrong": false,
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>button.lf-row:1",
+   "name": "Ring numbers import Checking",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Ring numbers import",
+   "box": [
+    6,
+    276.8999938964844,
+    263,
+    52
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 7437,
+   "control": "Ring numbers import Checking",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 8516,
+    "control": "Ring numbers import Checking",
+    "row": "Ring numbers import",
+    "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet",
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:1>iframe.lf-fleet-frame:2"
+  ],
+  "found": [
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "held",
+    "press": [
+     1179,
+     2255
+    ],
+    "from": 1266,
+    "until": 2659,
+    "for": 1393,
+    "was": [
+     1
+    ],
+    "became": [
+     0.95
+    ],
+    "count": 1,
+    "where": [
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1>span.lf-row-lead:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1"
+    ],
+    "names": [],
+    "box": [
+     14.5,
+     1065.5,
+     13.5,
+     13.5
+    ],
+    "says": "faded and came back"
+   },
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1179,
+     2255
+    ],
+    "from": 3063,
+    "until": 3943,
+    "for": 880,
+    "was": [
+     0.9
+    ],
+    "became": [
+     0.85
+    ],
+    "count": 1,
+    "where": [
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1>span.lf-row-lead:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1"
+    ],
+    "names": [],
+    "box": [
+     14.5,
+     1065.5,
+     13.5,
+     13.5
+    ],
+    "says": "faded and came back"
+   },
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1179,
+     2255
+    ],
+    "from": 2417,
+    "until": null,
+    "to": "Ring numbers import",
+    "had": "2 23 Summary 4 Publish the winter survey 3 Importer release ",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 4385,
+  "point": [
+   96,
+   302.8999938964844
+  ],
+  "marks": [
+   [
+    83,
+    "go"
+   ],
+   [
+    1262,
+    "down"
+   ],
+   [
+    2338,
+    "up"
+   ]
+  ],
+  "frames": 217,
+  "watched": 400,
+  "worst": 31,
+  "hit": [
+   [
+    178,
+    "target"
+   ]
+  ],
+  "picture": "02-before.jpg"
+ },
+ {
+  "what": "a session starts, at work",
+  "when": "held",
+  "aimed": {
+   "control": "Ring numbers import Checking",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": null
+  },
+  "took": {
+   "row": "Ring numbers import",
+   "control": "Ring numbers import Checking"
+  },
+  "shown": "Ring numbers import",
+  "wrong": false,
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>button.lf-row:1",
+   "name": "Ring numbers import Checking",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Ring numbers import",
+   "box": [
+    6,
+    276.8999938964844,
+    263,
+    52
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 6582,
+   "control": "Ring numbers import Checking",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 7635,
+    "control": "Ring numbers import Checking",
+    "row": "Ring numbers import",
+    "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet",
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:1>iframe.lf-fleet-frame:2"
+  ],
+  "found": [
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "held",
+    "press": [
+     905,
+     1957
+    ],
+    "from": 1150,
+    "until": 1215,
+    "for": 65,
+    "was": [
+     0.7
+    ],
+    "became": [
+     0.75
+    ],
+    "count": 1,
+    "where": [
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1>span.lf-row-lead:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1"
+    ],
+    "names": [],
+    "box": [
+     14.5,
+     1065.5,
+     13.5,
+     13.5
+    ],
+    "says": "faded and came back"
+   },
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "held",
+    "press": [
+     905,
+     1957
+    ],
+    "from": 1298,
+    "until": 2814,
+    "for": 1516,
+    "was": [
+     0.7
+    ],
+    "became": [
+     0.75
+    ],
+    "count": 1,
+    "where": [
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1>span.lf-row-lead:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1"
+    ],
+    "names": [],
+    "box": [
+     14.5,
+     1065.5,
+     13.5,
+     13.5
+    ],
+    "says": "faded and came back"
+   },
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     905,
+     1957
+    ],
+    "from": 2100,
+    "until": null,
+    "to": "Ring numbers import",
+    "had": "2 23 Summary 4 Publish the winter survey 3 Importer release ",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 3922,
+  "point": [
+   96,
+   302.8999938964844
+  ],
+  "marks": [
+   [
+    70,
+    "go"
+   ],
+   [
+    975,
+    "down"
+   ],
+   [
+    2027,
+    "up"
+   ]
+  ],
+  "frames": 208,
+  "watched": 400,
+  "worst": 25,
+  "hit": [
+   [
+    150,
+    "target"
+   ]
+  ],
+  "picture": "02-held.jpg"
+ },
+ {
+  "what": "a session above opens a second page",
+  "when": "before",
+  "aimed": {
+   "control": "Ring numbers import Checking",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": null
+  },
+  "took": {
+   "row": "Count the winter visitors",
+   "control": "Count the winter visitors 1"
+  },
+  "shown": "Count the winter visitors",
+  "wrong": true,
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>button.lf-row:1",
+   "name": "Ring numbers import Checking",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Ring numbers import",
+   "box": [
+    6,
+    276.8999938964844,
+    263,
+    52
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 6382,
+   "control": "Count the winter visitors 1",
+   "row": "Count the winter visitors",
+   "key": "0006000600060006000600060006000600060006000600060006000600060006",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 7414,
+    "control": "Count the winter visitors 1",
+    "row": "Count the winter visitors",
+    "key": "0006000600060006000600060006000600060006000600060006000600060006",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    63
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet",
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:1>iframe.lf-fleet-frame:2"
+  ],
+  "found": [
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "held",
+    "press": [
+     1080,
+     2110
+    ],
+    "from": 1170,
+    "until": 1507,
+    "for": 337,
+    "was": [
+     0.8
+    ],
+    "became": [
+     0.75
+    ],
+    "count": 1,
+    "where": [
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:4>button.lf-row:1>span.lf-row-lead:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1"
+    ],
+    "names": [],
+    "box": [
+     14.5,
+     235,
+     13.5,
+     13.5
+    ],
+    "says": "faded and came back"
+   },
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "held",
+    "press": [
+     1080,
+     2110
+    ],
+    "from": 1658,
+    "until": 2541,
+    "for": 883,
+    "was": [
+     0.8
+    ],
+    "became": [
+     0.85
+    ],
+    "count": 1,
+    "where": [
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:4>button.lf-row:1>span.lf-row-lead:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1"
+    ],
+    "names": [],
+    "box": [
+     14.5,
+     235,
+     13.5,
+     13.5
+    ],
+    "says": "faded and came back"
+   },
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1080,
+     2110
+    ],
+    "from": 2708,
+    "until": 3112,
+    "for": 404,
+    "was": [
+     0.8
+    ],
+    "became": [
+     0.75
+    ],
+    "count": 1,
+    "where": [
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:4>button.lf-row:1>span.lf-row-lead:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1"
+    ],
+    "names": [],
+    "box": [
+     14.5,
+     235,
+     13.5,
+     13.5
+    ],
+    "says": "faded and came back"
+   },
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1080,
+     2110
+    ],
+    "from": 3662,
+    "until": 3741,
+    "for": 79,
+    "was": [
+     0.95
+    ],
+    "became": [
+     1
+    ],
+    "count": 1,
+    "where": [
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:4>button.lf-row:1>span.lf-row-lead:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1"
+    ],
+    "names": [],
+    "box": [
+     14.5,
+     235,
+     13.5,
+     13.5
+    ],
+    "says": "faded and came back"
+   },
+   {
+    "kind": "aim-moves",
+    "sure": true,
+    "phase": "pointing",
+    "press": [
+     1080,
+     2110
+    ],
+    "from": 914,
+    "until": null,
+    "by": [
+     0,
+     63
+    ],
+    "others": 11,
+    "most": 63,
+    "why": {},
+    "box": [
+     6,
+     339.5,
+     263,
+     52
+    ],
+    "says": "what the user is aiming at moved"
+   },
+   {
+    "kind": "aim-lost",
+    "sure": true,
+    "phase": "pointing",
+    "press": [
+     1080,
+     2110
+    ],
+    "from": 914,
+    "until": null,
+    "on": "control Count the winter visitors 1",
+    "by": [
+     0,
+     0
+    ],
+    "says": "the pointer is no longer on what it pressed"
+   },
+   {
+    "kind": "dims",
+    "sure": false,
+    "phase": "pointing",
+    "press": [
+     1080,
+     2110
+    ],
+    "from": 936,
+    "until": null,
+    "count": 1,
+    "to": 0,
+    "names": [
+     "div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>button.lf-row:1>span.lf-row-end:2>span.lf-fleet-count:1"
+    ],
+    "through": true,
+    "box": [
+     246,
+     284.5,
+     15,
+     15
+    ],
+    "says": "settings dimmed"
+   },
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1080,
+     2110
+    ],
+    "from": 2252,
+    "until": null,
+    "to": "Count the winter visitors",
+    "had": "2 23 Summary 4 Publish the winter survey 3 Importer release ",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 4043,
+  "point": [
+   96,
+   302.8999938964844
+  ],
+  "marks": [
+   [
+    68,
+    "go"
+   ],
+   [
+    1148,
+    "down"
+   ],
+   [
+    2178,
+    "up"
+   ]
+  ],
+  "frames": 218,
+  "watched": 406,
+  "worst": 21,
+  "hit": [
+   [
+    99,
+    "target"
+   ],
+   [
+    982,
+    "control Count the winter visitors 1"
+   ]
+  ],
+  "picture": "03-before.jpg"
+ },
+ {
+  "what": "a session above opens a second page",
+  "when": "held",
+  "aimed": {
+   "control": "Ring numbers import Checking",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": null
+  },
+  "took": {
+   "row": null,
+   "control": null
+  },
+  "shown": "Ship the importer release",
+  "wrong": true,
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>button.lf-row:1",
+   "name": "Ring numbers import Checking",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Ring numbers import",
+   "box": [
+    6,
+    276.8999938964844,
+    263,
+    52
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 7454,
+   "control": "Ring numbers import Checking",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 8517,
+    "control": null,
+    "row": null,
+    "key": null,
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    63
+   ]
+  },
+  "focus": [
+   "#fleet",
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>button.lf-row:1"
+  ],
+  "found": [
+   {
+    "kind": "taken-away",
+    "sure": false,
+    "phase": "pointing",
+    "press": [
+     860,
+     1920
+    ],
+    "from": 50,
+    "until": 1242,
+    "for": 1192,
+    "was": [],
+    "became": [],
+    "count": 2,
+    "where": [
+     "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>span.lf-fleet-more-slot:1>button.lf-symbol-action:1",
+     "div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>span.lf-fleet-more-slot:1>button.lf-symbol-action:1>svg.lf-action-symbol:1"
+    ],
+    "names": [
+     "Details and actions for Ring numbers import"
+    ],
+    "box": [
+     241,
+     365.5,
+     24,
+     24
+    ],
+    "says": "what pointing showed goes as the press starts"
+   },
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "held",
+    "press": [
+     860,
+     1920
+    ],
+    "from": 1137,
+    "until": 1556,
+    "for": 419,
+    "was": [
+     0.7
+    ],
+    "became": [
+     0.75
+    ],
+    "count": 1,
+    "where": [
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:4>button.lf-row:1>span.lf-row-lead:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1"
+    ],
+    "names": [],
+    "box": [
+     14.5,
+     235,
+     13.5,
+     13.5
+    ],
+    "says": "faded and came back"
+   },
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "held",
+    "press": [
+     860,
+     1920
+    ],
+    "from": 1640,
+    "until": 3166,
+    "for": 1526,
+    "was": [
+     0.7
+    ],
+    "became": [
+     0.75
+    ],
+    "count": 1,
+    "where": [
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:4>button.lf-row:1>span.lf-row-lead:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1"
+    ],
+    "names": [],
+    "box": [
+     14.5,
+     235,
+     13.5,
+     13.5
+    ],
+    "says": "faded and came back"
+   },
+   {
+    "kind": "aim-lost",
+    "sure": true,
+    "phase": "held",
+    "press": [
+     860,
+     1920
+    ],
+    "from": 1119,
+    "until": null,
+    "by": [
+     0,
+     63
+    ],
+    "on": "control Count the winter visitors 1",
+    "others": 11,
+    "most": 63,
+    "why": {},
+    "box": [
+     6,
+     339.5,
+     263,
+     52
+    ],
+    "says": "the pointer is no longer on what it pressed"
+   },
+   {
+    "kind": "dims",
+    "sure": false,
+    "phase": "held",
+    "press": [
+     860,
+     1920
+    ],
+    "from": 1147,
+    "until": null,
+    "count": 1,
+    "to": 0,
+    "names": [
+     "div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>button.lf-row:1>span.lf-row-end:2>span.lf-fleet-count:1"
+    ],
+    "through": true,
+    "box": [
+     246,
+     284.5,
+     15,
+     15
+    ],
+    "says": "settings dimmed"
+   }
+  ],
+  "ms": 4376,
+  "point": [
+   96,
+   302.8999938964844
+  ],
+  "marks": [
+   [
+    76,
+    "go"
+   ],
+   [
+    936,
+    "down"
+   ],
+   [
+    1996,
+    "up"
+   ]
+  ],
+  "frames": 199,
+  "watched": 405,
+  "worst": 16,
+  "hit": [
+   [
+    120,
+    "target"
+   ],
+   [
+    1195,
+    "control Count the winter visitors 1"
+   ]
+  ],
+  "picture": "03-held.jpg"
+ },
+ {
+  "what": "a session above opens a second page",
+  "when": "before",
+  "aimed": {
+   "control": "Number the nest boxes Why number the nest boxes is here",
+   "row": "Number the nest boxes",
+   "key": "0011001100110011001100110011001100110011001100110011001100110011",
+   "in": null
+  },
+  "took": {
+   "row": "Number the nest boxes",
+   "control": "Number the nest boxes Why number the nest boxes is here"
+  },
+  "shown": "Number the nest boxes",
+  "wrong": false,
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1",
+   "name": "Number the nest boxes Why number the nest boxes is here",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Number the nest boxes",
+   "box": [
+    6,
+    733,
+    263,
+    52
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 7432,
+   "control": "Number the nest boxes Why number the nest boxes is here",
+   "row": "Number the nest boxes",
+   "key": "0011001100110011001100110011001100110011001100110011001100110011",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 8468,
+    "control": "Number the nest boxes Why number the nest boxes is here",
+    "row": "Number the nest boxes",
+    "key": "0011001100110011001100110011001100110011001100110011001100110011",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet",
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:1>iframe.lf-fleet-frame:2"
+  ],
+  "found": [
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "held",
+    "press": [
+     1071,
+     2105
+    ],
+    "from": 1152,
+    "until": 1811,
+    "for": 659,
+    "was": [
+     0.85
+    ],
+    "became": [
+     0.9
+    ],
+    "count": 1,
+    "where": [
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:4>button.lf-row:1>span.lf-row-lead:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1"
+    ],
+    "names": [],
+    "box": [
+     14.5,
+     -149,
+     13.5,
+     13.5
+    ],
+    "says": "faded and came back"
+   },
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "held",
+    "press": [
+     1071,
+     2105
+    ],
+    "from": 1878,
+    "until": 2612,
+    "for": 734,
+    "was": [
+     0.85
+    ],
+    "became": [
+     0.8
+    ],
+    "count": 1,
+    "where": [
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:4>button.lf-row:1>span.lf-row-lead:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1"
+    ],
+    "names": [],
+    "box": [
+     14.5,
+     -149,
+     13.5,
+     13.5
+    ],
+    "says": "faded and came back"
+   },
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1071,
+     2105
+    ],
+    "from": 2678,
+    "until": 3411,
+    "for": 733,
+    "was": [
+     0.85
+    ],
+    "became": [
+     0.9
+    ],
+    "count": 1,
+    "where": [
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:4>button.lf-row:1>span.lf-row-lead:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1"
+    ],
+    "names": [],
+    "box": [
+     14.5,
+     -149,
+     13.5,
+     13.5
+    ],
+    "says": "faded and came back"
+   },
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1071,
+     2105
+    ],
+    "from": 2275,
+    "until": null,
+    "to": "Number the nest boxes",
+    "had": "2 23 Summary 4 Publish the winter survey 3 Importer release ",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 4290,
+  "point": [
+   96,
+   759
+  ],
+  "marks": [
+   [
+    71,
+    "go"
+   ],
+   [
+    1142,
+    "down"
+   ],
+   [
+    2176,
+    "up"
+   ]
+  ],
+  "frames": 213,
+  "watched": 406,
+  "worst": 26,
+  "hit": [
+   [
+    112,
+    "target"
+   ]
+  ],
+  "picture": "04-before.jpg"
+ },
+ {
+  "what": "a session above opens a second page",
+  "when": "held",
+  "aimed": {
+   "control": "Number the nest boxes Why number the nest boxes is here",
+   "row": "Number the nest boxes",
+   "key": "0011001100110011001100110011001100110011001100110011001100110011",
+   "in": null
+  },
+  "took": {
+   "row": "Number the nest boxes",
+   "control": "Number the nest boxes Why number the nest boxes is here"
+  },
+  "shown": "Number the nest boxes",
+  "wrong": false,
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1",
+   "name": "Number the nest boxes Why number the nest boxes is here",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Number the nest boxes",
+   "box": [
+    6,
+    733,
+    263,
+    52
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 6997,
+   "control": "Number the nest boxes Why number the nest boxes is here",
+   "row": "Number the nest boxes",
+   "key": "0011001100110011001100110011001100110011001100110011001100110011",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 8053,
+    "control": "Number the nest boxes Why number the nest boxes is here",
+    "row": "Number the nest boxes",
+    "key": "0011001100110011001100110011001100110011001100110011001100110011",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet",
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:1>iframe.lf-fleet-frame:2"
+  ],
+  "found": [
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "held",
+    "press": [
+     929,
+     1985
+    ],
+    "from": 1228,
+    "until": 1242,
+    "for": 14,
+    "was": [
+     0.7
+    ],
+    "became": [
+     0.75
+    ],
+    "count": 1,
+    "where": [
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:4>button.lf-row:1>span.lf-row-lead:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1"
+    ],
+    "names": [],
+    "box": [
+     14.5,
+     -149,
+     13.5,
+     13.5
+    ],
+    "says": "faded and came back"
+   },
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "held",
+    "press": [
+     929,
+     1985
+    ],
+    "from": 1319,
+    "until": 2837,
+    "for": 1518,
+    "was": [
+     0.7
+    ],
+    "became": [
+     0.75
+    ],
+    "count": 1,
+    "where": [
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:4>button.lf-row:1>span.lf-row-lead:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1"
+    ],
+    "names": [],
+    "box": [
+     14.5,
+     -149,
+     13.5,
+     13.5
+    ],
+    "says": "faded and came back"
+   },
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     929,
+     1985
+    ],
+    "from": 3635,
+    "until": 3718,
+    "for": 83,
+    "was": [
+     0.95
+    ],
+    "became": [
+     1
+    ],
+    "count": 1,
+    "where": [
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:4>button.lf-row:1>span.lf-row-lead:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1"
+    ],
+    "names": [],
+    "box": [
+     14.5,
+     -149,
+     13.5,
+     13.5
+    ],
+    "says": "faded and came back"
+   },
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     929,
+     1985
+    ],
+    "from": 2153,
+    "until": null,
+    "to": "Number the nest boxes",
+    "had": "2 23 Summary 4 Publish the winter survey 3 Importer release ",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 4213,
+  "point": [
+   96,
+   759
+  ],
+  "marks": [
+   [
+    79,
+    "go"
+   ],
+   [
+    1008,
+    "down"
+   ],
+   [
+    2064,
+    "up"
+   ]
+  ],
+  "frames": 205,
+  "watched": 406,
+  "worst": 28,
+  "hit": [
+   [
+    135,
+    "target"
+   ]
+  ],
+  "picture": "04-held.jpg"
+ },
+ {
+  "what": "the session itself opens a second page",
+  "when": "before",
+  "aimed": {
+   "control": "Count the winter visitors 1 Why count the winter visitors is",
+   "row": "Count the winter visitors",
+   "key": "0006000600060006000600060006000600060006000600060006000600060006",
+   "in": null
+  },
+  "took": {
+   "row": "census.w5",
+   "control": "census.w5 Why count the winter visitors is here"
+  },
+  "shown": "Count the winter visitors",
+  "wrong": true,
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:4>button.lf-row:1",
+   "name": "Count the winter visitors 1 Why count the winter visitors is",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Count the winter visitors",
+   "box": [
+    6,
+    223.89999389648438,
+    263,
+    52
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 6912,
+   "control": "census.w5 Why count the winter visitors is here",
+   "row": "census.w5",
+   "key": "s-5",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 7974,
+    "control": "census.w5 Why count the winter visitors is here",
+    "row": "census.w5",
+    "key": "s-5",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    30,
+    53
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet",
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:1>iframe.lf-fleet-frame:2"
+  ],
+  "found": [
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "held",
+    "press": [
+     1129,
+     2188
+    ],
+    "from": 1231,
+    "until": 2072,
+    "for": 841,
+    "was": [
+     0.8
+    ],
+    "became": [
+     0.85
+    ],
+    "count": 1,
+    "where": [
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:4>button.lf-row:1>span.lf-row-lead:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1"
+    ],
+    "names": [],
+    "box": [
+     14.5,
+     235,
+     13.5,
+     13.5
+    ],
+    "says": "faded and came back"
+   },
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1129,
+     2188
+    ],
+    "from": 2384,
+    "until": 2642,
+    "for": 258,
+    "was": [
+     0.8
+    ],
+    "became": [
+     0.75
+    ],
+    "count": 1,
+    "where": [
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:4>button.lf-row:1>span.lf-row-lead:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1"
+    ],
+    "names": [],
+    "box": [
+     14.5,
+     235,
+     13.5,
+     13.5
+    ],
+    "says": "faded and came back"
+   },
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1129,
+     2188
+    ],
+    "from": 2804,
+    "until": 3670,
+    "for": 866,
+    "was": [
+     0.8
+    ],
+    "became": [
+     0.85
+    ],
+    "count": 1,
+    "where": [
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:4>button.lf-row:1>span.lf-row-lead:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1"
+    ],
+    "names": [],
+    "box": [
+     14.5,
+     235,
+     13.5,
+     13.5
+    ],
+    "says": "faded and came back"
+   },
+   {
+    "kind": "aim-moves",
+    "sure": true,
+    "phase": "pointing",
+    "press": [
+     1129,
+     2188
+    ],
+    "from": 931,
+    "until": null,
+    "by": [
+     30,
+     53
+    ],
+    "others": 11,
+    "most": 63,
+    "why": {},
+    "box": [
+     36,
+     277,
+     233,
+     30.5
+    ],
+    "says": "what the user is aiming at moved"
+   },
+   {
+    "kind": "aim-lost",
+    "sure": true,
+    "phase": "pointing",
+    "press": [
+     1129,
+     2188
+    ],
+    "from": 931,
+    "until": null,
+    "on": "control census.w5 Why count the winter visitors is here",
+    "by": [
+     0,
+     0
+    ],
+    "says": "the pointer is no longer on what it pressed"
+   },
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1129,
+     2188
+    ],
+    "from": 2384,
+    "until": null,
+    "to": "Count the winter visitors",
+    "had": "2 23 Summary 4 Publish the winter survey 3 Importer release ",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 4151,
+  "point": [
+   96,
+   249.89999389648438
+  ],
+  "marks": [
+   [
+    72,
+    "go"
+   ],
+   [
+    1201,
+    "down"
+   ],
+   [
+    2260,
+    "up"
+   ]
+  ],
+  "frames": 216,
+  "watched": 407,
+  "worst": 19,
+  "hit": [
+   [
+    102,
+    "target"
+   ],
+   [
+    1003,
+    "control census.w5 Why count the winter visitors is here"
+   ]
+  ],
+  "picture": "05-before.jpg"
+ },
+ {
+  "what": "the session itself opens a second page",
+  "when": "held",
+  "aimed": {
+   "control": "Count the winter visitors 1 Why count the winter visitors is",
+   "row": "Count the winter visitors",
+   "key": "0006000600060006000600060006000600060006000600060006000600060006",
+   "in": null
+  },
+  "took": null,
+  "shown": "Ship the importer release",
+  "wrong": true,
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:4>button.lf-row:1",
+   "name": "Count the winter visitors 1 Why count the winter visitors is",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Count the winter visitors",
+   "box": [
+    6,
+    223.89999389648438,
+    263,
+    52
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 6941,
+   "control": "Count the winter visitors 1 Why count the winter visitors is",
+   "row": "Count the winter visitors",
+   "key": "0006000600060006000600060006000600060006000600060006000600060006",
+   "in": null
+  },
+  "clicks": [],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    30,
+    53
+   ]
+  },
+  "focus": [
+   "#fleet",
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:4>button.lf-row:1"
+  ],
+  "found": [
+   {
+    "kind": "taken-away",
+    "sure": false,
+    "phase": "pointing",
+    "press": [
+     847,
+     1889
+    ],
+    "from": 47,
+    "until": 1213,
+    "for": 1166,
+    "was": [],
+    "became": [],
+    "count": 2,
+    "where": [
+     "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:4>span.lf-fleet-more-slot:1>button.lf-symbol-action:1",
+     "div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:4>span.lf-fleet-more-slot:1>button.lf-symbol-action:1>svg.lf-action-symbol:1"
+    ],
+    "names": [
+     "Details and actions for Count the winter visitors"
+    ],
+    "box": [
+     241,
+     280,
+     24,
+     24
+    ],
+    "says": "what pointing showed goes as the press starts"
+   },
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "held",
+    "press": [
+     847,
+     1889
+    ],
+    "from": 1124,
+    "until": 1378,
+    "for": 254,
+    "was": [
+     0.7
+    ],
+    "became": [
+     0.75
+    ],
+    "count": 1,
+    "where": [
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:4>button.lf-row:1>span.lf-row-lead:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1"
+    ],
+    "names": [],
+    "box": [
+     14.5,
+     235,
+     13.5,
+     13.5
+    ],
+    "says": "faded and came back"
+   },
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "held",
+    "press": [
+     847,
+     1889
+    ],
+    "from": 1461,
+    "until": 2975,
+    "for": 1514,
+    "was": [
+     0.7
+    ],
+    "became": [
+     0.75
+    ],
+    "count": 1,
+    "where": [
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:4>button.lf-row:1>span.lf-row-lead:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1"
+    ],
+    "names": [],
+    "box": [
+     14.5,
+     235,
+     13.5,
+     13.5
+    ],
+    "says": "faded and came back"
+   },
+   {
+    "kind": "aim-lost",
+    "sure": true,
+    "phase": "held",
+    "press": [
+     847,
+     1889
+    ],
+    "from": 1101,
+    "until": null,
+    "by": [
+     30,
+     53
+    ],
+    "on": "control census.w5 Why count the winter visitors is here",
+    "others": 11,
+    "most": 63,
+    "why": {},
+    "box": [
+     36,
+     277,
+     233,
+     30.5
+    ],
+    "says": "the pointer is no longer on what it pressed"
+   }
+  ],
+  "ms": 3854,
+  "point": [
+   96,
+   249.89999389648438
+  ],
+  "marks": [
+   [
+    62,
+    "go"
+   ],
+   [
+    909,
+    "down"
+   ],
+   [
+    1951,
+    "up"
+   ]
+  ],
+  "frames": 202,
+  "watched": 405,
+  "worst": 45,
+  "hit": [
+   [
+    102,
+    "target"
+   ],
+   [
+    1163,
+    "control census.w5 Why count the winter visitors is here"
+   ]
+  ],
+  "picture": "05-held.jpg"
+ },
+ {
+  "what": "a session above closes one of two pages",
+  "when": "before",
+  "aimed": {
+   "control": "Ring numbers import Checking",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": null
+  },
+  "took": {
+   "row": "Nest box camera",
+   "control": "Nest box camera 1 Which box should it watch first?"
+  },
+  "shown": "Nest box camera",
+  "wrong": true,
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>button.lf-row:1",
+   "name": "Ring numbers import Checking",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Ring numbers import",
+   "box": [
+    6,
+    276.8999938964844,
+    263,
+    52
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 6575,
+   "control": "Nest box camera 1 Which box should it watch first?",
+   "row": "Nest box camera",
+   "key": "8ab8364ba251f4c81148ca73152fcfc39b0db7c9ffe59becc47a2ecf6fd64244",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 7614,
+    "control": "Nest box camera 1 Which box should it watch first?",
+    "row": "Nest box camera",
+    "key": "8ab8364ba251f4c81148ca73152fcfc39b0db7c9ffe59becc47a2ecf6fd64244",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    -62
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet",
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:1>iframe.lf-fleet-frame:2"
+  ],
+  "found": [
+   {
+    "kind": "aim-moves",
+    "sure": true,
+    "phase": "pointing",
+    "press": [
+     1064,
+     2100
+    ],
+    "from": 874,
+    "until": null,
+    "by": [
+     0,
+     -62
+    ],
+    "others": 14,
+    "most": 62,
+    "why": {},
+    "box": [
+     6,
+     214.5,
+     263,
+     52
+    ],
+    "says": "what the user is aiming at moved"
+   },
+   {
+    "kind": "aim-lost",
+    "sure": true,
+    "phase": "pointing",
+    "press": [
+     1064,
+     2100
+    ],
+    "from": 874,
+    "until": null,
+    "on": "control Nest box camera 1 Which box should it watch first?",
+    "by": [
+     0,
+     0
+    ],
+    "says": "the pointer is no longer on what it pressed"
+   },
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1064,
+     2100
+    ],
+    "from": 2366,
+    "until": null,
+    "to": "Nest box camera",
+    "had": "2 23 Summary 4 Publish the winter survey 3 Importer release ",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 5090,
+  "point": [
+   96,
+   302.8999938964844
+  ],
+  "marks": [
+   [
+    63,
+    "go"
+   ],
+   [
+    1127,
+    "down"
+   ],
+   [
+    2163,
+    "up"
+   ]
+  ],
+  "frames": 170,
+  "watched": 391,
+  "worst": 28,
+  "hit": [
+   [
+    91,
+    "target"
+   ],
+   [
+    937,
+    "control Nest box camera 1 Which box should it watch first?"
+   ]
+  ],
+  "picture": "06-before.jpg"
+ },
+ {
+  "what": "a session above closes one of two pages",
+  "when": "held",
+  "aimed": {
+   "control": "Ring numbers import Checking",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": null
+  },
+  "took": {
+   "row": null,
+   "control": null
+  },
+  "shown": "Ship the importer release",
+  "wrong": true,
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>button.lf-row:1",
+   "name": "Ring numbers import Checking",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Ring numbers import",
+   "box": [
+    6,
+    276.8999938964844,
+    263,
+    52
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 6451,
+   "control": "Ring numbers import Checking",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 7493,
+    "control": null,
+    "row": null,
+    "key": null,
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    -62
+   ]
+  },
+  "focus": [
+   "#fleet",
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>button.lf-row:1"
+  ],
+  "found": [
+   {
+    "kind": "taken-away",
+    "sure": false,
+    "phase": "pointing",
+    "press": [
+     864,
+     1905
+    ],
+    "from": 39,
+    "until": 1210,
+    "for": 1171,
+    "was": [],
+    "became": [],
+    "count": 2,
+    "where": [
+     "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>span.lf-fleet-more-slot:1>button.lf-symbol-action:1",
+     "div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>span.lf-fleet-more-slot:1>button.lf-symbol-action:1>svg.lf-action-symbol:1"
+    ],
+    "names": [
+     "Details and actions for Ring numbers import"
+    ],
+    "box": [
+     241,
+     240.5,
+     24,
+     24
+    ],
+    "says": "what pointing showed goes as the press starts"
+   },
+   {
+    "kind": "aim-lost",
+    "sure": true,
+    "phase": "held",
+    "press": [
+     864,
+     1905
+    ],
+    "from": 1090,
+    "until": null,
+    "by": [
+     0,
+     -62
+    ],
+    "on": "control Nest box camera 1 Which box should it watch first?",
+    "others": 14,
+    "most": 62,
+    "why": {},
+    "box": [
+     6,
+     214.5,
+     263,
+     52
+    ],
+    "says": "the pointer is no longer on what it pressed"
+   }
+  ],
+  "ms": 2479,
+  "point": [
+   96,
+   302.8999938964844
+  ],
+  "marks": [
+   [
+    67,
+    "go"
+   ],
+   [
+    931,
+    "down"
+   ],
+   [
+    1972,
+    "up"
+   ]
+  ],
+  "frames": 131,
+  "watched": 390,
+  "worst": 26,
+  "hit": [
+   [
+    98,
+    "target"
+   ],
+   [
+    1157,
+    "control Nest box camera 1 Which box should it watch first?"
+   ]
+  ],
+  "picture": "06-held.jpg"
+ },
+ {
+  "what": "a session above closes one of three pages",
+  "when": "before",
+  "aimed": {
+   "control": "Ring numbers import Checking",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": null
+  },
+  "took": {
+   "row": "Move the photos to the new store",
+   "control": null
+  },
+  "shown": "Ship the importer release",
+  "wrong": true,
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:6>button.lf-row:1",
+   "name": "Ring numbers import Checking",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Ring numbers import",
+   "box": [
+    6,
+    308.20001220703125,
+    263,
+    52
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 6173,
+   "control": null,
+   "row": "Move the photos to the new store",
+   "key": "band:goal:photos",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 7259,
+    "control": null,
+    "row": "Move the photos to the new store",
+    "key": "band:goal:photos",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    -31
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet",
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2"
+  ],
+  "found": [
+   {
+    "kind": "aim-moves",
+    "sure": true,
+    "phase": "pointing",
+    "press": [
+     1061,
+     2145
+    ],
+    "from": 861,
+    "until": null,
+    "by": [
+     0,
+     -31
+    ],
+    "others": 13,
+    "most": 31,
+    "why": {},
+    "box": [
+     6,
+     277,
+     263,
+     52
+    ],
+    "says": "what the user is aiming at moved"
+   },
+   {
+    "kind": "aim-lost",
+    "sure": true,
+    "phase": "pointing",
+    "press": [
+     1061,
+     2145
+    ],
+    "from": 861,
+    "until": null,
+    "on": "none",
+    "by": [
+     0,
+     0
+    ],
+    "says": "the pointer is no longer on what it pressed"
+   },
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "held",
+    "press": [
+     1061,
+     2145
+    ],
+    "from": 1218,
+    "until": null,
+    "to": "Summary 4 Publish the winter survey 3 Importer release Ship ",
+    "had": "2 24 Summary 4 Publish the winter survey 3 Importer release ",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 2913,
+  "point": [
+   96,
+   334.20001220703125
+  ],
+  "marks": [
+   [
+    65,
+    "go"
+   ],
+   [
+    1126,
+    "down"
+   ],
+   [
+    2210,
+    "up"
+   ]
+  ],
+  "frames": 131,
+  "watched": 392,
+  "worst": 43,
+  "hit": [
+   [
+    105,
+    "target"
+   ],
+   [
+    926,
+    "none"
+   ]
+  ],
+  "picture": "07-before.jpg"
+ },
+ {
+  "what": "a session above closes one of three pages",
+  "when": "held",
+  "aimed": {
+   "control": "Ring numbers import Checking",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": null
+  },
+  "took": {
+   "row": null,
+   "control": null
+  },
+  "shown": "Ship the importer release",
+  "wrong": true,
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:6>button.lf-row:1",
+   "name": "Ring numbers import Checking",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Ring numbers import",
+   "box": [
+    6,
+    308.20001220703125,
+    263,
+    52
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 6489,
+   "control": "Ring numbers import Checking",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 7548,
+    "control": null,
+    "row": null,
+    "key": null,
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    -31
+   ]
+  },
+  "focus": [
+   "#fleet",
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:6>button.lf-row:1"
+  ],
+  "found": [
+   {
+    "kind": "taken-away",
+    "sure": false,
+    "phase": "pointing",
+    "press": [
+     942,
+     1999
+    ],
+    "from": 64,
+    "until": 1310,
+    "for": 1246,
+    "was": [],
+    "became": [],
+    "count": 2,
+    "where": [
+     "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:6>span.lf-fleet-more-slot:1>button.lf-symbol-action:1",
+     "div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:6>span.lf-fleet-more-slot:1>button.lf-symbol-action:1>svg.lf-action-symbol:1"
+    ],
+    "names": [
+     "Details and actions for Ring numbers import"
+    ],
+    "box": [
+     241,
+     303,
+     24,
+     24
+    ],
+    "says": "what pointing showed goes as the press starts"
+   },
+   {
+    "kind": "aim-lost",
+    "sure": true,
+    "phase": "held",
+    "press": [
+     942,
+     1999
+    ],
+    "from": 1181,
+    "until": null,
+    "by": [
+     0,
+     -31
+    ],
+    "on": "none",
+    "others": 13,
+    "most": 31,
+    "why": {},
+    "box": [
+     6,
+     277,
+     263,
+     52
+    ],
+    "says": "the pointer is no longer on what it pressed"
+   }
+  ],
+  "ms": 2639,
+  "point": [
+   96,
+   334.20001220703125
+  ],
+  "marks": [
+   [
+    62,
+    "go"
+   ],
+   [
+    1004,
+    "down"
+   ],
+   [
+    2061,
+    "up"
+   ]
+  ],
+  "frames": 122,
+  "watched": 392,
+  "worst": 52,
+  "hit": [
+   [
+    114,
+    "target"
+   ],
+   [
+    1243,
+    "none"
+   ]
+  ],
+  "picture": "07-held.jpg"
+ },
+ {
+  "what": "a session above ends",
+  "when": "before",
+  "aimed": {
+   "control": "Ring numbers import Checking",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": null
+  },
+  "took": {
+   "row": "Ring numbers import",
+   "control": "Ring numbers import Checking"
+  },
+  "shown": "Ring numbers import",
+  "wrong": false,
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>button.lf-row:1",
+   "name": "Ring numbers import Checking",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Ring numbers import",
+   "box": [
+    6,
+    276.8999938964844,
+    263,
+    52
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 7404,
+   "control": "Ring numbers import Checking",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 8470,
+    "control": "Ring numbers import Checking",
+    "row": "Ring numbers import",
+    "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet",
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:1>iframe.lf-fleet-frame:2"
+  ],
+  "found": [
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1072,
+     2135
+    ],
+    "from": 2336,
+    "until": null,
+    "to": "Ring numbers import",
+    "had": "2 23 Summary 4 Publish the winter survey 3 Importer release ",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 3048,
+  "point": [
+   96,
+   302.8999938964844
+  ],
+  "marks": [
+   [
+    69,
+    "go"
+   ],
+   [
+    1141,
+    "down"
+   ],
+   [
+    2204,
+    "up"
+   ]
+  ],
+  "frames": 150,
+  "watched": 385,
+  "worst": 34,
+  "hit": [
+   [
+    96,
+    "target"
+   ]
+  ],
+  "picture": "08-before.jpg"
+ },
+ {
+  "what": "a session above ends",
+  "when": "held",
+  "aimed": {
+   "control": "Ring numbers import Checking",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": null
+  },
+  "took": {
+   "row": "Ring numbers import",
+   "control": "Ring numbers import Checking"
+  },
+  "shown": "Ring numbers import",
+  "wrong": false,
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>button.lf-row:1",
+   "name": "Ring numbers import Checking",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Ring numbers import",
+   "box": [
+    6,
+    276.8999938964844,
+    263,
+    52
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 6800,
+   "control": "Ring numbers import Checking",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 7858,
+    "control": "Ring numbers import Checking",
+    "row": "Ring numbers import",
+    "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet",
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:1>iframe.lf-fleet-frame:2"
+  ],
+  "found": [
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     865,
+     1918
+    ],
+    "from": 2148,
+    "until": null,
+    "to": "Ring numbers import",
+    "had": "2 23 Summary 4 Publish the winter survey 3 Importer release ",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 2919,
+  "point": [
+   96,
+   302.8999938964844
+  ],
+  "marks": [
+   [
+    74,
+    "go"
+   ],
+   [
+    939,
+    "down"
+   ],
+   [
+    1992,
+    "up"
+   ]
+  ],
+  "frames": 137,
+  "watched": 385,
+  "worst": 18,
+  "hit": [
+   [
+    130,
+    "target"
+   ]
+  ],
+  "picture": "08-held.jpg"
+ },
+ {
+  "what": "a session above asks",
+  "when": "before",
+  "aimed": {
+   "control": "Number the nest boxes Why number the nest boxes is here",
+   "row": "Number the nest boxes",
+   "key": "0011001100110011001100110011001100110011001100110011001100110011",
+   "in": null
+  },
+  "took": {
+   "row": "Number the nest boxes",
+   "control": "Number the nest boxes Why number the nest boxes is here"
+  },
+  "shown": "Number the nest boxes",
+  "wrong": false,
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1",
+   "name": "Number the nest boxes Why number the nest boxes is here",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Number the nest boxes",
+   "box": [
+    6,
+    733,
+    263,
+    52
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 6402,
+   "control": "Number the nest boxes Why number the nest boxes is here",
+   "row": "Number the nest boxes",
+   "key": "0011001100110011001100110011001100110011001100110011001100110011",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 7438,
+    "control": "Number the nest boxes Why number the nest boxes is here",
+    "row": "Number the nest boxes",
+    "key": "0011001100110011001100110011001100110011001100110011001100110011",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet",
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:1>iframe.lf-fleet-frame:2"
+  ],
+  "found": [
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1037,
+     2070
+    ],
+    "from": 2281,
+    "until": null,
+    "to": "Number the nest boxes",
+    "had": "2 23 Summary 4 Publish the winter survey 3 Importer release ",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 3046,
+  "point": [
+   96,
+   759
+  ],
+  "marks": [
+   [
+    70,
+    "go"
+   ],
+   [
+    1107,
+    "down"
+   ],
+   [
+    2140,
+    "up"
+   ]
+  ],
+  "frames": 147,
+  "watched": 392,
+  "worst": 21,
+  "hit": [
+   [
+    104,
+    "target"
+   ]
+  ],
+  "picture": "09-before.jpg"
+ },
+ {
+  "what": "a session above asks",
+  "when": "held",
+  "aimed": {
+   "control": "Number the nest boxes Why number the nest boxes is here",
+   "row": "Number the nest boxes",
+   "key": "0011001100110011001100110011001100110011001100110011001100110011",
+   "in": null
+  },
+  "took": {
+   "row": "Number the nest boxes",
+   "control": "Number the nest boxes Why number the nest boxes is here"
+  },
+  "shown": "Number the nest boxes",
+  "wrong": false,
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1",
+   "name": "Number the nest boxes Why number the nest boxes is here",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Number the nest boxes",
+   "box": [
+    6,
+    733,
+    263,
+    52
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 6354,
+   "control": "Number the nest boxes Why number the nest boxes is here",
+   "row": "Number the nest boxes",
+   "key": "0011001100110011001100110011001100110011001100110011001100110011",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 7392,
+    "control": "Number the nest boxes Why number the nest boxes is here",
+    "row": "Number the nest boxes",
+    "key": "0011001100110011001100110011001100110011001100110011001100110011",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet",
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:1>iframe.lf-fleet-frame:2"
+  ],
+  "found": [
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     897,
+     1933
+    ],
+    "from": 2098,
+    "until": null,
+    "to": "Number the nest boxes",
+    "had": "2 23 Summary 4 Publish the winter survey 3 Importer release ",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 3007,
+  "point": [
+   96,
+   759
+  ],
+  "marks": [
+   [
+    71,
+    "go"
+   ],
+   [
+    968,
+    "down"
+   ],
+   [
+    2004,
+    "up"
+   ]
+  ],
+  "frames": 141,
+  "watched": 392,
+  "worst": 30,
+  "hit": [
+   [
+    106,
+    "target"
+   ]
+  ],
+  "picture": "09-held.jpg"
+ },
+ {
+  "what": "a page beside it in its session asks",
+  "when": "before",
+  "aimed": {
+   "control": "Migrate the photo store",
+   "row": "Migrate the photo store",
+   "key": "000a000a000a000a000a000a000a000a000a000a000a000a000a000a000a000a",
+   "in": null
+  },
+  "took": {
+   "row": "Photo store: index",
+   "control": "Photo store: index 1"
+  },
+  "shown": "Photo store: index",
+  "wrong": true,
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:3>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:3>button.lf-row:1",
+   "name": "Migrate the photo store",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Migrate the photo store",
+   "box": [
+    36,
+    468.8999938964844,
+    233,
+    30.29998779296875
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 6232,
+   "control": "Photo store: index 1",
+   "row": "Photo store: index",
+   "key": "000b000b000b000b000b000b000b000b000b000b000b000b000b000b000b000b",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 7281,
+    "control": "Photo store: index 1",
+    "row": "Photo store: index",
+    "key": "000b000b000b000b000b000b000b000b000b000b000b000b000b000b000b000b",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    31
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet",
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:1>iframe.lf-fleet-frame:2"
+  ],
+  "found": [
+   {
+    "kind": "aim-moves",
+    "sure": true,
+    "phase": "pointing",
+    "press": [
+     1086,
+     2133
+    ],
+    "from": 906,
+    "until": null,
+    "by": [
+     0,
+     31
+    ],
+    "others": 2,
+    "most": 32,
+    "why": {},
+    "box": [
+     36,
+     500,
+     233,
+     30.5
+    ],
+    "says": "what the user is aiming at moved"
+   },
+   {
+    "kind": "aim-lost",
+    "sure": true,
+    "phase": "pointing",
+    "press": [
+     1086,
+     2133
+    ],
+    "from": 906,
+    "until": null,
+    "on": "control Photo store: index 1",
+    "by": [
+     0,
+     0
+    ],
+    "says": "the pointer is no longer on what it pressed"
+   },
+   {
+    "kind": "dims",
+    "sure": false,
+    "phase": "pointing",
+    "press": [
+     1086,
+     2133
+    ],
+    "from": 935,
+    "until": null,
+    "count": 1,
+    "to": 0,
+    "names": [
+     "div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:3>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:3>button.lf-row:1>span.lf-row-end:2>span.lf-fleet-count:1"
+    ],
+    "through": true,
+    "box": [
+     246,
+     476.5,
+     15,
+     15
+    ],
+    "says": "settings dimmed"
+   },
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1086,
+     2133
+    ],
+    "from": 2306,
+    "until": null,
+    "to": "Photo store: index",
+    "had": "2 23 Summary 4 Publish the winter survey 3 Importer release ",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 3001,
+  "point": [
+   126,
+   484.04998779296875
+  ],
+  "marks": [
+   [
+    68,
+    "go"
+   ],
+   [
+    1154,
+    "down"
+   ],
+   [
+    2201,
+    "up"
+   ]
+  ],
+  "frames": 145,
+  "watched": 390,
+  "worst": 20,
+  "hit": [
+   [
+    110,
+    "target"
+   ],
+   [
+    974,
+    "control Photo store: index 1"
+   ]
+  ],
+  "picture": "10-before.jpg"
+ },
+ {
+  "what": "a page beside it in its session asks",
+  "when": "held",
+  "aimed": {
+   "control": "Migrate the photo store",
+   "row": "Migrate the photo store",
+   "key": "000a000a000a000a000a000a000a000a000a000a000a000a000a000a000a000a",
+   "in": null
+  },
+  "took": {
+   "row": null,
+   "control": null
+  },
+  "shown": "Ship the importer release",
+  "wrong": true,
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:3>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:3>button.lf-row:1",
+   "name": "Migrate the photo store",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Migrate the photo store",
+   "box": [
+    36,
+    468.8999938964844,
+    233,
+    30.29998779296875
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 6769,
+   "control": "Migrate the photo store",
+   "row": "Migrate the photo store",
+   "key": "000a000a000a000a000a000a000a000a000a000a000a000a000a000a000a000a",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 7830,
+    "control": null,
+    "row": null,
+    "key": null,
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    31
+   ]
+  },
+  "focus": [
+   "#fleet",
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:3>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:3>button.lf-row:1"
+  ],
+  "found": [
+   {
+    "kind": "taken-away",
+    "sure": false,
+    "phase": "pointing",
+    "press": [
+     855,
+     1915
+    ],
+    "from": 37,
+    "until": 1212,
+    "for": 1175,
+    "was": [],
+    "became": [],
+    "count": 2,
+    "where": [
+     "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:3>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:3>span.lf-fleet-more-slot:1>button.lf-symbol-action:1",
+     "div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:3>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:3>span.lf-fleet-more-slot:1>button.lf-symbol-action:1>svg.lf-action-symbol:1"
+    ],
+    "names": [
+     "Details and actions for Migrate the photo store"
+    ],
+    "box": [
+     241,
+     503.5,
+     24,
+     24
+    ],
+    "says": "what pointing showed goes as the press starts"
+   },
+   {
+    "kind": "aim-lost",
+    "sure": true,
+    "phase": "held",
+    "press": [
+     855,
+     1915
+    ],
+    "from": 1101,
+    "until": null,
+    "by": [
+     0,
+     31
+    ],
+    "on": "control Photo store: index 1",
+    "others": 2,
+    "most": 32,
+    "why": {},
+    "box": [
+     36,
+     500,
+     233,
+     30.5
+    ],
+    "says": "the pointer is no longer on what it pressed"
+   },
+   {
+    "kind": "dims",
+    "sure": false,
+    "phase": "held",
+    "press": [
+     855,
+     1915
+    ],
+    "from": 1128,
+    "until": null,
+    "count": 1,
+    "to": 0,
+    "names": [
+     "div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:3>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:3>button.lf-row:1>span.lf-row-end:2>span.lf-fleet-count:1"
+    ],
+    "through": true,
+    "box": [
+     246,
+     476.5,
+     15,
+     15
+    ],
+    "says": "settings dimmed"
+   }
+  ],
+  "ms": 2603,
+  "point": [
+   126,
+   484.04998779296875
+  ],
+  "marks": [
+   [
+    73,
+    "go"
+   ],
+   [
+    928,
+    "down"
+   ],
+   [
+    1988,
+    "up"
+   ]
+  ],
+  "frames": 128,
+  "watched": 389,
+  "worst": 26,
+  "hit": [
+   [
+    103,
+    "target"
+   ],
+   [
+    1174,
+    "control Photo store: index 1"
+   ]
+  ],
+  "picture": "10-held.jpg"
+ },
+ {
+  "what": "the page above it in its session finishes its turn",
+  "when": "before",
+  "aimed": {
+   "control": "Photo store: index",
+   "row": "Photo store: index",
+   "key": "000b000b000b000b000b000b000b000b000b000b000b000b000b000b000b000b",
+   "in": null
+  },
+  "took": {
+   "row": "Migrate the photo store",
+   "control": "Migrate the photo store"
+  },
+  "shown": "Migrate the photo store",
+  "wrong": true,
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:3>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:4>button.lf-row:1",
+   "name": "Photo store: index",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Photo store: index",
+   "box": [
+    36,
+    500.20001220703125,
+    233,
+    30.29998779296875
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 6694,
+   "control": "Migrate the photo store",
+   "row": "Migrate the photo store",
+   "key": "000a000a000a000a000a000a000a000a000a000a000a000a000a000a000a000a",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 7739,
+    "control": "Migrate the photo store",
+    "row": "Migrate the photo store",
+    "key": "000a000a000a000a000a000a000a000a000a000a000a000a000a000a000a000a",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    -31
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet",
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:1>iframe.lf-fleet-frame:2"
+  ],
+  "found": [
+   {
+    "kind": "aim-moves",
+    "sure": true,
+    "phase": "pointing",
+    "press": [
+     1071,
+     2114
+    ],
+    "from": 851,
+    "until": null,
+    "by": [
+     0,
+     -31
+    ],
+    "others": 1,
+    "most": 31,
+    "why": {},
+    "box": [
+     36,
+     469,
+     233,
+     30.5
+    ],
+    "says": "what the user is aiming at moved"
+   },
+   {
+    "kind": "aim-lost",
+    "sure": true,
+    "phase": "pointing",
+    "press": [
+     1071,
+     2114
+    ],
+    "from": 851,
+    "until": null,
+    "on": "control Migrate the photo store",
+    "by": [
+     0,
+     0
+    ],
+    "says": "the pointer is no longer on what it pressed"
+   },
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1071,
+     2114
+    ],
+    "from": 2337,
+    "until": null,
+    "to": "Migrate the photo store",
+    "had": "2 23 Summary 4 Publish the winter survey 3 Importer release ",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 3167,
+  "point": [
+   126,
+   515.3500061035156
+  ],
+  "marks": [
+   [
+    81,
+    "go"
+   ],
+   [
+    1152,
+    "down"
+   ],
+   [
+    2195,
+    "up"
+   ]
+  ],
+  "frames": 151,
+  "watched": 381,
+  "worst": 23,
+  "hit": [
+   [
+    121,
+    "target"
+   ],
+   [
+    932,
+    "control Migrate the photo store"
+   ]
+  ],
+  "picture": "11-before.jpg"
+ },
+ {
+  "what": "the page above it in its session finishes its turn",
+  "when": "held",
+  "aimed": {
+   "control": "Photo store: index",
+   "row": "Photo store: index",
+   "key": "000b000b000b000b000b000b000b000b000b000b000b000b000b000b000b000b",
+   "in": null
+  },
+  "took": {
+   "row": null,
+   "control": null
+  },
+  "shown": "Ship the importer release",
+  "wrong": true,
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:3>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:4>button.lf-row:1",
+   "name": "Photo store: index",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Photo store: index",
+   "box": [
+    36,
+    500.20001220703125,
+    233,
+    30.29998779296875
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 6375,
+   "control": "Photo store: index",
+   "row": "Photo store: index",
+   "key": "000b000b000b000b000b000b000b000b000b000b000b000b000b000b000b000b",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 7418,
+    "control": null,
+    "row": null,
+    "key": null,
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    -31
+   ]
+  },
+  "focus": [
+   "#fleet",
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:3>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:4>button.lf-row:1"
+  ],
+  "found": [
+   {
+    "kind": "taken-away",
+    "sure": false,
+    "phase": "pointing",
+    "press": [
+     841,
+     1880
+    ],
+    "from": 44,
+    "until": 1053,
+    "for": 1009,
+    "was": [],
+    "became": [],
+    "count": 2,
+    "where": [
+     "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:3>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:4>span.lf-fleet-more-slot:1>button.lf-symbol-action:1",
+     "div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:3>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:4>span.lf-fleet-more-slot:1>button.lf-symbol-action:1>svg.lf-action-symbol:1"
+    ],
+    "names": [
+     "Details and actions for Photo store: index"
+    ],
+    "box": [
+     241,
+     503.5,
+     24,
+     24
+    ],
+    "says": "what pointing showed goes as the press starts"
+   },
+   {
+    "kind": "aim-lost",
+    "sure": true,
+    "phase": "held",
+    "press": [
+     841,
+     1880
+    ],
+    "from": 1053,
+    "until": null,
+    "by": [
+     0,
+     -31
+    ],
+    "on": "control Migrate the photo store",
+    "others": 1,
+    "most": 31,
+    "why": {},
+    "box": [
+     36,
+     469,
+     233,
+     30.5
+    ],
+    "says": "the pointer is no longer on what it pressed"
+   }
+  ],
+  "ms": 2432,
+  "point": [
+   126,
+   515.3500061035156
+  ],
+  "marks": [
+   [
+    65,
+    "go"
+   ],
+   [
+    906,
+    "down"
+   ],
+   [
+    1945,
+    "up"
+   ]
+  ],
+  "frames": 131,
+  "watched": 380,
+  "worst": 17,
+  "hit": [
+   [
+    100,
+    "target"
+   ],
+   [
+    1118,
+    "control Migrate the photo store"
+   ]
+  ],
+  "picture": "11-held.jpg"
+ },
+ {
+  "what": "the row itself asks",
+  "when": "before",
+  "aimed": {
+   "control": "Number the nest boxes Why number the nest boxes is here",
+   "row": "Number the nest boxes",
+   "key": "0011001100110011001100110011001100110011001100110011001100110011",
+   "in": null
+  },
+  "took": {
+   "row": "Number the nest boxes",
+   "control": "Number the nest boxes 1 aviary.w16"
+  },
+  "shown": "Number the nest boxes",
+  "wrong": false,
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1",
+   "name": "Number the nest boxes Why number the nest boxes is here",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Number the nest boxes",
+   "box": [
+    6,
+    733,
+    263,
+    52
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 6497,
+   "control": "Number the nest boxes 1 aviary.w16",
+   "row": "Number the nest boxes",
+   "key": "0011001100110011001100110011001100110011001100110011001100110011",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 7537,
+    "control": "Number the nest boxes 1 aviary.w16",
+    "row": "Number the nest boxes",
+    "key": "0011001100110011001100110011001100110011001100110011001100110011",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet",
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:1>iframe.lf-fleet-frame:2"
+  ],
+  "found": [
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1057,
+     2095
+    ],
+    "from": 2218,
+    "until": null,
+    "to": "Number the nest boxes",
+    "had": "2 23 Summary 4 Publish the winter survey 3 Importer release ",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 3040,
+  "point": [
+   96,
+   759
+  ],
+  "marks": [
+   [
+    72,
+    "go"
+   ],
+   [
+    1129,
+    "down"
+   ],
+   [
+    2167,
+    "up"
+   ]
+  ],
+  "frames": 153,
+  "watched": 392,
+  "worst": 23,
+  "hit": [
+   [
+    115,
+    "target"
+   ]
+  ],
+  "picture": "12-before.jpg"
+ },
+ {
+  "what": "the row itself asks",
+  "when": "held",
+  "aimed": {
+   "control": "Number the nest boxes Why number the nest boxes is here",
+   "row": "Number the nest boxes",
+   "key": "0011001100110011001100110011001100110011001100110011001100110011",
+   "in": null
+  },
+  "took": {
+   "row": "Number the nest boxes",
+   "control": "Number the nest boxes 1 aviary.w16"
+  },
+  "shown": "Number the nest boxes",
+  "wrong": false,
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1",
+   "name": "Number the nest boxes Why number the nest boxes is here",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Number the nest boxes",
+   "box": [
+    6,
+    733,
+    263,
+    52
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 6386,
+   "control": "Number the nest boxes Why number the nest boxes is here",
+   "row": "Number the nest boxes",
+   "key": "0011001100110011001100110011001100110011001100110011001100110011",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 7417,
+    "control": "Number the nest boxes 1 aviary.w16",
+    "row": "Number the nest boxes",
+    "key": "0011001100110011001100110011001100110011001100110011001100110011",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet",
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:1>iframe.lf-fleet-frame:2"
+  ],
+  "found": [
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     850,
+     1877
+    ],
+    "from": 2019,
+    "until": null,
+    "to": "Number the nest boxes",
+    "had": "2 23 Summary 4 Publish the winter survey 3 Importer release ",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 2816,
+  "point": [
+   96,
+   759
+  ],
+  "marks": [
+   [
+    68,
+    "go"
+   ],
+   [
+    918,
+    "down"
+   ],
+   [
+    1945,
+    "up"
+   ]
+  ],
+  "frames": 141,
+  "watched": 392,
+  "worst": 23,
+  "hit": [
+   [
+    104,
+    "target"
+   ]
+  ],
+  "picture": "12-held.jpg"
+ },
+ {
+  "what": "the row itself ends",
+  "when": "before",
+  "aimed": {
+   "control": "Count the winter visitors 1 Why count the winter visitors is",
+   "row": "Count the winter visitors",
+   "key": "0006000600060006000600060006000600060006000600060006000600060006",
+   "in": null
+  },
+  "took": {
+   "row": "Count the winter visitors",
+   "control": "Count the winter visitors Gone"
+  },
+  "shown": "Ship the importer release",
+  "wrong": false,
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:4>button.lf-row:1",
+   "name": "Count the winter visitors 1 Why count the winter visitors is",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Count the winter visitors",
+   "box": [
+    6,
+    223.89999389648438,
+    263,
+    52
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 6771,
+   "control": "Count the winter visitors Gone",
+   "row": "Count the winter visitors",
+   "key": "0006000600060006000600060006000600060006000600060006000600060006",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 7806,
+    "control": "Count the winter visitors Gone",
+    "row": "Count the winter visitors",
+    "key": "0006000600060006000600060006000600060006000600060006000600060006",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet",
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:4>button.lf-row:1"
+  ],
+  "found": [],
+  "ms": 2701,
+  "point": [
+   96,
+   249.89999389648438
+  ],
+  "marks": [
+   [
+    68,
+    "go"
+   ],
+   [
+    1151,
+    "down"
+   ],
+   [
+    2183,
+    "up"
+   ]
+  ],
+  "frames": 143,
+  "watched": 385,
+  "worst": 32,
+  "hit": [
+   [
+    116,
+    "target"
+   ]
+  ],
+  "picture": "13-before.jpg"
+ },
+ {
+  "what": "the row itself ends",
+  "when": "held",
+  "aimed": {
+   "control": "Count the winter visitors 1 Why count the winter visitors is",
+   "row": "Count the winter visitors",
+   "key": "0006000600060006000600060006000600060006000600060006000600060006",
+   "in": null
+  },
+  "took": {
+   "row": "Count the winter visitors",
+   "control": "Count the winter visitors Gone"
+  },
+  "shown": "Ship the importer release",
+  "wrong": false,
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:4>button.lf-row:1",
+   "name": "Count the winter visitors 1 Why count the winter visitors is",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Count the winter visitors",
+   "box": [
+    6,
+    223.89999389648438,
+    263,
+    52
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 6543,
+   "control": "Count the winter visitors 1 Why count the winter visitors is",
+   "row": "Count the winter visitors",
+   "key": "0006000600060006000600060006000600060006000600060006000600060006",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 7595,
+    "control": "Count the winter visitors Gone",
+    "row": "Count the winter visitors",
+    "key": "0006000600060006000600060006000600060006000600060006000600060006",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet",
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:4>button.lf-row:1"
+  ],
+  "found": [],
+  "ms": 2655,
+  "point": [
+   96,
+   249.89999389648438
+  ],
+  "marks": [
+   [
+    65,
+    "go"
+   ],
+   [
+    930,
+    "down"
+   ],
+   [
+    1981,
+    "up"
+   ]
+  ],
+  "frames": 132,
+  "watched": 384,
+  "worst": 19,
+  "hit": [
+   [
+    96,
+    "target"
+   ]
+  ],
+  "picture": "13-held.jpg"
+ },
+ {
+  "what": "the order is given again",
+  "when": "before",
+  "aimed": {
+   "control": "Ring numbers import Checking",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": null
+  },
+  "took": {
+   "row": "Ring numbers import",
+   "control": "Ring numbers import Checking"
+  },
+  "shown": "Ring numbers import",
+  "wrong": false,
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>button.lf-row:1",
+   "name": "Ring numbers import Checking",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Ring numbers import",
+   "box": [
+    6,
+    276.8999938964844,
+    263,
+    52
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 7311,
+   "control": "Ring numbers import Checking",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 8360,
+    "control": "Ring numbers import Checking",
+    "row": "Ring numbers import",
+    "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet",
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:1>iframe.lf-fleet-frame:2"
+  ],
+  "found": [
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1548,
+     2595
+    ],
+    "from": 2739,
+    "until": null,
+    "to": "Ring numbers import",
+    "had": "2 23 Summary 4 Publish the winter survey 3 Importer release ",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 3663,
+  "point": [
+   96,
+   302.8999938964844
+  ],
+  "marks": [
+   [
+    65,
+    "go"
+   ],
+   [
+    1613,
+    "down"
+   ],
+   [
+    2660,
+    "up"
+   ]
+  ],
+  "frames": 173,
+  "watched": 382,
+  "worst": 30,
+  "hit": [
+   [
+    110,
+    "target"
+   ]
+  ],
+  "picture": "14-before.jpg"
+ },
+ {
+  "what": "the order is given again",
+  "when": "held",
+  "aimed": {
+   "control": "Ring numbers import Checking",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": null
+  },
+  "took": {
+   "row": "Ring numbers import",
+   "control": "Ring numbers import Checking"
+  },
+  "shown": "Ring numbers import",
+  "wrong": false,
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>button.lf-row:1",
+   "name": "Ring numbers import Checking",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Ring numbers import",
+   "box": [
+    6,
+    276.8999938964844,
+    263,
+    52
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 6585,
+   "control": "Ring numbers import Checking",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 7623,
+    "control": "Ring numbers import Checking",
+    "row": "Ring numbers import",
+    "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet",
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:1>iframe.lf-fleet-frame:2"
+  ],
+  "found": [
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     862,
+     1899
+    ],
+    "from": 2073,
+    "until": null,
+    "to": "Ring numbers import",
+    "had": "2 23 Summary 4 Publish the winter survey 3 Importer release ",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 2786,
+  "point": [
+   96,
+   302.8999938964844
+  ],
+  "marks": [
+   [
+    75,
+    "go"
+   ],
+   [
+    937,
+    "down"
+   ],
+   [
+    1974,
+    "up"
+   ]
+  ],
+  "frames": 135,
+  "watched": 382,
+  "worst": 20,
+  "hit": [
+   [
+    120,
+    "target"
+   ]
+  ],
+  "picture": "14-held.jpg"
+ },
+ {
+  "what": "a parked session stirs",
+  "when": "before",
+  "aimed": {
+   "control": "Number the nest boxes Why number the nest boxes is here",
+   "row": "Number the nest boxes",
+   "key": "0011001100110011001100110011001100110011001100110011001100110011",
+   "in": null
+  },
+  "took": {
+   "row": "Finished",
+   "control": "Finished 2"
+  },
+  "shown": "Ship the importer release",
+  "wrong": true,
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1",
+   "name": "Number the nest boxes Why number the nest boxes is here",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Number the nest boxes",
+   "box": [
+    6,
+    702,
+    263,
+    52
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 8485,
+   "control": "Finished 2",
+   "row": "Finished",
+   "key": "band:finished",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 9530,
+    "control": "Finished 2",
+    "row": "Finished",
+    "key": "band:finished",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    53
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "body",
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-rows-head:1>button.lf-row:1"
+  ],
+  "found": [
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "held",
+    "press": [
+     1188,
+     2231
+    ],
+    "from": 1324,
+    "until": 2533,
+    "for": 1209,
+    "was": [
+     0.95
+    ],
+    "became": [
+     0.9
+    ],
+    "count": 1,
+    "where": [
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:5>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1>span.lf-row-lead:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1"
+    ],
+    "names": [],
+    "box": [
+     14.5,
+     607,
+     13.5,
+     13.5
+    ],
+    "says": "faded and came back"
+   },
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1188,
+     2231
+    ],
+    "from": 2677,
+    "until": 2758,
+    "for": 81,
+    "was": [
+     0.95
+    ],
+    "became": [
+     1
+    ],
+    "count": 1,
+    "where": [
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:5>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1>span.lf-row-lead:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1"
+    ],
+    "names": [],
+    "box": [
+     14.5,
+     607,
+     13.5,
+     13.5
+    ],
+    "says": "faded and came back"
+   },
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1188,
+     2231
+    ],
+    "from": 3325,
+    "until": 3728,
+    "for": 403,
+    "was": [
+     0.8
+    ],
+    "became": [
+     0.75
+    ],
+    "count": 1,
+    "where": [
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:5>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1>span.lf-row-lead:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1"
+    ],
+    "names": [],
+    "box": [
+     14.5,
+     607,
+     13.5,
+     13.5
+    ],
+    "says": "faded and came back"
+   },
+   {
+    "kind": "aim-moves",
+    "sure": true,
+    "phase": "pointing",
+    "press": [
+     1188,
+     2231
+    ],
+    "from": 907,
+    "until": null,
+    "by": [
+     0,
+     53
+    ],
+    "others": 10,
+    "most": 53,
+    "why": {},
+    "box": [
+     6,
+     755,
+     263,
+     52
+    ],
+    "says": "what the user is aiming at moved"
+   },
+   {
+    "kind": "aim-gone",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1188,
+     2231
+    ],
+    "from": 2298,
+    "until": null,
+    "name": "Number the nest boxes Why number the nest boxes is here",
+    "why": {},
+    "says": "the control went as it was used"
+   },
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "held",
+    "press": [
+     1188,
+     2231
+    ],
+    "from": 1264,
+    "until": null,
+    "to": "Finished 2",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 4065,
+  "point": [
+   96,
+   728
+  ],
+  "marks": [
+   [
+    70,
+    "go"
+   ],
+   [
+    1258,
+    "down"
+   ],
+   [
+    2301,
+    "up"
+   ]
+  ],
+  "frames": 211,
+  "watched": 391,
+  "worst": 19,
+  "hit": [
+   [
+    105,
+    "target"
+   ],
+   [
+    977,
+    "control Finished 2"
+   ],
+   [
+    2368,
+    "control Flaky bench test Running it 40 times"
+   ]
+  ],
+  "picture": "15-before.jpg"
+ },
+ {
+  "what": "a parked session stirs",
+  "when": "held",
+  "aimed": {
+   "control": "Number the nest boxes Why number the nest boxes is here",
+   "row": "Number the nest boxes",
+   "key": "0011001100110011001100110011001100110011001100110011001100110011",
+   "in": null
+  },
+  "took": {
+   "row": null,
+   "control": null
+  },
+  "shown": "Ship the importer release",
+  "wrong": true,
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1",
+   "name": "Number the nest boxes Why number the nest boxes is here",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Number the nest boxes",
+   "box": [
+    6,
+    702,
+    263,
+    52
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 7920,
+   "control": "Number the nest boxes Why number the nest boxes is here",
+   "row": "Number the nest boxes",
+   "key": "0011001100110011001100110011001100110011001100110011001100110011",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 8948,
+    "control": null,
+    "row": null,
+    "key": null,
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    53
+   ]
+  },
+  "focus": [
+   "body",
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1"
+  ],
+  "found": [
+   {
+    "kind": "taken-away",
+    "sure": false,
+    "phase": "pointing",
+    "press": [
+     899,
+     1923
+    ],
+    "from": 59,
+    "until": 1241,
+    "for": 1182,
+    "was": [],
+    "became": [],
+    "count": 2,
+    "where": [
+     "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>span.lf-fleet-more-slot:1>button.lf-symbol-action:1",
+     "div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>span.lf-fleet-more-slot:1>button.lf-symbol-action:1>svg.lf-action-symbol:1"
+    ],
+    "names": [
+     "Details and actions for Number the nest boxes"
+    ],
+    "box": [
+     241,
+     781,
+     24,
+     24
+    ],
+    "says": "what pointing showed goes as the press starts"
+   },
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "held",
+    "press": [
+     899,
+     1923
+    ],
+    "from": 1141,
+    "until": 1673,
+    "for": 532,
+    "was": [
+     0.7
+    ],
+    "became": [
+     0.75
+    ],
+    "count": 1,
+    "where": [
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:5>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1>span.lf-row-lead:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1"
+    ],
+    "names": [],
+    "box": [
+     14.5,
+     574,
+     13.5,
+     13.5
+    ],
+    "says": "faded and came back"
+   },
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "held",
+    "press": [
+     899,
+     1923
+    ],
+    "from": 1760,
+    "until": 3271,
+    "for": 1511,
+    "was": [
+     0.7
+    ],
+    "became": [
+     0.75
+    ],
+    "count": 1,
+    "where": [
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:5>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1>span.lf-row-lead:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1"
+    ],
+    "names": [],
+    "box": [
+     14.5,
+     574,
+     13.5,
+     13.5
+    ],
+    "says": "faded and came back"
+   },
+   {
+    "kind": "aim-lost",
+    "sure": true,
+    "phase": "held",
+    "press": [
+     899,
+     1923
+    ],
+    "from": 1124,
+    "until": null,
+    "by": [
+     0,
+     53
+    ],
+    "on": "control Finished 2",
+    "others": 8,
+    "most": 53,
+    "why": {},
+    "box": [
+     6,
+     755,
+     263,
+     52
+    ],
+    "says": "the pointer is no longer on what it pressed"
+   }
+  ],
+  "ms": 3775,
+  "point": [
+   96,
+   728
+  ],
+  "marks": [
+   [
+    65,
+    "go"
+   ],
+   [
+    964,
+    "down"
+   ],
+   [
+    1988,
+    "up"
+   ]
+  ],
+  "frames": 203,
+  "watched": 376,
+  "worst": 33,
+  "hit": [
+   [
+    108,
+    "target"
+   ],
+   [
+    1189,
+    "control Finished 2"
+   ]
+  ],
+  "picture": "15-held.jpg"
+ },
+ {
+  "what": "a session with no page starts",
+  "when": "before",
+  "aimed": {
+   "control": "Ask for a page",
+   "row": "Sort the ladders",
+   "key": "claude-code:loose-Sorttheladders",
+   "in": null
+  },
+  "took": null,
+  "shown": "Ship the importer release",
+  "wrong": true,
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:9>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:3>button.lf-inline-action:1",
+   "name": "Ask for a page",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Sort the ladders",
+   "box": [
+    167.43333435058594,
+    815,
+    93.56666564941406,
+    24
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 8114,
+   "control": "Ask for a page",
+   "row": "Sort the ladders",
+   "key": "claude-code:loose-Sorttheladders",
+   "in": null
+  },
+  "clicks": [],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:9>div.lf-rows-head:1>button.lf-row:1",
+   "body"
+  ],
+  "found": [
+   {
+    "kind": "aim-gone",
+    "sure": false,
+    "phase": "held",
+    "press": [
+     1612,
+     2647
+    ],
+    "from": 1743,
+    "until": null,
+    "name": "Ask for a page",
+    "why": {},
+    "says": "the control went as it was used"
+   },
+   {
+    "kind": "focus-lost",
+    "sure": true,
+    "phase": "held",
+    "press": [
+     1612,
+     2647
+    ],
+    "from": 1743,
+    "until": null,
+    "had": "Sessions without a page 4",
+    "says": "focus went to nothing"
+   }
+  ],
+  "ms": 3234,
+  "point": [
+   214.21666717529297,
+   827
+  ],
+  "marks": [
+   [
+    72,
+    "go"
+   ],
+   [
+    1684,
+    "down"
+   ],
+   [
+    2719,
+    "up"
+   ]
+  ],
+  "frames": 175,
+  "watched": 376,
+  "worst": 21,
+  "hit": [
+   [
+    3,
+    "none"
+   ],
+   [
+    102,
+    "target"
+   ],
+   [
+    1815,
+    "control Ask for a page"
+   ]
+  ],
+  "picture": "16-before.jpg"
+ },
+ {
+  "what": "a session with no page starts",
+  "when": "held",
+  "aimed": {
+   "control": "Ask for a page",
+   "row": "Sort the ladders",
+   "key": "claude-code:loose-Sorttheladders",
+   "in": null
+  },
+  "took": null,
+  "shown": "Ship the importer release",
+  "wrong": true,
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:9>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:3>button.lf-inline-action:1",
+   "name": "Ask for a page",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Sort the ladders",
+   "box": [
+    167.43333435058594,
+    815,
+    93.56666564941406,
+    24
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 6841,
+   "control": "Ask for a page",
+   "row": "Sort the ladders",
+   "key": "claude-code:loose-Sorttheladders",
+   "in": null
+  },
+  "clicks": [],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:9>div.lf-rows-head:1>button.lf-row:1",
+   "body"
+  ],
+  "found": [
+   {
+    "kind": "aim-gone",
+    "sure": false,
+    "phase": "held",
+    "press": [
+     809,
+     1840
+    ],
+    "from": 1599,
+    "until": null,
+    "name": "Ask for a page",
+    "why": {},
+    "says": "the control went as it was used"
+   },
+   {
+    "kind": "focus-lost",
+    "sure": true,
+    "phase": "held",
+    "press": [
+     809,
+     1840
+    ],
+    "from": 1599,
+    "until": null,
+    "had": "Sessions without a page 4",
+    "says": "focus went to nothing"
+   }
+  ],
+  "ms": 2453,
+  "point": [
+   214.21666717529297,
+   827
+  ],
+  "marks": [
+   [
+    71,
+    "go"
+   ],
+   [
+    880,
+    "down"
+   ],
+   [
+    1911,
+    "up"
+   ]
+  ],
+  "frames": 135,
+  "watched": 376,
+  "worst": 22,
+  "hit": [
+   [
+    2,
+    "none"
+   ],
+   [
+    86,
+    "target"
+   ],
+   [
+    1670,
+    "control Ask for a page"
+   ]
+  ],
+  "picture": "16-held.jpg"
+ },
+ {
+  "what": "a session with no page ends",
+  "when": "before",
+  "aimed": {
+   "control": "Ask for a page",
+   "row": "Sort the ladders",
+   "key": "claude-code:loose-Sorttheladders",
+   "in": null
+  },
+  "took": {
+   "row": "Sort the ladders",
+   "control": "Ask for a page"
+  },
+  "shown": "Ship the importer release",
+  "asked": {
+   "verb": "ask",
+   "detail": {
+    "request": "claude-code:loose-Sorttheladders@2027-01-02T10:07:48.013Z",
+    "asked": "2027-01-02T10:07:48.013Z",
+    "harness": "claude-code",
+    "session": "loose-Sorttheladders",
+    "name": "Sort the ladders"
+   }
+  },
+  "wrong": false,
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:9>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:3>button.lf-inline-action:1",
+   "name": "Ask for a page",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Sort the ladders",
+   "box": [
+    167.43333435058594,
+    815,
+    93.56666564941406,
+    24
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 7761,
+   "control": "Ask for a page",
+   "row": "Sort the ladders",
+   "key": "claude-code:loose-Sorttheladders",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 8801,
+    "control": "Ask for a page",
+    "row": "Sort the ladders",
+    "key": "claude-code:loose-Sorttheladders",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:9>div.lf-rows-head:1>button.lf-row:1",
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:9>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:2"
+  ],
+  "found": [
+   {
+    "kind": "words",
+    "sure": true,
+    "phase": "after",
+    "press": [
+     1531,
+     2570
+    ],
+    "from": 2675,
+    "until": 2743,
+    "for": 68,
+    "was": [
+     "Claude Code · aviary"
+    ],
+    "became": [
+     "Page requested"
+    ],
+    "count": 1,
+    "where": [
+     "div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:9>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:3>div.lf-fleet-row:1>div.lf-fleet-row-sub:1>span.lf-fleet-sub-text:1"
+    ],
+    "names": [],
+    "box": [
+     36,
+     817,
+     225,
+     16.5
+    ],
+    "says": "words or a part changed and changed back"
+   },
+   {
+    "kind": "aim-gone",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1531,
+     2570
+    ],
+    "from": 2675,
+    "until": null,
+    "name": "Ask for a page",
+    "why": {},
+    "says": "the control went as it was used"
+   },
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1531,
+     2570
+    ],
+    "from": 2675,
+    "until": null,
+    "to": "Sort the ladders Claude Code · aviary Ask for a page",
+    "had": "Sessions without a page 4",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 3301,
+  "point": [
+   214.21666717529297,
+   827
+  ],
+  "marks": [
+   [
+    75,
+    "go"
+   ],
+   [
+    1606,
+    "down"
+   ],
+   [
+    2645,
+    "up"
+   ]
+  ],
+  "frames": 172,
+  "watched": 370,
+  "worst": 21,
+  "hit": [
+   [
+    5,
+    "none"
+   ],
+   [
+    93,
+    "target"
+   ],
+   [
+    2750,
+    "none"
+   ],
+   [
+    2818,
+    "control Ask for a page"
+   ]
+  ],
+  "picture": "17-before.jpg"
+ },
+ {
+  "what": "a session with no page ends",
+  "when": "held",
+  "aimed": {
+   "control": "Ask for a page",
+   "row": "Sort the ladders",
+   "key": "claude-code:loose-Sorttheladders",
+   "in": null
+  },
+  "took": {
+   "row": "Sort the ladders",
+   "control": "Ask for a page"
+  },
+  "shown": "Ship the importer release",
+  "asked": {
+   "verb": "ask",
+   "detail": {
+    "request": "claude-code:loose-Sorttheladders@2027-01-02T10:07:57.187Z",
+    "asked": "2027-01-02T10:07:57.187Z",
+    "harness": "claude-code",
+    "session": "loose-Sorttheladders",
+    "name": "Sort the ladders"
+   }
+  },
+  "wrong": false,
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:9>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:3>button.lf-inline-action:1",
+   "name": "Ask for a page",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Sort the ladders",
+   "box": [
+    167.43333435058594,
+    815,
+    93.56666564941406,
+    24
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 6646,
+   "control": "Ask for a page",
+   "row": "Sort the ladders",
+   "key": "claude-code:loose-Sorttheladders",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 7716,
+    "control": "Ask for a page",
+    "row": "Sort the ladders",
+    "key": "claude-code:loose-Sorttheladders",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:9>div.lf-rows-head:1>button.lf-row:1",
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:9>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:2"
+  ],
+  "found": [
+   {
+    "kind": "words",
+    "sure": true,
+    "phase": "after",
+    "press": [
+     820,
+     1889
+    ],
+    "from": 1998,
+    "until": 2081,
+    "for": 83,
+    "was": [
+     "Claude Code · aviary"
+    ],
+    "became": [
+     "Page requested"
+    ],
+    "count": 1,
+    "where": [
+     "div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:9>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:3>div.lf-fleet-row:1>div.lf-fleet-row-sub:1>span.lf-fleet-sub-text:1"
+    ],
+    "names": [],
+    "box": [
+     36,
+     817,
+     225,
+     16.5
+    ],
+    "says": "words or a part changed and changed back"
+   },
+   {
+    "kind": "aim-gone",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     820,
+     1889
+    ],
+    "from": 1998,
+    "until": null,
+    "name": "Ask for a page",
+    "why": {},
+    "says": "the control went as it was used"
+   },
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     820,
+     1889
+    ],
+    "from": 1998,
+    "until": null,
+    "to": "Sort the ladders Claude Code · aviary Ask for a page",
+    "had": "Sessions without a page 4",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 2579,
+  "point": [
+   214.21666717529297,
+   827
+  ],
+  "marks": [
+   [
+    66,
+    "go"
+   ],
+   [
+    886,
+    "down"
+   ],
+   [
+    1955,
+    "up"
+   ]
+  ],
+  "frames": 122,
+  "watched": 370,
+  "worst": 37,
+  "hit": [
+   [
+    0,
+    "none"
+   ],
+   [
+    81,
+    "target"
+   ],
+   [
+    2064,
+    "none"
+   ],
+   [
+    2147,
+    "control Ask for a page"
+   ]
+  ],
+  "picture": "17-held.jpg"
+ },
+ {
+  "what": "a session with no page opens one",
+  "when": "before",
+  "aimed": {
+   "control": "Ask for a page",
+   "row": "Sort the ladders",
+   "key": "claude-code:loose-Sorttheladders",
+   "in": null
+  },
+  "took": {
+   "row": "Sort the ladders",
+   "control": null
+  },
+  "shown": "Ship the importer release",
+  "wrong": false,
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:9>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:3>button.lf-inline-action:1",
+   "name": "Ask for a page",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Sort the ladders",
+   "box": [
+    167.43333435058594,
+    815,
+    93.56666564941406,
+    24
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 7552,
+   "control": null,
+   "row": "Sort the ladders",
+   "key": "claude-code:loose-Sorttheladders",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 8622,
+    "control": null,
+    "row": "Sort the ladders",
+    "key": "claude-code:loose-Sorttheladders",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    33
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:9>div.lf-rows-head:1>button.lf-row:1",
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2"
+  ],
+  "found": [
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "held",
+    "press": [
+     1077,
+     2146
+    ],
+    "from": 1173,
+    "until": 1235,
+    "for": 62,
+    "was": [
+     0.75
+    ],
+    "became": [
+     0.7
+    ],
+    "count": 1,
+    "where": [
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1>span.lf-row-lead:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1"
+    ],
+    "names": [],
+    "box": [
+     14.5,
+     493,
+     13.5,
+     13.5
+    ],
+    "says": "faded and came back"
+   },
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "held",
+    "press": [
+     1077,
+     2146
+    ],
+    "from": 1387,
+    "until": 2584,
+    "for": 1197,
+    "was": [
+     0.75
+    ],
+    "became": [
+     0.8
+    ],
+    "count": 1,
+    "where": [
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1>span.lf-row-lead:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1"
+    ],
+    "names": [],
+    "box": [
+     14.5,
+     493,
+     13.5,
+     13.5
+    ],
+    "says": "faded and came back"
+   },
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1077,
+     2146
+    ],
+    "from": 2747,
+    "until": 2832,
+    "for": 85,
+    "was": [
+     0.75
+    ],
+    "became": [
+     0.7
+    ],
+    "count": 1,
+    "where": [
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1>span.lf-row-lead:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1"
+    ],
+    "names": [],
+    "box": [
+     14.5,
+     493,
+     13.5,
+     13.5
+    ],
+    "says": "faded and came back"
+   },
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1077,
+     2146
+    ],
+    "from": 3380,
+    "until": 3782,
+    "for": 402,
+    "was": [
+     0.9
+    ],
+    "became": [
+     0.95
+    ],
+    "count": 1,
+    "where": [
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1>span.lf-row-lead:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1"
+    ],
+    "names": [],
+    "box": [
+     14.5,
+     493,
+     13.5,
+     13.5
+    ],
+    "says": "faded and came back"
+   },
+   {
+    "kind": "aim-moves",
+    "sure": true,
+    "phase": "pointing",
+    "press": [
+     1077,
+     2146
+    ],
+    "from": 911,
+    "until": null,
+    "by": [
+     0,
+     33
+    ],
+    "others": 8,
+    "most": 86,
+    "why": {},
+    "box": [
+     167.5,
+     848,
+     93.5,
+     24
+    ],
+    "says": "what the user is aiming at moved"
+   },
+   {
+    "kind": "aim-lost",
+    "sure": true,
+    "phase": "pointing",
+    "press": [
+     1077,
+     2146
+    ],
+    "from": 911,
+    "until": null,
+    "on": "none",
+    "by": [
+     0,
+     0
+    ],
+    "says": "the pointer is no longer on what it pressed"
+   },
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "held",
+    "press": [
+     1077,
+     2146
+    ],
+    "from": 1141,
+    "until": null,
+    "to": "Summary 4 Publish the winter survey 3 Importer release Ship ",
+    "had": "Sessions without a page 4",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 3968,
+  "point": [
+   214.21666717529297,
+   827
+  ],
+  "marks": [
+   [
+    62,
+    "go"
+   ],
+   [
+    1139,
+    "down"
+   ],
+   [
+    2208,
+    "up"
+   ]
+  ],
+  "frames": 220,
+  "watched": 385,
+  "worst": 29,
+  "hit": [
+   [
+    4,
+    "none"
+   ],
+   [
+    103,
+    "target"
+   ],
+   [
+    973,
+    "none"
+   ]
+  ],
+  "picture": "18-before.jpg"
+ },
+ {
+  "what": "a session with no page opens one",
+  "when": "held",
+  "aimed": {
+   "control": "Ask for a page",
+   "row": "Sort the ladders",
+   "key": "claude-code:loose-Sorttheladders",
+   "in": null
+  },
+  "took": {
+   "row": "Sort the ladders",
+   "control": null
+  },
+  "shown": "Ship the importer release",
+  "wrong": false,
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:9>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:3>button.lf-inline-action:1",
+   "name": "Ask for a page",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Sort the ladders",
+   "box": [
+    167.43333435058594,
+    815,
+    93.56666564941406,
+    24
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 7386,
+   "control": "Ask for a page",
+   "row": "Sort the ladders",
+   "key": "claude-code:loose-Sorttheladders",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 8421,
+    "control": null,
+    "row": "Sort the ladders",
+    "key": "claude-code:loose-Sorttheladders",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    33
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:9>div.lf-rows-head:1>button.lf-row:1",
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:9>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:3>button.lf-inline-action:1"
+  ],
+  "found": [
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "held",
+    "press": [
+     839,
+     1874
+    ],
+    "from": 1065,
+    "until": 1417,
+    "for": 352,
+    "was": [
+     0.7
+    ],
+    "became": [
+     0.75
+    ],
+    "count": 1,
+    "where": [
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1>span.lf-row-lead:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1"
+    ],
+    "names": [],
+    "box": [
+     14.5,
+     493,
+     13.5,
+     13.5
+    ],
+    "says": "faded and came back"
+   },
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "held",
+    "press": [
+     839,
+     1874
+    ],
+    "from": 1500,
+    "until": 3022,
+    "for": 1522,
+    "was": [
+     0.7
+    ],
+    "became": [
+     0.75
+    ],
+    "count": 1,
+    "where": [
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1>span.lf-row-lead:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1"
+    ],
+    "names": [],
+    "box": [
+     14.5,
+     493,
+     13.5,
+     13.5
+    ],
+    "says": "faded and came back"
+   },
+   {
+    "kind": "aim-lost",
+    "sure": true,
+    "phase": "held",
+    "press": [
+     839,
+     1874
+    ],
+    "from": 1049,
+    "until": null,
+    "by": [
+     0,
+     33
+    ],
+    "on": "none",
+    "others": 8,
+    "most": 86,
+    "why": {},
+    "box": [
+     167.5,
+     848,
+     93.5,
+     24
+    ],
+    "says": "the pointer is no longer on what it pressed"
+   }
+  ],
+  "ms": 3672,
+  "point": [
+   214.21666717529297,
+   827
+  ],
+  "marks": [
+   [
+    67,
+    "go"
+   ],
+   [
+    906,
+    "down"
+   ],
+   [
+    1941,
+    "up"
+   ]
+  ],
+  "frames": 209,
+  "watched": 385,
+  "worst": 21,
+  "hit": [
+   [
+    6,
+    "none"
+   ],
+   [
+    95,
+    "target"
+   ],
+   [
+    1116,
+    "none"
+   ]
+  ],
+  "picture": "18-held.jpg"
+ }
+]

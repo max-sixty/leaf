@@ -1,0 +1,7475 @@
+[
+ {
+  "what": "its page asks a question",
+  "when": "before",
+  "aimed": {
+   "control": "End session",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": "menu"
+  },
+  "took": {
+   "type": "click",
+   "t": 8469,
+   "control": "End session",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": "menu"
+  },
+  "logged": [
+   {
+    "verb": "end",
+    "detail": {
+     "request": "s-14@2027-01-02T09:39:17.790Z",
+     "asked": "2027-01-02T09:39:17.790Z",
+     "page_key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+     "title": "Ring numbers import"
+    }
+   }
+  ],
+  "shown": "Ship the importer release",
+  "open": [],
+  "wrong": false,
+  "ctl": {
+   "key": "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l_-pop-000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f>div.lf-fleet-pop-foot:2>button.lf-btn:2",
+   "name": "End session",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": true,
+   "row": "Ring numbers import",
+   "box": [
+    324.625,
+    348.90625,
+    83.375,
+    31.984375
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 7456,
+   "control": "End session",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": "menu"
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 8469,
+    "control": "End session",
+    "row": "Ring numbers import",
+    "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+    "in": "menu"
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>span.lf-fleet-more-slot:1>button.lf-symbol-action:1",
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>span.lf-fleet-more-slot:1>button.lf-symbol-action:1"
+  ],
+  "found": [
+   {
+    "kind": "words",
+    "sure": true,
+    "phase": "after",
+    "press": [
+     1301,
+     2313
+    ],
+    "from": 2392,
+    "until": 2433,
+    "for": 41,
+    "was": [
+     "Checking"
+    ],
+    "became": [
+     "End requested"
+    ],
+    "count": 1,
+    "where": [
+     "div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>button.lf-row:1>div.lf-fleet-row-sub:1>span.lf-fleet-sub-text:1"
+    ],
+    "names": [],
+    "box": [
+     36,
+     304.5,
+     173.5,
+     16.5
+    ],
+    "says": "words or a part changed and changed back"
+   },
+   {
+    "kind": "paint",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1301,
+     2313
+    ],
+    "from": 2392,
+    "until": 2433,
+    "for": 41,
+    "was": [
+     "rgb(21, 23, 28)|rgba(0, 0, 0, 0)|rgb(21, 23, 28)|none|none||"
+    ],
+    "became": [
+     "oklab(0.4839 -0.000815456 -0.0216665)|rgba(0, 0, 0, 0)|oklab(0.4839 -0.000815456 -0.0216665)|none|none||"
+    ],
+    "count": 1,
+    "where": [
+     "div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>button.lf-row:1>div.lf-fleet-row-sub:1>span.lf-fleet-sub-text:1"
+    ],
+    "names": [],
+    "box": [
+     36,
+     304.5,
+     173.5,
+     16.5
+    ],
+    "says": "another control's look changed and changed back"
+   },
+   {
+    "kind": "aim-gone",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1301,
+     2313
+    ],
+    "from": 2392,
+    "until": null,
+    "name": "End session",
+    "why": {},
+    "says": "the control went as it was used"
+   }
+  ],
+  "ms": 3172,
+  "point": [
+   366.3125,
+   364.8984375
+  ],
+  "marks": [
+   [
+    74,
+    "go"
+   ],
+   [
+    1375,
+    "down"
+   ],
+   [
+    2387,
+    "up"
+   ]
+  ],
+  "frames": 128,
+  "watched": 389,
+  "worst": 22.2,
+  "hit": [
+   [
+    114,
+    "target"
+   ],
+   [
+    2466,
+    "none"
+   ]
+  ],
+  "picture": "00-before.jpg"
+ },
+ {
+  "what": "its page asks a question",
+  "when": "held",
+  "aimed": {
+   "control": "End session",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": "menu"
+  },
+  "took": {
+   "type": "click",
+   "t": 6615,
+   "control": "End session",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": "menu"
+  },
+  "logged": [
+   {
+    "verb": "end",
+    "detail": {
+     "request": "s-14@2027-01-02T09:39:25.686Z",
+     "asked": "2027-01-02T09:39:25.686Z",
+     "page_key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+     "title": "Ring numbers import"
+    }
+   }
+  ],
+  "shown": "Ship the importer release",
+  "open": [],
+  "wrong": false,
+  "ctl": {
+   "key": "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l_-pop-000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f>div.lf-fleet-pop-foot:2>button.lf-btn:2",
+   "name": "End session",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": true,
+   "row": "Ring numbers import",
+   "box": [
+    324.625,
+    348.90625,
+    83.375,
+    31.984375
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 5588,
+   "control": "End session",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": "menu"
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 6615,
+    "control": "End session",
+    "row": "Ring numbers import",
+    "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+    "in": "menu"
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>span.lf-fleet-more-slot:1>button.lf-symbol-action:1",
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>span.lf-fleet-more-slot:1>button.lf-symbol-action:1"
+  ],
+  "found": [
+   {
+    "kind": "words",
+    "sure": true,
+    "phase": "after",
+    "press": [
+     809,
+     1834
+    ],
+    "from": 1995,
+    "until": 2064,
+    "for": 69,
+    "was": [
+     "Checking"
+    ],
+    "became": [
+     "End requested"
+    ],
+    "count": 1,
+    "where": [
+     "div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>button.lf-row:1>div.lf-fleet-row-sub:1>span.lf-fleet-sub-text:1"
+    ],
+    "names": [],
+    "box": [
+     36,
+     304.5,
+     173.5,
+     16.5
+    ],
+    "says": "words or a part changed and changed back"
+   },
+   {
+    "kind": "paint",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     809,
+     1834
+    ],
+    "from": 1995,
+    "until": 2064,
+    "for": 69,
+    "was": [
+     "rgb(21, 23, 28)|rgba(0, 0, 0, 0)|rgb(21, 23, 28)|none|none||"
+    ],
+    "became": [
+     "oklab(0.4839 -0.000815456 -0.0216665)|rgba(0, 0, 0, 0)|oklab(0.4839 -0.000815456 -0.0216665)|none|none||"
+    ],
+    "count": 1,
+    "where": [
+     "div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>button.lf-row:1>div.lf-fleet-row-sub:1>span.lf-fleet-sub-text:1"
+    ],
+    "names": [],
+    "box": [
+     36,
+     304.5,
+     173.5,
+     16.5
+    ],
+    "says": "another control's look changed and changed back"
+   },
+   {
+    "kind": "aim-gone",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     809,
+     1834
+    ],
+    "from": 1995,
+    "until": null,
+    "name": "End session",
+    "why": {},
+    "says": "the control went as it was used"
+   }
+  ],
+  "ms": 2606,
+  "point": [
+   366.3125,
+   364.8984375
+  ],
+  "marks": [
+   [
+    63,
+    "go"
+   ],
+   [
+    872,
+    "down"
+   ],
+   [
+    1897,
+    "up"
+   ]
+  ],
+  "frames": 138,
+  "watched": 389,
+  "worst": 14.9,
+  "hit": [
+   [
+    84,
+    "target"
+   ],
+   [
+    2058,
+    "none"
+   ]
+  ],
+  "picture": "00-held.jpg"
+ },
+ {
+  "what": "its page asks a question",
+  "when": "before",
+  "aimed": {
+   "control": "Park",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": "menu"
+  },
+  "took": {
+   "type": "click",
+   "t": 6644,
+   "control": "Park",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": "menu"
+  },
+  "logged": [
+   {
+    "verb": "park",
+    "detail": {
+     "entry": "s-14",
+     "as": "running|2027-01-02T09:15:04.515Z;000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f=2027-01-02T09:15:04.515Z|running|||w:90-0-14|"
+    }
+   }
+  ],
+  "shown": "Ship the importer release",
+  "open": [],
+  "wrong": false,
+  "ctl": {
+   "key": "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l_-pop-000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f>div.lf-fleet-pop-foot:2>button.lf-btn:1",
+   "name": "Park",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": true,
+   "row": "Ring numbers import",
+   "box": [
+    279,
+    348.90625,
+    42.625,
+    31.984375
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 5619,
+   "control": "Park",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": "menu"
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 6644,
+    "control": "Park",
+    "row": "Ring numbers import",
+    "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+    "in": "menu"
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>span.lf-fleet-more-slot:1>button.lf-symbol-action:1",
+   "body"
+  ],
+  "found": [
+   {
+    "kind": "words",
+    "sure": true,
+    "phase": "after",
+    "press": [
+     993,
+     2016
+    ],
+    "from": 2156,
+    "until": 2228,
+    "for": 72,
+    "was": [
+     "3",
+     "Ring numbers import"
+    ],
+    "became": [
+     "2"
+    ],
+    "count": 3,
+    "where": [
+     "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-rows-head:1>span.lf-row-end:2",
+     "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>button.lf-row:1",
+     "div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>button.lf-row:1>span.lf-row-main:2>span.lf-fleet-row-title:1"
+    ],
+    "names": [
+     "Ring numbers import 1 Shall I go on?"
+    ],
+    "box": [
+     246,
+     83,
+     15,
+     16.5
+    ],
+    "says": "words or a part changed and changed back"
+   },
+   {
+    "kind": "jiggle",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     993,
+     2016
+    ],
+    "from": 2156,
+    "until": 2228,
+    "for": 72,
+    "was": [
+     "6,363,263,52"
+    ],
+    "became": [
+     "6,310,263,52"
+    ],
+    "count": 19,
+    "where": [
+     "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:3>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1",
+     "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:3>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:2>button.lf-row:1",
+     "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:3>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:3>button.lf-row:1",
+     "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:3>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:4>button.lf-row:1"
+    ],
+    "names": [
+     "Nest box camera 1 Which box should it watch first?",
+     "photos.w9 Copying last year's photos",
+     "Migrate the photo store",
+     "Photo store: index",
+     "Thumbnail cache Measuring",
+     "Gate code rotation Waiting on tests"
+    ],
+    "box": [
+     6,
+     363,
+     263,
+     52
+    ],
+    "says": "a control moved and moved back"
+   },
+   {
+    "kind": "aim-gone",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     993,
+     2016
+    ],
+    "from": 2156,
+    "until": null,
+    "name": "Park",
+    "why": {},
+    "says": "the control went as it was used"
+   },
+   {
+    "kind": "focus-lost",
+    "sure": true,
+    "phase": "after",
+    "press": [
+     993,
+     2016
+    ],
+    "from": 2156,
+    "until": null,
+    "had": "Details and actions for Ring numbers import",
+    "says": "focus went to nothing"
+   }
+  ],
+  "ms": 2781,
+  "point": [
+   300.3125,
+   364.8984375
+  ],
+  "marks": [
+   [
+    62,
+    "go"
+   ],
+   [
+    1055,
+    "down"
+   ],
+   [
+    2078,
+    "up"
+   ]
+  ],
+  "frames": 146,
+  "watched": 393,
+  "worst": 13.2,
+  "hit": [
+   [
+    75,
+    "target"
+   ],
+   [
+    2218,
+    "none"
+   ]
+  ],
+  "picture": "01-before.jpg"
+ },
+ {
+  "what": "its page asks a question",
+  "when": "held",
+  "aimed": {
+   "control": "Park",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": "menu"
+  },
+  "took": {
+   "type": "click",
+   "t": 6219,
+   "control": "Park",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": "menu"
+  },
+  "logged": [
+   {
+    "verb": "park",
+    "detail": {
+     "entry": "s-14",
+     "as": "running|2027-01-02T09:15:04.515Z;000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f=2027-01-02T09:15:04.515Z|running|||w:90-0-14|"
+    }
+   }
+  ],
+  "shown": "Ship the importer release",
+  "open": [],
+  "wrong": false,
+  "ctl": {
+   "key": "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l_-pop-000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f>div.lf-fleet-pop-foot:2>button.lf-btn:1",
+   "name": "Park",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": true,
+   "row": "Ring numbers import",
+   "box": [
+    279,
+    348.90625,
+    42.625,
+    31.984375
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 5184,
+   "control": "Park",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": "menu"
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 6219,
+    "control": "Park",
+    "row": "Ring numbers import",
+    "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+    "in": "menu"
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>span.lf-fleet-more-slot:1>button.lf-symbol-action:1",
+   "body"
+  ],
+  "found": [
+   {
+    "kind": "words",
+    "sure": true,
+    "phase": "after",
+    "press": [
+     802,
+     1836
+    ],
+    "from": 1971,
+    "until": 2046,
+    "for": 75,
+    "was": [
+     "3",
+     "Ring numbers import"
+    ],
+    "became": [
+     "2"
+    ],
+    "count": 3,
+    "where": [
+     "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-rows-head:1>span.lf-row-end:2",
+     "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>button.lf-row:1",
+     "div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>button.lf-row:1>span.lf-row-main:2>span.lf-fleet-row-title:1"
+    ],
+    "names": [
+     "Ring numbers import 1 Shall I go on?"
+    ],
+    "box": [
+     246,
+     83,
+     15,
+     16.5
+    ],
+    "says": "words or a part changed and changed back"
+   },
+   {
+    "kind": "jiggle",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     802,
+     1836
+    ],
+    "from": 1971,
+    "until": 2046,
+    "for": 75,
+    "was": [
+     "6,363,263,52"
+    ],
+    "became": [
+     "6,310,263,52"
+    ],
+    "count": 19,
+    "where": [
+     "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:3>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1",
+     "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:3>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:2>button.lf-row:1",
+     "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:3>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:3>button.lf-row:1",
+     "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:3>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:4>button.lf-row:1"
+    ],
+    "names": [
+     "Nest box camera 1 Which box should it watch first?",
+     "photos.w9 Copying last year's photos",
+     "Migrate the photo store",
+     "Photo store: index",
+     "Thumbnail cache Measuring",
+     "Gate code rotation Waiting on tests"
+    ],
+    "box": [
+     6,
+     363,
+     263,
+     52
+    ],
+    "says": "a control moved and moved back"
+   },
+   {
+    "kind": "aim-gone",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     802,
+     1836
+    ],
+    "from": 1971,
+    "until": null,
+    "name": "Park",
+    "why": {},
+    "says": "the control went as it was used"
+   },
+   {
+    "kind": "focus-lost",
+    "sure": true,
+    "phase": "after",
+    "press": [
+     802,
+     1836
+    ],
+    "from": 1971,
+    "until": null,
+    "had": "Details and actions for Ring numbers import",
+    "says": "focus went to nothing"
+   }
+  ],
+  "ms": 2579,
+  "point": [
+   300.3125,
+   364.8984375
+  ],
+  "marks": [
+   [
+    68,
+    "go"
+   ],
+   [
+    870,
+    "down"
+   ],
+   [
+    1904,
+    "up"
+   ]
+  ],
+  "frames": 134,
+  "watched": 393,
+  "worst": 13.4,
+  "hit": [
+   [
+    78,
+    "target"
+   ],
+   [
+    2039,
+    "none"
+   ]
+  ],
+  "picture": "01-held.jpg"
+ },
+ {
+  "what": "a message arrives in its page",
+  "when": "before",
+  "aimed": {
+   "control": "Park",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": "menu"
+  },
+  "took": {
+   "type": "click",
+   "t": 5994,
+   "control": "Park",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": "menu"
+  },
+  "logged": [
+   {
+    "verb": "park",
+    "detail": {
+     "entry": "s-14",
+     "as": "running|2027-01-02T09:15:04.515Z;000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f=2027-01-02T09:15:04.515Z|running||||m-new"
+    }
+   }
+  ],
+  "shown": "Ship the importer release",
+  "open": [],
+  "wrong": false,
+  "ctl": {
+   "key": "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l_-pop-000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f>div.lf-fleet-pop-foot:2>button.lf-btn:1",
+   "name": "Park",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": true,
+   "row": "Ring numbers import",
+   "box": [
+    279,
+    348.90625,
+    42.625,
+    31.984375
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 4965,
+   "control": "Park",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": "menu"
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 5994,
+    "control": "Park",
+    "row": "Ring numbers import",
+    "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+    "in": "menu"
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>span.lf-fleet-more-slot:1>button.lf-symbol-action:1",
+   "body"
+  ],
+  "found": [
+   {
+    "kind": "words",
+    "sure": true,
+    "phase": "after",
+    "press": [
+     1013,
+     2041
+    ],
+    "from": 2147,
+    "until": 2210,
+    "for": 63,
+    "was": [
+     "3",
+     "Ring numbers import"
+    ],
+    "became": [
+     "2"
+    ],
+    "count": 3,
+    "where": [
+     "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-rows-head:1>span.lf-row-end:2",
+     "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>button.lf-row:1",
+     "div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>button.lf-row:1>span.lf-row-main:2>span.lf-fleet-row-title:1"
+    ],
+    "names": [
+     "Ring numbers import It is finished"
+    ],
+    "box": [
+     246,
+     83,
+     15,
+     16.5
+    ],
+    "says": "words or a part changed and changed back"
+   },
+   {
+    "kind": "jiggle",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1013,
+     2041
+    ],
+    "from": 2147,
+    "until": 2210,
+    "for": 63,
+    "was": [
+     "6,363,263,52"
+    ],
+    "became": [
+     "6,310,263,52"
+    ],
+    "count": 19,
+    "where": [
+     "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:3>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1",
+     "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:3>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:2>button.lf-row:1",
+     "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:3>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:3>button.lf-row:1",
+     "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:3>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:4>button.lf-row:1"
+    ],
+    "names": [
+     "Nest box camera 1 Which box should it watch first?",
+     "photos.w9 Copying last year's photos",
+     "Migrate the photo store",
+     "Photo store: index",
+     "Thumbnail cache Measuring",
+     "Gate code rotation Waiting on tests"
+    ],
+    "box": [
+     6,
+     363,
+     263,
+     52
+    ],
+    "says": "a control moved and moved back"
+   },
+   {
+    "kind": "aim-gone",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1013,
+     2041
+    ],
+    "from": 2147,
+    "until": null,
+    "name": "Park",
+    "why": {},
+    "says": "the control went as it was used"
+   },
+   {
+    "kind": "focus-lost",
+    "sure": true,
+    "phase": "after",
+    "press": [
+     1013,
+     2041
+    ],
+    "from": 2147,
+    "until": null,
+    "had": "Details and actions for Ring numbers import",
+    "says": "focus went to nothing"
+   }
+  ],
+  "ms": 2620,
+  "point": [
+   300.3125,
+   364.8984375
+  ],
+  "marks": [
+   [
+    68,
+    "go"
+   ],
+   [
+    1081,
+    "down"
+   ],
+   [
+    2109,
+    "up"
+   ]
+  ],
+  "frames": 145,
+  "watched": 392,
+  "worst": 10.6,
+  "hit": [
+   [
+    91,
+    "target"
+   ],
+   [
+    2215,
+    "none"
+   ]
+  ],
+  "picture": "02-before.jpg"
+ },
+ {
+  "what": "a message arrives in its page",
+  "when": "held",
+  "aimed": {
+   "control": "Park",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": "menu"
+  },
+  "took": {
+   "type": "click",
+   "t": 5744,
+   "control": "Park",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": "menu"
+  },
+  "logged": [
+   {
+    "verb": "park",
+    "detail": {
+     "entry": "s-14",
+     "as": "running|2027-01-02T09:15:04.515Z;000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f=2027-01-02T09:15:04.515Z|running||||m-new"
+    }
+   }
+  ],
+  "shown": "Ship the importer release",
+  "open": [],
+  "wrong": false,
+  "ctl": {
+   "key": "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l_-pop-000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f>div.lf-fleet-pop-foot:2>button.lf-btn:1",
+   "name": "Park",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": true,
+   "row": "Ring numbers import",
+   "box": [
+    279,
+    348.90625,
+    42.625,
+    31.984375
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 4722,
+   "control": "Park",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": "menu"
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 5744,
+    "control": "Park",
+    "row": "Ring numbers import",
+    "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+    "in": "menu"
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>span.lf-fleet-more-slot:1>button.lf-symbol-action:1",
+   "body"
+  ],
+  "found": [
+   {
+    "kind": "words",
+    "sure": true,
+    "phase": "after",
+    "press": [
+     810,
+     1831
+    ],
+    "from": 1903,
+    "until": 1954,
+    "for": 51,
+    "was": [
+     "3",
+     "Ring numbers import"
+    ],
+    "became": [
+     "2"
+    ],
+    "count": 3,
+    "where": [
+     "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-rows-head:1>span.lf-row-end:2",
+     "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>button.lf-row:1",
+     "div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>button.lf-row:1>span.lf-row-main:2>span.lf-fleet-row-title:1"
+    ],
+    "names": [
+     "Ring numbers import It is finished"
+    ],
+    "box": [
+     246,
+     83,
+     15,
+     16.5
+    ],
+    "says": "words or a part changed and changed back"
+   },
+   {
+    "kind": "jiggle",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     810,
+     1831
+    ],
+    "from": 1903,
+    "until": 1954,
+    "for": 51,
+    "was": [
+     "6,363,263,52"
+    ],
+    "became": [
+     "6,310,263,52"
+    ],
+    "count": 19,
+    "where": [
+     "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:3>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1",
+     "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:3>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:2>button.lf-row:1",
+     "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:3>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:3>button.lf-row:1",
+     "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:3>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:4>button.lf-row:1"
+    ],
+    "names": [
+     "Nest box camera 1 Which box should it watch first?",
+     "photos.w9 Copying last year's photos",
+     "Migrate the photo store",
+     "Photo store: index",
+     "Thumbnail cache Measuring",
+     "Gate code rotation Waiting on tests"
+    ],
+    "box": [
+     6,
+     363,
+     263,
+     52
+    ],
+    "says": "a control moved and moved back"
+   },
+   {
+    "kind": "aim-gone",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     810,
+     1831
+    ],
+    "from": 1903,
+    "until": null,
+    "name": "Park",
+    "why": {},
+    "says": "the control went as it was used"
+   },
+   {
+    "kind": "focus-lost",
+    "sure": true,
+    "phase": "after",
+    "press": [
+     810,
+     1831
+    ],
+    "from": 1903,
+    "until": null,
+    "had": "Details and actions for Ring numbers import",
+    "says": "focus went to nothing"
+   }
+  ],
+  "ms": 2370,
+  "point": [
+   300.3125,
+   364.8984375
+  ],
+  "marks": [
+   [
+    62,
+    "go"
+   ],
+   [
+    872,
+    "down"
+   ],
+   [
+    1893,
+    "up"
+   ]
+  ],
+  "frames": 134,
+  "watched": 392,
+  "worst": 8.9,
+  "hit": [
+   [
+    77,
+    "target"
+   ],
+   [
+    1965,
+    "none"
+   ]
+  ],
+  "picture": "02-held.jpg"
+ },
+ {
+  "what": "a second question",
+  "when": "before",
+  "aimed": {
+   "control": "↳ Count by hour or by day? Answer",
+   "row": "Count the winter visitors",
+   "key": "0006000600060006000600060006000600060006000600060006000600060006",
+   "in": "menu"
+  },
+  "took": {
+   "type": "click",
+   "t": 5880,
+   "control": "↳ Count by hour or by day? Answer",
+   "row": "Count the winter visitors",
+   "key": "0006000600060006000600060006000600060006000600060006000600060006",
+   "in": "menu"
+  },
+  "logged": [],
+  "shown": "Count the winter visitors",
+  "open": [],
+  "wrong": false,
+  "ctl": {
+   "key": "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l_-pop-0006000600060006000600060006000600060006000600060006000600060006>div.lf-fleet-pop-body:2>div.lf-rows:1>button.lf-row:1",
+   "name": "↳ Count by hour or by day? Answer",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": true,
+   "row": "Count the winter visitors",
+   "box": [
+    279,
+    317.578125,
+    296,
+    30
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 4868,
+   "control": "↳ Count by hour or by day? Answer",
+   "row": "Count the winter visitors",
+   "key": "0006000600060006000600060006000600060006000600060006000600060006",
+   "in": "menu"
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 5880,
+    "control": "↳ Count by hour or by day? Answer",
+    "row": "Count the winter visitors",
+    "key": "0006000600060006000600060006000600060006000600060006000600060006",
+    "in": "menu"
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:4>span.lf-fleet-more-slot:1>button.lf-symbol-action:1",
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:1>iframe.lf-fleet-frame:2"
+  ],
+  "found": [
+   {
+    "kind": "aim-gone",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1013,
+     2024
+    ],
+    "from": 2146,
+    "until": null,
+    "name": "↳ Count by hour or by day? Answer",
+    "why": {},
+    "says": "the control went as it was used"
+   },
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1013,
+     2024
+    ],
+    "from": 2146,
+    "until": null,
+    "to": "Count the winter visitors",
+    "had": "Details and actions for Count the winter visitors",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 2787,
+  "point": [
+   369,
+   332.578125
+  ],
+  "marks": [
+   [
+    63,
+    "go"
+   ],
+   [
+    1076,
+    "down"
+   ],
+   [
+    2087,
+    "up"
+   ]
+  ],
+  "frames": 157,
+  "watched": 384,
+  "worst": 7.6,
+  "hit": [
+   [
+    76,
+    "target"
+   ],
+   [
+    2209,
+    "none"
+   ]
+  ],
+  "picture": "03-before.jpg"
+ },
+ {
+  "what": "a second question",
+  "when": "held",
+  "aimed": {
+   "control": "↳ Count by hour or by day? Answer",
+   "row": "Count the winter visitors",
+   "key": "0006000600060006000600060006000600060006000600060006000600060006",
+   "in": "menu"
+  },
+  "took": {
+   "type": "click",
+   "t": 6123,
+   "control": "↳ Count by hour or by day? Answer",
+   "row": "Count the winter visitors",
+   "key": "0006000600060006000600060006000600060006000600060006000600060006",
+   "in": "menu"
+  },
+  "logged": [],
+  "shown": "Count the winter visitors",
+  "open": [],
+  "wrong": false,
+  "ctl": {
+   "key": "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l_-pop-0006000600060006000600060006000600060006000600060006000600060006>div.lf-fleet-pop-body:2>div.lf-rows:1>button.lf-row:1",
+   "name": "↳ Count by hour or by day? Answer",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": true,
+   "row": "Count the winter visitors",
+   "box": [
+    279,
+    317.578125,
+    296,
+    30
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 5110,
+   "control": "↳ Count by hour or by day? Answer",
+   "row": "Count the winter visitors",
+   "key": "0006000600060006000600060006000600060006000600060006000600060006",
+   "in": "menu"
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 6123,
+    "control": "↳ Count by hour or by day? Answer",
+    "row": "Count the winter visitors",
+    "key": "0006000600060006000600060006000600060006000600060006000600060006",
+    "in": "menu"
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:4>span.lf-fleet-more-slot:1>button.lf-symbol-action:1",
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:1>iframe.lf-fleet-frame:2"
+  ],
+  "found": [
+   {
+    "kind": "aim-gone",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     788,
+     1800
+    ],
+    "from": 1920,
+    "until": null,
+    "name": "↳ Count by hour or by day? Answer",
+    "why": {},
+    "says": "the control went as it was used"
+   },
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     788,
+     1800
+    ],
+    "from": 1920,
+    "until": null,
+    "to": "Count the winter visitors",
+    "had": "Details and actions for Count the winter visitors",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 2751,
+  "point": [
+   369,
+   332.578125
+  ],
+  "marks": [
+   [
+    70,
+    "go"
+   ],
+   [
+    858,
+    "down"
+   ],
+   [
+    1870,
+    "up"
+   ]
+  ],
+  "frames": 143,
+  "watched": 384,
+  "worst": 12.4,
+  "hit": [
+   [
+    78,
+    "target"
+   ],
+   [
+    1990,
+    "none"
+   ]
+  ],
+  "picture": "03-held.jpg"
+ },
+ {
+  "what": "its question is answered elsewhere",
+  "when": "before",
+  "aimed": {
+   "control": "Park",
+   "row": "Count the winter visitors",
+   "key": "0006000600060006000600060006000600060006000600060006000600060006",
+   "in": "menu"
+  },
+  "took": {
+   "type": "click",
+   "t": 6618,
+   "control": "Park",
+   "row": "Count the winter visitors",
+   "key": "0006000600060006000600060006000600060006000600060006000600060006",
+   "in": "menu"
+  },
+  "logged": [
+   {
+    "verb": "park",
+    "detail": {
+     "entry": "s-5",
+     "as": "idle|2027-01-02T09:24:04.512Z;0006000600060006000600060006000600060006000600060006000600060006=2027-01-02T09:24:04.512Z|idle||||"
+    }
+   }
+  ],
+  "shown": "Ship the importer release",
+  "open": [],
+  "wrong": false,
+  "ctl": {
+   "key": "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l_-pop-0006000600060006000600060006000600060006000600060006000600060006>div.lf-fleet-pop-foot:3>button.lf-btn:1",
+   "name": "Park",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": true,
+   "row": "Count the winter visitors",
+   "box": [
+    279,
+    354.578125,
+    42.625,
+    31.984375
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 5601,
+   "control": "Park",
+   "row": "Count the winter visitors",
+   "key": "0006000600060006000600060006000600060006000600060006000600060006",
+   "in": "menu"
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 6618,
+    "control": "Park",
+    "row": "Count the winter visitors",
+    "key": "0006000600060006000600060006000600060006000600060006000600060006",
+    "in": "menu"
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:4>span.lf-fleet-more-slot:1>button.lf-symbol-action:1",
+   "body"
+  ],
+  "found": [
+   {
+    "kind": "aim-gone",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1001,
+     2016
+    ],
+    "from": 2130,
+    "until": null,
+    "name": "Park",
+    "why": {},
+    "says": "the control went as it was used"
+   },
+   {
+    "kind": "dims",
+    "sure": false,
+    "phase": "pointing",
+    "press": [
+     1001,
+     2016
+    ],
+    "from": 813,
+    "until": null,
+    "count": 1,
+    "to": 0.5,
+    "names": [
+     "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l_-pop-0006000600060006000600060006000600060006000600060006000600060006>div.lf-fleet-pop-body:2>div.lf-rows:1>button.lf-row:1"
+    ],
+    "through": true,
+    "box": [
+     279,
+     317.5,
+     296,
+     30
+    ],
+    "says": "settings dimmed"
+   },
+   {
+    "kind": "focus-lost",
+    "sure": true,
+    "phase": "after",
+    "press": [
+     1001,
+     2016
+    ],
+    "from": 2130,
+    "until": null,
+    "had": "Details and actions for Count the winter visitors",
+    "says": "focus went to nothing"
+   }
+  ],
+  "ms": 2618,
+  "point": [
+   300.3125,
+   370.5703125
+  ],
+  "marks": [
+   [
+    62,
+    "go"
+   ],
+   [
+    1063,
+    "down"
+   ],
+   [
+    2078,
+    "up"
+   ]
+  ],
+  "frames": 144,
+  "watched": 383,
+  "worst": 8.9,
+  "hit": [
+   [
+    74,
+    "target"
+   ],
+   [
+    2192,
+    "none"
+   ]
+  ],
+  "picture": "04-before.jpg"
+ },
+ {
+  "what": "its question is answered elsewhere",
+  "when": "held",
+  "aimed": {
+   "control": "Park",
+   "row": "Count the winter visitors",
+   "key": "0006000600060006000600060006000600060006000600060006000600060006",
+   "in": "menu"
+  },
+  "took": {
+   "type": "click",
+   "t": 6119,
+   "control": "Park",
+   "row": "Count the winter visitors",
+   "key": "0006000600060006000600060006000600060006000600060006000600060006",
+   "in": "menu"
+  },
+  "logged": [
+   {
+    "verb": "park",
+    "detail": {
+     "entry": "s-5",
+     "as": "idle|2027-01-02T09:24:04.512Z;0006000600060006000600060006000600060006000600060006000600060006=2027-01-02T09:24:04.512Z|idle||||"
+    }
+   }
+  ],
+  "shown": "Ship the importer release",
+  "open": [],
+  "wrong": false,
+  "ctl": {
+   "key": "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l_-pop-0006000600060006000600060006000600060006000600060006000600060006>div.lf-fleet-pop-foot:3>button.lf-btn:1",
+   "name": "Park",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": true,
+   "row": "Count the winter visitors",
+   "box": [
+    279,
+    354.578125,
+    42.625,
+    31.984375
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 5106,
+   "control": "Park",
+   "row": "Count the winter visitors",
+   "key": "0006000600060006000600060006000600060006000600060006000600060006",
+   "in": "menu"
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 6119,
+    "control": "Park",
+    "row": "Count the winter visitors",
+    "key": "0006000600060006000600060006000600060006000600060006000600060006",
+    "in": "menu"
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:4>span.lf-fleet-more-slot:1>button.lf-symbol-action:1",
+   "body"
+  ],
+  "found": [
+   {
+    "kind": "aim-gone",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     790,
+     1802
+    ],
+    "from": 1873,
+    "until": null,
+    "name": "Park",
+    "why": {},
+    "says": "the control went as it was used"
+   },
+   {
+    "kind": "dims",
+    "sure": false,
+    "phase": "held",
+    "press": [
+     790,
+     1802
+    ],
+    "from": 966,
+    "until": null,
+    "count": 1,
+    "to": 0.5,
+    "names": [
+     "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l_-pop-0006000600060006000600060006000600060006000600060006000600060006>div.lf-fleet-pop-body:2>div.lf-rows:1>button.lf-row:1"
+    ],
+    "through": true,
+    "box": [
+     279,
+     317.5,
+     296,
+     30
+    ],
+    "says": "settings dimmed"
+   },
+   {
+    "kind": "focus-lost",
+    "sure": true,
+    "phase": "after",
+    "press": [
+     790,
+     1802
+    ],
+    "from": 1873,
+    "until": null,
+    "had": "Details and actions for Count the winter visitors",
+    "says": "focus went to nothing"
+   }
+  ],
+  "ms": 2448,
+  "point": [
+   300.3125,
+   370.5703125
+  ],
+  "marks": [
+   [
+    61,
+    "go"
+   ],
+   [
+    851,
+    "down"
+   ],
+   [
+    1863,
+    "up"
+   ]
+  ],
+  "frames": 135,
+  "watched": 383,
+  "worst": 13.6,
+  "hit": [
+   [
+    72,
+    "target"
+   ],
+   [
+    1934,
+    "none"
+   ]
+  ],
+  "picture": "04-held.jpg"
+ },
+ {
+  "what": "its question is answered elsewhere",
+  "when": "before",
+  "aimed": {
+   "control": "↳ Count by hour or by day? Answer",
+   "row": "Count the winter visitors",
+   "key": "0006000600060006000600060006000600060006000600060006000600060006",
+   "in": "menu"
+  },
+  "took": null,
+  "logged": [],
+  "shown": "Ship the importer release",
+  "open": [
+   "Details and actions for Count the winter visitors"
+  ],
+  "wrong": true,
+  "ctl": {
+   "key": "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l_-pop-0006000600060006000600060006000600060006000600060006000600060006>div.lf-fleet-pop-body:2>div.lf-rows:1>button.lf-row:1",
+   "name": "↳ Count by hour or by day? Answer",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": true,
+   "row": "Count the winter visitors",
+   "box": [
+    279,
+    317.578125,
+    296,
+    30
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 5319,
+   "control": "↳ Count by hour or by day? Answer",
+   "row": "Count the winter visitors",
+   "key": "0006000600060006000600060006000600060006000600060006000600060006",
+   "in": "menu"
+  },
+  "clicks": [],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:4>span.lf-fleet-more-slot:1>button.lf-symbol-action:1",
+   "#fleet"
+  ],
+  "found": [
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "held",
+    "press": [
+     1003,
+     2030
+    ],
+    "from": 1044,
+    "until": null,
+    "to": "2 23 Summary 4 Publish the winter survey 3 Importer release ",
+    "had": "Details and actions for Count the winter visitors",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 2499,
+  "point": [
+   369,
+   332.578125
+  ],
+  "marks": [
+   [
+    64,
+    "go"
+   ],
+   [
+    1067,
+    "down"
+   ],
+   [
+    2094,
+    "up"
+   ]
+  ],
+  "frames": 145,
+  "watched": 379,
+  "worst": 10.6,
+  "hit": [
+   [
+    79,
+    "target"
+   ]
+  ],
+  "picture": "05-before.jpg"
+ },
+ {
+  "what": "its question is answered elsewhere",
+  "when": "held",
+  "aimed": {
+   "control": "↳ Count by hour or by day? Answer",
+   "row": "Count the winter visitors",
+   "key": "0006000600060006000600060006000600060006000600060006000600060006",
+   "in": "menu"
+  },
+  "took": null,
+  "logged": [],
+  "shown": "Ship the importer release",
+  "open": [
+   "Details and actions for Count the winter visitors"
+  ],
+  "wrong": true,
+  "ctl": {
+   "key": "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l_-pop-0006000600060006000600060006000600060006000600060006000600060006>div.lf-fleet-pop-body:2>div.lf-rows:1>button.lf-row:1",
+   "name": "↳ Count by hour or by day? Answer",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": true,
+   "row": "Count the winter visitors",
+   "box": [
+    279,
+    317.578125,
+    296,
+    30
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 4896,
+   "control": "↳ Count by hour or by day? Answer",
+   "row": "Count the winter visitors",
+   "key": "0006000600060006000600060006000600060006000600060006000600060006",
+   "in": "menu"
+  },
+  "clicks": [],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:4>span.lf-fleet-more-slot:1>button.lf-symbol-action:1",
+   "#fleet"
+  ],
+  "found": [
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "held",
+    "press": [
+     797,
+     1817
+    ],
+    "from": 1034,
+    "until": null,
+    "to": "2 23 Summary 4 Publish the winter survey 3 Importer release ",
+    "had": "Details and actions for Count the winter visitors",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 2294,
+  "point": [
+   369,
+   332.578125
+  ],
+  "marks": [
+   [
+    61,
+    "go"
+   ],
+   [
+    858,
+    "down"
+   ],
+   [
+    1878,
+    "up"
+   ]
+  ],
+  "frames": 133,
+  "watched": 379,
+  "worst": 10.6,
+  "hit": [
+   [
+    73,
+    "target"
+   ]
+  ],
+  "picture": "05-held.jpg"
+ },
+ {
+  "what": "its session's changes are read",
+  "when": "before",
+  "aimed": {
+   "control": "Park",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": "menu"
+  },
+  "took": {
+   "type": "click",
+   "t": 6543,
+   "control": "Park",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": "menu"
+  },
+  "logged": [
+   {
+    "verb": "park",
+    "detail": {
+     "entry": "s-14",
+     "as": "running|2027-01-02T09:15:04.515Z;000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f=2027-01-02T09:15:04.515Z|running||||"
+    }
+   }
+  ],
+  "shown": "Ship the importer release",
+  "open": [],
+  "wrong": false,
+  "ctl": {
+   "key": "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l_-pop-000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f>div.lf-fleet-pop-foot:2>button.lf-btn:1",
+   "name": "Park",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": true,
+   "row": "Ring numbers import",
+   "box": [
+    279,
+    348.90625,
+    42.625,
+    31.984375
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 5517,
+   "control": "Park",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": "menu"
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 6543,
+    "control": "Park",
+    "row": "Ring numbers import",
+    "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+    "in": "menu"
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>span.lf-fleet-more-slot:1>button.lf-symbol-action:1",
+   "body"
+  ],
+  "found": [
+   {
+    "kind": "words",
+    "sure": true,
+    "phase": "after",
+    "press": [
+     1531,
+     2556
+    ],
+    "from": 2665,
+    "until": 2741,
+    "for": 76,
+    "was": [
+     "3",
+     "Ring numbers import",
+     "Checking"
+    ],
+    "became": [
+     "2"
+    ],
+    "count": 4,
+    "where": [
+     "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-rows-head:1>span.lf-row-end:2",
+     "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>button.lf-row:1",
+     "div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>button.lf-row:1>span.lf-row-main:2>span.lf-fleet-row-title:1",
+     "div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>button.lf-row:1>div.lf-fleet-row-sub:1>span.lf-fleet-sub-text:1"
+    ],
+    "names": [
+     "Ring numbers import Checking +24 −6"
+    ],
+    "box": [
+     246,
+     83,
+     15,
+     16.5
+    ],
+    "says": "words or a part changed and changed back"
+   },
+   {
+    "kind": "jiggle",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1531,
+     2556
+    ],
+    "from": 2665,
+    "until": 2741,
+    "for": 76,
+    "was": [
+     "6,363,263,52"
+    ],
+    "became": [
+     "6,310,263,52"
+    ],
+    "count": 19,
+    "where": [
+     "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:3>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1",
+     "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:3>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:2>button.lf-row:1",
+     "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:3>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:3>button.lf-row:1",
+     "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:3>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:4>button.lf-row:1"
+    ],
+    "names": [
+     "Nest box camera 1 Which box should it watch first?",
+     "photos.w9 Copying last year's photos",
+     "Migrate the photo store",
+     "Photo store: index",
+     "Thumbnail cache Measuring",
+     "Gate code rotation Waiting on tests"
+    ],
+    "box": [
+     6,
+     363,
+     263,
+     52
+    ],
+    "says": "a control moved and moved back"
+   },
+   {
+    "kind": "aim-gone",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1531,
+     2556
+    ],
+    "from": 2665,
+    "until": null,
+    "name": "Park",
+    "why": {},
+    "says": "the control went as it was used"
+   },
+   {
+    "kind": "focus-lost",
+    "sure": true,
+    "phase": "after",
+    "press": [
+     1531,
+     2556
+    ],
+    "from": 2665,
+    "until": null,
+    "had": "Details and actions for Ring numbers import",
+    "says": "focus went to nothing"
+   }
+  ],
+  "ms": 3234,
+  "point": [
+   300.3125,
+   364.8984375
+  ],
+  "marks": [
+   [
+    69,
+    "go"
+   ],
+   [
+    1600,
+    "down"
+   ],
+   [
+    2625,
+    "up"
+   ]
+  ],
+  "frames": 175,
+  "watched": 395,
+  "worst": 16.2,
+  "hit": [
+   [
+    82,
+    "target"
+   ],
+   [
+    2734,
+    "none"
+   ]
+  ],
+  "picture": "06-before.jpg"
+ },
+ {
+  "what": "its session's changes are read",
+  "when": "held",
+  "aimed": {
+   "control": "Park",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": "menu"
+  },
+  "took": {
+   "type": "click",
+   "t": 5681,
+   "control": "Park",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": "menu"
+  },
+  "logged": [
+   {
+    "verb": "park",
+    "detail": {
+     "entry": "s-14",
+     "as": "running|2027-01-02T09:15:04.515Z;000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f=2027-01-02T09:15:04.515Z|running||||"
+    }
+   }
+  ],
+  "shown": "Ship the importer release",
+  "open": [],
+  "wrong": false,
+  "ctl": {
+   "key": "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l_-pop-000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f>div.lf-fleet-pop-foot:2>button.lf-btn:1",
+   "name": "Park",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": true,
+   "row": "Ring numbers import",
+   "box": [
+    279,
+    348.90625,
+    42.625,
+    31.984375
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 4665,
+   "control": "Park",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": "menu"
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 5681,
+    "control": "Park",
+    "row": "Ring numbers import",
+    "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+    "in": "menu"
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>span.lf-fleet-more-slot:1>button.lf-symbol-action:1",
+   "body"
+  ],
+  "found": [
+   {
+    "kind": "words",
+    "sure": true,
+    "phase": "after",
+    "press": [
+     804,
+     1819
+    ],
+    "from": 1923,
+    "until": 1988,
+    "for": 65,
+    "was": [
+     "3",
+     "Ring numbers import",
+     "Checking"
+    ],
+    "became": [
+     "2"
+    ],
+    "count": 4,
+    "where": [
+     "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-rows-head:1>span.lf-row-end:2",
+     "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>button.lf-row:1",
+     "div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>button.lf-row:1>span.lf-row-main:2>span.lf-fleet-row-title:1",
+     "div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>button.lf-row:1>div.lf-fleet-row-sub:1>span.lf-fleet-sub-text:1"
+    ],
+    "names": [
+     "Ring numbers import Checking +24 −6"
+    ],
+    "box": [
+     246,
+     83,
+     15,
+     16.5
+    ],
+    "says": "words or a part changed and changed back"
+   },
+   {
+    "kind": "jiggle",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     804,
+     1819
+    ],
+    "from": 1923,
+    "until": 1988,
+    "for": 65,
+    "was": [
+     "6,363,263,52"
+    ],
+    "became": [
+     "6,310,263,52"
+    ],
+    "count": 19,
+    "where": [
+     "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:3>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1",
+     "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:3>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:2>button.lf-row:1",
+     "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:3>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:3>button.lf-row:1",
+     "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:3>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:4>button.lf-row:1"
+    ],
+    "names": [
+     "Nest box camera 1 Which box should it watch first?",
+     "photos.w9 Copying last year's photos",
+     "Migrate the photo store",
+     "Photo store: index",
+     "Thumbnail cache Measuring",
+     "Gate code rotation Waiting on tests"
+    ],
+    "box": [
+     6,
+     363,
+     263,
+     52
+    ],
+    "says": "a control moved and moved back"
+   },
+   {
+    "kind": "aim-gone",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     804,
+     1819
+    ],
+    "from": 1923,
+    "until": null,
+    "name": "Park",
+    "why": {},
+    "says": "the control went as it was used"
+   },
+   {
+    "kind": "focus-lost",
+    "sure": true,
+    "phase": "after",
+    "press": [
+     804,
+     1819
+    ],
+    "from": 1923,
+    "until": null,
+    "had": "Details and actions for Ring numbers import",
+    "says": "focus went to nothing"
+   }
+  ],
+  "ms": 2414,
+  "point": [
+   300.3125,
+   364.8984375
+  ],
+  "marks": [
+   [
+    64,
+    "go"
+   ],
+   [
+    868,
+    "down"
+   ],
+   [
+    1883,
+    "up"
+   ]
+  ],
+  "frames": 133,
+  "watched": 395,
+  "worst": 15.5,
+  "hit": [
+   [
+    81,
+    "target"
+   ],
+   [
+    1987,
+    "none"
+   ]
+  ],
+  "picture": "06-held.jpg"
+ },
+ {
+  "what": "its session opens a second page",
+  "when": "before",
+  "aimed": {
+   "control": "Park",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": "menu"
+  },
+  "took": {
+   "type": "click",
+   "t": 6288,
+   "control": "Park",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": "menu"
+  },
+  "logged": [
+   {
+    "verb": "park",
+    "detail": {
+     "entry": "s-14",
+     "as": "running|2027-01-02T09:15:04.515Z;000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f=2027-01-02T09:15:04.515Z|running||||;002e002e002e002e002e002e002e002e002e002e002e002e002e002e002e002e=2027-01-02T08:46:00.587Z|running||||"
+    }
+   }
+  ],
+  "shown": "Ship the importer release",
+  "open": [],
+  "wrong": false,
+  "ctl": {
+   "key": "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l_-pop-000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f>div.lf-fleet-pop-foot:2>button.lf-btn:1",
+   "name": "Park",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": true,
+   "row": "Ring numbers import",
+   "box": [
+    279,
+    348.90625,
+    42.625,
+    31.984375
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 5271,
+   "control": "Park",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": "menu"
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 6288,
+    "control": "Park",
+    "row": "Ring numbers import",
+    "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+    "in": "menu"
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>span.lf-fleet-more-slot:1>button.lf-symbol-action:1",
+   "body"
+  ],
+  "found": [
+   {
+    "kind": "words",
+    "sure": true,
+    "phase": "after",
+    "press": [
+     1020,
+     2036
+    ],
+    "from": 2112,
+    "until": 2163,
+    "for": 51,
+    "was": [
+     "3",
+     "Checking"
+    ],
+    "became": [
+     "2"
+    ],
+    "count": 3,
+    "where": [
+     "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-rows-head:1>span.lf-row-end:2",
+     "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>button.lf-row:1",
+     "div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>button.lf-row:1>div.lf-fleet-row-sub:1>span.lf-fleet-sub-text:1"
+    ],
+    "names": [
+     "census.s-14 Checking"
+    ],
+    "box": [
+     246,
+     83,
+     15,
+     16.5
+    ],
+    "says": "words or a part changed and changed back"
+   },
+   {
+    "kind": "aim-gone",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1020,
+     2036
+    ],
+    "from": 2112,
+    "until": null,
+    "name": "Park",
+    "why": {},
+    "says": "the control went as it was used"
+   },
+   {
+    "kind": "focus-lost",
+    "sure": true,
+    "phase": "after",
+    "press": [
+     1020,
+     2036
+    ],
+    "from": 2112,
+    "until": null,
+    "had": "Details and actions for Ring numbers import",
+    "says": "focus went to nothing"
+   }
+  ],
+  "ms": 2577,
+  "point": [
+   300.3125,
+   364.8984375
+  ],
+  "marks": [
+   [
+    64,
+    "go"
+   ],
+   [
+    1084,
+    "down"
+   ],
+   [
+    2100,
+    "up"
+   ]
+  ],
+  "frames": 146,
+  "watched": 406,
+  "worst": 10.5,
+  "hit": [
+   [
+    80,
+    "target"
+   ],
+   [
+    2176,
+    "none"
+   ]
+  ],
+  "picture": "07-before.jpg"
+ },
+ {
+  "what": "its session opens a second page",
+  "when": "held",
+  "aimed": {
+   "control": "Park",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": "menu"
+  },
+  "took": {
+   "type": "click",
+   "t": 6458,
+   "control": "Park",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": "menu"
+  },
+  "logged": [
+   {
+    "verb": "park",
+    "detail": {
+     "entry": "s-14",
+     "as": "running|2027-01-02T09:15:04.515Z;000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f=2027-01-02T09:15:04.515Z|running||||;002e002e002e002e002e002e002e002e002e002e002e002e002e002e002e002e=2027-01-02T08:46:08.369Z|running||||"
+    }
+   }
+  ],
+  "shown": "Ship the importer release",
+  "open": [],
+  "wrong": false,
+  "ctl": {
+   "key": "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l_-pop-000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f>div.lf-fleet-pop-foot:2>button.lf-btn:1",
+   "name": "Park",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": true,
+   "row": "Ring numbers import",
+   "box": [
+    279,
+    348.90625,
+    42.625,
+    31.984375
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 5445,
+   "control": "Park",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": "menu"
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 6458,
+    "control": "Park",
+    "row": "Ring numbers import",
+    "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+    "in": "menu"
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>span.lf-fleet-more-slot:1>button.lf-symbol-action:1",
+   "body"
+  ],
+  "found": [
+   {
+    "kind": "words",
+    "sure": true,
+    "phase": "after",
+    "press": [
+     793,
+     1805
+    ],
+    "from": 1881,
+    "until": 1958,
+    "for": 77,
+    "was": [
+     "3",
+     "Checking"
+    ],
+    "became": [
+     "2"
+    ],
+    "count": 3,
+    "where": [
+     "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-rows-head:1>span.lf-row-end:2",
+     "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>button.lf-row:1",
+     "div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>button.lf-row:1>div.lf-fleet-row-sub:1>span.lf-fleet-sub-text:1"
+    ],
+    "names": [
+     "census.s-14 Checking"
+    ],
+    "box": [
+     246,
+     83,
+     15,
+     16.5
+    ],
+    "says": "words or a part changed and changed back"
+   },
+   {
+    "kind": "aim-gone",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     793,
+     1805
+    ],
+    "from": 1881,
+    "until": null,
+    "name": "Park",
+    "why": {},
+    "says": "the control went as it was used"
+   },
+   {
+    "kind": "focus-lost",
+    "sure": true,
+    "phase": "after",
+    "press": [
+     793,
+     1805
+    ],
+    "from": 1881,
+    "until": null,
+    "had": "Details and actions for Ring numbers import",
+    "says": "focus went to nothing"
+   }
+  ],
+  "ms": 2344,
+  "point": [
+   300.3125,
+   364.8984375
+  ],
+  "marks": [
+   [
+    62,
+    "go"
+   ],
+   [
+    855,
+    "down"
+   ],
+   [
+    1867,
+    "up"
+   ]
+  ],
+  "frames": 131,
+  "watched": 406,
+  "worst": 8.1,
+  "hit": [
+   [
+    78,
+    "target"
+   ],
+   [
+    1943,
+    "none"
+   ]
+  ],
+  "picture": "07-held.jpg"
+ },
+ {
+  "what": "its session opens a second page",
+  "when": "before",
+  "aimed": {
+   "control": "End session",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": "menu"
+  },
+  "took": {
+   "type": "click",
+   "t": 6226,
+   "control": "End session",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": "menu"
+  },
+  "logged": [
+   {
+    "verb": "end",
+    "detail": {
+     "request": "s-14@2027-01-02T09:41:16.555Z",
+     "asked": "2027-01-02T09:41:16.555Z",
+     "page_key": "002e002e002e002e002e002e002e002e002e002e002e002e002e002e002e002e",
+     "title": "census.s-14"
+    }
+   }
+  ],
+  "shown": "Ship the importer release",
+  "open": [],
+  "wrong": false,
+  "ctl": {
+   "key": "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l_-pop-000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f>div.lf-fleet-pop-foot:2>button.lf-btn:2",
+   "name": "End session",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": true,
+   "row": "Ring numbers import",
+   "box": [
+    324.625,
+    348.90625,
+    83.375,
+    31.984375
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 5212,
+   "control": "End session",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": "menu"
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 6226,
+    "control": "End session",
+    "row": "Ring numbers import",
+    "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+    "in": "menu"
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>span.lf-fleet-more-slot:1>button.lf-symbol-action:1",
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>span.lf-fleet-more-slot:1>button.lf-symbol-action:1"
+  ],
+  "found": [
+   {
+    "kind": "aim-gone",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     994,
+     2006
+    ],
+    "from": 2103,
+    "until": null,
+    "name": "End session",
+    "why": {},
+    "says": "the control went as it was used"
+   }
+  ],
+  "ms": 2639,
+  "point": [
+   366.3125,
+   364.8984375
+  ],
+  "marks": [
+   [
+    64,
+    "go"
+   ],
+   [
+    1058,
+    "down"
+   ],
+   [
+    2070,
+    "up"
+   ]
+  ],
+  "frames": 148,
+  "watched": 379,
+  "worst": 11.4,
+  "hit": [
+   [
+    80,
+    "target"
+   ],
+   [
+    2167,
+    "none"
+   ]
+  ],
+  "picture": "08-before.jpg"
+ },
+ {
+  "what": "its session opens a second page",
+  "when": "held",
+  "aimed": {
+   "control": "End session",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": "menu"
+  },
+  "took": {
+   "type": "click",
+   "t": 6181,
+   "control": "End session",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": "menu"
+  },
+  "logged": [
+   {
+    "verb": "end",
+    "detail": {
+     "request": "s-14@2027-01-02T09:41:23.990Z",
+     "asked": "2027-01-02T09:41:23.990Z",
+     "page_key": "002e002e002e002e002e002e002e002e002e002e002e002e002e002e002e002e",
+     "title": "census.s-14"
+    }
+   }
+  ],
+  "shown": "Ship the importer release",
+  "open": [],
+  "wrong": false,
+  "ctl": {
+   "key": "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l_-pop-000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f>div.lf-fleet-pop-foot:2>button.lf-btn:2",
+   "name": "End session",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": true,
+   "row": "Ring numbers import",
+   "box": [
+    324.625,
+    348.90625,
+    83.375,
+    31.984375
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 5168,
+   "control": "End session",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": "menu"
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 6181,
+    "control": "End session",
+    "row": "Ring numbers import",
+    "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+    "in": "menu"
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>span.lf-fleet-more-slot:1>button.lf-symbol-action:1",
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>span.lf-fleet-more-slot:1>button.lf-symbol-action:1"
+  ],
+  "found": [
+   {
+    "kind": "aim-gone",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     785,
+     1797
+    ],
+    "from": 1901,
+    "until": null,
+    "name": "End session",
+    "why": {},
+    "says": "the control went as it was used"
+   }
+  ],
+  "ms": 2337,
+  "point": [
+   366.3125,
+   364.8984375
+  ],
+  "marks": [
+   [
+    67,
+    "go"
+   ],
+   [
+    852,
+    "down"
+   ],
+   [
+    1864,
+    "up"
+   ]
+  ],
+  "frames": 133,
+  "watched": 379,
+  "worst": 9.6,
+  "hit": [
+   [
+    72,
+    "target"
+   ],
+   [
+    1968,
+    "none"
+   ]
+  ],
+  "picture": "08-held.jpg"
+ },
+ {
+  "what": "its session ends",
+  "when": "before",
+  "aimed": {
+   "control": "Park",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": "menu"
+  },
+  "took": {
+   "type": "click",
+   "t": 6514,
+   "control": "Park",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": "menu"
+  },
+  "logged": [
+   {
+    "verb": "park",
+    "detail": {
+     "entry": "s-14",
+     "as": "running|2027-01-02T09:15:04.515Z;000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f=2027-01-02T09:15:04.515Z|running||||"
+    }
+   }
+  ],
+  "shown": "Ship the importer release",
+  "open": [],
+  "wrong": false,
+  "ctl": {
+   "key": "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l_-pop-000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f>div.lf-fleet-pop-foot:2>button.lf-btn:1",
+   "name": "Park",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": true,
+   "row": "Ring numbers import",
+   "box": [
+    279,
+    348.90625,
+    42.625,
+    31.984375
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 5497,
+   "control": "Park",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": "menu"
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 6514,
+    "control": "Park",
+    "row": "Ring numbers import",
+    "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+    "in": "menu"
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>span.lf-fleet-more-slot:1>button.lf-symbol-action:1",
+   "body"
+  ],
+  "found": [
+   {
+    "kind": "aim-gone",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     995,
+     2010
+    ],
+    "from": 2112,
+    "until": null,
+    "name": "Park",
+    "why": {},
+    "says": "the control went as it was used"
+   },
+   {
+    "kind": "focus-lost",
+    "sure": true,
+    "phase": "after",
+    "press": [
+     995,
+     2010
+    ],
+    "from": 2112,
+    "until": null,
+    "had": "Details and actions for Ring numbers import",
+    "says": "focus went to nothing"
+   }
+  ],
+  "ms": 2614,
+  "point": [
+   300.3125,
+   364.8984375
+  ],
+  "marks": [
+   [
+    62,
+    "go"
+   ],
+   [
+    1057,
+    "down"
+   ],
+   [
+    2072,
+    "up"
+   ]
+  ],
+  "frames": 145,
+  "watched": 379,
+  "worst": 8.6,
+  "hit": [
+   [
+    77,
+    "target"
+   ],
+   [
+    2174,
+    "none"
+   ]
+  ],
+  "picture": "09-before.jpg"
+ },
+ {
+  "what": "its session ends",
+  "when": "held",
+  "aimed": {
+   "control": "Park",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": "menu"
+  },
+  "took": {
+   "type": "click",
+   "t": 6287,
+   "control": "Park",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": "menu"
+  },
+  "logged": [
+   {
+    "verb": "park",
+    "detail": {
+     "entry": "s-14",
+     "as": "running|2027-01-02T09:15:04.515Z;000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f=2027-01-02T09:15:04.515Z|running||||"
+    }
+   }
+  ],
+  "shown": "Ship the importer release",
+  "open": [],
+  "wrong": false,
+  "ctl": {
+   "key": "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l_-pop-000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f>div.lf-fleet-pop-foot:2>button.lf-btn:1",
+   "name": "Park",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": true,
+   "row": "Ring numbers import",
+   "box": [
+    279,
+    348.90625,
+    42.625,
+    31.984375
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 5269,
+   "control": "Park",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": "menu"
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 6287,
+    "control": "Park",
+    "row": "Ring numbers import",
+    "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+    "in": "menu"
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>span.lf-fleet-more-slot:1>button.lf-symbol-action:1",
+   "body"
+  ],
+  "found": [
+   {
+    "kind": "aim-gone",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     801,
+     1817
+    ],
+    "from": 1911,
+    "until": null,
+    "name": "Park",
+    "why": {},
+    "says": "the control went as it was used"
+   },
+   {
+    "kind": "focus-lost",
+    "sure": true,
+    "phase": "after",
+    "press": [
+     801,
+     1817
+    ],
+    "from": 1911,
+    "until": null,
+    "had": "Details and actions for Ring numbers import",
+    "says": "focus went to nothing"
+   }
+  ],
+  "ms": 2418,
+  "point": [
+   300.3125,
+   364.8984375
+  ],
+  "marks": [
+   [
+    62,
+    "go"
+   ],
+   [
+    863,
+    "down"
+   ],
+   [
+    1879,
+    "up"
+   ]
+  ],
+  "frames": 136,
+  "watched": 379,
+  "worst": 9.6,
+  "hit": [
+   [
+    78,
+    "target"
+   ],
+   [
+    1973,
+    "none"
+   ]
+  ],
+  "picture": "09-held.jpg"
+ },
+ {
+  "what": "a session above opens a second page",
+  "when": "before",
+  "aimed": {
+   "control": "Park",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": "menu"
+  },
+  "took": {
+   "type": "click",
+   "t": 6727,
+   "control": "Park",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": "menu"
+  },
+  "logged": [
+   {
+    "verb": "park",
+    "detail": {
+     "entry": "s-14",
+     "as": "running|2027-01-02T09:15:04.515Z;000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f=2027-01-02T09:15:04.515Z|running||||"
+    }
+   }
+  ],
+  "shown": "Ship the importer release",
+  "open": [],
+  "wrong": false,
+  "ctl": {
+   "key": "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l_-pop-000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f>div.lf-fleet-pop-foot:2>button.lf-btn:1",
+   "name": "Park",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": true,
+   "row": "Ring numbers import",
+   "box": [
+    279,
+    348.90625,
+    42.625,
+    31.984375
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 5711,
+   "control": "Park",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": "menu"
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 6727,
+    "control": "Park",
+    "row": "Ring numbers import",
+    "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+    "in": "menu"
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>span.lf-fleet-more-slot:1>button.lf-symbol-action:1",
+   "body"
+  ],
+  "found": [
+   {
+    "kind": "words",
+    "sure": true,
+    "phase": "after",
+    "press": [
+     1001,
+     2015
+    ],
+    "from": 2175,
+    "until": 2240,
+    "for": 65,
+    "was": [
+     "3"
+    ],
+    "became": [
+     "2"
+    ],
+    "count": 1,
+    "where": [
+     "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-rows-head:1>span.lf-row-end:2"
+    ],
+    "names": [],
+    "box": [
+     246,
+     83,
+     15,
+     16.5
+    ],
+    "says": "words or a part changed and changed back"
+   },
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1001,
+     2015
+    ],
+    "from": 2240,
+    "until": 3679,
+    "for": 1439,
+    "was": [
+     0.7
+    ],
+    "became": [
+     0.75
+    ],
+    "count": 1,
+    "where": [
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:4>button.lf-row:1>span.lf-row-lead:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1"
+    ],
+    "names": [],
+    "box": [
+     14.5,
+     235,
+     13.5,
+     13.5
+    ],
+    "says": "faded and came back"
+   },
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1001,
+     2015
+    ],
+    "from": 2352,
+    "until": 3679,
+    "for": 1327,
+    "was": [
+     0.7
+    ],
+    "became": [
+     0.75
+    ],
+    "count": 1,
+    "where": [
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:7>button.lf-row:1>span.lf-row-lead:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1"
+    ],
+    "names": [],
+    "box": [
+     14.5,
+     350.5,
+     13.5,
+     13.5
+    ],
+    "says": "faded and came back"
+   },
+   {
+    "kind": "aim-gone",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1001,
+     2015
+    ],
+    "from": 2175,
+    "until": null,
+    "name": "Park",
+    "why": {},
+    "says": "the control went as it was used"
+   },
+   {
+    "kind": "focus-lost",
+    "sure": true,
+    "phase": "after",
+    "press": [
+     1001,
+     2015
+    ],
+    "from": 2175,
+    "until": null,
+    "had": "Details and actions for Ring numbers import",
+    "says": "focus went to nothing"
+   }
+  ],
+  "ms": 3843,
+  "point": [
+   300.3125,
+   364.8984375
+  ],
+  "marks": [
+   [
+    63,
+    "go"
+   ],
+   [
+    1064,
+    "down"
+   ],
+   [
+    2078,
+    "up"
+   ]
+  ],
+  "frames": 205,
+  "watched": 413,
+  "worst": 15.3,
+  "hit": [
+   [
+    80,
+    "target"
+   ],
+   [
+    2238,
+    "none"
+   ]
+  ],
+  "picture": "10-before.jpg"
+ },
+ {
+  "what": "a session above opens a second page",
+  "when": "held",
+  "aimed": {
+   "control": "Park",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": "menu"
+  },
+  "took": {
+   "type": "click",
+   "t": 6425,
+   "control": "Park",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": "menu"
+  },
+  "logged": [
+   {
+    "verb": "park",
+    "detail": {
+     "entry": "s-14",
+     "as": "running|2027-01-02T09:15:04.515Z;000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f=2027-01-02T09:15:04.515Z|running||||"
+    }
+   }
+  ],
+  "shown": "Ship the importer release",
+  "open": [],
+  "wrong": false,
+  "ctl": {
+   "key": "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l_-pop-000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f>div.lf-fleet-pop-foot:2>button.lf-btn:1",
+   "name": "Park",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": true,
+   "row": "Ring numbers import",
+   "box": [
+    279,
+    348.90625,
+    42.625,
+    31.984375
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 5401,
+   "control": "Park",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": "menu"
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 6425,
+    "control": "Park",
+    "row": "Ring numbers import",
+    "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+    "in": "menu"
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>span.lf-fleet-more-slot:1>button.lf-symbol-action:1",
+   "body"
+  ],
+  "found": [
+   {
+    "kind": "words",
+    "sure": true,
+    "phase": "after",
+    "press": [
+     808,
+     1832
+    ],
+    "from": 2000,
+    "until": 2094,
+    "for": 94,
+    "was": [
+     "3"
+    ],
+    "became": [
+     "2"
+    ],
+    "count": 1,
+    "where": [
+     "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-rows-head:1>span.lf-row-end:2"
+    ],
+    "names": [],
+    "box": [
+     246,
+     83,
+     15,
+     16.5
+    ],
+    "says": "words or a part changed and changed back"
+   },
+   {
+    "kind": "jiggle",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     808,
+     1832
+    ],
+    "from": 2000,
+    "until": 2094,
+    "for": 94,
+    "was": [
+     "6,363,263,52"
+    ],
+    "became": [
+     "6,310,263,52"
+    ],
+    "count": 19,
+    "where": [
+     "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:3>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1",
+     "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:3>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:2>button.lf-row:1",
+     "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:3>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:3>button.lf-row:1",
+     "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:3>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:4>button.lf-row:1"
+    ],
+    "names": [
+     "Nest box camera 1 Which box should it watch first?",
+     "photos.w9 Copying last year's photos",
+     "Migrate the photo store",
+     "Photo store: index",
+     "Thumbnail cache Measuring",
+     "Gate code rotation Waiting on tests"
+    ],
+    "box": [
+     6,
+     425.5,
+     263,
+     52
+    ],
+    "says": "a control moved and moved back"
+   },
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     808,
+     1832
+    ],
+    "from": 2142,
+    "until": 2543,
+    "for": 401,
+    "was": [
+     0.7
+    ],
+    "became": [
+     0.75
+    ],
+    "count": 1,
+    "where": [
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:4>button.lf-row:1>span.lf-row-lead:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1"
+    ],
+    "names": [],
+    "box": [
+     14.5,
+     235,
+     13.5,
+     13.5
+    ],
+    "says": "faded and came back"
+   },
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     808,
+     1832
+    ],
+    "from": 2228,
+    "until": 2543,
+    "for": 315,
+    "was": [
+     0.7
+    ],
+    "became": [
+     0.75
+    ],
+    "count": 1,
+    "where": [
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:7>button.lf-row:1>span.lf-row-lead:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1"
+    ],
+    "names": [],
+    "box": [
+     14.5,
+     350.5,
+     13.5,
+     13.5
+    ],
+    "says": "faded and came back"
+   },
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     808,
+     1832
+    ],
+    "from": 3325,
+    "until": 3409,
+    "for": 84,
+    "was": [
+     0.95
+    ],
+    "became": [
+     1
+    ],
+    "count": 2,
+    "where": [
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:4>button.lf-row:1>span.lf-row-lead:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1",
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:7>button.lf-row:1>span.lf-row-lead:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1"
+    ],
+    "names": [],
+    "box": [
+     14.5,
+     235,
+     13.5,
+     13.5
+    ],
+    "says": "faded and came back"
+   },
+   {
+    "kind": "aim-gone",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     808,
+     1832
+    ],
+    "from": 2000,
+    "until": null,
+    "name": "Park",
+    "why": {},
+    "says": "the control went as it was used"
+   },
+   {
+    "kind": "focus-lost",
+    "sure": true,
+    "phase": "after",
+    "press": [
+     808,
+     1832
+    ],
+    "from": 2000,
+    "until": null,
+    "had": "Details and actions for Ring numbers import",
+    "says": "focus went to nothing"
+   }
+  ],
+  "ms": 3719,
+  "point": [
+   300.3125,
+   364.8984375
+  ],
+  "marks": [
+   [
+    73,
+    "go"
+   ],
+   [
+    881,
+    "down"
+   ],
+   [
+    1905,
+    "up"
+   ]
+  ],
+  "frames": 190,
+  "watched": 413,
+  "worst": 39.1,
+  "hit": [
+   [
+    90,
+    "target"
+   ],
+   [
+    2073,
+    "none"
+   ]
+  ],
+  "picture": "10-held.jpg"
+ },
+ {
+  "what": "a session above opens a second page",
+  "when": "before",
+  "aimed": {
+   "control": "Open tab",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": "menu"
+  },
+  "took": {
+   "type": "click",
+   "t": 5988,
+   "control": "Open tab",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": "menu"
+  },
+  "logged": [],
+  "shown": "Ship the importer release",
+  "open": [
+   "Details and actions for Ring numbers import"
+  ],
+  "wrong": false,
+  "ctl": {
+   "key": "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l_-pop-000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f>div.lf-fleet-pop-foot:2>a.lf-fleet-pop-link:1",
+   "name": "Open tab",
+   "setting": "",
+   "tag": "a",
+   "type": "",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Ring numbers import",
+   "box": [
+    517.109375,
+    356.5625,
+    49.890625,
+    16.671875
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 4955,
+   "control": "Open tab",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": "menu"
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 5988,
+    "control": "Open tab",
+    "row": "Ring numbers import",
+    "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+    "in": "menu"
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>span.lf-fleet-more-slot:1>button.lf-symbol-action:1",
+   "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l_-pop-000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f>div.lf-fleet-pop-foot:2>a.lf-fleet-pop-link:1"
+  ],
+  "found": [],
+  "ms": 2592,
+  "point": [
+   542.0546875,
+   364.8984375
+  ],
+  "marks": [
+   [
+    64,
+    "go"
+   ],
+   [
+    1091,
+    "down"
+   ],
+   [
+    2121,
+    "up"
+   ]
+  ],
+  "frames": 141,
+  "watched": 379,
+  "worst": 12.2,
+  "hit": [
+   [
+    86,
+    "float #_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l_-pop-000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f"
+   ]
+  ],
+  "picture": "11-before.jpg"
+ },
+ {
+  "what": "a session above opens a second page",
+  "when": "held",
+  "aimed": {
+   "control": "Open tab",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": "menu"
+  },
+  "took": {
+   "type": "click",
+   "t": 6251,
+   "control": "Open tab",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": "menu"
+  },
+  "logged": [],
+  "shown": "Ship the importer release",
+  "open": [
+   "Details and actions for Ring numbers import"
+  ],
+  "wrong": false,
+  "ctl": {
+   "key": "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l_-pop-000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f>div.lf-fleet-pop-foot:2>a.lf-fleet-pop-link:1",
+   "name": "Open tab",
+   "setting": "",
+   "tag": "a",
+   "type": "",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Ring numbers import",
+   "box": [
+    517.109375,
+    356.5625,
+    49.890625,
+    16.671875
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 5205,
+   "control": "Open tab",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": "menu"
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 6251,
+    "control": "Open tab",
+    "row": "Ring numbers import",
+    "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+    "in": "menu"
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>span.lf-fleet-more-slot:1>button.lf-symbol-action:1",
+   "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l_-pop-000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f>div.lf-fleet-pop-foot:2>a.lf-fleet-pop-link:1"
+  ],
+  "found": [],
+  "ms": 2370,
+  "point": [
+   542.0546875,
+   364.8984375
+  ],
+  "marks": [
+   [
+    69,
+    "go"
+   ],
+   [
+    876,
+    "down"
+   ],
+   [
+    1920,
+    "up"
+   ]
+  ],
+  "frames": 134,
+  "watched": 379,
+  "worst": 11.9,
+  "hit": [
+   [
+    89,
+    "float #_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l_-pop-000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f"
+   ]
+  ],
+  "picture": "11-held.jpg"
+ },
+ {
+  "what": "another session starts",
+  "when": "before",
+  "aimed": {
+   "control": "End session",
+   "row": "Number the nest boxes",
+   "key": "0011001100110011001100110011001100110011001100110011001100110011",
+   "in": "menu"
+  },
+  "took": {
+   "type": "click",
+   "t": 6565,
+   "control": "End session",
+   "row": "Number the nest boxes",
+   "key": "0011001100110011001100110011001100110011001100110011001100110011",
+   "in": "menu"
+  },
+  "logged": [
+   {
+    "verb": "end",
+    "detail": {
+     "request": "s-16@2027-01-02T09:42:19.654Z",
+     "asked": "2027-01-02T09:42:19.654Z",
+     "page_key": "0011001100110011001100110011001100110011001100110011001100110011",
+     "title": "Number the nest boxes"
+    }
+   }
+  ],
+  "shown": "Ship the importer release",
+  "open": [],
+  "wrong": false,
+  "ctl": {
+   "key": "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l_-pop-0011001100110011001100110011001100110011001100110011001100110011>div.lf-fleet-pop-foot:2>button.lf-btn:2",
+   "name": "End session",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": true,
+   "row": "Number the nest boxes",
+   "box": [
+    324.625,
+    805.5,
+    83.375,
+    31.984375
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 5551,
+   "control": "End session",
+   "row": "Number the nest boxes",
+   "key": "0011001100110011001100110011001100110011001100110011001100110011",
+   "in": "menu"
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 6565,
+    "control": "End session",
+    "row": "Number the nest boxes",
+    "key": "0011001100110011001100110011001100110011001100110011001100110011",
+    "in": "menu"
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:7>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>span.lf-fleet-more-slot:1>button.lf-symbol-action:1",
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:7>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>span.lf-fleet-more-slot:1>button.lf-symbol-action:1"
+  ],
+  "found": [
+   {
+    "kind": "words",
+    "sure": true,
+    "phase": "after",
+    "press": [
+     1007,
+     2020
+    ],
+    "from": 2136,
+    "until": 2212,
+    "for": 76,
+    "was": [
+     "Why number the nest boxes is here"
+    ],
+    "became": [
+     "End requested"
+    ],
+    "count": 1,
+    "where": [
+     "div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:7>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1>div.lf-fleet-row-sub:1>span.lf-fleet-sub-text:1"
+    ],
+    "names": [],
+    "box": [
+     36,
+     761.5,
+     173.5,
+     16.5
+    ],
+    "says": "words or a part changed and changed back"
+   },
+   {
+    "kind": "paint",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1007,
+     2020
+    ],
+    "from": 2136,
+    "until": 2212,
+    "for": 76,
+    "was": [
+     "rgb(21, 23, 28)|rgba(0, 0, 0, 0)|rgb(21, 23, 28)|none|none||"
+    ],
+    "became": [
+     "oklab(0.4839 -0.000815456 -0.0216665)|rgba(0, 0, 0, 0)|oklab(0.4839 -0.000815456 -0.0216665)|none|none||"
+    ],
+    "count": 1,
+    "where": [
+     "div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:7>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1>div.lf-fleet-row-sub:1>span.lf-fleet-sub-text:1"
+    ],
+    "names": [],
+    "box": [
+     36,
+     761.5,
+     173.5,
+     16.5
+    ],
+    "says": "another control's look changed and changed back"
+   },
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1007,
+     2020
+    ],
+    "from": 2136,
+    "until": 2212,
+    "for": 76,
+    "was": [
+     1
+    ],
+    "became": [
+     0.5
+    ],
+    "count": 1,
+    "where": [
+     "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:7>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-symbol-action:2"
+    ],
+    "names": [
+     "End Number the nest boxes"
+    ],
+    "box": [
+     241,
+     735.5,
+     24,
+     24
+    ],
+    "says": "faded and came back"
+   },
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1007,
+     2020
+    ],
+    "from": 2217,
+    "until": 3177,
+    "for": 960,
+    "was": [
+     0.7
+    ],
+    "became": [
+     0.75
+    ],
+    "count": 1,
+    "where": [
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:10>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1>span.lf-row-lead:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1"
+    ],
+    "names": [],
+    "box": [
+     14.5,
+     945.5,
+     13.5,
+     13.5
+    ],
+    "says": "faded and came back"
+   },
+   {
+    "kind": "aim-gone",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1007,
+     2020
+    ],
+    "from": 2136,
+    "until": null,
+    "name": "End session",
+    "why": {},
+    "says": "the control went as it was used"
+   },
+   {
+    "kind": "dims",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1007,
+     2020
+    ],
+    "from": 2136,
+    "until": 2212,
+    "for": 76,
+    "count": 1,
+    "to": 0.5,
+    "names": [
+     "End Number the nest boxes"
+    ],
+    "through": true,
+    "box": [
+     241,
+     735.5,
+     24,
+     24
+    ],
+    "says": "settings dimmed"
+   }
+  ],
+  "ms": 3875,
+  "point": [
+   366.3125,
+   821.4921875
+  ],
+  "marks": [
+   [
+    71,
+    "go"
+   ],
+   [
+    1078,
+    "down"
+   ],
+   [
+    2091,
+    "up"
+   ]
+  ],
+  "frames": 218,
+  "watched": 417,
+  "worst": 15.6,
+  "hit": [
+   [
+    85,
+    "target"
+   ],
+   [
+    2207,
+    "none"
+   ]
+  ],
+  "picture": "12-before.jpg"
+ },
+ {
+  "what": "another session starts",
+  "when": "held",
+  "aimed": {
+   "control": "End session",
+   "row": "Number the nest boxes",
+   "key": "0011001100110011001100110011001100110011001100110011001100110011",
+   "in": "menu"
+  },
+  "took": {
+   "type": "click",
+   "t": 6451,
+   "control": "End session",
+   "row": "Number the nest boxes",
+   "key": "0011001100110011001100110011001100110011001100110011001100110011",
+   "in": "menu"
+  },
+  "logged": [
+   {
+    "verb": "end",
+    "detail": {
+     "request": "s-16@2027-01-02T09:42:28.503Z",
+     "asked": "2027-01-02T09:42:28.503Z",
+     "page_key": "0011001100110011001100110011001100110011001100110011001100110011",
+     "title": "Number the nest boxes"
+    }
+   }
+  ],
+  "shown": "Ship the importer release",
+  "open": [],
+  "wrong": false,
+  "ctl": {
+   "key": "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l_-pop-0011001100110011001100110011001100110011001100110011001100110011>div.lf-fleet-pop-foot:2>button.lf-btn:2",
+   "name": "End session",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": true,
+   "row": "Number the nest boxes",
+   "box": [
+    324.625,
+    805.5,
+    83.375,
+    31.984375
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 5433,
+   "control": "End session",
+   "row": "Number the nest boxes",
+   "key": "0011001100110011001100110011001100110011001100110011001100110011",
+   "in": "menu"
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 6451,
+    "control": "End session",
+    "row": "Number the nest boxes",
+    "key": "0011001100110011001100110011001100110011001100110011001100110011",
+    "in": "menu"
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:7>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>span.lf-fleet-more-slot:1>button.lf-symbol-action:1",
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:7>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>span.lf-fleet-more-slot:1>button.lf-symbol-action:1"
+  ],
+  "found": [
+   {
+    "kind": "words",
+    "sure": true,
+    "phase": "after",
+    "press": [
+     798,
+     1812
+    ],
+    "from": 1927,
+    "until": 1994,
+    "for": 67,
+    "was": [
+     "Why number the nest boxes is here"
+    ],
+    "became": [
+     "End requested"
+    ],
+    "count": 1,
+    "where": [
+     "div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:7>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1>div.lf-fleet-row-sub:1>span.lf-fleet-sub-text:1"
+    ],
+    "names": [],
+    "box": [
+     36,
+     761.5,
+     173.5,
+     16.5
+    ],
+    "says": "words or a part changed and changed back"
+   },
+   {
+    "kind": "paint",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     798,
+     1812
+    ],
+    "from": 1927,
+    "until": 1994,
+    "for": 67,
+    "was": [
+     "rgb(21, 23, 28)|rgba(0, 0, 0, 0)|rgb(21, 23, 28)|none|none||"
+    ],
+    "became": [
+     "oklab(0.4839 -0.000815456 -0.0216665)|rgba(0, 0, 0, 0)|oklab(0.4839 -0.000815456 -0.0216665)|none|none||"
+    ],
+    "count": 1,
+    "where": [
+     "div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:7>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1>div.lf-fleet-row-sub:1>span.lf-fleet-sub-text:1"
+    ],
+    "names": [],
+    "box": [
+     36,
+     761.5,
+     173.5,
+     16.5
+    ],
+    "says": "another control's look changed and changed back"
+   },
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     798,
+     1812
+    ],
+    "from": 1927,
+    "until": 1994,
+    "for": 67,
+    "was": [
+     1
+    ],
+    "became": [
+     0.5
+    ],
+    "count": 1,
+    "where": [
+     "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:7>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-symbol-action:2"
+    ],
+    "names": [
+     "End Number the nest boxes"
+    ],
+    "box": [
+     241,
+     735.5,
+     24,
+     24
+    ],
+    "says": "faded and came back"
+   },
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     798,
+     1812
+    ],
+    "from": 1998,
+    "until": 2134,
+    "for": 136,
+    "was": [
+     0.7
+    ],
+    "became": [
+     0.75
+    ],
+    "count": 1,
+    "where": [
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:10>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1>span.lf-row-lead:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1"
+    ],
+    "names": [],
+    "box": [
+     14.5,
+     945.5,
+     13.5,
+     13.5
+    ],
+    "says": "faded and came back"
+   },
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     798,
+     1812
+    ],
+    "from": 2519,
+    "until": 3405,
+    "for": 886,
+    "was": [
+     0.8
+    ],
+    "became": [
+     0.85
+    ],
+    "count": 1,
+    "where": [
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:10>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1>span.lf-row-lead:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1"
+    ],
+    "names": [],
+    "box": [
+     14.5,
+     945.5,
+     13.5,
+     13.5
+    ],
+    "says": "faded and came back"
+   },
+   {
+    "kind": "aim-gone",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     798,
+     1812
+    ],
+    "from": 1927,
+    "until": null,
+    "name": "End session",
+    "why": {},
+    "says": "the control went as it was used"
+   },
+   {
+    "kind": "dims",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     798,
+     1812
+    ],
+    "from": 1927,
+    "until": 1994,
+    "for": 67,
+    "count": 1,
+    "to": 0.5,
+    "names": [
+     "End Number the nest boxes"
+    ],
+    "through": true,
+    "box": [
+     241,
+     735.5,
+     24,
+     24
+    ],
+    "says": "settings dimmed"
+   }
+  ],
+  "ms": 3643,
+  "point": [
+   366.3125,
+   821.4921875
+  ],
+  "marks": [
+   [
+    67,
+    "go"
+   ],
+   [
+    865,
+    "down"
+   ],
+   [
+    1879,
+    "up"
+   ]
+  ],
+  "frames": 206,
+  "watched": 417,
+  "worst": 15.7,
+  "hit": [
+   [
+    77,
+    "target"
+   ],
+   [
+    1994,
+    "none"
+   ]
+  ],
+  "picture": "12-held.jpg"
+ },
+ {
+  "what": "the order is given again",
+  "when": "before",
+  "aimed": {
+   "control": "Park",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": "menu"
+  },
+  "took": {
+   "type": "click",
+   "t": 7159,
+   "control": "Park",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": "menu"
+  },
+  "logged": [
+   {
+    "verb": "park",
+    "detail": {
+     "entry": "s-14",
+     "as": "running|2027-01-02T09:15:04.515Z;000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f=2027-01-02T09:15:04.515Z|running||||"
+    }
+   }
+  ],
+  "shown": "Ship the importer release",
+  "open": [],
+  "wrong": false,
+  "ctl": {
+   "key": "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l_-pop-000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f>div.lf-fleet-pop-foot:2>button.lf-btn:1",
+   "name": "Park",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": true,
+   "row": "Ring numbers import",
+   "box": [
+    279,
+    348.90625,
+    42.625,
+    31.984375
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 6135,
+   "control": "Park",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": "menu"
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 7159,
+    "control": "Park",
+    "row": "Ring numbers import",
+    "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+    "in": "menu"
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>span.lf-fleet-more-slot:1>button.lf-symbol-action:1",
+   "body"
+  ],
+  "found": [
+   {
+    "kind": "words",
+    "sure": true,
+    "phase": "after",
+    "press": [
+     1552,
+     2575
+    ],
+    "from": 2692,
+    "until": 2782,
+    "for": 90,
+    "was": [
+     "3",
+     "Ring numbers import",
+     "Checking"
+    ],
+    "became": [
+     "2"
+    ],
+    "count": 4,
+    "where": [
+     "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-rows-head:1>span.lf-row-end:2",
+     "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>button.lf-row:1",
+     "div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>button.lf-row:1>span.lf-row-main:2>span.lf-fleet-row-title:1",
+     "div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>button.lf-row:1>div.lf-fleet-row-sub:1>span.lf-fleet-sub-text:1"
+    ],
+    "names": [
+     "Ring numbers import Checking"
+    ],
+    "box": [
+     246,
+     83,
+     15,
+     16.5
+    ],
+    "says": "words or a part changed and changed back"
+   },
+   {
+    "kind": "jiggle",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1552,
+     2575
+    ],
+    "from": 2692,
+    "until": 2782,
+    "for": 90,
+    "was": [
+     "6,363,263,52"
+    ],
+    "became": [
+     "6,310,263,52"
+    ],
+    "count": 11,
+    "where": [
+     "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:3>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1",
+     "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:4>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1",
+     "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:4>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:2>button.lf-row:1",
+     "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:5>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1"
+    ],
+    "names": [
+     "Nest box camera 1 Which box should it watch first?",
+     "Fit the squirrel baffles 1 Why fit the squirrel baffles is h",
+     "Seed order for spring Why seed order for spring is here",
+     "Reword the field guide Why reword the field guide is here",
+     "Finished 2",
+     "Number the nest boxes Why number the nest boxes is here"
+    ],
+    "box": [
+     6,
+     363,
+     263,
+     52
+    ],
+    "says": "a control moved and moved back"
+   },
+   {
+    "kind": "aim-gone",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1552,
+     2575
+    ],
+    "from": 2692,
+    "until": null,
+    "name": "Park",
+    "why": {},
+    "says": "the control went as it was used"
+   },
+   {
+    "kind": "focus-lost",
+    "sure": true,
+    "phase": "after",
+    "press": [
+     1552,
+     2575
+    ],
+    "from": 2692,
+    "until": null,
+    "had": "Details and actions for Ring numbers import",
+    "says": "focus went to nothing"
+   }
+  ],
+  "ms": 3325,
+  "point": [
+   300.3125,
+   364.8984375
+  ],
+  "marks": [
+   [
+    68,
+    "go"
+   ],
+   [
+    1620,
+    "down"
+   ],
+   [
+    2643,
+    "up"
+   ]
+  ],
+  "frames": 174,
+  "watched": 383,
+  "worst": 20.3,
+  "hit": [
+   [
+    85,
+    "target"
+   ],
+   [
+    2760,
+    "none"
+   ]
+  ],
+  "picture": "13-before.jpg"
+ },
+ {
+  "what": "the order is given again",
+  "when": "held",
+  "aimed": {
+   "control": "Park",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": "menu"
+  },
+  "took": {
+   "type": "click",
+   "t": 6227,
+   "control": "Park",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": "menu"
+  },
+  "logged": [
+   {
+    "verb": "park",
+    "detail": {
+     "entry": "s-14",
+     "as": "running|2027-01-02T09:15:04.515Z;000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f=2027-01-02T09:15:04.515Z|running||||"
+    }
+   }
+  ],
+  "shown": "Ship the importer release",
+  "open": [],
+  "wrong": false,
+  "ctl": {
+   "key": "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l_-pop-000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f>div.lf-fleet-pop-foot:2>button.lf-btn:1",
+   "name": "Park",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": true,
+   "row": "Ring numbers import",
+   "box": [
+    279,
+    348.90625,
+    42.625,
+    31.984375
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 5201,
+   "control": "Park",
+   "row": "Ring numbers import",
+   "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+   "in": "menu"
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 6227,
+    "control": "Park",
+    "row": "Ring numbers import",
+    "key": "000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f",
+    "in": "menu"
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>span.lf-fleet-more-slot:1>button.lf-symbol-action:1",
+   "body"
+  ],
+  "found": [
+   {
+    "kind": "words",
+    "sure": true,
+    "phase": "after",
+    "press": [
+     841,
+     1866
+    ],
+    "from": 2009,
+    "until": 2099,
+    "for": 90,
+    "was": [
+     "3",
+     "Ring numbers import",
+     "Checking"
+    ],
+    "became": [
+     "2"
+    ],
+    "count": 4,
+    "where": [
+     "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-rows-head:1>span.lf-row-end:2",
+     "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>button.lf-row:1",
+     "div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>button.lf-row:1>span.lf-row-main:2>span.lf-fleet-row-title:1",
+     "div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>button.lf-row:1>div.lf-fleet-row-sub:1>span.lf-fleet-sub-text:1"
+    ],
+    "names": [
+     "Ring numbers import Checking"
+    ],
+    "box": [
+     246,
+     83,
+     15,
+     16.5
+    ],
+    "says": "words or a part changed and changed back"
+   },
+   {
+    "kind": "jiggle",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     841,
+     1866
+    ],
+    "from": 2009,
+    "until": 2099,
+    "for": 90,
+    "was": [
+     "6,363,263,52"
+    ],
+    "became": [
+     "6,310,263,52"
+    ],
+    "count": 11,
+    "where": [
+     "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:3>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1",
+     "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:4>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1",
+     "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:4>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:2>button.lf-row:1",
+     "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:5>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1"
+    ],
+    "names": [
+     "Nest box camera 1 Which box should it watch first?",
+     "Fit the squirrel baffles 1 Why fit the squirrel baffles is h",
+     "Seed order for spring Why seed order for spring is here",
+     "Reword the field guide Why reword the field guide is here",
+     "Finished 2",
+     "Number the nest boxes Why number the nest boxes is here"
+    ],
+    "box": [
+     6,
+     363,
+     263,
+     52
+    ],
+    "says": "a control moved and moved back"
+   },
+   {
+    "kind": "aim-gone",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     841,
+     1866
+    ],
+    "from": 2009,
+    "until": null,
+    "name": "Park",
+    "why": {},
+    "says": "the control went as it was used"
+   },
+   {
+    "kind": "focus-lost",
+    "sure": true,
+    "phase": "after",
+    "press": [
+     841,
+     1866
+    ],
+    "from": 2009,
+    "until": null,
+    "had": "Details and actions for Ring numbers import",
+    "says": "focus went to nothing"
+   }
+  ],
+  "ms": 2568,
+  "point": [
+   300.3125,
+   364.8984375
+  ],
+  "marks": [
+   [
+    72,
+    "go"
+   ],
+   [
+    913,
+    "down"
+   ],
+   [
+    1938,
+    "up"
+   ]
+  ],
+  "frames": 135,
+  "watched": 383,
+  "worst": 20.9,
+  "hit": [
+   [
+    122,
+    "target"
+   ],
+   [
+    2081,
+    "none"
+   ]
+  ],
+  "picture": "13-held.jpg"
+ },
+ {
+  "what": "another session starts",
+  "when": "before",
+  "aimed": {
+   "control": "End Tidy the README",
+   "row": "Tidy the README",
+   "key": "0012001200120012001200120012001200120012001200120012001200120012",
+   "in": null
+  },
+  "took": {
+   "type": "click",
+   "t": 6502,
+   "control": "End Tidy the README",
+   "row": "Tidy the README",
+   "key": "0012001200120012001200120012001200120012001200120012001200120012",
+   "in": null
+  },
+  "logged": [
+   {
+    "verb": "end",
+    "detail": {
+     "request": "s-17@2027-01-02T09:42:53.998Z",
+     "asked": "2027-01-02T09:42:53.998Z",
+     "page_key": "0012001200120012001200120012001200120012001200120012001200120012",
+     "title": "Tidy the README"
+    }
+   }
+  ],
+  "shown": "Ship the importer release",
+  "open": [],
+  "wrong": false,
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:7>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:2>button.lf-symbol-action:2",
+   "name": "End Tidy the README",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": false,
+   "opens": false,
+   "row": "Tidy the README",
+   "box": [
+    241,
+    788.484375,
+    24,
+    24
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 5478,
+   "control": "End Tidy the README",
+   "row": "Tidy the README",
+   "key": "0012001200120012001200120012001200120012001200120012001200120012",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 6502,
+    "control": "End Tidy the README",
+    "row": "Tidy the README",
+    "key": "0012001200120012001200120012001200120012001200120012001200120012",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet",
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:7>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:2>button.lf-symbol-action:2"
+  ],
+  "found": [
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "pointing",
+    "press": [
+     1013,
+     2035
+    ],
+    "from": 831,
+    "until": 845,
+    "for": 14,
+    "was": [
+     0.7
+    ],
+    "became": [
+     0.75
+    ],
+    "count": 1,
+    "where": [
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:10>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1>span.lf-row-lead:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1"
+    ],
+    "names": [],
+    "box": [
+     14.5,
+     945.5,
+     13.5,
+     13.5
+    ],
+    "says": "faded and came back"
+   },
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "pointing",
+    "press": [
+     1013,
+     2035
+    ],
+    "from": 845,
+    "until": 934,
+    "for": 89,
+    "was": [
+     0.75
+    ],
+    "became": [
+     0.7
+    ],
+    "count": 1,
+    "where": [
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:10>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1>span.lf-row-lead:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1"
+    ],
+    "names": [],
+    "box": [
+     14.5,
+     945.5,
+     13.5,
+     13.5
+    ],
+    "says": "faded and came back"
+   },
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "held",
+    "press": [
+     1013,
+     2035
+    ],
+    "from": 1095,
+    "until": 2297,
+    "for": 1202,
+    "was": [
+     0.75
+    ],
+    "became": [
+     0.8
+    ],
+    "count": 1,
+    "where": [
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:10>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1>span.lf-row-lead:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1"
+    ],
+    "names": [],
+    "box": [
+     14.5,
+     945.5,
+     13.5,
+     13.5
+    ],
+    "says": "faded and came back"
+   },
+   {
+    "kind": "words",
+    "sure": true,
+    "phase": "after",
+    "press": [
+     1013,
+     2035
+    ],
+    "from": 2082,
+    "until": 2122,
+    "for": 40,
+    "was": [
+     "Why tidy the readme is here"
+    ],
+    "became": [
+     "End requested"
+    ],
+    "count": 1,
+    "where": [
+     "div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:7>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:2>button.lf-row:1>div.lf-fleet-row-sub:1>span.lf-fleet-sub-text:1"
+    ],
+    "names": [],
+    "box": [
+     36,
+     814.5,
+     173.5,
+     16.5
+    ],
+    "says": "words or a part changed and changed back"
+   },
+   {
+    "kind": "paint",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1013,
+     2035
+    ],
+    "from": 2082,
+    "until": 2122,
+    "for": 40,
+    "was": [
+     "rgb(21, 23, 28)|rgba(0, 0, 0, 0)|rgb(21, 23, 28)|none|none||"
+    ],
+    "became": [
+     "oklab(0.4839 -0.000815456 -0.0216665)|rgba(0, 0, 0, 0)|oklab(0.4839 -0.000815456 -0.0216665)|none|none||"
+    ],
+    "count": 1,
+    "where": [
+     "div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:7>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:2>button.lf-row:1>div.lf-fleet-row-sub:1>span.lf-fleet-sub-text:1"
+    ],
+    "names": [],
+    "box": [
+     36,
+     814.5,
+     173.5,
+     16.5
+    ],
+    "says": "another control's look changed and changed back"
+   },
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1013,
+     2035
+    ],
+    "from": 2082,
+    "until": 2122,
+    "for": 40,
+    "was": [
+     1
+    ],
+    "became": [
+     0.5
+    ],
+    "count": 1,
+    "where": [
+     "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:7>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:2>button.lf-symbol-action:2"
+    ],
+    "names": [
+     "End Tidy the README"
+    ],
+    "box": [
+     241,
+     788.5,
+     24,
+     24
+    ],
+    "says": "faded and came back"
+   },
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1013,
+     2035
+    ],
+    "from": 2449,
+    "until": 2531,
+    "for": 82,
+    "was": [
+     0.75
+    ],
+    "became": [
+     0.7
+    ],
+    "count": 1,
+    "where": [
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:10>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1>span.lf-row-lead:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1"
+    ],
+    "names": [],
+    "box": [
+     14.5,
+     945.5,
+     13.5,
+     13.5
+    ],
+    "says": "faded and came back"
+   },
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1013,
+     2035
+    ],
+    "from": 2929,
+    "until": 3645,
+    "for": 716,
+    "was": [
+     0.85
+    ],
+    "became": [
+     0.9
+    ],
+    "count": 1,
+    "where": [
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:10>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1>span.lf-row-lead:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1"
+    ],
+    "names": [],
+    "box": [
+     14.5,
+     945.5,
+     13.5,
+     13.5
+    ],
+    "says": "faded and came back"
+   }
+  ],
+  "ms": 4124,
+  "point": [
+   253,
+   800.484375
+  ],
+  "marks": [
+   [
+    63,
+    "go"
+   ],
+   [
+    1076,
+    "down"
+   ],
+   [
+    2098,
+    "up"
+   ]
+  ],
+  "frames": 222,
+  "watched": 419,
+  "worst": 33.8,
+  "hit": [
+   [
+    76,
+    "target"
+   ]
+  ],
+  "picture": "14-before.jpg"
+ },
+ {
+  "what": "another session starts",
+  "when": "held",
+  "aimed": {
+   "control": "End Tidy the README",
+   "row": "Tidy the README",
+   "key": "0012001200120012001200120012001200120012001200120012001200120012",
+   "in": null
+  },
+  "took": {
+   "type": "click",
+   "t": 5815,
+   "control": "End Tidy the README",
+   "row": "Tidy the README",
+   "key": "0012001200120012001200120012001200120012001200120012001200120012",
+   "in": null
+  },
+  "logged": [
+   {
+    "verb": "end",
+    "detail": {
+     "request": "s-17@2027-01-02T09:43:02.287Z",
+     "asked": "2027-01-02T09:43:02.287Z",
+     "page_key": "0012001200120012001200120012001200120012001200120012001200120012",
+     "title": "Tidy the README"
+    }
+   }
+  ],
+  "shown": "Ship the importer release",
+  "open": [],
+  "wrong": false,
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:7>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:2>button.lf-symbol-action:2",
+   "name": "End Tidy the README",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": false,
+   "opens": false,
+   "row": "Tidy the README",
+   "box": [
+    241,
+    788.484375,
+    24,
+    24
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 4792,
+   "control": "End Tidy the README",
+   "row": "Tidy the README",
+   "key": "0012001200120012001200120012001200120012001200120012001200120012",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 5815,
+    "control": "End Tidy the README",
+    "row": "Tidy the README",
+    "key": "0012001200120012001200120012001200120012001200120012001200120012",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet",
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:7>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:2>button.lf-symbol-action:2"
+  ],
+  "found": [
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "held",
+    "press": [
+     813,
+     1835
+    ],
+    "from": 1012,
+    "until": 1973,
+    "for": 961,
+    "was": [
+     0.7
+    ],
+    "became": [
+     0.75
+    ],
+    "count": 1,
+    "where": [
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:10>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1>span.lf-row-lead:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1"
+    ],
+    "names": [],
+    "box": [
+     14.5,
+     945.5,
+     13.5,
+     13.5
+    ],
+    "says": "faded and came back"
+   },
+   {
+    "kind": "words",
+    "sure": true,
+    "phase": "after",
+    "press": [
+     813,
+     1835
+    ],
+    "from": 1900,
+    "until": 1937,
+    "for": 37,
+    "was": [
+     "Why tidy the readme is here"
+    ],
+    "became": [
+     "End requested"
+    ],
+    "count": 1,
+    "where": [
+     "div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:7>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:2>button.lf-row:1>div.lf-fleet-row-sub:1>span.lf-fleet-sub-text:1"
+    ],
+    "names": [],
+    "box": [
+     36,
+     814.5,
+     173.5,
+     16.5
+    ],
+    "says": "words or a part changed and changed back"
+   },
+   {
+    "kind": "paint",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     813,
+     1835
+    ],
+    "from": 1900,
+    "until": 1937,
+    "for": 37,
+    "was": [
+     "rgb(21, 23, 28)|rgba(0, 0, 0, 0)|rgb(21, 23, 28)|none|none||"
+    ],
+    "became": [
+     "oklab(0.4839 -0.000815456 -0.0216665)|rgba(0, 0, 0, 0)|oklab(0.4839 -0.000815456 -0.0216665)|none|none||"
+    ],
+    "count": 1,
+    "where": [
+     "div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:7>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:2>button.lf-row:1>div.lf-fleet-row-sub:1>span.lf-fleet-sub-text:1"
+    ],
+    "names": [],
+    "box": [
+     36,
+     814.5,
+     173.5,
+     16.5
+    ],
+    "says": "another control's look changed and changed back"
+   },
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     813,
+     1835
+    ],
+    "from": 1900,
+    "until": 1937,
+    "for": 37,
+    "was": [
+     1
+    ],
+    "became": [
+     0.5
+    ],
+    "count": 1,
+    "where": [
+     "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:7>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:2>button.lf-symbol-action:2"
+    ],
+    "names": [
+     "End Tidy the README"
+    ],
+    "box": [
+     241,
+     788.5,
+     24,
+     24
+    ],
+    "says": "faded and came back"
+   },
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     813,
+     1835
+    ],
+    "from": 2220,
+    "until": 3412,
+    "for": 1192,
+    "was": [
+     0.75
+    ],
+    "became": [
+     0.8
+    ],
+    "count": 1,
+    "where": [
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:10>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1>span.lf-row-lead:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1"
+    ],
+    "names": [],
+    "box": [
+     14.5,
+     945.5,
+     13.5,
+     13.5
+    ],
+    "says": "faded and came back"
+   }
+  ],
+  "ms": 3623,
+  "point": [
+   253,
+   800.484375
+  ],
+  "marks": [
+   [
+    63,
+    "go"
+   ],
+   [
+    876,
+    "down"
+   ],
+   [
+    1898,
+    "up"
+   ]
+  ],
+  "frames": 208,
+  "watched": 419,
+  "worst": 16.4,
+  "hit": [
+   [
+    82,
+    "target"
+   ]
+  ],
+  "picture": "14-held.jpg"
+ },
+ {
+  "what": "the session above it in Finished ends",
+  "when": "before",
+  "aimed": {
+   "control": "End Tidy the README",
+   "row": "Tidy the README",
+   "key": "0012001200120012001200120012001200120012001200120012001200120012",
+   "in": null
+  },
+  "took": {
+   "type": "click",
+   "t": 5798,
+   "control": "End Tidy the README",
+   "row": "Tidy the README",
+   "key": "0012001200120012001200120012001200120012001200120012001200120012",
+   "in": null
+  },
+  "logged": [
+   {
+    "verb": "end",
+    "detail": {
+     "request": "s-17@2027-01-02T09:43:10.526Z",
+     "asked": "2027-01-02T09:43:10.526Z",
+     "page_key": "0012001200120012001200120012001200120012001200120012001200120012",
+     "title": "Tidy the README"
+    }
+   }
+  ],
+  "shown": "Ship the importer release",
+  "open": [],
+  "wrong": false,
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:2>button.lf-symbol-action:2",
+   "name": "End Tidy the README",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": false,
+   "opens": false,
+   "row": "Tidy the README",
+   "box": [
+    241,
+    788.484375,
+    24,
+    24
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 4747,
+   "control": "End Tidy the README",
+   "row": "Tidy the README",
+   "key": "0012001200120012001200120012001200120012001200120012001200120012",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 5798,
+    "control": "End Tidy the README",
+    "row": "Tidy the README",
+    "key": "0012001200120012001200120012001200120012001200120012001200120012",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet",
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:2>button.lf-symbol-action:2"
+  ],
+  "found": [
+   {
+    "kind": "words",
+    "sure": true,
+    "phase": "after",
+    "press": [
+     1027,
+     2075
+    ],
+    "from": 2166,
+    "until": 2225,
+    "for": 59,
+    "was": [
+     "Why tidy the readme is here"
+    ],
+    "became": [
+     "End requested"
+    ],
+    "count": 1,
+    "where": [
+     "div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:2>button.lf-row:1>div.lf-fleet-row-sub:1>span.lf-fleet-sub-text:1"
+    ],
+    "names": [],
+    "box": [
+     36,
+     814.5,
+     173.5,
+     16.5
+    ],
+    "says": "words or a part changed and changed back"
+   },
+   {
+    "kind": "paint",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1027,
+     2075
+    ],
+    "from": 2166,
+    "until": 2225,
+    "for": 59,
+    "was": [
+     "rgb(21, 23, 28)|rgba(0, 0, 0, 0)|rgb(21, 23, 28)|none|none||"
+    ],
+    "became": [
+     "oklab(0.4839 -0.000815456 -0.0216665)|rgba(0, 0, 0, 0)|oklab(0.4839 -0.000815456 -0.0216665)|none|none||"
+    ],
+    "count": 1,
+    "where": [
+     "div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:2>button.lf-row:1>div.lf-fleet-row-sub:1>span.lf-fleet-sub-text:1"
+    ],
+    "names": [],
+    "box": [
+     36,
+     814.5,
+     173.5,
+     16.5
+    ],
+    "says": "another control's look changed and changed back"
+   },
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1027,
+     2075
+    ],
+    "from": 2166,
+    "until": 2225,
+    "for": 59,
+    "was": [
+     1
+    ],
+    "became": [
+     0.5
+    ],
+    "count": 1,
+    "where": [
+     "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:2>button.lf-symbol-action:2"
+    ],
+    "names": [
+     "End Tidy the README"
+    ],
+    "box": [
+     241,
+     788.5,
+     24,
+     24
+    ],
+    "says": "faded and came back"
+   }
+  ],
+  "ms": 2749,
+  "point": [
+   253,
+   800.484375
+  ],
+  "marks": [
+   [
+    62,
+    "go"
+   ],
+   [
+    1089,
+    "down"
+   ],
+   [
+    2137,
+    "up"
+   ]
+  ],
+  "frames": 149,
+  "watched": 383,
+  "worst": 16.3,
+  "hit": [
+   [
+    77,
+    "target"
+   ]
+  ],
+  "picture": "15-before.jpg"
+ },
+ {
+  "what": "the session above it in Finished ends",
+  "when": "held",
+  "aimed": {
+   "control": "End Tidy the README",
+   "row": "Tidy the README",
+   "key": "0012001200120012001200120012001200120012001200120012001200120012",
+   "in": null
+  },
+  "took": {
+   "type": "click",
+   "t": 5844,
+   "control": "End Tidy the README",
+   "row": "Tidy the README",
+   "key": "0012001200120012001200120012001200120012001200120012001200120012",
+   "in": null
+  },
+  "logged": [
+   {
+    "verb": "end",
+    "detail": {
+     "request": "s-17@2027-01-02T09:43:17.762Z",
+     "asked": "2027-01-02T09:43:17.762Z",
+     "page_key": "0012001200120012001200120012001200120012001200120012001200120012",
+     "title": "Tidy the README"
+    }
+   }
+  ],
+  "shown": "Ship the importer release",
+  "open": [],
+  "wrong": false,
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:2>button.lf-symbol-action:2",
+   "name": "End Tidy the README",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": false,
+   "opens": false,
+   "row": "Tidy the README",
+   "box": [
+    241,
+    788.484375,
+    24,
+    24
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 4805,
+   "control": "End Tidy the README",
+   "row": "Tidy the README",
+   "key": "0012001200120012001200120012001200120012001200120012001200120012",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 5844,
+    "control": "End Tidy the README",
+    "row": "Tidy the README",
+    "key": "0012001200120012001200120012001200120012001200120012001200120012",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet",
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:2>button.lf-symbol-action:2"
+  ],
+  "found": [
+   {
+    "kind": "words",
+    "sure": true,
+    "phase": "after",
+    "press": [
+     841,
+     1879
+    ],
+    "from": 1968,
+    "until": 2036,
+    "for": 68,
+    "was": [
+     "Why tidy the readme is here"
+    ],
+    "became": [
+     "End requested"
+    ],
+    "count": 1,
+    "where": [
+     "div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:2>button.lf-row:1>div.lf-fleet-row-sub:1>span.lf-fleet-sub-text:1"
+    ],
+    "names": [],
+    "box": [
+     36,
+     814.5,
+     173.5,
+     16.5
+    ],
+    "says": "words or a part changed and changed back"
+   },
+   {
+    "kind": "paint",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     841,
+     1879
+    ],
+    "from": 1968,
+    "until": 2036,
+    "for": 68,
+    "was": [
+     "rgb(21, 23, 28)|rgba(0, 0, 0, 0)|rgb(21, 23, 28)|none|none||"
+    ],
+    "became": [
+     "oklab(0.4839 -0.000815456 -0.0216665)|rgba(0, 0, 0, 0)|oklab(0.4839 -0.000815456 -0.0216665)|none|none||"
+    ],
+    "count": 1,
+    "where": [
+     "div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:2>button.lf-row:1>div.lf-fleet-row-sub:1>span.lf-fleet-sub-text:1"
+    ],
+    "names": [],
+    "box": [
+     36,
+     814.5,
+     173.5,
+     16.5
+    ],
+    "says": "another control's look changed and changed back"
+   },
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     841,
+     1879
+    ],
+    "from": 1968,
+    "until": 2036,
+    "for": 68,
+    "was": [
+     1
+    ],
+    "became": [
+     0.5
+    ],
+    "count": 1,
+    "where": [
+     "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:2>button.lf-symbol-action:2"
+    ],
+    "names": [
+     "End Tidy the README"
+    ],
+    "box": [
+     241,
+     788.5,
+     24,
+     24
+    ],
+    "says": "faded and came back"
+   }
+  ],
+  "ms": 2802,
+  "point": [
+   253,
+   800.484375
+  ],
+  "marks": [
+   [
+    79,
+    "go"
+   ],
+   [
+    920,
+    "down"
+   ],
+   [
+    1958,
+    "up"
+   ]
+  ],
+  "frames": 145,
+  "watched": 383,
+  "worst": 16.5,
+  "hit": [
+   [
+    95,
+    "target"
+   ]
+  ],
+  "picture": "15-held.jpg"
+ },
+ {
+  "what": "the session above it in Finished stirs",
+  "when": "before",
+  "aimed": {
+   "control": "End Tidy the README",
+   "row": "Tidy the README",
+   "key": "0012001200120012001200120012001200120012001200120012001200120012",
+   "in": null
+  },
+  "took": {
+   "type": "click",
+   "t": 5755,
+   "control": "End Tidy the README",
+   "row": "Tidy the README",
+   "key": "0012001200120012001200120012001200120012001200120012001200120012",
+   "in": null
+  },
+  "logged": [
+   {
+    "verb": "end",
+    "detail": {
+     "request": "s-17@2027-01-02T09:43:25.116Z",
+     "asked": "2027-01-02T09:43:25.116Z",
+     "page_key": "0012001200120012001200120012001200120012001200120012001200120012",
+     "title": "Tidy the README"
+    }
+   }
+  ],
+  "shown": "Ship the importer release",
+  "open": [],
+  "wrong": false,
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:2>button.lf-symbol-action:2",
+   "name": "End Tidy the README",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": false,
+   "opens": false,
+   "row": "Tidy the README",
+   "box": [
+    241,
+    788.484375,
+    24,
+    24
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 4712,
+   "control": "End Tidy the README",
+   "row": "Tidy the README",
+   "key": "0012001200120012001200120012001200120012001200120012001200120012",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 5755,
+    "control": "End Tidy the README",
+    "row": "Tidy the README",
+    "key": "0012001200120012001200120012001200120012001200120012001200120012",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet",
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:2>button.lf-symbol-action:2"
+  ],
+  "found": [
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "held",
+    "press": [
+     1045,
+     2081
+    ],
+    "from": 1115,
+    "until": 2594,
+    "for": 1479,
+    "was": [
+     1
+    ],
+    "became": [
+     0.95
+    ],
+    "count": 1,
+    "where": [
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1>span.lf-row-lead:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1"
+    ],
+    "names": [],
+    "box": [
+     14.5,
+     744.5,
+     13.5,
+     13.5
+    ],
+    "says": "faded and came back"
+   },
+   {
+    "kind": "words",
+    "sure": true,
+    "phase": "after",
+    "press": [
+     1045,
+     2081
+    ],
+    "from": 2183,
+    "until": 2228,
+    "for": 45,
+    "was": [
+     "Why tidy the readme is here"
+    ],
+    "became": [
+     "End requested"
+    ],
+    "count": 1,
+    "where": [
+     "div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:2>button.lf-row:1>div.lf-fleet-row-sub:1>span.lf-fleet-sub-text:1"
+    ],
+    "names": [],
+    "box": [
+     36,
+     814.5,
+     173.5,
+     16.5
+    ],
+    "says": "words or a part changed and changed back"
+   },
+   {
+    "kind": "paint",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1045,
+     2081
+    ],
+    "from": 2183,
+    "until": 2228,
+    "for": 45,
+    "was": [
+     "rgb(21, 23, 28)|rgba(0, 0, 0, 0)|rgb(21, 23, 28)|none|none||"
+    ],
+    "became": [
+     "oklab(0.4839 -0.000815456 -0.0216665)|rgba(0, 0, 0, 0)|oklab(0.4839 -0.000815456 -0.0216665)|none|none||"
+    ],
+    "count": 1,
+    "where": [
+     "div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:2>button.lf-row:1>div.lf-fleet-row-sub:1>span.lf-fleet-sub-text:1"
+    ],
+    "names": [],
+    "box": [
+     36,
+     814.5,
+     173.5,
+     16.5
+    ],
+    "says": "another control's look changed and changed back"
+   },
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1045,
+     2081
+    ],
+    "from": 2183,
+    "until": 2228,
+    "for": 45,
+    "was": [
+     1
+    ],
+    "became": [
+     0.5
+    ],
+    "count": 1,
+    "where": [
+     "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:2>button.lf-symbol-action:2"
+    ],
+    "names": [
+     "End Tidy the README"
+    ],
+    "box": [
+     241,
+     788.5,
+     24,
+     24
+    ],
+    "says": "faded and came back"
+   },
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1045,
+     2081
+    ],
+    "from": 3068,
+    "until": 3784,
+    "for": 716,
+    "was": [
+     0.85
+    ],
+    "became": [
+     0.8
+    ],
+    "count": 1,
+    "where": [
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1>span.lf-row-lead:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1"
+    ],
+    "names": [],
+    "box": [
+     14.5,
+     744.5,
+     13.5,
+     13.5
+    ],
+    "says": "faded and came back"
+   }
+  ],
+  "ms": 4045,
+  "point": [
+   253,
+   800.484375
+  ],
+  "marks": [
+   [
+    65,
+    "go"
+   ],
+   [
+    1110,
+    "down"
+   ],
+   [
+    2146,
+    "up"
+   ]
+  ],
+  "frames": 223,
+  "watched": 385,
+  "worst": 14.2,
+  "hit": [
+   [
+    92,
+    "target"
+   ]
+  ],
+  "picture": "16-before.jpg"
+ },
+ {
+  "what": "the session above it in Finished stirs",
+  "when": "held",
+  "aimed": {
+   "control": "End Tidy the README",
+   "row": "Tidy the README",
+   "key": "0012001200120012001200120012001200120012001200120012001200120012",
+   "in": null
+  },
+  "took": {
+   "type": "click",
+   "t": 5296,
+   "control": "End Tidy the README",
+   "row": "Tidy the README",
+   "key": "0012001200120012001200120012001200120012001200120012001200120012",
+   "in": null
+  },
+  "logged": [
+   {
+    "verb": "end",
+    "detail": {
+     "request": "s-17@2027-01-02T09:43:32.843Z",
+     "asked": "2027-01-02T09:43:32.843Z",
+     "page_key": "0012001200120012001200120012001200120012001200120012001200120012",
+     "title": "Tidy the README"
+    }
+   }
+  ],
+  "shown": "Ship the importer release",
+  "open": [],
+  "wrong": false,
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:2>button.lf-symbol-action:2",
+   "name": "End Tidy the README",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": false,
+   "opens": false,
+   "row": "Tidy the README",
+   "box": [
+    241,
+    788.484375,
+    24,
+    24
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 4260,
+   "control": "End Tidy the README",
+   "row": "Tidy the README",
+   "key": "0012001200120012001200120012001200120012001200120012001200120012",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 5296,
+    "control": "End Tidy the README",
+    "row": "Tidy the README",
+    "key": "0012001200120012001200120012001200120012001200120012001200120012",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet",
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:2>button.lf-symbol-action:2"
+  ],
+  "found": [
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "held",
+    "press": [
+     859,
+     1892
+    ],
+    "from": 1099,
+    "until": 1861,
+    "for": 762,
+    "was": [
+     0.7
+    ],
+    "became": [
+     0.75
+    ],
+    "count": 1,
+    "where": [
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1>span.lf-row-lead:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1"
+    ],
+    "names": [],
+    "box": [
+     14.5,
+     744.5,
+     13.5,
+     13.5
+    ],
+    "says": "faded and came back"
+   },
+   {
+    "kind": "words",
+    "sure": true,
+    "phase": "after",
+    "press": [
+     859,
+     1892
+    ],
+    "from": 1998,
+    "until": 2073,
+    "for": 75,
+    "was": [
+     "Why tidy the readme is here"
+    ],
+    "became": [
+     "End requested"
+    ],
+    "count": 1,
+    "where": [
+     "div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:2>button.lf-row:1>div.lf-fleet-row-sub:1>span.lf-fleet-sub-text:1"
+    ],
+    "names": [],
+    "box": [
+     36,
+     814.5,
+     173.5,
+     16.5
+    ],
+    "says": "words or a part changed and changed back"
+   },
+   {
+    "kind": "paint",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     859,
+     1892
+    ],
+    "from": 1998,
+    "until": 2073,
+    "for": 75,
+    "was": [
+     "rgb(21, 23, 28)|rgba(0, 0, 0, 0)|rgb(21, 23, 28)|none|none||"
+    ],
+    "became": [
+     "oklab(0.4839 -0.000815456 -0.0216665)|rgba(0, 0, 0, 0)|oklab(0.4839 -0.000815456 -0.0216665)|none|none||"
+    ],
+    "count": 1,
+    "where": [
+     "div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:2>button.lf-row:1>div.lf-fleet-row-sub:1>span.lf-fleet-sub-text:1"
+    ],
+    "names": [],
+    "box": [
+     36,
+     814.5,
+     173.5,
+     16.5
+    ],
+    "says": "another control's look changed and changed back"
+   },
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     859,
+     1892
+    ],
+    "from": 1998,
+    "until": 2073,
+    "for": 75,
+    "was": [
+     1
+    ],
+    "became": [
+     0.5
+    ],
+    "count": 1,
+    "where": [
+     "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:2>button.lf-symbol-action:2"
+    ],
+    "names": [
+     "End Tidy the README"
+    ],
+    "box": [
+     241,
+     788.5,
+     24,
+     24
+    ],
+    "says": "faded and came back"
+   },
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     859,
+     1892
+    ],
+    "from": 2002,
+    "until": 3462,
+    "for": 1460,
+    "was": [
+     0.7
+    ],
+    "became": [
+     0.75
+    ],
+    "count": 1,
+    "where": [
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1>span.lf-row-lead:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1"
+    ],
+    "names": [],
+    "box": [
+     14.5,
+     744.5,
+     13.5,
+     13.5
+    ],
+    "says": "faded and came back"
+   }
+  ],
+  "ms": 3849,
+  "point": [
+   253,
+   800.484375
+  ],
+  "marks": [
+   [
+    71,
+    "go"
+   ],
+   [
+    930,
+    "down"
+   ],
+   [
+    1963,
+    "up"
+   ]
+  ],
+  "frames": 206,
+  "watched": 385,
+  "worst": 20.8,
+  "hit": [
+   [
+    88,
+    "target"
+   ]
+  ],
+  "picture": "16-held.jpg"
+ },
+ {
+  "what": "one of two questions is answered elsewhere",
+  "when": "before",
+  "aimed": {
+   "control": "↳ Which gate should we count first? Answer",
+   "row": "Count the winter visitors",
+   "key": "0006000600060006000600060006000600060006000600060006000600060006",
+   "in": "menu"
+  },
+  "took": {
+   "type": "click",
+   "t": 6006,
+   "control": "↳ Which gate should we count first? Answer",
+   "row": "Count the winter visitors",
+   "key": "0006000600060006000600060006000600060006000600060006000600060006",
+   "in": "menu"
+  },
+  "logged": [],
+  "shown": "Count the winter visitors",
+  "open": [],
+  "wrong": false,
+  "ctl": {
+   "key": "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l_-pop-0006000600060006000600060006000600060006000600060006000600060006>div.lf-fleet-pop-body:2>div.lf-rows:1>button.lf-row:2",
+   "name": "↳ Which gate should we count first? Answer",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": true,
+   "row": "Count the winter visitors",
+   "box": [
+    279,
+    347.578125,
+    296,
+    30
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 4985,
+   "control": "↳ Which gate should we count first? Answer",
+   "row": "Count the winter visitors",
+   "key": "0006000600060006000600060006000600060006000600060006000600060006",
+   "in": "menu"
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 6006,
+    "control": "↳ Which gate should we count first? Answer",
+    "row": "Count the winter visitors",
+    "key": "0006000600060006000600060006000600060006000600060006000600060006",
+    "in": "menu"
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:4>span.lf-fleet-more-slot:1>button.lf-symbol-action:1",
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:1>iframe.lf-fleet-frame:2"
+  ],
+  "found": [
+   {
+    "kind": "aim-gone",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     994,
+     2013
+    ],
+    "from": 2172,
+    "until": null,
+    "name": "↳ Which gate should we count first? Answer",
+    "why": {},
+    "says": "the control went as it was used"
+   },
+   {
+    "kind": "dims",
+    "sure": false,
+    "phase": "pointing",
+    "press": [
+     994,
+     2013
+    ],
+    "from": 815,
+    "until": null,
+    "count": 1,
+    "to": 0.5,
+    "names": [
+     "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l_-pop-0006000600060006000600060006000600060006000600060006000600060006>div.lf-fleet-pop-body:2>div.lf-rows:1>button.lf-row:1"
+    ],
+    "through": true,
+    "box": [
+     279,
+     317.5,
+     296,
+     30
+    ],
+    "says": "settings dimmed"
+   },
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     994,
+     2013
+    ],
+    "from": 2172,
+    "until": null,
+    "to": "Count the winter visitors",
+    "had": "Details and actions for Count the winter visitors",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 2800,
+  "point": [
+   369,
+   362.578125
+  ],
+  "marks": [
+   [
+    62,
+    "go"
+   ],
+   [
+    1056,
+    "down"
+   ],
+   [
+    2075,
+    "up"
+   ]
+  ],
+  "frames": 157,
+  "watched": 384,
+  "worst": 11,
+  "hit": [
+   [
+    72,
+    "target"
+   ],
+   [
+    2234,
+    "none"
+   ]
+  ],
+  "picture": "17-before.jpg"
+ },
+ {
+  "what": "one of two questions is answered elsewhere",
+  "when": "held",
+  "aimed": {
+   "control": "↳ Which gate should we count first? Answer",
+   "row": "Count the winter visitors",
+   "key": "0006000600060006000600060006000600060006000600060006000600060006",
+   "in": "menu"
+  },
+  "took": {
+   "type": "click",
+   "t": 8699,
+   "control": "↳ Which gate should we count first? Answer",
+   "row": "Count the winter visitors",
+   "key": "0006000600060006000600060006000600060006000600060006000600060006",
+   "in": "menu"
+  },
+  "logged": [],
+  "shown": "Count the winter visitors",
+  "open": [],
+  "wrong": false,
+  "ctl": {
+   "key": "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l_-pop-0006000600060006000600060006000600060006000600060006000600060006>div.lf-fleet-pop-body:2>div.lf-rows:1>button.lf-row:2",
+   "name": "↳ Which gate should we count first? Answer",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": true,
+   "row": "Count the winter visitors",
+   "box": [
+    279,
+    347.578125,
+    296,
+    30
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 7679,
+   "control": "↳ Which gate should we count first? Answer",
+   "row": "Count the winter visitors",
+   "key": "0006000600060006000600060006000600060006000600060006000600060006",
+   "in": "menu"
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 8699,
+    "control": "↳ Which gate should we count first? Answer",
+    "row": "Count the winter visitors",
+    "key": "0006000600060006000600060006000600060006000600060006000600060006",
+    "in": "menu"
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:4>span.lf-fleet-more-slot:1>button.lf-symbol-action:1",
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:1>iframe.lf-fleet-frame:2"
+  ],
+  "found": [
+   {
+    "kind": "aim-gone",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     802,
+     1820
+    ],
+    "from": 1995,
+    "until": null,
+    "name": "↳ Which gate should we count first? Answer",
+    "why": {},
+    "says": "the control went as it was used"
+   },
+   {
+    "kind": "dims",
+    "sure": false,
+    "phase": "held",
+    "press": [
+     802,
+     1820
+    ],
+    "from": 1012,
+    "until": null,
+    "count": 1,
+    "to": 0.5,
+    "names": [
+     "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l_-pop-0006000600060006000600060006000600060006000600060006000600060006>div.lf-fleet-pop-body:2>div.lf-rows:1>button.lf-row:1"
+    ],
+    "through": true,
+    "box": [
+     279,
+     317.5,
+     296,
+     30
+    ],
+    "says": "settings dimmed"
+   },
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     802,
+     1820
+    ],
+    "from": 1995,
+    "until": null,
+    "to": "Count the winter visitors",
+    "had": "Details and actions for Count the winter visitors",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 2628,
+  "point": [
+   369,
+   362.578125
+  ],
+  "marks": [
+   [
+    62,
+    "go"
+   ],
+   [
+    864,
+    "down"
+   ],
+   [
+    1882,
+    "up"
+   ]
+  ],
+  "frames": 142,
+  "watched": 384,
+  "worst": 12.2,
+  "hit": [
+   [
+    77,
+    "target"
+   ],
+   [
+    2057,
+    "none"
+   ]
+  ],
+  "picture": "17-held.jpg"
+ },
+ {
+  "what": "one of two questions is answered elsewhere",
+  "when": "before",
+  "aimed": {
+   "control": "↳ Count by hour or by day? Answer",
+   "row": "Count the winter visitors",
+   "key": "0006000600060006000600060006000600060006000600060006000600060006",
+   "in": "menu"
+  },
+  "took": {
+   "type": "click",
+   "t": 7536,
+   "control": "↳ Count by hour or by day? Answer",
+   "row": "Count the winter visitors",
+   "key": "0006000600060006000600060006000600060006000600060006000600060006",
+   "in": "menu"
+  },
+  "logged": [],
+  "shown": "Count the winter visitors",
+  "open": [],
+  "wrong": false,
+  "ctl": {
+   "key": "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l_-pop-0006000600060006000600060006000600060006000600060006000600060006>div.lf-fleet-pop-body:2>div.lf-rows:1>button.lf-row:1",
+   "name": "↳ Count by hour or by day? Answer",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": true,
+   "row": "Count the winter visitors",
+   "box": [
+    279,
+    317.578125,
+    296,
+    30
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 6447,
+   "control": "↳ Count by hour or by day? Answer",
+   "row": "Count the winter visitors",
+   "key": "0006000600060006000600060006000600060006000600060006000600060006",
+   "in": "menu"
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 7536,
+    "control": "↳ Count by hour or by day? Answer",
+    "row": "Count the winter visitors",
+    "key": "0006000600060006000600060006000600060006000600060006000600060006",
+    "in": "menu"
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:4>span.lf-fleet-more-slot:1>button.lf-symbol-action:1",
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:1>iframe.lf-fleet-frame:2"
+  ],
+  "found": [
+   {
+    "kind": "aim-gone",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1034,
+     2122
+    ],
+    "from": 2278,
+    "until": null,
+    "name": "↳ Count by hour or by day? Answer",
+    "why": {},
+    "says": "the control went as it was used"
+   },
+   {
+    "kind": "dims",
+    "sure": false,
+    "phase": "pointing",
+    "press": [
+     1034,
+     2122
+    ],
+    "from": 837,
+    "until": null,
+    "count": 1,
+    "to": 0.5,
+    "names": [
+     "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l_-pop-0006000600060006000600060006000600060006000600060006000600060006>div.lf-fleet-pop-body:2>div.lf-rows:1>button.lf-row:2"
+    ],
+    "through": true,
+    "box": [
+     279,
+     347.5,
+     296,
+     30
+    ],
+    "says": "settings dimmed"
+   },
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1034,
+     2122
+    ],
+    "from": 2278,
+    "until": null,
+    "to": "Count the winter visitors",
+    "had": "Details and actions for Count the winter visitors",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 2937,
+  "point": [
+   369,
+   332.578125
+  ],
+  "marks": [
+   [
+    78,
+    "go"
+   ],
+   [
+    1112,
+    "down"
+   ],
+   [
+    2200,
+    "up"
+   ]
+  ],
+  "frames": 161,
+  "watched": 384,
+  "worst": 27.5,
+  "hit": [
+   [
+    94,
+    "target"
+   ],
+   [
+    2356,
+    "none"
+   ]
+  ],
+  "picture": "18-before.jpg"
+ },
+ {
+  "what": "one of two questions is answered elsewhere",
+  "when": "held",
+  "aimed": {
+   "control": "↳ Count by hour or by day? Answer",
+   "row": "Count the winter visitors",
+   "key": "0006000600060006000600060006000600060006000600060006000600060006",
+   "in": "menu"
+  },
+  "took": {
+   "type": "click",
+   "t": 6319,
+   "control": "↳ Count by hour or by day? Answer",
+   "row": "Count the winter visitors",
+   "key": "0006000600060006000600060006000600060006000600060006000600060006",
+   "in": "menu"
+  },
+  "logged": [],
+  "shown": "Count the winter visitors",
+  "open": [],
+  "wrong": false,
+  "ctl": {
+   "key": "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l_-pop-0006000600060006000600060006000600060006000600060006000600060006>div.lf-fleet-pop-body:2>div.lf-rows:1>button.lf-row:1",
+   "name": "↳ Count by hour or by day? Answer",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": true,
+   "row": "Count the winter visitors",
+   "box": [
+    279,
+    317.578125,
+    296,
+    30
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 5286,
+   "control": "↳ Count by hour or by day? Answer",
+   "row": "Count the winter visitors",
+   "key": "0006000600060006000600060006000600060006000600060006000600060006",
+   "in": "menu"
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 6319,
+    "control": "↳ Count by hour or by day? Answer",
+    "row": "Count the winter visitors",
+    "key": "0006000600060006000600060006000600060006000600060006000600060006",
+    "in": "menu"
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:4>span.lf-fleet-more-slot:1>button.lf-symbol-action:1",
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:1>iframe.lf-fleet-frame:2"
+  ],
+  "found": [
+   {
+    "kind": "aim-gone",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     804,
+     1836
+    ],
+    "from": 2028,
+    "until": null,
+    "name": "↳ Count by hour or by day? Answer",
+    "why": {},
+    "says": "the control went as it was used"
+   },
+   {
+    "kind": "dims",
+    "sure": false,
+    "phase": "held",
+    "press": [
+     804,
+     1836
+    ],
+    "from": 1027,
+    "until": null,
+    "count": 1,
+    "to": 0.5,
+    "names": [
+     "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l_-pop-0006000600060006000600060006000600060006000600060006000600060006>div.lf-fleet-pop-body:2>div.lf-rows:1>button.lf-row:2"
+    ],
+    "through": true,
+    "box": [
+     279,
+     347.5,
+     296,
+     30
+    ],
+    "says": "settings dimmed"
+   },
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     804,
+     1836
+    ],
+    "from": 2028,
+    "until": null,
+    "to": "Count the winter visitors",
+    "had": "Details and actions for Count the winter visitors",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 2769,
+  "point": [
+   369,
+   332.578125
+  ],
+  "marks": [
+   [
+    70,
+    "go"
+   ],
+   [
+    874,
+    "down"
+   ],
+   [
+    1906,
+    "up"
+   ]
+  ],
+  "frames": 136,
+  "watched": 384,
+  "worst": 15.7,
+  "hit": [
+   [
+    84,
+    "target"
+   ],
+   [
+    2098,
+    "none"
+   ]
+  ],
+  "picture": "18-held.jpg"
+ }
+]

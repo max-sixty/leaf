@@ -1,0 +1,1489 @@
+[
+ {
+  "what": "nothing",
+  "when": "before",
+  "aimed": {
+   "control": "No",
+   "row": "Count by hour or by day?",
+   "key": "0006000600060006000600060006000600060006000600060006000600060006:w:5-0-24",
+   "in": null
+  },
+  "took": {
+   "type": "click",
+   "t": 4003,
+   "control": "No",
+   "row": "Count by hour or by day?",
+   "key": "0006000600060006000600060006000600060006000600060006000600060006:w:5-0-24",
+   "in": null
+  },
+  "posted": [
+   {
+    "question": "w:5-0-24",
+    "choice": "c1",
+    "reading": "listed"
+   }
+  ],
+  "pressed": [
+   "Count by hour or by day? → No"
+  ],
+  "open": null,
+  "ctl": {
+   "key": "section.lf-fleet-summary:1>div.lf-fleet-goals:1>div:1>div:1>section.lf-fleet-goal:1>ul:1>li.lf-fleet-asks:2>div.lf-fleet-choices:1>button.lf-answer:2",
+   "name": "No",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Count by hour or by day?",
+   "box": [
+    89.984375,
+    386.859375,
+    44,
+    33.984375
+   ]
+  },
+  "style": "hold",
+  "route": "touch",
+  "down": {
+   "type": "pointerdown",
+   "t": 3943,
+   "control": "No",
+   "row": "Count by hour or by day?",
+   "key": "0006000600060006000600060006000600060006000600060006000600060006:w:5-0-24",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 4003,
+    "control": "No",
+    "row": "Count by hour or by day?",
+    "key": "0006000600060006000600060006000600060006000600060006000600060006:w:5-0-24",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet",
+   "section.lf-fleet-summary:1>div.lf-fleet-goals:1>div:1>div:1>section.lf-fleet-goal:1>ul:1>li.lf-fleet-asks:2>div.lf-fleet-choices:1>button.lf-answer:2"
+  ],
+  "found": [],
+  "ms": 921,
+  "point": [
+   111.984375,
+   403.8515625
+  ],
+  "marks": [
+   [
+    62,
+    "go"
+   ],
+   [
+    387,
+    "down"
+   ],
+   [
+    399,
+    "up"
+   ]
+  ],
+  "frames": 38,
+  "watched": 447,
+  "worst": 9,
+  "hit": [
+   [
+    581,
+    "target"
+   ]
+  ],
+  "picture": "00-before.jpg"
+ },
+ {
+  "what": "the question itself is answered elsewhere",
+  "when": "before",
+  "aimed": {
+   "control": "No",
+   "row": "Count by hour or by day?",
+   "key": "0006000600060006000600060006000600060006000600060006000600060006:w:5-0-24",
+   "in": null
+  },
+  "took": null,
+  "posted": [],
+  "pressed": [],
+  "open": null,
+  "ctl": {
+   "key": "section.lf-fleet-summary:1>div.lf-fleet-goals:1>div:1>div:1>section.lf-fleet-goal:1>ul:1>li.lf-fleet-asks:2>div.lf-fleet-choices:1>button.lf-answer:2",
+   "name": "No",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Count by hour or by day?",
+   "box": [
+    89.984375,
+    386.859375,
+    44,
+    33.984375
+   ]
+  },
+  "style": "hold",
+  "route": "touch",
+  "down": {
+   "type": "pointerdown",
+   "t": 3465,
+   "control": "No",
+   "row": "Count by hour or by day?",
+   "key": "0006000600060006000600060006000600060006000600060006000600060006:w:5-0-24",
+   "in": null
+  },
+  "clicks": [],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet",
+   "div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:2>section.lf-fleet-summary:1>div.lf-fleet-goals:1>div:1>div:1>section.lf-fleet-goal:1>ul:1>li.lf-fleet-asks:2"
+  ],
+  "found": [
+   {
+    "kind": "dims",
+    "sure": false,
+    "phase": "pointing",
+    "press": [
+     317,
+     324
+    ],
+    "from": 120,
+    "until": null,
+    "count": 2,
+    "to": 0.5,
+    "names": [
+     "Yes",
+     "Ask me later"
+    ],
+    "through": true,
+    "box": [
+     32,
+     387,
+     48,
+     34
+    ],
+    "says": "settings dimmed"
+   },
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     317,
+     324
+    ],
+    "from": 475,
+    "until": null,
+    "to": "Count the winter visitors Count by hour or by day? Yes No As",
+    "had": "2 Summary 4 Publish the winter survey2 The importer reads th",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 856,
+  "point": [
+   111.984375,
+   403.8515625
+  ],
+  "marks": [
+   [
+    62,
+    "go"
+   ],
+   [
+    379,
+    "down"
+   ],
+   [
+    386,
+    "up"
+   ]
+  ],
+  "frames": 36,
+  "watched": 450,
+  "worst": 9,
+  "hit": [
+   [
+    537,
+    "target"
+   ]
+  ],
+  "picture": "01-before.jpg"
+ },
+ {
+  "what": "a question above is answered elsewhere",
+  "when": "before",
+  "aimed": {
+   "control": "No",
+   "row": "Which bracket for the thick poles?",
+   "key": "0005000500050005000500050005000500050005000500050005000500050005:w:4-0-34",
+   "in": null
+  },
+  "took": {
+   "type": "click",
+   "t": 3506,
+   "control": "No",
+   "row": "Which bracket for the thick poles?",
+   "key": "0005000500050005000500050005000500050005000500050005000500050005:w:4-0-34",
+   "in": null
+  },
+  "posted": [
+   {
+    "question": "w:4-0-34",
+    "choice": "c1",
+    "reading": "listed"
+   }
+  ],
+  "pressed": [
+   "Which bracket for the thick poles? → No"
+  ],
+  "open": null,
+  "ctl": {
+   "key": "section.lf-fleet-summary:1>div.lf-fleet-goals:1>div:1>div:1>section.lf-fleet-goal:3>ul:1>li.lf-fleet-asks:1>div.lf-fleet-choices:1>button.lf-answer:2",
+   "name": "No",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Which bracket for the thick poles?",
+   "box": [
+    89.984375,
+    746.703125,
+    44,
+    33.984375
+   ]
+  },
+  "style": "hold",
+  "route": "touch",
+  "down": {
+   "type": "pointerdown",
+   "t": 3458,
+   "control": "No",
+   "row": "Which bracket for the thick poles?",
+   "key": "0005000500050005000500050005000500050005000500050005000500050005:w:4-0-34",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 3506,
+    "control": "No",
+    "row": "Which bracket for the thick poles?",
+    "key": "0005000500050005000500050005000500050005000500050005000500050005:w:4-0-34",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet",
+   "section.lf-fleet-summary:1>div.lf-fleet-goals:1>div:1>div:1>section.lf-fleet-goal:3>ul:1>li.lf-fleet-asks:1>div.lf-fleet-choices:1>button.lf-answer:2"
+  ],
+  "found": [
+   {
+    "kind": "dims",
+    "sure": false,
+    "phase": "pointing",
+    "press": [
+     317,
+     322
+    ],
+    "from": 113,
+    "until": null,
+    "count": 3,
+    "to": 0.5,
+    "names": [
+     "Yes",
+     "No",
+     "Ask me later"
+    ],
+    "through": true,
+    "box": [
+     32,
+     387,
+     48,
+     34
+    ],
+    "says": "settings dimmed"
+   }
+  ],
+  "ms": 865,
+  "point": [
+   111.984375,
+   763.6953125
+  ],
+  "marks": [
+   [
+    63,
+    "go"
+   ],
+   [
+    380,
+    "down"
+   ],
+   [
+    385,
+    "up"
+   ]
+  ],
+  "frames": 38,
+  "watched": 452,
+  "worst": 13,
+  "hit": [
+   [
+    544,
+    "target"
+   ]
+  ],
+  "picture": "02-before.jpg"
+ },
+ {
+  "what": "a page above asks another",
+  "when": "before",
+  "aimed": {
+   "control": "No",
+   "row": "Which bracket for the thick poles?",
+   "key": "0005000500050005000500050005000500050005000500050005000500050005:w:4-0-34",
+   "in": null
+  },
+  "took": {
+   "type": "click",
+   "t": 3451,
+   "control": "No",
+   "row": "Which bracket for the thick poles?",
+   "key": "0005000500050005000500050005000500050005000500050005000500050005:w:4-0-34",
+   "in": null
+  },
+  "posted": [
+   {
+    "question": "w:4-0-34",
+    "choice": "c1",
+    "reading": "listed"
+   }
+  ],
+  "pressed": [
+   "Which bracket for the thick poles? → No"
+  ],
+  "open": null,
+  "ctl": {
+   "key": "section.lf-fleet-summary:1>div.lf-fleet-goals:1>div:1>div:1>section.lf-fleet-goal:3>ul:1>li.lf-fleet-asks:1>div.lf-fleet-choices:1>button.lf-answer:2",
+   "name": "No",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Which bracket for the thick poles?",
+   "box": [
+    89.984375,
+    746.703125,
+    44,
+    33.984375
+   ]
+  },
+  "style": "hold",
+  "route": "touch",
+  "down": {
+   "type": "pointerdown",
+   "t": 3401,
+   "control": "No",
+   "row": "Which bracket for the thick poles?",
+   "key": "0005000500050005000500050005000500050005000500050005000500050005:w:4-0-34",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 3451,
+    "control": "No",
+    "row": "Which bracket for the thick poles?",
+    "key": "0005000500050005000500050005000500050005000500050005000500050005:w:4-0-34",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet",
+   "section.lf-fleet-summary:1>div.lf-fleet-goals:1>div:1>div:1>section.lf-fleet-goal:3>ul:1>li.lf-fleet-asks:1>div.lf-fleet-choices:1>button.lf-answer:2"
+  ],
+  "found": [],
+  "ms": 879,
+  "point": [
+   111.984375,
+   763.6953125
+  ],
+  "marks": [
+   [
+    61,
+    "go"
+   ],
+   [
+    378,
+    "down"
+   ],
+   [
+    382,
+    "up"
+   ]
+  ],
+  "frames": 36,
+  "watched": 460,
+  "worst": 9,
+  "hit": [
+   [
+    554,
+    "target"
+   ]
+  ],
+  "picture": "03-before.jpg"
+ },
+ {
+  "what": "this page asks another first",
+  "when": "before",
+  "aimed": {
+   "control": "No",
+   "row": "Count by hour or by day?",
+   "key": "0006000600060006000600060006000600060006000600060006000600060006:w:5-0-24",
+   "in": null
+  },
+  "took": {
+   "type": "click",
+   "t": 3503,
+   "control": "No",
+   "row": "Count by hour or by day?",
+   "key": "0006000600060006000600060006000600060006000600060006000600060006:w:5-0-24",
+   "in": null
+  },
+  "posted": [
+   {
+    "question": "w:5-0-24",
+    "choice": "c1",
+    "reading": "listed"
+   }
+  ],
+  "pressed": [
+   "Count by hour or by day? → No"
+  ],
+  "open": null,
+  "ctl": {
+   "key": "section.lf-fleet-summary:1>div.lf-fleet-goals:1>div:1>div:1>section.lf-fleet-goal:1>ul:1>li.lf-fleet-asks:2>div.lf-fleet-choices:1>button.lf-answer:2",
+   "name": "No",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Count by hour or by day?",
+   "box": [
+    89.984375,
+    386.859375,
+    44,
+    33.984375
+   ]
+  },
+  "style": "hold",
+  "route": "touch",
+  "down": {
+   "type": "pointerdown",
+   "t": 3457,
+   "control": "No",
+   "row": "Count by hour or by day?",
+   "key": "0006000600060006000600060006000600060006000600060006000600060006:w:5-0-24",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 3503,
+    "control": "No",
+    "row": "Count by hour or by day?",
+    "key": "0006000600060006000600060006000600060006000600060006000600060006:w:5-0-24",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet",
+   "section.lf-fleet-summary:1>div.lf-fleet-goals:1>div:1>div:1>section.lf-fleet-goal:1>ul:1>li.lf-fleet-asks:2>div.lf-fleet-choices:1>button.lf-answer:2"
+  ],
+  "found": [],
+  "ms": 914,
+  "point": [
+   111.984375,
+   403.8515625
+  ],
+  "marks": [
+   [
+    62,
+    "go"
+   ],
+   [
+    393,
+    "down"
+   ],
+   [
+    397,
+    "up"
+   ]
+  ],
+  "frames": 37,
+  "watched": 460,
+  "worst": 12,
+  "hit": [
+   [
+    574,
+    "target"
+   ]
+  ],
+  "picture": "04-before.jpg"
+ },
+ {
+  "what": "the question is reworded",
+  "when": "before",
+  "aimed": {
+   "control": "No",
+   "row": "Count by hour or by day?",
+   "key": "0006000600060006000600060006000600060006000600060006000600060006:w:5-0-24",
+   "in": null
+  },
+  "took": {
+   "type": "click",
+   "t": 3787,
+   "control": "No",
+   "row": "Count by hour or by day?",
+   "key": "0006000600060006000600060006000600060006000600060006000600060006:w:5-0-24",
+   "in": null
+  },
+  "posted": [
+   {
+    "question": "w:5-0-24",
+    "choice": "c1",
+    "reading": "listed"
+   }
+  ],
+  "pressed": [
+   "Count by hour or by day? → No"
+  ],
+  "open": null,
+  "ctl": {
+   "key": "section.lf-fleet-summary:1>div.lf-fleet-goals:1>div:1>div:1>section.lf-fleet-goal:1>ul:1>li.lf-fleet-asks:2>div.lf-fleet-choices:1>button.lf-answer:2",
+   "name": "No",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Count by hour or by day?",
+   "box": [
+    89.984375,
+    386.859375,
+    44,
+    33.984375
+   ]
+  },
+  "style": "hold",
+  "route": "touch",
+  "down": {
+   "type": "pointerdown",
+   "t": 3739,
+   "control": "No",
+   "row": "Count by hour or by day?",
+   "key": "0006000600060006000600060006000600060006000600060006000600060006:w:5-0-24",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 3787,
+    "control": "No",
+    "row": "Count by hour or by day?",
+    "key": "0006000600060006000600060006000600060006000600060006000600060006:w:5-0-24",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet",
+   "section.lf-fleet-summary:1>div.lf-fleet-goals:1>div:1>div:1>section.lf-fleet-goal:1>ul:1>li.lf-fleet-asks:2>div.lf-fleet-choices:1>button.lf-answer:2"
+  ],
+  "found": [],
+  "ms": 873,
+  "point": [
+   111.984375,
+   403.8515625
+  ],
+  "marks": [
+   [
+    62,
+    "go"
+   ],
+   [
+    376,
+    "down"
+   ],
+   [
+    379,
+    "up"
+   ]
+  ],
+  "frames": 37,
+  "watched": 447,
+  "worst": 8,
+  "hit": [
+   [
+    552,
+    "target"
+   ]
+  ],
+  "picture": "05-before.jpg"
+ },
+ {
+  "what": "the order is given again",
+  "when": "before",
+  "aimed": {
+   "control": "No",
+   "row": "Which bracket for the thick poles?",
+   "key": "0005000500050005000500050005000500050005000500050005000500050005:w:4-0-34",
+   "in": null
+  },
+  "took": {
+   "type": "click",
+   "t": 4443,
+   "control": "No",
+   "row": "Which bracket for the thick poles?",
+   "key": "0005000500050005000500050005000500050005000500050005000500050005:w:4-0-34",
+   "in": null
+  },
+  "posted": [
+   {
+    "question": "w:4-0-34",
+    "choice": "c1",
+    "reading": "listed"
+   }
+  ],
+  "pressed": [
+   "Which bracket for the thick poles? → No"
+  ],
+  "open": null,
+  "ctl": {
+   "key": "section.lf-fleet-summary:1>div.lf-fleet-goals:1>div:1>div:1>section.lf-fleet-goal:3>ul:1>li.lf-fleet-asks:1>div.lf-fleet-choices:1>button.lf-answer:2",
+   "name": "No",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Which bracket for the thick poles?",
+   "box": [
+    89.984375,
+    746.703125,
+    44,
+    33.984375
+   ]
+  },
+  "style": "hold",
+  "route": "touch",
+  "down": {
+   "type": "pointerdown",
+   "t": 4375,
+   "control": "No",
+   "row": "Which bracket for the thick poles?",
+   "key": "0005000500050005000500050005000500050005000500050005000500050005:w:4-0-34",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 4443,
+    "control": "No",
+    "row": "Which bracket for the thick poles?",
+    "key": "0005000500050005000500050005000500050005000500050005000500050005:w:4-0-34",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet",
+   "section.lf-fleet-summary:1>div.lf-fleet-goals:1>div:1>div:1>section.lf-fleet-goal:3>ul:1>li.lf-fleet-asks:1>div.lf-fleet-choices:1>button.lf-answer:2"
+  ],
+  "found": [],
+  "ms": 1382,
+  "point": [
+   111.984375,
+   763.6953125
+  ],
+  "marks": [
+   [
+    62,
+    "go"
+   ],
+   [
+    820,
+    "down"
+   ],
+   [
+    834,
+    "up"
+   ]
+  ],
+  "frames": 61,
+  "watched": 447,
+  "worst": 13,
+  "hit": [
+   [
+    1035,
+    "target"
+   ]
+  ],
+  "picture": "06-before.jpg"
+ },
+ {
+  "what": "the session asking ends",
+  "when": "before",
+  "aimed": {
+   "control": "No",
+   "row": "Count by hour or by day?",
+   "key": "0006000600060006000600060006000600060006000600060006000600060006:w:5-0-24",
+   "in": null
+  },
+  "took": null,
+  "posted": [],
+  "pressed": [],
+  "open": null,
+  "ctl": {
+   "key": "section.lf-fleet-summary:1>div.lf-fleet-goals:1>div:1>div:1>section.lf-fleet-goal:1>ul:1>li.lf-fleet-asks:2>div.lf-fleet-choices:1>button.lf-answer:2",
+   "name": "No",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Count by hour or by day?",
+   "box": [
+    89.984375,
+    386.859375,
+    44,
+    33.984375
+   ]
+  },
+  "style": "hold",
+  "route": "touch",
+  "down": {
+   "type": "pointerdown",
+   "t": 3443,
+   "control": "No",
+   "row": "Count by hour or by day?",
+   "key": "0006000600060006000600060006000600060006000600060006000600060006:w:5-0-24",
+   "in": null
+  },
+  "clicks": [],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet",
+   "div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:2>section.lf-fleet-summary:1>div.lf-fleet-goals:1>div:1>div:1>section.lf-fleet-goal:1>ul:1>li.lf-fleet-asks:2"
+  ],
+  "found": [
+   {
+    "kind": "dims",
+    "sure": false,
+    "phase": "pointing",
+    "press": [
+     318,
+     321
+    ],
+    "from": 137,
+    "until": null,
+    "count": 2,
+    "to": 0.5,
+    "names": [
+     "Yes",
+     "Ask me later"
+    ],
+    "through": true,
+    "box": [
+     32,
+     387,
+     48,
+     34
+    ],
+    "says": "settings dimmed"
+   },
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     318,
+     321
+    ],
+    "from": 459,
+    "until": null,
+    "to": "Count the winter visitors Count by hour or by day? Yes No As",
+    "had": "2 Summary 4 Publish the winter survey2 The importer reads th",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 848,
+  "point": [
+   111.984375,
+   403.8515625
+  ],
+  "marks": [
+   [
+    64,
+    "go"
+   ],
+   [
+    382,
+    "down"
+   ],
+   [
+    385,
+    "up"
+   ]
+  ],
+  "frames": 37,
+  "watched": 449,
+  "worst": 8,
+  "hit": [
+   [
+    523,
+    "target"
+   ]
+  ],
+  "picture": "07-before.jpg"
+ },
+ {
+  "what": "an answer arrives in the thread below",
+  "when": "before",
+  "aimed": {
+   "control": "which bracket fits the thick poles? The 60 mm one. Shall I o",
+   "row": "which bracket fits the thick poles?",
+   "key": "2c5-024003131b9c",
+   "in": null
+  },
+  "took": {
+   "type": "click",
+   "t": 4882,
+   "control": "which bracket fits the thick poles? The 60 mm one. Shall I o",
+   "row": "which bracket fits the thick poles?",
+   "key": "2c5-024003131b9c",
+   "in": null
+  },
+  "posted": [],
+  "pressed": [],
+  "open": "which bracket fits the thick poles?",
+  "ctl": {
+   "key": "div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:2>section.lf-fleet-summary:1>div.lf-fleet-chat:2>nav.lf-fleet-threads:1>div.lf-rows:1>div.lf-fleet-open:1>button.lf-row:1",
+   "name": "which bracket fits the thick poles? The 60 mm one. Shall I o",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "which bracket fits the thick poles?",
+   "box": [
+    0,
+    88,
+    390,
+    63.640625
+   ]
+  },
+  "style": "hold",
+  "route": "touch",
+  "down": {
+   "type": "pointerdown",
+   "t": 4861,
+   "control": "which bracket fits the thick poles? The 60 mm one. Shall I o",
+   "row": "which bracket fits the thick poles?",
+   "key": "2c5-024003131b9c",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 4882,
+    "control": "which bracket fits the thick poles? The 60 mm one. Shall I o",
+    "row": "which bracket fits the thick poles?",
+    "key": "2c5-024003131b9c",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:2>section.lf-fleet-summary:1>header.lf-fleet-summary-head:1>div.lf-options-menu:1>button.lf-symbol-action:1",
+   "div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:2>section.lf-fleet-summary:1>div.lf-fleet-chat:2>div.lf-fleet-log:1>div:1>div:1>div.lf-page-thread:1"
+  ],
+  "found": [
+   {
+    "kind": "aim-gone",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     584,
+     587
+    ],
+    "from": 802,
+    "until": null,
+    "name": "which bracket fits the thick poles? The 60 mm one. Shall I o",
+    "why": {},
+    "says": "the control went as it was used"
+   },
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     584,
+     587
+    ],
+    "from": 802,
+    "until": null,
+    "to": "Thread, which bracket fits the thick poles?",
+    "had": "Summary options",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 1273,
+  "point": [
+   90,
+   119.8203125
+  ],
+  "marks": [
+   [
+    62,
+    "go"
+   ],
+   [
+    646,
+    "down"
+   ],
+   [
+    649,
+    "up"
+   ]
+  ],
+  "frames": 59,
+  "watched": 480,
+  "worst": 11,
+  "hit": [
+   [
+    864,
+    "none"
+   ]
+  ],
+  "picture": "08-before.jpg"
+ },
+ {
+  "what": "an answer arrives in the thread itself",
+  "when": "before",
+  "aimed": {
+   "control": "why is the count so slow? Done: 48 minutes now.",
+   "row": "why is the count so slow?",
+   "key": "e9a-2efb9685f2ab",
+   "in": null
+  },
+  "took": {
+   "type": "click",
+   "t": 4711,
+   "control": "why is the count so slow? Done: 48 minutes now.",
+   "row": "why is the count so slow?",
+   "key": "e9a-2efb9685f2ab",
+   "in": null
+  },
+  "posted": [],
+  "pressed": [],
+  "open": "why is the count so slow?",
+  "ctl": {
+   "key": "div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:2>section.lf-fleet-summary:1>div.lf-fleet-chat:2>nav.lf-fleet-threads:1>div.lf-rows:1>div.lf-fleet-open:3>button.lf-row:1",
+   "name": "why is the count so slow? Done: 48 minutes now.",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "why is the count so slow?",
+   "box": [
+    0,
+    217.28125,
+    390,
+    63.640625
+   ]
+  },
+  "style": "hold",
+  "route": "touch",
+  "down": {
+   "type": "pointerdown",
+   "t": 4691,
+   "control": "why is the count so slow? Done: 48 minutes now.",
+   "row": "why is the count so slow?",
+   "key": "e9a-2efb9685f2ab",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 4711,
+    "control": "why is the count so slow? Done: 48 minutes now.",
+    "row": "why is the count so slow?",
+    "key": "e9a-2efb9685f2ab",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:2>section.lf-fleet-summary:1>header.lf-fleet-summary-head:1>div.lf-options-menu:1>button.lf-symbol-action:1",
+   "div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:2>section.lf-fleet-summary:1>div.lf-fleet-chat:2>div.lf-fleet-log:1>div:1>div:1>div.lf-page-thread:1"
+  ],
+  "found": [
+   {
+    "kind": "aim-gone",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     649,
+     652
+    ],
+    "from": 988,
+    "until": null,
+    "name": "why is the count so slow? Done: 48 minutes now.",
+    "why": {},
+    "says": "the control went as it was used"
+   },
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     649,
+     652
+    ],
+    "from": 988,
+    "until": null,
+    "to": "Thread, why is the count so slow?",
+    "had": "Summary options",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 2637,
+  "point": [
+   90,
+   249.1015625
+  ],
+  "marks": [
+   [
+    61,
+    "go"
+   ],
+   [
+    710,
+    "down"
+   ],
+   [
+    713,
+    "up"
+   ]
+  ],
+  "frames": 95,
+  "watched": 526,
+  "worst": 19,
+  "hit": [
+   [
+    1049,
+    "none"
+   ]
+  ],
+  "picture": "09-before.jpg"
+ },
+ {
+  "what": "the agent starts a thread",
+  "when": "before",
+  "aimed": {
+   "control": "why is the count so slow? Done: 41 minutes now.",
+   "row": "why is the count so slow?",
+   "key": "e9a-2efb9685f2ab",
+   "in": null
+  },
+  "took": {
+   "type": "click",
+   "t": 5171,
+   "control": "why is the count so slow? Done: 41 minutes now.",
+   "row": "why is the count so slow?",
+   "key": "e9a-2efb9685f2ab",
+   "in": null
+  },
+  "posted": [],
+  "pressed": [],
+  "open": "why is the count so slow?",
+  "ctl": {
+   "key": "div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:2>section.lf-fleet-summary:1>div.lf-fleet-chat:2>nav.lf-fleet-threads:1>div.lf-rows:1>div.lf-fleet-open:3>button.lf-row:1",
+   "name": "why is the count so slow? Done: 41 minutes now.",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "why is the count so slow?",
+   "box": [
+    0,
+    217.28125,
+    390,
+    63.640625
+   ]
+  },
+  "style": "hold",
+  "route": "touch",
+  "down": {
+   "type": "pointerdown",
+   "t": 5116,
+   "control": "why is the count so slow? Done: 41 minutes now.",
+   "row": "why is the count so slow?",
+   "key": "e9a-2efb9685f2ab",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 5171,
+    "control": "why is the count so slow? Done: 41 minutes now.",
+    "row": "why is the count so slow?",
+    "key": "e9a-2efb9685f2ab",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:2>section.lf-fleet-summary:1>header.lf-fleet-summary-head:1>div.lf-options-menu:1>button.lf-symbol-action:1",
+   "div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:2>section.lf-fleet-summary:1>div.lf-fleet-chat:2>div.lf-fleet-log:1>div:1>div:1>div.lf-page-thread:1"
+  ],
+  "found": [
+   {
+    "kind": "aim-gone",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     870,
+     873
+    ],
+    "from": 1287,
+    "until": null,
+    "name": "why is the count so slow? Done: 41 minutes now.",
+    "why": {},
+    "says": "the control went as it was used"
+   },
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     870,
+     873
+    ],
+    "from": 1287,
+    "until": null,
+    "to": "Thread, why is the count so slow?",
+    "had": "Summary options",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 1746,
+  "point": [
+   90,
+   249.1015625
+  ],
+  "marks": [
+   [
+    62,
+    "go"
+   ],
+   [
+    932,
+    "down"
+   ],
+   [
+    935,
+    "up"
+   ]
+  ],
+  "frames": 69,
+  "watched": 531,
+  "worst": 68,
+  "hit": [
+   [
+    1349,
+    "none"
+   ]
+  ],
+  "picture": "10-before.jpg"
+ },
+ {
+  "what": "the agent resolves the thread above",
+  "when": "before",
+  "aimed": {
+   "control": "did anything get merged without a review? One was: the new c",
+   "row": "did anything get merged without a review?",
+   "key": "85d-25e1b2192578",
+   "in": null
+  },
+  "took": {
+   "type": "click",
+   "t": 4707,
+   "control": "did anything get merged without a review? One was: the new c",
+   "row": "did anything get merged without a review?",
+   "key": "85d-25e1b2192578",
+   "in": null
+  },
+  "posted": [],
+  "pressed": [],
+  "open": "did anything get merged without a review?",
+  "ctl": {
+   "key": "div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:2>section.lf-fleet-summary:1>div.lf-fleet-chat:2>nav.lf-fleet-threads:1>div.lf-rows:1>div.lf-fleet-open:3>button.lf-row:1",
+   "name": "did anything get merged without a review? One was: the new c",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "did anything get merged without a review?",
+   "box": [
+    0,
+    217.28125,
+    390,
+    63.640625
+   ]
+  },
+  "style": "hold",
+  "route": "touch",
+  "down": {
+   "type": "pointerdown",
+   "t": 4684,
+   "control": "did anything get merged without a review? One was: the new c",
+   "row": "did anything get merged without a review?",
+   "key": "85d-25e1b2192578",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 4707,
+    "control": "did anything get merged without a review? One was: the new c",
+    "row": "did anything get merged without a review?",
+    "key": "85d-25e1b2192578",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:2>section.lf-fleet-summary:1>header.lf-fleet-summary-head:1>div.lf-options-menu:1>button.lf-symbol-action:1",
+   "div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:2>section.lf-fleet-summary:1>div.lf-fleet-chat:2>div.lf-fleet-log:1>div:1>div:1>div.lf-page-thread:1"
+  ],
+  "found": [
+   {
+    "kind": "aim-gone",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     505,
+     509
+    ],
+    "from": 931,
+    "until": null,
+    "name": "did anything get merged without a review? One was: the new c",
+    "why": {},
+    "says": "the control went as it was used"
+   },
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     505,
+     509
+    ],
+    "from": 931,
+    "until": null,
+    "to": "Thread, did anything get merged without a review?",
+    "had": "Summary options",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 1323,
+  "point": [
+   90,
+   249.1015625
+  ],
+  "marks": [
+   [
+    61,
+    "go"
+   ],
+   [
+    566,
+    "down"
+   ],
+   [
+    570,
+    "up"
+   ]
+  ],
+  "frames": 51,
+  "watched": 485,
+  "worst": 9,
+  "hit": [
+   [
+    992,
+    "none"
+   ]
+  ],
+  "picture": "11-before.jpg"
+ }
+]

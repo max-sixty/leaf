@@ -1,0 +1,10 @@
+[
+ {
+  "what": "on a row by key: the session closes one of two pages",
+  "ok": false,
+  "then": "nothing",
+  "down": "button|Count the winter visitors|lf-ui-face",
+  "opened": "Count the winter visitors",
+  "picture": "30.jpg"
+ }
+]

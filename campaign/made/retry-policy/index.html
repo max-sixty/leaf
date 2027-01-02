@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Payment retry settings</title>
+<meta name="description" content="Try retry settings against a made-up payment provider outage and see the load on the provider and what customers get.">
+<link rel="stylesheet" href="/page/styles.css">
+<script type="module" src="/page/page.js"></script>
+</head>
+<body>
+<main>
+<header>
+  <h1>How should we retry when the payment provider falls over?</h1>
+  <p id="outage">A made-up outage: at 0:20 the provider stops answering. At 0:30 it crashes, and every call it was holding fails at once. At 1:00 it’s fixed. All the while, 100 customers press Pay every second, and it can take 150 payments a second.</p>
+  <p id="sending">The settings start on values I made up, so put yours in first. Sending gives me the settings and their result. It changes nothing in your service.</p>
+</header>
+
+<lf-playground id="retry-settings" label="Which retry settings should we use?" controls="rail">
+  <form>
+    <fieldset>
+      <button id="preset-hard" commandfor="retry-settings" command="--set" value="retries=5&amp;wait=1&amp;growth=same&amp;vary=0&amp;giveup=30"><span>Retry hard</span></button>
+      <button id="preset-none" commandfor="retry-settings" command="--set" value="retries=0"><span>Don’t retry</span></button>
+      <button id="preset-spread" commandfor="retry-settings" command="--set" value="retries=2&amp;wait=5&amp;growth=double&amp;vary=50&amp;giveup=20"><span class="lf-recommended">Few and spread out</span></button>
+    </fieldset>
+    <fieldset>
+      <label id="set-retries" for="retries">Retries after the first try: <output for="retries">5</output>
+        <input type="range" id="retries" name="retries" min="0" max="8" value="5"></label>
+      <label id="set-wait" for="wait">Wait before the first retry: <output for="wait">1</output> s
+        <input type="range" id="wait" name="wait" min="0.1" max="10" step="0.1" value="1"></label>
+      <fieldset id="set-growth">
+        <legend>Each later wait</legend>
+        <label id="growth-same"><input type="radio" name="growth" value="same" checked> <span>Stays the same</span></label>
+        <label id="growth-double"><input type="radio" name="growth" value="double"> <span>Doubles</span></label>
+      </fieldset>
+      <label id="set-vary" for="vary">Waits vary by up to ±<output for="vary">0</output>%
+        <input type="range" id="vary" name="vary" min="0" max="100" step="5" value="0"></label>
+      <label id="set-giveup" for="giveup">Give up <output for="giveup">30</output> s after they press Pay
+        <input type="range" id="giveup" name="giveup" min="1" max="60" value="30"></label>
+    </fieldset>
+    <footer>
+      <button>Send these settings</button>
+      <button type="reset">Reset</button>
+      <output name="summary" id="summary"></output>
+    </footer>
+  </form>
+
+  <div id="result">
+    <div id="verdict" aria-live="polite"><h2 id="verdict-head"></h2><p id="verdict-why"></p></div>
+    <dl id="numbers">
+      <div id="n-failed"><dt>Payments failed</dt><dd></dd><dd class="base"></dd></div>
+      <div id="n-late"><dt>Paid after over 3 s</dt><dd></dd><dd class="base"></dd></div>
+      <div id="n-peak"><dt>Most calls in a second</dt><dd></dd><dd class="base"></dd></div>
+      <div id="n-clear"><dt>Provider keeping up from</dt><dd></dd><dd class="base"></dd></div>
+    </dl>
+    <figure id="load">
+      <figcaption><h3>Load on the provider</h3> <span>calls a second</span>
+        <ul class="legend"><li class="first">First tries</li><li class="retry">Retries</li></ul></figcaption>
+      <svg id="load-chart" role="img"></svg>
+    </figure>
+    <figure id="customers">
+      <figcaption><h3>What customers get</h3> <span>out of 100 who press Pay each second</span>
+        <ul class="legend"><li class="prompt">Paid within 3 s</li><li class="late">Paid after longer</li><li class="failed">Payment failed</li></ul></figcaption>
+      <svg id="customers-chart" role="img"></svg>
+    </figure>
+    <div id="tip" hidden></div>
+  </div>
+
+  <section id="one" aria-label="One customer">
+    <div id="screen">
+      <p class="order"><span>Two concert tickets</span><span>£84.00</span></p>
+      <p id="screen-end"></p>
+      <p id="screen-wait"></p>
+    </div>
+    <div id="story">
+      <label id="set-at" for="at">Follow one customer who presses Pay at <output id="at-says"></output>
+        <input type="range" id="at" form="" min="0" max="179" value="45"></label>
+      <p id="story-words"></p>
+      <svg id="story-chart" role="img"></svg>
+    </div>
+  </section>
+</lf-playground>
+
+<section id="assumes">
+  <h2>What this leaves out</h2>
+  <p>The outage and all its numbers are invented, so use it to compare settings, not to forecast. The provider’s capacity and how your calls time out would change the results most. If you have either, send it and I’ll put it in.</p>
+  <ul>
+    <li id="assume-refusal"><strong>Saying no costs the provider work.</strong> Here, refusing a call takes 30% of the work of a payment. That is how retries hold it down: at 500 calls a second it has no room left to take any.</li>
+    <li id="assume-double"><strong>A call that hangs may still have charged the card.</strong> Here it never does. In your service, each retry needs to carry the same idempotency key, or some customers will pay twice.</li>
+    <li id="assume-patience"><strong>Customers here wait for an answer and don’t press Pay again.</strong> Real ones leave or try again, so long waits are worse than they look.</li>
+    <li id="assume-giveup"><strong>Giving up is per customer.</strong> If the next try would start after the limit, they’re told at once. Nothing here stops all calls when the provider is clearly down (a circuit breaker).</li>
+  </ul>
+  <details id="table"><summary>The same numbers as a table</summary>
+    <div class="lf-scroll"><table id="numbers-table">
+      <thead><tr><th>Time</th><th>First tries</th><th>Retries</th><th>Refused</th><th>Paid within 3 s</th><th>Paid after longer</th><th>Failed</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table></div>
+    <p>Totals for each 10 seconds. The three customer columns count people by when they pressed Pay. Calls left hanging from 0:20 to 0:30 aren’t counted as refused.</p>
+  </details>
+</section>
+</main>
+</body>
+</html>

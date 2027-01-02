@@ -114,7 +114,7 @@ type Session = Readonly<{
   session: string;
   name: string;
   cwd: string | null;
-  state?: "awaiting_user" | "running" | "idle";
+  state?: "awaiting_user" | "stalled" | "running" | "idle";
   acted: string | number | null;
 }>;
 
@@ -124,6 +124,30 @@ const claudeCodeRegistry = () => join(claudeHome(), "sessions");
 /** What the registry records of the session at `pid`. */
 const claudeCodeRecord = (pid: number) =>
   JSON.parse(readFileSync(join(claudeCodeRegistry(), `${pid}.json`), "utf8"));
+
+/** Whether the last thing said in a session is that a request failed, which Claude Code's
+ *  list calls idle and only the session's transcript tells. */
+function claudeCodeFailed(session: string, env: Environment): boolean {
+  const projects = join(claudeHome(), "projects");
+  if (!isDirectory(projects)) return false;
+  const transcript = readdirSync(projects)
+    .map((project) => join(projects, project, `${session}.jsonl`))
+    .find(isFile);
+  if (!transcript) return false;
+  const { stdout } = run(["tail", "-c", "262144", transcript], env);
+  for (const line of stdout.split("\n").reverse()) {
+    let entry: { type?: string; isApiErrorMessage?: boolean };
+    try {
+      entry = JSON.parse(line);
+    } catch {
+      // The tail's first line may be cut, and its last is empty.
+      continue;
+    }
+    if (entry.type === "user" || entry.type === "assistant")
+      return entry.isApiErrorMessage === true;
+  }
+  return false;
+}
 
 const STATES = { waiting: "awaiting_user", busy: "running" } as const;
 
@@ -144,7 +168,9 @@ const claudeCodeSessions = (env: Environment): readonly Session[] =>
                 session: entry.sessionId,
                 name: entry.name || "",
                 cwd: entry.cwd ?? null,
-                state: STATES[entry.status as keyof typeof STATES] ?? "idle",
+                state:
+                  STATES[entry.status as keyof typeof STATES] ??
+                  (claudeCodeFailed(entry.sessionId, env) ? "stalled" : "idle"),
                 // `claude agents` doesn't date the status, so it hides a turn that began
                 // and ended between two readings.
                 acted:

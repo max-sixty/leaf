@@ -842,7 +842,7 @@ export function buildRailSections(
     unpaged.filter(
       ({ session, state }) => (started.has(session) ? undefined : state) === wanted,
     );
-  const waiting = doing("awaiting_user");
+  const waiting = [...doing("awaiting_user"), ...doing("stalled")];
   const working = doing("running");
   const idle = doing("idle");
   const sections: RailSection[] = [];
@@ -972,6 +972,7 @@ export function sessionStanding({ harness, state }: FleetSession): WorkStatus | 
   if (!state) return null;
   const words = {
     awaiting_user: `Waiting for you in ${HARNESS_NAMES[harness]}`,
+    stalled: "Stopped",
     running: "Working",
     idle: "Idle",
   };

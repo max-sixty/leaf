@@ -1277,6 +1277,18 @@ describe("packages/fleet/scripts/sessions.ts", () => {
         path.join(claudeDir, "sessions", "8.json"),
         '{"entrypoint": "sdk-cli"}',
       );
+      // Claude Code lists a session whose last turn failed as idle.
+      const project = path.join(claudeDir, "projects", "-w-bench");
+      yield* fs.makeDirectory(project, { recursive: true });
+      yield* fs.writeFileString(
+        path.join(project, "cc-1.jsonl"),
+        [
+          '{"type":"user"}',
+          '{"type":"assistant","isApiErrorMessage":true}',
+          '{"type":"mode"}',
+          "",
+        ].join("\n"),
+      );
 
       const chats = [
         {
@@ -1360,7 +1372,7 @@ describe("packages/fleet/scripts/sessions.ts", () => {
           session: "cc-1",
           name: "Fix the bench",
           cwd: "/w/bench",
-          state: "idle",
+          state: "stalled",
           acted: 1200,
         },
         {

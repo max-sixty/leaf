@@ -1532,10 +1532,11 @@ function renderUnpaged(
   const place = sessionPlace(session);
   const standing = sessionStanding(session);
   const waits = standing?.mark === "awaiting_user";
+  const attention = waits || standing?.mark === "stalled";
   const subtitle: RowSubtitle = asking
     ? requestLine(asking, "Page requested")
     : standing && standing.mark !== "idle"
-      ? { ...standing, tone: waits ? "danger" : "default" }
+      ? { ...standing, tone: waits ? "danger" : attention ? "warn" : "default" }
       : { text: place, voice: "interface", tone: "default", dated: false };
   const tip = {
     side: "inline-end",
@@ -1568,7 +1569,7 @@ function renderUnpaged(
             rowPress(
               h,
               about,
-              waits,
+              attention,
               FleetMessage.OpenAnswer({ thread }),
               lines,
               readonly,
@@ -1577,7 +1578,7 @@ function renderUnpaged(
           )
         : h.div
             .class("lf-fleet-row lf-row-plain")
-            .attr("data-lf-attention", waits ? "1" : undefined)
+            .attr("data-lf-attention", attention ? "1" : undefined)
             .attr("title", asking ? `${name}\n${place}` : undefined)
             .children(lines),
       asking

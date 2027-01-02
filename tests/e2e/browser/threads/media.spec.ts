@@ -574,15 +574,16 @@ test("Left and Right step through the images the page opens", async ({
 });
 
 test(
-  "an image grows from its place on the page, which stays empty while the image shows",
+  "an image grows from its place on the page and goes back to it as the viewer closes",
   { tag: ["@firefox", "@webkit"] },
   async ({ page, serve }) => {
-    // A cropped picture, and a growth that lasts a minute, so each reading places it.
+    // A cropped picture, and moves that last a minute, so each reading places them.
     const served = await serve(
       leafPage(
         "Images",
         `<h1>Images</h1><p><img id="solo" src="${SHOT_SRC.after}" alt="Solo"></p>` +
-          `<p><img src="${SHOT_SRC.before}" width="120" height="60" alt="Next"></p>`,
+          `<p><img id="next" src="${SHOT_SRC.before}" width="120" height="60" alt="Next"></p>` +
+          `<div style="height:3000px"></div>`,
         {
           head: "<style>:root{--lf-motion-fold:60s}#solo{width:90px;height:90px;object-fit:cover}</style>",
         },
@@ -592,10 +593,13 @@ test(
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await openPage(page, served.url);
     const solo = page.locator("#solo");
+    const next = page.locator("#next");
     const viewer = viewerOf(page);
     const shown = viewer.locator("img.pswp__img");
-    const at = (progress: number) =>
-      shown.evaluate((image, progress) => {
+    // The image on its way back, over the page.
+    const back = page.locator(".lf-chrome > img:popover-open");
+    const at = (moving: Locator, progress: number) =>
+      moving.evaluate((image, progress) => {
         for (const played of document.getAnimations()) {
           if (played.effect?.getTiming().duration !== 60_000) continue;
           played.pause();
@@ -604,33 +608,80 @@ test(
         const { x, y, width, height } = image.getBoundingClientRect();
         return { x, y, width, height };
       }, progress);
+    const finish = (moving: Locator) =>
+      moving.evaluate((image) => {
+        for (const played of image.getAnimations()) played.finish();
+      });
+    type Place = Awaited<ReturnType<typeof at>>;
+    const expectAt = (drawn: Place, place: Place) => {
+      for (const side of ["x", "y", "width", "height"] as const)
+        expect(drawn[side]).toBeCloseTo(place[side], 0);
+    };
     const place = (await solo.boundingBox())!;
 
     await solo.click();
     await expect(shown).toBeVisible();
     await expect(btn(viewer, "Close image viewer")).toBeFocused();
-    const start = await at(0);
-    for (const side of ["x", "y", "width", "height"] as const)
-      expect(start[side]).toBeCloseTo(place[side], 0);
-    await expect(solo).toHaveCSS("opacity", "0");
-    expect((await at(0.3)).width).toBeGreaterThan(start.width);
+    expectAt(await at(shown, 0), place);
+    await expect(solo).toHaveCSS("filter", "opacity(0)");
 
-    await closeEsc(page, viewer);
-    await expect(solo).toHaveCSS("opacity", "1");
-
-    // The page shows through the viewer's ground, so its copy stays out of sight after
-    // the growth, until the viewer shows another image.
-    await solo.click();
-    await expect(shown).toBeVisible();
-    await shown.evaluate((image) => {
-      for (const played of image.getAnimations()) played.finish();
+    await test.step("a close on the way turns it back from where it is", async () => {
+      const midway = await at(shown, 0.1);
+      expect(midway.width).toBeGreaterThan(place.width);
+      await page.keyboard.press("Escape");
+      expect(await viewer.count()).toBe(0);
+      expectAt(await at(back, 0), midway);
+      await expect(solo).toHaveCSS("filter", "opacity(0)");
     });
-    await rendered(page);
-    expect((await shown.boundingBox())!.width).toBeGreaterThan(place.width);
-    await expect(solo).toHaveCSS("opacity", "0");
-    await page.keyboard.press("ArrowRight");
-    await expect(shown).toHaveAttribute("alt", "Next");
-    await expect(solo).toHaveCSS("opacity", "1");
+
+    await test.step("the next key is the page's, and opening again ends the move", async () => {
+      expect(await solo.evaluate((image) => image === document.activeElement)).toBe(
+        true,
+      );
+      await page.keyboard.press("Enter");
+      await expect(shown).toBeVisible();
+      await expect(back).toHaveCount(0);
+    });
+
+    await test.step("the page's copy is out of sight until the image is home", async () => {
+      await finish(shown);
+      await rendered(page);
+      const open = (await shown.boundingBox())!;
+      expect(open.width).toBeGreaterThan(place.width);
+      await expect(solo).toHaveCSS("filter", "opacity(0)");
+      await page.keyboard.press("Escape");
+      expectAt(await at(back, 0), open);
+      expectAt(await at(back, 0.9999), place);
+      await expect(solo).toHaveCSS("filter", "opacity(0)");
+      await finish(back);
+      await expect(back).toHaveCount(0);
+      await expect(solo).toHaveCSS("filter", "none");
+    });
+
+    await test.step("an image stepped to goes to its own place, and a scroll ends it", async () => {
+      await solo.click();
+      await expect(shown).toBeVisible();
+      await page.keyboard.press("ArrowRight");
+      await expect(shown).toHaveAttribute("alt", "Next");
+      await expect(solo).toHaveCSS("filter", "none");
+      await expect(next).toHaveCSS("filter", "opacity(0)");
+      await page.keyboard.press("Escape");
+      expectAt(await at(back, 0.9999), (await next.boundingBox())!);
+      await expect(next).toHaveCSS("filter", "opacity(0)");
+      await page.mouse.wheel(0, 40);
+      await expect(back).toHaveCount(0);
+      await expect(next).toHaveCSS("filter", "none");
+    });
+
+    await test.step("a user who asked for less motion sees it close at once", async () => {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await solo.click();
+      await expect(shown).toBeVisible();
+      await expect(solo).toHaveCSS("filter", "opacity(0)");
+      await page.keyboard.press("Escape");
+      expect(await back.count()).toBe(0);
+      await expect(solo).toHaveCSS("filter", "none");
+    });
   },
 );
 

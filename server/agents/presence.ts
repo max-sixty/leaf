@@ -239,6 +239,8 @@ export interface LiveFacts {
   /** Whether a process has the session open, so that a wake it couldn't take is sent
    *  again once one does. The page's server alone reads it. */
   readonly session_open: boolean;
+  /** The command that opens the session, where only the user can start it again. */
+  readonly reopen: string | null;
 }
 
 /** What a page is served of `LiveFacts`. */
@@ -332,6 +334,7 @@ export const presenceFingerprint = (facts: ServedFacts): string =>
       facts.failure,
       facts.session_name,
       facts.input_wakes,
+      facts.reopen,
       facts.held,
     ]),
   ).slice(0, 8);
@@ -615,7 +618,7 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
             ? yield* harnesses.lastAnswer(activeHarness, over.from, over.to)
             : null;
 
-        const [listening, sessionState, sessionName, inputWakes, open] =
+        const [listening, sessionState, sessionName, inputWakes, open, reopen] =
           yield* Effect.all(
             [
               withProcess
@@ -635,6 +638,9 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
               activeHarness !== null
                 ? harnesses.sessionOpen(activeHarness)
                 : Effect.succeed(false),
+              activeHarness !== null
+                ? harnesses.reopenCommand(activeHarness)
+                : Effect.succeed(null),
             ],
             { concurrency: "unbounded" },
           );
@@ -673,8 +679,10 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
           failure: last?.why ?? null,
           held: askedCall(liveTurn, sessionState) ?? sessionState?.refused ?? null,
           session_name: sessionName,
-          input_wakes: !failed && (inputWakes || opening),
+          // A wake sent as the user quit opens nothing.
+          input_wakes: !failed && (inputWakes || (opening && reopen === null)),
           session_open: open,
+          reopen,
         };
       });
 

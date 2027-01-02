@@ -142,6 +142,7 @@ export interface HarnessesService {
   ) => Effect.Effect<string | null, RefusedError>;
   readonly inputWakes: (harness: HarnessInstance) => Effect.Effect<boolean>;
   readonly sessionOpen: (harness: HarnessInstance) => Effect.Effect<boolean>;
+  readonly reopenCommand: (harness: HarnessInstance) => Effect.Effect<string | null>;
   readonly messageIdentity: Effect.Effect<
     { readonly agent: string; readonly session: string } | undefined
   >;
@@ -172,7 +173,6 @@ export interface HarnessesService {
     harness: HarnessInstance,
   ) => Effect.Effect<string | undefined, PlatformError.PlatformError>;
   readonly hooksSilent: (harness: HarnessInstance) => Effect.Effect<boolean>;
-  readonly standsAside: (harness: HarnessInstance) => Effect.Effect<boolean>;
   readonly turnTakesInput: (harness: HarnessInstance) => Effect.Effect<boolean>;
   readonly watcherLive: (
     harness: HarnessInstance,
@@ -432,6 +432,8 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
           runtimes[harness.name].movedFrom?.(harness) ?? Effect.succeed(null),
         sessionOpen: (harness) =>
           runtimes[harness.name].sessionOpen?.(harness) ?? Effect.succeed(true),
+        reopenCommand: (harness) =>
+          runtimes[harness.name].reopenCommand?.(harness) ?? Effect.succeed(null),
         inputWakes: (harness) =>
           runtimes[harness.name].inputWakes?.(harness) ?? Effect.succeed(false),
         messageIdentity,
@@ -451,8 +453,6 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
           Effect.succeed([]),
         transcriptPath: (harness) =>
           runtimes[harness.name].transcriptPath?.(harness.session) ?? Effect.undefined,
-        standsAside: (harness) =>
-          runtimes[harness.name].standsAside?.(harness) ?? Effect.succeed(false),
         hooksSilent: (harness) =>
           runtimes[harness.name].hooksSilent?.() ?? Effect.succeed(false),
         turnTakesInput: (harness) => hooksRanFor(harness.session),

@@ -428,10 +428,9 @@
               <tr id="timing-closed">
                 <th scope="row">Closed</th>
                 <td>
-                  Claude Code answers it without a terminal, in the permission mode you
-                  left, and says so if something needed your approval.
-                  <code>claude -c</code> opens the conversation with that answer in it.
-                  In Antigravity, waits until you open its app again or send
+                  In Claude Code, waits until you open the conversation again. The page
+                  gives the command that does. In Antigravity, waits until you open its
+                  app again or send
                   <code>agy</code> a message. With other agents, the page’s server stops
                   when its session closes. A tab left open still shows the page. What
                   you do there waits until the server is back. Keep the tab open until
@@ -617,7 +616,7 @@
             The headless browser is the one you have installed, with a new, empty
             profile. Leaf also runs your agent’s own commands, such as
             <code>codex app-server</code> to name a comment thread and
-            <code>claude --resume</code> to wake an idle session.
+            <code>claude --bg --resume</code> to wake a background session.
           </p>
         </details>
 

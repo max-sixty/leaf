@@ -279,6 +279,24 @@ test("away asks for a nudge only once an update is stranded", () => {
   );
 });
 
+test("a session the user closed says so, and how to open it again", () => {
+  const reopen = "cd /work && claude --resume s-1";
+  const closed = (activity) =>
+    pageStatus(readAtom, state({ ...activity, detail: "", reopen }));
+  const words = [
+    "Claude is closed",
+    "Claude is closed. Answers and comments are saved. Claude gets them when you open this conversation again.",
+  ];
+  for (const [activity, asks] of [
+    [AWAY, false],
+    [STRANDED, true],
+  ]) {
+    const status = closed(activity);
+    assert.deepEqual([status.summary, status.explanation], words);
+    assert.deepEqual([status.asks, status.reopen], [asks, reopen]);
+  }
+});
+
 test("each reading the user acts on differently has a kind of its own", () => {
   const kinds = [WORKING, TERMINAL, READY, QUIET, STOPPED, AWAY, STRANDED, GONE].map(
     (reading) => pageStatus(readAtom, state(reading)).kind,

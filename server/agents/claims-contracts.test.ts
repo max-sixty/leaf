@@ -641,10 +641,8 @@ describe("agents/claims contracts", () => {
 
       // 1. Background job nudge resumes via `claude --bg --resume` ONLY when worker is dead.
       const spawned: Array<ReadonlyArray<string>> = [];
-      let spawnedIn: string | undefined;
-      const stubSpawner = mockSpawnerLayer((command, args, cwd) => {
+      const stubSpawner = mockSpawnerLayer((command, args) => {
         spawned.push([command, ...args]);
-        spawnedIn = cwd;
         return {};
       });
       const workerRec = p.join(claudeCfg, "sessions", "999999999.json");
@@ -695,77 +693,38 @@ describe("agents/claims contracts", () => {
       );
       assert.deepStrictEqual(spawned, []);
 
-      // A terminal's conversation reopens where it ran, once no process has it open, for
-      // one printed turn in the permission mode it had last.
-      const transcript = p.join(dir, "s9.jsonl");
-      yield* fs.writeFileString(
-        transcript,
-        ["plan", "acceptEdits"]
-          .map(
-            (permissionMode) =>
-              `{"type":"permission-mode","permissionMode":"${permissionMode}"}\n`,
-          )
-          .join(""),
-      );
-      yield* inEnv(spEnv, function* () {
-        const sessions = yield* Sessions;
-        yield* sessions.recordTranscript(yield* sessions.promptTurn("s9"), transcript);
-      });
-      const conversationH = (pid?: number): HarnessInstance => ({
+      // One the user stopped at work, or a conversation whose terminal they closed, only
+      // they start again. Its command names its folder while that is there.
+      yield* fs.remove(workerRec);
+      yield* writeJson(p.join(dir, "job", "state.json"), { state: "stopped" });
+      const conversationH = (folder: string, pid?: number): HarnessInstance => ({
         name: "claude-code",
         session: "s9",
         agent: "Claude",
-        saved: { kind: "conversation", folder: dir, pid },
+        saved: { kind: "conversation", folder, pid },
       });
       yield* inEnv(
         spEnv,
         function* () {
           const hs = yield* Harnesses;
-          const reopens = (h: HarnessInstance) =>
-            Effect.all([hs.inputWakes(h), hs.nudge(h, () => line, { title: "Leaf" })]);
-          assert.deepStrictEqual(yield* reopens(conversationH()), [false, false]);
-          yield* fs.remove(p.join(claudeCfg, "sessions", "999999999.json"));
-          assert.deepStrictEqual(yield* reopens(conversationH(process.pid)), [
-            false,
-            false,
-          ]);
-          assert.deepStrictEqual(spawned, []);
-          assert.deepStrictEqual(yield* reopens(conversationH()), [true, true]);
+          const command = "claude --resume s9";
+          for (const [closed, reopen] of [
+            [
+              { ...jobH, saved: { ...jobH.saved!, folder: dir } },
+              `cd ${dir} && ${command}`,
+            ],
+            [conversationH(dir), `cd ${dir} && ${command}`],
+            [conversationH(p.join(dir, "removed")), command],
+            [conversationH(dir, process.pid), null],
+          ] as const) {
+            assert.isFalse(yield* hs.inputWakes(closed));
+            assert.isFalse(yield* hs.nudge(closed, () => line, { title: "Leaf" }));
+            assert.strictEqual(yield* hs.reopenCommand(closed), reopen);
+          }
         },
         { spawner: stubSpawner },
       );
-      const [printed] = spawned;
-      const [allow, rest] = [
-        printed!.indexOf("--allowedTools"),
-        printed!.indexOf("--"),
-      ];
-      assert.deepStrictEqual(printed!.slice(0, allow), [
-        "claude",
-        "-p",
-        "--resume",
-        "s9",
-        "--permission-mode",
-        "acceptEdits",
-      ]);
-      const allowed = printed!.slice(allow + 1, rest);
-      assert.include(allowed, "Bash(leaf thread:*)");
-      assert.notInclude(allowed, "Bash(leaf page init:*)");
-      assert.isTrue(printed!.at(-1)!.startsWith(line));
-      assert.strictEqual(spawnedIn, dir);
-      const removed = {
-        ...conversationH(),
-        saved: { kind: "conversation", folder: p.join(dir, "removed") },
-      } as const;
-      yield* inEnv(
-        spEnv,
-        function* () {
-          const hs = yield* Harnesses;
-          assert.isFalse(yield* hs.inputWakes(removed));
-          assert.isFalse(yield* hs.nudge(removed, () => line, { title: "Leaf" }));
-        },
-        { spawner: stubSpawner },
-      );
-      assert.lengthOf(spawned, 1);
+      assert.deepStrictEqual(spawned, []);
 
       // 2. Claim naming an unknown harness still reads its session and Stop hook ignores it.
       const unkPage = yield* makePage(dir, "unknown-harness");

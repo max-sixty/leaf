@@ -2186,6 +2186,19 @@
     white-space: normal;
     text-wrap: pretty;
   }
+  .lf-fp-command {
+    display: flex;
+    gap: 4px;
+    align-items: start;
+    grid-column: 2 / -1;
+    margin-top: 3px;
+  }
+  .lf-fp-command > code {
+    flex: 1;
+    min-width: 0;
+    color: var(--lf-ink);
+    overflow-wrap: anywhere;
+  }
   /* While the menu stands, each part keeps the lines its first status took
      (panel/menu-view.ts, `HoldMenuLines`). */
   .lf-fp-state[data-lf-held-lines] > :is(.lf-fp-summary, .lf-fp-explain) {

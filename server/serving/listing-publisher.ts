@@ -58,7 +58,12 @@ export interface ReadListingResult {
 
 /** Compact activity subset published to `page-listings/*.json`. */
 export const compactActivity = (activity: ServedActivity): ServedCompactActivity => {
-  const { detail_source: _detailSource, answers: _answers, ...compact } = activity;
+  const {
+    detail_source: _detailSource,
+    answers: _answers,
+    reopen: _reopen,
+    ...compact
+  } = activity;
   return compact;
 };
 

@@ -144,7 +144,7 @@ export interface HarnessInstance {
   readonly name: HarnessName;
   readonly session: string;
   readonly agent: string;
-  /** What input can start the session again from once no process runs it. */
+  /** What the session can start again from once no process runs it. */
   readonly saved?:
     | (Extract<SessionOwner, { kind: "job" | "conversation" }> & {
         readonly folder?: string | undefined;
@@ -226,6 +226,8 @@ export interface HarnessRuntime {
    * read (`watchServiceLifetime`).
    */
   readonly sessionOpen?: (harness: HarnessInstance) => Effect.Effect<boolean>;
+  /** The command that opens a session only the user can start again, or null. */
+  readonly reopenCommand?: (harness: HarnessInstance) => Effect.Effect<string | null>;
   readonly normalizeHookPayload?: (
     payload: HookPayload,
   ) => Effect.Effect<HookPayload, PlatformError.PlatformError>;
@@ -256,8 +258,6 @@ export interface HarnessRuntime {
     listening: boolean,
   ) => Effect.Effect<boolean>;
   readonly hooksSilent?: () => Effect.Effect<boolean>;
-  /** Whether the process a hook runs for leaves the session's turn to another. */
-  readonly standsAside?: (harness: HarnessInstance) => Effect.Effect<boolean>;
   readonly processRuns?: () => Effect.Effect<boolean>;
   readonly runAck?: (command: string) => string;
   readonly inputUnpicked: (pageDir: string, listening: boolean) => string;

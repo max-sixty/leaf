@@ -43,6 +43,7 @@ type Status = {
   explanation: string;
   adds: string;
   asks?: boolean;
+  reopen?: string | null;
   summaryParts?: Said[];
   explanationParts?: Said[];
   addsParts?: Said[];
@@ -173,6 +174,7 @@ function statusWords({
   work,
   refused,
   failure,
+  closed,
 }: {
   agent: string;
   dated: string;
@@ -189,6 +191,7 @@ function statusWords({
   work: Said;
   refused: Said | null;
   failure: string | null;
+  closed: boolean;
 }): [Words, Words, Words, boolean?] {
   if (refused) return [refused, refused, "", true];
   if (presence === "gone") {
@@ -263,6 +266,12 @@ function statusWords({
         saved,
       ],
     ];
+  // The user closed the session, so only they can start it again. The menu gives the
+  // command that does (`reopen`).
+  if (closed) {
+    const rest = `${saved} ${agent} gets them when you open this conversation again.`;
+    return [`${agent} is closed`, `${agent} is closed. ${rest}`, rest, blocked];
+  }
   // Away means nothing can wake the agent when the user sends input
   // (server/records/activity.ts), so once an update is stranded the page asks the user
   // to prompt the agent directly in its own window rather than commenting again.
@@ -435,6 +444,7 @@ export function pageStatus(
     work: facts.work,
     refused: activity.refused ? refusedInAgent(agent, activity.refused) : null,
     failure: activity.failure?.replace(/\.$/, "") ?? null,
+    closed: Boolean(activity.reopen),
   });
   const summaryParts = textParts(summaryWords);
   const explanationParts = textParts(explanationWords);
@@ -466,6 +476,7 @@ export function pageStatus(
     age,
     asks: asked || waitsThere || unclaimedWaiting,
     actionableWork,
+    reopen: activity.reopen ?? null,
   };
 }
 
@@ -555,12 +566,13 @@ const statusKind = (
 // What the chrome shows for a status (`pageStatus`, or a reading of startup's own),
 // beside the page's work lists (`workListsAtom`) and the `agent` they wait on: the
 // icon's `tone`, the row's `summary`, the `explanation` and what it `adds` to the
-// summary, and whether the status `asks` the user to act, which the panel then shows
-// wherever they are (panel/field.ts, `unsaidStatus`). The explanation names each open
-// task the agent opened itself, so it is joined only when a seat reads it: most reads of
-// a status ask only its tone or summary.
+// summary, the command that opens a closed session again (`reopen`), and whether the
+// status `asks` the user to act, which the panel then shows wherever they are
+// (panel/field.ts, `unsaidStatus`). The explanation names each open task the agent opened
+// itself, so it is joined only when a seat reads it: most reads of a status ask only its
+// tone or summary.
 export function statusModel(status: Status, lists: WorkLists, agent: string) {
-  const { kind, tone, summary, adds, age = "", asks = false } = status;
+  const { kind, tone, summary, adds, age = "", asks = false, reopen = null } = status;
   let explained: readonly Said[] | null = null;
   const explain = () => {
     if (explained) return explained;
@@ -580,5 +592,6 @@ export function statusModel(status: Status, lists: WorkLists, agent: string) {
     asks,
     adds,
     age,
+    reopen,
   });
 }

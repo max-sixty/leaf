@@ -236,7 +236,6 @@ const preservePersistentState = (state: SessionState): SessionState => ({
   endpointAskedPid: state.endpointAskedPid,
   t3CliPath: state.t3CliPath,
   movedPages: state.movedPages,
-  wokenByPage: state.wokenByPage,
 });
 
 const hasStateFields = (state: SessionState): boolean =>
@@ -874,7 +873,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
             ) {
               return;
             }
-            // A closed conversation is kept for its pages, which a comment can reopen.
+            // A closed conversation is kept for its pages, which the user can open it for.
             const outlives =
               record?.owner.kind === "conversation"
                 ? yield* hasExistingClaim(sessionId)

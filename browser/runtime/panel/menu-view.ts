@@ -8,10 +8,11 @@ import { Html, Mount, Effect, Schema, UiSchema } from "/vendor/effect.js";
 import { KeySequence, neutralSteps } from "../dom/keyboard/key-sequence.js";
 import { keepsFocus } from "../lib/effect-helpers.js";
 import { actionName, actionSvg, symbolSvg } from "../shared/symbols.js";
-import { buttonAttributes } from "../lib/controls.js";
+import { buttonAttributes, buttonView } from "../lib/controls.js";
 import { renderInline, type Inline } from "../lib/inline.js";
 import { tooltip } from "../lib/tooltip.js";
 import type { createMenu } from "./menu.js";
+import { PresentCopy } from "../transport/copy-control.js";
 import { menuRow } from "./menu-row.js";
 import { PanelEvents } from "./panel-events.js";
 import {
@@ -103,6 +104,8 @@ const statePart = <Msg>(
 // search draws no head, so the next opening, or the menu back from its search, measures
 // the status it then shows. Rejected: holding the head's height and scrolling what runs
 // past it, which still moves the words a re-wrap carries across its edge.
+// The command that opens a closed session keeps its place the same way: the head draws the
+// one it was first drawn with.
 export const MenuStatus = Html.component({
   name: "MenuStatus",
   props: Schema.Struct({
@@ -111,13 +114,20 @@ export const MenuStatus = Html.component({
     summary: Schema.Array(StatusWord),
     age: Schema.String,
     explain: Schema.Array(StatusWord),
+    command: Schema.NullOr(Schema.String),
   }),
-  model: Schema.NullOr(MenuLines),
+  model: Schema.Struct({
+    lines: Schema.NullOr(MenuLines),
+    command: Schema.NullOr(Schema.String),
+  }),
   message: MenuStatusMessage,
 }).make({
-  init: () => null,
-  update: { HeldLines: ($, { summary, explain }) => $.model ?? { summary, explain } },
-  view: (h, held) => {
+  init: ($) => ({ lines: null, command: $.props.command }),
+  update: {
+    HeldLines: ($, { summary, explain }) =>
+      $.model.lines ? $.model : $.evolve({ lines: { summary, explain } }),
+  },
+  view: (h, { lines: held, command }) => {
     const { tone, speaker, summary, age, explain } = h.props;
     const state = h.div
       .class("lf-fp-state")
@@ -128,6 +138,23 @@ export const MenuStatus = Html.component({
         statePart(h, "summary", summary, held, speaker),
         age ? h.span.key("age").class("lf-fp-value").children(age) : null,
         statePart(h, "explain", explain, held),
+        command === null
+          ? null
+          : h.span
+              .key("command")
+              .class("lf-fp-command")
+              .children(
+                h.code.children(command),
+                buttonView(
+                  h,
+                  "symbol",
+                  "",
+                  "Copy command",
+                  { key: "copy-command", action: "copy" },
+                  (press) =>
+                    press.onMount(PresentCopy({ value: command, noun: "command" })),
+                ),
+              ),
       );
     return held === null ? state.onMount(HoldMenuLines()) : state;
   },

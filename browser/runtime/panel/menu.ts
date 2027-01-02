@@ -192,7 +192,7 @@ export function createMenu(panel: PanelStoreService) {
   function menu(get: AtomRead) {
     const words = get(panel.atom).query.trim();
     if (words) return found(words, get);
-    const { tone, summaryParts, adds, addsParts, age } = panelStatus(get);
+    const { tone, summaryParts, adds, addsParts, age, reopen } = panelStatus(get);
     const signed = summaryParts[0]?.voice === "agent";
     const now = new Map(get(offeredAtom).map((row) => [row.key, row]));
     const seats = get(seatsAtom) ?? [...now.values()];
@@ -203,6 +203,7 @@ export function createMenu(panel: PanelStoreService) {
         summary: summaryParts,
         age: signed ? age : "",
         explain: adds ? addsParts : [],
+        command: reopen,
       },
       empty: false,
       rows: seats.map(

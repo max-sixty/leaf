@@ -361,13 +361,17 @@ export const ServedActivity = named(
   Schema.Union(
     compactActivityBranches({
       detail_source: ActivityDetailSource,
+      reopen: doc(
+        Schema.optionalKey(Schema.NullOr(Schema.String)),
+        "While `away` because the user closed the session, the command that opens it again, which alone starts it, or null.",
+      ),
       answers: doc(
         Strings,
         "The ids of the tasks updates opened whose next actor is the agent: the answers it owes (`activity.canonicalActivity`).",
       ),
     }),
   ),
-  "The page's one reading of where the agent's side of its work stands (`activity.canonicalActivity`), extending `CompactActivity` with local `detail_source` and `answers`.",
+  "The page's one reading of where the agent's side of its work stands (`activity.canonicalActivity`), extending `CompactActivity` with local `detail_source`, `reopen` and `answers`.",
 );
 export type ServedActivity = typeof ServedActivity.Type;
 

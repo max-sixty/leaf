@@ -115,6 +115,7 @@ export interface PresenceReading {
   readonly listening: boolean;
   readonly turn_takes_input: boolean;
   readonly input_wakes: boolean;
+  readonly reopen?: string | null;
   readonly claim_session?: string | null;
   readonly claimed_at?: string | null;
   readonly session_began?: string | null;
@@ -185,6 +186,7 @@ export type ServedAnswer = DistributiveOmit<ServedWorkflow, "waits_on"> & {
 
 export type CanonicalActivity = ServedCompactActivity & {
   readonly detail_source: typeof ActivityDetailSource.Type;
+  readonly reopen: string | null;
   readonly doing: ServedDoing | null;
   readonly workflows: ReadonlyArray<ServedWorkflow>;
   readonly own_tasks: ReadonlyArray<OwnTaskRecord>;
@@ -853,6 +855,7 @@ export const canonicalActivity = (
     step: turn.step,
     refused: unanswered.length > 0 ? present.held!.call : null,
     failure: reason === "stopped" ? (present.failure ?? null) : null,
+    reopen: presence === "away" ? (present.reopen ?? null) : null,
     workflows: servedWorkflowsList,
     own_tasks: ownTasks,
     records: resolveRecordStatuses(updates, servedWorkflowsList),

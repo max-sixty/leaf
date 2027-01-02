@@ -93,7 +93,7 @@ export const LiveBridgeLayer = ProxyBridgeLayer.pipe(Layer.provideMerge(InfraLay
  * Agent services + command advice queueing (without `ServingRuntime` or `ServerControl`).
  */
 export const LiveAgentsLayer = Layer.mergeAll(
-  Wake.layer.pipe(Layer.provide(Thread.layer)),
+  Wake.layer,
   Thread.layer,
   ThreadTitles.layer,
   HookTransport.layer,

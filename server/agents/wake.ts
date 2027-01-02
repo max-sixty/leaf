@@ -10,7 +10,6 @@ import {
   Context,
   DateTime,
   Effect,
-  Equal,
   FileSystem,
   Layer,
   Path,
@@ -31,7 +30,7 @@ import {
   turnAnswers,
 } from "../records/activity";
 import { writeRefusal } from "../records/admission";
-import { type EventRecord, readEvents } from "../records/events";
+import type { EventRecord } from "../records/events";
 import { noteObservation } from "../records/observations";
 import type { OwnTaskRecord } from "../records/tasks";
 import {
@@ -43,7 +42,6 @@ import { RevisionCache } from "../source/revisions";
 import { canonicalPath, isAbsentError } from "../storage/files";
 import { StateHome, pageKeyOfCanonical } from "../storage/state-home";
 import { Claims } from "./claims";
-import { Thread, type ThreadError } from "./thread";
 import { Delivery, quotedInput, reminded, wakeInputs } from "./delivery";
 import { Harnesses } from "./harnesses/index";
 import { NUDGE_OPENING } from "./harnesses/types";
@@ -254,7 +252,7 @@ export interface WakeService {
   readonly wakeInterrupted: (
     pageDir: string,
     live: Pick<LiveFacts, "listening" | "live_turn"> & Partial<LiveFacts>,
-  ) => Effect.Effect<boolean, WakeInfraError | ThreadError>;
+  ) => Effect.Effect<boolean, WakeInfraError>;
   readonly noteWoken: (sessionId: string) => Effect.Effect<void, WakeInfraError>;
 }
 
@@ -309,7 +307,6 @@ export class Wake extends Context.Service<Wake, WakeService>()(
     | Claims
     | Presence
     | Delivery
-    | Thread
   > = Layer.effect(
     Wake,
     Effect.gen(function* () {
@@ -321,7 +318,6 @@ export class Wake extends Context.Service<Wake, WakeService>()(
       const claims = yield* Claims;
       const presence = yield* Presence;
       const delivery = yield* Delivery;
-      const thread = yield* Thread;
 
       const withFsPathLock = yield* providing(
         FileSystem.FileSystem,
@@ -391,10 +387,7 @@ export class Wake extends Context.Service<Wake, WakeService>()(
           const holder = yield* claims.holder(pageDir);
           const harness =
             holder !== null ? harnesses.fromClaim(holder.claim, holder.session) : null;
-          // A closed session's hooks run again in the process this starts.
-          const reopens = harness !== null && !(yield* harnesses.sessionOpen(harness));
-          const reaches =
-            harness === null || reopens || (yield* harnesses.inputReaches(harness));
+          const reaches = harness === null || (yield* harnesses.inputReaches(harness));
           const live =
             holder !== null && harness !== null && reaches
               ? yield* harnesses.liveTurn(harness)
@@ -411,11 +404,10 @@ export class Wake extends Context.Service<Wake, WakeService>()(
           } else if (!reaches) {
             arrives = `which \`${shellJoin("leaf", "wait", pageDir)}\` hands you`;
           } else if (
-            reopens ||
-            (holder !== null &&
-              holder.session !== null &&
-              unansweredWake(holder.session, state, live, yield* DateTime.now) !==
-                undefined)
+            holder !== null &&
+            holder.session !== null &&
+            unansweredWake(holder.session, state, live, yield* DateTime.now) !==
+              undefined
           ) {
             arrives += `; if it didn't, \`${shellJoin("leaf", "wait", pageDir)}\` hands it to you`;
           }
@@ -508,20 +500,18 @@ export class Wake extends Context.Service<Wake, WakeService>()(
           .pipe(Effect.ignore);
       }, withFsPathLock);
 
-      /** The page's holder, and whether a process has its session open. One that died
-       *  without ending its session ends it here. */
+      /** The page's holder. A process that died without ending its session ends it here. */
       const holderNow = Effect.fn("Wake.holderNow")(function* (pageDir: string) {
         const holder = yield* claims.holder(pageDir);
         if (holder === null) return null;
-        const open = yield* claims.sessionOpen(holder);
         // `agy` tells Leaf nothing as it quits, whether or not a turn was running.
         const left =
           holder.session?.owner.kind === "antigravity" &&
           turnIdOf(holder.session) !== null;
-        if (open || (isTurnClosed(holder.session) && !left)) return { ...holder, open };
+        if (isTurnClosed(holder.session) && !left) return holder;
+        if (yield* claims.sessionOpen(holder)) return holder;
         yield* sessions.endHarnessInstance(holder.claim.id);
-        const ended = yield* claims.holder(pageDir);
-        return ended === null ? null : { ...ended, open };
+        return yield* claims.holder(pageDir);
       });
 
       const wakePage: WakeService["wakePage"] = Effect.fn("Wake.wakePage")(function* (
@@ -555,38 +545,6 @@ export class Wake extends Context.Service<Wake, WakeService>()(
 
         // Precompute what the nudge needs outside the session lock.
         const inputs = yield* unwatchedInput(txn);
-        // The user may have closed the terminal to stop what it left owed, so only
-        // something they have done since starts the session again.
-        if (!holder.open && !inputs.some((event) => event.author === "user")) {
-          yield* clearDueBackoff(sessionId, pageKey, mark, nowSeconds);
-          return false;
-        }
-        // Each run of a closed conversation costs the user, so input that several have
-        // ended without taking starts no more.
-        const newest = inputs.at(-1)?.id;
-        if (
-          !holder.open &&
-          newest !== undefined &&
-          inputWakes(yield* sessions.readState(sessionId), txn.pageDir, newest) >=
-            MAX_WAKE_ATTEMPTS
-        ) {
-          // As after as many failed launches, so the page says to ask in the agent.
-          const failed: NudgeBackoff = {
-            ending: mark,
-            state: "failed",
-            attempts: MAX_WAKE_ATTEMPTS,
-            retryAt: null,
-          };
-          yield* sessions.updateState(sessionId, (state) =>
-            Effect.succeed([
-              Equal.equals(state.nudgeBackoff?.[pageKey], failed)
-                ? undefined
-                : withUpdatedBackoff(state, pageKey, failed),
-              undefined,
-            ] as const),
-          );
-          return false;
-        }
         const hookless = harnesses.specFor(harness.name).deliveryAck === "none";
         if (hookless && (left === null || left === undefined) && inputs.length === 0) {
           return false;
@@ -797,56 +755,11 @@ export class Wake extends Context.Service<Wake, WakeService>()(
         withFsPathLock,
       );
 
-      /** Say on the page why the session's last turn ended without an answer, where a
-       *  request of its failed, as when the user is signed out or at a usage limit. */
-      const failUnanswered = Effect.fn("Wake.failUnanswered")(function* (
-        pageDir: string,
-      ) {
-        const holder = yield* claims.holder(pageDir);
-        if (holder === null) return;
-        const { claim, session } = holder;
-        const harness = harnesses.fromClaim(claim, session);
-        const turn = session?.turn;
-        if (harness === null || turn?.kind !== "closed" || turn.openedAt === null)
-          return;
-        const events = yield* readEvents(pageDir);
-        const opened = DateTime.toEpochMillis(turn.openedAt);
-        const delivered = new Set(
-          events.flatMap((e) =>
-            e.kind === "delivery" &&
-            e.session === claim.id &&
-            DateTime.toEpochMillis(DateTime.makeUnsafe(e.ts)) >= opened
-              ? e.events
-              : [],
-          ),
-        );
-        const { answers } = (yield* presence.readWork(pageDir, events)).work;
-        const taken = answers.filter(({ input }) => delivered.has(input));
-        if (taken.length === 0) return;
-        const came = yield* harnesses.lastAnswer(harness, turn.openedAt, turn.closedAt);
-        if (!came?.failed) return;
-        const why = (came.why ?? came.failed).replace(/\.$/, "");
-        for (const { input } of taken) {
-          yield* thread.failAnswer(
-            pageDir,
-            input,
-            came.failed,
-            `${claim.agent} couldn’t answer: ${why}. Once that’s ` +
-              "sorted, write again here, or run `claude -c`.",
-            {
-              attempt: `${claim.id}-${DateTime.toEpochMillis(turn.closedAt)}-${input}`,
-              identity: { agent: claim.agent, session: claim.id },
-            },
-          );
-        }
-      }, withFsPathLock);
-
       const wakeInterrupted: WakeService["wakeInterrupted"] = Effect.fn(
         "Wake.wakeInterrupted",
       )(function* (pageDir, live) {
         // What the process that ran the session left settles once it has gone.
         if (live.session_alive === true && live.session_open === false) {
-          yield* failUnanswered(pageDir);
           return yield* wakePendingPage(pageDir);
         }
         if (live.listening) return false;

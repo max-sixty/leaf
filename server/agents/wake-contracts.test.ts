@@ -10,11 +10,8 @@ import {
   Equal,
   Fiber,
   FileSystem,
-  Layer,
   Path,
-  PlatformError,
 } from "effect";
-import { ChildProcessSpawner } from "effect/process";
 import { TestClock } from "effect/testing";
 import type { FileLock } from "../platform/file-lock";
 import { retryDelaySeconds } from "../platform/util";
@@ -47,6 +44,7 @@ import {
   initPage,
   makeAgentTestLayer,
   makeSpyFileLock,
+  mockSpawnerLayer,
   withAgentEnv,
 } from "./test-helpers";
 import { Delivery, reminded, selectPickups } from "./delivery";
@@ -69,7 +67,7 @@ import {
   isTurnOpen,
 } from "./sessions";
 import { Thread } from "./thread";
-import { MAX_WAKE_ATTEMPTS, Wake } from "./wake";
+import { Wake } from "./wake";
 import {
   REVIVAL_CHECK_INTERVAL,
   type ServerStatus,
@@ -852,256 +850,142 @@ describe("agents/wake-contracts — lifecycle, hooks, revival, and multi-page wa
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
-  it.effect(
-    "a closed terminal is woken for a comment its agent never had, and not for what it left",
-    () =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const path = yield* Path.Path;
-        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-wake-closed-" });
-        const sid = "cc-closed";
-        const saved = path.join(dir, `${sid}.jsonl`);
-        const nudges: Array<string> = [];
-        yield* Effect.gen(function* () {
-          const claims = yield* Claims;
-          const sessions = yield* Sessions;
-          const wake = yield* Wake;
-          const delivery = yield* Delivery;
-          const page = yield* initPage(path.join(dir, "page"));
-          yield* claimSession(page, { id: sid });
-          const other = { name: "claude-code", session: "cc-other" } as const;
-          const refused = yield* claims.refuseHeld(page, other).pipe(Effect.flip);
-          assert.include(refused.message, "is held by session");
-          yield* fs.writeFileString(saved, "{}\n");
-          yield* sessions.recordTranscript(yield* sessions.promptTurn(sid), saved, dir);
-          const taken = yield* appendComment(page, "Taken by the turn.");
-          const unbegun = yield* appendComment(page, "Taken, and not begun.");
-          yield* withPageTransaction(page, {}, (t) =>
-            delivery
-              .recordPickup(t, [taken, unbegun], { phase: "opened", session: sid })
-              .pipe(Effect.andThen(delivery.recordAck(t, unbegun.seq))),
-          );
-
-          yield* withPageTransaction(page, {}, (t) =>
-            t.appendAdmitted({
-              kind: "task_status",
-              author: "agent",
-              session: sid,
-              item: taken.id,
-              state: "running",
-              detail: "Looking",
-            }),
-          );
-          const inHand = Effect.gen(function* () {
-            const reading = yield* (yield* Presence).readWork(
-              page,
-              yield* readEvents(page),
-            );
-            const { activity, answers } = reading.work;
-            return [activity, ...answers].map(({ state, reason }) => [state, reason]);
-          });
-          assert.deepStrictEqual((yield* inHand).slice(0, 2), [
-            ["running", null],
-            ["running", null],
-          ]);
-
-          yield* TestClock.adjust("1 second");
-          yield* sessions.endHarnessInstance(sid);
-          // What the process had in hand stopped with it, and the page says so.
-          assert.deepStrictEqual(
-            yield* inHand,
-            ["the page", taken, unbegun].map(() => ["stalled", "stopped"]),
-          );
-          const holder = yield* claims.holder(page);
-          assert.deepStrictEqual(holder?.session?.owner, { kind: "conversation" });
-          // Another conversation may serve the page now, which takes it.
-          yield* claims.refuseHeld(page, other);
-          yield* wake.wakeSession(sid);
-          yield* withPageTransaction(page, {}, (t) =>
-            t.appendAdmitted({
-              kind: "error",
-              author: "page",
-              revision: 1,
-              text: "a script on the page threw",
-            }),
-          );
-          yield* wake.wakeSession(sid);
-          assert.deepStrictEqual(nudges, []);
-
-          // The process may run on with another session, so its watch leaves the comment.
-          const since = yield* appendComment(page, "Written since.");
-          const harness = (yield* (yield* Harnesses).fromEnv)!;
-          assert.isNull(
-            yield* watchBetweenTurns(harness, {
-              hook_event_name: "Stop",
-              session_id: sid,
-            }),
-          );
-          assert.strictEqual(nudges.length, 1);
-          assert.include(nudges[0]!, "Written since.");
-
-          // What comes as a run finishes starts the next once its process has gone.
-          const closed = {
-            listening: false,
-            live_turn: null,
-            session_alive: true,
-            session_open: false,
-          } as const;
-          yield* sessions.promptTurn(sid);
-          const last = yield* appendComment(page, "Written as it finished.");
-          yield* sessions.endHarnessInstance(sid);
-          assert.isTrue(yield* wake.wakeInterrupted(page, closed));
-          assert.strictEqual(nudges.length, 2);
-
-          // A run that couldn't reach the model took the comment, so the page says why.
-          yield* sessions.promptTurn(sid);
-          yield* withPageTransaction(page, {}, (t) =>
-            delivery
-              .recordPickup(t, [since, last], { phase: "opened", session: sid })
-              .pipe(Effect.andThen(delivery.recordAck(t, last.seq))),
-          );
-          const said = {
-            type: "assistant",
-            timestamp: DateTime.formatIso(yield* DateTime.now),
-            isApiErrorMessage: true,
-            error: "rate_limit",
-            message: {
-              model: "<synthetic>",
-              content: [{ type: "text", text: "Limit" }],
-            },
-          };
-          yield* fs.writeFileString(saved, `${JSON.stringify(said)}\n`);
-          yield* sessions.endHarnessInstance(sid);
-          yield* wake.wakeInterrupted(page, closed);
-          assert.strictEqual(nudges.length, 2);
-          const failures = (yield* readEvents(page)).filter((e) => e.kind === "reply");
-          // An earlier turn took the first comment.
-          assert.deepStrictEqual(
-            failures.map((e) => [e.responds, e.failure]),
-            [since, last].map(({ id }) => [id, "rate_limit"]),
-          );
-          assert.include(String(failures[0]?.text), "couldn’t answer: Limit");
-
-          // Runs that end without taking a comment stop at some point, and the page says so.
-          yield* fs.writeFileString(saved, "{}\n");
-          yield* appendComment(page, "Never taken.");
-          const presence = Effect.gen(function* () {
-            const events = yield* readEvents(page);
-            const reading = yield* (yield* Presence).readWork(page, events);
-            return reading.work.activity.presence;
-          });
-          for (let run = 0; run < MAX_WAKE_ATTEMPTS; run++) {
-            assert.strictEqual(yield* presence, "here");
-            assert.isTrue(yield* wake.wakeInterrupted(page, closed));
-            yield* TestClock.adjust("1 second");
-            yield* sessions.promptTurn(sid);
-            yield* sessions.endHarnessInstance(sid);
-          }
-          assert.isFalse(yield* wake.wakeInterrupted(page, closed));
-          assert.strictEqual(yield* presence, "away");
-          nudges.length = 1;
-
-          // A process that dies in a turn leaves the turn open.
-          yield* sessions.promptTurn(sid);
-          yield* appendComment(page, "Written after a crash.");
-          yield* wake.wakeSession(sid);
-          assert.strictEqual(nudges.length, 2);
-
-          // Claude Code has moved the file by the time it ends a session in a worktree.
-          const moved = path.join(dir, "moved.jsonl");
-          yield* fs.rename(saved, moved);
-          yield* sessions.endHarnessInstance(sid, { transcriptPath: moved });
-          assert.isNotNull(yield* claims.holder(page));
-
-          // Once its saved conversation is gone, nothing can reopen it.
-          yield* fs.remove(moved);
-          assert.isNull(yield* claims.holder(page));
-        }).pipe(
-          Effect.provide(
-            makeAgentTestLayer(
-              envFor("claude-code", path.join(dir, "state"), sid, {
-                CLAUDE_CONFIG_DIR: path.join(dir, "claude"),
-              }),
-              {
-                wrapHarnesses: harnessOverrides({
-                  nudge: (line) => Effect.sync(() => (nudges.push(line()), true)),
-                }),
-              },
-            ),
-          ),
-        );
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
-  );
-
   it.live(
-    "a closed terminal reopens in its own folder, and the page says when that fails",
+    "a conversation the user closed starts for nothing, and takes every comment once they open it",
     () => {
-      const sid = "cc-folder";
-      const startedIn: Array<string | undefined> = [];
-      const cannotStart = ChildProcessSpawner.make((command) =>
-        Effect.suspend(() => {
-          if (command._tag === "StandardCommand") startedIn.push(command.options.cwd);
-          return Effect.fail(
-            PlatformError.systemError({
-              _tag: "NotFound",
-              module: "ChildProcess",
-              method: "spawn",
-            }),
-          );
-        }),
-      );
+      const sid = "cc-closed";
+      const started: Array<unknown> = [];
       return Effect.gen(function* () {
         const { fs, at } = yield* Workspace;
-        const project = at("project");
-        const running = at("claude/sessions/1.json");
-        const saved = at(`${sid}.jsonl`);
+        const claims = yield* Claims;
         const sessions = yield* Sessions;
-        const harnesses = yield* Harnesses;
+        const wake = yield* Wake;
+        const delivery = yield* Delivery;
+        const saved = at(`${sid}.jsonl`);
+        const running = at("claude/sessions/1.json");
         const page = yield* initPage(at("page"));
-        yield* fs.makeDirectory(project);
-        yield* fs.writeFileString(saved, "{}\n");
-        yield* writeJsonFile(running, {
+        const registered = writeJsonFile(running, {
           sessionId: sid,
           pid: process.pid,
-          cwd: project,
+          cwd: at("project"),
         });
+        yield* fs.makeDirectory(at("project"));
+        yield* fs.writeFileString(saved, "{}\n");
+        yield* registered;
         // Its last command on the page ran in another folder.
         yield* claimSession(page, { id: sid, cwd: at("elsewhere") });
-        yield* harnesses.reconcileTurn(
-          (yield* harnesses.fromEnv)!,
+        const other = { name: "claude-code", session: "cc-other" } as const;
+        const refused = yield* claims.refuseHeld(page, other).pipe(Effect.flip);
+        assert.include(refused.message, "is held by session");
+        const harness = (yield* (yield* Harnesses).fromEnv)!;
+        yield* (yield* Harnesses).reconcileTurn(
+          harness,
           { hook_event_name: "UserPromptSubmit", transcript_path: saved },
           yield* sessions.promptTurn(sid),
         );
-        yield* sessions.endHarnessInstance(sid);
-        yield* fs.remove(running);
-
+        const taken = yield* appendComment(page, "Taken by the turn.");
+        yield* withPageTransaction(page, {}, (t) =>
+          delivery
+            .recordPickup(t, [taken], { phase: "opened", session: sid })
+            .pipe(Effect.andThen(delivery.recordAck(t, taken.seq))),
+        );
+        yield* withPageTransaction(page, {}, (t) =>
+          t.appendAdmitted({
+            kind: "task_status",
+            author: "agent",
+            session: sid,
+            item: taken.id,
+            state: "running",
+            detail: "Looking",
+          }),
+        );
         const reading = Effect.gen(function* () {
           const { activity } = (yield* (yield* Presence).readWork(
             page,
             yield* readEvents(page),
           )).work;
-          return [activity.presence, activity.intervention];
+          return activity;
         });
-        yield* appendComment(page, "Ship on Monday?");
-        assert.deepStrictEqual(yield* reading, ["here", null]);
-        yield* (yield* Wake).wakeSession(sid);
-        assert.deepStrictEqual(startedIn, [project]);
-        yield* reading.pipe(
-          Effect.repeat({ until: ([presence]) => presence === "away" }),
+        const working = yield* reading;
+        assert.deepStrictEqual([working.state, working.reopen], ["running", null]);
+
+        yield* fs.remove(running);
+        yield* sessions.endHarnessInstance(sid);
+        // What the process had in hand stopped with it, and the page says so.
+        const left = yield* reading;
+        assert.deepStrictEqual([left.state, left.reason], ["stalled", "stopped"]);
+        const holder = (yield* claims.holder(page))!;
+        assert.deepStrictEqual(holder.session?.owner, { kind: "conversation" });
+        // Another conversation may serve the page now, which takes it.
+        yield* claims.refuseHeld(page, other);
+
+        // Claude Code took a wake as the user quit it.
+        yield* sessions.updateState(sid, (state) =>
+          Effect.map(DateTime.now, (at) => [
+            { ...state, lastWake: { at, ending: turnEnding(holder.session) } },
+            undefined,
+          ]),
         );
-        assert.deepStrictEqual(yield* reading, ["away", "nudge"]);
+        yield* appendComment(page, "Sent as I quit.");
+        yield* appendComment(page, "Sent later.");
+        yield* wake.wakeSession(sid);
+        // The process may run on with another session, so its watch leaves the comments.
+        const watched = watchBetweenTurns(harness, {
+          hook_event_name: "Stop",
+          session_id: sid,
+        });
+        assert.isNull(yield* watched);
+        const live = {
+          listening: false,
+          live_turn: null,
+          session_alive: true,
+          session_open: false,
+        } as const;
+        // A process that dies in a turn leaves the turn open.
+        yield* sessions.promptTurn(sid);
+        assert.isFalse(yield* wake.wakeInterrupted(page, live));
+        assert.isTrue(isTurnClosed((yield* claims.holder(page))!.session));
+        assert.deepStrictEqual(started, []);
+        const closed = yield* reading;
+        assert.deepStrictEqual(
+          [closed.presence, closed.intervention, closed.reopen],
+          ["away", "nudge", `cd ${at("project")} && claude --resume ${sid}`],
+        );
+
+        yield* registered;
+        yield* hook("claude-code", "SessionStart", sid, {
+          source: "resume",
+          transcript_path: saved,
+        });
+        const handed = yield* hook("claude-code", "UserPromptSubmit", sid);
+        assert.include(handed, "Sent as I quit.");
+        assert.include(handed, "Sent later.");
+        assert.isNull((yield* reading).reopen);
+
+        // Claude Code has moved the file by the time it ends a session in a worktree.
+        yield* fs.remove(running);
+        const moved = at("moved.jsonl");
+        yield* fs.rename(saved, moved);
+        yield* sessions.endHarnessInstance(sid, { transcriptPath: moved });
+        assert.isNotNull(yield* claims.holder(page));
+        // Once its saved conversation is gone, nothing can reopen it.
+        yield* fs.remove(moved);
+        assert.isNull(yield* claims.holder(page));
       }).pipe(
         Effect.provide(
           agentWorkspaceLayer({
-            prefix: "leaf-wake-folder-",
+            prefix: "leaf-wake-closed-",
             harness: "claude-code",
             sid,
-            extraEnv: (dir, path) => ({ CLAUDE_CONFIG_DIR: path.join(dir, "claude") }),
+            extraEnv: (dir, path) => ({
+              CLAUDE_CONFIG_DIR: path.join(dir, "claude"),
+              LEAF_DELIVERS: String(process.pid),
+            }),
             agentOpts: {
-              spawner: Layer.succeed(
-                ChildProcessSpawner.ChildProcessSpawner,
-                cannotStart,
-              ),
+              spawner: mockSpawnerLayer((command, args) => {
+                started.push([command, ...args]);
+                return {};
+              }),
             },
           }),
         ),

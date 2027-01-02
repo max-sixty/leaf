@@ -16,7 +16,7 @@ import {
 import { homeDir, sendUnixSocket, settledFileStamp } from "../../platform/fs-ops";
 import { ProcessInfo } from "../../platform/process-info";
 import { RefusedError } from "../../platform/refusals";
-import { providing, readEnv } from "../../platform/util";
+import { providing, readEnv, shellJoin } from "../../platform/util";
 import { canonicalPath, fileStamp } from "../../storage/files";
 import type { SessionCall } from "../../records/activity";
 import { makeClaudeTranscripts } from "../claude-transcript";
@@ -44,7 +44,6 @@ import {
   savedTranscript,
   SCRUBBED_IDENTITY_OVERLAY,
 } from "./types";
-import { commentTools } from "./skill-tools";
 
 const QUESTION_MARK = "🍃";
 const PROMPT_TURN_MARK = "#";
@@ -116,6 +115,7 @@ const ClaudeJobRecordSchema = Schema.fromJsonString(
   Schema.Struct({
     sessionId: Schema.optional(Schema.String),
     name: Schema.optional(Schema.NullOr(Schema.String)),
+    state: Schema.optional(Schema.NullOr(Schema.String)),
     movedFromSessionId: Schema.optional(Schema.NullOr(Schema.String)),
   }),
 );
@@ -157,11 +157,6 @@ const ClaudeAnswerSchema = Schema.fromJsonString(
 const decodeClaudeAnswer = Schema.decodeUnknownOption(ClaudeAnswerSchema);
 const decodeClaudeSaid = Schema.decodeUnknownOption(
   Schema.Tuple([Schema.Struct({ text: Schema.String })]),
-);
-// Claude Code writes the session's permission mode before each request.
-const PERMISSION_MODE_MARK = '"type":"permission-mode"';
-const decodeClaudePermissionMode = Schema.decodeUnknownOption(
-  Schema.fromJsonString(Schema.Struct({ permissionMode: Schema.String })),
 );
 // Room for a turn's last answers and what Claude Code writes after them.
 const TRANSCRIPT_TAIL_BYTES = 256 * 1024;
@@ -280,17 +275,14 @@ export const makeClaudeCodeRuntime = (spawnObserved: SpawnObserved) =>
         Effect.map((all) => all.filter((r) => r.sessionId === sessionId)),
       );
 
-    // Of two processes with the conversation open, `owner` says what it does.
     const currentRecord = (
       sessionId: string,
-      owner?: number,
     ): Effect.Effect<ClaudeRegistryEntry | undefined> =>
       Effect.gen(function* () {
         const records = yield* sessionRecords(sessionId);
         let newest: ClaudeRegistryEntry | undefined;
         for (const record of records) {
           if (!(yield* proc.pidAlive(record.pid))) continue;
-          if (record.pid === owner) return record;
           if (
             newest === undefined ||
             (record.statusUpdatedAt ?? 0) > (newest.statusUpdatedAt ?? 0)
@@ -401,36 +393,12 @@ export const makeClaudeCodeRuntime = (spawnObserved: SpawnObserved) =>
             "from the session's shell, or unset CLAUDE_CODE_SESSION_ID",
         });
       }
-      // A `--print` run that takes one prompt is over once it exits, unless it carries on
-      // a conversation that outlives it.
-      const record = yield* sessions
-        .readLifecycle(sessionId)
-        .pipe(Effect.orElseSucceed(() => null));
-      const outlives =
-        record?.owner.kind === "conversation" || (yield* watchesBetweenTurns());
-      return { kind: outlives ? "conversation" : "pid", pid };
+      // A `--print` run that takes one prompt is over once it exits.
+      return {
+        kind: (yield* watchesBetweenTurns()) ? "conversation" : "pid",
+        pid,
+      };
     });
-
-    /**
-     * Whether this process leaves the session's turns and deliveries to another. A
-     * terminal does while a printed run is at its turn, and a printed run while a
-     * terminal is, or once the user has ended the conversation.
-     */
-    const standsAside = (harness: HarnessInstance): Effect.Effect<boolean> =>
-      Effect.gen(function* () {
-        const self = yield* processPid();
-        const record = yield* sessions
-          .readLifecycle(harness.session)
-          .pipe(Effect.orElseSucceed(() => null));
-        if (self === undefined || record?.owner.kind !== "conversation") return false;
-        if (!isSessionLive(record)) return !(yield* watchesBetweenTurns());
-        const { pid } = record.owner;
-        if (pid === undefined || pid === self || isTurnClosed(record)) return false;
-        // The arguments say it's the run, since another program can now have its pid.
-        const argv = (yield* proc.processArgv(pid)) ?? [];
-        if (argv.includes("-p")) return argv.includes(harness.session);
-        return (yield* processLives(pid)) && !(yield* watchesBetweenTurns());
-      });
 
     const jobLives = (jobDir: string): Effect.Effect<boolean> =>
       isRegularFile(fs, pathService.join(jobDir, "state.json"));
@@ -490,10 +458,7 @@ export const makeClaudeCodeRuntime = (spawnObserved: SpawnObserved) =>
 
     const liveTurn = (harness: HarnessInstance): Effect.Effect<LiveTurn | null> =>
       Effect.gen(function* () {
-        const current = yield* currentRecord(
-          harness.session,
-          terminalPid(harness.saved),
-        );
+        const current = yield* currentRecord(harness.session);
         if (typeof current?.statusUpdatedAt !== "number") return null;
         const mapped = liveState(current);
         if (mapped === undefined) return null;
@@ -707,18 +672,34 @@ export const makeClaudeCodeRuntime = (spawnObserved: SpawnObserved) =>
         return yield* workerRuns(harness.session);
       });
 
-    /** Whether input can start the session again, which it can while no process runs it. */
-    const reopens = (harness: HarnessInstance): Effect.Effect<boolean> =>
+    /** How a session that nothing has open starts again: by input for a background job
+     *  Claude Code has put away, and only by the user for one they closed or stopped.
+     *  Claude Code marks a job stopped only where it was at work, so one stopped between
+     *  turns reads as put away (measured at 2.1.358). */
+    const startsBy = (
+      harness: HarnessInstance,
+    ): Effect.Effect<"input" | "user" | null> =>
       Effect.gen(function* () {
-        if (harness.saved === undefined) return false;
-        if (yield* processLives(terminalPid(harness.saved))) return false;
-        if (yield* workerRuns(harness.session)) return false;
-        // Claude Code finds a conversation only from its own folder, which may have been
-        // a worktree removed since.
-        if (harness.saved.kind === "job") return true;
-        const { folder } = harness.saved;
-        if (folder === undefined) return false;
-        return yield* fs.exists(folder).pipe(Effect.orElseSucceed(() => false));
+        const { saved } = harness;
+        if (saved === undefined) return null;
+        if (yield* processLives(terminalPid(saved))) return null;
+        if (yield* workerRuns(harness.session)) return null;
+        if (saved.kind === "conversation") return "user";
+        const job = Option.getOrUndefined(yield* readJobRecord(saved.dir));
+        return job?.state === "stopped" ? "user" : "input";
+      });
+
+    /** Claude Code finds the conversation from any folder, and works in the one it is
+     *  opened from. Its own may have been a worktree removed since. */
+    const reopenCommand = (harness: HarnessInstance): Effect.Effect<string | null> =>
+      Effect.gen(function* () {
+        if ((yield* startsBy(harness)) !== "user") return null;
+        const resume = shellJoin("claude", "--resume", harness.session);
+        const folder = harness.saved?.folder;
+        return folder !== undefined &&
+          (yield* fs.exists(folder).pipe(Effect.orElseSucceed(() => false)))
+          ? `${shellJoin("cd", folder)} && ${resume}`
+          : resume;
       });
 
     const messageSession = (sessionId: string, text: string): Effect.Effect<boolean> =>
@@ -739,40 +720,6 @@ export const makeClaudeCodeRuntime = (spawnObserved: SpawnObserved) =>
         return false;
       });
 
-    /**
-     * The arguments that run one turn of a closed conversation and end. `claude -c` then
-     * finds the conversation with that turn in it, as it doesn't one that `--bg` has run.
-     * A resume keeps the model but not the permission mode. Nobody can approve a command,
-     * so the ones a comment may have it run are allowed, or Claude couldn't answer.
-     */
-    const printArgs = (sessionId: string, text: string) =>
-      Effect.gen(function* () {
-        const transcript = yield* transcriptPath(sessionId);
-        const modes =
-          transcript === undefined
-            ? []
-            : yield* linesHolding(transcript, PERMISSION_MODE_MARK);
-        const mode = Option.getOrUndefined(decodeClaudePermissionMode(modes.at(-1)));
-        return [
-          "-p",
-          "--resume",
-          sessionId,
-          ...(mode === undefined ? [] : ["--permission-mode", mode.permissionMode]),
-          "--allowedTools",
-          ...(yield* commentTools.pipe(
-            Effect.provideService(FileSystem.FileSystem, fs),
-            Effect.provideService(Path.Path, pathService),
-            Effect.orDie,
-          )),
-          "--",
-          `${text} The user has closed the terminal, so nobody can approve what you run. ` +
-            "If something you need is refused, say so in your reply, and that " +
-            "`claude -c` opens this conversation, where they can approve it. This run " +
-            "ends when your turn does, so hold any long command yourself rather than " +
-            "leaving it with a subagent.",
-        ];
-      }).pipe(Effect.orElseSucceed(() => ["-p", "--resume", sessionId, "--", text]));
-
     const nudge = (
       harness: HarnessInstance,
       line: () => string,
@@ -781,14 +728,8 @@ export const makeClaudeCodeRuntime = (spawnObserved: SpawnObserved) =>
       Effect.gen(function* () {
         const text = line();
         if (yield* messageSession(harness.session, text)) return true;
-        if (!(yield* reopens(harness))) return false;
-        const { saved } = harness;
-        const resume =
-          saved?.kind === "job"
-            ? ["--bg", "--resume", harness.session, text]
-            : yield* printArgs(harness.session, text);
-        yield* spawnObserved("claude", resume, {
-          cwd: saved?.kind === "conversation" ? saved.folder : undefined,
+        if ((yield* startsBy(harness)) !== "input") return false;
+        yield* spawnObserved("claude", ["--bg", "--resume", harness.session, text], {
           env: SCRUBBED_IDENTITY_OVERLAY,
           onFailure: options.onFailure,
         });
@@ -805,7 +746,7 @@ export const makeClaudeCodeRuntime = (spawnObserved: SpawnObserved) =>
             return true;
           }
         }
-        return yield* reopens(harness);
+        return (yield* startsBy(harness)) === "input";
       });
 
     const transcriptPath = (
@@ -929,12 +870,12 @@ export const makeClaudeCodeRuntime = (spawnObserved: SpawnObserved) =>
       nudge,
       inputWakes,
       sessionOpen,
+      reopenCommand,
       transcriptPath,
       normalizeHookPayload,
       reconcileTurn,
       enteredContext,
       hooksSilent,
-      standsAside,
       processRuns: processRunsByPid(processPid, proc),
       inputUnpicked: () => "Leaf's hook puts them in your context at your next turn.",
     };

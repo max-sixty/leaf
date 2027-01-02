@@ -226,6 +226,7 @@ export type ServedActivity = {
         "event_id": string;
         "item": string;
     } | null;
+    "reopen"?: string | null;
     "answers": ReadonlyArray<string>;
 } | {
     "presence": "here" | "away" | "gone";
@@ -249,6 +250,7 @@ export type ServedActivity = {
         "event_id": string;
         "item": string;
     } | null;
+    "reopen"?: string | null;
     "answers": ReadonlyArray<string>;
 } | {
     "presence": "here" | "away" | "gone";
@@ -272,6 +274,7 @@ export type ServedActivity = {
         "event_id": string;
         "item": string;
     } | null;
+    "reopen"?: string | null;
     "answers": ReadonlyArray<string>;
 } | {
     "presence": "here" | "away" | "gone";
@@ -295,6 +298,7 @@ export type ServedActivity = {
         "event_id": string;
         "item": string;
     } | null;
+    "reopen"?: string | null;
     "answers": ReadonlyArray<string>;
 };
 export type ServedWorkflow = {

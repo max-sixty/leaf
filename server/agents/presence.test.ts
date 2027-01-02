@@ -91,6 +91,7 @@ describe("agents/presence pure helpers", () => {
       failure: null,
       session_name: "Demo",
       input_wakes: true,
+      reopen: null,
     };
     const held = { call: { tool: "Bash", purpose: "Push the branch" } };
     const prints = [facts, { ...facts, listening: true }, { ...facts, held }].map(

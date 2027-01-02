@@ -1331,10 +1331,9 @@ flowchart TD
                 <p id="claude-activity">
                   Leaf reads Claude Code's session registry to tell whether a session is
                   busy, waiting or idle. If nothing is watching the page, Leaf can
-                  message the session through its socket, resume a retired background
-                  session with <code>claude --bg --resume</code>, or run one turn of a
-                  conversation whose terminal was closed with
-                  <code>claude -p --resume</code>. The socket accepting a message
+                  message the session through its socket, or resume a retired background
+                  session with <code>claude --bg --resume</code>. It starts nothing for
+                  a session the user closed or stopped. The socket accepting a message
                   doesn't show that the agent read it.
                 </p>
               </details>
@@ -3707,8 +3706,8 @@ flowchart TD
                     Codex’s adapter marks the agent available for updates. Without a
                     watcher, the agent still counts as available where Leaf can open a
                     turn itself: by messaging an Antigravity conversation or a T3 Code
-                    thread, resuming a retired Claude Code background job or closed
-                    terminal session, or messaging a Claude Code session, unless its
+                    thread, resuming a retired Claude Code background job, or messaging
+                    a Claude Code session, unless its
                     <code>crossSessionInbound</code> setting holds or refuses messages.
                   </li>
                   <li id="updates-fact-status">
@@ -3805,6 +3804,14 @@ flowchart TD
                     <td>
                       An update has stalled, and nothing can wake the agent now. Prompt
                       the agent in its own window to pick it up.
+                    </td>
+                  </tr>
+                  <tr id="updates-reading-closed">
+                    <th scope="row">Claude is closed</th>
+                    <td>
+                      The user quit Claude Code or stopped its background session, and
+                      only they start it again. Comments wait on the page, whose menu
+                      gives the command that opens the conversation.
                     </td>
                   </tr>
                   <tr id="updates-reading-unclaimed">

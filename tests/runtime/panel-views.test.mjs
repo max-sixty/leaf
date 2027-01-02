@@ -10,6 +10,7 @@ import { Effect, Html, Schema } from "/vendor/effect-ui.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
 import { mountChrome } from "./chrome-root.mjs";
 import { playTest } from "./effect-test.mjs";
+import { Notifications } from "/runtime/transport/notifications.js";
 import { HoldMenuLines, MenuStatus, menuView } from "/runtime/panel/menu-view.js";
 import { PanelEvents } from "/runtime/panel/panel-events.js";
 import { workListView, WalkedCard } from "/runtime/panel/work-list-view.js";
@@ -77,6 +78,7 @@ const rootStatus = {
     },
   ],
   explain: [{ text: "1 queued", voice: "leaf" }],
+  command: null,
 };
 
 test("The menu's head signs, dates and observes the agent's status words", () =>
@@ -159,13 +161,15 @@ test("The menu's head keeps the lines its first status took while it stands, and
     ["summary", "explain"].map((name) =>
       box.querySelector(`.lf-fp-${name}`)?.style.getPropertyValue("--lines"),
     );
-  const menu = (summary = "Ready") => ({
+  const command = () => box.querySelector(".lf-fp-command > code")?.textContent;
+  const menu = (summary = "Ready", opens = null) => ({
     status: {
       tone: "ready",
       speaker: null,
       age: "",
       summary: [{ text: summary, voice: "leaf" }],
       explain: [{ text: "1 queued", voice: "leaf" }],
+      command: opens,
     },
     rows: [],
     empty: false,
@@ -174,6 +178,7 @@ test("The menu's head keeps the lines its first status took while it stands, and
   const props = createStateAtom(menu());
   const view = mountChrome(MenuView, box, props.atom, {
     onEmit: (event) => events.push(event),
+    layer: Notifications.layer(() => false),
   });
   t.after(() => {
     view.close();
@@ -192,10 +197,11 @@ test("The menu's head keeps the lines its first status took while it stands, and
 
   // A longer status re-wraps inside them.
   heights.summary = 60;
-  props.set(menu("A much longer later status line"));
+  props.set(menu("A much longer later status line", "claude --resume s-1"));
   await view.committed();
   await view.committed();
   assert.deepEqual(lines(), ["2", "1"]);
+  assert.equal(command(), undefined);
 
   // The menu's search draws no head, so the head back from it takes the lines its
   // status needs then.
@@ -206,10 +212,11 @@ test("The menu's head keeps the lines its first status took while it stands, and
   });
   await view.committed();
   assert.equal(box.querySelector(".lf-fp-state"), null);
-  props.set(menu("A much longer later status line"));
+  props.set(menu("A much longer later status line", "claude --resume s-1"));
   await view.committed();
   await view.committed();
   assert.deepEqual(lines(), ["3", "1"]);
+  assert.equal(command(), "claude --resume s-1");
   // The menu tells its owner nothing of its head.
   assert.deepEqual(events, []);
 });

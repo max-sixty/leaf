@@ -140,12 +140,11 @@
     [data-lf-scrolls]:not([data-lf-scrolls="across"]),
     [data-lf-opens-on-paper]:not(.lf-scroll, [data-lf-scroll], [data-lf-scrolls]) {
       block-size: auto !important;
-      min-block-size: max-content !important;
       max-block-size: none !important;
     }
-    /* What holds it grows with it, or the words after would print over its own, and keeps
-       a height the author gave it for what its contents don't fill. */
-    :has([data-lf-opens-on-paper]) {
+    /* What holds it grows with it, or the words after would print over its own. A height
+       the author gave it stays for what its contents don't fill. */
+    [data-lf-grows-on-paper] {
       min-block-size: max-content !important;
     }
     @supports (zoom: attr(data-lf-scale-on-paper type(<number>))) {

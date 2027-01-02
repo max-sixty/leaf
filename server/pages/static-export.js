@@ -239,7 +239,7 @@
     const { clockTime, isCalendarDate } =
       await import("leaf:/runtime/shared/clock-time.js");
     const { shutControls } = await import("leaf:/runtime/shared/copied-controls.js");
-    const { grounds, unmarkedScrollers } =
+    const { grounds, growing, unmarkedScrollers } =
       await import("leaf:/runtime/dom/paper-marks.js");
     // The name of the page file behind each embedded URL, from the document's own table,
     // which leaves out scripts and stylesheets.
@@ -254,8 +254,10 @@
       `.lf-chrome, body [data-lf-runtime], ${IDLE}`,
     ))
       node.remove();
-    for (const box of unmarkedScrollers())
-      box.setAttribute("data-lf-opens-on-paper", "");
+    const scrollers = unmarkedScrollers();
+    for (const box of growing(scrollers))
+      box.setAttribute("data-lf-grows-on-paper", "");
+    for (const box of scrollers) box.setAttribute("data-lf-opens-on-paper", "");
     for (const [el, ink] of grounds()) el.setAttribute("data-lf-ground-on-paper", ink);
     // The grounds were read in the light scheme, which a page that asks for its reader's
     // preference leaves for a dark one.

@@ -19,10 +19,11 @@ import { registered } from "../lib/effect-helpers.js";
 import { paper } from "../lib/paper.js";
 import { syncAttrMap } from "../shared/dom-diff.js";
 import { setScroll } from "./arrivals.js";
-import { MARKED, grounds, unmarkedScrollers } from "./paper-marks.js";
+import { MARKED, grounds, growing, unmarkedScrollers } from "./paper-marks.js";
 import { queryAllUnder } from "./shadow.js";
 
-const { groundOnPaper, opensOnPaper, scaleOnPaper } = PAGE_PAINT_ATTRIBUTE;
+const { groundOnPaper, growsOnPaper, opensOnPaper, scaleOnPaper } =
+  PAGE_PAINT_ATTRIBUTE;
 
 // Whether the browser says when the sheet is laid out. Nothing it can be asked tells that
 // beforehand, so this goes by its name.
@@ -35,6 +36,7 @@ export const printingLayer = Layer.effectDiscard(
     const listening = new AbortController();
     const { signal } = listening;
     const markOpen = syncAttrMap(opensOnPaper);
+    const markGrow = syncAttrMap(growsOnPaper);
     const markScale = syncAttrMap(scaleOnPaper);
     const markGround = syncAttrMap(groundOnPaper);
     let opened: { el: Element; left: number; top: number }[] = [];
@@ -46,6 +48,7 @@ export const printingLayer = Layer.effectDiscard(
         .filter((el) => unmarked.has(el) || el.matches(MARKED))
         .map((el) => ({ el, left: el.scrollLeft, top: el.scrollTop }));
       markOpen(new Map(opened.map(({ el }) => [el, MEASURES ? "held" : ""])));
+      markGrow(new Map(growing(opened.map(({ el }) => el)).map((el) => [el, ""])));
       markGround(grounds());
       ink = pageInk();
     };
@@ -79,6 +82,7 @@ export const printingLayer = Layer.effectDiscard(
     };
     const afterPrint = () => {
       markOpen(NONE);
+      markGrow(NONE);
       markGround(NONE);
       unfit();
       opened = [];

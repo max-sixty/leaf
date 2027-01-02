@@ -731,6 +731,7 @@ test(
       <div id="floated" style="overflow-x:auto;float:left;max-width:300px"><p style="width:900px;text-align:end"><span>The far end</span></p></div>
       <div id="panel" style="display:flex;flex-direction:column;height:60px"><div id="held" style="flex:1;min-height:0;overflow-y:auto"><p>One</p><p>Two</p><p>Three</p></div><p id="after">After</p></div>
       <div style="display:flex;height:200px"><div style="overflow-y:auto;flex:1"><p>A note</p></div><i id="bar" style="width:40px;height:90%"></i></div>
+      <div style="position:relative;min-height:200px" id="framed"><div style="position:absolute;inset:10px;overflow:auto"><p>Placed</p></div></div>
       <div id="down" style="overflow-y:auto;height:60px"><p>First</p><p>Second</p><p><span>The last line</span></p></div>
       <div id="narrow" style="overflow-x:auto;max-width:300px"><p style="width:900px;text-align:end"><span>The far end</span></p></div>`,
       ),
@@ -786,7 +787,7 @@ test(
             past: number[];
             down: number;
             over: number;
-            bar: number;
+            own: number[];
             zoom: string;
           }>((done) => {
             const right = (selector: string) =>
@@ -803,7 +804,9 @@ test(
                   right("#narrow span") - right("#narrow"),
                 ],
                 down: document.querySelector("#down")!.clientHeight,
-                bar: document.querySelector("#bar")!.clientHeight,
+                own: ["#bar", "#framed"].map(
+                  (selector) => document.querySelector(selector)!.clientHeight,
+                ),
                 over:
                   document.querySelector("#held p:last-child")!.getBoundingClientRect()
                     .bottom -
@@ -814,12 +817,12 @@ test(
           }),
       );
       await page.pdf({ width: `${width}px`, height: "1000px" });
-      const { sheet, past, down, over, bar, zoom } = await printed;
+      const { sheet, past, down, over, own, zoom } = await printed;
       expect(sheet).toBe(width);
       expect(Math.max(...past)).toBeLessThanOrEqual(1);
       expect(down).toBeGreaterThan(60);
       expect(over).toBeLessThanOrEqual(0);
-      expect(bar).toBe(180);
+      expect(own).toEqual([180, 200]);
       return Number(zoom);
     };
     const portrait = await print(600, "afterprint");

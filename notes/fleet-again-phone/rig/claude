@@ -12,7 +12,7 @@ const through = () => process.exit(real("inherit").status ?? 1);
   if (!ours) return through();
   let said;
   try {
-    said = await (await fetch("http://127.0.0.1:7788/", { method: "POST", body: JSON.stringify({ argv, cwd: process.cwd() }) })).json();
+    said = await (await fetch(`http://127.0.0.1:${process.env.RIG_PORT ?? 7788}/`, { method: "POST", body: JSON.stringify({ argv, cwd: process.cwd() }) })).json();
   } catch { return through(); }
   if (said.real) return through();
   if (command === "agents") {

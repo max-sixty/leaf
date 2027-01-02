@@ -74,3 +74,51 @@
 # Visit 8 (train home, 4 min)
 - CALL 4, 13:43 (29 rows, 2 drags). Moving: script timing, PDF bookmarks, benchmark. Stuck: analytics, menu, Hyphenation ("told to go on; idle at 2 of 5"). Safe: AVIF, leap seconds. WRONG 3: benchmark, bookmarks, and Hyphenation, which has been working for 15 s: its dot pulses while its words say idle.
 - MEMORY f (publishing without the PyPI password), 13:42:43: "pypi password" -> only Ask Fleet; "publishing" -> it. 9 s with the page. Merged. Right. Six of six found, two by Ask Fleet, one of those on the second try; in all six my first words found nothing.
+- Changelog and stubs answered, 2 taps each. 5 put off left. Left 13:43.
+
+# Evening, at the laptop, 13:44 (half an hour)
+- Opened Fleet on rename.sh, the first unread, since the strip has nothing but what I put off.
+- The menu session: `claude attach` in a terminal, one Enter. It had waited 11 minutes of the day's time (since visit 4) for something the phone couldn't give.
+- What I put off on the phone stands under Not now here too (5).
+- NAS: open it. Newsletter: the harbour board, now that I've thought. One click each. 2 left open at the end of the day: contact details, and the server's memory, which is moot.
+- Day over 13:46.
+
+# After the day
+
+Tried again on `fleet-next` and on `main` (e44b6d6), the same stand-ins, iPhone 15, 393x659. The day ran in Chromium, since a finger's scroll doesn't work in Playwright's mobile WebKit; "W" is a repeat there.
+
+| What | fleet-next | main |
+|---|---|---|
+| Two quick presses on Next put off the unseen question | 4 of 4 (1 W); Back returns to it | no strip |
+| Not now becomes Hold under the same finger | 2 of 2 (1 W) | no strip |
+| An open list keeps the old order and says nothing | 1 of 1 | 1 of 1 |
+| Reopen from the foot slides the next Reopen under the finger | 2 of 2 | nothing to reopen with |
+| First words typed in Find match nothing | 6 of 6 | "tide tables" and "pdf fonts" find nothing either, and no Ask Fleet |
+| The list stays filtered after the press it was for | 3 of 3 | 1 of 1 |
+| The green count by the title is no button | 1 of 1 | 1 of 1 |
+| A link in Fleet's chat opens a tab without Fleet | 1 of 1 | the same link mark; not pressed |
+| Send beside New session's open ... sends nothing | 1 of 1 | known from last night |
+| A real terminal session with a page, killed mid-turn | "Stopped just now" at once | reads idle (last night's fault) |
+
+The killed stand-in, PDF bookmarks, is a fault of my script: a real background session starts again by itself. Its three wrong calls are left out of the counts in the report.
+
+## What each thing on the phone would have cost at the laptop
+
+Phone costs are counted. Laptop costs are read off the same screens at 1280x800, and only the last three rows were done there.
+
+| On the phone | Presses | At the laptop |
+|---|---|---|
+| Answer the question in front of me, go to the next | 2 | 2 clicks, or a pick and `s` |
+| Answer in my own words | 2 and typing | the same |
+| Answer with both layouts to read | 2 and 3 drags | 2, no scroll |
+| Open the list and pick a session | 2, and 0 to 5 drags | 1, 0 to 1 scrolls |
+| Say what moves, is stuck, is safe | 1 press and 2 to 6 drags | 1 or 2 scrolls |
+| New session | 3 and typing | 1, typing, Enter |
+| New session with a screenshot | 3, a hold and Paste | 1, and a paste key |
+| Find earlier work | 3 to 4, typing twice, 9 to 19 s | 2, typing twice |
+| Ask Fleet | 3, and a 20 to 28 s wait | the same wait |
+| Nudge a stopped session | 4 and typing | 3 and typing |
+| End a finished session | 1, and 2 to 3 drags | 1 |
+| Get one back later | 2, and 3 drags | 2, 1 scroll |
+| Allow a tool in a session's terminal | can't be done; it waited from visit 4 to the evening | 1 Enter |
+| Answer what I had put off | – | 2 clicks each |

@@ -64,7 +64,7 @@ if (flags.host)
     join(home, ".config", "leaf", "config.toml"),
     `host = ${JSON.stringify(flags.host)}\n`,
   );
-const control = Bun.serve({ hostname: "127.0.0.1", port: 7788, idleTimeout: 200, fetch: (call) => new URL(call.url).pathname === "/do" ? doStep(call) : answerClaude(call) });
+const control = Bun.serve({ hostname: "127.0.0.1", port: Number(process.env["RIG_PORT"] ?? 7788), idleTimeout: 200, fetch: (call) => new URL(call.url).pathname === "/do" ? doStep(call) : answerClaude(call) });
 const env: Record<string, string> = {
   ...Object.fromEntries(
     Object.entries(process.env as Record<string, string>).filter(

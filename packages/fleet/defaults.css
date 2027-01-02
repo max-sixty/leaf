@@ -174,10 +174,6 @@ lf-fleet {
     anchor-name: --lf-fleet-tools;
   }
 
-  .lf-fleet-news {
-    font: var(--lf-font-small);
-  }
-
   .lf-fleet-search-wrap {
     flex: 1;
     min-inline-size: 0;

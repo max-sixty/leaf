@@ -33,8 +33,7 @@
  * existing entry's band, like a new order, applies whenever the reader is
  * outside the sidebar, and while their pointer or keys are in it, or it stands open
  * over the page as on a phone, the rows stand as the reader found them (`asSeen`) until
- * they leave or look away (`lf-fleet.ts`), so what they aimed at is what they press. The
- * head of the list then says what waits to move, and a press there brings it (`newsIn`).
+ * they leave or look away (`lf-fleet.ts`), so what they aimed at is what they press.
  * An entry held above its own band draws a muted title (`isHeld`), and one held in a
  * folded band draws its row under that band's heading (`drawn`), since the fold would
  * hide a session that has come to need the user. A session or page that leaves the
@@ -1042,25 +1041,6 @@ export const sectionRows = ({
     ("pages" in row ? row.launched : row.asked) ?? "";
   return id === "new" ? rows.sort((a, b) => asked(b).localeCompare(asked(a))) : rows;
 };
-
-/** What waits to move while the reader holds the rows in `held`, which would stand as in
- *  `now`: how many have come, or come to need the user, or else that they stand otherwise. */
-export function newsIn(
-  held: readonly RailSection[],
-  now: readonly RailSection[],
-): string | null {
-  const keys = (sections: readonly RailSection[], ...ids: readonly string[]) =>
-    sections
-      .filter(({ id }) => ids.includes(id))
-      .flatMap(sectionRows)
-      .map((row) => ("pages" in row ? row.key : row.id));
-  const yours = ["new", "needs_attention", "unread"];
-  const [shown, then] = [keys(held, ...yours), keys(now, ...yours)];
-  const fresh = new Set([...then, ...keys(held, "since")]).difference(new Set(shown));
-  if (fresh.size > 0) return `${fresh.size} new for you`;
-  const stay = shown.filter((key) => then.includes(key));
-  return stay.join() === then.join() ? null : "New order";
-}
 
 /** The rows a reader can act on, in the rail's order: each request that opens a thread
  *  by its id, and each entry's rows (`entryRows`). */

@@ -99,8 +99,9 @@ In the page directory:
   activity and the code each revision was written against (`activity` and `code`,
   `serving/surroundings.ts`).
 
-- `service.json` — whether the page should be served, at what address, for how long and
-  by which Leaf, and the identity of the server now running (`SERVICE`;
+- `service.json` — whether the page should be served, at what address, for how long, by
+  which Leaf and in which session's process, and the identity of the server now running
+  (`SERVICE`;
   [session-lifetime.md](../agents/session-lifetime.md#lifetime)). It names the page's
   directory, so a copy of the directory is a page never served. The access key in the
   page's URL belongs to the machine, not to the page (`hostKey`).

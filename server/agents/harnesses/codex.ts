@@ -77,7 +77,6 @@ export const CODEX_SPEC: HarnessSpec = {
   sessionVariables: ["LEAF_SESSION_ID", "CODEX_THREAD_ID"],
   identityVariables: ["LEAF_SESSION_ID", "CODEX_THREAD_ID"],
   deliveryAck: "transcript",
-  updatesInPlace: true,
   adapter: true,
   stopContinues: true,
   hookContextBytes: 10_000,

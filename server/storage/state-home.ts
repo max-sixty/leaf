@@ -129,8 +129,12 @@ export class StateHome extends Context.Service<StateHome, StateHomeService>()(
         ),
       );
 
-      const canonicalRoot = yield* canonicalPath(root);
+      // Each session's locks, leases and records. Where it can't be made, as in a read-only
+      // sandbox, a command that only reads still runs, and one that takes a lock fails there.
       const sessionsDir = pathService.join(root, "sessions");
+      yield* fs.makeDirectory(sessionsDir, { recursive: true }).pipe(Effect.ignore);
+
+      const canonicalRoot = yield* canonicalPath(root);
       const claimsHome = pathService.join(canonicalRoot, "claims");
       const pagesDir = pathService.join(root, "pages");
       const pageListingsDir = pathService.join(root, PAGE_LISTINGS_DIR);

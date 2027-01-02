@@ -700,9 +700,8 @@ leaf package check packages/signoff --render</code></pre>
               initial pick, it is <code>null</code> for one choice and
               <code>[]</code> for several. Until <code>action</code> is set too, the
               user hasn’t answered, whatever <code>value</code> holds. For a move,
-              <code>value</code> maps each list’s id to its elements’ ids in order. A
-              verb with no <code>record</code> has a <code>detail</code> instead of a
-              <code>value</code>.
+              <code>value</code> maps each list’s id to its elements’ ids in order. For
+              a verb with no <code>record</code>, read its <code>detail</code> instead.
             </p>
             <p id="record-elements">
               Elements inside a widget have a tag too. Declare it with
@@ -727,11 +726,12 @@ leaf package check packages/signoff --render</code></pre>
               >. Its entries move by dragging and by keyboard.
             </p>
             <p id="record-empty">
-              Any use of the verb that <code>question</code> names answers the question.
-              Where picking or moving nothing is a valid answer, draw a button that
-              records an empty list. To let the user take an answer back to nothing,
-              record <code>{ value: null }</code>, and the question asks again, with
-              <code>action</code> set and <code>value</code> <code>null</code>.
+              Any use of the verb that <code>question</code> names answers the question,
+              unless it records <code>null</code>. Where picking nothing is a valid
+              answer, draw a button that records an empty list. To let the user take an
+              answer back to nothing, record <code>{ value: null }</code>, and the
+              question asks again, with <code>action</code> set and <code>value</code>
+              <code>null</code>.
             </p>
             <p id="record-done">
               To wait until the user presses Done, record what they pick with another
@@ -896,10 +896,10 @@ h3 {
               A page can select your theme after <code>reading</code>, Leaf’s own, and
               then yours needs only what it changes. Selected alone, yours starts from
               the browser’s defaults, so it also needs
-              <code>color-scheme: light dark</code> and the <code>body</code>’s color
-              and font. <code>theme.css</code> styles what the page’s author wrote. To
-              change how a widget looks, use <code>overrides.css</code> (<a
-                href="#styles-stylesheet-roles"
+              <code>color-scheme: light dark</code> and the <code>body</code>’s
+              background, color and font. <code>theme.css</code> styles what the page’s
+              author wrote. To change how a widget looks, use
+              <code>overrides.css</code> (<a href="#styles-stylesheet-roles"
                 >Stylesheets</a
               >).
             </p>
@@ -1120,6 +1120,22 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
               <a href="#outputs"><code>outputs</code></a> say how to declare each side.
               A published output lasts only while the page is open. What the user
               decides belongs in <a href="#records">a verb</a>.
+            </p>
+            <p id="data-between-owner">
+              Where the user can change one value in several widgets, one of them often
+              owns it. The others read it through <code>for</code>, and a press in one
+              asks the owner to change it, with <code>Invoke</code> in the module or
+              <code>commandfor</code> on a button. In
+              <a href="/examples/cheap-flight/">a choice of flights</a> the list owns
+              the pick that four other widgets follow, and in
+              <a href="/examples/checkout-incident/">a checkout incident</a> one chart
+              owns the stretch of time.
+            </p>
+            <p id="data-between-atom">
+              Widgets that draw one thing together can share an Effect atom, which none
+              of them owns. The map, climb, list of places and forecast on
+              <a href="/examples/half-dome/">the Half Dome page</a> share the place on
+              the walk so, and any of them can be taken off the page.
             </p>
           </section></lf-tab
         >
@@ -1626,8 +1642,13 @@ export default Map satisfies WidgetComponent;</code></pre>
                 </h3>
                 <p>Review unified diffs with file and line threads.</p>
                 <details class="package-uses">
-                  <summary>9 examples</summary>
+                  <summary>10 examples</summary>
                   <ul class="package-examples">
+                    <li>
+                      <a href="/examples/checkout-incident/"
+                        >What broke checkout at 14:07?</a
+                      >
+                    </li>
                     <li>
                       <a href="/examples/live-progress/"
                         >Follow a release: checkout v2</a
@@ -1713,8 +1734,13 @@ export default Map satisfies WidgetComponent;</code></pre>
                   system's live readings as figures, bars and sparklines.
                 </p>
                 <details class="package-uses">
-                  <summary>1 example</summary>
+                  <summary>2 examples</summary>
                   <ul class="package-examples">
+                    <li>
+                      <a href="/examples/checkout-incident/"
+                        >What broke checkout at 14:07?</a
+                      >
+                    </li>
                     <li>
                       <a href="/examples/orders-store/">Orders store dashboard</a>
                     </li>
@@ -1905,11 +1931,16 @@ export default Map satisfies WidgetComponent;</code></pre>
                   send the answers together.
                 </p>
                 <details class="package-uses">
-                  <summary>1 example</summary>
+                  <summary>2 examples</summary>
                   <ul class="package-examples">
                     <li>
                       <a href="/examples/table/"
                         >Accessibility findings on the booking form</a
+                      >
+                    </li>
+                    <li>
+                      <a href="/examples/subscriptions/"
+                        >What are you still paying for?</a
                       >
                     </li>
                   </ul>
@@ -2241,7 +2272,7 @@ export default Map satisfies WidgetComponent;</code></pre>
                 <tr id="width-column">
                   <th scope="row"><code>column</code></th>
                   <td>720px text measure, aligned to the prose start edge</td>
-                  <td><code>lf-options</code>, prose, code</td>
+                  <td><code>lf-options</code>, prose</td>
                 </tr>
                 <tr id="width-wide">
                   <th scope="row"><code>wide</code></th>
@@ -2250,15 +2281,7 @@ export default Map satisfies WidgetComponent;</code></pre>
                 </tr>
                 <tr id="width-available">
                   <th scope="row"><code>available</code></th>
-                  <td>
-                    Window width minus outer margins
-                    <lf-gloss class="note-cue"
-                      >Asymmetric<span popover
-                        >If the left and right margins differ, extends farther into the
-                        wider margin.</span
-                      ></lf-gloss
-                    >
-                  </td>
+                  <td>Window width minus outer margins</td>
                   <td><code>lf-board</code>, <code>lf-diagram</code></td>
                 </tr>
               </tbody>
@@ -2780,8 +2803,8 @@ export default Map satisfies WidgetComponent;</code></pre>
             <p id="page-tabs-what">
               An <code>lf-tabs</code> at the top of a page creates tabs like the ones on
               this page. A strip whose names fit on one line stays at the window's top
-              while the page scrolls. One tab's content is visible at a time. All tabs
-              share the page's Layout, threads, and version history.
+              while the page scrolls. All tabs share the page's Layout, threads, and
+              version history.
             </p>
             <p id="page-parts">
               Each tab can instead have its own Layout, such as a workspace in one and a

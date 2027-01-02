@@ -28,7 +28,7 @@ import {
   type Html,
   Mount,
   type Scope,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { voicedNodes } from "../base/voice.js";
 import { buttonView, buttonAttributes } from "../lib/controls.js";
 import { renderInline, inlineText } from "../lib/inline.js";

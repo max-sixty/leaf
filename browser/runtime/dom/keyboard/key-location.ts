@@ -45,8 +45,14 @@
    below `records/`). Requiring the same native layer keeps a tab inside an open popover
    drawer from activating shortcuts for a panel behind it. The scope stands right after
    the tab's enclosing `[role="tablist"]` (or the tab itself when none encloses it), so the
-   tab list's own navigation and activation keys take precedence. */
-import { Atom, Equal, UiAtom } from "/vendor/effect-ui.js";
+   tab list's own navigation and activation keys take precedence.
+
+   The same holds on any other control of a widget that shows one of several views
+   (`views`) and stands outside them, such as a deck's Next or the bar a tab list folds
+   into on a phone: the view in sight is what it controls, and the scope stands right after
+   the widget. A tab always speaks for its own panel, so one that isn't selected adds
+   nothing. */
+import { Atom, Equal, UiAtom } from "/vendor/effect.js";
 import { invalidate, invalidation, type AtomRead } from "../../base/state-atom.js";
 import { focused, keyControl, pressedAt } from "../focus.js";
 import { takesLetters, controlNavigationKeys } from "../focus-targets.js";
@@ -71,8 +77,8 @@ type ContainerScope = (get: AtomRead, container: Element) => string | null;
 let readContainerScope: ContainerScope = () => null;
 const containerScopeChanged = invalidation();
 
-/** Register the reader that maps a selected tab's controlled panel to the scope of its
- *  sole widget question, or null when it holds none or several. */
+/** Register the reader that maps the panel of a selected tab, or the view in sight, to the
+ *  scope of its sole widget question, or null when it holds none or several. */
 export function declareContainerScope(read: ContainerScope) {
   readContainerScope = read;
   invalidate(containerScopeChanged);
@@ -96,6 +102,19 @@ const controlOf = (control: Element | null): KeyLocation["control"] => ({
   rtl: Boolean(control?.matches(":dir(rtl)")),
 });
 
+const VIEWS = "[data-lf-views], [data-lf-view-members]";
+// The widget whose views `from` stands outside of, as in its bar, and those views.
+function viewsAround(from: Element | null) {
+  const holder = from?.closest(`${VIEWS}, [data-lf-view]`);
+  if (!holder?.matches(VIEWS)) return null;
+  const views = [
+    ...holder.querySelectorAll(
+      ":scope > [data-lf-view], :scope > [data-lf-authored] > [data-lf-view]",
+    ),
+  ];
+  return { holder, views };
+}
+
 // Where the user would be with focus on `control`, moving only as one of its facts does.
 // `from` is where the climb begins: the control they pressed, where that is inside it.
 function locationAt(
@@ -112,13 +131,19 @@ function locationAt(
   const details = control?.matches("details > summary") ? control.parentElement : null;
   const tab = from?.closest('[role="tab"]') ?? null;
   const reported = nativeLayers(get);
-  const panel = selectedPanel(from);
+  const switcher = tab ? null : viewsAround(from);
+  for (const view of switcher?.views ?? [])
+    watching.observe(view, { attributeFilter: ["hidden"] });
+  const panel = switcher
+    ? (switcher.views.find((view) => !view.hasAttribute("hidden")) ?? null)
+    : selectedPanel(from);
   let controlled: string | null = null;
-  let tabHost: Element | null = null;
-  if (tab && panel && nativeLayerHolding(tab) === nativeLayerHolding(panel)) {
+  // The element right after which the scope of what `from` controls stands.
+  let controller: Element | null = null;
+  if (from && panel && nativeLayerHolding(from) === nativeLayerHolding(panel)) {
     get(containerScopeChanged);
     controlled = readContainerScope(get, panel);
-    if (controlled) tabHost = tab.closest('[role="tablist"]') ?? tab;
+    controller = switcher?.holder ?? tab?.closest('[role="tablist"]') ?? tab;
   }
   // A modal names the places whose surfaces stand within it (see the header).
   const layerOf = (root: Element, layer: "modal" | "popover") =>
@@ -135,9 +160,10 @@ function locationAt(
   const around: KeyLocation["around"][number][] = [];
   const climbed = new Set<Element>();
   for (let at = from; at; at = renderedParent(at)) {
-    watching.observe(
-      at,
-      at === control
+    watching.observe(at, {
+      // A revision may bring the widget another view.
+      childList: at === switcher?.holder,
+      ...(at === control
         ? { attributes: true }
         : {
             attributeFilter: [
@@ -145,10 +171,10 @@ function locationAt(
               ...(at === details ? ["open"] : []),
               ...(at === tab ? ["aria-selected", "aria-controls"] : []),
             ],
-          },
-    );
+          }),
+    });
     if (at !== from) around.push(...scopesOn(at).map((scope) => ({ scope })));
-    if (at === tabHost && controlled) around.push({ scope: controlled });
+    if (at === controller && controlled) around.push({ scope: controlled });
     const layer = nativeLayerKind(at);
     if (!layer || isHint(at)) continue;
     around.push(layerOf(at, layer));

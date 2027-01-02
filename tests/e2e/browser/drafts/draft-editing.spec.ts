@@ -2759,14 +2759,42 @@ async function returnToKeptWords(page: Page, serve: ServeFixture) {
 }
 const clickAway = (page: Page) => page.mouse.click(5, 450);
 
-test("a click away saves words kept from an earlier visit", async ({ page, serve }) => {
+test("Escape and a click away save words kept from an earlier visit", async ({
+  page,
+  serve,
+}) => {
   const { served, editor } = await returnToKeptWords(page, serve);
+  const shown = page.locator("#email .lf-draft-body");
+  await sending(page, "the save", () => page.keyboard.press("Escape"));
+  await expect(editor).toHaveCount(0);
+  await expect(shown).toHaveText("With good wishes");
+  await writeField(await openEdit(page, "email"), "With thanks");
+  await roundTrip(page);
+  await page.reload();
+  await waitUntilReady(page);
+  await expectVal(editor, "With thanks");
   // A sliver of the box counts as in the window.
   await page.locator("#email").evaluate((box) => {
     scrollTo(0, scrollY + box.getBoundingClientRect().bottom - 4);
   });
   await scrollSettled(page);
   await sending(page, "the save", () => clickAway(page));
+  await expect(editor).toHaveCount(0);
+  await expect(shown).toHaveText("With thanks");
+  expect(await actionValues(served)).toEqual(["With good wishes", "With thanks"]);
+});
+
+test("an editor open on kept words stands as another window saves them", async ({
+  page,
+  serve,
+}) => {
+  const { served, editor } = await returnToKeptWords(page, serve);
+  const other = await openPage(await page.context().newPage(), served.baseUrl);
+  await saveLetter(other);
+  await page.bringToFront();
+  await told(page);
+  await expectVal(editor, "With good wishes");
+  await page.keyboard.press("Escape");
   await expect(editor).toHaveCount(0);
   await expect(page.locator("#email .lf-draft-body")).toHaveText("With good wishes");
   expect(await actionValues(served)).toEqual(["With good wishes"]);

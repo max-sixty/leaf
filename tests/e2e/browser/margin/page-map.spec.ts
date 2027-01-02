@@ -167,7 +167,7 @@ test("Page Map qualifies only duplicate subjects with their reading region", asy
   await expect(page.locator(".lf-fp-field leaf-text")).toBeFocused();
 });
 
-test("current question marks its margin reading and chrome names it by its heading", async ({
+test("q rings each question in turn and chrome names it by its heading", async ({
   page,
   serve,
 }) => {
@@ -175,23 +175,17 @@ test("current question marks its margin reading and chrome names it by its headi
   await openPage(page, served.url);
   await resized(page, 1440, 900);
 
-  await test.step("q highlights the selected question and marks its margin reading", async () => {
+  await test.step("q rings the question it lands on", async () => {
     await page.keyboard.press("q");
     const first = page.locator("#jobs-decision");
     await expect(first).toBeFocused();
-    const firstMarker = rowFor(page, "jobs-decision").locator("> .lf-margin-marker");
     await expect(first).toHaveAttribute("data-lf-in-question", "1");
-    await expect(firstMarker).toHaveAttribute("data-lf-target-selected", "");
     expect(await first.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe(
       "solid",
     );
 
     await page.keyboard.press("q");
     await expect(page.locator("#bracket-decision")).toBeFocused();
-    await expect(firstMarker).not.toHaveAttribute("data-lf-target-selected", /.*/);
-    await expect(
-      rowFor(page, "bracket-decision").locator("> .lf-margin-marker"),
-    ).toHaveAttribute("data-lf-target-selected", "");
   });
 
   await test.step("Questions view and Page Map name the question by its heading", async () => {
@@ -243,7 +237,13 @@ test("a question wears a green bar at every width, beside its ring, until it is 
     expect(bar.right).toBeLessThan(question.left);
     expect(bar.top).toBeCloseTo(question.top, 0);
     expect(bar.bottom).toBeCloseTo(question.bottom, 0);
+    for (const id of questions) await expect(rowFor(page, id)).toHaveCount(0);
   }
+
+  // The bar is the question's only mark, so a forced palette still draws it.
+  await page.emulateMedia({ forcedColors: "active" });
+  await expect(bars.first()).toHaveCSS("background-color", "rgb(0, 0, 0)");
+  await page.emulateMedia({ forcedColors: "none" });
 
   const green = await bars
     .first()

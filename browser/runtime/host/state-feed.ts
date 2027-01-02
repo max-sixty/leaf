@@ -34,7 +34,7 @@ import {
   Scope,
   Sse,
   Stream,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { inSample } from "../base/sample-port.js";
 import { eventInvalidation, firstReading } from "../base/state-atom.js";
 import { Traffic } from "../transport/traffic.js";

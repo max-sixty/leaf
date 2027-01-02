@@ -24,7 +24,7 @@ import { panelDrawnAtom } from "../records/thread/card.js";
 import { landInThread, landSent } from "../records/thread/landing.js";
 import { dismissReply } from "../records/thread/replies.js";
 import { PanelStore } from "./panel-state.js";
-import { Atom, AtomRegistry, Effect } from "/vendor/effect-ui.js";
+import { Atom, AtomRegistry, Effect } from "/vendor/effect.js";
 import { coarsePointer } from "../base/pointer.js";
 import { sameFields } from "../base/snapshot.js";
 import { isLocationWithin } from "../dom/focus.js";
@@ -41,6 +41,7 @@ import { declareSide } from "../records/current-target.js";
 import { questionPlace, readWork, workAtom } from "../records/work/place.js";
 import { QUESTION_CARD } from "../records/questions/view-elements.js";
 import {
+  aboutPassage,
   attachChromePrimary,
   drawn as whereDrawn,
   packageReads,
@@ -399,9 +400,10 @@ export const createPanelThread = Effect.gen(function* () {
   }
 
   // The threads this panel takes by its own choice: one about the whole page, and every
-  // thread once the user has chosen the panel for threads.
+  // thread once the user has chosen the panel for threads. One whose words a revision
+  // cut is still about a passage.
   const takes = (get: AtomRead, key: string) =>
-    !threadByKey(key, get(threadStateAtom))?.anchor || threadsInPanel(get);
+    !aboutPassage(threadByKey(key, get(threadStateAtom))) || threadsInPanel(get);
 
   // The view's work while the panel's box stands (panel.js, `bind`), which goes
   // with the box: its head line declared its thread's own, where the panel's asks

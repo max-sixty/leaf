@@ -1013,7 +1013,13 @@ for (const picture of ["drawn", "pasted"] as const) {
     await openPage(page, served.url);
     await resized(page, 1200, 1000);
     const sketch = page.locator("#visuals svg").nth(1);
-    if (picture === "drawn") await drawOver(page, sketch);
+    // Ink as tall as the two sketches, which the box stands over.
+    if (picture === "drawn")
+      await drawOver(page, sketch, [
+        [0.2, 0.9],
+        [0.5, -0.95],
+        [0.8, 0.9],
+      ]);
     else {
       await sketch.click({ modifiers: ["Alt"], position: { x: 200, y: 100 } });
       const field = page.locator(".lf-response-control");

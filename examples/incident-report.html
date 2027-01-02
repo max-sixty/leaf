@@ -6,12 +6,6 @@
       name="description"
       content="A postmortem with three lengths: skim it in a minute, read it in two, or open everything. Then choose the lasting fix."
     />
-    <style>
-      #incident-timeline-list td:first-child {
-        inline-size: 4.5rem;
-        font-variant-numeric: tabular-nums;
-      }
-    </style>
   </head>
   <body>
     <main class="layout-column">
@@ -65,7 +59,7 @@
         tip: {format: {x: "%H:%M"}},
       },
     ),
-    Plot.text(["4.2 reaches the first region"], {
+    Plot.text(["4.2 released"], {
       x: new Date("2026-11-17T14:02Z"),
       y: 180,
       dx: 6,
@@ -73,12 +67,10 @@
       textAnchor: "start",
       fill: "var(--lf-muted)",
     }),
-    Plot.text(["rollback complete"], {
+    Plot.text(["rolled back"], {
       x: new Date("2026-11-17T17:44Z"),
       y: 182,
-      dx: 6,
-      dy: -10,
-      textAnchor: "start",
+      dy: 14,
       fill: "var(--lf-muted)",
     }),
   ],

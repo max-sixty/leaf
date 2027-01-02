@@ -1,10 +1,11 @@
 /* lf-group: a named region of the page (`reading-role: group`). Draws its authored
  * children intact via `renderSource` and seats its Thread button (`ThreadMark`) at its
  * top-right corner when the group stands live on the page with an `id` and opens with
- * a visible heading (`h1`–`h6` or `<hgroup>` containing one). Heading-less groups
- * named by `label` leave the top-right corner to their first child (such as a nested
- * `lf-group` or `<pre>`). */
-import { Html, Schema } from "/vendor/effect-ui.js";
+ * a heading (`h1`–`h6` or `<hgroup>` containing one). The button stands in the room the
+ * heading keeps for it, so a heading with no place in the page's flow, as one hidden
+ * from sight for a screen reader, has none (`WatchHeading`). Such a group and a
+ * heading-less one named by `label` leave the corner to what they show first. */
+import { Html, Mount, Schema, Stream, UiSchema } from "/vendor/effect-ui.js";
 import {
   type WidgetComponent,
   renderHost,
@@ -15,35 +16,54 @@ import {
   ThreadMark,
 } from "/runtime/leaf.js";
 import { offerAttributes } from "/runtime/lib/controls.js";
+import { observeSize } from "/runtime/lib/effect-helpers.js";
 import { type MarkupReader, openingTitle } from "/runtime/lib/element-title.js";
 
-// Hidden elements keep their slot as `""` so a hidden child ahead of a heading still
-// suppresses the Thread button where `group.css` does not pad the heading clear of it.
-const visibleHeadingReader: MarkupReader<SourceElement> = {
-  tagOf: (node) => (Object.hasOwn(node.attrs, "hidden") ? "" : node.tag),
+const sourceReader: MarkupReader<SourceElement> = {
+  tagOf: (node) => node.tag,
   childrenOf: (node) => node.children,
 };
 
-const hasOpeningHeading = (children: readonly SourceNode[]): boolean =>
-  openingTitle(
-    visibleHeadingReader,
-    { tag: "lf-group", key: "", attrs: {}, children },
-    true,
-  ) !== null;
+const openingHeading = (children: readonly SourceNode[]): SourceElement | null =>
+  openingTitle(sourceReader, { tag: "lf-group", key: "", attrs: {}, children }, true);
+
+const Message = UiSchema.TaggedEnum({ HeadingStood: { inFlow: Schema.Boolean } });
+
+// Hears whether the page's styles leave the heading a place in the flow, now and as its
+// size changes, since a page can hide it at some widths alone.
+export const WatchHeading = Mount.makeStream(
+  "WatchGroupHeading",
+  {},
+  (controls: HTMLElement) => {
+    const heading = controls.parentElement?.firstElementChild;
+    if (!heading) return Stream.empty;
+    const read = () =>
+      Message.HeadingStood({
+        inFlow:
+          heading.checkVisibility() &&
+          !["absolute", "fixed"].includes(getComputedStyle(heading).position),
+      });
+    return Stream.concat(
+      Stream.sync(read),
+      observeSize(heading, { box: "border-box" }).pipe(Stream.map(read)),
+    );
+  },
+);
 
 export const Group = Html.component({
   name: "Group",
   props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
+  model: Schema.Struct({ inFlow: Schema.Boolean }),
+  message: Message,
 }).make({
-  init: () => null,
-  update: {},
-  view: (h) => {
+  init: () => ({ inFlow: true }),
+  update: { HeadingStood: ($, { inFlow }) => $.set({ inFlow }) },
+  view: (h, { inFlow }) => {
     const children = h.props.children ?? [];
+    const heading = openingHeading(children);
     const live =
       Boolean(h.props.id) &&
-      hasOpeningHeading(children) &&
+      heading !== null &&
       !h.props.readonly &&
       h.props.surface !== "message";
     return renderHost(h, (root) =>
@@ -51,15 +71,19 @@ export const Group = Html.component({
         renderSource(h, children),
         live
           ? h.div
+              .key(`controls:${heading.key}`)
+              .onMount(WatchHeading())
               .attrs(offerAttributes("div", "lf-group-controls"))
               // A trailing corner control, out of flow, so the group's last block
               // keeps no margin before it (rendered.css).
               .attr("data-lf-bar", "")
               .children(
-                ThreadMark(h, {
-                  key: "comment",
-                  props: { class: "lf-group-comment" },
-                }),
+                inFlow
+                  ? ThreadMark(h, {
+                      key: "comment",
+                      props: { class: "lf-group-comment" },
+                    })
+                  : null,
               )
           : null,
       ),

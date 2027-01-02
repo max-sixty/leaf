@@ -23,8 +23,9 @@
    (reader-facing-words.md). A thread goes by its name as it stands now, a rewrite
    by the words it replaced, a message by the words it was sent with and a reaction by
    where it stands, all of which the page already holds. An action goes by the words it
-   was logged with (`summary`), which its widget gave it or, for a form's, name the
-   settings it changed (recorded-settings.ts), else by its verb's own name. The age is
+   was logged with (`summary`), cut to a line or two, which its widget gave it or, for a
+   form's, name the settings it changed (recorded-settings.ts), else by the widget, or
+   the member of it, that it changed. The age is
    the gesture's own `ts`, worded by the page's one clock (`ago`).
    Where the agent hears of an undo though it was never told of the gesture, as once the
    widget's data or markup was written since and may hold the gesture already
@@ -218,6 +219,7 @@ import {
 import { ago, ServerClock } from "../state/clock.js";
 import { inlineWords } from "../base/voice.js";
 import {
+  excerptInline,
   inlineText,
   joinInline,
   quotedInline as quoted,
@@ -377,6 +379,13 @@ function reactionPlace(event: {
   return anchorLabel(event.anchor, event.about);
 }
 
+// The member of its widget that an action is on, where the page draws it, as a board's
+// card.
+const partOf = (event: UndoEvent) => {
+  const unit = event.kind === "action" ? unitIn(event) : null;
+  return unit && unit !== event.widget && elementById(unit) ? unit : null;
+};
+
 // What a gesture did, in the words the page holds for it now.
 function gestureWords(get: AtomRead, event: UndoEvent): Inline {
   if (event.emoji)
@@ -415,7 +424,10 @@ function gestureWords(get: AtomRead, event: UndoEvent): Inline {
         "",
       );
     default:
-      return `recorded “${event.verb}”`;
+      return joinInline(
+        ["changed ", widgetNamed(get, partOf(event) ?? event.widget)],
+        "",
+      );
   }
 }
 
@@ -720,13 +732,13 @@ const editOf = (get: AtomRead, { message: id, widget }: Discard): Inline => {
   );
   return message ? quoted(messageWords(message), 48) : "a message";
 };
-// What taking `event` back takes: by the name its widget gave the gesture, else in the
-// words the page holds for it now; a discard by the
-// words taking it back gives back.
+// What taking `event` back takes: by the name its widget gave the gesture, cut to about
+// the length of the page's own, else in the words the page holds for it now; a discard by
+// the words taking it back gives back.
 const said = (get: AtomRead, event: UndoEvent | Discard): Inline => {
   if (event.kind === "discard")
     return joinInline(["discarded an edit of ", editOf(get, event)], "");
-  return event.summary ?? gestureWords(get, event);
+  return event.summary ? excerptInline(event.summary, 60) : gestureWords(get, event);
 };
 // ...and how long ago it was made, as one clause (the header).
 const takes = (get: AtomRead, event: UndoEvent | Discard): Inline =>
@@ -1002,9 +1014,7 @@ export const notSent = (get: AtomRead, one: Unresolved): NotSent | null => {
     get(runtimeAtoms.state)?.events.find(taken) ?? (sending && drawnAs(sending));
   if (!act) return null;
   const did = capitalized(inlineText(said(get, act)));
-  // A member of the widget that the page draws, such as a board's card, names the act.
-  const unit = act.kind === "action" ? unitIn(act) : null;
-  const part = unit && unit !== act.widget && elementById(unit) ? unit : null;
+  const part = partOf(act);
   const named = inlineText(widgetNamed(get, part ?? act.widget));
   const what =
     !act.widget || did.includes(named)

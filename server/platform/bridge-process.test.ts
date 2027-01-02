@@ -7,6 +7,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem, type Path, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { type AddressInfo, connect, createServer, type Server } from "node:net";
 import { Claims } from "../agents/claims";
 import { collectStreamText } from "../commands/cli-test-helpers";
 import { readEvents } from "../records/events";
@@ -69,7 +70,7 @@ const bridged = Effect.fn("test.bridged")(function* (state: {
     const stdout = yield* collectStreamText(child.stdout);
     return { exitCode: Number(yield* child.exitCode), stdout };
   }, Effect.timeout("15 seconds"));
-  return { env, leaf, runHeldOpen };
+  return { env, leaf, port: Number(bridge?.["port"]), runHeldOpen };
 });
 
 describe("platform/bridge-process (end-to-end bin/leaf through SandboxBridge)", () => {
@@ -132,7 +133,7 @@ describe("platform/bridge-process (end-to-end bin/leaf through SandboxBridge)", 
     inDirectory(agentsLayer, (dir, state) =>
       Effect.gen(function* () {
         const pageDir = yield* activatedPage(dir);
-        const { env, leaf } = yield* bridged(state);
+        const { env, leaf, port } = yield* bridged(state);
         const posted = readEvents(pageDir).pipe(
           Effect.map(
             (all) => all.filter((event) => event["text"] === "Said once").length,
@@ -142,41 +143,38 @@ describe("platform/bridge-process (end-to-end bin/leaf through SandboxBridge)", 
           yield* Effect.context<FileSystem.FileSystem | Path.Path>(),
         );
         let requests = 0;
+        let answers = true;
         const proxy = yield* Effect.acquireRelease(
-          Effect.sync(() =>
-            Bun.serve({
-              hostname: "127.0.0.1",
-              port: 0,
-              async fetch(request) {
-                requests += 1;
-                const { body } = await fetch(request.url, request);
-                const bridge = body!.getReader();
-                return new Response(
-                  new ReadableStream({
-                    async start(caller) {
-                      caller.enqueue((await bridge.read()).value);
-                      while ((await inPage(posted)) < requests) await Bun.sleep(5);
-                      await proxy.stop(true);
-                    },
-                  }),
-                );
-              },
-            }),
-          ),
-          (server) => Effect.promise(() => server.stop(true)),
+          Effect.callback<Server>((resume) => {
+            const server = createServer((caller) => {
+              requests += 1;
+              const bridge = connect(port, "127.0.0.1");
+              caller.on("error", () => {}).pipe(bridge);
+              bridge.once("data", async (answer) => {
+                if (answers) caller.write(answer);
+                while ((await inPage(posted)) < requests) await Bun.sleep(5);
+                caller.destroy();
+              });
+            }).listen(0, "127.0.0.1", () => resume(Effect.succeed(server)));
+          }),
+          (server) => Effect.sync(() => server.close()),
         );
-        const HTTP_PROXY = `http://127.0.0.1:${proxy.port}`;
-        const ran = yield* runScrubbed(
-          leaf,
-          [
-            ...["thread", "create", pageDir, "--element", "p1"],
-            ...["--title", "Once", "--text", "Said once"],
-          ],
-          { env: { ...env, HTTP_PROXY, http_proxy: HTTP_PROXY } },
-        );
-        assert.strictEqual(ran.exitCode, 1);
-        assert.include(ran.stderr, "bridge closed before the command finished");
-        assert.deepStrictEqual([requests, yield* posted], [1, 1]);
+        const HTTP_PROXY = `http://127.0.0.1:${(proxy.address() as AddressInfo).port}`;
+        for (const runs of [1, 2]) {
+          const ran = yield* runScrubbed(
+            leaf,
+            [
+              ...["thread", "create", pageDir, "--element", "p1"],
+              ...["--title", "Once", "--text", "Said once"],
+            ],
+            { env: { ...env, HTTP_PROXY, http_proxy: HTTP_PROXY } },
+          );
+          assert.strictEqual(ran.exitCode, 1);
+          assert.include(ran.stderr, "bridge closed before the command finished");
+          assert.deepStrictEqual([requests, yield* posted], [runs, runs]);
+          // The next drops before the client hears any of the bridge's answer.
+          answers = false;
+        }
       }),
     ),
   );

@@ -13,7 +13,7 @@ import {
 } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { FileLock } from "./file-lock";
-import { KERNEL_PROTOCOL, Leases, WAITER_LOCK, readAdapterLeaf } from "./leases";
+import { KERNEL_PROTOCOL, Leases, WAITER_LOCK, readLeaseRecord } from "./leases";
 
 const TestLayer = Leases.layer.pipe(
   Layer.provideMerge(FileLock.layer),
@@ -107,7 +107,7 @@ await Effect.runPromise(
           .pipe(Scope.provide(superScope));
         assert.isTrue(yield* superseded.stillNamed);
         assert.isTrue(yield* leases.leaseSpeaksHere(leasePath));
-        assert.isUndefined(yield* readAdapterLeaf(leasePath));
+        assert.isUndefined(yield* readLeaseRecord(leasePath));
 
         // Let old holder exit cleanly; superseded lease remains held until its scope closes.
         yield* Deferred.succeed(releaseChild, undefined);
@@ -140,14 +140,14 @@ await Effect.runPromise(
         })
         .pipe(Scope.provide(adapterScope));
       assert.isTrue(yield* leases.leaseSpeaksHere(waitPath));
-      assert.deepStrictEqual(yield* readAdapterLeaf(waitPath), {
+      assert.deepStrictEqual(yield* readLeaseRecord(waitPath), {
         commit: "abc123",
         root: "/leaf",
         protocol: KERNEL_PROTOCOL,
       });
       yield* Scope.close(adapterScope, Exit.void);
       assert.isFalse(yield* leases.leaseSpeaksHere(waitPath));
-      assert.isUndefined(yield* readAdapterLeaf(waitPath));
+      assert.isUndefined(yield* readLeaseRecord(waitPath));
 
       const foreignScope = yield* Scope.make();
       yield* leases
@@ -158,7 +158,7 @@ await Effect.runPromise(
         })
         .pipe(Scope.provide(foreignScope));
       assert.isFalse(yield* leases.leaseSpeaksHere(waitPath));
-      assert.deepStrictEqual(yield* readAdapterLeaf(waitPath), {
+      assert.deepStrictEqual(yield* readLeaseRecord(waitPath), {
         commit: "old123",
         root: "/old",
         protocol: KERNEL_PROTOCOL - 1,

@@ -733,6 +733,9 @@ const nextAtom = Atom.make((get): UndoEvent | Discard | null => {
   return newer ? event : held;
 }).pipe(Atom.withEquality(Equal.equals));
 
+/** Which gesture the next press of ⌘Z takes, or null for none. */
+export const newestGesture = (get: AtomRead) => get(nextAtom)?.attempt ?? null;
+
 // The boxes whose words the user's newest gesture took, untouched since (the header):
 // each by the scope its own element names, with the gesture ⌘Z there takes back.
 const untouchedBoxes = (get: AtomRead): readonly KeyScopeAddress[] => {

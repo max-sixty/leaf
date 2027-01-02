@@ -108,6 +108,7 @@ import { UndoKeys } from "./records/undo.js";
 import { ChangesKeys, QuestionKeys, ReadingKeys } from "./panel/page-walk-keys.js";
 import { PageKeys } from "./panel/page-keys/page.js";
 import { capturedKeys } from "./panel/page-keys/controller.js";
+import { typedRunKeys } from "./panel/page-keys/typed-run.js";
 import { DesignKeys, DesignLegend } from "./annotations/design.js";
 import { BlockControls } from "./records/block-controls.js";
 import { GoToJumps } from "./panel/page-keys/go-to-jumps.js";
@@ -691,6 +692,7 @@ const rootLayers = (port: MessagePort | undefined) =>
   Layer.mergeAll(
     chromeCommands,
     pageInputsLayer,
+    typedRunKeys,
     capturedKeys,
     hostedSampleLayer(port),
     inspectorLayer,

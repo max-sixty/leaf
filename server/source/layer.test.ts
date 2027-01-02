@@ -1041,10 +1041,14 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
         const pathService = yield* Path.Path;
         const tmp = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-ref-live-" });
 
-        // Bare page (`packages: []`) has empty $instructions.
+        // Bare page (`packages: []`) has empty $instructions and lists unselected optional packages.
         const bare = pathService.join(tmp, "bare");
         yield* makeMinimalPage(bare, []);
-        assert.deepStrictEqual((yield* cmdReference(bare)).$instructions, {});
+        const bareRef = yield* cmdReference(bare);
+        assert.deepStrictEqual(bareRef.$instructions, {});
+        const bareAvailable = bareRef["$available-packages"] ?? [];
+        assert.isFalse(bareAvailable.some((pkg) => pkg.name === "default"));
+        assert.isTrue(bareAvailable.some((pkg) => pkg.name === "diff"));
 
         // Page selecting instructed package + active revision + newer candidate page/registry.json.
         const pkg = pathService.join(tmp, "instructed");

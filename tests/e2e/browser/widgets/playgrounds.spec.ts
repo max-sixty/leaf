@@ -776,14 +776,28 @@ test("a secret typed in a playground stays in its field", async ({
       ["key", "card", "csc", "otp"].map(secret).join("") +
       `<label>codes ${codes}</label>`,
   );
+  // A script's own fields: one its button shows, and one a frame made.
+  const made = '<span id="slot"></span><button id="show" type="button">Show</button>';
+  const makes = `<script>
+    const made = Object.assign(document.createElement("input"), { type: "password", name: "made" });
+    document.querySelector("#slot").append(made);
+    document.querySelector("#show").onclick = () => { made.type = "text"; };
+    const frame = document.body.appendChild(document.createElement("iframe"));
+    const framed = frame.contentDocument.createElement("input");
+    document.querySelector("#slot").append(Object.assign(framed, { type: "password", name: "framed" }));
+    frame.remove();
+  </script>`;
   const served = await openLiveDoc(
     serve,
     page,
     "Sign in",
-    `<h1>Sign in</h1>${account}${ask("token", "", secret("pin"))}`,
+    `<h1>Sign in</h1>${account}${ask("token", "", secret("pin") + made)}${makes}`,
   );
   const typed: Record<string, string> = Object.fromEntries(
-    [...Object.keys(kinds), "codes"].map((name) => [name, `hunter-${name}`]),
+    [...Object.keys(kinds), "codes", "made", "framed"].map((name) => [
+      name,
+      `hunter-${name}`,
+    ]),
   );
 
   const shown = () =>
@@ -810,6 +824,7 @@ test("a secret typed in a playground stays in its field", async ({
     expect(Object.values(typed).filter((words) => held.includes(words))).toEqual([]);
   };
 
+  await page.locator("#show").click();
   await sending(page, "the settings", async () => {
     for (const [name, words] of Object.entries(typed)) {
       await page.locator(`[name=${name}]`).fill(words);
@@ -5649,6 +5664,32 @@ test("a finger on an option sets it, under the words of the one that stands", as
   // A finger opens an ⓘ with a tap.
   await infoOf(page, "plain").tap();
   await expect(page.locator(SHOWN)).toBeVisible();
+});
+
+test("a finger on the middle of a short preset sets it", async ({ browser, serve }) => {
+  const preset = (id: string, tone: string) =>
+    `<button id="${id}" commandfor="look" command="--set" value="tone=${tone}">${id}</button>`;
+  const served = await serve(
+    lookPage('<p id="said"></p>', DRAWS, GOLD).replace(
+      "<fieldset>",
+      `<fieldset>${preset("Flat", "loud")}${preset("A", "plain")}${preset("B", "calm")}</fieldset><fieldset>`,
+    ),
+  );
+  const page = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+  });
+  await openPage(page, served.url);
+  await expect(infoOf(page, "Flat")).toBeVisible();
+  for (const [name, said] of [
+    ["Flat", "loud at 30"],
+    ["A", "plain at 40"],
+    ["B", "calm at 10"],
+  ] as const) {
+    await page.locator(`#${name}`).tap({ force: true });
+    await expect(page.locator("#said")).toHaveText(said);
+    await expect(page.locator(PICTURES)).toHaveCount(0);
+  }
 });
 
 // Each save leaves the page to keep the words and what the log held as they were typed.

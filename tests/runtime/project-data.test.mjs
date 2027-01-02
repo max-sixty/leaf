@@ -620,11 +620,14 @@ test("a key drawn twice in rows drawn as their widget arrives fails the widget",
   for (const words of ["One", "Two"]) {
     const row = document.createElement("p");
     row.textContent = words;
-    mark(row, marked("same", null));
+    mark(row, marked("same", { source: "feed", revision: "r1" }));
     widget.append(row);
   }
   await new Promise((resolve) => setTimeout(resolve));
-  assert.match(refused.get(widget) ?? "", /duplicate key same/);
+  assert.equal(
+    refused.get(widget),
+    "<lf-marked id=arriving> received duplicate key same from source feed",
+  );
   document.body.replaceChildren();
 });
 

@@ -42,6 +42,29 @@ export const readWidgetFixture = (name: string) =>
       .pipe(Effect.map(stripTypeScript)),
   );
 
+/** Declares the `output-on-press` fixture as `<lf-giver>`. */
+export const GIVER_REGISTRY = {
+  $data: {
+    contracts: {
+      pick: {
+        description: "A picked name.",
+        schema: {
+          type: "object",
+          properties: { name: { type: "string" } },
+          required: ["name"],
+        },
+      },
+    },
+  },
+  "lf-giver": {
+    description: "Gives a picked name.",
+    attributes: { required: ["id"] },
+    content: "empty",
+    outputs: { pick: { contract: "pick" } },
+    example: '<lf-giver id="giver"></lf-giver>',
+  },
+};
+
 export const inMain = (m: string, p = TEST_PAGE) => p.replace("</main>", `${m}</main>`);
 export const inPlan = (m: string, p = TEST_PAGE) =>
   p.replace("<h2>Plan</h2>", `<h2>Plan</h2>${m}`);

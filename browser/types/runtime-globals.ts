@@ -37,10 +37,13 @@ declare global {
     lfSampleConnection?: Promise<
       import("../runtime/base/sample-protocol.js").SampleConnection
     >;
-    /** Hears each set of outputs a widget publishes, with what its registry entry declares
+    /** Hears each set of outputs a widget reports, with what its registry entry declares
      *  of them, where a checking browser defines it (render-probes/outputs.ts). */
-    lfOutputPublished?: (
-      published: import("../runtime/state/widget-output.js").PublishedOutput,
+    lfOutputReported?: (
+      reported: Omit<
+        import("../runtime/state/widget-output.js").PublishedOutput,
+        "token"
+      >,
       declared: Readonly<Record<string, { contract: string }>>,
     ) => void;
   }

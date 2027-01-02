@@ -27,7 +27,7 @@ import {
   shotPage,
   view,
 } from "./helpers.ts";
-import { boxOf } from "../../harness/actions.ts";
+import { boxOf, openDevtools } from "../../harness/actions.ts";
 
 test.use({ watchShifts: false });
 
@@ -246,6 +246,45 @@ test("a shot masks the pair that replaced the one it was masking", async ({
   await expect(mask).not.toHaveAttribute("style", /--lf-shot-pixels/);
   await releaseMask();
   await expect(mask).toHaveCSS("--lf-shot-pixels", /^url\(/);
+});
+
+test("a shot lets go of the captures an agent has replaced", async ({
+  page,
+  serve,
+}) => {
+  const cdp = await openDevtools(page);
+  const next = [
+    capture(1200, 400, [200, 214, 230]),
+    capture(1200, 400, [230, 210, 200]),
+  ] as const;
+  const source = shotPage("Retaken captures", shotOf("retaken"));
+  const served = await serveShots(serve, source, [BEFORE, AFTER, ...next]);
+  await page.addInitScript(() => {
+    const copies: WeakRef<HTMLImageElement>[] = [];
+    Object.assign(window, { lfCopies: copies });
+    const src = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "src")!;
+    Object.defineProperty(HTMLImageElement.prototype, "src", {
+      ...src,
+      set(value) {
+        if (String(value).startsWith("blob:")) copies.push(new WeakRef(this));
+        src.set!.call(this, value);
+      },
+    });
+  });
+  await openPage(page, served.baseUrl);
+  save(served, source.replace(BEFORE.src, next[0].src).replace(AFTER.src, next[1].src));
+  await told(page);
+  const shown = page.locator("#retaken .lf-shotframe img").first();
+  await expect(shown).toHaveJSProperty("naturalWidth", 1200);
+  const held = async () => {
+    await cdp.send("HeapProfiler.collectGarbage");
+    return page.evaluate(() =>
+      (window as unknown as { lfCopies: WeakRef<HTMLImageElement>[] }).lfCopies.map(
+        (copy) => copy.deref() !== undefined,
+      ),
+    );
+  };
+  await expect.poll(held).toEqual([false, false, false, false]);
 });
 
 // Firefox can hand back a stale decode of an image an element drew before.

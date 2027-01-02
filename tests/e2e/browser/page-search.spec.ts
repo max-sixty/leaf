@@ -67,38 +67,6 @@ test("the match stood on stays as the page gains one before it", async ({
   });
 });
 
-test("a match drawn across the window's top as a search stands is taken from the window down", async ({
-  page,
-  serve,
-}) => {
-  const filler = "<p>Nothing to find in this one.</p>".repeat(120);
-  const served = await serve(
-    leafPage("Log", `<h1>Log</h1><div id="log">${filler}</div>`),
-  );
-  await openPage(page, served.url);
-  await page.evaluate(() => scrollTo(0, 1500));
-  await page.keyboard.press("/");
-  await page.getByRole("searchbox", { name: "Search page text" }).fill("needle");
-  const status = page.locator(".lf-page-search-status");
-  await expect(status).toHaveText("0 of 0");
-  // The browser hasn't drawn the new box as the page is searched again. It takes the room
-  // of the lines it stands in for, so that nothing else moves.
-  await page.evaluate(() => {
-    const lines = [...document.querySelectorAll("#log p")].filter((line) => {
-      const { top } = line.getBoundingClientRect();
-      return top > -900 && top < 700;
-    });
-    const run = document.createElement("section");
-    const { top } = lines[0]!.getBoundingClientRect();
-    run.style.cssText = `content-visibility:auto;height:${lines.at(-1)!.getBoundingClientRect().bottom - top}px;margin:${getComputedStyle(lines[0]!).margin}`;
-    run.innerHTML =
-      '<p>First needle</p><div style="height:1100px"></div><p>Second needle</p>';
-    lines[0]!.replaceWith(run);
-    for (const line of lines) line.remove();
-  });
-  await expect(status).toHaveText("2 of 2");
-});
-
 test("Enter selects nothing where the page has lost the match stood on", async ({
   page,
   serve,

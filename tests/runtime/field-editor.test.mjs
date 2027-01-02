@@ -994,12 +994,14 @@ test("every key at every caret records what a plain text box would", async () =>
   report();
 });
 
-test("blank lines stand outside a list", async () => {
-  // Blank lines between loose list items stand outside `.lf-md-item` block wrappers.
+test("blank lines stand outside a list or an empty quote", async () => {
+  // The words typed on one stand at the margin, so its caret does too.
   for (const loose of [
     "- First\n\n- Second",
     "- First\n\n\n- Second",
     "1. One\n\n2. Two",
+    ">\n\nWords",
+    "> > \n\n\nWords",
   ]) {
     const f = await draftField(loose, 0, true);
     const { boxes } = previewInfo(f.view.state);
@@ -1008,12 +1010,15 @@ test("blank lines stand outside a list", async () => {
       const line = doc.line(ln);
       if (line.text.trim()) continue;
       const wrapped = boxes.some(
-        (b) => /\blf-md-item\b/.test(b.cls) && b.from <= line.from && line.to <= b.to,
+        (b) =>
+          /\blf-md-(?:item|quote)\b/.test(b.cls) &&
+          b.from <= line.from &&
+          line.to <= b.to,
       );
       assert.equal(
         wrapped,
         false,
-        `blank line ${ln} in ${JSON.stringify(loose)} must not be wrapped by .lf-md-item`,
+        `blank line ${ln} in ${JSON.stringify(loose)} stands in a box`,
       );
     }
   }

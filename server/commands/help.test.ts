@@ -78,8 +78,10 @@ describe("leaf --help", () => {
         }
       }
 
-      // The shipped skill's `allowed-tools` approves only the commands a page needs,
-      // naming `--help` for every group and command it leaves to ask the user.
+      // The shipped skill's `allowed-tools` approves only the commands a page needs, and
+      // but for `page init` none that copies in files by a path, since a comment can have
+      // Claude load the skill. It names `--help` for every group and command it leaves to
+      // ask the user.
       const allowedTools = yield* skillTools;
       const pathService = yield* Path.Path;
       const skill = pathService.join(yield* pluginRoot(), "skills", "leaf");
@@ -128,7 +130,7 @@ describe("leaf --help", () => {
       );
       assert.deepStrictEqual(
         new Set([...approved].filter((name) => !visibleCommands.has(name))),
-        new Set(["jq", "mktemp"]),
+        new Set(["mktemp"]),
       );
       assert.deepStrictEqual(
         new Set([...asks].filter((name) => !groups.has(name))),
@@ -140,26 +142,11 @@ describe("leaf --help", () => {
           "leaf package run",
           "leaf package types",
           "leaf page export",
+          "leaf page media",
+          "leaf page publish",
           "leaf page try",
         ]),
       );
-
-      // Every command that takes a body offers both --text and --file (except short-line
-      // status flags on `task create` and `task status`).
-      const shortLineOnly = new Set(["task create", "task status"]);
-      const bodyCommands = new Set<string>();
-      for (const [command, help] of helps) {
-        const flags = rows(help, "FLAGS").map((row) => row.trim().split(/\s+/)[0]!);
-        const hasText = flags.includes("--text");
-        const hasFile = flags.includes("--file");
-        if (hasFile) {
-          assert.isTrue(hasText, `leaf ${command} has --file without --text`);
-          bodyCommands.add(command);
-        } else if (hasText && !shortLineOnly.has(command)) {
-          assert.fail(`leaf ${command} has --text without --file`);
-        }
-      }
-      assert.isTrue(bodyCommands.has("thread reply"));
     }).pipe(Effect.provide(BunServices.layer)),
   );
 

@@ -24,7 +24,9 @@ import { PRESENCE_CACHE_TTL, Presence } from "./presence";
 import { worktreeRoot } from "./session-changes";
 import { Sessions, isTurnClosed, turnIdOf } from "./sessions";
 
-type Decision = { behavior: "allow" } | { behavior: "deny"; message: string };
+type Decision =
+  | { behavior: "allow"; updatedPermissions?: ReadonlyArray<object> }
+  | { behavior: "deny"; message: string };
 
 /** How the id of a question that sends the plan back starts. Each has an id of its own,
  *  since an answer stands for as long as its question's id does. */

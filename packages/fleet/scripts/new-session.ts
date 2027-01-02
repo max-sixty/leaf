@@ -9,8 +9,9 @@
  * usual one (`usualHarness`). Claude Code starts a background session only in a folder
  * whose trust it has on record, and its trust dialog records none for the home folder, so
  * it refuses there unless the user wrote that record by hand. The session then starts in
- * the folder Fleet's agent works in, which the user has trusted. The user's words are its first message, and `note` tells it, beside them, to
- * find where the work belongs, and `shownOn` how the user follows it.
+ * the folder Fleet's agent works in, which the user has trusted. The user's words are its
+ * first message, and `note` tells it, beside them, to find where the work belongs, and
+ * `shownOn` how the user follows it.
  *
  * The request's row stands until the session holds its page (`launchAsked`), or goes under
  * Needs attention with a question that says what to do. Whatever goes wrong here ends in

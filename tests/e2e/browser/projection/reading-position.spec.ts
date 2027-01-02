@@ -344,8 +344,16 @@ test(
 // a reader whose line below it changed.
 const berths = (n: number) => `<p>Berth ${n} is ready.</p>`;
 const harbour = "The harbour master opens it at the turn of the tide. ".repeat(12);
+const shutPopover = '<div id="tides" popover>High water is at noon.</div>';
 for (const [change, line, revised, held, left] of [
   ["removes", berths(20), "", "Berth 21 ", "Berth 21 "],
+  [
+    "keeps a closed popover and removes",
+    shutPopover + berths(20),
+    shutPopover,
+    "Berth 21 ",
+    "Berth 21 ",
+  ],
   ["rewrites", berths(20), `<p>${harbour}</p>`, "Berth 20 ", "The harbour"],
   [
     "makes a list of",

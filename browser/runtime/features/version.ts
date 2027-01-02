@@ -975,7 +975,11 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
           latestAsked.set(false);
           const currentIntent = retainUserIntent();
           const captured = continuity.captureView();
-          const view = { ...captured, pointed: pointedPassage(captured.page) };
+          const view = {
+            ...captured,
+            pointed: pointedPassage(captured.page),
+            answered: continuity.answeredAtTop(),
+          };
           const editingContinuity = continuity.captureEditingContinuity();
           const live = pageDocument();
           const outgoing = shown();

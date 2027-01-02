@@ -36,6 +36,7 @@ import {
   panelVersions,
   panelTab,
   panelView,
+  refuse,
   rendered,
   scrollSettled,
   told,
@@ -1579,9 +1580,11 @@ test("a reload that startup's recovery asks for again returns the reader's place
     if (req.resourceType() === "document" && ++documents === 2) recovery.resolve();
   });
   // Every request the reloaded document makes fails, since its import may ask again
-  // after its modulepreload failed.
+  // after its modulepreload failed. An aborted load logs nothing, where a network
+  // failure's warning in Firefox is lost whenever recovery's reload unloads the
+  // document first.
   await page.route("**/vendor/effect-ui.js", (route) =>
-    documents < 2 ? route.abort("internetdisconnected") : route.continue(),
+    documents < 2 ? refuse(route) : route.continue(),
   );
   await navSettled(page);
   await page.reload({ waitUntil: "commit" });
@@ -1589,11 +1592,6 @@ test("a reload that startup's recovery asks for again returns the reader's place
   await waitUntilReady(page);
   await scrollSettled(page);
   expectNear(await page.evaluate(() => scrollY), there, 2);
-  await consumeBrowserErrors(
-    page,
-    "net::ERR_INTERNET_DISCONNECTED",
-    "Loading failed for the module",
-  );
 });
 
 for (const when of ["before Leaf starts", "as the arrival waits"] as const) {

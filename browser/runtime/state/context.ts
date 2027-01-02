@@ -108,7 +108,12 @@ export function readDocumentConfig(doc: Document = document): DocumentConfigShap
     pageUrl,
     runtimeResource,
     scopedMediaUrl,
-    offlineState: offlinePayload?.state,
+    // No server keeps a copy's time, so it runs on its reader's own clock rather than from
+    // the moment it was saved.
+    offlineState: offlinePayload && {
+      ...offlinePayload.state,
+      now: new Date().toISOString(),
+    },
   });
 }
 

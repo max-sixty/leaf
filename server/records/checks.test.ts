@@ -957,6 +957,42 @@ describe("records/markup-checks & records/source-checks", () => {
           ),
         ).toBe(true);
 
+        const unnamed = (html: string) =>
+          markupFindings(parseSourceDocument(html), {
+            ...registry,
+            "lf-place": {
+              description: "A spot.",
+              attributes: {},
+              owners: ["lf-seats"],
+            },
+            "lf-guest": {
+              description: "A guest.",
+              attributes: {},
+              owners: ["lf-place", "lf-group"],
+            },
+            "lf-seats": {
+              description: "Guests in places.",
+              attributes: { properties: { id: {} } },
+              verbs: {
+                seat: {
+                  unit: "unit",
+                  record: { kind: "position", within: "lf-place" },
+                },
+              },
+            },
+          } as typeof registry)
+            .filter((f) => f.values["reason"] === "needs the attribute 'id'")
+            .map((f) => f.at);
+        expect(
+          unnamed(
+            '<lf-seats id="s"><lf-place><lf-guest>Ana</lf-guest></lf-place></lf-seats>',
+          ),
+        ).toEqual(["<lf-place>", "<lf-guest>"]);
+        // The same tag needs none where nothing records its place.
+        expect(
+          unnamed('<lf-group id="g" label="Here"><lf-guest>Ana</lf-guest></lf-group>'),
+        ).toEqual([]);
+
         const quotedInteractive = markupFindings(
           parseSourceDocument(
             '<lf-sample id="sp" label="a decision">' +

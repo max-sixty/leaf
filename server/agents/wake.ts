@@ -58,6 +58,7 @@ import {
   Sessions,
   inputWakes,
   isTurnClosed,
+  isTurnCut,
   turnIdOf,
   unansweredWake,
   wakeOpening,
@@ -348,6 +349,8 @@ export class Wake extends Context.Service<Wake, WakeService>()(
       ) {
         const holder = yield* claims.holder(txn.pageDir);
         if (holder === null || !isTurnClosed(holder.session)) return null;
+        // The user may have stopped it on purpose, and a failed request would fail again.
+        if (isTurnCut(holder.session)) return null;
         const refusal = yield* writeRefusal(txn.pageDir).pipe(
           Effect.catchTag("RefusedError", () => Effect.succeed(null)),
         );
@@ -419,11 +422,7 @@ export class Wake extends Context.Service<Wake, WakeService>()(
           let line = `${pageDir} has new input, ${arrives}.`;
           const quoted = quotedInput(events, inputs);
           if (quoted.length > 0) {
-            if (
-              live !== null &&
-              live.state === "idle" &&
-              !isTurnClosed(holder?.session)
-            ) {
+            if (live !== null && live.state === "idle" && isTurnCut(holder?.session)) {
               line +=
                 " The user is waiting on the page for your answer, whatever you were" +
                 " stopped doing in the terminal.";
@@ -738,7 +737,8 @@ export class Wake extends Context.Service<Wake, WakeService>()(
                 inputs.length > 0 ? inputs[inputs.length - 1]!.id : undefined;
               const wakeWasUnanswered =
                 holder.session !== null &&
-                unansweredWake(holder.session, state, live) !== undefined &&
+                (isTurnCut(holder.session) ||
+                  unansweredWake(holder.session, state, live) !== undefined) &&
                 newestId !== undefined &&
                 inputWakes(state, txn.pageDir, newestId) === 0;
               if (!wakeWasUnanswered) {

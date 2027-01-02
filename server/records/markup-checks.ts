@@ -518,6 +518,24 @@ const attributeReason = (
     : `${formatQuoted(attr)}: ${reason}`;
 };
 
+// Whether a position records `rec` by its id: as a container its widget orders, or as
+// what stands in one. Nothing declares which members of a container move.
+const recordedByPosition = (
+  rec: LfElementRecord,
+  registry: ComposedRegistry,
+): boolean => {
+  const ordered = (container: LfElementRecord | null): boolean => {
+    for (let node = container; node !== null; node = node.holder) {
+      const records = stateSpecs(elementDeclaration(registry, node.tag)).flatMap(
+        ([, { record }]) => (record?.kind === "position" ? [record.within] : []),
+      );
+      if (records.length > 0) return records.includes(container!.tag);
+    }
+    return false;
+  };
+  return ordered(rec) || ordered(rec.holder);
+};
+
 const widgetErrors = (
   lfElements: ReadonlyArray<LfElementRecord>,
   registry: ComposedRegistry,
@@ -549,7 +567,15 @@ const widgetErrors = (
       instance[name] = value === "" && isFlag(props[name]) ? true : value;
     }
 
-    const schemaErrs = jsonValidationErrors(attributes, instance);
+    const { required = [] } = entry.attributes;
+    const schemaErrs = jsonValidationErrors(
+      rec.attrs.id === undefined &&
+        !required.includes("id") &&
+        recordedByPosition(rec, registry)
+        ? ({ ...entry.attributes, required: ["id", ...required] } as JsonSchema)
+        : attributes,
+      instance,
+    );
     for (const err of schemaErrs) {
       const reading = schemaReading(err);
       const reason = attributeReason(reading, props);

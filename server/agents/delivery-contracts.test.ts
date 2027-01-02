@@ -102,14 +102,8 @@ const threadActs = (t: Rec) => t["actions"] as ReadonlyArray<Rec>;
 const batchEvs = (b: Rec) => b["events"] as ReadonlyArray<Rec>;
 const recAt = (obj: Rec, key: string) => obj[key] as Rec;
 
-const clausesFor = (
-  batch: { readonly handling: Rec },
-  event: Rec,
-): ReadonlyArray<string> => {
-  const map = batch.handling as Readonly<Record<string, string>>;
-  const refs = (event["handling"] as ReadonlyArray<string> | undefined) ?? [];
-  return refs.map((id) => map[id]!);
-};
+const clausesOf = (event: Rec): ReadonlyArray<string> =>
+  (event["handling"] as ReadonlyArray<string> | undefined) ?? [];
 
 const successfulReplies = (
   events: ReadonlyArray<EventRecord>,
@@ -433,22 +427,19 @@ describe("delivery contracts — handling clauses & declaration survival", () =>
             readonly id: string;
             readonly ack: string;
             readonly acknowledge: string | null;
+            readonly handling: Readonly<Record<string, string>>;
             readonly batches: ReadonlyArray<Rec>;
           };
-          const batch = envelope.batches[0]!;
-          const handling = recAt(batch, "handling") as Readonly<Record<string, string>>;
-          const shown = batchEvs(batch);
+          const { handling } = envelope;
+          const shown = batchEvs(envelope.batches[0]!);
           assert.strictEqual(
             Object.values(handling).length,
             new Set(Object.values(handling)).size,
           );
-          assert.include(
-            shown[1]!["handling"] as ReadonlyArray<string>,
-            (shown[0]!["handling"] as ReadonlyArray<string>)[0]!,
-          );
+          assert.include(clausesOf(shown[1]!), clausesOf(shown[0]!)[0]!);
 
           const [plain, drawn, closed, resolved, onPage, inThread] = shown.map((ev) =>
-            clausesFor({ handling }, ev),
+            clausesOf(ev).map((id) => handling[id]!),
           );
           const declared = (yield* presence.readWork(
             p.pageDir,
@@ -534,7 +525,7 @@ describe("delivery contracts — handling clauses & declaration survival", () =>
             '{"$events": {"handling": ',
           );
           const { batch } = yield* p.freeze([yield* p.comment("hi")]);
-          assert.deepStrictEqual(clausesFor(batch, batch.events[0]!), expected);
+          assert.deepStrictEqual(clausesOf(batch.events[0]!), expected);
 
           const bareDir = yield* canonicalPath(pathService.join(p.dir, "bare"));
           yield* fs.makeDirectory(bareDir, { recursive: true });
@@ -554,7 +545,6 @@ describe("delivery contracts — handling clauses & declaration survival", () =>
           const bareBatch = yield* withPageTransaction(bareDir, {}, (txn) =>
             Effect.flatMap(Delivery, (d) => d.batchData(bareDir, txn, [bareEv])),
           );
-          assert.deepStrictEqual(bareBatch.handling, {});
           assert.isUndefined(bareBatch.events[0]!["handling"]);
         }),
       ),
@@ -606,7 +596,7 @@ describe("delivery contracts — handling clauses & declaration survival", () =>
             Effect.flatMap(Delivery, (d) => d.batchData(pageDir, txn, [comment])),
           );
           assert.isString(recAt(batch.events[0]!, "answer")["ref"]);
-          assert.include(clausesFor(batch, batch.events[0]!), clause.text);
+          assert.include(clausesOf(batch.events[0]!), clause.text);
         }).pipe(
           Effect.provide(
             makeAgentTestLayer({
@@ -792,9 +782,9 @@ describe("delivery contracts — attention & eligibility rules", () => {
 
             const { batch } = yield* p.freeze([changed, edited]);
             assert.isFalse(
-              Object.values(batch.handling).some((t) =>
-                String(t).includes("pressed a button"),
-              ),
+              batch.events
+                .flatMap(clausesOf)
+                .some((t) => t.includes("pressed a button")),
             );
             const ids = unacknowledged(yield* readEvents(p.pageDir), completed.seq).map(
               (e) => e.id,
@@ -872,7 +862,7 @@ describe("delivery contracts — attention & eligibility rules", () => {
           );
           assert.deepStrictEqual(
             batch.events.map((ev) =>
-              clausesFor(batch, ev).some((t) => t.includes("pressed a button")),
+              clausesOf(ev).some((t) => t.includes("pressed a button")),
             ),
             [false, true],
           );
@@ -2025,9 +2015,7 @@ describe("delivery contracts — decisions, playground settings, meaning.state &
             assert.deepStrictEqual(delivered["waiting"], [
               { id: `message:${aboutQ.id}`, text: "Try it before choosing." },
             ]);
-            assert.isTrue(
-              clausesFor(pickBatch, delivered).some((t) => t.includes("`waiting`")),
-            );
+            assert.isTrue(clausesOf(delivered).some((t) => t.includes("`waiting`")));
 
             yield* p.undo(pick.id);
             const commentOn = (element: string) =>
@@ -2049,7 +2037,7 @@ describe("delivery contracts — decisions, playground settings, meaning.state &
             ];
             assert.deepStrictEqual(optBatch.questions, open);
             assert.isTrue(
-              clausesFor(optBatch, optEv).some(
+              clausesOf(optEv).some(
                 (t) =>
                   t.includes("`--blocks <id>`") &&
                   t.includes(HOLDS) &&
@@ -2153,9 +2141,7 @@ describe("delivery contracts — decisions, playground settings, meaning.state &
             );
             assert.deepStrictEqual(
               batch.events.map((ev) =>
-                clausesFor(batch, ev).some((t) =>
-                  t.includes("saved this without asking"),
-                ),
+                clausesOf(ev).some((t) => t.includes("saved this without asking")),
               ),
               [true, false],
             );

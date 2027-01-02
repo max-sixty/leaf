@@ -30,23 +30,28 @@ const level = (a: DOMRect, b: DOMRect) => {
   return middle > high.top && middle < high.bottom;
 };
 
+// Every property the browser picks a font by. Chromium on Linux stands one font's
+// baseline a pixel apart between two settings of any of them, tabular figures and the
+// words' language (`-webkit-locale`, which `all: initial` clears) included.
+const FACE = [...getComputedStyle(document.documentElement)].filter((name) =>
+  /^font-|^text-rendering$|^-webkit-locale$/.test(name),
+);
 const ascents = new Map<string, number>();
 
 /** How far below its box's top a run's baseline stands, as a share of the box, which a
  *  sample in the same face outside the page's own styles says. Characters past ASCII can
  *  come from another font, whose box differs, so those words are their own sample. */
 function ascent(style: CSSStyleDeclaration, words: string): number {
-  const { fontStyle, fontWeight, fontStretch, fontSize, fontFamily } = style;
-  const face = { fontStyle, fontWeight, fontStretch, fontSize, fontFamily };
+  const face = FACE.map((name) => [name, style.getPropertyValue(name)] as const);
   const sampled = /^[ -~]*$/.test(words) ? "x" : words;
-  const key = [...Object.values(face), sampled].join("|");
+  const key = [...face, sampled].join("|");
   const known = ascents.get(key);
   if (known !== undefined) return known;
   const host = document.createElement("div");
   host.style.cssText = "all: initial; position: fixed; left: -10000px; top: 0";
   const sample = document.createElement("div");
   sample.style.cssText = "white-space: nowrap; line-height: normal";
-  Object.assign(sample.style, face);
+  for (const [name, value] of face) sample.style.setProperty(name, value);
   const foot = document.createElement("span");
   foot.style.cssText = "display: inline-block; width: 0; height: 0";
   const text = document.createTextNode(sampled);

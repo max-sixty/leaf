@@ -2215,9 +2215,9 @@ withAgentsCli(SUITE, (it) => {
         { concurrency: "unbounded" },
       );
       const says = [
-        "empty text (pass --text, --file PATH or a pipe on stdin",
-        "empty text (pass --text, --file PATH or a pipe on stdin",
-        "empty text (pass --text, --file PATH or a pipe on stdin",
+        "empty text (pass --text, or a pipe or a file (`< PATH`) on stdin, not a socket",
+        "empty text (pass --text, or a pipe or a file (`< PATH`) on stdin, not a socket",
+        "empty text (pass --text, or a pipe or a file (`< PATH`) on stdin, not a socket",
         "pass --text '' to fold without summary prose",
         "text names media the page won't show",
         "Give the one that says who acts next",
@@ -3003,48 +3003,26 @@ withAgentsCli(SUITE, (it) => {
     }),
   );
 
-  it.effect(
-    "takes a reply's words from --file, from stdin, or from neither for a title",
-    () =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const { env, leaf, pageDir } = yield* madePage("<p>Hello</p>");
-        const file = `${pageDir}/../reply.md`;
-        yield* fs.writeFileString(file, "Checked the **label** row.\n");
-        const { id } = yield* leaf(
-          "thread",
-          "create",
-          pageDir,
-          "--title=T",
-          "--text=x",
+  it.effect("takes a reply's words from stdin, and a title alone from neither", () =>
+    Effect.gen(function* () {
+      const { env, leaf, pageDir } = yield* madePage("<p>Hello</p>");
+      const { id } = yield* leaf("thread", "create", pageDir, "--title=T", "--text=x");
+      const reply = ["thread", "reply", pageDir, id];
+      const piped = (words: string, ...args: ReadonlyArray<string>) =>
+        runMainCliWithStdin(args, words, { env }).pipe(
+          Effect.map(({ stdout }) => JSON.parse(stdout)),
         );
-        const reply = ["thread", "reply", pageDir, id];
-        const piped = (words: string, ...args: ReadonlyArray<string>) =>
-          runMainCliWithStdin(args, words, { env }).pipe(
-            Effect.map(({ stdout }) => JSON.parse(stdout)),
-          );
-        const texts = [
-          yield* piped("Ignored.", ...reply, "--file", file),
-          yield* piped("From stdin.", ...reply, "--file", "-"),
-          yield* piped("Piped.", ...reply),
-        ].map(({ text }) => text);
-        assert.deepStrictEqual(texts, [
-          "Checked the **label** row.\n",
-          "From stdin.",
-          "Piped.",
-        ]);
-        const both = yield* leaf(...reply, "--text=a", "--file", file);
-        assert.strictEqual(both.exitCode, 2);
-        assert.include(both.error, "not both");
-        const renamed = yield* piped(
-          "Not the text.",
-          ...["thread", "edit", pageDir, id, "--title=Label row"],
-        );
-        assert.deepStrictEqual(
-          (renamed.records as ReadonlyArray<EventRecord>).map(({ kind }) => kind),
-          ["thread_title"],
-        );
-      }),
+      const said = yield* piped("Checked the **label** row.\n", ...reply);
+      assert.strictEqual(said.text, "Checked the **label** row.\n");
+      const renamed = yield* piped(
+        "Not the text.",
+        ...["thread", "edit", pageDir, id, "--title=Label row"],
+      );
+      assert.deepStrictEqual(
+        (renamed.records as ReadonlyArray<EventRecord>).map(({ kind }) => kind),
+        ["thread_title"],
+      );
+    }),
   );
 
   it.effect("answers an update with one emoji, and with nothing beside it", () =>

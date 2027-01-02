@@ -4,6 +4,8 @@ __pycache__/
 .tmp/
 .venv/
 node_modules/
+# The npm declarations Leaf ships with its public types (build/browser/public-types.ts).
+!/browser/types/public/node_modules/
 .eslintcache
 *.tsbuildinfo
 /server/platform/start.js.*

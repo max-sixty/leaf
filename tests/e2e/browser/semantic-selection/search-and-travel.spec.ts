@@ -636,7 +636,8 @@ test("search skips words the page hides and opens the folds that hold a match", 
   await search.press("Tab");
   await expect(status).toHaveText("3 of 4");
   await expect(page.locator("#fold")).not.toHaveAttribute("hidden");
-  await searchMarked(page, 4);
+  // The one in the closed disclosure is marked as it opens.
+  await searchMarked(page, 3);
   await search.press("Tab");
   await expect(status).toHaveText("4 of 4");
   await expect(page.locator("#details")).toHaveAttribute("open", "");

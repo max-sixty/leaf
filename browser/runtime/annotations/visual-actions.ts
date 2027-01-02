@@ -24,7 +24,7 @@ import {
   Schema,
   UiAtom,
   UiSchema,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { anchorKey, sameAnchor } from "../base/anchor-coordinate.js";
 import { sameFields } from "../base/snapshot.js";
 import { sectionLabelWith } from "../readings/addressable-names.js";

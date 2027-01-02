@@ -66,7 +66,7 @@
    the page wherever the address it was copied from does. Rejected: the share address
    (panel/page-about.js), whose key grants access to every page on the machine, which
    the menu's row says and a link handed around shouldn't carry unannounced. */
-import { type Atom, AtomRegistry, Effect } from "/vendor/effect-ui.js";
+import { type Atom, AtomRegistry, Effect } from "/vendor/effect.js";
 import { fragmentThread, threadFragment } from "../../base/anchor-coordinate.js";
 import { registered } from "../../lib/effect-helpers.js";
 import { History, type RecordList, type ThreadClaim } from "../history.js";

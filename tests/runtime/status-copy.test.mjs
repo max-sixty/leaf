@@ -169,6 +169,14 @@ test("work waiting in the agent's own session says where it is answered, and is 
   );
   assert.equal(status.explanation, "Waiting for you in Claude (just now)");
   assert.equal(status.actionableWork, "awaiting_user");
+  // Where several sessions have written on the page, it says which one waits.
+  const waiting = { ...state(TERMINAL), session_name: "Donor totals" };
+  assert.equal(pageStatus(readAtom, waiting).explanation, "Waiting for you in Claude");
+  assert.equal(
+    pageStatus(readAtom, { ...waiting, message_sessions: { m1: "Spellings" } })
+      .explanation,
+    "Waiting for you in Claude “Donor totals”",
+  );
   // The wait leads the sentence it interrupts.
   assert.equal(
     pageStatus(

@@ -919,8 +919,9 @@ summary {
   overflow: hidden;
 }
 /* A head too narrow for its words gives up its parts in the order of the rules below,
-   first to last: its controls' room while they hide (controls.css), the annotations
-   after its time, such as a receipt, then its time, then its author's name. Each part
+   first to last: its controls' room while they hide (controls.css), its session's name
+   and the annotations after its time, such as a receipt, then its time, then its
+   author's name. Each part
    with words is cut with an ellipsis, so a short name stays whole until everything
    before it is gone (the user's choice). Flex takes room from each
    part in proportion to its shrink weight times its width. Each weight here is a
@@ -937,6 +938,7 @@ summary {
   & > .lf-msg-control-room {
     flex-shrink: 1e18;
   }
+  & > .lf-msg-session,
   & > .lf-msg-meta > :not(time, .lf-msg-new) {
     flex-shrink: 1e12;
   }
@@ -947,6 +949,16 @@ summary {
   }
   & > b {
     flex-shrink: 1;
+  }
+}
+/* Under a finger the controls always show (controls.css), so a session's name gives way
+   to them and the ground they fade in on, rather than push the time under them. */
+@media (hover: none) {
+  .lf-msg-head > .lf-msg-session {
+    flex-shrink: 1e24;
+  }
+  .lf-msg-head > .lf-msg-session ~ .lf-msg-control-room {
+    margin-inline-start: 0;
   }
 }
 :is(.lf-msg-head, .lf-thread-working-head) > .lf-msg-meta {

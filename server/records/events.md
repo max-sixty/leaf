@@ -232,7 +232,10 @@ agent's event with the `agent` name and `session` id of the session that posted 
 the poster's environment. It doesn't take them from the page's claim, which names the
 one session holding the page, because other sessions may write to the page too. The
 session id is the identity, since anyone may choose a display name. A writer acting for
-another session names that session itself.
+another session names that session itself. The log keeps beside it what the harness called
+the session then (`context.name`), since a session that has ended can't be asked. Where
+several sessions have written messages on the page, the page names each message's
+(`message_sessions`), except on a published page.
 
 `attention: true` marks an event the agent must hear. Admission decides it once, so
 later replies and revisions don't change it, and every consumer reads the stamp through

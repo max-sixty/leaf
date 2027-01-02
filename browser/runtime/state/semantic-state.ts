@@ -7,7 +7,7 @@
    publication's step until it has drawn what it now reads, as a seat does
    (host/widget-host.js, `makeWidgetHostLayer`) and a package's reader until its view has
    laid out the threads it tells it of (annotations/thread-widgets.ts, `PrimaryThreadView`). */
-import { UiAtom } from "/vendor/effect-ui.js";
+import { Atom, UiAtom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import { type AtomRead } from "../base/state-atom.js";
 import * as presentation from "../base/presentation.js";
@@ -41,6 +41,15 @@ export const agentAtom = agentPart.atom;
 export const agentName = (get: AtomRead) => get(agentAtom);
 /** Shared `UiAtom` of the page's agent name (`/runtime/leaf.js`, `AgentName`). */
 export const AgentName = UiAtom.share(agentAtom, { name: "leaf/AgentName" });
+const messageSessionsPart = selectPart((root) => root.authoritative?.message_sessions);
+/** What the session that wrote this message is called, where more than one has written
+ *  on the page (`served-page.messageSessions`), else null. */
+export const MessageSession = UiAtom.family(
+  Atom.family((message: string) =>
+    Atom.make((get): string | null => get(messageSessionsPart.atom)?.[message] ?? null),
+  ),
+  { name: "MessageSession" },
+);
 // Whether a session holds the page's claim, by the server's reading: false before one
 // has arrived, and once the session that claimed it has ended.
 const pageClaimedPart = selectPart(

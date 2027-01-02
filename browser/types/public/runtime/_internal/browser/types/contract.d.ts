@@ -56,6 +56,9 @@ export type ServedReading = {
     "agent": string;
     "claim_session": string | null;
     "session_name": string | null;
+    "message_sessions": {
+        [key: string]: string;
+    };
     "turn": string | null;
     "turn_closed": string | null;
     "turn_cut": boolean;

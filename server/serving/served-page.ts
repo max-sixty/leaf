@@ -73,14 +73,39 @@ import type {
 } from "./served-state";
 
 /**
- * The event as the browser receives it: the logged record less its `facts`,
- * which only the server reads.
+ * The event as the browser receives it: the logged record less its `facts` and its
+ * session's name, which only the server reads (`messageSessions`).
  */
 export const servedEvent = <T extends EventRecord>(event: T): T => {
-  if (!("facts" in event)) return event;
-  const copy = { ...event };
-  delete (copy as { facts?: unknown }).facts;
+  if (!("facts" in event) && !("session_name" in event)) return event;
+  const copy: T & { facts?: unknown; session_name?: string } = { ...event };
+  delete copy.facts;
+  delete copy.session_name;
   return copy;
+};
+
+/**
+ * What the session that wrote each agent message in `threads` is called, by the
+ * message's id, where more than one session has written there, so a reader can tell
+ * them apart. Else empty. A session goes by the last name its harness gave it there.
+ */
+const messageSessions = (threads: WorkReading["threads"]): Record<string, string> => {
+  const said = [...threads.values()]
+    .flatMap((thread) => thread.msgs)
+    .filter((message) => message.author === "agent" && message.session !== undefined)
+    .sort((a, b) => a.seq - b.seq);
+  if (new Set(said.map((message) => message.session)).size < 2) return {};
+  const names = new Map(
+    said.flatMap(({ session, session_name: name }) =>
+      name === undefined ? [] : [[session, name] as const],
+    ),
+  );
+  return Object.fromEntries(
+    said.flatMap(({ id, session }) => {
+      const name = names.get(session);
+      return name === undefined ? [] : [[id, name]];
+    }),
+  );
 };
 
 const namedEvent = <T extends EventRecord>(event: T): T & { agent?: string } => {
@@ -609,6 +634,10 @@ export const buildServedReading = (input: BuildServedReadingInput): ServedReadin
     data: input.data,
     files: servedFiles,
     ...presence,
+    // A session's name may say what its user is working on, which a published page's
+    // readers needn't learn.
+    message_sessions:
+      input.publication === undefined ? messageSessions(work.durable.threads) : {},
     activity: {
       ...activityBase,
       answers: work.answers.map((item) => item.task),

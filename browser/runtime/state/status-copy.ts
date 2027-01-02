@@ -35,6 +35,8 @@ type ActivityReading = {
   activity: Activity;
   publication?: Publication | null;
   agent?: string;
+  message_sessions?: Readonly<Record<string, string>>;
+  session_name?: string | null;
 };
 type Status = {
   kind: string;
@@ -89,7 +91,11 @@ const toneOf = (activity: Activity) =>
 //   serve several updates.
 function activityFacts(
   get: AtomRead,
-  { activity, agent }: { activity: Activity; agent: string },
+  {
+    activity,
+    agent,
+    agentWindow,
+  }: { activity: Activity; agent: string; agentWindow: string },
 ) {
   const { counts } = activity;
   const waits = activity.step?.kind === "awaiting_user";
@@ -97,7 +103,7 @@ function activityFacts(
     tone: toneOf(activity),
     working: atWork(activity),
     waits,
-    work: waits ? waitsInAgent(agent, activity.step?.call) : leafText("Working"),
+    work: waits ? waitsInAgent(agentWindow, activity.step?.call) : leafText("Working"),
     left: activity.reason === "stopped",
     silentSince: ago(get, activity.ts),
     waiting: counts.undelivered
@@ -367,7 +373,12 @@ export function pageStatus(
   }
   if (!state) throw new Error("A reached page status needs its accepted reading");
   const { activity, publication = null, agent = "the agent" } = state;
-  const facts = activityFacts(get, { activity, agent });
+  // The agent's own window, by its session's name where several sessions have written on
+  // the page.
+  const several = Object.keys(state.message_sessions ?? {}).length > 0;
+  const agentWindow =
+    several && state.session_name ? `${agent} “${state.session_name}”` : agent;
+  const facts = activityFacts(get, { activity, agent, agentWindow });
   // A host that answers every comment itself, as Leaf's website does (`worker/server`),
   // listens whenever its agent isn't working: no session holds a copy until its first
   // comment, and one that has gone quiet since starts again at the next. Its work
@@ -407,7 +418,7 @@ export function pageStatus(
     working: facts.working,
     waits: facts.waits,
     work: facts.work,
-    refused: activity.refused ? refusedInAgent(agent, activity.refused) : null,
+    refused: activity.refused ? refusedInAgent(agentWindow, activity.refused) : null,
   });
   const summaryParts = textParts(summaryWords);
   const explanationParts = textParts(explanationWords);

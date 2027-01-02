@@ -44,6 +44,8 @@ export const EventRecord = Schema.StructWithRest(
 export type EventRecord = ContractEvent;
 
 export type FoldedMessage = ContractEvent & {
+  /** What the harness called the message's session as it wrote. */
+  readonly session_name?: string;
   readonly edited?: ServedMessageEdited;
   readonly withdrawn?: ServedMessageWithdrawn;
 };
@@ -267,16 +269,17 @@ const isEventRecord = (value: unknown): value is EventRecord =>
 
 /**
  * Construct an `EventRecord` from a parsed JSONL line, validated command, or
- * test fixture, stripping private session `context` and optionally stamping `seq`.
+ * test fixture, stripping private session `context`, all but the session's name
+ * (`session_name`), and optionally stamping `seq`.
  */
 export const toEventRecord = (
   record: Readonly<Record<string, unknown>>,
   seq?: number,
 ): EventRecord => {
-  const base =
-    "context" in record ? (({ context: _context, ...rest }) => rest)(record) : record;
-  const out: Record<string, unknown> =
-    seq !== undefined ? { ...base, seq } : { ...base };
+  const { context, ...out }: Record<string, unknown> = record;
+  if (seq !== undefined) out["seq"] = seq;
+  if (Predicate.isObject(context) && Predicate.isString(context["name"]))
+    out["session_name"] = context["name"];
   if (!isEventRecord(out)) {
     throw new Error("event record requires numeric seq");
   }
@@ -285,7 +288,7 @@ export const toEventRecord = (
 
 /**
  * Parse events from raw log bytes as application readings consume them:
- * strips private session `context`, numbers each event by its 1-based line
+ * strips private session `context` (`toEventRecord`), numbers each event by its 1-based line
  * (`before + i + 1`), and preserves unrecognized event kinds and extra fields.
  * Admission checked each event before it was logged, so none is checked again here.
  */

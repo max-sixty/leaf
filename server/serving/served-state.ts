@@ -371,6 +371,10 @@ const ServedReading = named(
       NullableString,
       "What the claimant's harness calls its session now (`Harness.session_name`), or null where it names none.",
     ),
+    message_sessions: doc(
+      Schema.Record(Schema.String, Schema.String),
+      "What the session that wrote each agent message is called, by the message's id, where more than one session has written on the page (`served-page.messageSessions`). Else empty, as on a published page.",
+    ),
     turn: doc(
       NullableString,
       "The claimant's current turn, which an opened delivery names, or null. It and the two stamps after it are the claim's turn under the session record's names, which `sessions.isTurnOpen` and `sessions.isTurnClosed` read.",

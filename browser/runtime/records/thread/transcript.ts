@@ -178,6 +178,7 @@ import {
   pageLink,
   withMissingLinks,
 } from "./message-links.js";
+import { MessageSession } from "../../state/semantic-state.js";
 import { fragmentTarget } from "../../readings/anchor-resolution.js";
 
 // A summary's words as HTML, led by the name its agent gave the range as their first
@@ -1155,6 +1156,8 @@ const ThreadMessageNoDeps = Html.component({
     },
     // Whether the user is in this message, where its copy keys act on it.
     here: { provider: MessageIn, select: (_model, { message }) => message.id },
+    // What the session that wrote it is called, where several have written here.
+    session: { provider: MessageSession, select: (_model, { message }) => message.id },
     // Which of its links name places the shown revision lacks (message-links.js).
     missing: {
       provider: MissingLinks,
@@ -1319,6 +1322,13 @@ const ThreadMessageNoDeps = Html.component({
       .attr("data-lf-reflow", "text")
       .children(
         h.b.children(message.by),
+        h.reads.session
+          ? h.span
+              .key("session")
+              .class("lf-msg-session")
+              .attr("title", h.reads.session)
+              .children(h.reads.session)
+          : null,
         meta,
         " ",
         news

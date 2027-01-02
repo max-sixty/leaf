@@ -1283,6 +1283,48 @@ test("a link to a message a summary folds shows it in its card", async ({
   );
 });
 
+test("replies say which session wrote them only where several have", async ({
+  browser,
+  serve,
+}) => {
+  const answer = (id: string, session: string, name: string, text: string) => ({
+    kind: "reply" as const,
+    author: "agent" as const,
+    agent: "Claude",
+    session,
+    context: { name },
+    parent: LONG_THREAD_ROOT.id,
+    revision: 1,
+    id: id.repeat(32),
+    text,
+  });
+  const served = await serve(LONG_THREAD_PAGE, {
+    events: [
+      LONG_THREAD_ROOT,
+      answer("b", "one", "Layers", "The menu."),
+      answer("c", "one", "Layers of the page", "And the dialog."),
+    ],
+  });
+  const page = await openNewPage(
+    browser,
+    `${served.url}&thread=${LONG_THREAD_ROOT.id}`,
+  );
+  const heads = page.locator('.lf-margin-preview .lf-msg[data-lf-author="agent"]');
+  const names = page.locator(".lf-margin-preview .lf-msg-session");
+  await expect(heads).toHaveCount(2);
+  await expect(names).toHaveCount(0);
+
+  await served.appendEvent(answer("d", "two", "Shortcuts", "Both close on Escape."));
+  await told(page);
+  await expect(heads).toHaveCount(3);
+  // A session goes by its latest name on every reply it wrote.
+  await expect(names).toHaveText([
+    "Layers of the page",
+    "Layers of the page",
+    "Shortcuts",
+  ]);
+});
+
 test("a new anchored comment keeps the user's thread view across widths", async ({
   browser,
   serve,

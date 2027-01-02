@@ -345,6 +345,7 @@ describe("server/serving/served-page", () => {
       presence: UNCLAIMED,
     });
 
+    expect(state.message_sessions).toEqual({});
     expect(state.active?.revision).toBe(1);
     expect(state.seen?.revision).toBe(1);
     expect(state.last_visit).toBeNull();

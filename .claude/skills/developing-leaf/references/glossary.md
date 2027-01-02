@@ -120,7 +120,7 @@ nudges, and `server/agents/agent-context.md` every path into an agent's context.
 
 | Name | What it is | In each layer |
 |---|---|---|
-| **Agent session** | One harness session of the agent | `session`, `claim_session`, `session_name`, `session_alive` |
+| **Agent session** | One harness session of the agent | `session`, `claim_session`, `session_name`, `message_sessions`, `session_alive` |
 | **Browser tab** | One tab's temporary interaction with a page: its focus, scroll and selection | `tab`, `page observations --tab`; “this tab” |
 | **Claim** | A session's record that it holds a page | `page claim`, `page release`, `page close` |
 | **Hold** | A session holds a page while its live claim names the page | `page list` |

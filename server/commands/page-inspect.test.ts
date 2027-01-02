@@ -127,7 +127,7 @@ describe("commands/page-inspect (model & CLI parity)", () => {
           '@import "./shared.css"; @media (width > 20em) { p { margin: 0; } }';
         const unused = "p { padding: 999px; }";
         const downloadScript = "export const download = true;";
-        const widgetScript = "export const styling = `p { color: blue }`;";
+        const widgetScript = "export default `p { color: blue }`;";
         const script = 'import "./shared.js"; export const label = "é";';
         const sharedScript = "export const shared = true;";
         const inlineScript = 'import "./page/main.js";';

@@ -87,12 +87,12 @@
    send (`keptLine`). News at the thread's end waits behind the thread's notice while it
    would move what the user has in hand, and shows once they let go (`endNewsMoves`;
    records/editor-sessions.js, `inHandAtom`): a press, an open list, or a box they write
-   in, unless the line kept is that box's own. Held by its foot, the card also keeps
-   still what they read above it, except on a question they have answered there, where
-   they wait for the reply. Otherwise news shows at once. A pointer resting on
-   Resolve or a message's control has nothing in hand, so that news may carry the
-   control from under it, as the floating panel's growth does (panel/panel.js, the
-   user's choice).
+   in, unless the line kept is that box's own or the box is an empty reply. Held by
+   its foot, the card also keeps still what they read above it, except on a question
+   they have answered there, where they wait for the reply. Otherwise news shows at
+   once. A pointer resting on Resolve or a message's control has nothing in hand, so
+   that news may carry the control from under it, as the floating panel's growth does
+   (panel/panel.js, the user's choice).
 
    The user chose this rule as the platform's: CSS scroll anchoring prefers a focused text
    field or the find match as the node it keeps still, and neither it nor Floating UI

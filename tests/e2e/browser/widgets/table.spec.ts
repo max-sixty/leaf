@@ -115,7 +115,7 @@ test(
 // The rows share one Tab stop, so a user left at nothing by a row finds the arrows dead and
 // Done the next Tab, where the Enter meant for a row sends the answers.
 test(
-  "a comment whose thread opens in the panel goes back to the row",
+  "a comment goes back to the row it was made from",
   { tag: ["@firefox", "@webkit"] },
   async ({ page, serve }) => {
     const served = await serve(branches(...FOUR), { packages: ["table"] });
@@ -154,6 +154,17 @@ test(
       await expect(page.locator("#pdf")).toBeFocused();
       await page.keyboard.press("ArrowUp");
       await expect(page.locator("#tax")).toBeFocused();
+    });
+
+    await test.step("by the ✕ of a thread's card, in a window with room for one", async () => {
+      await resized(page, 1200, 800);
+      await page.keyboard.press("ArrowUp");
+      await expect(page.locator("#nav")).toBeFocused();
+      await page.keyboard.press("c");
+      await page.keyboard.type("only if cheap");
+      await sending(page, "the comment", () => page.keyboard.press("Enter"));
+      await page.locator(".lf-margin-preview-close").click();
+      await expect(page.locator("#nav")).toBeFocused();
     });
   },
 );

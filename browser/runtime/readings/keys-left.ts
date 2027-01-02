@@ -1,12 +1,15 @@
-/* Where the user's keys were on the page as they went into Leaf's chrome, which every
-   layer there hands them back to as it closes: the floating panel (panel/panel-nav.ts,
-   `leavePanel`), the comment box (composing/box.ts, `returnPlaces`) and a thread's card
-   (margin-projection.ts). Each asks `keysLeft` and lands them by its own rule where it
-   names nothing. */
+/* Where the user's keys were on the page as they went into Leaf's chrome, which the
+   floating panel, the comment box and a thread's card hand them back to as they close.
+   Each lands them by its own rule where `keysLeft` names nothing. */
 import { AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
 import { type AtomRead, createStateAtom } from "../base/state-atom.js";
 import { inChrome } from "../base/ui-marks.js";
-import { keysStartAt, lastPlace, onLocationChange } from "../dom/focus.js";
+import {
+  keysStartAt,
+  lastPlace,
+  onLocationChange,
+  PRESS_FOCUSES,
+} from "../dom/focus.js";
 import { drawn } from "../dom/focus-targets.js";
 import { clippedPlace, outOfWindow, placeBox } from "../dom/geometry.js";
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
@@ -15,20 +18,27 @@ import { selectedPanel } from "../shared/controls.js";
 import { closestAcross, renderedUnder } from "../shared/shadow-tree.js";
 
 // The control the user's keys started from in a widget, then the widget, which stands
-// where a redraw replaced the control. It follows them on the page and stands while they
-// are in Leaf's chrome, since a comment passes through a box there before its thread opens.
+// where a redraw replaced the control.
 const left = createStateAtom<readonly Element[]>([]);
 
 /** The control in a widget the user left for Leaf's chrome, else the widget, while the
  *  page still shows it, and where `within` is given, inside that. A selected tab is inside
- *  what its panel is, which it names. */
-export const keysLeft = (get: AtomRead, within: Element | null = null) =>
-  get(left.atom).find((at) => {
-    const inside = [at, selectedPanel(at)].some((node) => renderedUnder(node, within));
-    if (!drawn(at) || (within && !inside)) return false;
-    const box = placeBox(at);
-    return !outOfWindow(box) && clippedPlace(at, new Map(), box);
-  }) ?? null;
+ *  what its panel is, which it names. `within` counts itself where it takes focus, as a
+ *  table's row does, but not where a route only put the user there, as `q` does on a
+ *  question. */
+export const keysLeft = (get: AtomRead, within: Element | null = null) => {
+  const inside = (at: Element) =>
+    at === within
+      ? at.matches(PRESS_FOCUSES)
+      : [at, selectedPanel(at)].some((node) => renderedUnder(node, within));
+  return (
+    get(left.atom).find((at) => {
+      if (!drawn(at) || (within && !inside(at))) return false;
+      const box = placeBox(at);
+      return !outOfWindow(box) && clippedPlace(at, new Map(), box);
+    }) ?? null
+  );
+};
 
 export const keysLeftLayer = Layer.effectDiscard(
   Effect.gen(function* () {

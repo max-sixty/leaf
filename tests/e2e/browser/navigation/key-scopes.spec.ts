@@ -3,7 +3,7 @@
  *  native control keys, repeat rules, and empty walks live in `tests/runtime/` (`keyboard`,
  *  `navigation-keys`, `panel-keys`, `walks`). */
 import path from "node:path";
-import type { Page } from "playwright/test";
+import type { Locator, Page } from "playwright/test";
 import type * as CommandsRan from "../../../in_page/commands_ran.ts";
 import type * as NavigationKeyScopes from "../../../in_page/navigation_key_scopes.ts";
 import type * as WidgetPreparation from "../../../in_page/widget_preparation.ts";
@@ -1615,11 +1615,15 @@ test("a label press keeps the controls current keyboard location", async ({
   await expect(control).toBeFocused();
 });
 
-test("comment escape returns to its authored parent", async ({ page, serve }) => {
+test("comment escape returns to its question, or the option the user was on", async ({
+  page,
+  serve,
+}) => {
   await openPage(page, (await serve(WHERE_I_STAND_PAGE)).url);
   const item = page.locator("#shape-decision");
 
-  const entries: readonly [string, () => Promise<void>][] = [
+  const option = item.locator(".lf-pick").first();
+  const entries: readonly [string, () => Promise<void>, Locator][] = [
     [
       "walk",
       async () => {
@@ -1627,24 +1631,26 @@ test("comment escape returns to its authored parent", async ({ page, serve }) =>
         await expect(item).toBeFocused();
         await page.keyboard.press("c");
       },
+      item,
     ],
     [
       "option",
       async () => {
-        await item.locator(".lf-pick").first().focus();
+        await option.focus();
         await page.keyboard.press("c");
       },
+      option,
     ],
-    ["aim", () => item.locator("h2").click({ modifiers: ["Alt"] })],
+    ["aim", () => item.locator("h2").click({ modifiers: ["Alt"] }), item],
   ];
 
-  for (const [name, enter] of entries) {
+  for (const [name, enter, back] of entries) {
     await test.step(name, async () => {
       await enter();
       await expect(page.locator(".lf-anchored-comment-box-draft")).toBeVisible();
       await page.keyboard.press("Escape");
       await expect(page.locator(".lf-anchored-comment-box-draft")).toBeHidden();
-      await expect(item).toBeFocused();
+      await expect(back).toBeFocused();
       await page.keyboard.press("Escape");
       await expectOnBody(page);
     });

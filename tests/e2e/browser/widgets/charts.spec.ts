@@ -2145,6 +2145,9 @@ test("c after a click on a point takes that point", async ({ page, serve }) => {
     await expect(press).toHaveCount(0);
     await page.keyboard.press("c");
     await expect(page.locator('.lf-fp-field leaf-text[name="comment"]')).toBeFocused();
+    // The first Escape goes back to the chart they clicked, and the next lets go of it.
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#p-dots")).toBeFocused();
     await page.keyboard.press("Escape");
   });
 

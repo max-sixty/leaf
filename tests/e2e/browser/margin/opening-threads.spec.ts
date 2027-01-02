@@ -215,13 +215,12 @@ async function answeredComment(
   return root;
 }
 
-async function leaveCard(page: Page): Promise<void> {
+/** Escape from the card, onto the control `back` the user commented from, else nothing. */
+async function leaveCard(page: Page, back = page.locator("body")): Promise<void> {
   const preview = page.locator(".lf-margin-preview");
   await page.keyboard.press("Escape");
   await expect(preview).toBeHidden();
-  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(
-    true,
-  );
+  await expect(back).toBeFocused();
 }
 
 async function seededThread(
@@ -1497,7 +1496,7 @@ test("a card is one press to leave however it came to its thread", async ({
 
   await test.step("a send from a control", async () => {
     await sendFromControl("job-mounts", "Worth checking before the frost.");
-    await leaveCard(page);
+    await leaveCard(page, page.locator("#job-mounts .lf-pick"));
   });
 
   await test.step("a send from a control, then t", async () => {
@@ -1512,7 +1511,7 @@ test("a card is one press to leave however it came to its thread", async ({
     await putCardAway(page);
     await openThreads(page);
     await sendFromControl("tl-clamp", "A fourth thought.");
-    await leaveCard(page);
+    await leaveCard(page, page.locator("#tl-clamp .lf-pick"));
   });
 });
 

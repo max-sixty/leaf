@@ -32,7 +32,6 @@ import {
   readAtom,
 } from "../../base/state-atom.js";
 import { inChrome } from "../../base/ui-marks.js";
-import { WORKS } from "../../dom/control-selectors.js";
 import { spell } from "../../dom/keyboard/bindings.js";
 import type { KeyRow, KeyScope } from "../../dom/keyboard/key-reading.js";
 import { reportedKeys } from "../../dom/keyboard/key-scopes.js";
@@ -43,7 +42,7 @@ import { registered } from "../../lib/effect-helpers.js";
 import { trackSingleAttr } from "../../shared/dom-diff.js";
 import { watchModifier } from "../../shared/keys.js";
 import { under } from "../../lib/composed-tree.js";
-import { closestAcross, innermostAt } from "../../shared/shadow-tree.js";
+import { innermostAt } from "../../shared/shadow-tree.js";
 import { aimTargetAt, captured } from "../../readings/anchor-resolution.js";
 import { elementFromPointAcross, leafSurface } from "../../readings/passages.js";
 import { pointInto } from "../../readings/anchor-line.js";
@@ -188,8 +187,7 @@ export class Aim extends Context.Service<Aim, AimService>()("leaf/Aim") {
         return {
           target,
           placed: aimPlacement(target.element, target.surface),
-          // A control keeps its own cursor.
-          hand: closestAcross(inner, WORKS) ? null : hit,
+          hand: inner,
           crosshair: null,
         };
       }).pipe(Atom.withEquality(Equal.equals));

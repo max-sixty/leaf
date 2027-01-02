@@ -41,10 +41,10 @@ command that posts the line. For a task, yours or one the user opened by pressin
 widget, the line is the task's status, set in the same command as the work:
 
 ```bash
-leaf task status <page> <id> running --text "reading the reconnect traces" && <command>
+leaf task status <page> <id> running --text "Reading the reconnect traces" && <command>
 ```
 
-Write it in words the user uses ("checking the fix in Firefox"). If an update interrupted
+Write it in words the user uses ("Checking the fix in Firefox"). If an update interrupted
 other work, start that work's line again afterwards.
 
 `SKILL.md`, "Author the page", opens and ends a task. Work that finishes inside the turn
@@ -58,7 +58,7 @@ any task or question that comes up on the way, since no later command can add it
 
 ```bash
 leaf task create <page> page --title "Choose the chart library"
-leaf task create <page> page --title "List what each can draw" --parent <task> --status running --text "reading their docs"
+leaf task create <page> page --title "List what each can draw" --parent <task> --status running --text "Reading their docs"
 leaf task create <page> page --title "Time both on the sales data" --parent <task> --status later
 leaf thread create <page> --title "Chart library" --question --parent <task> --text "…"
 ```

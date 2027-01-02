@@ -6,27 +6,36 @@
   max-width: 100%;
   max-height: min(60vh, 480px);
 }
-/* Draw mode and Capture area take presses on the document plane, page-widget controls
-   included, while Leaf surfaces keep their gestures. Their crosshair stands on the
-   element under the pointer, inside a widget's tree where the pointer is over one, and
-   never on a Leaf surface, which keeps its own cursor (annotations/composing/aim.js). It is
-   important: it covers whatever cursor the page or a widget states for its own
-   controls. This sheet reaches the document and every shadow tree, so one rule serves
-   both. Stated on every element, the crosshair restyled the whole page each time a
-   mode came or went, 2.3 to 4.8 s for Draw mode and 4.4 to 9.5 s for Capture area in
-   Firefox on a page of thirty text documents.
+/* The cursor of a press that Leaf takes from the page, painted from the reading the
+   press answers from (`Aim.pointed`, annotations/composing/aim.js): a crosshair in Draw
+   mode and Capture area, which take presses on the document plane while Leaf surfaces
+   keep their gestures, and a hand where a press comments on an item, as it does while ⌥
+   is held. Such a press takes whatever it lands on, a link, a button or a picture that
+   opens larger included, so each cursor is important: it covers the one the page or a
+   widget states there. Where a press would take nothing, the page keeps its own cursor,
+   the I-beam over words no item holds.
 
-   The element's children take `auto` rather than inherit the crosshair. None of them
+   Each stands on the element under the pointer, inside a widget's tree where the pointer
+   is over one. This sheet reaches the document and every shadow tree, so one rule serves
+   both. Stated on `body` or on every element, a cursor restyles the whole page each time
+   it comes or goes, which took Firefox 2.3 to 9.5 s on a page of thirty text documents.
+
+   The element's children take `auto` rather than inherit the cursor. None of them
    is under the pointer, so none shows its cursor, and in Firefox a box the pointer
    crosses, such as `body` between blocks, restyles its children rather than
    everything it holds. Where the page gives such a box a cursor of its own, its
    children's subtrees restyle too, since `auto` differs from what they inherited.
    Chromium restyles everything such a box holds either way, past what
-   `content-visibility` skips. */
+   `content-visibility` skips. So between a page's sections, where the item is the whole
+   article, the hand restyles the page there. The maintainer requires that a press there
+   take the article, and accepts that cost against Responsiveness (root `AGENTS.md`). */
 [data-lf-crosshair] {
   cursor: crosshair !important;
 }
-:where([data-lf-crosshair]) > * {
+[data-lf-over-item] {
+  cursor: pointer !important;
+}
+:where([data-lf-crosshair], [data-lf-over-item]) > * {
   cursor: auto;
 }
 /* A block's marks (Copy, a draft's editing controls) stand on one small toolbar inside

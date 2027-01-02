@@ -285,12 +285,14 @@ sheet.replaceSync(`
     background: var(--lf-chip); border-radius: var(--lf-r-s);
     padding: 1px 5px; box-decoration-break: slice; }
   .lf-md-heading { font-weight: bold; }
+  .lf-md-h1 { letter-spacing: -0.014em; }
+  .lf-md-h2 { letter-spacing: -0.008em; }
   /* In a field editing a body, a heading stands at its level's size and a table at the
      table's, as the body draws them (prose-face.css, \`h1\`, \`table\`). A message's
      heading is bold at its words' size. */
   :host([body]) {
-    & .lf-md-h1 { font-size: var(--lf-text-2xl); line-height: 1.16; letter-spacing: -0.014em; }
-    & .lf-md-h2 { font-size: var(--lf-text-xl); line-height: 1.25; letter-spacing: -0.008em; }
+    & .lf-md-h1 { font-size: var(--lf-text-2xl); line-height: 1.16; }
+    & .lf-md-h2 { font-size: var(--lf-text-xl); line-height: 1.25; }
     & .lf-md-h3 { font-size: var(--lf-text-lg); line-height: 1.3; }
     & .lf-md-h5 { font-size: 0.83em; }
     & .lf-md-h6 { font-size: 0.67em; }
@@ -403,9 +405,8 @@ sheet.replaceSync(`
   .task-list-item-checkbox { pointer-events: none; }
   /* A fence's line is a line of the code box, the sent pre's padding of one code line
      (code-face.css, \`.lf-msg-body pre\`), and an end where no fence line stands, as
-     where a fence's container or the draft ends it, where code shares its opening line
-     and at both ends of an indented block, takes that padding on the code's own line
-     instead. */
+     where a fence's container or the draft ends it and at both ends of an indented
+     block, takes that padding on the code's own line instead. */
   .cm-line.lf-md-code-pad-start { padding-block-start: var(--lf-code-line); }
   .cm-line.lf-md-code-pad-end { padding-block-end: var(--lf-code-line); }
 `);

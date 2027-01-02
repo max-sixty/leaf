@@ -283,10 +283,9 @@ describe("serving/media & message media doors", () => {
             const thread = yield* Thread;
             const missing = "/media/deadbeefdeadbeef.png";
 
-            // All four Markdown destination forms pointing to missing media are refused.
+            // Every Markdown destination form pointing to missing media is refused.
             const refusedForms = [
               `the panel now:\n\n![shot](${missing})`,
-              `the panel now:\n\n    ![shot](${missing})`,
               `[the panel](<${missing}> "shot")`,
               `![shot][ref]\n\n[ref]: ${missing}`,
             ];
@@ -302,9 +301,10 @@ describe("serving/media & message media doors", () => {
               [],
             );
 
-            // Inline code, fenced code blocks, and unused reference definitions render no media.
+            // Inline code, code blocks, and unused reference definitions render no media.
             for (const accepted of [
               `write it as \`${missing}\` in the message`,
+              `the panel now:\n\n    ![shot](${missing})`,
               `Here is the source:\n\n\`\`\`md\n![shot](${missing})\n\`\`\`\n\n[unused]: ${missing}`,
             ]) {
               yield* thread.cmdComment(pageDir, accepted, { title: "Agent thread" });

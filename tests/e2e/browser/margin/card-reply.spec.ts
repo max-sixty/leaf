@@ -2902,6 +2902,57 @@ for (const [name, before, after, words] of [
     },
   );
 
+// The answer waits behind the card's notice, and the quote it brings, of words the thread
+// has left, waits with it (card.ts, `quoteAtom`).
+test(
+  "Send stays under a press as an answer moves the thread to a suggestion",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    await page.setViewportSize({ width: 1000, height: 800 });
+    const post = (words: string) =>
+      leafPage(
+        "Post",
+        `<h1>Post</h1><p id="p">Some can't hold a screwdriver, ${words} are ninety.</p><p>After.</p>`,
+      );
+    const served = await serve(post("some people"));
+    await openPage(page, served.baseUrl);
+    const thread = await appendComment(served, "Say it differently.", {
+      anchor: { element: "p", quote: "some people" },
+    });
+    await told(page);
+    await markerFor(page, "p").click();
+    const card = page.locator(".lf-page-thread");
+    await card.locator("leaf-text").click();
+    await page.keyboard.type("keep it friendly");
+    await served.publish(
+      2,
+      post(
+        '<lf-suggestion id="sug"><lf-old>some people</lf-old><lf-new>others</lf-new></lf-suggestion>',
+      ),
+      "Suggested",
+    );
+    await told(page);
+    await rendered(page);
+    const send = card.getByRole("button", { name: "Send", exact: true });
+    await send.hover();
+    const stood = await send.boundingBox();
+    await page.mouse.down();
+    await appendAgentReply(served, thread, "It now says others.", {
+      revision: 2,
+      anchor: { element: "sug" },
+    });
+    await told(page);
+    await rendered(page);
+    await expect(card.locator(".lf-thread-news")).toBeVisible();
+    expect(await send.boundingBox()).toEqual(stood);
+    await sending(page, "the reply", () => page.mouse.up());
+    expect((await served.readEvents()).map(({ text }) => text)).toContain(
+      "keep it friendly",
+    );
+    await expect(card).toContainText("It now says others.");
+  },
+);
+
 test("an agent reply into an open card cues only its own words", async ({
   page,
   serve,

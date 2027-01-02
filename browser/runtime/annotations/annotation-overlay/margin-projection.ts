@@ -1845,12 +1845,13 @@ export class MarginOverlay extends Context.Service<
                 case "advance": {
                   const { entryKey, disclosed } = decision.intent;
                   card.setIntent(decision.intent, decision.landing === "card");
-                  // The options folded over the card's thread open to show it. This is newer
-                  // than the press that raised any reactions in them (`setOptionsOpen`).
-                  if (disclosed && openKey() !== entryKey) {
-                    if (openOwner() === MARGIN_REACTIONS) putAwayReactions(false);
-                    optionsOpen.set(entryKey);
-                  }
+                  // The options folded over the card's thread open to show it.
+                  if (disclosed && openKey() !== entryKey)
+                    setOptionsOpen(
+                      nextInventory.find(({ key }) => key === entryKey) ?? null,
+                      true,
+                      { preservePreview: true },
+                    );
                   postBatch = () => {
                     if (decision.moved)
                       retirePreviewDisclosure(prevIntent, decision.intent.entryKey);

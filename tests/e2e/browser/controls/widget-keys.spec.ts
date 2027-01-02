@@ -248,6 +248,18 @@ test(
           await expect(card).toBeHidden();
           await expect(control).toBeFocused();
         });
+
+    await test.step("about another part of the widget, which takes no focus", async () => {
+      const control = page.locator("#o1 .lf-pick");
+      await control.focus();
+      await page.getByText("First.").click({ modifiers: ["Alt"] });
+      await page.keyboard.type("why this");
+      await sending(page, "the comment", () => page.keyboard.press("Enter"));
+      await expect(card).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(card).toBeHidden();
+      await expect(control).toBeFocused();
+    });
   },
 );
 

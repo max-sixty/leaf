@@ -117,9 +117,9 @@ press there is no last step, so back leaves the page.
 - A comment box, a thread's card and the floating panel return the user to the control in
   a widget, such as an option or a tab, that they were on as they left the page for
   Leaf's chrome, while it is in view, so its keys go on (`readings/keys-left.ts`). The
-  box and the card do so where it stands inside what they are about. With the card up
-  beside a user on such a control, Escape puts the card away and leaves them there. The
-  rules below hold where there is no such control.
+  box and the card do so where it stands inside what they are about, or around it, as round a
+  caption. With the card up beside a user on such a control, Escape puts the card away and
+  leaves them there. The rules below hold where there is no such control.
 - An anchored comment box returns to its element, a reply box to its thread, a find box to its panel,
   and a layer opened from the floating panel's menu to the panel. Send leaves a box for
   its thread as Escape does (`records/thread/landing.ts`).

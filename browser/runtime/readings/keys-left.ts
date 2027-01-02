@@ -22,15 +22,24 @@ const left = createStateAtom<readonly Element[]>([]);
 export const usingKeys = (get: AtomRead) => get(left.atom)[0] === get(keysStartAt);
 
 /** The control in a widget the user left for Leaf's chrome, else the widget, while the
- *  page still shows it, and where `within` is given, inside that. A selected tab is inside
- *  what its panel is, which it names. */
-export const keysLeft = (get: AtomRead, within: Element | null = null) =>
-  get(left.atom).find((at) => {
-    const inside = [at, selectedPanel(at)].some((node) => renderedUnder(node, within));
-    if (!drawn(at) || (within && !inside)) return false;
-    const box = placeBox(at);
-    return !outOfWindow(box) && clippedPlace(at, new Map(), box);
-  }) ?? null;
+ *  page still shows it, and where `about` is given, inside that, or inside the widget it is
+ *  a part of where it takes no focus, as a caption does. A selected tab is inside what its
+ *  panel is, which it names. */
+export const keysLeft = (get: AtomRead, about: Element | null = null) => {
+  const within = about?.hasAttribute("tabindex")
+    ? about
+    : (closestAcross(about, `[${KEY_SCOPE}]`) ?? about);
+  return (
+    get(left.atom).find((at) => {
+      const inside = [at, selectedPanel(at)].some((node) =>
+        renderedUnder(node, within),
+      );
+      if (!drawn(at) || (within && !inside)) return false;
+      const box = placeBox(at);
+      return !outOfWindow(box) && clippedPlace(at, new Map(), box);
+    }) ?? null
+  );
+};
 
 export const keysLeftLayer = Layer.effectDiscard(
   Effect.gen(function* () {

@@ -7,6 +7,7 @@ import {
   alreadyShown,
   capturePlace,
   fitsWhole,
+  landingClearance,
   scrollMargin,
   landingBand,
   readingBlock,
@@ -306,7 +307,7 @@ export function landLongerThanPane() {
   landOn(box);
   return {
     before,
-    room: scrollMargin(box),
+    room: landingClearance(box),
     pane: pane.scrollTop,
     seen: seenHeight(box),
     top: Math.round(box.getBoundingClientRect().top),
@@ -359,7 +360,7 @@ export function landBesideThePanel() {
   const stuck = document.createElement("button");
   stuck.textContent = "Stuck";
   stuck.style.cssText =
-    "position:absolute;left:20px;width:80px;height:30px;margin:0;--lf-head-inset:0px";
+    "position:absolute;left:20px;width:80px;height:30px;margin:0;scroll-margin-top:-12px";
   document.body.append(stuck);
   stuck.style.top = `${scrollY + band.bottom + 2 - 30}px`;
   stuck.focus({ preventScroll: true });

@@ -666,3 +666,54 @@ test("returning to a place taller than its room moves nothing, and shows its mar
     expect(await press("t", opened), `again to ${place}`).toEqual([]);
   }
 });
+
+test("a landing keeps one room under every edge it stands below", async ({
+  page,
+  serve,
+}) => {
+  const words = (n: number) =>
+    Array.from({ length: n }, (_, i) => `<p>Paragraph ${i}.</p>`).join("");
+  const place = (id: string) => `<section id="${id}">${words(40)}</section>`;
+  const edges = {
+    window: [`${words(30)}${place("at")}${words(40)}`, null],
+    pane: [
+      `<div id="edge" data-scrollable="start">${words(30)}${place("at")}${words(30)}</div>`,
+      "#edge",
+    ],
+    "a header the page wrote": [
+      `<header id="edge" style="position:sticky;top:0;height:60px;background:Canvas">Head</header>` +
+        `${words(30)}${place("at")}${words(40)}`,
+      "#edge",
+    ],
+    "a tab strip": [
+      `<section><lf-tabs id="set"><lf-tab id="one" label="One">${words(30)}${place("at")}` +
+        `${words(30)}</lf-tab><lf-tab id="two" label="Two"><p>Two.</p></lf-tab></lf-tabs></section>`,
+      ".lf-tabstrip",
+    ],
+  } as const;
+  const rooms: Record<string, number> = {};
+  for (const [edge, [body, over]] of Object.entries(edges)) {
+    const served = await serve(
+      leafPage("Rooms", `<h1>Rooms</h1><p><a href="#at">Go</a></p>${words(2)}${body}`),
+    );
+    await openPage(page, served.url);
+    await resized(page, 1440, 900);
+    await page.getByRole("link", { name: "Go" }).click();
+    await expect(page).toHaveURL(/#at$/);
+    await scrollSettled(page);
+    rooms[edge] = await page.evaluate((selector) => {
+      const box = selector && document.querySelector(selector)!.getBoundingClientRect();
+      const edge = !box
+        ? 0
+        : selector === "#edge" && box.height > 100
+          ? box.top
+          : box.bottom;
+      return Math.round(
+        document.getElementById("at")!.getBoundingClientRect().top - edge,
+      );
+    }, over);
+  }
+  const [room] = Object.values(rooms);
+  expect(room).toBeGreaterThanOrEqual(8);
+  expect(new Set(Object.values(rooms)), JSON.stringify(rooms)).toEqual(new Set([room]));
+});

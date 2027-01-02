@@ -50,6 +50,7 @@ export {
   shownRect,
   visibleBand,
   landingBand,
+  landingClearance,
   landingInsets,
   seenRect,
   growthAfterIsSeen,

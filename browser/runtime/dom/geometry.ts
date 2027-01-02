@@ -667,7 +667,7 @@ function wordsX(where: Element | Range) {
   return line ? Math.max(line.left, box.left, 0) + Math.min(4, line.width / 2) : middle;
 }
 // Where the room for `where` starts (`edge` "top") or ends ("bottom") in the window: at
-// `at`, or past the boxes kept in sight over it there, by a focus ring's room. Such a box
+// `at`, or past the boxes kept in sight over it there, by a landing's room. Such a box
 // sticks in `box`, or is fixed in the window where `box` is the page's scroller; with
 // null, in any box. An author who keeps one there with CSS tells Leaf nothing about it, and
 // its script can hide or move it, so the browser says what it draws where the words of
@@ -880,11 +880,11 @@ function insetBand(scroller: Element, inset: ReturnType<typeof scrollPadding>) {
   };
 }
 // How far each edge of `landingBand` stands in from the scroller's shown band: the
-// band the scroller states, else the `scroll-padding` it declares. The root states
-// Leaf's minimum clearance in `--lf-landing-top` (base.css), which a floating editor's
-// override hides from the browser alone; taking the larger of it and the root's
-// `scroll-padding-top` honors a page's own `scroll-padding-top` while still clearing
-// Leaf's head room and root headers. The root's foot takes the larger of the page's own
+// band the scroller states, else the `scroll-padding` it declares, with a landing's room
+// below it (`landingClearance`) where its `scroll-padding-top` leaves less. The root
+// states its band in `--lf-landing-top` (base.css), which a floating editor's override
+// hides from the browser alone, so a page's own larger `scroll-padding-top` holds there
+// and a smaller one still clears Leaf's head room and root headers. The root's foot takes the larger of the page's own
 // `scroll-padding-bottom` and the reach of the chrome there (`footCover`), which never
 // reaches the browser: as the root's padding, a band across the whole window would have
 // the browser's own reveals scroll the page under a box stuck beside the panel.

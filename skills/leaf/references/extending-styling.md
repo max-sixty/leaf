@@ -48,7 +48,6 @@
   lf-x > .head {
     position: sticky;
     top: var(--lf-top);
-    --lf-head-inset: 0px;
     z-index: 1;
     block-size: 2.5rem;
     background: var(--lf-surface);
@@ -59,10 +58,9 @@
   }
   ```
 
-  The body's `isolation` holds the author's own `z-index` below the header.
-  `--lf-head-inset` stops the page from creeping at each Tab within the header. To clip
-  a box that holds a sticky header, use `overflow: clip`, since `hidden` stops the
-  header from sticking.
+  The body's `isolation` holds the author's own `z-index` below the header. To clip a box
+  that holds a sticky header, use `overflow: clip`, since `hidden` stops the header from
+  sticking.
 
   Where a box sticks or is fixed at the foot, as a phone's sheet is, set `--lf-bottom`
   to its height on the content it stands over, which keeps comment marks from drawing

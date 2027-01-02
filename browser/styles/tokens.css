@@ -166,16 +166,19 @@
      base.css). The floating panel takes no room: it stands over the page. */
   --lf-view-height: calc(100dvh - var(--lf-head-room));
   --lf-top: var(--lf-head-room);
-  /* A scroller's landing band, which its `scroll-padding-top` states (the root's
-     `--lf-landing-top`, base.css), in two parts: how much of the sticky-header slot it
-     covers whole (`--lf-top-covered`: on the root, the head room, a pinned layout
-     header, and a page tab strip), and the room it leaves below that
-     for a landing's focus ring (`--lf-landing-room`). The margin every box keeps reads
-     both (element-marks.css, at `--lf-head-inset`), and a box that scrolls restarts them
-     (state.css). */
+  /* How much of the sticky-header slot a scroller covers whole, which its
+     `scroll-padding-top` states (the root's `--lf-landing-top`, base.css): on the root,
+     the head room, a pinned layout header, and a page tab strip. A box that scrolls
+     restarts it (state.css). */
   --lf-top-covered: calc(
     var(--lf-head-room) + var(--lf-root-headers, 0px) + var(--lf-layout-head-h, 0px)
   );
+  /* The one room Leaf's landings keep between what they bring into view and whatever
+     stands over it: the window's edge, a pane's, or a header (dom/geometry.js,
+     `landingClearance`). It holds the widest ring or mark drawn outside a box
+     (`--lf-focus-region-room`), with room to spare for the browser's rounding. Only the
+     landing adds it: a margin or padding that also held room for the ring would put the
+     same room there twice. */
   --lf-landing-room: 12px;
   /* A list's band, the heading that opens each group of its rows (controls.css,
      `.lf-rows-group`): a thread head's height, and the target minimum under a finger, since
@@ -638,9 +641,9 @@
      bracket meets a heading's link, which shows 9px left of it. */
   --lf-focus-region-gap: 6px;
   --lf-focus-region-room: calc(var(--lf-focus-ring-w) + var(--lf-focus-region-gap));
-  /* What a landing keeps clear for a ring at a scroller's edge: the widest ring's room,
-     a region's, since a landing reads it as focus arrives, before the runtime marks
-     what the box is, and two pixels to spare for the browser rounding both a box laid
+  /* What a landing keeps clear for a ring at a scroller's sides and foot: the widest
+     ring's room, a region's, since a landing reads it as focus arrives, before the
+     runtime marks what the box is, and two pixels to spare for the browser rounding both a box laid
      out at fractions of a pixel and the whole-pixel offset it scrolls to: with the room
      alone, a code block Tab brings to a pane's top can stand 1.5px short of the ring's
      5px. */

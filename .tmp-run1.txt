@@ -1,0 +1,370 @@
+$ playwright test --config .config/playwright.config.ts --project=browser tests/e2e/browser/threads/navigation.spec.ts tests/e2e/browser/navigation/reading-place.spec.ts tests/e2e/browser/widgets/tabs.spec.ts --workers=4
+(node:36210) ExperimentalWarning: stripTypeScriptTypes is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 161 tests using 3 workers
+
+(node:44069) ExperimentalWarning: stripTypeScriptTypes is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:44077) ExperimentalWarning: stripTypeScriptTypes is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:44541) ExperimentalWarning: stripTypeScriptTypes is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+  ✓    2 [browser] › tests/e2e/browser/widgets/tabs.spec.ts:161:1 › a URL into a hidden root view lands once the view is built (2.8s)
+  ✓    1 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:79:1 › a revision keeps the line behind a modal dialog (2.6s)
+  ✓    3 [browser] › tests/e2e/browser/threads/navigation.spec.ts:51:1 › back returns from a thread the walk traveled to (2.9s)
+  ✓    4 [browser] › tests/e2e/browser/widgets/tabs.spec.ts:175:1 › a stuck root tab strip hides what passes under it (1.2s)
+  ✘    7 [browser] › tests/e2e/browser/widgets/tabs.spec.ts:232:3 › sticky headers stack so a diff in a tab pins under the strip (page) (1.4s)
+(node:69112) ExperimentalWarning: stripTypeScriptTypes is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓    5 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:103:1 › a revision keeps the words beside a mark the pointer rests on @firefox @webkit (4.1s)
+
+  ✓    9 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:149:3 › a reading in a figure measures no more on a longer page (1.6s)
+  ✓   10 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:149:3 › a reading in blank space measures no more on a longer page (1.3s)
+  ✓    6 [browser] › tests/e2e/browser/threads/navigation.spec.ts:108:1 › back reopens the thread its departure put away across every departure route (7.4s)
+  ✘    8 [browser] › tests/e2e/browser/widgets/tabs.spec.ts:232:3 › sticky headers stack so a diff in a tab pins under the strip (box) (3.3s)
+  ✓   11 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:169:1 › the edge holds the part of a tall picture it cuts (1.8s)
+  ✓   12 [browser] › tests/e2e/browser/threads/navigation.spec.ts:192:1 › back to a thread shows what its view held (1.9s)
+(node:84754) ExperimentalWarning: stripTypeScriptTypes is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   13 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:214:5 › a screen of no words › a revision that replaces a form filling the screen keeps the place in it @firefox @webkit (1.4s)
+  ✓   16 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:214:5 › a screen of no words › a revision that replaces a diagram drawn again filling the screen keeps the place in it @firefox @webkit (1.3s)
+
+  ✓   14 [browser] › tests/e2e/browser/threads/navigation.spec.ts:216:1 › back returns to the card a later Open in panel left, and a rewrite there reopens in it (3.4s)
+  ✓   17 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:245:3 › a screen of no words › a revision keeps the place in a picture that loads after the words below it @firefox @webkit (4.4s)
+  ✓   18 [browser] › tests/e2e/browser/threads/navigation.spec.ts:277:1 › back reopens a card where the user had read it to, including a folded summary (4.5s)
+  ✓   15 [browser] › tests/e2e/browser/widgets/tabs.spec.ts:306:1 › Tab onto a link in a wide table under a framed strip clears the strip @firefox (5.5s)
+  ✓   19 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:283:3 › a screen of no words › a form a later revision brings back leaves the reader where they are (2.4s)
+  ✓   22 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:305:1 › a reload keeps a line inside a wrapped paragraph @firefox (1.4s)
+  ✓   20 [browser] › tests/e2e/browser/threads/navigation.spec.ts:370:1 › back returns to a named control in a rewritten message (2.4s)
+  ✘   21 [browser] › tests/e2e/browser/widgets/tabs.spec.ts:353:1 › embedded tab selection preserves the document reading position (1.7s)
+  ✓   23 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:326:1 › a pointer beside the reading names the line at the edge (2.0s)
+  ✓   24 [browser] › tests/e2e/browser/threads/navigation.spec.ts:401:1 › forward and reopening via q return to the decision in a message (2.0s)
+(node:14328) ExperimentalWarning: stripTypeScriptTypes is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   25 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:359:1 › a walk starts in the column the pointer is in (1.7s)
+
+  ✓   26 [browser] › tests/e2e/browser/threads/navigation.spec.ts:437:1 › back to a kept draft stop reopens its editor (1.8s)
+  ✓   29 [browser] › tests/e2e/browser/threads/navigation.spec.ts:475:1 › back returns to the unread message the user was on (1.2s)
+  ✓   28 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:379:1 › a place stays in the reader's column beside one of smaller type (2.0s)
+  ✓   31 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:414:1 › a walk under a workspace's short title starts in its first pane (1.7s)
+  ✓   27 [browser] › tests/e2e/browser/widgets/tabs.spec.ts:382:3 › Back shows a fragment hidden since and returns to the link pressed (x) @firefox (3.8s)
+  ✓   32 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:756:3 › history, landmarks, alignment, and remembered selection › restoring a reading start paints its continuation before the frame (1.2s)
+  ✓   30 [browser] › tests/e2e/browser/threads/navigation.spec.ts:499:1 › markers reopen kept replies in place and back keeps the card placement side (3.7s)
+  ✓   33 [browser] › tests/e2e/browser/widgets/tabs.spec.ts:382:3 › Back shows a fragment hidden since and returns to the link pressed (two) @firefox (1.6s)
+  ✓   34 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:777:3 › history, landmarks, alignment, and remembered selection › a dialog popover exposes its reading region only while open (900ms)
+  ✓   35 [browser] › tests/e2e/browser/threads/navigation.spec.ts:567:1 › escape from a seated reply Send returns to its thread, and clicks survive id='matches' (1.4s)
+  ✓   36 [browser] › tests/e2e/browser/widgets/tabs.spec.ts:429:1 › after Back the arrow keys go on from the tab that shows @webkit (1.6s)
+  ✓   37 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:810:3 › history, landmarks, alignment, and remembered selection › page map cancellation returns to its opener without moving the reading (1.6s)
+  ✓   39 [browser] › tests/e2e/browser/widgets/tabs.spec.ts:453:1 › page tabs take the page width and its one left edge (1.2s)
+  ✓   40 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:854:3 › history, landmarks, alignment, and remembered selection › followed links focus SVG shapes and tint only what they land on (1.2s)
+  ✓   41 [browser] › tests/e2e/browser/widgets/tabs.spec.ts:487:1 › Tab onto a nested workspace link clears the floating panel (1.2s)
+  ✓   42 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:915:3 › history, landmarks, alignment, and remembered selection › history returns the working place as well as the viewport (1.3s)
+  ✓   38 [browser] › tests/e2e/browser/threads/navigation.spec.ts:601:1 › returning to a place taller than its room moves nothing, and shows its mark whole (3.8s)
+  ✓   43 [browser] › tests/e2e/browser/widgets/tabs.spec.ts:524:1 › a lazy image in a hidden workspace tab keeps its size (843ms)
+  ✓   44 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:950:3 › history, landmarks, alignment, and remembered selection › back after a reload returns to the place the entry left @firefox (1.0s)
+  ✓   45 [browser] › tests/e2e/browser/widgets/tabs.spec.ts:558:1 › a workspace page tab gives its only block its box before upgrade (603ms)
+  ✓   46 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:983:5 › history, landmarks, alignment, and remembered selection › a walk to a stop already on screen is a back step (first t) (759ms)
+  ✓   47 [browser] › tests/e2e/browser/widgets/tabs.spec.ts:610:3 › wide evidence in a page tab takes the room it would outside one (column) (1.2s)
+  ✓   48 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:983:5 › history, landmarks, alignment, and remembered selection › a walk to a stop already on screen is a back step (t between seats) (1.0s)
+  ✓   49 [browser] › tests/e2e/browser/widgets/tabs.spec.ts:610:3 › wide evidence in a page tab takes the room it would outside one (workspace) (1.3s)
+  ✓   50 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:983:5 › history, landmarks, alignment, and remembered selection › a walk to a stop already on screen is a back step (q between asks) (943ms)
+  ✓   51 [browser] › tests/e2e/browser/widgets/tabs.spec.ts:684:3 › a scrolling tab panel keeps nested headers on its edge (workspace-side-list) (1.2s)
+  ✓   52 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:1070:3 › history, landmarks, alignment, and remembered selection › a page that routes by its address hears every step @firefox @webkit (1.2s)
+  ✓   53 [browser] › tests/e2e/browser/widgets/tabs.spec.ts:684:3 › a scrolling tab panel keeps nested headers on its edge (boxed-panel) (919ms)
+  ✓   54 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:1134:3 › history, landmarks, alignment, and remembered selection › a followed link moves the page's target @firefox @webkit (1.9s)
+  ✓   55 [browser] › tests/e2e/browser/widgets/tabs.spec.ts:725:1 › a queue row names an answer whose widget module arrives last (2.1s)
+  ✓   56 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:1178:3 › history, landmarks, alignment, and remembered selection › back to a popup returns to the place read with it open @firefox @webkit (1.1s)
+  ✓   57 [browser] › tests/e2e/browser/widgets/tabs.spec.ts:792:1 › a scrolling queue brings a group's heading in with its first item (1.1s)
+  ✓   58 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:1203:3 › history, landmarks, alignment, and remembered selection › a link the page cancels lands nothing @firefox @webkit (1.2s)
+  ✓   60 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:1234:3 › history, landmarks, alignment, and remembered selection › links the page handles itself land nothing later @firefox @webkit (1.2s)
+  ✓   59 [browser] › tests/e2e/browser/widgets/tabs.spec.ts:843:1 › a tab strip shows every name and sticks while they fit one row (2.5s)
+  ✓   61 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:1262:3 › history, landmarks, alignment, and remembered selection › back opens the disclosure its address names and keeps one the reader left open @firefox @webkit (1.4s)
+  ✓   62 [browser] › tests/e2e/browser/widgets/tabs.spec.ts:926:1 › a tab strip's place goes as a press takes the user to another tab (1.8s)
+  ✓   63 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:1300:3 › history, landmarks, alignment, and remembered selection › back from a link returns to where the user was reading @webkit (2.0s)
+  ✓   64 [browser] › tests/e2e/browser/widgets/tabs.spec.ts:962:1 › Tab reaches the open panel and no closed one (1.3s)
+  ✓   66 [browser] › tests/e2e/browser/widgets/tabs.spec.ts:989:1 › a queue of fourteen shows every row in a laptop's window (2.5s)
+  ✓   65 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:1325:3 › history, landmarks, alignment, and remembered selection › back returns past a place that takes focus @firefox @webkit (3.7s)
+  ✓   68 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:1381:3 › history, landmarks, alignment, and remembered selection › back leaves focus where the page moved it @firefox (1.3s)
+  ✓   67 [browser] › tests/e2e/browser/widgets/tabs.spec.ts:1004:1 › a phone held sideways shows the open row of a side list (1.8s)
+  ✓   69 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:1399:3 › history, landmarks, alignment, and remembered selection › a page's own history writes leave the reader in place @firefox @webkit (1.6s)
+  ✓   70 [browser] › tests/e2e/browser/widgets/tabs.spec.ts:1045:1 › a side list keeps its open row in view in its column and drawer (2.5s)
+  ✓   71 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:1422:3 › history, landmarks, alignment, and remembered selection › history returns a widget's named control across a revision (2.0s)
+  ✓   72 [browser] › tests/e2e/browser/widgets/tabs.spec.ts:1126:1 › root tab targets remain global (1.6s)
+  ✓   74 [browser] › tests/e2e/browser/widgets/tabs.spec.ts:1154:1 › a workspace view fills the window from first paint (1.2s)
+  ✓   73 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:1453:3 › history, landmarks, alignment, and remembered selection › a url naming a widget key reaches its part (2.5s)
+  ✓   76 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:1517:3 › history, landmarks, alignment, and remembered selection › a reload keeps what the user picked since a url named a part (1.9s)
+  ✓   75 [browser] › tests/e2e/browser/widgets/tabs.spec.ts:1190:1 › the list of parts stays in reach in every window (2.9s)
+  ✓   77 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:1539:3 › history, landmarks, alignment, and remembered selection › a reload keeps the tab chosen since a url named a part in another (1.3s)
+  ✓   79 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:1562:3 › history, landmarks, alignment, and remembered selection › back across root tabs draws the key the entry names (1.5s)
+  ✓   78 [browser] › tests/e2e/browser/widgets/tabs.spec.ts:1292:1 › each part's row says where its question stands (3.3s)
+  ✓   80 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:1598:5 › history, landmarks, alignment, and remembered selection › back returns to the list a second link was pressed in @firefox @webkit (1.7s)
+  ✓   81 [browser] › tests/e2e/browser/widgets/tabs.spec.ts:1421:1 › a search step onto a name in a shut drawer opens it at its bar (1.5s)
+  ✓   82 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:1598:5 › history, landmarks, alignment, and remembered selection › back returns to the list a second link was pressed in after a reload @firefox @webkit (1.8s)
+  ✓   83 [browser] › tests/e2e/browser/widgets/tabs.spec.ts:1473:3 › side list history restores the reading offset of each entry (pointer) (1.8s)
+  ✓   84 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:1598:5 › history, landmarks, alignment, and remembered selection › back returns to the list a second link was pressed in after a version redraws the diff @firefox @webkit (2.2s)
+  ✓   85 [browser] › tests/e2e/browser/widgets/tabs.spec.ts:1473:3 › side list history restores the reading offset of each entry (keyboard) (1.6s)
+  ✓   87 [browser] › tests/e2e/browser/widgets/tabs.spec.ts:1473:3 › side list history restores the reading offset of each entry (touch) (1.7s)
+  ✓   86 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:1650:5 › history, landmarks, alignment, and remembered selection › a far line of a diff holds as a version draws it anew @firefox @webkit (2.6s)
+  ✓   88 [browser] › tests/e2e/browser/widgets/tabs.spec.ts:1518:1 › Back to another view with a thread returns to both (2.2s)
+  ✓   89 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:1650:5 › history, landmarks, alignment, and remembered selection › a far line of a text document holds as a version draws it anew @firefox @webkit (1.9s)
+  ✓   90 [browser] › tests/e2e/browser/widgets/tabs.spec.ts:1552:1 › authored page tabs share the column's prose beside boxed tabs (1.6s)
+  ✓   91 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:1701:5 › history, landmarks, alignment, and remembered selection › back goes to the place where the block read is gone (hidden since=true) @firefox @webkit (1.3s)
+  ✓   93 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:1701:5 › history, landmarks, alignment, and remembered selection › back goes to the place where the block read is gone (hidden since=false) @firefox @webkit (2.2s)
+  ✓   92 [browser] › tests/e2e/browser/widgets/tabs.spec.ts:1605:1 › an anchored question thread marks its side tab waiting (2.9s)
+  ✓   94 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:1745:3 › history, landmarks, alignment, and remembered selection › a trip that puts a thread away leaves an entry naming none (991ms)
+  ✓   95 [browser] › tests/e2e/browser/widgets/tabs.spec.ts:1704:1 › page search marks matching tabs without moving them (1.1s)
+  ✓   96 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:1777:3 › history, landmarks, alignment, and remembered selection › rename and revision reload during an in-flight navigation keep their own entry semantics (1.2s)
+  ✓   97 [browser] › tests/e2e/browser/widgets/tabs.spec.ts:1787:1 › horizontal tabs mark waiting questions without growing the strip (1.4s)
+  ✓   98 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:1803:5 › history, landmarks, alignment, and remembered selection › back returns the passage chosen between trips (click, large=false, focusable=true) (1.7s)
+  ✓   99 [browser] › tests/e2e/browser/widgets/tabs.spec.ts:1820:1 › views shell pins header on desktop and scrolls it on phones (1.3s)
+  ✓  100 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:1803:5 › history, landmarks, alignment, and remembered selection › back returns the passage chosen between trips (Tab, large=false, focusable=true) (1.7s)
+  ✓  101 [browser] › tests/e2e/browser/widgets/tabs.spec.ts:1923:1 › a tap on the page a side list's drawer shades only closes the drawer @webkit (1.1s)
+  ✓  103 [browser] › tests/e2e/browser/widgets/tabs.spec.ts:1959:1 › narrow side list keeps panel flush and toggle still on press (1.1s)
+  ✓  102 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:1803:5 › history, landmarks, alignment, and remembered selection › back returns the passage chosen between trips (click, large=true, focusable=false) (1.7s)
+  ✓  105 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:1926:3 › history, landmarks, alignment, and remembered selection › a reading finds words drawn outside their block's box (777ms)
+  ✓  104 [browser] › tests/e2e/browser/widgets/tabs.spec.ts:2011:1 › pane page tabs track their pane scroller and pin strip flush (2.3s)
+  ✓  106 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:1947:3 › history, landmarks, alignment, and remembered selection › a reading stays accurate after an immediate jump and after a restyle (1.0s)
+  ✓  108 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:1991:3 › history, landmarks, alignment, and remembered selection › a reading after a scroll reads the words a sticky box holds (930ms)
+  ✓  107 [browser] › tests/e2e/browser/widgets/tabs.spec.ts:2145:1 › side tab reveal flashes the whole row not the name (1.2s)
+  ✓  109 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:2024:3 › history, landmarks, alignment, and remembered selection › the sections in view hold whatever shows words, however narrow or plain (813ms)
+  ✓  110 [browser] › tests/e2e/browser/widgets/tabs.spec.ts:2198:1 › counts in Leaf's words read in order on a right-to-left page (827ms)
+  ✓  111 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:2060:3 › history, landmarks, alignment, and remembered selection › a reading after a scroll reads a sticky box anywhere its block lets it move (868ms)
+  ✓  113 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:2099:3 › history, landmarks, alignment, and remembered selection › a reading finds words placed against a box outside the pane holding them (674ms)
+  ✓  112 [browser] › tests/e2e/browser/widgets/tabs.spec.ts:2241:1 › a walk down a drawer keeps the open tab in it (1.9s)
+  ✓  114 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:2117:3 › history, landmarks, alignment, and remembered selection › a reading after a scroll reads words the browser skipped until then (732ms)
+  ✓  115 [browser] › tests/e2e/browser/widgets/tabs.spec.ts:2273:1 › a reload keeps the reader's place under a wrapped row (1.5s)
+  ✓  116 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:2153:3 › history, landmarks, alignment, and remembered selection › a place in a long document names the line at its top (1.8s)
+  ✓  117 [browser] › tests/e2e/browser/widgets/tabs.spec.ts:2304:1 › a boxed set in a box that shrinks to fit keeps its content's width (768ms)
+  ✓  118 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:2186:3 › history, landmarks, alignment, and remembered selection › a reading after a disclosure opens reads what it shows (758ms)
+  ✓  119 [browser] › tests/e2e/browser/widgets/tabs.spec.ts:2320:1 › page views' first tab stands under the page's title on a phone (1.1s)
+  ✓  120 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:2209:3 › history, landmarks, alignment, and remembered selection › a reading after a rearrangement reads it anew (1.0s)
+  ✓  121 [browser] › tests/e2e/browser/widgets/tabs.spec.ts:2334:1 › a side list's summary starts where its name does on a right-to-left page (809ms)
+  ✓  122 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:2238:3 › history, landmarks, alignment, and remembered selection › a reading in a scaled pane follows its scroll (912ms)
+  ✓  123 [browser] › tests/e2e/browser/widgets/tabs.spec.ts:2358:1 › a drawer a finger opens shows the open tab @webkit (1.1s)
+  ✓  124 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:2263:5 › history, landmarks, alignment, and remembered selection › reading landmarks use drawn segments in mixed blocks (separated=false) (1.1s)
+  ✓  126 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:2263:5 › history, landmarks, alignment, and remembered selection › reading landmarks use drawn segments in mixed blocks (separated=true) (1.3s)
+  ✓  127 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:2323:3 › history, landmarks, alignment, and remembered selection › reading place names a projected datum (1.2s)
+  ✓  125 [browser] › tests/e2e/browser/widgets/tabs.spec.ts:2385:1 › a side list workspace scrolls its list and its item apart (3.6s)
+  ✓  128 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:2399:3 › history, landmarks, alignment, and remembered selection › reading restore leaves a concealed landmark alone (769ms)
+  ✓  130 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:2439:3 › history, landmarks, alignment, and remembered selection › back returns from a question the walk traveled to (2.2s)
+  ✓  131 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:2534:3 › history, landmarks, alignment, and remembered selection › back returns from a question whose context the arrival brings in (1.0s)
+  ✓  129 [browser] › tests/e2e/browser/widgets/tabs.spec.ts:2626:1 › root tabs switch views without moving the strip and follow history (4.3s)
+  ✓  132 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:2583:3 › history, landmarks, alignment, and remembered selection › align current item keeps question control, heading, selection, and history (1.7s)
+  ✓  134 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:2640:3 › history, landmarks, alignment, and remembered selection › align current item uses bounded reading region and preserves horizontal position (939ms)
+  ✓  135 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:2676:3 › history, landmarks, alignment, and remembered selection › align reserves z in Go to and stays in empty threads without following page caret (1.5s)
+  ✓  133 [browser] › tests/e2e/browser/widgets/tabs.spec.ts:2665:1 › parts switch without moving the list and follow history (4.8s)
+  ✓  136 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:2716:3 › history, landmarks, alignment, and remembered selection › the menu keeps its place when a revision shortens the words it held (2.0s)
+  ✓  138 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:2759:3 › history, landmarks, alignment, and remembered selection › slides the page snaps fill their box @firefox @webkit (866ms)
+  ✓  139 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:2778:3 › history, landmarks, alignment, and remembered selection › align in the panel stays there without travel (2.5s)
+  ✓  137 [browser] › tests/e2e/browser/widgets/tabs.spec.ts:2698:1 › a strip marks its open tab by the way it runs (4.9s)
+  ✘  140 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:2831:3 › history, landmarks, alignment, and remembered selection › a nearest landing asks whether its box is already shown (1.4s)
+  ✓  141 [browser] › tests/e2e/browser/widgets/tabs.spec.ts:2789:3 › wide evidence in a part takes the room it would on a page of its own (column) (2.6s)
+(node:72236) ExperimentalWarning: stripTypeScriptTypes is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  142 [browser] › tests/e2e/browser/widgets/tabs.spec.ts:2789:3 › wide evidence in a part takes the room it would on a page of its own (workspace) (2.3s)
+
+  ✓  144 [browser] › tests/e2e/browser/widgets/tabs.spec.ts:2885:1 › a side list longer than the window keeps its tab and open item in view (4.4s)
+  ✓  143 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:2949:3 › history, landmarks, alignment, and remembered selection › nested panes land a tall item's opening and closing edges through outer scrollers (4.3s)
+  ✓  146 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:3015:5 › history, landmarks, alignment, and remembered selection › vertical landing crosses a quarter turn without changing horizontal reading (nearest, enclosing) (1.6s)
+  ✓  147 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:3015:5 › history, landmarks, alignment, and remembered selection › vertical landing crosses a quarter turn without changing horizontal reading (start, owning) (1.5s)
+  ✓  145 [browser] › tests/e2e/browser/widgets/tabs.spec.ts:2968:1 › a workspace inside views flows when its view or root font is narrow (4.1s)
+  ✓  148 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:3055:3 › history, landmarks, alignment, and remembered selection › restore selection reveals backward passage, keeps Back place and native editing (3.2s)
+  ✓  149 [browser] › tests/e2e/browser/widgets/tabs.spec.ts:3060:1 › a queue stands its items under their groups (4.0s)
+  ✓  151 [browser] › tests/e2e/browser/widgets/tabs.spec.ts:3245:1 › side views keep reading place across workspace round trips (2.7s)
+  ✓  150 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:3149:3 › history, landmarks, alignment, and remembered selection › restore selection rebinds revisions and refuses missing or ambiguous words (4.8s)
+  ✓  152 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:3211:3 › history, landmarks, alignment, and remembered selection › restore selection has touch route and does not carry draft (2.3s)
+  ✓  153 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:3266:3 › history, landmarks, alignment, and remembered selection › restore selection reveals a filtered diff datum (1.1s)
+  ✓  154 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:3295:5 › history, landmarks, alignment, and remembered selection › restore selection failed datum hydration leaves history untouched (cancel=false) (1.6s)
+  ✘  155 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:3295:5 › history, landmarks, alignment, and remembered selection › restore selection failed datum hydration leaves history untouched (cancel=true) (1.7s)
+(node:20742) ExperimentalWarning: stripTypeScriptTypes is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+  ✓  156 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:3352:3 › history, landmarks, alignment, and remembered selection › restore selection across views keeps the source history entry (5.6s)
+  ✓  157 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:3411:3 › history, landmarks, alignment, and remembered selection › restore selection tracks late native adjustment and retires write provenance (1.3s)
+  ✓  158 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:3459:3 › history, landmarks, alignment, and remembered selection › closing a surface leaves the next tab where the user is reading (2.2s)
+  ✓  159 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:3535:3 › history, landmarks, alignment, and remembered selection › a landing that moves nothing stops a scroll still under way @firefox (1.2s)
+  ✓  160 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:3581:3 › history, landmarks, alignment, and remembered selection › a visit whose address drops its fragment doesn't land on it later (1.8s)
+  ✓  161 [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:3615:3 › history, landmarks, alignment, and remembered selection › a traversal left before its part is drawn doesn't travel to it (1.1s)
+
+
+  1) [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:2831:3 › history, landmarks, alignment, and remembered selection › a nearest landing asks whether its box is already shown › a box longer than its pane 
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: 100
+    Received: 88
+
+      2899 |       expect(r.before.seen).toBe(150);
+      2900 |       expect(r.before.shown).toBe(false);
+    > 2901 |       expect(r.pane).toBe(100 - r.room);
+           |                      ^
+      2902 |       expect(r.seen).toBe(250 - r.room);
+      2903 |       expect(r.top).toBe(r.before.top + r.room);
+      2904 |       expect(r.after).toBe(true);
+        at /Users/maximilian/workspace/leaf.one-landing-room/tests/e2e/browser/navigation/reading-place.spec.ts:2901:22
+        at /Users/maximilian/workspace/leaf.one-landing-room/tests/e2e/browser/navigation/reading-place.spec.ts:2897:5
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    .tmp/test-results/playwright/browser-navigation-reading-f27a4-er-its-box-is-already-shown-browser/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: page0-events.jsonl (application/octet-stream) ───────────────────────────────────
+    .tmp/test-results/playwright/browser-navigation-reading-f27a4-er-its-box-is-already-shown-browser/attachments/page0-events-jsonl-13cd1d5e409ecf7b5976c60c1b3d1d2fc748320b.jsonl
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: .tmp/test-results/playwright/browser-navigation-reading-f27a4-er-its-box-is-already-shown-browser/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    .tmp/test-results/playwright/browser-navigation-reading-f27a4-er-its-box-is-already-shown-browser/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace .tmp/test-results/playwright/browser-navigation-reading-f27a4-er-its-box-is-already-shown-browser/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2) [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:3295:5 › history, landmarks, alignment, and remembered selection › restore selection failed datum hydration leaves history untouched (cancel=true) 
+
+    Error: browserContext.close: ENOENT: no such file or directory, open '/Users/maximilian/workspace/leaf.one-landing-room/.tmp/test-results/playwright/.playwright-artifacts-6/traces/4b541e17b719a4455d79-b8a159e751c67da1c083-recording17.trace'
+
+       at harness/watches.ts:616
+
+      614 |       }
+      615 |       await context.unrouteAll({ behavior: "ignoreErrors" });
+    > 616 |       await originalClose(closeOptions);
+          |       ^
+      617 |     };
+      618 |     context.close = unrouteAndClose;
+      619 |     context.on("close", () => {
+        at _BrowserContext.unrouteAndClose (/Users/maximilian/workspace/leaf.one-landing-room/tests/e2e/harness/watches.ts:616:7)
+        at Object.finish (/Users/maximilian/workspace/leaf.one-landing-room/tests/e2e/harness/watches.ts:795:11)
+        at Object.base.extend.watchedBrowser.auto (/Users/maximilian/workspace/leaf.one-landing-room/tests/e2e/harness/fixtures.ts:129:11)
+
+    Error: browserContext._wrapApiCall: ENOENT: no such file or directory, open '/Users/maximilian/workspace/leaf.one-landing-room/.tmp/test-results/playwright/.playwright-artifacts-6/traces/4b541e17b719a4455d79-b8a159e751c67da1c083-recording16.trace'
+
+    Error: ENOENT: no such file or directory, open '/Users/maximilian/workspace/leaf.one-landing-room/.tmp/test-results/playwright/.playwright-artifacts-6/89f1760580566308b0f0c42b0d6c6f87.zip'
+
+    attachment #1: page0-events.jsonl (application/octet-stream) ───────────────────────────────────
+    .tmp/test-results/playwright/browser-navigation-reading-2498d-tory-untouched-cancel-true--browser/attachments/page0-events-jsonl-7aedb789cee7e6756e160f615d9fd32ee735eeb1.jsonl
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: screenshot (image/png) ──────────────────────────────────────────────────────────
+    .tmp/test-results/playwright/browser-navigation-reading-2498d-tory-untouched-cancel-true--browser/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  3) [browser] › tests/e2e/browser/widgets/tabs.spec.ts:232:3 › sticky headers stack so a diff in a tab pins under the strip (page) 
+
+    Error: expect(received).toBeGreaterThan(expected)
+
+    Expected: > 83
+    Received:   82.953125
+
+      239 |     const { landed } = read;
+      240 |     expectNear(landed.head, landed.strip + landed.stated, 0.5);
+    > 241 |     expect(landed.row).toBeGreaterThan(landed.head);
+          |                        ^
+      242 |     expect(read.row.top).toBeLessThan(read.head.bottom);
+      243 |     expect(read.head.bottom).toBeLessThan(read.row.bottom);
+      244 |     expectNear(read.shown!, read.head.bottom, 0.5);
+        at /Users/maximilian/workspace/leaf.one-landing-room/tests/e2e/browser/widgets/tabs.spec.ts:241:24
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    .tmp/test-results/playwright/browser-widgets-tabs-stick-d6df6--pins-under-the-strip-page--browser/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: page0-events.jsonl (application/octet-stream) ───────────────────────────────────
+    .tmp/test-results/playwright/browser-widgets-tabs-stick-d6df6--pins-under-the-strip-page--browser/attachments/page0-events-jsonl-9793e5b86aa5f37a109ffb4d8a45ec5324947f0a.jsonl
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: .tmp/test-results/playwright/browser-widgets-tabs-stick-d6df6--pins-under-the-strip-page--browser/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    .tmp/test-results/playwright/browser-widgets-tabs-stick-d6df6--pins-under-the-strip-page--browser/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace .tmp/test-results/playwright/browser-widgets-tabs-stick-d6df6--pins-under-the-strip-page--browser/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  4) [browser] › tests/e2e/browser/widgets/tabs.spec.ts:232:3 › sticky headers stack so a diff in a tab pins under the strip (box) 
+
+    Error: expect(received).toBeGreaterThan(expected)
+
+    Expected: > 83
+    Received:   82.953125
+
+      239 |     const { landed } = read;
+      240 |     expectNear(landed.head, landed.strip + landed.stated, 0.5);
+    > 241 |     expect(landed.row).toBeGreaterThan(landed.head);
+          |                        ^
+      242 |     expect(read.row.top).toBeLessThan(read.head.bottom);
+      243 |     expect(read.head.bottom).toBeLessThan(read.row.bottom);
+      244 |     expectNear(read.shown!, read.head.bottom, 0.5);
+        at /Users/maximilian/workspace/leaf.one-landing-room/tests/e2e/browser/widgets/tabs.spec.ts:241:24
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    .tmp/test-results/playwright/browser-widgets-tabs-stick-f47c4-b-pins-under-the-strip-box--browser/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: page0-events.jsonl (application/octet-stream) ───────────────────────────────────
+    .tmp/test-results/playwright/browser-widgets-tabs-stick-f47c4-b-pins-under-the-strip-box--browser/attachments/page0-events-jsonl-15a5edb0afc6e9337270843896d326c382aed6f9.jsonl
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: .tmp/test-results/playwright/browser-widgets-tabs-stick-f47c4-b-pins-under-the-strip-box--browser/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    .tmp/test-results/playwright/browser-widgets-tabs-stick-f47c4-b-pins-under-the-strip-box--browser/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace .tmp/test-results/playwright/browser-widgets-tabs-stick-f47c4-b-pins-under-the-strip-box--browser/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  5) [browser] › tests/e2e/browser/widgets/tabs.spec.ts:353:1 › embedded tab selection preserves the document reading position 
+
+    Error: 214 vs 235
+
+    expect(received).toBeLessThanOrEqual(expected)
+
+    Expected: <= 2
+    Received:    21
+
+       at harness/waits.ts:951
+
+      949 |         ? detail
+      950 |         : JSON.stringify(detail);
+    > 951 |   expect(Math.abs(actual - expected), msg).toBeLessThanOrEqual(tolerance);
+          |                                            ^
+      952 | }
+      953 |
+      954 | /** Assert each numeric field of `expected` matches `actual` within `tolerance`. */
+        at expectNear (/Users/maximilian/workspace/leaf.one-landing-room/tests/e2e/harness/waits.ts:951:44)
+        at /Users/maximilian/workspace/leaf.one-landing-room/tests/e2e/browser/widgets/tabs.spec.ts:378:3
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    .tmp/test-results/playwright/browser-widgets-tabs-embed-a71dd-e-document-reading-position-browser/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: page0-events.jsonl (application/octet-stream) ───────────────────────────────────
+    .tmp/test-results/playwright/browser-widgets-tabs-embed-a71dd-e-document-reading-position-browser/attachments/page0-events-jsonl-92e3b7c8487fdfefdfd7881706e45f06a16bdea4.jsonl
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: .tmp/test-results/playwright/browser-widgets-tabs-embed-a71dd-e-document-reading-position-browser/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    .tmp/test-results/playwright/browser-widgets-tabs-embed-a71dd-e-document-reading-position-browser/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace .tmp/test-results/playwright/browser-widgets-tabs-embed-a71dd-e-document-reading-position-browser/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  5 failed
+    [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:2831:3 › history, landmarks, alignment, and remembered selection › a nearest landing asks whether its box is already shown 
+    [browser] › tests/e2e/browser/navigation/reading-place.spec.ts:3295:5 › history, landmarks, alignment, and remembered selection › restore selection failed datum hydration leaves history untouched (cancel=true) 
+    [browser] › tests/e2e/browser/widgets/tabs.spec.ts:232:3 › sticky headers stack so a diff in a tab pins under the strip (page) 
+    [browser] › tests/e2e/browser/widgets/tabs.spec.ts:232:3 › sticky headers stack so a diff in a tab pins under the strip (box) 
+    [browser] › tests/e2e/browser/widgets/tabs.spec.ts:353:1 › embedded tab selection preserves the document reading position 
+  156 passed (2.8m)
+[ELIFECYCLE] Command failed with exit code 1.

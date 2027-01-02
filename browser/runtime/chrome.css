@@ -24,7 +24,7 @@
    can land in pads its edges by the room of the widest ring it holds: a control's
    (`--lf-focus-ring-room`), or a region's (`--lf-focus-region-room`) where it holds a
    block of the page or of a message, as a margin card's transcript does. A landing
-   keeps that room too (`--lf-focus-ring-landing`, tokens.css), and a sticky row keeps
+   keeps that room too (`--lf-landing-room` and `--lf-focus-ring-landing`, tokens.css), and a sticky row keeps
    it as its own padding; a box whose edge touches something that paints draws its ring
    inset. A page's scrollable block pads nothing at its sides, so it cuts a ring there
    (tokens.css, "Where it stands").
@@ -783,13 +783,13 @@ body:has(> .lf-chrome[data-lf-presses-mark])
      (command-reference.js), so a press anywhere on it runs the command, and the row
      face (controls.css, `.lf-row`) draws its wash and its ring inside it. */
   /* A walk lands a command's row (command-reference.js), which keeps the ring's
-     landing room around it as a margin. The description follows its command's words,
+     landing room below it as a margin. The description follows its command's words,
      so they take only their own width. */
   .lf-command-reference-row {
     grid-template-columns:
       [lead] auto [main] minmax(0, max-content)
       [end] minmax(0, 1fr);
-    scroll-margin-block: var(--lf-focus-ring-landing);
+    scroll-margin-block-end: var(--lf-focus-ring-landing);
   }
   /* The title comes first in the row's name, which a listener hears, so the keys take
      the row's one line again rather than the next. */

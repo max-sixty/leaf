@@ -5,7 +5,8 @@
  * what the inner move leaves out of view. A start landing reveals a short destination
  * whole and the opening of one taller than its enclosing region.
  * These moves keep the sideways reading position across shadow boundaries.
- * CSS scroll-padding and the destination's scroll-margin state landing room. The
+ * CSS scroll-padding and the destination's scroll-margin clear the headers over it, and
+ * every landing keeps one room below them (dom/geometry.js, `landingClearance`). The
  * destination's inherited header slot also clears headers over only its own region,
  * such as an embedded tab strip; a declared margin and that slot are alternative
  * readings of the same clearance, never added twice. A box the page keeps in sight
@@ -383,9 +384,9 @@ export function fitsRun(start: Destination, end: Element) {
   );
 }
 
-// `where`'s box (`destinationBox`) out to its margins, the ring's room. A negative
-// margin, which lets a landing leave a control above the band's top, as one in a stuck
-// header (element-marks.css), takes nothing from the box: the user must see all of it.
+// `where`'s box (`destinationBox`) out to the ring's room: the landing's own above it
+// and its margins elsewhere. A negative margin, as beside a page tab strip
+// (element-marks.css), takes nothing from the box: the user must see all of it.
 function marginBox(where: Destination, box: DOMRect) {
   const margin = (side: MarginSide) => Math.max(0, scrollMargin(where, side));
   const holder = placeHolder(where);

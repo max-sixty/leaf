@@ -30,8 +30,7 @@
    `scrollable`, which the Mount holds as `bounds.js` says.
    `data-lf-scroll-host="<name>"` on a box around it makes that box the host. A box that
    carries a mount of its own holds its region through the `ReadingRegions` part, which
-   applies the same combinator from a layer of its own. An imperative owner no view
-   draws registers its region under an id it composes (`registerReadingRegion`).
+   applies the same combinator from a layer of its own.
 
    A region's id has to name it in the next document too, since that is where a revision
    restores its place, so it is composed from the id of an element that holds the region

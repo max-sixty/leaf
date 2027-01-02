@@ -20,6 +20,7 @@ import {
   resolvedPassage,
   targetElement,
   passageGeometry,
+  targetSegments,
 } from "./resolved-target.js";
 import { overlaps } from "../shared/rect.js";
 import { DRAWING } from "../shared/shown-box.js";
@@ -291,7 +292,7 @@ export function withShown(get: AtomRead, anchor: Anchor): Anchor {
   const widget = elementOf(anchor);
   const at = datum && !quote ? resolveAnchor(anchor) : null;
   const said =
-    at?.kind === "element" && at.exact
+    at?.kind === "element" && at.status === "exact"
       ? textNodesUnder(at.element, "says", isWidgetTag, "prose", {
           drawn: true,
           upTo: SHOWN_WORDS + 1,
@@ -773,8 +774,7 @@ export function anchorForPassage(
       : pageText();
   const base = projected || { element: section };
   const context = passageContext(reading, segments, units, (context) => {
-    const resolved = resolveAnchor({ ...base, quote, ...context });
-    return resolved?.exact && resolved.kind === "passage" ? resolved.segments : [];
+    return targetSegments(resolveAnchor({ ...base, quote, ...context }));
   });
   return { ...base, quote, ...context };
 }
@@ -1018,7 +1018,6 @@ function designTargetAt(
           // Hidden option words and repeated passages cannot establish an exact face.
           if (
             resolved?.kind === "passage" &&
-            resolved.exact &&
             attachment &&
             resolved.segments.every(({ node }) => isWithin(node, face)) &&
             overlaps(attachment, face.getBoundingClientRect()) &&
@@ -1302,7 +1301,6 @@ export function resolveAnchor(
     const outdatedOn = (element: Element | null) =>
       element && {
         ...resolvedElement({ element }),
-        exact: false,
         status: "outdated" as const,
       };
     if (
@@ -1335,7 +1333,6 @@ export function resolveAnchor(
       if (!virtual) return null;
       return {
         ...resolvedElement({ element: virtual }),
-        exact: false,
         status: "fallback",
       };
     }
@@ -1363,7 +1360,6 @@ export function resolveAnchor(
         return {
           ...resolvedElement({ element: datum }),
           datumElement: null,
-          exact: false,
           status: "fallback",
         };
     }
@@ -1381,7 +1377,6 @@ export function resolveAnchor(
       : {
           ...resolvedElement({ element: datum }),
           datumElement: datum,
-          exact: false,
           status: "fallback",
         };
   }
@@ -1410,7 +1405,6 @@ export function resolveAnchor(
             surface: wholeVisualSurface(section),
             label: visualPartLabel(section, anchor.part) ?? anchor.shown?.label ?? null,
           }),
-          exact: false,
           status: "fallback",
         }
       : null;
@@ -1426,7 +1420,7 @@ export function resolveAnchor(
     // A named part describes a control, region or picture, not a durable id. Without
     // captured words, only its owner is known. A later revision leaving one control
     // never promotes an earlier ambiguous gesture into an exact one.
-    return anchor.name ? { ...target, exact: false, status: "fallback" } : target;
+    return anchor.name ? { ...target, status: "fallback" } : target;
   }
 
   const section = elementOf(anchor);
@@ -1446,7 +1440,6 @@ export function resolveAnchor(
             element: section,
             surface: wholeVisualSurface(section),
           }),
-          exact: false,
           status: "fallback",
         })
       : null;

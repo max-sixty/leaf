@@ -2196,6 +2196,61 @@ test("a linked image waits for the viewer's tools, then fits its stage", async (
   await expect(zoom).toBeEnabled();
 });
 
+// Where the middle of the stroke last sent stands in its picture, as shares of it.
+const strokeMiddle = async (served: ServedPage) => {
+  const event = (await served.readEvents()).at(-1)!;
+  const { strokes, box } = event["drawing"]!;
+  expect(event["anchor"]).toMatchObject({ element: "screenshot" });
+  const middle = (axis: 0 | 1) => {
+    const along = strokes.at(-1)!.map((point) => point[axis]);
+    return (Math.min(...along) + Math.max(...along)) / 2 / box[axis];
+  };
+  return { strokes: strokes.length, x: middle(0), y: middle(1) };
+};
+const shareAt =
+  (box: { x: number; y: number; width: number; height: number }) =>
+  ([x, y]: readonly [number, number]) => ({
+    strokes: 1,
+    x: expect.closeTo((x - box.x) / box.width, 2),
+    y: expect.closeTo((y - box.y) / box.height, 2),
+  });
+
+test(
+  "a stroke on the enlarged image is the page's picture's, at any zoom",
+  { tag: "@webkit" },
+  async ({ page, serve }) => {
+    const served = await reportPage(serve);
+    await openPage(page, served.url);
+    const viewer = viewerOf(page);
+    const shown = viewer.locator("img.pswp__img");
+    const field = page.locator(".lf-anchored-comment-box leaf-text");
+    for (const zoomed of [false, true]) {
+      await page.locator("#screenshot a").click();
+      await expect(shown).toBeVisible();
+      if (zoomed) {
+        await page.keyboard.press("z");
+        await expect(shown).toHaveCSS("width", "1800px");
+      }
+      await page.keyboard.down("Alt");
+      const box = (await shown.boundingBox())!;
+      const [x, y] = [500, box.y + box.height / 2];
+      await page.mouse.move(x - 40, y - 20);
+      await page.mouse.down();
+      await page.mouse.move(x, y, { steps: 4 });
+      await expect(viewer.locator(".lf-media-viewer-ink path")).toBeVisible();
+      await page.mouse.move(x + 40, y + 20, { steps: 4 });
+      await page.mouse.up();
+      await page.keyboard.up("Alt");
+      await expect(viewer).toBeHidden();
+      await expect(field).toBeFocused();
+      await field.press("Enter");
+      await expect(field).toHaveCount(0);
+      await expect.poll(() => strokeMiddle(served)).toEqual(shareAt(box)([x, y]));
+      await page.keyboard.press("Escape");
+    }
+  },
+);
+
 for (const exported of [false, true])
   test(`a linked image zooms, pans and returns to the report (${exported ? "exported" : "served"})`, async ({
     isolatedSession,

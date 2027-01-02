@@ -700,6 +700,10 @@ body:has(> .lf-chrome[data-lf-presses-mark])
   .lf-media-viewer-inspect {
     display: contents;
   }
+  .lf-media-viewer-ink {
+    inset: 0;
+    z-index: 1;
+  }
   /* Where an image decodes before it shows, and its size and whether its file states
      one are read (records/media.js, `measured`). */
   .lf-media-viewer-probe {

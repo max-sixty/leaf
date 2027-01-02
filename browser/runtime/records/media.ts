@@ -93,7 +93,7 @@ import { byRenderedOrder, closestAcross } from "../shared/shadow-tree.js";
 import { motionPlays } from "../dom/motion.js";
 import { motionTime } from "../lib/motion-timing.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
-import { followDrawn, pageQueryAll, saysInline } from "../readings/passages.js";
+import { followDrawn, inPage, pageQueryAll, saysInline } from "../readings/passages.js";
 import {
   renderInline,
   InlineSchema,
@@ -105,6 +105,8 @@ import {
 import { plainPress } from "../lib/keys.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import {
+  type AtomRead,
+  createStateAtom,
   followKeys,
   invalidateKeys,
   readAtom,
@@ -410,8 +412,28 @@ type ViewerItem = {
 const viewerNodes = Atom.make<{
   readonly stood: Element | null;
   readonly items: readonly ViewerItem[];
+  // What to do on the page once the viewer has closed, in place of its `c`.
+  readonly after?: () => void;
 }>({ stood: null, items: [] }).pipe(Atom.keepAlive);
 const itemAt = (step: number) => readAtom(viewerNodes).items[step];
+
+/** The page's picture that the viewer shows enlarged, what shows it there, and what closes
+ *  the viewer and then goes on to `after` on the page, or null where the viewer shows none
+ *  that a stroke can be drawn on. Draw takes a stroke on `shown` as one on `picture`
+ *  (annotations/composing/drawing.js). */
+export const enlargedPicture = createStateAtom<Readonly<{
+  picture: Element;
+  shown: Element;
+  close: (after: () => void) => void;
+}> | null>(null);
+/** `node`, or the page's picture where `node` shows it enlarged. */
+export const pictureUnder = <N extends EventTarget>(get: AtomRead, node: N | null) => {
+  const enlarged = get(enlargedPicture.atom);
+  return node && node === (enlarged?.shown as unknown) ? enlarged!.picture : node;
+};
+/** The stroke being drawn on the enlarged picture, as an SVG path in the window, which
+ *  the viewer draws since it covers the page's ink. */
+export const inkOverPicture = createStateAtom("");
 
 // An image the viewer shows: its URL, null for a drawing, its alt text, its structured
 // title and detail for the top bar, and whether the page's `c` runs there, as it doesn't
@@ -597,7 +619,7 @@ const DismissViewer = UiCommand.make(
     },
   },
   ({ shownStep, comments }) => {
-    const { stood, items } = readAtom(viewerNodes);
+    const { stood, items, after } = readAtom(viewerNodes);
     const land = items[shownStep]!.from;
     // Only a user who stood on the image the viewer opened on, and has stepped to
     // another, goes to the one on screen instead.
@@ -610,7 +632,8 @@ const DismissViewer = UiCommand.make(
       if (!shown) returnFocus(comments || left ? null : stood, land);
       if (!comments) return;
       scrollIntoView(land, { block: "nearest" });
-      askKey({ scope: "page", command: "comment.create" });
+      if (after) after();
+      else askKey({ scope: "page", command: "comment.create" });
     }).pipe(Effect.as(Component.noop));
   },
 );
@@ -749,6 +772,13 @@ const Prepare = Mount.makeStream(
     ),
 );
 
+type Inspected = {
+  url: string;
+  alt: string;
+  size: typeof SizeSchema.Type;
+  draws: number | null;
+  zoom: number;
+};
 // Show a prepared image in a PhotoSwipe of its own, which fits it to the stage the
 // viewer has drawn for it, and tell the viewer how it stands zoomed. `zoom` counts the
 // presses of zoom asked of it. PhotoSwipe's styles stand in the viewer, since the
@@ -760,13 +790,15 @@ const Inspect = Mount.makeStream(
       url: Schema.String,
       alt: Schema.String,
       size: SizeSchema,
+      // The step whose picture a stroke can be drawn on, where the page's `c` runs.
+      draws: Schema.NullOr(Schema.Number),
       zoom: Schema.Number,
     },
   },
   (
     node: HTMLElement,
-    { url, alt, size }: { url: string; alt: string; size: typeof SizeSchema.Type },
-    changes: Stream.Stream<{ zoom: number }>,
+    { url, alt, size, draws }: Inspected,
+    changes: Stream.Stream<Inspected>,
   ) =>
     Stream.callback<Msg, never, Renderer.Refs>((queue) =>
       Effect.gen(function* () {
@@ -868,6 +900,20 @@ const Inspect = Mount.makeStream(
         pswp.element?.removeAttribute("role");
         pswp.element?.removeAttribute("aria-modal");
         tellZoom(pswp.currSlide);
+        const from = draws === null ? null : itemAt(draws)!.from;
+        const picture = from?.matches("img") ? from : from?.querySelector("img");
+        // WebKit has it in the page only once it has decoded.
+        const shown = pswp.currSlide?.content.element;
+        if (shown && picture && inPage(picture)) {
+          const close = (after: () => void) => {
+            documentRuntime.registry.update(viewerNodes, (on) => ({ ...on, after }));
+            tell(MediaViewerMessage.Dismissed({ comments: true }));
+          };
+          enlargedPicture.set({ picture, shown, close });
+          yield* Effect.addFinalizer(() =>
+            Effect.sync(() => enlargedPicture.set(null)),
+          );
+        }
         yield* changes.pipe(
           Stream.drop(1),
           Stream.runForEach(() =>
@@ -999,6 +1045,7 @@ const MediaViewer = Html.component({
       provider: GalleryPlace,
       select: (model: Model) => model.shown.step,
     },
+    ink: UiAtom.share(inkOverPicture.atom, { name: "MediaViewer.ink" }),
   },
 }).make({
   // An opening shows its image's head at once, the user on Close.
@@ -1056,17 +1103,13 @@ const MediaViewer = Html.component({
     // closing it itself, when it hands nobody back: the browser has placed focus.
     Closed: ($) => $.emit(DialogEvents.RequestedClose()),
   },
-  view: (h, model) => {
-    const { at, of } = h.reads.place;
-    const steps = of > 1;
-    // Its controls name the keys that press them where the keyboard runs them.
-    return ScopeKeys(h, {
+  // Its controls name the keys that press them where the keyboard runs them.
+  view: (h, model) =>
+    ScopeKeys(h, {
       key: "keyed",
       props: { scope: VIEWER_KEYS },
-      view: (keys) =>
-        viewerView(h, keys, model, h.props.opening.key, { at, of, steps }),
-    });
-  },
+      view: (keys) => viewerView(h, keys, model, h.props.opening.key, h.reads),
+    }),
 });
 
 const originalLink = (h: Html.H<Msg>, url: string) =>
@@ -1086,8 +1129,9 @@ const viewerView = (
   keys: ScopeKeysParts,
   model: Model,
   key: number,
-  { at, of, steps }: { at: number; of: number; steps: boolean },
+  { place: { at, of }, ink }: { place: Place; ink: string },
 ) => {
+  const steps = of > 1;
   const { shown, zoom } = model;
   const { title, detail } = shown.image;
   const captionText = fullCaption(shown.image);
@@ -1298,6 +1342,11 @@ const viewerView = (
                   .children(h.p.children("Preparing image…"))
               : null,
         ),
+      ink
+        ? h.svg
+            .class("lf-drawing-mark lf-drawing-active lf-media-viewer-ink")
+            .children(h.path.attrs({ d: ink }))
+        : null,
       h.span.class("lf-quiet").attr("aria-live", "polite").children(model.said),
       // Where the next image decodes, while the one on screen stands.
       model.closing
@@ -1316,6 +1365,7 @@ const viewerView = (
                 url: shown.url,
                 alt: shown.image.alt,
                 size: shown.size,
+                draws: shown.image.commentable ? shown.step : null,
                 zoom: zoom.asked,
               }),
             ),

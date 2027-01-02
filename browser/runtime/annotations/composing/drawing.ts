@@ -15,6 +15,10 @@
  * such as an arrow, about what is under its first point, or the target nearest a point in
  * empty space.
  *
+ * The image viewer's enlarged picture stands for the page's (`enlargedPicture`): a stroke
+ * there is one on the page's picture, in the same pixels, and lifting it closes the viewer
+ * before it takes its place as any other does.
+ *
  * Lifting a stroke opens the draft's box. After a finger's stroke the box waits for a tap
  * to take the user, since the on-screen keyboard would come up over the page and take the
  * next stroke as typing.
@@ -81,6 +85,8 @@ import {
   readAtom,
   type StateReading,
 } from "../../base/state-atom.js";
+import { enlargedPicture, inkOverPicture, pictureUnder } from "../../records/media.js";
+import { registered } from "../../lib/effect-helpers.js";
 import { Notifications } from "../../transport/notifications.js";
 import type { Anchor as CommentAnchor, DraftDrawing } from "../../../types/domain.js";
 import {
@@ -197,6 +203,8 @@ type Stroke = Readonly<{
   anchor: Anchor;
   target: Element;
   at: Element;
+  // What shows that target enlarged, where the stroke is drawn on that.
+  shown: Element | null;
   // The visual inside the target its points are in the frame of, where they are.
   reference: Drawing["frame"];
   frame: DrawingFrame;
@@ -204,6 +212,8 @@ type Stroke = Readonly<{
   // How far the pointer has gone, and where it last was in the window.
   distance: number;
   last: Point | null;
+  // The way it has gone in the window, as an SVG path.
+  way: string;
 }>;
 const live = createStateAtom<Stroke | null>(null);
 /** Whether ⌥ is held, so a press on the page aims or draws (aim.js). */
@@ -234,9 +244,19 @@ const drawMode: PageMode = {
 // The element a draft is about, or null once it has gone or its data has moved on.
 const targetOf = (anchor: Anchor) =>
   anchor ? exactTarget(resolveAnchor(anchor)) : null;
-const frameOn = (target: Element | null, reference: Drawing["frame"]) => {
+// The frame of its points, where the enlarged picture shows it if the stroke is drawn there.
+const frameOn = (
+  target: Element | null,
+  reference: Drawing["frame"],
+  shown: Element | null = null,
+) => {
   const source = target && resolveDrawingFrame(target, reference);
-  return source ? elementFrame(source) : null;
+  const frame = source ? elementFrame(source) : null;
+  const enlarged = shown && elementFrame(shown);
+  // The file can have more pixels than the page's picture counts, as a 2x one does.
+  if (!frame || !enlarged) return frame;
+  const [x, y] = [enlarged.width / frame.width, enlarged.height / frame.height];
+  return { ...frame, matrix: enlarged.matrix.scale(x, y) };
 };
 
 // What a stroke over `at` is drawn on, for the draft at `anchor` about `element`.
@@ -323,7 +343,7 @@ function extended(
   { clientX: x, clientY: y }: PointerEvent,
 ): Stroke | null {
   const target = targetOf(stroke.anchor);
-  const frame = frameOn(target, stroke.reference);
+  const frame = frameOn(target, stroke.reference, stroke.shown);
   if (!target || !frame) return null;
   const { last } = stroke;
   const step = last ? Math.hypot(x - last[0], y - last[1]) : 0;
@@ -340,6 +360,7 @@ function extended(
         : points,
     distance: stroke.distance + step,
     last: [x, y],
+    way: `${stroke.way} ${x},${y}`,
   };
 }
 
@@ -520,7 +541,8 @@ export class Draw extends Context.Service<Draw, DrawService>()("leaf/Draw") {
             const { clientX: x, clientY: y } = event;
             const nowhere = () =>
               void errors.raiseError("Draw on or beside something on the page.");
-            const at = elementFromPointAcross(x, y);
+            const hit = elementFromPointAcross(x, y);
+            const at = pictureUnder(get, hit);
             if (!at || leafSurface(at)) return nowhere();
             const aimed = aimTargetAt(at) ?? nearestTarget({ x, y });
             const draft = joined(get, at);
@@ -533,8 +555,10 @@ export class Draw extends Context.Service<Draw, DrawService>()("leaf/Draw") {
               new Event("lf-inspect", { bubbles: true, composed: true }),
             );
             const held = draftDrawing(get, (draft ?? on).anchor);
+            const shown = hit === at ? null : hit;
+            const empty = { points: [], distance: 0, last: null, way: "M" };
             const stroke = extended(
-              { anchor, target, at, reference, points: [], distance: 0, last: null },
+              { anchor, target, at, shown, reference, ...empty },
               event,
             );
             if (!stroke) nowhere();
@@ -583,7 +607,7 @@ export class Draw extends Context.Service<Draw, DrawService>()("leaf/Draw") {
             { clientX, clientY, pointerType }: PointerEvent,
             write: (field: Element) => void,
           ) => {
-            const { distance, points, frame } = stroke;
+            const { distance, points } = stroke;
             if (distance < MIN_GESTURE || points.length < 2) {
               // The field pressed, or the one whose control was, as a Send is.
               const at = elementFromPointAcross(clientX, clientY);
@@ -601,19 +625,31 @@ export class Draw extends Context.Service<Draw, DrawService>()("leaf/Draw") {
               live.set(null);
               return write(field);
             }
+            if (pointerType !== "touch") liftedAt.set([clientX, clientY]);
+            if (stroke.shown) get(enlargedPicture.atom)?.close(() => keep(stroke));
+            else keep(stroke);
+          };
+          // Puts a stroke in its draft, as the page stands now.
+          const keep = (drawn: Stroke) => {
+            const frame = frameOn(targetOf(drawn.anchor), drawn.reference);
+            if (!frame)
+              return drop("Stroke canceled because its page element changed.");
+            const stroke = { ...drawn, frame };
             const own = ringed(get, stroke) ?? { ...stroke, element: stroke.target };
             const { anchor, element, reference } = joined(get, stroke.at) ?? own;
             const on = frameOn(element, reference);
             if (!on) return drop("Stroke canceled because its page element changed.");
             // A draft settled mid-stroke leaves this stroke to start a drawing of its own.
             const held = draftDrawing(get, anchor);
-            const strokes = [...(held?.strokes ?? []), ...moved([points], frame, on)];
+            const strokes = [
+              ...(held?.strokes ?? []),
+              ...moved([stroke.points], frame, on),
+            ];
             const subjects = [
               ...(held ? subjectsOf(held, anchor) : []),
               { anchor: own.anchor, ...(own.reference && { frame: own.reference }) },
             ];
             latest.set({ anchor, left: !isPageModeActive(get, "draw") });
-            if (pointerType !== "touch") liftedAt.set([clientX, clientY]);
             comment.open(anchor, {
               drawing: captured(strokes, subjects, on, anchor, reference),
               focus: !coarsePointer.matches,
@@ -622,6 +658,12 @@ export class Draw extends Context.Service<Draw, DrawService>()("leaf/Draw") {
             announce(held ? "Stroke added to the drawing." : "Drawing captured.");
           };
 
+          // The viewer covers the page's ink, so it draws the stroke itself.
+          yield* registered(() =>
+            registry.subscribe(live.atom, (stroke) =>
+              inkOverPicture.set(stroke?.shown ? stroke.way : ""),
+            ),
+          );
           return Draw.of({
             hear: (event, write) => {
               if (event.type === "pointerdown") return begin(event);

@@ -55,6 +55,7 @@ import { isDesignModeActive, designTarget, takesDesignPress } from "../design-mo
 import { Margin } from "../overlay.js";
 import { pageMoved } from "../page-geometry.js";
 import { capturing, CommentBox } from "./box.js";
+import { pictureUnder } from "../../records/media.js";
 import { aimHeld, liftedAt, pressDraws } from "./drawing.js";
 import { longPressTarget } from "./long-press.js";
 import { choosingTarget, pointsAtTarget, SelectMode } from "./select-mode.js";
@@ -231,6 +232,11 @@ export class Aim extends Context.Service<Aim, AimService>()("leaf/Aim") {
         pointed,
         press: (event) => {
           const source = eventSource(event);
+          // ⌥ and a drag draws on an enlarged picture too, and a click there is no aim.
+          if (pictureUnder(readAtom, source) !== source)
+            return event.getModifierState(AIM_MODIFIER)
+              ? { act: () => {}, draws: event.button === 0 }
+              : null;
           const choosing = choosingTarget(readAtom);
           if (!choosing && takesDesignPress(source, margin)) {
             const target = captured(designTarget(source, margin));

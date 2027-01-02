@@ -663,7 +663,9 @@ padding from buttons.
   `padding-inline: var(--x)` or `border-block-end: 1px solid var(--c)`. The chrome's
   guard resets everything Leaf draws that way (`chrome-guard.css`), so the layered rules
   for it write the longhands, and ESLint refuses the shorthand in
-  `browser/styles/components/`.
+  `browser/styles/components/`. The guard also covers a button, link, heading, label,
+  `summary` or `details` in the page that wears one of Leaf's classes, so a package's
+  rule for one writes the longhands too.
 - **A fixed grid of an intrinsic height gives its `auto` and `1fr` rows the whole
   window.** The anchored comment box is a flex column (`annotation-chrome.css`).
 - **Typed `attr()`** (`attr(data-x type(<integer>))`) reads as nothing. The gaps in a

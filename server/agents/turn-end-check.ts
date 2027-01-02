@@ -88,7 +88,11 @@ import {
 } from "effect";
 import type { FileLock } from "../platform/file-lock";
 import { randomHex } from "../platform/util";
-import { type StructuredFinding, errorMessage } from "../platform/refusals";
+import {
+  type StructuredFinding,
+  RefusedError,
+  errorMessage,
+} from "../platform/refusals";
 import { withActivatedPage } from "../records/activation";
 import { workLists } from "../records/activity";
 import type { EventRecord } from "../records/events";
@@ -97,6 +101,7 @@ import { pageReading } from "../records/projection";
 import { type QuestionRecord, questionIds } from "../records/questions";
 import { spokenMessages } from "../records/threads";
 import { withPageTransaction } from "../records/transaction";
+import { PageServices } from "../serving/service-record";
 import { type Passages, collapse } from "../source/passages";
 import { type RevisionCache, loadRevision, requireRevision } from "../source/revisions";
 import { isAbsentError, pluginRoot } from "../storage/files";
@@ -757,12 +762,14 @@ const applyAnswer = Effect.fn("turnEndCheck.applyAnswer")(function* (
   | StateHome
   | Sessions
   | Claims
+  | PageServices
   | Presence
   | Thread
 > {
   const claims = yield* Claims;
   const sessions = yield* Sessions;
   const threadService = yield* Thread;
+  const pageServices = yield* PageServices;
 
   const held = yield* claims.held(sessionId);
   const wrote: Array<Readonly<Record<string, unknown>>> = [];
@@ -802,6 +809,7 @@ const applyAnswer = Effect.fn("turnEndCheck.applyAnswer")(function* (
           session: holder.claim.id,
         };
         const current = sameBasis(yield* turnBasis(sessionId), asked);
+        const stopped = (yield* pageServices.readService(pageDir))?.enabled === false;
         const unfixed: Array<CheckFindingItem> = [];
 
         if (mineAsks.length > 0 && !current) {
@@ -817,6 +825,11 @@ const applyAnswer = Effect.fn("turnEndCheck.applyAnswer")(function* (
             const passage = item.passage.trim();
             const again = item.again.trim();
             const posted = yield* Effect.gen(function* () {
+              if (stopped)
+                return yield* new RefusedError({
+                  reason:
+                    "the page has been stopped, so the user can't meet the question there. They have your reply.",
+                });
               const repeated = again
                 ? yield* threadService.askAgain(txn, again, item.text, identity)
                 : null;
@@ -969,6 +982,7 @@ const takeAnswer = Effect.fn("turnEndCheck.takeAnswer")(function* (
   | StateHome
   | Sessions
   | Claims
+  | PageServices
   | Presence
   | Thread
 > {
@@ -1026,6 +1040,7 @@ export const checked = Effect.fn("turnEndCheck.checked")(function* (
   | StateHome
   | Sessions
   | Claims
+  | PageServices
   | Presence
   | Thread
 > {
@@ -1129,6 +1144,7 @@ export const written = Effect.fn("turnEndCheck.written")(function* (
   | StateHome
   | Sessions
   | Claims
+  | PageServices
   | Presence
   | Thread
 > {

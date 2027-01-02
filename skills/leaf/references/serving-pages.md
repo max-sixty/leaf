@@ -15,6 +15,18 @@ previews a file without running its scripts, and neither `<noscript>` nor
 another part of the page asks to leave the preview. So use plain tick boxes, and keep what
 needs a script, such as a count, `hidden` until the script shows it.
 
+## For someone else
+
+A page's link is for its user, on any of their devices. Anyone else who opens it reads
+what the page asks the user and the words the user is still typing, and what they write
+counts as the user's. So when the page is for a colleague to read or comment on, give the
+user a copy to send as a file, even where they asked for a link, and tell them in a
+sentence that the link would show the colleague those. Serve the page for a colleague
+only if the user, told that, still asks for the link ("Unreachable URLs and `--host`").
+
+With each copy, write the line or two the user can send with it: what it is, what you
+need to know from its reader, and that they answer by replying to that message.
+
 ## Exported files
 
 When `$ARGUMENTS` asks for `--export`, build the page as a finished record ("Check and

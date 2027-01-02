@@ -213,8 +213,10 @@ characters: longer text reaches the user as a summary without it. Where Claude D
 offers its Browser pane (`preview_start` with `url`, or `browser_repl`) or Codex offers
 `open_in_codex`, open it there too.
 
-If someone else will read the page, or it's for a phone, give a one-file copy with the
-first link (`references/serving-pages.md`, "Copies"), and say it won't follow the page.
+If it's for a phone, give a one-file copy with the first link
+(`references/serving-pages.md`, "Copies"), and say it won't follow the page. If it's for
+someone else to read or comment on, give the user a copy to send, even where they ask for
+a link (that reference, "For someone else"): the link is for the user alone.
 
 A Claude Code background session (`$CLAUDE_JOB_DIR` is set) ends that message with a
 status line (`references/harnesses.md`, "Background sessions").

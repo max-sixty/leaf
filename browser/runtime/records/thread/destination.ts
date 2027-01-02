@@ -87,7 +87,7 @@
    so every thread key reaches it from there (`threadHere`); when focus returns to the
    body, a visible accompanying preview remains the current conversation. Canonical page targets always come from anchor
    placement, independently of whichever view draws a Thread. */
-import { Atom, Effect, Layer, Option, Schema } from "/vendor/effect-ui.js";
+import { Atom, Effect, Layer, Option, Schema } from "/vendor/effect.js";
 import { registered } from "../../lib/effect-helpers.js";
 import { isLocationWithin, focused, onLocationChange } from "../../dom/focus.js";
 import { presented } from "../../dom/geometry.js";
@@ -639,11 +639,18 @@ export function createThreadDestinations({
   const threadHere = (get: AtomRead, active = focused(get)) => threadAt(get, active);
   // Discussion identity precedes the view that realizes it: where no thread is shown,
   // the thread at the place the user was last in, else the first there, so a walk back
-  // to a place they let go of returns to the thread they left.
-  const threadAtCurrentLocation = (get: AtomRead, active = focused(get)) => {
+  // to a place they let go of returns to the thread they left. Without `spots` it is a
+  // thread on the whole place, and passes over those a ring or an arrow puts on one spot.
+  const threadAtCurrentLocation = (
+    get: AtomRead,
+    active = focused(get),
+    { spots = true } = {},
+  ) => {
+    const counts = (id: string) =>
+      spots || !threadNamed(id, get(threadStateAtom))?.root.drawing;
     const here = drawnThreadId(threadAt(get, active));
-    if (here) return here;
-    const ids = active ? threadIdsAt(get, active) : [];
+    if (here && counts(here)) return here;
+    const ids = active ? threadIdsAt(get, active).filter(counts) : [];
     const last = get(lastIn.atom);
     return (ids.some((id) => id === last) ? last : ids[0]) ?? null;
   };

@@ -69,7 +69,7 @@
    cut edge; over a bare chevron at the card's side, which looked unpolished to them;
    and over a column kept clear of words for the chevrons, which took its width from
    every message. */
-import { Atom, Equal } from "/vendor/effect-ui.js";
+import { Atom, Equal } from "/vendor/effect.js";
 import { answeredInWords, waitsOnStep } from "../../shared/work-status.js";
 import { turns } from "../../state/thread/model.js";
 import { agentAtom } from "../../state/semantic-state.js";
@@ -189,9 +189,11 @@ export function quoteReading(get: AtomRead, thread: ThreadRecord) {
     // Whether the page leaves what the thread is about unmarked where the thread
     // stands, so a container beside that place doesn't show it: a status says why, the
     // thread stands in for something its widget hasn't drawn, as a diff line not yet
-    // loaded stands on its file, or the words only fell back to a place around them.
+    // loaded stands on its file, or the words only fell back to a place around them. A
+    // mark over a whole formula doesn't show the term the user selected of it.
     unmarked:
       Boolean(status) ||
+      Boolean(words && quoted?.shown?.excerpt) ||
       standsIn(thread.anchor, placement) ||
       Boolean(words && placement?.status !== "exact"),
     // A surviving element can still be a destination after its quoted words

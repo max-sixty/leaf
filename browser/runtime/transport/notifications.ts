@@ -82,8 +82,9 @@ import {
   Layer,
   Schema,
   UiAtom,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { unhandledRunner } from "../base/effect-runtime.js";
+import { pointerRestsAt } from "../base/pointer.js";
 import { firstReading, type AtomRead } from "../base/state-atom.js";
 import { ANNOUNCE } from "../shared/widget-events.js";
 import { leafText, wordsText } from "../base/voice.js";
@@ -107,9 +108,6 @@ export type NoticePress = {
   action: string;
   command: string | null | ((get: AtomRead) => string | null);
   run?: () => unknown;
-  // Whether the press acts the same wherever the user stands, as Open latest does, so
-  // it stands where none of its keys would make it, as its word alone.
-  anywhere?: boolean;
   tone?: "user" | "thread";
   stands: NoticePremise;
 };
@@ -210,24 +208,26 @@ const premisesHold = (read: AtomRead, { stands, press }: NoticeOptions) =>
 // notice on its time (`held`; panel/field.ts, `passingFacts`). The user's
 // inputs within its time leave it standing, so the Escape that takes the caret out of a
 // reply box, where the field shows no press, shows a discard's Undo rather than ending
-// its notice. News passes on its time,
-// its press with it, since it answers nothing the user did: the user chose that news
-// never hold the seat until they act (host/since-seen.js). A press stands no longer than it
-// can act: a gesture the log refused, or one taken back by any route, takes its notice
-// away. An input on the press itself, which a press marks with `NOTICE_PRESS`, keeps it.
-// So does a finger's scroll, which begins as its tap does: the user is reading on, and
-// the press under their finger would change. A finger's input here is its click.
+// its notice. News passes on its time, its press with it, since it answers nothing the
+// user did: the user chose that news never hold the seat until they act
+// (host/since-seen.js). Only a pointer resting on its press keeps it, until the pointer
+// leaves or the user's next input: what would take the press's place, as Next question
+// does, would take their click. A press stands no longer than it can act: a gesture the
+// log refused, or one taken back by any route, takes its notice away. An input on the
+// press itself, which a press marks with `NOTICE_PRESS`, keeps it. So does a finger's
+// scroll, which begins as its tap does: the user is reading on, and the press under their
+// finger would change. A finger's input here is its click.
 export const NOTICE_PRESS = "data-lf-notice-press";
 
 const byFinger = (event: Event) =>
   event.type === "touchstart" ||
   (event instanceof PointerEvent && event.pointerType === "touch");
+const onNoticePress = (node: EventTarget | null) =>
+  node instanceof Element && node.closest(`[${NOTICE_PRESS}]`) !== null;
+
 const nextInput = Effect.callback<void>((resume) => {
   const hear = (event: Event) => {
-    const onPress = event
-      .composedPath()
-      .some((node) => node instanceof Element && node.hasAttribute(NOTICE_PRESS));
-    if (onPress) return;
+    if (event.composedPath().some(onNoticePress)) return;
     stop();
     resume(Effect.void);
   };
@@ -243,6 +243,18 @@ const nextInput = Effect.callback<void>((resume) => {
     window.removeEventListener("click", clicked, { capture: true });
   };
   return Effect.sync(stop);
+});
+
+// A finger rests on nothing once it lifts, though `:hover` stays where it tapped.
+const pressPointed = () => {
+  const { x, y } = pointerRestsAt();
+  return onNoticePress(document.elementFromPoint(x, y));
+};
+const pointerLeaves = Effect.callback<void>((resume, signal) => {
+  const hear = ({ relatedTarget }: PointerEvent) => {
+    if (!onNoticePress(relatedTarget)) resume(Effect.void);
+  };
+  window.addEventListener("pointerout", hear, { capture: true, signal });
 });
 
 export class Notifications extends Context.Service<
@@ -337,9 +349,9 @@ export class Notifications extends Context.Service<
           if (background) news = shown;
           const stand = Effect.gen(function* () {
             yield* Effect.sleep(NOTICE_MS);
-            if (background || !(press || holds)) return;
+            if (!(background ? pressPointed() : press || holds)) return;
             setAtom(seat, { ...reading, held: true });
-            yield* nextInput;
+            yield* background ? Effect.raceFirst(nextInput, pointerLeaves) : nextInput;
           });
           const premiseFalls = firstReading((get) =>
             premisesHold(get, options) ? null : true,

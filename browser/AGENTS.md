@@ -212,7 +212,8 @@ tooltip alone.
   tweens the field, its box or a list it filters.
 - **The mark on a set's chosen one travels to the choice the user presses**, where the set
   opts in (`data-lf-one-mark`, experimental), as choosers, strips of tabs and Fleet's
-  list do. The press's own result draws at once, so the user doesn't wait on the mark. A
+  list do, and on a page's own segmented radios, also where the user presses a preset or
+  Reset that chooses for them. The press's own result draws at once, so the user doesn't wait on the mark. A
   choice that changes any other way, as by a stepping key, shows its mark in place.
 - An arriving message has its full height in its first frame, since the code that keeps
   the user's place measures it then (`runtime/dom/motion.js`).
@@ -227,8 +228,8 @@ tooltip alone.
 
 A region with a scroll of its own shows its bounds and its focus. At its ends it passes
 the wheel and touch on to the page, except in a modal or a region that is a task of its
-own, such as a workspace's pane. Zoom and pan take a deliberate control, so the wheel
-over a drawing goes on scrolling the page.
+own, such as a workspace's pane or the floating panel's open view. Zoom and pan take a
+deliberate control, so the wheel over a drawing goes on scrolling the page.
 
 ## Styles and layouts
 

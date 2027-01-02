@@ -2,95 +2,6 @@
 
 exports[`agents/agent-context > agent-context catalog matches snapshot across clauses, envelopes, framing, notices, remedies, wakes, and fork prompts 1`] = `
 {
-  "budget_summary": {
-    "delivery_clauses_distinct_count": 38,
-    "delivery_clauses_distinct_total_chars": 12560,
-    "delivery_framing_chars": {
-      "cut_short": 171,
-      "inline_opening": 79,
-      "pointer_context_many": 206,
-      "pointer_context_one": 205,
-      "pointer_xml": 76,
-      "wait_ack_bare": 163,
-      "wait_ack_claude": 156,
-      "wait_ack_codex": 329,
-    },
-    "fork_prompts_static_chars": {
-      "line_fork_idle": 1858,
-      "line_fork_running": 1839,
-      "summary_fork": 2104,
-      "turn_end_check_static_without_page_text": 6237,
-    },
-    "lifecycle_notices_chars": {
-      "session_start_compact": 358,
-      "session_start_compact_with_instructions": 571,
-      "summary_fork_handed": 170,
-      "summary_fork_told": 281,
-      "turn_end_check_found_fixed": 256,
-      "turn_end_check_found_overtaken": 1309,
-      "turn_end_check_found_unfixed_current": 356,
-      "turn_end_check_found_unfixed_earlier": 381,
-      "turn_end_check_owed": 341,
-      "turn_end_check_owed_widget": 295,
-      "turn_end_check_told_again_widget": 443,
-      "turn_end_check_told_new_thread": 413,
-      "turn_end_check_unasked": 303,
-    },
-    "remedies_chars": {
-      "answer_instruction": 235,
-      "attention_opening": 21,
-      "due_promise": 336,
-      "nothing_listening_codex_listening": 172,
-      "nothing_listening_codex_unwatched": 118,
-      "owed_update": 96,
-      "running_list": 137,
-      "unpicked_antigravity": 108,
-      "unpicked_claude": 96,
-      "unpicked_codex_listening": 148,
-      "unpicked_codex_unwatched": 143,
-      "unpicked_embedded": 104,
-    },
-    "typical_delivery_envelope_bytes": {
-      "action_page_question": {
-        "events_bytes": 779,
-        "handling_bytes": 1484,
-        "threads_bytes": 2,
-        "total_bytes": 2675,
-      },
-      "comment_single": {
-        "events_bytes": 526,
-        "handling_bytes": 3598,
-        "threads_bytes": 454,
-        "total_bytes": 4995,
-      },
-      "reply_with_dead_progress_and_summary": {
-        "events_bytes": 495,
-        "handling_bytes": 3737,
-        "threads_bytes": 1033,
-        "total_bytes": 5761,
-      },
-      "resolve_only": {
-        "events_bytes": 287,
-        "handling_bytes": 259,
-        "threads_bytes": 456,
-        "total_bytes": 1381,
-      },
-    },
-    "typical_event_clause_chars": {
-      "action_in_thread": 3694,
-      "action_page_question": 1423,
-      "comment_untitled": 3534,
-      "edit_rewrite": 3729,
-      "reaction_on_reply": 4077,
-      "reply_titled": 3662,
-      "resolve": 246,
-    },
-    "wakes_chars": {
-      "wake_due_task": 336,
-      "wake_input": 93,
-      "wake_owed_update": 293,
-    },
-  },
   "delivery_clauses_index": {
     "c01": {
       "applies_to": [
@@ -765,7 +676,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "applies_to": [
         "answering.status",
       ],
-      "chars": 767,
+      "chars": 898,
       "opening": "This answers a page question and opens a task on you.",
       "when": [
         {
@@ -803,6 +714,32 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
         {
           "required": [
             "command",
+          ],
+        },
+      ],
+    },
+    "c39": {
+      "applies_to": [
+        "answering.status",
+      ],
+      "chars": 260,
+      "opening": "If their words leave this question open, answer any",
+      "when": [
+        {
+          "not": {
+            "required": [
+              "command",
+            ],
+          },
+          "properties": {
+            "detail": {
+              "required": [
+                "words",
+              ],
+            },
+          },
+          "required": [
+            "detail",
           ],
         },
       ],
@@ -917,9 +854,7 @@ The backfill moves to Tuesdays.",
         "conversation-loop.md: Distinguish permission from user-only steps:": 671,
         "conversation-loop.md: Questions holds everything waiting on the user:": 609,
       },
-      "total_static_chars": 6237,
       "turn_end_check_md": 4374,
-      "writer_system": 6079,
     },
   },
   "lifecycle_notices": {

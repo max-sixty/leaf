@@ -6,6 +6,7 @@ import type * as LeafCommands from "../../../in_page/leaf_commands.ts";
 import type * as NavigationQuestionsPanel from "../../../in_page/navigation_questions_panel.ts";
 import type * as Revealing from "../../../in_page/revealing.ts";
 import {
+  appendUserReply,
   openQuestions,
   reviseSource,
   saveSource,
@@ -22,6 +23,7 @@ import {
   expectPanelSays,
   holdMatching,
   holdRoutes,
+  nextControl,
   openPage,
   PANEL,
   panelSettled,
@@ -604,9 +606,10 @@ test("the field's end offers a walk's press while it would move the user", async
   await expect(thread).toBeFocused();
   await expectPress("Next question", "q");
 
+  // In a text box `q` types, so the press stands without it.
   await page.keyboard.press("c");
   await expect(box).toBeFocused();
-  await expect(press).toHaveCount(0);
+  await expect(press).toHaveText("Next question");
   await page.keyboard.press("Escape");
   await expect(thread).toBeFocused();
   await expectPress("Next question", "q");
@@ -1124,11 +1127,11 @@ const clickMiddle = async (page: Page, at: Locator) => {
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
 };
 /** Shift+Tab over whatever stands between the user and the tally. */
-const tabToNext = async (page: Page) => {
+const tabToNext = async (page: Page, browserName: string) => {
   const next = nextButton(page);
   for (let i = 0; i < 40; i++) {
     if (await next.evaluate((at) => at === document.activeElement)) break;
-    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press(`Shift+${nextControl(browserName)}`);
   }
   await expect(next).toBeFocused();
 };
@@ -1138,6 +1141,7 @@ for (const way of ["an answer", "an answer by key", "Escape"])
     test(`a tally goes on from the question last stood on (${way}, ${press})`, async ({
       page,
       serve,
+      browserName,
     }) => {
       const served = await serve(talliedPage("90vh"));
       await openPage(page, served.url);
@@ -1154,7 +1158,7 @@ for (const way of ["an answer", "an answer by key", "Escape"])
         await expect(page.locator("#a4")).toHaveAttribute("selected", "");
       if (press === "mouse") await clickMiddle(page, nextButton(page));
       else {
-        await tabToNext(page);
+        await tabToNext(page, browserName);
         await page.keyboard.press("Enter");
       }
       await expect(page.locator("#q5")).toBeFocused();
@@ -1202,15 +1206,125 @@ test("a tally forgets the question walked to once the user goes to a thread", as
 test("a tally pressed from the keyboard moves on one question a press", async ({
   page,
   serve,
+  browserName,
 }) => {
   const served = await serve(talliedPage("90vh"));
   await openPage(page, served.url);
   for (const n of [1, 2, 3, 4, 5, 1]) {
-    await tabToNext(page);
+    await tabToNext(page, browserName);
     await page.keyboard.press("Enter");
     await expect(page.locator(`#q${n}`)).toBeFocused();
   }
 });
+
+const PAGE_TALLY = (next: string) =>
+  ["first", "second", "third"]
+    .map(
+      (key) =>
+        `<lf-group id="${key}-decision" label="Pick the ${key}"><h2 id="${key}-h">Pick the ${key}</h2>` +
+        `<lf-options id="${key}"><lf-option id="${key}-a">Alpha</lf-option><lf-option id="${key}-b">Beta</lf-option></lf-options></lf-group>`,
+    )
+    .reduce(
+      (body, group) => body + group,
+      `<h1>Queue</h1><p><lf-tally id="left"${next}></lf-tally></p>`,
+    );
+
+test(
+  "a tally with no region counts the whole page, threads included, to its last answer",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const thread = "d5000001";
+    const drinks = "d5000002";
+    const served = await serve(leafPage("A tallied page", PAGE_TALLY("")), {
+      events: [
+        userComment("And dessert?", undefined, { id: thread }),
+        {
+          id: `${thread}-q`,
+          kind: "reply",
+          author: "agent",
+          agent: "Agent",
+          parent: thread,
+          responds: thread,
+          revision: 1,
+          text: 'Which?\n\n<lf-options id="dessert"><lf-option id="dessert-a">Cake</lf-option><lf-option id="dessert-b">Fruit</lf-option></lf-options>',
+        },
+        userComment("And drinks?", undefined, { id: drinks }),
+        {
+          id: `${drinks}-q`,
+          kind: "reply",
+          author: "agent",
+          agent: "Agent",
+          parent: drinks,
+          responds: drinks,
+          revision: 1,
+          text: "Tea or coffee?",
+          question: true,
+        },
+      ],
+    });
+    await openPage(page, served.url);
+    const count = page.locator("#left .lf-tally-count");
+    await expect(count).toHaveText("5 left to answer");
+    for (const key of ["first", "second", "third"])
+      await page.locator(`#${key}-a .lf-pick`).click();
+    await expect(count).toHaveText("2 left to answer");
+    await appendUserReply(served, `${drinks}-q`, "Tea");
+    await expect(count).toHaveText(/^1 left to answer/);
+    await page.keyboard.press("q");
+    await page.locator("#dessert-a .lf-pick").click();
+    await expect(count).toHaveText("All 5 answered");
+  },
+);
+
+test(
+  "a tally inside what it counts goes on from the last question",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve, browserName }) => {
+    for (const counts of ["", ' for="whole"']) {
+      const served = await serve(
+        leafPage(
+          "A tallied page",
+          `<section id="whole">${PAGE_TALLY(`${counts} next`)}</section>`,
+        ),
+      );
+      await openPage(page, served.url);
+      for (const key of ["first", "second", "third", "first"]) {
+        await tabToNext(page, browserName);
+        await page.keyboard.press("Enter");
+        await expect(page.locator(`#${key}-decision`)).toBeFocused();
+      }
+      for (const key of ["second", "third", "first"]) {
+        await clickMiddle(page, nextButton(page));
+        await expect(page.locator(`#${key}-decision`)).toBeFocused();
+      }
+      // Two presses with nothing between them are two questions.
+      const box = (await nextButton(page).boundingBox())!;
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, {
+        clickCount: 2,
+      });
+      await expect(page.locator("#third-decision")).toBeFocused();
+    }
+  },
+);
+
+// Only WebKit on a Mac goes to the first question again where the tally steps the keyed walk
+// (panel/question-walk.ts, `pressed`), so only the daily `test-macos` job would show it.
+test(
+  "a second press of a page tally while the first still travels is a second question",
+  { tag: "@webkit" },
+  async ({ page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "A tallied page",
+        "<style>lf-group { min-height: 120vh } p:has(lf-tally) { position: sticky; top: 0 }</style>" +
+          PAGE_TALLY(" next"),
+      ),
+    );
+    await openPage(page, served.url);
+    await nextButton(page).dblclick();
+    await expect(page.locator("#second-decision")).toBeFocused();
+  },
+);
 
 test("a tally's widening count leaves Next question in place", async ({
   page,

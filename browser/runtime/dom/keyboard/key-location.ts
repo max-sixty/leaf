@@ -52,7 +52,7 @@
    into on a phone: the view in sight is what it controls, and the scope stands right after
    the widget. A tab always speaks for its own panel, so one that isn't selected adds
    nothing. */
-import { Atom, Equal, UiAtom } from "/vendor/effect-ui.js";
+import { Atom, Equal, UiAtom } from "/vendor/effect.js";
 import { invalidate, invalidation, type AtomRead } from "../../base/state-atom.js";
 import { focused, keyControl, pressedAt } from "../focus.js";
 import { takesLetters, controlNavigationKeys } from "../focus-targets.js";

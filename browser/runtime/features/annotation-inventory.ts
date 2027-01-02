@@ -28,7 +28,7 @@
    threads quote a passage of (`passageRows`). An entry stays the same object from one
    collection to the next for as long as what it is made from holds still
    (`keptEntry`), so a reader learns whether an entry changed by comparing the two. */
-import { Atom, Context, Equal, Option, Effect } from "/vendor/effect-ui.js";
+import { Atom, Context, Equal, Option, Effect } from "/vendor/effect.js";
 import { standingRepliesAtom } from "../records/thread/focus.js";
 import { standsOnPage } from "../records/thread/replies.js";
 import { KINDS } from "../base/contribution-model.js";
@@ -435,10 +435,7 @@ export function createAnnotationInventory({
     const starts = new Map<Text, Map<number, number | undefined>>();
     for (const [{ node, start }] of quoted)
       starts.set(node, (starts.get(node) ?? new Map()).set(start, undefined));
-    const text = quoteFrom(segments, (node, offset, length) => {
-      const at = starts.get(node);
-      if (at?.has(offset)) at.set(offset, length);
-    });
+    const text = quoteFrom(segments, starts);
     const before = ({ node, start }: Segment) =>
       starts.get(node)?.get(start) ?? text.length;
     return quoted.map((passage) => {

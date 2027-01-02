@@ -43,7 +43,7 @@
 
    A scope is checked as it is reported (`checkedScope`), so one that gives a key two
    commands, or misspells one, fails its own report and leaves every other standing. */
-import { HtmlKeyboard, Schema, type Html } from "/vendor/effect-ui.js";
+import { HtmlKeyboard, Schema, type Html } from "/vendor/effect.js";
 import {
   COMMAND_ID,
   bindingEnabledFor,

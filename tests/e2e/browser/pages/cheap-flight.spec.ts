@@ -91,8 +91,10 @@ test("a flight that new data drops gives way to one the user can still book", as
   await expect(trying).toContainText("7:45 pm");
   await expect(booked).toBeDisabled();
 
-  await drop("f0830", "f1945");
+  // The page advises the 10:50, which the costs compare the cheapest flight with.
+  await drop("f0830", "f1945", "f1050");
   await expect(trying).toContainText("6:05 am");
+  await expect(page.locator("#costs")).toContainText("against 6:05 am");
   await expect(page.locator("#journey")).toContainText("Alarm3:25 am");
   await book.click();
   await expect(booked).toBeDisabled();

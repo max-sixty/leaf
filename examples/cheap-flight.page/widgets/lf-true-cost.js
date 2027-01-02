@@ -51,9 +51,10 @@ const TrueCost = Html.component({
     const flight = picked(plans, choice);
     const cheapest = flights.toSorted((a, b) => ticket(a) - ticket(b))[0];
     // The cheapest ticket is set against the flight the page advises, any other against
-    // the cheapest.
+    // the cheapest. New data can drop the advised flight, which leaves the cheapest.
     const other =
-      flight === cheapest ? flights.find(({ id }) => id === plans.advised) : cheapest;
+      (flight === cheapest && flights.find(({ id }) => id === plans.advised)) ||
+      cheapest;
     const most = Math.max(...flights.map(toTheDoor));
     return renderHost(h, (root) =>
       root.children(

@@ -17,6 +17,7 @@ import type {
   ReplyAddress,
   ReplyOptions,
 } from "../../../server/agents/thread-types.ts";
+import { STDIN_PIPED_ENV } from "../../../server/platform/util.ts";
 import type { LeafHost } from "./leaf-host.ts";
 import { type IsolatedSession, LEAF, REPO_ROOT, SERVED_TIMEOUT_MS } from "./session.ts";
 import { widgetFixture } from "./widget-fixture.ts";
@@ -106,7 +107,7 @@ export function execLeaf(
       args,
       {
         cwd: options?.cwd ?? REPO_ROOT,
-        env,
+        env: options?.input === undefined ? env : { ...env, [STDIN_PIPED_ENV]: "1" },
         timeout: SERVED_TIMEOUT_MS,
         maxBuffer: 16 * 1024 * 1024,
       },

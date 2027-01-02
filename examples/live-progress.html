@@ -11,7 +11,7 @@
         overflow-wrap: break-word;
         display: grid;
         grid-template-columns: minmax(0, 1fr);
-        gap: var(--lf-sp-4) var(--lf-sp-5);
+        gap: var(--lf-sp-4) calc(2 * var(--lf-sp-5));
         align-items: start;
         max-inline-size: 100rem;
         margin-inline: auto;
@@ -24,8 +24,10 @@
       @media screen and (width >= 50rem) {
         main {
           grid-template-columns: minmax(0, 1fr) 20rem;
+          grid-template-rows: auto auto 1fr;
         }
         #lp-rail {
+          grid-area: 2 / 2 / span 2;
           position: sticky;
           top: var(--lf-sp-4);
           display: flex;
@@ -286,28 +288,56 @@
             <dt>p95 latency</dt>
             <dd><strong>184 ms</strong> <small>limit 300 ms</small></dd>
           </dl>
-          <dl id="lp-k-observed" class="lf-stat">
-            <dt>Last check</dt>
-            <dd><strong>14:24:44</strong> <small>decide by 14:32</small></dd>
+          <dl id="lp-k-deadline" class="lf-stat">
+            <dt>Decide by</dt>
+            <dd><strong>14:32</strong> <small>our limit for a pause</small></dd>
           </dl>
         </div>
       </header>
 
-      <div id="lp-body">
-        <aside class="lf-callout warn" id="lp-current-state">
-          <p>
-            <strong>Paused at 25%.</strong> Before each increase we replay 2,000 of
-            yesterday’s orders through the new version. This time one is missing from
-            the finance export: order 18427, which was partly refunded. Customers are
-            checking out normally.
-          </p>
-          <p id="lp-hold-policy">
-            <strong>Decide by 14:32,</strong> when our policy says a paused release must
-            move or roll back. If errors or latency pass their limits before then, I’ll
-            roll back without asking.
-          </p>
-        </aside>
+      <aside class="lf-callout warn" id="lp-current-state">
+        <p>
+          <strong>Paused at 25%.</strong> Before each increase we replay 2,000 of
+          yesterday’s orders through the new version. This time one is missing from the
+          finance export: order 18427, which was partly refunded. Customers are checking
+          out normally.
+        </p>
+        <p id="lp-hold-policy">
+          <strong>Decide by 14:32,</strong> when our policy says a paused release must
+          move or roll back. If errors or latency pass their limits before then, I’ll
+          roll back without asking.
+        </p>
+      </aside>
 
+      <aside id="lp-rail">
+        <lf-group id="lp-rollback-region">
+          <h2>Roll back now, or wait for the missing row?</h2>
+          <p>
+            Customers aren’t affected. If we wait, a few real refunds might also go
+            missing from the export, and Finance would have to add them by hand.
+          </p>
+          <lf-options id="lp-rollback">
+            <lf-option id="lp-rollback-now" label="Roll back to checkout-v1">
+              <strong>Roll back to <code>checkout-v1</code></strong>
+              <small class="lf-tag warn">immediate</small>
+              <p>
+                New checkouts go back to v1 within a minute. We fix the export and start
+                the release again tomorrow.
+              </p>
+            </lf-option>
+            <lf-option id="lp-rollback-hold" label="Hold at 25% until 14:32">
+              <strong>Hold at 25% until 14:32</strong>
+              <small class="lf-tag">about 7 minutes</small>
+              <p>
+                The ledger agent keeps tracing the order. If it hasn’t found the row by
+                then, I’ll roll back.
+              </p>
+            </lf-option>
+          </lf-options>
+        </lf-group>
+      </aside>
+
+      <div id="lp-body">
         <section id="lp-checks">
           <div class="lp-section-head">
             <h2>Release checks</h2>
@@ -621,34 +651,6 @@
           </lf-diff>
         </section>
       </div>
-
-      <aside id="lp-rail">
-        <lf-group id="lp-rollback-region">
-          <h2>Roll back now, or wait for the missing row?</h2>
-          <p>
-            Customers aren’t affected. If we wait, a few real refunds might also go
-            missing from the export, and Finance would have to add them by hand.
-          </p>
-          <lf-options id="lp-rollback">
-            <lf-option id="lp-rollback-now" label="Roll back to checkout-v1">
-              <strong>Roll back to <code>checkout-v1</code></strong>
-              <small class="lf-tag warn">immediate</small>
-              <p>
-                New checkouts go back to v1 within a minute. We fix the export and start
-                the release again tomorrow.
-              </p>
-            </lf-option>
-            <lf-option id="lp-rollback-hold" label="Hold at 25% until 14:32">
-              <strong>Hold at 25% until 14:32</strong>
-              <small class="lf-tag">about 7 minutes</small>
-              <p>
-                The ledger agent keeps tracing the order. If it hasn’t found the row by
-                then, I’ll roll back.
-              </p>
-            </lf-option>
-          </lf-options>
-        </lf-group>
-      </aside>
     </main>
   </body>
 </html>

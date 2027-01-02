@@ -1208,7 +1208,7 @@ export const cmdPageState = Effect.fn("pageState.cmdPageState")(function* (
           }
           const projected = projectWidgetPage(ctx, subject.id, enclosing);
           if (projected.undrawn === "items")
-            yield* noteFindings(agentFindings.undrawnItems(subject.id));
+            yield* noteFindings(agentFindings.undrawnItems(ctx.pageDir, subject.id));
           return {
             state: projected.state,
             undrawnVisualRevision:

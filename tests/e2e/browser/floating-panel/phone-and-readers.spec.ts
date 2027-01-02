@@ -47,6 +47,7 @@ import {
   viewOf,
   waitTwoFrames,
 } from "./helpers.ts";
+import { pressSampleControl } from "../sample-reading-helpers.ts";
 
 const readerFiles = (tag: string, fixture: string): Record<string, string> =>
   widgetFiles(
@@ -1029,7 +1030,7 @@ test("a sample shows the thread its host names, and a narrow Full view keeps its
   await expect(reader.locator(".lf-msg")).toContainText("Can we schedule lunch?");
 
   await resized(page, 390, 844);
-  await page.getByRole("button", { name: "Expand", exact: true }).click();
+  await pressSampleControl(page.locator("#sample"), "Expand");
   await child.getByRole("button", { name: "Back to Threads" }).click();
   await expect(threads).toBeVisible();
   const [bounds, button] = [

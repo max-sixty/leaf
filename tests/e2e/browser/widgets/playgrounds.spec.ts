@@ -55,6 +55,7 @@ import {
   drainBrowserErrors,
   takeBrowserErrors,
 } from "../../harness/watches.ts";
+import { pressSampleControl } from "../sample-reading-helpers.ts";
 import { LINE_END } from "../aim/helpers.ts";
 import { claimPage } from "../margin/helpers.ts";
 import { OVERLAID_KEYBOARD } from "../on-screen-keyboard.ts";
@@ -6210,7 +6211,7 @@ test("a sample child wears the playground's values from its first paint", async 
       true,
     );
   });
-  await btn(sample, "Reset", true).click();
+  await pressSampleControl(sample, "Reset");
   await expect(root).toHaveAttribute(`${FIELD}tone`, "loud");
   await expect(sample).toHaveAttribute("data-lf-load-state", "ready");
   const frame = await contentFrameOf(sample.locator("iframe"));

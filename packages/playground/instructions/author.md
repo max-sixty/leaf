@@ -37,7 +37,8 @@ gap and a type size. Where you need a decision on each row, write radio buttons 
 none picked.
 
 Leaf sends the form itself, past a handler's `preventDefault()`, so only the browser's
-validation, such as `required` or `setCustomValidity`, holds it back. What no field
+validation, such as `required` or `setCustomValidity`, holds it back. Leaf then takes
+the reader to the first such field, opening a fold or tab around it. What no field
 holds, such as the order of a list, can go as JSON in a hidden field, with a bubbling
 `input` event from it on each change. A value your script writes after its first run, as
 once a `fetch` returns, counts as a change. In page state, `scripted` names the settings

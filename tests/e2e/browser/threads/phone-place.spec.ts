@@ -5,6 +5,7 @@ import {
   appendAgentReply,
   appendComment,
   appendUserReply,
+  pasteImage,
   selectionField,
   writeField,
 } from "../../harness/actions.ts";
@@ -25,8 +26,10 @@ import {
   sending,
   told,
 } from "../../harness/waits.ts";
+import { exampleMediaBytes } from "../../harness/session.ts";
 import { drainBrowserErrors } from "../../harness/watches.ts";
 import { OVERLAID_KEYBOARD } from "../on-screen-keyboard.ts";
+import { swipe } from "../controls/touch.ts";
 import { byEvent, panelThread } from "./support.ts";
 
 const HEIGHT = 844;
@@ -728,7 +731,12 @@ test(
     await appendAgentReply(served, root, "The reports read it. ".repeat(12));
     await told(page);
     const save = message.getByRole("button", { name: "Save" });
-    for (const words of [", in weeks", ", or in days where that is simpler for you"]) {
+    for (const words of [
+      ", in weeks",
+      ", or in days where that is simpler for you",
+      // More than the panel shows at once.
+      ", since each one is read on its own".repeat(12),
+    ]) {
       await page.keyboard.insertText(words);
       await rendered(page);
       const at = (await save.boundingBox())!;
@@ -740,6 +748,60 @@ test(
     drainBrowserErrors(page, { code: "moved-without-input" });
   },
 );
+
+test("an edit's Save takes its tap over a picture's × scrolled under it", async ({
+  browser,
+  browserName,
+  serve,
+}) => {
+  test.skip(browserName !== "chromium", "Chromium alone takes a real touch");
+  const served = await serve(LONG_PAGE);
+  const root = await appendComment(served, "Like the one in this picture", {
+    anchor: { element: "p10", quote: "Paragraph 10." },
+  });
+  await appendAgentReply(served, root, "The reports read it. ".repeat(40));
+  const page = await openPhone(browser, served.url);
+  const about = page.locator("#p10");
+  await about.evaluate((node) => scrollBy(0, node.getBoundingClientRect().top - 180));
+  await rendered(page);
+  await page.touchscreen.tap(60, 192);
+  await threadOpens(page, root);
+  const message = panelThread(page, root).locator(".lf-msg").first();
+  await message.getByRole("button", { name: "Edit message", exact: true }).tap();
+  const editor = message.locator(".lf-msg-editor leaf-text");
+  await expect(editor).toBeFocused();
+  await cover(page, KEYBOARD);
+  await pasteImage(editor, exampleMediaBytes("051bee487bfb5d13.png"));
+  await rendered(page);
+  // A paste the test sends is no input, so the picture's room reads as a move.
+  drainBrowserErrors(page, { code: "moved-without-input" });
+  const save = message.getByRole("button", { name: "Save" });
+  const remove = message.locator(
+    ".lf-msg-editor .lf-compose-media-item [data-lf-corner]",
+  );
+  const centerY = (at: { y: number; height: number } | null) => at!.y + at!.height / 2;
+  const view = page.locator('.lf-fp-view[data-lf-route="thread"]');
+  // The finger takes the view from the caret, and its last pixels are made exact.
+  await swipe(page, [195, 400], [195, 330]);
+  await scrollSettled(page, ".lf-fp-view");
+  const under = centerY(await remove.boundingBox()) - centerY(await save.boundingBox());
+  await view.evaluate((node, by) => node.scrollBy(0, by), under);
+  await rendered(page);
+  const mark = (await remove.boundingBox())!;
+  const press = (await save.boundingBox())!;
+  expect(Math.abs(centerY(mark) - centerY(press))).toBeLessThanOrEqual(1);
+  expect(mark.x).toBeLessThan(press.x + press.width);
+  expect(mark.x + mark.width).toBeGreaterThan(press.x);
+  await sending(page, "the edit", () =>
+    page.touchscreen.tap(
+      (Math.max(mark.x, press.x) +
+        Math.min(mark.x + mark.width, press.x + press.width)) /
+        2,
+      centerY(press),
+    ),
+  );
+  await expect(message.locator(".lf-msg-text img, .lf-msg-media img")).toHaveCount(1);
+});
 
 test(
   "a reply on a phone stays put for an answer once the keyboard has moved its thread",

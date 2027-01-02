@@ -23,7 +23,11 @@ import {
   type YamlParser,
 } from "./markdown-dialect.js";
 import { alignText } from "./text-alignment.js";
-import { MarkdownIt as Parser, taskLists } from "/vendor/markdown-it.esm.js";
+import {
+  cjkFriendly,
+  MarkdownIt as Parser,
+  taskLists,
+} from "/vendor/markdown-it.esm.js";
 import type { MarkdownIt, StateInline, Token } from "markdown-it";
 
 /** How a host writes the links and pictures a reading admits. `link(href)` gives
@@ -843,6 +847,7 @@ export function makeMarkdown({
 }: { file?: YamlParser | undefined; html?: boolean } = {}) {
   return createMarkdownDialect({
     Parser,
+    cjkFriendly,
     taskLists,
     baseUrl: location.href,
     renderedWords,

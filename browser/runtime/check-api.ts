@@ -175,6 +175,7 @@ export {
 export { shadowHost } from "./shared/shadow-host.js";
 export { threadCounts } from "./shared/thread-readings.js";
 export { RUNTIME_PAINT_ATTRIBUTE } from "./base/page-paint.js";
+export { shownScheme } from "./base/color-scheme.js";
 export { pageScroller } from "./dom/scrolling.js";
 export {
   readingBlock,

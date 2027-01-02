@@ -1091,7 +1091,13 @@
     position: absolute;
     inset: 0;
     border-radius: inherit;
-    box-shadow: inset 0 0 3px 1px color-mix(in srgb, var(--lf-accent) 70%, transparent);
+    box-shadow: inset 0 0 3px 1px
+      color-mix(in srgb, var(--lf-halo-ink, var(--lf-accent)) 70%, transparent);
+  }
+  /* The stop the user is at is filled at full strength, which the accent wouldn't show
+     against. */
+  .lf-fp-field .lf-stop[data-lf-current]:not([data-lf-stop="draft"], [data-lf-stop="settled"]) {
+    --lf-halo-ink: var(--lf-fp-surface);
   }
   .lf-floating-panel[data-lf-asks] {
     --lf-fp-asks: var(--lf-ink);

@@ -1,0 +1,3 @@
+{"page": "lunch-chat", "browser": "chromium", "route": "mouse", "size": {"width": 1440, "height": 900}, "acts": [
+{"state":"undoNotice","name":"","key":"","gesture":"scene","agent":"","found":[],"says":[[{"n":"{\"x\":1169.609375,\"y\":812.328125,\"width\":246.390625,\"height\":14,\"top\":812.328125,\"right\":1416,\"bottom\":826.328125,\"left\":1169.609375}","cls":"lf-phrasing","send":"{\"x\":1253,\"y\":819,\"width\":28,\"height\":24,\"top\":819,\"right\":1281,\"bottom\":843,\"left\":1253}","hit":"lf-symbol-action lf-thread-send lf-compose-submit lf-ui lf-ui-face"}],[{"on":11,"off":null}]]}
+]}

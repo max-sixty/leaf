@@ -845,7 +845,7 @@ const CHECK_TEMPLATES = {
   ),
   "formula-numbers": defineTemplate(
     (_at, v: { readonly elements: ReadonlyArray<AuthoredBlock> }) =>
-      `a number LaTeX gives by itself starts again at (1) in each formula, so the numbers in ${authoredBlocks(v.elements)} don't follow on; write each as \\tag{n}, which also shows you the number the user reads`,
+      `a number LaTeX gives by itself starts again at (1) in each formula, so a number in ${authoredBlocks(v.elements)} stands on another equation too; write each as \\tag{n}, which also shows you the number the user reads`,
   ),
   "formula-references": defineTemplate(
     (_at, v: { readonly elements: ReadonlyArray<AuthoredBlock> }) =>

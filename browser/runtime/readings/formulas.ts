@@ -14,12 +14,8 @@
    Copy, which copies its LaTeX. A source Temml refuses keeps showing as written, and the
    refusal goes to the page's log, where its agent reads it (`reportPageError`). */
 import { elementsIn } from "../base/elements-in.js";
-import {
-  FORMULA_CLASS,
-  isFormulaCurrent,
-  loadFormulas,
-  typesetFormula,
-} from "../shared/formulas.js";
+import { FORMULA_CLASS } from "../shared/declared-fact.js";
+import { isFormulaCurrent, loadFormulas, typesetFormula } from "../shared/formulas.js";
 import { DATA_BODY } from "./syntax.js";
 
 const FORMULA = `code.${FORMULA_CLASS}`;

@@ -6,7 +6,11 @@
  */
 import { Predicate } from "effect";
 import * as parse5 from "parse5";
-import { authoredInert, bodyIsData } from "../../browser/runtime/shared/declared-fact";
+import {
+  authoredInert,
+  bodyIsData,
+  hasFormulaClass,
+} from "../../browser/runtime/shared/declared-fact";
 import { SECTION_TAGS } from "../../browser/runtime/lib/element-title";
 import { HEADING_TAGS } from "../../browser/runtime/shared/element-title";
 import { SLOTS, SUGGESTION } from "../../browser/runtime/shared/suggestion";
@@ -231,47 +235,43 @@ const literalMarkdown = (document: SourceDocument): Array<CheckFinding> => {
     : [];
 };
 
-const FORMULA = /(?:^|\s)language-math(?:\s|$)/;
-// The environments of Temml's that number each of their rows.
-const NUMBERING =
-  /\\begin\{(equation|align|alignat|gather|multline)\}([^]*?)\\end\{\1\}/g;
-const INNER_ROWS = /\\begin\{([^}]*)\}[^]*?\\end\{\1\}/g;
-
-/**
- * Formulas LaTeX numbers by itself on a page that numbers others, since Temml counts
- * each formula's alone, and references to one, which Temml leaves empty.
- */
-const unnumberedFormulas = (document: SourceDocument): Array<CheckFinding> => {
-  const counted: Array<{ readonly tag: string; readonly line: number }> = [];
-  const references: Array<{ readonly tag: string; readonly line: number }> = [];
-  let numbered = 0;
-  const visit = (node: AuthoringNode): void => {
+/** Formulas with a number LaTeX gives by itself, which starts from (1) in each, that
+ *  another equation on the page shows too, and references, which draw nothing. Both are
+ *  read from what Temml draws, which for a source it refuses is neither. */
+const formulaNumbers = (document: SourceDocument): Array<CheckFinding> => {
+  const formulas: Array<{ line: number; drawn: string; own: Array<string> }> = [];
+  const shown: Array<string> = [];
+  const visit = (node: AuthoringNode, displayMode = false): void => {
     if (Predicate.isString(node)) return;
-    if (node.tag !== "code" || !FORMULA.test(node.attrs["class"] ?? "")) {
-      node.content.forEach(visit);
+    if (node.tag !== "code" || !hasFormulaClass(node.attrs["class"])) {
+      node.content.forEach((child) => visit(child, node.tag === "pre"));
       return;
     }
-    const latex = node.content.filter(Predicate.isString).join("");
-    const block = { tag: "code", line: node.line };
-    const automatic = [...latex.matchAll(NUMBERING)].some(([, , body]) =>
-      body!
-        .replace(INNER_ROWS, "x")
-        .split("\\\\")
-        .some((row) => row.trim() && !/\\(?:tag|notag|nonumber)\b/.test(row)),
-    );
-    if (automatic) counted.push(block);
-    if (automatic || /\\tag\b/.test(latex)) numbered += 1;
-    if (/\\(?:eq)?ref\b/.test(latex)) references.push(block);
+    // Loaded here, so a page with no formula waits for none of it.
+    const { default: temml } =
+      require("../../browser/vendor/temml.esm.js") as typeof import("temml");
+    const drawn = temml.renderToString(node.content.join(""), { displayMode });
+    const own = [...drawn.matchAll(/class="tml-eqn"/g)].map((_, n) => `(${n + 1})`);
+    formulas.push({ line: node.line, drawn, own });
+    shown.push(...own);
+    for (const [, tag] of drawn.matchAll(/class="tml-tag"[^>]*>(.*?)<\/mtd>/g))
+      shown.push(tag!.replace(/<[^>]*>/g, ""));
   };
-  document.authoring.content.forEach(visit);
-  return [
-    ...(counted.length > 0 && numbered > 1
-      ? [makeCheckFinding("formula-numbers", "", { elements: counted })]
-      : []),
-    ...(references.length > 0
-      ? [makeCheckFinding("formula-references", "", { elements: references })]
-      : []),
-  ];
+  document.authoring.content.forEach((node) => visit(node));
+  const repeats = (number: string) =>
+    shown.indexOf(number) !== shown.lastIndexOf(number);
+  return Object.entries({
+    "formula-numbers": formulas.filter(({ own }) => own.some(repeats)),
+    "formula-references": formulas.filter(({ drawn }) => drawn.includes('"tml-ref')),
+  }).flatMap(([code, found]) =>
+    found.length > 0
+      ? [
+          makeCheckFinding(code as "formula-numbers", "", {
+            elements: found.map(({ line }) => ({ tag: "code", line })),
+          }),
+        ]
+      : [],
+  );
 };
 
 const WHOLE_BLOCK_TAGS: ReadonlySet<string> = new Set([
@@ -917,7 +917,7 @@ export const markupFindings = (
     ...idErrors(document),
     ...(registry !== null ? instanceErrors(document, registry) : []),
     ...literalMarkdown(document),
-    ...unnumberedFormulas(document),
+    ...formulaNumbers(document),
     ...own(),
   ];
 };

@@ -10,14 +10,8 @@
  * native `title`, search, logs) read `inlineText`. */
 import type { View } from "effect/ui";
 import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
-import {
-  FORMULA_CLASS,
-  formulasReady,
-  hasFormulaClass,
-  isFormula,
-  loadFormulas,
-  typesetFormula,
-} from "./formulas.js";
+import { FORMULA_CLASS, hasFormulaClass } from "./declared-fact.js";
+import { formulasReady, isFormula, loadFormulas, typesetFormula } from "./formulas.js";
 import { PendingTaskEvent } from "./pending-task.js";
 import { excerptEnd, excerptWords } from "./text-format.js";
 

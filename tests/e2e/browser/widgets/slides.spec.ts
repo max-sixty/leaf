@@ -89,10 +89,21 @@ test("full screen shows the slide alone, without comment marks", async ({
   await consumeBrowserErrors(page, { code: "moved-without-input" });
 });
 
-test("the handout prints one slide to a page", async ({ page, serve, browserName }) => {
+const CHART = `<section id="days"><h2>By day</h2><lf-chart id="chart" data-height="300">
+<script type="text/plain">({ariaLabel: "Late by day", marks: [Plot.barY([["Mon", 3]])]})</script>
+</lf-chart></section>`;
+
+test("the handout prints one slide to a page, charts included", async ({
+  page,
+  serve,
+  browserName,
+}) => {
   test.skip(browserName !== "chromium", "only Chromium prints to PDF");
-  const served = await serve(talk(WHY, HOW, ASK), { packages: ["slides"] });
+  const served = await serve(talk(WHY, HOW, CHART), { packages: ["slides"] });
   await openPage(page, served.baseUrl);
+  // The user has not been to the chart's slide, which a chart needs a box on to draw.
+  await expect(page.locator("#days")).toHaveAttribute("hidden");
+  await expect(page.locator("#chart svg rect").first()).toBeAttached();
   const pdf = (await page.pdf({ preferCSSPageSize: true })).toString("latin1");
   expect(pdf.match(/\/Type\s*\/Page\b/g)).toHaveLength(3);
   expect(new Set(pdf.match(/\/MediaBox\s*\[[^\]]*\]/g))).toEqual(

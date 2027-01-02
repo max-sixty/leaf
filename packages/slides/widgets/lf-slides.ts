@@ -6,6 +6,10 @@
  * user stays on their slide when slides move and goes on to the next when theirs is cut
  * (lib/held-member.js).
  *
+ * A slide that isn't shown is laid out, out of sight, until the page has presented with
+ * it, and only then hidden. A chart draws once it has a box on screen, so one on a slide
+ * that was never laid out would print blank.
+ *
  * Present puts the widget's own element in full screen, which leaves out Leaf's panel
  * and margin, since they stand outside it. The stylesheet scales a slide to its room. */
 import {
@@ -23,6 +27,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
+  afterPresentation,
   Focus,
   renderHost,
   renderSource,
@@ -41,6 +46,7 @@ const Msg = UiSchema.TaggedEnum({
   Revised: { before: Schema.Array(Schema.String) },
   Pressed: {},
   Presenting: { on: Schema.Boolean },
+  Laid: { keys: Schema.Array(Schema.String) },
 });
 type Msg = typeof Msg.Type;
 
@@ -55,6 +61,26 @@ const Show = Command.make("ShowSlide", { args: { at: Schema.Number } }, ({ at })
     if (host) yield* viewsOf(host).show(viewsOf(host).members[at] ?? null);
     return Component.noop;
   }),
+);
+
+// Waits for what the slides hold to draw (`aria-busy`). A widget that has just arrived
+// says it is busy by the second frame.
+const LayOut = Command.make(
+  "LayOutSlides",
+  { args: { keys: Schema.Array(Schema.String) } },
+  ({ keys }) =>
+    Effect.gen(function* () {
+      const host = yield* root;
+      yield* Effect.promise(() =>
+        afterPresentation(async () => {
+          const frame = () => new Promise(requestAnimationFrame);
+          await frame();
+          do await frame();
+          while (host?.querySelector('[aria-busy="true"]'));
+        }),
+      );
+      return Msg.Laid({ keys });
+    }),
 );
 
 // Focus goes to the slides before the button that had it is hidden, so that the keys work.
@@ -111,6 +137,8 @@ export const Slides = Html.component({
   model: Schema.Struct({
     shown: Schema.NullOr(Schema.String),
     presenting: Schema.Boolean,
+    /** The slides that have been laid out, by key. */
+    laid: Schema.Array(Schema.String),
   }),
   message: Msg,
 }).make({
@@ -120,8 +148,9 @@ export const Slides = Html.component({
       0,
       slides.findIndex(({ attrs }) => attrs.id && attrs.id === $.props.activeView),
     );
-    return $.set({ shown: slides[at]?.key ?? null, presenting: false }).run(
+    return $.set({ shown: slides[at]?.key ?? null, presenting: false, laid: [] }).run(
       Show.make({ at }),
+      LayOut.make({ keys: slides.map(({ key }) => key) }),
     );
   },
   onPropsChange: (props, previous) =>
@@ -142,14 +171,20 @@ export const Slides = Html.component({
     Revised: ($, { before }) => {
       const keys = viewChildren($.props.children).map(({ key }) => key);
       const shown = heldMember($.model.shown, before, keys) ?? keys[0] ?? null;
-      return shown === $.model.shown
-        ? $.model
-        : $.evolve({ shown }).run(Show.make({ at: keys.indexOf(shown ?? "") }));
+      return $.evolve({ shown }).run(
+        ...(shown === $.model.shown
+          ? []
+          : [Show.make({ at: keys.indexOf(shown ?? "") })]),
+        ...(keys.every((key) => $.model.laid.includes(key))
+          ? []
+          : [LayOut.make({ keys })]),
+      );
     },
     Pressed: ($) => $.run(Present.make()),
     Presenting: ($, { on }) => $.evolve({ presenting: on }),
+    Laid: ($, { keys }) => $.evolve({ laid: [...keys] }),
   },
-  view: (h, { shown, presenting }) => {
+  view: (h, { shown, presenting, laid }) => {
     const slides = viewChildren(h.props.children);
     const at = slides.findIndex(({ key }) => key === shown);
     const live = !h.props.readonly;
@@ -204,7 +239,13 @@ export const Slides = Html.component({
             (h.props.children ?? []).map((child) =>
               isViewElement(child)
                 ? renderSource(h, child, {
-                    attrs: { hidden: child.key === shown ? undefined : "" },
+                    attrs: {
+                      hidden:
+                        child.key !== shown && laid.includes(child.key)
+                          ? ""
+                          : undefined,
+                      inert: child.key !== shown ? "" : undefined,
+                    },
                   })
                 : renderSource(h, child),
             ),

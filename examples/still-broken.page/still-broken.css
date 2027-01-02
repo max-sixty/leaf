@@ -123,14 +123,14 @@ lf-still-broken :is(.is-s, .is-u, .is-n, .is-new) {
 /* ---- Above the pile ------------------------------------------------------------------ */
 
 lf-still-broken .top {
-  display: grid;
-  grid-template-columns: 1fr auto;
+  display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   gap: 3px 24px;
   padding: 10px var(--pad) 8px;
 }
 lf-still-broken .lead {
-  grid-area: 1 / 1;
+  flex: 1 1 60%;
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -148,7 +148,8 @@ lf-still-broken h1 .is-g {
   color: var(--gone);
 }
 lf-still-broken .tabs {
-  grid-area: 2 / 1;
+  order: 1;
+  flex: 1 1 60%;
   display: flex;
   flex-wrap: wrap;
   gap: 2px 20px;
@@ -201,10 +202,8 @@ lf-still-broken .pick select {
 }
 
 lf-still-broken .pick {
-  grid-area: 2 / 2;
   display: flex;
   gap: 16px;
-  justify-self: end;
 }
 lf-still-broken .find {
   width: 18ch;
@@ -215,8 +214,7 @@ lf-still-broken .pick select {
   field-sizing: content;
 }
 lf-still-broken .unrange {
-  grid-area: 1 / 2;
-  justify-self: end;
+  order: 2;
   padding: 2px 8px;
   background: var(--select);
 }
@@ -1241,6 +1239,7 @@ lf-still-broken .about h2 {
     font-size: 20px;
   }
   lf-still-broken .top {
+    display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     padding-bottom: 14px;
   }
@@ -1283,13 +1282,14 @@ lf-still-broken .about h2 {
     padding: 6px 0 0;
   }
   lf-still-broken :is(.back, .part summary) {
-    line-height: 32px;
+    line-height: 44px;
   }
   lf-still-broken .back {
+    display: block;
     margin-left: 7ch;
   }
   lf-still-broken .part details {
-    margin: -32px 0 0 18ch;
+    margin: -44px 0 0 18ch;
   }
   lf-still-broken .part summary {
     position: static;

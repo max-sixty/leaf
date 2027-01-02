@@ -29,6 +29,8 @@ import type { Dimensions, PlotOptions, RenderFunction } from "@observablehq/plot
 import { inBaseLayer } from "/runtime/lib/base-layer.js";
 import { setAttrIfChanged } from "/runtime/lib/dom-diff.js";
 import { labelWords } from "/runtime/lib/text-format.js";
+import { layoutChanged } from "/runtime/lib/widget-events.js";
+import { motion } from "/runtime/leaf.js";
 import {
   boxPoint,
   datumOf,
@@ -529,6 +531,43 @@ export class ChartDrawing {
     ringRound(mark, point);
     this.nodes.marks.append(mark);
     return mark;
+  }
+
+  /** Draws each bar, and an amount printed at its end, on the way here from the number
+   * `before` drew for the same datum, so the user sees which rose and by how much. The
+   * old number starts where the new axis places it, since the axis is at its new numbers
+   * at once, as are the ring, the tooltip and a bar `before` lacks.
+   * Experimental: change this freely, or take it out. Without it each bar is at its new
+   * place at once. */
+  moveFrom(before: ChartDrawing, ms: number) {
+    const { svg, reading } = this.nodes;
+    const upright = reading.axis === "x";
+    const [axis, length] = upright ? ["y", "height"] : ["x", "width"];
+    // Null for a bar with rounded corners, which Plot draws as a path.
+    const startOf = (point: Point) => {
+      if (shapeOf(reading, point)?.localName !== "rect") return null;
+      const old = before.datum(this.idOf(point));
+      const place = point.drawn.scales[axis!]?.copy().clamp?.(true);
+      if (!old || !place) return null;
+      const { channels } = old.drawn.values;
+      return [1, 2].map((end) => place(channels[`${axis}${end}`]?.value[old.i]));
+    };
+    const moves = reading.points.map((point) => {
+      const start = startOf(point);
+      if (!start) return null;
+      const [from, to] = start.sort((a, b) => a - b) as [number, number];
+      const then = { [axis!]: `${from}px`, [length!]: `${to - from}px`, offset: 0 };
+      return motion(shapeOf(reading, point)!, [then], ms);
+    });
+    for (const text of svg.querySelectorAll("text")) {
+      const point = labeledBar(reading, text);
+      const end = point && startOf(point)?.[1];
+      if (end == null) continue;
+      const by = `${end - point!.drawn.values[`${axis}2`]![point!.i]!}px`;
+      motion(text, [{ translate: upright ? `0 ${by}` : by, offset: 0 }], ms);
+    }
+    const arrived = () => layoutChanged(svg);
+    moves.find(Boolean)?.finished.then(arrived, arrived);
   }
 
   // Stand the ring, and the rule to the axis, at `at`, or at no point.

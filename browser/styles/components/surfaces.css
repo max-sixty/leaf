@@ -898,15 +898,6 @@ summary {
     --lf-msg-rest-ground: var(--lf-msg-user-ground);
   }
 }
-/* A first message stands flush on what precedes it, the view's room above it or, in a
-   thread a reaction started, the working step. */
-.lf-thread-transcript
-  > :is(.lf-msg:not([data-lf-summarized]), .lf-thread-working):nth-child(
-    1 of .lf-msg,
-    .lf-thread-checkpoint
-  ):not(:first-child) {
-  padding-block-start: 0;
-}
 .lf-thread-transcript
   > :is(.lf-msg:not([data-lf-summarized]), .lf-thread-working):first-child {
   margin-block-start: calc(-1 * var(--lf-transcript-top, 0px));
@@ -1162,7 +1153,7 @@ summary {
   flex-shrink: 0;
   padding: 4px 0;
 }
-/* A step's face, the working message among them: the step, where it was said
+/* A step's face, as the working message at the thread's foot
    (records/thread/transcript.js). It takes a message's head and body faces, but its
    words stay dim, and while the work runs a sheen passes over them, as over a title
    being generated, so a step reads as work under way rather than as a reply. Its words

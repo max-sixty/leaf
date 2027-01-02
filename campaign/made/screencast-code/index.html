@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Code size on a phone</title>
+<meta name="description" content="Try type size, line spacing, theme and a lit line on a short Python file, at the size a phone plays the lesson.">
+<link rel="stylesheet" href="/page/styles.css">
+<script type="module" src="/page/fit.js"></script>
+</head>
+<body>
+<main class="layout-column">
+  <div id="opening" data-width="available">
+  <h1>Can students read your code on a phone?</h1>
+  <p class="lede" id="lede">The frame below is drawn at the size a phone plays it. Type sizes are for a 1920&nbsp;×&nbsp;1080 recording that your editor fills.</p>
+  </div>
+
+  <lf-playground id="code-look" label="How should code look in your lessons?" controls="rail" data-width="available">
+    <form>
+      <fieldset>
+        <label id="set-type" for="type">Type size, <output for="type">56</output> px
+          <input type="range" id="type" name="type-size" min="24" max="72" step="2" value="56">
+        </label>
+        <label id="set-spacing" for="spacing">Line spacing, <output for="spacing">1.5</output> × type size
+          <input type="range" id="spacing" name="line-spacing" min="1.2" max="2" step="0.1" value="1.5">
+        </label>
+        <fieldset id="set-theme">
+          <legend>Theme</legend>
+          <label id="theme-dark"><input type="radio" name="theme" value="dark" checked> Dark</label>
+          <label id="theme-light"><input type="radio" name="theme" value="light"> Light</label>
+        </fieldset>
+        <fieldset id="set-line">
+          <legend>Line you’re talking about</legend>
+          <label id="line-lit"><input type="radio" name="current-line" value="lit" checked> Lit</label>
+          <label id="line-unlit"><input type="radio" name="current-line" value="unlit"> Not lit</label>
+        </fieldset>
+      </fieldset>
+      <footer>
+        <button>Send settings</button>
+        <button type="reset">Reset</button>
+      </footer>
+    </form>
+    <form>
+      <fieldset>
+        <fieldset id="set-held">
+          <legend>Phone held</legend>
+          <label id="held-upright"><input type="radio" name="held" value="upright" checked> Upright</label>
+          <label id="held-sideways"><input type="radio" name="held" value="sideways"> Sideways</label>
+        </fieldset>
+      </fieldset>
+    </form>
+
+    <figure id="preview">
+      <figcaption>
+        <p id="fit"><span id="fit-type"></span> <span id="fit-lines"></span></p>
+        <p class="note" id="talking">In this frame you’re talking about line 4.</p>
+      </figcaption>
+      <div class="lf-scroll" id="stage">
+        <div class="phone" id="phone">
+          <div class="screen">
+            <div class="video" id="video">
+              <div class="code" id="tips-py">
+<code class="line" id="code-1"><i>1</i><span class="c"># Share the evening's tips</span></code>
+<code class="line" id="code-2"><i>2</i><span class="k">def</span> <span class="f">split_tips</span>(tips, people):</code>
+<code class="line" id="code-3"><i>3</i>    total = <span class="f">sum</span>(tips)</code>
+<code class="line current" id="code-4"><i>4</i>    share = total / people</code>
+<code class="line" id="code-5"><i>5</i>    <span class="k">return</span> <span class="f">round</span>(share, <span class="n">2</span>)</code>
+<code class="line" id="code-6"><i>6</i></code>
+<code class="line" id="code-7"><i>7</i>tips = [<span class="n">12.50</span>, <span class="n">8.00</span>, <span class="n">15.25</span>]</code>
+<code class="line" id="code-8"><i>8</i>people = <span class="n">3</span></code>
+<code class="line" id="code-9"><i>9</i></code>
+<code class="line" id="code-10"><i>10</i>each = <span class="f">split_tips</span>(tips, people)</code>
+<code class="line" id="code-11"><i>11</i><span class="f">print</span>(<span class="s">f"Each person gets $</span>{each}<span class="s">"</span>)</code>
+              </div>
+            </div>
+            <div class="about" id="about">
+              <p class="title">Splitting the tips</p>
+              <p>This text is 16 px, a usual size for reading on a phone. Compare the code with it.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </figure>
+  </lf-playground>
+
+  <div id="caveat" data-width="available"><p class="note">The code here is drawn sharp. A compressed video looks softer, so if a size is only just readable here, go one step larger.</p></div>
+</main>
+</body>
+</html>

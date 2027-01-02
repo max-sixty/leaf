@@ -1,0 +1,101 @@
+:root {
+  color-scheme: light dark;
+  --lf-paper: light-dark(#f5f6f8, #14161b);
+  --lf-ink: light-dark(#1c2230, #e8eaf0);
+  --lf-accent: light-dark(#2456c7, #8fb2ff);
+  --lf-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --lf-mono: ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
+}
+body {
+  --lf-page-pad-start: 1.25rem;
+  background: var(--lf-paper);
+  color: var(--lf-ink);
+  font: 16px/1.5 var(--lf-sans);
+}
+h1 { margin: 0 0 .35rem; font-size: 1.75rem; line-height: 1.2; letter-spacing: -.015em; text-wrap: balance; }
+.lede { margin: 0 0 1.25rem; }
+#caveat p { margin: 1rem 0; }
+.note { color: var(--lf-muted); font-size: .875rem; }
+
+#preview { margin: 0; min-width: 0; }
+#preview figcaption, #preview figcaption p { max-inline-size: none; }
+#preview figcaption { text-align: center; margin-block-end: .9rem; }
+#preview figcaption p { margin: 0; }
+#fit { font-weight: 600; font-variant-numeric: tabular-nums; }
+#fit span { display: inline-block; margin-inline: .5rem; }
+
+/* The phone, in the CSS pixels a common phone has: 390 by 844. Held upright, only its
+ * top is drawn, so both ways take the same height. */
+#stage { block-size: 412px; overflow-y: hidden; }
+.phone {
+  box-sizing: content-box;
+  inline-size: 390px;
+  block-size: 460px;
+  margin-inline: auto;
+  padding: 10px;
+  border-radius: 34px;
+  background: #07080a;
+  box-shadow: inset 0 0 0 1px #4a4f5a;
+}
+.screen { block-size: 100%; border-radius: 24px; overflow: hidden; background: #dfe3ea; color: #1c2230; }
+.video { container-type: inline-size; aspect-ratio: 16 / 9; overflow: hidden; }
+.about { padding: 14px 16px; }
+.about p { margin: 0; font-size: 16px; line-height: 1.45; }
+.about .title { margin-block-end: 4px; font-size: 18px; font-weight: 650; }
+
+@container style(--lf-playground-field-held: sideways) {
+  .phone { inline-size: 844px; block-size: 390px; }
+  .screen { background: #000; }
+  .video { block-size: 100%; margin-inline: auto; }
+  .about { display: none; }
+}
+
+/* The frame is 1920 wide, so 1 recorded pixel is 100cqi / 1920. */
+.code {
+  --bg: #191c26; --fg: #eceff6; --num: #8c95aa; --lit: #3d4875;
+  --c: #a3adc2; --k: #cfadff; --s: #a9db8f; --n: #f5b985; --f: #8dbdff;
+  box-sizing: border-box;
+  block-size: 100%;
+  padding-block-start: calc(40 * 100cqi / 1920);
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--lf-mono);
+  font-size: calc(var(--lf-playground-field-type-size) * 100cqi / 1920);
+  line-height: var(--lf-playground-field-line-spacing);
+  -webkit-text-size-adjust: none;
+  text-size-adjust: none;
+}
+@container style(--lf-playground-field-theme: light) {
+  .code {
+    --bg: #fff; --fg: #1b2130; --num: #687084; --lit: #ffe48a;
+    --c: #586074; --k: #7528b5; --s: #28661d; --n: #984600; --f: #1b52b3;
+  }
+}
+.line {
+  display: block;
+  block-size: calc(1em * var(--lf-playground-field-line-spacing));
+  padding-inline: calc(40 * 100cqi / 1920);
+  font: inherit;
+  white-space: pre;
+}
+.line i { display: inline-block; inline-size: 2ch; margin-inline-end: 1.5ch; text-align: end; font-style: normal; color: var(--num); }
+@container style(--lf-playground-field-current-line: lit) {
+  .line.current { background: var(--lit); }
+  .line.current i { color: var(--fg); }
+}
+.c { color: var(--c); } .k { color: var(--k); } .s { color: var(--s); } .n { color: var(--n); } .f { color: var(--f); }
+
+/* In a phone's own window the frame runs edge to edge, with no phone drawn round it. */
+@media (width < 44rem) {
+  h1 { font-size: 1.375rem; }
+  .lede { font-size: .9375rem; }
+  #stage { block-size: 390px; margin-inline: -16px; }
+  .phone { inline-size: min(390px, 100vw); block-size: 390px; padding: 0; border-radius: 0; box-shadow: none; }
+  .screen { border-radius: 0; }
+  @container style(--lf-playground-field-held: sideways) {
+    .phone { inline-size: calc(390px * 16 / 9); }
+  }
+  #preview figcaption { margin-block-end: .5rem; }
+  #fit { font-size: .875rem; }
+  #fit span { margin-inline: .25rem; }
+}

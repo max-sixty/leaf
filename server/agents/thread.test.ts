@@ -156,9 +156,7 @@ const delivered = Effect.fnUntraced(function* (pageDir: string, event: EventReco
   return {
     text: said["text"],
     was: said["was"],
-    told: (said["handling"] as ReadonlyArray<string>)
-      .map((ref) => batch.handling![ref]!)
-      .join("\n"),
+    told: (said["handling"] as ReadonlyArray<string>).join("\n"),
     title: batch.threads[0]!["title"],
     texts: (
       batch.threads[0]!["messages"] as ReadonlyArray<Record<string, unknown>>

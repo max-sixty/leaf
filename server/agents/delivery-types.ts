@@ -10,6 +10,9 @@ export interface DeliveryBatch {
   readonly questions?: ReadonlyArray<Readonly<Record<string, unknown>>> | undefined;
   readonly on_hold?: ReadonlyArray<Readonly<Record<string, unknown>>> | undefined;
   readonly threads: ReadonlyArray<Readonly<Record<string, unknown>>>;
-  readonly handling: Readonly<Record<string, string>>;
+  /**
+   * An event's `handling` is the texts of its clauses. The agent reads ids in their
+   * place (`presented` in `delivery.ts`).
+   */
   readonly events: ReadonlyArray<Readonly<Record<string, unknown>>>;
 }

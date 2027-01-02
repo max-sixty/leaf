@@ -3114,7 +3114,7 @@ test(
 );
 
 test(
-  "sending a comment leaves the page where it stood",
+  "sending a comment or a reply leaves the page where it stood",
   { tag: "@webkit" },
   async ({ browser, serve }) => {
     const lines = Array.from({ length: 40 }, (_, i) => `<p id="p${i}">Line ${i}.</p>`);
@@ -3151,10 +3151,29 @@ test(
     await rendered(page);
     await writeField(field, "Is this one right?");
     await rendered(page);
-    const stood = await page.evaluate(() => scrollY);
-    // The keyboard still counts as the thread opens, as it slides away.
+    const sentAt = await page.evaluate(() => scrollY);
     await page.locator(".lf-anchored-comment-box .lf-compose-submit").tap();
+    await expect(field).toHaveCount(0);
+    await scrollSettled(page);
+    expect(await page.evaluate(() => scrollY)).toBe(sentAt);
+    // Near the window's top, where the thread opens without moving the page.
+    await page.evaluate(() => {
+      (window as ChromeTestWindow).__cover!(0);
+      scrollTo(0, 450);
+    });
+    await rendered(page);
+    await page.locator(".lf-margin-marker").tap();
+    await panelSettled(page);
     const view = page.locator(".lf-floating-panel .lf-fp-view");
+    const reply = page.locator(".lf-fp-field leaf-text");
+    await reply.tap();
+    await expect(reply).toBeFocused();
+    await page.evaluate(() => (window as ChromeTestWindow).__cover!(330));
+    await writeField(reply, "Or this one?");
+    await rendered(page);
+    const stood = await page.evaluate(() => scrollY);
+    // The keyboard still counts as the reply goes, as it slides away.
+    await page.locator(".lf-fp-field .lf-compose-submit").tap();
     await expect(view).toBeFocused();
     await scrollSettled(page);
     const at = () =>
@@ -3182,7 +3201,6 @@ test(
           ),
         ),
     );
-    const reply = page.locator(".lf-fp-field leaf-text");
     await reply.tap();
     expect(await atPress).toBe("");
     await expect(reply).toBeFocused();

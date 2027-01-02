@@ -15,12 +15,13 @@
    the focus ring, or the panel's view, which wears none (floating-panel.css), never in
    the box and never on the page, so their next key acts there: Escape closes a card,
    `t`, `q`, `j` and `d` walk, `r` resolves, and `c` or Enter opens the box again for a
-   follow-up. A first comment sent on a phone leaves the user on the page instead, since
-   its thread would cover what they read (composing/box.ts, `send`). The user chose this over keeping the caret in the box for a quick
+   follow-up. The user chose this over keeping the caret in the box for a quick
    follow-up: a walk key pressed just after Send is far more common than words typed
    on, and in the box it types a letter instead. A package's reader that `keeps` them,
-   as a chat's does, leaves them in the box (destination.js, `keepsWriter`). Returning to
-   the page is a separate navigation gesture. */
+   as a chat's does, leaves them in the box (destination.js, `keepsWriter`). A first
+   comment sent on a phone leaves them on the page, since its thread would cover what they
+   read (composing/box.ts, `send`). Otherwise, returning to the page is a separate
+   navigation gesture. */
 import { fitsWhole, scrollIntoView } from "../../readings/landing-scroll.js";
 import { seenRect } from "../../dom/geometry.js";
 import { focusDestination, focused } from "../../dom/focus.js";

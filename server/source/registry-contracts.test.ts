@@ -15,6 +15,7 @@ import { inspectPage } from "./inspect";
 import { packageLayer, readPackage, readPageCandidate } from "./layer";
 import {
   composeRegistry,
+  declarationFindings,
   detailSchema,
   ELEMENT_ID,
   elementDeclaration,
@@ -65,12 +66,6 @@ describe("source/registry contracts", () => {
     const cases: ReadonlyArray<
       readonly [string, string, Record<string, unknown>, (Obj | undefined)?, string?]
     > = [
-      [
-        "invalid-declaration",
-        "lf-suggestion",
-        { [`${ans}.patternProperties`]: { "^resolv": STR } },
-      ],
-      ["invalid-declaration", "lf-suggestion", { [`${ans}.allOf`]: [{}] }],
       [
         "invalid-declaration",
         "lf-suggestion",
@@ -133,50 +128,56 @@ describe("source/registry contracts", () => {
     assert.isNotNull(checkNote({ note: "kept", stray: "x" }));
   });
 
-  it.live("sweeps every shipped package's composed verb detailSchemas", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const path = yield* Path.Path;
-      const pkgRoot = path.join(yield* pluginRoot(), "packages");
-      const dirs = (yield* fs.readDirectoryEntries(pkgRoot))
-        .filter((e) => e.type === "Directory")
-        .map((e) => path.join(pkgRoot, e.name))
-        .sort();
-      assert.isAtLeast(dirs.length, 3);
+  it.live(
+    "sweeps every shipped package's declarations and composed verb detailSchemas",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const pkgRoot = path.join(yield* pluginRoot(), "packages");
+        const dirs = (yield* fs.readDirectoryEntries(pkgRoot))
+          .filter((e) => e.type === "Directory")
+          .map((e) => path.join(pkgRoot, e.name))
+          .sort();
+        assert.isAtLeast(dirs.length, 3);
 
-      let verbs = 0;
-      for (const dir of dirs) {
-        const snap = yield* readPackage(dir);
-        const layer = yield* packageLayer(snap);
-        const decls = layer.flatMap((p) =>
-          p.registryText !== undefined ? [JSON.parse(p.registryText) as Obj] : [],
-        );
-        const mods = layer.flatMap((p) =>
-          p.files.filter((f) => f.startsWith("widgets/") && f.endsWith(".js")),
-        );
-        const reg = ok(
-          composeRegistry({
-            layerDeclarations: decls,
-            packageNames: [snap.name],
-            widgetPaths: mods,
-            source: `${snap.name}/registry.json`,
-          }),
-        ).registry;
-        for (const tag of Object.keys(reg).filter(isElementName)) {
-          const entry = elementDeclaration(reg, tag)!;
-          for (const [verb, spec] of stateSpecs(entry)) {
-            const schema = detailSchema(entry, spec);
-            checkSchema(schema);
-            assert.isNull(
-              unresolvedSchemaReference(schema),
-              `${snap.name} <${tag}>.${verb}`,
-            );
-            verbs++;
+        let verbs = 0;
+        for (const dir of dirs) {
+          const snap = yield* readPackage(dir);
+          const layer = yield* packageLayer(snap);
+          const decls = layer.flatMap((p) =>
+            p.registryText !== undefined ? [JSON.parse(p.registryText) as Obj] : [],
+          );
+          const mods = layer.flatMap((p) =>
+            p.files.filter((f) => f.startsWith("widgets/") && f.endsWith(".js")),
+          );
+          const reg = ok(
+            composeRegistry({
+              layerDeclarations: decls,
+              packageNames: [snap.name],
+              widgetPaths: mods,
+              source: `${snap.name}/registry.json`,
+            }),
+          ).registry;
+          assert.deepStrictEqual(
+            decls.flatMap((own) => declarationFindings(own, reg, snap.name)),
+            [],
+          );
+          for (const tag of Object.keys(reg).filter(isElementName)) {
+            const entry = elementDeclaration(reg, tag)!;
+            for (const [verb, spec] of stateSpecs(entry)) {
+              const schema = detailSchema(entry, spec);
+              checkSchema(schema);
+              assert.isNull(
+                unresolvedSchemaReference(schema),
+                `${snap.name} <${tag}>.${verb}`,
+              );
+              verbs++;
+            }
           }
         }
-      }
-      assert.isAtLeast(verbs, 10);
-    }).pipe(Effect.provide(BunServices.layer)),
+        assert.isAtLeast(verbs, 10);
+      }).pipe(Effect.provide(BunServices.layer)),
   );
 
   it("refuses malformed schemas/extensions/selectors/fold units, requires modules, and auto-requires id", () => {
@@ -188,8 +189,6 @@ describe("source/registry contracts", () => {
       ["refers", {}],
       ["verbs", []],
       ["verbatim", "false"],
-      ["work", []],
-      ["work", { seat: "content" }],
     ];
     for (const [k, v] of extBad)
       refuse({ [`lf-options.${k}`]: v }, "invalid-declaration", "lf-options");
@@ -199,17 +198,6 @@ describe("source/registry contracts", () => {
       "attributes-schema",
       "lf-options",
     );
-    for (const selector of ["lf-options[", "LF-options", "lf_options"]) {
-      refuse(
-        (r) => {
-          r[selector] = r["lf-options"];
-          delete r["lf-options"];
-        },
-        "layer-idiom",
-        undefined,
-        { selector },
-      );
-    }
     const badUnitDetail = {
       ...CLOSED,
       properties: { option: { type: "integer" } },

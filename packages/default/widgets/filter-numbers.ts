@@ -8,10 +8,10 @@
  * never moves them. */
 import { Html, HtmlCommand, Mount, Schema, UiSchema } from "/vendor/effect-ui.js";
 import { nice, ticks } from "/vendor/ticks.esm.js";
-import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
+import { buttonView, controlAttributes } from "/runtime/lib/controls.js";
 import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
 import { clamp } from "/runtime/lib/rect.js";
-import { hold } from "/runtime/lib/widget-events.js";
+import { holdRevisions } from "/runtime/lib/widget-events.js";
 
 export const Range = Schema.Struct({
   from: Schema.NullOr(Schema.Number),
@@ -234,7 +234,7 @@ const Drag = Mount.makeStream("FilterNumbers.Drag", {}, (plot: HTMLElement) =>
     on("pointerdown", (event) => {
       if (event.button !== 0 || !(event.target instanceof HTMLElement)) return;
       plot.setPointerCapture(event.pointerId);
-      release = hold(plot);
+      release = holdRevisions(plot);
       finger = event.pointerType === "touch" ? event : null;
       const { lfEnd: end } = event.target.dataset;
       send(
@@ -395,7 +395,7 @@ export const NumberRange = Html.component({
       return h.input
         .key(which)
         .ref(EndField.at(which))
-        .attrs(offerAttributes("input", "lf-filter-end"))
+        .attrs(controlAttributes("input", "lf-filter-end"))
         .attrs({
           inputmode: "decimal",
           name: `${label} ${which}`,
@@ -442,7 +442,7 @@ export const NumberRange = Html.component({
         h.div.class("lf-filter-head").children(
           h.span.class("lf-filter-name").children(
             label,
-            actionPress(
+            buttonView(
               h,
               "mark",
               "lf-filter-off",

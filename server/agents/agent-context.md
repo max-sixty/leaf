@@ -23,6 +23,9 @@ keeps a turn going.
   line where the session has moved to a worktree its own list leaves out
   (`session-changes.ts`), or Antigravity's process has no recorded endpoint yet
   (`askForEndpoint` in `harnesses/antigravity.ts`).
+- **A plan the user sent back from its page** (`PermissionRequest`), on Claude Code: what
+  they chose and wrote there (`plan-mode.ts`). The delivery itself
+  follows at the next step.
 - **Stop** (`Stop`, `agent_before_settle`), except on Claude Code, where it only closes
   the turn: why the turn goes on (`remedies` again), with new input where no watch
   follows the turn.

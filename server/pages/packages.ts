@@ -23,7 +23,7 @@ import {
 import { readShipped } from "../platform/shipped-js";
 import { stripTypeScript } from "../platform/render-host";
 import { isShippedAssetPath, servedNames, tsToJsName } from "../platform/ts-names";
-import { readEnv, shellQuote } from "../platform/util";
+import { readEnv, shellJoin } from "../platform/util";
 import { findOnPath } from "../platform/which";
 import {
   joinErrors,
@@ -31,7 +31,7 @@ import {
   questionErrors,
   suggestionErrors,
 } from "../records/markup-checks";
-import { extractLayoutClasses, motionVarsFromCss } from "../source/css-lint";
+import { motionVarsFromCss } from "../source/css-lint";
 import { payloadError } from "../source/data";
 import { parseSourceDocument } from "../source/html";
 import {
@@ -67,7 +67,7 @@ import {
 import {
   composeRegistry,
   type ComposedRegistry,
-  declarationWarnings,
+  declarationFindings,
   elementDeclaration,
   findingsToRefusedError,
   HTML_NAME,
@@ -115,6 +115,9 @@ const PackageListEntrySchema = Schema.Struct({
   ...AvailablePackageSchema.fields,
   always: Schema.Boolean.annotateKey({
     description: "true for the default package composed into every page",
+  }),
+  path: Schema.String.annotateKey({
+    description: "directory of the copy a page selects by this name",
   }),
 }).annotate({ identifier: "PackageListEntry" });
 
@@ -171,11 +174,6 @@ export const PackageCheckResultSchema = Schema.Struct({
 });
 export type PackageCheckResult = typeof PackageCheckResultSchema.Type;
 
-export const PageLintPackagesResultSchema = Schema.Struct({
-  findings: Schema.Array(SourceFindingSchema),
-});
-export type PageLintPackagesResult = typeof PageLintPackagesResultSchema.Type;
-
 interface ShippedBrowserFacts extends BrowserLintDefaults {
   readonly runtimeProperties: PropertySet;
 }
@@ -219,13 +217,11 @@ export const readShippedBrowserFacts = Effect.fn("packages.readShippedBrowserFac
 
     const sources: Array<{ readonly kind: "css" | "js"; readonly text: string }> = [];
     const nonVendorCss: Array<string> = [];
-    let layoutsCss = "";
 
     for (const entry of entries) {
       if (entry.rel.endsWith(".css")) {
         sources.push({ kind: "css", text: entry.text });
         if (!isVendorPath(entry.rel)) nonVendorCss.push(entry.text);
-        if (entry.rel === "layouts.css") layoutsCss = entry.text;
       } else {
         sources.push({ kind: "js", text: entry.text });
       }
@@ -234,7 +230,6 @@ export const readShippedBrowserFacts = Effect.fn("packages.readShippedBrowserFac
     const facts: ShippedBrowserFacts = {
       runtimeProperties: collectSetProperties(sources, false),
       shippedMotionVars: motionVarsFromCss(nonVendorCss),
-      layoutClasses: extractLayoutClasses(layoutsCss),
     };
     shippedBrowserFactsCache.set(fs, facts);
     return facts;
@@ -487,6 +482,7 @@ export const cmdPackageList = Effect.fn("packages.cmdPackageList")(
       Effect.map(summarizePackage(each), (summary) => ({
         ...summary,
         always: each.name === "default",
+        path: each.root,
       })),
     );
     return { packages };
@@ -757,7 +753,7 @@ const typeFindings = Effect.fnUntraced(function* (
         values: { file: typesPath },
         text:
           `${typesPath} isn't what registry.json generates, so the widgets can't be ` +
-          `checked against it; run \`leaf package types ${shellQuote(pkg.root)}\``,
+          `checked against it; run \`${shellJoin("leaf", "package", "types", pkg.root)}\``,
       },
     ] satisfies ReadonlyArray<SourceFinding>;
   }
@@ -864,7 +860,7 @@ export const cmdPackageCheck = Effect.fn("packages.cmdPackageCheck")(function* (
     yield* checkRuns(root, declarations, scripts);
     const browserFacts = yield* readShippedBrowserFacts();
     const findings: Array<SourceFinding> = [
-      ...declarationWarnings(
+      ...declarationFindings(
         declarations,
         composition.registry,
         `${pkg.root}/registry.json`,
@@ -901,16 +897,16 @@ export const cmdPackageCheck = Effect.fn("packages.cmdPackageCheck")(function* (
  * `page/widgets/*.{js,ts}` modules, leaving ordinary authored page scripts and
  * styles outside `widgets/` untouched.
  */
-export const cmdLintPagePackages = Effect.fn("packages.cmdLintPagePackages")(function* (
-  rawPageDir: string,
+export const lintPagePackages = Effect.fn("packages.lintPagePackages")(function* (
+  page: string,
 ): Effect.fn.Return<
-  PageLintPackagesResult,
+  ReadonlyArray<SourceFinding>,
   PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
-  const pageDir = yield* canonicalPath(expandHome(rawPageDir, pathService));
+  const pageDir = yield* canonicalPath(page);
   const findings: Array<SourceFinding> = [];
 
   const record = yield* readLayerRecord(pageDir).pipe(
@@ -981,7 +977,7 @@ export const cmdLintPagePackages = Effect.fn("packages.cmdLintPagePackages")(fun
     );
   }
 
-  return { findings };
+  return findings;
 });
 
 /**

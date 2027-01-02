@@ -12,6 +12,7 @@ import {
   holdingElement,
   isElement,
   isText,
+  renderedUnder,
 } from "../shared/shadow-tree.js";
 import { isShadowRoot } from "../shared/shadow-host.js";
 
@@ -186,6 +187,19 @@ function drawnRange(sel: Selection) {
     if (!roots.length) return range;
     for (const root of roots) shadowRoots.add(root);
   }
+}
+/** Whether the user has words selected in `node`, from it or into it, so they are reading
+ *  there. A caret selects none, and a selection that only runs over `node`, as Select all
+ *  makes, says nothing of where they are. */
+export function selectsIn(node: Node | null) {
+  const selection = getSelection();
+  const range = node && holdsRange(selection) ? drawnRange(selection) : null;
+  if (!node || !selection || !range || isCaret(selection, range)) return false;
+  return (
+    !range.collapsed &&
+    (renderedUnder(range.startContainer, node) ||
+      renderedUnder(range.endContainer, node))
+  );
 }
 /** The words selected inside one shadow tree whose ends `pageRange` moves out to the
  *  host's edges, such as a term of a typeset formula, or "" where the selection holds all

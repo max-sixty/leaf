@@ -40,6 +40,11 @@ scheduling_policy = "durable_object"
 name = "PAGES"
 class_name = "VisitorSession"
 
+# What bounds the containers the site runs.
+[[durable_objects.bindings]]
+name = "SLOTS"
+class_name = "ContainerSlots"
+
 # A visitor's session object outlives deploys, so it must run the deployed release's
 # code. By default Cloudflare lets an object that keeps receiving requests run the
 # previous version for up to five minutes after a deploy, so an object would start
@@ -93,6 +98,10 @@ new_sqlite_classes = ["VisitorSession"]
 tag = "v6"
 deleted_classes = ["LeafSession"]
 
+[[migrations]]
+tag = "v7"
+new_sqlite_classes = ["ContainerSlots"]
+
 [observability]
 enabled = true
 
@@ -133,6 +142,10 @@ routes = []
   [[env.dev.durable_objects.bindings]]
   name = "PAGES"
   class_name = "VisitorSession"
+
+  [[env.dev.durable_objects.bindings]]
+  name = "SLOTS"
+  class_name = "ContainerSlots"
 
   [env.dev.durable_objects.code_update_strategy]
   mode = "immediate"
@@ -180,6 +193,10 @@ routes = []
   [[env.dev.migrations]]
   tag = "v6"
   deleted_classes = ["LeafSession"]
+
+  [[env.dev.migrations]]
+  tag = "v7"
+  new_sqlite_classes = ["ContainerSlots"]
 
   [env.dev.observability]
   enabled = true

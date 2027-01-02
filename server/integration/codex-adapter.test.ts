@@ -129,6 +129,8 @@ const codexTask = Effect.fnUntraced(function* (
     HOME: at("home"),
     XDG_STATE_HOME: at("state"),
     XDG_CONFIG_HOME: at("config"),
+    // VS Code opens a container's links itself, so no finding concerns one.
+    TERM_PROGRAM: "vscode",
     PATH:
       codexMode === "missing"
         ? `${pathService.dirname(process.execPath)}:/usr/bin:/bin`

@@ -13,7 +13,8 @@
  * the reveal, clearing, painting, focus and scrolling, and no route does them itself.
  * Wait for the revealed view to draw before measuring the landing. A box
  * the browser skips off screen (`content-visibility: auto`) is drawn for the
- * landing (`drawForLanding`), so its estimated size cannot throw off the jump.
+ * landing (readings/landing-scroll.js, `drawForLanding`), so its estimated size cannot
+ * throw off the jump.
  *
  * Travel is the one navigation owner. It runs every route to a thread above the thread
  * opening (thread-routes.js; records/thread/destination.js), and the moves that keep
@@ -80,12 +81,12 @@ import { placeHolder } from "../dom/geometry.js";
 import { leadingTitle } from "../readings/addressable-names.js";
 import { backgroundFlash } from "../dom/motion.js";
 import { builtIn, isElement, renderedParent } from "../shared/shadow-tree.js";
-import { nextFrame } from "../lib/frame-pass.js";
 import { stopReadingScrolls } from "../readings/reading-regions.js";
 import { stepping } from "../records/walks.js";
 import { History, type HistoryService } from "../records/history.js";
 import {
   alreadyShown,
+  drawForLanding,
   fitsRun,
   landedBox,
   landTarget,
@@ -148,7 +149,6 @@ import { createStateAtom, readAtom } from "../base/state-atom.js";
 import type { CapturedAnchor } from "../readings/anchor-resolution.js";
 import type { Anchor } from "../../types/domain.js";
 import type { Segment } from "../readings/passages.js";
-import { inlineStyle } from "../shared/dom-diff.js";
 import { ThreadDestinations, AnchorTravel } from "../records/app-services.js";
 
 // An earlier visible element in the same tree pointing at `target` through
@@ -203,39 +203,6 @@ export function scrollToFragment(element: LandingTarget) {
   });
 }
 
-// The box `at` stands in that the browser skips while it is out of view, or null,
-// read from the box's style rather than from whether it is skipped now: the boxes
-// between it and the view can be skipped while its own is drawn, as naming the
-// destination's anchor for its thread's card draws it. A box an earlier landing still
-// holds drawn (`drawForLanding`) counts though its style now reads `visible`.
-const drawnForLanding = new Map<Element, string>();
-const skippableBox = (at: Element | Range) => {
-  for (let box = placeHolder(at); box; box = renderedParent(box))
-    if (drawnForLanding.has(box) || getComputedStyle(box).contentVisibility === "auto")
-      return box;
-  return null;
-};
-
-// A skipped box takes its estimated size, so geometry read inside it, which the
-// browser lays out to answer, can disagree with the stretch drawn where the jump
-// lands; Firefox also keeps the box skipped until it meets the view at an update. On
-// text that breaks other than as its estimate assumes, such as base64 in Firefox,
-// that drew lines 26 past the destination. Drawn for the jump, the box lands where
-// it is read; two frames later the browser has found it in view, and it is released.
-function drawForLanding(box: Element) {
-  if (!(box instanceof HTMLElement) || drawnForLanding.has(box)) return;
-  drawnForLanding.set(box, inlineStyle(box).getPropertyValue("content-visibility"));
-  inlineStyle(box).setProperty("content-visibility", "visible");
-  nextFrame(() =>
-    nextFrame(() => {
-      const before = drawnForLanding.get(box);
-      drawnForLanding.delete(box);
-      if (before) inlineStyle(box).setProperty("content-visibility", before);
-      else inlineStyle(box).removeProperty("content-visibility");
-    }),
-  );
-}
-
 function placeScroll(
   { at, align, block = "center", when }: ScrollPlacement,
   walk = false,
@@ -243,13 +210,12 @@ function placeScroll(
   if (when && !when()) return;
   if (block === "fragment") scrollToFragment(at);
   else {
-    const skippable = skippableBox(landingNode(at));
-    if (skippable) drawForLanding(skippable);
+    const drawn = drawForLanding(landingNode(at));
     landTarget(at, {
       ...(align && { alignment: align }),
       // Estimated rows can change height as a glide draws them. Land while
       // drawForLanding still holds the destination at its measured size.
-      walk: walk && !skippable,
+      walk: walk && !drawn,
       block,
     });
   }

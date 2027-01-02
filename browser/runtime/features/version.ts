@@ -70,6 +70,7 @@ import {
   Scope,
   Stream,
 } from "/vendor/effect-ui.js";
+import { layerRoot } from "../shared/runtime-resource.js";
 import { syncScheduler } from "../base/effect-runtime.js";
 import { withRenderingHold } from "../base/rendering.js";
 import {
@@ -107,6 +108,7 @@ import { foldedWidgetsAtom } from "../state/widget-reading.js";
 import { DocumentLayout } from "../readings/content-layout.js";
 import { elementById, leafSurface, pageDocument } from "../readings/passages.js";
 import { sameControl } from "../readings/control-name.js";
+import { pointedPassage } from "../readings/reading-place.js";
 import { recentPlaceInput, underPointer } from "../readings/user-place.js";
 import {
   captureCarry,
@@ -127,13 +129,7 @@ import {
   stageWidgetDescriptors,
 } from "../records/widget-descriptors.js";
 import { warmWidgetModules } from "../records/widget-loader.js";
-import {
-  LIVE_ROOT,
-  PAGE_ROOT,
-  layerRoot,
-  pageUrl,
-  runtimeAtoms,
-} from "../state/context.js";
+import { LIVE_ROOT, PAGE_ROOT, pageUrl, runtimeAtoms } from "../state/context.js";
 import { Clock } from "../state/clock.js";
 import { servedReloadDigest } from "../state/document-identity.js";
 import { runtimeRootState } from "../state/root-state.js";
@@ -973,7 +969,8 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
         ): Install {
           latestAsked.set(false);
           const currentIntent = retainUserIntent();
-          const view = continuity.captureView();
+          const captured = continuity.captureView();
+          const view = { ...captured, pointed: pointedPassage(captured.page) };
           const editingContinuity = continuity.captureEditingContinuity();
           const live = pageDocument();
           const outgoing = shown();
@@ -1077,7 +1074,7 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
                 documentLayout.settle();
                 host.refreshLayout();
                 if (currentIntent()) {
-                  continuity.restoreView(view, currentIntent);
+                  await continuity.restoreThroughRevision(view, currentIntent);
                   restoreCarryScroll();
                   const control = underPointer();
                   unseen =

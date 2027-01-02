@@ -34,6 +34,7 @@ import { VIEWER_LOCK, canonicalPath, pluginRoot } from "../storage/files";
 import { sessionKey } from "../platform/session-paths";
 import { StateHome } from "../storage/state-home";
 import { Claims } from "./claims";
+import { Delivery } from "./delivery";
 import {
   claimActive,
   claudeEnv,
@@ -426,9 +427,11 @@ describe("agents/session-lifecycle contracts", () => {
     function* ({ dir, st, p }) {
       const codexHome = p.join(dir, "codex");
 
-      // 1 & 2. Desktop Codex unload keeps chat page; terminal daemon (`--listen unix://`) ends it.
+      // 1 & 2. Codex ends each session as its background process restarts, so a desktop
+      // chat and a terminal's loaded thread keep their page; an unsaved thread's ends.
       for (const [label, argv, keeps] of [
-        ["terminals", ["codex", "app-server", "--listen", "unix://"], false],
+        ["unsaved", ["codex", "app-server", "--listen", "unix://"], false],
+        ["terminals", ["codex", "app-server", "--listen", "unix://"], true],
         ["desktop", ["codex", "app-server", "--analytics-default-enabled"], true],
       ] as const) {
         const sid = `quit-${label}`;
@@ -442,6 +445,11 @@ describe("agents/session-lifecycle contracts", () => {
         yield* inEnv(
           { XDG_STATE_HOME: st, CODEX_HOME: codexHome },
           function* () {
+            if (label === "terminals") {
+              const locks = p.join(codexHome, "thread-writer-locks");
+              yield* (yield* FileSystem.FileSystem).makeDirectory(locks);
+              yield* (yield* FileLock).acquire(p.join(locks, `${sid}.lock`));
+            }
             const c = yield* Claims;
             const h: HarnessInstance = { name: "codex", session: sid, agent: "Codex" };
             const claim = yield* c.publish(page, yield* c.prepare(h, page, dir));
@@ -452,7 +460,7 @@ describe("agents/session-lifecycle contracts", () => {
             if (keeps) {
               assert.strictEqual(after!.claim.acquisition, claim.acquisition);
               assert.strictEqual(after!.session!.generation, before!.generation);
-              assert.isTrue(isTurnClosed(after!.session));
+              assert.strictEqual(isTurnClosed(after!.session), label === "desktop");
             }
           },
           { proc },
@@ -654,9 +662,66 @@ describe("agents/session-lifecycle contracts", () => {
             resumed.session!,
             yield* Sessions.use((s) => s.readState("s1")),
             live,
+            yield* DateTime.now,
           ),
         );
       });
+
+      // What a session took in has stopped once its process has ended, and not while the
+      // process still runs, as where a second terminal resumes the conversation, nor
+      // where the process that has ended is that of another session, which now holds the
+      // page.
+      for (const after of ["ended", "open twice", "held by another"] as const) {
+        const state = p.join(dir, `st-${after}`);
+        const pg = yield* makePage(dir, after);
+        const openTerminal = Effect.gen(function* () {
+          const opened = Bun.spawn(["sleep", "60"]);
+          yield* Effect.addFinalizer(() => Effect.sync(() => opened.kill()));
+          const end = Effect.promise(() => (opened.kill(), opened.exited));
+          return { extra: { CLAUDE_PID: String(opened.pid) }, end };
+        });
+        const terminal = yield* openTerminal;
+        yield* inClaude(
+          state,
+          "s1",
+          function* () {
+            yield* withActivatedPage(pg, () => Effect.void);
+            yield* cmdClaim(pg);
+            yield* hook("claude-code", "UserPromptSubmit", "s1", { prompt_id: "last" });
+            const comment = yield* addComment(pg, "Ready?");
+            const delivery = yield* Delivery;
+            yield* withPageTransaction(pg, {}, (t) =>
+              delivery
+                .recordPickup(t, [comment], { phase: "opened", session: "s1" })
+                .pipe(Effect.andThen(delivery.recordAck(t, comment.seq))),
+            );
+          },
+          { extra: terminal.extra },
+        );
+        if (after !== "open twice") yield* terminal.end;
+        const next = after === "held by another" ? "s2" : "s1";
+        if (next === "s2") {
+          const other = yield* openTerminal;
+          yield* inClaude(
+            state,
+            next,
+            function* () {
+              yield* hook("claude-code", "SessionStart", next, { source: "startup" });
+              yield* cmdClaim(pg);
+            },
+            { extra: other.extra },
+          );
+          yield* other.end;
+        }
+        yield* inClaude(state, next, function* () {
+          yield* hook("claude-code", "SessionStart", next, { source: "resume" });
+          const { answers } = (yield* workOf(pg)).work;
+          assert.deepStrictEqual(
+            answers.map(({ reason }) => [after, reason]),
+            [[after, after === "ended" ? "stopped" : "quiet"]],
+          );
+        });
+      }
 
       // 3. Moved vs copied background conversations, take-once, wake for left work, and untakable page notice.
       for (const first of ["end", "start"] as const) {
@@ -803,6 +868,13 @@ describe("agents/session-lifecycle contracts", () => {
         const [told, held] = yield* clear(from, to);
         assert.strictEqual(held, to);
         assert.include(told, page);
+        // The new agent hasn't seen what the user said in the conversation it follows, nor,
+        // where that one followed a clear too, in the one before.
+        assert.include(
+          told,
+          `messages in that conversation (session ${from}), and where it opens with this ` +
+            "note too, in the one named there",
+        );
         yield* inClaude(st, to, function* () {
           yield* endInst(from);
           assert.isTrue(yield* claimActive(page));

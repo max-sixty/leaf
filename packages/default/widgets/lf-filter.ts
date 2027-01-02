@@ -19,6 +19,7 @@ import {
   Component,
   Effect,
   Html,
+  HtmlCommand,
   Mount,
   Schema,
   Stream,
@@ -34,11 +35,11 @@ import {
   sourceText,
   widgetProps,
 } from "/runtime/leaf.js";
-import { listenEvents } from "/runtime/lib/effect-helpers.js";
+import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import {
-  actionPress,
-  offerAttributes,
+  buttonView,
+  controlAttributes,
   buttonAttributes,
   radioGroup,
   searchFieldMarks,
@@ -84,10 +85,7 @@ export const FilterScope = Html.component({
   },
 }).make({
   init: () => null,
-  update: {
-    Collected: ($, { reports }) => $.emit(ScopeMessage.Collected({ reports })),
-  },
-  parts: () => ({}),
+  update: ($, msg) => $.emit(msg),
 });
 
 const SelectionState = Schema.Literals(["all", "selected", "unselected"]);
@@ -107,6 +105,8 @@ const searchMarks = searchFieldMarks("lf-filter-search", {
   label: "Find",
 });
 
+const SearchRef = Html.ref("Filter.search", "input");
+
 const empty: Criteria = { query: "", fields: {}, ranges: {}, state: "all" };
 
 export const FilterKept = Kept.atom({
@@ -117,6 +117,7 @@ export const FilterKept = Kept.atom({
 
 const Message = UiSchema.TaggedEnum({
   Changed: { criteria: Criteria },
+  ClearedSearch: {},
   ToggleValue: { field: Schema.String, value: Schema.String },
   ClearField: { field: Schema.String },
   Ranged: { field: Schema.String, range: Range },
@@ -386,7 +387,7 @@ function renderFacetMenu(h: Html.H<Msg>, facet: FacetInfo) {
                 )
                 .children([
                   h.input
-                    .attrs(offerAttributes("input", "", { type: "checkbox" }))
+                    .attrs(controlAttributes("input", "", { type: "checkbox" }))
                     .attr("type", "checkbox")
                     .attr("name", `filter-${facet.field}`)
                     .checked(opt.checked)
@@ -457,6 +458,10 @@ export const Filter = Html.component({
   update: {
     Placed: ($, { lang }) => $.evolve({ spoken: lang }),
     Changed: ($, { criteria }) => applyCriteria($, criteria),
+    ClearedSearch: ($) =>
+      applyCriteria($, { ...$.reads.criteria, query: "" }).run(
+        HtmlCommand.focus(SearchRef, noop),
+      ),
     ToggleValue: ($, { field, value }) => {
       const prev = $.reads.criteria.fields[field] ?? [];
       const nextVals = prev.includes(value)
@@ -720,8 +725,11 @@ export const Filter = Html.component({
         searchFieldView(h, searchMarks, {
           value: criteria.query,
           input: (input) =>
-            input.value(criteria.query).on("input", ({ value }) => search(value)),
-          onClear: search(""),
+            input
+              .ref(SearchRef)
+              .value(criteria.query)
+              .on("input", ({ value }) => search(value)),
+          onClear: Message.ClearedSearch(),
         }),
         ...menuControls,
         selectionControls,
@@ -729,7 +737,7 @@ export const Filter = Html.component({
           .class("lf-filter-results")
           .children([
             h.span.attr("role", "status").children(statusText),
-            actionPress(
+            buttonView(
               h,
               "symbol",
               undefined,

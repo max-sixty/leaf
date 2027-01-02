@@ -1,6 +1,8 @@
 Third-party licenses for jsdiff
 
 ===== diff 10.0.1 (BSD-3-Clause) =====
+Source: https://github.com/kpdecker/jsdiff
+
 BSD 3-Clause License
 
 Copyright (c) 2009-2015, Kevin Decker <kpdecker@gmail.com>

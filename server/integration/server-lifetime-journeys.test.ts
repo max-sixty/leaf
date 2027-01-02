@@ -107,6 +107,7 @@ const startLeaf = Effect.fnUntraced(function* (
   const ready = JSON.parse(yield* waitFirstLine(server.stdout)) as {
     readonly url: string;
     readonly lifetime: string;
+    readonly stop?: string;
   };
   return { server, ready };
 });
@@ -756,7 +757,7 @@ describe("integration/server-lifetime-journeys", () => {
             assert.isUndefined(yield* PageServices.use((s) => s.readService(pTemp)));
             assert.isNull(yield* Claims.use((c) => c.read(pTemp)));
           }).pipe(Effect.provide(makeFastLayer(envFor("harness-t"))));
-          process.kill(tempProc.pid, "SIGINT");
+          yield* spawner.exitCode(ChildProcess.make("sh", ["-c", tempReady.stop!]));
           yield* tempProc.exitStatus;
 
           // 6. Temporary server ends automatically when caller shell exits (direct launcher & macOS sandbox-exec).

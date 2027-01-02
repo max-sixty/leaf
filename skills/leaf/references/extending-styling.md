@@ -15,7 +15,11 @@ components, state, data, and keyboard commands.
   isn't inherited, so set `--lf-full-height: inherit` on the widget and on each wrapper
   down to the part that fills, and `--lf-holds-height: 1` on a column that scrolls.
 - **Room before the module loads**: size `lf-tag[inert][aria-busy]`, which matches only
-  the placeholder, inside `@media screen`.
+  the placeholder, inside `@media screen`. The reader sees the page this way before
+  Leaf's own code has loaded, so a placeholder as tall as what the widget draws keeps the
+  words under it still. Where an attribute of the widget names a picture from `leaf page
+  media`, `data-lf-media-width` and `data-lf-media-height` on the widget give the
+  picture's size in pixels, or the greatest width and height of several.
 - **Dragging or scrubbing**: call `hold` from `/runtime/lib/widget-events.js` on the
   element as it starts, and what that returns as it ends, so that no revision replaces
   what the user is holding.

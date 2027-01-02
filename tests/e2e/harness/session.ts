@@ -37,6 +37,11 @@ export function exampleMediaDir(): string {
   );
 }
 
+/** An example's media file, by the name `leaf page media` gives it. The assets repository
+ *  names its files by digest alone, without a picture's size. */
+export const exampleMediaBytes = (name: string): Buffer =>
+  fs.readFileSync(path.join(exampleMediaDir(), name.replace(/\.\d+x\d+(?=\.)/, "")));
+
 /** This checkout's launcher. */
 export const LEAF = path.join(REPO_ROOT, "bin", "leaf");
 

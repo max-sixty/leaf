@@ -1,4 +1,4 @@
-/** The headings Leaf draws over a playground's presets, choices and scene. */
+/** The headings Leaf draws over a playground's presets, choices and view. */
 import type { Page } from "playwright/test";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage } from "../../harness/serve.ts";
@@ -43,12 +43,12 @@ for (const controls of ["top", "rail"])
       ),
     );
     await openPage(page, served.url);
-    const drawn = ["sent: Choices", "presets: Presets", "unsent: Scene"];
+    const drawn = ["sent: Choices", "presets: Presets", "unsent: View"];
     expect(await headings(page)).toEqual(drawn);
     const group = (name: string) => page.getByRole("group", { name, exact: true });
     await expect(group("Presets")).toHaveAttribute("id", "presets");
     await expect(group("Choices")).toHaveAttribute("id", "settings");
-    await expect(group("Scene")).toHaveAttribute("id", "seen-in");
+    await expect(group("View")).toHaveAttribute("id", "seen-in");
     await expect(group("Size")).toHaveAttribute("id", "size");
 
     await page.setViewportSize({ width: 390, height: 844 });
@@ -81,7 +81,7 @@ ${FOOTER}</form>`,
   }
 });
 
-test("a playground that sends nothing is headed Scene once", async ({
+test("a playground that sends nothing is headed View once", async ({
   page,
   serve,
 }) => {
@@ -94,8 +94,8 @@ test("a playground that sends nothing is headed Scene once", async ({
     ),
   );
   await openPage(page, served.url);
-  expect(await headings(page)).toEqual(["look: Scene"]);
-  await expect(page.getByRole("group", { name: "Scene", exact: true })).toHaveCount(1);
+  expect(await headings(page)).toEqual(["look: View"]);
+  await expect(page.getByRole("group", { name: "View", exact: true })).toHaveCount(1);
 });
 
 // The headings stand in a gutter of their own, so the first setting starts level with its

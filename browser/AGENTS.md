@@ -196,7 +196,14 @@ tooltip alone.
   a walk to another place on the page scrolls smoothly, so the reader keeps their line
   and sees which way they went. Where the page stays put and the user steps in runs, as
   through a timeline, a card's threads or a diff's folds, each step shows its result at
-  once. What a user puts away may move as it goes, while what stays closes up at once.
+  once.
+- **A change moves whole or not at all.** Where one part of it travels, each part that
+  changes place with it travels too, over the same time and on the same curve. One part
+  that jumps into place spoils the motion beside it. So what leaves a row or a list gives
+  its room back as it goes, as `foldBlock` (`runtime/dom/motion.js`) and a walk's finished
+  pip (`styles/floating-panel.css`, `.lf-stop-left`) do, and the layout carries the rest.
+  A still can't show such a jump, so read `leaf-dev probe --animations`, whose `jumps`
+  lists each part that jumped beside one that moved.
 - Motion the user waits on stays under 300 ms. A result shows as soon as it is ready: a
   waiting indicator may be delayed, but never stays up for a minimum time. Typing never
   tweens the field, its box or a list it filters.

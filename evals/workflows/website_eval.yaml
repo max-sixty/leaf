@@ -384,11 +384,7 @@ cases:
       page: alert-review
       moves:
         - comment: "which alert was the worst?"
-          on:
-            {
-              element: ar-next,
-              quote: "Payments on-call was paged 158 times in week 38",
-            }
+          on: { element: ar-context, quote: "Of last week’s 158 pages" }
         - reply: "and which one was actually useful?"
     assert: *truthful
   visit-alert-review-2:
@@ -1156,8 +1152,8 @@ cases:
         - comment: "why so much for that and only 4% for random?"
           on:
             {
-              element: sort-lede,
-              quote: "sorting an already ascending slice got 89% faster",
+              element: sort-background,
+              quote: "sorting an already ascending slice took 89% less time",
             }
         - reply: "is real data ever already sorted though"
     assert: *truthful

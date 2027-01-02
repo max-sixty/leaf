@@ -424,7 +424,7 @@ test("what the agent is doing moves no one reading below its thread @firefox @we
   await turns({ call: null }, "Reading.");
   const busy = "Claude is busy and hasn’t seen this yet.";
   await expect(line).toHaveText(busy);
-  await page.locator("#h").click();
+  await below.click();
   await rendered(page);
   before = await top();
   await turns({ call }, "Reading on.");
@@ -434,15 +434,8 @@ test("what the agent is doing moves no one reading below its thread @firefox @we
   await expect(line).toContainText(call);
 });
 
-test("what the agent is doing moves no message being read in a margin card @firefox @webkit", async ({
-  page,
-  serve,
-}) => {
-  const served = await serve(PANEL_PAGE);
-  const root = await appendComment(served, "Is the hall free in June?", {
-    anchor: { element: "h-how" },
-  });
-  const { id: second } = await appendUserReply(served, root, "And in July?");
+// Has the served state say what the user's messages wait for, and the page read it.
+async function serveWaits(page: Page, served: Awaited<ReturnType<ServeFixture>>) {
   let waits_on: { call: string | null } | null = null;
   await page.route("**/api/state*", async (route) => {
     const { response, body } = await fetchWholeState<ServedState>(route);
@@ -456,21 +449,34 @@ test("what the agent is doing moves no message being read in a margin card @fire
       json: { ...body, workflows },
     });
   });
+  return async (call: string | null) => {
+    waits_on = { call };
+    // Another thread has the page read its state again.
+    await appendComment(served, "Elsewhere.", { anchor: { element: "how-cap" } });
+    await told(page);
+    await rendered(page);
+  };
+}
+const LONG_CALL = "Run the full test suite, then count the lines it writes";
+
+test("what the agent is doing moves no message being read in a margin card @firefox @webkit", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(PANEL_PAGE);
+  const root = await appendComment(served, "Is the hall free in June?", {
+    anchor: { element: "h-how" },
+  });
+  const { id: second } = await appendUserReply(served, root, "And in July?");
+  const waits = await serveWaits(page, served);
   await openPage(page, served.url);
   const thread = await openMarginCard(page, root, "h-how");
   const lines = thread.locator(".lf-msg-wait");
   const read = byEvent(thread, second);
   await rendered(page);
   const before = await read.boundingBox();
-  for (const call of [
-    null,
-    "Run the full test suite, then count the lines it writes",
-  ]) {
-    waits_on = { call };
-    // Another thread has the page read its state again.
-    await appendComment(served, "Elsewhere.", { anchor: { element: "how-cap" } });
-    await told(page);
-    await rendered(page);
+  for (const call of [null, LONG_CALL]) {
+    await waits(call);
     await expect(lines).toHaveText(["", ""]);
     expect(await read.boundingBox()).toEqual(before);
   }
@@ -485,6 +491,23 @@ test("a new step shows at once in the thread being written in (scrolls)", async 
 
 test.describe("agent replies", () => {
   test.use({ watchShifts: false });
+
+  test("an open margin card says what its last message waits for @firefox @webkit", async ({
+    page,
+    serve,
+  }) => {
+    const served = await serve(PANEL_PAGE);
+    const root = await appendComment(served, "Is the hall free in June?", {
+      anchor: { element: "h-how" },
+    });
+    const waits = await serveWaits(page, served);
+    await openPage(page, served.url);
+    const line = (await openMarginCard(page, root, "h-how")).locator(".lf-msg-wait");
+    await waits(null);
+    await expect(line).toHaveText("Claude is busy and hasn’t seen this yet.");
+    await waits(LONG_CALL);
+    await expect(line).toContainText(LONG_CALL);
+  });
 
   test("a plain agent question can be opened and answered (title)", async ({
     page,

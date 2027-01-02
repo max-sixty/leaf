@@ -507,9 +507,13 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
         const pagesOut: Array<Readonly<Record<string, unknown>>> = [];
         for (const [pageDir, listing] of live) {
           const preview = yield* pageServices.isPreview(pageDir);
+          const service = yield* pageServices.readService(pageDir);
           pagesOut.push({
             page_key: listing.page_key,
-            url: listing.url,
+            url:
+              service === undefined
+                ? listing.url
+                : (yield* pageServices.pageLinks(listing.url, service)).userUrl,
             title: listing.title,
             threads: listing.threads,
             activity: listing.activity,
@@ -718,6 +722,8 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
           const facts: Array<PageFacts> = [];
           for (const resolved of held) {
             const pageDir = resolved.claim.page;
+            // The user can't meet anything left on a stopped page.
+            if ((yield* pageServices.readService(pageDir))?.enabled === false) continue;
             // Skip an unreadable page or broken source so remaining held pages still check.
             const events = yield* readEvents(pageDir).pipe(
               Effect.catchIf(isPermissionDenied, () => Effect.undefined),

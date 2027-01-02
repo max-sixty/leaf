@@ -393,6 +393,17 @@ const bundles = {
   // absolute offsets from the grid, and keeps its `grid-area`, from which a browser
   // measures those offsets instead, so it is drawn off the picture. The edit drops the
   // area as it pins the box. Remove it once a release does.
+  //
+  // Works around SnapDOM 3.11.1: a capture makes Chrome report a diff's lines as not
+  // drawn for a frame, so a comment box anchored to one stands at the window's corner.
+  // SnapDOM forces each `content-visibility: auto` box near the crop to `visible` while
+  // it clones, then puts the old style back. Chrome then treats the box as newly `auto`
+  // and, in the next frame's animation callbacks, reports its contents skipped
+  // (`checkVisibility`) though they are painted. The edit forces only a box whose
+  // contents the browser is skipping, read from its first child, so a box on screen is
+  // never touched. WebKit can leave an `auto` box's contents out of an SVG image, so the
+  // other edit draws the box's copy `visible`, as SnapDOM's own forcing would have. Remove
+  // both once a release leaves drawn boxes alone.
   snapdom: () => ({
     out: `${assets}/vendor/snapdom.esm.js`,
     entryPoints: [input("entries/snapdom/entry.mjs")],
@@ -407,6 +418,14 @@ const bundles = {
           [
             'c.style.position="absolute",c.style.left=`${B}px`',
             'c.style.position="absolute",c.style.gridArea="auto",c.style.left=`${B}px`',
+          ],
+          [
+            '==="auto"&&o.push(Jf(i,[["content-visibility","visible"]]))',
+            '==="auto"&&!i.firstElementChild?.checkVisibility({contentVisibilityAuto:!0})&&o.push(Jf(i,[["content-visibility","visible"]]))',
+          ],
+          [
+            "if(p.__bgClipTextFix&&e&&e.style&&(",
+            'if(p["content-visibility"]==="auto"&&e.style?.setProperty("content-visibility","visible","important"),p.__bgClipTextFix&&e&&e.style&&(',
           ],
         ],
       },
@@ -723,6 +742,15 @@ const bundles = {
   // Works around rrweb 2.4.2: in Safari the recorder leaves two hidden frames in the page,
   // for DOM methods no script has replaced. Leaf replaces none, so the edit has rrweb use
   // the page's own.
+  //
+  // Works around rrweb 2.4.2: it reads `contentDocument` of every frame, and WebKit logs a
+  // console error for each read of a sandboxed frame without `allow-same-origin`, such as
+  // a live sample's. That read returns null anyway, so the edit takes the null unread.
+  //
+  // Works around rrweb 2.4.2: a picture asks every element for its scroll position, and the
+  // question lays out all that `content-visibility` has left alone, so a long diff froze as
+  // it opened. The edit asks only what the browser has rendered, so a picture leaves out
+  // where a box it skips was scrolled to.
   "rrweb-record": () => ({
     out: `${assets}/vendor/rrweb-record.esm.js`,
     entryPoints: [input("entries/rrweb/record.ts")],
@@ -743,8 +771,31 @@ const bundles = {
           ],
           ["if (isUntaintedAccessors && isUntaintedMethods) {", "{"],
           [
+            "if (!newlyAddedElement) {\n\t\tif (n.scrollLeft)",
+            "if (!newlyAddedElement && n.checkVisibility({ contentVisibilityAuto: true })) {\n\t\tif (n.scrollLeft)",
+          ],
+          [
+            '!!iframe.contentDocument && !iframe.matches("[sandbox]:not([sandbox~=\\"allow-same-origin\\" i])")',
+            "!!frameDocument(iframe)",
+          ],
+          [
+            'target.hasAttribute("src") && target.contentDocument)',
+            'target.hasAttribute("src") && frameDocument(target))',
+          ],
+          [
+            "if (!n.contentDocument) attributes.rr_src",
+            "if (!frameDocument(n)) attributes.rr_src",
+          ],
+          [
+            'if (!target.contentDocument) attributeName = "rr_src"',
+            'if (!frameDocument(target)) attributeName = "rr_src"',
+          ],
+          [
             "export { record };",
-            "let closedRootOf = () => null;\n" +
+            "function frameDocument(frame) {\n" +
+              "  return frame.matches('[sandbox]:not([sandbox~=\"allow-same-origin\" i])') ? null : frame.contentDocument;\n" +
+              "}\n" +
+              "let closedRootOf = () => null;\n" +
               "const readClosedRoots = (read) => { closedRootOf = read; };\n" +
               "export { record, readClosedRoots };",
           ],

@@ -5,12 +5,44 @@
  * it will once it holds a word (`read`). Both the live preview and the editing commands
  * share this reading through CodeMirror's `reading` StateField.
  */
-import { StateField } from "/vendor/codemirror.esm.js";
+import { EditorView, Facet, StateEffect, StateField } from "/vendor/codemirror.esm.js";
+import { leadingColumns } from "../../shared/code-hang.js";
 import { LEAF } from "../../shared/markdown-dialect.js";
 import { placedMarkdownTokens, isBlockPlacement } from "../../shared/markdown.js";
 import type { EditorState, Line, Text, Transaction } from "@codemirror/state";
 import type { Token } from "markdown-it";
 import type { BlockPlacement, PlacedToken } from "../../shared/markdown.js";
+
+/** What an editor's owner tells it that its source doesn't say. */
+export type MarkdownEditorOptions = {
+  /** The address to draw a picture from, for the one its source writes. */
+  readonly picture?: (src: string) => string;
+  /** Whether a link leaves the page, and so takes the mark drawn after one. */
+  readonly leaves?: (href: string) => boolean;
+};
+export const options = Facet.define<
+  MarkdownEditorOptions,
+  Required<MarkdownEditorOptions>
+>({
+  combine: ([given]) => ({
+    picture: (src) => src,
+    leaves: () => false,
+    ...given,
+  }),
+});
+
+const arrive = StateEffect.define<null>();
+/** Whether the user has been in the editor yet. An editor that holds this shows no syntax
+ * until they have, since its caret starts at the source's start. The text field holds none,
+ * as it builds its editor when the user arrives. */
+export const arrived = StateField.define({
+  create: () => false,
+  update: (was, tr) => was || tr.effects.some((effect) => effect.is(arrive)),
+  provide: () =>
+    EditorView.focusChangeEffect.of((_state, focusing) =>
+      focusing ? arrive.of(null) : null,
+    ),
+});
 
 export type StateTarget = { state: EditorState; dispatch: (tr: Transaction) => void };
 type PlacedTokens = ReturnType<typeof placedMarkdownTokens>;
@@ -34,6 +66,7 @@ export const reveals = (
   to: number,
   inclusiveEnd: boolean = true,
 ) =>
+  state.field(arrived, false) !== false &&
   state.selection.ranges.some((range) =>
     range.empty
       ? (inclusiveEnd ? range.from <= to : range.from < to) && range.to >= from
@@ -95,14 +128,6 @@ function read(source: string, word: number | null): PlacedTokens {
   );
 }
 
-// Columns of leading whitespace, a tab reaching the next multiple of four, as the
-// renderer counts them.
-const columns = (text: string) => {
-  let col = 0;
-  for (const ch of text) col = ch === "\t" ? col + 4 - (col % 4) : col + 1;
-  return col;
-};
-
 const LIST = /^(bullet|ordered)_list_open$/;
 
 /** A list item as the field draws it: its number in its list, null where the list is
@@ -131,8 +156,8 @@ function readItems(placed: PlacedTokens, doc: Text) {
       0,
     );
     eachLine(doc, reading.end, Math.min(block.to, doc.length), (line) => {
-      const rest = doc.sliceString(opened(line, quotes), line.to);
-      if (columns(rest.slice(0, indentation(rest))) >= indent)
+      // The renderer counts a tab as reaching the next multiple of four.
+      if (leadingColumns(doc.sliceString(opened(line, quotes), line.to), 4) >= indent)
         reading.end = Math.min(block.to, line.to + 1);
     });
   };

@@ -2839,27 +2839,26 @@ img[data-lf-media-zoom] {
    arrives. */
 [data-lf-one-mark] {
   isolation: isolate;
-  /* Forced colors draw every border, a bare one's too, and mark the chosen row with an
-     outline, so there the mark shows in place. */
-  @media (forced-colors: active) {
-    --lf-motion-mark: 0s;
-  }
 }
-[data-lf-mark-travels] {
-  position: relative;
-  background-color: transparent !important;
-  border-color: transparent !important;
-  &::before {
-    content: "";
-    position: absolute;
-    box-sizing: border-box;
-    z-index: -1;
-    border-radius: inherit;
-    pointer-events: none;
+/* Forced colors draw every border, a bare one's too, and mark the chosen row with an
+   outline, so there the mark shows in place. */
+@media (forced-colors: none) {
+  [data-lf-mark-travels] {
+    position: relative;
+    background-color: transparent !important;
+    border-color: transparent !important;
+    &::before {
+      content: "";
+      position: absolute;
+      box-sizing: border-box;
+      z-index: -1;
+      border-radius: inherit;
+      pointer-events: none;
+    }
   }
-}
-.lf-row[aria-current][data-lf-mark-travels] {
-  isolation: auto;
+  .lf-row[aria-current][data-lf-mark-travels] {
+    isolation: auto;
+  }
 }
 /* The row of the thread whose passage the pointer is on (`.lf-mark-hover`,
    annotations/comment-marks.js, `paintRow`) wears the wash of its lit words, so the row

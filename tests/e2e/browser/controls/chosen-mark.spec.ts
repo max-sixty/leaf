@@ -51,7 +51,7 @@ test(
       .join("");
     const served = await serve(
       leafPage("Trip", `<lf-tabs id="trip">${panels}</lf-tabs>`, {
-        head: "<style>:root { --lf-motion-mark: 60s; }</style>",
+        head: "<style>:root { --lf-motion-fold: 60s; }</style>",
       }),
     );
     await page.emulateMedia({ reducedMotion: "no-preference" });

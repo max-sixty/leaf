@@ -53,7 +53,7 @@ function drawnAt(mark: Element) {
 
 // Draws `to`, the mark now in `set`, on its way there from `from`.
 function travel(set: Element, from: DOMRect, to: Element) {
-  const ms = motionTime("--lf-motion-mark", to);
+  const ms = motionTime("--lf-motion-fold", to);
   if (!motionPlays() || !(ms > 0)) return;
   const { top, right, bottom, left } = paddingBox(to);
   const { backgroundColor, borderColor, borderStyle, borderWidth } =

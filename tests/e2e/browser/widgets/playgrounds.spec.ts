@@ -2757,6 +2757,9 @@ test("plain choice sent marks track their input, stay together on hidden-input t
     border: 1px solid var(--lf-border);
     text-align: center;
   }
+  /* As wide in every font, and nearly as wide as the tile. */
+  .tile-choice b { display: inline-block; inline-size: 50px; overflow: hidden; }
+  .shrunk-choice input { appearance: none; inline-size: 0; block-size: 0; margin: 0; }
   .tile-choice input {
     position: absolute;
     inset: 0;
@@ -2780,6 +2783,7 @@ test("plain choice sent marks track their input, stay together on hidden-input t
       <label id="tile-a" class="tile-choice"><input type="radio" name="tile" value="a" /><b>A</b></label>
       <label id="tile-b" class="tile-choice"><input type="radio" name="tile" value="b" checked /><b>At once</b></label>
     </fieldset>
+    <label id="shrunk" class="shrunk-choice"><input type="radio" name="shrunk" value="a" checked />Shrunk</label>
     <button type="submit">Pick</button>
   </form>
 </lf-playground>`,
@@ -2842,6 +2846,9 @@ test("plain choice sent marks track their input, stay together on hidden-input t
     if (isBox) expect(g.beforeRadius).not.toBe("50%");
     else expect(g.beforeRadius).toBe("50%");
   }
+
+  // An input that page CSS shrinks out of sight still carries a mark the user can see.
+  expect((await badgeGeometry("#shrunk")).beforeSize).toBe(12);
 
   // Unchecking a sent checkbox leaves its empty box uncovered and drops the tick badge so
   // it never reads as still checked or floats a badge over neighboring rows.

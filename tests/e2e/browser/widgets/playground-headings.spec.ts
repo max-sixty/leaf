@@ -81,10 +81,7 @@ ${FOOTER}</form>`,
   }
 });
 
-test("a playground that sends nothing is headed View once", async ({
-  page,
-  serve,
-}) => {
+test("a playground that sends nothing is headed View once", async ({ page, serve }) => {
   const served = await serve(
     playground(
       "top",

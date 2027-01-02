@@ -588,7 +588,7 @@ lf-playground[controls="rail"] {
     }
   }
   :where(input[type="color"]) {
-    min-inline-size: 3rem;
+    inline-size: max(3rem, 100%);
     padding: var(--lf-sp-1);
     border: 1px solid var(--lf-rule);
     border-radius: var(--lf-r);

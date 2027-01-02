@@ -321,7 +321,7 @@ describe("render/screens & browser-check gating", () => {
   );
 
   it.live(
-    "skips unused alternate scheme and question walk, emulates on Chromium, and reopens on Firefox",
+    "skips unused alternate scheme and question walk, and draws the other scheme in the same page",
     () =>
       Effect.scoped(
         Effect.gen(function* () {
@@ -406,17 +406,16 @@ describe("render/screens & browser-check gating", () => {
               return { shots: [shot], more: false };
             });
 
-          const fakeBrowser = (name: string) =>
-            ({ browserType: () => ({ name: () => name }) }) as never;
+          const fakeBrowser = {} as never;
 
           const sortedOpened = () =>
             [...opened].sort(([s1, w1], [s2, w2]) =>
               `${s1}:${w1}`.localeCompare(`${s2}:${w2}`),
             );
 
-          // 1. Single scheme, no questions on Chromium
+          // 1. Single scheme, no questions
           const first = yield* saveScreens(
-            fakeBrowser("chromium"),
+            fakeBrowser,
             "http://page/",
             { arrangement: [], hasQuestions: false },
             pageDir,
@@ -436,11 +435,11 @@ describe("render/screens & browser-check gating", () => {
             ["desktop-1280px-1.png", "widest-1920px.png", "phone-390px-1.png"],
           );
 
-          // 2. Dual scheme + questions on Chromium -> emulates in-place, walks q
+          // 2. Dual scheme + questions -> emulates in-place, walks q
           opened.length = 0;
           schemesToReturn = ["light", "dark"];
           const second = yield* saveScreens(
-            fakeBrowser("chromium"),
+            fakeBrowser,
             "http://page/",
             { arrangement: [], hasQuestions: true },
             pageDir,
@@ -460,35 +459,6 @@ describe("render/screens & browser-check gating", () => {
             [
               "desktop-1280px-1.png",
               "1280px-question-1.png",
-              "widest-1920px.png",
-              "dark-1280px.png",
-              "phone-390px-1.png",
-            ],
-          );
-
-          // 3. Dual scheme on Firefox -> fresh context instead of emulateMedia
-          opened.length = 0;
-          emulated.length = 0;
-          const third = yield* saveScreens(
-            fakeBrowser("firefox"),
-            "http://page/",
-            { arrangement: [], hasQuestions: false },
-            pageDir,
-            desktop,
-            "light",
-            { hooks: { open: fakeOpen as never, questions: fakeQuestions as never } },
-          ).pipe(Effect.provide(stateLayer));
-
-          assert.deepStrictEqual(sortedOpened(), [
-            ["dark", "dark desktop screen", false],
-            ["light", "desktop screens", false],
-            ["light", "phone screens", true],
-          ]);
-          assert.deepStrictEqual(emulated, []);
-          assert.deepStrictEqual(
-            third.files.map((f) => pathService.basename(f.file)),
-            [
-              "desktop-1280px-1.png",
               "widest-1920px.png",
               "dark-1280px.png",
               "phone-390px-1.png",

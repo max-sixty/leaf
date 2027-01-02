@@ -9,6 +9,8 @@ import {
   appendAgentReply,
   appendComment,
   center,
+  EDITOR_ROOTS,
+  type EditorRootsWindow,
   pastePngFromClipboard,
   storedDrafts,
   textField,
@@ -16,7 +18,7 @@ import {
 } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
-import { samplePng, tokenColor } from "../harness/rings.ts";
+import { ringsDrawn, samplePng, tokenColor } from "../harness/rings.ts";
 import { leafPage, type ServedPage, startServer } from "../harness/serve.ts";
 import {
   openPage,
@@ -437,6 +439,124 @@ test("new session keeps its words and picture until sent and records one launch"
   await expect(prompt).toHaveJSProperty("value", "");
   await expect(picture).toHaveCount(0);
   await page.keyboard.press("Escape");
+});
+
+test("new session starts in the harness and model picked from its ⋯", async ({
+  page,
+  serve,
+}) => {
+  await page.addInitScript(EDITOR_ROOTS);
+  const served = await serve(FLEET, ON_FLEET);
+  const model = (id: string, name: string) => ({ id, name });
+  await served.setData("fleet-sessions", {
+    agent: null,
+    sessions: [],
+    models: {
+      "claude-code": [model("opus", "Opus")],
+      antigravity: [
+        model("neon-high", "Gemini Neon (High)"),
+        model("neon-low", "Gemini Neon (Low)"),
+      ],
+    },
+  });
+  await openPage(page, served.url);
+  const dialog = page.getByRole("dialog", { name: "New session" });
+  const prompt = textField(dialog, { name: "Prompt", exact: true });
+  const options = dialog.getByRole("button", { name: "Options", exact: true });
+  const harness = (name: string) => dialog.getByRole("radio", { name });
+  const models = dialog.getByRole("combobox", { name: "Model" });
+  const chosen = (name: string) =>
+    dialog.getByRole("button", { name: `Options: ${name}` });
+  await page.getByRole("button", { name: "New session" }).click();
+  await writeField(prompt, PROMPT);
+
+  // By pointer the caret stays in the words, and a pick moves nothing under it.
+  await options.click();
+  await expect(harness("Claude Code")).toBeChecked();
+  const places = async () => [await field(), await harness("Codex").boundingBox()];
+  const field = async () => (await prompt.boundingBox())!;
+  const before = await places();
+  await harness("Antigravity").click();
+  await expect(harness("Antigravity")).toBeChecked();
+  expect(await places()).toEqual(before);
+  await expect(prompt).toBeFocused();
+
+  // Escape puts the row away before the box, and so does writing on.
+  await page.keyboard.press("Escape");
+  await expect(harness("Codex")).toBeHidden();
+  await expect(chosen("Antigravity")).toBeVisible();
+  await chosen("Antigravity").click();
+  await expect(harness("Antigravity")).toBeChecked();
+  await page.keyboard.type(" once");
+  await expect(harness("Codex")).toBeHidden();
+  await expect(prompt).toHaveJSProperty("value", `${PROMPT} once`);
+
+  // The words never run under the choice, which takes a row of its own once they reach it.
+  const standing = () =>
+    dialog.evaluate((box) => {
+      const roots = (window as unknown as EditorRootsWindow).editorRoots!;
+      const root = roots.get(box.querySelector("leaf-text")!)!;
+      const name = box.querySelector(".lf-field-chosen")!.getBoundingClientRect();
+      const walk = document.createTreeWalker(
+        root.querySelector(".cm-content")!,
+        NodeFilter.SHOW_TEXT,
+      );
+      const rows: DOMRect[] = [];
+      while (walk.nextNode()) {
+        const range = document.createRange();
+        range.selectNodeContents(walk.currentNode);
+        rows.push(...range.getClientRects());
+      }
+      const beside = rows.filter((row) => row.bottom > name.top);
+      return beside.some((row) => row.right > name.left)
+        ? "under"
+        : beside.length > 0
+          ? "beside"
+          : "on its own row";
+    });
+  const stood = new Set<string>();
+  for (let word = 0; word < 16; word += 1) {
+    await page.keyboard.type(" again");
+    await rendered(page);
+    stood.add(await standing());
+  }
+  expect([...stood].toSorted()).toEqual(["beside", "on its own row"]);
+  await writeField(prompt, PROMPT);
+
+  // By key the row takes focus, and Return, as Escape, goes back to the words.
+  await page.keyboard.press("Tab");
+  await expect(chosen("Antigravity")).toBeFocused();
+  // Its own ring is the only one: the words' goes as focus leaves them.
+  expect((await ringsDrawn(page)).map((ring) => ring.focused)).toEqual([true]);
+  await page.keyboard.press("Enter");
+  await expect(harness("Antigravity")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(harness("Antigravity")).toBeHidden();
+  await expect(prompt).toBeFocused();
+  for (const key of ["Tab", "Enter"]) await page.keyboard.press(key);
+  await expect(harness("Antigravity")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(models).toBeFocused();
+  await models.selectOption("Gemini Neon (Low)");
+  await page.keyboard.press("Enter");
+  await expect(models).toBeHidden();
+  await expect(prompt).toBeFocused();
+  await expect(chosen("Antigravity · Gemini Neon (Low)")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+
+  // The choice stays with its words, and goes with them.
+  await page.getByRole("button", { name: "New session" }).click();
+  await expect(chosen("Antigravity · Gemini Neon (Low)")).toBeVisible();
+  await sending(page, "the launch", () => prompt.press("Enter"));
+  const [launch] = await requested(served, "launch");
+  expect(launch).toMatchObject({
+    prompt: PROMPT,
+    harness: "antigravity",
+    model: "neon-low",
+  });
+  await page.getByRole("button", { name: "New session" }).click();
+  await expect(options).toBeVisible();
 });
 
 const shownRow = (page: Page) =>
@@ -1144,7 +1264,7 @@ test("a band arriving above a scrolled list anchors rows and keeps the pinned he
   expect(glides.filter(({ glide }) => glide === "band:working")).toEqual([]);
 });
 
-test("a ring turns on a working session whose counts look like any other", async ({
+test("a working session wears a halo that comes to rest, and its counts look like any other", async ({
   page,
   serve,
 }) => {
@@ -1171,14 +1291,18 @@ test("a ring turns on a working session whose counts look like any other", async
     .locator(".lf-fleet-count");
   await expect(bafflesCounts).toHaveText([">_", "2"]);
 
-  const ring = page
+  const mark = page
     .locator(".lf-fleet-row", { hasText: "Campaign: prose" })
     .locator(".lf-fleet-mark");
-  expect(
-    await ring.evaluate((mark) =>
-      mark.getAnimations().map(({ playState }) => playState),
-    ),
-  ).toEqual(["running"]);
+  await expect(mark).toHaveAttribute("data-lf-mark-kind", "running");
+  // A mark that runs on redraws Fleet for as long as any session works.
+  await expect
+    .poll(() =>
+      mark.evaluate((node) =>
+        node.getAnimations({ subtree: true }).map(({ playState }) => playState),
+      ),
+    )
+    .toEqual(["finished"]);
   const minutesCount = page
     .locator(".lf-fleet-row", { hasText: "Draft the minutes" })
     .locator(".lf-fleet-count");
@@ -1210,8 +1334,14 @@ test.describe("the summary", () => {
     title: "Publish the survey",
     says: "The photos are counted.",
   };
+  const SEED = {
+    id: "seed",
+    title: "Keep the feeders full",
+    says: "Two bags are left. More come on Friday.",
+  };
 
-  /** Fleet with the agent's goals, each session under its own. */
+  /** Fleet with the agent's goals, each session under its own. Nothing serves the first,
+   *  so it has nothing to decide. */
   const serveGoals = async (
     serve: (html: string, on: typeof ON_FLEET) => Promise<ServedPage>,
   ) => {
@@ -1224,7 +1354,7 @@ test.describe("the summary", () => {
       waiting: { questions: [`${key}:widget:${question}`], unread: [] },
     });
     const order = {
-      goals: [SQUIRRELS, SURVEY],
+      goals: [SEED, SQUIRRELS, SURVEY],
       order: [
         placed(CENSUS, "Winter visitors", SURVEY.id, "Which feeder?"),
         placed(POLES, "Fit the baffles", SQUIRRELS.id, "Which bracket?"),
@@ -1262,6 +1392,15 @@ test.describe("the summary", () => {
       show: (side: string) => view.getByRole("radio", { name: new RegExp(`^${side}`) }),
     };
   };
+
+  /** The user leaves the window, wherever the pointer rests. */
+  const lookAway = (page: Page) =>
+    page.evaluate(() => {
+      const hasFocus = document.hasFocus;
+      document.hasFocus = () => false;
+      window.dispatchEvent(new Event("blur"));
+      document.hasFocus = hasFocus;
+    });
 
   /** Messages the user sent on Fleet's page, oldest first. */
   const askEarlier = async (served: ServedPage, questions: readonly string[]) => {
@@ -1376,12 +1515,7 @@ test.describe("the summary", () => {
     // rests, and the browser's Back still finds the one they left by.
     await appendAgentReply(served, "asked-5", "Yes.");
     await expect(back.getByLabel("1 thread for you")).toBeVisible();
-    await page.evaluate(() => {
-      const hasFocus = document.hasFocus;
-      document.hasFocus = () => false;
-      window.dispatchEvent(new Event("blur"));
-      document.hasFocus = hasFocus;
-    });
+    await lookAway(page);
     await page.goBack();
     await expect(rows.first()).toContainText("question 5 of");
     await expect(row("question 1 of")).toBeFocused();
@@ -1444,14 +1578,15 @@ test.describe("the summary", () => {
     await expect(rows.last()).toContainText("what holds the poles?");
     await expect(box).toHaveJSProperty("value", "");
 
-    // A goal picked out beside it takes the key for a comment of its own.
-    await goal(SQUIRRELS.title).getByText(SQUIRRELS.says).click();
+    // A goal picked out beside it takes the key for a comment of its own, one with
+    // nothing to decide too.
+    await goal(SEED.title).getByText(SEED.says).click();
     await page.keyboard.press("c");
     await expect(box).not.toBeFocused();
-    await page.keyboard.insertText("which three are left?");
+    await page.keyboard.insertText("are two enough?");
     await sending(page, "the comment", () => page.keyboard.press("Enter"));
-    await expect(title).toHaveText("which three are left?");
-    await expect(view.locator(".lf-fleet-about")).toHaveText(SQUIRRELS.title);
+    await expect(title).toHaveText("are two enough?");
+    await expect(view.locator(".lf-fleet-about")).toHaveText(SEED.title);
   });
 
   test("Resolve returns the user to the thread's row, which keeps its place", async ({
@@ -1608,8 +1743,37 @@ test.describe("the summary", () => {
   });
 
   test.describe("as sessions ask and go quiet", () => {
-    // Incoming messages arrive with no input the shift watch hears.
+    // What arrives, and the moves held until the user looks away, come with no input the
+    // shift watch hears.
     test.use({ watchShifts: false });
+
+    test("a goal with its last question answered holds its place until the user leaves", async ({
+      page,
+      serve,
+    }) => {
+      const served = await serveGoals(serve);
+      const pages = [...PAGES];
+      await listPages(page, pages);
+      await openPage(page, withPage(served.url, "summary"));
+      const { view, goal } = summaryOf(page);
+      const goals = view.locator(".lf-fleet-goal");
+      await expect(goals).toContainText([SURVEY.title, SQUIRRELS.title, SEED.title]);
+
+      await goal(SURVEY.title).hover();
+      const stood = await boxes(goals);
+      pages[1] = listed(CENSUS, "Winter visitors");
+      await expect(
+        view.getByRole("button", {
+          name: "Which feeder?",
+          description: "Off your list",
+        }),
+      ).toBeVisible();
+      expect(await boxes(goals)).toEqual(stood);
+
+      await lookAway(page);
+      await expect(goals).toContainText([SQUIRRELS.title, SEED.title, SURVEY.title]);
+      await expect(goal(SURVEY.title).getByRole("button")).toHaveCount(0);
+    });
 
     test("a message arriving shows at the thread's end, and moves nothing further up", async ({
       page,

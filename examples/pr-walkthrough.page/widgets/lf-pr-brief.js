@@ -35,9 +35,9 @@ const PrBrief = Html.component({
     if (!value)
       return renderHost(h, (root) =>
         root.children(
-          h.p
-            .attrs(itemMarks("unavailable", null))
-            .children("Waiting for pull request data."),
+          itemMarks(h.p, "unavailable", null).children(
+            "Waiting for pull request data.",
+          ),
         ),
       );
 
@@ -45,14 +45,12 @@ const PrBrief = Html.component({
     const checks = Object.entries(value.checks).sort(([a], [b]) => a.localeCompare(b));
     return renderHost(h, (root) =>
       root.children(
-        h.article
-          .key(identity)
+        itemMarks(h.article, identity, origin)
           .class("pr-brief")
           .attr(
             "aria-label",
             `${value.repository} pull request ${value.number}: ${value.title}`,
           )
-          .attrs(itemMarks(identity, origin, { identity }))
           .children(
             h.header.children(
               h.p.children(

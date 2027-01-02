@@ -829,10 +829,6 @@ function news(h, Msg, { reading, open }) {
 
 /** What somebody wrote, whole; folded where a rule read from it is private. */
 export function mail(h, reply, closed, quotes = []) {
-  const marks = itemMarks(`reply:${reply.id}`, null, {
-    identity: `reply:${reply.id}`,
-    label: `What ${reply.by} wrote`,
-  });
   let words = [reply.text];
   for (const quote of quotes)
     words = words.flatMap((part) =>
@@ -844,13 +840,12 @@ export function mail(h, reply, closed, quotes = []) {
           ]
         : [part],
     );
-  const body = h.blockquote
-    .key("words")
-    .attrs(marks)
-    .children(
-      h.p.children(words),
-      reply.english ? h.p.class("english").children(reply.english) : null,
-    );
+  const body = itemMarks(h.blockquote, `reply:${reply.id}`, null, {
+    label: `What ${reply.by} wrote`,
+  }).children(
+    h.p.children(words),
+    reply.english ? h.p.class("english").children(reply.english) : null,
+  );
   return closed
     ? h.details
         .key(`mail-${reply.id}`)
@@ -1004,15 +999,10 @@ export function ruleItem(
           .filter((id) => reading.out.guests.has(id) && !reading.where.get(id))
           .map(name);
   const cls = `rule${rule.struck ? " struck" : broken ? " broken" : ""}${open ? " open" : ""}`;
-  return h.li
-    .key(rule.id)
+  return itemMarks(h.li, `rule:${rule.id}`, null, {
+    label: hidden ? "A private rule" : words,
+  })
     .class(cls)
-    .attrs(
-      itemMarks(`rule:${rule.id}`, null, {
-        identity: `rule:${rule.id}`,
-        label: hidden ? "A private rule" : words,
-      }),
-    )
     .children(
       h.div.class("head").children(
         press(h, "words")

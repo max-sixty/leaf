@@ -38,6 +38,7 @@ import {
   composeRegistry,
   findingsToRefusedError,
   MODULES,
+  type ComposedRegistry,
   type RegistryObject,
   WIDGET_NAME,
 } from "./registry";
@@ -484,8 +485,8 @@ const browserModules = (pkg: PackageSnapshot): Array<string> =>
   pkg.files.filter((rel) => /^(widgets|vendor)\//.test(rel)).map((rel) => `/${rel}`);
 
 /**
- * Refuse a module of `pkg` that doesn't parse, and one named as a widget's that
- * nothing loads.
+ * Refuse a module of `pkg` that doesn't parse or imports by a relative path a
+ * file that isn't served, and one named as a widget's that nothing loads.
  */
 const checkPackageModules = Effect.fn("layerSheets.checkPackageModules")(function* (
   pkg: PackageBytes,
@@ -512,6 +513,10 @@ const checkPackageModules = Effect.fn("layerSheets.checkPackageModules")(functio
     }
   }
   const own = new Set(browserModules(pkg));
+  const served = new Set([
+    ...(yield* layerServedPaths(layer)),
+    ...(yield* readPublicModules()),
+  ]);
 
   for (const [rel, data] of pkg.bytes) {
     const logical = `/${rel}`;
@@ -542,6 +547,12 @@ const checkPackageModules = Effect.fn("layerSheets.checkPackageModules")(functio
         dependencyReference(specifier, `/${sourceRel}`, { module: true }),
       ).pipe(Effect.mapError(refuseFinding));
       if (target === null) continue;
+      // An absolute address can name a module of another package the page selects, and a
+      // vendored library may import a file it can do without.
+      if (specifier.startsWith(".") && !isVendorPath(rel) && !served.has(target))
+        return yield* refuseFinding(
+          captureFinding("module-missing", { file: modulePath, specifier }),
+        );
       imported.add(target);
     }
   }
@@ -563,7 +574,7 @@ const checkPackageModules = Effect.fn("layerSheets.checkPackageModules")(functio
 /** The merged, validated registry of a layer no page adds declarations to. */
 export const composeLayerRegistry = (
   layer: ReadonlyArray<PackageSnapshot>,
-): Effect.Effect<RegistryObject, RefusedError> => {
+): Effect.Effect<ComposedRegistry, RefusedError> => {
   const parsed = parsePackageDeclarations(layer);
   if (Result.isFailure(parsed)) {
     return Effect.fail(findingsToRefusedError(parsed.failure));
@@ -583,7 +594,7 @@ export const composeLayerRegistry = (
 };
 
 export interface PackageLayerComposition {
-  readonly registry: RegistryObject;
+  readonly registry: ComposedRegistry;
   readonly files: ReadonlyMap<string, LayerFileResource>;
 }
 

@@ -18,7 +18,8 @@ keeps a turn going.
   same way.
 - **Either of those**: the lines queued since the last one. A command queues what it
   noted (`agent-queue.ts`), and Leaf what its forks wrote, changed or found
-  (`turn-end-check.ts`, `page-repair.ts`, `summary-fork.ts`). A prompt also queues a
+  (`turn-end-check.ts`, `page-repair.ts`, `summary-fork.ts`) and that a page the
+  session held was moved or deleted (`claims.ts`). A prompt also queues a
   line where the session has moved to a worktree its own list leaves out
   (`session-changes.ts`), or Antigravity's process has no recorded endpoint yet
   (`askForEndpoint` in `harnesses/antigravity.ts`).
@@ -28,19 +29,24 @@ keeps a turn going.
 - **A session's start** (`SessionStart`): after a compaction or a clear, which pages the
   session holds, what to read again before work on them and the user's `instructions`
   from `~/.config/leaf/config.toml`, if it holds any (`reloadSkill` in `hooks.ts`). Also
-  the pages a start couldn't take (`serveResumed` in `reconnect.ts`).
+  the pages a start couldn't take (`serveResumed` in `reconnect.ts`), and, in a terminal
+  opened while a run answers a comment, that the comment is being answered
+  (`ANSWERED_ELSEWHERE` in `hooks.ts`).
 
 ### Turns that Leaf starts
 
 - **A wake between turns**, from a watch or a nudge: one line for new input or for what
   the last turn left owed, each quoting the user whole (`wake.ts`). On a hookless harness
-  such as T3 Code, the wake records a delivery and names `leaf delivery read <id>`.
+  such as T3 Code, the wake records a delivery and names `leaf delivery read <id>`. To a
+  Claude Code conversation whose terminal was closed, it adds what to say of something
+  nobody is there to approve (`printArgs` in `harnesses/claude-code.ts`).
 - **A turn on Codex**: a pointer through `codex queue` (`deliveryPointerXml` in
   `delivery.ts`), or, from the website's host, the whole delivery as a tool output
   (`worker/server/agent.ts`).
-- **A new conversation on leaf.page**: where the agent is, what its work covers and how
-  to answer a visitor (`worker/hosted-agent.md`). The site's pages also select a package
-  that restates the clauses beside each input to match (`worker/hosted-agent/`).
+- **A new conversation on leaf.page**: the page's source, and what is particular to the
+  site (`worker/hosted-agent.md`), after Codex's own instructions. Its first message adds
+  how the first reply ends. The site's pages also select a package that replaces Leaf's
+  clauses on answering a press (`worker/hosted-agent/`).
 
 ### Background forks
 
@@ -65,7 +71,8 @@ and adds nothing to the conversation.
 - **A delivery**: `leaf wait` and `leaf delivery read`.
 - **Any other command's result**, the largest being `leaf page state`, `leaf page check`
   with its screens, `leaf page events` and `leaf page observations`.
-- **The packages' vocabulary and instructions**: `leaf page reference`.
+- **The page's vocabulary, instructions and unselected packages**:
+  `leaf page reference`.
 - **The user's `instructions`** again: `leaf page init`, `leaf page claim` and a
   session's `leaf server start`.
 - **Refusals and advice**, from any command: `findings.ts` and `page-ops.ts`.

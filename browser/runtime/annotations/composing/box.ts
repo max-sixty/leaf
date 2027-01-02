@@ -110,6 +110,7 @@ import {
 import { readAttachedMedia } from "../../records/media.js";
 import type { ThreadActions } from "../../records/thread/actions.js";
 import type { SendFrame } from "../../records/thread/destination.js";
+import type { OpenMethod } from "../../records/field-options.js";
 import { landSent } from "../../records/thread/landing.js";
 import {
   anchoredCommentBoxOutlet,
@@ -426,7 +427,7 @@ function wordsOf(element: Element) {
  *  decides whether that choice wears its focus ring. */
 type OptionsOpen = {
   readonly focus: "first" | "reaction";
-  readonly method: "keyboard" | "mouse" | "touch" | "pen";
+  readonly method: OpenMethod;
 };
 const offerNow = (get: AtomRead) => {
   const draft = get(boxDraftAtom);

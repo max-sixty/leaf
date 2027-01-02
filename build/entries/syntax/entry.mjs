@@ -9,7 +9,6 @@ import {
   createCssVariablesTheme,
   getTokenStyleObject,
   normalizeTheme,
-  stringifyTokenStyle,
   tokenizeWithTheme,
 } from "@shikijs/core";
 import { createJavaScriptRegexEngine } from "@shikijs/engine-javascript";
@@ -218,12 +217,6 @@ function tokenized(instance, source, lang, state) {
   return { tokens, state: next };
 }
 
-/** @param {string} source @param {import("@shikijs/core").CodeToHastOptions<string, string>} options */
-export async function codeToHtml(source, options) {
-  const instance = await createHighlighter({ langs: [options.lang] });
-  return instance.codeToHtml(source, options);
-}
-
 export const createOnigurumaEngine = () => {
   throw new Error("Leaf uses the JavaScript regex engine");
 };
@@ -232,7 +225,5 @@ export {
   createCssVariablesTheme,
   createHighlighterCore,
   createJavaScriptRegexEngine,
-  getTokenStyleObject,
   normalizeTheme,
-  stringifyTokenStyle,
 };

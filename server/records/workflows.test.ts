@@ -844,7 +844,6 @@ describe("records/workflows — pure folds & ordering", () => {
       coordinate: ["thread", "root"],
       task: opts?.task ?? id,
       detail: null,
-      detail_seq: null,
       ts: NOW,
       delivery_seq: null,
       delivery_session: null,

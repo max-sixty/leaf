@@ -22,7 +22,7 @@ import {
   type LockTimeoutError,
 } from "../platform/file-lock";
 import { RefusedError, type StructuredFinding } from "../platform/refusals";
-import { providing } from "../platform/util";
+import { providing, shellJoin } from "../platform/util";
 import {
   activateCheckedEvent,
   withActivatedPage,
@@ -71,7 +71,6 @@ import {
   pageSubject,
   parseAnswerRef,
   refusedFromFindings,
-  threadMessage,
   widgetAsks,
 } from "./page-ops";
 import { Presence } from "./presence";
@@ -352,6 +351,8 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
         eventFields: Readonly<Record<string, unknown>>,
         options?: {
           readonly question?: boolean | ReadonlyArray<string> | undefined;
+          /** The question that a bare `question` asks again, where no widget in the text asks. */
+          readonly again?: string | undefined;
           readonly follow?:
             | ReadonlyArray<Readonly<Record<string, unknown>>>
             | undefined;
@@ -388,10 +389,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
             "reply",
             bodyText,
             txn.events,
-            {
-              threadId,
-              active: markupSource,
-            },
+            { threadId, active: markupSource },
           );
           if (event["progress"] && checked.hasLfElement) {
             return yield* refusedFromFindings([agentFindings.progressContent()]);
@@ -405,7 +403,10 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
         }
 
         if (options?.question && !(hasAskingWidget && options.question === true)) {
-          event["question"] = options.question;
+          event["question"] =
+            options.question === true && options.again !== undefined
+              ? [options.again]
+              : options.question;
         }
         const sessionId =
           typeof event["session"] === "string" ? event["session"] : undefined;
@@ -558,21 +559,11 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
             });
           }
 
-          const checked = yield* checkMessageMarkup(
-            txn.pageDir,
-            "reply",
-            body,
-            txn.events,
-            {
-              threadId,
-              active: reading.active,
-            },
-          );
           return yield* appendReplyLocked(
             txn,
             reading,
             { ...identity, parent: messageId, text: body },
-            { question: inWords && !checked.hasAskingWidget ? [name] : true },
+            { question: true, again: inWords ? name : undefined },
           );
         },
         provide,
@@ -610,7 +601,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
                   return yield* new DeliveryRefusedError({
                     reason:
                       `the session this reference was delivered to no longer holds ${txn.pageDir}; ` +
-                      `\`leaf page claim ${txn.pageDir}\` takes the page, and the session that ` +
+                      `\`${shellJoin("leaf", "page", "claim", txn.pageDir)}\` takes the page, and the session that ` +
                       "holds it answers by the reference in its own delivery",
                   });
                 }
@@ -686,7 +677,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
                   const held =
                     owed !== null
                       ? `${yield* answerHere(owed, txn.pageDir)} answers the thread`
-                      : `nothing in it is owed now, and \`leaf thread reply ${txn.pageDir} ${threadId}\` posts into it`;
+                      : `nothing in it is owed now, and \`${shellJoin("leaf", "thread", "reply", txn.pageDir, threadId)}\` posts into it`;
                   return yield* refusedFromFindings([
                     agentFindings.supersededReply(respondsTarget, held),
                   ]);
@@ -762,7 +753,11 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
                 ]);
               }
 
-              const parent = threadMessage(txn.events, threadId, named);
+              // A name other than one of the thread's messages hangs from its opening one.
+              const parent =
+                work.durable.thread.threadByName.get(named) === threadId
+                  ? named
+                  : threadId;
               const eventFields: Record<string, unknown> = {
                 ...identity,
                 parent,

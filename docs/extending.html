@@ -452,10 +452,10 @@ leaf package check packages/signoff --render</code></pre>
               <dd>
                 The module: what the widget draws, and what a press does.
                 <code>package check</code> type-checks it, and Leaf strips the types
-                before a browser loads it. For editor diagnostics, link an uncommitted
-                <code>.leaf</code> symlink to <code>leaf --root</code> (<code
-                  >ln -sfn "$(leaf --root)" .leaf</code
-                >) and add a <code>tsconfig.json</code> that extends
+                before a browser loads it. For editor diagnostics, work in the package’s
+                directory: link Leaf there with
+                <code>ln -sfn "$(leaf --root)" .leaf</code>, leave the link out of Git,
+                and add a <code>tsconfig.json</code> that extends
                 <code>./.leaf/browser/types/tsconfig.package.json</code>.
               </dd>
               <dt><code>defaults.css</code></dt>
@@ -529,11 +529,11 @@ leaf package check packages/signoff --render</code></pre>
               <dt><code>question</code></dt>
               <dd>
                 Puts the question in Questions, the user’s list of what waits on them,
-                until <code>decide</code> has a value. Leave <code>question</code> out
-                for a widget that records without asking. The page’s author puts an
-                <code>lf-group</code> around the widget, and its heading is the
-                question. A <code>label</code> on the group replaces the heading there,
-                and the page doesn’t show it.
+                until the user answers with <code>decide</code>. Leave
+                <code>question</code> out for a widget that records without asking. The
+                page’s author puts an <code>lf-group</code> around the widget, and its
+                heading is the question. A <code>label</code> on the group replaces the
+                heading there, and the page doesn’t show it.
               </dd>
               <dt><code>visual</code></dt>
               <dd>
@@ -576,7 +576,7 @@ leaf package check packages/signoff --render</code></pre>
                   <td><code>h.props.attrs?.low</code></td>
                 </tr>
                 <tr>
-                  <td>Read the answer, <code>null</code> before there is one</td>
+                  <td>Read the answer</td>
                   <td><code>h.props.state?.decide?.value</code></td>
                 </tr>
                 <tr>
@@ -623,7 +623,8 @@ leaf package check packages/signoff --render</code></pre>
               <code>/runtime/lib/controls.js</code>. Build elements as
               <code>h.div</code> or <code>h.button</code>, with <code>.attr</code>,
               <code>.class</code>, <code>.on</code> and <code>.children</code>, which
-              takes an array too.
+              takes an array too. Tick a checkbox with <code>.checked(true)</code>,
+              since <code>.attr</code> doesn’t follow Undo.
             </p>
             <p>
               Draw the answer from <code>state</code> rather than keeping your own copy.
@@ -696,10 +697,13 @@ leaf package check packages/signoff --render</code></pre>
             </table>
             <p id="record-members">
               In <code>state</code>, the module reads the <code>value</code> a verb
-              recorded. For a move, <code>value</code> maps each list’s id to its
-              elements’ ids in order. A verb with no <code>record</code> has a
-              <code>detail</code> instead, and its <code>action</code> is
-              <code>null</code> until the user acts.
+              recorded. <code>value</code> starts with what the author wrote. With no
+              initial pick, it is <code>null</code> for one choice and
+              <code>[]</code> for several. Until <code>action</code> is set too, the
+              user hasn’t answered, whatever <code>value</code> holds. For a move,
+              <code>value</code> maps each list’s id to its elements’ ids in order. A
+              verb with no <code>record</code> has a <code>detail</code> instead of a
+              <code>value</code>.
             </p>
             <p id="record-elements">
               Elements inside a widget have a tag too. Declare it with
@@ -727,7 +731,8 @@ leaf package check packages/signoff --render</code></pre>
               Any use of the verb that <code>question</code> names answers the question.
               Where picking or moving nothing is a valid answer, draw a button that
               records an empty list. To let the user take an answer back to nothing,
-              record <code>{ value: null }</code>, and the question asks again.
+              record <code>{ value: null }</code>, and the question asks again, with
+              <code>action</code> set and <code>value</code> <code>null</code>.
             </p>
             <p id="record-done">
               To wait until the user presses Done, record what they pick with another
@@ -735,8 +740,120 @@ leaf package check packages/signoff --render</code></pre>
               <code>question</code> names when they press it. Where a pick changes after
               Done, first record <code>{ value: null }</code>, so the agent stops acting
               on an answer the user is changing, and the question asks again until the
-              next Done.
+              next Done. <code>$.run</code> takes both actions, in order.
             </p>
+            <details id="checklist">
+              <summary>Example: a checklist with Done</summary>
+              <pre id="checklist-registry"><code class="language-json">{
+  "lf-checklist": {
+    "description": "Pick any number of items, then Done.",
+    "attributes": { "required": ["id"] },
+    "content": "members",
+    "verbs": {
+      "tick": { "record": { "kind": "attribute", "attr": "selected" } },
+      "decide": { "record": { "kind": "attribute", "attr": "selected" } }
+    },
+    "question": "decide",
+    "example": "&lt;lf-group id=\"trip\"&gt;&lt;h3&gt;What should we pack?&lt;/h3&gt;&lt;lf-checklist id=\"pack\"&gt;&lt;lf-item id=\"tent\"&gt;Tent&lt;/lf-item&gt;&lt;lf-item id=\"stove\" selected&gt;Stove&lt;/lf-item&gt;&lt;/lf-checklist&gt;&lt;/lf-group&gt;"
+  },
+  "lf-item": {
+    "description": "One item of a checklist.",
+    "owners": ["lf-checklist"],
+    "attributes": {
+      "properties": { "selected": { "type": "boolean" } },
+      "required": ["id"]
+    }
+  }
+}</code></pre>
+              <pre
+                id="checklist-module"
+              ><code class="language-ts">import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+import {
+  renderHost,
+  renderSource,
+  sourceText,
+  type WidgetComponent,
+  widgetContract,
+} from "/runtime/leaf.js";
+import { buttonAttributes } from "/runtime/lib/controls.js";
+import type { LfChecklist } from "../registry.js";
+
+const { props, RecordAction } = widgetContract&lt;LfChecklist&gt;();
+const Props = Schema.Struct(props);
+type Props = typeof Props.Type;
+
+const Message = UiSchema.TaggedEnum({ Ticked: { id: Schema.String }, Done: {} });
+
+const ticked = ({ state }: Props) =&gt; state?.tick?.value ?? [];
+// Clearing the answer records null, so an answer needs a value as well as an action.
+const answered = ({ state }: Props) =&gt;
+  Boolean(state?.decide?.action &amp;&amp; state.decide.value);
+const items = ({ children }: Props) =&gt;
+  (children ?? []).flatMap((child) =&gt; (typeof child === "string" ? [] : [child]));
+const nameOf = (props: Props, id: string) =&gt;
+  items(props)
+    .filter((item) =&gt; item.attrs.id === id)
+    .map((item) =&gt; sourceText(item).trim())
+    .join();
+
+const Checklist = Html.component({
+  name: "Checklist",
+  props: Props,
+  model: Schema.Struct({}),
+  message: Message,
+}).make({
+  init: () =&gt; ({}),
+  update: {
+    Ticked: ($, { id }) =&gt; {
+      if (!$.props.state?.decide?.available) return $.model;
+      const was = ticked($.props);
+      const has = was.includes(id);
+      const tick = RecordAction.make({
+        verb: "tick",
+        detail: { value: has ? was.filter((other) =&gt; other !== id) : [...was, id] },
+        summary: `${has ? "Unticked" : "Ticked"} ${nameOf($.props, id)}`,
+      });
+      const reopen = RecordAction.make({
+        verb: "decide",
+        detail: { value: null },
+        summary: "Took back the answer",
+      });
+      return answered($.props) ? $.run(reopen, tick) : $.run(tick);
+    },
+    Done: ($) =&gt; {
+      if (!$.props.state?.decide?.available || answered($.props)) return $.model;
+      const value = ticked($.props);
+      const summary = value.map((id) =&gt; nameOf($.props, id)).join(", ") || "Nothing";
+      return $.run(RecordAction.make({ verb: "decide", detail: { value }, summary }));
+    },
+  },
+  view: (h) =&gt; {
+    const off = h.props.state?.decide?.available ? "false" : "true";
+    return renderHost(h, (root) =&gt;
+      root.children(
+        items(h.props).map((item) =&gt; {
+          const id = item.attrs.id ?? "";
+          return h.label.key(id).children(
+            h.input
+              .attr("type", "checkbox")
+              .attr("aria-disabled", off)
+              .checked(ticked(h.props).includes(id))
+              .on("change", Message.Ticked({ id })),
+            renderSource(h, item),
+          );
+        }),
+        h.button
+          .attrs(buttonAttributes("commit"))
+          .attr("aria-disabled", off)
+          .on("click", Message.Done())
+          .children(answered(h.props) ? "Sent" : "Done"),
+      ),
+    );
+  },
+});
+
+export default Checklist satisfies WidgetComponent;</code></pre>
+            </details>
             <p id="record-quiet">
               Leaf saves what any other verb records without telling the agent at once.
               The agent reads where the user left it with the next thing they send. For
@@ -836,7 +953,10 @@ leaf page init --package reading --package signoff PAGE</code></pre>
               An installed package is selected by name from any directory on this
               machine. Its name is its directory’s name. Installing it again replaces
               it, and each page that selects it by name shows the new one when next
-              loaded.
+              loaded. To uninstall it, delete
+              <code
+                >${XDG_STATE_HOME:-$HOME/.local/state}/leaf/packages/names/signoff</code
+              >.
             </p>
             <h3 id="layer">Several packages on one page</h3>
             <p>
@@ -858,7 +978,7 @@ leaf page init --package reading --package signoff PAGE</code></pre>
               starting with a paragraph. An agent reads that paragraph in
               <code>leaf package list</code> and <code>leaf page reference</code> when
               it chooses packages for a page, and the whole file once the page selects
-              the package. Without the file, the list has no description of the package.
+              the package.
             </p>
           </section></lf-tab
         >
@@ -917,7 +1037,7 @@ leaf page init --package reading --package signoff PAGE</code></pre>
             ><code class="language-html">&lt;lf-bars id="load" source="build-times"&gt;&lt;/lf-bars&gt;</code></pre>
             <pre
               id="data-set-command"
-            ><code class="language-bash">leaf data set PAGE build-times --file times.json</code></pre>
+            ><code class="language-bash">leaf data set PAGE build-times &lt; times.json</code></pre>
             <table id="contract-table" class="site-compact">
               <thead>
                 <tr>
@@ -1065,8 +1185,8 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
                   <td><code>chrome.css</code></td>
                   <td>
                     A theme’s changes to Leaf’s own panel, thread cards and comment box,
-                    named by part, as in
-                    <code>[part~="panel"] { --lf-accent: teal }</code>.
+                    as in <code>[part~="panel"] { --lf-accent: teal }</code>. The other
+                    parts are <code>card</code> and <code>comment-box</code>.
                   </td>
                 </tr>
               </tbody>
@@ -1357,6 +1477,50 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
               <code>overrides.css</code> stop at the shadow root. Custom properties such
               as <code>--lf-accent</code> cross it, and a page can style what the widget
               exposes with <code>::part</code>.
+            </p>
+            <p id="shadow-drawing">
+              To let a library draw in a shadow root, declare
+              <code>"shadow": true</code> and stage the root on the widget’s own
+              element:
+            </p>
+            <pre
+              id="shadow-module"
+            ><code class="language-ts">import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
+import {
+  mountShadowRoot,
+  renderHost,
+  type WidgetComponent,
+  widgetProps,
+} from "/runtime/leaf.js";
+import { drawMap } from "../vendor/map.js"; // the library
+
+const Draw = Mount.make("DrawMap", { args: {} }, (element: Element) =&gt;
+  Effect.sync(() =&gt; {
+    const box = document.createElement("div");
+    mountShadowRoot(element, [box]);
+    drawMap(box);
+    return Component.noop;
+  }),
+);
+
+const Map = Html.component({
+  name: "Map",
+  props: Schema.Struct(widgetProps),
+  model: Schema.Struct({}),
+  message: Schema.Never,
+}).make({
+  init: () =&gt; ({}),
+  update: {},
+  view: (h) =&gt; renderHost(h, (root) =&gt; root.onMount(Draw({}))),
+});
+
+export default Map satisfies WidgetComponent;</code></pre>
+            <p id="shadow-staged">
+              <code>mountShadowRoot</code> puts Leaf’s styles and
+              <code>widget-shadow.css</code> in the root, and lets the user comment on
+              words there. A root that the library attaches itself has neither. Mounted
+              on an element inside the widget instead,
+              <code>:host(lf-signoff)</code> matches nothing.
             </p>
           </section></lf-tab
         >
@@ -1880,10 +2044,6 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
                 >).
               </li>
             </ul>
-            <p id="extend-package">
-              Something a second page needs belongs in a
-              <a href="#build-package">package</a>.
-            </p>
           </section>
           <section id="widgets">
             <h2>Widgets</h2>
@@ -1953,10 +2113,10 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
           <section id="styles-overrides">
             <h2>Choosing and adjusting a theme</h2>
             <p id="styles-theme-selection">
-              <code>leaf package list</code> shows the themes on this machine: Leaf’s
-              <code>reading</code> and <code>ui</code>, and any the user installed. A
-              page selects one with <code>--package</code>. A page with a design of its
-              own selects none and starts from the browser’s defaults.
+              A page selects a theme with <code>--package</code>: Leaf’s
+              <code>reading</code> or <code>ui</code>, or one the user installed. A page
+              with a design of its own selects none and starts from the browser’s
+              defaults.
             </p>
             <p id="styles-adjustments">To adjust the theme on one page:</p>
             <table id="styles-recipes">
@@ -1990,9 +2150,9 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
             <p id="styles-controls-leaf">
               A rule on a bare <code>button</code> or <code>input</code> stops at the
               ones widgets build, so name the widget to aim at its controls. Leaf’s
-              panel and thread cards take their font and accent from <code>:root</code>,
-              and stand on a background and text color of their own. To change anything
-              else about them, use a selector heavier than one class, such as
+              panel and thread cards take their accent from <code>:root</code>, and have
+              a font, background and text color of their own. To change anything else
+              about them, use a selector heavier than one class, such as
               <code>body.dark button</code>.
               <a href="#styles-try-title">Rule precedence</a> covers the rest.
             </p>
@@ -2008,7 +2168,6 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
                 <li><a href="#region-in-view">A region kept in view</a></li>
                 <li><a href="#workspace">Workspace</a></li>
                 <li><a href="#page-tabs">Tabs and top-level views</a></li>
-                <li><a href="#narrow">Narrow windows</a></li>
               </ul>
             </nav>
           </details>
@@ -2061,10 +2220,8 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
 
             <p id="layouts-css">
               The page’s own rules can adjust a Layout, for example to set the column’s
-              width (<code>--lf-col</code>). A page that no Layout fits, such as one
-              keeping a
-              <a href="#region-in-view">region in view</a> beside its body, leaves
-              <code>main</code> without a Layout and lays it out with its own CSS.
+              width (<code>--lf-col</code>). A page that no Layout fits leaves it out
+              and uses its own CSS.
             </p>
           </section>
           <section id="column">
@@ -2135,8 +2292,7 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
                 <rect class="line soft" x="14" y="142" width="116" height="4" rx="2" />
               </svg>
               <figcaption id="cap-vocabulary-attribute">
-                <strong><code>data-width</code> on a block</strong> The block extends
-                past the column, and the paragraphs around it keep their width.
+                <strong><code>data-width</code> on a block</strong>
               </figcaption>
             </figure>
 
@@ -2293,7 +2449,7 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
               An <code>aside</code> written before the <code>article</code> stands on
               its left, and one written after it on its right. List the grid’s track
               widths in the same order. In a window narrower than 50rem, this sample
-              stacks them in one column (<a href="#narrow">Narrow windows</a>).
+              stacks them in one column.
             </p>
             <pre id="region-in-view-markup"><code>&lt;main&gt;
   &lt;header&gt;&lt;h1&gt;Release 4.2 rollout&lt;/h1&gt;&lt;/header&gt;
@@ -2331,7 +2487,8 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
               <code>layout-workspace</code> fills the window, and Leaf’s panel floats
               over its foot. It has a one-row <code>header</code> and
               <code>lf-pane</code> regions, which scroll independently and keep their
-              footers in view.
+              footers in view. Everything in a pane between its header and footer goes
+              in one element.
             </p>
 
             <div class="panels two" id="workspace-figure">
@@ -2596,8 +2753,14 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
               <pre id="workspace-markup"><code>&lt;main class="layout-workspace"&gt;
   &lt;header&gt;&lt;h1&gt;Payments alerts&lt;/h1&gt;&lt;/header&gt;
   &lt;div id="regions"&gt;
-    &lt;lf-pane id="queue" label="Queue"&gt;…&lt;/lf-pane&gt;
-    &lt;lf-pane id="alert" label="Alert"&gt;…&lt;/lf-pane&gt;
+    &lt;lf-pane id="queue" label="Queue"&gt;
+      &lt;header&gt;&lt;h2&gt;Queue&lt;/h2&gt;&lt;/header&gt;
+      &lt;div&gt;…&lt;/div&gt;
+    &lt;/lf-pane&gt;
+    &lt;lf-pane id="alert" label="Alert"&gt;
+      &lt;header&gt;&lt;h2&gt;Alert&lt;/h2&gt;&lt;/header&gt;
+      &lt;div&gt;…&lt;/div&gt;
+    &lt;/lf-pane&gt;
   &lt;/div&gt;
 &lt;/main&gt;
 
@@ -2632,70 +2795,6 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
               >
               gives the markup.
             </p>
-          </section>
-          <section id="narrow">
-            <h2>Narrow windows</h2>
-            <p id="narrow-what">
-              In a narrow window, page regions stack in HTML order, a region kept in
-              view moves above or below its body, and workspace panes expand to fit
-              their content.
-            </p>
-
-            <figure class="fig" id="narrow-figure">
-              <svg
-                class="lf-drawing"
-                viewBox="0 0 360 190"
-                role="img"
-                aria-label="A body and its aside, their regions numbered in source order, stack into one column on a phone"
-              >
-                <g id="narrow-desktop">
-                  <rect class="frame" x="1" y="20" width="220" height="150" rx="6" />
-                  <rect
-                    class="frame-head"
-                    x="2"
-                    y="21"
-                    width="218"
-                    height="11"
-                    rx="5"
-                  />
-                  <rect class="line" x="10" y="38" width="70" height="7" rx="2" />
-                  <rect class="box" x="10" y="52" width="128" height="52" rx="3" />
-                  <rect class="box" x="10" y="110" width="128" height="52" rx="3" />
-                  <rect class="box" x="144" y="52" width="68" height="36" rx="3" />
-                  <rect class="box" x="144" y="94" width="68" height="36" rx="3" />
-                  <circle class="mark" cx="22" cy="64" r="7" />
-                  <text class="glyph" x="22" y="64" text-anchor="middle">1</text>
-                  <circle class="mark" cx="22" cy="122" r="7" />
-                  <text class="glyph" x="22" y="122" text-anchor="middle">2</text>
-                  <circle class="mark" cx="156" cy="64" r="7" />
-                  <text class="glyph" x="156" y="64" text-anchor="middle">3</text>
-                  <circle class="mark" cx="156" cy="106" r="7" />
-                  <text class="glyph" x="156" y="106" text-anchor="middle">4</text>
-                </g>
-                <line class="arrow" x1="228" y1="95" x2="256" y2="95" />
-                <path class="tip" d="M256,90 L264,95 L256,100 z" />
-                <g id="narrow-phone">
-                  <rect class="frame" x="270" y="1" width="88" height="188" rx="10" />
-                  <rect class="line" x="278" y="12" width="50" height="6" rx="2" />
-                  <rect class="box" x="278" y="24" width="72" height="38" rx="3" />
-                  <rect class="box" x="278" y="68" width="72" height="38" rx="3" />
-                  <rect class="box" x="278" y="112" width="72" height="30" rx="3" />
-                  <rect class="box" x="278" y="148" width="72" height="30" rx="3" />
-                  <circle class="mark" cx="290" cy="36" r="7" />
-                  <text class="glyph" x="290" y="36" text-anchor="middle">1</text>
-                  <circle class="mark" cx="290" cy="80" r="7" />
-                  <text class="glyph" x="290" y="80" text-anchor="middle">2</text>
-                  <circle class="mark" cx="290" cy="124" r="7" />
-                  <text class="glyph" x="290" y="124" text-anchor="middle">3</text>
-                  <circle class="mark" cx="290" cy="160" r="7" />
-                  <text class="glyph" x="290" y="160" text-anchor="middle">4</text>
-                </g>
-              </svg>
-              <figcaption id="cap-narrow">
-                <strong>An aside on a phone</strong> The aside stacks under the body, so
-                region 3 follows region 2.
-              </figcaption>
-            </figure>
           </section></lf-tab
         >
       </lf-tabs>

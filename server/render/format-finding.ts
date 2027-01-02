@@ -4,6 +4,7 @@
  * imports so Node Playwright tests can load it directly.
  */
 import { Predicate } from "effect";
+import { shellJoin } from "../platform/util";
 import { excerptWords } from "../../browser/runtime/lib/text-format";
 import type { ServedAnchor } from "../../browser/types/contract";
 import {
@@ -255,8 +256,11 @@ const SPECS: Readonly<Record<string, RenderFindingSpec>> = {
   "covered-words": advice(
     (at, v) =>
       `${at} draws ${JSON.stringify(v["words"])} in the same place as ${str(v, "under")}'s` +
-      ` ${JSON.stringify(v["covered"])}; move one of them, or, where one is` +
-      " decoration, draw it as CSS generated content (::before or ::after" +
+      ` ${JSON.stringify(v["covered"])}; ` +
+      (v["pane"]
+        ? "wrap the pane's blocks in one element, such as a <div>"
+        : "move one of them") +
+      ", or, where one is decoration, draw it as CSS generated content (::before or ::after" +
       " content), which this check doesn't read",
   ),
   "contained-space": advice(
@@ -323,10 +327,19 @@ const SPECS: Readonly<Record<string, RenderFindingSpec>> = {
     (_at, v) =>
       `the check stopped before it finished reading the page: ${str(v, "error")}`,
   ),
-  "unreadable-examples": fails(
-    GUARANTEES.examples,
-    (_at, v) => `widget examples could not be drawn: ${str(v, "error")}`,
-  ),
+  "unreadable-examples": fails(GUARANTEES.examples, (_at, v) => {
+    const madeUp = strList(v, "made_up_text");
+    return (
+      `widget examples could not be drawn: ${str(v, "error")}` +
+      (madeUp.length === 0
+        ? ""
+        : `. This check made up the text it gave ${madeUp.join(" and ")}. A widget that` +
+          " says it can't read that text is right to, so leave what it says, and give" +
+          ' its example text it can read: declare "content": "data" on the tag and' +
+          ' "property": "value" on the input, and in the example write the text in a' +
+          ' <script type="text/plain"> body in place of the source')
+    );
+  }),
   example: advice((at) => `${at} example: no worked example shows it`),
   "example-without-data": advice(
     (at, v) =>
@@ -342,7 +355,7 @@ const SPECS: Readonly<Record<string, RenderFindingSpec>> = {
     const drew = strList(v, "drew");
     const element = str(v, "element");
     const thread = str(v, "thread");
-    const move = `Move the thread with \`leaf thread reply PAGE ${thread} --element ${element}`;
+    const move = `Move the thread with \`leaf thread reply PAGE ${shellJoin(thread, "--element", element)}`;
     return (
       `open thread ${thread} stands on part ${formatQuoted(str(v, "part"))} of` +
       ` #${element}, which the visual didn't draw, so the page shows no marker for it; ` +
@@ -361,7 +374,7 @@ const SPECS: Readonly<Record<string, RenderFindingSpec>> = {
       ` ${was}. That label is now on part ${str(v, "to")}, and ${str(v, "part")} is` +
       ` ${formatQuoted(str(v, "now"))}. Is the comment about ${str(v, "part")}, where it` +
       ` still stands, or about ${was}? If it is about ${was}, move it with` +
-      ` \`leaf thread reply PAGE ${thread} --element ${element} --part ${str(v, "to")}` +
+      ` \`leaf thread reply PAGE ${shellJoin(thread, "--element", element, "--part", str(v, "to"))}` +
       " --text TEXT`"
     );
   }),

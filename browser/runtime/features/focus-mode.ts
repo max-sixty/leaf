@@ -13,11 +13,13 @@ import { Atom, AtomRegistry, Effect, Layer, Stream } from "/vendor/effect.js";
 import { landingDue, parentFocusAtom } from "../base/embed-host.js";
 import type { AtomRead } from "../base/state-atom.js";
 import { inChrome } from "../base/ui-marks.js";
+import { focused } from "../dom/focus.js";
 import { reveal } from "../dom/widget-elements.js";
 import { setAttrIfChanged, syncAttrMap, trackSingleAttr } from "../shared/dom-diff.js";
 import { isTask } from "../shared/work-status.js";
 import { elementNamed } from "../readings/anchor-resolution.js";
 import { holdPlaceOf } from "../readings/user-place.js";
+import { drawn } from "../records/thread/destination.js";
 import { threadList } from "../records/thread/state.js";
 import { workAtom } from "../records/work/place.js";
 import { runtimeAtoms } from "../state/context.js";
@@ -101,6 +103,7 @@ export const focusModeLayer = ({
   Layer.effectDiscard(
     Effect.gen(function* () {
       const registry = yield* AtomRegistry.AtomRegistry;
+      const read: AtomRead = (atom) => registry.get(atom);
       const asked = new URLSearchParams(location.search).get("focus")?.trim() || null;
       const markSlice = trackSingleAttr("data-lf-focus-slice");
       const markHidden = syncAttrMap("data-lf-focus-hidden");
@@ -155,10 +158,13 @@ export const focusModeLayer = ({
             // answer that one.
             const thread = focus.target?.startsWith("thread:") ? threadId : null;
             if (thread) {
-              if (thread !== opened || registry.get(landingDue.atom)) {
-                landingDue.set(false);
+              // The host asks as the frame finishes loading, when the user may already
+              // be writing in the thread.
+              const at = focused(read);
+              const there = drawn(read)?.id === thread && at !== null && inChrome(at);
+              if (thread !== opened || (registry.get(landingDue.atom) && !there))
                 openThread(thread);
-              }
+              landingDue.set(false);
               opened = thread;
               return;
             }

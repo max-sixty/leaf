@@ -49,6 +49,7 @@ import {
   told,
   waitUntilReady,
 } from "../../harness/waits.ts";
+import { pageWidgets } from "../../harness/widget-fixture.ts";
 import {
   claimPage,
   contributions,
@@ -202,6 +203,12 @@ const CHIPS = `<div style="display: flex; height: 40px; padding-top: 2px">
   <button style="flex: 1; margin: 0">Size</button>
   <button style="flex: 1; margin: 0">Clear</button></div>`;
 
+// A page's script names the parts of its picture, since an author's markup can't.
+const MARK_PARTS = `<script type="module">
+  for (const part of document.querySelectorAll("[data-part]"))
+    part.setAttribute("data-lf-part", part.dataset.part);
+</script>`;
+
 test.describe("pin seating, folding, and controls", () => {
   test.use({ watchShifts: false });
 
@@ -245,6 +252,57 @@ test.describe("pin seating, folding, and controls", () => {
       expect(rowBox.right).toBeGreaterThan(shape.right - 40);
       expectNear(rowBox.top, shape.top, 8, { name, rowBox, shape });
     }
+  });
+
+  test("a pin on a table row the keyboard stops on covers none of its figures", async ({
+    page,
+    serve,
+  }) => {
+    const rows = ["Alder", "Birch", "Hawthorn-hedge"].map(
+      (name, n) =>
+        `<tr data-part="row:${name}" aria-label="${name}" tabindex="0"><td>${name}</td>` +
+        [1, 2, 3, 4]
+          .map((k) => `<td style="text-align: right">${(n + 1) * k * 1234567}</td>`)
+          .join("") +
+        "</tr>",
+    );
+    const served = await serve(
+      leafPage(
+        "trees",
+        '<h1 id="t">Trees</h1><lf-trees id="trees" style="display: block">' +
+          `<table><tbody>${rows.join("")}</tbody></table></lf-trees>${MARK_PARTS}`,
+        { layout: "workspace" },
+      ),
+      {
+        files: pageWidgets(
+          {
+            "lf-trees": {
+              description: "Trees, a row each.",
+              visual: { prefixes: ["row:"] },
+            },
+          },
+          {},
+        ),
+        events: [
+          {
+            kind: "comment",
+            author: "user",
+            revision: 1,
+            text: "So many?",
+            anchor: { element: "trees", part: "row:Birch" },
+          },
+        ],
+      },
+    );
+    await openPage(page, served.url);
+    await resized(page, 390, 844);
+    await marginsLaidOut(page);
+    const pin = await readEdges(page.locator(".lf-margin-marker"));
+    const row = await readEdges(page.locator('[data-lf-part="row:Birch"]'));
+    expectNear(pin.top, row.top, 8, { pin, row });
+    const words = await paintedWords(page, "#trees");
+    expect(words.length).toBeGreaterThan(0);
+    expect(words.filter((word) => rectsMeet(word, pin))).toEqual([]);
   });
 
   test("a pin stands by its run of text rather than over it", async ({

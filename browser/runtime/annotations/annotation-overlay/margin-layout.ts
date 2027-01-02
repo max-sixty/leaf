@@ -1527,6 +1527,12 @@ function standLayout(
           dy,
         };
       }
+      // A pin stands by the row or part its comment points into, as far as the target
+      // shows it.
+      const pinRight =
+        (read.point
+          ? clamp(read.subject.right, read.extent.left, read.extent.right)
+          : read.extent.right) - pinInset;
       const box = read.row.getBoundingClientRect();
       seatedFaces.set(read.row, { width: box.width, height: box.height });
       const { width, height } = box;
@@ -1537,9 +1543,8 @@ function standLayout(
       return {
         key: read.row,
         rect: {
-          left: read.place === "pin" ? read.extent.right - pinInset - width : railInner,
-          right:
-            read.place === "pin" ? read.extent.right - pinInset : railInner + width,
+          left: read.place === "pin" ? pinRight - width : railInner,
+          right: read.place === "pin" ? pinRight : railInner + width,
           top: read.top,
           bottom: read.top + height,
         },

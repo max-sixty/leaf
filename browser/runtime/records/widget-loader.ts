@@ -29,14 +29,14 @@ const widgetUrl = (tag: string) => {
 // provides (host/widget-host.js, `LazyWidgetComponent`).
 type Widget = Component.Mountable<any, any, any, never>;
 
-// The metadata exports (`says`, `itemLabel`, `standIn`) in which a widget's module names
+// The metadata exports (`says`, `itemLabel`, `standIn`, `addressAt`) in which a widget's module names
 // things for Leaf. One that throws says nothing, so the mistake costs the name and not
 // the comment box, thread or list that asked for it, and the agent is told once the
 // drawing that asks is done.
 const saying = (tag: string, mod: Readonly<Record<string, unknown>>): WidgetMeta => {
   const guarded: Record<string, unknown> =
     mod.select !== undefined ? { select: mod.select } : {};
-  for (const name of ["says", "itemLabel", "standIn"] as const) {
+  for (const name of ["says", "itemLabel", "standIn", "addressAt"] as const) {
     const says = mod[name] as ((...given: unknown[]) => unknown) | undefined;
     if (!says) continue;
     guarded[name] = (...given: unknown[]) => {
@@ -53,7 +53,7 @@ const saying = (tag: string, mod: Readonly<Record<string, unknown>>): WidgetMeta
 };
 
 /** Validate a loaded widget module for `tag`, register its optional named metadata
- *  exports (`says`, `itemLabel`, `standIn`, `select`), check that declared inputs do not
+ *  exports (`says`, `itemLabel`, `standIn`, `addressAt`, `select`), check that declared inputs do not
  *  collide with `widgetProps` and that Leaf fills every prop its default component names,
  *  and return the component. */
 export function adoptWidgetModule(

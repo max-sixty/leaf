@@ -156,3 +156,5 @@ Asked: ($, { id, key }) => $.evolve({ open: key, shown: () => ({ id, at: key }) 
 Report `at: null` for a key that doesn't exist. A place that isn't a row of data carries
 its key as `data-lf-address`. Until a row is drawn, its threads stand on the widget, or
 on the drawn place that a named `standIn` export (`WidgetMeta["standIn"]`) names for it.
+For a search of the page to find the words of rows not yet drawn, draw them as the text of
+one hidden item, and name the row at an offset in them with an `addressAt` export.

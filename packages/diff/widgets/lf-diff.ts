@@ -583,7 +583,10 @@ function sourceLines(file: FileDiffMetadata): SourceLine[] {
   return lines;
 }
 
-// The words of a file's hunks, in the order its rows say them.
+// The words of a file's hunks, a line of its own for each of its `sourceLines`. What parts
+// two lines is no space, so no search finds words that run from one into the next, as
+// none does across two drawn rows.
+const PARTS_LINES = "\ufffc\n";
 const wordsOf = (file: ParsedFile) =>
   file.hunks
     .flatMap(({ hunkContent }) => hunkContent)
@@ -595,7 +598,9 @@ const wordsOf = (file: ParsedFile) =>
             ...file.deletionLines.slice(deleted, deleted + part.deletions),
             ...file.additionLines.slice(added, added + part.additions),
           ];
-    });
+    })
+    .map((line) => line.replace(/\r?\n$/, ""))
+    .join(PARTS_LINES);
 
 // A side's lines by number: those of the patch's hunks, or every line where the file
 // came whole.
@@ -715,6 +720,21 @@ export const itemLabel: WidgetMeta["itemLabel"] = (key, data: SourceProps) => {
   const line =
     typeof by === "number" ? `${side} line ${by}` : words ? `“${words}”` : "blank line";
   return `${coordinate.path || UNNAMED} · ${line}`;
+};
+
+// The item whose words are those of a file's rows while they aren't drawn.
+const undrawnKey = (path: string) => JSON.stringify([path, "undrawn"]);
+
+// The line a closed file's words hold at `offset`, by the key its row is drawn under.
+export const addressAt: WidgetMeta["addressAt"] = (key, offset, data: SourceProps) => {
+  const records = recordsOf(data);
+  const held = records && "files" in records ? records.files : [];
+  const source = held.find(({ path }) => undrawnKey(path) === key);
+  if (!source || !("file" in source)) return null;
+  const { file } = source;
+  const before = wordsOf(file).slice(0, offset).split(PARTS_LINES).length - 1;
+  const line = sourceLines(file)[before];
+  return (line && lineKey(file, line)) ?? null;
 };
 
 // Where a key the diff hasn't drawn stands (`standIn`): on its file's head, as a folded
@@ -2400,14 +2420,14 @@ function fileRows(
     );
 }
 
-// A file whose rows aren't drawn holds its words as plain text, so a search of the page
-// finds them, and opens the file, which draws the rows in their place. Each line is an
-// element of its own, since WebKit freezes on thousands of matches in one text node.
-const undrawnWords = (h: H, file: ParsedFile) =>
-  h.pre
-    .key("undrawn")
+// A file whose rows aren't drawn holds their words as one item of the diff's data, which a
+// search of the page finds and a comment on prose passes over, as it does drawn rows.
+const undrawnWords = (h: H, file: ParsedFile, origin: string | null) =>
+  itemMarks(h.pre, undrawnKey(file.name), origin === null ? null : { source: origin }, {
+    identity: null,
+  })
     .class("lf-diff-undrawn")
-    .children(wordsOf(file).map((line) => h.span.children(line)));
+    .children(wordsOf(file));
 
 function fileStat(h: H, summary: FileSummary) {
   const word = operationWord(summary);
@@ -2516,7 +2536,7 @@ function fileEntry(h: H, props: FileProps) {
                   walk,
                 )
               : "file" in source
-                ? h.lazy(undrawnWords, source.file)
+                ? h.lazy(undrawnWords, source.file, after)
                 : null,
           footNotes.map(({ node, unmatched }) => drawNote(h, node, unmatched)),
         )

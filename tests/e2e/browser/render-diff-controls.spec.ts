@@ -190,41 +190,78 @@ test("page search reads a worktree's label and branch apart", async ({
 
 for (const how of ["collapsed", 'view="file"'])
   test(
-    `page search finds a line of a file not yet drawn, ${how}`,
+    `page search counts the lines of files not yet drawn, and opens one a step reaches, ${how}`,
     ALL_ENGINES,
-    async ({ page, serve }) => {
-      const kept = Array.from({ length: 90 }, (_, i) => `+line ${i}\n`).join("");
-      const patch = ["first", "second"]
-        .map(
-          (name) =>
-            `diff --git a/${name}.py b/${name}.py\nnew file mode 100644\n--- /dev/null\n` +
-            `+++ b/${name}.py\n@@ -0,0 +1,92 @@\n${kept}+${name}_needle = 1\n+end\n`,
-        )
-        .join("");
+    async ({ isolatedSession, page, serve }) => {
+      const kept = Array.from({ length: 90 }, (_, i) => `+word ${i}\n`).join("");
+      // Its hidden lines, once drawn, say "more lines" between the hunks.
+      const far = Array.from({ length: 60 }, (_, i) => `row ${i}\n`);
+      const patch =
+        ["first", "second"]
+          .map(
+            (name) =>
+              `diff --git a/${name}.py b/${name}.py\nnew file mode 100644\n--- /dev/null\n` +
+              `+++ b/${name}.py\n@@ -0,0 +1,92 @@\n${kept}+${name}_needle = needle\n+end\n`,
+          )
+          .join("") +
+        "diff --git a/third.py b/third.py\n--- a/third.py\n+++ b/third.py\n" +
+        `@@ -3,3 +3,3 @@\n row 2\n-row 3\n+lines here\n row 4\n` +
+        `@@ -50,3 +50,3 @@\n row 49\n-row 50\n+lines there, lines again\n row 51\n`;
       const served = await serve(
         leafPage(
           "Search a change",
-          `<h1>Search a change</h1><lf-diff id="patch" ${how}><pre>${patch}</pre></lf-diff>`,
+          `<h1>Search a change</h1><p id="prose">A row 49 in prose.</p><lf-diff id="patch" source="change" ${how}></lf-diff>`,
         ),
         { packages: ["diff"] },
       );
+      const manifest = await patchManifest(patch, isolatedSession.env);
+      for (const file of manifest.files)
+        if (file.path === "third.py") file.before = far.join("");
+      await served.setData("change", manifest);
       await openPage(page, served.url);
-      await page.keyboard.press("/");
-      await page.keyboard.type("needle");
-      await expect(page.locator(".lf-page-search-status")).toHaveText("1 of 2");
-      const line = (name: string) =>
-        page.locator("[data-line]", { hasText: `${name}_needle` });
+      const status = page.locator(".lf-page-search-status");
+      const line = (words: string) => page.locator("[data-line]", { hasText: words });
       const selectedIn = () =>
         page.evaluate(() => {
-          const at = getSelection()!.anchorNode?.parentElement?.closest("[data-line]");
-          return [String(getSelection()), at?.textContent];
+          const { anchorNode, anchorOffset } = getSelection()!;
+          const at = anchorNode?.parentElement?.closest("[data-line]");
+          if (!at) return [String(getSelection()), null];
+          const before = new Range();
+          before.selectNodeContents(at);
+          before.setEnd(anchorNode!, anchorOffset);
+          return [String(getSelection()), String(before)];
         });
-      await expect(line("first")).toBeInViewport({ ratio: 1 });
+      const openFiles = () =>
+        page.evaluate(() =>
+          [...document.querySelectorAll<HTMLElement>(".lf-diff-file:not([hidden])")]
+            .filter((file) => file.querySelector("details")!.open)
+            .map((file) => file.dataset["lfPath"]),
+        );
+      const stood = await openFiles();
+
+      await page.keyboard.press("/");
+      await page.keyboard.type("second_needle");
+      await expect(status).toHaveText("1 match");
+      await rendered(page);
+      expect(await openFiles()).toEqual(stood);
       await page.keyboard.press("Enter");
-      await expect.poll(selectedIn).toEqual(["needle", "first_needle = 1"]);
+      await expect.poll(selectedIn).toEqual(["second_needle", ""]);
+      await expect(line("second_needle")).toBeInViewport({ ratio: 1 });
+
+      await page.keyboard.press("Escape");
+      await page.keyboard.press("/");
+      await page.keyboard.type("lines");
+      await expect(status).toHaveText("3 matches");
+      await page.keyboard.press("Tab");
+      await expect(line("lines here")).toBeInViewport({ ratio: 1 });
+      await page.keyboard.press("Enter");
+      await expect.poll(selectedIn).toEqual(["lines", ""]);
       await page.keyboard.press("n");
-      await expect(line("second")).toBeInViewport({ ratio: 1 });
-      await expect.poll(selectedIn).toEqual(["needle", "second_needle = 1"]);
+      await page.keyboard.press("n");
+      await expect.poll(selectedIn).toEqual(["lines", ""]);
+      await page.keyboard.press("n");
+      await expect.poll(selectedIn).toEqual(["lines", "lines there, "]);
+      await expect(line("lines there")).toBeInViewport({ ratio: 1 });
     },
   );
 

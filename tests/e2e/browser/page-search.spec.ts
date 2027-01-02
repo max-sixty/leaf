@@ -325,6 +325,9 @@ for (const width of [1200, 390])
 
       await page.keyboard.press("/");
       await page.keyboard.type("zephyr");
+      await expect(status).toHaveText("2 matches");
+      await shownTab(page, "B");
+      await page.keyboard.press("Tab");
       await shownTab(page, "C");
       await page.keyboard.press("Tab");
       await shownTab(page, "D");
@@ -336,8 +339,8 @@ for (const width of [1200, 390])
 
       await page.keyboard.press("/");
       await page.keyboard.type("zephyr");
-      await shownTab(page, "C");
       await page.keyboard.press("Enter");
+      await shownTab(page, "C");
       await expect.poll(() => selection(page)).toBe("zephyr");
       await returned();
       await page.goForward();
@@ -351,6 +354,7 @@ for (const width of [1200, 390])
 
       await page.keyboard.press("/");
       await page.keyboard.type("zephyr");
+      await page.keyboard.press("Tab");
       await shownTab(page, "C");
       await returned("zephyr");
       await page.keyboard.press("n");
@@ -359,9 +363,11 @@ for (const width of [1200, 390])
 
       await page.keyboard.press("/");
       await field.fill("zephyr");
+      await page.keyboard.press("Tab");
       await shownTab(page, "C");
       await field.fill("");
       await field.fill("The first view");
+      await page.keyboard.press("Tab");
       await shownTab(page, "A");
       expect(await entry(page)).toEqual({ hash: "#a", length: length + 1 });
       await page.keyboard.press("Escape");
@@ -369,8 +375,9 @@ for (const width of [1200, 390])
 
       await page.keyboard.press("/");
       await field.fill("kettle");
-      await expect(page.locator("#fold")).toHaveAttribute("open", "");
+      await expect(page.locator("#fold")).not.toHaveAttribute("open", "");
       await page.keyboard.press("Enter");
+      await expect(page.locator("#fold")).toHaveAttribute("open", "");
       await expect.poll(() => selection(page)).toBe("kettle");
       await page.goBack();
       await shownTab(page, "A");
@@ -465,7 +472,7 @@ test("a match the page's script draws in another tab is shown as it's selected",
       await expect(status).toHaveText("0 of 0");
     },
   );
-  await expect(status).toHaveText("1 of 1");
+  await expect(status).toHaveText("1 match");
   const { length } = await entry(page);
   await page.keyboard.press("Enter");
   await shownTab(page, "C");
@@ -485,6 +492,7 @@ test(
       await scrollSettled(page);
       const { length } = await entry(page);
       await page.keyboard.type("/zephyr");
+      await page.keyboard.press("Tab");
       await shownTab(page, "C");
       await page.keyboard.press("Escape");
       expect(await entry(page)).toEqual({ hash: "#c", length: length + 1 });

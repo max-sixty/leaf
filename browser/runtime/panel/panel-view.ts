@@ -115,6 +115,7 @@ import {
   SearchPage,
   SearchSteps,
 } from "../annotations/composing/page-search.js";
+import { counted } from "../shared/text-format.js";
 import { errorsListView } from "./errors-list.js";
 import { menuView, menuWalkStops } from "./menu-view.js";
 import { LINK_GRANTS } from "./page-about.js";
@@ -1122,8 +1123,15 @@ export const PageMatchCount = Html.component({
   update: {},
   view: (h) => {
     const { query, matches, active } = h.reads.search;
-    const position = `${matches.length ? active + 1 : 0} of ${matches.length}`;
-    const label = matches.length ? `Match ${position}` : "No matches";
+    const none = active < 0 && matches.length > 0;
+    const position = none
+      ? counted(matches.length, "match", "matches")
+      : `${active + 1} of ${matches.length}`;
+    const label = matches.length
+      ? none
+        ? position
+        : `Match ${position}`
+      : "No matches";
     return h.span
       .class("lf-page-search-status")
       .attr("role", "status")

@@ -2,7 +2,7 @@
 import { DateTime, Effect, Layer, Option } from "effect";
 import { Command, Flag } from "effect/cli";
 import { runAdapter } from "../agents/codex-adapter";
-import { Harnesses, parseHarnessArg } from "../agents/harnesses/index";
+import { Harnesses } from "../agents/harnesses/index";
 import { HOOK_HARNESS_NAMES, decodeHookPayloadJson } from "../agents/harnesses/types";
 import { Hooks } from "../agents/hooks";
 import { LiveAgentsLayer } from "../agents/live-layer";
@@ -10,7 +10,7 @@ import { Sessions } from "../agents/sessions";
 import { LiveLayer } from "../live-layer";
 import { printsItself, starterFlag, usageExitCode } from "../platform/cli-presenter";
 import { withAnswering } from "../platform/detached";
-import { ExitStatusError, RefusedError, asRefusal } from "../platform/refusals";
+import { ExitStatusError, asRefusal } from "../platform/refusals";
 import { readStdin } from "../platform/util";
 import { LoadedCopyLayer } from "../storage/loaded-copy";
 
@@ -124,23 +124,20 @@ const codexRunCommand = Command.make(
     codexPath: Flag.String("codex-path").pipe(
       Flag.withDescription("Absolute path to the `codex` executable."),
     ),
-    harness: Flag.String("harness").pipe(
-      Flag.withDescription("Serialized JSON harness argument."),
+    session: Flag.String("session").pipe(
+      Flag.withDescription("The Codex task to deliver to."),
+    ),
+    agent: Flag.String("agent").pipe(
+      Flag.withDescription("The name the task's claims give its agent."),
     ),
     starter: starterFlag,
   },
-  ({ codexPath, harness, starter }) =>
+  ({ codexPath, session, agent, starter }) =>
     Effect.gen(function* () {
-      const parsed = parseHarnessArg(harness);
-      if (parsed === undefined) {
-        return yield* new RefusedError({
-          reason: "invalid --harness JSON payload",
-          exitCode: 2,
-        });
-      }
+      const harness = { name: "codex", session, agent } as const;
       yield* loadHosting;
       const exitCode = yield* withAnswering(starter, (ready) =>
-        runAdapter(parsed, codexPath, { onReady: () => ready({}) }),
+        runAdapter(harness, codexPath, { onReady: () => ready({}) }),
       );
       if (exitCode !== 0) {
         return yield* new ExitStatusError({ exitCode });

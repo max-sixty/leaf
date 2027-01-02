@@ -46,6 +46,7 @@ import {
 } from "/runtime/leaf.js";
 import { bodyText } from "/runtime/lib/data-body.js";
 import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
+import { setAttrIfChanged } from "/runtime/lib/dom-diff.js";
 import { measure } from "/runtime/lib/shown-box.js";
 import { placedTip } from "/runtime/lib/tooltip.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
@@ -68,7 +69,7 @@ const Props = Schema.Struct({
   value: Schema.optional(Schema.NullOr(Schema.String)),
 });
 const PlotInfo = Schema.Struct({
-  drawing: Schema.String,
+  name: Schema.String,
   axis: Schema.Literals(["x", "y"]),
   series: Schema.Number,
 });
@@ -96,8 +97,8 @@ const Action = Schema.Union([
 const Message = UiSchema.TaggedEnum({
   StartedDrawing: {},
   Settled: {},
-  Drawn: { info: PlotInfo },
-  Selected: { said: Schema.NullOr(Said), landing: Schema.NullOr(Schema.String) },
+  Drawn: { info: PlotInfo, said: Schema.NullOr(Said) },
+  TipChanged: { said: Schema.NullOr(Said) },
   Stepped: { key: Schema.String },
   SteppedTo: { said: Schema.NullOr(Said), words: Schema.String },
   Dismissed: {},
@@ -226,8 +227,8 @@ const ChartSurface = Mount.makeStream(
         let by: By = "pointer";
         let over = false;
         let walked = false;
-        // Unlike `:focus`, false once focus leaves with the window.
-        let holdsFocus = host?.matches(":focus") ?? false;
+        // The words of a point last said, as a step or in the description.
+        let heard = "";
         let lastSeq = initial.action?.seq ?? 0;
         // Where the pointer is over the drawing, and where it last stood.
         let pointer: { x: number; y: number } | null = null;
@@ -243,21 +244,31 @@ const ChartSurface = Mount.makeStream(
           walked = false;
           stand(null);
         };
+        const holdsFocus = () =>
+          Boolean(host?.matches(":focus") && document.hasFocus());
         // The point that focus coming to the chart lands on.
         const landing = (reading: Reading) =>
           at ?? place ?? reading.series[0]?.[0] ?? null;
-        // Says what the tooltip holds and, while focus is elsewhere, where it would land.
-        // On the chart each step says its own place (`Announce`), and Orca would read a
-        // changed description over it.
-        const tell = () => {
-          const point = drawing && !holdsFocus ? landing(drawing.reading) : null;
-          send(
-            Message.Selected({
-              said: at && by !== "placed" ? sayPoint(at) : null,
-              landing: drawing && point ? placeWords(drawing.reading, point) : null,
-            }),
+        // Describes the chart by where focus lands and the arrows that move from there.
+        // It is written here rather than in the view, which draws after a link to a point
+        // has focused the chart. Under focus a reader says each change, so a point just
+        // heard, as a step says its own (`Announce`), changes nothing.
+        const describe = (focused = holdsFocus()) => {
+          const reading = drawing?.reading;
+          const point = reading && landing(reading);
+          if (!host) return;
+          if (!point) return setAttrIfChanged(host, "aria-description", null);
+          const words = placeWords(reading, point);
+          if (focused && words === heard) return;
+          heard = words;
+          const moves = reading.series.length > 1 ? "points and series" : "points";
+          setAttrIfChanged(
+            host,
+            "aria-description",
+            `${words}. Arrow keys move between ${moves}`,
           );
         };
+        const tipOf = () => (at && by !== "placed" ? sayPoint(at) : null);
         const select = (nextAt: Point | null, nextBy: By) => {
           const prev = at;
           const prevBy = by;
@@ -265,7 +276,8 @@ const ChartSurface = Mount.makeStream(
           at = nextAt;
           by = nextBy;
           drawing?.present(at);
-          tell();
+          send(Message.TipChanged({ said: tipOf() }));
+          if (by !== "pointer" || !holdsFocus()) describe();
           // Tell readers of `lfParts.at` (`commentTarget`, `targetCommentHint`, `e`)
           // when focus holds the chart and whether a point is chosen or hovered changes.
           if (
@@ -393,17 +405,16 @@ const ChartSurface = Mount.makeStream(
               });
             })
           : undefined;
-        host?.addEventListener("focus", () => (holdsFocus = true), { signal });
         host?.addEventListener(
           "blur",
           () => {
-            holdsFocus = false;
-            if (by === "pointer") return tell();
+            if (by === "pointer") return describe(false);
             place = at ?? place;
             away = at;
             // The ring goes back to the pointer, where that is on another point by now.
             const under = over && pointer ? drawing?.hit(pointer.x, pointer.y) : null;
             select(under && under !== away ? under : null, "pointer");
+            describe(false);
           },
           { signal },
         );
@@ -475,7 +486,7 @@ const ChartSurface = Mount.makeStream(
             at = null;
             by = "pointer";
             plot.present(null);
-            tell();
+            describe();
             layoutChanged(node);
             return;
           }
@@ -486,6 +497,7 @@ const ChartSurface = Mount.makeStream(
           plot.present(at);
           if (landed) {
             const walk = walkPlace(plot, landed, shown.ring);
+            heard = walk.words;
             walked = true;
             stand(walk);
             send(Message.SteppedTo({ said: sayPoint(landed), words: walk.words }));
@@ -567,13 +579,17 @@ const ChartSurface = Mount.makeStream(
             send(
               Message.Drawn({
                 info: {
-                  drawing: (next.nodes.svg.id ||= `${shown.ring}-drawing`),
+                  name: next.nodes.svg.getAttribute("aria-label") ?? "",
                   axis: next.reading.axis,
                   series: next.reading.series.length,
                 },
+                said: tipOf(),
               }),
             );
-            tell();
+            // The chart says its name and each point, so a listener meets nothing inside.
+            if (next.reading.series.length)
+              next.nodes.svg.setAttribute("aria-hidden", "true");
+            describe();
             if (!before) handleAction(next, shown.action);
           }),
         );
@@ -586,7 +602,6 @@ const Model = Schema.Struct({
   waiting: Schema.Boolean,
   info: Schema.NullOr(PlotInfo),
   said: Schema.NullOr(Said),
-  landing: Schema.String,
   action: Schema.NullOr(Action),
 });
 
@@ -616,18 +631,13 @@ const rows = (info: typeof PlotInfo.Type | null) => {
 };
 
 // A toolbar is the role at which both NVDA and Orca hand the page its keys, the arrows
-// included, and still read what stands in it, as an `application`'s content is not.
-const stopOf = ({ drawing, series }: typeof PlotInfo.Type, landing: string) => ({
+// included, and still say its name and description, as an `application`'s aren't. The
+// surface says the point focus lands on (`describe`).
+const stopOf = (name: string) => ({
   tabindex: "0",
   role: "toolbar",
   "aria-roledescription": "chart",
-  "aria-labelledby": drawing,
-  "aria-description": [
-    landing,
-    `Arrow keys move between ${series > 1 ? "points and series" : "points"}`,
-  ]
-    .filter(Boolean)
-    .join(". "),
+  "aria-labelledby": name,
 });
 
 export const Chart = Html.component({
@@ -640,19 +650,14 @@ export const Chart = Html.component({
     waiting: true,
     info: null,
     said: null,
-    landing: "",
     action: null,
   }),
   update: {
     StartedDrawing: ($) => ($.model.waiting ? $ : $.evolve({ waiting: true })),
     Settled: ($) => ($.model.waiting ? $.evolve({ waiting: false }) : $),
-    Drawn: ($, { info }) => $.evolve({ info }),
-    Selected: ($, { said, landing }) => {
-      const next = landing ?? $.model.landing;
-      return sameSaid($.model.said, said) && next === $.model.landing
-        ? $
-        : $.evolve({ said, landing: next });
-    },
+    Drawn: ($, { info, said }) => $.evolve({ info, said }),
+    TipChanged: ($, { said }) =>
+      sameSaid($.model.said, said) ? $ : $.evolve({ said }),
     Stepped: ($, { key }) => {
       if (!$.model.info?.series) return $;
       const seq = ($.model.action?.seq ?? 0) + 1;
@@ -667,8 +672,9 @@ export const Chart = Html.component({
       return $.evolve({ said: null, action: { seq, kind: "dismiss" as const } });
     },
   },
-  view: (h, { waiting, info, said, landing, action }) => {
+  view: (h, { waiting, info, said, action }) => {
     const ring = h.id("point");
+    const name = h.id("name");
     const source = bodyText(h.props.value);
     const stated = Number(h.props.attrs["data-height"]);
     const drawing = h.div
@@ -678,11 +684,13 @@ export const Chart = Html.component({
     const hold = waiting && Tell(h, { key: "busy", props: { busy: true } });
     const tip =
       said &&
-      placedTip(h, {
-        at: `#${CSS.escape(ring)}`,
-        dismissed: Message.Dismissed(),
-        ...said,
-      });
+      h.div.attr("aria-hidden", "true").children(
+        placedTip(h, {
+          at: `#${CSS.escape(ring)}`,
+          dismissed: Message.Dismissed(),
+          ...said,
+        }),
+      );
     // The keys stand on the chart's own element, so they work wherever in it the user is.
     return renderHost(h, (root) =>
       root
@@ -691,11 +699,15 @@ export const Chart = Html.component({
         )
         // A chart with points to step through takes a stop of its own, which says what it
         // is and the keys that move in it.
-        .attrs(info?.series ? { ...stopOf(info, landing), ...root.elementAttrs } : {})
+        .attrs(info?.series ? { ...stopOf(name), ...root.elementAttrs } : {})
         .children(
           withKeys(h, { title: "On a chart", rows: rows(info), at: "host" }, () => [
             hold,
             drawing,
+            // Firefox would name the chart by all the text of the hidden drawing.
+            info?.series
+              ? h.span.attrs({ id: name, hidden: "" }).children(info.name)
+              : null,
             tip,
           ]),
         ),

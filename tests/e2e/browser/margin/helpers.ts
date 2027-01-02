@@ -320,10 +320,10 @@ export const MARGIN_ACTIONS_PAGE = leafPage(
 );
 
 /** Bring up a pin that waits for a press because it would cover words on a phone
- *  (`pinOverWords`), by a press on the words that stand for it. */
+ *  (`pinWaits`), by a press on the words that stand for it. */
 async function bringUp(item: Locator): Promise<void> {
   const at = await item.evaluate((row) => {
-    if (!row.hasAttribute("data-lf-carried") || getComputedStyle(row).opacity !== "0")
+    if (!row.hasAttribute("data-lf-waits") || getComputedStyle(row).opacity !== "0")
       return null;
     const words = document.getElementById(row.getAttribute("data-lf-margin-for")!)!;
     words.scrollIntoView({ block: "nearest" });

@@ -197,9 +197,8 @@ type RowOptions = {
   // Whether the row's own state holds it (`HOLDS_ROW`).
   held: boolean;
   answers: RowAnswers;
-  // Whether the row's words can stand for it where its pin would cover words
-  // (`pinOverWords`): they say all it does at rest.
-  carried: boolean;
+  // Whether a tap on the row's words does all its pin does at rest (`pinWaits`).
+  wordsAnswer: () => boolean;
 };
 type TargetRead = CarriedTargetRead & {
   options: RowOptions;
@@ -1655,8 +1654,14 @@ function standLayout(
         top,
       };
     });
+    const carrying = new Map<Element, string>();
     for (const { entry, row, rect, read, push, left, top } of seated) {
       const { kept, dy = 0 } = entry;
+      const waits = pinWaits(entry);
+      setAttrIfChanged(row, "data-lf-waits", waits ? "" : null);
+      const { answers } = read.options;
+      if (answers && entry.pin && !windowHoldsCard())
+        carrying.set(read.target, waits ? answers : "");
       if (kept?.moved) {
         // The pass this asks for reads the row afresh, since it finds the row's record
         // standing by the window (`keptSeating`). So each pass it asks for carries fewer
@@ -1677,42 +1682,24 @@ function standLayout(
       setStyle(row, "margin-top", layoutPx(top - lane.top));
     }
 
+    markCarriers(carrying);
     readWindow = checked;
     foldsState.set(context.folds.publish());
   }
 
-  // On a phone a pin with no clear seat would hide letters of the text, so the words it is
-  // about stand for it: the row isn't painted and takes no press until the user taps them
-  // or reaches it by the keyboard (annotation-theme.css, `data-lf-carried`;
-  // margin-projection.ts, `openCarried`). A change is marked while it does (elements.css),
-  // since a decided one wears nothing of its own.
-  function pinOverWords({ rect, pin, read }: PlacedRow) {
-    const { options, block, place, words } = read;
-    if (!pin || place !== "pin" || windowHoldsCard() || !options.carried) return false;
-    // Only a comment's marked words and a change's answer a tap.
-    if (!words && !options.answers) return false;
-    // A change that left no words still stands where they were.
-    if (!block && options.answers !== "settled") return false;
-    const reach = pin.inset ?? 0;
-    const face = {
-      left: rect.left + reach,
-      right: rect.right - reach,
-      top: rect.top + reach,
-      bottom: rect.bottom - reach,
-    };
-    return pin.words.some((word) => overlaps(word, face));
+  // On a phone a pin can hide the text, so words that answer a tap stand for it: a decided
+  // change's always, and any other's where the pin has no clear seat. The row isn't painted
+  // and takes no press until the user opens it or reaches it by the keyboard
+  // (annotation-theme.css, `data-lf-waits`).
+  function pinWaits({ rect, pin, read: { options } }: PlacedRow) {
+    if (!pin || windowHoldsCard()) return false;
+    // The tap's reach round the face counts, since a tap on words under it would press the
+    // pin. One pushed below the room it read (`placeRow`) stands over what nobody has read.
+    const clear =
+      rect.top <= pin.floor && !pin.cover.some((box) => overlaps(box, rect));
+    return (options.answers === "settled" || !clear) && options.wordsAnswer();
   }
   const markCarriers = syncAttrMap(RUNTIME_PAINT_ATTRIBUTE.carries);
-  function writeCarried(placed: readonly PlacedRow[]) {
-    const marked = new Map<Element, string>();
-    for (const entry of placed) {
-      const carried = pinOverWords(entry);
-      setAttrIfChanged(entry.key, "data-lf-carried", carried ? "" : null);
-      const { target, options } = entry.read;
-      if (carried && options.answers) marked.set(target, options.answers);
-    }
-    markCarriers(marked);
-  }
 
   // A pass prepares fresh seats only where a row has no usable record (`seatings`).
   // It still walks and packs every row, including rows carried from their records, and
@@ -1736,7 +1723,6 @@ function standLayout(
     watchGeometry(geometry);
     covered = crossed;
     writeLayout(placed, taken, context);
-    writeCarried(placed);
     // The rows of a page still loading came together, however many passes they took.
     if (!pagePresented()) came.clear();
     publishHomes(homes);

@@ -1488,44 +1488,59 @@ test.describe("pin seating, folding, and controls", () => {
   );
 
   test(
-    "on a phone a change's words stand for a pin that would cover others, and a tap brings it up",
+    "on a phone a tap on a change's words shows its controls, and a decision puts them away",
     { tag: ["@firefox", "@webkit"] },
-    async ({ browser, serve }) => {
+    async ({ browser, browserName, serve }) => {
       const words = "The river rose in the night and took the footbridge with it. ";
+      const change = (id: string, was: string, now: string) =>
+        `<lf-suggestion id="${id}">${was && `<lf-old>${was}</lf-old>`}${now && `<lf-new>${now}</lf-new>`}</lf-suggestion>`;
       const served = await serve(
         leafPage(
           "Talk",
           `<h1 id="top">Talk</h1>
-<p>${words.repeat(3)}It took <lf-suggestion id="swap"><lf-old>a third</lf-old><lf-new>two thirds</lf-new></lf-suggestion> of the town. ${words.repeat(3)}</p>
-<p>${words.repeat(3)}It was <lf-suggestion id="cut"><lf-old>really very </lf-old></lf-suggestion>cold. ${words.repeat(3)}</p>`,
+<p>${words.repeat(3)}It took ${change("swap", "a third", "two thirds")} of the town. ${words.repeat(3)}</p>
+<p>${words.repeat(3)}It was ${change("cut", "really very ", "")}cold. ${words.repeat(3)}</p>
+<p style="margin-block: 4rem">Short, ${change("roomy", "dry", "wet")}.</p>
+<p>${words.repeat(2)}Read ${change("link", "", '<a href="#top">the letter</a>')} first. ${words.repeat(2)}</p>`,
           { layout: null },
         ),
       );
       const page = await openNewPage(browser, served.url, {
         viewport: PHONE.viewport,
         hasTouch: true,
+        ...(browserName === "chromium" && { isMobile: true }),
       });
       await marginsLaidOut(page);
       const entry = (id: string, key: string) =>
         rowFor(page, id).locator(`[data-lf-margin-entry-key="${key}"]`);
-      for (const id of ["swap", "cut"]) {
+      await expect(rowFor(page, "swap")).toHaveCSS("opacity", "0");
+      await expect(rowFor(page, "roomy")).toHaveCSS("opacity", "1");
+      // The question walk lands on a change with its controls in sight.
+      await page.keyboard.press("q");
+      await expect(page.locator("#swap")).toBeFocused();
+      await expect(entry("swap", "accept")).toBeVisible();
+      await expect(rowFor(page, "swap")).toHaveCSS("opacity", "1");
+      // Clicks on the controls, since two quick taps side by side are one double tap.
+      for (const id of ["swap", "cut", "roomy"]) {
         const row = rowFor(page, id);
-        await expect(row).toHaveCSS("opacity", "0");
+        await page.locator("#top").tap();
+        await expect(rowFor(page, "swap")).toHaveCSS("opacity", "0");
         await page.locator(`#${id} > *`).last().tap();
         await expect(row).toHaveCSS("opacity", "1");
-        await sending(page, "the decision", () => entry(id, "accept").tap());
-        await expect(entry(id, "undo")).toBeFocused();
-        await page.locator("#top").tap();
+        await sending(page, "the decision", () => entry(id, "accept").click());
         await expect(row).toHaveCSS("opacity", "0");
+        await page.locator("#top").tap();
         // A cut leaves no words, and a caret stands where they were.
         const at = await page
           .locator(`#${id}`)
           .evaluate((el) => el.getClientRects()[0]!.toJSON() as DOMRect);
         await page.touchscreen.tap(at.x + at.width / 2, at.y + at.height / 2);
         await expect(row).toHaveCSS("opacity", "1");
-        await sending(page, "the undo", () => entry(id, "undo").tap());
+        await sending(page, "the undo", () => entry(id, "undo").click());
         await expect(page.locator(`#${id}`)).not.toHaveAttribute("data-lf-state");
       }
+      // A link's words open it, so its change keeps its button.
+      await expect(rowFor(page, "link")).toHaveCSS("opacity", "1");
     },
   );
 

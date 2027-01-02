@@ -18,6 +18,8 @@ export type MarginService = Readonly<{
   marginEntryChoices: (target: Element | null) => HTMLElement[];
   marginEntryContextContains: (target: Element | null, node: Element | null) => boolean;
   marginTargetAt: (node: Element | null) => Element | null;
+  /** Shows the controls of the change `node` is in, where its words open them. */
+  openChange: (node: Node | null) => void;
   marginThread: (node: Element | null) => string | null;
   visibleMarginEntries: () => HTMLElement[];
   marginEntryKind: (control: Element) => string | null;
@@ -43,6 +45,7 @@ export const Margin = Context.Reference<MarginService>("leaf/Margin", {
     marginEntryChoices: () => [],
     marginEntryContextContains: () => false,
     marginTargetAt: () => null,
+    openChange: nothing,
     marginThread: () => null,
     visibleMarginEntries: () => [],
     marginEntryKind: () => null,

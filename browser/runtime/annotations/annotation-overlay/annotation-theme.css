@@ -81,10 +81,10 @@
   .lf-margin-cluster[data-lf-place="pin"]:not([data-lf-revealed]) {
   visibility: hidden;
 }
-/* On a phone, a pin that would cover words isn't painted while those words stand for it
- * (margin-layout.js, `pinOverWords`). Transparent rather than hidden, so the keyboard and
+/* On a phone, a pin isn't painted while its words stand for it (margin-layout.js,
+ * `pinWaits`). Transparent rather than hidden, so the keyboard and
  * a screen reader reach its controls as they reach any other's. */
-.lf-margin-cluster[data-lf-carried]:not(
+.lf-margin-cluster[data-lf-waits]:not(
     :focus-within,
     [data-lf-folded][data-lf-options-open]
   ) {

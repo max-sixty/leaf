@@ -69,7 +69,7 @@
 import { Margin, type MarginService } from "../overlay.js";
 import { box, commentOfferAtom } from "../composing/box.js";
 import { inkStands } from "../composing/drawing-ink.js";
-import { marksFor } from "../comment-marks.js";
+import { marksFor, wordsFree } from "../comment-marks.js";
 import { placeComment } from "./composing/floating-response.js";
 import { CARD_SCOPE, createMarginCard, type MarginCardChrome } from "./margin-card.js";
 import { floatingEditorFollows } from "./floating.js";
@@ -208,9 +208,7 @@ import { pointerModeStands } from "../composing/aim.js";
 import { isDesignModeActive } from "../design-mode.js";
 import { putAwayReactions } from "../reactions.js";
 import { inChrome } from "../../base/ui-marks.js";
-import { eventSource } from "../../base/pointer.js";
-import { WORKS } from "../../dom/control-selectors.js";
-import { clicksPage } from "../composing/page-selection.js";
+import { RUNTIME_PAINT_ATTRIBUTE } from "../../base/page-paint.js";
 import { AnchorTravel } from "../../records/app-services.js";
 import {
   annotationInventory,
@@ -235,6 +233,8 @@ type Options = { key: string | null; owner: string | null };
 type Selection = { target: Element | null; kind: ContributionKind };
 
 type Faces = ReturnType<typeof rowFaces>;
+
+const CARRIES = `[${RUNTIME_PAINT_ATTRIBUTE.carries}]`;
 
 const CLOSED: Options = Object.freeze({ key: null, owner: null });
 
@@ -538,10 +538,19 @@ export class MarginOverlay extends Context.Service<
           },
           held,
           answers: answersOf(row.entry),
-          // A failure, work in hand or unread words show on the pin alone.
-          carried:
-            !entryEngaged(row.entry) &&
-            row.entry.items.every((item) => !item.unread && item.kind !== "draft"),
+          // A failure, work in hand or unread words show on the pin alone. A comment's
+          // marked words open its thread, and a change's words open it where nothing else
+          // takes the tap.
+          wordsAnswer: () => {
+            const target = targetFor(row.entry);
+            return (
+              !entryEngaged(row.entry) &&
+              row.entry.items.every((item) => !item.unread && item.kind !== "draft") &&
+              (answersOf(row.entry)
+                ? Boolean(target && wordsFree(read, target))
+                : entryPassage(row.entry) !== null)
+            );
+          },
         };
       }
 
@@ -769,27 +778,20 @@ export class MarginOverlay extends Context.Service<
         pageMap.open(entry, { invoker: spill, spilled });
       }
 
-      // A tap on the words that stand for a row (margin-layout.js, `pinOverWords`) brings it
-      // up with the user on its first control, as a press on its toggle does. Words with a
-      // thread open that too (annotations/comment-marks.js).
-      function openCarried(event: MouseEvent) {
-        if (!clicksPage(event) || event.defaultPrevented || isDesignModeActive())
-          return;
-        const tapped = eventSource(event);
-        if (closestAcross(tapped, WORKS)) return;
-        const row = rowsInOrder().findLast(
-          ({ element, target, entry }) =>
-            element.hasAttribute("data-lf-carried") &&
-            answersOf(entry) !== null &&
-            under(tapped, target),
-        );
+      // The row of the change whose words `at` is in, where a tap on them opens it: on a
+      // phone (margin-layout.js, `data-lf-carries`).
+      const changeRow = (at: EventTarget | null | undefined) => {
+        const change = at instanceof Node ? closestAcross(at, CARRIES) : null;
+        return change ? rowNamed(annotationInventory.targetPath(change)) : undefined;
+      };
+      // Shows a change's controls with the user on the first, as a press on its toggle does.
+      function openChange(at: Node | null) {
+        const row = changeRow(at);
         if (!row) return;
-        if (readAtom(foldedRowsAtom).has(row.element))
-          setOptionsOpen(row.entry, true, { focusOption: "first" });
-        else {
-          const control = clusterMarginEntries(row.element)[0];
-          if (control) roving.focusForNavigation(control, "press");
-        }
+        if (read(foldedRowsAtom).has(row.element))
+          return setOptionsOpen(row.entry, true, { focusOption: "first" });
+        const [control] = clusterMarginEntries(row.element);
+        if (control) roving.focusForNavigation(control, "press");
       }
 
       const marginEntryHost = (target: Element | null) =>
@@ -1565,7 +1567,9 @@ export class MarginOverlay extends Context.Service<
       // press (dom/focus.js, `pressLed`), since a press asks only for what it lands on. A Tab is
       // one, and so is any route a key began, or the runtime putting them back after one.
       const byKeyboard = () => !pressLed();
-      function unfoldCurrentLocation(active: Element | null) {
+      // A row that waits out of sight on a phone (margin-layout.js, `pinWaits`) opens for
+      // any route there, Next question's press included.
+      function unfoldCurrentLocation(active: Element | null, cause: string) {
         const row = active && rowOf(active);
         if (row?.key === currentLocationUnfolded) {
           currentLocationUnfolded = null;
@@ -1575,13 +1579,18 @@ export class MarginOverlay extends Context.Service<
           expandedKey: openKey(),
           expandedOwner: openOwner(),
         };
-        const place = !row && byKeyboard() ? arrivalOf(readAtom, active) : null;
+        const place =
+          !row && (byKeyboard() || cause === "move")
+            ? arrivalOf(readAtom, active)
+            : null;
         const entry = place
           ? pageInventory().find(
               (candidate) =>
                 readAtom(foldedAt(candidate.key)) &&
                 canFold(candidate, state) &&
-                under(place, targetFor(candidate)),
+                under(place, targetFor(candidate)) &&
+                (byKeyboard() ||
+                  rowNamed(candidate.key)?.element.hasAttribute("data-lf-waits")),
             )
           : null;
         if (entry?.key === currentLocationUnfolded) return;
@@ -1641,7 +1650,7 @@ export class MarginOverlay extends Context.Service<
         const owed = awaitingRow !== null;
         awaitingRow = null;
         const active = focused(readAtom);
-        unfoldCurrentLocation(active);
+        unfoldCurrentLocation(active, cause);
         const selected = card.selection(readAtom);
         if (
           cause === "press" ||
@@ -1921,10 +1930,6 @@ export class MarginOverlay extends Context.Service<
             syncOpener();
           }
 
-          yield* registered(() => {
-            document.addEventListener("click", openCarried);
-            return () => document.removeEventListener("click", openCarried);
-          });
           // What the card's place follows: the inventory, the room the window leaves,
           // the seats, the threads and which options stand open, which change whether the
           // control the card hangs from shows.
@@ -2097,7 +2102,10 @@ export class MarginOverlay extends Context.Service<
                   return (
                     element !== null &&
                     !path.includes(element) &&
-                    !path.some(inRetainedContext)
+                    !path.some(inRetainedContext) &&
+                    // A tap on another change goes on to open that one.
+                    (changeRow(path[0])?.key ?? element.dataset.lfMarginRow) ===
+                      element.dataset.lfMarginRow
                   );
                 },
                 () => {
@@ -2108,7 +2116,13 @@ export class MarginOverlay extends Context.Service<
                 },
                 () => {
                   const key = registry.get(optionsOpen.atom);
-                  return key !== null && !previewOpen() && registry.get(foldedAt(key));
+                  // Options an arrival opened are no menu the user raised.
+                  return (
+                    key !== null &&
+                    key !== currentLocationUnfolded &&
+                    !previewOpen() &&
+                    registry.get(foldedAt(key))
+                  );
                 },
               ),
             );
@@ -2123,6 +2137,7 @@ export class MarginOverlay extends Context.Service<
         marginEntryChoices,
         marginEntryContextContains,
         marginTargetAt,
+        openChange,
         marginThread,
         visibleMarginEntries,
         marginEntryKind,

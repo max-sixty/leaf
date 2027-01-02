@@ -683,7 +683,7 @@ export type Folds = ReturnType<typeof passFolds>;
 // leaves the pin over words, and those are never the ones a pin in the block is for while
 // another place is free (`deciding`): a small change's pin also has the place below it,
 // over the next line. On a phone, its words stand for it until they are tapped
-// (margin-layout.js, `pinOverWords`). A pin on a block of preformatted lines, a code block for one, has one seat instead, at
+// (margin-layout.js, `pinWaits`). A pin on a block of preformatted lines, a code block for one, has one seat instead, at
 // the right edge of what shows of the block (`preformattedBlock`), where `placeRow`
 // keeps it: a passage's level with its line, inside the block, and the block's own
 // above its top-right corner, which keeps it apart from its lines' pins and clear of

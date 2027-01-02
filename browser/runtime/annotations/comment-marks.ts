@@ -71,6 +71,7 @@ import {
   followId,
   pageWords,
   readingParent,
+  textNodesUnder,
 } from "../readings/passages.js";
 import { CONTROLS } from "../dom/control-selectors.js";
 import { pendingPlacement, placedThread } from "../records/thread/anchor-placement.js";
@@ -287,6 +288,26 @@ const markIndexAtom = Atom.make((get): MarkIndex => {
     });
   return { hidden: reading.hidden, inText, roots: [...roots] };
 }).pipe(Atom.keepAlive);
+
+/** Whether a tap on some word `element` draws opens nothing else, as a link or a thread,
+ *  or `element` draws no word. */
+export const wordsFree = (get: AtomRead, element: Element) => {
+  const { hidden, inText } = get(markIndexAtom);
+  const words = textNodesUnder(element, "says", null, "prose", { drawn: true }).filter(
+    ({ node, start, end }) => node.data.slice(start, end).trim(),
+  );
+  return (
+    !words.length ||
+    words.some(({ node, start, end }) => {
+      if (closestAcross(node.parentElement, CONTROLS)) return false;
+      const pieces = (!hidden && inText.get(node)) || [];
+      for (let at = start; at < end; at += 1)
+        if (node.data[at]!.trim() && !pieces.some((p) => p.start <= at && at < p.end))
+          return true;
+      return false;
+    })
+  );
+};
 
 // Which thread's passage mark lies under a point, and the piece of it there: of those
 // the point lies in, the one a press opens, which is the first in reading order with
@@ -775,8 +796,8 @@ export const commentMarksLayer = Layer.effectDiscard(
         ? { x: event.clientX, y: event.clientY }
         : pointerAt();
       const hit = markHit(registry.get(markIndexAtom), unread, at.x, at.y);
-      if (!hit) return;
-      void threadActions.open(hit.id, { travel: false });
+      if (hit) void threadActions.open(hit.id, { travel: false });
+      else margin.openChange(target);
     };
     document.addEventListener("click", click, { signal });
   }),

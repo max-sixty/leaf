@@ -31,7 +31,7 @@
  * padding transition (elements.css) on an undo. */
 import {
   Atom,
-  type AtomRegistry,
+  AtomRegistry,
   Effect,
   Html,
   Mount,
@@ -58,7 +58,13 @@ import { alignText } from "/runtime/lib/text-alignment.js";
 import { inlineText } from "/runtime/lib/inline.js";
 import { excerptWords } from "/runtime/lib/text-format.js";
 import { readAtom, type AtomRead } from "../runtime/base/state-atom.js";
-import { isLocationWithin, focused, onLocationChange } from "../runtime/dom/focus.js";
+import {
+  fingerLed,
+  isLocationWithin,
+  focused,
+  onLocationChange,
+} from "../runtime/dom/focus.js";
+import { blurFocused } from "../runtime/dom/focus-targets.js";
 import { foldBlock, motionPlays } from "../runtime/dom/motion.js";
 import { registerContribution } from "../runtime/features/contributions.js";
 import { followDrawn, named, textNodesUnder } from "../runtime/readings/passages.js";
@@ -291,6 +297,7 @@ const SuggestionMount = Mount.makeStream(
   (host: HTMLElement, initial, changes) =>
     Stream.callback<SuggestionMessage, never, AtomRegistry.AtomRegistry>((queue) =>
       Effect.gen(function* () {
+        const registry = yield* AtomRegistry.AtomRegistry;
         const send = (message: SuggestionMessage) => Queue.offerUnsafe(queue, message);
 
         let current: SuggestionMountArgs = initial;
@@ -450,6 +457,11 @@ const SuggestionMount = Mount.makeStream(
           }
         };
 
+        // A tap on the words is heard by annotations/comment-marks.js. Safari and Chrome give
+        // a finger's tap to the nearest thing that listens for one, which without this is a
+        // button beside the words, so a tap on a change's words decided it.
+        host.addEventListener("click", () => {});
+
         const stopFocus = onLocationChange((target) => {
           if (!target || !host.contains(target)) {
             lastFocusedSlot = null;
@@ -514,6 +526,10 @@ const SuggestionMount = Mount.makeStream(
             const held =
               changing &&
               (pendingFocus || Boolean(margin?.hasCurrentLocation() || wasInGoing));
+            // A finger's press leaves them on nothing, since the words show the result and a
+            // control left open would cover those that follow.
+            const byFinger = held && fingerLed((atom) => registry.get(atom));
+            if (byFinger) blurFocused();
             if (changing) pendingFocus = false;
             if (changing) {
               lastFocusedSlot = null;
@@ -532,7 +548,7 @@ const SuggestionMount = Mount.makeStream(
                 syncEmphasis();
               }
             }
-            margin?.update({ focus: held ? focusKey() : null });
+            margin?.update({ focus: held && !byFinger ? focusKey() : null });
             if (asked) margin?.activate(asked);
           }),
         );

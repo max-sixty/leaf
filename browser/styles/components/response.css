@@ -337,7 +337,10 @@ leaf-composition-field,
     outline: var(--lf-focus-ring);
     outline-offset: var(--lf-focus-ring-inset);
   }
-  .lf-compose-field:has(> leaf-text:state(corner-taken)):not([data-lf-send-pointed])
+  .lf-compose-field:has(> leaf-text:state(corner-taken)):not(
+      [data-lf-send-pointed],
+      :has(.lf-field-chosen:focus-visible)
+    )
     > .lf-compose-submit:not(:focus-visible) {
     opacity: 0;
   }
@@ -409,10 +412,10 @@ leaf-composition-field,
   pointer-events: none;
 }
 /* What the user chose there stands on the words' last row, short of Send. Under a mouse
-   the words cover it once they reach it (`:state(foot-taken)`, text-field.js), and it
-   comes back over them for focus, and with Send as the pointer comes to the corner. It
-   then stands on the field's paper, over the fade Send gives the words, and the letters
-   before it fade as they do before Send, except where its ring ends them. */
+   the words cover it once they reach it (`:state(foot-taken)`, text-field.js). It and
+   Send come back over them together, as the pointer comes to the corner or focus to the
+   name. It then stands on the field's paper, over the fade Send gives the words, and the
+   letters before it fade as they do before Send, except where its ring ends them. */
 .lf-compose-field > leaf-text > .lf-field-chosen {
   margin-inline-end: calc(var(--lf-compose-corner) - var(--lf-compose-pad-inline-end));
   min-inline-size: 0;
@@ -434,10 +437,7 @@ leaf-composition-field,
       margin-inline-start: 0;
       padding-inline-start: 0;
       background: var(--lf-field-ground);
-      /* Inside its ring, and over the words in the corner, where Send stays hidden. */
-      box-shadow:
-        0 0 0 var(--lf-focus-ring-gap) var(--lf-field-ground),
-        var(--lf-compose-corner) 0 var(--lf-field-ground);
+      box-shadow: 0 0 0 var(--lf-focus-ring-gap) var(--lf-field-ground);
     }
   }
   .lf-compose-field:not([data-lf-send-pointed])

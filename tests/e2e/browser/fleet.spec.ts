@@ -623,10 +623,12 @@ test("new session starts in the harness and model picked from its ⋯", async ({
   await expect(prompt).toHaveJSProperty("value", `${PROMPT} once`);
 
   // The words cover the choice once they reach it, as they do Send, and the box grows only
-  // for a line of theirs. It comes back as the pointer comes to Send.
+  // for a line of theirs. It and Send come back together, for the pointer or for focus.
   await page.mouse.move(0, 0);
-  const shows = () =>
-    chosen("Antigravity").evaluate((name) => getComputedStyle(name).opacity === "1");
+  const start = dialog.getByRole("button", { name: "Start session" });
+  const drawn = (press: Locator) =>
+    press.evaluate((node) => getComputedStyle(node).opacity === "1");
+  const shows = () => drawn(chosen("Antigravity"));
   const standing = () =>
     dialog.evaluate((box) => {
       const roots = (window as unknown as EditorRootsWindow).editorRoots!;
@@ -661,7 +663,18 @@ test("new session starts in the harness and model picked from its ⋯", async ({
     if (stood.size === 2 && !shown) break;
   }
   expect([...stood].toSorted()).toEqual(["covered", "shown"]);
-  await dialog.getByRole("button", { name: "Start session" }).hover();
+  for (let letter = 0; letter < 30 && (await drawn(start)); letter += 1) {
+    await page.keyboard.type("n");
+    await rendered(page);
+  }
+  expect([await shows(), await drawn(start)]).toEqual([false, false]);
+  await page.keyboard.press("Tab");
+  await expect(chosen("Antigravity")).toBeFocused();
+  expect([await shows(), await drawn(start)]).toEqual([true, true]);
+  await page.keyboard.press("Shift+Tab");
+  expect([await shows(), await drawn(start)]).toEqual([false, false]);
+  const { x, y, width, height } = (await start.boundingBox())!;
+  await page.mouse.move(x + width / 2, y + height / 2);
   await expect.poll(shows).toBe(true);
   await chosen("Antigravity").click();
   await expect(harness("Antigravity")).toBeChecked();

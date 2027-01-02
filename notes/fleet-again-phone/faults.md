@@ -32,3 +32,12 @@ How often: 3 wrong calls of 4 for the benchmark after its words changed, 1 for H
 main: the same rule for the words (agentReason); there the benchmark said "Running the first benchmark", which misleads as much.
 Cause: agentReason (model.ts:505) drops the agent's words when what waits on the user changes, and not when the session takes a turn. The benchmark's words are the agent's choice.
 
+## Reopen leaves the next session's Reopen under my finger
+
+Steps: open Ended, or without a page, at the foot of the list; press Reopen on the first row; press again there about 4 s later.
+Saw: the row leaves for Just arrived, below the window, and the next row's Reopen stands where the first did.
+How often: the slide 2 of 2; my press landed on the next row once, on its title, which does nothing.
+main: has no Reopen.
+Cause: fleetRequests drops the request once its session is listed again (model.ts:1116-1118), though the reader is still among the rows.
+Picture: 4.
+

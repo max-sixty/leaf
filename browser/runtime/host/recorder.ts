@@ -7,13 +7,13 @@
    page was the other way, and a page can only send input the browser doesn't trust, which
    types, scrolls and selects nothing.
 
-   A new picture takes the place of the changes before it, so that what is kept stays
-   small. On a very long page drawing one holds the main thread for a fifth of a second, so
-   it waits until the user's hands have rested, and comes at most every half minute. A page
-   that stands still and untouched takes none. One the user only points at or scrolls does,
-   as Leaf draws its own controls there as they move.
-   So a recording starts at the last picture before the half minute, and holds more than
-   that, commonly up to a minute. All of it plays, so the user can see what they pass on.
+   A new picture takes the place of the changes before it. Drawing one holds the main
+   thread, on a very long page for a third of a second and more, so it comes only once
+   those changes take more room than the last picture did, at most every half minute, and
+   waits until the user's hands have rested. So what is kept stays in proportion to the
+   page, and a page that changes little is seldom drawn again.
+   A recording starts at the last picture before the half minute, so it can hold minutes, or
+   on a very long page hours. All of it plays, so the user can see what they pass on.
 
    It runs only on a page the user's own Leaf serves: a published page, an exported one
    and a live sample keep no recording. A page that Fleet or Inbox shows keeps its own,
@@ -43,6 +43,7 @@ import { DocumentConfig, SHARE_ROOT, runtimeAtoms } from "../state/context.js";
 import { errorsAtom } from "../transport/errors.js";
 
 const WINDOW_MS = 30_000;
+const sizeOf = (events: unknown) => JSON.stringify(events).length;
 
 /** The last half minute, as rrweb's events. */
 export type Recording = readonly eventWithTime[];
@@ -96,10 +97,14 @@ export const recorderLayer = Layer.effectDiscard(
 
         // Each picture with what came after it, oldest first.
         let kept: eventWithTime[][] = [];
+        // The characters that the last picture takes, and the changes since.
+        let pictureSize = 0;
+        let changesSize = 0;
         const keep = (event: eventWithTime) => {
           // What a picture starts with.
           if (event.type === EventType.Meta) kept.push([]);
           kept.at(-1)?.push(event);
+          if (event.type !== EventType.FullSnapshot) changesSize += sizeOf(event);
         };
         // A picture takes several events, and plays as one. rrweb says what styles its
         // shadow roots in a task after the rest.
@@ -107,6 +112,8 @@ export const recorderLayer = Layer.effectDiscard(
           await new Promise((resolve) => setTimeout(resolve));
           const at = Date.now();
           for (const event of kept.at(-1)!) event.timestamp = at;
+          pictureSize = sizeOf(kept.at(-1));
+          changesSize = 0;
         };
         // What the picture before `from` and all after it say.
         const since = (from: number) =>
@@ -235,12 +242,11 @@ export const recorderLayer = Layer.effectDiscard(
         });
 
         const drawAgain = async () => {
-          const last = kept.at(-1)!;
-          if (last.at(-1)!.timestamp === last[0]!.timestamp) return;
+          kept = since(Date.now() - WINDOW_MS);
+          if (changesSize <= pictureSize) return;
           await until((get) => !handsBusy(get) || null);
           record.takeFullSnapshot(true);
           await pictured();
-          kept = since(Date.now() - WINDOW_MS);
         };
         return yield* Effect.sleep(WINDOW_MS).pipe(
           Effect.andThen(Effect.promise(drawAgain)),

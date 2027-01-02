@@ -1,6 +1,7 @@
 /* Where the recorder runs: on a page the user's own Leaf serves, for as long as the page
    stands. */
 import assert from "node:assert/strict";
+import * as TestClock from "effect/testing/TestClock";
 import { readAtom, until } from "/runtime/base/state-atom.js";
 import { recorderAtom, recorderLayer } from "/runtime/host/recorder.js";
 import { markPagePresented, whenArrived } from "/runtime/readings/presentation.js";
@@ -56,5 +57,38 @@ effectTest(
       document.body.append(document.createElement("aside"));
       yield* Effect.promise(() => new Promise((resolve) => setTimeout(resolve, 0)));
       assert.doesNotMatch(taken(), /aside/);
+    }),
+);
+
+effectTest(
+  "the whole page is drawn again once what changed on it outgrows the last drawing, and not before",
+  () =>
+    Effect.gen(function* () {
+      markPagePresented();
+      const scope = yield* Scope.make();
+      yield* records(SERVED, scope);
+      const take = yield* Effect.promise(() => until((get) => get(recorderAtom)));
+      const drawings = () =>
+        take().filter((/** @type {any} */ { data }) => data.node).length;
+      const box = document.createElement("section");
+      document.body.append(box);
+      // The recorder hears a change, and ends a drawing, in a task.
+      const halfMinute = Effect.gen(function* () {
+        yield* Effect.promise(() => new Promise((resolve) => setTimeout(resolve, 0)));
+        yield* TestClock.adjust("30 seconds");
+        yield* Effect.promise(() => new Promise((resolve) => setTimeout(resolve, 0)));
+      });
+      box.title = "one more line";
+      yield* halfMinute;
+      assert.equal(drawings(), 1);
+
+      box.title = "x".repeat(JSON.stringify(take()).length);
+      yield* halfMinute;
+      assert.equal(drawings(), 2);
+
+      yield* halfMinute;
+      assert.equal(drawings(), 2);
+      box.remove();
+      yield* Scope.close(scope, Exit.void);
     }),
 );

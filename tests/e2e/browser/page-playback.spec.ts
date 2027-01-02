@@ -190,8 +190,13 @@ test("a recording opens at the last half minute, and holds nothing it doesn't pl
   const shown = page.locator("#p");
   const say = (words: string) =>
     shown.evaluate((p, words) => (p.textContent = words), words);
+  // More than the picture takes, so that the next half minute draws a new one.
+  const churn = (title: string) =>
+    shown.evaluate((p, title) => p.setAttribute("title", title), title);
   for (const words of ["two", "three", "four"]) {
     await say(`${words} words`);
+    await churn("x".repeat(1_000_000));
+    await churn("");
     await page.clock.runFor(40_000);
   }
   await say("five words");

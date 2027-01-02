@@ -1,0 +1,39 @@
+=== running-order b-next-webkit- :4601
+{
+ "v": {
+  "stage_order": "[[\"rowan\",\"juniper\",\"cora\",\"mosslight\",\"lanterns\",\"bracken\",\"alder\"],[\"wren\",\"niall\",\"tallow\",\"riverwives\"]]"
+ },
+ "focus": "body",
+ "errors": [],
+ "send": {
+  "moved": [
+   0,
+   -48.34375
+  ],
+  "soon": -48.34375,
+  "over": "lf-btn lf-playground-sent «Sent»"
+ },
+ "ans": "{\"kind\":\"comment\",\"author\":\"agent\",\"agent\":\"Claude\",\"session",
+ "f": "body",
+ "v2": {
+  "stage_order": "[[\"rowan\",\"cora\",\"mosslight\",\"lanterns\",\"bracken\",\"alder\"],[\"juniper\",\"wren\",\"niall\",\"tallow\",\"riverwives\"]]"
+ },
+ "resend": {
+  "moved": [
+   0,
+   0.3125
+  ],
+  "soon": 0.3125,
+  "over": "primary «Send running order\n↗»"
+ },
+ "k": [
+  "version::agent",
+  "version::agent",
+  "action:tune:user",
+  "action:choose:user",
+  "delivery::page",
+  "comment::agent",
+  "action:tune:user",
+  "action:choose:user"
+ ]
+}

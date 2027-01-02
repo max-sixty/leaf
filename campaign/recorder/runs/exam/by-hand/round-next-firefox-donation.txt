@@ -1,0 +1,91 @@
+=== donation b-next-firefox- :4602
+{
+ "f": "input#monthly-2 Monthly amount 2, £",
+ "keepMoved": 0,
+ "send": {
+  "moved": [
+   0,
+   0
+  ],
+  "soon": 0,
+  "over": "lf-btn lf-commit «Build this form»"
+ },
+ "typed": "Ann Example-Donor",
+ "f2": "input#donor-name Ann Example-Donor",
+ "changed": {
+  "first": "oneoff",
+  "oneoff-1": "20",
+  "oneoff-2": "50",
+  "oneoff-3": "100",
+  "monthly-1": "5",
+  "monthly-2": "16",
+  "monthly-3": "25",
+  "buys": "no",
+  "meal-cost": "2",
+  "questions": "4",
+  "screen": "phone"
+ },
+ "typed2": "Ann Example-Donor",
+ "versions": [
+  "Sent Picked first: Monthly · One-off amount 1, £: 20 · One-off amount 2, £: 50 · One-off amount 3, £: 100 · Monthly amount 2, £: 16 · Monthly amount 3, £: 25 · Monthly amount 1, £: 5 · Beside each amount: What it buys · One meal costs you, £ (2 is my guess): 2 · Questions before the card: 4\nNot sent yet Picked first: One-off · Beside each amount: Nothing"
+ ],
+ "back": {
+  "first": "monthly",
+  "oneoff-1": "20",
+  "oneoff-2": "50",
+  "oneoff-3": "100",
+  "monthly-1": "5",
+  "monthly-2": "16",
+  "monthly-3": "25",
+  "buys": "yes",
+  "meal-cost": "2",
+  "questions": "4",
+  "screen": "phone"
+ },
+ "resend": {
+  "moved": [
+   0,
+   0
+  ],
+  "soon": 0,
+  "over": "lf-btn lf-commit «Build this form»"
+ },
+ "sent": {
+  "values": {
+   "first": "monthly",
+   "oneoff-1": 20,
+   "oneoff-2": 50,
+   "oneoff-3": 100,
+   "monthly-1": 5,
+   "monthly-2": 16,
+   "monthly-3": 25,
+   "buys": "yes",
+   "meal-cost": 2,
+   "questions": "4"
+  },
+  "changed": [
+   "first",
+   "oneoff-1",
+   "oneoff-2",
+   "oneoff-3",
+   "monthly-2",
+   "monthly-3"
+  ]
+ },
+ "k": [
+  "version::agent",
+  "action:tune:user",
+  "action:tune:user",
+  "action:tune:user",
+  "action:tune:user",
+  "action:keep:user",
+  "action:choose:user",
+  "delivery::page",
+  "comment::agent",
+  "version::agent",
+  "action:tune:user",
+  "action:tune:user",
+  "action:tune:user"
+ ],
+ "errors": []
+}

@@ -1,0 +1,50 @@
+=== quote b-next-firefox- :4601
+{
+ "send": {
+  "moved": [
+   0,
+   -50.70001220703125
+  ],
+  "soon": -50.70001220703125,
+  "over": "lf-btn lf-playground-sent «Sent £5,610 · Labour £4,160, parts £1,45»"
+ },
+ "f1": "button# Send for a PDF",
+ "ans": "{\"kind\":\"comment\",\"author\":\"agent\",\"agent\":\"Claude\",\"session\":\"playwright-29957\"",
+ "contact": "07700 900123 hale@example.com",
+ "f2": "input#contact 07700 900123 hale@example.com",
+ "price": "estimate",
+ "errors": [],
+ "row": "Sent £5,610 · Labour £4,160, parts £1,450 · Hourly rate £: 52 · Customer: Mrs Patel · Margin on parts %: 20 · Offer a fixed price?: Yes, fixed price · VAT: Not registered · Hours for each double socket: 1.25 · Parts cost for each double socket: 14 · Hours for each room’s light and switch: 2 · Parts cost for each room’s light and switch: 22 · Hours for the rest of the job: 18 · Parts cost for the rest of the job: 520 · Electricians on the job: 1 · Overrun cover, if fixed %: 0 · Date: 2027-01-01 · Price holds for days: 30 · The job: Full rewire of a three-bedroom house · Also included: A new light point and switch in every room A new consumer unit A cooker circuit Mains-wired, linked smoke and heat alarms Removing the old sockets, switches and accessible cable Testing, with an Electrical Installation Certificate · Not included: Plastering and decorating over the new cable runs Lifting or refitting carpets and other flooring Decorative light fittings · Payment: Payment is due when the work is finished and you have the certificate.\nNot sent yet Offer a fixed price?: No, an estimate · Your phone or email: 07700 900123 hale@example.com",
+ "back": [
+  "fixed",
+  "",
+  "Mrs Patel",
+  "52"
+ ],
+ "f3": "button# Sent £5,610 · Labour £4,160, parts £1,45",
+ "undone": [
+  "fixed",
+  ""
+ ],
+ "resend": {
+  "moved": [
+   0,
+   0
+  ],
+  "soon": 0,
+  "over": "send «Send for a PDF»"
+ },
+ "k": [
+  "version::agent",
+  "action:tune:user",
+  "action:tune:user",
+  "action:choose:user",
+  "action:tune:user",
+  "delivery::page",
+  "comment::agent",
+  "version::agent",
+  "action:tune:user",
+  "undo::user",
+  "action:tune:user"
+ ]
+}

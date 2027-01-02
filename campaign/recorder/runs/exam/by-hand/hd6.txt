@@ -1,0 +1,14 @@
+=== quick-undo-receipt hd- :4507
+{
+ "rows": [
+  "preset  150  had  rpreset150|48  pressed  rpreset150|51  undo  500 points = £5 off|51",
+  "preset  500  had  rpreset500|48  pressed  rpreset500|51  undo  500 points = £5 off|51",
+  "preset  1500  had  rpreset1500|48  pressed  rpreset1500|51  undo  500 points = £5 off|51",
+  "sent  150  had  rsent150|48  pressed  500 points = £5 off|48  undo  500 points = £5 off|48",
+  "sent  500  had  rsent500|48  pressed  500 points = £5 off|48  undo  500 points = £5 off|48",
+  "sent  1500  had  rsent1500|48  pressed  500 points = £5 off|48  undo  500 points = £5 off|48",
+  "reset  150  had  rreset150|48  pressed  500 points = £5 off|48  undo  500 points = £5 off|48",
+  "reset  500  had  rreset500|48  pressed  500 points = £5 off|48  undo  500 points = £5 off|48",
+  "reset  1500  had  rreset1500|48  pressed  500 points = £5 off|48  undo  500 points = £5 off|48"
+ ]
+}

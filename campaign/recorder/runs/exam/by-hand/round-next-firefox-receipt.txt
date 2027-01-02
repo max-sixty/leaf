@@ -1,0 +1,44 @@
+=== receipt b-next-firefox- :4601
+{
+ "send": {
+  "moved": [
+   0,
+   0
+  ],
+  "soon": 0,
+  "over": "main «Use this receipt»"
+ },
+ "ans": "{\"kind\":\"comment\",\"author\":\"agent\",\"agent\":\"Claude\",\"session\":\"playwright-1248\",",
+ "hours": "Mon-Sat  9.30am - 5.30pm\nSunday  11.00am - 4.00pm\nBank holidays closed",
+ "layout": "logo,address,items,returns,vat,-points,-pick,-hours",
+ "focus": "button#down-vat Move VAT lines down",
+ "paper": "80",
+ "errors": [],
+ "size": "80 mm wide, 121 mm long",
+ "back": [
+  "logo,address,items,vat,returns,-points,-pick,-hours",
+  "58",
+  "Mon-Sat  9.30am - 5.30pm\nSunday  11.00am - 4.00pm"
+ ],
+ "resend": {
+  "moved": [
+   0,
+   0
+  ],
+  "soon": 0,
+  "over": "main «Use this receipt»"
+ },
+ "k": [
+  "version::agent",
+  "action:tune:user",
+  "action:tune:user",
+  "action:choose:user",
+  "action:tune:user",
+  "delivery::page",
+  "comment::agent",
+  "action:tune:user",
+  "version::agent",
+  "action:tune:user",
+  "action:tune:user"
+ ]
+}

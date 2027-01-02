@@ -1,0 +1,59 @@
+=== info-hold z- :4306
+{
+ "rows": [
+  {
+   "name": "Preview Fail fast",
+   "rest": "6 retries, 25s deadline, full jitter —+Uniform random between 0 and full back",
+   "point": "2 retries, 5s deadline — fails quickly+Uniform random between 0 and full back",
+   "held": [
+    "2 retries, 5s deadline — fails quickly+Uniform random between 0 and full back"
+   ],
+   "after": "2 retries, 5s deadline — fails quickly+Uniform random between 0 and full back"
+  },
+  {
+   "name": "Preview Ride out 20s",
+   "rest": "6 retries, 25s deadline, full jitter —+Uniform random between 0 and full back",
+   "point": "7 retries, 30s deadline, equal jitter +Uniform random between 0 and full back",
+   "held": [
+    "6 retries, 25s deadline, full jitter —+Uniform random between 0 and full back"
+   ],
+   "after": "7 retries, 30s deadline, equal jitter +Uniform random between 0 and full back"
+  },
+  {
+   "name": "Preview No jitter",
+   "rest": "6 retries, 25s deadline, full jitter —+Uniform random between 0 and full back",
+   "point": "Exact exponential schedule — shows syn+Uniform random between 0 and full back",
+   "held": [
+    "6 retries, 25s deadline, full jitter —+Uniform random between 0 and full back"
+   ],
+   "after": "Exact exponential schedule — shows syn+Uniform random between 0 and full back"
+  },
+  {
+   "name": "Preview None",
+   "rest": "6 retries, 25s deadline, full jitter —+Uniform random between 0 and full back",
+   "point": "6 retries, 25s deadline, full jitter —+Exact exponential delay; concurrent ca",
+   "held": [
+    "6 retries, 25s deadline, full jitter —+Uniform random between 0 and full back"
+   ],
+   "after": "6 retries, 25s deadline, full jitter —+Exact exponential delay; concurrent ca"
+  },
+  {
+   "name": "Preview Equal",
+   "rest": "6 retries, 25s deadline, full jitter —+Uniform random between 0 and full back",
+   "point": "6 retries, 25s deadline, full jitter —+Half fixed + half random; bounds minim",
+   "held": [
+    "6 retries, 25s deadline, full jitter —+Uniform random between 0 and full back"
+   ],
+   "after": "6 retries, 25s deadline, full jitter —+Half fixed + half random; bounds minim"
+  },
+  {
+   "name": "Preview Decorrelated",
+   "rest": "6 retries, 25s deadline, full jitter —+Uniform random between 0 and full back",
+   "point": "6 retries, 25s deadline, full jitter —+Random between base and 3× previous de",
+   "held": [
+    "6 retries, 25s deadline, full jitter —+Uniform random between 0 and full back"
+   ],
+   "after": "6 retries, 25s deadline, full jitter —+Random between base and 3× previous de"
+  }
+ ]
+}

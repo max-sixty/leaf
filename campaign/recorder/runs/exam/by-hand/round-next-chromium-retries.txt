@@ -1,0 +1,67 @@
+=== retries b-next-chromium- :4602
+{
+ "send": {
+  "moved": [
+   0,
+   0
+  ],
+  "soon": 0,
+  "over": "lf-btn lf-commit «Apply policy to config»"
+ },
+ "heldMoved": 0,
+ "after": {
+  "retry_count": "6",
+  "base_delay_ms": "800",
+  "multiplier": "2",
+  "jitter": "full",
+  "deadline_s": "13",
+  "arrival_s": "0",
+  "call_ms": "400",
+  "seed": "1"
+ },
+ "errors": [],
+ "versions": [
+  "Sent Apply policy to config · 6 retries, 800ms base × 2, full jitter, 30s deadline (41% su",
+  "Retry count, 7 retries · Base delay, 800 ms · Jitter: Equal · Overall deadline, 30 s"
+ ],
+ "back": {
+  "retry_count": "7",
+  "base_delay_ms": "800",
+  "multiplier": "2",
+  "jitter": "equal",
+  "deadline_s": "30",
+  "arrival_s": "0",
+  "call_ms": "400",
+  "seed": "1"
+ },
+ "resend": {
+  "moved": [
+   0,
+   0
+  ],
+  "soon": 0,
+  "over": "lf-btn lf-commit «Apply policy to config»"
+ },
+ "sent": {
+  "retry_count": 7,
+  "base_delay_ms": 800,
+  "multiplier": 2,
+  "jitter": "equal",
+  "deadline_s": 30,
+  "action": "apply-policy"
+ },
+ "k": [
+  "version::agent",
+  "action:tune:user",
+  "action:keep:user",
+  "action:tune:user",
+  "action:tune:user",
+  "action:choose:user",
+  "delivery::page",
+  "comment::agent",
+  "version::agent",
+  "action:tune:user",
+  "action:tune:user",
+  "action:choose:user"
+ ]
+}

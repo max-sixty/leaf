@@ -25,6 +25,8 @@ const pages = readdirSync(PAGES).map((name) => {
 const ROUTES = [
   ["mouse", "desktop", ["firefox", "chromium", "webkit"]], ["touch", "phone", ["chromium", "webkit"]], ["keys", "desktop", ["firefox", "chromium", "webkit"]],
   ["off", "desktop", ["firefox", "chromium", "webkit"]], ["offtouch", "phone", ["chromium"]],
+  // Chromium takes a finger held past 500 ms for a long press, which picks nothing.
+  ["tap", "phone", ["chromium"]],
 ];
 const todo = ROUTES.flatMap(([route, size, browsers]) => browsers.flatMap((browser) => pages.map(([name, file]) => ({ tag: `${name}.${browser}.${route}.${size}`, file, browser, route, size }))))
   .filter(({ tag }) => only.test(tag) && !existsSync(path.join(OUT, `${tag}.json`)));
@@ -32,8 +34,8 @@ console.log(`${todo.length} runs`);
 const one = ({ tag, file, browser, route, size }) =>
   new Promise((done) => {
     const began = Date.now();
-    const touch = /touch/.test(route);
-    const env = { ...process.env, FAULTS_ROUTE: touch ? "touch" : route === "keys" ? "keys" : "mouse", FAULTS_OFF: /^off/.test(route) ? "1" : "", FAULTS_HOLD: "620", FAULTS_OUT: OUT, FAULTS_TAG: tag };
+    const touch = /touch|tap/.test(route);
+    const env = { ...process.env, FAULTS_ROUTE: touch ? "touch" : route === "keys" ? "keys" : "mouse", FAULTS_OFF: /^off/.test(route) ? "1" : "", FAULTS_HOLD: route === "tap" ? "160" : "620", FAULTS_OUT: OUT, FAULTS_TAG: tag };
     const child = spawn(path.join(LEAF, "dev/leaf-dev"), ["probe", file, "--browser", browser, "--viewport", size === "phone" ? "402x626" : "1440x900", ...(touch ? ["--touch"] : []), "--journey", path.join(here, "recorder.mjs")], { cwd: LEAF, env, timeout: 1500_000 });
     let said = "";
     child.stdout.on("data", (d) => (said += d));

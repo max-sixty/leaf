@@ -1,3 +1,4 @@
+const READ='#our-words',TOPS=[300,30,-60,-150],TAPS=["#opening-place","#tone-warm","#opening-room","#tone-friendly"];
 // On a phone: reading at a place in what a setting changes, then tapping settings there. Does the page go, and do the words still show?
 t.rows=[]; const at=()=>page.evaluate((sel)=>{const r=document.querySelector(sel).getBoundingClientRect();const f=[...document.querySelectorAll("lf-playground form")][0].getBoundingClientRect();const foot=f.top>80?f.top:innerHeight;return {y:Math.round(scrollY),shows:Math.round(Math.max(0,Math.min(r.bottom,foot)-Math.max(r.top,0))),top:Math.round(r.top)}},READ);
 let n=0; for(const top of TOPS) for(const id of TAPS){ 

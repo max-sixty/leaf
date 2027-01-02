@@ -1,0 +1,53 @@
+=== retries b-base-chromium- :4602
+{
+ "send": {
+  "moved": [
+   0,
+   0
+  ],
+  "soon": 0,
+  "over": "lf-btn lf-commit «Apply policy to config»"
+ },
+ "heldMoved": 0,
+ "after": {
+  "retry_count": "6",
+  "base_delay_ms": "800",
+  "multiplier": "2",
+  "jitter": "full",
+  "deadline_s": "13",
+  "arrival_s": "0",
+  "call_ms": "400",
+  "seed": "1"
+ },
+ "errors": [],
+ "versions": [],
+ "resend": {
+  "moved": [
+   0,
+   0
+  ],
+  "soon": 0,
+  "over": "lf-btn lf-commit «Apply policy to config»"
+ },
+ "sent": {
+  "retry_count": 6,
+  "base_delay_ms": 800,
+  "multiplier": 2,
+  "jitter": "full",
+  "deadline_s": 13,
+  "action": "apply-policy"
+ },
+ "k": [
+  "version::agent",
+  "action:tune:user",
+  "action:tune:user",
+  "action:tune:user",
+  "action:choose:user",
+  "delivery::page",
+  "comment::agent",
+  "version::agent",
+  "action:tune:user",
+  "action:tune:user",
+  "action:choose:user"
+ ]
+}

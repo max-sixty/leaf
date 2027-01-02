@@ -1,0 +1,3 @@
+// Three moments of the quick undo, for its picture.
+await page.locator("#customer").fill("Mrs Patel"); await page.getByRole("button",{name:"Send for a PDF",exact:true}).click(); await page.waitForTimeout(1500);
+await page.locator("#contact").fill("07700 900123"); await page.waitForTimeout(1800); await page.locator("#contact").scrollIntoViewIfNeeded(); await shot("undo0"); await sentRow.click(); await page.waitForTimeout(350); await shot("undo1"); await page.waitForTimeout(50); await page.keyboard.press("Control+z"); await page.waitForTimeout(500); await shot("undo2"); await page.waitForTimeout(1500); await page.keyboard.press("Control+z"); await page.waitForTimeout(600); await shot("undo3"); t.v=(await vals()).contact; return t;

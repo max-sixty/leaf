@@ -1,0 +1,66 @@
+=== listing b-base-chromium- :4602
+{
+ "warm": "It’s seven on a July evening, the kitchen doors are open and the sun is still on the back wall. Supper has moved outside again, and nobody is in a hurry to clear the table.\n\nEveryone ends up in the ki",
+ "canKeep": 0,
+ "send": {
+  "moved": [
+   0,
+   0
+  ],
+  "soon": 0,
+  "over": "lf-btn lf-commit «Send this version»"
+ },
+ "sent": {
+  "opening": "facts",
+  "length": "short",
+  "tone": "plain",
+  "road": "help"
+ },
+ "heldMoved": 0,
+ "after": {
+  "opening": "facts",
+  "length": "short",
+  "tone": "friendly",
+  "road": "say",
+  "shows": "whole"
+ },
+ "versions": [],
+ "resend": {
+  "moved": [
+   0,
+   0
+  ],
+  "soon": 0,
+  "over": "lf-btn lf-commit «Send this version»"
+ },
+ "sent2": {
+  "opening": "facts",
+  "length": "short",
+  "tone": "friendly",
+  "road": "say"
+ },
+ "k": [
+  "version::agent",
+  "action:tune:user",
+  "action:tune:user",
+  "action:tune:user",
+  "action:tune:user",
+  "action:tune:user",
+  "action:tune:user",
+  "action:choose:user",
+  "action:tune:user",
+  "delivery::page",
+  "comment::agent",
+  "version::agent",
+  "action:tune:user",
+  "action:choose:user"
+ ],
+ "errors": [],
+ "reloaded": {
+  "opening": "facts",
+  "length": "short",
+  "tone": "friendly",
+  "road": "say",
+  "shows": "whole"
+ }
+}

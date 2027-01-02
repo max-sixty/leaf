@@ -1,0 +1,21 @@
+=== phone-goes-listing wk- :4809
+{
+ "rows": [
+  "top 300 #opening-place: page 408 → 408; words showing 90 → 90px  ",
+  "top 300 #tone-warm: page 408 → 408; words showing 90 → 90px  ",
+  "top 300 #opening-room: page 408 → 408; words showing 90 → 90px  ",
+  "top 300 #tone-friendly: page 408 → 408; words showing 90 → 90px  ",
+  "top 30 #opening-place: page 678 → 678; words showing 360 → 360px  ",
+  "top 30 #tone-warm: page 678 → 678; words showing 360 → 360px  ",
+  "top 30 #opening-room: page 678 → 678; words showing 360 → 360px  ",
+  "top 30 #tone-friendly: page 678 → 678; words showing 360 → 360px  ",
+  "top -60 #opening-place: page 768 → 302; words showing 391 → 0px JUMPED WORDS GONE",
+  "top -60 #tone-warm: page 768 → 790; words showing 391 → 391px JUMPED ",
+  "top -60 #opening-room: page 768 → 652; words showing 391 → 334px JUMPED ",
+  "top -60 #tone-friendly: page 768 → 746; words showing 391 → 391px JUMPED ",
+  "top -150 #opening-place: page 858 → 302; words showing 339 → 0px JUMPED WORDS GONE",
+  "top -150 #tone-warm: page 858 → 900; words showing 339 → 362px JUMPED ",
+  "top -150 #opening-room: page 858 → 742; words showing 391 → 391px JUMPED ",
+  "top -150 #tone-friendly: page 858 → 835; words showing 382 → 362px JUMPED "
+ ]
+}

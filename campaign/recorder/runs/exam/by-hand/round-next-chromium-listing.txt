@@ -1,0 +1,78 @@
+=== listing b-next-chromium- :4602
+{
+ "warm": "It’s seven on a July evening, the kitchen doors are open and the sun is still on the back wall. Supper has moved outside again, and nobody is in a hurry to clear the table.\n\nEveryone ends up in the ki",
+ "canKeep": 1,
+ "send": {
+  "moved": [
+   0,
+   0.015625
+  ],
+  "soon": 0.015625,
+  "over": "lf-btn lf-commit «Send this version»"
+ },
+ "sent": {
+  "opening": "facts",
+  "length": "short",
+  "tone": "plain",
+  "road": "help"
+ },
+ "heldMoved": 0,
+ "after": {
+  "opening": "facts",
+  "length": "short",
+  "tone": "friendly",
+  "road": "say",
+  "shows": "whole"
+ },
+ "versions": [
+  "Sent Opens with: The facts · Length: Short · Tone: Plain · The noisy road: Say it, and what helps\nNot sent yet Tone: Friendly · The noisy road: Say it",
+  "Opens with: A moment there · Length: Long · Tone: Warm"
+ ],
+ "keptBack": {
+  "opening": "moment",
+  "length": "long",
+  "tone": "warm",
+  "road": "help",
+  "shows": "whole"
+ },
+ "resend": {
+  "moved": [
+   0,
+   -23.640625
+  ],
+  "soon": -23.640625,
+  "over": " «Send this version\nSent Opens with: A mom»"
+ },
+ "sent2": {
+  "opening": "moment",
+  "length": "long",
+  "tone": "warm",
+  "road": "help"
+ },
+ "k": [
+  "version::agent",
+  "action:tune:user",
+  "action:tune:user",
+  "action:tune:user",
+  "action:keep:user",
+  "action:tune:user",
+  "action:tune:user",
+  "action:tune:user",
+  "action:choose:user",
+  "action:tune:user",
+  "delivery::page",
+  "comment::agent",
+  "version::agent",
+  "action:tune:user",
+  "action:tune:user",
+  "action:choose:user"
+ ],
+ "errors": [],
+ "reloaded": {
+  "opening": "moment",
+  "length": "long",
+  "tone": "warm",
+  "road": "help",
+  "shows": "whole"
+ }
+}

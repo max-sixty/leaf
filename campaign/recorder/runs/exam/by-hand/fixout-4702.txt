@@ -1,0 +1,13 @@
+=== quick-undo fix- :4702
+{
+ "rows": [
+  "radio  150  0770150|fixed  0770150|fixed  |fixed  Undone: Changed “Offer a fixed price?” just now,Undone: Changed “Offer a fixed price?” just now,Undone: Changed “Offer a fixed price?” just now",
+  "radio  500  0770500|fixed  0770500|fixed  |fixed  Undone: Changed “Offer a fixed price?” just now,Undone: Changed “Offer a fixed price?” just now,Undone: Changed “Offer a fixed price?” just now",
+  "radio  900  0770900|fixed  0770900|fixed  |fixed  Undone: Changed “Offer a fixed price?” just now,Undone: Changed “Offer a fixed price?” just now,Undone: Changed “Offer a fixed price?” just now",
+  "radio  1500  07701500|fixed  07701500|fixed  |fixed  Undone: Changed “Offer a fixed price?” just now,Undone: Changed “Offer a fixed price?” just now,Undone: Changed “Offer a fixed price?” just now",
+  "sent  150  0770150|fixed  0770150|fixed  |fixed  Undone: Changed “Your phone or email” and 21 more just now,Undone: Changed “Your phone or email” and 21 more just now,Undone: Changed “Your phone or email” and 21 more just now",
+  "sent  500  0770500|fixed  0770500|fixed  |fixed  Undone: Changed “Your phone or email” and 21 more just now,Undone: Changed “Your phone or email” and 21 more just now,Undone: Changed “Your phone or email” and 21 more just now",
+  "sent  900  0770900|fixed  0770900|fixed  |fixed  Undone: Changed “Your phone or email” and 21 more just now,Undone: Changed “Your phone or email” and 21 more just now,Undone: Changed “Your phone or email” and 21 more just now",
+  "sent  1500  07701500|fixed  07701500|fixed  |fixed  Undone: Changed “Your phone or email” and 21 more just now,Undone: Changed “Your phone or email” and 21 more just now,Undone: Changed “Your phone or email” and 21 more just now"
+ ]
+}

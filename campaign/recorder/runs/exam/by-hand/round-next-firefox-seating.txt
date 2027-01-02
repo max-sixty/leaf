@@ -1,0 +1,36 @@
+=== seating b-next-firefox- :4601
+{
+ "send": {
+  "moved": [
+   0,
+   -56.70001220703125
+  ],
+  "soon": -56.70001220703125,
+  "over": "lf-btn lf-playground-sent «Sent Send seating plan · 64/64 seated, 3»"
+ },
+ "ans": "{\"kind\":\"comment\",\"author\":\"agent\",\"agent\":\"Claude\",\"session",
+ "v": "\":64,\\\"unseated\\\":0,\\\"problems\\\":3,\\\"violations\\\":[{\\\"rule\\\":\\\"apart-marcus-tessa\\\",\\\"type\\\":\\\"apart\\\",\\\"guests\\\":[\\\"Marcus Webb\\\",\\\"Tessa Lin\\\"],\\\"detail\\\":\\\"Both at Table 4 (Rosemary)\\\"},{\\\"rule\\\":\\\"together-eleanor-s\",\"note\":\"Keep the sun off Gran, please\"}",
+ "focus": "input#plan-note Keep the sun off Gran, please",
+ "errors": [],
+ "f": "body",
+ "v2": "{\"seating\":\"{\\\"tables\\\":{\\\"table_1\\\":[\\\"Arthur Vance\\\",\\\"Diane Vance\\\",\\\"Eleanor Vance\\\",\\\"Robert Vance\\\",\\\"Martha Vance\\\",\\\"Claire Bennett\\\",\\\"David Bennett\\\",\\\"Helen Cho\\\"],\\\"table_2\\\":[\\\"Bernard Ha",
+ "resend": {
+  "moved": [
+   0,
+   0
+  ],
+  "soon": 0,
+  "over": "btn-primary «Send seating plan»"
+ },
+ "k": [
+  "version::agent",
+  "action:tune:user",
+  "action:choose:user",
+  "delivery::page",
+  "comment::agent",
+  "version::agent",
+  "action:tune:user",
+  "action:tune:user",
+  "action:choose:user"
+ ]
+}

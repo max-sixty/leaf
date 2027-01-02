@@ -2618,6 +2618,7 @@ export const Fleet = Html.component({
               listing
                 .scope(h.div)
                 .class("lf-fleet-list")
+                .attr("data-lf-one-mark", '[aria-current="page"]')
                 .pipe(asReadingRegion({ name: "fleet-pages" }))
                 .children(
                   rows.includes(SUMMARY) ? drawSummaryRow(shownRow) : null,

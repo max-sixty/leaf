@@ -6,8 +6,7 @@
  * it for Claude Code's watch.
  *
  * It starts that process where the session has none, which is how the session's pages come
- * back after the process dies: the watch it then asks for revives them. Ending this
- * process ends what it asked for.
+ * back after the process dies. Ending this process ends what it asked for.
  *
  * Loads nothing of Leaf's but names and paths, since its size is paid in every session.
  */
@@ -15,7 +14,12 @@ import { spawn } from "node:child_process";
 import { readFileSync, readdirSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
-import { HARNESS_IDENTITY_ENV_VARS } from "../../server/platform/env.ts";
+import {
+  DETACHED_ANSWER_FD,
+  detachedShellArgs,
+  readDetachedAnswer,
+} from "../../server/platform/detached-start.ts";
+import { HARNESS_IDENTITY_ENV_VARS, HOOK_ENV_VARS } from "../../server/platform/env.ts";
 import {
   sessionClaimsIn,
   sessionProcessIn,
@@ -40,7 +44,9 @@ export async function runInSession(
     harness: args[args.indexOf("--harness") + 1],
     mode: args.includes("--pages") ? "pages" : "watch",
     payload: JSON.parse(payload),
-    env: process.env,
+    env: Object.fromEntries(
+      HOOK_ENV_VARS.map((name) => [name, process.env[name] ?? ""]),
+    ),
   });
   const record = sessionProcessIn(HOME, session, ROOT);
 
@@ -53,7 +59,7 @@ export async function runInSession(
     drops = performance.now() - asked > RETRY_AT_MOST_MS ? 0 : drops + 1;
     if (drops > 1) await sleep(Math.min(RETRY_AT_MOST_MS, 100 * 2 ** drops));
     const refused = await startProcess(session);
-    if (refused) return { exit: 1, error: refused };
+    if (refused) return { exit: 1, error: String(refused) };
   }
   return { exit: 0 };
 }
@@ -110,28 +116,29 @@ async function ask(
   return undefined;
 }
 
-/** Start the session's process, and resolve why it couldn't, or nothing once it is up. A
- * shell that exits at once starts it, so that a harness ending this process's descendants
- * leaves it (`server/platform/detached.ts`, whose answer on descriptor 3 this reads). */
-function startProcess(session: string): Promise<string | undefined> {
+/** Start the session's process, and resolve why it couldn't, or nothing once it is up. */
+function startProcess(session: string): Promise<unknown> {
   const env = { ...process.env };
   for (const name of HARNESS_IDENTITY_ENV_VARS) delete env[name];
   const leaf = path.join(ROOT, "bin/leaf");
   const child = spawn(
     "/bin/sh",
-    ["-c", '"$@" &', "leaf", leaf, "server", "_session", session, "--starter", "3"],
-    { cwd: HOME, env, detached: true, stdio: ["ignore", "ignore", "ignore", "pipe"] },
+    detachedShellArgs(leaf, ["server", "_session", session]),
+    {
+      cwd: HOME,
+      env,
+      detached: true,
+      stdio: ["ignore", "ignore", "ignore", "pipe"],
+    },
   );
   return new Promise((resolve) => {
-    let answer = "";
-    const answered = () => {
-      if (!answer.trim())
-        return resolve("Leaf's process for this session did not start");
-      resolve(JSON.parse(answer).error);
-    };
-    child.on("error", (error) => resolve(`could not start: ${error.message}`));
-    child.stdio[3]?.on("data", (chunk) => (answer += chunk));
-    child.stdio[3]?.on("close", answered);
+    let line = "";
+    const answers = child.stdio[DETACHED_ANSWER_FD];
+    answers?.on("data", (chunk) => (line += chunk));
+    answers?.on("close", () =>
+      resolve(readDetachedAnswer("Leaf's process for this session", line)["error"]),
+    );
+    child.on("error", (error) => resolve(error.message));
   });
 }
 

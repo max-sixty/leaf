@@ -369,16 +369,17 @@ pages served.
 
 There is one such process for each session and copy of Leaf, and it holds the session's
 `process.<copy>` lease, which gives its address. A page goes to the process of the
-session that holds it as its server starts, and stays there if another session claims it.
-A page that no session holds has a process of its own, as does `leaf server run`. Under a
-checkout with uncommitted changes, each page, follower and watch has one, so that each
-runs the code as it is when it starts. Codex's adapter runs apart, since it starts the
-servers again when their process dies.
+session that holds it as its server starts. Where another session comes to hold it, as
+after a claim or `/clear`, that session's next prompt moves it ("Which Leaf runs a
+session"). A page that no session holds has a process of its own, as do `leaf server run`
+and a page served from a checkout with uncommitted changes, which then runs the code as it
+is when its server starts. Codex's adapter runs apart, since it starts the servers again
+when their process dies.
 
 The process ends once it serves no page and runs no follower or watch. Where it dies, the
-pages it served go down together. The program that stands for the watch starts it again,
-and the watch then revives each page. One page's server can stop, fail to start or move
-to another copy of Leaf without the others.
+pages it served go down together. The program that stands for the follower or the watch
+starts it again, and it then revives each page. One page's server can stop, fail to start
+or move without the others.
 
 ### A page's server
 
@@ -434,6 +435,9 @@ adapter replaced by the new copy's while the turn runs (`reconnect.ts`), as does
 first hook of any kind to run a copy at another path. Where an update has Codex ask the
 user to trust the plugin's hooks again, no hook runs until they do, so the move waits for
 the prompt after that.
+
+That prompt also moves a page that another session's process serves, under the same copy of
+Leaf, to the process of the session that holds it.
 
 A new server usually reloads the page's open tabs, and the prompt is often a message the
 user has just sent from one of them. So a move leaves the server of a page that a tab is

@@ -15,7 +15,6 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { queuedAgentLines } from "../agents/agent-queue";
 import { killServerProcs, makeRealLiveLayer } from "../agents/journeys-test-helpers";
 import { hook, hookContext } from "../agents/test-helpers";
-import { Hooks } from "../agents/hooks";
 import { Sessions } from "../agents/sessions";
 import { type EventRecord, readEvents } from "../records/events";
 import { readObservations } from "../records/observations";
@@ -31,6 +30,7 @@ import {
   canonicalPath,
   EVENTS_FILE,
   KERNEL_PROTOCOL,
+  launcher,
   PACKAGES_DIR,
 } from "../storage/files";
 import { StateHome } from "../storage/state-home";
@@ -109,24 +109,15 @@ const claudeHook = (
     Effect.provide(Layer.fresh(makeRealLiveLayer(env))),
   );
 
-/** What the watch a Stop starts prints for the agent, run in this process. */
-const watchHook = (env: Record<string, string | undefined>, session: string) => {
-  const out: Array<string> = [];
-  return Hooks.use((hooks) =>
-    hooks.dispatchHook(
-      "claude-code",
-      { hook_event_name: "Stop", session_id: session },
-      {
-        ifClaimed: true,
-        watch: true,
-        emitStdout: (line) => Effect.sync(() => void out.push(line)),
-      },
-    ),
-  ).pipe(
-    Effect.map(() => out.join("\n")),
-    Effect.provide(Layer.fresh(makeRealLiveLayer(env))),
-  );
-};
+/** What the watch a Stop starts prints for the agent. */
+const watchHook = Effect.fnUntraced(function* (
+  env: Record<string, string | undefined>,
+  session: string,
+) {
+  const args = ["hook", "--harness", "claude-code", "--if-claimed", "--watch"];
+  const stdin = JSON.stringify({ hook_event_name: "Stop", session_id: session });
+  return (yield* runProcess(yield* launcher(), args, { env, stdin })).stdout;
+});
 
 /** What a prompt's hook prints for the agent. */
 const promptHook = (env: Record<string, string | undefined>, session: string) =>
@@ -2005,21 +1996,24 @@ withAgentsCli(SUITE, (it) => {
       }),
   );
 
-  it.effect("notes on the page when a watch started and that it woke the session", () =>
-    Effect.gen(function* () {
-      const { env, hook, page } = yield* heldPage("cli-watch");
-      yield* hook("Stop");
-      assert.include(yield* watchHook(env, "cli-watch"), "Is the kettle on?");
-      const noted = yield* readObservations(page, { types: ["watch"] });
-      assert.deepStrictEqual(
-        noted.map(({ ended, session }) => [ended, session]),
-        [["woke", "cli-watch"]],
-      );
-      const { started, ts } = noted[0]!;
-      const lasted = Date.parse(String(ts)) - Date.parse(String(started));
-      assert.isAtLeast(lasted, 0);
-      assert.isBelow(lasted, 600_000);
-    }),
+  it.effect(
+    "notes on the page when a watch started and that it woke the session",
+    () =>
+      Effect.gen(function* () {
+        const { env, hook, page } = yield* heldPage("cli-watch");
+        yield* hook("Stop");
+        assert.include(yield* watchHook(env, "cli-watch"), "Is the kettle on?");
+        const noted = yield* readObservations(page, { types: ["watch"] });
+        assert.deepStrictEqual(
+          noted.map(({ ended, session }) => [ended, session]),
+          [["woke", "cli-watch"]],
+        );
+        const { started, ts } = noted[0]!;
+        const lasted = Date.parse(String(ts)) - Date.parse(String(started));
+        assert.isAtLeast(lasted, 0);
+        assert.isBelow(lasted, 600_000);
+      }),
+    { tags: ["integration"] },
   );
 
   it.effect("names no update as owed before the agent has been shown it", () =>

@@ -233,6 +233,7 @@ withHooks("agents/hook-registration", (it) => {
         "server/vendor/tsconfig.json",
         "hooks/scripts/background-watch.ts",
         "hooks/scripts/session-client.ts",
+        "server/platform/detached-start.ts",
         "server/platform/env.ts",
         "server/platform/session-paths.ts",
       ]) {

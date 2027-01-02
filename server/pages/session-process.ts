@@ -12,13 +12,15 @@
  *
  * It ends by itself once it serves no page and holds no request, and so outlives the
  * harness where the session's pages do. Whoever finds it gone starts it again: a command
- * that serves a page, or the watch's client, whose watch then revives the pages.
+ * that serves a page, or the thin client, and one that starts with no page to serve
+ * revives the session's.
  *
  * Each page has a scope of its own, so one page's server can stop, or fail, without the
  * others.
  */
 import { BunHttpServer } from "@effect/platform-bun";
 import {
+  Clock,
   ConfigProvider,
   Duration,
   Effect,
@@ -39,16 +41,33 @@ import {
   HttpServerResponse,
 } from "effect/http";
 import { HOOK_HARNESS_NAMES, HookPayloadSchema } from "../agents/harnesses/types";
+import { Claims } from "../agents/claims";
+import { Harnesses } from "../agents/harnesses/index";
 import { Hooks } from "../agents/hooks";
+import { ServerControl } from "../agents/server-control";
 import { startupError } from "../platform/detached";
 import { FileLock } from "../platform/file-lock";
-import { KERNEL_PROTOCOL, Leases, readLeaseRecord } from "../platform/leases";
-import { ExitStatusError, errorMessage } from "../platform/refusals";
-import { randomBase64Url, timingSafeEqualString } from "../platform/util";
-import { installProvenance, isRunningLeaf } from "../source/layer";
+import {
+  KERNEL_PROTOCOL,
+  LIFECYCLE_WAIT_TIMEOUT,
+  Leases,
+  readLeaseRecord,
+} from "../platform/leases";
+import { ExitStatusError, RefusedError, errorMessage } from "../platform/refusals";
+import {
+  elapsedMs,
+  randomBase64Url,
+  shellQuote,
+  timingSafeEqualString,
+} from "../platform/util";
+import { isRunningLeaf } from "../source/layer";
 import { pluginRoot } from "../storage/files";
 import { StateHome } from "../storage/state-home";
-import { ManagedServerOptionsSchema, startManagedPageServer } from "./hosting";
+import {
+  ManagedServerOptionsSchema,
+  servingLeaf,
+  startManagedPageServer,
+} from "./hosting";
 
 /** How long the process stays with nothing to do, for the client that started it to ask. */
 const IDLE_GRACE: Duration.Input = "2 seconds";
@@ -76,7 +95,7 @@ const HookRequestSchema = Schema.Struct({
   harness: Schema.Literals(HOOK_HARNESS_NAMES),
   mode: Schema.Literals(["pages", "watch"]),
   payload: HookPayloadSchema,
-  /** The environment the harness gave the hook, which names the session. */
+  /** What the harness's environment held of `HOOK_ENV_VARS`, each `""` where absent. */
   env: Schema.Record(Schema.String, Schema.String),
 });
 
@@ -97,14 +116,17 @@ export const runSessionProcess = Effect.fn("sessionProcess.run")(function* (
   first: ServeRequest | undefined,
   ready: (answer: ServeAnswer) => Effect.Effect<void>,
 ) {
+  const claims = yield* Claims;
+  const harnesses = yield* Harnesses;
   const hooks = yield* Hooks;
+  const serverControl = yield* ServerControl;
   const leases = yield* Leases;
   const fileLock = yield* FileLock;
   const leasePath = (yield* StateHome).sessionProcessPath(
     sessionId,
     yield* pluginRoot(),
   );
-  const runtime = yield* installProvenance({ includePath: true });
+  const runtime = yield* servingLeaf;
   const scope = yield* Scope.Scope;
   const token = randomBase64Url(32);
 
@@ -120,7 +142,7 @@ export const runSessionProcess = Effect.fn("sessionProcess.run")(function* (
     const close = Scope.close(pageScope, Exit.void);
     return yield* Effect.gen(function* () {
       yield* inUse;
-      const handle = yield* startManagedPageServer(page, service);
+      const handle = yield* startManagedPageServer(page, service, sessionId);
       yield* handle.waitUntilEnded.pipe(Effect.ensuring(close), Effect.forkIn(scope));
       return { url: handle.url } satisfies ServeAnswer;
     }).pipe(
@@ -133,16 +155,12 @@ export const runSessionProcess = Effect.fn("sessionProcess.run")(function* (
     );
   });
 
-  // Nothing tells whether uncommitted code is still what an earlier process runs, so the
-  // process of a checkout that has some does only what it was started for.
-  const shares = runtime.dirty !== true;
-  let takesHook = shares || first === undefined;
   // One start at a time reads who has the lease and takes it, so that several pages moving
   // to changed code together end in one process.
   const taking = fileLock.withLock(`${leasePath}.lock`, () =>
     Effect.gen(function* () {
       const held = decodeAddress(yield* readLeaseRecord(leasePath));
-      if (shares && Option.isSome(held) && (yield* isRunningLeaf(held.value.runtime))) {
+      if (Option.isSome(held) && (yield* isRunningLeaf(held.value.runtime))) {
         return { other: held.value };
       }
       const server = yield* BunHttpServer.make({ hostname: "127.0.0.1", port: 0 });
@@ -155,11 +173,19 @@ export const runSessionProcess = Effect.fn("sessionProcess.run")(function* (
       // The lease and the server outlast the lock, whose own scope ends with it.
     }).pipe(Scope.provide(scope)),
   );
+  const askedAt = yield* Clock.currentTimeMillis;
   let taken = yield* taking;
   while (taken.other !== undefined) {
     const answer = first === undefined ? {} : yield* askToServe(taken.other, first);
     if (answer !== undefined) return yield* ready(answer);
     // It ended, or gave way, before it took the page.
+    if ((yield* elapsedMs(askedAt)) > Duration.toMillis(LIFECYCLE_WAIT_TIMEOUT)) {
+      return yield* new RefusedError({
+        reason:
+          `a process holds ${leasePath} and takes no page; ` +
+          `inspect it with \`lsof ${shellQuote(leasePath)}\`, stop it, and retry`,
+      });
+    }
     yield* Effect.sleep("50 millis");
     taken = yield* taking;
   }
@@ -181,8 +207,6 @@ export const runSessionProcess = Effect.fn("sessionProcess.run")(function* (
         const serving = yield* Effect.forkIn(serve(asked), scope);
         return yield* HttpServerResponse.json(yield* Fiber.join(serving));
       }
-      if (!takesHook) return HttpServerResponse.empty({ status: 410 });
-      takesHook = shares;
       const asked = yield* HttpServerRequest.schemaBodyJson(HookRequestSchema);
       return HttpServerResponse.stream(
         Stream.unwrap(Effect.as(inUse, hookFrames(hooks, asked))).pipe(
@@ -193,6 +217,21 @@ export const runSessionProcess = Effect.fn("sessionProcess.run")(function* (
     }),
   );
   yield* ready(first === undefined ? {} : yield* serve(first));
+  // A thin client may have started this in place of a process that died.
+  if (first === undefined) {
+    yield* inUse.pipe(
+      Effect.andThen(claims.held(sessionId)),
+      Effect.flatMap(
+        Effect.forEach(({ claim, session }) =>
+          Effect.ignore(
+            serverControl.revive(claim.page, harnesses.fromClaim(claim, session)),
+          ),
+        ),
+      ),
+      Effect.scoped,
+      Effect.forkIn(scope),
+    );
+  }
 
   yield* SubscriptionRef.changes(using).pipe(
     Stream.switchMap((n) =>
@@ -226,7 +265,7 @@ const hookFrames = (
           ),
           Effect.provideService(
             ConfigProvider.ConfigProvider,
-            ConfigProvider.fromEnvRecord(env),
+            ConfigProvider.fromEnvRecord({ ...process.env, ...env }),
           ),
         );
       yield* Queue.offer(queue, exit);

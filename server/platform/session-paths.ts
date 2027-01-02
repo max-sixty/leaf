@@ -8,14 +8,16 @@
  */
 import { createHash } from "node:crypto";
 
-const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
+export const sha256Hex = (input: string | Uint8Array): string =>
+  createHash("sha256").update(input).digest("hex");
 
 /** `$XDG_STATE_HOME/leaf`, by default `~/.local/state/leaf`. */
 export const stateRoot = (xdgStateHome: string | undefined, home: string): string =>
   `${xdgStateHome || `${home}/.local/state`}/leaf`;
 
 /** Prefix shared by every state-home file belonging to `sessionId`. */
-export const sessionKey = (sessionId: string): string => sha256(sessionId).slice(0, 32);
+export const sessionKey = (sessionId: string): string =>
+  sha256Hex(sessionId).slice(0, 32);
 
 /** How the path of each file kept for the session begins. */
 export const sessionFilesIn = (root: string, sessionId: string): string =>
@@ -30,4 +32,5 @@ export const sessionProcessIn = (
   root: string,
   sessionId: string,
   copy: string,
-): string => `${sessionFilesIn(root, sessionId)}.process.${sha256(copy).slice(0, 12)}`;
+): string =>
+  `${sessionFilesIn(root, sessionId)}.process.${sha256Hex(copy).slice(0, 12)}`;

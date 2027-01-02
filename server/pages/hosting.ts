@@ -75,6 +75,7 @@ import {
   SERVICE,
   SERVICE_FILE,
   type ServiceLifetime,
+  ServiceLifetimeSchema,
   type ServiceRecord,
   pageOrigin,
   pageUrl,
@@ -612,7 +613,7 @@ export const ManagedServerOptionsSchema = Schema.Struct({
   host: Schema.String,
   bind: Schema.String,
   port: Schema.optionalKey(Schema.Int),
-  lifetime: Schema.Literals(["session", "persistent"]),
+  lifetime: ServiceLifetimeSchema,
   /** The server id this start replaces; a page stopped or served anew since is left alone. */
   replaces: Schema.optionalKey(Schema.String),
 });
@@ -653,6 +654,12 @@ export const knownPages = Effect.fn("hosting.knownPages")(function* () {
   );
 });
 
+/** The Leaf this process serves with, as it was when the process read it. */
+export const servingLeaf = Effect.gen(function* () {
+  const { producer } = yield* ServingRuntime;
+  return { ...(yield* producer), path: yield* pluginRoot() };
+});
+
 /**
  * Start a managed durable `PageServer` inside the caller's `Scope`:
  * acquires `server.lock` writing `serverId`, writes `service.json`, starts
@@ -663,6 +670,8 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
   function* (
     pageDir: string,
     serviceOptions: ManagedServerOptions,
+    /** The session whose process this is, where it is one. */
+    session?: string,
   ): Effect.fn.Return<
     ManagedServerHandle,
     RefusedError | ServerSupersededError | RecordCorruptError | LockedRecordError,
@@ -694,7 +703,7 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
     >();
     const canonicalDir = yield* canonicalPath(pageDir);
     const token = yield* pageServices.hostKey;
-    const runtimeInfo = yield* installProvenance({ includePath: true });
+    const runtimeInfo = yield* servingLeaf;
 
     const { spawnObserved } = yield* makeObservedSpawner(
       yield* ChildProcessSpawner.ChildProcessSpawner,
@@ -874,6 +883,7 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
             lifetime: serviceOptions.lifetime,
             runtime: { ...runtimeInfo, protocol: KERNEL_PROTOCOL },
             serverId,
+            ...(session !== undefined ? { session } : {}),
           });
         }),
       );
@@ -964,8 +974,9 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
 );
 
 /**
- * Serve `pageDir` from the process of the session that holds it (`session-process.ts`),
- * or from one of its own where no session does.
+ * Serve `pageDir` from the process of the session that holds it (`session-process.ts`).
+ * One that no session holds gets a process of its own, as does one served from a checkout
+ * with uncommitted changes, which then runs the code as it is now.
  */
 const spawnDetachedServer = Effect.fn("hosting.spawnDetachedServer")(function* (
   pageDir: string,
@@ -979,7 +990,10 @@ const spawnDetachedServer = Effect.fn("hosting.spawnDetachedServer")(function* (
   const pathService = yield* Path.Path;
   const canonicalDir = yield* canonicalPath(pageDir);
   const rootDir = yield* pluginRoot();
-  const holder = yield* (yield* Claims).holder(canonicalDir);
+  const holder =
+    (yield* installProvenance()).dirty === true
+      ? null
+      : yield* (yield* Claims).holder(canonicalDir);
   const spec = leafServerSpawnSpec(rootDir, pathService, [
     "server",
     ...(holder === null ? ["_serve"] : ["_session", holder.claim.id]),

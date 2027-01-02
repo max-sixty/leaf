@@ -6,11 +6,13 @@
  */
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
-import { Effect, FileSystem, Path, Stream } from "effect";
+import { Effect, FileSystem, Layer, Path, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { eventually } from "../agents/test-helpers";
 import { runProcess } from "../commands/cli-test-helpers";
+import { FileLock } from "../platform/file-lock";
 import { copyInto, SCRUBBED_ENV } from "../platform/launcher-test-helpers";
+import { VIEWER_LOCK } from "../platform/leases";
 import { ProcessInfo, listProcesses } from "../platform/process-info";
 import { SERVICE, SERVICE_FILE } from "../serving/service-record";
 import { canonicalPath } from "../storage/files";
@@ -35,7 +37,6 @@ const sessionWithPages = Effect.fnUntraced(function* (session: string) {
     // An installed copy then runs from its source, with no build in the background.
     XDG_CACHE_HOME: unwritable,
     LEAF_RENDER_PASS: "off",
-    CLAUDE_CODE_SESSION_ID: session,
     CLAUDE_PID: String(process.pid),
   };
   const installed = (name: string) => {
@@ -44,29 +45,39 @@ const sessionWithPages = Effect.fnUntraced(function* (session: string) {
     return { copy, bin: pathService.join(copy, "bin/leaf") };
   };
   const { bin } = installed("first");
-  const leaf = Effect.fnUntraced(function* (...args: ReadonlyArray<string>) {
-    const ran = yield* runProcess(bin, args, { env, cwd: dir });
+  const envOf = (id: string) => ({ ...env, CLAUDE_CODE_SESSION_ID: id });
+  const leafAs = Effect.fnUntraced(function* (
+    id: string,
+    ...args: ReadonlyArray<string>
+  ) {
+    const ran = yield* runProcess(bin, args, { env: envOf(id), cwd: dir });
     assert.strictEqual(ran.exitCode, 0, ran.stdout + ran.stderr);
     return JSON.parse(ran.stdout);
   });
-  const hook = (from: string, event: string, ...flags: ReadonlyArray<string>) =>
+  const leaf = (...args: ReadonlyArray<string>) => leafAs(session, ...args);
+  const hook = (
+    from: string,
+    event: string,
+    flags: ReadonlyArray<string> = [],
+    id = session,
+  ) =>
     ChildProcess.make(from, ["hook", "--harness", "claude-code", ...flags], {
-      env,
+      env: envOf(id),
       extendEnv: true,
       stdin: Stream.make(
-        JSON.stringify({ hook_event_name: event, session_id: session }),
+        JSON.stringify({ hook_event_name: event, session_id: id }),
       ).pipe(Stream.encodeText),
       stdout: "ignore",
       stderr: "inherit",
     });
-  /** The processes that run Leaf for the session, from the copy whose launcher is `from`. */
-  const processes = (from = bin) =>
+  /** The processes that run Leaf for session `id`, from the copy whose launcher is `from`. */
+  const processes = (from = bin, id = session) =>
     listProcesses.pipe(
       Effect.map((all) =>
         all.filter(
           ({ argv }) =>
             argv.includes("_session") &&
-            argv.includes(session) &&
+            argv.includes(id) &&
             argv.some((arg) =>
               arg.startsWith(pathService.resolve(from, "../../server")),
             ),
@@ -75,9 +86,9 @@ const sessionWithPages = Effect.fnUntraced(function* (session: string) {
       Effect.provide(ProcessInfo.layer),
     );
   /** The session's one process, once those that only handed it a page have ended. */
-  const onlyProcess = (from = bin) =>
+  const onlyProcess = (from = bin, id = session) =>
     eventually(
-      processes(from).pipe(
+      processes(from, id).pipe(
         Effect.map(([only, ...others]) => (others.length === 0 ? only : undefined)),
       ),
     );
@@ -93,9 +104,11 @@ const sessionWithPages = Effect.fnUntraced(function* (session: string) {
       return { page, url: String(url) };
     }),
   );
-  return { bin, hook, installed, leaf, onlyProcess, pages, processes };
+  return { bin, hook, installed, leaf, leafAs, onlyProcess, pages, processes };
 });
 
+const serviceOf = (page: string) =>
+  Path.Path.use((pathService) => SERVICE.read(pathService.join(page, SERVICE_FILE)));
 const answers = (url: string) =>
   Effect.tryPromise(() => fetch(url)).pipe(
     Effect.match({ onFailure: () => false, onSuccess: ({ ok }) => ok }),
@@ -114,9 +127,9 @@ describe("integration/session-process", () => {
         const [one, two] = pages as [(typeof pages)[0], (typeof pages)[0]];
         const first = yield* onlyProcess();
 
-        // Claude Code's follower and watch run in it too, and bring it back.
-        const follower = yield* spawner.spawn(hook(bin, "Pages", "--pages"));
-        const watch = yield* spawner.spawn(hook(bin, "Stop", "--watch"));
+        // Claude Code's follower runs in it too, and brings it back with its pages, even
+        // in the session's first turn, when no watch runs.
+        const follower = yield* spawner.spawn(hook(bin, "Pages", ["--pages"]));
         process.kill(first.pid, "SIGKILL");
         for (const { url } of pages) yield* untilAnswers(url, false);
         for (const { url } of pages) yield* untilAnswers(url, true);
@@ -129,6 +142,7 @@ describe("integration/session-process", () => {
         assert.isTrue(yield* answers(two.url));
 
         // Claude Code closes, which ends its two small processes and not the page.
+        const watch = yield* spawner.spawn(hook(bin, "Stop", ["--watch"]));
         yield* follower.kill();
         yield* watch.kill();
         assert.isTrue(yield* answers(two.url));
@@ -146,7 +160,6 @@ describe("integration/session-process", () => {
     () =>
       Effect.gen(function* () {
         const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-        const pathService = yield* Path.Path;
         const { hook, installed, onlyProcess, pages, processes } =
           yield* sessionWithPages("updated");
         const { bin, copy } = installed("second");
@@ -156,7 +169,7 @@ describe("integration/session-process", () => {
 
         for (const { page, url } of pages) {
           yield* eventually(
-            SERVICE.read(pathService.join(page, SERVICE_FILE)).pipe(
+            serviceOf(page).pipe(
               Effect.map((service) =>
                 JSON.stringify(service?.runtime).includes(copy) ? true : undefined,
               ),
@@ -169,5 +182,49 @@ describe("integration/session-process", () => {
         );
         yield* onlyProcess(bin);
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live(
+    "moves a page to the process of the session that takes it, once no tab shows it",
+    () =>
+      Effect.gen(function* () {
+        const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+        const pathService = yield* Path.Path;
+        const { bin, hook, leafAs, onlyProcess, pages, processes } =
+          yield* sessionWithPages("earlier");
+        const [shown, hidden] = pages as [(typeof pages)[0], (typeof pages)[0]];
+        for (const { page } of pages) yield* leafAs("later", "page", "claim", page);
+        const prompted = Effect.gen(function* () {
+          const ran = yield* spawner.spawn(hook(bin, "UserPromptSubmit", [], "later"));
+          assert.strictEqual(Number(yield* ran.exitCode), 0);
+        });
+        const servedFor = (page: string, session: string) =>
+          eventually(
+            serviceOf(page).pipe(
+              Effect.map((service) => service?.session === session || undefined),
+            ),
+          );
+
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            const locks = yield* FileLock;
+            yield* locks.acquire(pathService.join(shown.page, VIEWER_LOCK));
+            yield* prompted;
+            yield* servedFor(hidden.page, "later");
+            assert.strictEqual((yield* serviceOf(shown.page))?.session, "earlier");
+          }),
+        );
+        yield* prompted;
+        yield* servedFor(shown.page, "later");
+
+        yield* eventually(
+          processes().pipe(Effect.map((left) => left.length === 0 || undefined)),
+        );
+        yield* onlyProcess(bin, "later");
+        for (const { url } of pages) assert.isTrue(yield* answers(url));
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(Layer.provideMerge(FileLock.layer, BunServices.layer)),
+      ),
   );
 });

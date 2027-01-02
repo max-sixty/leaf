@@ -13,6 +13,7 @@ import {
   sessionClaimsIn,
   sessionFilesIn,
   sessionProcessIn,
+  sha256Hex,
   stateRoot,
 } from "../platform/session-paths";
 import { readEnv } from "../platform/util";
@@ -22,11 +23,7 @@ const PAGE_LISTINGS_DIR = "page-listings";
 
 type SessionLeaseKind = "wait" | "fork-lane";
 
-export const sha256Hex = (input: string | Uint8Array): string => {
-  const hasher = new Bun.CryptoHasher("sha256");
-  hasher.update(input);
-  return hasher.digest("hex");
-};
+export { sha256Hex };
 
 export const hmacSha256Hex = (key: string, input: string): string => {
   const hasher = new Bun.CryptoHasher("sha256", key);

@@ -836,9 +836,9 @@ leaf task status ./review &lt;task-id&gt; running --text "Checking the importer 
 leaf task status ./review &lt;task-id&gt; done --text "The load check is recorded on the page"</code></pre>
                   <p id="own-task-completion">
                     A task of the agent's own ends as <code>done</code>,
-                    <code>failed</code>, or <code>dropped</code>, with a note saying
-                    where its result is or why there is none. Until then it stays on the
-                    agent's list, Tasks.
+                    <code>failed</code>, or <code>dropped</code>. A note says where its
+                    result is, or why there is none, which the last two require. Until
+                    then it stays on the agent's list, Tasks.
                   </p>
                 </details>
                 <details id="turn-end">
@@ -1209,7 +1209,9 @@ flowchart TD
                           >leaf package check</code
                         ><br /><code>leaf package install</code><br /><code
                           >leaf package list</code
-                        ><br /><code>leaf package run</code>
+                        ><br /><code>leaf package run</code><br /><code
+                          >leaf package types</code
+                        >
                       </td>
                     </tr>
                   </tbody>
@@ -3172,7 +3174,8 @@ flowchart TD
                 <li>
                   <strong>The user's <code>undo</code></strong> withdraws one event of
                   their own: a comment or reply, a reaction, an action or edit, or a
-                  resolve or reopen. An undo can't be undone.
+                  resolve or reopen. An undo can't be undone, and nor can an action that
+                  ran a package's script.
                 </li>
                 <li>
                   <strong>The author's <code>invalidated</code></strong

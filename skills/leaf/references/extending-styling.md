@@ -12,9 +12,9 @@
 - **Height**: fill it only inside `@container style(--lf-full-height: 1)`. The property
   isn't inherited, so set `--lf-full-height: inherit` on the widget and on each wrapper
   down to the part that fills, and `--lf-holds-height: 1` on a column that scrolls.
-- **Paper** cuts a box that scrolls at its edge, and no check draws the page printed. Under
-  `@media print`, give the box and the widget round it `overflow: visible` and an `auto`
-  height, and shrink a wide drawing to the page:
+- **Paper** cuts a box that scrolls at its edge, and no check draws the page printed. Set
+  `overflow` and any limit on height inside `@media screen`, for the box and the widget
+  round it, and shrink a wide drawing under `@media print`:
   `svg { min-inline-size: 0; max-inline-size: 100%; block-size: auto }`.
 - **Room before the module loads**: size `lf-tag[inert][aria-busy]`, which matches only
   the placeholder, inside `@media screen`, as tall as what the widget draws, so the
@@ -74,7 +74,7 @@
   set slides that mark to the choice the user presses. Its value selects the mark, as in
   `data-lf-one-mark='[aria-selected="true"]'`. That element's whole ground and border
   slide, in its `::before`, so draw anything else it shows in another box. `radioGroup`
-  sets it already. A later Leaf may change or drop it.
+  sets it already.
 - **A change the user didn't make** is said with `Announce`, to a screen reader, and in
   the panel too with `shown: true`.
 

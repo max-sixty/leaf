@@ -1404,13 +1404,14 @@ describe("Claude Code, Pi, and reply-phase readers", () => {
     const sessionsDir = path.join(configDir, "sessions");
     fs.mkdirSync(sessionsDir, { recursive: true });
     const file = path.join(sessionsDir, `${process.pid}.json`);
-    const write = (status: string, updatedAt: number) =>
+    const write = (status: string, updatedAt: number, waitingFor?: string) =>
       fs.writeFileSync(
         file,
         JSON.stringify({
           pid: process.pid,
           sessionId: "s",
           status,
+          waitingFor,
           statusUpdatedAt: updatedAt,
         }),
       );
@@ -1418,8 +1419,15 @@ describe("Claude Code, Pi, and reply-phase readers", () => {
     expect(await runEffect(readClaudeCodeState(configDir, "s"))).toBe("idle");
     write("busy", 2);
     expect(await runEffect(readClaudeCodeState(configDir, "s"))).toBe("busy");
-    write("waiting", 3);
-    expect(await runEffect(readClaudeCodeState(configDir, "s"))).toBe("awaiting_user");
+    for (const asked of ["permission prompt", "input needed", undefined]) {
+      write("waiting", 3, asked);
+      expect(await runEffect(readClaudeCodeState(configDir, "s"))).toBe(
+        "awaiting_user",
+      );
+    }
+    // The user's own menu, such as `/model`, asks them for nothing.
+    write("waiting", 4, "dialog open");
+    expect(await runEffect(readClaudeCodeState(configDir, "s"))).toBe("idle");
   });
 
   it("detects Stop hook deliveries (inline and pointer) and turn-end after delivery", () => {

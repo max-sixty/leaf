@@ -9,6 +9,13 @@
  */
 import { Context, Effect, FileSystem, Layer, Path, type PlatformError } from "effect";
 import { homeDir } from "../platform/fs-ops";
+import {
+  sessionClaimsIn,
+  sessionFilesIn,
+  sessionProcessIn,
+  sha256Hex,
+  stateRoot,
+} from "../platform/session-paths";
 import { readEnv } from "../platform/util";
 import { canonicalPath } from "./files";
 
@@ -16,11 +23,7 @@ const PAGE_LISTINGS_DIR = "page-listings";
 
 type SessionLeaseKind = "wait" | "fork-lane";
 
-export const sha256Hex = (input: string | Uint8Array): string => {
-  const hasher = new Bun.CryptoHasher("sha256");
-  hasher.update(input);
-  return hasher.digest("hex");
-};
+export { sha256Hex };
 
 export const hmacSha256Hex = (key: string, input: string): string => {
   const hasher = new Bun.CryptoHasher("sha256", key);
@@ -31,10 +34,6 @@ export const hmacSha256Hex = (key: string, input: string): string => {
 /** Filesystem-safe identity for a canonicalized page directory. */
 export const pageKeyOfCanonical = (canonicalPageDir: string): string =>
   sha256Hex(canonicalPageDir);
-
-/** Prefix shared by every state-home file belonging to `sessionId`. */
-export const sessionKey = (sessionId: string): string =>
-  sha256Hex(sessionId).slice(0, 32);
 
 /**
  * Resolve `$XDG_STATE_HOME/leaf` (default `~/.local/state/leaf`) without
@@ -47,10 +46,7 @@ export const stateHomeRoot = Effect.fnUntraced(function* (): Effect.fn.Return<
   Path.Path
 > {
   const pathService = yield* Path.Path;
-  const baseDir =
-    (yield* readEnv("XDG_STATE_HOME")) ??
-    pathService.join(homeDir(), ".local", "state");
-  return pathService.join(baseDir, "leaf");
+  return pathService.normalize(stateRoot(yield* readEnv("XDG_STATE_HOME"), homeDir()));
 });
 
 /**
@@ -88,6 +84,8 @@ export interface StateHomeService {
   readonly sessionLockPath: (sessionId: string) => string;
   readonly sessionLeasePath: (sessionId: string, kind: SessionLeaseKind) => string;
   readonly sessionCodexLogPath: (sessionId: string) => string;
+  /** The lease of the process that the copy of Leaf at `copy` runs for the session. */
+  readonly sessionProcessPath: (sessionId: string, copy: string) => string;
   readonly sessionCompletionsLockPath: (sessionId: string) => string;
   readonly completionPath: (sessionId: string, completionId: string) => string;
   /** The session's links to the pages it holds (`agents/claims.ts`). */
@@ -136,7 +134,7 @@ export class StateHome extends Context.Service<StateHome, StateHomeService>()(
       const bridgeDir = pathService.join(root, "bridge");
 
       const sessionFiles = (sessionId: string): string =>
-        pathService.join(sessionsDir, sessionKey(sessionId));
+        sessionFilesIn(root, sessionId);
       const sessionFile = (sessionId: string, suffix: string): string =>
         `${sessionFiles(sessionId)}.${suffix}`;
 
@@ -159,12 +157,13 @@ export class StateHome extends Context.Service<StateHome, StateHomeService>()(
         sessionLockPath: (sessionId) => sessionFile(sessionId, "delivery.lock"),
         sessionLeasePath: (sessionId, kind) => sessionFile(sessionId, kind),
         sessionCodexLogPath: (sessionId) => sessionFile(sessionId, "codex.log"),
+        sessionProcessPath: (sessionId, copy) =>
+          sessionProcessIn(root, sessionId, copy),
         sessionCompletionsLockPath: (sessionId) =>
           sessionFile(sessionId, "completions.lock"),
         completionPath: (sessionId, completionId) =>
           sessionFile(sessionId, `completion.${completionId}`),
-        sessionClaims: (sessionId) =>
-          pathService.join(claimsHome, sessionKey(sessionId)),
+        sessionClaims: (sessionId) => sessionClaimsIn(canonicalRoot, sessionId),
         claimPath: (canonicalPageDir) =>
           pathService.join(claimsHome, `${pageKeyOfCanonical(canonicalPageDir)}.json`),
         deliveryPath: (deliveryId) =>

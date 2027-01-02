@@ -2,13 +2,12 @@
  * Unified regression catalog of agent-facing context Leaf injects via code,
  * plus map verification against `server/agents/agent-context.md`.
  *
- * Reviews and diffs of agent-facing wording and context budgets read the
- * snapshot: a top-level budget ledger covering real built delivery envelopes
- * (including `threads`, `events`, and `handling` byte splits), `$events.handling`
+ * Reviews and diffs of agent-facing wording read the snapshot: `$events.handling`
  * and `$events.answering` clause sizes (indexed without duplicating clause text
  * from `kernel-registry.json`), delivery framing and pointers, lifecycle hook
  * notices, Stop/prompt remedies, the lines that wake a session, and
- * background fork prompts.
+ * background fork prompts. It holds no sum over them, since any two branches that
+ * change what an agent is told would conflict there.
  */
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, expect, it } from "@effect/vitest";
@@ -33,12 +32,9 @@ import {
 import { pluginRoot } from "../storage/files";
 import {
   CUT_SHORT,
-  Delivery,
   deliveryPointerXml,
   INLINE_OPENING,
-  inlineContext,
   pointerContext,
-  presented,
 } from "./delivery";
 import { linePrompt } from "./forks";
 import { Harnesses, type HarnessInstance } from "./harnesses/index";
@@ -47,11 +43,9 @@ import { ATTENTION_OPENING, HookTransport, type PagePlan } from "./hook-transpor
 import { Hooks } from "./hooks";
 import { claimFromEnv, createPage, makeAgentTestLayer } from "./test-helpers";
 import { guidance } from "./instructions";
-import { eventClauses } from "./page-ops";
 import { repairPrompt } from "./page-repair";
 import { Sessions } from "./sessions";
 import { handedSummaryLine, summaryPrompt, toldSummaryLine } from "./summary-fork";
-import { Thread } from "./thread";
 import {
   answerForm,
   FOUND,
@@ -108,8 +102,6 @@ const PAGE_HTML = `<!doctype html>
 </main>
 </body>
 </html>`;
-
-const utf8Encoder = new TextEncoder();
 
 const shippedCoreRegistry = (): ComposedRegistry => {
   const kernel = kernelRegistry();
@@ -187,50 +179,7 @@ const distinctClauses = (registry: ComposedRegistry) => {
     index += 1;
   }
 
-  const typicalEvents: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
-    comment_untitled: {
-      kind: "comment",
-      thread: { title: null },
-      answer: { kind: "reply" },
-    },
-    reply_titled: {
-      kind: "reply",
-      thread: { title: "Rollout" },
-      answer: { kind: "reply" },
-    },
-    reaction_on_reply: {
-      kind: "reply",
-      emoji: "👍",
-      thread: { title: "Rollout" },
-      answer: { kind: "reply" },
-    },
-    action_page_question: {
-      kind: "action",
-      meaning: { scope: "page" },
-      answer: { kind: "status" },
-    },
-    action_in_thread: {
-      kind: "action",
-      meaning: { scope: "thread" },
-      answer: { kind: "reply" },
-    },
-    resolve: { kind: "resolve" },
-    edit_rewrite: {
-      kind: "edit",
-      text: "Updated wording",
-      thread: { title: "Rollout" },
-      answer: { kind: "reply" },
-    },
-  };
-
-  const typicalChars: Record<string, number> = {};
-  for (const [name, event] of Object.entries(typicalEvents)) {
-    typicalChars[name] = eventClauses(event, registry).reduce(
-      (sum, clause) => sum + codePointLength(clause.text),
-      0,
-    );
-  }
-  return { clauses: named, typicalChars };
+  return named;
 };
 
 const appendCarriedRecord = (
@@ -442,8 +391,6 @@ describe("agents/agent-context", () => {
         const catalog = yield* Effect.gen(function* () {
           const harnesses = yield* Harnesses;
           const sessions = yield* Sessions;
-          const delivery = yield* Delivery;
-          const threadService = yield* Thread;
           const hooks = yield* Hooks;
           const hookTransport = yield* HookTransport;
           const wake = yield* Wake;
@@ -453,62 +400,10 @@ describe("agents/agent-context", () => {
           yield* claimFromEnv(pageDir);
           yield* sessions.recordHookSeen("s1");
 
-          // 1. Distinct delivery clauses + real envelopes.
-          const coreRegistry = shippedCoreRegistry();
-          const { clauses, typicalChars: typicalClauseChars } =
-            distinctClauses(coreRegistry);
+          // 1. Distinct delivery clauses.
+          const clauses = distinctClauses(shippedCoreRegistry());
           assert.isTrue(Object.values(clauses).every((item) => item.chars > 0));
 
-          const measureEnvelope = (
-            batchEvents: ReadonlyArray<EventRecord>,
-            deliveryId: string,
-          ) =>
-            Effect.gen(function* () {
-              const captured = yield* withPageTransaction(pageDir, {}, (txn) =>
-                delivery.batchData(pageDir, txn, batchEvents),
-              );
-              const mutable = structuredClone(captured) as unknown as {
-                page: string;
-                threads: Array<{
-                  messages?: Array<{ ts?: string }>;
-                  summaries?: Array<{ id?: string }>;
-                }>;
-                events: Array<{
-                  [key: string]: unknown;
-                  ts?: string;
-                  answer?: { ref?: string };
-                }>;
-              };
-              mutable.page = "<page>";
-              for (const thread of mutable.threads ?? []) {
-                for (const msg of thread.messages ?? []) {
-                  if (msg.ts !== undefined) msg.ts = FIXED_NOW_ISO;
-                }
-                for (const summary of thread.summaries ?? []) {
-                  if (summary.id !== undefined) summary.id = "sum00001";
-                }
-              }
-              for (const ev of mutable.events ?? []) {
-                if (ev.ts !== undefined) ev.ts = FIXED_NOW_ISO;
-                if (typeof ev.answer?.ref === "string") {
-                  ev.answer.ref = ev.answer.ref.replace(pageDir, "<page>");
-                }
-              }
-              const shown = { id: deliveryId, batches: [mutable] };
-              const inline = inlineContext(shown);
-              const { handling, batches } = presented(shown);
-              const sectionBytes = (value: unknown) =>
-                utf8Encoder.encode(JSON.stringify(value, null, 1)).byteLength;
-
-              return {
-                total_bytes: utf8Encoder.encode(inline).byteLength,
-                handling_bytes: sectionBytes(handling),
-                threads_bytes: sectionBytes(mutable.threads ?? []),
-                events_bytes: sectionBytes(batches[0]!["events"]),
-              };
-            });
-
-          // Real envelopes across the four typical turns.
           const { record: comment } = yield* withPageTransaction(pageDir, {}, (txn) =>
             txn.appendAdmitted({
               id: "c0000001",
@@ -519,7 +414,6 @@ describe("agents/agent-context", () => {
               text: "Should we gate the rollout behind a flag first?",
             }),
           );
-          const commentBudget = yield* measureEnvelope([comment], "1111111100000001");
 
           const carry = (
             ...events: ReadonlyArray<Parameters<typeof appendCarriedRecord>[1]>
@@ -527,84 +421,6 @@ describe("agents/agent-context", () => {
             withPageTransaction(pageDir, {}, (txn) =>
               Effect.forEach(events, (event) => appendCarriedRecord(txn, event)),
             ).pipe(Effect.map((records) => records.at(-1)!));
-          const reply = (id: string, author: "agent" | "user", text: string) => ({
-            id,
-            kind: "reply" as const,
-            author,
-            attention: author === "user",
-            parent: comment.id,
-            text,
-          });
-
-          yield* carry(
-            {
-              ...reply("r0000001", "agent", "Checking the flag rollout config."),
-              progress: true,
-            },
-            reply(
-              "r0000002",
-              "agent",
-              "Yes, gating behind a flag keeps rollback instant.",
-            ),
-            reply("r0000003", "user", "What about the migration timing?"),
-            {
-              ...reply("r0000004", "agent", "Drafting the migration timeline."),
-              progress: true,
-            },
-            reply(
-              "r0000005",
-              "agent",
-              "The migration can run after one clean day on the flag.",
-            ),
-          );
-
-          yield* threadService.cmdSummarize(
-            pageDir,
-            comment.id,
-            "r0000002",
-            "Agreed to gate rollout behind a flag for instant rollback.",
-          );
-
-          const followup = yield* carry(
-            reply("r0000006", "user", "Sounds good — add that date to the plan."),
-          );
-          const replyBudget = yield* measureEnvelope([followup], "1111111100000002");
-
-          const resolved = yield* carry(
-            {
-              ...reply("r0000007", "agent", "Added the migration date to the plan."),
-              responds: followup.id,
-            },
-            {
-              id: "res00001",
-              kind: "resolve",
-              author: "user",
-              attention: true,
-              thread: comment.id,
-            },
-          );
-          const resolveBudget = yield* measureEnvelope([resolved], "1111111100000004");
-
-          const { record: action } = yield* withPageTransaction(pageDir, {}, (txn) =>
-            txn.appendAdmitted({
-              id: "a0000001",
-              kind: "action",
-              author: "user",
-              revision: 1,
-              widget: "plan-choice",
-              verb: "choose",
-              detail: { value: ["flag-first"] },
-            }),
-          );
-          const actionBudget = yield* measureEnvelope([action], "1111111100000003");
-
-          const typicalEnvelopes = {
-            comment_single: commentBudget,
-            reply_with_dead_progress_and_summary: replyBudget,
-            resolve_only: resolveBudget,
-            action_page_question: actionBudget,
-          };
-
           // 2. Delivery framing, pointers, and acknowledgement instructions.
           const claude = yield* harnesses.fromHook("claude-code", "s1");
           const codex = yield* harnesses.fromHook("codex", "s1");
@@ -849,11 +665,6 @@ describe("agents/agent-context", () => {
           });
 
           const answerFormText = answerForm();
-          const totalStaticChars =
-            turnEndMd.length +
-            guidanceBlocks.reduce((sum, block) => sum + block.length, 0) +
-            answerFormText.length;
-
           const samplePageBlock = formatPageBlock({
             title: "Rollout plan",
             path: "<page>",
@@ -898,7 +709,6 @@ describe("agents/agent-context", () => {
               guidance_paragraphs: guidanceParagraphs,
               answer_form: answerFormText.length,
               writer_system: writerSystem.length,
-              total_static_chars: totalStaticChars,
             },
             turn_end_check_found_kinds: { ...FOUND },
             turn_end_check_answer_form: answerFormText,
@@ -915,33 +725,7 @@ describe("agents/agent-context", () => {
           const normRemedies = normMap(remedies);
           const normWakes = normMap(wakes);
 
-          const charMap = (items: Readonly<Record<string, string>>) =>
-            Object.fromEntries(
-              Object.entries(items).map(([k, v]) => [k, codePointLength(v)]),
-            );
-
-          const budgetSummary = {
-            typical_delivery_envelope_bytes: typicalEnvelopes,
-            delivery_clauses_distinct_count: Object.keys(clauses).length,
-            delivery_clauses_distinct_total_chars: Object.values(clauses).reduce(
-              (sum, item) => sum + item.chars,
-              0,
-            ),
-            typical_event_clause_chars: typicalClauseChars,
-            delivery_framing_chars: charMap(normFraming),
-            lifecycle_notices_chars: charMap(normNotices),
-            remedies_chars: charMap(normRemedies),
-            wakes_chars: charMap(normWakes),
-            fork_prompts_static_chars: {
-              line_fork_idle: lineForkIdle.length,
-              line_fork_running: lineForkRunning.length,
-              summary_fork: summaryForkPrompt.length,
-              turn_end_check_static_without_page_text: totalStaticChars,
-            },
-          };
-
           return {
-            budget_summary: budgetSummary,
             delivery_clauses_index: clauses,
             delivery_framing: normFraming,
             lifecycle_notices: normNotices,

@@ -171,7 +171,6 @@ import {
   agentGoals,
   agentReason,
   buildRailSections,
-  closest,
   dedupedUnreadThreads,
   entryPlaceParts,
   entryRows,
@@ -179,9 +178,9 @@ import {
   type FleetRequest,
   fleetRequests,
   finishedAs,
-  foundIn,
   foundLine,
   launchedSessions,
+  type Result,
   isHeld,
   isParked,
   type FleetSession,
@@ -740,17 +739,13 @@ const groupOf = (kept: FleetKeptState, goals: readonly Goal[]): RailGroup =>
 /** The machine's running sessions, as `fleet-sessions` lists them. */
 const runningSessions = (props: FleetProps) => props.sessions?.value?.sessions ?? [];
 
-/** The pages found by what they say, while the search holds words. */
-const foundFor = (model: FleetModel) =>
-  closest(model.search?.trim() ? model.found : []);
-
-const openFound = ({ page_key, title, passage }: FoundPage) =>
-  FleetMessage.OpenEnded({
-    pageKey: page_key,
-    title,
-    target: passage.target,
-    thread: passage.thread,
-  });
+/** Where a page a search found is opened: where its words stand. */
+const foundAt = ({ page_key: pageKey, title, passage }: FoundPage) => ({
+  pageKey,
+  title,
+  target: passage.target,
+  thread: passage.thread,
+});
 
 /** Looks for the pages that say `query`. Without words, as Find opens, it finds none, and
  *  has the server read the pages that have changed. */
@@ -762,12 +757,7 @@ const find = (query: string) =>
   });
 
 /** Serves an ended page again and opens it where the search found its words. */
-const reopen = ({
-  pageKey,
-  title,
-  target,
-  thread,
-}: Omit<ReturnType<typeof openFound>, "_tag">) =>
+const reopen = ({ pageKey, title, target, thread }: ReturnType<typeof foundAt>) =>
   Command.match(OpenFoundPage.make({ page: pageKey }), {
     onSuccess: (url) => FleetMessage.Reopened({ pageKey, title, url, target, thread }),
     onFailure: ({ message }) => FleetMessage.NotReopened({ why: message }),
@@ -821,7 +811,7 @@ function railOf(
   const sections = buildRailSections(entries, {
     group,
     search: model.search ?? "",
-    found: foundFor(model),
+    found: model.found,
     parked,
     railOrder: synced.order,
     agentOrder: ranks,
@@ -1289,7 +1279,6 @@ type RowOptions = {
   // it is about speaks for.
   readonly requests: readonly FleetRequest[];
   readonly running: readonly FleetSession[];
-  readonly found: ReadonlyMap<string, FoundPage>;
 };
 
 /** What an entry's own row draws beside its pages: whether it is held above its band,
@@ -1364,8 +1353,6 @@ function drawRow(
     readonly ends?: ReturnType<typeof endPress>;
     /** The page a press opens. */
     readonly page: FleetPage;
-    /** The passage a search found there, which a press goes to. */
-    readonly found?: FoundPage["passage"] | undefined;
     readonly attention: boolean;
     readonly held: boolean | undefined;
     /** What the tooltip says under the row's title, before its age. */
@@ -1378,7 +1365,7 @@ function drawRow(
   },
   { selectedKey, focusSurface, popoverKey, readonly, shownRow }: RowOptions,
 ) {
-  const { lines, place, unparks, ends, page, found, attention, held, says } = row;
+  const { lines, place, unparks, ends, page, attention, held, says } = row;
   const { meta, standing, items, acts } = row;
   const { title, changes = [] } = lines;
   // Whether the row stands for a page rather than a session of several.
@@ -1392,11 +1379,7 @@ function drawRow(
     h,
     key,
     attention,
-    FleetMessage.SelectPage({
-      pageKey: page.page_key,
-      target: found?.target ?? null,
-      thread: found?.thread ?? null,
-    }),
+    FleetMessage.SelectPage({ pageKey: page.page_key, target: null, thread: null }),
     rowLines(h, lines, place === "beneath"),
     readonly,
   )
@@ -1498,7 +1481,6 @@ function renderPageRow(
   const asked =
     request && requestLine(request, ending ? "End requested" : "Close requested");
   const { standing } = entry?.entry ?? page;
-  const found = options.found.get(page.page_key);
   return drawRow(
     h,
     page.page_key,
@@ -1510,15 +1492,10 @@ function renderPageRow(
         counters: priorityCounters([page], entry?.entry ?? null),
         subtitle:
           asked ??
-          (entry
-            ? found
-              ? foundLine(found)
-              : rowSubtitle(entry.entry, group, entry.options.reason)
-            : null),
-        ts: request?.asked ?? found?.passage.ts ?? entry?.entry.standing.ts ?? null,
-        changes: entry && !found ? changesOf(entry.entry, options.running) : [],
+          (entry ? rowSubtitle(entry.entry, group, entry.options.reason) : null),
+        ts: request?.asked ?? entry?.entry.standing.ts ?? null,
+        changes: entry ? changesOf(entry.entry, options.running) : [],
       },
-      found: found?.passage,
       place: entry ? undefined : "beneath",
       unparks: entry?.options.showInlineUnpark ? entry.entry : null,
       ends: entry && endPress(h, entry.entry, entry.options, ending),
@@ -1561,8 +1538,6 @@ function renderSession(
 ) {
   const { standing, pages } = entry;
   const ending = endingOf(entry, options.requests);
-  const found = foundIn(entry, options.found);
-  const opens = found?.page_key ?? options.selectedKey;
   return [
     drawRow(
       h,
@@ -1574,17 +1549,14 @@ function renderSession(
           counters: priorityCounters([], entry),
           subtitle: ending
             ? requestLine(ending, "End requested")
-            : found
-              ? foundLine(found)
-              : rowSubtitle(entry, options.group, options.reason),
-          ts: ending?.asked ?? found?.passage.ts ?? standing.ts,
-          changes: found ? [] : changesOf(entry, options.running),
+            : rowSubtitle(entry, options.group, options.reason),
+          ts: ending?.asked ?? standing.ts,
+          changes: changesOf(entry, options.running),
         },
-        found: found?.passage,
         place: "session",
         unparks: options.showInlineUnpark ? entry : null,
         ends: endPress(h, entry, options, ending),
-        page: pages.find((page) => page.page_key === opens) ?? pages[0],
+        page: pages.find((page) => page.page_key === options.selectedKey) ?? pages[0],
         attention: pages.some(needsAttention) || standing.mark === "awaiting_user",
         held: options.held,
         says: entryPlaceParts(entry).join(" · "),
@@ -1598,31 +1570,47 @@ function renderSession(
   ];
 }
 
-/** A page a search found whose server has ended: its title over what matched. A press
- *  serves it again and opens it there. */
-const renderEnded = (
+/** What a search found: the page's title and when something last happened there, over the
+ *  passage that matches best. */
+const renderResult = (
   h: Html.H<FleetMessage>,
-  page: FoundPage,
+  result: Result,
   { readonly, selectedKey, focusSurface }: RowOptions,
 ) => {
-  const { page_key: key, title } = page;
+  const { page, entry } = result;
+  const { page_key: key, title, ts } = page;
+  const { text, voice } = foundLine(page);
   const active = selectedKey === key;
   return h.div
     .key(key)
-    .class("lf-fleet-row-shell lf-fleet-ended")
+    .class("lf-fleet-row-shell")
     .attr("data-lf-glide", key)
     .children(
       rowPress(
         h,
         key,
         false,
-        openFound(page),
-        rowLines(h, {
-          mark: null,
-          title,
-          subtitle: foundLine(page),
-          ts: page.passage.ts ?? page.ts,
-        }),
+        entry
+          ? FleetMessage.SelectPage(foundAt(page))
+          : FleetMessage.OpenEnded(foundAt(page)),
+        [
+          h.div
+            .class("lf-fleet-row-main")
+            .attr("data-lf-unmarked", entry ? undefined : "")
+            .children(
+              entry ? statusMark(h, entry.standing.mark) : null,
+              h.span.class("lf-fleet-row-title").children(title),
+              h.span
+                .class("lf-fleet-sub-end")
+                .children(entry ? null : "Ended ", liveAge(h, ts)),
+            ),
+          h.div.class("lf-fleet-row-sub lf-fleet-passage").children(
+            h.span
+              .class("lf-fleet-sub-text")
+              .attr("data-lf-voice", voice === "agent" ? voice : undefined)
+              .children(markedWords(h, text)),
+          ),
+        ],
         readonly,
       )
         .attr("title", title)
@@ -2095,17 +2083,17 @@ export const Fleet = Html.component({
       if (!first) return $.model;
       const thread = requests.find(({ id }) => id === first)?.thread;
       if (thread) return $.run(OpenThread.make({ thread }));
-      const ended = sections.flatMap((section) => section.ended);
-      const reopens = ended.find(({ page_key }) => page_key === first);
-      if (reopens) return $.run(reopen(openFound(reopens)));
-      // A session's own row shows its first page, or the one the search found.
-      const entry = entries.find((one) => entryRows(one).includes(first))!;
-      const found = foundIn(entry, foundFor($.model));
+      const [result] = sections[0]!.results;
+      if (result) {
+        const { pageKey, ...at } = foundAt(result.page);
+        return result.entry
+          ? $.evolve(showing($.model, pageKey, { ...at, focus: true }))
+          : $.run(reopen({ pageKey, ...at }));
+      }
+      // A session's own row shows its first page.
+      const session = entries.find(({ key }) => key === first);
       return $.evolve(
-        showing($.model, found?.page_key ?? entry.pages[0].page_key, {
-          ...found?.passage,
-          focus: true,
-        }),
+        showing($.model, session?.pages[0].page_key ?? first, { focus: true }),
       );
     },
     SetGroup: ($, { group }) =>
@@ -2599,7 +2587,6 @@ export const Fleet = Html.component({
           (request) => !requestJoins(request, heldFor(model)?.requests ?? null),
         ),
         running: runningSessions(h.props),
-        found: foundFor(model),
       };
       const drawEntry = (entry: RailEntry) => {
         const entryParked = isParked(entry, parked);
@@ -2641,26 +2628,24 @@ export const Fleet = Html.component({
                 { ...section, ...section.fold, readonly },
                 FleetMessage.ToggleSection({ section: section.fold.toggle }),
               )
-            : h.div
-                .class("lf-rows-head lf-fleet-band-head")
-                .attr("data-lf-glide", `band:${section.id}`)
-                .children(
-                  h.span
-                    .class("lf-row-main lf-fleet-band-label")
-                    .children(section.label),
-                  h.span
-                    .class("lf-row-end lf-fleet-band-count")
-                    .children(
-                      String(
-                        section.requests.length +
-                          section.entries.length +
-                          section.ended.length,
+            : !section.label
+              ? null
+              : h.div
+                  .class("lf-rows-head lf-fleet-band-head")
+                  .attr("data-lf-glide", `band:${section.id}`)
+                  .children(
+                    h.span
+                      .class("lf-row-main lf-fleet-band-label")
+                      .children(section.label),
+                    h.span
+                      .class("lf-row-end lf-fleet-band-count")
+                      .children(
+                        String(section.requests.length + section.entries.length),
                       ),
-                    ),
-                ),
+                  ),
           section.open || section.drawn.length > 0
             ? h.div.class("lf-fleet-band-rows").children(
-                section.ended.map((page) => renderEnded(h, page, rowOptions)),
+                section.results.map((result) => renderResult(h, result, rowOptions)),
                 sectionRows(section).flatMap((row) =>
                   "pages" in row
                     ? drawEntry(row)
@@ -2802,7 +2787,7 @@ export const Fleet = Html.component({
                     (section) =>
                       section.entries.length === 0 &&
                       section.requests.length === 0 &&
-                      section.ended.length === 0,
+                      section.results.length === 0,
                   )
                     ? h.div.class("lf-fleet-list-empty").children(
                         h.p.class("lf-rows-empty").children(listEmpty),
@@ -2830,10 +2815,10 @@ export const Fleet = Html.component({
                   order: [
                     ...rows.filter((key) => key === SUMMARY),
                     ...sections.flatMap((section) => [
+                      ...section.results.map(({ page }) => page.page_key),
                       ...sectionRows(section).flatMap((row) =>
                         "pages" in row ? entryRows(row) : `${section.id}/${row.id}`,
                       ),
-                      ...section.ended.map(({ page_key }) => page_key),
                     ]),
                   ].join(" "),
                   glide: model.glide,

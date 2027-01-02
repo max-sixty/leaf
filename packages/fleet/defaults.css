@@ -474,6 +474,14 @@ lf-fleet {
     color: var(--lf-danger-ink);
   }
 
+  /* What a search found says enough of the passage to tell it from the next. */
+  .lf-fleet-passage > .lf-fleet-sub-text {
+    display: -webkit-box;
+    white-space: normal;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
   .lf-fleet-sub-text mark {
     background: none;
     color: var(--lf-ink);

@@ -332,7 +332,11 @@ export const KeyReading = Schema.Struct({
 export type KeyReading = typeof KeyReading.Type;
 
 const EDITING = new Set(["Enter", "Backspace", "Delete", ...CARET_KEYS]);
-const controlKeeps = (control: KeyLocation["control"], binding: string, own = false) => {
+const controlKeeps = (
+  control: KeyLocation["control"],
+  binding: string,
+  own = false,
+) => {
   const { key, mods } = parsed(binding);
   // From its own scope a field keeps only what would type a character, such as the 1 that
   // begins "15 minutes". Option on a Mac and AltGr on Windows type characters too.

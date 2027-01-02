@@ -565,8 +565,8 @@ const panelCore = Effect.gen(function* () {
   }
   // The panel's one floating pill (`.lf-fp-peek`): while folded, passing notices come
   // first (with `peekPress` for news); otherwise what the field doesn't say: a staying
-  // offline-lost error (`unsaidError`), a status that waits on the user or says nothing
-  // reaches the agent (`unsaidStatus`), or a waiting revision (`pageWaits` folded;
+  // offline-lost error (`unsaidError`), a status that asks the user to act
+  // (`unsaidStatus`), or a waiting revision (`pageWaits` folded;
   // `unsaidReady` after `NOTICE_MS` unfolded, so quick comments stay quiet).
   // Maintainer note: max-sixty does not love this floating toast/peek as a separate
   // primitive; revisit whether a better pattern fits Leaf's chrome or whether we need
@@ -586,14 +586,9 @@ const panelCore = Effect.gen(function* () {
     const error = field.unsaidError(get);
     if (error) return { kind: "error" as const, ...error };
     const status = field.unsaidStatus(get);
+    if (status) return { kind: "status" as const, words: status };
     const ready = folded ? field.pageWaits(get) : field.unsaidReady(get);
-    // A waiting page keeps its press, after a status that would otherwise wait behind it.
-    if (ready)
-      return {
-        kind: "ready" as const,
-        words: status ? `${wordsText(status)} · ${ready}` : ready,
-      };
-    return status && { kind: "status" as const, words: status };
+    return ready ? { kind: "ready" as const, words: ready } : null;
   }
   // Where the user goes, while the box stands (`bind`).
   const followLocation = () =>

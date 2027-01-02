@@ -265,18 +265,6 @@ test("each reading the user acts on differently has a kind of its own", () => {
   ]);
 });
 
-test("a status that waits on the user or reaches no agent is shown wherever they are", () => {
-  const shown = (activity, options) =>
-    statusModel(pageStatus(readAtom, state(activity), options), NO_WORK_LISTS, "Claude")
-      .mustShow;
-  for (const activity of [TERMINAL, STOPPED, AWAY, STRANDED, RECLAIM])
-    assert.equal(shown(activity), true, JSON.stringify(activity));
-  for (const reach of ["unreachable", "refused", "broken"])
-    assert.equal(shown(READY, { reach }), true, reach);
-  for (const activity of [WORKING, READY, QUIET, GONE])
-    assert.equal(shown(activity), false, JSON.stringify(activity));
-});
-
 test("a page nobody holds says so without the agent", () => {
   const idle = pageStatus(
     readAtom,
@@ -381,6 +369,7 @@ test("an unreachable server reports itself in the blocked tone; a refused key an
     explanation:
       "Not up to date — reconnecting. What Leaf saved is kept, and shows once the page is back.",
     adds: "What Leaf saved is kept, and shows once the page is back.",
+    asks: false,
   });
   assert.deepEqual(pageStatus(readAtom, null, { reach: "refused" }), {
     kind: "refused",
@@ -412,7 +401,7 @@ test("an unreachable server reports itself in the blocked tone; a refused key an
 
 // A tab can't tell a session that ended while it was hidden from a dropped network, so
 // one sentence is true of both. A hosted copy has no session the user could start.
-test("an unreachable local page says how to get it back, without work lists", () => {
+test("an unreachable local page asks the user to get it back, without work lists", () => {
   const unreachable = (reading) =>
     pageStatus(readAtom, reading, { reach: "unreachable" });
   const adds = "If Claude has quit, start it first.";
@@ -421,6 +410,7 @@ test("an unreachable local page says how to get it back, without work lists", ()
     summary: "Page offline — ask Claude to bring it back",
     explanation: `Page offline — ask Claude to bring it back. ${adds}`,
     adds,
+    asks: true,
   };
   assert.deepEqual(unreachable(state(READY)), { ...offline, tone: "blocked" });
   assert.deepEqual(unreachable(state(GONE)), { ...offline, tone: "" });
@@ -432,6 +422,7 @@ test("an unreachable local page says how to get it back, without work lists", ()
     summary: lost,
     explanation: lost,
     adds: "",
+    asks: false,
   });
 });
 

@@ -26,6 +26,18 @@ live sample.
   and version notes—but keep everything in page markup and bound data, so remove private
   context before sharing.
 
+## For someone else
+
+A page's link is for its user alone, on any of their devices. Whoever holds it can read
+every Leaf page this machine serves, with its questions, threads and unsent words, and act
+as the user. So when someone else will read a page or comment on it, give the user a copy
+to send as a file, even where they asked for a link, and say in a sentence what the link
+would give that person. Serve the page to someone else only if the user, told that, still
+asks for the link.
+
+With the copy, write the line or two the user can send with it: what it is, what you need
+to know from its reader, and that they answer by replying to that message.
+
 ## Address and authentication
 
 The URL's key sets a browser cookie valid for every Leaf page on this machine. Once set,
@@ -53,8 +65,8 @@ addresses open only on reachable networks.
   `127.0.0.1` in place of `ADDRESS`.
 - **Change host**: restart with `leaf server start <page> --host <reachable-name>`.
   Overlay names work even if unresolved locally, and containers use their host's name. Ask
-  first, because this exposes every Leaf page served on this machine to that network,
-  where anyone with the link can read and act as the user. Users with a permanent host can
+  first, because anyone on that network with the link can then use it ("For someone
+  else"). Users with a permanent host can
   set `host = "<reachable-name>"` in `~/.config/leaf/config.toml`. Export if no route
   works.
 
@@ -117,11 +129,23 @@ page, act on pending user choices, carry open work and standing outcomes into a 
 page's markup—widget state and threads do not transfer—link the old page for history,
 serve the new one with the same lifetime, and close and stop the old one.
 
+## Working on a page another session holds
+
+The user's input goes to the session that holds the page, and the page shows only the work
+any other session declares. So before you start your part, open a task for it there with
+`--status running` (`SKILL.md`, "Author the page"), write its line anew within every 15
+minutes, which is how long a line counts, and end the task when the part is up. Where the
+holder passes you an update, answer it by its `answer.ref` (`activity.answers` in
+`leaf page state <page>`), a `--progress` line first.
+
 ## Taking up a page from another session
 
 1. Find it with `leaf page list`; closed pages are omitted though their directories
    remain.
-2. Run `leaf server start <page>` to serve and claim it. If another live session holds it,
-   take over with `leaf page claim <page>` once the user asks.
+2. Take the page before any other work, since until then the user's input goes to the
+   other session, and wakes one whose terminal they closed. Run `leaf page claim <page>` if
+   the user asks for the page here, or says that they closed the other session or that its
+   work is now yours. Then run `leaf server start <page>`, which serves the page, and
+   claims it unless another live session holds it.
 3. Read `leaf page state <page>` and `active.file` (`authoring-revisions.md`, "Read before
    editing").

@@ -210,7 +210,8 @@ export const createPanelKeys = Effect.fnUntraced(function* (
       [
         {
           command: ICON,
-          title: icon.pressName(get),
+          title: "press the icon",
+          description: "Opens Threads, or closes the view that is open",
           keys: ["o"],
           does: "runs",
         },

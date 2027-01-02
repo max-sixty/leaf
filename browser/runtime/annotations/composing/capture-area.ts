@@ -379,6 +379,8 @@ const doorKeys = (openable: boolean): KeyScope => ({
       command: "capture.area.open",
       title: "Capture area",
       keys: [],
+      // The menu's row is its one way in, so a list of keys has nothing to say of it.
+      listed: "never",
       touch: { words: "Capture area", retains: true },
       does: runsIf(openable),
     },

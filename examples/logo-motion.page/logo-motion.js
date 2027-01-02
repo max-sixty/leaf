@@ -3,9 +3,7 @@ import {
   applyPose,
   buildLeafSvg,
   MOMENTS,
-  NOT_ANIMATED,
   playGesture,
-  REEL_SEQUENCE,
   toneForMoment,
 } from "./leaf-mark.js";
 
@@ -32,13 +30,10 @@ const state = {
   isLooping: false,
   scrubPaused: false,
   stageVisible: true,
-  tableVisible: true,
-  matrixLoopSvg: null,
   initialized: false,
   mountedKey: "",
   base: [],
   prop: [],
-  matrixSvgs: new Map(),
 };
 
 const setText = (el, text) => {
@@ -111,7 +106,7 @@ function updateChromeForMoment(moment) {
   setText(document.getElementById("lm-active-note"), meta?.note ?? "");
 
   const statusText = {
-    delivery: "Working on layout pass",
+    delivery: "Working on the layout",
     version: "Page updated · v4",
     reply: "Claude awaits",
     "new-question": "Claude awaits",
@@ -119,14 +114,14 @@ function updateChromeForMoment(moment) {
     notice: "Link copied",
     walk: `Change ${((state.walkStep - 1 + 3) % 3) + 1} of 3 since v3`,
     send: "Sending comment…",
-    resolve: "Resolved thread",
+    resolve: "Thread resolved",
     miss: "No shortcut for x",
-    error: "Couldn't save — retrying",
-    working: "Reviewing diff",
-    away: "Claude went quiet 4m ago",
-    blocked: "Page offline — reconnecting",
+    error: "Couldn’t save, trying again",
+    working: "Reading the changes",
+    away: "Claude went quiet 4 min ago",
+    blocked: "Offline, reconnecting",
     delivered: "Delivered",
-    "awaiting-user": "Waiting for approval in Claude",
+    "awaiting-user": "Waiting for your approval",
     "draft-kept": "Draft kept",
     press: "Menu",
   }[moment];
@@ -178,16 +173,7 @@ function setSvgPlaying(svg, active) {
   }
 }
 
-function cancelMatrixLoop() {
-  if (!state.matrixLoopSvg) return;
-  cancelSvgAnimations(state.matrixLoopSvg);
-  state.matrixLoopSvg = null;
-}
-
 function syncLoopVisibility() {
-  if (state.matrixLoopSvg) {
-    setSvgPlaying(state.matrixLoopSvg, !document.hidden && state.tableVisible);
-  }
   if (!state.isLooping || state.scrubPaused) return;
   const active = !document.hidden && state.stageVisible;
   for (const svg of state.prop) setSvgPlaying(svg, active);
@@ -205,7 +191,7 @@ function startProgress(durationMs, loop = false) {
   if (!durationMs) {
     if (scrubber.value !== "0") scrubber.value = "0";
     if (!scrubber.disabled) scrubber.disabled = true;
-    setText(read, "pose / static");
+    setText(read, "no movement");
     return;
   }
   if (scrubber.disabled) scrubber.disabled = false;
@@ -242,6 +228,11 @@ function startProgress(durationMs, loop = false) {
   state.rafId = nextAnimation(tick);
 }
 
+function setCaptions(baseLabel, propLabel) {
+  setText(document.getElementById("lm-base-side-caption"), baseLabel);
+  setText(document.getElementById("lm-prop-side-caption"), propLabel);
+}
+
 function primeStageAtRest(moment) {
   state.moment = moment;
   state.isLooping = false;
@@ -249,9 +240,13 @@ function primeStageAtRest(moment) {
   const config = readConfig();
   const scene = readScene();
   updateChromeForMoment(moment);
-  for (const svg of allStageSvgs()) cancelSvgAnimations(svg);
   for (const svg of state.base) applyPose(svg, moment, BASELINE_CONFIG);
   for (const svg of state.prop) applyPose(svg, moment, config);
+  setCaptions(
+    playGesture(state.base[0], moment, BASELINE_CONFIG).label,
+    playGesture(state.prop[0], moment, config).label,
+  );
+  for (const svg of allStageSvgs()) cancelSvgAnimations(svg);
   state.baseDur = 0;
   state.propDur = 0;
   state.progressDur = Math.round(520 / scene.speed);
@@ -297,12 +292,8 @@ function scrubTo(frac) {
   }
 }
 
-function triggerMoment(
-  moment,
-  { fromReel = false, advanceWalk = true, keepMatrixLoop = false } = {},
-) {
+function triggerMoment(moment, { fromReel = false, advanceWalk = true } = {}) {
   if (!fromReel && state.reelPlaying) stopReel();
-  if (!keepMatrixLoop) cancelMatrixLoop();
   state.moment = moment;
   state.scrubPaused = false;
   const config = readConfig();
@@ -318,7 +309,7 @@ function triggerMoment(
   updateChromeForMoment(moment);
   for (const svg of allStageSvgs()) cancelSvgAnimations(svg);
 
-  let baseRes = { duration: 0, label: "silent" };
+  let baseRes = { duration: 0, label: "" };
   for (const svg of state.base) {
     applyPose(svg, moment, BASELINE_CONFIG);
     const r = playGesture(svg, moment, BASELINE_CONFIG, {
@@ -344,14 +335,10 @@ function triggerMoment(
   state.propDur = propRes.duration / scene.speed;
   state.isLooping = Boolean(propRes.loop);
 
-  setText(
-    document.getElementById("lm-base-side-caption"),
-    baseRes.label.replace(/^whole · /, ""),
-  );
-  setText(document.getElementById("lm-prop-side-caption"), propRes.label);
+  setCaptions(baseRes.label, propRes.label);
 
   startProgress(state.propDur, state.isLooping);
-  if (state.isLooping || state.matrixLoopSvg) syncLoopVisibility();
+  if (state.isLooping) syncLoopVisibility();
 }
 
 function stopReel() {
@@ -362,7 +349,7 @@ function stopReel() {
   }
   const btn = document.getElementById("lm-btn-reel");
   setAttr(btn, "aria-pressed", "false");
-  setText(btn, "Play story reel");
+  setText(btn, "Play all");
 }
 
 function startReel() {
@@ -370,160 +357,30 @@ function startReel() {
   state.reelPlaying = true;
   const btn = document.getElementById("lm-btn-reel");
   setAttr(btn, "aria-pressed", "true");
-  setText(btn, "Stop reel");
+  setText(btn, "Stop");
   let idx = 0;
   const step = () => {
-    if (!state.reelPlaying) return;
-    const item = REEL_SEQUENCE[idx % REEL_SEQUENCE.length];
-    triggerMoment(item.id, { fromReel: true });
-    const speed = readScene().speed;
-    idx++;
-    state.reelTimer = setTimeout(step, item.hold / speed);
+    if (idx === MOMENTS.length) {
+      stopReel();
+      return;
+    }
+    triggerMoment(MOMENTS[idx++].id, { fromReel: true });
+    const moving = Math.max(state.baseDur, state.propDur);
+    state.reelTimer = setTimeout(step, Math.max(900, moving + 300));
   };
   step();
 }
 
-function buildAnatomyFigures() {
-  const orig = document.getElementById("lm-fig-original");
-  const split = document.getElementById("lm-fig-split");
-  const diff = document.getElementById("lm-fig-diff");
-  if (orig) {
-    const svg = buildLeafSvg("whole");
-    svg.dataset.lmTone = "working";
-    orig.replaceChildren(svg);
-  }
-  if (split) {
-    const svg = buildLeafSvg("veins", { guides: true });
-    svg.dataset.lmTone = "working";
-    split.replaceChildren(svg);
-  }
-  if (diff) {
-    const base = buildLeafSvg("whole");
-    base.style.color = "var(--lf-danger)";
-    const over = buildLeafSvg("veins");
-    over.style.color = "var(--lf-accent)";
-    over.style.opacity = "0.55";
-    diff.replaceChildren(base, over);
-  }
-}
-
-function buildEventMatrix() {
-  const tbody = document.getElementById("lm-event-matrix-body");
-  if (!tbody) return;
-  const fullCfg = { ...readConfig(), articulation: "veins", coverage: "full" };
-  const rows = MOMENTS.map((m) => {
-    const tr = document.createElement("tr");
-    tr.id = `lm-ev-${m.id}`;
-
-    const thName = document.createElement("th");
-    thName.scope = "row";
-    const strong = document.createElement("strong");
-    strong.textContent = m.name;
-    const note = document.createElement("span");
-    note.style.color = "var(--lf-muted)";
-    note.textContent = m.note;
-    thName.append(strong, document.createElement("br"), note);
-
-    const tdBase = document.createElement("td");
-    const baseWrap = document.createElement("span");
-    baseWrap.className = "lm-mini-cell";
-    const baseSvg = buildLeafSvg("whole");
-    baseSvg.dataset.lmTone = toneForMoment(m.id);
-    applyPose(baseSvg, m.id, BASELINE_CONFIG);
-    const baseLabel = document.createElement("span");
-    baseLabel.textContent = baselineText(m.id);
-    baseWrap.append(baseSvg, baseLabel);
-    tdBase.append(baseWrap);
-
-    const tdProp = document.createElement("td");
-    const propWrap = document.createElement("span");
-    propWrap.className = "lm-mini-cell";
-    const propSvg = buildLeafSvg("veins");
-    propSvg.dataset.lmTone = toneForMoment(m.id);
-    applyPose(propSvg, m.id, fullCfg);
-    const propLabel = document.createElement("span");
-    propLabel.textContent = proposedText(m.id);
-    propWrap.append(propSvg, propLabel);
-    tdProp.append(propWrap);
-
-    const tdPlay = document.createElement("td");
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "lm-matrix-btn";
-    btn.dataset.matrixPlay = m.id;
-    btn.setAttribute("aria-label", `Play ${m.name}`);
-    btn.textContent = "Play";
-    tdPlay.append(btn);
-
-    state.matrixSvgs.set(m.id, { baseSvg, propSvg });
-    tr.append(thName, tdBase, tdProp, tdPlay);
-    return tr;
-  });
-  tbody.replaceChildren(...rows);
-
-  const rejectList = document.getElementById("lm-not-animated-list");
-  if (rejectList) {
-    rejectList.replaceChildren(
-      ...NOT_ANIMATED.map((item) => {
-        const li = document.createElement("li");
-        li.id = `lm-skip-${item.event.toLowerCase().replaceAll(/\s+/g, "-")}`;
-        const strong = document.createElement("strong");
-        strong.textContent = item.event;
-        li.append(strong, ` — ${item.why}`);
-        return li;
-      }),
-    );
-  }
-}
-
-function baselineText(id) {
-  return (
-    {
-      delivery: "whole perk (jump -3px)",
-      version: "whole sway (same as reply)",
-      reply: "whole sway",
-      "new-question": "whole beckon",
-      "questions-empty": "whole 360° twirl",
-      notice: "whole nod (scale 1.15)",
-      walk: "whole nod (same as notice)",
-      error: "whole shake",
-      miss: "whole shake (same as error)",
-      working: "static",
-      away: "center rotate 18°",
-      blocked: "static red",
-      send: "whole nod",
-      resolve: "whole nod",
-      delivered: "silent",
-      "awaiting-user": "silent",
-      "draft-kept": "silent",
-      press: "silent",
-    }[id] ?? "—"
+// The sentence sent with the answer names the choices by their labels.
+function updateSummary(config) {
+  const titles = Object.entries(config).map(([name, value]) =>
+    document
+      .querySelector(`#lm-choices-form input[name="${name}"][value="${value}"]`)
+      .closest("label")
+      .querySelector(".lm-axis-title")
+      .textContent.trim(),
   );
-}
-
-function proposedText(id) {
-  return (
-    {
-      delivery: "stem lift + lobes unfurl + sap glint",
-      version: "lines 1→3 pull in & rewrite",
-      reply: "breeze sway + line 2 writes in",
-      "new-question": "double lean + line 3 taps",
-      "questions-empty": "unfurl + bottom-up check sweep",
-      notice: "small stem nod + ink stamp",
-      walk: "lines 1→2→3 tick in turn",
-      error: "stem recoil + lines stagger off margin",
-      miss: "light tip flick (stem still)",
-      working: "stepped midrib sap pulse (or scan/breathe/still)",
-      away: "stem droop + lobes fold gently",
-      blocked: "pinched, lines slightly askew",
-      send: "lines 2–3 dispatch upward",
-      resolve: "line 2 tucks shut + calm bow",
-      delivered: "two-tick midrib receipt",
-      "awaiting-user": "double margin knock",
-      "draft-kept": "line 3 tucks halfway",
-      press: "lobe squeeze at 0ms",
-    }[id] ?? "—"
-  );
+  setText(document.getElementById("lm-chosen"), titles.join(" · "));
 }
 
 let lastKey = "";
@@ -533,6 +390,7 @@ function onStateChange() {
   const key = JSON.stringify({ cfg, scn });
   if (key === lastKey) return;
   lastKey = key;
+  updateSummary(cfg);
   ensureStageSvgs();
   if (state.initialized) {
     triggerMoment(state.moment);
@@ -571,64 +429,24 @@ function bindOnce() {
       else startReel();
       return;
     }
-    const matrixBtn = ev.target.closest("[data-matrix-play]");
-    if (matrixBtn) {
-      const id = matrixBtn.dataset.matrixPlay;
-      const pair = state.matrixSvgs.get(id);
-      const fullCfg = { ...readConfig(), articulation: "veins", coverage: "full" };
-      const speed = readScene().speed;
-      const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-      const step = id === "walk" ? state.walkStep : 0;
-      cancelMatrixLoop();
-      let looping = false;
-      if (pair) {
-        cancelSvgAnimations(pair.baseSvg);
-        cancelSvgAnimations(pair.propSvg);
-        applyPose(pair.baseSvg, id, BASELINE_CONFIG);
-        applyPose(pair.propSvg, id, fullCfg);
-        playGesture(pair.baseSvg, id, BASELINE_CONFIG, {
-          speed,
-          reduced,
-          walkStep: step,
-        });
-        const res = playGesture(pair.propSvg, id, fullCfg, {
-          speed,
-          reduced,
-          walkStep: step,
-        });
-        if (res.loop) {
-          state.matrixLoopSvg = pair.propSvg;
-          looping = true;
-        }
-      }
-      triggerMoment(id, { keepMatrixLoop: looping });
-    }
   });
 }
 
 document.addEventListener("lf-page-interface", () => {
   observer.disconnect();
   stageObserver?.disconnect();
-  cancelMatrixLoop();
   stopReel();
   stopProgress();
   const pg = document.getElementById("lm-playground");
   if (!pg) return;
   bindOnce();
-  buildAnatomyFigures();
-  buildEventMatrix();
   const stage = document.getElementById("lm-stage");
-  const table = document.getElementById("lm-event-table");
-  if ((stage || table) && "IntersectionObserver" in window) {
+  if (stage) {
     stageObserver = new IntersectionObserver((entries) => {
-      for (const entry of entries) {
-        if (entry.target === stage) state.stageVisible = entry.isIntersecting;
-        else if (entry.target === table) state.tableVisible = entry.isIntersecting;
-      }
+      state.stageVisible = entries.at(-1).isIntersecting;
       syncLoopVisibility();
     });
-    if (stage) stageObserver.observe(stage);
-    if (table) stageObserver.observe(table);
+    stageObserver.observe(stage);
   }
   observer.observe(pg, { attributes: true });
   lastKey = "";

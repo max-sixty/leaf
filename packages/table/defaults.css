@@ -323,3 +323,125 @@ lf-table > table > tbody > tr,
     font: var(--lf-font-small);
   }
 }
+
+/* ---------- CANDIDATES (lf-table.ts) ---------- */
+
+.lf-table-way {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--lf-accent);
+  font: var(--lf-font-ui);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-decoration: underline;
+  cursor: pointer;
+  &[aria-disabled="true"] {
+    color: var(--lf-muted);
+    text-decoration: none;
+    cursor: default;
+  }
+}
+
+/* head */
+.lf-table-left {
+  position: absolute;
+  inset-block-start: 1px;
+  inset-inline-start: 8px;
+  white-space: nowrap;
+}
+@container not style(--lf-table-short: 0px) {
+  lf-table[data-lf-candidates~="head"] > table > thead {
+    display: block;
+    position: sticky;
+    inset-block-start: var(--lf-table-top);
+    z-index: 2;
+    background: var(--lf-surface);
+    border-block-end: 1px solid var(--lf-rule);
+    & > tr {
+      display: block;
+    }
+    & > tr > th:not(:first-child),
+    & .lf-table-col {
+      display: none;
+    }
+    & > tr > th:first-child {
+      display: block;
+      padding: var(--lf-sp-1) calc(var(--lf-sp-2) + var(--lf-sp-1)) !important;
+      border: 0;
+    }
+    & .lf-table-left {
+      position: static;
+      min-block-size: var(--lf-target-min);
+    }
+  }
+}
+
+/* foot */
+@media screen {
+  lf-table[data-lf-candidates~="foot"] > table > tfoot {
+    position: sticky;
+    inset-block-end: var(--lf-foot-room);
+    z-index: 2;
+    background: var(--lf-surface);
+    box-shadow: 0 -1px 0 var(--lf-rule);
+  }
+  lf-table[data-lf-candidates~="foot"] > table > tbody > tr {
+    scroll-margin-block-end: calc(var(--lf-foot-room) + 4rem);
+  }
+}
+
+/* back */
+.lf-table-back {
+  margin-block-end: var(--lf-sp-2);
+  font: var(--lf-font-ui);
+}
+
+/* bar */
+@media screen {
+  lf-table[data-lf-candidates~="bar"] {
+    --lf-table-bar: 44px;
+    & > table > thead > tr > th {
+      inset-block-start: calc(var(--lf-table-top) + var(--lf-table-bar)) !important;
+    }
+    & > table > tbody > tr {
+      scroll-margin-block-start: calc(
+        var(--lf-table-top) + var(--lf-table-bar) + 4rem
+      ) !important;
+    }
+  }
+}
+.lf-table-bar {
+  position: sticky;
+  inset-block-start: var(--lf-table-top, 0px);
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: var(--lf-sp-3);
+  block-size: var(--lf-table-bar);
+  background: var(--lf-surface);
+  border-block-end: 1px solid var(--lf-rule);
+  font: var(--lf-font-ui);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.lf-table-bar-count {
+  min-inline-size: 5.5em;
+}
+.lf-table-track {
+  flex: 1;
+  display: flex;
+  gap: 1px;
+  block-size: 8px;
+  & > span {
+    flex: 1;
+    background: var(--lf-accent);
+    &[data-lf-table-stop="left"] {
+      background: var(--lf-rule);
+    }
+    &[data-lf-at] {
+      outline: 2px solid var(--lf-ink);
+      z-index: 1;
+    }
+  }
+}

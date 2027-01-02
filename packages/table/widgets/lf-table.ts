@@ -65,6 +65,25 @@ import { elementChildren } from "/runtime/lib/source-nodes.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
 import { labelWords } from "/runtime/lib/text-format.js";
 
+// ---------- CANDIDATES ----------
+//
+// How a user sees what is left in a long table. Nothing here is to land: the maintainer
+// picks, and the pick is then written without its switch. Each candidate is on where the
+// page's storage names it, as `localStorage["lf-table-count"] = "walk head"`:
+//   walk  the walk's number says "34 left" instead of "23 of 50"
+//   head  "34 left" stands in the sticky column heads, and goes to the next row left
+//   foot  the line with Done and the counts sticks to the window's foot
+//   next  Enter goes to the next row left, rather than the next row
+//   back  a line above the rows says how far the user got, with a way on from there
+//   bar   one sticky bar holds Done, the counts, a track of what is left and Next
+const CANDIDATES = (() => {
+  try {
+    return new Set((localStorage.getItem("lf-table-count") ?? "").split(" "));
+  } catch {
+    return new Set<string>();
+  }
+})();
+
 // ---------- The table as its markup and the user's rulings leave it ----------
 
 type Row = Readonly<{ id: string; name: string; recommended: string; ruling: string }>;
@@ -170,12 +189,39 @@ const Walk = Command.make(
         );
       const from = document.activeElement?.closest<HTMLElement>(ROW) ?? null;
       const done = root.querySelector<HTMLElement>(".lf-table-done");
+      // CANDIDATE next
+      if (
+        binding.startsWith("Left") ||
+        (binding === "Enter" && CANDIDATES.has("next"))
+      ) {
+        const all = rows();
+        const open = (row: HTMLElement) =>
+          row !== from && row.dataset["lfTableRow"] === "left";
+        const here = all.findIndex(
+          (row) => row === from || row.id === binding.slice(5),
+        );
+        const next = all.slice(here + 1).find(open) ?? all.find(open);
+        if (next) {
+          Focus.to(next, "move");
+          scrollIntoView(next, { block: binding === "Enter" ? "nearest" : "center" });
+          return;
+        }
+        if (!done) return;
+        Focus.to(done, "move");
+        scrollIntoView(done, { block: "nearest" });
+        return;
+      }
       if (binding === "Enter" && done && rows().at(-1) === from) {
         Focus.to(done, "move");
         scrollIntoView(done, { block: "nearest" });
         return;
       }
-      rowWalk({ id: "table", noun: "Row", rows, from: () => from })(
+      // CANDIDATE walk
+      const left = () =>
+        CANDIDATES.has("walk")
+          ? rows().filter((row) => row.dataset["lfTableRow"] === "left").length
+          : undefined;
+      rowWalk({ id: "table", noun: "Row", rows, from: () => from, left })(
         binding === "Enter" ? "ArrowDown" : binding,
       );
     }),
@@ -190,6 +236,8 @@ const TableMessage = UiSchema.TaggedEnum({
   Agreed: {},
   Walked: { binding: Schema.String },
   PressedDone: {},
+  /** CANDIDATES head, back, bar: the way to the next row left. */
+  PressedLeft: {},
 });
 type TableMessage = typeof TableMessage.Type;
 
@@ -314,6 +362,8 @@ export const Table = Html.component({
       );
     },
     Walked: ($, { binding }) => $.run(Walk.make({ binding }).pipe(Command.asNoop)),
+    PressedLeft: ($) =>
+      $.run(Walk.make({ binding: `Left ${$.model.at ?? ""}` }).pipe(Command.asNoop)),
     PressedDone: ($) => {
       const { answered, changed, left, tally, done } = read($.props);
       if (!live($.props) || !answered.length || done) return $.model;
@@ -403,6 +453,73 @@ export const Table = Html.component({
         .attr("data-lf-gen", "1")
         .children(answer, keys.badge(h.kbd, `table.answer-${index + 1}`));
 
+    // CANDIDATES head, back, bar: words that go to the next row left.
+    const wayOn = (name: string, says: string) =>
+      readonly
+        ? null
+        : h.button
+            .key(name)
+            .class(`${name} lf-table-way`)
+            .attr("type", "button")
+            .attr("data-lf-gen", "1")
+            .attr("aria-disabled", left.length ? undefined : "true")
+            .on("click", TableMessage.PressedLeft())
+            .children(says);
+    // CANDIDATE back: how far the user got, above the rows, until every row is answered.
+    const back =
+      CANDIDATES.has("back") && !readonly && answered.length > 0 && left.length > 0
+        ? h.div
+            .key("lf-table-back")
+            .class("lf-table-back")
+            .attr("data-lf-gen", "1")
+            .children(
+              h.span.children(`You've answered ${answered.length} of ${list.length}. `),
+              wayOn("lf-table-on", "Go on"),
+            )
+        : null;
+    // CANDIDATE bar
+    const bar =
+      CANDIDATES.has("bar") && !readonly
+        ? h.div
+            .key("lf-table-bar")
+            .class("lf-table-bar")
+            .attr("data-lf-gen", "1")
+            .children(
+              actionPress(
+                h,
+                "commit",
+                "lf-table-done",
+                undefined,
+                { key: "done" },
+                (press) =>
+                  press
+                    .attr("aria-pressed", done ? "true" : "false")
+                    .attr(
+                      "aria-disabled",
+                      takes && answered.length > 0 ? undefined : "true",
+                    )
+                    .on("click", TableMessage.PressedDone())
+                    .children("Done"),
+              ),
+              h.span
+                .class("lf-table-bar-count")
+                .children(left.length ? `${left.length} left` : "All answered"),
+              h.span
+                .class("lf-table-track")
+                .attr("role", "img")
+                .attr("aria-label", `${answered.length} of ${list.length} answered`)
+                .children(
+                  list.map((row) =>
+                    h.span
+                      .key(row.id)
+                      .attr("data-lf-at", row.id === at ? "" : undefined)
+                      .attr("data-lf-table-stop", row.ruling ? "answered" : "left"),
+                  ),
+                ),
+              wayOn("lf-table-next", "Next left"),
+            )
+        : null;
+
     // One of the author's rows, then what the answers' columns hold on it: a mark each,
     // their names, or nothing, as on a row that names a group.
     const drawRow = (keys: WidgetKeys, node: SourceElement) => {
@@ -430,13 +547,27 @@ export const Table = Html.component({
         children: [
           // A stacked row names each fact's column beside it.
           ...node.children.map((cell) =>
-            typeof cell === "string" || !row
-              ? renderSource(h, cell)
-              : renderSource(h, cell, {
-                  attrs: {
-                    "data-lf-column": columns[cells.indexOf(cell)],
-                  },
-                }),
+            // CANDIDATE head
+            node === head && cell === cells[0] && CANDIDATES.has("head")
+              ? renderSource(h, cell, {
+                  children: [
+                    h.span
+                      .key("words")
+                      .class("lf-table-col")
+                      .children(cell.children.map((each) => renderSource(h, each))),
+                    wayOn(
+                      "lf-table-left",
+                      left.length ? `${left.length} left` : "All answered",
+                    ),
+                  ],
+                })
+              : typeof cell === "string" || !row
+                ? renderSource(h, cell)
+                : renderSource(h, cell, {
+                    attrs: {
+                      "data-lf-column": columns[cells.indexOf(cell)],
+                    },
+                  }),
           ),
           ...(row
             ? answers.map((answer) => mark(keys, row, answer))
@@ -517,6 +648,7 @@ export const Table = Html.component({
       root
         .ref(TableRoot)
         .onMount(Attend({ problems }))
+        .attr("data-lf-candidates", [...CANDIDATES].join(" ") || undefined)
         // What the stylesheet reckons the columns' room from.
         .style({
           "--lf-table-facts": String(facts),
@@ -535,11 +667,11 @@ export const Table = Html.component({
                     ? renderSource(h, node, {
                         children: [
                           ...node.children.map(draw),
-                          node === table && !readonly ? foot : null,
+                          node === table && !readonly && !bar ? foot : null,
                         ],
                       })
                     : renderSource(h, node);
-            return (children ?? []).map(draw);
+            return [back, bar, ...(children ?? []).map(draw)];
           }),
         ),
     );

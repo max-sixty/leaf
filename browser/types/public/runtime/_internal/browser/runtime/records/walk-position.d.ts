@@ -12,6 +12,8 @@ export type WalkPosition = {
 
     marks?: readonly StopMark[] | undefined;
 
+    left?: number | undefined;
+
     destination?: (index: number) => string | number;
 };
 export declare function listWalkPosition<T>(items: readonly T[], current: T | null | undefined, { identity, noun, qualifier, }?: {
@@ -33,9 +35,11 @@ export declare const WalkStop: Mount.Factory<{
     readonly step: number;
     readonly list?: readonly [string, string] | undefined;
 }, Component.Noop, Element, never>;
-export declare function rowWalk({ id, noun, rows, position, from, landed, scroll, }: {
+export declare function rowWalk({ id, noun, rows, position, from, landed, scroll, left, }: {
     id: string;
     noun: string;
+    /** CANDIDATE walk: how many rows still wait on the user, which the walk then says. */
+    left?: () => number | undefined;
     rows: () => HTMLElement[];
     position?: (get: AtomRead) => ReturnType<typeof listWalkPosition>;
     from?: () => Element | null;

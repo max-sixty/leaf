@@ -41,6 +41,7 @@ export const WalkStopsSchema = Schema.Struct({
   at: Schema.Number,
   label: Schema.String,
   destinations: Schema.optional(Schema.Array(Schema.String)),
+  waiting: Schema.optional(Schema.Number),
   left: Schema.optional(Schema.Array(LeftStopSchema)),
 });
 export type WalkStops = typeof WalkStopsSchema.Type;
@@ -118,7 +119,7 @@ const leftBar = <Msg>(h: Html.H<Msg>, { key, stop, current }: LeftStop) =>
  *  shows, where words past some count would show a walk two ways. */
 export const StopPips = <Msg>(
   h: Html.H<Msg>,
-  { walk, stops, at, label, destinations, left = [] }: WalkStops,
+  { walk, stops, at, label, destinations, waiting, left = [] }: WalkStops,
   onPress: (destination: string) => Msg,
 ) => {
   const strip = h.span
@@ -151,7 +152,13 @@ export const StopPips = <Msg>(
           ),
         h.span
           .class("lf-stops-place")
-          .children(at >= 0 ? `${at + 1} of ${stops.length}` : `${stops.length}`),
+          .children(
+            waiting !== undefined
+              ? `${waiting} left`
+              : at >= 0
+                ? `${at + 1} of ${stops.length}`
+                : `${stops.length}`,
+          ),
       ]);
   }
   if (destinations) {
@@ -202,6 +209,7 @@ export const walkStops = (walk: {
   readonly total: number;
   readonly text: string;
   readonly destinations?: readonly string[] | undefined;
+  readonly waiting?: number | undefined;
   readonly left?: readonly LeftStop[];
 }): WalkStops =>
   Object.freeze({
@@ -209,6 +217,7 @@ export const walkStops = (walk: {
     stops: walk.marks ?? Array.from({ length: walk.total }, () => PLAIN),
     at: walk.position - 1,
     label: walk.text,
+    ...(walk.waiting !== undefined && { waiting: walk.waiting }),
     ...(walk.destinations && { destinations: walk.destinations }),
     ...(walk.left?.length && { left: walk.left }),
   });

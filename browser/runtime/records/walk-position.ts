@@ -63,6 +63,8 @@ export type WalkPosition = {
   noun?: string | null | undefined;
   /** each stop's mark, in the list's order, where its stops have a standing */
   marks?: readonly StopMark[] | undefined;
+  /** CANDIDATE walk: how many stops still wait on the user, said in place of the place. */
+  left?: number | undefined;
   /** The stable identity of a stop within this walk, including its scope. */
   destination?: (index: number) => string | number;
 };
@@ -157,12 +159,16 @@ export function walkPosition(get: AtomRead = readAtom, walk = get(walking.atom))
     target: position.target,
     position: position.position,
     total: position.total,
-    text: walkPositionLabel(
-      position.noun ?? null,
-      position.position,
-      position.total,
-      position.qualifier,
-    ),
+    text:
+      position.left === undefined
+        ? walkPositionLabel(
+            position.noun ?? null,
+            position.position,
+            position.total,
+            position.qualifier,
+          )
+        : `${position.left} left`,
+    waiting: position.left,
     marks: position.marks ?? null,
     destinations,
     press: walk.press,
@@ -505,9 +511,11 @@ export function landOn(
     list,
     landed,
     scroll = true,
+    left,
   }: {
     id: string;
     noun: string;
+    left?: (() => number | undefined) | undefined;
     position: (get: AtomRead) => ReturnType<typeof listWalkPosition>;
     list?: (() => WalkEnds) | undefined;
     landed?: ((row: HTMLElement) => void) | undefined;
@@ -521,7 +529,7 @@ export function landOn(
     id,
     (get) => {
       const at = position(get);
-      return at ? { ...at, noun: at.noun ?? noun } : null;
+      return at ? { ...at, noun: at.noun ?? noun, left: left?.() } : null;
     },
     { list: list ?? null },
   );
@@ -571,9 +579,12 @@ export function rowWalk({
   from = () => focused(readAtom),
   landed,
   scroll = true,
+  left,
 }: {
   id: string;
   noun: string;
+  /** CANDIDATE walk: how many rows still wait on the user, which the walk then says. */
+  left?: () => number | undefined;
   rows: () => HTMLElement[];
   position?: (get: AtomRead) => ReturnType<typeof listWalkPosition>;
   from?: () => Element | null;
@@ -586,6 +597,6 @@ export function rowWalk({
   };
   return (binding: string) => {
     const row = walkTarget(rows(), from(), binding);
-    if (row) landOn(row, { id, noun, position, list: ends, landed, scroll });
+    if (row) landOn(row, { id, noun, position, list: ends, landed, scroll, left });
   };
 }

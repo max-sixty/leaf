@@ -584,8 +584,8 @@ export const createField = Effect.fnUntraced(function* (
   // end keeps what it showed, and takes the change at the user's next input, when focus
   // moves, or once the pointer leaves: a press arriving there would stand where the user
   // another (browser/AGENTS.md, "The page holds still under the user's aim"). A notice's
-  // press needs no such hold: it comes and goes with its words, which say why the end
-  // changed (transport/notifications.js, `showNotice`).
+  // press holds itself, and only under a pointer resting on it
+  // (transport/notifications.js, `showNotice`).
   const pageOfferAtom = Atom.make((get): FieldPress | null =>
     get(reloadOwedAtom) || latestOffered(get(versionsAtom))
       ? OPEN_LATEST

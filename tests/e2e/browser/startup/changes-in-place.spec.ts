@@ -6,6 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Page } from "playwright/test";
 import type * as Focus from "../../../in_page/focus.ts";
+import type * as RenderFloatingPanel from "../../../in_page/render_floating_panel.ts";
 import type * as StartupChangesInPlace from "../../../in_page/startup_changes_in_place.ts";
 import type * as WidgetPreparation from "../../../in_page/widget_preparation.ts";
 import {
@@ -39,6 +40,9 @@ import {
   waitUntilReady,
 } from "../../harness/waits.ts";
 
+const floatingPanelInPage = inPage<typeof RenderFloatingPanel>(
+  "tests/in_page/render_floating_panel.js",
+);
 const focus = inPage<typeof Focus>("tests/in_page/focus.js");
 const startupChanges = inPage<typeof StartupChangesInPlace>(
   "tests/in_page/startup_changes_in_place.js",
@@ -53,6 +57,7 @@ const PAGE = leafPage(
 );
 const BETA = ["Beta reads one way.", "Beta reads another way."] as const;
 const DELTA = ["Delta reads one way.", "Delta reads another way."] as const;
+const GAMMA = ["Gamma stays as it was.", "Gamma reads another way."] as const;
 
 type Served = Awaited<ReturnType<ServeFixture>>;
 
@@ -779,6 +784,36 @@ test("the news's press leaves with its words under a resting pointer", async ({
   await expectPanelSays(page, "2 changes since v1", false);
   await expect(show).toHaveCount(0);
 });
+
+test(
+  "the news's press stays under a pointer resting on it, and goes once the pointer does",
+  { tag: "@webkit" },
+  async ({ page, serve }) => {
+    const served = await serve(PAGE);
+    await page.clock.install();
+    await openPage(page, served.baseUrl);
+    await leaveWhileRevised(page, served);
+    const noticeMs = await floatingPanelInPage.call("noticeMs", page);
+    const show = page.locator(".lf-fp-field .lf-compose-press", {
+      hasText: "Show changes",
+    });
+    await attention(page, true);
+    await show.hover();
+    await page.clock.runFor(2 * noticeMs);
+    await expect(show).toHaveCount(1);
+    await page.mouse.move(5, 5);
+    await expect(show).toHaveCount(0);
+
+    await attention(page, false);
+    await revise(served, GAMMA);
+    await waitForRevision(page, 4);
+    await attention(page, true);
+    await show.hover();
+    await page.clock.runFor(2 * noticeMs);
+    await show.click();
+    await expect(changeBars(page)).not.toHaveCount(0);
+  },
+);
 
 test.describe(() => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });

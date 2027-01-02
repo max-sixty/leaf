@@ -435,7 +435,8 @@ Two Cloudflare rate limiters count in each Cloudflare location.
 the `rate_limited` failure answer and an over-limit model call a `429`, and neither
 reaches OpenAI. Nothing in the Worker caps the site's total spending. A monthly hard
 limit set on its [OpenAI key](https://platform.openai.com/api-keys) does, and once that
-is reached, every comment gets the `spend_limit` failure answer until the next month.
+is reached, every comment gets the `spend_limit` failure answer until the next month. So
+does every comment once the OpenAI account's quota is used up, until it is topped up.
 When the OpenAI account's own limit runs out, the Worker answers Codex with a `429`
 whose `retry-after` spreads the visitors out (`retrySeconds` in
 `worker/src/model-proxy.ts`), and each comment the turn holds says that its answer will

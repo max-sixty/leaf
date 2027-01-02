@@ -598,6 +598,7 @@ withWebsite("worker/server/agent", (it) => {
         const interrupts: Array<{ threadId: string; turnId: string }> = [];
         const toldFirst: Array<boolean> = [];
         let mode: "drop" | "silent" | "spent" | "hang" = "drop";
+        let refused = "";
         const hangStarted = Promise.withResolvers<void>();
         const heldSockets: Array<MockAppServerSocket> = [];
 
@@ -625,7 +626,7 @@ withWebsite("worker/server/agent", (it) => {
             });
             sock.send({ id, result: {} });
           } else if (method === "turn/start") {
-            const turnId = `turn-${mode}`;
+            const turnId = `turn-${mode}${refused}`;
             toldFirst.push(
               JSON.stringify(params["toolOutput"]).includes("visitor's first message"),
             );
@@ -641,8 +642,8 @@ withWebsite("worker/server/agent", (it) => {
                     id: turnId,
                     status: "failed",
                     error: {
-                      message: "Your API key has reached its spend limit.",
-                      codexErrorInfo: "apiKeySpendLimitExceeded",
+                      message: "OpenAI refused the request.",
+                      codexErrorInfo: refused,
                     },
                   },
                 },
@@ -699,16 +700,19 @@ withWebsite("worker/server/agent", (it) => {
         expect(interrupts.some((i) => i.turnId === "turn-silent")).toBe(true);
         expect(toldFirst).toEqual([true, false]);
 
-        // OpenAI refuses the turn because the site's key has reached its spending limit.
+        // OpenAI refuses the turn because the site's key has reached its spending limit, or
+        // its account has no quota left.
         mode = "spent";
-        const unpaid = yield* appendUserComment(pageDir, "A comment past the limit");
-        expect(yield* harness.attach(pageDir, unpaid.id)).toBe("thread-fail-1");
-        yield* harness.awaitFollowers;
-        events = yield* readEvents(pageDir);
-        expect(events.find((e) => e.responds === unpaid.id)).toMatchObject({
-          failure: "spend_limit",
-          text: FAILURE_ANSWERS.spend_limit,
-        });
+        for (refused of ["apiKeySpendLimitExceeded", "usageLimitExceeded"]) {
+          const unpaid = yield* appendUserComment(pageDir, `A comment past ${refused}`);
+          expect(yield* harness.attach(pageDir, unpaid.id)).toBe("thread-fail-1");
+          yield* harness.awaitFollowers;
+          events = yield* readEvents(pageDir);
+          expect(events.find((e) => e.responds === unpaid.id)).toMatchObject({
+            failure: "spend_limit",
+            text: FAILURE_ANSWERS.spend_limit,
+          });
+        }
 
         // Case 3: closing harness mid-turn drops App Server and waits for turn_failed!
         mode = "hang";

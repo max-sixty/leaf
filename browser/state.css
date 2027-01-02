@@ -114,7 +114,8 @@
        both schemes in its light one, and code takes that one too (tokens.css, at
        --lf-code-scheme). dom/paper-marks.js finds the large dark grounds, a dark
        page's among them: there the browser saves ink as it always did, which also
-       darkens light words, while the marks that stand on one are kept. */
+       darkens light words, while the marks that stand on one are kept. Where the user
+       prints backgrounds, the browser darkens no words, so the dark ground prints too. */
     :root {
       --lf-code-scheme: initial !important;
     }
@@ -124,7 +125,7 @@
     [data-lf-ground-on-paper="saved"] {
       print-color-adjust: economy;
     }
-    body {
+    body:not([data-lf-ground-on-paper="saved"]) {
       background: none !important;
     }
 

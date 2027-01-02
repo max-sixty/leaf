@@ -50,3 +50,27 @@
 - MEMORY c (smaller PDFs, fonts), 13:36:10: "pdf fonts size" -> only Ask Fleet; dropped the last word -> Ended: "Embed only the glyphs…". 4 s, and 4 more for the page. Pushed, not merged, two licences forbid it: landed no. Right.
 - Hyphenation had stopped; nudged from its page, 3 taps + typing.
 - Fleet's leaf again had a question of its agent's: "Has quillmark 5.2.1 been released?". Nothing in the strip or its "4 left" counts it.
+
+# Visit 6 (train, 5 min)
+- 13:37:35 killed the real terminal session "Leaf function usage index page" with -9 mid-turn. At 13:37:57 and 13:38:12 it says Working.
+- Opened Fleet in a new tab: straight to datum, which the agent had put first. Answered. NAS pull request: Not now (want to read it at the laptop). Contact: Not now (links at home). 
+- x on "14 stale issues closed", 1 tap.
+- Footnotes answered. Server memory (moot): Not now.
+- Then the put-off ones came round: first "Output format", the one I had put off unseen in visit 1. I was pressing the same spot by rhythm, and there the button now says "Hold until it changes": MISPRESS 4, and it's held. The same 80 x 34 px spot has been Next, Not now and Hold in one minute, and nothing in the strip goes back.
+- The killed terminal session says "Gone" at 13:38:37, 62 s after it died, in Running with no buttons.
+- Found it again in the list: 1 tap, 5 drags, 1 tap to unfold, 1 tap. Answered plain text, 13 min after I lost it. There the button says "What you put off": its fourth label.
+- New session 3 (CHANGELOG): title, +, type, arrow. Needs attention is empty but for analytics.
+- MEMORY d (dark mode for the site), 13:39:08: "dark mode" -> only Ask Fleet, pressed it at 3 s. 28 s later: "I found no session that did, or is doing, dark mode work." FALSE: the ended page "Night palette" (now "Wrapping up") says I dropped it. Told it more.
+
+# Visit 7 (waiting room, 5 min)
+- Memory d: the second answer had it: the Night palette page, dropped, branch deleted, "I missed the page the first time because I searched for 'dark'". FOUND in 2 asks; never landed. Right in the end.
+- CALL 3, 13:41 (28 rows, 2 drags). Moving: script timing, PDF bookmarks, benchmark. Stuck: analytics, menu. Safe: AVIF, leap seconds (moot). Not: release (Not merged), stubs, NAS. Same two wrong: benchmark and bookmarks.
+- WANT BACK 2: "14 stale issues", closed in visit 6, to read which were closed.
+- Reopen on it: "Reopening", back within 4 s. But the row had gone from under my finger: the next one slid up into its place and I pressed the tutorial instead (nothing happened). MISPRESS 5. The reopened one stands under "Just arrived", past the foot of the window.
+- Fleet's agent asked to nudge Hyphenation, which had said it would go on and hadn't. Sent, 1 tap. (3 questions of its own today; each was worth having, none shows in the strip or the 2.)
+- MEMORY e (front page too heavy), 13:41:30: "front page heavy" -> only Ask Fleet, pressed at 6 s, answered within 20 s: Image sizes, merged, deployed, and it checked the branch. Right.
+- From the chat to the questions: the green 2 does nothing, so list, row.
+
+# Visit 8 (train home, 4 min)
+- CALL 4, 13:43 (29 rows, 2 drags). Moving: script timing, PDF bookmarks, benchmark. Stuck: analytics, menu, Hyphenation ("told to go on; idle at 2 of 5"). Safe: AVIF, leap seconds. WRONG 3: benchmark, bookmarks, and Hyphenation, which has been working for 15 s: its dot pulses while its words say idle.
+- MEMORY f (publishing without the PyPI password), 13:42:43: "pypi password" -> only Ask Fleet; "publishing" -> it. 9 s with the page. Merged. Right. Six of six found, two by Ask Fleet, one of those on the second try; in all six my first words found nothing.

@@ -532,54 +532,54 @@ const CardWork = Mount.makeStream(
               const place = focusInSight();
               return Boolean(place && node.contains(place));
             };
-            // What the card measures of `next.reading`, whose news against `drawn` is
-            // `change`.
-            const measure = (
-              next: typeof args,
-              drawn: ShownThread | null,
-              change: ThreadChange | null,
-            ) => {
-              const resolution = node.querySelector(THREAD_SAY_ROW);
-              return {
-                moves: Boolean(
-                  drawn &&
-                  change &&
-                  (floating
-                    ? floatingMoves(node, change, drawn, floating)
-                    : transcriptMoves(node, replyRow(), change)),
-                ),
-                resolution: Boolean(
-                  change?.news.settled && resolution && growthIsSeen(resolution),
-                ),
-                inside: isLocationWithin(readAtom, node),
-                seen: seen(),
-                folded: next.folded,
-                kept: keptOpen(node, drawn ?? plain(next.reading), next.reading),
-              };
-            };
             // Tells the thread's places what the card measures of `next.reading` against
             // what it draws, `next.shown`, with any answer that would show by itself.
             const report = (next: typeof args) => {
               decided = next.reading;
               const drawn = next.shown;
-              const apart =
-                drawn && answerApart(drawn, next.reading, registry.get(agentAtom));
-              const shows =
-                apart &&
-                !waits(next.surface, apart.change, measure(next, drawn, apart.change));
-              const from = shows ? apart.shown : drawn;
-              const change = shows
-                ? apart.rest
-                : drawn && threadChange(drawn, next.reading);
+              const moves = (from: ShownThread, change: ThreadChange) =>
+                floating
+                  ? floatingMoves(node, change, from, floating)
+                  : transcriptMoves(node, replyRow(), change);
+              const stands = {
+                inside: isLocationWithin(readAtom, node),
+                folded: next.folded,
+              };
+              let from = drawn;
+              let change = drawn && threadChange(drawn, next.reading);
+              // An answer something else came with.
+              if (drawn && change?.news.replies && !change.answers) {
+                const apart = answerApart(drawn, next.reading, registry.get(agentAtom));
+                if (
+                  apart &&
+                  !waits(next.surface, apart.change, {
+                    ...stands,
+                    moves: moves(drawn, apart.change),
+                    resolution: false,
+                  })
+                ) {
+                  from = apart.shown;
+                  change = apart.rest;
+                }
+              }
+              const resolution = node.querySelector(THREAD_SAY_ROW);
               registry.set(placesAtom(key), {
                 _tag: "Measured",
                 place: next.surface,
                 by,
                 reading: next.reading,
                 against: drawn,
-                from,
+                ...(from && { from }),
                 change,
-                measure: measure(next, from, change),
+                measure: {
+                  ...stands,
+                  moves: Boolean(from && change && moves(from, change)),
+                  resolution: Boolean(
+                    change?.news.settled && resolution && growthIsSeen(resolution),
+                  ),
+                  seen: seen(),
+                  kept: keptOpen(node, drawn ?? plain(next.reading), next.reading),
+                },
               });
             };
             // The card measures once its view has drawn the thread: each reading it has

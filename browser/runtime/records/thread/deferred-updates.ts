@@ -755,8 +755,8 @@ type Measure = Readonly<{
 /** What the owner of a thread's places hears (`placesAtom`), each place's news signed
  *  by the drawing that sends it (`by`), a token no other drawing of the thread shares:
  *  - `Measured`: the place `place` measured `reading` against what it draws, `against`
- *    (null where it draws nothing yet), and `change` is its news against `from`: what the
- *    place draws, or that with the answer it shows apart (`answerApart`);
+ *    (null where it draws nothing yet), and `change` is its news: against what it
+ *    draws, or against `from`, that with the answer it shows apart (`answerApart`);
  *  - `Released`: a gesture that takes the user to the thread shows what every place
  *    holds, or each place `places` names where it names some, as a primary thread view's
  *    layout shows its own (primary-reader.js, `showReaderHeld`);
@@ -768,7 +768,7 @@ export type PlaceEvent =
       by: string;
       reading: ThreadReading;
       against: ShownThread | null;
-      from: ShownThread | null;
+      from?: ShownThread;
       change: ThreadChange | null;
       measure: Measure;
     }>
@@ -833,7 +833,11 @@ function holds(place: string, change: ThreadChange, measure: Measure, facts: Fac
   return ready && continuous && !gestured && waits(place, change, measure);
 }
 /** Whether the news `change` waits at `place`, by what it measured alone (`holds`). */
-export function waits(place: string, change: ThreadChange, measure: Measure) {
+export function waits(
+  place: string,
+  change: ThreadChange,
+  measure: Pick<Measure, "folded" | "inside" | "moves" | "resolution">,
+) {
   if (measure.folded) return false;
   const { settled, replies, messages, edits, reactions, summaries } = change.news;
   if (place === PANEL && change.answers) return false;
@@ -897,8 +901,9 @@ export function decide(state: Places, event: PlaceEvent, facts: Facts): Places {
       handed: hands ? left.shown : state.handed,
     });
   }
-  const { place, by, reading, against, from, change, measure } = event;
+  const { place, by, reading, against, change, measure } = event;
   const drawn = shownIn(state, place);
+  const from = event.from ?? drawn;
   if (against !== drawn) return state;
   const held =
     from !== null && change !== null && holds(place, change, measure, facts)

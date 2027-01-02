@@ -1449,6 +1449,38 @@ test.describe("pin seating, folding, and controls", () => {
     },
   );
 
+  test(
+    "on a phone a change that wraps keeps its pin from the change after it",
+    { tag: ["@firefox", "@webkit"] },
+    async ({ browser, serve }) => {
+      const served = await serve(
+        leafPage(
+          "Price",
+          `<style>#p { width: 352px; font: 16px/27px monospace }</style><h1>Price</h1>
+<p id="p">Invoices are due 30 days after their date. We may raise the yearly price once in each twelve months by no more than the rise in the Consumer Prices Index<lf-suggestion id="a"><lf-new> or 5%, whichever is lower</lf-new></lf-suggestion>, and we will give <lf-suggestion id="b"><lf-old>60 days’ notice</lf-old><lf-new>90 days’ notice</lf-new></lf-suggestion> before we do.</p>`,
+          { layout: null },
+        ),
+      );
+      const page = await openNewPage(browser, served.url, {
+        viewport: PHONE.viewport,
+        hasTouch: true,
+      });
+      await marginsLaidOut(page);
+      await rendered(page);
+      const [pin] = await visibleEntries(page, "a");
+      const away = async (id: string) =>
+        Math.min(
+          ...(await readAllEdges(page.locator(`#${id} > *`))).map((word) =>
+            Math.hypot(
+              Math.max(0, word.left - pin!.right, pin!.left - word.right),
+              Math.max(0, word.top - pin!.bottom, pin!.top - word.bottom),
+            ),
+          ),
+        );
+      expect(await away("a")).toBeLessThan(await away("b"));
+    },
+  );
+
   test("pin cover leaves hidden panel contents unmeasured", async ({ page, serve }) => {
     const source = leafPage(
       "Hidden cover",

@@ -959,10 +959,13 @@ export function placePins(
             aside.push(seat);
       }
       if (!block) {
-        // Below the change, over the next line: words nobody is deciding on.
+        // Below the change, over the next line: words nobody is deciding on. A change that
+        // wraps and ends short of this corner leaves the corner to what follows it on its
+        // last line, which the pin would read as deciding.
         const top = Math.max(...parts.map((part) => part.bottom)) + gap;
         const under = { ...seats.home, top, bottom: top + height };
-        return { ...seats, after: [...seats.after, under], aside };
+        const ends = parts.at(-1)!.right > under.left;
+        return { ...seats, after: [...seats.after, ends ? under : null], aside };
       }
       const extra = candidatesBy(block.parts, block.home, false, false, room, space);
       return {

@@ -896,7 +896,7 @@ export function capturePlace(region: ReadingRegion | null = null): ReadingPlace 
       landmark = quoted;
       break;
     }
-    if (!section) {
+    if (!section && !landmark) {
       const wordless = wordlessAt(column, box, boxTop);
       if (wordless) {
         section = wordless.section;

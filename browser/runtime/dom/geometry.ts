@@ -677,8 +677,9 @@ function wordsX(where: Element | Range) {
 // A sticky box counts out to where it ends once it sticks, which stays put however far
 // `where` still has to go. One standing further in than its own height isn't kept at the
 // edge, so asking 4px in, then 8, 16 and on as far as `size` finds every one that is. One
-// that would leave no room is passed over. Leaf's own boxes declare what they cover
-// (`headerInset`), so its chrome asks nothing here.
+// that takes more of the room it is kept in than it leaves, as a list standing down the
+// side does, is passed over: words past it would stand at the far edge. Leaf's own boxes
+// declare what they cover (`headerInset`), so its chrome asks nothing here.
 export function pastKept(
   where: Element | Range,
   box: Element | null,
@@ -691,7 +692,6 @@ export function pastKept(
   const page = holder.ownerDocument.scrollingElement;
   const inward = edge === "top" ? 1 : -1;
   const { bottom: foot } = layoutWindow();
-  const words = placeBox(where);
   // How far inward from the edge a box kept there reaches, or null where `el` is none.
   const reach = (el: Element, from: number) => {
     const style = getComputedStyle(el);
@@ -700,21 +700,14 @@ export function pastKept(
     if (inChrome(el) || (!fixed && (!lines || (box && lines.scroller !== box))))
       return null;
     const { top, bottom, height } = el.getBoundingClientRect();
-    // A sticky box never leaves the block holding it, a table for its cells, so it goes
-    // with that block before a `where` past the block's end arrives, as a side list does
-    // before a question under it.
-    const holds = /^table-/.test(style.display)
-      ? el.closest("table")
-      : blockHolding(el, lines?.scroller);
-    if (lines && holds && holds !== lines.scroller) {
-      const held = holds.getBoundingClientRect();
-      if (edge === "top" ? held.bottom <= words.top : held.top >= words.bottom)
-        return null;
-    }
+    const room = lines ? lines.band.bottom - lines.band.top : foot;
     const near = edge === "top" ? (lines?.top ?? top) : (lines?.foot ?? bottom);
     const far = near + inward * height;
     const standsOff = (near - from) * inward > height;
-    return standsOff || Number.isNaN(near) || far <= 0 || far >= foot ? null : far;
+    const fills = 2 * height > room;
+    return standsOff || fills || Number.isNaN(near) || far <= 0 || far >= foot
+      ? null
+      : far;
   };
   const x = wordsX(where);
   const own = (el: Element) =>

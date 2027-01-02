@@ -891,7 +891,8 @@ test("the picture keeps its box whether or not its capture has a caption", async
   const widget = page.locator("lf-trace");
   const caption = loc(widget, "caption");
   for (const [width, height] of [
-    [1280, 900],
+    [1280, 1400],
+    [1280, 700],
     [390, 844],
   ] as const) {
     await resized(page, width, height);
@@ -906,6 +907,10 @@ test("the picture keeps its box whether or not its capture has a caption", async
       return { width, height };
     };
     const stands = await size();
+    const [picture, words] = [await boxOf(image), await boxOf(caption)];
+    const under = words.y - picture.y - picture.height;
+    expect(under).toBeGreaterThanOrEqual(0);
+    expect(under).toBeLessThan(words.height);
     await momentRow(widget, "Documentation reviewed").click();
     await expect(caption).toHaveText("");
     await rendered(page);

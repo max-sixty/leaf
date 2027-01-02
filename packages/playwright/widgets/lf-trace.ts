@@ -1017,6 +1017,11 @@ function drawImage({ h, model, reading, stand, readonly, origin }: Drawing) {
     h.div
       .key("images")
       .class("lf-trace-images")
+      .style({
+        "--lf-trace-tallest": size
+          ? `calc(min(100cqw, ${size.width}px) * ${size.height / size.width})`
+          : undefined,
+      })
       .attr("aria-busy", pending && model.width !== 0 ? "true" : undefined)
       .children(
         withKeys(h, { title: "In a captured image", rows }, (keys) =>

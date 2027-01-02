@@ -345,8 +345,10 @@ lf-trace-bookmark {
   background: var(--lf-accent);
 }
 
+/* No taller than its picture, so the caption stands right under that. */
 .lf-trace-images {
   flex: 1 0 180px;
+  max-block-size: var(--lf-trace-tallest);
   contain: size;
   overflow-anchor: none;
 }
@@ -584,6 +586,7 @@ lf-trace-bookmark {
   }
   .lf-trace-images {
     flex: none;
+    max-block-size: none;
     contain: none;
   }
   .lf-trace-image-viewport {
@@ -619,6 +622,7 @@ lf-trace-bookmark {
   }
   .lf-trace-images {
     flex: none;
+    max-block-size: none;
     contain: none;
   }
 }

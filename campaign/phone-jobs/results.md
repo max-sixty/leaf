@@ -1,6 +1,6 @@
 # What came of it
 
-Leaf at 1d79b04308. 14 runs at a desk (1440×900) and 15 on a phone (Playwright's iPhone 15 in Chromium, touch only, 336px keyboard), each by a fresh agent. `-2` and `-3` are reruns with new agents.
+Leaf at 1d79b04461. 14 runs at a desk (1440×900) and 15 on a phone (Playwright's iPhone 15 in Chromium, touch only, 336px keyboard), each by a fresh agent. `-2` and `-3` are reruns with new agents.
 
 Every run reached the key's decisions. The one exception is where the five faults in `screens` were marked: on the spot in both desk runs, on the whole picture in both phone runs.
 

@@ -70,20 +70,23 @@ export const pageGeometryLayer = Layer.effectDiscard(
     // document out in.
     let content = { width: 0, height: 0 };
     let widthFrame = 0;
-    const layoutSizes = sizeObserver((entries) => {
-      for (const { contentRect } of entries) {
-        const { width, height } = contentRect;
-        const was = content;
-        content = { width, height };
-        if (width !== was.width)
-          widthFrame ||= nextRender(() => {
-            widthFrame = 0;
-            documentLayout.schedule();
-            refreshLayout();
-          });
-        else if (height !== was.height) pageShifted();
-      }
-    });
+    const layoutSizes = sizeObserver(
+      (entries) => {
+        for (const { contentRect } of entries) {
+          const { width, height } = contentRect;
+          const was = content;
+          content = { width, height };
+          if (width !== was.width)
+            widthFrame ||= nextRender(() => {
+              widthFrame = 0;
+              documentLayout.schedule();
+              refreshLayout();
+            });
+          else if (height !== was.height) pageShifted();
+        }
+      },
+      { counted: false },
+    );
     yield* registered(() => {
       layoutSizes.observe(document.body);
       return () => {

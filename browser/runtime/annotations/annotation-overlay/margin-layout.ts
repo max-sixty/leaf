@@ -80,7 +80,8 @@ import { onLocationChange } from "../../dom/focus.js";
 import { afterScript } from "../../base/rendering.js";
 import {
   cancelRender,
-  nextFrame,
+  cancelAnimation,
+  nextAnimation,
   nextRender,
   sizeObserver,
 } from "../../lib/frame-pass.js";
@@ -616,7 +617,7 @@ function standLayout(
   onRowsChanged: (layout: MarginLayout) => void,
 ) {
   const carriers = createCarriers();
-  const sizes = sizeObserver(layoutMovedPage);
+  const sizes = sizeObserver(layoutMovedPage, { counted: false });
 
   // The rows standing, by key; and each element's last registration, by which a node in a
   // row the rail has let go still finds its row (`rowOf`), so that the thread a released
@@ -651,11 +652,11 @@ function standLayout(
     const read = () => {
       if (!signal.aborted) onRowsChanged(self);
     };
-    cancelRender(wayIn);
-    wayIn = nextRender(() => {
+    cancelAnimation(wayIn);
+    wayIn = nextAnimation(() => {
       // A scroll moves a carrier as its frame is drawn, so in that frame a row it holds
       // can still measure where it stood before.
-      wayIn = nextFrame(() => {
+      wayIn = nextAnimation(() => {
         wayIn = 0;
         read();
       });

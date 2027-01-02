@@ -118,11 +118,6 @@ export function appearanceHead(
   return entries;
 }
 
-/** Tells the host `message` (base/sample-port.js). */
-export class TellHost extends Command.Service<TellHost>()("leaf/TellHost", {
-  args: { message: Schema.Unknown },
-}) {}
-
 /** Handles a host message that needs an async reply or side effect: answers `window`
  *  requests with `bodyHeight()` once the root's head flush commits, and passes every
  *  other non-head message to `hearHost`. */
@@ -131,34 +126,25 @@ export class HearHost extends Command.Service<HearHost>()("leaf/HearHost", {
 }) {}
 
 /** The port the handshake connected, or none in a document no host frames, with the
- *  Commands that talk to the host through it. */
+ *  Command that answers the host. */
 export const hostedSampleLayer = (port: MessagePort | undefined) =>
-  Layer.mergeAll(
-    TellHost.toLayer(
-      Effect.gen(function* () {
-        const host = yield* SamplePort;
-        return ({ message }) => host.send(message as ChildMessage);
-      }),
-    ),
-    HearHost.toLayer(
-      Effect.gen(function* () {
-        const host = yield* SamplePort;
-        return ({ message }) => {
-          const parent = message as ParentMessage;
-          if (parent.type === undefined && parent.method === "window") {
-            return nextDraw.pipe(
-              Effect.andThen(() =>
-                host.send({ id: parent.id, result: { height: bodyHeight() } }),
-              ),
-            );
-          }
-          return Effect.promise(() => hearHost(parent)).pipe(
-            Effect.flatMap((reply) => (reply ? host.send(reply) : Effect.void)),
-          );
-        };
-      }),
-    ),
-  ).pipe(Layer.provideMerge(SamplePort.layer(port)));
+  Layer.merge(
+    HearHost.toLayer(({ message }) => {
+      const parent = message as ParentMessage;
+      if (parent.type === undefined && parent.method === "window")
+        return nextDraw.pipe(
+          Effect.andThen(
+            Effect.sync(() =>
+              sendToHost({ id: parent.id, result: { height: bodyHeight() } }),
+            ),
+          ),
+        );
+      return Effect.promise(() => hearHost(parent)).pipe(
+        Effect.map((reply) => void (reply && sendToHost(reply))),
+      );
+    }),
+    SamplePort.layer(port),
+  );
 
 /** Subscribes to messages the sample's host posts over its port. */
 export const hostMessages = <Msg>(map: (message: ParentMessage) => Msg) =>

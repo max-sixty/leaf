@@ -691,18 +691,6 @@ export const ServedMessage = named(
 );
 export type ServedMessage = typeof ServedMessage.Type;
 
-named(
-  "ContentVersion",
-  Schema.Struct({
-    message: doc(Schema.String, "The message's event id."),
-    version: doc(
-      Schema.String,
-      "The content version's id, which a `read` event names.",
-    ),
-  }),
-  "One version of an agent message's content: the message, and its latest edit's id or else its own (`threads.contentVersion`).",
-);
-
 // --- Questions, tasks, and work lists ---
 
 const ServedAnswer = named(

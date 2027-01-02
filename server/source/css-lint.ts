@@ -23,7 +23,6 @@ import {
   type CssRuleNode,
   componentStartOffset,
   cssDeclarations,
-  cssSelectorClasses,
   isDelim,
   isIdent,
   isTokenType,
@@ -33,6 +32,7 @@ import {
   serializeComponentValues,
   tokenizeCss,
 } from "./css";
+import { layoutNames } from "../../browser/runtime/shared/layout-names";
 import type { SourceFinding } from "../platform/refusals";
 
 const MOTION_PROPERTY_RE =
@@ -46,7 +46,6 @@ const SHADOW_PSEUDO_RE = /^::(?:details-content|placeholder|file-selector-button
 const FROM_END_RE = /^:(?:nth-last-child|nth-last-of-type|last-of-type)\b/;
 const WS_RE = /\s+/g;
 const NAMED_WIDGET_RE = /(?<![\w-])lf-|:host\b/;
-const LAYOUT_CLASS_NAME_RE = /^layout-[a-z-]+$/;
 
 // --- Selectors ---
 
@@ -739,15 +738,6 @@ export const motionVarsFromCss = (
   return found;
 };
 
-/**
- * Extract Layout class names (`.layout-[a-z-]+`) owned by `browser/layouts.css`
- * from its parsed selector and `@scope` preludes.
- */
-export const extractLayoutClasses = (layoutsCss: string): Array<string> =>
-  [...cssSelectorClasses(layoutsCss)]
-    .filter((name) => LAYOUT_CLASS_NAME_RE.test(name))
-    .sort();
-
 const isParenBlock = (cv: ComponentValue): cv is SimpleBlockNode =>
   isSimpleBlockNode(cv) && cv.startToken[0] === TokenType.OpenParen;
 
@@ -1095,7 +1085,6 @@ export interface CssLintOptions {
   readonly checkWidgetShadowScoped?: boolean;
   readonly onlyRules?: ReadonlySet<string>;
   readonly motionVars?: ReadonlySet<string>;
-  readonly layoutClasses?: ReadonlyArray<string>;
 }
 
 /** Run Leaf's canonical CSS rules on one stylesheet. */
@@ -1113,7 +1102,6 @@ export const lintCss = (
     onlyRules,
   } = options ?? {};
   const motionVars = options?.motionVars ?? motionVarsFromCss([css]);
-  const layoutClasses: ReadonlySet<string> = new Set(options?.layoutClasses ?? []);
 
   const locate = buildLineIndex(css);
   const lineOf = (offset: number): number => locate(offset).row;
@@ -1148,15 +1136,9 @@ export const lintCss = (
   ): void => {
     if (
       !isLayoutsCss &&
-      layoutClasses.size > 0 &&
-      trees.some((tree) => {
-        for (const part of selectorParts(tree)) {
-          if (part.className.length > 0 && layoutClasses.has(part.className)) {
-            return true;
-          }
-        }
-        return false;
-      })
+      trees.some((tree) =>
+        [...selectorParts(tree)].some((part) => layoutNames(part.className).length > 0),
+      )
     ) {
       add("css-layout-isolation", line, { kind: "layout-class", subject });
     }

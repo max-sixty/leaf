@@ -25,7 +25,7 @@ import {
   afterPresentation,
   comparisonChanges,
   drawnFrom,
-  named,
+  contentLabel,
   nameOf,
   readAtom,
   readPageSource,
@@ -34,6 +34,7 @@ import {
   readThreads,
   type WidgetComponent,
   renderHost,
+  reveal,
   Focus,
   Kept,
   scrollIntoView,
@@ -124,7 +125,7 @@ export function readOutline(
   const title = headings.find(({ heading }) => levelOf(heading) === 1);
   const listed = headings
     .filter(({ heading }) => levelOf(heading) > 1 && levelOf(heading) <= maxLevel)
-    .map((row) => ({ ...row, label: named(get, row.heading) }))
+    .map((row) => ({ ...row, label: contentLabel(get, row.heading) }))
     .filter(({ label }) => label);
   if (!listed.length) return { scope, sections: [] };
   const top = Math.min(...listed.map(({ heading }) => levelOf(heading)));
@@ -138,7 +139,7 @@ export function readOutline(
     sections: [
       row(
         "",
-        (title && named(get, title.heading)) ||
+        (title && contentLabel(get, title.heading)) ||
           (scope.view && nameOf(get, scope)) ||
           "Top",
         start,
@@ -532,12 +533,10 @@ const GoToSection = Command.make(
       const target = readAtom(drawnAtom({ id, maxLevel })).starts[row];
       if (!(target instanceof HTMLElement)) return Component.noop;
       history.pushState(null, "");
-      for (let at: Element | null = target; at; at = at.parentElement)
-        if (at instanceof HTMLDetailsElement && !at.open) at.open = true;
-        else if (at.getAttribute("hidden") === "until-found")
-          at.dispatchEvent(new Event("beforematch", { bubbles: true }));
-      scrollIntoView(target, { block: "start" });
-      Focus.to(target, "move");
+      reveal(target, () => {
+        scrollIntoView(target, { block: "start" });
+        Focus.to(target, "move");
+      });
       return Component.noop;
     }),
 );

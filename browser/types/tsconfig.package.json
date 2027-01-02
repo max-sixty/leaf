@@ -19,5 +19,5 @@
     }
   },
   "files": ["./package-imports.d.ts"],
-  "include": ["${configDir}/widgets/**/*.ts"]
+  "include": ["${configDir}/**/widgets/**/*.ts"]
 }

@@ -1364,7 +1364,7 @@ it.layer(ProcessContractsLayer, {
             prevDir,
             parseSourceDocument(prevHtml),
             2,
-            { url: "/", process: false },
+            { process: false },
           );
           yield* withPageTransaction(prevDir, {}, (tx) =>
             tx.appendAdmitted({
@@ -2977,7 +2977,7 @@ it.layer(ProcessContractsLayer, {
           pageDir,
           parseSourceDocument(r2Html),
           2,
-          { url: "/", process: false },
+          { process: false },
         );
         expect([...snap.dataResources.keys()]).toEqual([m2!.path]);
         expect(snap.state.activity.next_transition_at).toBeNull();
@@ -3067,7 +3067,7 @@ it.layer(ProcessContractsLayer, {
           modDir,
           checked.reading.document,
           1,
-          { url: "/", artifact: checked.artifact!, process: false },
+          { artifact: checked.artifact!, process: false },
         );
         const modPreview = yield* openPageApp({
           snapshot: modSnap.source,

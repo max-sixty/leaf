@@ -329,6 +329,12 @@ const ABSENT: FieldReading = Object.freeze({
 const whereTo = (thread: { resolved: unknown } | null) =>
   leafText(!thread ? COMMENT_HINT : thread.resolved ? REOPEN_HINT : REPLY_HINT);
 
+// The quote of the open thread's words a finger has selected, for its reply.
+const fingerQuoteAtom = Atom.make((get) => {
+  get(selectionAtom);
+  return coarsePointer.matches ? quoteSelected(fieldEditor()) : "";
+});
+
 export const createField = Effect.fnUntraced(function* (
   // The thread a page comment starts, shown in the panel (threads.js).
   showThread: (key: string) => unknown,
@@ -689,9 +695,7 @@ export const createField = Effect.fnUntraced(function* (
     // (`sayable`), with what it adds there.
     const error = fault && errorFace(fault, fault.draft !== null);
     const offers = page || !holdsDraft(get, replyContext(key));
-    get(selectionAtom);
-    const quote =
-      !page && offers && coarsePointer.matches ? quoteSelected(fieldEditor()) : "";
+    const quote = !page && offers ? get(fingerQuoteAtom) : "";
     const picked = offers && (page || offersToFinger(get)) ? get(offeredWords) : null;
     const held = offers && !picked ? get(longPressTarget) : null;
     const pageOffer = page ? get(heldOfferAtom) : null;

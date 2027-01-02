@@ -237,10 +237,7 @@ describe("agents/wait-hooks-journeys", () => {
               yield* (yield* Sessions).promptTurn("codex-thread");
               const c = yield* appendComment(codexPage, "Check this.");
               const withInput = (yield* codexStop())!;
-              assert.deepStrictEqual(
-                deliveredBatch(withInput.reason).events.map((e) => e["id"]),
-                [c.id],
-              );
+              assert.include(withInput.reason, "1 update you haven't picked up.");
               assert.include(
                 withInput.reason,
                 "running `leaf wait`, alone or after `leaf delivery ack`",

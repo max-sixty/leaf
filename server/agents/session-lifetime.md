@@ -242,9 +242,12 @@ turn, it does so as well for new input that needs an answer, for each unanswered
 that the agent doesn't have in hand, and for each of the agent's own tasks that is
 waiting or stalled. On leaf.page, where nothing the agent does outlasts its turn
 (`endsWithTurn`), it does so for an unanswered update in hand too. Once Stop has kept a
-turn going, it does so again in that turn only for new input that needs an answer. Where a watch does follow, the turn ends on the
-answer it wrote, and the watch opens another turn for what it left. That answer is then
-the turn's last message, which is all that Claude Code's focus view shows.
+turn going, it does so again in that turn only for new input that needs an answer.
+Where a watch does follow, the turn ends on the answer it wrote, and the watch opens
+another turn for what it left. That answer is then the turn's last message, which is all
+that Claude Code's focus view shows. Codex's terminal prints whatever Stop hands the turn
+over the answer, so there Stop hands only input whose pointer the turn was given and
+never read, and the adapter opens another turn for the rest.
 
 **A reminder comes once.** It names the item and what the agent can do about it, and
 isn't given again until the item moves: a new delivery of it, a change of its status, or

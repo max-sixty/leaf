@@ -327,6 +327,8 @@ interface TaskEnv {
     extra?: Rec,
   ) => Effect.Effect<string, unknown>;
   readonly begin: (turn?: string) => Effect.Effect<string, unknown>;
+  /** Have the adapter queue the waiting input, and begin the turn its pointer opens. */
+  readonly beginPointed: (turn: string) => Effect.Effect<string, unknown>;
   readonly adapterStep: () => Effect.Effect<boolean, unknown>;
   readonly offers: () => OffersHandle;
   readonly restartAdapter: () => void;
@@ -507,6 +509,14 @@ const withCodexTask = <A, E, R>(
         provide(rollout.started(turn)).pipe(
           Effect.andThen(hook("UserPromptSubmit", turn)),
         );
+      const beginPointed = (turn: string) =>
+        Effect.gen(function* () {
+          assert.isTrue(yield* adapterStep());
+          yield* provide(rollout.started(turn));
+          return yield* hook("UserPromptSubmit", turn, {
+            prompt: deliveryPointerXml(queued.at(-1)!),
+          });
+        });
 
       return yield* use({
         dir,
@@ -519,6 +529,7 @@ const withCodexTask = <A, E, R>(
         saveDraft,
         hook,
         begin,
+        beginPointed,
         adapterStep,
         offers: () => offers,
         restartAdapter,
@@ -1127,7 +1138,7 @@ describe("codex adapter contracts — recordTaken ownership & adapter lifecycle"
 // ============================================================================
 
 describe("codex adapter contracts — hooks, crash/interrupt, pointers & races", () => {
-  it.live.each(["UserPromptSubmit", "PostToolUse", "Stop"] as const)(
+  it.live.each(["UserPromptSubmit", "PostToolUse"] as const)(
     "hands input into the running turn once via %s and confirms from transcript",
     (deliveryHook) =>
       withCodexTask({}, (t) =>
@@ -1233,7 +1244,7 @@ describe("codex adapter contracts — hooks, crash/interrupt, pointers & races",
   );
 
   it.live(
-    "hands late input via Stop, delivers queued command notes once, and keeps oversized inputs whole via pointer",
+    "leaves late input to the turn after Stop, delivers queued command notes once, and keeps oversized inputs whole via pointer",
     () =>
       withCodexTask({}, (t) =>
         Effect.gen(function* () {
@@ -1241,27 +1252,20 @@ describe("codex adapter contracts — hooks, crash/interrupt, pointers & races",
           const threadSvc = yield* Thread;
           const delivery = yield* Delivery;
 
-          // 1. Late Stop input keeps turn open; active Stop after reply closes quietly.
+          // 1. Input that comes as the turn ends leaves its answer last and starts a turn.
           yield* t.begin();
           const asked = yield* t.comment("And the footer?");
-          const stopOut = yield* t.hook("Stop");
-          assert.strictEqual((JSON.parse(stopOut) as Rec)["decision"], "block");
-          assert.deepStrictEqual(inlinedIds(stopOut), [asked.id]);
+          assert.strictEqual(yield* t.hook("Stop"), "");
           assert.isTrue(
-            isTurnOpen(yield* sessions.readLifecycle(SESSION_ID), "user-turn"),
+            isTurnClosed(yield* sessions.readLifecycle(SESSION_ID), "user-turn"),
           );
-          assert.isFalse(yield* t.adapterStep());
-          yield* t.rollout.hooked(stopOut);
+          yield* t.rollout.completed("user-turn");
+          assert.isTrue(yield* t.adapterStep());
           yield* threadSvc.postReply(
             t.pageDir,
             { parent: asked.id, responds: asked.id },
             { text: "Done." },
           );
-          assert.strictEqual(
-            yield* t.hook("Stop", "user-turn", { stop_hook_active: true }),
-            "",
-          );
-          assert.isFalse(yield* t.adapterStep());
 
           // 2. Command note queued via tellAgent reaches PostToolUse once.
           yield* t.begin("turn-notes");
@@ -1282,34 +1286,20 @@ describe("codex adapter contracts — hooks, crash/interrupt, pointers & races",
           );
           assert.strictEqual(yield* t.hook("PostToolUse", "turn-notes"), "");
 
-          // 3. Oversized input points once on PostToolUse and Stop, deduped on later PostToolUse, read whole by cmdDeliveryRead.
-          for (const h of ["PostToolUse", "Stop"] as const) {
-            const turn = `big-${h}`;
-            yield* t.begin(turn);
-            const big = yield* t.comment(LONG_INPUT);
-            const ctx = hookContext(yield* t.hook(h, turn));
-            const delivId = pointedId(ctx);
-            assert.strictEqual(
-              ctx,
-              pointerContext(yield* delivery.readDelivery(delivId)),
-            );
-            assert.strictEqual(yield* t.hook("PostToolUse", turn), "");
-            assert.strictEqual(yield* t.hook("PostToolUse", turn), "");
-            const reading = yield* delivery.cmdDeliveryRead(delivId);
-            assert.strictEqual(reading.ack, "confirmed");
-            assert.strictEqual(
-              batchEvs(reading.batches[0]!).at(-1)!["text"],
-              LONG_INPUT,
-            );
-            assert.strictEqual(yield* ackSeqOf(t.pageDir), big.seq);
-            yield* threadSvc.postReply(
-              t.pageDir,
-              { parent: big.id, responds: big.id },
-              { text: "Read." },
-            );
-            yield* t.rollout.completed(turn);
-            yield* sessions.closeTurn(SESSION_ID);
-          }
+          // 3. Oversized input points once on PostToolUse, read whole by cmdDeliveryRead.
+          yield* t.begin("big");
+          const big = yield* t.comment(LONG_INPUT);
+          const ctx = hookContext(yield* t.hook("PostToolUse", "big"));
+          const delivId = pointedId(ctx);
+          assert.strictEqual(
+            ctx,
+            pointerContext(yield* delivery.readDelivery(delivId)),
+          );
+          assert.strictEqual(yield* t.hook("PostToolUse", "big"), "");
+          const reading = yield* delivery.cmdDeliveryRead(delivId);
+          assert.strictEqual(reading.ack, "confirmed");
+          assert.strictEqual(batchEvs(reading.batches[0]!).at(-1)!["text"], LONG_INPUT);
+          assert.strictEqual(yield* ackSeqOf(t.pageDir), big.seq);
         }),
       ),
   );
@@ -1376,100 +1366,61 @@ describe("codex adapter contracts — hooks, crash/interrupt, pointers & races",
       ),
   );
 
-  it.live(
-    "leaves Stop's waiting-task reminder when overtaken by PostToolUse, confirms joined Stop reasons, and scopes transcripts by page",
-    () =>
-      withCodexTask({}, (t) =>
-        Effect.gen(function* () {
-          const delivery = yield* Delivery;
-          const sessions = yield* Sessions;
+  it.live("confirms joined Stop reasons, and scopes transcripts by page", () =>
+    withCodexTask({}, (t) =>
+      Effect.gen(function* () {
+        const delivery = yield* Delivery;
+        const sessions = yield* Sessions;
 
-          // 1. Stop overtaken by PostToolUse during recordDelivery leaves waiting-task reminder.
-          yield* t.begin();
-          const waitingTask = yield* append(t.pageDir, {
-            kind: "task",
-            author: "agent",
-            subject: { kind: "page" },
-            title: "Read the traces",
-          });
-          yield* t.comment("First comment");
-          let overtakenOut = "";
-          let fired = false;
-          const stopOut = yield* runCodexHookWithOverrides({
-            sessionId: SESSION_ID,
-            event: "Stop",
-            rolloutPath: t.rollout.path,
-            delivery: (base) => ({
-              ...base,
-              recordDelivery: (batches) =>
-                Effect.gen(function* () {
-                  if (!fired) {
-                    fired = true;
-                    overtakenOut = yield* t.hook("PostToolUse").pipe(Effect.orDie);
-                  }
-                  return yield* base.recordDelivery(batches);
-                }),
-            }),
-          });
-          assert.deepStrictEqual(stopOut, []);
-          assert.isDefined(inlineDelivery(hookContext(overtakenOut)));
-          yield* t.rollout.hooked(overtakenOut);
-          assert.include(
-            hookContext(yield* t.hook("Stop")),
-            `${waitingTask.id} (Read the traces)`,
+        // 1. Joined multi-plugin Stop reasons (4 combos) with XML entities confirm entered.
+        for (const [leafFirst, together] of [
+          [false, true],
+          [true, true],
+          [false, false],
+          [true, false],
+        ] as const) {
+          const turn = `join-${String(leafFirst)}-${String(together)}`;
+          const xmlComment = yield* t.comment("Is 3 < 4 & 5 > 4?");
+          yield* t.beginPointed(turn);
+          const reason = String(
+            (JSON.parse(yield* t.hook("Stop", turn)) as Rec)["reason"],
           );
-          yield* t.rollout.completed("user-turn");
-          yield* sessions.closeTurn(SESSION_ID);
-
-          // 2. Joined multi-plugin Stop reasons (4 combos) with XML entities confirm entered.
-          for (const [leafFirst, together] of [
-            [false, true],
-            [true, true],
-            [false, false],
-            [true, false],
-          ] as const) {
-            const turn = `join-${String(leafFirst)}-${String(together)}`;
-            yield* t.begin(turn);
-            const xmlComment = yield* t.comment("Is 3 < 4 & 5 > 4?");
-            const reason = String(
-              (JSON.parse(yield* t.hook("Stop", turn)) as Rec)["reason"],
-            );
-            const other = "Another plugin asks for tests.";
-            const parts = leafFirst ? [reason, other] : [other, reason];
-            const text = together
-              ? hookPromptXml(parts.join("\n\n"))
-              : parts.map(hookPromptXml).join("");
-            yield* t.rollout.write("response_item", {
-              type: "message",
-              role: "user",
-              content: [{ type: "input_text", text }],
-            });
-            yield* t.rollout.completed(turn);
-            assert.isFalse(yield* t.adapterStep());
-            assert.isFalse(yield* t.adapterStep());
-            assert.deepStrictEqual(t.queued, []);
-            assert.strictEqual(yield* ackSeqOf(t.pageDir), xmlComment.seq);
-            yield* sessions.closeTurn(SESSION_ID);
-          }
-
-          // 3. Transcript confirms input ONLY on the page it came from, NOT a copied page.
-          yield* t.begin("copy-turn");
-          const beforeCopyAck = yield* ackSeqOf(t.pageDir);
-          const beforeCopyPickups = yield* pickupsOf(t.pageDir);
-          const origComment = yield* t.comment("Original only");
-          const copyDir = yield* canonicalPath(`${t.dir}/copy-page`);
-          yield* (yield* FileSystem.FileSystem).copy(t.pageDir, copyDir);
-          const postOut = yield* t.hook("PostToolUse", "copy-turn");
-          yield* t.claimPage(copyDir, "acq-copy");
-          yield* t.rollout.hooked(postOut);
+          const other = "Another plugin asks for tests.";
+          const parts = leafFirst ? [reason, other] : [other, reason];
+          const text = together
+            ? hookPromptXml(parts.join("\n\n"))
+            : parts.map(hookPromptXml).join("");
+          yield* t.rollout.write("response_item", {
+            type: "message",
+            role: "user",
+            content: [{ type: "input_text", text }],
+          });
+          yield* t.rollout.completed(turn);
           yield* delivery.confirmEntered(CODEX_HARNESS, {
             transcript_path: t.rollout.path,
           });
-          assert.strictEqual(yield* ackSeqOf(t.pageDir), origComment.seq);
-          assert.strictEqual(yield* ackSeqOf(copyDir), beforeCopyAck);
-          assert.deepStrictEqual(yield* pickupsOf(copyDir), beforeCopyPickups);
-        }),
-      ),
+          assert.strictEqual(yield* ackSeqOf(t.pageDir), xmlComment.seq);
+          yield* sessions.closeTurn(SESSION_ID);
+        }
+
+        // 2. Transcript confirms input ONLY on the page it came from, NOT a copied page.
+        yield* t.begin("copy-turn");
+        const beforeCopyAck = yield* ackSeqOf(t.pageDir);
+        const beforeCopyPickups = yield* pickupsOf(t.pageDir);
+        const origComment = yield* t.comment("Original only");
+        const copyDir = yield* canonicalPath(`${t.dir}/copy-page`);
+        yield* (yield* FileSystem.FileSystem).copy(t.pageDir, copyDir);
+        const postOut = yield* t.hook("PostToolUse", "copy-turn");
+        yield* t.claimPage(copyDir, "acq-copy");
+        yield* t.rollout.hooked(postOut);
+        yield* delivery.confirmEntered(CODEX_HARNESS, {
+          transcript_path: t.rollout.path,
+        });
+        assert.strictEqual(yield* ackSeqOf(t.pageDir), origComment.seq);
+        assert.strictEqual(yield* ackSeqOf(copyDir), beforeCopyAck);
+        assert.deepStrictEqual(yield* pickupsOf(copyDir), beforeCopyPickups);
+      }),
+    ),
   );
 
   it.live.each(["Stop", "Interrupt"] as const)(
@@ -1517,8 +1468,7 @@ describe("codex adapter contracts — hooks, crash/interrupt, pointers & races",
 describe("codex adapter contracts — resume, mid-turn claims, quiet path & races", () => {
   it.live.each([
     ["PostToolUse", true],
-    ["Stop", true],
-    ["Stop", false],
+    ["PostToolUse", false],
   ] as const)(
     "delivers on resumed turn without UserPromptSubmit (%s, priorStep=%s)",
     ([deliveryHook, priorStep]) =>
@@ -1689,7 +1639,6 @@ describe("codex adapter contracts — resume, mid-turn claims, quiet path & race
 
   it.live.each([
     ["prompt", "PostToolUse"],
-    ["prompt", "Stop"],
     ["transcript", "PostToolUse"],
     ["transcript", "never"],
   ] as const)(
@@ -2370,61 +2319,43 @@ describe("codex adapter contracts — approval wait, Stop policy race & reminder
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
-  it.live.each([false, true])(
-    "does not adopt a prompt renewed during Stop policy evaluation (pending=%s)",
-    (pending) =>
-      withCodexTask({}, (t) =>
-        Effect.gen(function* () {
-          const sessions = yield* Sessions;
-          yield* t.begin("provider");
-          if (pending) yield* t.comment("For the new prompt");
-          let newer: unknown;
-          const out = yield* runCodexHookWithOverrides({
-            sessionId: SESSION_ID,
-            event: "Stop",
-            rolloutPath: t.rollout.path,
-            turn: "provider",
-            ...(pending
-              ? {
-                  delivery: (base) => ({
-                    ...base,
-                    recordDelivery: (batches) =>
-                      Effect.gen(function* () {
-                        newer = yield* sessions
-                          .promptTurn(SESSION_ID, "provider")
-                          .pipe(Effect.orDie);
-                        return yield* base.recordDelivery(batches);
-                      }),
-                  }),
-                }
-              : {
-                  hookTransport: (base) => ({
-                    ...base,
-                    carryTurn: (harness, event, sid, payload, expected, opts) =>
-                      Effect.gen(function* () {
-                        const ended = yield* base.carryTurn(
-                          harness,
-                          event,
-                          sid,
-                          payload,
-                          expected,
-                          opts,
-                        );
-                        newer = yield* sessions.promptTurn(SESSION_ID, "provider");
-                        return ended;
-                      }),
-                  }),
-                }),
-          });
-          assert.deepStrictEqual(out, []);
-          assert.deepStrictEqual(yield* sessions.readLifecycle(SESSION_ID), newer);
-          assert.deepStrictEqual(yield* pickupsOf(t.pageDir), []);
-        }),
-      ),
+  it.live("does not adopt a prompt renewed during Stop policy evaluation", () =>
+    withCodexTask({}, (t) =>
+      Effect.gen(function* () {
+        const sessions = yield* Sessions;
+        yield* t.begin("provider");
+        let newer: unknown;
+        const out = yield* runCodexHookWithOverrides({
+          sessionId: SESSION_ID,
+          event: "Stop",
+          rolloutPath: t.rollout.path,
+          turn: "provider",
+          hookTransport: (base) => ({
+            ...base,
+            carryTurn: (harness, event, sid, payload, expected, opts) =>
+              Effect.gen(function* () {
+                const ended = yield* base.carryTurn(
+                  harness,
+                  event,
+                  sid,
+                  payload,
+                  expected,
+                  opts,
+                );
+                newer = yield* sessions.promptTurn(SESSION_ID, "provider");
+                return ended;
+              }),
+          }),
+        });
+        assert.deepStrictEqual(out, []);
+        assert.deepStrictEqual(yield* sessions.readLifecycle(SESSION_ID), newer);
+        assert.deepStrictEqual(yield* pickupsOf(t.pageDir), []);
+      }),
+    ),
   );
 
   it.live.each(["inline", "pointer"] as const)(
-    "composes owed reminders alongside offered Stop input under Codex's 10KB cap (%s)",
+    "composes owed reminders alongside input the turn never read under Codex's 10KB cap (%s)",
     (mode) =>
       withCodexTask({}, (t) =>
         Effect.gen(function* () {
@@ -2443,8 +2374,10 @@ describe("codex adapter contracts — approval wait, Stop policy race & reminder
 
           const newText =
             mode === "inline" ? "New comment B" : yield* nearCodexLimitText(t.pageDir);
+          yield* t.rollout.completed("provider");
           yield* t.comment(newText);
-          const reason = hookContext(yield* t.hook("Stop", "provider"));
+          yield* t.beginPointed("next");
+          const reason = hookContext(yield* t.hook("Stop", "next"));
           assert.isTrue(fitsHookContext("codex", reason));
           assert.include(reason, "Leaf needs attention:");
           assert.include(reason, `\`leaf thread reply ${olderRef}\``);

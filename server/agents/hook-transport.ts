@@ -653,7 +653,7 @@ export class HookTransport extends Context.Service<
 
         const spec = harnesses.specFor(harness.name);
         let through: Readonly<Record<string, number>> = {};
-        if (expected !== null && (boundary || prompted || (repeated && spec.adapter))) {
+        if (expected !== null && (boundary || prompted || spec.adapter)) {
           const tId = turnIdOf(expected);
           const tOpen = turnOpenedOf(expected);
           if (tId !== null && tOpen !== null) {
@@ -666,7 +666,17 @@ export class HookTransport extends Context.Service<
         for (const plan of plans) {
           if (plan.batch === null || watches) continue;
           const cut = through[plan.page] ?? 0;
-          if (plan.pending.some((item) => item.seq <= cut)) continue;
+          const pointed = plan.pending.some((item) => item.seq <= cut);
+          if (pointed && (event !== "Stop" || repeated)) continue;
+          // Codex prints all that Stop hands the turn, over the answer the user is
+          // reading, so its adapter starts the next turn with what came meanwhile.
+          if (
+            !pointed &&
+            event === "Stop" &&
+            harnesses.specFor(plan.harness.name).adapter
+          ) {
+            continue;
+          }
           batches.push(plan.batch);
         }
 

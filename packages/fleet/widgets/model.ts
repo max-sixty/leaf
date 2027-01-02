@@ -659,12 +659,13 @@ export const foundIn = (
     entry.pages.some((page) => page.page_key === page_key),
   );
 
-/** The entries a filter's words match, in their title, how they stand or any of their
- *  pages, or that hold a page `found` by what it says. */
+/** The entries a filter's words match, in their title, how they stand, why the agent
+ *  places them there or any of their pages, or that hold a page `found` by what it says. */
 function filterEntries(
   entries: readonly RailEntry[],
   query: string,
   found: ReadonlyMap<string, FoundPage>,
+  order: AgentOrder,
 ): readonly RailEntry[] {
   const needle = query.trim().toLowerCase();
   if (!needle) return entries;
@@ -672,6 +673,7 @@ function filterEntries(
     (entry) =>
       entry.title.toLowerCase().includes(needle) ||
       entry.standing.text.toLowerCase().includes(needle) ||
+      order[entry.key]?.why.toLowerCase().includes(needle) ||
       entry.pages.some((page) => pageMatches(page, needle)) ||
       foundIn(entry, found) !== undefined,
   );
@@ -829,7 +831,12 @@ export function buildRailSections(
   },
 ): readonly RailSection[] {
   const { heldRequests } = options;
-  const filtered = filterEntries(entries, options.search, options.found);
+  const filtered = filterEntries(
+    entries,
+    options.search,
+    options.found,
+    options.agentOrder,
+  );
   const requests = filterRequests(options.requests, options.search).filter((request) =>
     requestJoins(request, heldRequests),
   );

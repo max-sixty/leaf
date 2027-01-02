@@ -302,7 +302,7 @@ a[data-lf-external]:is([data-lf-gen], [data-lf-gen] *, .lf-chrome *):not(
  * same object at rest — one ground, one ink, one corner, one size — and the user has
  * to press one to find out.
  *
- * The marker is the runtime's own, not a new one: `offerAttributes` and
+ * The marker is the runtime's own, not a new one: `controlAttributes` and
  * `selectableAttributes` write data-lf-offer on everything a widget builds to be worked, and three other passes
  * ask it (print, the drag guard, the render check). So the hand, the ground under the
  * aim, and the focus ring are stated once against that attribute rather than restated by
@@ -354,7 +354,7 @@ a[data-lf-external]:is([data-lf-gen], [data-lf-gen] *, .lf-chrome *):not(
  * draft's controls row, its history
  * disclosure, its edit box, a generated form. Those are chrome a widget injected, not
  * things to press, and the bare attribute put the hand on a textarea and a wrapper div.
- * The distinction is the one `offerAttributes` already draws; this reads it rather than keeping a
+ * The distinction is the one `controlAttributes` already draws; this reads it rather than keeping a
  * list of the tags and roles that count, so a role a widget reaches for next year is a
  * pressable the day its module names it.
  *
@@ -791,6 +791,33 @@ summary {
     --lf-more-down: initial;
     scroll-padding-block-end: 0;
   }
+  /* An open rewrite's head stays at the top while its message passes under it, so Discard
+     and Save stay in reach however long the message is. Under a finger they are the only
+     way to end the rewrite, since Return makes a new line. Its ground runs over the
+     field's frame at the sides, and up over a panel's padding. */
+  &:has(.lf-msg-editor) {
+    --lf-more-up: initial;
+    scroll-padding-block-start: calc(var(--lf-msg-head-height) + 10px);
+  }
+  & .lf-msg:has(> .lf-msg-body > .lf-msg-editor) > .lf-msg-head {
+    position: sticky;
+    /* Over the marks on the corners of the message's pictures. */
+    z-index: 2;
+    inset-block-start: 0;
+    &::before {
+      content: "";
+      position: absolute;
+      z-index: -1;
+      /* To the field's edge, which stands up to a pixel and a half over the head, and
+         past the field's end, no further, which would scroll. */
+      inset-block: -11px 2px;
+      inset-inline: -1rem -3px;
+      background: var(--lf-msg-ground);
+    }
+    & .lf-msg-controls::before {
+      block-size: calc(var(--lf-msg-head-height) - 4px);
+    }
+  }
   &:focus-within {
     --lf-more-mask: initial;
   }
@@ -1142,6 +1169,21 @@ summary {
   display: grid;
   grid-template: auto minmax(var(--lf-step-room, auto), auto) / minmax(0, 1fr);
   row-gap: var(--lf-msg-body-gap);
+}
+/* What a message waits for while the agent has yet to see it, under its words: three lines
+   at most, whole under a resting pointer. Its box keeps the room once the agent has
+   (records/thread/transcript.js, `holdStepRoom`). */
+.lf-msg-wait {
+  min-block-size: var(--lf-step-room, 0);
+  & > span:not(:empty) {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
+    padding-block-start: var(--lf-msg-body-gap);
+    color: var(--lf-muted);
+    font: var(--lf-font-small);
+  }
 }
 .lf-thread-working-words {
   align-self: start;

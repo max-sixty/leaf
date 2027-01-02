@@ -43,7 +43,7 @@ type Status = {
   explanation: string;
   adds: string;
   asks?: boolean;
-  namesCall?: boolean;
+  callLeftOut?: Said | null;
   summaryParts?: Said[];
   explanationParts?: Said[];
   addsParts?: Said[];
@@ -441,8 +441,13 @@ export function pageStatus(
     addsParts,
     age,
     asks: asked || waitsThere || unclaimedWaiting,
-    // Whether the words end in the call to allow or ask for, which a phone's line cuts.
-    namesCall: Boolean(activity.step?.call ?? activity.refused),
+    // Where the words name the call to allow or ask for, which a phone's line cuts: what
+    // they say without it, for a seat beside one that says them whole.
+    callLeftOut: activity.refused
+      ? refusedInAgent(agent)
+      : activity.step?.call
+        ? waitsInAgent(agent)
+        : null,
     actionableWork,
   };
 }
@@ -556,7 +561,7 @@ export function statusModel(status: Status, lists: WorkLists, agent: string) {
     },
     addsParts: [...(status.addsParts ?? textParts(adds))],
     asks,
-    namesCall: status.namesCall ?? false,
+    callLeftOut: status.callLeftOut ?? null,
     adds,
     age,
   });

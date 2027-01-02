@@ -47,6 +47,7 @@ import {
   voiceOf,
   voicedNodes,
   type WordPart,
+  type Words,
   wordsText,
 } from "../base/voice.js";
 import { blurToReading } from "../readings/focus-return.js";
@@ -440,7 +441,7 @@ export const createField = Effect.fnUntraced(function* (
   // nothing in the panel has said it for `NOTICE_MS`, as while folded or under a draft. The
   // wait lets a notice pass, and a lost connection come back. Leaf's menu says it too, and
   // so does an open thread whose own word is how the status begins. Neither the thread nor
-  // the field's one line says whole a status that names a call (`namesCall`). An updated
+  // the field's one line says whole a status that names a call (`callLeftOut`). An updated
   // Leaf's server answers nothing this page reads, which the status takes for a page
   // offline, so while the reload it needs is owed the peek offers that instead.
   const openThreadSays = (summary: string, get: AtomRead) => {
@@ -450,18 +451,26 @@ export const createField = Effect.fnUntraced(function* (
     return word ? summary.startsWith(wordsText(word)) : false;
   };
   const statusShownAtom = lasting((get) => {
-    const { asks, namesCall, summary } = panelStatus(get);
+    const { asks, callLeftOut, summary } = panelStatus(get);
     return (
       asks &&
       !get(reloadOwedAtom) &&
       !panel.shows("menu", get) &&
-      (namesCall ||
+      (callLeftOut !== null ||
         (!openThreadSays(summary, get) &&
           !(shows(get) && get(reading).says === "status" && pageWaits(get) === null)))
     );
   });
   const unsaidStatus = (get: AtomRead) =>
     get(statusShownAtom) ? panelStatus(get).summaryParts : null;
+  // The status as the field says it: without the call it names while the peek over the
+  // field says it whole, where no staying error has the peek's place (panel.ts, `peekProps`).
+  const fieldStatus = (get: AtomRead): Words => {
+    const { callLeftOut, summaryParts } = panelStatus(get);
+    return callLeftOut && !stayingError(get) && get(statusShownAtom)
+      ? callLeftOut
+      : summaryParts;
+  };
   // A staying error whenever the empty field isn't already showing it (panel.ts,
   // `peekProps`).
   function unsaidError(get: AtomRead) {
@@ -677,7 +686,7 @@ export const createField = Effect.fnUntraced(function* (
       still: modeSays(get) !== null,
       standing: () => (page ? standing(get) : []),
       destination: () => whereTo(drawn ?? thread),
-      status: () => (pageWaits(get) ? [] : panelStatus(get).summaryParts),
+      status: () => (pageWaits(get) ? [] : fieldStatus(get)),
       close: () => modeClose(get),
       walkPress: () => walkPress(get, walk),
       pagePress: () => (pageOffer ? pressReading(pageOffer, get) : null),

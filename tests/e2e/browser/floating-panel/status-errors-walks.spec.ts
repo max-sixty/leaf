@@ -915,7 +915,7 @@ test("a status that asks the user to act shows wherever nothing else says it", a
   });
 });
 
-test("a call waiting for the user is named whole on a phone", async ({
+test("a call waiting for the user is named whole on a phone, and once", async ({
   page,
   serve,
 }) => {
@@ -944,11 +944,15 @@ test("a call waiting for the user is named whole on a phone", async ({
   };
   const named = "“Push the late-fees branch to origin” (Bash)";
   await whole(`Waiting for you in Codex to allow ${named}`);
+  await expectPlaceholder(page, /^Waiting for you in Codex(?! to)/);
   await fromBody(page, "t");
   await expect(viewOf(page, "thread")).toContainText("Waiting for you in Codex");
   await whole(`Waiting for you in Codex to allow ${named}`);
   part = { step: null, refused: call };
   await appendComment(served, "And the sum?");
+  await whole(`Refused in Codex: ${named} — ask for it there`);
+  await pressKeys(page, "Escape");
+  await expectPlaceholder(page, /^Refused in Codex(?!:)/);
   await whole(`Refused in Codex: ${named} — ask for it there`);
 });
 

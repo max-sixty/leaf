@@ -1558,6 +1558,61 @@ test("an option rewritten in one save with its question reads as edited, not rem
   await expect(page.locator(".lf-change-bar[data-lf-gap]")).toHaveCount(0);
 });
 
+test("an answer is marked by its row, though the same word left or entered another", async ({
+  page,
+  serve,
+}) => {
+  const row = (name: string, ...cells: string[]) =>
+    `<tr>${[name, ...cells].map((words, n) => `<td id="${name}-${n}">${words}</td>`).join("")}</tr>`;
+  const party = (...rows: string[]) =>
+    leafPage(
+      "Party",
+      `<h1 id="t">Party</h1><table><thead><tr><th>Task</th><th>Booked</th><th>Paid</th></tr></thead><tbody>${rows.join("")}</tbody></table>`,
+    );
+  const served = await serve(
+    party(
+      row("Hall", "No", "Yes"),
+      row("Food", "Yes", "No"),
+      row("Band", "Yes", "No"),
+      row("Bus", "No", "Yes"),
+      row("Cake", "No", "No"),
+    ),
+  );
+  // Sorted, which changes no answer.
+  const sorted = [
+    row("Bus", "No", "Yes"),
+    row("Cake", "No", "No"),
+    row("Food", "Yes", "No"),
+    row("Band", "Yes", "No"),
+  ];
+  await reviseSource(served, party(row("Hall", "No", "Yes"), ...sorted));
+  await openPage(page, served.baseUrl);
+  await compareWith(page, 1);
+  await expectPanelSays(page, "0 changes since v1");
+
+  const traded = [row("Hall", "Yes", "No"), row("Bus", "No", "Yes")];
+  await reviseSource(
+    served,
+    party(...traded, row("Cake", "Yes", "No"), ...sorted.slice(2)),
+  );
+  await waitForRevision(page, 3);
+  await expect.poll(() => barredIds(page)).toEqual(["Cake-1", "Hall-1", "Hall-2"]);
+
+  // A number that says where a row stands doesn't name it.
+  const numbered = (...names: string[]) =>
+    leafPage(
+      "Order",
+      `<h1 id="t">Order</h1><table><tbody>${names.map((name, n) => `<tr><td>${n + 1}</td><td id="${name}">${name}</td><td>Ana</td></tr>`).join("")}</tbody></table>`,
+    );
+  const ordered = await serve(numbered("Hall", "Food", "Band"));
+  await reviseSource(ordered, numbered("Tent", "Hall", "Food", "Band"));
+  await openPage(page, ordered.baseUrl);
+  await compareWith(page, 1);
+  await expect
+    .poll(async () => (await barredIds(page)).filter(Boolean))
+    .toEqual(["Tent"]);
+});
+
 test("words change wherever they stand across divs, wrappers, lists, and form controls", async ({
   page,
   serve,

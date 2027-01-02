@@ -440,14 +440,63 @@ const around = (one: Element, other: Element) => {
  * stands beside, or in (`gapIn`). */
 type Gap = { gone: [Element, string][]; at: Element };
 
+// What a block in a table's cell or a list's fact says something of: the cell's row, by
+// its first cell with a letter in it, since a number there can be the row's place rather
+// than its name, and its column, by its heading, or the fact's term.
+function labelsOf(block: Element): (Element | null | undefined)[] {
+  const cell = block.closest<HTMLTableCellElement>("td, th");
+  if (cell) {
+    const cells = [...(cell.closest("tr")?.cells ?? [])];
+    const name = cells.find((each) => /\p{L}/u.test(each.textContent));
+    const head = cell.closest("table")?.rows[0]?.cells[cell.cellIndex];
+    return [
+      name && cells.indexOf(name) <= cells.indexOf(cell) ? name : null,
+      head?.localName === "th" ? head : null,
+    ];
+  }
+  let term = block.closest("dd")?.previousElementSibling;
+  while (term?.localName === "dd") term = term.previousElementSibling;
+  return [term];
+}
+
+// The blocks of a comparison's two sources with their labels in their keys, since a
+// "Done" in another row is another answer. A label only one source holds, as of a row that
+// was renamed, names nothing, so that row's other cells still line up by their words.
+function labeled(base: [Element, string][], current: [Element, string][]) {
+  const words = new Map<Element, string>();
+  const read = (label: Element) => {
+    const said = words.get(label) ?? label.textContent.replace(/\s+/g, " ").trim();
+    words.set(label, said);
+    return said;
+  };
+  const labels = (blocks: [Element, string][]) =>
+    blocks.map(([block]) =>
+      labelsOf(block).flatMap((label) => (label ? [read(label)] : [])),
+    );
+  const [was, is] = [labels(base), labels(current)];
+  const held = new Set(was.flat());
+  // Numbers, so a label as long as a page costs each key no more than a short one.
+  const shared = new Map(
+    [...new Set(is.flat())]
+      .filter((label) => held.has(label))
+      .map((label, n) => [label, n]),
+  );
+  const keyed = (blocks: [Element, string][], of: string[][]) =>
+    blocks.map(([block, key], i): [Element, string] => [
+      block,
+      `${of[i]?.flatMap((label) => shared.get(label) ?? [])}\n${key}`,
+    ]);
+  return [keyed(base, was), keyed(current, is)] as const;
+}
+
 // The content half: the live nodes standing for the blocks of `current` that changed
 // since `base` (`changed`), both painted sources, and for the unchanged blocks that
 // separate one change from the next (`kept`). An ordered diff of the two sources'
-// block keys lines their blocks up, as a diff of a file's lines does, so a short block
-// such as a table's "No" cell is unchanged only where it lines up with the base, not
-// wherever the base holds the same words. A block the diff inserts with words it
-// removed elsewhere has only moved, and stays unmarked, and the base block it came from
-// was not taken out. Nor was one whose id a block of `current` still has: it stands
+// block keys (`labeled`) lines their blocks up, as a diff of a file's lines does, so a
+// short block is unchanged only where it lines up with the base, not wherever the base
+// holds the same words. A block the diff inserts with words it removed elsewhere has only
+// moved, and stays unmarked, and the base block it came from was not taken out. Nor was
+// one whose id a block of `current` still has: it stands
 // wherever that block does.
 //
 // Every other base block the diff removes stands in the gap it left, in the part of the
@@ -468,9 +517,8 @@ export function changedSince(
   current: ReturnType<typeof paintedSource>,
   liveBySource: ReadonlyMap<SourceElement, Element> = liveElementsBySource(),
 ) {
-  const baseBlocks = diffBlocks(base.root);
+  const [baseBlocks, after] = labeled(diffBlocks(base.root), diffBlocks(current.root));
   const before = baseBlocks.map(([, key]) => key);
-  const after = diffBlocks(current.root);
   const parts =
     diffArrays(
       before,

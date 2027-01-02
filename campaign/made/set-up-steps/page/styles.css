@@ -1,0 +1,113 @@
+:root {
+  color-scheme: light dark;
+  --lf-paper: light-dark(#f6f6f3, #17191a);
+  --lf-ink: light-dark(#1d2321, #e8ebe9);
+  --lf-accent: light-dark(#1c6650, #7fcdb0);
+  --lf-sans: system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+body { background: var(--lf-paper); color: var(--lf-ink); font: 16px/1.5 var(--lf-sans); }
+h1 { font-size: 1.4rem; line-height: 1.25; margin: 0 0 0.25rem; text-wrap: balance; }
+.whole { white-space: nowrap; }
+#intro { margin: 0; max-inline-size: none; font-size: 0.95rem; }
+
+#proposed { margin: 0; }
+#again { margin: 0.75rem 0 0; }
+#again button { font: inherit; font-size: 0.9rem; padding: 0.3rem 0.7rem; }
+
+/* The customer's screen */
+#setup {
+  --card: light-dark(#fff, #222627);
+  --line: light-dark(#d5dad7, #414846);
+  --soft: light-dark(#5b6662, #a5b0ab);
+  --tint: light-dark(#e6f1ec, #2a3c36);
+  container-type: inline-size;
+  box-sizing: border-box;
+  max-inline-size: 46rem;
+  min-block-size: 31rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  overflow: hidden;
+}
+@container style(--lf-playground-field-window: phone) { #setup { max-inline-size: 23.5rem; } }
+@scope (#setup) {
+  [hidden]:not([hidden="until-found"]) { display: none !important; }
+  p, h2, ol, ul { margin: 0; padding: 0; }
+  ol, ul { list-style: none; }
+  small { font-size: 0.8rem; color: var(--soft); }
+  #setup-brand { padding: 0.7rem 1.5rem; border-block-end: 1px solid var(--line); font-weight: 600; }
+  #setup-body { padding: 1.5rem; }
+  button { font: inherit; cursor: pointer; }
+
+  .steps { display: grid; gap: 0.75rem; }
+  .steps li { display: flex; gap: 0.6rem; align-items: start; min-inline-size: 0; }
+  .mark {
+    flex: none; inline-size: 1.75rem; block-size: 1.75rem; box-sizing: border-box;
+    display: grid; place-items: center; border: 1.5px solid var(--line); border-radius: 50%;
+    font-size: 0.85rem; font-weight: 600; color: var(--soft);
+  }
+  .words { display: grid; padding-block-start: 0.1rem; min-inline-size: 0; overflow-wrap: anywhere; justify-items: start; }
+  li[data-state="later"] .words > :first-child { color: var(--soft); }
+  li[data-state="now"] .words > :first-child { font-weight: 650; }
+  li[data-state="now"] .mark { background: var(--lf-accent); border-color: var(--lf-accent); color: var(--card); }
+  li[data-state="done"] .mark { background: var(--tint); border-color: var(--lf-accent); color: var(--lf-accent); }
+  .step-link {
+    appearance: none; border: 0; background: none; padding: 0; text-align: start;
+    color: var(--lf-accent); text-decoration: underline; text-underline-offset: 0.2em;
+  }
+
+  #step-title { font-size: 1.35rem; line-height: 1.3; overflow-wrap: anywhere; outline-offset: 4px; }
+  .panel > p { margin: 0.25rem 0 1rem; color: var(--soft); }
+  .panel > label { display: block; margin-block-end: 0.25rem; font-size: 0.9rem; font-weight: 550; }
+  .panel > input {
+    display: block; box-sizing: border-box; inline-size: 100%; max-inline-size: 24rem; margin-block-end: 0.9rem;
+    padding: 0.5rem 0.6rem; font: inherit; color: inherit;
+    background: transparent; border: 1px solid var(--soft); border-radius: 6px;
+  }
+  .panel > .pick { display: flex; gap: 0.5rem; align-items: center; font-weight: 400; font-size: 1rem; margin-block-end: 0.9rem; }
+  #finished-list li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; padding-block: 0.6rem; border-block-start: 1px solid var(--line); overflow-wrap: anywhere; }
+
+  #setup-buttons { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-block-start: 0.75rem; }
+  #setup-buttons span { flex: 1; }
+  #setup-buttons button { padding: 0.5rem 1rem; border-radius: 6px; border: 1px solid var(--soft); background: transparent; color: inherit; }
+  #setup-buttons #go-on { background: var(--lf-accent); border-color: var(--lf-accent); color: var(--card); font-weight: 600; }
+  #setup-buttons #go-skip { border-color: transparent; text-decoration: underline; text-underline-offset: 0.2em; }
+
+  #steps-before:not(:empty) { margin-block-end: 1.5rem; }
+  #bar-track { display: flex; gap: 0.3rem; }
+  #bar-track i { flex: 1; block-size: 0.5rem; border-radius: 1rem; background: var(--line); }
+  #bar-track i[data-on="true"] { background: var(--lf-accent); }
+  #bar-words { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; margin-block-start: 0.5rem; }
+  #bar-words span { color: var(--soft); overflow-wrap: anywhere; }
+  #bar-links { min-block-size: 1.5em; margin-block-start: 0.35rem; color: var(--soft); overflow-wrap: anywhere; }
+  #bar-links button { margin-inline-end: 0.5rem; }
+}
+/* Numbered row */
+#setup[data-show="row"] .steps { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+#setup[data-show="row"] .words { min-block-size: 3rem; align-content: start; }
+@container (width < 34rem) {
+  #setup[data-show="row"] .steps li { flex-direction: column; gap: 0.3rem; }
+  #setup[data-show="row"] .words { font-size: 0.85rem; min-block-size: 4rem; }
+}
+/* Side list */
+@container (width >= 34rem) {
+  #setup[data-show="side"][data-done="false"] #setup-body { display: grid; grid-template-columns: 13rem minmax(0, 1fr); gap: 2rem; }
+  #setup[data-show="side"] .steps { gap: 1.25rem; }
+  #setup[data-show="side"][data-done="false"] #steps-before { border-inline-end: 1px solid var(--line); padding-inline-end: 1rem; }
+}
+/* One page */
+#setup[data-show="page"][data-done="false"] #setup-body { padding: 0; }
+#setup[data-show="page"] #steps-before { margin: 0; }
+#setup[data-show="page"] .steps { gap: 0; }
+#setup[data-show="page"] .steps li { padding: 0.75rem 1.5rem; border-block-end: 1px solid var(--line); }
+#setup[data-show="page"] #steps-after .steps { border-block-start: 1px solid var(--line); }
+#setup[data-show="page"][data-done="false"] #step-main { padding: 1.25rem 1.5rem; background: var(--tint); }
+#setup[data-show="page"][data-done="false"] #step-title::before { content: attr(data-number) ". "; }
+#setup[data-show="page"][data-done="false"] #step-title[data-optional="true"]::after { content: "Optional"; margin-inline-start: 0.6rem; font-size: 0.8rem; font-weight: 400; color: var(--soft); }
+@container (width < 34rem) {
+  #setup #setup-buttons { gap: 0.25rem; }
+  #setup #setup-buttons button { padding-inline: 0.75rem; }
+}
+#set-skip output:empty::before { content: "(no name yet)"; }
+/* On a phone the title scrolls away, leaving the window to the set-up and its settings. */
+@media (width < 44rem) { main > header { position: static !important; } }

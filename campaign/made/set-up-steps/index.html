@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>New customer set-up</title>
+<meta name="description" content="Try how the four set-up steps are shown, going back, skipping and step names, then send the version to build.">
+<link rel="stylesheet" href="/page/styles.css">
+<script type="module" src="/page/setup.js"></script>
+</head>
+<body>
+<main class="layout-workspace">
+<header>
+  <h1>New customer <span class="whole">set-up</span>: try the four steps</h1>
+  <p id="intro">Change a setting, then click through as a customer would. <strong>The step names and fields are stand-ins</strong>, as I haven’t seen yours.</p>
+</header>
+<lf-group id="setup-question" label="How should the four-step set-up work for new customers?">
+  <lf-playground id="setup-playground" controls="rail">
+    <form id="choices">
+      <fieldset>
+        <fieldset id="set-show">
+          <legend>How the steps are shown</legend>
+          <label id="show-bar"><input type="radio" name="show" value="bar"> Progress bar <small>The least to read, but only this step and the next are named</small></label>
+          <label id="show-row"><input type="radio" name="show" value="row" checked> <span class="lf-recommended">Numbered row</span> <small>All four names stay in sight, so people know where they are and what is left</small></label>
+          <label id="show-side"><input type="radio" name="show" value="side"> Side list <small>Room for long names, but it takes a third of the width</small></label>
+          <label id="show-page"><input type="radio" name="show" value="page"> One page <small>Steps open one under another, so the page gets longer</small></label>
+        </fieldset>
+        <fieldset id="set-back">
+          <legend>Going back</legend>
+          <label id="back-none"><input type="radio" name="back" value="none"> Not allowed <small>A mistake has to wait until set-up is over</small></label>
+          <label id="back-one"><input type="radio" name="back" value="one"> One step at a time <small>A Back button, pressed once for each step</small></label>
+          <label id="back-any"><input type="radio" name="back" value="any" checked> <span class="lf-recommended">To any finished step</span> <small>A Back button, and each finished step’s name is a link</small></label>
+        </fieldset>
+        <fieldset id="set-skip">
+          <legend>Steps people can skip</legend>
+          <label id="skip-label-1" for="skip-1"><input type="checkbox" id="skip-1" name="skip" value="1"> <output for="name-1">Your details</output></label>
+          <label id="skip-label-2" for="skip-2"><input type="checkbox" id="skip-2" name="skip" value="2"> <output for="name-2">Your business</output></label>
+          <label id="skip-label-3" for="skip-3"><input type="checkbox" id="skip-3" name="skip" value="3" checked> <output for="name-3">Invite your team</output></label>
+          <label id="skip-label-4" for="skip-4"><input type="checkbox" id="skip-4" name="skip" value="4"> <output for="name-4">Choose a plan</output></label>
+        </fieldset>
+        <fieldset id="set-names">
+          <legend>Step names (type your real ones)</legend>
+          <label id="name-label-1" for="name-1">Step 1 <input type="text" id="name-1" name="name-1" value="Your details" maxlength="80" required autocomplete="off"></label>
+          <label id="name-label-2" for="name-2">Step 2 <input type="text" id="name-2" name="name-2" value="Your business" maxlength="80" required autocomplete="off"></label>
+          <label id="name-label-3" for="name-3">Step 3 <input type="text" id="name-3" name="name-3" value="Invite your team" maxlength="80" required autocomplete="off"></label>
+          <label id="name-label-4" for="name-4">Step 4 <input type="text" id="name-4" name="name-4" value="Choose a plan" maxlength="80" required autocomplete="off"></label>
+        </fieldset>
+      </fieldset>
+      <footer>
+        <button>Build this version</button>
+        <button type="reset">Reset</button>
+      </footer>
+    </form>
+
+    <form id="view">
+      <fieldset>
+        <fieldset id="set-step">
+          <legend>Customer is on step</legend>
+          <label><input type="radio" name="step" value="1"> 1</label>
+          <label><input type="radio" name="step" value="2"> 2</label>
+          <label><input type="radio" name="step" value="3" checked> 3</label>
+          <label><input type="radio" name="step" value="4"> 4</label>
+          <label><input type="radio" name="step" value="5"> Finished</label>
+        </fieldset>
+        <fieldset id="set-window">
+          <legend>Screen</legend>
+          <label><input type="radio" name="window" value="desktop" checked> Computer</label>
+          <label><input type="radio" name="window" value="phone"> Phone</label>
+        </fieldset>
+        <input type="hidden" id="progress" name="progress" value='{"reached":3,"skipped":[]}'>
+      </fieldset>
+    </form>
+
+    <figure id="proposed">
+      <figcaption><strong>Proposed</strong> <p>It opens on step 3, where going back and skipping both show.</p></figcaption>
+      <div id="setup">
+        <p id="setup-brand">Set up your account</p>
+        <div id="setup-body">
+          <div id="steps-before"></div>
+          <div id="step-main">
+            <h2 id="step-title" tabindex="-1">Invite your team</h2>
+            <div id="panel-1" class="panel" hidden="until-found">
+              <p>So we know who to contact about this account.</p>
+              <label for="f-name">Full name</label><input id="f-name" type="text" value="Sam Okafor" autocomplete="off">
+              <label for="f-email">Work email</label><input id="f-email" type="text" value="sam@example.com" autocomplete="off">
+            </div>
+            <div id="panel-2" class="panel" hidden="until-found">
+              <p>This appears on your invoices.</p>
+              <label for="f-biz">Business name</label><input id="f-biz" type="text" value="Okafor Joinery" autocomplete="off">
+              <label for="f-size">People in the business</label><input id="f-size" type="text" value="12" autocomplete="off">
+            </div>
+            <div id="panel-3" class="panel">
+              <p>They’ll each get an email with a link to join.</p>
+              <label for="f-mate1">First person’s email</label><input id="f-mate1" type="text" value="priya@example.com" autocomplete="off">
+              <label for="f-mate2">Second person’s email</label><input id="f-mate2" type="text" value="" autocomplete="off">
+            </div>
+            <div id="panel-4" class="panel" hidden="until-found">
+              <p>You can change plan at any time.</p>
+              <label class="pick"><input type="radio" name="mock-plan" value="monthly" checked> Pay monthly</label>
+              <label class="pick"><input type="radio" name="mock-plan" value="yearly"> Pay yearly</label>
+            </div>
+            <div id="panel-5" class="panel" hidden="until-found">
+              <p>Your account is ready to use.</p>
+              <ul id="finished-list"></ul>
+            </div>
+            <div id="setup-buttons">
+              <button type="button" id="go-back">Back</button>
+              <span></span>
+              <button type="button" id="go-skip">Skip for now</button>
+              <button type="button" id="go-on">Continue</button>
+            </div>
+          </div>
+          <div id="steps-after"></div>
+        </div>
+      </div>
+      <p id="again"><button type="button" id="start-again">Start again from step 1</button></p>
+    </figure>
+  </lf-playground>
+</lf-group>
+</main>
+</body>
+</html>

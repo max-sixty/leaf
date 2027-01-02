@@ -66,7 +66,7 @@ it.layer(BridgeTestLayer, {
   buildPerTest: true,
 })("agents/bridge", (it) => {
   it.effect(
-    "streams stdout/stderr incrementally, forwards stdin/env/cwd/exit-code, enforces Bearer auth, and manages session markers and bridge.lock",
+    "streams stdout/stderr incrementally, forwards stdin/env/cwd/exit-code, enforces Bearer auth, and manages session markers and the lease",
     () =>
       Effect.gen(function* () {
         const { at, dir, fs } = yield* Workspace;
@@ -183,8 +183,8 @@ process.exit(7);
         // 4. ensureSession registers session markers and reports whether to start a bridge.
         const home = yield* StateHome;
         const locks = yield* FileLock;
-        const lockPath = home.bridgePath("test-key", "lock");
-        assert.isFalse(yield* locks.probeHeld(lockPath));
+        const leasePath = home.bridgePath("test-key", "lease");
+        assert.isFalse(yield* locks.probeHeld(leasePath));
 
         const needsStart = yield* bridge.ensureSession("test-key", "s-live", {
           kind: "pid",
@@ -194,7 +194,7 @@ process.exit(7);
 
         const leaseScope = yield* Scope.make();
         const winner = yield* locks
-          .supersede(lockPath, addressOf(server.port))
+          .supersede(leasePath, addressOf(server.port))
           .pipe(Scope.provide(leaseScope));
 
         // Second ensureSession registers its session and returns false because a bridge runs.
@@ -216,7 +216,7 @@ process.exit(7);
         assert.isTrue(yield* winner.stillNamed);
 
         yield* Scope.close(leaseScope, Exit.void);
-        assert.isFalse(yield* locks.probeHeld(lockPath));
+        assert.isFalse(yield* locks.probeHeld(leasePath));
       }),
   );
 
@@ -531,7 +531,7 @@ await Effect.runPromise(
           .pipe(withEnv({ ...env, CLAUDE_PID: String(process.pid) }));
       }
       const home = yield* StateHome;
-      assert.isFalse(yield* fs.exists(home.bridgePath(key, "lock")));
+      assert.isFalse(yield* fs.exists(home.bridgePath(key, "lease")));
     }),
   );
 
@@ -554,7 +554,7 @@ await Effect.runPromise(
         ),
         (server) => Effect.promise(() => server.stop(true)),
       );
-      const lock = home.bridgePath(key, "lock");
+      const lock = home.bridgePath(key, "lease");
       for (const leftBehind of [false, true]) {
         if (leftBehind) {
           yield* fs.makeDirectory(home.bridgeDir, { recursive: true });
@@ -577,7 +577,7 @@ it.layer(BridgeTestLayer, {
 })("agents/bridge (TestClock)", (it) => {
   it.effect("sends a command's arguments to the bridge verbatim", () =>
     Effect.gen(function* () {
-      const lock = (yield* StateHome).bridgePath(key, "lock");
+      const lock = (yield* StateHome).bridgePath(key, "lease");
       const bridge = yield* SandboxBridge;
       const leaf = yield* launcher();
       yield* bridge.ensureSession(key, "verbatim", here);
@@ -611,7 +611,7 @@ it.layer(BridgeTestLayer, {
     () =>
       Effect.gen(function* () {
         const { dir } = yield* Workspace;
-        const lock = (yield* StateHome).bridgePath(key, "lock");
+        const lock = (yield* StateHome).bridgePath(key, "lease");
         const locks = yield* FileLock;
         const successor = yield* Scope.Scope;
         let sweeps = 0;
@@ -637,7 +637,7 @@ it.layer(BridgeTestLayer, {
       const { bridgePath } = yield* StateHome;
       const bridge = yield* SandboxBridge;
       const sessions = yield* Sessions;
-      const leased = (yield* FileLock).probeHeld(bridgePath(key, "lock"));
+      const leased = (yield* FileLock).probeHeld(bridgePath(key, "lease"));
       let sweeps = 0;
       const served = yield* serve(
         dir,
@@ -665,14 +665,14 @@ it.layer(BridgeTestLayer, {
   );
 
   it.effect(
-    "retries briefly when bridge.lock is momentarily unheld while a live session is registered",
+    "retries briefly when the lease is momentarily unheld while a live session is registered",
     () =>
       Effect.gen(function* () {
         const home = yield* StateHome;
         const fileLock = yield* FileLock;
         const bridge = yield* SandboxBridge;
         yield* bridge.ensureSession(key, "retrying", here);
-        yield* fileLock.supersede(home.bridgePath(key, "lock"), addressOf(1));
+        yield* fileLock.supersede(home.bridgePath(key, "lease"), addressOf(1));
 
         // Simulate the brief unlocked window during runBridgeServe's retirement recheck.
         let probes = 0;
@@ -701,7 +701,7 @@ it.layer(BridgeTestLayer, {
   it.effect("a bridge ends once its sweep fails", () =>
     Effect.gen(function* () {
       const { dir } = yield* Workspace;
-      const lock = (yield* StateHome).bridgePath(key, "lock");
+      const lock = (yield* StateHome).bridgePath(key, "lease");
       const broken = PlatformError.systemError({
         _tag: "Unknown",
         module: "FileSystem",

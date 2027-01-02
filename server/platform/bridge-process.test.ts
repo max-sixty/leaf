@@ -49,7 +49,7 @@ const bridged = Effect.fn("test.bridged")(function* (state: {
     }),
   });
   assert.strictEqual(started.exitCode, 0, started.stderr);
-  const bridge = yield* readLeaseRecord(`${leafHome}/bridge/claude-code.lock`);
+  const bridge = yield* readLeaseRecord(`${leafHome}/bridge/claude-code.lease`);
   yield* Effect.addFinalizer(() =>
     Effect.sync(() => {
       if (typeof bridge?.["pid"] === "number") process.kill(bridge["pid"], "SIGTERM");
@@ -118,7 +118,7 @@ describe("platform/bridge-process (end-to-end bin/leaf through SandboxBridge)", 
           fs.makeDirectory(bridgeDir, { recursive: true }),
         );
         const older = yield* FileLock.use((locks) =>
-          locks.supersede(`${bridgeDir}/claude-code.lock`, '{"socket": "elsewhere"}'),
+          locks.supersede(`${bridgeDir}/claude-code.lease`, '{"socket": "elsewhere"}'),
         );
         const { env, leaf } = yield* bridged(state);
         assert.isFalse(yield* older.stillNamed);

@@ -492,7 +492,7 @@ first, the adapter retires as soon as no live claims remain, rechecking once aft
 releasing `.wait` so a concurrent start cannot miss a retiring adapter.
 
 Long-lived process leases (`server.lock`, `viewer.lock`, `.wait`, `waiter.lock`, `.fork-lane`,
-`bridge/<key>.lock`) stay outside the short data locks below: a server or adapter holds
+`bridge/<key>.lease`) stay outside the short data locks below: a server or adapter holds
 its own lease while running page transactions, and nothing acquires a process lease while
 holding a data lock. Short data locks are taken in this order, and nothing is taken under
 the leaves:

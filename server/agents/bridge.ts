@@ -10,10 +10,10 @@
  *
  * Every session on the machine shares one bridge, whichever copy of Leaf each runs,
  * since a request names the program to run. The bridge keeps its address in the lease it
- * holds (`bridge/<key>.lock`). A copy that can read the address can use the bridge, and
- * the hook of one that can't starts another, which takes the lease over. So a change to
- * what `/run` takes or streams that another copy couldn't follow also renames a field of
- * the address.
+ * holds (`bridge/<key>.lease`). A copy that can read the address can use the bridge, and
+ * the hook of one that can't starts another, which takes the lease over. A change to what
+ * `/run` takes or streams that another copy couldn't follow renames the lease, and each
+ * version's bridge then runs beside the other's.
  *
  * Proxy transport note (verified live against Claude Code 2.1.358 on macOS and
  * local proxies on Bun 1.4.5 + 1.5.0): plain Bun `fetch` / Effect `HttpClient`
@@ -127,7 +127,7 @@ const readBridgeAddress = Effect.fn("bridge.readAddress")(function* (
   FileLock | FileSystem.FileSystem | StateHome
 > {
   const home = yield* StateHome;
-  return decodeAddress(yield* readLeaseRecord(home.bridgePath(bridgeKey, "lock")));
+  return decodeAddress(yield* readLeaseRecord(home.bridgePath(bridgeKey, "lease")));
 });
 
 export class BridgeError extends Schema.TaggedError<
@@ -160,7 +160,6 @@ interface BridgeServerHandle {
 }
 
 interface StartBridgeOptions {
-  readonly token?: string | undefined;
   readonly keepaliveInterval?: Duration.Input | undefined;
 }
 
@@ -226,19 +225,23 @@ export class SandboxBridge extends Context.Service<
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const pathService = yield* Path.Path;
-      const fileLock = yield* FileLock;
       const home = yield* StateHome;
       const sessions = yield* Sessions;
       const harnesses = yield* Harnesses;
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
       const client = yield* HttpClient.HttpClient;
 
-      const withFsPath = yield* providing(FileSystem.FileSystem, Path.Path);
+      const withServices = yield* providing(
+        FileSystem.FileSystem,
+        Path.Path,
+        FileLock,
+        StateHome,
+      );
 
       const startServer: SandboxBridgeService["startServer"] = Effect.fn(
         "SandboxBridge.startServer",
       )(function* (options) {
-        const token = options?.token ?? randomBase64Url(32);
+        const token = randomBase64Url(32);
         const keepaliveInterval: Duration.Input =
           options?.keepaliveInterval ?? "5 seconds";
         const activeCount = yield* Ref.make(0);
@@ -392,7 +395,7 @@ export class SandboxBridge extends Context.Service<
           url: `http://127.0.0.1:${port}`,
           activeCount: Ref.get(activeCount),
         };
-      }, withFsPath);
+      }, withServices);
 
       const run = Effect.fn("SandboxBridge.run")(function* (
         options: RunViaBridgeOptions,
@@ -479,13 +482,8 @@ export class SandboxBridge extends Context.Service<
           home.sessionFile(sessionId, `${bridgeKey}-${digest}.bridge.json`),
           { id: sessionId, owner },
         );
-        return Option.isNone(
-          yield* readBridgeAddress(bridgeKey).pipe(
-            Effect.provideService(FileLock, fileLock),
-            Effect.provideService(StateHome, home),
-          ),
-        );
-      }, withFsPath);
+        return Option.isNone(yield* readBridgeAddress(bridgeKey));
+      }, withServices);
 
       const hasLiveSessions: SandboxBridgeService["hasLiveSessions"] = Effect.fn(
         "SandboxBridge.hasLiveSessions",
@@ -506,7 +504,7 @@ export class SandboxBridge extends Context.Service<
           }
         }
         return alive;
-      }, withFsPath);
+      }, withServices);
 
       const startDetachedServer: SandboxBridgeService["startDetachedServer"] =
         Effect.fn("SandboxBridge.startDetachedServer")(function* (bridgeKey) {
@@ -526,7 +524,7 @@ export class SandboxBridge extends Context.Service<
           }).pipe(
             Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
           );
-        }, withFsPath);
+        }, withServices);
 
       return SandboxBridge.of({
         startServer,
@@ -608,7 +606,7 @@ const parseBridgeServeArgs = (
  * Hidden `_bridge-serve <bridgeKey> --starter <answerFd>` daemon started by
  * `SandboxBridge.startDetachedServer`.
  *
- * Binds the loopback server, takes over `bridge/<key>.lock` with its address in it
+ * Binds the loopback server, takes over `bridge/<key>.lease` with its address in it
  * (exiting cleanly if another bridge has come up meanwhile), answers the starter on
  * FD 3, and retires once no command is running and either no registered session lives or
  * another bridge has taken the lease.
@@ -629,12 +627,11 @@ export const runBridgeServe = (
         });
       }
       const { bridgeKey, answerFd } = parsed;
-      const fs = yield* FileSystem.FileSystem;
       const home = yield* StateHome;
       const fileLock = yield* FileLock;
       const bridge = yield* SandboxBridge;
       const outerScope = yield* Scope.Scope;
-      const lockPath = home.bridgePath(bridgeKey, "lock");
+      const leasePath = home.bridgePath(bridgeKey, "lease");
 
       let leaseScope = yield* Scope.fork(outerScope);
 
@@ -644,7 +641,6 @@ export const runBridgeServe = (
             yield* ready({});
             return undefined;
           }
-          yield* fs.makeDirectory(home.bridgeDir, { recursive: true, mode: 0o700 });
           const handle = yield* bridge.startServer().pipe(Scope.provide(outerScope));
           const address = JSON.stringify({
             port: handle.port,
@@ -652,7 +648,7 @@ export const runBridgeServe = (
             pid: process.pid,
           });
           const lease = yield* fileLock
-            .supersede(lockPath, address)
+            .supersede(leasePath, address)
             .pipe(Scope.provide(leaseScope));
           yield* ready({});
           return { handle, address, lease };
@@ -668,8 +664,8 @@ export const runBridgeServe = (
         // Another bridge has taken over, or the state home is gone.
         if (!(yield* lease.stillNamed)) return true;
         if (yield* bridge.hasLiveSessions(bridgeKey)) return false;
-        // Release `bridge.lock` before a final session check (Dekker order with
-        // `ensureSession`'s write-then-probe): a hook that saw the lock held
+        // Release the lease before a final session check (Dekker order with
+        // `ensureSession`'s write-then-probe): a hook that saw it held
         // already wrote its session file before we released.
         yield* Scope.close(leaseScope, Exit.void);
         if (
@@ -680,9 +676,9 @@ export const runBridgeServe = (
         }
         leaseScope = yield* Scope.fork(outerScope);
         const reclaimed = yield* fileLock
-          .takeLease(lockPath, address)
+          .takeLease(leasePath, address)
           .pipe(Scope.provide(leaseScope));
-        // If another bridge already took `bridge.lock`, let it take over.
+        // If another bridge already took the lease, let it take over.
         if (Option.isNone(reclaimed)) return true;
         lease = reclaimed.value;
         return false;

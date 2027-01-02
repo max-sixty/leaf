@@ -1,19 +1,17 @@
 /* lf-suggestion: an edit to content the user has already seen, offered as a
  * proposal rather than shipped as a fait accompli. Accept or Reject rides the action
- * channel as one `decide` with its outcome; the next version eventually carries the
- * settled markup.
+ * channel as one `decide` with its outcome.
  *
  * The log owns the absolute outcome, so reloads and tabs converge. Once that outcome
  * stands, the surviving slot remains and the retired slot folds away as trackable
- * motion. Undo stands beside a decision made in this document while it can still be
- * withdrawn. In a document opened since, the words stand alone, as finished text, and
- * Questions' Done lists the decision with its Undo, which also shows beside the words
- * while the user is at them. So the suggestion stays in the page's markup once decided:
- * it is what Done reads the words before and after from. The optimistic
- * content and Undo carry visual feedback; a live announcement says the same decision
- * without restating it on screen. Both are drawn from the reading, the press's pending
- * decision included, so Undo is live from the press on and a refusal, which restores
- * the server's state, returns Accept and Reject.
+ * motion. The suggestion stays in the page's markup after that, since Questions' Done
+ * reads the words before and after from it to list the decision with its Undo. The words
+ * then read as finished text: Undo stands beside them only in the document where the
+ * decision was made, and elsewhere while the user is at them. The optimistic content
+ * and Undo carry visual feedback; a live announcement says the same decision without
+ * restating it on screen. Both are drawn from the reading, the press's pending decision
+ * included, so Undo is live from the press on and a refusal, which restores the
+ * server's state, returns Accept and Reject.
  *
  * The suggestion owns only those entries and their semantics. It contributes an immutable
  * reading through `registerContribution`; the margin projection joins it to comment threads,

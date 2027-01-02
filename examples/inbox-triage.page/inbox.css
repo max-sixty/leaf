@@ -135,6 +135,9 @@ lf-triage .week button + button {
   border-inline-start: 1px solid var(--line);
 }
 lf-triage .week b {
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
   font-size: 13px;
   font-weight: 650;
 }
@@ -146,10 +149,14 @@ lf-triage .week :is(span, small) {
 }
 lf-triage .week small {
   color: var(--soft);
+  font-weight: 400;
 }
 lf-triage .week button:hover,
 lf-triage .week [aria-pressed="true"] {
   background: var(--at);
+}
+lf-triage .week .today b {
+  color: var(--lf-accent);
 }
 lf-triage .top {
   padding: 10px 12px 6px;
@@ -177,7 +184,6 @@ lf-triage .top input {
 }
 #since a {
   color: inherit;
-  text-decoration: none;
 }
 #since a:hover {
   color: var(--lf-accent);
@@ -229,6 +235,10 @@ lf-triage .row {
 lf-triage .row {
   scroll-margin-block-start: 39px;
 }
+lf-triage .done :is(.from, .subject) {
+  color: var(--soft);
+  font-weight: 400;
+}
 lf-triage .row:hover {
   background: color-mix(in srgb, var(--at) 45%, transparent);
 }
@@ -254,6 +264,16 @@ lf-triage .changed .from::after {
   border-radius: 50%;
   content: "";
 }
+lf-triage .from small {
+  margin-inline-start: 6px;
+  color: var(--soft);
+  font-weight: 400;
+}
+lf-triage .line b {
+  margin-inline-end: 6px;
+  color: var(--lf-ink);
+  font-weight: 500;
+}
 lf-triage .at {
   color: var(--soft);
   font-size: 12px;
@@ -276,22 +296,11 @@ lf-triage .ok :is(.from, .subject, .line) {
   color: var(--soft);
   font-weight: 400;
 }
-lf-triage :is(.back, .nothing) .line {
-  grid-area: 2 / 2;
-  max-width: 11rem;
-  text-align: end;
-}
-lf-triage :is(.back, .nothing) .subject {
-  grid-column: 1;
-}
-lf-triage .nothing .line {
-  display: none;
-}
-lf-triage .nothing .subject {
-  grid-column: 1 / -1;
-}
 lf-triage .events li {
   padding: 3px 16px;
+}
+lf-triage .events a {
+  color: inherit;
 }
 lf-triage .events b {
   display: inline-block;
@@ -351,9 +360,23 @@ lf-triage .bar {
 lf-triage .bar .when {
   margin-inline-end: auto;
 }
+lf-triage .to-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  align-items: start;
+}
+lf-triage .kind {
+  min-height: 0;
+  padding: 0;
+  color: var(--soft);
+  background: none;
+  border: 0;
+  font: 400 13px/20px var(--says);
+}
+lf-triage .kind:hover,
 lf-triage .kind[aria-pressed="true"] {
   color: var(--lf-accent);
-  font-weight: 600;
 }
 lf-triage > :is(.open-mail, .check) {
   grid-column: 2;
@@ -371,7 +394,13 @@ lf-triage .to-list {
 lf-triage .open-mail:not([hidden]) {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 19rem;
-  grid-auto-rows: minmax(100%, auto);
+  grid-template-rows: 100%;
+  overflow: hidden;
+}
+lf-triage :is(.thread, .about) {
+  --lf-holds-height: 1;
+  overflow: auto;
+  scrollbar-width: thin;
 }
 lf-triage .thread {
   max-width: 46rem;
@@ -386,7 +415,7 @@ lf-triage .thread {
 
 /* What goes out: a form, as a mail program's. */
 lf-triage .reply:not([hidden]) {
-  margin-bottom: 18px;
+  margin-block: 6px 18px;
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: 9px;
@@ -412,11 +441,35 @@ lf-triage .reply textarea {
   background: none;
   border: 0;
   outline: none;
-  font: 400 14px/20px var(--says);
+  font: 400 max(var(--lf-input-text-min), 14px) / 20px var(--says);
   field-sizing: content;
   resize: none;
 }
-lf-triage .reply label:focus-within {
+lf-triage .reply label.text {
+  display: block;
+  border: 0;
+}
+lf-triage .reply .text textarea {
+  display: block;
+  width: 100%;
+  min-height: 5.5rem;
+  max-height: none;
+  padding: 10px 14px;
+  font-size: max(var(--lf-input-text-min), 15px);
+  line-height: 1.5;
+}
+lf-triage .reply .text span {
+  display: none;
+}
+#mail .words .by {
+  color: var(--soft);
+  font-size: 13px;
+}
+#since a {
+  text-decoration: underline;
+  text-decoration-color: var(--line);
+}
+lf-triage .reply label:not(.text):focus-within {
   background: var(--list);
 }
 lf-triage .reply lf-draft {
@@ -426,8 +479,21 @@ lf-triage .reply lf-draft {
   background: none;
   border-color: transparent;
   border-radius: 0;
-  font-size: 15px;
+  font-size: max(var(--lf-input-text-min), 15px);
   line-height: 1.5;
+}
+lf-triage .reply .lf-markdown-body:empty::before {
+  content: "Write here";
+  font-style: normal;
+}
+lf-triage .sent {
+  background: var(--list);
+}
+lf-triage .sent :is(label, lf-draft) {
+  pointer-events: none;
+}
+lf-triage .reply .files {
+  padding: 0 14px 8px;
 }
 lf-triage .reply footer {
   display: flex;
@@ -457,10 +523,9 @@ lf-triage .message {
   border-top: 1px solid var(--line);
   overflow-wrap: anywhere;
 }
-lf-triage .reply[hidden] + .message,
 #mail h3 + .message {
-  border-top: 0;
   padding-top: 0;
+  border-top: 0;
 }
 lf-triage .message summary {
   color: var(--soft);
@@ -486,16 +551,28 @@ lf-triage .sender span {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+lf-triage .sender .start {
+  flex: 1;
+  overflow: hidden;
+  font-style: normal;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+lf-triage .message > details[open] > .sender .start,
+lf-triage .message > details:not([open]) > .sender span {
+  display: none;
+}
 lf-triage .message time {
   margin-inline-start: auto;
   font-size: 13px;
   white-space: nowrap;
 }
 lf-triage .people {
+  flex: 1 1 12rem;
   font-size: 13px;
 }
-lf-triage .people p {
-  margin-top: 4px;
+#mail .people li {
+  margin-inline-start: 1.4em;
 }
 lf-triage .words {
   margin-top: 12px;
@@ -520,6 +597,17 @@ lf-triage .words :is(.quoted, .signature) > summary {
   color: var(--soft);
 }
 
+#mail .todo > * + * {
+  margin-top: 8px;
+}
+#mail .todo :is(ul, ol) {
+  padding-inline-start: 1.1em;
+  list-style: disc;
+}
+/* Leaf’s comment button stands at a question’s end. */
+#mail .todo h4 {
+  padding-inline-end: 40px;
+}
 lf-triage .files {
   display: flex;
   flex-wrap: wrap;
@@ -568,13 +656,8 @@ lf-triage .about {
   font-size: 13px;
   font-weight: 650;
 }
-#mail .about :is(.because, .to-do + *) {
+#mail .about :is(.summary, .to-do) + * {
   margin-top: 4px;
-}
-lf-triage .because a {
-  color: var(--soft);
-  font-size: 12.5px;
-  text-decoration: none;
 }
 #mail .history li + li,
 #mail .history ol {
@@ -635,6 +718,7 @@ lf-triage .check b {
   lf-triage .open-mail:not([hidden]) {
     display: flex;
     flex-direction: column;
+    overflow: auto;
   }
   lf-triage .about {
     display: contents;
@@ -655,6 +739,7 @@ lf-triage .check b {
     border-top: 1px solid var(--line);
   }
   lf-triage .thread {
+    overflow: visible;
     padding-bottom: 24px;
   }
 }

@@ -3,8 +3,9 @@
  * The agent works by editing the markup, and never says what it changed: the page works
  * that out (facts.js), and lists the old beside the new until the person accepts it or
  * puts it back. What they set is a `set`, which wakes the agent, since it says how they
- * like their email. Addressing a reply (`reply`), its words (its `lf-draft`) and saying
- * yes to one (`ok`) are quiet, and `handover` gives the agent every yes at once. Email
+ * like their email. Addressing a reply (`reply`), its words (its `lf-draft`) and filing
+ * an email away (`archive`) are quiet. `send` wakes the agent, which sends the reply a
+ * minute later if it still stands, so it can be taken back as in any mail program. Email
  * that went and wants an answer then stands under the day it's due back. */
 import {
   Command,
@@ -33,9 +34,20 @@ import {
   withKeys,
 } from "/runtime/leaf.js";
 import { buttonAttributes } from "/runtime/lib/controls.js";
+import { elementChildren } from "/runtime/lib/source-nodes.js";
 import { nextDraw } from "/runtime/lib/effect-helpers.js";
+import { MAC } from "/runtime/lib/keys.js";
 import { alignInlineText } from "/runtime/lib/text-alignment.js";
-import { addressOf, headed, isMail, nameOf, people, read, reason } from "./facts.js";
+import {
+  addressOf,
+  headed,
+  isMail,
+  line,
+  nameOf,
+  people,
+  read,
+  reason,
+} from "./facts.js";
 
 const Seen = Kept.atom({
   key: "seen",
@@ -48,18 +60,19 @@ const Msg = UiSchema.TaggedEnum({
   Opened: { mail: Schema.String, how: Schema.Literals(["press", "step", "reveal"]) },
   Stepped: { by: Schema.Number },
   Left: {},
-  PickedDay: { day: Id },
+  PickedDay: { day: Schema.String },
   Searched: { words: Schema.String },
   Told: {},
   Set: { fact: Schema.String, to: Schema.String },
-  Wrote: { kind: Schema.String },
-  Headed: { name: Schema.String, text: Schema.String },
-  Agreed: { next: Schema.Boolean },
+  Wrote: { kind: Schema.String, on: Schema.optional(Schema.String) },
+  Typed: { name: Schema.String, text: Schema.String },
+  Headed: {},
+  Filed: { verb: Schema.Literals(["send", "archive"]) },
   Archived: {},
+  Undone: { verb: Schema.String, units: Schema.Array(Schema.String) },
+  Scrolled: {},
   Accepted: {},
   PutBack: { owners: Schema.Array(Schema.String) },
-  HandedOver: {},
-  TookBack: {},
   ChoseDay: {},
 });
 
@@ -85,6 +98,12 @@ const go = (target) => {
 const focus = command("focus", { at: Schema.String }, function* (root, { at }) {
   go(root.querySelector(at));
 });
+/** Turns a page of the open email, whose keys are on the list. */
+const turnPage = command("page", {}, function* (root) {
+  root
+    .querySelector(".open-mail:not([hidden]) .thread")
+    ?.scrollBy({ top: innerHeight * 0.6, behavior: "smooth" });
+});
 /** Shows an email the person or a link went to, and its row in the list. */
 const show = command(
   "show",
@@ -94,6 +113,9 @@ const show = command(
     const panel = views.members.find(({ id }) => id === mail);
     if (panel && how !== "reveal") yield* views.show(panel);
     const row = root.querySelector(rowOf(mail));
+    // On a phone the page scrolls as one, and an email opens at its top.
+    if (how !== "reveal" && matchMedia("(width < 52rem)").matches)
+      scrollTo({ top: 0, behavior: "instant" });
     if (how === "step") go(row);
     else if (row?.checkVisibility()) scrollIntoView(row, { block: "nearest" });
   },
@@ -117,8 +139,27 @@ const write = command(
     press("save");
   },
 );
+/** A click in a reply's words types there, as in any mail program: `lf-draft` opens where
+ *  it's clicked only with ⌘ or Ctrl held, so a plain click is passed on as one. */
+const typeAtClick = (event) => {
+  const { target, clientX, clientY } = event;
+  const draft = target.closest?.("lf-draft");
+  if (!draft || draft.querySelector("leaf-text") || target.closest("a, button")) return;
+  if (!getSelection().isCollapsed) return;
+  const held = { metaKey: MAC, ctrlKey: !MAC, bubbles: true, cancelable: true };
+  target.dispatchEvent(new MouseEvent("mousedown", { ...held, clientX, clientY }));
+};
+/** ⌘ or Ctrl+Enter in a reply's words sends it, as in any mail program. There the key is
+ *  `lf-draft`'s, which saves on it and lets no widget round it hear it. */
+const sendAtEnter = (event) => {
+  if (event.key !== "Enter" || !(MAC ? event.metaKey : event.ctrlKey)) return;
+  const reply = event.target.closest?.(".reply");
+  if (reply) requestAnimationFrame(() => reply.querySelector(".send")?.click());
+};
 const Follow = Mount.makeStream("Triage.follow", {}, (root) => {
   const views = viewsOf(root);
+  root.addEventListener("click", typeAtClick);
+  root.addEventListener("keydown", sendAtEnter, { capture: true });
   return Stream.concat(
     Stream.fromEffect(
       Effect.map(views.opening(), (view) => Msg.Arrived({ open: view?.id ?? null })),
@@ -131,10 +172,11 @@ const Follow = Mount.makeStream("Triage.follow", {}, (root) => {
 
 const KINDS = { reply: "Reply", all: "Reply all", forward: "Forward" };
 const GROUPS = {
-  needs: "Needs you",
   ready: "Ready to send",
-  back: "Comes back",
+  needs: "Needs you",
+  back: "Later",
   nothing: "Nothing to do",
+  done: "Done",
 };
 const plural = (count, one) => `${count} ${one}${count === 1 ? "" : "s"}`;
 const formatted = (options) => (day) =>
@@ -157,7 +199,7 @@ const clock = (at) =>
 const dayAfter = (day, count) =>
   new Date(Date.parse(`${day}T00:00Z`) + count * 864e5).toISOString().slice(0, 10);
 
-const live = ({ readonly, state }) => !readonly && Boolean(state?.ok?.available);
+const live = ({ readonly, state }) => !readonly && Boolean(state?.send?.available);
 /** What the page says now, what the list shows of it, and the email that stands open. */
 const looked = (props, { open, day, search }, seen) => {
   const page = read(props, seen);
@@ -181,11 +223,25 @@ const Triage = Html.component({
     reading: Schema.Boolean,
     /** Whether the changes stand where the email does. */
     checking: Schema.Boolean,
+    /** What is being typed in a reply's To, Cc or Subject. */
+    typed: Schema.NullOr(Schema.Struct({ name: Schema.String, text: Schema.String })),
+    /** What was last sent or archived, which can be taken back. */
+    last: Schema.NullOr(
+      Schema.Struct({ verb: Schema.String, units: Schema.Array(Schema.String) }),
+    ),
   }),
   message: Msg,
   reads: { seen: { provider: Seen, select: (_model, props) => props } },
 }).make({
-  init: () => ({ open: null, day: null, search: "", reading: false, checking: false }),
+  init: () => ({
+    open: null,
+    day: null,
+    search: "",
+    reading: false,
+    checking: false,
+    typed: null,
+    last: null,
+  }),
   update: (() => {
     const now = ($) => looked($.props, $.model, $.reads.seen);
     const set = (page, fact, to, more) =>
@@ -200,36 +256,46 @@ const Triage = Html.component({
         detail: { mail: id, ...head },
         summary: head.kind ? "Addressed a reply" : "Took a reply out",
       });
-    const agree = ($, mails) => {
-      const agreed = { ...$.props.state?.ok?.detail?.mails };
-      for (const { id, ok, sign } of mails)
-        if (ok) delete agreed[id];
-        else agreed[id] = sign;
-      return RecordAction.make({
-        verb: "ok",
-        detail: { mails: agreed },
-        summary: plural(mails.length, "email"),
+    const file = (verb, { id, newest }) =>
+      RecordAction.make({
+        verb,
+        detail: { mail: id, on: newest.id ?? "" },
+        summary: verb === "send" ? "Sent a reply" : "Archived an email",
       });
-    };
     const turn = ($, mail, how) =>
       $.evolve({
         open: mail,
         checking: false,
+        typed: null,
         reading: how !== "step" || $.model.reading,
       }).run(show({ mail, how }));
     // A press leaves them on the email's row, where the list's keys work.
     const back = ($) => focus({ at: rowOf(now($).open?.id) });
-    // What changes the page needs one that takes answers, and an email that hasn't gone.
+    // What changes the page needs one that takes answers, and an email open in it.
     const acts = (act) => ($, message) => {
       const page = now($);
-      return live($.props) && page.open && !page.open.sent
-        ? act($, page, message)
-        : $.model;
+      return live($.props) && page.open ? act($, page, message) : $.model;
+    };
+    // What was sent, archived or put off leaves the list, and the next email down takes
+    // its place. One sent with something left to do stays.
+    const after = ($, { open, listed }, verb, unit, act) => {
+      const at = listed.indexOf(open);
+      const next =
+        verb === "send" && open.todo
+          ? open
+          : (listed[at + 1] ?? listed[at - 1] ?? open);
+      return $.evolve({ open: next.id, last: { verb, units: [unit] } }).run(
+        act,
+        show({ mail: next.id, how: "step" }),
+      );
     };
     return {
       Arrived: ($, { open }) => {
-        const { facts, today } = now($);
-        const next = $.evolve({ open, reading: Boolean(open && location.hash) });
+        const { facts, today, listed } = now($);
+        const next = $.evolve({
+          open: open ?? listed[0]?.id ?? null,
+          reading: Boolean(open && location.hash),
+        });
         return $.reads.seen?.today === today
           ? next
           : next.run(Seen.set($.props, { today, facts }));
@@ -241,48 +307,82 @@ const Triage = Html.component({
         return next ? turn($, next.id, "step") : $.model;
       },
       Left: ($) => $.evolve({ reading: false, checking: false }).run(back($)),
-      PickedDay: ($, { day }) => $.evolve({ day, search: "", checking: false }),
-      Searched: ($, { words }) => $.evolve({ search: words, day: null }),
+      PickedDay: ($, { day }) =>
+        $.evolve({
+          day: day === $.model.day ? null : day,
+          search: "",
+          checking: false,
+        }),
+      // What is found opens, so what stands open is always one of them.
+      Searched: ($, { words }) => {
+        const next = { ...$.model, search: words, day: null, checking: false };
+        const { found } = looked($.props, next, $.reads.seen);
+        if (found?.length && !found.some(({ mail }) => mail.id === next.open))
+          next.open = found[0].mail.id;
+        return $.evolve(next);
+      },
+      Scrolled: ($) => $.run(turnPage({})),
       Told: ($) => $.run(ComposeThread.make({})),
       ChoseDay: ($) => $.run(focus({ at: ".when" })),
-      Set: acts(($, page, { fact, to }) => $.run(set(page, fact, to), back($))),
+      Set: acts(($, page, { fact, to }) =>
+        fact.endsWith(".when") && to !== "now"
+          ? after($, page, "set", fact, set(page, fact, to))
+          : $.run(set(page, fact, to), back($)),
+      ),
       // Reply, Reply all and Forward set who it goes to, and leave its words alone.
-      Wrote: acts(($, { open, me }, { kind }) => {
-        if (!open.reply) return $.model;
-        const head = { ...headed(kind, open.newest, open.subject, me), kind };
-        return $.run(
-          ...(open.head.kind === kind ? [] : [address(open, head)]),
+      Wrote: acts(($, { open, me }, { kind, on }) => {
+        if (open.sent) return $.model;
+        const to = open.messages.find(({ id }) => id === on) ?? open.newest;
+        const head = {
+          ...open.head,
+          ...headed(kind, to, open.subject, me),
+          kind,
+          on: to.id ?? "",
+        };
+        const same =
+          open.head.kind === kind && (!on || (open.head.on || open.newest.id) === on);
+        const last = kind ? $.model.last : { verb: "reply", units: [open.id] };
+        return $.evolve({ last }).run(
+          ...(same ? [] : [address(open, head)]),
           kind === "forward"
             ? focus({ at: `#${open.id} [name="to"]` })
             : kind
-              ? write({ draft: open.reply.draft.attrs.id })
+              ? open.reply
+                ? write({ draft: open.reply.draft.attrs.id })
+                : focus({ at: `#${open.id} [name="text"]` })
               : back($),
         );
       }),
-      Headed: acts(($, { open }, { name, text }) =>
-        $.run(
-          address(open, { ...open.head, [name]: text.replace(/\s+/g, " ").trim() }),
-        ),
-      ),
-      Agreed: acts(($, { open, listed }, { next }) => {
-        if (!next)
-          return open.question
-            ? $.run(focus({ at: `#${open.id} lf-option` }))
-            : $.run(agree($, [open]), back($));
-        // Enter goes down the list. It says yes only where the work is done, and never
-        // takes a yes back on its way. After the last it's at the handover.
-        const yes = open.group !== "needs" && open.group !== "back" && !open.ok;
-        const said = yes ? [agree($, [open])] : [];
-        const after = listed[listed.indexOf(open) + 1];
-        return after
-          ? turn($, after.id, "step").run(...said)
-          : $.run(...said, focus({ at: ".hand button" }));
+      Typed: ($, typed) => $.evolve({ typed }),
+      Headed: acts(($, { open }) => {
+        const { typed } = $.model;
+        if (!typed) return $.model;
+        const text =
+          typed.name === "text" ? typed.text : typed.text.replace(/\s+/g, " ").trim();
+        return $.evolve({ typed: null }).run(
+          address(open, { ...open.head, on: open.head.on ?? "", [typed.name]: text }),
+        );
+      }),
+      Filed: acts(($, page, { verb }) => {
+        const { open } = page;
+        if (verb === "send" ? !open.writing || open.sent : open.archived)
+          return $.model;
+        if (verb === "send" && !open.head.to)
+          return $.run(focus({ at: `#${open.id} [name="to"]` }));
+        return after($, page, verb, open.id, file(verb, open));
       }),
       Archived: ($) => {
         const { nothing } = now($).groups;
-        const left = nothing.filter(({ ok }) => !ok);
-        return $.run(agree($, left.length ? left : nothing), back($));
+        if (!live($.props) || !nothing.length) return $.model;
+        return $.evolve({
+          last: { verb: "archive", units: nothing.map(({ id }) => id) },
+        }).run(...nothing.map((mail) => file("archive", mail)));
       },
+      Undone: ($, { verb, units }) =>
+        $.evolve({
+          last: null,
+          open: units.length === 1 ? units[0].split(".")[0] : $.model.open,
+        }).run(...units.map((unit) => UndoAction.make({ verb, unit }))),
       // The press that accepts the changes first shows them.
       Accepted: ($) => {
         const { facts, today, changes } = now($);
@@ -303,30 +403,19 @@ const Triage = Html.component({
             .map(({ draft, was }) => write({ draft, words: was ?? "" })),
         );
       },
-      HandedOver: ($) => {
-        const { agreed, handed, today } = now($);
-        if (!agreed.length || !live($.props)) return $.model;
-        const mails = Object.fromEntries(agreed.map(({ id, how }) => [id, how]));
-        return $.evolve({ open: null }).run(
-          RecordAction.make({
-            verb: "handover",
-            detail: { day: today, mails: { ...handed, ...mails } },
-            summary: `Handed over ${plural(agreed.length, "email")}`,
-          }),
-          focus({ at: ".row" }),
-        );
-      },
-      TookBack: ($) => $.run(UndoAction.make({ verb: "handover" })),
     };
   })(),
   view: (h, model) => {
     const page = looked(h.props, model, h.reads.seen);
-    const { today, groups, changes, agreed, found, open } = page;
+    const { today, groups, changes, found, open } = page;
     const can = live(h.props);
     const checking = model.checking && changes.length > 0;
-    const on = can && Boolean(open && !open.sent);
+    const on = can && Boolean(open);
     /** A day by its weekday while that says which, and then by its date. */
-    const dayOf = (day) => (day < dayAfter(today, 7) ? shortDay(day) : farDay(day));
+    const dayOf = (day) =>
+      day < today || day >= dayAfter(today, 7) ? dateOf(day) : shortDay(day);
+    const dateOf = (day) =>
+      (day.slice(0, 4) === today.slice(0, 4) ? farDay : fullDay)(day);
     /** A part the widget draws, named for its look. */
     const box = (tag, name, ...children) =>
       h[tag].key(name).class(name).attr("data-lf-gen", "1").children(children.flat());
@@ -438,52 +527,60 @@ const Triage = Html.component({
       "week",
       Array.from({ length: 7 }, (_, at) => dayAfter(today, at)).map((day, at) => {
         const { events, mails } = page.on(day);
-        const some = events.length > 2 ? 1 : 2;
+        const some = events.length > 3 ? 2 : 3;
         return h.button
           .key(day)
-          .attrs({ type: "button", "aria-pressed": `${day === (model.day ?? today)}` })
-          .on("click", Msg.PickedDay({ day: at ? day : null }))
+          .attrs({
+            type: "button",
+            class: at ? undefined : "today",
+            "aria-pressed": `${day === model.day}`,
+          })
+          .on("click", Msg.PickedDay({ day }))
           .children(
-            h.b.children(at ? shortDay(day) : longDay(day)),
-            ...events
+            h.b.children(
+              at ? shortDay(day) : longDay(day),
+              mails.length > 0 && h.small.children(plural(mails.length, "email")),
+            ),
+            events
               .slice(0, some)
               .map(({ on: when, what }) =>
                 h.span.children(when[10] ? `${clock(when)} ` : "", what),
               ),
             events.length > some &&
               h.small.children(`and ${events.length - some} more`),
-            mails.length > 0 &&
-              h.small.children(
-                `${plural(mails.length, "email")} ${at ? "back or due" : "due"}`,
-              ),
           );
       }),
     );
-    const when = ({ back, due, group }) => {
-      if (back) return dayOf(back);
-      if (!due || group === "nothing") return null;
-      return `by ${!due.startsWith(today) ? dayOf(due) : due[10] ? clock(due) : "tonight"}`;
+    const when = ({ back, due, group, archived }) => {
+      if (group === "done") return archived ? "Archived" : "Sent";
+      if (back || !due || group === "nothing") return null;
+      return `By ${!due.startsWith(today) ? dayOf(due) : due[10] ? clock(due) : "tonight"}`;
     };
+    const came = ({ back, newest: { date } }) =>
+      back ? dayOf(back) : date?.startsWith(today) ? clock(date) : date && dayOf(date);
     const row = ({ mail, why }) =>
       itemMarks(h.li, mail.id, null, { label: mail.from })
         .attrs({
-          class: `row${mail.ok ? " ok" : ""}${mail.changed ? " changed" : ""}`,
+          class: `row${mail.changed ? " changed" : ""}`,
           "data-mail": mail.id,
           tabindex: mail === open ? "0" : "-1",
           "aria-current": mail === open && !checking ? "true" : undefined,
         })
         .on("click", Msg.Opened({ mail: mail.id, how: "press" }))
         .children(
-          box("span", "from", mail.from),
-          box("span", "at", mail.ok ? "✓" : when(mail)),
+          box(
+            "span",
+            "from",
+            mail.from,
+            mail.messages.length > 1 && h.small.children(`${mail.messages.length}`),
+          ),
+          box("span", "at", came(mail)),
           box("span", "subject", mail.subject || "(no subject)"),
           h.span
             .class("line")
             .children(
-              why ??
-                (mail.back
-                  ? reason(mail)
-                  : mail.gist && renderSource(h, mail.gist.children)),
+              when(mail) && h.b.children(when(mail)),
+              why ?? (mail.back ? reason(mail) : line(mail.gist)),
             ),
         );
     const section = (key, name, rows, extra) =>
@@ -523,28 +620,28 @@ const Triage = Html.component({
             key,
             name,
             groups[key].map((mail) => row({ mail })),
-            key === "nothing" &&
-              button(
-                "word",
-                groups.nothing.every(({ ok }) => ok) ? "Keep all" : "Archive all",
-                Msg.Archived(),
-              ),
+            key === "nothing" && button("word", "Archive all", Msg.Archived()),
           ),
         );
-    const count = (how) => agreed.filter((mail) => mail.how === how).length;
-    const going = [
-      count("send") && `Send ${count("send")}`,
-      count("archive") && `archive ${count("archive")}`,
-    ]
-      .filter(Boolean)
-      .join(", ");
+    const { last } = model;
+    const undo = (verb, units) =>
+      button("word", "Undo", Msg.Undone({ verb, units }), "undo");
+    const DID = {
+      send: "Sent",
+      archive: "Archived",
+      set: "Put off",
+      reply: "Discarded",
+    };
     const hand = box(
       "div",
       "hand",
-      going &&
-        button("commit", going[0].toUpperCase() + going.slice(1), Msg.HandedOver()),
-      Object.keys(page.handed).length > 0 &&
-        button("word", "Take back", Msg.TookBack()),
+      last &&
+        h.span
+          .attr("role", "status")
+          .children(
+            `${DID[last.verb]}${last.units.length > 1 ? ` ${last.units.length}` : ""}`,
+          ),
+      last && undo(last.verb, last.units),
     );
     // The author's own parts, each drawn in its place.
     const part = (id) => {
@@ -558,18 +655,33 @@ const Triage = Html.component({
     const names = (list) => {
       const each = people(list).map(nameOf);
       const more = each.length > 4 ? each.length - 3 : 0;
-      return `${each.slice(0, more ? 3 : 4).join(", ")}${more ? ` and ${more} more` : ""}`;
+      const apart = each.some((one) => one.includes(",")) ? "; " : ", ";
+      return `${each.slice(0, more ? 3 : 4).join(apart)}${more ? ` and ${more} more` : ""}`;
     };
     /** A message's words, each block of them an item that can be pointed at. */
     const words = (id, nodes, count = { n: 0 }) =>
       nodes.flatMap((node) => {
         if (/^(details|blockquote|div|ul|ol)$/.test(node.tag))
           return [renderSource(h, node, { children: words(id, node.children, count) })];
-        return /^(p|li|pre|table)$/.test(node.tag)
-          ? [itemMarks(renderSource(h, node), `${id}.${++count.n}`, null)]
-          : renderSource(h, [node]);
+        if (!/^(p|li|pre|table)$/.test(node.tag)) return renderSource(h, [node]);
+        const key = `${id}.${++count.n}`;
+        // Leaf draws a table and a `pre` in boxes of its own, so theirs is marked round them.
+        return /^(p|li)$/.test(node.tag)
+          ? [itemMarks(renderSource(h, node), key, null)]
+          : [itemMarks(h.div, key, null).children(renderSource(h, node))];
       });
-    const message = ({ node, id, from = "", to, cc, date = "" }, at) =>
+    const addressees = (label, list) =>
+      list
+        ? [
+            h.b.key(label).children(label),
+            h.ul
+              .key(`${label}s`)
+              .children(people(list).map((one) => h.li.children(one))),
+          ]
+        : [];
+    /** The message a reply answers, which it stands under. */
+    const answered = ({ head, newest }) => head.on || newest.id;
+    const message = (mail, { node, id, from = "", to, cc, date = "" }, at) =>
       renderSource(h, node, {
         children: [
           h.details
@@ -583,17 +695,33 @@ const Triage = Html.component({
                 h.span.children(
                   addressOf(from) === nameOf(from) ? "" : addressOf(from),
                 ),
+                box("em", "start", line(node).slice(0, 160)),
                 h.time.children(
-                  date && `${weekday(date)}, ${farDay(date)}, ${clock(date)}`,
+                  date && `${weekday(date)}, ${dateOf(date)}, ${clock(date)}`,
                 ),
               ),
-              box(
-                "details",
-                "people",
-                h.summary.children(`to ${names(to)}${cc ? `, cc ${names(cc)}` : ""}`),
-                h.p.children(h.b.children("To "), to),
-                cc && h.p.children(h.b.children("Cc "), cc),
-              ),
+              h.div
+                .key("to")
+                .class("to-line")
+                .attr("data-lf-gen", "1")
+                .children(
+                  box(
+                    "details",
+                    "people",
+                    h.summary.children(
+                      `to ${names(to)}${cc ? `, cc ${names(cc)}` : ""}`,
+                    ),
+                    ...addressees("To", to),
+                    ...addressees("Cc", cc),
+                  ),
+                  !mail.sent &&
+                    Object.entries(KINDS).map(([kind, name]) =>
+                      button("word", name, Msg.Wrote({ kind, on: id }), "kind").attr(
+                        "aria-pressed",
+                        `${mail.head.kind === kind && answered(mail) === id}`,
+                      ),
+                    ),
+                ),
               h.div.key("words").class("words").children(words(id, node.children)),
             ),
         ],
@@ -610,67 +738,79 @@ const Triage = Html.component({
             spellcheck: "false",
             disabled: on ? undefined : "",
           })
-          .value(head[name])
-          .on("change", ({ value }) => Msg.Headed({ name, text: value })),
+          .value(model.typed?.name === name ? model.typed.text : (head[name] ?? ""))
+          .on("input", ({ value }) => Msg.Typed({ name, text: value }))
+          .on("blur", Msg.Headed()),
       );
-    const reply = (mail) =>
-      renderSource(h, mail.reply.node, {
-        attrs: {
-          hidden: mail.writing ? undefined : "",
-          inert: mail.sent ? "" : undefined,
-        },
-        children: [
-          field(mail, "to", "To"),
-          field(mail, "cc", "Cc"),
-          field(mail, "subject", "Subject"),
-          renderSource(h, mail.reply.draft),
-          mail.head.kind === "forward" &&
-            box("p", "forwarded", `Forwarded: ${mail.subject}, from ${mail.from}`),
-          box(
-            "footer",
-            "foot",
-            mail.ok
-              ? button("word", "Don’t send", Msg.Agreed({ next: false }))
-              : button("commit", "Send", Msg.Agreed({ next: false })),
-            button("word", "Discard", Msg.Wrote({ kind: "" })),
-            mail.chase.day &&
-              box(
-                "p",
-                "chase",
-                "Comes back ",
-                picker(`${mail.id}.chase`, "Comes back after sending", mail.chase.day),
-                ` ${reason({ ...mail, sent: true })}`,
-              ),
-          ),
-        ],
-      });
+    /** A reply, in the agent's draft of it or, where there is none, in a plain field. */
+    const reply = (mail) => {
+      const attrs = {
+        hidden: mail.writing ? undefined : "",
+        class: mail.sent ? "reply sent" : "reply",
+      };
+      const children = [
+        field(mail, "to", "To"),
+        field(mail, "cc", "Cc"),
+        field(mail, "subject", "Subject"),
+        mail.reply ? renderSource(h, mail.reply.draft) : field(mail, "text", ""),
+        ...elementChildren(mail.reply?.node.children)
+          .filter((child) => child !== mail.reply?.draft)
+          .map((child) => renderSource(h, child)),
+        mail.head.kind === "forward" &&
+          box("p", "forwarded", `Forwarded: ${mail.subject}, from ${mail.from}`),
+        box(
+          "footer",
+          "foot",
+          ...(mail.sent
+            ? [h.span.children("Sent"), undo("send", [mail.id])]
+            : [
+                button("commit", "Send", Msg.Filed({ verb: "send" }), "send"),
+                button("word", "Discard", Msg.Wrote({ kind: "" })),
+              ]),
+          mail.chase.day &&
+            box(
+              "p",
+              "chase",
+              "Reminder ",
+              picker(`${mail.id}.chase`, "Reminder", mail.chase.day),
+              ` ${reason({ ...mail, sent: true })}`,
+            ),
+        ),
+      ];
+      return mail.reply
+        ? renderSource(h, mail.reply.node, { attrs, children })
+        : h.section.key("reply").attrs(attrs).children(children);
+    };
     const history = (mail) => {
       const entry = ({
         id,
         on: day,
         by,
+        to,
         via,
         read: seen,
         sure,
         open: owed,
         text,
-        used,
       }) =>
         h.li
           .key(id)
           .attr("id", id)
           .children(
-            box("p", "source", `${fullDay(day)}, ${by}, ${via}`),
-            h.p.key("said").children(text, owed && box("small", "open", "open")),
+            box(
+              "p",
+              "source",
+              `${fullDay(day)}, ${by}${to ? ` to ${to}` : ""}, ${via}`,
+            ),
+            h.p.key("said").children(text, owed && box("small", "open", "still to do")),
             sure && box("p", "sure", `Read ${dayOf(seen)}. ${sure}`),
-            used && box("p", "used", `In the reply: “${used}”`),
           );
       const rest = mail.past.filter(({ bears }) => !bears);
       return h.section
         .key("history")
         .class("history")
         .children(
-          box("h4", "with", `With ${mail.from}`),
+          box("h4", "before", "Before"),
           mail.who && h.p.key("who").class("who").children(mail.who),
           h.ol
             .key("bearing")
@@ -701,18 +841,22 @@ const Triage = Html.component({
             .class("thread")
             .children(
               h.h3.key("subject").children(mail.subject || "(no subject)"),
-              mail.reply && reply(mail),
-              mail.messages.map(message),
+              !mail.messages.length && reply(mail),
+              mail.messages.flatMap((each, at) => [
+                message(mail, each, at),
+                (answered(mail) ?? "") === (each.id ?? "") && reply(mail),
+              ]),
             ),
           h.aside
             .key("about")
             .class("about")
             .children(
-              mail.gist && renderSource(h, mail.gist),
-              mail.because && renderSource(h, mail.because),
+              mail.gist && box("h4", "summary", "Summary"),
+              mail.gist &&
+                itemMarks(renderSource(h, mail.gist), `${mail.id}.summary`, null),
               mail.todo && box("h4", "to-do", "To do"),
               mail.todo && renderSource(h, mail.asks),
-              mail.past.length > 0 && history(mail),
+              (mail.past.length > 0 || mail.who) && history(mail),
             ),
         ],
       });
@@ -723,35 +867,27 @@ const Triage = Html.component({
         "div",
         "bar",
         button("word", "Back", Msg.Left(), "to-list"),
-        ...(open.sent
-          ? [h.span.children("Handed over")]
-          : [
-              !open.writing &&
-                !open.question &&
-                button(
-                  open.ok ? "word" : "commit",
-                  `${open.todo ? "Done" : "Archive"}${open.ok ? " ✓" : ""}`,
-                  Msg.Agreed({ next: false }),
-                ),
-              picker(
-                `${open.id}.when`,
-                "Put off until",
-                open.when.day,
+        open.archived
+          ? h.span.children("Archived")
+          : button(
+              open.writing ? "word" : "commit",
+              open.todo ? "Done" : "Archive",
+              Msg.Filed({ verb: "archive" }),
+            ),
+        open.archived
+          ? undo("archive", [open.id])
+          : picker(
+              `${open.id}.when`,
+              "Put off until",
+              open.when.day,
+              [
                 [
-                  [
-                    never ? "never" : "now",
-                    open.group === "back" ? "Today" : "Put off until…",
-                  ],
+                  never ? "never" : "now",
+                  open.group === "back" ? "Today" : "Put off until…",
                 ],
-                [never ? ["now", "Today"] : ["never", "Nothing to do"]],
-              ),
-              ...Object.entries(open.reply ? KINDS : {}).map(([kind, name]) =>
-                button("word", name, Msg.Wrote({ kind }), "kind").attr(
-                  "aria-pressed",
-                  `${open.head.kind === kind}`,
-                ),
-              ),
-            ]),
+              ],
+              [never ? ["now", "Today"] : ["never", "Nothing to do"]],
+            ),
       );
 
     const key = (id, keys, name, message, can = true) => ({
@@ -760,24 +896,24 @@ const Triage = Html.component({
       title: name,
       message,
       when: can,
-      travels: ["next", "previous", "agree"].includes(id),
+      travels: ["next", "previous", "send", "done"].includes(id),
       repeat: ["next", "previous"].includes(id),
     });
-    const answers = on && Boolean(open.reply);
     const rows = [
       key("next", ["j", "ArrowDown"], "Next email", Msg.Stepped({ by: 1 })),
       key("previous", ["k", "ArrowUp"], "Previous email", Msg.Stepped({ by: -1 })),
-      key("agree", ["Enter"], "Agree, and go on", Msg.Agreed({ next: true }), on),
-      key("yes", ["x"], "Agree or not", Msg.Agreed({ next: false }), on),
+      key("page", [" "], "Read on", Msg.Scrolled(), on),
+      key("send", ["Mod+Enter"], "Send", Msg.Filed({ verb: "send" }), on),
+      key("done", ["e"], "Archive, or done", Msg.Filed({ verb: "archive" }), on),
       key(
         "write",
-        ["i"],
-        "Write the reply",
+        ["r"],
+        "Reply",
         Msg.Wrote({ kind: open?.head?.kind || "reply" }),
-        answers,
+        on,
       ),
-      key("all", ["Shift+r"], "Reply all", Msg.Wrote({ kind: "all" }), answers),
-      key("forward", ["f"], "Forward", Msg.Wrote({ kind: "forward" }), answers),
+      key("all", ["a"], "Reply all", Msg.Wrote({ kind: "all" }), on),
+      key("forward", ["f"], "Forward", Msg.Wrote({ kind: "forward" }), on),
       key("put-off", ["b"], "Put off until", Msg.ChoseDay(), on),
       key("archive", ["Shift+a"], "Archive all", Msg.Archived(), can),
       key(
@@ -786,13 +922,6 @@ const Triage = Html.component({
         "Check, then accept, the changes",
         Msg.Accepted(),
         changes.length > 0,
-      ),
-      key(
-        "hand-over",
-        ["Shift+Enter"],
-        "Hand over",
-        Msg.HandedOver(),
-        agreed.length > 0,
       ),
     ];
 

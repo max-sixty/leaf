@@ -342,10 +342,14 @@ reportTest(
       const returning = () => Object.assign(new Event("pageshow"), { persisted: true });
       const leave = () =>
         window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+      const userKey = () =>
+        window.dispatchEvent(
+          Object.defineProperty(new Event("keydown"), "isTrusted", { value: true }),
+        );
       // Firefox rejects the loads a navigation aborts before any swap, and the navigation
       // may still leave the document in place, as a download or a stay at the prompt does.
-      // A fault then waits, once however often it repeats. Neither a wheel turn nor the
-      // document's own first pageshow says the reader stayed.
+      // A fault then waits, once however often it repeats. Neither a wheel turn, the
+      // document's own first pageshow nor a field a script fills says the reader stayed.
       leave();
       client.reportPageError(new Error("load a download aborted"));
       for (let poll = 0; poll < 100; poll++)
@@ -353,11 +357,12 @@ reportTest(
       startupFault("startup a download aborted");
       window.dispatchEvent(new Event("wheel"));
       window.dispatchEvent(new Event("pageshow"));
+      window.dispatchEvent(new Event("input"));
       yield* flushReports;
       assert.deepEqual(errors, []);
       assert.deepEqual(faults, []);
       // The user's next key shows the document stayed, and the faults are reported then.
-      window.dispatchEvent(new Event("keydown"));
+      userKey();
       assert.match(errors[0], /load a download aborted/);
       assert.deepEqual(faults, ["startup a download aborted"]);
       assert.equal(errors.length, 2);
@@ -368,7 +373,7 @@ reportTest(
       client.reportPageError(new Error("departing fetch canceled"));
       startupFault("departing startup canceled");
       window.dispatchEvent(new Event("pageswap"));
-      window.dispatchEvent(new Event("keydown"));
+      userKey();
       client.reportPageError(new Error("swapped document canceled"));
       yield* flushReports;
       assert.equal(errors.length, 0);

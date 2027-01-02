@@ -49,6 +49,7 @@ import {
   afterPresentation,
   alreadyShown,
   authoredPage,
+  declare,
   drawnFrom,
   heldSecret,
   onPress,
@@ -526,6 +527,18 @@ const reading = (
         starts.set(name, { markup, start: markup });
         return markup;
       };
+
+      const lfFields = () =>
+        new Map(
+          [...fieldsIn(host)].map(([name, controls]) => [
+            name,
+            { controls, start: startOf(name, controls) },
+          ]),
+        );
+      yield* Effect.acquireRelease(
+        Effect.sync(() => declare(host, { lfFields })),
+        (withdraw) => Effect.sync(withdraw),
+      );
 
       const answers = new Set<string>();
       const answered = (before: Values, hand: string | null = null) => {
@@ -1739,8 +1752,6 @@ const over = (props: Props, { mine, fields }: Model, settings: Settings): Settin
   ),
 });
 
-const named = ({ attrs }: Props) => (attrs.label ? `“${attrs.label}”` : "your choice");
-
 /** The log's settings as they stand now, with what this tab changed from the ones it had
  *  read (`logged`) over them. */
 const rebased = (logged: Settings, mine: Settings, now: Settings): Settings => ({
@@ -1756,7 +1767,6 @@ const record = ($: Step) => {
     RecordAction.withAdmission({
       verb: "tune",
       detail: { values: valuesIn(settings), ...(scripted.length && { scripted }) },
-      summary: `Changed ${named($.props)}`,
     }).pipe(Command.map((delivery) => Message.Recorded({ settings, delivery }))),
   );
 };

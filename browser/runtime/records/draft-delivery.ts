@@ -267,7 +267,9 @@ export function giveBackWords(
   const kept = joinedDraftPayload(own?.payload, payload);
   // The box the user writes in takes the words in ahead of its own (`ahead`).
   const ahead = own?.text ? words.slice(0, words.length - own.text.length) : undefined;
-  saveDraft(ctx, words, kept, { ahead, from });
+  // The draft holds the words as a part of its own only where they were put back ahead of
+  // some: words the user typed alike are theirs, and stay once the log takes these.
+  saveDraft(ctx, words, kept, { ahead, from: given ? undefined : from });
   if (reply && under !== null) clearDraft(under);
   keepWritingPlace({ context: ctx, selection: atEnd(ctx), generation: randomId() });
 }

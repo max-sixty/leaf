@@ -281,35 +281,37 @@ test.describe("kept unsent words and acts across outages", () => {
         }),
     );
 
-  test("an answer the log takes late leaves the words written after it as the draft", ({
-    browser,
-    serve,
-  }) =>
-    withContext(browser, async (user) => {
-      const served = await serve(leafPage("Trip", TWO_QUESTIONS));
-      const page = await openPage(await user.newPage(), served.baseUrl);
-      await loseSignal(page);
-      await ownAnswer(page, "how", "By boat");
-      await page.keyboard.press("Enter");
-      await expect.poll(() => keptActs(page)).toBe(1);
-      const sent = await page.evaluate(() => {
-        const [, act] = Object.entries(localStorage).find(([k]) =>
-          k.includes("lf-unsent-act:"),
-        )!;
-        return (JSON.parse(act) as { event: Record<string, unknown> }).event;
-      });
-      await ownAnswer(page, "how", "Instead try bike");
-      await unanswered(page);
-      await page.close();
-      takeBrowserErrors(page);
-      const reopened = await openPage(await user.newPage(), served.baseUrl);
-      await expect
-        .poll(() => draftTexts(reopened))
-        .toEqual(["By boat\n\nInstead try bike"]);
-      await nothingKept(reopened);
-      await postUserEvent(served.baseUrl, sent);
-      await expect.poll(() => draftTexts(reopened)).toEqual(["Instead try bike"]);
-    }));
+  for (const [later, together] of [
+    ["Instead try bike", "By boat\n\nInstead try bike"],
+    ["By boat", "By boat"],
+  ] as const)
+    test(`an answer the log takes late leaves “${later}”, written after it, as the draft`, ({
+      browser,
+      serve,
+    }) =>
+      withContext(browser, async (user) => {
+        const served = await serve(leafPage("Trip", TWO_QUESTIONS));
+        const page = await openPage(await user.newPage(), served.baseUrl);
+        await loseSignal(page);
+        await ownAnswer(page, "how", "By boat");
+        await page.keyboard.press("Enter");
+        await expect.poll(() => keptActs(page)).toBe(1);
+        const sent = await page.evaluate(() => {
+          const [, act] = Object.entries(localStorage).find(([k]) =>
+            k.includes("lf-unsent-act:"),
+          )!;
+          return (JSON.parse(act) as { event: Record<string, unknown> }).event;
+        });
+        await ownAnswer(page, "how", later);
+        await unanswered(page);
+        await page.close();
+        takeBrowserErrors(page);
+        const reopened = await openPage(await user.newPage(), served.baseUrl);
+        await expect.poll(() => draftTexts(reopened)).toEqual([together]);
+        await nothingKept(reopened);
+        await postUserEvent(served.baseUrl, sent);
+        await expect.poll(() => draftTexts(reopened)).toEqual([later]);
+      }));
 
   test(
     "comment saved before the server goes, sent after, goes when its tab ended unheard",

@@ -1,7 +1,7 @@
 /* CSS owns the document's flow and exhibit containment. This
  * document owner reads the sticky header height shared with landing geometry and
  * notifies annotation geometry after the document's native layout has changed. */
-import { Context, Effect, Layer, type Scope } from "/vendor/effect-ui.js";
+import { Context, Effect, Layer, type Scope } from "/vendor/effect.js";
 import { setRuntimeRootStyle, removeRuntimeRootStyle } from "../state/root-state.js";
 import {
   cancelRender,

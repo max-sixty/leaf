@@ -1725,6 +1725,11 @@
                   "uniqueItems": true
                 },
                 "answer": { "type": ["string", "null"], "minLength": 1 },
+                "rank": {
+                  "description": "For a position move from a revision no longer live as it arrived, the rank it takes in the one live then.",
+                  "type": "string",
+                  "pattern": "^[0-9a-z]*[1-9a-z]$"
+                },
                 "state": {
                   "type": "object",
                   "properties": {

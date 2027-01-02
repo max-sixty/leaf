@@ -6,7 +6,7 @@
  * answers window layout requests after the draw commits and passes the rest to
  * `hearHost`. `ready` announces the usable, upgraded interface. Commands that need the
  * page presented wait at their owning child capability. */
-import { Command, Component, Effect, HtmlHead, Schema } from "/vendor/effect-ui.js";
+import { Command, Component, Effect, HtmlHead, Schema } from "/vendor/effect.js";
 import { onUserInput } from "../dom/user-inputs.js";
 import { onLocationChange } from "../dom/focus.js";
 import { declaresCustomProperty } from "../lib/css-property.js";

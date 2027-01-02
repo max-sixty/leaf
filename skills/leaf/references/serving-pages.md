@@ -1,161 +1,130 @@
 # Serving pages
 
-Serve and hand over a page as `SKILL.md`, "Hand over the page", says, keeping the exact
-keyed URL `leaf server start` prints. `leaf server start --help` and `leaf page export --help` give
-the flags; this reference says when to use them and what the user should know.
+Serve and hand over pages per `SKILL.md`, "Hand over the page", always keeping the exact
+keyed URL from `leaf server start`. Run `leaf server start --help` or
+`leaf page export --help` for flags.
 
 ## Copies
 
-`leaf page export <page> -o <file>` makes a copy in one file, which doesn't follow
-the page, sends you nothing and locks its controls. For a copy the user will tick off or
-fill in as they go, add `--runtime` rather than writing a separate file: plain HTML
-controls then work while it stays open, and Leaf's own choices stay locked. An iPhone
-previews a file without running its scripts, and neither `<noscript>` nor
-`@media (scripting: none)` applies there. Images and widgets drop out, and a link to
-another part of the page asks to leave the preview. So use plain tick boxes, and keep what
-needs a script, such as a count, `hidden` until the script shows it.
+`leaf page export <page> -o <file>` bundles the page into one standalone HTML file. It
+does not follow the live page, records no new answers, and cannot export a page with a
+live sample.
 
-## Exported files
-
-When `$ARGUMENTS` asks for `--export`, build the page as a finished record ("Check and
-review" in `SKILL.md`), then run `leaf page export <page> -o <file>`, writing the file
-where the project keeps user files. Hand back the `file://` URL without starting a
-server or waiting. Exporting a live page does not end its loop, and a page with a live
-sample cannot be exported.
-
-The default export has no script, so its controls don't respond, and it shows every tab,
-under its name, and every deck card one after another. Add `--runtime` (~5 MB) when the
-reader should operate the controls, such as a playground, and will open the file in a
-browser; "Copies" says what an iPhone's preview leaves out.
-Neither file records a new choice; that needs a served page.
-
-**Privacy boundary**: An export omits all conversation records on screen and in its
-source — no threads, attachments, tasks, plan, or version notes. Everything written into
-the page markup or its bound data stays, so keep private context out of a page meant to
-be shared.
+- **Default export**: carries no script, locks interactive controls, and expands every tab
+  and deck card sequentially so everything reads in one scroll.
+- **`--runtime`** (~5 MB): when the reader should operate client-side controls (such as
+  plain HTML controls or playgrounds) in a real browser, add `--runtime` rather than
+  writing a separate file; Leaf's own choices stay locked.
+- **iPhone preview caveat**: iOS file previews block scripts without triggering
+  `<noscript>` or `@media (scripting: none)`, drop widgets and images, and prompt on
+  in-page links. Use plain checkboxes for checklists and keep script-driven elements such
+  as counts `hidden` until script reveals them.
+- **When `$ARGUMENTS` asks for `--export`**: finish checks (`SKILL.md`, "Check and
+  review"), export into the project's user-files location, and return the `file://` URL
+  without starting a server or waiting. Exporting a live page does not end its session.
+- **Privacy**: exports strip all conversation records—threads, attachments, tasks, plan,
+  and version notes—but keep everything in page markup and bound data, so remove private
+  context before sharing.
 
 ## Address and authentication
 
-The URL's key, kept in a browser cookie, covers every page on the machine. The rest of
-the URL is the page's own address, which the tab keeps and which opens the page again in
-that browser. The host and port alone open the page there too. A user who sees "Key
-required" needs the page's URL, which `leaf page list` prints. Leaf opens no public
-tunnel.
+The URL's key sets a browser cookie valid for every Leaf page on this machine. Once set,
+the bare URL or host and port reopens the page. If the user sees “Key required”, send the
+full keyed URL from `leaf page list`. Leaf opens no public tunnel.
 
-A new page serves on the `host` set in `~/.config/leaf/config.toml`. Without one, it
-serves on the address an SSH session arrived at if the session came over a private
-network, on a container's own address, and otherwise on loopback. A name set there or
-with `--host` opens the port on every interface, except that `localhost` or a loopback
-address opens it to no network. An SSH address opens it only on the network the session
-crossed. A page keeps its host and port across restarts, so its URL stays the same.
-`leaf server start` and `leaf page list` put `127.0.0.1` in place of a container's address
-and of one that the user's computer can't reach over the SSH connection your session came
-by.
+A new page binds to `host` in `~/.config/leaf/config.toml`, else the address an SSH
+session arrived at over a private network, on that network only, else a container's own
+address, else loopback. A hostname set there or with `--host` listens on every interface,
+except that `localhost` or a loopback address opens it to no network. Pages retain their
+host and port across restarts so URLs stay stable. `leaf server start` and
+`leaf page list` put `127.0.0.1` in place of an address that the user's computer can't
+reach over your session's connection, and of a container's.
 
-Behind a reverse proxy connecting over loopback, the server honors `X-Forwarded-Proto`,
-`X-Forwarded-Host` and `X-Forwarded-Prefix`. A proxy that mounts pages by path must
-strip the prefix and send `X-Forwarded-Prefix`. One that strips it without that header,
-such as `tailscale serve --set-path`, needs a port for each page (`--port`). A visible
-page holds `/api/stream` open as a stream of its updates, so the proxy must pass that
-answer through as it arrives; nginx does.
+Behind a loopback reverse proxy, Leaf honors `X-Forwarded-Proto`, `X-Forwarded-Host`, and
+`X-Forwarded-Prefix`. Path-mounting proxies must strip the prefix and send
+`X-Forwarded-Prefix`; proxies that cannot, such as `tailscale serve --set-path`, need one
+`--port` per page. Ensure the proxy streams `/api/stream` without buffering, as nginx
+does.
 
 ## Unreachable URLs and `--host`
 
-Where the user's browser may be on another computer, `leaf server start` prints the
-`ssh` command that opens the page there, which goes in the message that gives the link.
-Run it again if the user has moved, such as from the office to home: it answers for the
-connection your session now has. Claude Code started before the move, as in `tmux`, still
-has the old one.
-
-Where no tunnel will do, restart with `leaf server start <page> --host <name>` and a name
-their browser can reach. That opens every Leaf page this computer serves to that
-network, where anyone who gets the link can read them all and act on them as the user, so
-ask first. An overlay-network name works even where this machine can't resolve it, and a
-container with a published port takes the name of the machine that runs it. Export the page if no route works.
-
-A user who always opens pages by the same name can set `host = "<reachable-name>"` once
-in `~/.config/leaf/config.toml`.
+- **SSH forward**: where the user's browser may be on another computer,
+  `leaf server start` prints the `ssh` command that opens the page there. Give it in the
+  message that gives the link. Run `leaf server start` again if the user has moved, such
+  as from the office to home: it answers for your session's connection now. A Claude Code
+  that started before the move, as in `tmux`, still has the old one.
+- **Change host**: where no tunnel will do, restart with
+  `leaf server start <page> --host <reachable-name>`. Overlay names work even if
+  unresolved locally, and a container with a published port uses its host's name. Ask
+  first, because this exposes every Leaf page served on this machine to that network,
+  where anyone with the link can read and act as the user. Users with a permanent host can
+  set `host = "<reachable-name>"` in `~/.config/leaf/config.toml`. Export if no route
+  works.
 
 ## Claude cloud sessions
 
-A browser can't reach the machine a Claude Code cloud session runs on, unless both join
-the user's Tailscale network. The user sets that up once, in an environment for sessions
-that serve pages:
+Cloud sessions are reachable only if both the cloud box and the user's devices share
+Tailscale. One-time environment setup:
 
-1. In Tailscale's [access controls](https://console.tailscale.com/admin/acls/file), add
-   `"tagOwners": {"tag:leaf": ["autogroup:admin"]}`, and change `"src": ["*"]` to
-   `"src": ["autogroup:member"]` in the rule that allows everything. The user's devices
-   can then open pages on a cloud machine, which can reach none of them.
+1. In Tailscale [access controls](https://console.tailscale.com/admin/acls/file), add
+   `"tagOwners": {"tag:leaf": ["autogroup:admin"]}` and narrow the allow-all rule from
+   `"src": ["*"]` to `"src": ["autogroup:member"]` so user devices reach `tag:leaf`
+   machines without exposing devices back.
 2. In [trust credentials](https://console.tailscale.com/admin/settings/trust-credentials),
-   generate an OAuth credential with write access to auth keys and the tag `tag:leaf`.
-3. In the environment's settings at [claude.ai/code](https://claude.ai/code), keep
-   network access limited with package managers allowed, add `*.tailscale.com` to the
-   allowed domains, set the variable `TS_AUTHKEY` to the credential's client secret, and
-   make this the setup script. Claude may ask the user to sign in again before it saves,
-   and **Done** in the variables box saves nothing until **Save changes**. Its warning
-   against secrets there is about others who use the environment. Anyone who reads this
-   secret can add machines to the user's network, but only as `tag:leaf`, which reach
-   none of the user's devices.
+   create an OAuth credential with write access to auth keys tagged `tag:leaf`.
+3. In [claude.ai/code](https://claude.ai/code) environment settings, keep limited network
+   access with package managers allowed, allow `*.tailscale.com`, set `TS_AUTHKEY` to the
+   OAuth client secret, and set the setup script below. Note that Claude may ask the user
+   to sign in again before saving, **Done** in the variables box does not save until
+   **Save changes**, and its warning against secrets refers to others who share the
+   environment. Anyone reading `TS_AUTHKEY` can add machines to the network only as
+   `tag:leaf`, which cannot reach the user's devices.
 
    ```bash
    set -o pipefail
    curl -fsSL https://raw.githubusercontent.com/max-sixty/leaf/main/skills/leaf/scripts/claude-cloud.sh | bash
    ```
 
-A session started there has Leaf installed, and the links it gives open on the user's
-devices while the session's machine runs. The machine stops about five minutes after the
-session's last work. Once a message to the session starts it again, the agent can serve
-its pages at the same links.
+Pages stay reachable while the cloud machine runs. It stops about five minutes after idle,
+and a new message wakes it so the agent can serve its pages at the same links.
 
 ## Leaf updates
 
-A running server keeps the Leaf it started under, and goes on taking the user's input,
-until the holding session's next prompt after an update or a `leaf server start` from
-another Leaf restarts it at the same URL and reloads open tabs. A prompt leaves the
-server of a page the user has on screen until a later prompt finds it out of sight. To
-have the page use something only the newer Leaf has, run `leaf server start <page>`. In
-Codex, a prompt restarts a server only once the user has trusted the updated hooks. No
-prompt restarts a page no session holds, so run `leaf server start <page>` for a
-persistent one.
+Running servers keep their starting Leaf version, and go on taking the user's input, until
+restarted—on the holding session's next prompt when the page is not on screen, or via
+`leaf server start <page>`. Run `leaf server start <page>` directly to pick up new
+features or restart a persistent page; Codex waits until updated hooks are trusted.
 
-A page carries the page protocol of the Leaf that last wrote it. After an update that
-raises the protocol, Leaf upgrades the page at the holding session's next turn or write
-command, keeping its log and source, and no older Leaf opens it from then on. Where Leaf
-refuses instead, as for a page whose log it can't read, that another live session holds
-or that a later Leaf saved, the refusal says what to do. Run `leaf page check` after an
-update, with `--render` for page widgets, to catch what changed.
+When a Leaf update raises the page protocol, the next turn or write command upgrades the
+page in place, and older Leaf versions can no longer open it. Where Leaf refuses
+instead—as for a page whose log it can't read, that another live session holds, or that a
+later Leaf saved—the refusal says what to do. Run `leaf page check`, with `--render` for
+widgets, after an update to catch breaking changes.
 
 ## Page lifetime
 
-In an agent session, a new page starts with `session` lifetime, and later starts keep the
-lifetime it has. Outside one, a start leaves a running server's lifetime alone and
-otherwise serves the page as `persistent`. A `session` page stops when no live session
-holds it, and `leaf server start <page>` in a later session brings it back with all that
-was recorded on it, so a user needn't be warned that it stops. A `persistent` page runs
-until `leaf server stop <page>`.
+In an agent session, a new page starts with `session` lifetime and later starts keep its
+current lifetime; it stops when no live session holds it, and running
+`leaf server start <page>` later restores all recorded state, so no warning is needed.
+Outside a session, a start leaves a running server's lifetime alone and otherwise serves
+as `persistent`, running until `leaf server stop <page>`. Pass
+`--lifetime session|persistent` to change lifetime without restarting: `session` claims
+the page and needs an agent session, whereas `persistent` claims nothing, so tell the user
+when handing one over that input reaches an agent only if a session holds or claims the
+page. While the holding session's watcher runs, it restarts a dead enabled server at the
+same URL; a server that dies with no watcher running stays down until the watcher runs
+again or `leaf server start <page>` restarts it.
 
-`--lifetime session` or `--lifetime persistent` changes a page's lifetime without
-restarting a running server. `session` claims the page, so it needs an agent session.
-`persistent` claims nothing, so the page's input reaches an agent only if a session already
-holds the page or claims it later. Tell the user when you hand one over.
-
-While the holding session's watcher runs, it restarts a dead enabled server at the
-same URL. A server that dies while no watcher runs, as when the harness retires an idle
-session's process, stays down until the watcher runs again or `leaf server start
-<page>` restarts it.
-
-A page's log and revisions are never compacted. If a long-running page's history makes
-loads noticeably slow, start a fresh page. Act on the user's pending choices first. Then
-write the outcomes still needed and the open work into the new page's markup, since
-recorded widget state and threads don't carry over. Link the old page for its history,
+Logs and revisions are never compacted. If history noticeably slows loads on a long-lived
+page, act on pending user choices, carry open work and standing outcomes into a fresh
+page's markup—widget state and threads do not transfer—link the old page for history,
 serve the new one with the same lifetime, and close and stop the old one.
 
 ## Taking up a page from another session
 
-1. Run `leaf page list` to find the page. It leaves out a page its session closed, whose
-   directory is still there.
-2. Run `leaf server start <page>`, which serves the page and claims it. If another live
-   session holds it, that is refused: once the user asks for the page here, take it over
-   with `leaf page claim <page>`.
-3. Read `leaf page state <page>` and the file `active.file` names
-   (`authoring-revisions.md`, "Read before editing").
+1. Find it with `leaf page list`; closed pages are omitted though their directories
+   remain.
+2. Run `leaf server start <page>` to serve and claim it. If another live session holds it,
+   take over with `leaf page claim <page>` once the user asks.
+3. Read `leaf page state <page>` and `active.file` (`authoring-revisions.md`, "Read before
+   editing").

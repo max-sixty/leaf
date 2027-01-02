@@ -2996,7 +2996,8 @@ img[data-lf-media-zoom] {
    changed margin suppresses the anchoring that holds that row in place. So a list's own
    sheet says how far its bands reach, and leaves the gaps to these rules. */
 .lf-rows-group > .lf-rows-head {
-  margin-block: var(--lf-sp-1);
+  margin-block-start: var(--lf-sp-1);
+  margin-block-end: var(--lf-sp-1);
 }
 .lf-rows-group:not(.lf-rows-group:not([hidden], :empty) ~ *)
   > .lf-rows-head:first-child {

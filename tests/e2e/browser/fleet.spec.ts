@@ -1712,7 +1712,7 @@ test.describe("the summary", () => {
     await listPages(page, PAGES);
     await openPage(page, withPage(served.url, "summary"));
     const { view, list, row, rows, title } = summaryOf(page);
-    const resolved = list.getByRole("button", { name: "Resolved" });
+    const resolved = list.locator("[aria-expanded]", { hasText: "Resolved" });
     const stood = await rows.allInnerTexts();
     const middle = stood.findIndex((words) => words.includes("which bracket fits?"));
 

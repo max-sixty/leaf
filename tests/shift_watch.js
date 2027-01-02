@@ -7,9 +7,9 @@
 // modeled in general for any markup, never for one shape Leaf ships: scrolling,
 // which layout coordinates remove, except where it carries the control a gesture was
 // made on (Scrolls a gesture makes); sticky positioning, through its scroller's travel;
-// CSS anchor positioning, through its anchor's scroll; and native animation that a
-// scroll drives or an input began (Each trusted gesture), through sampled translation
-// or reflow from size changes.
+// CSS anchor positioning, through its anchor's scroll; and native animation that an
+// input began (Each trusted gesture), through sampled translation or reflow from size
+// changes.
 // Beside those, it credits only what that rule itself declares:
 // a gesture's rendering, the document while it parses, the page before it
 // presents or as it returns from a hidden tab, runtime regions declared with
@@ -127,20 +127,8 @@
 // own box, such as the label a growing button centers, by an amount between the moves
 // of that box's two edges (`innerReflow`). A mark pinned to a frame that the box sizes
 // is credited with the move of the edge it keeps its distance from (`frameOf`). Its
-// continued lifetime never owns unrelated page movement. A script re-times motion by cancelling
-// an effect and beginning another in its place in the same task. The new effect
-// continues that motion where it has the cancelled effect's target and moving
-// properties, ends at the same values in its last keyframe, and starts within a pixel
-// of each translation the cancelled effect drew when cancelled. It keeps the cancelled
-// effect's beginning and owners, though news may have sealed their credit since. Its
-// sampled translation runs on from the cancelled effect's, never through the return
-// to underlying style that no frame drew between them. One that starts or ends
-// elsewhere is new motion.
-// Native scroll effects belong to their retained scroll source, regardless of the
-// gesture that created them. Stable timeline bindings and translation trajectories
-// credit only source-collinear travel bounded by that source's viewport scroll.
-// A uniform keyframe origin rebase is removed from the sampled translation, so a
-// compensated placement cannot erase its scroll cause or adopt unrelated motion.
+// continued lifetime never owns unrelated page movement, and an effect a script begins
+// in place of one it cancels is new motion.
 // News starts passive rendering except the first frame shared with the gesture.
 // A typing field is observed at its native edit start, independently of Chrome's
 // clipped or shadowed source rectangles. Its subject, protected reading/control and
@@ -151,10 +139,9 @@
 // Continuing translation is credited from sampled animated property values, not
 // the ancestor's whole box: independent movement of it or its children still fails.
 // This proof supports unique replace effects with pure transform translation, a
-// `translate` in pixels or percentages of the border box (including a directly bound
-// inline custom property), a pixel-only stylesheet consumer of an inherited custom
-// property, or pixel left/top/marginLeft/marginTop. Scale, rotation and
-// composed effects receive no inferred translation credit.
+// `translate` in pixels or percentages of the border box, or pixel
+// left/top/marginLeft/marginTop. Scale, rotation and composed effects,
+// and a translation a custom property drives, receive no inferred translation credit.
 //
 // Runs of motion. Movement without input is judged from the sensor's own readings,
 // which add up a slow animation's steps and run in every engine, rather than relying on
@@ -291,8 +278,8 @@
 // written before the surface follows the travel it answers is paid by that travel, and
 // a scroll that reverses keeps its credit (`native_camera`). A native
 // transition counts as the user's only when an open gesture or landing owns it, by the
-// rule `tick` uses, so a script that closes a `<details>` on its own fails while a fold
-// the user made is credited (`nativeClosures`). A new credit branch comes with two tests
+// rule `tick` uses, so a script that folds a box on its own fails while a fold
+// the user made is credited. A new credit branch comes with two tests
 // in `tests/e2e/browser/render-shift-watch.spec.ts`: one where nothing travels, and one
 // where drift spans several frames.
 //
@@ -372,32 +359,10 @@ export function watchShifts({
     "grid",
     "table",
   ]);
-  // Retain the consumer through finish cleanup. Replacing it while the effect is
-  // active cannot borrow the animation's input ownership.
-  const translationBindings = new WeakMap();
-  const animationProperties = (animation) => {
-    const keys = [
-      ...new Set((animation.effect?.getKeyframes() ?? []).flatMap(Object.keys)),
-    ];
-    const properties = keys.filter((key) => GEOMETRY.test(key));
-    // A registered property can drive a native translate indirectly. Read the
-    // resulting translate, rather than treating its custom-property value as
-    // geometry; the box motion uses this to keep translate and clip in one clock.
-    if (!translationBindings.has(animation)) {
-      const consumer = animation.effect?.target?.style.translate ?? "";
-      const vars = new Set(
-        [...consumer.matchAll(/var\(\s*(--[-\w]+)/g)].map((match) => match[1]),
-      );
-      translationBindings.set(
-        animation,
-        !properties.includes("translate") && keys.some((key) => vars.has(key))
-          ? consumer
-          : null,
-      );
-    }
-    if (translationBindings.get(animation)) properties.push("translate");
-    return properties;
-  };
+  const animationProperties = (animation) =>
+    [...new Set((animation.effect?.getKeyframes() ?? []).flatMap(Object.keys))].filter(
+      (key) => GEOMETRY.test(key),
+    );
   // Use the runtime's rendered ancestry, including forwarding slots and shadow hosts. A
   // light child of a host whose closed shadow root the watch saw attached renders in a
   // slot there too, though `assignedSlot` names none from outside, as an editor's
@@ -437,8 +402,7 @@ export function watchShifts({
   // An animation that can move a box: one of its keyframes sets a geometric property.
   const moves = (animation) =>
     animationProperties(animation).length > 0 ||
-    GEOMETRY.test(animation.transitionProperty ?? "") ||
-    inheritedBindings(animation).length > 0;
+    GEOMETRY.test(animation.transitionProperty ?? "");
   // Every animation in the composed tree: the document's own list leaves out those
   // whose targets are in shadow trees, so each connected shadow root adds its own.
   const allAnimations = () => [
@@ -649,12 +613,11 @@ export function watchShifts({
       }
     return names;
   };
-  // A direct translation consumer is proved from declarations, not a coincidental
-  // equality of computed values. Keep the existing conservative cascade tiers:
-  // every candidate in the winning tier must name the same animated variable.
-  // Several `properties` are aliases the cascade treats as one, as a physical inset and
-  // the logical one its writing mode maps onto the same side: their declarations share
-  // each tier.
+  // The values the cascade's winning tier declares for `properties`, for a credit proved
+  // from declarations rather than from computed values that happen to agree. Several
+  // `properties` are aliases the cascade treats as one, as a physical inset and the
+  // logical one its writing mode maps onto the same side: their declarations share each
+  // tier.
   const declaredValues = (node, ...properties) => {
     const inline = properties
       .filter((property) => node.style.getPropertyValue(property))
@@ -664,130 +627,6 @@ export function watchShifts({
     const rules = declaredRules(node, properties, inline.length > 0);
     if (rules.important.length) return rules.important;
     return inline.length ? inline.map(({ value }) => value) : rules.normal;
-  };
-  const inheritedConsumers = new WeakMap();
-  const findConsumers = (target, keys) => {
-    keys = keys.filter((key) => key.startsWith("--"));
-    const consumers = [];
-    if (target && keys.length) {
-      const trees = [
-        target,
-        ...[...eachRoot()].filter((root) => {
-          for (let at = root.host; at; at = up(at)) if (at === target) return true;
-          return false;
-        }),
-      ];
-      for (const node of new Set(
-        trees.flatMap((tree) => [
-          ...(tree instanceof Element ? [tree] : []),
-          ...tree.querySelectorAll("*"),
-        ]),
-      )) {
-        const values = declaredValues(node, "translate");
-        const key = keys.find(
-          (key) =>
-            values.length && values.every((value) => value.trim() === `var(${key})`),
-        );
-        if (key) consumers.push({ node, key });
-      }
-    }
-    return consumers;
-  };
-  const inheritedBindings = (animation) => {
-    if (!inheritedConsumers.has(animation))
-      inheritedConsumers.set(
-        animation,
-        translationBindings.get(animation)
-          ? []
-          : findConsumers(animation.effect?.target, [
-              ...new Set((animation.effect?.getKeyframes() ?? []).flatMap(Object.keys)),
-            ]),
-      );
-    return inheritedConsumers.get(animation);
-  };
-  const consumerOrigins = (bindings) =>
-    new Map(
-      bindings.map(({ node }) => [
-        node,
-        animatedValue(node, getComputedStyle(node), "translate"),
-      ]),
-    );
-  const inheritedReading = (animation, binding, returning) => {
-    const { node, key } = binding,
-      target = animation.effect.target;
-    if (
-      animation.effect.composite !== "replace" ||
-      animation.effect
-        .getKeyframes()
-        .some(
-          (frame) => frame.composite && !["auto", "replace"].includes(frame.composite),
-        ) ||
-      scrollBinding(animation) ||
-      target
-        .getAnimations()
-        .some(
-          (other) =>
-            other !== animation &&
-            other.effect?.getKeyframes().some((frame) => key in frame),
-        )
-    )
-      return null;
-    const values = declaredValues(node, "translate");
-    if (
-      !node.isConnected ||
-      !values.length ||
-      !values.every((value) => value.trim() === `var(${key})`)
-    )
-      return null;
-    let reached = false;
-    for (let at = node; at; at = up(at)) {
-      if (at === target) {
-        reached = true;
-        break;
-      }
-      // An override, including an independent animation, breaks inherited source
-      // ownership even when its numeric trajectory happens to match.
-      if (
-        declaredValues(at, key).length ||
-        at
-          .getAnimations()
-          .some(
-            (other) =>
-              other !== animation &&
-              other.effect?.getKeyframes().some((frame) => key in frame),
-          )
-      )
-        return null;
-    }
-    if (
-      !reached ||
-      node
-        .getAnimations()
-        .some(
-          (other) =>
-            other !== animation && animationProperties(other).includes("translate"),
-        )
-    )
-      return null;
-    const style = getComputedStyle(node);
-    if (style.getPropertyValue(key) !== getComputedStyle(target).getPropertyValue(key))
-      return null;
-    const value = animatedValue(node, style, "translate");
-    const expected = animationTranslation(
-      "translate",
-      style.getPropertyValue(key).trim(),
-    );
-    const actual = animationTranslation("translate", value);
-    if (
-      !expected ||
-      !actual ||
-      expected.left !== actual.left ||
-      expected.top !== actual.top
-    )
-      return null;
-    if (returning && origins.get(animation)?.consumers?.get(node) !== value)
-      return null;
-    return { node, key, value, axes: translationAxes(node) };
   };
   // A popover shown with a `source` takes it as its implicit anchor, which
   // `position-anchor: auto` follows and which no style or property names afterwards,
@@ -970,52 +809,8 @@ export function watchShifts({
   const announce = () => {
     unread = fresh = true;
   };
-  // Chrome animates native details' ::details-content without exposing that
-  // transition through getAnimations(). Keep the closure through its final painted
-  // frame: a loaded browser can paint the last size change after the nominal CSS
-  // duration, and the layout-shift observer reports that paint later still.
-  const nativeClosures = new Map();
-  const durationMs = (value) =>
-    Math.max(
-      0,
-      ...value.split(",").map((part) => {
-        const time = part.trim();
-        return (parseFloat(time) || 0) * (time.endsWith("ms") ? 1 : 1000);
-      }),
-    );
   const observeWrites = (records) => {
-    if (!records.length) return;
-    const at = nativePerformance.now();
-    for (const record of records) {
-      const node = record.target;
-      if (
-        record.type !== "attributes" ||
-        record.attributeName !== "open" ||
-        !(node instanceof HTMLDetailsElement)
-      )
-        continue;
-      if (node.open) {
-        nativeClosures.delete(node);
-        continue;
-      }
-      const style = getComputedStyle(node, "::details-content");
-      if (
-        !style.transitionProperty
-          .split(",")
-          .some((name) => name.trim() === "block-size")
-      )
-        continue;
-      const duration = durationMs(style.transitionDuration);
-      if (duration)
-        nativeClosures.set(node, {
-          until: at + duration,
-          settledAt: null,
-          owned:
-            Boolean(open && !open.told) ||
-            [...landing].some((rendering) => !rendering.told),
-        });
-    }
-    announce();
+    if (records.length) announce();
   };
   const writes = new MutationObserver(observeWrites);
   // Input, scrolling, loads and native element state, heard in each tree they are
@@ -1440,64 +1235,6 @@ export function watchShifts({
       },
     };
   };
-  const scrollBinding = (animation) => {
-    const timeline = animation.timeline;
-    if (
-      typeof window.ScrollTimeline !== "function" ||
-      !(timeline instanceof ScrollTimeline) ||
-      !(timeline.source instanceof Element)
-    )
-      return null;
-    const source = timeline.source;
-    const style = getComputedStyle(source);
-    const vertical = !style.writingMode.startsWith("horizontal");
-    const axis =
-      timeline.axis === "block"
-        ? vertical
-          ? "x"
-          : "y"
-        : timeline.axis === "inline"
-          ? vertical
-            ? "y"
-            : "x"
-          : timeline.axis;
-    // Typed CSS values have no enumerable value in JSON. Retain their unit and
-    // value, including percent animation ranges and pixel view-timeline insets.
-    const signature = JSON.stringify(
-      {
-        axis,
-        writingMode: style.writingMode,
-        direction: style.direction,
-        axes: scrollAxes(source),
-        width: source.clientWidth,
-        height: source.clientHeight,
-        scrollWidth: source.scrollWidth,
-        scrollHeight: source.scrollHeight,
-        start: timeline.startOffset,
-        end: timeline.endOffset,
-        inset: timeline.inset,
-        timing: animation.effect.getTiming(),
-        rangeStart: animation.rangeStart,
-        rangeEnd: animation.rangeEnd,
-        playbackRate: animation.playbackRate,
-        startTime: animation.startTime,
-      },
-      // Firefox lacks CSSUnitValue.
-      (_, value) =>
-        typeof CSSUnitValue === "function" && value instanceof CSSUnitValue
-          ? { value: value.value, unit: value.unit }
-          : value,
-    );
-    return {
-      timeline,
-      effect: animation.effect,
-      target: animation.effect.target,
-      source,
-      subject: timeline.subject,
-      axis,
-      signature,
-    };
-  };
   // A finishing owner may retire its held native effect before the next frame.
   // Read its actual final properties in the finished-promise checkpoint, while
   // that effect still applies, using the same eligibility proof as frame samples.
@@ -1546,26 +1283,17 @@ export function watchShifts({
   Element.prototype.animate = function (...args) {
     announce();
     const values = underlying(this);
-    const frames = Array.isArray(args[0]) ? args[0] : [args[0] ?? {}];
-    const bindings = findConsumers(this, [...new Set(frames.flatMap(Object.keys))]);
-    const consumers = consumerOrigins(bindings);
     const at = nativePerformance.now();
     const animation = animate.apply(this, args);
     beganAt.set(animation, { at });
-    animationProperties(animation);
-    inheritedConsumers.set(
+    origins.set(
       animation,
-      translationBindings.get(animation) ? [] : bindings,
-    );
-    origins.set(animation, {
-      ...Object.fromEntries(
+      Object.fromEntries(
         animationProperties(animation)
           .filter((property) => property in values)
           .map((property) => [property, values[property]]),
       ),
-      consumers,
-    });
-    continueMotion(animation);
+    );
     claim(animation);
     return animation;
   };
@@ -1581,13 +1309,11 @@ export function watchShifts({
         this.effect.getComputedTiming().progress === null
           ? underlying(this.effect.target, this)
           : null;
-      if (origin) origin.consumers = consumerOrigins(inheritedBindings(this));
       const at = nativePerformance.now();
       const result = original.apply(this, args);
       if (beginning) {
         beganAt.set(this, { at });
         if (origin) origins.set(this, origin);
-        continueMotion(this);
         claim(this);
       }
       return result;
@@ -1659,7 +1385,6 @@ export function watchShifts({
       const returning =
         animation === ending && effect.getComputedTiming().progress === null;
       const origin = origins.get(animation);
-      const binding = translationBindings.get(animation);
       // A CSS transition ends at its destination keyframe rather than returning to an
       // animate() origin; verify the destination keyframe when resolvable, and accept
       // unresolved calc() endpoints directly on normal completion.
@@ -1685,10 +1410,6 @@ export function watchShifts({
             (property) =>
               replace &&
               uses.get(effect.target)?.get(property) === 1 &&
-              (property !== "translate" ||
-                !binding ||
-                effect.target.style.translate === binding ||
-                returning) &&
               (!returning ||
                 matchesReturn(property, animatedValue(effect.target, style, property))),
           )
@@ -1699,11 +1420,6 @@ export function watchShifts({
         at,
         values,
         axes: translationAxes(effect.target),
-        scroll: scrollBinding(animation),
-        keyframes: effect.getKeyframes(),
-        consumers: inheritedBindings(animation).map((binding) =>
-          inheritedReading(animation, binding, returning),
-        ),
       });
       pruneSamples(readings);
       animated.set(animation, readings);
@@ -1711,126 +1427,20 @@ export function watchShifts({
   };
   // A cancelled no-fill effect returns to its underlying style before the next
   // frame. Keep both sides of that native change while the effect still names its
-  // target; getAnimations() no longer includes it after cancel(). The side before is
-  // what it drew at the cut, which an effect the same task begins in its place may
-  // continue from (`continueMotion`), so the effect and that reading are kept until
-  // the task ends.
-  let cuts = null;
+  // target; getAnimations() no longer includes it after cancel().
   const cancel = Animation.prototype.cancel;
   Animation.prototype.cancel = function (...args) {
     const applied =
       this.effect?.target &&
       moves(this) &&
       this.effect.getComputedTiming().progress !== null;
-    const at = nativePerformance.now();
-    if (applied) readMotion(at);
-    const drawn = animated.get(this)?.at(-1);
+    if (applied) readMotion(nativePerformance.now());
     const result = cancel.apply(this, args);
     if (applied) {
       readMotion(nativePerformance.now(), this);
       announce();
-      if (drawn?.at === at) {
-        if (!cuts) {
-          cuts = [];
-          endOfTask(() => {
-            cuts = null;
-          });
-        }
-        cuts.push({ animation: this, drawn });
-      }
     }
     return result;
-  };
-  // Each translation a reading holds, by what it moves: the target's own properties
-  // and each bound consumer's translate.
-  const placements = (reading) =>
-    new Map([
-      ...Object.entries(reading.values).map(([property, value]) => [
-        property,
-        animationTranslation(property, value),
-      ]),
-      ...reading.consumers.flatMap((consumer) =>
-        consumer
-          ? [[consumer.node, animationTranslation("translate", consumer.value)]]
-          : [],
-      ),
-    ]);
-  // Whether a replacement starts where the cancelled effect was drawn, each translation
-  // within the pixel `moved` ignores.
-  const startsWhereDrawn = (drawn, start) => {
-    const was = placements(drawn),
-      now = placements(start);
-    return (
-      was.size > 0 &&
-      was.size === now.size &&
-      [...was].every(([key, at]) => {
-        const next = now.get(key);
-        return (
-          at &&
-          next &&
-          Math.abs(next.left - at.left) < 1 &&
-          Math.abs(next.top - at.top) < 1
-        );
-      })
-    );
-  };
-  // The last keyframe's value of each key that moves an effect's target, a geometric
-  // property or a custom property a translation reads.
-  const destination = (animation) => {
-    const read = new Set(
-      [
-        ...(translationBindings.get(animation) ?? "").matchAll(/var\(\s*(--[-\w]+)/g),
-      ].map((match) => match[1]),
-    );
-    for (const { key } of inheritedBindings(animation)) read.add(key);
-    return JSON.stringify(
-      Object.entries(animation.effect?.getKeyframes().at(-1) ?? {}).filter(
-        ([key]) => GEOMETRY.test(key) || read.has(key),
-      ),
-    );
-  };
-  // A replacement that continues a cancelled effect (the header's "Each trusted
-  // gesture") takes three things from it: the cancelled effect's ledger up to the cut,
-  // its beginning, and its owners.
-  const continuations = new WeakMap();
-  const continueMotion = (replacement) => {
-    if (!cuts) return;
-    const target = replacement.effect?.target;
-    const properties = animationProperties(replacement);
-    const end = destination(replacement);
-    const same = (other) =>
-      other.length === properties.length &&
-      other.every((property) => properties.includes(property));
-    const index = cuts.findIndex(
-      ({ animation }) =>
-        animation !== replacement &&
-        animation.effect?.target === target &&
-        same(animationProperties(animation)) &&
-        destination(animation) === end,
-    );
-    if (index === -1) return;
-    const { animation: cancelled, drawn } = cuts[index];
-    readMotion(nativePerformance.now());
-    const readings = animated.get(replacement);
-    if (!readings?.length || !startsWhereDrawn(drawn, readings[0])) return;
-    cuts.splice(index, 1);
-    const history = animated.get(cancelled);
-    animated.set(replacement, [
-      ...history.slice(0, history.indexOf(drawn) + 1),
-      ...readings,
-    ]);
-    beganAt.set(replacement, beganAt.get(cancelled));
-    // A replayed effect that an earlier one had continued begins a motion of its own,
-    // so that link no longer leads anywhere (and would loop `continued`).
-    continuations.delete(replacement);
-    continuations.set(cancelled, replacement);
-    for (const rendering of renderings)
-      if (rendering.own.has(cancelled)) rendering.own.add(replacement);
-  };
-  // The effect a motion runs on now: the last replacement that continued it.
-  const continued = (animation) => {
-    while (continuations.has(animation)) animation = continuations.get(animation);
-    return animation;
   };
   // Unchanged frames: the last complete reading's population, the ledger entries
   // appended so far, the unannounced frames in a row, and what the last read saw.
@@ -1885,19 +1495,6 @@ export function watchShifts({
     // its scroller scrolls or its layout changes, which announce themselves, so it
     // reads completely only on those frames, as the contents' window does in lf-toc.
     const animations = allAnimations();
-    for (const [node, closure] of nativeClosures) {
-      if (!node.isConnected) {
-        nativeClosures.delete(node);
-        continue;
-      }
-      if (closure.settledAt !== null || at < closure.until) continue;
-      // The size can read 0 before a discrete `content-visibility` transition ends
-      // and the browser skips the content, which changes the population with no
-      // event to announce it, so the closure lasts until both have settled.
-      const content = getComputedStyle(node, "::details-content");
-      if (parseFloat(content.blockSize) === 0 && content.contentVisibility === "hidden")
-        closure.settledAt = at;
-    }
     const timed = animations.filter(
       ({ playState, timeline }) =>
         playState === "running" &&
@@ -1906,13 +1503,10 @@ export function watchShifts({
           timeline instanceof ScrollTimeline
         ),
     );
-    const closing = [...nativeClosures.values()].some(
-      ({ settledAt }) => settledAt === null,
-    );
-    const running = timed.length > 0 || closing;
+    const running = timed.length > 0;
     // Whether a box is still moving on its own clock, which keeps a run of motion going
     // through a frame that changes no reading (`audit`).
-    const moving = closing || timed.some(moves);
+    const moving = timed.some(moves);
     observeWrites(writes.takeRecords());
     // A child frame reads completely on every frame, since its embedding page can
     // hide or move it without telling it; only a hidden tab announces itself here.
@@ -2022,10 +1616,7 @@ export function watchShifts({
           start: time,
           on: focusHeld(),
           nodes,
-          motion: animations.filter(
-            (animation) =>
-              animated.get(animation)?.at(-1)?.scroll || isAppendTailUnfold(animation),
-          ),
+          motion: animations.filter(isAppendTailUnfold),
           moving,
           complete: true,
         }
@@ -3036,7 +2627,6 @@ export function watchShifts({
     document.querySelector("script[data-lf-entry]") !== null;
   const permittedReflow = ({ node, previousRect, currentRect }, around, slack = 1) => {
     const element = node?.nodeType === Node.TEXT_NODE ? up(node) : node;
-    if (around.length !== 3) return false;
     const regions = new Set(
       around.flatMap(({ at }) =>
         ancestryAt(element, at).filter((ancestor) => {
@@ -3051,8 +2641,8 @@ export function watchShifts({
       const screen = around.map(({ at }) => boxAt(node, at));
       return (
         rects.every(Boolean) &&
-        (rects.every((rect) => !moved(rect, rects[2], slack)) ||
-          screen.every((rect) => !moved(rect, screen[2], slack)))
+        (rects.every((rect) => !moved(rect, rects[1], slack)) ||
+          screen.every((rect) => !moved(rect, screen[1], slack)))
       );
     };
     // Each declaration owns its actual box. Nested regions keep every enclosing
@@ -3107,9 +2697,8 @@ export function watchShifts({
   // message that joined lifts its head too (`appendGrowth`).
   const permittedWidening = ({ node, previousRect, currentRect }, around) => {
     const element = node?.nodeType === Node.TEXT_NODE ? up(node) : node;
-    if (around.length !== 3) return false;
     const first = around[0].at,
-      last = around[2].at;
+      last = around[1].at;
     const inside = (rect, frame) =>
       rect.left >= frame.left - 1 &&
       rect.top >= frame.top - 1 &&
@@ -3207,15 +2796,14 @@ export function watchShifts({
         owner.hasAttribute("data-lf-thread") && ancestryAt(source, at).includes(owner),
     );
   const appendGrowth = (around, animations = []) => {
-    if (around.length !== 3) return [];
     const first = around[0].at,
-      last = around[2].at;
+      last = around[1].at;
     // How far a standing scrollport's head has risen by `at`, which its holdings'
     // layout coordinates are read net of.
     let lift = () => 0;
     const read = (node, at, screen = false) => {
       if (screen) return standing(node, at);
-      const rect = restingLayout(node, at);
+      const rect = layoutAt(node, at);
       if (!rect) return rect;
       const by = lift(at);
       return { ...rect, top: rect.top - by, bottom: rect.bottom - by };
@@ -3249,7 +2837,7 @@ export function watchShifts({
       placedOwner && ancestryAt(node, last).includes(placedOwner) ? placed : 0;
     // `node`'s box on screen at `at`, net of its placement.
     const standing = (node, at) => {
-      const rect = restingBox(node, at);
+      const rect = boxAt(node, at);
       const by = at === last ? placement(node) : 0;
       return (
         rect && {
@@ -3268,7 +2856,7 @@ export function watchShifts({
     const headRise = (node) => {
       const rects = around.map(({ at }) => standing(node, at));
       if (!rects.every(Boolean)) return 0;
-      const rise = rects[0].top - rects[2].top;
+      const rise = rects[0].top - rects[1].top;
       return rise > 1e-3 &&
         rects.every(
           (rect) =>
@@ -3316,8 +2904,8 @@ export function watchShifts({
           ? headRise(port)
           : 0;
       if (rise || placed) {
-        const head = restingBox(port, first).top;
-        lift = (at) => restingBox(port, at).top - head;
+        const head = boxAt(port, first).top;
+        lift = (at) => boxAt(port, at).top - head;
       }
       // Hidden checkpoints may disappear when their visible tail becomes an answer.
       // Only children with a box contribute to the prefix whose geometry we protect.
@@ -3328,7 +2916,7 @@ export function watchShifts({
         }),
       );
       const before = children[0],
-        after = children[2];
+        after = children[1];
       const prior = read(source, first),
         next = read(source, last);
       if (!prior || !next || next.bottom - prior.bottom <= 1e-3) return [];
@@ -3369,7 +2957,7 @@ export function watchShifts({
         if (footGrowth(child, delta)) return true;
         // An unfolding tail may also shift its top down by its own active margin animation.
         const own = animations.filter(
-          (animation) => continued(animation).effect?.target === child,
+          (animation) => animation.effect?.target === child,
         );
         const margin = own.length ? animationMotion(child, first, last, own).top : 0;
         return (
@@ -3442,13 +3030,11 @@ export function watchShifts({
           placed: placement(port),
           placedOwner,
           stand,
-          head: restingBox(port, first).top,
+          head: boxAt(port, first).top,
         },
       ];
     });
   };
-  const restingBox = boxAt;
-  const restingLayout = layoutAt;
   // How far the append growth `growth` carried `node` between `around`'s frames, in
   // layout pixels, where that carry is its whole move; otherwise nothing.
   const permittedAppend = (
@@ -3460,11 +3046,11 @@ export function watchShifts({
     motion = { left: 0, top: 0 },
   ) => {
     const first = around[0].at,
-      last = around[2].at;
+      last = around[1].at;
     const element = node.nodeType === Node.TEXT_NODE ? up(node) : node;
     const ancestry = around.map(({ at }) => ancestryAt(element, at));
-    const before = restingLayout(node, first),
-      after = restingLayout(node, last);
+    const before = layoutAt(node, first),
+      after = layoutAt(node, last);
     if (!before || !after) return false;
     const carries = growth.filter(
       ({ source, port, bottom }) =>
@@ -3480,7 +3066,7 @@ export function watchShifts({
         ({ port, stand, head }) =>
           ancestry.every((parents) => parents.includes(port)) ||
           (ancestry.every((parents) => parents.includes(stand)) &&
-            restingBox(node, first).bottom <= head + 1),
+            boxAt(node, first).bottom <= head + 1),
       )
       .reduce(
         (sum, each) =>
@@ -3496,7 +3082,7 @@ export function watchShifts({
     // meets the scrollport's padded content edge. Its descendants keep that exact
     // clamped carry, so extra motion remains an independent finding. A box that sticks
     // only sideways takes the whole carry.
-    const sticky = ancestry[2].find((owner) => {
+    const sticky = ancestry[1].find((owner) => {
       const paint = paintAt(owner, last);
       return (
         paint?.position === "sticky" &&
@@ -3520,7 +3106,7 @@ export function watchShifts({
         (owner) => owner !== sticky && paintAt(owner, last)?.scrollportY,
       );
       if (!carries.every((each) => each.port === port)) return false;
-      const prior = restingLayout(sticky, first),
+      const prior = layoutAt(sticky, first),
         paint = paintAt(sticky, last),
         portPaint = paintAt(port, last),
         portBox = boxAt(port, last),
@@ -3988,33 +3574,6 @@ export function watchShifts({
     }
     return motion;
   };
-  // Only an unchanged trajectory can explain native source travel. Replacing all
-  // translation keyframes by the same offset changes its placement origin, not
-  // that trajectory; every other keyframe field must retain its meaning.
-  const translationRebase = (property, before, after) => {
-    if (before.length !== after.length || !before.length) return null;
-    let delta = null;
-    for (const [i, prior] of before.entries()) {
-      const next = after[i];
-      const metadata = (frame) =>
-        JSON.stringify(
-          Object.fromEntries(Object.entries(frame).filter(([key]) => key !== property)),
-        );
-      if (metadata(prior) !== metadata(next)) return null;
-      if (!(property in prior) || !(property in next)) return null;
-      const was = animationTranslation(property, prior[property]);
-      const now = animationTranslation(property, next[property]);
-      if (!was || !now) return null;
-      const by = { left: now.left - was.left, top: now.top - was.top };
-      if (
-        delta &&
-        (Math.abs(delta.left - by.left) > 0.01 || Math.abs(delta.top - by.top) > 0.01)
-      )
-        return null;
-      delta = by;
-    }
-    return delta;
-  };
   const viewportTranslation = (property, before, after, by) => {
     // Animated transforms translate in their target's local basis. The individual
     // `translate` applies outside the target's own transform, rotate and scale, so
@@ -4028,46 +3587,6 @@ export function watchShifts({
       left: by.left * axes.x.x + by.top * axes.y.x,
       top: by.left * axes.x.y + by.top * axes.y.y,
     };
-  };
-  const scrollEffectMotion = (property, before, after, from, to, by) => {
-    const was = before.scroll,
-      now = after.scroll;
-    if (
-      !was ||
-      !now ||
-      ["timeline", "effect", "target", "source", "subject", "axis", "signature"].some(
-        (key) => was[key] !== now[key],
-      )
-    )
-      return null;
-    const localRebase = translationRebase(property, before.keyframes, after.keyframes);
-    if (!localRebase) return null;
-    const rebase = viewportTranslation(property, before, after, localRebase);
-    if (!rebase) return null;
-    const prior = scrollAt(was.source, from),
-      next = scrollAt(was.source, to);
-    if (!prior || !next) return null;
-    const source = viewportScroll(was.source, from, {
-      left: was.axis === "x" ? prior.left - next.left : 0,
-      top: was.axis === "y" ? prior.top - next.top : 0,
-    });
-    const carried = { left: by.left - rebase.left, top: by.top - rebase.top };
-    const travel = Math.hypot(source.left, source.top);
-    if (!travel) return null;
-    const along = (carried.left * source.left + carried.top * source.top) / travel;
-    const across = (carried.left * source.top - carried.top * source.left) / travel;
-    return Math.abs(across) < 1 && along >= -0.01 && along <= travel + 0.01
-      ? {
-          motion: carried,
-          rebase,
-          source,
-          travel,
-          along,
-          across,
-          before_scroll: prior,
-          after_scroll: next,
-        }
-      : null;
   };
   // A reading kept for the task that takes it. Each moved box a credit is weighed for
   // asks the same questions of the same animations and ancestors, and nothing the watch
@@ -4162,9 +3681,8 @@ export function watchShifts({
       ? null
       : { reason: "uncontained-absolute-receiver", node: box };
   };
-  // Propagates vertical size changes (owned `<details>` closures and size animations)
-  // up their `from` layout paths into `element`'s `to` flow, combining sibling changes
-  // at shared ancestors. Returns the surviving sources that reach `element`.
+  // Propagates size animations' vertical changes up their `from` layout paths into
+  // `element`'s `to` flow, combining sibling changes at shared ancestors. Returns the surviving sources that reach `element`.
   const sizeReflow = (sources, element, from, to) => {
     const reject = (items, reason, node, readings = {}) => {
       for (const item of items) item.proof.rejection = { reason, node, ...readings };
@@ -4340,7 +3858,7 @@ export function watchShifts({
       : null;
   };
   const innerReflow = (motion, node, element, from, to, animations, boxes) => {
-    const resizing = [...new Set(animations.map(continued))].filter(
+    const resizing = [...new Set(animations)].filter(
       (animation) =>
         !appendTailMotion.has(animation) &&
         effectProperties(animation).some((property) => SIZE_GEOMETRY.has(property)),
@@ -4356,8 +3874,8 @@ export function watchShifts({
         paintAt(target, to)?.display !== "contents",
     );
     if (!sources.length) return;
-    const first = restingLayout(node, from),
-      last = restingLayout(node, to);
+    const first = layoutAt(node, from),
+      last = layoutAt(node, to);
     if (!first || !last) return;
     const between = (value, a, b) =>
       value >= Math.min(a, b) - 1 && value <= Math.max(a, b) + 1;
@@ -4430,8 +3948,8 @@ export function watchShifts({
     const endpoints = () => {
       if (!readLayout) {
         readLayout = true;
-        first = restingLayout(element, from);
-        last = restingLayout(element, to);
+        first = layoutAt(element, from);
+        last = layoutAt(element, to);
       }
       return first && last;
     };
@@ -4439,58 +3957,10 @@ export function watchShifts({
     const isAncestor = (target) =>
       (toAncestry ??= ancestryAt(element, to)).includes(target);
     const reflowSources = [];
-    for (const [details, closure] of nativeClosures) {
-      if (!closure.owned || isAncestor(details)) continue;
-      const before = boxAt(details, from),
-        after = boxAt(details, to);
-      if (!before || !after || !endpoints()) continue;
-      const change = after.height - before.height;
-      if (change >= -1e-3) continue;
-      const proof = { target: details, axis: "top", before, after, first, last };
-      motion.sizePropagation.push(proof);
-      reflowSources.push({
-        branch: "native_details_reflow",
-        target: details,
-        change,
-        proof,
-        inputs: { before, after, first, last },
-      });
-    }
     const seen = new Map();
-    for (const animation of new Set(animations.map(continued))) {
+    for (const animation of new Set(animations)) {
       const target = animation.effect.target;
       if (!target) continue;
-      const samples = animated.get(animation);
-      const earlier = samples?.findLast((reading) => reading.at <= from);
-      const later = samples?.findLast((reading) => reading.at <= to);
-      for (let index = 0; index < (earlier?.consumers?.length ?? 0); index++) {
-        const first = earlier.consumers[index],
-          last = later?.consumers?.[index];
-        if (
-          !first ||
-          !last ||
-          first.node !== last.node ||
-          !ancestryAt(element, from).includes(first.node) ||
-          !isAncestor(first.node)
-        )
-          continue;
-        const prior = animationTranslation("translate", first.value);
-        const next = animationTranslation("translate", last.value);
-        if (!prior || !next) continue;
-        const by = viewportTranslation(
-          "translate",
-          { axes: first.axes },
-          { axes: last.axes },
-          { left: next.left - prior.left, top: next.top - prior.top },
-        );
-        if (!by) continue;
-        for (const axis of ["left", "top"])
-          credit(motion, "inherited_translation", first.node, axis, by[axis], {
-            property: first.key,
-            before: first.value,
-            after: last.value,
-          });
-      }
       if (!isAncestor(target)) {
         if (appendTailMotion.has(animation)) continue;
         // A vertical size animation can move boxes later in its flow. The size change
@@ -4519,7 +3989,6 @@ export function watchShifts({
           continue;
         }
         reflowSources.push({
-          branch: "animation_reflow",
           target,
           change,
           proof,
@@ -4545,26 +4014,10 @@ export function watchShifts({
           top: next.top - prior.top,
         });
         if (!by) continue;
-        const scroll =
-          before.scroll || after.scroll
-            ? scrollEffectMotion(property, before, after, from, to, by)
-            : null;
-        if ((before.scroll || after.scroll) && !scroll) continue;
-        const amount = scroll?.motion ?? by;
-        // A timeline binding contains platform objects; the signature already
-        // retains its deciding numeric/CSS configuration in serializable form.
         const sample = (reading) => ({
           at: reading.at,
           values: reading.values,
           axes: reading.axes,
-          keyframes: reading.keyframes,
-          scroll: reading.scroll
-            ? {
-                source: reading.scroll.source,
-                axis: reading.scroll.axis,
-                signature: reading.scroll.signature,
-              }
-            : null,
         });
         // Translation values alone cannot distinguish local travel from motion
         // inherited from the holder. Keep both border-box endpoints from the same
@@ -4575,7 +4028,6 @@ export function watchShifts({
           before: sample(before),
           after: sample(after),
           viewport: by,
-          scroll,
           geometry: {
             before: boxAt(target, from),
             after: boxAt(target, to),
@@ -4585,14 +4037,7 @@ export function watchShifts({
           },
         };
         for (const axis of ["left", "top"])
-          credit(
-            motion,
-            scroll ? "scroll_animation" : "animation",
-            target,
-            axis,
-            amount[axis],
-            inputs,
-          );
+          credit(motion, "animation", target, axis, by[axis], inputs);
       }
       seen.set(target, properties);
     }
@@ -4610,7 +4055,7 @@ export function watchShifts({
         for (const source of reached)
           credit(
             motion,
-            source.branch,
+            "animation_reflow",
             source.target,
             "top",
             source.change,
@@ -4634,12 +4079,10 @@ export function watchShifts({
       ...ancestryAt(node, to),
       node,
     ]);
-    selected = selected.map(continued);
-    const candidates = new Set(
-      [...selected, ...renderings.flatMap((rendering) => [...rendering.own])].map(
-        continued,
-      ),
-    );
+    const candidates = new Set([
+      ...selected,
+      ...renderings.flatMap((rendering) => [...rendering.own]),
+    ]);
     const endpoint = (sample) =>
       sample ? { at: sample.at, values: sample.values } : null;
     return [...candidates]
@@ -4763,7 +4206,7 @@ export function watchShifts({
     for (const node of to.nodes) {
       const start = from(node);
       if (!start || start === to) continue;
-      const around = [start, start, to];
+      const around = [start, to];
       const growth = () => {
         if (!growths.has(start)) growths.set(start, appendGrowth(around, animations));
         return growths.get(start);
@@ -4772,189 +4215,176 @@ export function watchShifts({
       if (!readings.every(Boolean)) continue;
       if (!readings.some(({ paint }) => paint.reading || paint.control || paint.reflow))
         continue;
-      for (const [before, after] of [[0, 2]]) {
-        const prior = readings[before],
-          next = readings[after];
+      const [prior, next] = readings;
+      if (
+        prior.paint.labelOwner &&
+        (prior.paint.labelOwner !== next.paint.labelOwner ||
+          prior.paint.labelText !== next.paint.labelText)
+      )
+        continue;
+      // A changed text node is a new reading, even when its renderer kept the node
+      // and replaced its words. Its old and new glyph fragments are not the same
+      // landmark.
+      if (node.nodeType === Node.TEXT_NODE && prior.words !== next.words) continue;
+      const scroll = scrollMotion(node, start.at, to.at, animations);
+      const motion = animationMotion(node, start.at, to.at, animations);
+      for (
+        let i = 0;
+        i < Math.min(prior.fragments.length, next.fragments.length);
+        i++
+      ) {
+        const previousRect = prior.fragments[i],
+          drawnRect = next.fragments[i];
         if (
-          prior.paint.labelOwner &&
-          (prior.paint.labelOwner !== next.paint.labelOwner ||
-            prior.paint.labelText !== next.paint.labelText)
+          !previousRect.width ||
+          !previousRect.height ||
+          !drawnRect.width ||
+          !drawnRect.height
         )
           continue;
-        // A changed text node is a new reading, even when its renderer kept the node
-        // and replaced its words. Its old and new glyph fragments are not the same
-        // landmark.
-        if (node.nodeType === Node.TEXT_NODE && prior.words !== next.words) continue;
-        const scroll = scrollMotion(
-          node,
-          around[before].at,
-          around[after].at,
-          animations,
-        );
-        const motion = animationMotion(
-          node,
-          around[before].at,
-          around[after].at,
-          animations,
-        );
-        for (
-          let i = 0;
-          i < Math.min(prior.fragments.length, next.fragments.length);
-          i++
+        // Inner reflow proves the node's whole layout move on its axis. A step
+        // already in that move (such as the last fraction of an unfolding reply)
+        // cannot be taken away a second time by the run's append permission.
+        const permission = permitted?.get(node)?.[i];
+        const shift = { left: 0, top: 0, ...permission };
+        if (permission)
+          for (const { branch, axis } of motion.terms)
+            if (branch === "animation_inner_reflow") shift[axis] = 0;
+        const currentRect = unmoved(drawnRect, shift);
+        const permit = (step) => {
+          if (!permits || reported(node)) return;
+          const held = permits.get(node) ?? [];
+          const by = held[i] ?? { left: 0, top: 0 };
+          held[i] = { left: by.left + step.left, top: by.top + step.top };
+          permits.set(node, held);
+        };
+        const laid = layoutAt(node, start.at),
+          lies = layoutAt(node, to.at);
+        const layoutLeft = previousRect.left - prior.rect.left + laid.left;
+        const layoutTop = previousRect.top - prior.rect.top + laid.top;
+        const nextLeft = drawnRect.left - next.rect.left + lies.left - shift.left;
+        const nextTop = drawnRect.top - next.rect.top + lies.top - shift.top;
+        if (
+          !permitted &&
+          readIn(start, node) &&
+          readIn(to, node) &&
+          Math.abs(nextTop - layoutTop) > 1e-3
         ) {
-          const previousRect = prior.fragments[i],
-            drawnRect = next.fragments[i];
-          if (
-            !previousRect.width ||
-            !previousRect.height ||
-            !drawnRect.width ||
-            !drawnRect.height
-          )
-            continue;
-          // Inner reflow proves the node's whole layout move on its axis. A step
-          // already in that move (such as the last fraction of an unfolding reply)
-          // cannot be taken away a second time by the run's append permission.
-          const permission = permitted?.get(node)?.[i];
-          const shift = { left: 0, top: 0, ...permission };
-          if (permission)
-            for (const { branch, axis } of motion.terms)
-              if (branch === "animation_inner_reflow") shift[axis] = 0;
-          const currentRect = unmoved(drawnRect, shift);
-          const permit = (step) => {
-            if (!permits || reported(node)) return;
-            const held = permits.get(node) ?? [];
-            const by = held[i] ?? { left: 0, top: 0 };
-            held[i] = { left: by.left + step.left, top: by.top + step.top };
-            permits.set(node, held);
-          };
-          const from = layoutAt(node, around[before].at),
-            to = layoutAt(node, around[after].at);
-          const layoutLeft = previousRect.left - prior.rect.left + from.left;
-          const layoutTop = previousRect.top - prior.rect.top + from.top;
-          const nextLeft = drawnRect.left - next.rect.left + to.left - shift.left;
-          const nextTop = drawnRect.top - next.rect.top + to.top - shift.top;
-          if (
-            !permitted &&
-            readIn(around[before], node) &&
-            readIn(around[after], node) &&
-            Math.abs(nextTop - layoutTop) > 1e-3
-          ) {
-            // A run's comparison spans transitions a declaration may not permit
-            // together, so it takes away only what each step's own comparison found
-            // permitted. Ask append growth on sub-pixel steps too so the ease-out
-            // tail of a smooth unfold credits its exact carry without crediting drift.
-            // Growth that explains the whole step permits it even where a native effect is
-            // credited with it too, as a card's opening is with the rise for an answer that
-            // comes while the run it began goes on. The run's comparison can credit that
-            // effect with nothing, and would then report the rise this step proved.
-            const explains = (by) =>
-              permittedAppend(node, previousRect, drawnRect, around, growth(), by);
-            const appended = explains(motion) || explains({ left: 0, top: 0 });
-            // Append growth measures the node's layout move, which the placement and
-            // anchor credits the step took away already make part of, as a placed
-            // card's rise is both its placement's and its standing port's.
-            if (appended) {
-              permit({
-                left: appended.left - scroll.left,
-                top: appended.top - scroll.top,
-              });
-              continue;
-            }
-          }
-          // A box is carried where both its edges moved, less what the credits explain: one
-          // whose foot only its placement moved grew at its head.
-          const owed = unmoved(currentRect, {
-            left: scroll.left + motion.left,
-            top: scroll.top + motion.top,
-          });
-          const carried = (axis) =>
-            carriedBy(previousRect, currentRect, axis) !== 0 &&
-            carriedBy(previousRect, owed, axis) !== 0;
-          const permitStep = () =>
+          // A run's comparison spans transitions a declaration may not permit
+          // together, so it takes away only what each step's own comparison found
+          // permitted. Ask append growth on sub-pixel steps too so the ease-out
+          // tail of a smooth unfold credits its exact carry without crediting drift.
+          // Growth that explains the whole step permits it even where a native effect is
+          // credited with it too, as a card's opening is with the rise for an answer that
+          // comes while the run it began goes on. The run's comparison can credit that
+          // effect with nothing, and would then report the rise this step proved.
+          const explains = (by) =>
+            permittedAppend(node, previousRect, drawnRect, around, growth(), by);
+          const appended = explains(motion) || explains({ left: 0, top: 0 });
+          // Append growth measures the node's layout move, which the placement and
+          // anchor credits the step took away already make part of, as a placed
+          // card's rise is both its placement's and its standing port's.
+          if (appended) {
             permit({
-              left: currentRect.left - previousRect.left - scroll.left - motion.left,
-              top: currentRect.top - previousRect.top - scroll.top - motion.top,
+              left: appended.left - scroll.left,
+              top: appended.top - scroll.top,
             });
-          if (!carried("y") && !carried("x")) {
-            // The reflow a box declares permits its steps under a pixel too, since an
-            // ease-out's tail of them adds up to more over the run. What has to stand
-            // still has to there as well, or its own small steps would add up unseen.
-            const stepped =
-              Math.abs(nextLeft - layoutLeft) > 1e-3 ||
-              Math.abs(nextTop - layoutTop) > 1e-3;
-            const step = { node, previousRect, currentRect };
-            if (!permitted && stepped && permittedReflow(step, around, 1e-3))
-              permitStep();
             continue;
           }
-          const x =
-            carried("x") &&
-            uncredited(
-              nextLeft - layoutLeft,
-              currentRect.left - previousRect.left,
-              scroll.left,
-              motion.left,
-            );
-          const y =
-            carried("y") &&
-            uncredited(
-              nextTop - layoutTop,
-              currentRect.top - previousRect.top,
-              scroll.top,
-              motion.top,
-            );
-          if (!x && !y) continue;
-          const fromPaint = paintState(node, previousRect, around[before].at);
-          const toPaint = paintState(node, drawnRect, around[after].at);
-          if (
-            !fromPaint.paintable ||
-            !toPaint.paintable ||
-            !(fromPaint.visible || toPaint.visible) ||
-            !readIn(around[before], node) ||
-            !readIn(around[after], node)
-          )
-            continue;
-          const painted = {
-            node,
-            previousRect: fromPaint.painted,
-            currentRect: toPaint.painted,
-          };
-          // Widening and reflow say only that the node stayed inside the box declaring
-          // them, so the step's move is theirs.
-          if (
-            !permitted &&
-            (permittedWidening(painted, around) || permittedReflow(painted, around))
-          ) {
+        }
+        // A box is carried where both its edges moved, less what the credits explain: one
+        // whose foot only its placement moved grew at its head.
+        const owed = unmoved(currentRect, {
+          left: scroll.left + motion.left,
+          top: scroll.top + motion.top,
+        });
+        const carried = (axis) =>
+          carriedBy(previousRect, currentRect, axis) !== 0 &&
+          carriedBy(previousRect, owed, axis) !== 0;
+        const permitStep = () =>
+          permit({
+            left: currentRect.left - previousRect.left - scroll.left - motion.left,
+            top: currentRect.top - previousRect.top - scroll.top - motion.top,
+          });
+        if (!carried("y") && !carried("x")) {
+          // The reflow a box declares permits its steps under a pixel too, since an
+          // ease-out's tail of them adds up to more over the run. What has to stand
+          // still has to there as well, or its own small steps would add up unseen.
+          const stepped =
+            Math.abs(nextLeft - layoutLeft) > 1e-3 ||
+            Math.abs(nextTop - layoutTop) > 1e-3;
+          const step = { node, previousRect, currentRect };
+          if (!permitted && stepped && permittedReflow(step, around, 1e-3))
             permitStep();
-            continue;
-          }
-          if (judged(node))
-            pendingMotion.push({
-              node,
-              fragment: i,
+          continue;
+        }
+        const x =
+          carried("x") &&
+          uncredited(
+            nextLeft - layoutLeft,
+            currentRect.left - previousRect.left,
+            scroll.left,
+            motion.left,
+          );
+        const y =
+          carried("y") &&
+          uncredited(
+            nextTop - layoutTop,
+            currentRect.top - previousRect.top,
+            scroll.top,
+            motion.top,
+          );
+        if (!x && !y) continue;
+        const fromPaint = paintState(node, previousRect, start.at);
+        const toPaint = paintState(node, drawnRect, to.at);
+        if (
+          !fromPaint.paintable ||
+          !toPaint.paintable ||
+          !(fromPaint.visible || toPaint.visible) ||
+          !readIn(start, node) ||
+          !readIn(to, node)
+        )
+          continue;
+        const painted = {
+          node,
+          previousRect: fromPaint.painted,
+          currentRect: toPaint.painted,
+        };
+        // Widening and reflow say only that the node stayed inside the box declaring
+        // them, so the step's move is theirs.
+        if (
+          !permitted &&
+          (permittedWidening(painted, around) || permittedReflow(painted, around))
+        ) {
+          permitStep();
+          continue;
+        }
+        if (judged(node))
+          pendingMotion.push({
+            node,
+            fragment: i,
+            previousRect,
+            currentRect,
+            drawnRect,
+            permitted,
+            reported: reported(node),
+            stepAt: step.at,
+            stepRect: readingAt(node, step.at)?.fragments[i] ?? previousRect,
+            before: start.at,
+            after: to.at,
+            evidence: motionComparison(
+              start.at,
+              to.at,
               previousRect,
               currentRect,
-              drawnRect,
-              permitted,
-              reported: reported(node),
-              stepAt: step.at,
-              stepRect: readingAt(node, step.at)?.fragments[i] ?? previousRect,
-              before: around[before].at,
-              after: around[after].at,
-              evidence: motionComparison(
-                around[before].at,
-                around[after].at,
-                previousRect,
-                currentRect,
-                { left: layoutLeft, top: layoutTop },
-                { left: nextLeft, top: nextTop },
-                scroll,
-                motion,
-                node,
-                animations,
-              ),
-            });
-        }
+              { left: layoutLeft, top: layoutTop },
+              { left: nextLeft, top: nextTop },
+              scroll,
+              motion,
+              node,
+              animations,
+            ),
+          });
       }
     }
   };
@@ -5302,8 +4732,6 @@ export function watchShifts({
     // `drained` judges native shift records before retiring their closing motion.
     // A settled closure can leave only after the paint checkpoint that followed
     // its final size has passed.
-    for (const [node, { settledAt }] of nativeClosures)
-      if (settledAt !== null && settledAt <= through) nativeClosures.delete(node);
     for (let i = pendingMotion.length - 1; i >= 0; i--)
       if (
         pendingMotion[i].after <= through &&

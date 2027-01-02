@@ -47,24 +47,13 @@
 //
 // Input provenance comes from input_work_watch.js: a delayed callback retains the
 // exact trusted input that scheduled it, while unrelated timers and news retain none.
-// A component declaring `input` as its exact native field may commit `value` before
-// that field paints. The first reading of that value edge retains its source,
-// including a passive source, until the same field paints the same value. Its exact
-// source survives a later native no-op, while a cancelled typing attempt revokes
-// its key credit. A different field, value or actual newer edit cannot borrow it;
-// words are judged only after native paint.
+// Words are judged only after native paint.
 // A trusted native edit may enter a closed editor without DOM beforeinput.
 // Its host input commits that edit only within the same native callback; a cancelled
 // or no-edit attempt never suspends observation beyond its dispatch.
-// Native value controls link their editor through `input` and expose the committed
-// `value`; an enclosing temporary value editor also declares its editing state as
-// `open`. A trusted put-away gesture's exact close, retaining that value, ends that
-// editor's lifetime before its asynchronous close paint. Capture the first close edge, including a passive one, then verify it in the next native
-// task after the whole callback and its microtasks: a later listener can cancel it,
-// and another input cannot claim it.
 // The watch keeps its own frame function, so its observation never owns page work.
 export function watchWords({ onBeforeEdit, draftWaits }) {
-  const { frame, later: task, listen } = window.lfWatchPlatform;
+  const { frame, listen } = window.lfWatchPlatform;
   const text = (field) =>
     typeof field.value === "string" ? field.value : (field.textContent ?? "");
   // Named document properties, such as a form named "host", are not ancestry.
@@ -103,24 +92,6 @@ export function watchWords({ onBeforeEdit, draftWaits }) {
     field.localName === "input"
       ? TYPED.has(field.type)
       : field instanceof Element && field.matches(FIELDS);
-  function* valueOwners(field) {
-    let input = field;
-    for (let host = input.getRootNode().host; host; host = input.getRootNode().host) {
-      if (host.input !== input || typeof host.value !== "string") break;
-      yield host;
-      input = host;
-    }
-  }
-  const heldEdit = (field, words, typedOrder) => ({
-    words,
-    typedOrder,
-    // This is the owner's declared input chain, not an arbitrary ancestor's `open`.
-    editor: [...valueOwners(field)].find((owner) => owner.open === true) ?? null,
-    close: null,
-    // The longer text the field last showed the words within, as a draft join makes.
-    shown: null,
-  });
-
   // Applied or cancelled typing cannot put words away. An uncancelled native
   // no-op retains command credit and never replaces the held words. Native keyup
   // ends the key operation, and a newer input gesture supersedes it. Native edit
@@ -266,11 +237,6 @@ export function watchWords({ onBeforeEdit, draftWaits }) {
         edited.delete(field);
       }
   });
-  // A value component names its actual field with `input` (WA input/textarea).
-  // Its value commits before its native-await renderer paints the inner field.
-  // Retain that exact value operation until the same field proves its paint;
-  // a select's typed filter is not its `input` and never borrows its selected value.
-  const painting = new Map();
   // Whether the page's storage still holds these words, bare or as a JSON string.
   const holds = (value, words) =>
     value === words || Boolean(value?.includes(JSON.stringify(words)));
@@ -486,23 +452,6 @@ export function watchWords({ onBeforeEdit, draftWaits }) {
       ].includes(event.type) && !(node && (node === field || field.contains(node)))
     );
   };
-  const acknowledgeClose = (field, held, close) => {
-    close.pending = false;
-    if (holding.get(field) !== held && pending.get(field)?.held !== held) return;
-    if (held.close !== close) return;
-    const editor = held.editor;
-    if (
-      ![...valueOwners(field)].includes(editor) ||
-      editor.open !== false ||
-      close.value !== held.words ||
-      editor.value !== close.value ||
-      !putAway(field, held.typedOrder, close.source, held.words)
-    )
-      return;
-    if (holding.get(field) === held) holding.delete(field);
-    if (pending.get(field)?.held === held) pending.delete(field);
-    painting.delete(field);
-  };
   // `replaced` is whether another tab's edit had replaced the words when the loss was
   // observed, read then: a foreign write arriving after the loss cannot redeem it.
   const judge = (field, held, { source, replaced, stepping }) => {
@@ -547,11 +496,12 @@ export function watchWords({ onBeforeEdit, draftWaits }) {
       if (!ready && !afterFrame) continue;
       edited.delete(field);
       if (!ready) continue;
-      painting.delete(field);
       // What the field holds now, or, where something emptied it in the edit's own
       // turn, what its `input` heard.
       const words = text(field).trim() ? text(field) : heard;
-      if (words.trim()) holding.set(field, heldEdit(field, words, typedOrder));
+      // `shown` is the longer text the field last showed the words within, as a draft
+      // join makes.
+      if (words.trim()) holding.set(field, { words, typedOrder, shown: null });
       else holding.delete(field);
     }
     for (const [field, held] of holding) {
@@ -559,65 +509,22 @@ export function watchWords({ onBeforeEdit, draftWaits }) {
       // The nested input listener checkpoints before that announcement is read.
       const attempt = hostEdits.get(field);
       if (attempt && attempt.source.event === source?.event) continue;
-      const owners = [...valueOwners(field)];
-      const editor = held.editor;
-      const linked = editor && owners.includes(editor);
-      if (linked) {
-        if (editor.open === true) held.close = null;
-        else if (editor.open === false && !held.close) {
-          const close = { source, value: editor.value, pending: !!source };
-          held.close = close;
-          // The next native task sees the whole callback and its microtasks. For
-          // work after the input dispatch, that callback owns its own close edge.
-          if (source) task(() => acknowledgeClose(field, held, close));
-        }
-      }
-      // An uncommitted native edit attempt must not hide a separate close edge.
+      // An uncommitted native edit attempt is no loss.
       if (edited.has(field)) continue;
-      if (drawn(field) && text(field) === held.words) {
-        const owner = owners.find((candidate) => candidate.value !== held.words);
-        if (owner) {
-          const operation = painting.get(field);
-          if (
-            !operation ||
-            operation.held !== held ||
-            !owners.includes(operation.owner) ||
-            operation.owner.value !== operation.value ||
-            operation.value !== owner.value
-          )
-            painting.set(field, {
-              held,
-              owner,
-              value: owner.value,
-              source,
-            });
-        } else painting.delete(field);
-        continue;
-      }
+      if (drawn(field) && text(field) === held.words) continue;
       // A field whose text grew around the words still shows them, as a draft that
       // joins another tab's words does (runtime/records/drafts.js, `bothWords`).
       if (drawn(field) && text(field).includes(held.words)) {
         held.shown = text(field);
-        painting.delete(field);
         continue;
       }
       holding.delete(field);
-      const operation = painting.get(field);
-      painting.delete(field);
-      const matched =
-        operation &&
-        operation.held === held &&
-        owners.includes(operation.owner) &&
-        operation.owner.value === operation.value &&
-        drawn(field) &&
-        text(field) === operation.value;
-      const effectSource = matched ? operation.source : source;
       const heir = shownIn(held);
       if (heir) holding.set(heir, held);
       else
         pending.set(field, {
           held,
-          source: effectSource,
+          source,
           replaced: replacedElsewhere(held.words),
           // The page puts the user back in the entry after waits that carry no input, so
           // a step Back or Forward owns what leaves until the browser finishes it.
@@ -628,7 +535,6 @@ export function watchWords({ onBeforeEdit, draftWaits }) {
   const judgePending = () => {
     restore();
     for (const [field, loss] of pending) {
-      if (loss.held.close?.pending) continue;
       pending.delete(field);
       judge(field, loss.held, loss);
     }

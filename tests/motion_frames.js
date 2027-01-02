@@ -10,6 +10,8 @@
 //
 // - the box's outline, from its visible frame's bounding box, on each of its four edges;
 // - each control's box;
+// - how far each scrolling part reaches past the frame's foot, and where its first
+//   message stands;
 // - each run of words by its first letter, in the page and in every shadow tree under
 //   the box, closed ones included, which the recorder keeps as they are attached.
 //
@@ -63,18 +65,19 @@
   function read(box, ring) {
     const parts = {};
     const cuts = {};
+    let foot = Infinity;
     if (ring && shown(ring)) {
       const rect = ring.getBoundingClientRect();
       for (const edge of ["left", "top", "right", "bottom"])
-        parts[`outline ${edge}`] = { at: round(rect[edge]) };
+        parts[`outline ${edge}`] = round(rect[edge]);
+      foot = rect.bottom;
     }
     for (const scroller of box.querySelectorAll(".lf-fp-view, .lf-thread-transcript")) {
       if (!shown(scroller)) continue;
       const rect = scroller.getBoundingClientRect();
       const firstMsg = scroller.querySelector(".lf-msg");
       cuts[name(scroller)] = {
-        top: 0,
-        bottom: 0,
+        bottom: round(Math.max(0, rect.bottom - foot)),
         viewTop: round(rect.top),
         firstMsgTop: firstMsg ? round(firstMsg.getBoundingClientRect().top) : null,
         firstMsgLeft: firstMsg ? round(firstMsg.getBoundingClientRect().left) : null,
@@ -90,8 +93,8 @@
         const rect = letter.getBoundingClientRect();
         if (!rect.width || !onScreen(rect)) continue;
         const key = `words ${idOf(node)} "${node.data.trim().slice(0, 20)}" in ${name(holder)}`;
-        parts[`${key} x`] = { at: round(rect.left) };
-        parts[`${key} y`] = { at: round(rect.top) };
+        parts[`${key} x`] = round(rect.left);
+        parts[`${key} y`] = round(rect.top);
       } else if (
         node.nodeType === Node.ELEMENT_NODE &&
         node.matches("button, [role=button]") &&
@@ -100,16 +103,11 @@
         const rect = node.getBoundingClientRect();
         if (!rect.width || !onScreen(rect)) continue;
         const key = `control ${idOf(node)} ${node.getAttribute("aria-label") ?? ""} ${name(node)}`;
-        parts[`${key} x`] = { at: round(rect.left) };
-        parts[`${key} y`] = { at: round(rect.top) };
+        parts[`${key} x`] = round(rect.left);
+        parts[`${key} y`] = round(rect.top);
       }
     }
-    return {
-      parts: Object.fromEntries(
-        Object.entries(parts).map(([key, { at }]) => [key, at]),
-      ),
-      cuts,
-    };
+    return { parts, cuts };
   }
   window.lfMotionFrames = {
     begin({ box: boxSelector, ring: ringSelector }) {

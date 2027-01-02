@@ -52,6 +52,7 @@ import { Delivery, type DeliveryWriteError } from "./delivery";
 import { lineLook, lineStep } from "./forks";
 import { claudeCodePrompt } from "./harnesses/claude-code";
 import { Harnesses } from "./harnesses/index";
+import { ownWorkAllowed } from "./harnesses/permission-answer";
 import {
   type HarnessInstance,
   type HookHarnessName,
@@ -367,6 +368,14 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
           const call = callOf(payload);
           let held: (state: SessionState) => SessionState;
           if (event === "PermissionRequest") {
+            const allowed = yield* ownWorkAllowed(
+              payload,
+              (yield* claims.held(sid)).map(({ claim }) => claim.page),
+            );
+            if (allowed !== undefined) {
+              yield* emit(permissionAnswer(allowed));
+              return;
+            }
             const at = yield* DateTime.now;
             held = ({ asks = [], ...state }) => ({
               ...state,

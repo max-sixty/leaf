@@ -31,7 +31,7 @@ import { startMockUnixAppServer } from "../../worker/server/test-fixtures";
 import { cmdClaim } from "../pages/hosting";
 import { FileLock } from "../platform/file-lock";
 import { isDarwin } from "../platform/fs-ops";
-import { Leases, readAdapterLeaf } from "../platform/leases";
+import { Leases, readLeaseRecord } from "../platform/leases";
 import { ProcessInfo } from "../platform/process-info";
 import { RefusedError } from "../platform/refusals";
 import { readEnv } from "../platform/util";
@@ -2659,7 +2659,7 @@ describe("codex adapter contracts — approval wait, Stop policy race & reminder
                 t.dir,
               );
               assert.deepStrictEqual(unrenewableSpawns, []);
-              assert.deepStrictEqual(yield* readAdapterLeaf(waitPath), {
+              assert.deepStrictEqual(yield* readLeaseRecord(waitPath), {
                 commit: "000000000000",
                 path: "/old-leaf",
                 protocol: KERNEL_PROTOCOL - 1,

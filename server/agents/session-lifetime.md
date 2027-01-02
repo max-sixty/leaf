@@ -409,6 +409,11 @@ new copy can't serve stays with the server it has, and the prompt says why. A pa
 session holds stays on the Leaf that serves it until `leaf server start` or a session
 claims it.
 
+Claude Code's sandbox bridge (`bridge.ts`) serves every session on the machine, and runs
+each command with the copy that sent it, so an update needn't move it. Where a hook's
+copy can't read the running bridge's address, the hook starts another, which takes over
+new commands while the last one finishes those it has.
+
 **Whose page it is to change.** While a session holding a page is open, only it serves
 the page or changes its layer record, whether the page's server is up or down
 (`refuseHeld`). Another session claims the page first. One whose terminal the user
@@ -504,5 +509,4 @@ Page claims are written and removed atomically without a global claims lock.
 Cross-process lifecycle waits use finite budgets rather than waiting indefinitely:
 stopping or replacing a server waits up to 10 s (`SERVER_STOP_TIMEOUT`) for
 `server.lock` and refuses with the lock path and an `lsof` hint; detached child startup
-answer waits and sandbox bridge address discovery default to 30 s
-(`LIFECYCLE_WAIT_TIMEOUT`, or a shorter caller deadline).
+answer waits default to 30 s (`LIFECYCLE_WAIT_TIMEOUT`, or a shorter caller deadline).

@@ -125,18 +125,17 @@ test(
       leafPage(
         "Formula",
         '<h1>Proof</h1><pre><code class="language-math">' +
-          "\\underbrace{a + b + c + d + e}_{n}</code></pre>",
+          "\\left\\{\\begin{matrix} a \\\\ b \\\\ c \\\\ d \\end{matrix}\\right.</code></pre>",
       ),
     );
     await openPage(page, formula.url);
     expect(downloads).toHaveLength(1);
-    // Only WebKit sizes a brace's box as it draws the brace.
-    if (page.context().browser()!.browserType().name() !== "webkit") return;
+    // The brace is drawn beside all four rows.
     const share = await page.evaluate(() => {
       const root = document.querySelector("pre code > span")!.shadowRoot!;
-      const width = (selector: string) =>
-        root.querySelector(selector)!.getBoundingClientRect().width;
-      return width("munder > mo") / width("munder > mrow");
+      const height = (selector: string) =>
+        root.querySelector(selector)!.getBoundingClientRect().height;
+      return height("mo") / height("mtable");
     });
     expect(share).toBeGreaterThan(0.8);
   },

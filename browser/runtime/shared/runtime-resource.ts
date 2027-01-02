@@ -25,10 +25,13 @@ export const documentDelivery = () => {
   return {
     marker,
     payload,
-    /** The address of a file of Leaf's, undefined for one an export left out. */
+    /** The address of a file of Leaf's, undefined for one an export left out and in an
+     *  app that bundles one of Leaf's libraries, whose server holds none of them. */
     addressOf(path: string): string | undefined {
       if (payload === null)
-        return root ? new URL(`.${path}`, new URL(root, document.baseURI)).href : path;
+        return root
+          ? new URL(`.${path}`, new URL(root, document.baseURI)).href
+          : undefined;
       const located = new URL(path, document.baseURI);
       const resource = payload.resources[located.pathname];
       return typeof resource === "string" ? resource + located.hash : undefined;

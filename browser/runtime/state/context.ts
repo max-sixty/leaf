@@ -66,9 +66,9 @@ export function readDocumentConfig(): DocumentConfigShape {
   const pageUrl = (path: string) => new URL(path, pageRoot ?? undefined).href;
   const runtimeResource = (path: string) => {
     const address = addressOf(path);
-    if (address === undefined)
+    if (address === undefined && offlineInteractive)
       throw new Error(`Leaf's interactive export is missing ${path}`);
-    return address;
+    return address ?? path;
   };
   const scopedMediaUrl = (href: string) =>
     offlineInteractive

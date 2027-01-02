@@ -2616,8 +2616,10 @@ async function verifyViewsNavigationAndHistory(
           getComputedStyle(document.scrollingElement!).scrollPaddingTop,
         ),
     );
-  await passage.evaluate((element) => element.scrollIntoView({ block: "start" }));
-  await page.evaluate(() => scrollBy({ top: -40, behavior: "instant" }));
+  await page.evaluate(
+    (top) => scrollBy({ top, behavior: "instant" }),
+    (await belowLandingEdge()) - 40,
+  );
   await settled();
   const left = await belowLandingEdge();
   expectNear(left, 40, 2);

@@ -1207,12 +1207,13 @@ summary {
 }
 /* The sheen (shared/symbols.ts, `sheen`), a highlight that passes back and forth over the
    words an agent is at work on. The words are in full ink, and a strip in the color behind
-   them (`--lf-surface`) dims them to 45% of it, which the maintainer chose, but where the
-   gap in the strip passes. The strip only slides, which a browser does without painting
-   again, as it must for a mask that moves over the words themselves. It hangs in a box of
-   its own, so that it adds nothing to the words' `scrollWidth`, which the panel reads to
-   tell whether they are cut. Where nothing moves, as under reduced motion, the strip
-   stands with its gap off the words, and dims them only as far as the muted ink. */
+   them (`--lf-surface`, and the wash of a row under the pointer or the keys) dims them to
+   45% of it, which the maintainer chose, but where the gap in the strip passes. The strip
+   only slides, which a browser does without painting again, as it must for a mask that
+   moves over the words themselves. It hangs in a box of its own, so that it adds nothing
+   to the words' `scrollWidth`, which the panel reads to tell whether they are cut. Where
+   nothing moves, as under reduced motion, the strip stands with its gap off the words, and
+   dims them only as far as the muted ink. */
 .lf-compose-placeholder-words:has(> .lf-sheen),
 .lf-fp-summary:has(> .lf-sheen),
 .lf-thread-working-words:has(> .lf-sheen),
@@ -1221,9 +1222,14 @@ summary {
   color: var(--lf-ink);
 }
 .lf-sheen {
-  --lf-sheen-veil: color-mix(in srgb, var(--lf-surface) 55%, transparent);
+  --lf-sheen-ground: color-mix(
+    in srgb,
+    var(--lf-row-wash, transparent),
+    var(--lf-surface)
+  );
+  --lf-sheen-veil: rgb(from var(--lf-sheen-ground) r g b / 55%);
   /* Were the gap quite clear, Firefox would draw a faint dark line down it. */
-  --lf-sheen-gap: color-mix(in srgb, var(--lf-surface) 2%, transparent);
+  --lf-sheen-gap: rgb(from var(--lf-sheen-ground) r g b / 2%);
   position: absolute;
   inset: 0;
   overflow: clip;

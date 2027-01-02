@@ -808,9 +808,9 @@ summary {
       content: "";
       position: absolute;
       z-index: -1;
-      /* To the field's edge, which stands a pixel over the head, and past the field's
-         end, no further, which would scroll. */
-      inset-block: -11px 1px;
+      /* To the field's edge, which stands up to a pixel and a half over the head, and
+         past the field's end, no further, which would scroll. */
+      inset-block: -11px 2px;
       inset-inline: -1rem -3px;
       background: var(--lf-msg-ground);
     }

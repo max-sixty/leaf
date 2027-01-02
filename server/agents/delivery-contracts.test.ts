@@ -467,7 +467,15 @@ describe("delivery contracts — handling clauses & declaration survival", () =>
             drawn!.filter((c) => c !== readingDrawing),
             plain,
           );
-          assert.deepStrictEqual(closed, plain);
+          const userResolvedReply = (declared.answering["reply"] ?? []).filter(
+            (c) =>
+              c.when !== undefined && JSON.stringify(c.when).includes('"resolved"'),
+          )[0]!.text;
+          assert.deepStrictEqual(
+            closed!.filter((c) => c !== userResolvedReply),
+            plain,
+          );
+          assert.include(closed!, userResolvedReply);
           assert.deepStrictEqual(resolved, [declared.handling["resolve"]![0]!.text]);
 
           const pageOnly = (declared.handling["action"] ?? [])
@@ -862,7 +870,7 @@ describe("delivery contracts — attention & eligibility rules", () => {
           );
           assert.deepStrictEqual(
             batch.events.map((ev) =>
-              clausesOf(ev).some((t) => t.includes("pressed a button")),
+              clausesOf(ev).some((t) => t.startsWith("Button press:")),
             ),
             [false, true],
           );
@@ -2141,7 +2149,7 @@ describe("delivery contracts — decisions, playground settings, meaning.state &
             );
             assert.deepStrictEqual(
               batch.events.map((ev) =>
-                clausesOf(ev).some((t) => t.includes("saved this without asking")),
+                clausesOf(ev).some((t) => t.includes("Saved quietly (`sent: false`)")),
               ),
               [true, false],
             );

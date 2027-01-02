@@ -483,8 +483,8 @@ const testSummaryForks = Effect.fnUntraced(function* ({ dir }: AgentsEnvCtx) {
   const sumPrompt = forkPrompt(full.summaryF);
   assert.isTrue(sumPrompt.startsWith("<leaf-summary-fork>"));
   assert.include(sumPrompt, "Follow-up 1?");
-  assert.include(sumPrompt, "> Fold what compresses most");
-  assert.include(sumPrompt, "> A summary is what the user reads");
+  assert.include(sumPrompt, "> Fold settled detail and finished exchanges");
+  assert.include(sumPrompt, "> A summary replaces the folded messages");
 
   const outcome = yield* runSummary(full.summaryF!.basis, {
     ...hint,

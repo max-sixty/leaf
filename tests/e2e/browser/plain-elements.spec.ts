@@ -147,7 +147,7 @@ test("the starter package init writes draws and records", async ({
   await expect(yes).toHaveAttribute("aria-pressed", "false");
 
   const quoted = page.locator("#quoted-thing").getByRole("button", { name: "Yes" });
-  await expect(quoted).toBeDisabled();
+  await expect(quoted).toHaveAttribute("disabled");
   await quoted.click({ force: true });
   await roundTrip(page);
   await expect(quoted).toHaveAttribute("aria-pressed", "false");

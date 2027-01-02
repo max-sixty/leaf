@@ -218,6 +218,7 @@ describe("source/layer-sheets (composed layer files, @import, EOF, surrogates, a
           ["library", { "widgets/a.js": "/vendor/codemirror.esm.js" }, false],
           ["vendored", { "vendor/a.js": "/vendor/codemirror.esm.js" }, false],
           ["runtime", { "widgets/a.js": "/runtime/shared/controls.js" }, false],
+          ["runtime-ts", { "widgets/a.ts": "/runtime/shared/controls.js" }, false],
           ["public", { "widgets/a.ts": "/vendor/effect-ui.js" }, true],
           [
             "replaced",

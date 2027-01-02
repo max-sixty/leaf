@@ -516,14 +516,22 @@ const checkPackageModules = Effect.fn("layerSheets.checkPackageModules")(functio
   const own = new Set(browserModules(pkg));
   const publicModules = yield* readPublicModules();
   const served = new Set([...(yield* layerServedPaths(layer)), ...publicModules]);
-  const leafVendor = new Set(
-    yield* readPackageFiles(layer[0]!.root, [], PACKAGE_ASSET_DIRS),
-  );
-  // A package that ships a vendored file under a name of Leaf's replaces Leaf's.
-  const isLeafPrivate = (target: string): boolean =>
-    !publicModules.has(target) &&
-    (target.startsWith("/runtime/") ||
-      (leafVendor.has(target.slice(1)) && !imported.has(target) && !own.has(target)));
+  const leafRoot = yield* pluginRoot();
+  // Leaf builds its own packages' vendored bundles, which may share one of its private
+  // ones, as the diff viewer's does the highlighter's.
+  const isLeafBuilt = (rel: string): boolean =>
+    isVendorPath(rel) && isWithinDir(pkg.root, pathService.join(leafRoot, "packages"));
+  const isLeafPrivate = Effect.fnUntraced(function* (target: string) {
+    // A package that ships a vendored file under a name of Leaf's replaces Leaf's.
+    if (!/^\/(runtime|vendor)\//.test(target)) return false;
+    if (publicModules.has(target) || imported.has(target) || own.has(target))
+      return false;
+    const file = pathService.join(leafRoot, "browser", target);
+    return (
+      (yield* statIfExists(file)) !== undefined ||
+      (yield* statIfExists(file.replace(/\.js$/, ".ts"))) !== undefined
+    );
+  });
 
   for (const [rel, data] of pkg.bytes) {
     const logical = `/${rel}`;
@@ -554,7 +562,7 @@ const checkPackageModules = Effect.fn("layerSheets.checkPackageModules")(functio
         dependencyReference(specifier, `/${sourceRel}`, { module: true }),
       ).pipe(Effect.mapError(refuseFinding));
       if (target === null) continue;
-      if (isLeafPrivate(target))
+      if (!isLeafBuilt(rel) && (yield* isLeafPrivate(target)))
         return yield* refuseFinding(
           captureFinding("module-private", { file: modulePath, specifier }),
         );

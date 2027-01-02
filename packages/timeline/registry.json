@@ -1,5 +1,6 @@
 {
   "lf-timeline": {
+    "outputs": { "choice": { "contract": "choice" } },
     "description": "An authored sequence of events over time, one lane per actor, drawn whole over a list of its steps, with the length of each span beside its label. The reader can step through it with Previous and Next while a playhead follows. Use it to explain an order of events, such as a race between jobs, or to compare several runs of the same sequence on one time axis, such as before and after a fix. A recorded browser journey belongs in a widget that replays the recording, and continuous playback in one with play and pause.",
     "attributes": {
       "properties": {

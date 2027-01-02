@@ -573,6 +573,67 @@ test("Left and Right step through the images the page opens", async ({
   await expect(page.locator("#dark")).toBeFocused();
 });
 
+test(
+  "an image grows from its place on the page, which stays empty while the image shows",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    // A cropped picture, and a growth that lasts a minute, so each reading places it.
+    const served = await serve(
+      leafPage(
+        "Images",
+        `<h1>Images</h1><p><img id="solo" src="${SHOT_SRC.after}" alt="Solo"></p>` +
+          `<p><img src="${SHOT_SRC.before}" width="120" height="60" alt="Next"></p>`,
+        {
+          head: "<style>:root{--lf-motion-fold:60s}#solo{width:90px;height:90px;object-fit:cover}</style>",
+        },
+      ),
+      { files: shotFiles() },
+    );
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await openPage(page, served.url);
+    const solo = page.locator("#solo");
+    const viewer = viewerOf(page);
+    const shown = viewer.locator("img.pswp__img");
+    const at = (progress: number) =>
+      shown.evaluate((image, progress) => {
+        for (const played of document.getAnimations()) {
+          if (played.effect?.getTiming().duration !== 60_000) continue;
+          played.pause();
+          played.currentTime = progress * 60_000;
+        }
+        const { x, y, width, height } = image.getBoundingClientRect();
+        return { x, y, width, height };
+      }, progress);
+    const place = (await solo.boundingBox())!;
+
+    await solo.click();
+    await expect(shown).toBeVisible();
+    await expect(btn(viewer, "Close image viewer")).toBeFocused();
+    const start = await at(0);
+    for (const side of ["x", "y", "width", "height"] as const)
+      expect(start[side]).toBeCloseTo(place[side], 0);
+    await expect(solo).toHaveCSS("opacity", "0");
+    expect((await at(0.3)).width).toBeGreaterThan(start.width);
+
+    await closeEsc(page, viewer);
+    await expect(solo).toHaveCSS("opacity", "1");
+
+    // The page shows through the viewer's ground, so its copy stays out of sight after
+    // the growth, until the viewer shows another image.
+    await solo.click();
+    await expect(shown).toBeVisible();
+    await shown.evaluate((image) => {
+      for (const played of image.getAnimations()) played.finish();
+    });
+    await rendered(page);
+    expect((await shown.boundingBox())!.width).toBeGreaterThan(place.width);
+    await expect(solo).toHaveCSS("opacity", "0");
+    await page.keyboard.press("ArrowRight");
+    await expect(shown).toHaveAttribute("alt", "Next");
+    await expect(solo).toHaveCSS("opacity", "1");
+  },
+);
+
 test("a step to a captioned image clamps in the top bar with details popover", async ({
   browser,
   serve,
@@ -1403,7 +1464,7 @@ test(
       ),
       { files: shotFiles() },
     );
-    const thread = await appendComment(served, "Too dark", {
+    await appendComment(served, "Too dark", {
       anchor: { element: "discussed" },
     });
     await openPage(page, served.url);
@@ -1476,7 +1537,10 @@ test(
     ).toBeVisible();
     await page.keyboard.press("Escape");
     await commentFromViewer();
-    expect((await storedDrafts(page))[`reply:${thread}`]?.text).toBe(words);
+    // The picture takes a thread of its own, past the one on the paragraph around it.
+    expect((await storedDrafts(page))['comment:[["element","third"]]']?.text).toBe(
+      words,
+    );
   },
 );
 
@@ -1564,10 +1628,9 @@ test(
     await expect(zoom).toHaveText("Fit");
     await zoom.tap();
     await expect(zoom).toHaveText("100%");
-    const beside = async () => {
-      const { x, y, height } = (await image.boundingBox())!;
-      await page.touchscreen.tap(x + 20, y + height + 60);
-    };
+    // One place for every tap, since an image just opened is still growing.
+    const { x, y, height } = (await image.boundingBox())!;
+    const beside = () => page.touchscreen.tap(x + 20, y + height + 60);
     await beside();
     await expect(viewer).toBeHidden();
     await page.locator("#shot").tap();

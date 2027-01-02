@@ -9,7 +9,7 @@
    can hear it. Whatever tells the host something, some of it before the host has offered
    the port, calls `sendToHost`, which waits for the connection and keeps the order they
    sent in. */
-import { Effect, Stream } from "/vendor/effect-ui.js";
+import { Effect, Stream } from "/vendor/effect.js";
 import type { ChildMessage, ParentMessage } from "./sample-protocol.js";
 
 const connection = window.lfSampleConnection;

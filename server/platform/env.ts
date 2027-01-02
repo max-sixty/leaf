@@ -47,3 +47,10 @@ export const HARNESS_IDENTITY_ENV_VARS = [
   "T3_ACP_MCP_ENTRYPOINT",
   "LEAF_AGENT",
 ] as const;
+
+/** What Leaf reads of the environment a harness gives its follower or watch. */
+export const HOOK_ENV_VARS = [
+  ...HARNESS_IDENTITY_ENV_VARS,
+  "LEAF_DELIVERS",
+  "LEAF_PI_WATCH",
+] as const;

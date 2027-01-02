@@ -37,7 +37,8 @@ import {
 } from "../platform/file-lock";
 import { providing, randomHex } from "../platform/util";
 import { openWatchFeed, WATCH_FALLBACK_INTERVAL } from "../serving/page-inputs";
-import { sessionKey, StateHome } from "../storage/state-home";
+import { sessionKey } from "../platform/session-paths";
+import { StateHome } from "../storage/state-home";
 import { completeInstruction, type ForkInstruction } from "./instructions";
 import { COMPLETION } from "./schemas";
 

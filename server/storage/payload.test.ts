@@ -64,6 +64,7 @@ describe("storage/payload (plugin payload, skills, instructions, and workflows)"
           "hooks/claude-code.ts",
           "hooks/codex.json",
           "hooks/scripts/background-watch.ts",
+          "hooks/scripts/session-client.ts",
           ".antigravity-plugin/plugin.json",
           "hooks.json",
           "sidecars/leaf/sidecar.json",

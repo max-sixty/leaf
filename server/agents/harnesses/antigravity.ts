@@ -66,7 +66,6 @@ export const ANTIGRAVITY_SPEC: HarnessSpec = {
     "ANTIGRAVITY_APP_DATA_DIR",
   ],
   deliveryAck: "on_return",
-  updatesInPlace: true,
   adapter: false,
   stopContinues: true,
   hookContextBytes: 48_000,

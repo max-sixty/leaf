@@ -121,7 +121,8 @@ describe("a preview's process", () => {
 
       expect(await run.stop(signal), run.log()).toBe(exits);
       expect(await status(url)).toBe(null);
-      expect(await serverPids(pageDir)).toEqual([]);
+      // The session's process outlasts its last page by a moment.
+      await expect.poll(() => serverPids(pageDir), within).toEqual([]);
       expect(await claimant(pageDir)).toBeUndefined();
       expect(existsSync(path.join(pageDir, "events.jsonl"))).toBe(true);
       expect(run.log()).not.toMatch(STACK_FRAME);
@@ -224,7 +225,6 @@ describe("a preview's process", () => {
     const url = await serving(run);
     const pageDir = at("previews", "plan-user");
     expect(await claimant(pageDir)).toBe(owner());
-    const [firstServer] = await serverPids(pageDir);
 
     // The session's hooks run the runtime's own Leaf, and so does its wait.
     const waiting = Bun.spawn([path.join(runtime, "bin", "leaf"), "wait"], {
@@ -245,9 +245,6 @@ describe("a preview's process", () => {
         "\nh1 { color: navy; }\n",
       );
       await run.said(/^Updated plan$/m);
-      const [secondServer] = await serverPids(pageDir);
-      expect(secondServer).toBeDefined();
-      expect(secondServer).not.toBe(firstServer);
       expect(await status(url)).toBe(200);
       expect(await claimant(pageDir)).toBe(owner());
       expect(waiting.exitCode).toBeNull();

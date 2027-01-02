@@ -505,7 +505,9 @@ test(
       await page.evaluate(
         ([height, panned]) =>
           (
-            window as unknown as { __cover: (height: number, panned: number) => void }
+            window as unknown as {
+              __cover: (height: number, panned: number) => void;
+            }
           ).__cover(height!, panned!),
         [height, panned],
       );
@@ -5303,7 +5305,7 @@ test("a playground in a live sample says an option's words under its setting, wi
     "A sample",
     `<lf-sample id="look-sample" label="look sample"><template id="look-page" data-sample>
 <h1>Look</h1><style>${GOLD}</style>
-<lf-playground id="look" label="Which look?" controls="top" settled><form>
+<lf-playground id="look" label="Which look?" controls="top"><form>
 <fieldset><legend>Tone</legend><label id="calm"><input type="radio" name="tone" value="calm" checked>Calm <small>Quiet words</small></label><label id="loud"><input type="radio" name="tone" value="loud">Loud <small>Gold words</small></label></fieldset>
 <button>Use it</button></form><p id="said">Words</p></lf-playground>
 </template></lf-sample>`,
@@ -6761,4 +6763,89 @@ test("annotated playground figures set each example apart from its caption and t
     return Math.round(cap.getBoundingClientRect().top - pg.getBoundingClientRect().top);
   });
   expect(phoneTopGap).toBeGreaterThan(0);
+});
+
+for (const controls of ["", ' controls="top"', ' controls="rail"']) {
+  test(
+    `a settled playground folds to what was sent, where the user sent it${controls}`,
+    { tag: ["@firefox", "@webkit"] },
+    async ({ page, serve }) => {
+      const version = (settled = "", result = "") =>
+        leafPage(
+          "Settings screen",
+          `<h1>Settings screen</h1>${"<p>What the three designs share.</p>".repeat(8)}
+<p id="above">Each one holds all nine settings.</p>
+<lf-group id="design-q"><h2>Which design?</h2>
+<lf-playground id="design"${controls}${settled}><form>
+  <fieldset><legend>Design</legend>
+    <label id="groups"><input type="radio" name="design" value="a" required> Groups <small>Under four headings</small></label>
+    <label id="rows"><input type="radio" name="design" value="b"> <strong>Summary rows</strong> <small>One row each</small></label>
+  </fieldset><footer><button>Build this design</button></footer></form>
+  <figure id="preview" style="border: 4px solid; height: 700px">A preview of the design</figure>
+</lf-playground>${result}</lf-group><div style="height: 1500px"></div>`,
+        );
+      const served = await serve(version());
+      await openPage(page, served.baseUrl);
+      const build = page.locator(SUBMIT);
+      await page.locator("#rows").click();
+      await build.focus();
+      await sending(page, "the design", () => page.keyboard.press("Enter"));
+      const above = page.locator("#above");
+      const before = (await boxOf(above)).y;
+
+      await served.publish(
+        2,
+        version(" settled", '<p id="result">Built: summary rows.</p>'),
+        "Built it",
+      );
+      await waitForRevision(page, 2);
+      await rendered(page);
+      const line = page.locator("#design > .lf-settled");
+      await expect(line).toHaveText("Settled: Summary rows");
+      await expect(build).toBeHidden();
+      await expect(page.locator("#preview")).toHaveCSS("opacity", "0");
+      await expect(page.locator("#design-q")).toBeFocused();
+      expect(Math.abs((await boxOf(above)).y - before)).toBeLessThanOrEqual(1);
+      const row = await boxOf(line);
+      const { y } = await boxOf(page.locator("#result"));
+      expect(y - row.y - row.height).toBeLessThan(40);
+
+      // A link into the fold opens it, and so does its line, and the user can send another.
+      await page.evaluate(() => (location.hash = "#preview"));
+      await expect(build).toBeVisible();
+      await line.click();
+      await expect(build).toBeHidden();
+      await line.click();
+      await expect(build).toBeVisible();
+      await page.locator("#groups").click();
+      await sending(page, "another design", () => build.click());
+      expect((await lastAction(served)).detail.values).toEqual({ design: "a" });
+      await expect(line).toHaveText("Settled: Groups");
+    },
+  );
+}
+
+test("a playground settled over words the user has yet to send stands open on them", async ({
+  page,
+  serve,
+}) => {
+  const version = (settled = "") =>
+    leafPage(
+      "Roof",
+      `<h1 id="h">Roof</h1><lf-playground id="roof" label="Which roof?"${settled}><form><label>Material <input name="material"></label><button>Use this</button></form></lf-playground>`,
+    );
+  const served = await serve(version());
+  await openPage(page, served.baseUrl);
+  const box = page.getByRole("textbox", { name: "Material" });
+  await box.click();
+  await page.keyboard.type("Copper");
+  await page.locator("#h").click();
+  await served.publish(2, version(" settled"), "Settled it");
+  await waitForRevision(page, 2);
+  await expect(box).toBeVisible();
+  await expect(box).toHaveValue("Copper");
+  await expect(page.locator("#roof > .lf-settled")).toHaveAttribute(
+    "aria-expanded",
+    "true",
+  );
 });

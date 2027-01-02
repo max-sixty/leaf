@@ -874,19 +874,15 @@
         <h2>Keep a question that was answered elsewhere</h2>
         <p>
           The reader chose a delay for the hint in chat, so the author marked the
-          playground <code>settled</code>. Questions no longer asks, the form starts on
-          the choice, and the page says what was done. The reader can still send
-          another.
+          playground <code>settled</code>. Questions no longer asks, the form folds to a
+          line, and the page says under it what was done. The reader can open the line,
+          where the form starts on the choice, and send another.
         </p>
         <lf-playground
           id="hint-delay"
           label="How long should the shortcut hint wait?"
           settled
         >
-          <p id="hint-outcome">
-            <strong>Done:</strong> the shortcut hint now waits 600 ms, as you asked in
-            chat. It waited 300 ms before.
-          </p>
           <form>
             <label id="hint-wait"
               >Wait before the hint, in ms
@@ -901,6 +897,10 @@
             <button>Change the delay</button>
           </form>
         </lf-playground>
+        <p id="hint-outcome">
+          <strong>Done:</strong> the shortcut hint now waits 600 ms, as you asked in
+          chat. It waited 300 ms before.
+        </p>
       </section>
     </main>
   </body>

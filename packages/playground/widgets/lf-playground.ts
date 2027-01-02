@@ -13,7 +13,10 @@
  * A radio button's label and a preset hold the properties of what they set, and of what
  * the page starts on for every other field, so that a style query, which takes the nearest
  * value, draws in each the change it makes. Only the preview follows what is picked: a
- * drawing that did would change size, and move the options beside it. */
+ * drawing that did would change size, and move the options beside it.
+ *
+ * Settled, one that is sent folds to the line a settled `lf-options` stands as, its form
+ * and preview with it, and opens in place to be read or sent again. */
 import {
   AtomRegistry,
   Command,
@@ -79,6 +82,7 @@ import {
   SampleHostShare,
   SampleHostState,
 } from "/widgets/lf-sample.js";
+import { SettledRow } from "/widgets/lf-options-settled.js";
 import {
   type Appearance,
   differs,
@@ -1249,6 +1253,13 @@ const Form = Mount.makeStream(
     Stream.mergeAll(
       [
         reading(host, args, changes),
+        listenEvents<Msg>((say, signal) =>
+          host.addEventListener(
+            "beforematch",
+            () => say(Message.Opened({ open: true })),
+            { capture: true, signal },
+          ),
+        ),
         ...(args.interactive && host.hasAttribute("controls")
           ? [sticking(host, changes)]
           : []),
@@ -1391,6 +1402,17 @@ function partsOf({ children = [], attrs = {}, readonly, id }: Props) {
   };
 }
 
+/** An option's name: its words but for its `<small>`. */
+const optionName = (node: SourceElement) =>
+  sourceText({
+    ...node,
+    children: node.children.filter(
+      (each) => typeof each === "string" || each.tag !== "small",
+    ),
+  })
+    .replace(/\s+/g, " ")
+    .trim();
+
 /** The elements that take the words of Leaf's headings (`--lf-playground-part`,
  *  `../defaults.css`) as their names, as a `<legend>` would name them. The settings' own
  *  name goes to the fieldset that holds them all, or else to their form. */
@@ -1523,6 +1545,9 @@ export const PlaygroundMessage = UiSchema.TaggedEnum({
   PressedKey: { button: Schema.NullOr(Schema.Number) },
   SampleFocused: { focused: Schema.Boolean },
   MeasuredDeck: { height: Schema.Number, foot: Schema.Number },
+  /** The line of a settled playground was pressed, or a search or a link reached into what
+   *  it folds. */
+  Opened: { open: Schema.Boolean },
 });
 const Message = PlaygroundMessage;
 type Msg = typeof Message.Type;
@@ -1545,6 +1570,8 @@ const Model = Schema.Struct({
   aimed: Schema.NullOr(Schema.String),
   shown: Schema.Boolean,
   near: Schema.NullOr(Schema.String),
+  /** Whether the user opened a settled playground or folded it, or null before they do. */
+  open: Schema.NullOr(Schema.Boolean),
   /** The ⓘ whose frames are open, and how its picture stands: while the pointer or the
    *  keys are on it (`aimed`), kept by a press (`pinned`), hidden once they left it but
    *  kept for the setting's next ⓘ while they are on its options (`left`), or put away by
@@ -1799,6 +1826,7 @@ export const Playground = Html.component({
       aimed: null,
       shown: false,
       near: null,
+      open: null,
       tip: null,
       held: "left",
       pictured: null,
@@ -2003,6 +2031,7 @@ export const Playground = Html.component({
     SampleFocused: ($, { focused }) => $.evolve({ sampleFocused: focused }),
     PressedKey: ($, { button }) => $.run(PressForm.make({ button })),
     MeasuredDeck: ($, deck) => $.evolve({ deck }),
+    Opened: ($, { open }) => (settled($.props) ? $.evolve({ open }) : $),
   },
   subscriptions: ({ props, model }) => [
     Subscription.make(
@@ -2038,6 +2067,16 @@ export const Playground = Html.component({
       : { sent: null, sender: undefined, matchesSubmitted: false };
     const marked = sent !== null && (matchesSubmitted || !settled(props));
     const delivered = Boolean(choose?.delivered);
+    const folds = settled(props) && submits.length > 0;
+    // Words the user typed and has yet to send keep it open until they fold it.
+    const typed = model.fields.some(
+      ({ name, kind, sent: sends, start, value }) =>
+        sends &&
+        (kind === "text" || kind === "texts") &&
+        name in model.mine &&
+        !same(value, sent?.[name] ?? start),
+    );
+    const folded = folds && !(model.open ?? typed);
     const sentAttrs = (on: boolean) => ({
       "data-lf-playground-sent": on ? "" : undefined,
       "data-lf-playground-delivered": on && delivered ? "" : undefined,
@@ -2219,10 +2258,6 @@ export const Playground = Html.component({
           ),
           selectedAt < 0 && h.div.key("live").class("lf-playground-live"),
         ]);
-    const nameOf = ({ node, small }: Options[number]) =>
-      sourceText({ ...node, children: node.children.filter((each) => each !== small) })
-        .replace(/\s+/g, " ")
-        .trim();
     const drawInfo = (option: Options[number], of: SourceElement) => {
       const aim = () => ({
         setting: of.key,
@@ -2235,7 +2270,7 @@ export const Playground = Html.component({
         .attrs({
           type: "button",
           "data-lf-offer": "button",
-          "aria-label": `Preview ${nameOf(option)}`,
+          "aria-label": `Preview ${optionName(option.node)}`,
           // The picture stands beside the ⓘ it is of.
           "data-lf-pointed": option.node.key === tip?.option ? "" : undefined,
           ...(option.node.key === tip?.option && stands(model.held) && ofTooltip),
@@ -2291,14 +2326,15 @@ export const Playground = Html.component({
       );
     };
 
-    // The form that sticks and, where it is alone, the preview are what Leaf scrolls.
+    // The form that sticks and, where it is alone, the preview are what Leaf scrolls. Folded,
+    // neither is, or Leaf would open the fold to keep the user's place in it.
     const blocks = children.filter(
       (node): node is SourceElement =>
         typeof node !== "string" && !("hidden" in node.attrs),
     );
     const previews = blocks.filter(({ tag }) => tag !== "form");
     const scrolls = (node: SourceElement) =>
-      !laidOut || !blocks.includes(node)
+      !laidOut || folded || !blocks.includes(node)
         ? undefined
         : node === blocks.find(({ tag }) => tag === "form")
           ? "controls"
@@ -2375,12 +2411,12 @@ export const Playground = Html.component({
             ? { answer: true }
             : { keys: digits[button] ? [digits[button]] : [] }),
           title,
-          when: ready && !model.buttons[button]?.shut,
+          when: ready && !folded && !model.buttons[button]?.shut,
           message: Message.PressedKey({ button }),
         };
       },
     );
-    if (submits.length)
+    if (submits.length && !folded)
       rows.push({
         id: "playground.reset",
         keys: ["Alt+0"],
@@ -2432,7 +2468,21 @@ export const Playground = Html.component({
             onEmit: (message) => message,
             view: () =>
               contents(h, [
-                ...children.map(draw),
+                folds &&
+                  SettledRow(h, {
+                    open: !folded,
+                    names: answerNames(sent ?? {}, picks),
+                    changes: 0,
+                    controls: children.flatMap((node) =>
+                      typeof node !== "string" && node.attrs.id ? [node.attrs.id] : [],
+                    ),
+                    toggled: Message.Opened({ open: folded }),
+                  }),
+                ...children.map((node) =>
+                  folded && typeof node !== "string" && !("hidden" in node.attrs)
+                    ? asButton(draw(node)).attr("hidden", "until-found")
+                    : draw(node),
+                ),
                 outcomes && drawPictures(),
                 model.heldBack &&
                   placedTip(h, {
@@ -2449,6 +2499,20 @@ export const Playground = Html.component({
     });
   },
 });
+
+/** What was sent, for the line a settled playground folds to: the picked option's name, as
+ *  its label reads without the `<small>` words, or a field's name and value. */
+const answerNames = (
+  values: Values,
+  picks: ReadonlyMap<SourceElement, SourceElement>,
+): string[] =>
+  Object.entries(values).flatMap(([name, item]) => {
+    const [label] =
+      [...picks].find(([, { attrs }]) => attrs.name === name && attrs.value === item) ??
+      [];
+    const title = label && optionName(label);
+    return title ? [title] : words(item) ? [`${name}: ${words(item, ", ")}`] : [];
+  });
 
 const answerIn = (values: Values, says: Readonly<Record<string, string>>) => {
   const rest = Object.entries(values)

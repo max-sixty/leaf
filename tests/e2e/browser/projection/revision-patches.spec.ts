@@ -1986,6 +1986,16 @@ for (const tag of ["lf-options", "lf-playground"] as const) {
         : page.getByRole("button", { name: "Use this" }).click(),
     );
     await expect(page.locator("#after")).toHaveText("Second.");
+    // Sent, the words fold with the form that holds them, whose line names them.
+    if (!choice) {
+      await expect(roof.locator(".lf-settled")).toContainText(
+        "Zinc, with a cedar crown",
+      );
+      await consumeBrowserErrors(page, {
+        code: "words-left-screen",
+        words: "Zinc, with a cedar crown",
+      });
+    }
     const answers = (await served.readEvents()).filter((e) => e.kind === "action");
     expect(JSON.stringify(answers.at(-1)?.["detail"])).toContain(
       "Zinc, with a cedar crown",

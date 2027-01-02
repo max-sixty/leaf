@@ -1,5 +1,5 @@
-/* A settled options group's disclosure row: one line naming the outcome, which opens
- * and closes the group's options in place. It names only the outcome: its disclosure
+/* A settled options group's disclosure row, and a settled playground's: one line naming
+ * the outcome, which opens and closes the group's options in place. It names only the outcome: its disclosure
  * marker already says the alternatives are inside. The user chose this over a
  * right-aligned count of the options. While the version diff is on, a Δ count says how
  * many of the group's parts changed, so a change can't hide behind the collapse.

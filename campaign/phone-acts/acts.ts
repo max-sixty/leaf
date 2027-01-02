@@ -170,7 +170,7 @@ act({
     await h.ring("a ring", (await h.subject.boundingBox())!);
     await h.press("the comment's field", h.page.locator("leaf-text[name=comment]:visible").first());
     await write(h, "This corner looks off.");
-    await h.press("✕, to stop drawing", button(h, /stop|leave|close|done/i));
+    await h.press("✕, to stop drawing", button(h, "Exit Draw mode"));
   },
 });
 act({
@@ -258,12 +258,12 @@ act({
   async desk(h) {
     h.subject = h.page.locator("#plan-files");
     await h.press("its marker", marker(h, "Delete the files"));
-    await h.end("open");
+    await h.thread("back through the thread");
   },
   async phone(h) {
     h.subject = h.page.locator("#plan-files");
     await h.press("its marker", marker(h, "Delete the files"));
-    await h.end("open");
+    await h.thread("back through the thread");
   },
 });
 
@@ -309,6 +309,22 @@ async function sent(h: Hand) {
   await write(h, "Can it fail once?");
 }
 act({
+  id: "comment-read-on",
+  name: "Read on after sending a comment",
+  page: "review-a-plan",
+  setting: async (h) => {
+    await h.scrollTo("it", h.page.locator("#plan-files"));
+    await sent(h);
+  },
+  async desk(h) {
+    await h.scroll("on", 400);
+  },
+  async phone(h) {
+    await h.scroll("on", 400);
+    await h.press("Close", close(h));
+  },
+});
+act({
   id: "comment-three",
   name: "Comment on three passages, one after another",
   page: "review-a-plan",
@@ -342,9 +358,7 @@ act({
   },
   async phone(h) {
     await h.press("the page, off the box", [195, 20]);
-    await h.end("put away");
-    await h.press("Leaf's icon", icon(h));
-    await h.press("its row, under Drafts", h.panel(".lf-row").filter({ hasText: "Could it" }).first());
+    await h.press("Resume writing", h.page.locator(".lf-compose-press:visible").first());
   },
 });
 
@@ -523,6 +537,7 @@ async function edit(h: Hand) {
   const field = h.page.locator(".lf-draft-edit").first();
   // The place is in the draft's first line, which the phone has scrolled away from.
   const top = (await field.boundingBox())!.y;
+  await h.settle(900);
   if (top < 0) await h.scroll("back to the first line", top - 40);
   const box = (await field.boundingBox())!;
   await h.press("the place", [box.x + box.width * 0.45, box.y + 24]);
@@ -697,9 +712,7 @@ act({
   name: "See what changed since the version I read",
   page: "review-a-plan",
   async desk(h) {
-    await h.key("g V v");
-    await h.end("the changes");
-    await h.key("n");
+    await h.key("g V v h");
   },
   async phone(h) {
     await menu(h);
@@ -722,9 +735,9 @@ act({
   },
   async phone(h) {
     await h.press("the link", h.page.locator('main a[href^="#"]:not(.lf-toc-link)').first());
+    await h.own("the phone's own swipe back", [6, 420]);
     await h.page.goBack();
     await h.settle();
-    h.note("back is the phone's own edge swipe, one gesture, not pictured");
   },
 });
 
@@ -789,8 +802,7 @@ act({
     await h.press("a thread", h.panel(".lf-fp-thread").first());
   },
   async desk(h) {
-    await h.key("Escape");
-    await h.end("once");
+    await h.press("Close", button(h, "Close thread card"));
   },
   async phone(h) {
     await h.press("Close", close(h));
@@ -804,5 +816,53 @@ act({
   async phone(h) {
     await h.press("Leaf's icon", icon(h));
     await h.press("Tasks", button(h, /^Tasks/, h.panel()));
+  },
+});
+act({
+  id: "thread-react",
+  name: "Give a reply a thumbs-up",
+  page: "review-a-plan",
+  setting: async (h) => {
+    if (h.phone) {
+      await h.press("Leaf's icon", icon(h));
+      await h.press("a thread", h.panel(".lf-fp-thread").first());
+    } else await h.key("t");
+  },
+  desk: react,
+  phone: react,
+});
+async function react(h: Hand) {
+  await h.press("Add reaction", h.page.getByRole("button", { name: "Add reaction" }).filter({ visible: true }).last());
+  await h.press("👍", h.page.getByRole("button", { name: /👍|thumbs|Looks good|Agree/i }).filter({ visible: true }).first());
+}
+act({
+  id: "copy-draft",
+  name: "Copy a draft's words",
+  page: "release-notes",
+  setting: (h) => h.scrollTo("it", h.page.locator("#rn-console")),
+  desk: (h) => h.press("Copy draft", h.page.locator('#rn-console button[aria-label="Copy draft"]')),
+  phone: (h) => h.press("Copy draft", h.page.locator('#rn-console button[aria-label="Copy draft"]')),
+});
+act({
+  id: "find-thread",
+  name: "Find an earlier conversation",
+  page: "ship-review",
+  async desk(h) {
+    await h.key("o");
+    await h.press("its row", h.panel(".lf-fp-thread").filter({ hasText: "Shipping" }).first());
+  },
+  async phone(h) {
+    await h.press("Leaf's icon", icon(h));
+    await h.press("its row", h.panel(".lf-fp-thread").filter({ hasText: "Shipping" }).first());
+  },
+});
+act({
+  id: "answer-list",
+  name: "Look over everything that waits for me",
+  page: "alert-review",
+  desk: (h) => h.key("g Q"),
+  async phone(h) {
+    await h.press("Leaf's icon", icon(h));
+    await h.press("Questions", button(h, /^Questions/, h.panel()));
   },
 });

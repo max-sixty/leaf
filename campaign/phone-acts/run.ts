@@ -102,10 +102,13 @@ async function one(act: Act, device: Device) {
     key,
     path.join(out, `${act.id}-${device}.png`),
   ]);
+  const keys = result.steps
+    .filter((s) => s.kind === "key")
+    .flatMap((s) => s.what.replace(" (held)", "").split(" ")).length;
   const n = (...kinds: string[]) =>
     result.steps.filter((s) => kinds.includes(s.kind)).length;
   console.log(
-    `${key}: ${n("press", "hold", "drag")} touches, ${n("key")} keys, ${n("scroll")} scrolls` +
+    `${key}: ${n("press", "hold", "drag")} touches, ${keys} keys, ${n("scroll")} scrolls` +
       (result.cannot ? ` CANNOT ${result.cannot}` : "") +
       (result.failed ? ` FAILED ${result.failed}` : ""),
   );

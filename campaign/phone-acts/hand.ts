@@ -491,33 +491,48 @@ export class Hand {
     const over = box.y + box.height - (shown - foot);
     if (over > 2) await this.scroll(`down ${what}`, over);
   }
+  /** Read a thread from its first message to its last, in whatever box scrolls it. */
+  async thread(what: string) {
+    const box = await this.page.evaluate(() => {
+      let most = { over: 0, height: 1 };
+      for (const at of document.querySelectorAll(
+        ".lf-chrome *, .lf-floating-panel *, .lf-margin-preview, .lf-margin-preview *",
+      )) {
+        if (!/(auto|scroll)/.test(getComputedStyle(at).overflowY)) continue;
+        const over = at.scrollHeight - at.clientHeight;
+        if (at.clientHeight > 60 && over > most.over) most = { over, height: at.clientHeight };
+      }
+      return most;
+    });
+    if (box.over > 2)
+      await this.#step("scroll", what, {}, {
+        px: box.over,
+        turns: Math.ceil(box.over / (box.height * REACH)),
+      });
+  }
   /** Scroll the page by a distance, as someone reading on does. */
   async scroll(what: string, px: number, over?: readonly [number, number]) {
     const { width, shown } = this.#window();
     const turns = Math.max(1, Math.ceil(Math.abs(px) / (shown * REACH)));
     await this.#step("scroll", what, {}, { px, turns });
     const [x, y] = over ?? [width / 2, shown / 2];
-    if (this.phone && this.engine === "chromium") {
-      const cdp = await this.cdp();
-      const was = await this.page.evaluate(() => scrollY);
-      let left = px;
-      while (Math.abs(left) > 1) {
-        const by = Math.sign(left) * Math.min(Math.abs(left), shown * 0.5);
-        await cdp.send("Input.synthesizeScrollGesture", {
-          x,
-          y: y + by / 2,
-          yDistance: -by,
-          speed: 4000,
-          gestureSourceType: "touch",
-        });
-        left -= by;
+    if (this.phone) {
+      // A finger's own move first: Leaf holds a field above the keyboard until one scrolls.
+      if (this.engine === "chromium") {
+        const cdp = await this.cdp();
+        const by = Math.sign(px) * 80;
+        const was = await this.page.evaluate(() => scrollY);
+        for (let i = 0; i <= 8; i += 1) {
+          await cdp.send("Input.dispatchTouchEvent", {
+            type: i ? "touchMove" : "touchStart",
+            touchPoints: [{ x, y: y - (by * i) / 8 }],
+          });
+          await this.page.waitForTimeout(16);
+        }
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+        await this.page.waitForTimeout(500);
+        px -= (await this.page.evaluate(() => scrollY)) - was;
       }
-      const moved = (await this.page.evaluate(() => scrollY)) - was;
-      if (Math.abs(moved) < Math.abs(px) / 2) {
-        this.note(`a ${px}px swipe to “${what}” moved ${moved}px`);
-        await this.page.evaluate((by) => scrollBy({ top: by, behavior: "instant" }), px - moved);
-      }
-    } else if (this.phone) {
       await this.page.evaluate((px) => scrollBy({ top: px, behavior: "instant" }), px);
     } else {
       await this.page.mouse.move(x, y);
@@ -533,7 +548,7 @@ export class Hand {
     words: Words = {},
   ) {
     await this.#step("drag", what, words, { at: [from[0], from[1]] });
-    if (this.phone) {
+    if (this.phone && this.engine === "chromium") {
       const cdp = await this.cdp();
       const send = (type: "touchStart" | "touchMove" | "touchEnd", x?: number, y?: number) =>
         cdp.send("Input.dispatchTouchEvent", {
@@ -572,7 +587,24 @@ export class Hand {
       cy + r * Math.sin((i / 12) * 2 * Math.PI),
     ];
     await this.#step("drag", what, words, { at: [cx, cy] });
-    if (this.phone) {
+    if (this.phone && this.engine !== "chromium") {
+      await this.page.evaluate(
+        async (points) => {
+          const on = document.elementFromPoint(...points[0]!)!;
+          for (const [i, [x, y]] of points.entries()) {
+            const type = i === 0 ? "down" : i === points.length - 1 ? "up" : "move";
+            on.dispatchEvent(
+              new PointerEvent(`pointer${type}`, {
+                bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y,
+                pointerType: "touch", isPrimary: true, pointerId: 11, buttons: type === "up" ? 0 : 1,
+              }),
+            );
+            await new Promise((done) => setTimeout(done, 20));
+          }
+        },
+        Array.from({ length: 13 }, (_, i) => at(i)),
+      );
+    } else if (this.phone) {
       const cdp = await this.cdp();
       for (let i = 0; i <= 12; i += 1) {
         const [x, y] = at(i);
@@ -703,7 +735,8 @@ export class Hand {
   async key(key: string, words: Words = {}, send = true) {
     await this.#step("key", key, words);
     if (send) {
-      for (const one of key.split(" ")) await this.page.keyboard.press(one);
+      for (const one of key.split(" "))
+        await this.page.keyboard.press(/^[A-Z]$/.test(one) ? `Shift+${one}` : one);
       await this.settle();
     }
   }

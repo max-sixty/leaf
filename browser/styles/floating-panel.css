@@ -2110,6 +2110,11 @@
        and over the room above them; the last message's bottom half-gap meets the field. */
     --lf-transcript-start: var(--lf-fp-text-edge);
     --lf-transcript-end: var(--lf-thread-pad);
+    --lf-transcript-top: var(--lf-sp-1);
+  }
+  /* Under a quote there is room for the whole half-gap that other messages keep over their
+     words. With no quote the first message starts at the view's top, which would cut it. */
+  .lf-fp-messages .lf-thread-quote-head:not([hidden]) + .lf-thread-transcript {
     --lf-transcript-top: calc(var(--lf-msg-gap) / 2);
   }
   .lf-fp-messages .lf-msg,

@@ -30,6 +30,7 @@ import {
   canonicalPath,
   EVENTS_FILE,
   KERNEL_PROTOCOL,
+  launcher,
   PACKAGES_DIR,
 } from "../storage/files";
 import { StateHome } from "../storage/state-home";
@@ -107,6 +108,16 @@ const claudeHook = (
   hook("claude-code", event, session, payload).pipe(
     Effect.provide(Layer.fresh(makeRealLiveLayer(env))),
   );
+
+/** What the watch a Stop starts prints for the agent. */
+const watchHook = Effect.fnUntraced(function* (
+  env: Record<string, string | undefined>,
+  session: string,
+) {
+  const args = ["hook", "--harness", "claude-code", "--if-claimed", "--watch"];
+  const stdin = JSON.stringify({ hook_event_name: "Stop", session_id: session });
+  return (yield* runProcess(yield* launcher(), args, { env, stdin })).stdout;
+});
 
 /** What a prompt's hook prints for the agent. */
 const promptHook = (env: Record<string, string | undefined>, session: string) =>
@@ -561,14 +572,6 @@ withAgentsCli(SUITE, (it) => {
         );
         assert.strictEqual(hookPre.exitCode, 0, hookPre.stderr);
 
-        const badHook = yield* runMainCliWithStdin(
-          ["hook", "--harness", "claude-code", "--watch", "--pages"],
-          "{}",
-          { env: baseEnv },
-        );
-        assert.strictEqual(badHook.exitCode, 1);
-        assert.include(badHook.stderr, "mutually exclusive");
-
         const repoRoot = yield* canonicalPath(process.cwd());
         const sessSet = yield* runMainCli(["session", "set", "--worktree", repoRoot], {
           env: baseEnv,
@@ -644,14 +647,6 @@ withAgentsCli(SUITE, (it) => {
           CLAUDE_CODE_SESSION_ID: undefined,
           CLAUDE_PID: undefined,
         };
-
-        // Unknown flag on `hook --watch` exits 1 (NEVER 2!).
-        const bogusWatchFlag = yield* runMainCliWithStdin(
-          ["hook", "--harness", "claude-code", "--watch", "--bogus-flag"],
-          "{}",
-          { env: baseEnv },
-        );
-        assert.strictEqual(bogusWatchFlag.exitCode, 1);
 
         // `task create` with unknown subject refuses with `unknown-subject`.
         const badTaskSubj = yield* runMainCli(
@@ -1260,17 +1255,11 @@ withAgentsCli(SUITE, (it) => {
 
         const refusals = readObservations(page, { types: ["leaf_command"] }).pipe(
           Effect.map(
-            (seen) => seen.filter((o) => o["command"] === "server _serve").length,
+            (seen) => seen.filter((o) => o["command"] === "server _session").length,
           ),
         );
         const refusedBefore = yield* refusals;
-        yield* Effect.forkChild(
-          runMainCliWithStdin(
-            ["hook", "--harness", "claude-code", "--watch"],
-            JSON.stringify({ session_id: "blocked", hook_event_name: "Stop" }),
-            { env },
-          ),
-        );
+        yield* Effect.forkChild(watchHook(env, "blocked"));
         while ((yield* refusals) === refusedBefore) {
           yield* Effect.sleep(Duration.millis(50));
         }
@@ -2050,26 +2039,24 @@ withAgentsCli(SUITE, (it) => {
       }),
   );
 
-  it.effect("notes on the page when a watch started and that it woke the session", () =>
-    Effect.gen(function* () {
-      const { env, hook, page } = yield* heldPage("cli-watch");
-      yield* hook("Stop");
-      const woke = yield* runMainCliWithStdin(
-        ["hook", "--harness", "claude-code", "--if-claimed", "--watch"],
-        JSON.stringify({ hook_event_name: "Stop", session_id: "cli-watch" }),
-        { env },
-      );
-      assert.include(woke.stdout + woke.stderr, "Is the kettle on?");
-      const noted = yield* readObservations(page, { types: ["watch"] });
-      assert.deepStrictEqual(
-        noted.map(({ ended, session }) => [ended, session]),
-        [["woke", "cli-watch"]],
-      );
-      const { started, ts } = noted[0]!;
-      const lasted = Date.parse(String(ts)) - Date.parse(String(started));
-      assert.isAtLeast(lasted, 0);
-      assert.isBelow(lasted, 600_000);
-    }),
+  it.effect(
+    "notes on the page when a watch started and that it woke the session",
+    () =>
+      Effect.gen(function* () {
+        const { env, hook, page } = yield* heldPage("cli-watch");
+        yield* hook("Stop");
+        assert.include(yield* watchHook(env, "cli-watch"), "Is the kettle on?");
+        const noted = yield* readObservations(page, { types: ["watch"] });
+        assert.deepStrictEqual(
+          noted.map(({ ended, session }) => [ended, session]),
+          [["woke", "cli-watch"]],
+        );
+        const { started, ts } = noted[0]!;
+        const lasted = Date.parse(String(ts)) - Date.parse(String(started));
+        assert.isAtLeast(lasted, 0);
+        assert.isBelow(lasted, 600_000);
+      }),
+    { tags: ["integration"] },
   );
 
   it.effect("names no update as owed before the agent has been shown it", () =>
@@ -3022,7 +3009,6 @@ withAgentsCli(SUITE, (it) => {
           [["hook"], 1],
           [["hook", "--harness"], 1],
           [["hook", "--harness", "codex", "--bogus"], 1],
-          [["hook", "--harness", "codex", "--watch", "--pages"], 1],
           [["session-end", "now"], 2],
         ] as const) {
           const res = yield* runMainCliWithStdin(argv, "{}", { env });
@@ -3032,7 +3018,7 @@ withAgentsCli(SUITE, (it) => {
         }
 
         const reordered = yield* runMainCliWithStdin(
-          ["hook", "--watch", "--harness=codex"],
+          ["hook", "--if-claimed", "--harness=codex"],
           "{}",
           { env },
         );

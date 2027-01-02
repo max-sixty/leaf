@@ -43,6 +43,7 @@ lf-shot {
 /* What the screen's height gives a capture, and the size it was captured at, which Fit
    never draws it past. */
 lf-shot,
+lf-shot::before,
 .lf-shot-toolbar,
 .lf-shotstage {
   /* Its tallest control, the views or the Comment button. */
@@ -91,8 +92,40 @@ lf-shot {
     )
   );
 }
+/* The room the shot takes before its module draws it, from the greatest width and height
+   its captures' addresses state. Two cases only come near what the module draws: a shot
+   that opens on a `focus`, whose size no style can read, and captures of two widths, which
+   each stand at their own size. */
+@media screen {
+  lf-shot[data-lf-media-width]:not(.lf-shotview, :has(> .lf-error)) {
+    --lf-shot-width: calc(
+      attr(data-lf-media-width type(<number>), 0) / attr(density type(<number>), 1)
+    );
+    --lf-shot-height: calc(
+      attr(data-lf-media-height type(<number>), 0) / attr(density type(<number>), 1)
+    );
+    &::before {
+      content: "";
+      display: block;
+      --lf-shot-view: calc(var(--lf-shot-fit) / var(--lf-shot-ratio) + 2px);
+      --lf-shot-second: 0px;
+      block-size: calc(
+        var(--lf-shot-toolbar-height) + 2 * var(--lf-shot-frame-room) +
+          var(--lf-shot-view) + var(--lf-shot-second)
+      );
+    }
+    &:not([view])::before {
+      --lf-shot-fit: max(0px, var(--lf-shot-beside), var(--lf-shot-above));
+      --lf-shot-second: min(
+        var(--lf-shot-view) + 3 * var(--lf-shot-gap) + 2 * var(--lf-shot-label-height),
+        var(--lf-shot-stacked) * 99999
+      );
+    }
+  }
+}
 /* What each arrangement gives a capture's width, inside the 2px its frame's ring
    takes. */
+lf-shot::before,
 .lf-shot-toolbar,
 .lf-shotstage {
   --lf-shot-across: calc(100cqi - 2 * var(--lf-shot-frame-room));
@@ -197,6 +230,7 @@ lf-shot {
 /* The source blocks and controls fit one row down to this width, including
    touch targets. Reserve a second row only below that combined width. */
 @container lf-shot (width <= 30.25rem) {
+  lf-shot::before,
   .lf-shot-toolbar,
   .lf-shotstage {
     --lf-shot-toolbar-height: calc(

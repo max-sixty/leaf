@@ -32,7 +32,8 @@
  * - `compacting`: a comment during `/compact` wakes the session once done;
  * - `edited`: edit an unanswered comment while `/compact` runs; one answer with
  *   the second name;
- * - `quit`: `/exit` closes the session cleanly.
+ * - `quit`: `/exit` ends Claude Code with Leaf's follower and watch, and the page is still
+ *   held and served.
  *
  * Between every step: no Stop hook continued a turn with input, no inline
  * delivery printed in the terminal, and Leaf wrote no notice (or empty wake
@@ -467,8 +468,24 @@ export const makeClaudeCode = (
             60,
           ),
         ),
+        Effect.andThen(
+          terminal.until(
+            listProcesses.pipe(
+              Effect.map((processes) => {
+                const scripts = path.join(place.payload, "hooks/scripts/");
+                return !processes.some(({ argv }) =>
+                  argv.some((arg) => arg.startsWith(scripts)),
+                );
+              }),
+              Effect.provide(ProcessInfo.layer),
+            ),
+            "quit: Leaf's follower or watch outlived Claude Code",
+            60,
+          ),
+        ),
       ),
     ) as JourneyEffect<void>,
+    outlastsLeaving: true,
   });
 
   const launch = Effect.fnUntraced(function* (

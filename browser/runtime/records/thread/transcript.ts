@@ -1343,7 +1343,6 @@ const ThreadMessageNoDeps = Html.component({
           ),
       );
     const body = h.div
-      .key(editing ? "editing" : "body")
       .class("lf-msg-body", message.body.kind === "suggestion" && "lf-suggest-body")
       .onMount(
         Exposure({
@@ -1359,80 +1358,79 @@ const ThreadMessageNoDeps = Html.component({
               : null,
         }),
       )
+      // The message's words stay under its editor, hidden (response.css, `.lf-msg-editor`):
+      // a mount fills them, so words drawn only as the editor closes leave the thread short
+      // meanwhile, which scrolls back a box at its end.
       .children(
         editing
+          ? h.div
+              .key("editor")
+              .class("lf-msg-editor lf-comment-box")
+              .attr(KEY_SCOPE, editScope(model.surface))
+              .attr("data-lf-offer", "")
+              .onMount(
+                RewriteEditorMount({
+                  id: message.id,
+                  said: message.body.text,
+                  base: message.base,
+                  entering,
+                }),
+              )
+              .children(
+                CommentField(h, {
+                  key: rewriteContext(message.id),
+                  props: rewriteField(
+                    message.id,
+                    message.body.text,
+                    message.base,
+                    rewriteWords,
+                    Boolean(previousEdit),
+                  ),
+                  onEmit: {
+                    Edited: ({ value }) =>
+                      ThreadMessageMessage.Rewrote({ act: "edit", value }),
+                    RequestedSend: ({ text, lands }) =>
+                      ThreadMessageMessage.Rewrote({
+                        act: lands ? "send" : "send-away",
+                        value: text,
+                      }),
+                    PressedKey: ({ command }) =>
+                      command === "message.edit.close"
+                        ? ThreadMessageMessage.Rewrote({ act: "keep", value: "" })
+                        : command === "message.edit.previous"
+                          ? ThreadMessageMessage.Rewrote({
+                              act: "previous",
+                              value: "",
+                            })
+                          : undefined,
+                    PressedRest: () => undefined,
+                    PressedStop: () => undefined,
+                    RequestedUndoStroke: () => undefined,
+                    RequestedRemoveDrawing: () => undefined,
+                  },
+                  // The box's last line, where the caret stands on opening: the
+                  // field's own lines are in a closed tree, so a mark of no size
+                  // after it is what a reveal can aim at.
+                  slots: { trailing: h.span.class("lf-msg-edit-foot") },
+                }),
+              )
+          : null,
+        authoredNodes
           ? [
-              h.div
-                .key("editor")
-                .class("lf-msg-editor lf-comment-box")
-                .attr(KEY_SCOPE, editScope(model.surface))
-                .attr("data-lf-offer", "")
-                .onMount(
-                  RewriteEditorMount({
-                    id: message.id,
-                    said: message.body.text,
-                    base: message.base,
-                    entering,
-                  }),
-                )
-                .children(
-                  CommentField(h, {
-                    key: rewriteContext(message.id),
-                    props: rewriteField(
-                      message.id,
-                      message.body.text,
-                      message.base,
-                      rewriteWords,
-                      Boolean(previousEdit),
-                    ),
-                    onEmit: {
-                      Edited: ({ value }) =>
-                        ThreadMessageMessage.Rewrote({ act: "edit", value }),
-                      RequestedSend: ({ text, lands }) =>
-                        ThreadMessageMessage.Rewrote({
-                          act: lands ? "send" : "send-away",
-                          value: text,
-                        }),
-                      PressedKey: ({ command }) =>
-                        command === "message.edit.close"
-                          ? ThreadMessageMessage.Rewrote({ act: "keep", value: "" })
-                          : command === "message.edit.previous"
-                            ? ThreadMessageMessage.Rewrote({
-                                act: "previous",
-                                value: "",
-                              })
-                            : undefined,
-                      PressedRest: () => undefined,
-                      PressedStop: () => undefined,
-                      RequestedUndoStroke: () => undefined,
-                      RequestedRemoveDrawing: () => undefined,
-                    },
-                    // The box's last line, where the caret stands on opening: the
-                    // field's own lines are in a closed tree, so a mark of no size
-                    // after it is what a reveal can aim at.
-                    slots: { trailing: h.span.class("lf-msg-edit-foot") },
-                  }),
-                ),
-              drawingView(h, message.drawing),
+              DrawingScope(h, {
+                key: "authored",
+                view: (drawing) =>
+                  drawing
+                    .body(h.div.class("lf-msg-text").attr("dir", "auto"))
+                    .children(drawNodes(h, authoredNodes)),
+              }),
+              MessageCopies(h, {
+                key: "copies",
+                props: { ids: codeBlocks(authoredNodes) },
+              }),
             ]
-          : [
-              ...(authoredNodes
-                ? [
-                    DrawingScope(h, {
-                      key: "authored",
-                      view: (drawing) =>
-                        drawing
-                          .body(h.div.class("lf-msg-text").attr("dir", "auto"))
-                          .children(drawNodes(h, authoredNodes)),
-                    }),
-                    MessageCopies(h, {
-                      key: "copies",
-                      props: { ids: codeBlocks(authoredNodes) },
-                    }),
-                  ]
-                : wordsView(h, message, h.reads.missing)),
-              drawingView(h, message.drawing),
-            ],
+          : wordsView(h, message, h.reads.missing),
+        drawingView(h, message.drawing),
       );
     return h.div
       .ref(MessageRef)

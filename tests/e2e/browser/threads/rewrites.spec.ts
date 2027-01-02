@@ -1479,6 +1479,69 @@ test("a long rewrite keeps its caret in view", async ({ page, serve }) => {
   });
 });
 
+// A page that ends in a thread it seats.
+const SEATED_LAST_PAGE = leafPage(
+  "seat",
+  `<h1>Three jobs</h1>${"<p>Before the thread.</p>".repeat(20)}<lf-test-plan id="hub" label="Before the frost"><lf-test-task id="jobs" status="active" talk><strong>Which jobs?</strong> The mounts came down.</lf-test-task></lf-test-plan>`,
+);
+for (const surface of ["panel", "card", "page"] as const) {
+  test(
+    `a message at the thread's end stands where it did as its edit closes (${surface})`,
+    { tag: "@firefox" },
+    async ({ page, serve }) => {
+      const served = await serve(surface === "page" ? SEATED_LAST_PAGE : PANEL_PAGE);
+      const element = surface === "page" ? "jobs" : "how-cap";
+      const root = await appendComment(served, "Why this cap?", {
+        anchor: { element },
+      });
+      const answer = await appendAgentReply(
+        served,
+        root,
+        Array.from({ length: 30 }, () => "The steel pair held.").join("\n\n"),
+      );
+      await appendUserReply(
+        served,
+        answer.id,
+        "Line one.\n\nLine two.\n\nLine three.\n\nLine four.",
+      );
+      await openPage(page, served.url);
+      if (surface === "panel") await openPanelThread(page, root);
+      if (surface === "card") await markerFor(page, element).click();
+      const thread = {
+        panel: panelThread(page, root),
+        card: page.locator(".lf-margin-preview"),
+        page: page.locator("#jobs .lf-page-thread"),
+      }[surface];
+      const message = thread.locator(".lf-msg").last();
+      const reply =
+        surface === "panel"
+          ? page.locator(PANEL_REPLY)
+          : thread.locator(".lf-thread-reply leaf-text");
+      await reply.click();
+      await message.evaluate((node) => node.scrollIntoView({ block: "end" }));
+      if (surface === "page") await page.evaluate(() => scrollTo(0, 1e6));
+      await rendered(page);
+
+      for (const opens of ["ArrowUp", "Edit"]) {
+        if (opens === "Edit") {
+          await message.hover();
+          await message.locator(".lf-msg-edit").click();
+        } else {
+          await reply.click();
+          await page.keyboard.press(opens);
+        }
+        await expect(message.locator(".lf-msg-editor leaf-text")).toBeFocused();
+        await rendered(page);
+        const stood = (await message.boundingBox())!.y;
+        await page.keyboard.press("Escape");
+        await expect(message.locator(".lf-msg-editor")).toHaveCount(0);
+        await rendered(page);
+        expectNear((await message.boundingBox())!.y, stood, 1);
+      }
+    },
+  );
+}
+
 test("a rewrite growing at its end in the panel keeps its frame in view", async ({
   page,
   serve,

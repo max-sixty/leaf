@@ -1050,6 +1050,11 @@ switches (`browser/runtime/records/views.ts`, `show`), as by pressing a tab of a
 page's own script or CSS makes such a switch, and between a text document's Preview and
 Source.
 
+`body` is such a container under a page Layout, so a thread scrolled to its end, in the
+panel or a card, is also taken back as an edit of its last message closes, by about that
+message's height. Chromium and Firefox hold it. Left as it is, since holding it in WebKit
+too takes a layout read at each draw of a thread.
+
 Recheck: on a page scrolled 250px, set `hidden` on a `div` and clear it on another, each
 holding a `container-type: inline-size` box of 1,300px at the page's end, and read
 `scrollY`.

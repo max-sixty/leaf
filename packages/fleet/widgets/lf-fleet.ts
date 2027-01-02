@@ -1690,9 +1690,11 @@ function renderLine(
         : says(
             left === 0
               ? "No questions left"
-              : now.some(({ pageKey }) => pageKey === shown)
-                ? "More on this page"
-                : "Done here",
+              : now.length === 0
+                ? "Nothing else waits on you"
+                : now.some(({ pageKey }) => pageKey === shown)
+                  ? "More on this page"
+                  : "Done here",
           ),
       again
         ? says("Put off")

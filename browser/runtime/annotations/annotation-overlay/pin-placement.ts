@@ -42,7 +42,13 @@ import {
   skipped,
 } from "../../shared/shadow-tree.js";
 import { pageScroller } from "../../dom/scrolling.js";
+import {
+  ADDRESSABLE,
+  isAddressable,
+  visualOwner,
+} from "../../readings/anchor-resolution.js";
 import { pageDocument } from "../../readings/passages.js";
+import { visualParts } from "../../state/visual-parts.js";
 import {
   Footprints,
   packRow,
@@ -51,7 +57,7 @@ import {
   sidesOf,
 } from "./margin-placement.js";
 import { hasArea, shifted, union } from "../../lib/rect.js";
-import { overlaps } from "../../shared/rect.js";
+import { contains, overlaps } from "../../shared/rect.js";
 import { barLane } from "../../features/margin-bars.js";
 
 import type { Box } from "../../base/box.js";
@@ -152,10 +158,12 @@ function partsOf(target: Element) {
 //
 // It also answers whether another block stands at a seat (`beside`): a shown box that
 // is not the target's, does not hold it, and is not a run of words, since an inline
-// box spans the empty ends of its lines and its words are cover already. A pin in a
-// neighbor's box reads as the neighbor's even over its empty padding, as a card's pin
-// in the gap between board columns reads as the next column's card (`candidatesBy`). Only
-// the boxes a seat meets are read further, so the walk costs one rect per element.
+// box spans the empty ends of its lines and its words are cover already. In the drawing
+// a target is part of, the blocks are what else takes a comment there (`subjectsIn`),
+// less any the target is drawn on, whose box holds its box. A pin in a neighbor's box
+// reads as the neighbor's even over its empty padding, as a card's pin in the gap between
+// board columns reads as the next column's card (`candidatesBy`). Only the boxes a seat
+// meets are read further, so the walk costs one rect per element.
 const CONTROL = `:is(${TAB_STOP}, ${DIRECT_PRESSES}, lf-icon):not([${RUNTIME_PAINT_ATTRIBUTE.lentReachStop}])`;
 
 // Whether a box draws something of its own: a fill, a border, a shadow or a native
@@ -197,6 +205,16 @@ function framedTopInset(
   const shift = Math.max(0, inset - markerMarginTop);
   return extentHeight >= pinHeight + 2 * shift ? shift : 0;
 }
+
+// What a drawing draws that takes comments of its own: its visual's parts, and the
+// elements its author gave an id.
+const subjectsIn = (drawing: Element) => {
+  const owner = visualOwner(drawing, { unclaimed: false })?.element;
+  return [
+    ...(owner ? visualParts(owner).map(({ element }) => element) : []),
+    ...[...drawing.querySelectorAll(ADDRESSABLE)].filter(isAddressable),
+  ].filter((element) => renderedUnder(element, drawing));
+};
 
 // What a shadow host draws: the rendered tree beneath it, through its shadow trees and
 // whatever their slots are assigned, forwarded slots included. Each control, and each
@@ -493,6 +511,13 @@ function coverIn(
       if (node.matches("svg") && (holds || renderedUnder(node, target)))
         for (const label of node.querySelectorAll("text"))
           readWords(contentsRects(label), label, cover);
+      // What else takes a comment in the drawing the target is a part of.
+      if (node.matches("svg") && holds) {
+        const own = target.getBoundingClientRect();
+        for (const { node: other, box } of children(node, () => subjectsIn(node), band))
+          if (other instanceof Element && other !== target && !contains(box, own))
+            boxes.push({ node: other, box });
+      }
       // A shadow tree is read whole as cover unless the pin stands on its host: the
       // walk crosses the target's own tree, as it crosses those of the hosts holding it.
       const sealed = node.shadowRoot !== null && node !== target;
@@ -619,7 +644,8 @@ function coverIn(
     }
   const beside = (seat: Box) =>
     boxes.some(({ node, box }) => {
-      if (!overlaps(box, seat) || getComputedStyle(node).display === "inline")
+      if (!overlaps(box, seat)) return false;
+      if (!node.matches("svg *") && getComputedStyle(node).display === "inline")
         return false;
       if (renderedUnder(node, target) || !node.checkVisibility()) return false;
       return shownOf(box, node).some((shown) => overlaps(shown, seat));

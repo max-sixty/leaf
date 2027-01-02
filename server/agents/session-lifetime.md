@@ -291,9 +291,8 @@ start hook takes up the generation the session left, now owned by the new proces
 starts the server of each page the session still means to serve (`reconnect.ts` says
 which those are). It publishes no claim, since the session's own claims count again, and
 opens no turn, so the page reads as held by a session between turns. The hook runs
-beside the resuming session, so nothing waits for the servers. The page's server
-then wakes the session for input that never reached it ("Nudging a session with no
-watcher").
+beside the resuming session, so nothing waits for the servers. The watch that starts
+beside it wakes the session for input that never reached it.
 
 A harness can also move a conversation to a session with a new id, ending the one it was
 in, as Claude Code does when the user exits to the background. The new session's start

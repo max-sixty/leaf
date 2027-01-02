@@ -534,15 +534,18 @@ const outsideStamps = Effect.fnUntraced(function* (
   const claimId = (yield* PAGE_CLAIM.read(claimFilePath))?.id;
   if (claimId !== undefined) {
     const lifecycleFilePath = home.sessionFile(claimId, LIFECYCLE_SUFFIX);
-    // The page's listing also follows the session's wakes and leases, which don't move the
-    // reading. A session at rest is looked at rarely, so each is heard.
+    const stateFilePath = home.sessionFile(claimId, STATE_SUFFIX);
+    // The page's listing also follows the session's leases, which don't move the reading.
+    // A session at rest is looked at rarely, so each is heard.
     files.push(
       lifecycleFilePath,
-      home.sessionFile(claimId, STATE_SUFFIX),
+      stateFilePath,
       home.sessionLeasePath(claimId, "wait"),
       home.sessionLeasePath(claimId, "fork-lane"),
     );
     stamps.push(["$session", yield* fileStamp(lifecycleFilePath)]);
+    // The next dialog's call, so that the page drops the last one's at once.
+    stamps.push(["$session-state", yield* fileStamp(stateFilePath)]);
   }
 
   const bindings = yield* boundPaths(canonicalDir).pipe(

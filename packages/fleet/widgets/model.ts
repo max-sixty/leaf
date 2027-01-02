@@ -620,35 +620,48 @@ export function parkedPages(
   );
 }
 
-function pageMatches(page: FleetPage, needle: string): boolean {
-  return (
-    page.title.toLowerCase().includes(needle) ||
-    (page.session_name ?? "").toLowerCase().includes(needle) ||
-    page.repo.toLowerCase().includes(needle) ||
-    page.worktree.toLowerCase().includes(needle) ||
-    page.agent.toLowerCase().includes(needle) ||
-    page.standing?.text.toLowerCase().includes(needle) ||
-    page.questions.some((item) => (item.title ?? "").toLowerCase().includes(needle)) ||
-    page.unread_threads.some((thread) =>
-      (thread.title ?? "").toLowerCase().includes(needle),
-    )
-  );
-}
+/** What a filter's words are looked for in: everything Fleet holds of an entry, which is
+ *  more than its row shows. */
+const entryText = (
+  entry: RailEntry,
+  {
+    agentOrder,
+    goals,
+    sessions,
+  }: Pick<RailSectionOptions, "agentOrder" | "goals" | "sessions">,
+): string => {
+  const goal = goals.find(({ id }) => id === agentOrder[entry.key]?.goal);
+  const running = sessions.find(({ session }) => session === entry.session);
+  return [
+    ...[entry.title, entry.standing.text, agentOrder[entry.key]?.why],
+    ...[goal?.title, goal?.says, running?.name],
+    ...(running?.changes.map(({ branch }) => branch) ?? []),
+    ...entry.pages.flatMap((page) => [
+      ...[page.title, page.session_name, page.repo, page.worktree, page.agent],
+      page.standing?.text,
+      ...page.questions.map(({ title }) => title),
+      ...page.unread_threads.map(({ title }) => title),
+    ]),
+  ]
+    .join("\n")
+    .toLowerCase();
+};
 
-/** The entries a filter's words match, in their title, how they stand or any of their
- *  pages. */
+/** The entries that hold the most of a filter's words, in any order. A word of one or two
+ *  letters counts only where the filter has no longer one. */
 function filterEntries(
   entries: readonly RailEntry[],
-  query: string,
+  options: RailSectionOptions,
 ): readonly RailEntry[] {
-  const needle = query.trim().toLowerCase();
-  if (!needle) return entries;
-  return entries.filter(
-    (entry) =>
-      entry.title.toLowerCase().includes(needle) ||
-      entry.standing.text.toLowerCase().includes(needle) ||
-      entry.pages.some((page) => pageMatches(page, needle)),
-  );
+  const typed = options.search.trim().toLowerCase().split(/\s+/);
+  const long = typed.filter((word) => word.length > 2);
+  const words = long.length > 0 ? long : typed;
+  const held = entries.map((entry) => {
+    const text = entryText(entry, options);
+    return words.filter((word) => text.includes(word)).length;
+  });
+  const most = Math.max(...held);
+  return most === 0 ? [] : entries.filter((_, at) => held[at] === most);
 }
 
 function filterRequests(
@@ -776,33 +789,35 @@ const inGoals = (
   return goals.map((goal) => ({ ...goal, entries: served.get(goal.id) ?? [] }));
 };
 
+type RailSectionOptions = {
+  readonly group: RailGroup;
+  readonly search: string;
+  readonly parked: ParkedMap;
+  readonly railOrder: RailOrder;
+  readonly agentOrder: AgentOrder;
+  readonly goals: readonly Goal[];
+  readonly requests: readonly FleetRequest[];
+  // The requests that stood as the reader entered the sidebar, each with whether it
+  // stood in Needs attention, while they are in it.
+  readonly heldRequests: Readonly<Record<string, boolean>> | null;
+  readonly finishedOpen: boolean;
+  readonly quietOpen: boolean;
+  readonly strandedOpen: boolean;
+  readonly parkedOpen: boolean;
+  // The machine's running sessions (`fleet-sessions`), of which those holding no page
+  // listed stand in a band of their own at the foot.
+  readonly sessions: readonly FleetSession[];
+  /** The session holding the Fleet page. */
+  readonly agent: string | null;
+  readonly sessionsOpen: boolean;
+};
+
 export function buildRailSections(
   entries: readonly RailEntry[],
-  options: {
-    readonly group: RailGroup;
-    readonly search: string;
-    readonly parked: ParkedMap;
-    readonly railOrder: RailOrder;
-    readonly agentOrder: AgentOrder;
-    readonly goals: readonly Goal[];
-    readonly requests: readonly FleetRequest[];
-    // The requests that stood as the reader entered the sidebar, each with whether it
-    // stood in Needs attention, while they are in it.
-    readonly heldRequests: Readonly<Record<string, boolean>> | null;
-    readonly finishedOpen: boolean;
-    readonly quietOpen: boolean;
-    readonly strandedOpen: boolean;
-    readonly parkedOpen: boolean;
-    // The machine's running sessions (`fleet-sessions`), of which those holding no page
-    // listed stand in a band of their own at the foot.
-    readonly sessions: readonly FleetSession[];
-    /** The session holding the Fleet page. */
-    readonly agent: string | null;
-    readonly sessionsOpen: boolean;
-  },
+  options: RailSectionOptions,
 ): readonly RailSection[] {
   const { heldRequests } = options;
-  const filtered = filterEntries(entries, options.search);
+  const filtered = filterEntries(entries, options);
   const requests = filterRequests(options.requests, options.search).filter((request) =>
     requestJoins(request, heldRequests),
   );

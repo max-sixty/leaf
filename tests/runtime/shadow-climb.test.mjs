@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { under, upFrom } from "/runtime/lib/composed-tree.js";
+import { isWithin, upFrom } from "/runtime/lib/composed-tree.js";
 import { isShadowRoot, shadowHost } from "/runtime/shared/shadow-host.js";
 import {
   builtIn,
@@ -33,7 +33,7 @@ test("a climb stops at the top of a detached subtree, a link's included", () => 
   link.append(text);
   assert.equal(upFrom(text), link);
   assert.equal(upFrom(link), null);
-  assert.ok(!under(text, document));
+  assert.ok(!isWithin(text, document));
 });
 
 test("containment stops at a root as well as an element", () => {
@@ -46,10 +46,10 @@ test("containment stops at a root as well as an element", () => {
   document.body.append(section);
   assert.equal(composedParentNode(inner), root);
   assert.equal(composedParentNode(root), host);
-  assert.ok(under(inner, root));
-  assert.ok(under(inner, section));
-  assert.ok(under(inner, document));
-  assert.ok(!under(section, host));
+  assert.ok(isWithin(inner, root));
+  assert.ok(isWithin(inner, section));
+  assert.ok(isWithin(inner, document));
+  assert.ok(!isWithin(section, host));
   section.remove();
 });
 
@@ -66,8 +66,8 @@ test("a slotted node is under its slot as rendered, and its host as composed", (
   Object.defineProperty(child, "assignedSlot", { value: slot });
   assert.ok(renderedUnder(child, frame));
   assert.ok(renderedUnder(child, host.shadowRoot));
-  assert.ok(!under(child, frame));
-  assert.ok(under(child, host));
+  assert.ok(!isWithin(child, frame));
+  assert.ok(isWithin(child, host));
   host.remove();
 });
 
@@ -212,7 +212,7 @@ test("a document naming a <form name='host'> stops every climb at the document",
     assert.equal(upFrom(document.documentElement), null);
     assert.equal(renderedParent(document.documentElement), null);
     assert.equal(composedParentNode(document), null);
-    assert.equal(under(form, document), true);
+    assert.equal(isWithin(form, document), true);
     assert.deepEqual([...scopesAround(form)], []);
   } finally {
     delete document.host;

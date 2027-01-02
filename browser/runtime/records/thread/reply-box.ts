@@ -5,7 +5,7 @@
    field reaches (`EditLast`) and where the box stood as a send went (`Sent`), which the
    surface lands once it draws the sent turn (reply-landing.js, `landSend`). The reply's
    lifecycle across surfaces and its engagement are replies.js's (the header). */
-import { offerAttributes } from "../../lib/controls.js";
+import { controlAttributes } from "../../lib/controls.js";
 import {
   Atom,
   Command,
@@ -261,7 +261,7 @@ const ReplyBoxNoDeps = Html.component({
       ],
     };
     return h.div
-      .attrs(offerAttributes("div", "lf-thread-reply lf-comment-box"))
+      .attrs(controlAttributes("div", "lf-thread-reply lf-comment-box"))
       .ref(RowRef)
       .onMount(ShrinksAfterSend({}))
       .children(

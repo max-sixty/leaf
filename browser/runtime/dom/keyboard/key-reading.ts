@@ -237,41 +237,37 @@ export function checkedScope(scope: KeyScope): KeyScope {
 
 /** The keys the focused control answers itself: its typing, the letters that choose an
  *  item by name, the keys that step its value, and the presses that activate it. */
-const KeyControl = Schema.Struct({
-  types: Schema.Boolean,
-  names: Schema.Boolean,
-  steps: Schema.Array(Schema.String),
-  presses: Schema.Array(Schema.String),
+type KeyControl = {
+  readonly types: boolean;
+  readonly names: boolean;
+  readonly steps: readonly string[];
+  readonly presses: readonly string[];
   // Whether it is a disclosure that stands open, or null where it is none.
-  expanded: Schema.NullOr(Schema.Boolean),
+  readonly expanded: boolean | null;
   // Whether its words run right to left, which swaps the arrows' back and ahead.
-  rtl: Schema.Boolean,
-});
+  readonly rtl: boolean;
+};
 
 /** Where the user is, as the keyboard reads it: the scopes on the focused element, its
  *  control's own keys, and the scopes and native layers around it, innermost first. */
-export const KeyLocation = Schema.Struct({
-  on: Schema.Array(Schema.String),
-  control: KeyControl,
-  around: Schema.Array(
-    Schema.Union([
-      Schema.Struct({ scope: Schema.String }),
-      Schema.Struct({
-        layer: Schema.Literals(["modal", "popover"]),
+export type KeyLocation = {
+  readonly on: readonly string[];
+  readonly control: KeyControl;
+  readonly around: readonly (
+    | { readonly scope: string }
+    | {
+        readonly layer: "modal" | "popover";
         // For a modal, the places whose surfaces stand within it, which alone stand over
         // a user inside it.
-        within: Schema.optional(Schema.Array(Schema.String)),
-      }),
-    ]),
-  ),
-});
-export type KeyLocation = typeof KeyLocation.Type;
+        readonly within?: readonly string[] | undefined;
+      }
+  )[];
+};
 
-export const KeyInput = Schema.Struct({
-  location: KeyLocation,
-  scopes: Schema.Array(KeyScope),
-});
-export type KeyInput = typeof KeyInput.Type;
+export type KeyInput = {
+  readonly location: KeyLocation;
+  readonly scopes: readonly KeyScope[];
+};
 
 const scopeAddress = { scope: Schema.String, of: Schema.optional(Schema.String) };
 /** Which scope, and what its commands act on. */
@@ -292,7 +288,7 @@ export const KeyBinding = Schema.Struct({
 });
 export type KeyBinding = typeof KeyBinding.Type;
 
-const KeyCommand = Schema.Struct({
+export const KeyCommand = Schema.Struct({
   at: KeyAddress,
   section: Schema.NullOr(Schema.String),
   title: Schema.String,
@@ -315,41 +311,36 @@ export const KeyTyped = Schema.Struct({
 });
 export type KeyTyped = typeof KeyTyped.Type;
 
-export const KeyReading = Schema.Struct({
-  typed: KeyTyped,
+export type KeyReading = {
+  readonly typed: KeyTyped;
   // Each key that runs a command here, and the command.
-  bindings: Schema.Array(KeyBinding),
+  readonly bindings: readonly KeyBinding[];
   // The keys of commands still waiting, which do nothing and the browser never answers.
-  waits: Schema.Array(Schema.String),
+  readonly waits: readonly string[];
   // What `?` lists, innermost scope first.
-  commands: Schema.Array(KeyCommand),
+  readonly commands: readonly KeyCommand[];
   // What a close request does next, or null where it is the browser's (including an
   // Escape step marked `keyOnly`).
-  closes: Schema.NullOr(KeyAddress),
+  readonly closes: KeyAddress | null;
   // What a key no binding runs asks for, where a scope claims every key (`KeyRow`).
-  misses: Schema.NullOr(KeyAddress),
+  readonly misses: KeyAddress | null;
   // The innermost mode standing, in the order of `PLACES`: its words, its way out with
   // that row's title, and whether that runs now.
-  mode: Schema.NullOr(
-    Schema.Struct({
-      says: Schema.String,
-      exit: KeyAddress,
-      title: Schema.String,
-      runs: Schema.Boolean,
-    }),
-  ),
+  readonly mode: {
+    readonly says: string;
+    readonly exit: KeyAddress;
+    readonly title: string;
+    readonly runs: boolean;
+  } | null;
   // The rows a finger reaches from the page's controls, innermost first, each command once.
-  touch: Schema.Array(
-    Schema.Struct({
-      at: KeyAddress,
-      words: Schema.String,
-      retains: Schema.Boolean,
-      stays: Schema.Boolean,
-      runs: Schema.Boolean,
-    }),
-  ),
-});
-export type KeyReading = typeof KeyReading.Type;
+  readonly touch: readonly {
+    readonly at: KeyAddress;
+    readonly words: string;
+    readonly retains: boolean;
+    readonly stays: boolean;
+    readonly runs: boolean;
+  }[];
+};
 
 const EDITING = new Set(["Enter", "Backspace", "Delete", ...CARET_KEYS]);
 // A character that starts an item's name.

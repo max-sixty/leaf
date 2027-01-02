@@ -1546,10 +1546,12 @@
   }
   /* A view scrolls, so it starts the sticky-header slot and its landing band again at
      its own top (state.css, `[data-lf-scrolls]`), rather than reading the page's head
-     room and tab strip, which stand nowhere over it. */
+     room and tab strip, which stand nowhere over it. Nor does the panel stand over its
+     foot. */
   .lf-fp-view {
     --lf-top: 0px;
     --lf-top-covered: 0px;
+    --lf-foot-room: 0px;
     --lf-landing-room: 0px;
     --lf-rows-bleed: var(--lf-thread-pad);
     --lf-fp-foot: 6px;

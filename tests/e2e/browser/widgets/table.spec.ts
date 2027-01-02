@@ -258,7 +258,7 @@ test("rows marked invalidated ask again with the rest kept, and re-answering as 
   await expect(done).toHaveAttribute("aria-pressed", "false");
   await expectQuestions(page, 1);
   await sending(page, "the same answer", () => answer(page, "csv", "Keep").click());
-  await expect(page.locator(".lf-table-sum")).toContainText("4 answered: 4 Keep");
+  await expect(page.locator(".lf-table-count")).toHaveText("None left: press Done");
   await expect(done).toHaveAttribute("aria-pressed", "false");
   await expectQuestions(page, 1);
   await sending(page, "Done again", () => done.click());
@@ -316,7 +316,7 @@ test("a filter that swaps rows of one height moves the count", async ({
   await expect(page.locator("#pdf")).toBeFocused();
   await page.locator("#b").check();
   await expect(page.locator("#csv")).toHaveAttribute("tabindex", "0");
-  await table.getByRole("link", { name: "2 left" }).click();
+  await table.getByRole("link", { name: "Next row left" }).click();
   await expect(page.locator("#csv")).toBeFocused();
 });
 
@@ -350,28 +350,9 @@ test(
       expect(hit, `Done obscured at width ${width}`).toBe(true);
     }
 
-    const counts = page.locator("#branches tfoot").locator(".lf-table-sum");
-    let width = 700;
-    await resized(page, width, 900);
-    const lineHeight = (await boxOf(counts)).height;
-    while ((await boxOf(counts)).height === lineHeight) {
-      width -= 20;
-      await resized(page, width, 900);
-    }
-    await resized(page, width + 20, 900);
-    // Both in view, so the press doesn't scroll the page.
-    await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
-    const before = await boxOf(done);
-    await sending(page, "an answer", () => answer(page, "nav", "Keep").click());
-    await expect(counts).toContainText("1 changed");
-    expect((await boxOf(counts)).height).toBeGreaterThan(lineHeight);
-    expect(await boxOf(done)).toEqual(before);
-
     await done.focus();
-    for (const link of ["1 changed", "2 left"]) {
-      await page.keyboard.press(nextControl(browserName));
-      await expect(page.getByRole("link", { name: link })).toBeFocused();
-    }
+    await page.keyboard.press(nextControl(browserName));
+    await expect(page.getByRole("link", { name: "Next row left" })).toBeFocused();
   },
 );
 
@@ -452,11 +433,74 @@ test(
     await openPage(page, served.baseUrl);
 
     await sending(page, "an answer", () => answer(page, "csv", "Delete").tap());
-    const box = await boxOf(page.getByRole("link", { name: "3 left" }));
-    const done = await boxOf(page.getByRole("button", { name: "Done", exact: true }));
+    const box = await boxOf(page.getByRole("link", { name: "Next row left" }));
     expect(Math.round(Math.min(box.width, box.height))).toBeGreaterThanOrEqual(44);
-    expect(box.y).toBeGreaterThanOrEqual(done.y + done.height);
     await page.touchscreen.tap(box.x + 2, box.y + box.height - 2);
     await expect(page).toHaveURL(/#nav$/);
   },
 );
+
+for (const [device, size] of [
+  ["desk", { width: 1280, height: 800 }],
+  ["phone", { width: 390, height: 844 }],
+] as const)
+  test(
+    `a long table's bar stays in sight and clear of the row the user goes to, on a ${device}`,
+    { tag: ["@firefox", "@webkit"] },
+    async ({ page, serve }) => {
+      const rows = Array.from({ length: 40 }, (_, i): RowSpec => [`b${i}`, "Delete"]);
+      // A page gives its cells room, which the bar takes none of.
+      const source = branches(...rows).replace(
+        "</head>",
+        "<style>td { padding: 20px 8px }</style></head>",
+      );
+      const served = await serve(source, { packages: ["table"] });
+      await page.setViewportSize(size);
+      await openPage(page, served.baseUrl);
+      const bar = page.locator(".lf-table-bar");
+      await expect(bar).toBeInViewport({ ratio: 1 });
+      const clear = async (row: string) => {
+        await expect(page.locator(`#${row}`)).toBeFocused();
+        await expect
+          .poll(async () => {
+            const [at, under] = [
+              await boxOf(page.locator(`#${row}`)),
+              await boxOf(bar),
+            ];
+            return at.y >= 0 && at.y + at.height <= under.y + 1;
+          })
+          .toBe(true);
+      };
+
+      await tabOnto(page.locator("#b0"));
+      for (let i = 1; i <= 25; i++) {
+        await page.keyboard.press("ArrowDown");
+        await clear(`b${i}`);
+      }
+      await sending(page, "an answer", () => page.keyboard.press("Enter"));
+      await clear("b26");
+      await expect(page.locator(".lf-table-count")).toHaveText("39 left");
+
+      await page.evaluate(() => scrollTo(0, 0));
+      await page.getByRole("link", { name: "Next row left" }).click();
+      await clear("b27");
+
+      // A press on the track goes to the row it marks, and Enter on the last row comes
+      // round to the first left rather than to Done.
+      const track = await boxOf(page.locator(".lf-table-track"));
+      await page.mouse.click(
+        track.x + (track.width * 20.5) / 40,
+        track.y + track.height / 2,
+      );
+      await clear("b20");
+      await page.keyboard.press("End");
+      await sending(page, "the last answer", () => page.keyboard.press("Enter"));
+      await clear("b0");
+
+      // The table's own foot is where the bar ends.
+      await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+      const last = await boxOf(page.locator("#b39"));
+      const foot = await boxOf(bar);
+      expect(Math.abs(foot.y - (last.y + last.height))).toBeLessThanOrEqual(1);
+    },
+  );

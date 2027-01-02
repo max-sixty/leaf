@@ -20,9 +20,14 @@ lf-table {
   display: block;
   margin: var(--lf-block-gap) 0;
   container-type: inline-size;
+  /* What the bar draws under itself ends with the table. */
+  overflow-y: clip;
   /* The headers stuck above the table, under which its own stands: a theme's table sets
    * `--lf-top` to nothing for what it holds. */
   --lf-table-top: var(--lf-top, 0px);
+  --lf-table-bar: calc(
+    max(var(--lf-target-min), var(--lf-control-height)) + 2 * var(--lf-sp-1)
+  );
 }
 
 /* A theme's table scrolls sideways in a box of its own where its columns don't fit, which
@@ -160,8 +165,12 @@ lf-table > table > tbody > tr,
 .lf-table-word {
   display: none;
 }
+/* A ground, since WebKit paints no inset hover shadow on a table row. The row the user is
+ * on keeps it, so a press on Next shows where it went. */
+lf-table > table > tbody > tr[data-lf-table-row]:focus {
+  background: color-mix(in srgb, var(--lf-ink) 7%, transparent);
+}
 @media (hover: hover) {
-  /* A ground, since WebKit paints no inset hover shadow on a table row. */
   lf-table > table > tbody > tr[data-lf-table-row]:hover {
     background: color-mix(in srgb, var(--lf-ink) 7%, transparent);
   }
@@ -198,40 +207,100 @@ lf-table > table > tbody > tr,
 
 /* ---------- Done ---------- */
 
+/* The table's foot, which sticks above Leaf's panel while the table runs on below the
+ * window. The rows keep clear of it for the keys, Next, a link and find-in-page, and none
+ * shows under it, where a user reading down would take it for the next one. */
 .lf-table-foot > tr > td {
   padding: 0;
+  /* The page's own cells may be given room, which would make the bar taller than the
+   * room the rows keep for it. */
+  padding-block: 0 !important;
+  border-block-width: 0 !important;
 }
-/* The counts' words change with each answer, so they give the columns no width. They wrap
- * whatever the page says of its own cells, as a rule keeping a first column on one line
- * reaches this one too. */
-.lf-table-end {
+.lf-table-bar {
+  /* Its words change with each answer, so they give the columns no width. */
   contain: inline-size;
-  white-space: normal;
   display: flex;
-  flex-wrap: wrap;
-  /* Done stands level with the first line, so a press that changes how many lines the
-   * counts take doesn't move it. */
-  align-items: first baseline;
-  --lf-table-reach: max(0px, (var(--lf-target-min) - 1lh) / 2);
-  gap: max(var(--lf-sp-1), var(--lf-table-reach)) var(--lf-sp-3);
-  padding-block: var(--lf-sp-2);
+  align-items: center;
+  gap: var(--lf-sp-3);
+  box-sizing: border-box;
+  block-size: var(--lf-table-bar);
+  white-space: nowrap;
   font: var(--lf-font-ui);
-}
-/* Beside Done, or under it in a narrow table. */
-.lf-table-sum {
-  flex: 1 1 20rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  & > span + span::before {
-    content: " \00b7  ";
-  }
-  & a {
-    color: var(--lf-accent);
-    @media screen and (pointer: coarse) {
-      display: inline-block;
-      padding: var(--lf-table-reach) var(--lf-sp-2);
-      margin: calc(-1 * var(--lf-table-reach)) calc(-1 * var(--lf-sp-2));
+}
+@media screen {
+  .lf-table-foot[data-lf-sticks] {
+    position: sticky;
+    inset-block-end: var(--lf-foot-room);
+    z-index: 2;
+    background: var(--lf-surface);
+    box-shadow: 0 -1px 0 var(--lf-rule);
+    &::after {
+      content: "";
+      position: absolute;
+      inset: 100% 0 auto;
+      block-size: var(--lf-foot-room);
+      background: inherit;
     }
+  }
+  lf-table > table:has(> [data-lf-sticks]) > tbody > tr {
+    --lf-bottom: calc(var(--lf-foot-room) + var(--lf-table-bar));
+    /* With room for the row's ring. */
+    scroll-margin-block-end: calc(var(--lf-bottom) + 4px);
+  }
+}
+/* A mark for each row, parted where there is room, with the user's place on it. */
+.lf-table-track {
+  --lf-table-answered: var(--lf-ok);
+  --lf-table-left: color-mix(in srgb, var(--lf-muted) 45%, var(--lf-surface));
+  --lf-table-share: calc(100% / var(--lf-table-rows));
+  position: relative;
+  flex: 1;
+  min-inline-size: 0;
+  box-sizing: content-box;
+  block-size: 8px;
+  cursor: pointer;
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(to right, var(--lf-table-marks));
+    mask: repeating-linear-gradient(
+      to right,
+      #000 0 calc(var(--lf-table-share) - clamp(0px, var(--lf-table-share) - 3px, 1px)),
+      #0000 0 var(--lf-table-share)
+    );
+  }
+  &:dir(rtl)::before {
+    scale: -1 1;
+  }
+  /* A press near the marks counts as one on them. */
+  border-block: 12px solid transparent;
+  background-clip: padding-box;
+  &[style*="--lf-table-at"]::after {
+    content: "";
+    position: absolute;
+    inset-block: -3px;
+    inset-inline-start: calc(var(--lf-table-at) * 100% - 1px);
+    inline-size: 3px;
+    background: var(--lf-ink);
+  }
+}
+.lf-table-next {
+  color: var(--lf-accent);
+  @media screen and (pointer: coarse) {
+    display: grid;
+    place-items: center;
+    min-block-size: var(--lf-target-min);
+    min-inline-size: var(--lf-target-min);
+  }
+}
+@media (forced-colors: active) {
+  .lf-table-track {
+    --lf-table-answered: Highlight;
+    --lf-table-left: GrayText;
   }
 }
 
@@ -308,7 +377,9 @@ lf-table > table > tbody > tr,
 
 /* Printing drops the presses, so each row's answer stands in their place. */
 @media print {
-  .lf-table-key {
+  .lf-table-key,
+  .lf-table-next,
+  .lf-table-track {
     display: none;
   }
   /* A group's heading stays with its rows. */

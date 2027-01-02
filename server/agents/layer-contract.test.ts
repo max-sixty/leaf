@@ -457,6 +457,12 @@ describe("Layer contract, docs parity, handling clauses & delivery routes", () =
         detail: { outcome: "accept" },
         ...owes("status"),
       },
+      "answer in the user's own words": {
+        kind: "action",
+        meaning: onPage,
+        detail: { value: [], words: ["Not sure yet"] },
+        ...owes("status"),
+      },
       "pick on a page with a held task": {
         kind: "action",
         meaning: onPage,

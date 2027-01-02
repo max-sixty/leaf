@@ -3,8 +3,8 @@
 exports[`agents/agent-context > agent-context catalog matches snapshot across clauses, envelopes, framing, notices, remedies, wakes, and fork prompts 1`] = `
 {
   "budget_summary": {
-    "delivery_clauses_distinct_count": 38,
-    "delivery_clauses_distinct_total_chars": 12143,
+    "delivery_clauses_distinct_count": 39,
+    "delivery_clauses_distinct_total_chars": 12354,
     "delivery_framing_chars": {
       "cut_short": 171,
       "inline_opening": 79,
@@ -803,6 +803,32 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
         {
           "required": [
             "command",
+          ],
+        },
+      ],
+    },
+    "c39": {
+      "applies_to": [
+        "answering.status",
+      ],
+      "chars": 211,
+      "opening": "If the user's own words put the decision off (“not sure",
+      "when": [
+        {
+          "not": {
+            "required": [
+              "command",
+            ],
+          },
+          "properties": {
+            "detail": {
+              "required": [
+                "words",
+              ],
+            },
+          },
+          "required": [
+            "detail",
           ],
         },
       ],

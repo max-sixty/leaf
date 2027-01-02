@@ -734,6 +734,14 @@
         {
           "when": { "required": ["on_hold"] },
           "text": "If this input supplies or ends what an `on_hold` task waits on (`detail`), resume it with `leaf task status <page> <id> running --text \"<work>\"` and finish with `leaf task status <page> <id> done --text \"<where the result is>\"`. Leave unrelated tasks on hold."
+        },
+        {
+          "when": {
+            "properties": { "detail": { "required": ["words"] } },
+            "required": ["detail"],
+            "not": { "required": ["command"] }
+          },
+          "text": "If the user's own words put the decision off (“not sure yet”), mark the widget `invalidated`, which keeps its question in Questions, and don't ask it again elsewhere. Answer anything they asked under the widget."
         }
       ]
     },

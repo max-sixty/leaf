@@ -522,12 +522,14 @@ input[data-lf-voice="leaf"]::placeholder {
   inset: calc(50% - 8px);
 }
 /* It pulses for as long as the agent is at work (the maintainer's choice), on a page that
-   may stand open all day. So only the opacity of a whole box changes, which the browser's
-   compositor does by itself: animating a shape inside the SVG, or a box that wears a
-   mask, redraws the page on the thread that takes the user's keys. It changes in steps,
-   since each change is a frame to composite, and all the halos change together
+   may stand open all day. So only the opacity and scale of a whole box change, which the
+   browser's compositor does by itself: animating a shape inside the SVG, or a box that
+   wears a mask, redraws the page on the thread that takes the user's keys. It changes in
+   steps, since each change is a frame to composite, and all the halos change together
    (host/halo-time.js). At its faintest it still tells work from an idle mark, and at its
-   strongest a dot standing on it stays clear of it. */
+   strongest a dot standing on it stays clear of it. That leaves too small a change of
+   strength to see, so the swell carries most of the motion, as far as the room round the
+   mark allows (`--lf-halo-swell`). */
 svg[data-lf-symbol="activity"],
 .lf-stop-halo {
   opacity: 0.5;
@@ -537,9 +539,11 @@ svg[data-lf-symbol="activity"],
   from,
   to {
     opacity: 0.35;
+    scale: 1;
   }
   50% {
     opacity: 0.5;
+    scale: var(--lf-halo-swell, 1.35);
   }
 }
 /* Where nothing is unread, the icon and any put-away draft mark (a thread's margin entry,
@@ -629,8 +633,9 @@ svg[data-lf-symbol="activity"],
   height: var(--lf-badge-dot);
 }
 /* The halo is a size up here, as the dot is, and covers what it stands over with paper as
-   a dot does, which it reaches past. */
+   a dot does, which it reaches past. It swells no farther than that paper. */
 .lf-badges > .lf-halo {
+  --lf-halo-swell: 1.12;
   border-radius: var(--lf-r-xs);
   background: var(--lf-paper);
   box-shadow: 0 0 0 4px var(--lf-paper);

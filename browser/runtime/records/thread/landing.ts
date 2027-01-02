@@ -7,11 +7,12 @@
    out is the thread it belongs to whichever of them put the user in it. A box standing
    in no drawn thread has none to hand back to.
 
-   A key that lands the user in a thread's reply, as `c` and Enter do, or a finger's tap
-   on the open thread's field (panel/field.js, `takeWords`), carries the words they
-   selected in its messages into the reply as a Markdown quote after the words it holds
-   (`quoteSelected`), so the agent reads which words they mean. The reply's text
-   says it all: a second passage quoted adds to the first, and ⌘Z takes a quote out.
+   Entering a thread's reply carries the words the user selected in its messages into it
+   as a Markdown quote (`wordsSelected`), so the agent reads which words they mean. A
+   key, as `c` or Enter, adds the quote after the words the reply holds, so a second
+   passage adds to the first. A press in the box enters an empty reply so (reply-box.js,
+   `quotesOnPress`), and in one already begun only places the caret. ⌘Z takes a quote
+   out.
 
    Send leaves the box by that same way out, onto its thread (`landSent`), whichever
    box sent and whichever control sent it: a reply's box in a margin card, a seat or
@@ -32,7 +33,7 @@ import { focusDestination, focused } from "../../dom/focus.js";
 import type { AtomRead } from "../../base/state-atom.js";
 import { blurFocused } from "../../dom/focus-targets.js";
 import { bringBackSurfaceOf } from "../../readings/off-flow.js";
-import { holdsRange, pageRange } from "../../dom/native-selection.js";
+import { holdsRange, pageRange, wordsInTree } from "../../dom/native-selection.js";
 import { linesFrom } from "../../readings/segment-text.js";
 import { holdingElement } from "../../shared/shadow-tree.js";
 import { MESSAGE_BODY } from "../../base/ui-marks.js";
@@ -44,7 +45,12 @@ import { threadNamed, threadStateAtom } from "./state.js";
 import { focusThread, threadIn, threadReplyInput } from "./focus.js";
 import { readAtom } from "../../base/state-atom.js";
 import { messageScopes } from "./thread-keys.js";
-import { followDrawn, lineSegmentsIn } from "../../readings/passages.js";
+import {
+  followDrawn,
+  segmentsIn,
+  textNodesUnder,
+  type Segment,
+} from "../../readings/passages.js";
 import type { InputField } from "../editor-sessions.js";
 
 type ReturnRoute = { target: Element; line: string };
@@ -114,40 +120,61 @@ export function landSent(node: Element) {
   awaitAnswer(back.target);
 }
 
-/** The words selected in the messages of the thread whose reply `box` is, as a Markdown
- *  quote, or "" where none are. Code keeps its marks, which keep Markdown from reading
- *  its characters. Read before the box takes focus, which takes the selection. */
-export function quoteSelected(box: Element | null) {
+const codeAt = (segment: Segment | undefined) => {
+  const at = segment && holdingElement(segment.node);
+  return at?.closest("pre") ?? at?.closest("code") ?? null;
+};
+// The segments with each code element's words between its Markdown marks, which keep
+// Markdown from reading its characters.
+const withCodeMarks = (segments: readonly Segment[]) =>
+  segments.map((segment, index) => {
+    const code = codeAt(segment);
+    if (!code) return segment;
+    const said = segment.node.data.slice(segment.start, segment.end);
+    const [open, close] = code.matches("pre")
+      ? ["```\n", said.endsWith("\n") ? "```" : "\n```"]
+      : ["`", "`"];
+    const node = new Text(
+      (codeAt(segments[index - 1]) === code ? "" : open) +
+        said +
+        (codeAt(segments[index + 1]) === code ? "" : close),
+    );
+    return { ...segment, node, start: 0, end: node.length };
+  });
+
+/** The words selected in the messages of the thread whose reply `box` is, or "" where
+ *  none are, with its code as Markdown writes it where `marked`. Words selected inside a
+ *  typeset formula are those alone, as a comment on them shows
+ *  (annotations/composing/capture.js, `selectionAnchor`). Read before the box takes
+ *  focus, which takes the selection. */
+export function wordsSelected(box: Element | null, marked = false) {
   const selection = getSelection();
-  if (!holdsRange(selection)) return "";
+  if (!box || !holdsRange(selection)) return "";
   const range = pageRange(selection);
-  if (range.collapsed || !box) return "";
+  if (range.collapsed) return "";
   const within = holdingElement(range.commonAncestorContainer);
   const body = within?.closest(MESSAGE_BODY);
-  const covered = [...(body ? [body] : (within?.querySelectorAll(MESSAGE_BODY) ?? []))]
-    .filter((message) => threadReplyInput(threadIn(message)) === box)
-    .map((message) => lineSegmentsIn(range, message));
-  let words = covered
-    .map((segments) => linesFrom(segments).replace(/^\s*\n|\s+$/g, ""))
+  const messages = [
+    ...(body ? [body] : (within?.querySelectorAll(MESSAGE_BODY) ?? [])),
+  ].filter((message) => threadReplyInput(threadIn(message)) === box);
+  const term = messages.length ? wordsInTree(selection) : "";
+  if (term) return term;
+  return messages
+    .map((message) => {
+      const segments = segmentsIn(
+        range,
+        textNodesUnder(message, "says", null, "lines"),
+      );
+      return linesFrom(marked ? withCodeMarks(segments) : segments);
+    })
+    .map((words) => words.replace(/^\s*\n|\s+$/g, ""))
     .filter(Boolean)
     .join("\n\n");
-  if (!words) return "";
-  // The one code element they all stand in, which an engine's range can start or end
-  // outside.
-  const [code, ...others] = new Set(
-    covered
-      .flat()
-      .filter(({ node, start, end }) => node.data.slice(start, end).trim())
-      .map(({ node }) => node.parentElement!.closest("pre, :not(pre) > code")),
-  );
-  if (code && !others.length)
-    words = code.matches("pre") ? `\`\`\`\n${words}\n\`\`\`` : `\`${words}\``;
-  return words.replace(/^/gm, "> ");
 }
 
 // A box a presentation declares as its thread's reply may stand outside the thread
 // (selectors.js, `threadPart`), so landing in one asks for the box alone.
-export function landInThread(box: Element | null, quote = quoteSelected(box)) {
+export function landInThread(box: Element | null, words = wordsSelected(box, true)) {
   if (!box) return false;
   // Entering a reply is a focus move, not a navigation step to its thread or passage.
   // Reveal only the writing area: a nearest landing leaves a box already shown where
@@ -156,10 +183,11 @@ export function landInThread(box: Element | null, quote = quoteSelected(box)) {
   bringBackSurfaceOf(box);
   focusDestination(box, "move");
   beginReplyAt(box);
-  if (quote) {
+  if (words) {
     const field = box as InputField;
-    const words = field.value.trimEnd();
-    field.edit(`${words && `${words}\n\n`}${quote}\n\n`);
+    const held = field.value;
+    const gap = held && "\n\n".slice(held.match(/\n{0,2}$/)![0].length);
+    field.edit(`${held}${gap}${words.replace(/^/gm, "> ")}\n\n`);
   }
   scrollIntoView(box, { block: "nearest" });
   return true;

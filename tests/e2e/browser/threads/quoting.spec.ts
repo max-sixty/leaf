@@ -1,4 +1,4 @@
-/** Words selected in a thread's messages, which a reply begun with a key quotes. */
+/** Words selected in a thread's messages, which a reply quotes as the user enters it. */
 import type { Locator } from "playwright/test";
 import {
   appendAgentReply,
@@ -20,7 +20,7 @@ const FIGURES = [
   "| --- | --- |",
   "| North | 318 |",
   "",
-  "Set it with `__rate__` in:",
+  "Set it with `__rate__` in $`h x + c_0`$:",
   "",
   "```",
   "rate = 4",
@@ -40,7 +40,7 @@ async function selectFrom(from: Locator, first: string, to = from, last = first)
 
 for (const surface of ["card", "panel"] as const)
   test(
-    `c quotes the words selected in a thread's messages (${surface})`,
+    `a reply quotes the words selected in its thread's messages (${surface})`,
     { tag: ["@firefox", "@webkit"] },
     async ({ page, serve }) => {
       const served = await serve(
@@ -70,7 +70,13 @@ for (const surface of ["card", "panel"] as const)
 
       await selectFrom(answer, "fare", body(later), "Fuel");
       await page.keyboard.press("c");
-      await holds("> fare = rate * 2\n> \n> Fuel\n\n");
+      await holds("> ```\n> fare = rate * 2\n> ```\n> \n> Fuel\n\n");
+      await page.keyboard.press("ControlOrMeta+z");
+      await holds("");
+      await page.keyboard.press("Escape");
+      await selectFrom(answer, "8,655");
+      await box.click();
+      await holds("> 8,655\n\n");
       await page.keyboard.press("ControlOrMeta+z");
       await holds("");
 
@@ -79,6 +85,8 @@ for (const surface of ["card", "panel"] as const)
         ["8,655", "8,655", "> 8,655"],
         ["North", "318", "> North\t318"],
         ["__rate__", "__rate__", "> `__rate__`"],
+        ["h", "h", "> h"],
+        ["Set", "__rate__", "> Set it with `__rate__`"],
         ["rate = 4", "rate * 2", "> ```\n> rate = 4\n> fare = rate * 2\n> ```"],
       ] as const)
         await test.step(`${quote}, after the words already written`, async () => {
@@ -86,8 +94,8 @@ for (const surface of ["card", "panel"] as const)
           await page.keyboard.press("c");
           written += `${written && "\n\n"}${quote}\n\n`;
           await holds(written);
-          await page.keyboard.type("why?");
-          written += "why?";
+          await page.keyboard.type("why? ");
+          written += "why? ";
         });
 
       await page.keyboard.press("Escape");

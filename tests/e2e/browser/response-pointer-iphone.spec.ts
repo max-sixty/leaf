@@ -267,6 +267,27 @@ test("words a finger selects in an open thread's message are quoted in its reply
   await expect(field).toHaveJSProperty("value", "> 8,655\n\nWhere from?");
 });
 
+test("words a finger selects in a chat a widget draws are quoted in its reply", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve.authored("lunch-chat");
+  await appendAgentReply(served, "lc-main", "Fuel sold: 8,655");
+  await page.addInitScript(HELD_RELEASE);
+  await openPage(page, served.url);
+  const chat = page.locator("#chat");
+  const reply = chat.locator('leaf-text[name="reply"]');
+  await chat
+    .locator(".lf-msg-body p", { hasText: "8,655" })
+    .evaluate((line) =>
+      getSelection()!.setBaseAndExtent(line.firstChild!, 11, line.firstChild!, 16),
+    );
+  await nextTapIsHeld(page);
+  await reply.tap();
+  await expect(reply).toBeFocused();
+  await expect(reply).toHaveJSProperty("value", "> 8,655\n\n");
+});
+
 const HELD_QUESTION = leafPage(
   "Harbour",
   `<p id="passage">The ferry leaves at noon.</p>

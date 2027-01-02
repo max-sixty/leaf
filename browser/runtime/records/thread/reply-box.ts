@@ -26,13 +26,13 @@ import { TEXT_FIELD } from "../../dom/control-selectors.js";
 import { runsIf } from "../../dom/keyboard/key-reading.js";
 import { createHeightTransition, type HeightTransition } from "../../dom/motion.js";
 import { editable } from "../../state/thread/model.js";
-import { EditorSessions, sessionAtom } from "../editor-sessions.js";
+import { EditorSessions, sessionAtom, type InputField } from "../editor-sessions.js";
 import { threadNamed, threadStateAtom } from "./state.js";
 import { ThreadActions } from "./actions.js";
 import { CommentField, RestPressSchema, CommentFieldProps } from "../comment-field.js";
 import { HintWordsSchema } from "../field-frame.js";
 import { WalkStopsSchema } from "../walk-pips.js";
-import { landInThread, landSent } from "./landing.js";
+import { landInThread, landSent, wordsSelected } from "./landing.js";
 
 // ---------------------------------------------------------------------------
 // The reply box
@@ -65,7 +65,26 @@ type Shrinking = HTMLElement & { [SHRINK]?: HeightTransition };
 /** The shrink of the reply row `row` (the header), where a box stands in it. */
 export const replyShrink = (row: Element | null | undefined) =>
   (row as Shrinking | null | undefined)?.[SHRINK] ?? null;
-const ShrinksAfterSend = Mount.make("ReplyBox.shrinks", {}, (row: HTMLElement) =>
+// A press that enters an empty reply quotes the words selected in the thread's messages
+// (landing.js). They are read as the press begins, since the caret it places, or iOS,
+// takes the selection before its click.
+const quotesOnPress = (row: HTMLElement, signal: AbortSignal) => {
+  let words = "";
+  const pressed = (event: PointerEvent) => {
+    const box = event.target as InputField;
+    const enters =
+      !event.defaultPrevented && event.button === 0 && box.matches(TEXT_FIELD);
+    words = enters && !box.value ? wordsSelected(box, true) : "";
+  };
+  const clicked = ({ target }: Event) => {
+    if (words && (target as Element).matches(TEXT_FIELD))
+      landInThread(target as Element, words);
+    words = "";
+  };
+  row.addEventListener("pointerdown", pressed, { signal });
+  row.addEventListener("click", clicked, { signal });
+};
+const RowActs = Mount.make("ReplyBox.row", {}, (row: HTMLElement) =>
   Effect.acquireRelease(
     Effect.sync(() => {
       const shrink = createHeightTransition(row);
@@ -79,7 +98,13 @@ const ShrinksAfterSend = Mount.make("ReplyBox.shrinks", {}, (row: HTMLElement) =
         row.removeEventListener("input", shrink.cancel);
         delete (row as Shrinking)[SHRINK];
       }),
-  ).pipe(Effect.as(Component.noop)),
+  ).pipe(
+    Effect.andThen(Effect.abortSignal),
+    Effect.map((signal) => {
+      quotesOnPress(row, signal);
+      return Component.noop;
+    }),
+  ),
 );
 const RowRef = Renderer.ref<HTMLDivElement>("ReplyBox.row");
 
@@ -264,7 +289,7 @@ const ReplyBoxNoDeps = Html.component({
     return h.div
       .attrs(controlAttributes("div", "lf-thread-reply lf-comment-box"))
       .ref(RowRef)
-      .onMount(ShrinksAfterSend({}))
+      .onMount(RowActs({}))
       .children(
         CommentField(h, {
           key: ctx,

@@ -37,7 +37,7 @@ import {
 } from "../annotations/composing/long-press.js";
 import { hint } from "../records/field-frame.js";
 import { holdsDraft, writesIn } from "../records/comment-field.js";
-import { landInThread, quoteSelected } from "../records/thread/landing.js";
+import { wordsSelected } from "../records/thread/landing.js";
 import { readPageControls, registerPageControl } from "../base/page-controls.js";
 import { coarsePointer, pressIsKeyboardActivation } from "../base/pointer.js";
 import { type AtomRead, createStateAtom, readAtom, until } from "../base/state-atom.js";
@@ -67,7 +67,8 @@ import {
 } from "../features/version.js";
 import { actionName } from "../shared/symbols.js";
 import { quotedWords } from "../shared/thread-readings.js";
-import { counted, excerptWords } from "../lib/text-format.js";
+import { quotedInline } from "../lib/inline.js";
+import { counted } from "../lib/text-format.js";
 import { sectionsInView } from "../readings/reading-place.js";
 import type { Hint } from "../records/field-frame.js";
 import type { BoxPress } from "./field-readings.js";
@@ -301,12 +302,10 @@ export function passing(
 }
 
 // What a field says (field-readings.js, `readField`), with the walk's pips the page's
-// field draws before it (`fieldReading`), the quote a finger's press takes into the open
-// thread's reply, and what a press on a notice's words, or on the name of what a finger
-// held, does (`opens`).
+// field draws before it (`fieldReading`), and what a press on a notice's words, or on the
+// name of what a finger held, does (`opens`).
 type FieldReading = ReturnType<typeof readField> & {
   readonly pips: WalkStops | null;
-  readonly quote: string;
   readonly opens: (() => unknown) | null;
 };
 
@@ -317,7 +316,6 @@ const ABSENT: FieldReading = Object.freeze({
   end: "",
   offers: false,
   pips: null,
-  quote: "",
   opens: null,
 });
 
@@ -329,10 +327,11 @@ const ABSENT: FieldReading = Object.freeze({
 const whereTo = (thread: { resolved: unknown } | null) =>
   leafText(!thread ? COMMENT_HINT : thread.resolved ? REOPEN_HINT : REPLY_HINT);
 
-// The quote of the open thread's words a finger has selected, for its reply.
-const fingerQuoteAtom = Atom.make((get) => {
+// The words a finger has selected in the open thread's messages, which a press in its
+// reply quotes (records/thread/landing.js).
+const fingerWordsAtom = Atom.make((get) => {
   get(selectionAtom);
-  return coarsePointer.matches ? quoteSelected(fieldEditor()) : "";
+  return coarsePointer.matches ? wordsSelected(fieldEditor()) : "";
 });
 
 export const createField = Effect.fnUntraced(function* (
@@ -695,7 +694,7 @@ export const createField = Effect.fnUntraced(function* (
     // (`sayable`), with what it adds there.
     const error = fault && errorFace(fault, fault.draft !== null);
     const offers = page || !holdsDraft(get, replyContext(key));
-    const quote = !page && offers ? get(fingerQuoteAtom) : "";
+    const said = !page && offers ? get(fingerWordsAtom) : "";
     const picked = offers && (page || offersToFinger(get)) ? get(offeredWords) : null;
     const held = offers && !picked ? get(longPressTarget) : null;
     const pageOffer = page ? get(heldOfferAtom) : null;
@@ -713,12 +712,11 @@ export const createField = Effect.fnUntraced(function* (
             ? pressReading(error.press, get)
             : null,
       },
-      selected: quote
-        ? `“${excerptWords(quote.replace(/^> |`/gm, ""), 60)}”`
-        : picked
-          ? `“${excerptWords(quotedWords(picked), 60)}”`
+      selected:
+        said || picked
+          ? quotedInline(said || quotedWords(picked!))
           : (held?.label ?? null),
-      replies: quote !== "",
+      replies: said !== "",
       notice: notice && {
         message: notice.message,
         press:
@@ -744,12 +742,7 @@ export const createField = Effect.fnUntraced(function* (
       clearLongPressTarget();
       if (held) comment.commentOn(held);
     };
-    return {
-      ...reading,
-      pips,
-      quote,
-      opens: held ? commentOnHeld : (notice?.opens ?? null),
-    };
+    return { ...reading, pips, opens: held ? commentOnHeld : (notice?.opens ?? null) };
   }
 
   // What stands before an open thread's reply while the field says its turn, beside the
@@ -955,11 +948,9 @@ export const createField = Effect.fnUntraced(function* (
     const takeWords = (event: PointerEvent) => {
       taken = null;
       if (!pressedEditor(event)) return;
-      const { says, opens, quote } = read(reading);
+      const { says, opens } = read(reading);
       const quoted = says === "selection" ? read(offeredWords) : null;
-      if (says === "selection" && quote)
-        taken = () => landInThread(fieldEditor(), quote);
-      else if (quoted) taken = () => commentOnWords(comment, quoted);
+      if (quoted) taken = () => commentOnWords(comment, quoted);
       else if (
         says === "selection" ||
         (says === "notice" && pressedEditor(event, PAGE_BOX))

@@ -137,7 +137,7 @@ export type FieldFacts = {
   /** the words selected, in quotes, or the name of what a finger held */
   selected: string | null;
   /** whether they stand in the open thread's messages, so its reply quotes them
-   * (records/thread/landing.js, `quoteSelected`) */
+   * (records/thread/landing.js, `wordsSelected`) */
   replies: boolean;
   /** a notice while it shows, its press where that can run now, whether it has a press
    * at all (`owned`), runnable or not, and whether it is news, which answers no gesture

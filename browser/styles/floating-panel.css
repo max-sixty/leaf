@@ -176,7 +176,13 @@
             [data-lf-rest="mark"]:not([data-lf-open])
           ),
           .lf-floating-panel:not([data-lf-expanded]) > .lf-fp-rest-box
-        ) {
+        ),
+      .lf-floating-panel[data-lf-seat="side"]:not(
+          [data-lf-expanded],
+          [data-lf-rest="mark"]:not([data-lf-open])
+        ),
+      .lf-floating-panel[data-lf-seat="side"]:not([data-lf-expanded])
+        > .lf-fp-rest-box {
         left: min(
           anchor(--lf-column right, calc(100% - 368px)) - 8px,
           100% - var(--lf-thread-card-min) - 8px
@@ -185,6 +191,105 @@
         width: auto;
         max-width: var(--lf-fp-max);
       }
+    }
+  }
+  /* CANDIDATES `move` and `room` (panel/panel-seat.ts): a corner of the window, as wide as
+     the margin beside the column there where one holds a card. */
+  @supports (left: anchor(right)) {
+    @media (width > 40rem) {
+      .lf-floating-panel:is(
+          [data-lf-seat="br"],
+          [data-lf-seat="tr"],
+          [data-lf-seat="bl"],
+          [data-lf-seat="tl"],
+          [data-lf-seat="side-left"]
+        ):not([data-lf-expanded]) {
+        --lf-fp-far: max(
+          min(
+            anchor(--lf-column right, calc(100% - 368px)) - 8px,
+            100% - var(--lf-thread-card-min) - 8px
+          ),
+          100% - var(--lf-fp-max) - 8px
+        );
+        --lf-fp-near: max(
+          min(
+            anchor(--lf-column left, calc(100% - 368px)) - 8px,
+            100% - var(--lf-thread-card-min) - 8px
+          ),
+          100% - var(--lf-fp-max) - 8px
+        );
+        &:not([data-lf-rest="mark"]:not([data-lf-open])),
+        > .lf-fp-rest-box {
+          left: var(--lf-fp-far);
+          right: 8px;
+          width: auto;
+        }
+        &:is([data-lf-seat$="l"], [data-lf-seat="side-left"]):not(
+            [data-lf-rest="mark"]:not([data-lf-open])
+          ),
+        &:is([data-lf-seat$="l"], [data-lf-seat="side-left"]) > .lf-fp-rest-box {
+          left: 8px;
+          right: var(--lf-fp-near);
+        }
+      }
+    }
+  }
+  .lf-floating-panel:is([data-lf-seat$="l"], [data-lf-seat="side-left"])[
+      data-lf-rest="mark"
+    ]:not([data-lf-open]) {
+    --lf-fp-left: calc(var(--lf-floating-gap) + var(--lf-safe-left));
+  }
+  /* The icon stands on the side it folds to. */
+  .lf-floating-panel:is([data-lf-seat$="l"], [data-lf-seat="side-left"]) .lf-fp-row {
+    flex-direction: row-reverse;
+  }
+  .lf-floating-panel[data-lf-seat] {
+    :is(.lf-fp-icon, .lf-fp-head, .lf-fp-controls, .lf-fp-row) {
+      touch-action: none;
+    }
+    :is(.lf-fp-head, .lf-fp-controls, .lf-fp-row) {
+      cursor: grab;
+    }
+  }
+  .lf-floating-panel[data-lf-dragged] {
+    opacity: 0.86;
+    &,
+    * {
+      cursor: grabbing !important;
+      user-select: none;
+    }
+  }
+  &.lf-fp-seats {
+    position: fixed;
+    inset: 8px;
+    z-index: var(--lf-z-panel);
+    pointer-events: none;
+    > div {
+      position: absolute;
+      width: 132px;
+      height: 48px;
+      border: 1.5px dashed color-mix(in srgb, var(--lf-ink) 40%, transparent);
+      border-radius: var(--lf-r-l);
+      background: color-mix(in srgb, var(--lf-paper) 60%, transparent);
+    }
+    > [data-seat^="t"] {
+      top: 0;
+    }
+    > :not([data-seat^="t"]) {
+      bottom: 0;
+    }
+    > [data-seat$="l"] {
+      left: 0;
+    }
+    > [data-seat$="r"] {
+      right: 0;
+    }
+    > [data-seat="foot"] {
+      left: calc(50% - 66px);
+    }
+    > [data-on] {
+      border: 2px solid var(--lf-accent);
+      background: color-mix(in srgb, var(--lf-accent) 16%, var(--lf-paper));
     }
   }
   /* CANDIDATE `tall`: beside the column a thread covers nothing, so a long answer takes

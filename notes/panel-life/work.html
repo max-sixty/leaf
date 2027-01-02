@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <title>Ward rota, week of 11 January</title>
+    <meta name="description" content="A week's shifts on one ward, to check and publish." />
+    <style>
+      #regions { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); }
+      @container (width < 44rem) { #regions { grid-template-columns: 1fr; } }
+      #rota { width: 100%; }
+      #rota td, #rota th { padding: 0.45rem 0.5rem; font-size: var(--lf-text-sm); }
+      main > footer { display: flex; justify-content: space-between; align-items: center; }
+      #said { font-size: var(--lf-text-sm); }
+    </style>
+  </head>
+  <body>
+    <main class="layout-workspace">
+      <header><h1>Ward rota, week of 11 January</h1><p><span class="lf-tag warn">2 gaps</span></p></header>
+      <div id="regions">
+        <lf-pane id="rota-pane" label="Rota"><header><h2>Shifts</h2></header>
+          <table id="rota"><thead><tr><th>Name</th><th>Mon</th><th>Tue</th><th>Wed</th><th>Thu</th><th>Fri</th><th>Sat</th><th>Sun</th></tr></thead><tbody>
+<tr><td>Adeyemi</td><td>Early</td><td>Early</td><td>Off</td><td>Late</td><td>Late</td><td>Off</td><td>Off</td></tr>
+<tr><td>Brandt</td><td>Night</td><td>Night</td><td>Night</td><td>Off</td><td>Off</td><td>Early</td><td>Early</td></tr>
+<tr><td>Castillo</td><td>Late</td><td>Off</td><td>Early</td><td>Early</td><td>Off</td><td>Night</td><td>Night</td></tr>
+<tr><td>Dhillon</td><td>Off</td><td>Late</td><td>Late</td><td>Night</td><td>Night</td><td>Off</td><td>Off</td></tr>
+<tr><td>Eriksen</td><td>Early</td><td>Early</td><td>Early</td><td>Off</td><td>Early</td><td>Late</td><td>Off</td></tr>
+<tr><td>Farouk</td><td>Off</td><td>Off</td><td>Late</td><td>Early</td><td>Early</td><td>Early</td><td>Late</td></tr>
+<tr><td>Grant</td><td>Late</td><td>Late</td><td>Off</td><td>Late</td><td>Off</td><td>Off</td><td>Early</td></tr>
+<tr><td>Haddad</td><td>Early</td><td>Off</td><td>Early</td><td>Early</td><td>Early</td><td>Off</td><td>Off</td></tr>
+<tr><td>Ito</td><td>Off</td><td>Early</td><td>Off</td><td>Off</td><td>Late</td><td>Late</td><td>Late</td></tr>
+<tr><td>Jensen</td><td>Night</td><td>Off</td><td>Off</td><td>Night</td><td>Off</td><td>Night</td><td>Off</td></tr>
+<tr><td>Kowalski</td><td>Late</td><td>Night</td><td>Off</td><td>Off</td><td>Early</td><td>Early</td><td>Off</td></tr>
+<tr><td>Lindqvist</td><td>Off</td><td>Late</td><td>Night</td><td>Off</td><td>Night</td><td>Off</td><td>Night</td></tr></tbody></table></lf-pane>
+        <lf-pane id="cover-pane" label="Cover"><header><h2>Cover each day</h2></header>
+          <div id="cover">
+          <lf-chart id="cover-chart" data-height="260"><pre>
+{
+  ariaLabel: "People on the early shift each day against the three needed",
+  x: {domain: ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"], label: null},
+  y: {grid: true, label: "on the early shift", domain: [0,5]},
+  marks: [Plot.barY([["Mon",3],["Tue",3],["Wed",3],["Thu",3],["Fri",4],["Sat",3],["Sun",2]], {x:"0", y:"1", fill:"var(--lf-series-1)"}), Plot.ruleY([3], {stroke:"var(--lf-ink)", strokeDasharray:"4 3"})]
+}
+</pre></lf-chart>
+          <p id="gap-1">Sunday's early shift has two people and needs three. Nobody is on Tuesday's late shift who can give intravenous drugs.</p>
+          <p id="gap-2">Haddad and Adeyemi are both free on Sunday. Haddad has worked four earlies already, and a fifth is allowed.</p>
+          <p id="gap-3">Ito could move from Tuesday's early to its late, and is trained. Tuesday's early would then need one more.</p>
+          <p id="gap-4">Kowalski works a late on Monday and a night on Tuesday, with the eleven hours' rest the contract asks for.</p>
+          <p id="last">The agency needs a name by noon on Friday, and charges £312 for a Sunday early.</p></div></lf-pane>
+      </div>
+      <footer><button id="reset" type="button">Undo my changes</button><span id="said" role="status"></span><button id="publish" type="button">Publish rota</button></footer>
+    </main>
+    <script>
+      document.getElementById("publish").onclick = () => (document.getElementById("said").textContent = "Published to the ward");
+      document.getElementById("reset").onclick = () => (document.getElementById("said").textContent = "Nothing to undo");
+    </script>
+  </body>
+</html>

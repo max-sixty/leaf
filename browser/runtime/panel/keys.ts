@@ -43,9 +43,11 @@ import { placedThread } from "../records/thread/placement.js";
 import { runtimeAtoms } from "../state/context.js";
 import { Notifications } from "../transport/notifications.js";
 import type { createIcon } from "./icon-press.js";
+import { movable, seatPreference, stepSeat } from "./panel-seat.js";
 import type { createWorkLists } from "./work-lists.js";
 import {
   FOLD,
+  MOVE,
   LATEST_VERSION_COMMAND,
   ICON,
   type PanelDoor,
@@ -232,6 +234,21 @@ export const createPanelKeys = Effect.fnUntraced(function* (
           announce(folded ? "Expanded" : "Collapsed");
         },
       ],
+      // CANDIDATE `move`: the drag's way by keyboard, and its row in the menu.
+      ...(movable() && !anchored
+        ? [
+            [
+              {
+                command: MOVE,
+                title: "move panel",
+                keys: [">"],
+                does: "runs",
+                touch: { words: "Move panel" },
+              },
+              () => announce(stepSeat((seat) => registry.set(seatPreference, seat))),
+            ] satisfies Key,
+          ]
+        : []),
     ];
   }
   // The scopes as the view reports them; an exported page offers no page controls.
@@ -340,5 +357,5 @@ export const createPanelKeys = Effect.fnUntraced(function* (
       else if (cause === "step" && standsOver(node, landedBox(node))) nav.closePanel();
       giveWay(node);
     });
-  return { scopes, press, clearFor, giveWayAt };
+  return { scopes, press, clearFor, giveWayAt, say: announce };
 });

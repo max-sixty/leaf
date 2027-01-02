@@ -35,6 +35,7 @@ export const TABBED_VIEWS: ReadonlySet<PanelRoute["view"]> = new Set([
 ]);
 
 export const FOLD = "panel.floating.fold";
+export const MOVE = "panel.floating.move";
 // The icon's press by key (icon-press.js, `press`); the icon itself is the finger's route to it.
 export const ICON = "panel.floating.icon";
 // Versions' own `l` and `v`: the live latest revision, and the comparison with the

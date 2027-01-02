@@ -37,6 +37,7 @@ import { fieldEditor, shownView, threadView, type PanelNodes } from "./panel-nod
 import { type AtomRead, createStateAtom } from "../base/state-atom.js";
 import { panelAnchoredAtom } from "./icon.js";
 import { listArrived, PanelStore } from "./panel-state.js";
+import { seatAtTop } from "./panel-seat.js";
 import { makeThreadPlace } from "./thread-place.js";
 import { Atom, AtomRegistry, Context, Effect, Layer } from "/vendor/effect-ui.js";
 import { setScroll } from "../dom/arrivals.js";
@@ -104,7 +105,9 @@ const makePanelBox = Effect.gen(function* () {
   const atTop = (get: AtomRead) => get(threadPlaceAtom)?.atTop ?? false;
   /** Whether the box grows down from its top edge: an anchored panel flipped below its seat,
    *  or a phone's thread standing at the window's top (thread-place.ts). */
-  const boxFlippedAtom = Atom.make((get) => get(flipped.atom) || atTop(get));
+  const boxFlippedAtom = Atom.make(
+    (get) => get(flipped.atom) || (get(threadPlaceAtom)?.atTop ?? seatAtTop(get)),
+  );
   const pointerAt = createStateAtom<"out" | "in" | "corner">("out", { registry });
   const boxPointerAtom = pointerAt.atom;
   /** Whether the pointer rests over the box at all, wherever on it. */

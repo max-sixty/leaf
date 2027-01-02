@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <title>Where the bike share loses bikes</title>
+    <meta name="description" content="Fourteen docks, a year of counts, and where a van should go first." />
+  </head>
+  <body>
+    <main class="layout-column">
+      <h1>Where the bike share loses bikes</h1>
+      <p class="lf-lede" id="lede">Three docks by the river run out of bikes on most weekday mornings. Moving 40 bikes there by seven would end about two thirds of the empty hours.</p>
+      <section id="empty"><h2>Hours with no bikes, by dock</h2>
+        <lf-chart id="dock-chart" data-width="available" data-height="380"><pre>
+{
+  ariaLabel: "Hours with no bikes at fourteen docks last year, weekday mornings and other hours",
+  marginLeft: 110, marginRight: 30,
+  color: {legend: true, domain: ["Weekday mornings", "Other hours"], range: ["var(--lf-series-1)", "var(--lf-series-2)"]},
+  x: {grid: true, label: "hours empty last year"},
+  y: {label: null, domain: ["Quayside","Mill Bridge","Lock Street","Station","Hospital","Market","University","Park Gate","Town Hall","Museum","Stadium","Ring Road","Airport","Depot"]},
+  marks: [Plot.barX([["Quayside",612,140],["Mill Bridge",548,122],["Lock Street",497,96],["Station",318,301],["Hospital",226,188],["Market",144,210],["University",131,262],["Park Gate",96,171],["Town Hall",88,64],["Museum",41,119],["Stadium",36,204],["Ring Road",28,31],["Airport",22,47],["Depot",3,2]].flatMap(([dock,a,b])=>[{dock,hours:a,when:"Weekday mornings"},{dock,hours:b,when:"Other hours"}]), {x:"hours", y:"dock", fill:"when", tip:true})]
+}
+</pre></lf-chart>
+        <p id="empty-1">Quayside, Mill Bridge and Lock Street stand within 400 metres of each other, so when one is empty the next usually is too. Together they make up 53% of the weekday mornings lost.</p>
+        <p id="empty-2">Station is different. It empties in the evening as often as in the morning, which a van before seven would not help.</p></section>
+      <section id="table"><h2>Every dock</h2>
+        <table id="docks" data-width="available"><thead><tr><th>Dock</th><th>Stands</th><th>Trips out</th><th>Trips in</th><th>Lost each day</th><th>Empty by</th><th>Refilled by</th><th>Van visits</th><th>Cost a visit</th></tr></thead><tbody>
+<tr><td>Quayside</td><td>24</td><td>31,200</td><td>24,900</td><td>17</td><td>07.50</td><td>11.20</td><td>96</td><td>£38</td></tr>
+<tr><td>Mill Bridge</td><td>20</td><td>27,800</td><td>22,400</td><td>15</td><td>08.05</td><td>11.45</td><td>88</td><td>£38</td></tr>
+<tr><td>Lock Street</td><td>18</td><td>24,100</td><td>19,600</td><td>12</td><td>08.10</td><td>12.05</td><td>71</td><td>£41</td></tr>
+<tr><td>Station</td><td>40</td><td>58,300</td><td>57,100</td><td>3</td><td>18.15</td><td>19.40</td><td>140</td><td>£29</td></tr>
+<tr><td>Hospital</td><td>22</td><td>18,700</td><td>17,200</td><td>4</td><td>15.30</td><td>17.10</td><td>52</td><td>£44</td></tr>
+<tr><td>Market</td><td>16</td><td>15,400</td><td>15,900</td><td>0</td><td>13.20</td><td>14.00</td><td>33</td><td>£35</td></tr>
+<tr><td>University</td><td>36</td><td>41,900</td><td>42,800</td><td>0</td><td>16.45</td><td>17.30</td><td>61</td><td>£33</td></tr>
+<tr><td>Park Gate</td><td>14</td><td>9,800</td><td>9,100</td><td>2</td><td>14.10</td><td>16.20</td><td>24</td><td>£47</td></tr></tbody></table>
+        <p id="table-1">The van already visits Quayside 96 times a year, nearly always after nine. By then the dock has been empty for an hour.</p></section>
+      <section id="plan"><h2>What I would change</h2>
+        <p id="plan-1">Start the van at 05.30 instead of 08.00 and fill the three river docks first, from University, which ends each day with about 30 bikes too many.</p>
+        <p id="plan-2">That costs £11,400 a year in early shifts. It would save about 190 later visits, worth £7,200, because the docks would not need a second round.</p>
+        <p id="plan-3">I have left the Airport dock out. It is empty for few hours, and each visit takes the van away for fifty minutes.</p></section>
+      <section id="sure"><h2>How sure I am</h2>
+        <p id="sure-1">The counts come from the docks, which report every ten minutes. Lock Street's sensor was down for 19 days in March, so its true figure is probably a little higher.</p>
+        <p id="sure-2">Two thirds is an estimate from the mornings when the van happened to come early. There were 31 of those, all in summer.</p>
+        <p id="last">A trial of six weeks from 2 February would test it in the worst weather, and costs £1,300.</p></section>
+    </main>
+  </body>
+</html>

@@ -23,7 +23,7 @@ import { referenceFinds } from "./page-keys/command-reference.js";
 import { pressesOf } from "./page-keys/touch-controls.js";
 import { commandsBefore } from "./page-place.js";
 import { PanelEvents } from "./panel-events.js";
-import { FOLD } from "./panel-routes.js";
+import { FOLD, MOVE } from "./panel-routes.js";
 import { panelStatus } from "./page-status.js";
 import { threadHolds } from "./threads.js";
 import { pressedVersion, versionKey } from "./versions-list.js";
@@ -49,7 +49,7 @@ const PARTS: readonly (readonly string[])[] = [
     "command:writing.resume",
   ],
   ["versions", "latest", "about"],
-  ["keyboard", `command:${FOLD}`],
+  ["keyboard", `command:${FOLD}`, `command:${MOVE}`],
 ];
 
 /** Whether an error waits unseen in the Errors list, but the one the field `said`. */

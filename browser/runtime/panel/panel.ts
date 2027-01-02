@@ -308,6 +308,7 @@ import { createField } from "./field.js";
 import { createPanelKeys } from "./keys.js";
 import { createIcon } from "./icon-press.js";
 import { PanelAnchor, registerIcon, setIconOpen } from "./icon.js";
+import { followDrag, followLayout, seatAtom, seatPreference } from "./panel-seat.js";
 import { type RecordList } from "../records/history.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 import { modeSays } from "../dom/keyboard/shown-keys.js";
@@ -424,6 +425,8 @@ const panelCore = Effect.gen(function* () {
     return {
       rest: folded ? "mark" : "row",
       flipped: get(box.boxFlippedAtom),
+      // CANDIDATES `move` and `room` (panel-seat.ts).
+      seat: anchored ? null : get(seatAtom),
       reach: get(box.threadPlaceAtom)?.reach,
       // The box offers Widen panel while the draft runs long or stands wide, with no view
       // open: search takes no draft, and a thread's view carries Expand in its head.
@@ -672,6 +675,13 @@ const panelCore = Effect.gen(function* () {
       putAwayFrom(host),
       keys.giveWayAt(),
       supplyClearance(keys.clearFor),
+      followLayout(),
+      followDrag(
+        host,
+        at.card,
+        (seat) => registry.set(seatPreference, seat),
+        keys.say,
+      ),
       unstand,
     ];
     // Where the user stood in the panel as a draw began, held across it, whether it drew

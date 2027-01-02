@@ -1962,6 +1962,7 @@ export const FloatingPanelView = (
           "data-lf-rest": props.rest,
           "data-lf-anchored": h.reads.seat !== null ? "" : undefined,
           "data-lf-flipped": props.flipped ? "" : undefined,
+          "data-lf-seat": props.seat ?? undefined,
           "data-lf-open": stage?.route ?? undefined,
           "data-lf-search": searchMode || undefined,
           "data-lf-expanded": expanded ? "" : undefined,

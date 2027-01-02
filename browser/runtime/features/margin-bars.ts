@@ -161,6 +161,8 @@ const CLEAR = 6;
 const GAP_BAR = { min: 8, max: 20 };
 // How far the card's words stand in from its edge.
 const CARD_INSET = 13;
+// The narrowest card, which a change as short as one figure takes.
+const CARD_LEAST = 256;
 // The open card's box, named by its change, so another change's card is drawn only once it
 // has its own place.
 const cardKey = (change: Change) => `card ${changeKey(change)}`;
@@ -517,11 +519,14 @@ const paintAtom = Atom.family((ringed: string | null) =>
         rect: ({ rect }) => {
           const box = extentOf(change, rect);
           const top = change.blocks.length ? box.top - CARD_INSET : box.top;
-          return {
-            left: box.left - CARD_INSET,
-            top,
-            right: box.right + CARD_INSET,
-          };
+          const left = box.left - CARD_INSET;
+          const right = Math.max(box.right + CARD_INSET, left + CARD_LEAST);
+          // A card wider than its change stays inside the window.
+          const over = Math.max(
+            0,
+            right - Math.max(box.right + CARD_INSET, pageScroller.clientWidth - CLEAR),
+          );
+          return { left: left - over, top, right: right - over };
         },
         watches: [change.at, ...change.blocks],
       });

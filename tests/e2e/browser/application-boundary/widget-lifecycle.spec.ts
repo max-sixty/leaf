@@ -165,9 +165,8 @@ for (const lifetime of ["shadow-child", "shadow-host"] as const) {
       });
       await local.getByRole("button", { name: "Choose" }).click();
       await held.next();
-      await expect(local.locator(".lf-error-head")).toHaveText("<lf-local> failed");
       await expect(local.locator(".lf-error-reason")).toHaveText(
-        "deliberate render failure",
+        "<lf-local> failed: deliberate render failure",
       );
       await preparation.waitFor("applicationPresented", page);
       expect(

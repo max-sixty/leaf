@@ -133,14 +133,18 @@ export const MyWork = Html.component({
                 waiting.map(({ id, name, tasks }) =>
                   h.div
                     .key(id)
-                    .class("lf-my-work-record")
+                    .class("lf-my-work-record lf-row-plain")
                     .children(
-                      h.span.children(renderInline(h, name)),
-                      tasks
-                        ? h.span
-                            .class("lf-my-work-context")
-                            .children(renderInline(h, joinInline(tasks, " · ")))
-                        : null,
+                      h.div
+                        .class("lf-row-main")
+                        .children(
+                          h.span.children(renderInline(h, name)),
+                          tasks
+                            ? h.span
+                                .class("lf-my-work-context")
+                                .children(renderInline(h, joinInline(tasks, " · ")))
+                            : null,
+                        ),
                     ),
                 ),
               )
@@ -157,14 +161,18 @@ export const MyWork = Html.component({
                 finished.map(({ id, name, answer, dropped }) =>
                   h.div
                     .key(id)
-                    .class("lf-my-work-record")
+                    .class("lf-my-work-record lf-row-plain")
                     .children(
-                      h.span
-                        .class("lf-my-work-context")
-                        .children(renderInline(h, name)),
-                      answer
-                        ? renderInline(h, answer)
-                        : h.i.children(dropped ? "Dropped" : "Answered"),
+                      h.div
+                        .class("lf-row-main")
+                        .children(
+                          h.span
+                            .class("lf-my-work-context")
+                            .children(renderInline(h, name)),
+                          answer
+                            ? renderInline(h, answer)
+                            : h.i.children(dropped ? "Dropped" : "Answered"),
+                        ),
                     ),
                 ),
               )

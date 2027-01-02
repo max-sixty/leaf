@@ -2612,7 +2612,8 @@ test(
         expectNear(afterSend[0], before[0], 1);
         expectNear(afterSend[1], before[1], 1);
 
-        // Read past the file's end, its Comment doesn't stand over its conversation.
+        // Read past the file's end, its Comment reaches down into its conversation, which
+        // stands over it there.
         await page.evaluate(() =>
           (document.activeElement as HTMLElement | null)?.blur(),
         );
@@ -2623,8 +2624,8 @@ test(
         await rendered(page);
         expect(
           await page.locator("lf-diff .lf-diff-file-comment").evaluate((press) => {
-            const { x, y, width, height } = press.getBoundingClientRect();
-            const top = document.elementFromPoint(x + width / 2, y + height / 2);
+            const { x, bottom, width } = press.getBoundingClientRect();
+            const top = document.elementFromPoint(x + width / 2, bottom - 2);
             return top !== null && press.contains(top);
           }),
         ).toBe(false);
@@ -2989,6 +2990,8 @@ test(
         await waitDiffsRendered(page);
 
         const head = await page.evaluate(() => {
+          const landingRoom = (el: Element) =>
+            Number.parseFloat(getComputedStyle(el).scrollMarginTop);
           const summary = document.querySelector("lf-diff summary")!;
           const pathEl = summary.querySelector(".lf-diff-path")!;
           const arrowRect = pathEl
@@ -2997,10 +3000,10 @@ test(
           const pathRect = pathEl.getBoundingClientRect();
           return {
             height: summary.getBoundingClientRect().height,
-            reserved: Number.parseFloat(
-              getComputedStyle(summary.parentElement!.querySelector("[data-line]")!)
-                .scrollMarginTop,
-            ),
+            // What a landing keeps above a line past what it keeps above the page's title.
+            reserved:
+              landingRoom(summary.parentElement!.querySelector("[data-line]")!) -
+              landingRoom(document.querySelector("h1")!),
             bases: [...pathEl.querySelectorAll(".lf-diff-base")].map((base) => ({
               text: base.textContent ?? "",
               cut: base.scrollWidth > base.clientWidth,

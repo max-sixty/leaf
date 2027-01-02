@@ -872,7 +872,7 @@ const EntryView = (
   // Whitespace in these cells is observable to accessibility and command consumers.
   const cells = [
     h.span
-      .class("lf-command-reference-action")
+      .class("lf-row-main lf-command-reference-action")
       .children(
         h.span.class("lf-command-reference-title-words").children(entry.title),
         promoted
@@ -880,10 +880,12 @@ const EntryView = (
           : null,
       ),
     h.span
-      .class("lf-command-reference-key")
+      .class("lf-row-lead lf-command-reference-key")
       .children(entry.keySequence ? KeySequence(h, entry.keySequence) : null),
     entry.description
-      ? h.span.class("lf-command-reference-description").children(entry.description)
+      ? h.span
+          .class("lf-row-end lf-command-reference-description")
+          .children(entry.description)
       : null,
   ];
   const row = entry.actionable

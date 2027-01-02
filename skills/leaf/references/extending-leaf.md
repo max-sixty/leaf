@@ -1,10 +1,10 @@
 # Extending Leaf
 
-Start from `leaf package init PACKAGE --widget TAG`, which makes a widget that works, and
-change it. A widget that only one page uses needs no package: its declaration goes in
-the page's `page/registry.json`, its module in `page/widgets/<tag>.js` (or `.ts`) and its
-CSS in the page's own stylesheet. This guide holds what neither the starting widget nor a
-check tells you. The rest is under `leaf --root`:
+Start from `leaf package init DIR --widget TAG`, which makes a widget that works, and
+change it. For a widget of one page, `DIR` is that page's `page/` folder, and the page
+links its CSS as `/page/defaults.css`. `leaf package check` takes that folder too. This
+guide holds what neither the starting widget nor a check tells you. The rest is under
+`leaf --root`:
 
 - **What a declaration may hold**: `$keys`, `$attributes` and `$verbs` in
   `browser/registry.json`.
@@ -25,9 +25,7 @@ check tells you. The rest is under `leaf --root`:
   example, or read `lf-options.ts` (a choice and typed words) and `lf-diff.ts` (many rows
   that take comments) for larger patterns. A module in your package's `widgets/` or in
   `page/widgets/` may be erasable TypeScript. Import `helper.ts` as `./helper.js`, and use
-  `import type` for type-only imports. `leaf package check` type-checks a package's `.ts`
-  modules. For `page/widgets`, run
-  `bun check --no-script -p "$(leaf --root)/browser/types/tsconfig.package.json" page/widgets`.
+  `import type` for type-only imports. `leaf package check` type-checks the `.ts` modules.
   Run `leaf package types <package>` after editing `registry.json` to update
   `registry.d.ts` (which `widgetContract<Tag>()` binds to `props` and `RecordAction`).
   It also types each data contract your widgets use, as in
@@ -90,6 +88,12 @@ build step. Every part is optional:
 `leaf package list` shows the first paragraph of `instructions/author.md`, so say there
 when to use the package. Whatever their selectors, `theme.css` ranks below every
 package's `defaults.css`, then come the Layouts, `overrides.css` and the page's own CSS.
+
+To save a page's widget for the user's later pages, put its declaration, any data
+contract it reads, its module and its CSS in a package of their own, kept where it lasts,
+and install that. An install replaces the whole package, so where they have one already,
+add to its source, or if you can't find that, to a copy of what is installed (`path` in
+`leaf package list`).
 
 Path packages copy into the page, so rerun `leaf page init` with the same `--package`
 flags after edits. Later tag declarations replace earlier ones whole; `$` maps (such as

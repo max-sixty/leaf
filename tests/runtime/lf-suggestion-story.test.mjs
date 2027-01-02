@@ -474,9 +474,9 @@ test("Suggestion names its own authored words ignoring runtime DOM chrome, keeps
   );
   const deletionOffer = contributionFor("sug-named");
   assert.ok(deletionOffer);
-  assert.equal(deletionOffer.target(), mounted.element());
+  assert.equal(deletionOffer.target, mounted.element());
   await mounted.decide("sug-named", "accept");
-  assert.equal(deletionOffer.target(), mounted.element());
+  assert.equal(deletionOffer.target, mounted.element());
   assert.equal(
     deletionOffer.reading.entries[0]?.accessibleLabel,
     "Undo accepting the suggested deletion: Check the thermostat every Sunday.",

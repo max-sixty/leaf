@@ -966,7 +966,7 @@ export function placePins(
         // last line, which the pin would read as deciding.
         const top = Math.max(...parts.map((part) => part.bottom)) + gap;
         const under = { ...seats.home, top, bottom: top + height };
-        const ends = parts.at(-1)!.right > under.left;
+        const ends = end !== undefined && end.right > under.left;
         return { ...seats, after: [...seats.after, ends ? under : null], aside };
       }
       const extra = candidatesBy(block.parts, block.home, false, false, room, space);

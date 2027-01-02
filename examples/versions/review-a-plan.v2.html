@@ -11,8 +11,9 @@
           <h1>Let people delete their own account</h1>
         </hgroup>
         <p class="lf-lede" id="plan-lede">
-          I’ll add a Delete account button to settings. Pressing it closes the account
-          for 14 days, in case they change their mind, and then erases it.
+          I’ll add a <strong>Delete account</strong> button to settings. Pressing it
+          closes the account for 14 days, in case they change their mind, and then
+          erases it.
         </p>
         <p id="plan-status">
           Billing now stops when they press the button. Please check the third step, and
@@ -49,7 +50,7 @@
                 <strong>Close the account.</strong> A new
                 <code>accounts/deletion.py</code> sets <code>delete_after</code>, signs
                 them out on every device and hides their profile. Signing in again
-                offers Keep my account, which reopens it.
+                offers a <strong>Keep my account</strong> button, which reopens it.
               </li>
               <li id="plan-billing">
                 <strong>Cancel the subscription.</strong> This happens in the same
@@ -120,8 +121,8 @@
             <tr>
               <th scope="row">Delete an account, then sign in on day 13</th>
               <td>
-                Keep my account brings everything back. The subscription stays
-                cancelled.
+                <strong>Keep my account</strong> brings everything back. The
+                subscription stays cancelled.
               </td>
             </tr>
             <tr>
@@ -146,11 +147,9 @@
           </p>
           <lf-options id="plan-shared-choice">
             <lf-option id="plan-hand-over" label="Hand them to another editor"
-              ><strong>Hand them to another editor</strong> Whoever has edited a
-              notebook most becomes its owner and gets an email.
-              <em
-                >I recommend this: nobody loses their work because a colleague left.</em
-              ></lf-option
+              ><strong class="lf-recommended">Hand them to another editor</strong>
+              Whoever has edited a notebook most becomes its owner and gets an email, so
+              nobody loses their work because a colleague left.</lf-option
             >
             <lf-option id="plan-delete-shared" label="Delete them with the account"
               ><strong>Delete them with the account</strong> Every page the person wrote

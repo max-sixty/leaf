@@ -325,13 +325,14 @@ const MarkdownWords = Mount.make(
 // A step's face keeps the room of the tallest step it has shown at its width, so a
 // shorter one that takes its place leaves the reply box under it where it stands. What a
 // message waits for keeps its room the same way once the agent has taken the message in.
-function holdStepRoom(face: HTMLElement, words: HTMLElement) {
+// Each holds its words last, in an element that a new step may replace.
+function holdStepRoom(face: HTMLElement) {
   let width = 0;
   let tallest = 0;
   const sizes = sizeObserver(() => {
     if (face.offsetWidth !== width) tallest = 0;
     width = face.offsetWidth;
-    tallest = Math.max(tallest, elementBorderFrame(words).height);
+    tallest = Math.max(tallest, elementBorderFrame(face.lastElementChild as HTMLElement).height);
     face.style.setProperty("--lf-step-room", layoutPx(tallest));
   });
   sizes.observe(face);
@@ -347,10 +348,7 @@ const FaceArrival = Mount.make(
     Effect.acquireRelease(
       Effect.sync(() => ({
         played: tint ? arrivalTint(face) : null,
-        letGo: holdStepRoom(
-          face,
-          face.querySelector<HTMLElement>(".lf-thread-working-words")!,
-        ),
+        letGo: holdStepRoom(face),
       })),
       ({ played, letGo }) =>
         Effect.sync(() => {
@@ -362,7 +360,7 @@ const FaceArrival = Mount.make(
 
 const WaitRoom = Mount.make("ThreadMessages.wait", {}, (box: HTMLElement) =>
   Effect.acquireRelease(
-    Effect.sync(() => holdStepRoom(box, box.querySelector<HTMLElement>("span")!)),
+    Effect.sync(() => holdStepRoom(box)),
     (letGo) => Effect.sync(letGo),
   ).pipe(Effect.andThen(Effect.never), Effect.as(Component.noop)),
 );
@@ -1463,7 +1461,8 @@ export function faceView<M>(
   arrived: boolean,
   surface: string,
 ) {
-  const words = h.div.class("lf-thread-working-words");
+  // Keyed, so each step's words are drawn anew and the sheen passes over them once.
+  const words = h.div.key(face.words).class("lf-thread-working-words");
   return h.div
     .key("face")
     .class("lf-thread-working")
@@ -1499,10 +1498,7 @@ export function faceView<M>(
             }),
           )
         : words
-      ).children(
-        // Keyed, so each step's words are drawn anew and the sheen passes over them once.
-        h.div.key(face.words).class("lf-step-words").children(face.words),
-      ),
+      ).children(face.words),
     );
 }
 

@@ -158,11 +158,11 @@ test("The menu's head keeps the lines its first status took while it stands, and
     ["summary", "explain"].map((name) =>
       box.querySelector(`.lf-fp-${name}`)?.style.getPropertyValue("--lines"),
     );
-  const menu = (summary = "Ready") => ({
+  const menu = (summary = "Ready", tone = "ready", age = "") => ({
     status: {
-      tone: "ready",
+      tone,
       speaker: null,
-      age: "",
+      age,
       summary: [{ text: summary, voice: "leaf" }],
       explain: [{ text: "1 queued", voice: "leaf" }],
     },
@@ -208,6 +208,18 @@ test("The menu's head keeps the lines its first status took while it stands, and
   props.set(menu("A much longer later status line"));
   await view.committed();
   await view.committed();
+  assert.deepEqual(lines(), ["3", "1"]);
+
+  // Each step of the agent's work is drawn anew, so the sheen passes over it.
+  const step = async (...status) => {
+    props.set(menu(...status));
+    await view.committed();
+    return box.querySelector(".lf-fp-summary");
+  };
+  const first = await step("Running the tests", "working", "now");
+  assert.equal(first.textContent, "Running the tests");
+  assert.equal(await step("Running the tests", "working", "1m ago"), first);
+  assert.notEqual(await step("Reading the results", "working", "now"), first);
   assert.deepEqual(lines(), ["3", "1"]);
   // The menu tells its owner nothing of its head.
   assert.deepEqual(events, []);

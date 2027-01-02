@@ -108,7 +108,7 @@ async function assertSheenMovesWordsOnly(
     const stillZero = await Promise.all(boxes.map((clip) => page.screenshot({ clip })));
     await anims.evaluate((l) =>
       l.forEach((a) => {
-        a.currentTime = 1000;
+        a.currentTime = Number(a.effect!.getComputedTiming().duration) / 2;
       }),
     );
     expect(
@@ -280,7 +280,10 @@ test("working status sheen animates words only and responds to media preferences
     const served = await serve(html);
     await claimPage(served);
     await startWork(served, "Drafting the rollout");
-    const page = await openWithScript(browser, served.url, EDITOR_ROOTS);
+    // A pass lasts the whole test, so that each step finds it under way.
+    const slow = `addEventListener("DOMContentLoaded", () =>
+      document.documentElement.style.setProperty("--lf-motion-sheen", "1000s"));`;
+    const page = await openWithScript(browser, served.url, `${EDITOR_ROOTS}\n${slow}`);
     await fn(page, inField(page, ".lf-compose-placeholder-words"), served);
   };
 
@@ -389,7 +392,17 @@ test("working status sheen animates words only and responds to media preferences
       await fromBody(page, "q");
       const stops = inField(page, ".lf-stops");
       await expect(stops).toBeVisible();
-      await settled(page);
+      // The panel is at rest but for the sheen.
+      await expect
+        .poll(() =>
+          page.evaluate(
+            () =>
+              document
+                .getAnimations()
+                .filter((a) => (a as CSSAnimation).animationName !== "lf-sheen").length,
+          ),
+        )
+        .toBe(0);
       await assertSheenMovesWordsOnly(page, words, stops, endPress);
     });
   });

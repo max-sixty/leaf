@@ -1194,7 +1194,7 @@ summary {
      the work ends. */
   color: color-mix(in srgb, var(--lf-ink) 50%, transparent);
 }
-.lf-thread-working[data-lf-live] .lf-step-words,
+.lf-thread-working[data-lf-live] .lf-thread-working-words,
 .lf-thread-name-pending {
   --lf-sheen-ink: var(--lf-ink);
   animation: lf-sheen var(--lf-motion-sheen);
@@ -1212,9 +1212,9 @@ summary {
   color: var(--lf-muted);
 }
 /* A step of the agent's work starting (browser/AGENTS.md, "Motion is brief and keeps the
-   user oriented"): a highlight passing once across its words, which are painted in ink and dimmed by
-   a mask to their rest face, ink at `--lf-sheen-rest`, but where the highlight
-   passes. A box runs it by naming it and setting `--lf-sheen-ink` to its ink, and sets
+   user oriented"): a highlight passing once across its words, which are painted in ink
+   and dimmed by a mask to their rest face, ink at `--lf-sheen-rest`, but where the
+   highlight passes. A box runs it by naming it and setting `--lf-sheen-ink` to its ink, and sets
    `--lf-sheen-rest` where its own color is not the default's; everything it paints
    lives in the keyframes, so where it stops
    — the state ending, or the shared reduced-motion guard's single near-instant pass —
@@ -1253,10 +1253,9 @@ summary {
     mask-position: 0% 0;
   }
 }
-/* Without a length the marks of work are over as they start: the sheen and the
-   halo (controls.css). In a page out of sight
-   (base/frame-visibility.js) each would redraw the page at every refresh, and Fleet keeps
-   many such pages loaded. */
+/* Without a length the marks of work are over as they start: the sheen and the halo
+   (controls.css). In a page out of sight (base/frame-visibility.js) each would redraw the
+   page at every refresh, and Fleet keeps many such pages loaded. */
 :root[data-lf-unshown] {
   --lf-motion-sheen: 0s;
   --lf-motion-halo: 0s;

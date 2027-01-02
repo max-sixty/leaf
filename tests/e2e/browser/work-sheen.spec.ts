@@ -1,9 +1,9 @@
 /** The marks of an agent's work: the sheen and the line up Leaf's icon pass once as a step of
  *  it starts, and the halo pulses for as long as it goes on, where the user can see it. Each
- *  one running redraws its page, so a page where nothing happens draws nothing. */
+ *  one running redraws its page, which heats a phone. */
 import type { Frame, Page } from "playwright/test";
 import { expect, test } from "../harness/fixtures.ts";
-import { leafPage, type ServedPage } from "../harness/serve.ts";
+import { leafPage, type ServedPage, startWork } from "../harness/serve.ts";
 import { contentFrameOf, openPage, waitUntilReady } from "../harness/waits.ts";
 import { claimPage } from "./margin/helpers.ts";
 
@@ -14,12 +14,7 @@ async function work(
   subject: string,
 ): Promise<string> {
   await claimPage(served, env);
-  const says = ["--title", "Move the budget", "--text", "Moving the budget"];
-  const { id } = await served.leafJson<{ readonly id: string }>(
-    ["task", "create", served.pageDir, subject, "--status", "running", ...says],
-    { env },
-  );
-  return id;
+  return startWork(served, "Moving the budget", { subject, env });
 }
 
 const running = (page: Page | Frame, name: string) =>
@@ -92,28 +87,29 @@ test(
     const moving = () => page.evaluate(() => document.getAnimations().length);
     await expect.poll(moving).toBe(0);
 
-    await page.evaluate(() => {
-      const moved = new Set<string | null>();
-      const look = () => {
-        for (const { effect } of document.getAnimations())
-          moved.add((effect as KeyframeEffect).target!.getAttribute("class"));
-        requestAnimationFrame(look);
-      };
-      look();
-      Object.assign(window, { lfMoved: moved });
-    });
-    await served.run(
-      ["task", "status", served.pageDir, task, "running", "--text", "Checking it"],
-      { env: isolatedSession.env },
+    // The class of each thing that moved, once for each time it did, when all is still.
+    const moved = page.evaluate(
+      () =>
+        new Promise<(string | null)[]>((resolve) => {
+          const seen = new Set<Animation>();
+          const look = () => {
+            const now = document.getAnimations();
+            for (const animation of now) seen.add(animation);
+            if (now.length || !seen.size) requestAnimationFrame(look);
+            else
+              resolve(
+                [...seen]
+                  .map(({ effect }) =>
+                    (effect as KeyframeEffect).target!.getAttribute("class"),
+                  )
+                  .sort(),
+              );
+          };
+          look();
+        }),
     );
+    await startWork(served, "Checking it", { task, env: isolatedSession.env });
+    expect(await moved).toEqual(["lf-compose-placeholder-words", "lf-midrib-glint"]);
     await expect(page.locator(words)).toHaveText("Checking it");
-    await expect.poll(moving).toBe(0);
-    expect(
-      await page.evaluate(() => [
-        ...(window as unknown as { lfMoved: Set<string> }).lfMoved,
-      ]),
-    ).toEqual(
-      expect.arrayContaining(["lf-compose-placeholder-words", "lf-midrib-glint"]),
-    );
   },
 );

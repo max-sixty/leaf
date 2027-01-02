@@ -5,6 +5,7 @@
    holds after its item left offer stands disabled. While the menu's search holds the
    field, the rows are its options. */
 import { Html, Mount, Effect, Schema, UiSchema } from "/vendor/effect-ui.js";
+import { wordsText } from "../base/voice.js";
 import { KeySequence, neutralSteps } from "../dom/keyboard/key-sequence.js";
 import { keepsFocus } from "../lib/effect-helpers.js";
 import { actionName, actionSvg, symbolSvg } from "../shared/symbols.js";
@@ -79,10 +80,11 @@ const statePart = <Msg>(
   words: readonly StatusWord[],
   held: { readonly summary: number; readonly explain: number } | null,
   speaker: string | null = null,
+  step = "",
 ) => {
   const show = held ? held[name] > 0 : words.length > 0;
   if (!show) return null;
-  const base = h.span.key(name).class(`lf-fp-${name}`);
+  const base = h.span.key(`${name}:${step}`).class(`lf-fp-${name}`);
   return (held ? base.style({ "--lines": String(held[name]) }) : base).children(
     speaker === null ? null : [h.span.class("lf-fp-speaker").children(speaker), " "],
     statusNodes(h, words),
@@ -125,7 +127,15 @@ export const MenuStatus = Html.component({
       .attr("data-lf-tone", tone || undefined)
       .children(
         symbolSvg(h, "leaf", "lf-fp-status-mark"),
-        statePart(h, "summary", summary, held, speaker),
+        // Each step of the agent's work is drawn anew, so the sheen passes over it once.
+        statePart(
+          h,
+          "summary",
+          summary,
+          held,
+          speaker,
+          tone === "working" ? wordsText(summary) : "",
+        ),
         age ? h.span.key("age").class("lf-fp-value").children(age) : null,
         statePart(h, "explain", explain, held),
       );

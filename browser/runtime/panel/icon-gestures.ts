@@ -175,8 +175,8 @@ function playAnatomical(
       run(
         midribGlint,
         [
-          { strokeDashoffset: "42", opacity: 0.92, stroke: "currentColor" },
-          { strokeDashoffset: "-115", opacity: 0.92, stroke: "currentColor" },
+          { strokeDashoffset: "42", opacity: 0.92 },
+          { strokeDashoffset: "-115", opacity: 0.92 },
         ],
         { easing: "steps(24)" },
       );

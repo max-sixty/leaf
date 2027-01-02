@@ -153,10 +153,11 @@ async function endsInHeading(draft: Locator, saved: string): Promise<boolean> {
 }
 
 /** How far the field may scroll as it opens over a draft whose last line is a heading:
- *  Firefox counts a heading's glyphs reaching below its line as overflow and scrolls
- *  the field about 2px to show the caret at the end of a heading on the last line. */
+ *  a heading's glyphs reach below its line, which counts as overflow, and the field
+ *  scrolls to show the caret at the heading's end, about 2px in Firefox and at most 1px in
+ *  the other engines, as Chromium does on Linux. */
 function headingScroll(lastHeading: boolean, engineName: string): number {
-  return engineName === "firefox" && lastHeading ? 2 : 0;
+  return lastHeading ? (engineName === "firefox" ? 2 : 1) : 0;
 }
 
 async function fillClipboard(page: Page, text: string): Promise<void> {
@@ -310,6 +311,8 @@ async function play(
       await page.mouse.move(x, y);
       await page.mouse.down();
       await page.mouse.move(x + 1, y);
+      // Let go where it went down, since crossing a character's middle selects it.
+      await page.mouse.move(x, y);
       await page.mouse.up();
       await rendered(page);
       const [start, end] = await readCaret(editor);
@@ -500,15 +503,17 @@ async function play(
   const opened = await draftDrawing.call("drawnGlyphs", draft);
   const openedBoxes = await draftBoxes(draft);
   // A last line of markers alone is where the next words go, and the field draws it as it
-  // will with them (`BARE`, field-editor-reading.ts). Sent, it takes no room, and an empty
-  // task's box is its brackets.
+  // will with them (`BARE`, field-editor-reading.ts). Sent, it takes no room, an empty
+  // task's box is its brackets, and a code block opened just above it shows its language,
+  // having no code to show.
   const lastLine = saved.lastIndexOf("\n") + 1;
+  const settled = saved.search(/(?:[^\n]*(?:```|~~~)[^\n]*\n)?[^\n]*$/);
   const trailingEmpty =
     /^(?:[ \t]*>[ \t]*)*(?:[ \t]*(?:[-*+]|\d+[.)])(?:[ \t]+\[[ xX]\])?)?[ \t]*$/.test(
       saved.slice(lastLine),
     );
   const moved = movedGlyphs(
-    drawn.glyphs.filter(([, at]) => !trailingEmpty || at === null || at <= lastLine),
+    drawn.glyphs.filter(([, at]) => !trailingEmpty || at === null || at <= settled),
     opened,
   );
   check(
@@ -564,7 +569,10 @@ test("a draft's field keeps its promises over generated gestures", async ({
   const served = await serve(
     leafPage(
       "Draft fuzz",
-      "<h1>Draft fuzz</h1>" +
+      // Shift+Tab out of the first draft goes to the link. With nothing before the draft,
+      // headless Firefox leaves the focus on the page's body, as a press outside the
+      // draft does, and the draft closes.
+      '<h1><a href="#d0">Draft fuzz</a></h1>' +
         cases
           .map(
             ([source], n) =>

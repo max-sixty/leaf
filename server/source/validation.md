@@ -112,16 +112,16 @@ fetch and compile what it likes. Local or hosted shells may embed a served page 
 frame, at the page's address or by a link that carries the key.
 
 No other website can show a local page in a frame or send anything to its server. The
-server answers only a request that presents the key (`makePageHttpApp` in
-`serving/page-server.ts`), and a browser that has it sends it in a `SameSite=Lax` cookie,
-which it leaves out of another site's fetches, frames and form posts. A shell that frames
-a page by a link with the key needs a cookie the browser will send from there. So in a
-frame that another site opened (`Sec-Fetch-Site` of `cross-site`), the server sets a
-`Partitioned` `SameSite=None; Secure` one instead (`keyCookies` in
-`serving/security.ts`), which the browser sends back only inside that site's pages. In
-any other frame on `127.0.0.1` or `localhost` it sets both. Safari keeps no `Secure`
-cookie from a plain HTTP address, so there a local page opens in a frame of another local
-page, as Fleet's pages are, and not in another site's.
+server answers only a request that presents the key, apart from the blank `/favicon.ico`
+(`makePageHttpApp` in `serving/page-server.ts`), and a browser that has it sends it in a
+`SameSite=Lax` cookie, which it leaves out of another site's fetches, frames and form
+posts. A shell that frames a page by a link with the key needs a cookie the browser will
+send from there. So in a frame that another site opened (`Sec-Fetch-Site` of
+`cross-site`), the server sets a `Partitioned` `SameSite=None; Secure` one instead
+(`keyCookies` in `serving/security.ts`), which the browser sends back only inside that
+site's pages. In any other frame on `127.0.0.1` or `localhost` it sets both. Safari
+keeps no `Secure` cookie from a plain HTTP address, so there a local page opens in a
+frame of another local page, as Fleet's pages are, and not in another site's.
 
 Another website can open a page in a tab, as it can any site the user is signed in to,
 by a link to the server's host and port. The browser doesn't let that site read the tab,
@@ -146,8 +146,9 @@ domain as the same site, so a site on one of those can show the page in a frame.
 A JSON route takes only a body declared `application/json`, which a browser sends to
 another origin only once that origin allows it, as only a live sample's routes do. Every
 response carries `X-Content-Type-Options: nosniff`, and the data and media routes serve
-only JSON and admitted image, video and audio types, so neither can become a script
-module. An SVG in page media answers under a `sandbox` policy, so it opens as a picture.
+only JSON and the types in `MEDIA_TYPES` (`source/urls.ts`), so neither can become a
+script module. An SVG in page media answers under a `sandbox` policy, so it opens as a
+picture.
 Every answer under a live sample's address carries the sandbox its frame has
 (`SAMPLE_POLICY`), so the sample keeps an origin of its own however it is opened.
 

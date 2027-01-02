@@ -315,6 +315,9 @@ test("column starts as row while other layouts start folded until chosen", async
   }
 });
 
+// The external mark's content: a zero-width joiner with no alternative text.
+const MARK = '"\u200d" / ""';
+
 test("authors external link takes its mark from the theme", async ({
   browser,
   serve,
@@ -327,8 +330,8 @@ test("authors external link takes its mark from the theme", async ({
   );
   for (const [packages, reading, content] of [
     [[], false, "none"],
-    [["ui"], false, '""'],
-    [[], true, '""'],
+    [["ui"], false, MARK],
+    [[], true, MARK],
   ] as const) {
     const served = await serve(source, { packages, reading });
     const page = await openPage(await browser.newPage(), served.url);
@@ -347,7 +350,7 @@ test("authors external link takes its mark from the theme", async ({
     await expect(page.locator("#held")).toHaveCSS("content", content, {
       pseudo: "after",
     });
-    await expect(page.locator("#draft a")).toHaveCSS("content", '""', {
+    await expect(page.locator("#draft a")).toHaveCSS("content", MARK, {
       pseudo: "after",
     });
     await expect(page.locator("#picture")).toHaveCSS("content", "none", {
@@ -488,7 +491,7 @@ test("settled and shadow links wear the external mark across revisions", async (
   ] as const) {
     await expect(link).toHaveAccessibleName(name);
     await expect(link).toHaveAttribute("data-lf-external", "");
-    await expect(link).toHaveCSS("content", '""', { pseudo: "after" });
+    await expect(link).toHaveCSS("content", MARK, { pseudo: "after" });
   }
   expect(
     await page.locator("#shadow-link").evaluate((link) => {

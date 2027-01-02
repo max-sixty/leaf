@@ -558,7 +558,9 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
     const method = request.method;
     const opensTab = requestOpensTab(request);
     const isSample = isSamplePath(encodedPagePath);
-    const requiresKey = !isSample;
+    // The icon holds nothing of the page's, and a sample's sandboxed tab asks for it
+    // without the cookie.
+    const requiresKey = !isSample && decodedPagePath !== "/favicon.ico";
 
     let authorized = true;
     let setCookie = false;

@@ -633,28 +633,35 @@ effectTest("words begun under an unsent comment stay under it as it goes", () =>
   }),
 );
 
-effectTest("saved words outlive a background drop when server loses drafts.json", () =>
-  Effect.gen(function* () {
-    clearBrowserStorage();
-    const server = createPageServer({ html: NOTED_HTML });
-    const tab = yield* openTab(server);
-    saveDraft(PAGE_DRAFT, FIRST);
-    yield* tab.settle();
-    assert.equal(server.readDrafts().drafts[PAGE_DRAFT]?.text, FIRST);
+for (const last of [FIRST, SECOND]) {
+  const typed = last === SECOND ? "typed as the page hides" : "saved before";
+  effectTest(
+    `words ${typed} outlive a background drop when server loses drafts.json`,
+    () =>
+      Effect.gen(function* () {
+        clearBrowserStorage();
+        const server = createPageServer({ html: NOTED_HTML });
+        const tab = yield* openTab(server);
+        saveDraft(PAGE_DRAFT, FIRST);
+        yield* tab.settle();
+        assert.equal(server.readDrafts().drafts[PAGE_DRAFT]?.text, FIRST);
 
-    tab.setHidden(true);
-    yield* tab.settle();
-    // Tab killed in background without pagehide; server starts fresh drafts store.
-    yield* tab.close({ pagehide: false, hidden: false });
-    server.replaceDraftsStore({ broadcast: false });
+        if (last !== FIRST) saveDraft(PAGE_DRAFT, last);
+        tab.setHidden(true);
+        yield* tab.settle();
+        assert.equal(server.readDrafts().drafts[PAGE_DRAFT]?.text, last);
+        // Tab killed in background without pagehide; server starts fresh drafts store.
+        yield* tab.close({ pagehide: false, hidden: false });
+        server.replaceDraftsStore({ broadcast: false });
 
-    const reopened = yield* openTab(server);
-    yield* reopened.settle();
-    assert.equal(reopened.draft(PAGE_DRAFT)?.text, FIRST);
-    assert.equal(server.readDrafts().drafts[PAGE_DRAFT]?.text, FIRST);
-    assert.equal(unsentKeys().length, 0);
-  }),
-);
+        const reopened = yield* openTab(server);
+        yield* reopened.settle();
+        assert.equal(reopened.draft(PAGE_DRAFT)?.text, last);
+        assert.equal(server.readDrafts().drafts[PAGE_DRAFT]?.text, last);
+        assert.equal(unsentKeys().length, 0);
+      }),
+  );
+}
 
 effectTest("words stay kept across a published page that hears of no drafts", () =>
   Effect.gen(function* () {

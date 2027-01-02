@@ -4,8 +4,6 @@
    draws. Internal tag/word helpers stay in `shared/element-title.js`. */
 import { childOf, HEADING_TAGS, type MarkupReader } from "../shared/element-title.js";
 
-export type { MarkupReader };
-
 export const SECTION_TAGS: ReadonlySet<string> = new Set(["section", "article"]);
 const SUMMARY_TAGS: ReadonlySet<string> = new Set(["summary"]);
 

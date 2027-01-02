@@ -10,13 +10,17 @@ import {
   documentRuntime,
 } from "/runtime/check-api.js";
 
+// The classes a selector reaches an element by: one named only in `:not()` exempts its
+// wearer instead.
 const classesIn = (selector: string) =>
-  [...selector.matchAll(/\.([A-Za-z0-9_-]+)/g)].flatMap(([, name]) =>
-    name ? [name] : [],
-  );
+  [
+    ...selector
+      .replace(/:not\((?:[^()]|\([^()]*\))*\)/g, "")
+      .matchAll(/\.([A-Za-z0-9_-]+)/g),
+  ].flatMap(([, name]) => (name ? [name] : []));
 
-// The classes `rules` name, those in the chrome's private block apart into `scoped` where
-// given, and every other into `into`.
+// The classes `rules` reach by, those in the chrome's private block apart into `scoped`
+// where given, and every other into `into`.
 function collect(rules: CSSRuleList, into: Set<string>, scoped?: Set<string>): void {
   for (const rule of rules) {
     if (rule instanceof CSSStyleRule && rule.selectorText === ":where(.lf-chrome)") {
@@ -36,7 +40,7 @@ const computed = (element: Element) => {
 
 /** What the chrome sheet's rules reach of an element in the page `#s` holds
  *  (base/stylesheets.ts, `chromeSheet`): the classes its rules outside its private
- *  block name (`unscoped`, less `lf-chrome`) and those it declares shared, the private
+ *  block reach by (`unscoped`, less `lf-chrome`), those it declares shared, the private
  *  classes a probe beside an unclassed twin wears where no other sheet names them, each
  *  computed property in which the two differ, and the `user-select` of a message body's
  *  authored copy beside the twin's. */

@@ -2304,14 +2304,10 @@ export const Playground = Html.component({
       // at rest. WebKit sends a move then too, so there the scroll still aims.
       return button
         .on("pointermove", ({ pointerType }) =>
-          pointerType === "touch" || model.aimed === query
-            ? undefined
-            : aims,
+          pointerType === "touch" || model.aimed === query ? undefined : aims,
         )
         .on("pointerleave", Message.LeftPreset({ query }))
-        .on("focus", ({ focusVisible }) =>
-          focusVisible ? aims : undefined,
-        )
+        .on("focus", ({ focusVisible }) => (focusVisible ? aims : undefined))
         .on("blur", Message.LeftPreset({ query }));
     };
 

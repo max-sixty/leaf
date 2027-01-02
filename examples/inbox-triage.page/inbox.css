@@ -76,8 +76,9 @@ lf-triage small {
   z-index: 3;
   width: 44px;
   height: 44px;
+  --lf-badge-corner: 10px;
   background: var(--sheet);
-  border-radius: 10px;
+  border: 0;
   box-shadow: var(--lift);
 }
 lf-triage {

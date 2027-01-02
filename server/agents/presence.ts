@@ -6,7 +6,8 @@
  * Uses Effect `Cache` bounded at 2 seconds (`PRESENCE_CACHE_TTL`) on top of
  * `Harnesses`'s 1s-TTL readers, suitable for long-lived page servers.
  */
-import type { ServedCall, ServedDoing } from "../records/served-readings";
+import type { SessionCall } from "../records/activity";
+import type { ServedCall } from "../records/served-readings";
 import {
   Cache,
   Context,
@@ -232,7 +233,7 @@ export interface LiveFacts {
   readonly session_alive: boolean | null;
   readonly live_turn: LiveTurn | null;
   /** What the agent said of the call its open turn is making. */
-  readonly doing: ServedDoing | null;
+  readonly doing: SessionCall | null;
   readonly session_name: string | null;
   readonly input_wakes: boolean;
   /** Whether a process has the session open, so that a wake it couldn't take is sent

@@ -434,15 +434,7 @@ const SuggestionMount = Mount.makeStream(
           if (!margin) {
             margin = registerContribution({
               key: `suggestion:${current.id}`,
-              // An accepted deletion (or rejected insertion) has no surviving slot and
-              // the suggestion leaves layout; Undo perches on the containing passage.
-              target: () => {
-                const outcome = current.outcome;
-                return !outcome || host.querySelector(SLOTS[outcome].kept)
-                  ? host
-                  : host.parentElement;
-              },
-              source: () => host,
+              target: host,
               read: readMargin,
               activate: press,
             });

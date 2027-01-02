@@ -599,7 +599,7 @@ test("a press on a change that answered a comment lands", async ({ page, serve }
   await expect.poll(() => readDecisions(served)).toEqual([["sug-firm", "accept"]]);
 });
 
-test("a settled deletion keeps Undo on the containing passage", async ({
+test("a settled deletion keeps Undo and its work where its words stood", async ({
   isolatedSession,
   page,
   serve,
@@ -611,7 +611,7 @@ test("a settled deletion keeps Undo on the containing passage", async ({
     marginBtn(page, "sug-delete", "accept").click(),
   );
   await expect(page.locator("#sug-delete")).toBeHidden();
-  const passage = rowFor(page, "delete");
+  const passage = rowFor(page, "sug-delete");
   const undoBtn = passage.getByRole("button", {
     name: "Undo accepting the suggested deletion: Check the thermostat every Sunday.",
     exact: true,
@@ -638,8 +638,8 @@ test("a settled deletion keeps Undo on the containing passage", async ({
   await expect(undoBtn).toHaveAttribute("data-lf-agent-workflow", "working");
   await expect(undoBtn).toHaveAttribute("aria-description", /removing the reminder/);
 
-  // Once the decision's receipt ends, an own task opened on the suggestion also lands on
-  // the passage rather than the hidden empty suggestion.
+  // Once the decision's receipt ends, an own task opened on the suggestion stands there
+  // too.
   await served.run(["task", "status", served.pageDir, moveId, "done"]);
   await told(page);
   await expect(undoBtn).not.toHaveAttribute("data-lf-agent-workflow", /.*/);
@@ -660,6 +660,58 @@ test("a settled deletion keeps Undo on the containing passage", async ({
   await expect(ownTask).toBeVisible();
   await expect(ownTask).toHaveAttribute("title", "On it · Check porch circuit");
 });
+
+// A decision can leave a suggestion with no words. Each keeps the place its words had, so
+// several in one paragraph or section stand apart and none sends the user to the top.
+test(
+  "changes that leave no words keep the user and Undo where they were decided",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const filler = (at: string) =>
+      Array.from(
+        { length: 12 },
+        (_, n) =>
+          `<p id="${at}-${n}">The supplier keeps a record of delivery ${n}.</p>`,
+      ).join("");
+    const cut = (id: string, words: string) =>
+      `<lf-suggestion id="${id}"><lf-old>${words}</lf-old></lf-suggestion>`;
+    const added = (id: string, words: string) =>
+      `<lf-suggestion id="${id}"><lf-new>${words}</lf-new></lf-suggestion>`;
+    const served = await serve(
+      leafPage(
+        "cuts",
+        `<h1 id="h">Terms</h1>${filler("before")}
+<p id="inline">${cut("cut-word", "Importantly, ")}the price holds. ${cut("cut-phrase", "It is worth noting that ")}it may rise${added("new-phrase", " by 5%")} once${added("new-word", " in April")}.</p>
+${cut("cut-first", "<p>The first paragraph to cut.</p>")}${filler("between")}
+${cut("cut-second", "<p>The second paragraph to cut.</p>")}
+${added("new-first", "<p>The first paragraph offered.</p>")}<p id="apart">Apart.</p>
+${added("new-second", "<p>The second paragraph offered.</p>")}${filler("after")}`,
+      ),
+    );
+    await openPage(page, served.url);
+    for (const [id, key] of [
+      ["cut-word", "accept"],
+      ["cut-phrase", "accept"],
+      ["new-phrase", "reject"],
+      ["new-word", "reject"],
+      ["cut-first", "accept"],
+      ["cut-second", "accept"],
+      ["new-first", "reject"],
+      ["new-second", "reject"],
+    ] as const) {
+      const button = marginBtn(page, id, key);
+      await button.scrollIntoViewIfNeeded();
+      const stood = await boxOf(button);
+      const scrolled = await page.evaluate(() => scrollY);
+      await sending(page, `the decision on ${id}`, () => button.click());
+      const undoBtn = marginBtn(page, id, "undo");
+      await expect(undoBtn).toBeFocused();
+      await marginsLaidOut(page);
+      expect(await page.evaluate(() => scrollY), id).toBe(scrolled);
+      expectNear((await boxOf(undoBtn)).y, stood.y, 40);
+    }
+  },
+);
 
 test("a deletion decided with pins hidden reveals the pin Undo moved to", async ({
   page,

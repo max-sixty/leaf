@@ -908,16 +908,21 @@ function drawnFrame(part: Element): Element | null {
 }
 // The box an element's shown parts cover together: a mark hung on the element stands at
 // its corner, so a comment on one shape of a drawing stands on that shape rather than at
-// the drawing's edge. An element with no shown part has none. A level or upright line's
+// the drawing's edge. An element that draws nothing but keeps a place of its own, as a
+// suggestion does once a decision takes its words away, stands there; one that generates
+// no box has none. A level or upright line's
 // box has no height or no width, and is a pixel there, since a clip leaves nothing of a
 // box without area (`clippedRect`).
-export const shownExtent = (el: Element) =>
-  union(
-    shownParts(el).map((part) => {
+export const shownExtent = (el: Element) => {
+  const parts = shownParts(el);
+  const boxes = parts.length ? parts : el.getClientRects().length ? [el] : [];
+  return union(
+    boxes.map((part) => {
       const { x, y, width, height } = part.getBoundingClientRect();
       return new DOMRect(x, y, Math.max(width, 1), Math.max(height, 1));
     }),
   );
+};
 // How far what Leaf draws round `box` reaches past its left and right edges to take in
 // a list marker beside it, in CSS pixels. The browser draws an outside marker beyond
 // its item's border box, in the column the list keeps for it, and gives the marker no

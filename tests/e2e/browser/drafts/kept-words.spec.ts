@@ -18,6 +18,7 @@ import { NOTED_PAGE } from "../../harness/pages.ts";
 import {
   authenticatedUrl,
   leafPage,
+  postUserEvent,
   type ServedPage,
   type ServeFixture,
   startServer,
@@ -220,6 +221,97 @@ test.describe("kept unsent words and acts across outages", () => {
         },
       ),
   );
+
+  test(
+    "comments a closing tab left unsent all go, beside the one still being typed",
+    CLOSING_TAB,
+    ({ browser, serve }) =>
+      withContext(browser, async (user) => {
+        const served = await serve(NOTED_PAGE);
+        const page = await openPage(await user.newPage(), served.baseUrl);
+        await loseSignal(page);
+        for (const [i, words] of ["First.", "Second."].entries()) {
+          await writeField(await pageComment(page), words);
+          await page.keyboard.press(SEND);
+          await expect.poll(() => keptActs(page)).toBe(i + 1);
+        }
+        await writeField(await pageComment(page), "Third.");
+        await unanswered(page);
+        await page.close();
+        takeBrowserErrors(page);
+        const reopened = await openPage(await user.newPage(), served.baseUrl);
+        await expect.poll(() => commentsOf(served)).toEqual(["First.", "Second."]);
+        await nothingKept(reopened);
+        expect(await draftTexts(reopened)).toEqual(["Third."]);
+      }),
+  );
+
+  const TWO_QUESTIONS = `<h1>Trip</h1>${"<p>A day out.</p>".repeat(60)}${choice("how", "Train", "Car")}${choice("when", "Today", "Later")}`;
+  const ownAnswer = async (page: Page, question: string, words: string) => {
+    await page.locator(`#${question} leaf-text`).click();
+    await page.keyboard.type(words);
+  };
+  // Leaf's panel is folded to its icon in a workspace, where the line stands over it.
+  for (const [layout, line] of [
+    ["column", ".lf-fp-field"],
+    ["workspace", ".lf-fp-peek"],
+  ] as const)
+    test(
+      `an answer in words its tab ended on is named as the ${layout} page opens, and the press leads to it, not to words written since`,
+      CLOSING_TAB,
+      ({ browser, serve }) =>
+        withContext(browser, async (user) => {
+          const served = await serve(leafPage("Trip", TWO_QUESTIONS, { layout }));
+          const page = await openPage(await user.newPage(), served.baseUrl);
+          await loseSignal(page);
+          await ownAnswer(page, "how", "By boat");
+          await page.keyboard.press("Enter");
+          await expect.poll(() => keptActs(page)).toBe(1);
+          await page.close();
+          takeBrowserErrors(page);
+          const reopened = await openPage(await user.newPage(), served.baseUrl);
+          const said = reopened.locator(line);
+          await expect(said).toContainText("Not sent. Kept as a draft");
+          await ownAnswer(reopened, "when", "At noon");
+          await reopened.keyboard.press("Escape");
+          await said.getByRole("button", { name: "Show" }).click();
+          await expect(reopened.locator("#how leaf-text")).toBeFocused();
+          await sending(reopened, "the answer", () => reopened.keyboard.press("Enter"));
+          await expect(said.getByText("Not sent")).toHaveCount(0);
+        }),
+    );
+
+  for (const [later, together] of [
+    ["Instead try bike", "By boat\n\nInstead try bike"],
+    ["By boat", "By boat"],
+  ] as const)
+    test(`an answer the log takes late leaves “${later}”, written after it, as the draft`, ({
+      browser,
+      serve,
+    }) =>
+      withContext(browser, async (user) => {
+        const served = await serve(leafPage("Trip", TWO_QUESTIONS));
+        const page = await openPage(await user.newPage(), served.baseUrl);
+        await loseSignal(page);
+        await ownAnswer(page, "how", "By boat");
+        await page.keyboard.press("Enter");
+        await expect.poll(() => keptActs(page)).toBe(1);
+        const sent = await page.evaluate(() => {
+          const [, act] = Object.entries(localStorage).find(([k]) =>
+            k.includes("lf-unsent-act:"),
+          )!;
+          return (JSON.parse(act) as { event: Record<string, unknown> }).event;
+        });
+        await ownAnswer(page, "how", later);
+        await unanswered(page);
+        await page.close();
+        takeBrowserErrors(page);
+        const reopened = await openPage(await user.newPage(), served.baseUrl);
+        await expect.poll(() => draftTexts(reopened)).toEqual([together]);
+        await nothingKept(reopened);
+        await postUserEvent(served.baseUrl, sent);
+        await expect.poll(() => draftTexts(reopened)).toEqual([later]);
+      }));
 
   test(
     "comment saved before the server goes, sent after, goes when its tab ended unheard",

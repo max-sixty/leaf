@@ -476,7 +476,8 @@ function pause($: EngineInterface, by: string, why: string, said = `${by} ${why}
   if (paused) return;
   paused = true;
   removed = false;
-  $.fs.stat(launcher($)).catch(() => {
+  // The file the launcher looks for, since cleaning up a replaced copy can leave only it.
+  $.fs.stat(`${$.plugin.root}/server/platform/start.js`).catch(() => {
     removed = true;
     $.ui.invalidate("ui.render");
   });

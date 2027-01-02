@@ -422,7 +422,23 @@ const waitPause = (
 const takeDebug = (cc: CC, prefix: string) =>
   takeUntil(cc.debug, (l) => l.startsWith(prefix), prefix);
 const writeLeaf = (dir: string, body: string) =>
-  Path.Path.use((p) => writeStub(p.join(dir, "bin/leaf"), body));
+  Path.Path.use((p) =>
+    Effect.all([
+      writeStub(p.join(dir, "bin/leaf"), body),
+      writeStub(p.join(dir, "server/platform/start.js"), ""),
+    ]),
+  );
+// What Claude Code's cleanup of a replaced copy can leave: the launcher and no more.
+const keepLauncherAlone = Effect.fnUntraced(function* (dir: string) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  yield* fs.makeDirectory(path.join(dir, "bin"), { recursive: true });
+  yield* fs.copyFile(
+    path.join(yield* pluginRoot(), "bin/leaf"),
+    path.join(dir, "bin/leaf"),
+  );
+  yield* fs.chmod(path.join(dir, "bin/leaf"), 0o755);
+});
 const stubPages = (dir: string, payload: Obj) =>
   writeLeaf(
     dir,
@@ -738,7 +754,7 @@ withClaudeCode("agents/claude-code-module", (it) => {
       }),
   );
 
-  it.effect.each(["exit", "startup", "spawn"] as const)(
+  it.effect.each(["exit", "startup", "lost", "spawn"] as const)(
     "a failed pages follower reports its diagnostics (%s)",
     (failure) =>
       Effect.gen(function* () {
@@ -752,7 +768,9 @@ withClaudeCode("agents/claude-code-module", (it) => {
                 )
               : failure === "spawn"
                 ? recordLauncher(d)
-                : Effect.void,
+                : failure === "lost"
+                  ? keepLauncherAlone(d)
+                  : Effect.void,
           { throwSpawn: failure === "spawn" },
           true,
         );
@@ -764,11 +782,15 @@ withClaudeCode("agents/claude-code-module", (it) => {
         else if (failure === "startup") {
           expect(diag.startsWith("the pages follower failed: ")).toBe(true);
           expect(diag).toContain("bin/leaf");
-        } else
+        } else if (failure === "lost") expect(diag).toContain("has lost its files");
+        else
           expect(diag).toBe(
             "the pages follower exited with code 255: error: launcher failed\nhint: try",
           );
-        yield* waitPause(cc, failure === "startup" ? REMOVED : undefined);
+        yield* waitPause(
+          cc,
+          failure === "startup" || failure === "lost" ? REMOVED : undefined,
+        );
       }),
   );
 

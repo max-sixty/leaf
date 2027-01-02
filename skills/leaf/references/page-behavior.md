@@ -25,12 +25,12 @@ old until the script asks for it by another URL, such as one with a new query, s
 the markup where you can.
 A change to the registry, to any captured JavaScript file under `page/` (a preview's or
 a stripped `page/widgets/*.ts` included), or to a data file on a page with a script
-reloads the page, which clears script variables
-but keeps reading position, drafts, focus, and the state of each `<details>` and form
-control, hidden inputs included, that keeps its `id` in your markup. That state is back
-before your script runs, and each control the reader set then sends `input`, so draw from
-them. A playground keeps a hidden input only as a named field of a form inside it, as its
-instructions say.
+reloads the page, which clears script variables but keeps reading position, drafts,
+focus, and the state of each `<details>`, form control, hidden inputs included, and
+`<video>` or `<audio>` with `controls`, that keeps its `id` in your markup. That state
+is back before your script runs, and each form control the reader set then sends
+`input`, so draw from them. A playground keeps a hidden input only as a named field of a
+form inside it, as its instructions say.
 
 ## A page script
 
@@ -97,6 +97,10 @@ Leaf asks this of page code:
   inside an embedded frame. Take the user to a section with a link to its `id`: Leaf puts
   the page back when a script scrolls it just after the user sets a control, such as a
   radio.
+- **Keep the control the user pressed**: a redraw that replaces, hides or disables it
+  drops their keyboard focus, and their next Space scrolls the page. Change that element in
+  place, and where it can go no further, give it `aria-disabled`, leave it in view and
+  ignore the press.
 - **Place focus, reveal and ask for frames through Leaf**: in the page's own scripts, put
   focus with `Focus.to(node, "move")` and reveal with `scrollIntoView(node)`, both from
   `/runtime/leaf.js`, since a plain `focus()` reads as the user's own move. Ask for a frame

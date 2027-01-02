@@ -109,6 +109,7 @@ import type { ResolutionProps } from "./thread-head.js";
 import { partTrail, placedThread } from "./placement.js";
 import { addressableLabelWith } from "../../readings/addressable-names.js";
 import { quoteRepeats, standsIn } from "../../readings/anchor-resolution.js";
+import { quotedWords } from "../../shared/thread-readings.js";
 import { inlineOfSegments } from "../../readings/passages.js";
 import { inlineText, joinInline } from "../../lib/inline.js";
 import type { Immutable } from "../../base/snapshot.js";
@@ -199,7 +200,7 @@ export function quoteReading(get: AtomRead, thread: ThreadRecord) {
   const quoteInline =
     !moved && words && placement?.kind === "passage"
       ? inlineOfSegments(placement.segments, placement.place) || words
-      : words;
+      : quotedWords(quoted);
   return Object.freeze({
     place,
     words,

@@ -249,18 +249,23 @@ lf-playground fieldset:has(> label > [type="radio"]:user-invalid)::before {
   text-align: end;
 }
 
-/* The presets the user keeps, each named by its settings, which can be many. */
+/* The settings the user keeps, on a line of their own among the buttons, in a row of the
+ * author's too. */
 .lf-playground-kept {
   display: flex;
-  flex: 1 0 100%;
+  flex: none;
   flex-wrap: wrap;
   gap: max(var(--lf-sp-1), var(--lf-target-min) - var(--lf-control-height));
+  inline-size: 100%;
 
   & > button {
     block-size: auto;
     text-align: start;
     white-space: normal;
   }
+}
+lf-playground :has(> .lf-playground-kept) {
+  flex-wrap: wrap;
 }
 
 /* ---------- Leaf's layout (`controls`) ----------

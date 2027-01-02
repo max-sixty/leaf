@@ -527,6 +527,28 @@ test("pointing at a depth hangs each depth's page under its button and outlines 
   );
 });
 
+test("Escape puts the sheets away before the comment box behind them", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(DIAL_PAGE);
+  await openPage(page, served.url);
+  const box = page.locator("leaf-text:focus-within");
+  const sheets = page.locator(".lf-dial-hang-panel[data-lf-dial-open]");
+
+  await page.locator("#timeline-gist").click();
+  await page.keyboard.press("c");
+  await expect(box).toBeFocused();
+  await page.locator('lf-dial .lf-dial-depth[value="read"]').hover();
+  await expect(sheets).toHaveCount(1);
+
+  await page.keyboard.press("Escape");
+  await expect(sheets).toHaveCount(0);
+  await expect(box).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(box).toHaveCount(0);
+});
+
 test("the sheets hang once the pointer rests and never while it crosses", async ({
   page,
   serve,

@@ -33,7 +33,6 @@ import {
   Command,
   Effect,
   Html,
-  HtmlSubscription,
   Mount,
   Queue,
   Schema,
@@ -70,6 +69,7 @@ import {
   elementChildren,
   walkSourceElements,
 } from "/runtime/lib/source-nodes.js";
+import { nextTurn, ofTooltip, OpenTooltips } from "/runtime/lib/tooltip.js";
 
 const Depth = Schema.Literals(["skim", "read", "all"]);
 type Depth = typeof Depth.Type;
@@ -683,6 +683,7 @@ const DialMessage = UiSchema.TaggedEnum({
   Hung: { depth: Depth },
   PointedAway: {},
   Pressed: {},
+  PutAway: { below: Schema.Number },
 });
 const Message = DialMessage;
 type Msg = typeof Message.Type;
@@ -905,6 +906,8 @@ const Props = Schema.Struct({
   ...widgetProps,
 });
 
+const hang = (preview: Depth) => ({ preview, hungAt: nextTurn() });
+
 const Dial = Html.component({
   name: "Dial",
   props: Props,
@@ -916,6 +919,8 @@ const Dial = Html.component({
     // The `seq` of the last turn `update` made.
     turned: Schema.Number,
     preview: Schema.NullOr(Depth),
+    // When the sheets last hung, among the page's tooltips (`nextTurn`).
+    hungAt: Schema.Number,
   }),
   message: Message,
   reads: {
@@ -927,6 +932,12 @@ const Dial = Html.component({
       provider: DialReading,
       select: (model, props) => dialKeyFor(model, props),
     },
+    putAway: {
+      provider: OpenTooltips,
+      optional: true,
+      report: ({ preview, hungAt }) => (preview ? hungAt : 0),
+      onChange: (below) => Message.PutAway({ below }),
+    },
   },
 }).make({
   init: () => ({
@@ -934,16 +945,11 @@ const Dial = Html.component({
     turn: { _tag: "Depth", seq: 0, depth: "read" },
     turned: 0,
     preview: null,
+    hungAt: 0,
   }),
   // A revision may renumber the gaps, so it closes the ones the reader opened.
   onPropsChange: (props, previous) =>
     props.children === previous.children ? undefined : Message.Revised(),
-  subscriptions: ({ model }) => [
-    model.preview &&
-      HtmlSubscription.shortcuts([
-        { key: "Escape", message: Message.PointedAway(), whileTyping: true },
-      ]),
-  ],
   update: {
     Revised: ($) =>
       $.evolve({ skimAwaiting: null }).run(
@@ -989,14 +995,15 @@ const Dial = Html.component({
       depth === $.model.preview
         ? $
         : $.model.preview
-          ? $.evolve({ preview: depth }).run(Command.interrupt(Hang))
+          ? $.evolve(hang(depth)).run(Command.interrupt(Hang))
           : $.run(Hang.make({ depth })),
-    PointedAtOnce: ($, { depth }) =>
-      $.evolve({ preview: depth }).run(Command.interrupt(Hang)),
-    Hung: ($, { depth }) => $.evolve({ preview: depth }),
+    PointedAtOnce: ($, { depth }) => $.evolve(hang(depth)).run(Command.interrupt(Hang)),
+    Hung: ($, { depth }) => $.evolve(hang(depth)),
     PointedAway: ($) => $.evolve({ preview: null }).run(Command.interrupt(Hang)),
     // A press stops the sheets the pointer was waiting for, and keeps those that hang.
     Pressed: ($) => $.run(Command.interrupt(Hang)),
+    PutAway: ($, { below }) =>
+      $.model.preview && $.model.hungAt < below ? $.evolve({ preview: null }) : $,
   },
   view: (h, model) => {
     const { depth, openGaps } = h.reads.kept;
@@ -1039,6 +1046,7 @@ const Dial = Html.component({
       .children(
         h.div
           .class("lf-dial-control")
+          .attrs(preview ? ofTooltip : {})
           // The sheets hang from the control, so the pointer is on them while it is in it.
           .on("pointerleave", Message.PointedAway())
           .children(

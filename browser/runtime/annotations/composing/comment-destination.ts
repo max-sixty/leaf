@@ -34,11 +34,15 @@ import {
   Schema,
 } from "/vendor/effect-ui.js";
 import { sameAnchor } from "../../base/anchor-coordinate.js";
-import { type AtomRead, readAtom, weakFamily } from "../../base/state-atom.js";
+import { eventSource } from "../../base/pointer.js";
+import { type AtomRead, readAtom, until, weakFamily } from "../../base/state-atom.js";
 import { REPLY_HINT } from "../../base/voice.js";
 import { focused, shownFocus } from "../../dom/focus.js";
+import { takesWords } from "../../dom/focus-targets.js";
 import { GO_TO_OPEN, runsIf, type KeyScope } from "../../dom/keyboard/key-reading.js";
 import { reportedKeys } from "../../dom/keyboard/key-scopes.js";
+import { nativeLayers } from "../../dom/layer-stack.js";
+import { inputCount } from "../../dom/user-inputs.js";
 import { cancelRender, nextRender } from "../../lib/frame-pass.js";
 import { under } from "../../lib/composed-tree.js";
 import { kindWord } from "../../readings/addressable-names.js";
@@ -69,6 +73,7 @@ import {
 } from "./box.js";
 import { selectedWords, selectsPageWords } from "./capture.js";
 import { commentTarget } from "./comment-target.js";
+import type { LeafTextElement } from "./text-field.js";
 import {
   barePassage,
   boxHoldsUser,
@@ -370,9 +375,56 @@ const lastDraft = Atom.make(
   (get): string | null =>
     get(box.atom).on?.draft ?? Option.getOrNull(get.self<string | null>()),
 );
+/** A paste on the page that no text box or code of the page's takes, and a file dropped
+ *  there, go to the box `c` opens from where the user is (`openBox`): files the way its
+ *  field takes its own, and words after any it holds. */
+const hearPastes = (openBox: () => unknown, signal: AbortSignal) => {
+  const take = async (event: ClipboardEvent | DragEvent, from: DataTransfer | null) => {
+    const at = eventSource(event);
+    const files = [...(from?.files ?? [])];
+    const words = event.type === "paste" ? from?.getData("text/plain") : "";
+    const claimed =
+      event.defaultPrevented ||
+      takesWords(at) ||
+      (at instanceof HTMLInputElement && at.type === "file");
+    if (claimed || (!files.length && !words)) return;
+    event.preventDefault();
+    if (nativeLayers().some(({ kind }) => kind === "modal")) return;
+    const since = inputCount();
+    openBox();
+    const field = await until((get) => {
+      const on = focused(get);
+      return on?.matches(".lf-compose-seat leaf-text") ? (on as LeafTextElement) : null;
+    });
+    // The user has gone on to something else meanwhile.
+    if (inputCount() !== since) return;
+    if (!files.length)
+      return field.edit([field.value, words].filter(Boolean).join("\n\n"));
+    // The event's own store empties as the event ends.
+    const dataTransfer = new window.DataTransfer();
+    for (const file of files) dataTransfer.items.add(file);
+    const init = { dataTransfer, bubbles: true, cancelable: true };
+    field.dispatchEvent(new window.DragEvent("drop", init));
+  };
+  // A picture of the page's own, dragged, is a file to Chromium too, and no new one.
+  let own = false;
+  const hear = <K extends keyof DocumentEventMap>(
+    type: K,
+    heard: (event: DocumentEventMap[K]) => void,
+  ) => document.addEventListener(type, heard, { signal });
+  hear("dragstart", () => (own = true));
+  hear("dragend", () => (own = false));
+  hear("paste", (event) => void take(event, event.clipboardData));
+  hear("drop", (event) => own || void take(event, event.dataTransfer));
+  // A browser drops a file only where `dragover` is cancelled, and otherwise opens it.
+  hear("dragover", (event) => {
+    if (!own && event.dataTransfer?.types.includes("Files")) event.preventDefault();
+  });
+};
+
 /** What every page keeps for as long as the document's root stands: the last box's editing
  *  session, so its passage opened again takes up its caret and history; and what the keys
- *  of `c` and of the box do. `openPageField` opens the page's own comment field, the
+ *  of `c` and of the box, and a paste on the page, do. `openPageField` opens the page's own comment field, the
  *  floating panel's. */
 export const commentLayer = (openPageField: () => unknown) =>
   PressComment.toLayer(
@@ -392,6 +444,10 @@ export const commentLayer = (openPageField: () => unknown) =>
         openPageField,
         threads: yield* ThreadActions,
       };
+      hearPastes(
+        () => presses["comment.create"]!(here, acting),
+        yield* Effect.abortSignal,
+      );
       return ({ command }) => Effect.sync(() => void presses[command]?.(here, acting));
     }),
   );

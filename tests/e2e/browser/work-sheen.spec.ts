@@ -152,8 +152,8 @@ test("the leaf is whole while it moves for something else, then writes again", a
       anim.currentTime = 0.82 * 3600;
     }
   });
-  expect(await shown()).toEqual(["0 1", "0 1", "1"]);
+  expect(await shown()).toEqual(["0.01 1", "0.01 1", "1"]);
 
   await page.keyboard.press("t");
-  await expect.poll(shown).toEqual(["0 1", "0 1", "0 1"]);
+  await expect.poll(shown).toEqual(["0.01 1", "0.01 1", "0.01 1"]);
 });

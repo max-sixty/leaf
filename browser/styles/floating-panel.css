@@ -332,8 +332,10 @@
      midrib, holds them, and clears them to start again (shared/symbols.ts,
      `leafWriting`). Strips in the leaf's own color cover the lines cut out of it, each a
      picture of its own, since moving a part inside the leaf's drawing paints the whole of
-     it again at every step. The strips stand drawn away but while they move, so the leaf
-     is whole wherever nothing moves. Each round starts from the whole leaf. */
+     it again at every step. Drawn away, a strip keeps a hundredth of its width, which
+     the leaf under it hides, since Firefox runs the animation of a box scaled to nothing on
+     the thread that takes keys. The strips stand drawn away but while they move, so the
+     leaf is whole wherever nothing moves. Each round starts from the whole leaf. */
   .lf-fp-icon > :is(svg[data-lf-symbol="leaf"], .lf-fp-writing) {
     grid-area: 1 / 1;
   }
@@ -347,7 +349,7 @@
       inline-size: 100%;
       block-size: 100%;
       fill: var(--lf-accent);
-      scale: 0 1;
+      scale: 0.01 1;
       animation: lf-write-line-1 var(--lf-motion-icon-write) infinite;
     }
     > svg:nth-child(2) {
@@ -2562,7 +2564,7 @@
 }
 @keyframes lf-write-line-1 {
   0% {
-    scale: 0 1;
+    scale: 0.01 1;
     opacity: 1;
     animation-timing-function: step-end;
   }
@@ -2579,13 +2581,13 @@
   }
   60%,
   to {
-    scale: 0 1;
+    scale: 0.01 1;
     opacity: 1;
   }
 }
 @keyframes lf-write-line-2 {
   0% {
-    scale: 0 1;
+    scale: 0.01 1;
     opacity: 1;
     animation-timing-function: step-end;
   }
@@ -2602,13 +2604,13 @@
   }
   80%,
   to {
-    scale: 0 1;
+    scale: 0.01 1;
     opacity: 1;
   }
 }
 @keyframes lf-write-line-3 {
   0% {
-    scale: 0 1;
+    scale: 0.01 1;
     opacity: 1;
     animation-timing-function: step-end;
   }
@@ -2624,7 +2626,7 @@
     animation-timing-function: steps(5);
   }
   to {
-    scale: 0 1;
+    scale: 0.01 1;
     opacity: 1;
   }
 }

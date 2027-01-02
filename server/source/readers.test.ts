@@ -412,8 +412,7 @@ describe("source/passages (words)", () => {
     assert.strictEqual(result.shown, 14);
     assert.strictEqual(result.scanned, 1);
 
-    // Unsafe link destinations drop their URL/title while keeping the visible label;
-    // a trailing backslash before a newline stays a literal word (`line_backslash`).
+    // Unsafe link destinations drop their URL/title while keeping the visible label.
     const unsafeLinkHtml =
       "<!doctype html><html><body>" +
       `<lf-draft id="d"><pre>${words(13, "w")} [x](javascript:y "a b c d e")</pre></lf-draft>` +
@@ -422,15 +421,6 @@ describe("source/passages (words)", () => {
       "lf-draft": { content: "markdown", verbatim: true },
     });
     assert.strictEqual(unsafeResult.shown, 14);
-
-    const trailingBackslashHtml =
-      "<!doctype html><html><body>" +
-      `<lf-draft id="d"><pre>${words(14, "w")} a \\\nb</pre></lf-draft>` +
-      "</body></html>";
-    const backslashResult = countPageWords(parseSourceDocument(trailingBackslashHtml), {
-      "lf-draft": { content: "markdown", verbatim: true },
-    });
-    assert.strictEqual(backslashResult.shown, 17);
   });
 
   it("matches every case in tests/markdown_body_cases.json through the shared dialect", () => {

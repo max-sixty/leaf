@@ -354,6 +354,12 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
   makeState("live-sample-embedded", "feature-gallery", widgets.liveSampleEmbedded, {
     region: "#bg-live-sample",
   }),
+  makeState("live-sample-pointed", "feature-gallery", widgets.liveSamplePointed, {
+    region: "#bg-live-sample",
+  }),
+  makeState("live-sample-failed", "feature-gallery", widgets.liveSampleFailed, {
+    region: "#bg-live-sample",
+  }),
   makeState("live-sample-full-view", "feature-gallery", widgets.liveSampleFullView, {
     region: "#bg-live-sample .lf-sample-view",
   }),
@@ -497,8 +503,8 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
     region: "#bg-outcome",
   }),
   makeState("trace-controls", "playwright-trace-gallery", widgets.traceControls),
-  makeState("trace-pace", "playwright-trace-gallery", widgets.traceControls, {
-    region: ".lf-trace-pace",
+  makeState("trace-options", "playwright-trace-gallery", widgets.traceOptions, {
+    region: "#release-trace",
   }),
   makeState("motion-controls", "motion", widgets.motionControls, {
     region: "#fold-motion .lf-motion-controls",

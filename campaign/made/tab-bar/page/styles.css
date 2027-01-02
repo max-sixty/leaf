@@ -1,0 +1,136 @@
+:root {
+  color-scheme: light dark;
+  --lf-paper: light-dark(#eef1ec, #151a17);
+  --lf-ink: light-dark(#1b231e, #e6ece7);
+  --lf-accent: light-dark(#7a2352, #eb9cc4);
+  --app: light-dark(#fff, #1e2521);
+  --app-ink: light-dark(#1b231e, #e6ece7);
+  --app-quiet: light-dark(#59645d, #a3b0a8);
+  --app-rule: light-dark(#dde3dd, #333d37);
+  --berry: light-dark(#7a2352, #f0a3ca);
+  --berry-soft: light-dark(#f3d9e6, #5b2743);
+  --alert: light-dark(#b93815, #ff9a76);
+  --on-alert: light-dark(#fff, #2b0f05);
+}
+body {
+  background: var(--lf-paper);
+  color: var(--lf-ink);
+  font: 1rem/1.5 system-ui, sans-serif;
+}
+h1 { font-size: 1.5rem; line-height: 1.2; margin-block: 0 .25rem; text-wrap: balance; }
+#intro { display: block; }
+#intro p { margin: 0; font-size: .9375rem; max-inline-size: 76rem; }
+
+.phones { display: flex; flex-wrap: wrap; gap: 1.5rem 2.25rem; }
+.phones figure { margin: 0; flex: 1 1 320px; max-inline-size: 376px; min-inline-size: 0; }
+.phones figcaption { margin-block-end: .5rem; font-size: .875rem; color: var(--lf-muted); }
+.phones figcaption b { color: var(--lf-ink); }
+
+/* The bar that exists is the same drawing with its own settings. */
+#existing {
+  --lf-playground-field-names: icons;
+  --lf-playground-field-mark: colour;
+  --lf-playground-field-count: dot;
+  --lf-playground-field-height: 50;
+}
+
+.phone {
+  box-sizing: border-box;
+  display: flex; flex-direction: column;
+  block-size: clamp(400px, 100dvh - 270px, 720px);
+  border: 8px solid light-dark(#232b26, #050706);
+  outline: 1px solid light-dark(transparent, #48534c);
+  border-radius: 44px;
+  background: var(--app); color: var(--app-ink);
+  overflow: hidden;
+  font-size: 15px; line-height: 1.35;
+}
+.status { flex: none; display: flex; justify-content: space-between; align-items: center; padding: 10px 24px 4px; font-size: 13px; font-weight: 600; }
+.batt { inline-size: 22px; block-size: 11px; border-radius: 3px; background: currentColor; }
+.scroll { flex: 1 1 0; min-block-size: 0; max-block-size: none; overflow: hidden auto; scrollbar-width: none; padding-inline: 18px; }
+.scroll:focus-visible { outline: 2px solid var(--berry); outline-offset: -3px; }
+.app-title { margin: 10px 0 0; font-size: 27px; font-weight: 700; line-height: 1.15; letter-spacing: -.01em; }
+.app-sub { margin: 2px 0 12px; color: var(--app-quiet); }
+.card { background: light-dark(#e3eef8, #203243); border-radius: 14px; padding: 12px 14px; margin-block-end: 6px; }
+.phone small { display: block; font-size: 13px; color: var(--app-quiet); }
+.rows { list-style: none; margin: 0; padding: 0 0 12px; }
+.rows li { display: grid; grid-template-columns: 40px 1fr auto; gap: 12px; align-items: center; padding-block: 11px; border-block-end: 1px solid var(--app-rule); }
+.rows li:last-child { border: 0; }
+.chip { display: grid; place-items: center; block-size: 40px; border-radius: 12px; font-size: 14px; font-weight: 650; background: light-dark(hsl(var(--h) 45% 90%), hsl(var(--h) 25% 24%)); }
+.end { font-size: 13px; color: var(--app-quiet); }
+.site { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; margin-block-end: 8px; }
+.site span { display: grid; place-items: center; block-size: 36px; border-radius: 6px; font-size: 12px; background: light-dark(#d5e4d0, #2d3f30); }
+.site .mine { background: var(--berry); color: var(--app); font-weight: 700; }
+.site .free { background: none; outline: 1.5px dashed var(--app-quiet); outline-offset: -2px; }
+.site .wet { background: light-dark(#c4dcee, #27435a); }
+
+/* The bar */
+.bar { flex: none; background: var(--app); border-block-start: 1px solid var(--app-rule); }
+.tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); block-size: calc(var(--lf-playground-field-height) * 1px); }
+.home { block-size: 20px; display: grid; place-items: center; }
+.home::after { content: ""; inline-size: 120px; block-size: 4px; border-radius: 2px; background: var(--app-ink); opacity: .75; }
+#bar-choice .tab {
+  all: unset; box-sizing: border-box; position: relative; cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  block-size: 100%; min-inline-size: 0;
+  color: var(--app-quiet); font: 500 11px/14px system-ui, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+#bar-choice .tab[aria-current] { color: var(--berry); }
+#bar-choice .tab:focus-visible { outline: 2px solid var(--berry); outline-offset: -3px; border-radius: 10px; }
+.glyph, .word { position: relative; display: flex; align-items: center; justify-content: center; border-radius: 99px; white-space: nowrap; }
+.glyph { block-size: 28px; min-inline-size: 28px; }
+.glyph svg { inline-size: 24px; block-size: 24px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.sr { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.count:empty { display: none; }
+
+@container style(--lf-playground-field-names: icons) {
+  .word { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+@container style(--lf-playground-field-names: labels) {
+  .glyph { display: none; }
+  .word { font-size: 13px; line-height: 18px; padding: 4px 6px; }
+}
+@container style(--lf-playground-field-names: both) and (not style(--lf-playground-field-count: inline)) {
+  .word .count { display: none; }
+}
+@container style(--lf-playground-field-names: both) and style(--lf-playground-field-count: inline) {
+  .glyph .count { display: none; }
+}
+
+/* How the current item is marked */
+@container style(--lf-playground-field-mark: pill) {
+  .tab[aria-current] .glyph { background: var(--berry-soft); min-inline-size: 54px; }
+}
+@container style(--lf-playground-field-mark: pill) and style(--lf-playground-field-names: labels) {
+  .tab[aria-current] .word { background: var(--berry-soft); }
+}
+@container style(--lf-playground-field-mark: line) {
+  .tab[aria-current]::before { content: ""; position: absolute; inset: -1px 12px auto; block-size: 4px; border-radius: 0 0 4px 4px; background: var(--berry); }
+}
+@container style(--lf-playground-field-mark: solid) {
+  .tab[aria-current] .word { font-weight: 750; }
+  .tab[aria-current] .body { fill: currentColor; }
+  .tab[aria-current] .det { stroke: var(--app); }
+  .tab[aria-current] .heavy { stroke-width: 3.2; }
+}
+
+/* How a count shows */
+@container style(--lf-playground-field-count: number) {
+  .count { position: absolute; inset-block-start: -2px; inset-inline-start: calc(50% + 5px); box-sizing: border-box; min-inline-size: 17px; block-size: 17px; padding-inline: 4px; border-radius: 9px; background: var(--alert); color: var(--on-alert); box-shadow: 0 0 0 2px var(--app); font-size: 11px; font-weight: 700; line-height: 17px; text-align: center; }
+  .word .count { inset-block-start: -11px; inset-inline-start: calc(100% - 15px); }
+}
+@container style(--lf-playground-field-count: dot) {
+  .count { position: absolute; inset-block-start: 1px; inset-inline-start: calc(50% + 7px); inline-size: 9px; block-size: 9px; border-radius: 50%; background: var(--alert); box-shadow: 0 0 0 2px var(--app); font-size: 0; }
+  .word .count { inset-block-start: 0; inset-inline-start: calc(100% - 5px); }
+}
+@container style(--lf-playground-field-count: inline) {
+  .count { margin-inline-start: 3px; color: var(--alert); font-size: 12px; font-weight: 750; font-variant-numeric: tabular-nums; }
+}
+
+/* A small window: the choices take its lower half, so the bar must sit in the upper one. */
+@media (width < 48rem) {
+  h1 { font-size: 1.25rem; }
+  #intro { position: static; }
+  .phone { block-size: clamp(250px, 50dvh - 110px, 460px); border-radius: 34px; }
+}

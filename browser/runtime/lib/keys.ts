@@ -50,25 +50,29 @@ export const rowWalkKeys = <Msg>(
   }));
 
 const DIGIT = /^\d$/u;
-const isNumber = (title: string) => title !== "" && !Number.isNaN(Number(title));
+// The first number in a title, whole: with its sign, its fraction and the digits a mark or
+// a space parts, as in −1, 1½, 1 ½, 1/2, 2.5, 7:30 and 1 000. A number in a name, as in lz4
+// or v1.2, is none; only scripts with capitals part words by spaces, so 每2小时 has its 2.
+const NUMBER = /(?<![\p{LC}\p{N}][.,:/⁄]?)[-−]?\p{N}+(?:[\s.,:/⁄]\p{N}+)*/u;
 
 /** The digit that gives each of `answers`, in the order they are listed, or undefined for
- *  one that has none. An answer named by one digit has it, and beside it one named by a
- *  longer number has none, as 10 on a scale of 0 to 10. Where no answer is named by a
- *  digit, as in 10, 25, 50, a number counts as words. One named in words has the digit
- *  among its `keys`, or else the next after the highest above it, or, where an answer
- *  below has that one or a lower, the next after the highest of all. A number reads the
- *  same in the digits of any script. */
+ *  one that has none. An answer's number is the first in its title, whatever words stand
+ *  around it, as in “3 nights” or “Every 2 hours”. An answer whose number is one digit
+ *  has that digit, and beside it one with any other number has none, as 10 on a scale of
+ *  0 to 10 or 1½ beside 1 and 2, so a digit never gives another amount than the one it
+ *  names. Where no answer's number is one digit, as in 10, 25, 50, a number counts as
+ *  words. One named in words has the digit among its `keys`, or else the next after the
+ *  highest above it, or, where an answer below has that one or a lower, the next after the
+ *  highest of all. A number reads the same in the digits of any script. */
 export const answerDigits = (
   answers: readonly { readonly title: string; readonly keys?: readonly string[] }[],
 ): (string | undefined)[] => {
-  const titles = answers.map(({ title }) => latinDigits(title.trim()));
-  const digitNamed = titles.some((title) => DIGIT.test(title));
-  const numbers = titles.map((title) => digitNamed && isNumber(title));
-  const own = answers.map(({ keys = [] }, at) =>
-    numbers[at]
-      ? titles[at]!
-      : keys.map(latinDigits).find((key) => DIGIT.test(key) && !titles.includes(key)),
+  const named = answers.map(({ title }) => NUMBER.exec(latinDigits(title))?.[0]);
+  const numbers = named.some((number) => number && DIGIT.test(number)) ? named : [];
+  const own = answers.map(
+    ({ keys = [] }, at) =>
+      numbers[at] ??
+      keys.map(latinDigits).find((key) => DIGIT.test(key) && !numbers.includes(key)),
   );
   let highest = 0;
   const inPlace = own.map((named, at) => {

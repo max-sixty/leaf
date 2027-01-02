@@ -33,6 +33,44 @@ test("beside an answer named by a digit, no digit picks another number, and word
     );
 });
 
+test("an answer's number is the first in its title, whatever words stand round it", () => {
+  for (const [titles, digits] of /** @type {const} */ ([
+    [
+      ["½ tablet", "1 tablet", "1½ tablets", "2 tablets"],
+      ["", "1", "", "2"],
+    ],
+    [
+      ["1 tablet", "1 ½ tablets", "1/2 tablet", "2.5 tablets"],
+      ["1", "", "", ""],
+    ],
+    [
+      ["3 nights", "4 nights", "5 nights", "10 nights"],
+      ["3", "4", "5", ""],
+    ],
+    [
+      ["Every 2 hours", "Every 4 hours", "As needed"],
+      ["2", "4", "5"],
+    ],
+    [
+      ["每2小时", "每4小时"],
+      ["2", "4"],
+    ],
+    [
+      ["−1", "0", "1"],
+      ["", "0", "1"],
+    ],
+    [
+      ["10 mg", "25 mg", "50 mg"],
+      ["1", "2", "3"],
+    ],
+    [
+      ["Use zstd", "Stay on lz4", "Roll back to v1.2"],
+      ["1", "2", "3"],
+    ],
+  ]))
+    assert.deepEqual(of(...titles), digits, titles.join(", "));
+});
+
 test("an answer in words has the digit among its keys, unless another is named by it", () => {
   const keyed = (/** @type {string} */ title, /** @type {string[]} */ ...keys) => ({
     title,

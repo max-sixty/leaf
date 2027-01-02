@@ -109,7 +109,7 @@ const InboxMessage = UiSchema.TaggedEnum({
 type InboxMessage = typeof InboxMessage.Type;
 
 const layoutOf = (props: InboxProps, kept: InboxKeptState): Layout =>
-  kept.layout ?? (props.attrs?.layout === "split" ? "split" : "queue");
+  kept.layout ?? (props.attrs.layout === "split" ? "split" : "queue");
 
 const viewOf = (model: InboxModel, layout: Layout): ViewMode =>
   model.view ?? (layout === "split" ? "focus" : "queue");

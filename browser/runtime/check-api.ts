@@ -12,7 +12,8 @@ export {
   visualParts,
 } from "./state/visual-parts.js";
 // The one-shot reader a probe hands a public reader that takes `get` (`/runtime/leaf.js`).
-export { readAtom } from "./base/state-atom.js";
+export { readAtom, until } from "./base/state-atom.js";
+export { recorderAtom } from "./host/recorder.js";
 export {
   readApplication,
   watchSemantic,

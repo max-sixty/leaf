@@ -51,6 +51,7 @@ export {
   BrowserHost,
   Html,
   HtmlCommand,
+  HtmlFiles,
   HtmlHead,
   HtmlKeyboard,
   HtmlSubscription,

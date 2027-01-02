@@ -82,7 +82,8 @@ const watchScriptCache = new Map<string, string>();
 
 /** Build and cache the combined health-sensor init script by its variants. The sensors
  *  hold what Leaf and a page draw to Leaf's rules, so they stay out of the inspector's
- *  frame, which is Effect UI's own. That frame shares its page's origin, and a frame
+ *  frame, which is Effect UI's own, and of one sandboxed from scripts, where a library
+ *  draws a copy, as a playback does. Each shares its page's origin, and a frame
  *  checks `location.ancestorOrigins` before reading `frameElement`, since WebKit logs a
  *  console error for reading it under a cross-origin parent. */
 function buildWatchScript(shifts: boolean, nativeFrames: boolean): string {
@@ -110,7 +111,7 @@ function buildWatchScript(shifts: boolean, nativeFrames: boolean): string {
   const script =
     "if (!/^(image\\/(?!svg)|video\\/|audio\\/)/.test(document.contentType) &&\n" +
     "  !((location.ancestorOrigins?.[0] ?? origin) === origin &&\n" +
-    '    window.frameElement?.matches("[data-effect-ui-devtools]"))) {\n' +
+    '    window.frameElement?.matches("[data-effect-ui-devtools], [sandbox]:not([sandbox~=allow-scripts])"))) {\n' +
     sensors
       .map(
         (sensor) =>

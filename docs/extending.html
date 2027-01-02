@@ -780,10 +780,10 @@ h3 {
               A page can select your theme after <code>reading</code>, Leaf’s own, and
               then yours needs only what it changes. Selected alone, yours starts from
               the browser’s defaults, so it also needs
-              <code>color-scheme: light dark</code> and the <code>body</code>’s
-              background, color and font. <code>theme.css</code> styles what the page’s
-              author wrote. To change how a widget looks, use
-              <code>overrides.css</code> (<a href="#styles-stylesheet-roles"
+              <code>color-scheme: light dark</code> and the <code>body</code>’s color
+              and font. <code>theme.css</code> styles what the page’s author wrote. To
+              change how a widget looks, use <code>overrides.css</code> (<a
+                href="#styles-stylesheet-roles"
                 >Stylesheets</a
               >).
             </p>
@@ -1046,7 +1046,8 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
                 <tr>
                   <td><code>overrides.css</code></td>
                   <td>
-                    A theme’s changes to widgets and to Leaf’s Layouts, which beat every
+                    A theme’s changes to widgets and to the tokens of Leaf’s Layouts,
+                    such as <code>--lf-col</code>, which beat every
                     <code>defaults.css</code>.
                   </td>
                 </tr>
@@ -1209,8 +1210,10 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
               <code>lf-theme</code> (<code>theme.css</code>) and <code>lf-reset</code>.
               A page’s own CSS beats all of them, except what it puts in a layer named
               <code>base</code> or <code>reset</code>, and a rule on a bare
-              <code>button</code>, field, <code>details</code>, <code>pre</code> or
-              <code>code</code>, which stops at the ones Leaf draws:
+              <code>button</code>, field or <code>details</code>, which stops at the
+              ones Leaf draws. One on a bare <code>pre</code> or <code>code</code> stops
+              at Leaf’s threads, but reaches the code in widgets such as
+              <code>lf-draft</code>:
             </p>
             <figure id="cascade-figure" data-width="wide">
               <div class="lf-scroll" id="cascade-scroll">
@@ -2141,7 +2144,8 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
                 width; adding <code>data-width="wide"</code> or
                 <code>data-width="available"</code> overrides it on any block. A table
                 is as wide as its columns need, up to <code>wide</code>. In a workspace,
-                every block fills its pane.
+                tables, boards and other wide blocks fill their pane, and prose keeps
+                its measure.
               </p>
               <p id="column-bound">
                 <code>data-scrollable</code> caps a log, feed, or long listing to a

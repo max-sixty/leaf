@@ -452,7 +452,9 @@ test(
     const done = page.getByRole("button", { name: "Done" });
     const { width } = await boxOf(done);
     await sending(page, "Done", () => done.tap());
-    await expect(page.locator(".lf-table-count")).toHaveText("Sent, 2 left \u00b7 1 hidden");
+    await expect(page.locator(".lf-table-count")).toHaveText(
+      "Sent, 2 left \u00b7 1 hidden",
+    );
     await page.setViewportSize({ width: 320, height: 700 });
     await expect.poll(async () => (await boxOf(done)).width).toBe(width);
     const next = await boxOf(page.getByRole("link", { name: "Next row left" }));

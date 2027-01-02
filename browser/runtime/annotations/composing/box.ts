@@ -68,7 +68,7 @@ import {
 import { scrollIntoView } from "../../readings/landing-scroll.js";
 import { bringBackSurfaceOf } from "../../readings/off-flow.js";
 import { passageStart, rangeOf } from "../../readings/passage-geometry.js";
-import { elementById } from "../../readings/passages.js";
+import { elementById, pageSelection } from "../../readings/passages.js";
 import { commitPoint, livePoint } from "../../readings/anchor-line.js";
 import { deriveEventId } from "../../shared/event-id.js";
 import {
@@ -124,7 +124,7 @@ import { applicationState } from "../../state/semantic-state.js";
 import { Errors } from "../../transport/errors.js";
 import type { Anchor, DraftDrawing } from "../../../types/domain.js";
 import { visualActionAnchor } from "../visual-actions.js";
-import { pageSelection, type Quoted, sameWords, selectedWords } from "./capture.js";
+import { type Quoted, sameWords, selectedWords } from "./capture.js";
 import { sentDrawing } from "./drawing-record.js";
 import { Notifications } from "../../transport/notifications.js";
 
@@ -614,8 +614,8 @@ const make = Effect.gen(function* () {
    *  target it landed on (`point`), or null; a route that names none leaves the box where
    *  it stands on this anchor, and one that takes no focus leaves the user on their way
    *  there. `drawing` is a change to the draft, which its history holds. A kept draft keeps
-   *  the words its place showed when it was begun, unless the gesture gives its own, as a
-   *  press on another control of the same widget does. */
+   *  the words its place showed when it was begun, unless the gesture is on what the
+   *  page calls by another name, as another control of the same widget. */
   const open = (
     to: Anchor | null,
     {
@@ -635,8 +635,10 @@ const make = Effect.gen(function* () {
     const draft = anchoredCommentBoxCtx(to);
     const kept = keptDraft(get, draft);
     const begun = kept?.text || kept?.drawing ? kept.anchor : null;
+    const label = to?.shown?.label;
+    const shownThen = label && label !== begun?.shown?.label ? undefined : begun?.shown;
     const anchor =
-      to && (begun ? { ...(begun.shown && { shown: begun.shown }), ...to } : shown(to));
+      to && (begun ? { ...to, ...(shownThen && { shown: shownThen }) } : shown(to));
     const at = get(box.atom);
     const same = at.on && at.on.draft === draft ? at : null;
     const about = isPageModeActive(get, "design") ? ("design" as const) : null;

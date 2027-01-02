@@ -31,11 +31,12 @@ import {
 import {
   blockAt,
   elementById,
+  pageSelection,
   quoteFrom,
   segmentsIn,
   settledAway,
 } from "../../../readings/passages.js";
-import { pageSelection, selectionAnchor } from "../../composing/capture.js";
+import { selectionAnchor } from "../../composing/capture.js";
 import { drawn } from "../../../dom/focus-targets.js";
 import { type AtomRead, stateOf, until } from "../../../base/state-atom.js";
 import { registered } from "../../../lib/effect-helpers.js";

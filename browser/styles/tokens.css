@@ -514,12 +514,14 @@
   /* The dim laid outside a viewport crop selection (chrome.css, `.lf-capture-area`). */
   --lf-region-dim: rgb(0 0 0 / 40%);
   /* The three heights a box stands at, and the only place a lift's geometry is
-     written: every elevation names one, adding a hairline or ring beside it where its
-     edge needs one. --lf-raise-1 lies on the page or stands just off it (an image, a pin,
-     a pressable, a control's label, a card lifted under the pointer); --lf-raise-2 opens
-     over the page (a menu, a popover, a card in the hand); --lf-raise-3 stands over the
-     page for a task of its own (a dialog, the thread card). A surface takes the height
-     its meaning has, never a new value. Each is one layer with no spread, so
+     written: every elevation names one, adding a hairline or ring where its edge needs
+     one. A box that stands over the page draws that hairline as an outline or a border,
+     since a theme that sets a lift to `none` voids every shadow listed with it.
+     --lf-raise-1 lies on the page or stands just off it (an image, a pin, a pressable, a
+     control's label, a card lifted under the pointer); --lf-raise-2 opens over the page
+     (a menu, a popover, a card in the hand); --lf-raise-3 stands over the page for a task
+     of its own (a dialog, the thread card). A surface takes the height its meaning has,
+     never a new value. Each is one layer with no spread, so
      `filter: drop-shadow(var(--lf-raise-N))` reads it as it stands, for a surface whose
      silhouette is not its box.
 

@@ -106,8 +106,9 @@ stands when it isn't.
 
 A selection over hidden words, such as a drag down a filtered list, holds no one passage
 of the page. Its `quote` is the words the user selected, without the hidden ones, and
-`passages` holds an anchor for each run of them, such as each row. The thread stands on
-every one of them the page still holds.
+`passages` holds an anchor for each run of them, such as each row. A newline as a side
+there says that the run meets the edge of its block. The thread stands on every run the
+page still holds.
 
 An anchor on something other than authored words uses other fields:
 

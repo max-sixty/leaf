@@ -106,6 +106,7 @@ import {
   ownName,
 } from "./addressable-names.js";
 import { inlineText } from "../lib/inline.js";
+import { BLOCK_EDGE } from "./quote-search.js";
 import type { Anchor } from "../../types/domain.js";
 import type {
   ElementTarget,
@@ -802,13 +803,12 @@ export function anchorForPassage(
     const resolved = resolveAnchor({ ...base, quote, ...context });
     return resolved?.exact && resolved.kind === "passage" ? resolved.segments : [];
   };
-  // Part of a row a sort can move is told apart by the rest of its row where that is
-  // enough, leaving out the side that meets the row's edge, since a later sort, or a
-  // change to a hidden row, changes what stands beyond it.
+  // A passage in a row a sort can move is told apart by its own row where that is
+  // enough, since a later sort, or a change to a hidden row, changes the words beyond it.
   if (piece && !projected) {
-    const sides = (context: { prefix?: string; suffix?: string }) => ({
-      ...(context.prefix && { prefix: context.prefix }),
-      ...(context.suffix && { suffix: context.suffix }),
+    const sides = ({ prefix, suffix }: { prefix?: string; suffix?: string }) => ({
+      prefix: prefix || BLOCK_EDGE,
+      suffix: suffix || BLOCK_EDGE,
     });
     const { detached, ...near } = passageContext(
       pageText(piece),
@@ -816,8 +816,7 @@ export function anchorForPassage(
       units,
       (context) => find(sides(context)),
     );
-    if (!detached && (near.prefix || near.suffix))
-      return { ...base, quote, ...sides(near) };
+    if (!detached) return { ...base, quote, ...sides(near) };
   }
   return { ...base, quote, ...passageContext(reading, segments, units, find) };
 }

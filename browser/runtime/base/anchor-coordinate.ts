@@ -14,7 +14,7 @@ const RENDERING = new Set(["source_revision", "item"]);
 const PRIMITIVE = new Set(["string", "number", "boolean"]);
 type Anchor = Readonly<Record<string, unknown>>;
 
-export const anchorKey = (anchor: Anchor | null | undefined) => {
+export const anchorKey = (anchor: Anchor | null | undefined): string => {
   const identified = typeof anchor?.identity === "string";
   return JSON.stringify(
     Object.entries(anchor ?? {})
@@ -22,6 +22,10 @@ export const anchorKey = (anchor: Anchor | null | undefined) => {
         ([key, value]) =>
           (PRIMITIVE.has(typeof value) || key === "passages") &&
           !(identified && RENDERING.has(key)),
+      )
+      .map(
+        ([key, value]) =>
+          [key, Array.isArray(value) ? value.map(anchorKey) : value] as const,
       )
       .sort(([left], [right]) => left.localeCompare(right)),
   );

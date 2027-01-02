@@ -773,11 +773,13 @@ test(
         `<lf-filter id="stock"><ul>${rows.map((row) => `<li>${row}</li>`).join("")}</ul></lf-filter>`,
       );
     const served = await serve(
-      stock(["Oak desk", "Pine shelf", "Oak chair", "Pine door", "Oak stool"]),
+      stock(["Oak desk", "Pine shelf", "Oak", "Pine door", "Oak stool"]),
     );
     const marked = () =>
       page.evaluate(() =>
-        [...(CSS.highlights.get("lf-mark") ?? [])].map((range) => range.toString()),
+        [...(CSS.highlights.get("lf-mark") ?? [])].map(
+          (range) => `${range} of ${range.startContainer.textContent}`,
+        ),
       );
     await openPage(page, served.baseUrl);
     await page.getByRole("searchbox").fill("oak");
@@ -796,29 +798,35 @@ test(
       .poll(async () => (await served.readEvents()).at(-1))
       .toMatchObject({
         text: "Sell these",
-        anchor: { quote: "Oak desk Oak chair Oak" },
+        anchor: { quote: "Oak desk Oak Oak" },
       });
 
     await page.getByRole("searchbox").fill("");
     await expect(page.getByText("Pine shelf")).toBeVisible();
-    await expect.poll(marked).toEqual(["Oak desk", "Oak chair", "Oak"]);
+    await expect
+      .poll(marked)
+      .toEqual(["Oak desk of Oak desk", "Oak of Oak", "Oak of Oak stool"]);
 
     // The rows the filter hid, rewritten as the page stands, and then all of them sorted
     // the other way, as the page opens.
     await served.publish(
       2,
-      stock(["Oak desk", "Elm shelf", "Oak chair", "Elm door", "Oak stool"]),
+      stock(["Oak desk", "Elm shelf", "Oak", "Elm door", "Oak stool"]),
       "Correct the wood",
     );
     await expect(page.getByText("Elm door")).toBeVisible();
-    await expect.poll(marked).toEqual(["Oak desk", "Oak chair", "Oak"]);
+    await expect
+      .poll(marked)
+      .toEqual(["Oak desk of Oak desk", "Oak of Oak", "Oak of Oak stool"]);
     await page.goto("about:blank");
     await served.publish(
       3,
-      stock(["Oak stool", "Elm door", "Oak chair", "Elm shelf", "Oak desk"]),
+      stock(["Oak stool", "Elm door", "Oak", "Elm shelf", "Oak desk"]),
       "Sort the other way",
     );
     await openPage(page, served.baseUrl);
-    await expect.poll(marked).toEqual(["Oak", "Oak chair", "Oak desk"]);
+    await expect
+      .poll(marked)
+      .toEqual(["Oak of Oak stool", "Oak of Oak", "Oak desk of Oak desk"]);
   },
 );

@@ -87,33 +87,43 @@ async function openMessageEdit(browser: Browser, serve: ServeFixture) {
   };
 }
 
-test("the wheel over the panel's thread goes on to the page from its ends", async ({
-  page,
-  serve,
-}) => {
-  const served = await serve(LONG_PAGE);
-  const short = await appendComment(served, "Which job comes first?");
-  const long = await appendComment(served, "Every job, in order. ".repeat(200));
-  await openPage(page, served.url);
-  const view = page.locator(".lf-fp-view");
-  const tops = async () => [
-    await view.evaluate((node) => node.scrollTop),
-    await page.evaluate(() => window.scrollY),
-  ];
-  const wheelOver = async (thread: string) => {
-    await openPanelThread(page, thread);
-    await panelSettled(page, true, "thread");
-    await scrollSettled(page);
-    await view.evaluate((node) => node.scrollTo(0, 0));
-    const box = (await view.boundingBox())!;
-    await page.mouse.move(box.x + 80, box.y + 20);
-    await page.mouse.wheel(0, 200);
-  };
-  await wheelOver(short);
-  await expect.poll(tops).toEqual([0, 200]);
-  await wheelOver(long);
-  await expect.poll(tops).toEqual([200, 200]);
-});
+test(
+  "the wheel over the panel's open view leaves the page where it is",
+  { tag: "@webkit" },
+  async ({ page, serve, browserName }) => {
+    test.skip(
+      browserName === "firefox",
+      "Playwright's Firefox wheel passes overscroll-behavior by",
+    );
+    const served = await serve(LONG_PAGE);
+    const short = await appendComment(served, "Which job comes first?");
+    const long = await appendComment(served, "Every job, in order. ".repeat(200));
+    await openPage(page, served.url);
+    const view = page.locator(".lf-fp-view");
+    const atEnd = () =>
+      view.evaluate(
+        (node) => node.scrollHeight - node.clientHeight - node.scrollTop < 1,
+      );
+    for (const [turn, thread] of [short, long].entries()) {
+      await openPanelThread(page, thread);
+      await panelSettled(page, true, "thread");
+      await scrollSettled(page);
+      await view.evaluate((node) => node.scrollTo(0, node.scrollHeight));
+      await expect.poll(atEnd).toBe(true);
+      const box = (await view.boundingBox())!;
+      await page.mouse.move(box.x + 80, box.y + 20);
+      await page.mouse.wheel(0, 300);
+      // The page hears this wheel after that one, and moves by it alone.
+      await page.mouse.move(20, 300);
+      await page.mouse.wheel(0, 100);
+      await expect
+        .poll(() => page.evaluate(() => window.scrollY))
+        .toBe(100 * (turn + 1));
+      await scrollSettled(page);
+      expect(await page.evaluate(() => window.scrollY)).toBe(100 * (turn + 1));
+    }
+  },
+);
 
 test("a finger's swipe past the end of the panel's thread leaves the page", async ({
   browser,

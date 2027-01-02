@@ -223,8 +223,8 @@ tooltip alone.
 
 A region with a scroll of its own shows its bounds and its focus. At its ends it passes
 the wheel and touch on to the page, except in a modal or a region that is a task of its
-own, such as a workspace's pane. Zoom and pan take a deliberate control, so the wheel
-over a drawing goes on scrolling the page.
+own, such as a workspace's pane or the floating panel's open view. Zoom and pan take a
+deliberate control, so the wheel over a drawing goes on scrolling the page.
 
 ## Styles and layouts
 

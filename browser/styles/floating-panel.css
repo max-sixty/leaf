@@ -1558,6 +1558,10 @@
     min-height: 0;
     max-height: 100%;
     overflow-y: auto;
+    /* An open view is a task of its own (browser/AGENTS.md, "A region that must scroll
+       behaves like the document"), so a wheel or a swipe over it never moves the page it
+       covers, where the user left their place. */
+    overscroll-behavior: contain;
     padding: 8px var(--lf-rows-bleed) var(--lf-rows-foot);
     box-sizing: border-box;
     scrollbar-width: thin;
@@ -2299,11 +2303,6 @@
     .lf-floating-panel {
       --lf-fp-aim: var(--lf-target-min);
       --lf-fp-press: var(--lf-control-height);
-    }
-    /* On a phone an open view covers most of the page, so a swipe past its end would
-       move the page out of the user's sight. */
-    .lf-fp-view {
-      overscroll-behavior: contain;
     }
   }
   /* ---------- anchored to a page-owned `<lf-icon>` seat ---------- */

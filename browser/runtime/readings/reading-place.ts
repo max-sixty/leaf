@@ -49,7 +49,7 @@
  *   same revision. Leaf's own interface draws the log rather than the revision, so the box
  *   that replaces one of its boxes takes the offset back too.
  *
- * A revision can fold what the user points at, which the line at the edge
+ * A revision can fold what the user points at or has focus on, which the line at the edge
  * says nothing of. So a revision also takes that passage (`pointedPassage`), and where it
  * folds it, opens it and keeps it as their place, unless it is in a question that has ended
  * (features/version-continuity.js, `restoreThroughRevision`). Otherwise the place above
@@ -928,46 +928,57 @@ export function capturePlace(region: ReadingRegion | null = null): ReadingPlace 
   return view;
 }
 
-/** The passage the user points at, or that the surface they are on is about, as a place
- *  read where `page`, the place the page is at, was. Null where neither names words. */
+/** The passage the user is at, as a place read where `page`, the place the page is at, was:
+ *  the line the pointer rests on, else the one that what holds their focus stands on or is
+ *  about. Null where neither names words. */
 export function pointedPassage(page: ReadingPlace | null): ReadingPlace | null {
   const band = landingBand(pageScroller);
   const body = pageDocument();
   const column = band && columnIn(null, body);
   if (!page || !band || !column) return null;
-  const held = recentPlaceInput() === "focus" ? focusInSight() : null;
-  const about = held && subjectOf(held);
-  const point = about ? null : pointsInPage();
-  const at = about
-    ? placeHolder(about)
+  const point = pointsInPage();
+  const held = point ? null : focusInSight();
+  const mark = held && (subjectOf(held) ?? held);
+  const at = mark
+    ? placeHolder(mark)
     : point && elementsAt(point.x, point.y, document).find(standsIn(column, false));
-  if (!at || (about && !seenAtRest(about))) return null;
-  const y = about ? placeBox(about).top : point!.y;
-  // The margin beside a passage names nothing in it.
-  const names = ({ block }: Line) => {
-    if (!point) return under(at, block) || under(block, at);
-    const { left, right, top, bottom } = placeBox(block);
-    return point.x >= left && point.x < right && y >= top && y < bottom;
-  };
-  // In the space between two lines the pointer names the lower, and under a block's last
-  // line, that one.
-  const lines = [...linesDown(column)];
-  const named = lines.filter(names);
-  const first = named.find(({ box }) => y < box.bottom) ?? named.at(-1);
-  if (!first) return null;
-  // A line whose words can't be told from others like them, as a diff's file name, leaves it
-  // to the next that can.
-  for (const { segments } of lines.slice(lines.indexOf(first))) {
-    const quoted = lineAnchor(segments);
-    if (quoted)
-      return {
-        ...quoted.anchor,
-        y: page.y,
-        scroller: page.scroller,
-        width: page.width,
-        revision: page.revision,
-        quoteTop: segmentsBox(segments).top - band.top,
-      };
+  if (!at || !under(at, body) || inChrome(at) || (mark && !seenAtRest(mark)))
+    return null;
+  const y = mark ? placeBox(mark).top : point!.y;
+  // What they are on can stand below the band, beside a strip of Leaf's at its foot.
+  const foot = Math.max(band.bottom, mark ? placeBox(mark).bottom : y + 1);
+  const runs = pageRuns();
+  const { runsAt } = pageBlocks();
+  let block = blockAt(at);
+  while (block && !runsAt.has(block)) block = blockAt(upFrom(block));
+  // The margin beside a passage names nothing in it. A control with no words round it, as
+  // a diff's own, names the next below it.
+  if (!block && point) return null;
+  let run = block
+    ? runsAt.get(block)![0]!
+    : runs.findIndex(({ segments }) => renderedOrder(segments[0]!.node, at) > 0);
+  const range = document.createRange();
+  // In the space between two lines they are at the lower, and under a block's last line, at
+  // that one. A line whose words can't be told from others like them, as a diff's file name,
+  // leaves it to the next that can.
+  for (; run >= 0 && run < runs.length; run++) {
+    const { block: own, segments } = runs[run]!;
+    const from = own && under(at, own) ? startOf(segments, at) : 0;
+    let line = lineAt(segments, from, band.top, foot, range);
+    while (line) {
+      const next = lineAt(segments, line.at, line.box.bottom, foot, range);
+      const quoted = (y < line.box.bottom || !next) && lineAnchor(line.segments);
+      if (quoted)
+        return {
+          ...quoted.anchor,
+          y: page.y,
+          scroller: page.scroller,
+          width: page.width,
+          revision: page.revision,
+          quoteTop: segmentsBox(line.segments).top - band.top,
+        };
+      line = next;
+    }
   }
   return null;
 }

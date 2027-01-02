@@ -1079,7 +1079,11 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
                 documentLayout.settle();
                 host.refreshLayout();
                 if (currentIntent()) {
-                  await continuity.restoreThroughRevision(view, currentIntent);
+                  await continuity.restoreThroughRevision(
+                    view,
+                    currentIntent,
+                    restoreFocus,
+                  );
                   restoreCarryScroll();
                   const control = underPointer();
                   unseen =

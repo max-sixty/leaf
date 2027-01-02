@@ -1224,6 +1224,35 @@ test(
   },
 );
 
+for (const { name, was } of [
+  { name: "put in a closed section", was: roundOf(1) },
+  { name: "closed where it stands", was: roundFold(1, " open") },
+])
+  test(
+    `a round ${name} opens for someone with focus on a link in it`,
+    { tag: ["@firefox", "@webkit"] },
+    async ({ page, serve }) => {
+      const served = await serve(review(`${was}${roundsEnd}`));
+      await openPage(page, served.baseUrl);
+      await resized(page, 1000, 800);
+      const link = page.locator("#r1-12-source");
+      await link.focus();
+      await scrollSettled(page);
+      const before = (await link.boundingBox())!.y;
+      await served.publish(
+        2,
+        review(`${roundOf(2)}${roundFold(1)}${roundsEnd}`),
+        "open round 2",
+      );
+      await waitForRevision(page, 2);
+      await expect(link).toBeVisible();
+      await expect(link).toBeFocused();
+      await expect
+        .poll(async () => Math.abs((await link.boundingBox())!.y - before))
+        .toBeLessThanOrEqual(4);
+    },
+  );
+
 const between = Array.from(
   { length: 8 },
   (_, i) => `<p>Added ${i}: what the second round found in the part above.</p>`,

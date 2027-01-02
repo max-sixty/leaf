@@ -314,7 +314,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
           // session that never held a page has no owner to take over from.
           if (last !== null && last.owner.kind !== "unowned") {
             if (spec.silentInterrupt && isTurnOpen(last)) {
-              yield* sessions.closeTurn(sid, { expected: last, cut: true });
+              yield* sessions.closeTurn(sid, { expected: last, cut: "interrupted" });
             }
             // Missing owner env skips takeover rather than failing the hook.
             const owner = yield* harnesses
@@ -472,7 +472,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
             turnId,
             expected,
             endedAt,
-            cut: true,
+            cut: "interrupted",
           });
           return;
         }
@@ -499,7 +499,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
               turnId,
               expected,
               endedAt,
-              cut: payload.turn_cut,
+              cut: payload.turn_cut ? "failed" : undefined,
             });
           }
           return;

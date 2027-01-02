@@ -7,7 +7,7 @@
  * state (`SESSION_STATE`) decode timestamps directly to `DateTime.Utc`.
  */
 import { Schema } from "effect";
-import { ServedCall } from "../records/served-readings";
+import { CutTurns, ServedCall } from "../records/served-readings";
 import { isRfc3339 } from "../platform/rfc3339";
 import { NonNegativeInt, PositiveInt } from "../platform/util";
 import { defineRecord, tolerantOptional } from "../storage/records";
@@ -102,7 +102,7 @@ const SessionLifecycleSchema = Schema.Struct({
   owner: SessionOwnerSchema,
   turn: TurnStateSchema,
   /** The turns that were cut short, whose starts ended with them. */
-  cutTurns: Schema.optionalKey(Schema.Array(Schema.String)),
+  cutTurns: Schema.optionalKey(CutTurns),
   /** Those of them that a subagent or fork was working past as the latest turn opened,
    *  whose starts stand until the harness shows the session at rest. */
   outlivedTurns: Schema.optionalKey(Schema.Array(Schema.String)),

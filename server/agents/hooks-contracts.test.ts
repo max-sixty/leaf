@@ -28,6 +28,7 @@ import { Leases, SERVER_LOCK } from "../platform/leases";
 import { ProcessInfo } from "../platform/process-info";
 import { RefusedError } from "../platform/refusals";
 import { SCRUBBED_ENV } from "../platform/launcher-test-helpers";
+import { blockingAnswers } from "../records/activity";
 import { activateSource } from "../records/activation";
 import { writeRefusal } from "../records/admission";
 import { acknowledged, readEvents, unacknowledged } from "../records/events";
@@ -1640,7 +1641,7 @@ describe("hooks contracts: inline/pointer delivery, transfer races, transcript a
               state: "idle",
               since: DateTime.formatIso(yield* DateTime.now),
             };
-            yield* Sessions.use((s) => s.closeTurn("s-srv", { cut: true }));
+            yield* Sessions.use((s) => s.closeTurn("s-srv", { cut: "interrupted" }));
             // The page's own error isn't the user's next message.
             yield* txnAppend(page, { kind: "error", author: "page", text: "it threw" });
             const leaseScope = yield* Scope.make();
@@ -1661,7 +1662,7 @@ describe("hooks contracts: inline/pointer delivery, transfer races, transcript a
             // Stopped again before it takes the comment, it waits for the user's next.
             for (const turn of ["again", "and again"]) {
               yield* Sessions.use((s) => s.promptTurn("s-srv", turn));
-              yield* Sessions.use((s) => s.closeTurn("s-srv", { cut: true }));
+              yield* Sessions.use((s) => s.closeTurn("s-srv", { cut: "interrupted" }));
               yield* wake.wakeInterrupted(page, {
                 listening: false,
                 live_turn: srvLive,
@@ -2081,6 +2082,53 @@ describe("hooks contracts: owed wakes, starts, reminders, compaction, worktrees,
             yield* cc("Stop", "s1", { prompt_id: prompt });
             assert.isNull(yield* stands(next.id));
           }
+        }).pipe(inSession(stateHome, { interactive: true })),
+      ),
+  );
+
+  it.live.each([
+    { event: "Interrupt", extra: {}, reminds: false },
+    { event: "Stop", extra: { turn_cut: true }, reminds: true },
+  ])(
+    "the next turn is reminded of started work after a failed request and not an interrupt: $event",
+    ({ event, extra, reminds }) =>
+      withTempEnv("leaf-hc-cut-owed-", ({ at, stateHome }) =>
+        Effect.gen(function* () {
+          const page = yield* initPage(at("page"));
+          yield* serveFixture(page, 1);
+          const edit = yield* say(page, "Cut the lede.");
+          const question = yield* say(page, "Which tests are slow?");
+          yield* cc("UserPromptSubmit", "s1", { prompt_id: "p1" });
+          yield* (yield* Thread).postReply(
+            page,
+            { parent: edit.id, responds: edit.id },
+            { text: "Cutting the lede.", progress: true },
+          );
+          const task = yield* cmdTaskCreate(page, "page", "Check the links", {
+            status: "running",
+            text: "Checking",
+          });
+          // A fork's line starts nothing.
+          yield* txnAppend(page, {
+            kind: "reply",
+            author: "agent",
+            agent: "Claude",
+            session: "s1",
+            turn: "p1",
+            parent: question.id,
+            text: "Will time them.",
+            progress: true,
+          });
+          yield* cc(event, "s1", { prompt_id: "p1", ...extra });
+
+          const opening = yield* ccCtx("UserPromptSubmit", "s1", { prompt_id: "p2" });
+          assert.include(opening, question.id);
+          assert.strictEqual(opening.includes(edit.id), reminds);
+          assert.strictEqual(opening.includes(task.id), reminds);
+          assert.include(
+            blockingAnswers(yield* workOf(page)).map((item) => item.input),
+            edit.id,
+          );
         }).pipe(inSession(stateHome, { interactive: true })),
       ),
   );

@@ -383,10 +383,6 @@ const ServedReading = named(
       Schema.Boolean,
       "Whether that turn was cut short, by the user's interrupt, a request that failed or the end of the process that ran it.",
     ),
-    cut_turns: doc(
-      Schema.Array(Schema.String),
-      "The turns of the claimant's session that were cut short and that no subagent or fork works past, whose starts hold nothing once a later turn has begun (`activity.startHolds`).",
-    ),
     turn_opened: doc(
       NullableString,
       "When that turn opened or was last renewed, or null where nothing claims the page.",

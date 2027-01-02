@@ -353,6 +353,7 @@ const testClaudeCodeRegistryAndCoordinator = Effect.fnUntraced(function* ({
     yield* setReg(sid, "busy");
     yield* TestClock.adjust("300 millis");
     yield* hook("claude-code", event, sid, { prompt_id: "t1", ended_at, ...cut });
+    assert.strictEqual((yield* actOf(page)).own_tasks[0]!.state, "stalled", event);
     yield* hook("claude-code", "UserPromptSubmit", sid, { prompt_id: "t2" });
     assert.strictEqual((yield* actOf(page)).own_tasks[0]!.state, "stalled", event);
   }

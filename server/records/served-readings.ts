@@ -240,6 +240,14 @@ export const ServedOutcome = named(
 );
 export type ServedOutcome = typeof ServedOutcome.Type;
 
+/** The turns of a session that were cut short, by id, each with what cut it: the user's
+ *  interrupt or a request that failed. */
+export const CutTurns = Schema.Record(
+  Schema.String,
+  Schema.Literals(["interrupted", "failed"]),
+);
+export type CutTurns = typeof CutTurns.Type;
+
 export const ServedCall = named(
   "Call",
   Schema.Struct({

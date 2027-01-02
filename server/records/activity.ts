@@ -22,6 +22,7 @@ import { type DescribedElement, aboutElement, threadElement } from "./facts";
 import { discussedBy, threadTopics } from "./questions";
 import type {
   ActivityDetailSource,
+  CutTurns,
   ServedCompactActivity,
   ServedDoing,
   ServedStallReason,
@@ -122,7 +123,7 @@ export interface PresenceReading {
   readonly turn_opened?: string | null;
   readonly turn_closed?: string | null;
   readonly turn_cut?: boolean;
-  readonly cut_turns?: ReadonlyArray<string>;
+  readonly cut_turns?: CutTurns;
   readonly failure?: string | null;
   readonly held?: Readonly<{
     readonly call: ServedCall;
@@ -239,7 +240,7 @@ export const startHolds = (
   ) {
     return true;
   }
-  if (start.turn && present.cut_turns?.includes(start.turn)) return false;
+  if (start.turn && present.cut_turns?.[start.turn]) return false;
   const began = parseMoment(present.session_began);
   const startTs = parseMoment(start.ts);
   return (
@@ -268,17 +269,29 @@ export const blockingAnswers = (work: WorkState): ReadonlyArray<ServedAnswer> =>
   return work.answers.filter((item) => item.seq <= cursor && !item.queued);
 };
 
-/** Blocking answers owed that hold the claimant's turn open (no active start holds them). */
+/** Whether the user interrupted the turn that wrote `start`. What it started waits for
+ *  their word, so no reminder names it. */
+const interrupted = (
+  start: Readonly<{ readonly turn?: string | null }> | null | undefined,
+  present: PresenceReading,
+): boolean => present.cut_turns?.[start?.turn ?? ""] === "interrupted";
+
+/** Blocking answers owed that hold the claimant's turn open: no active start holds them,
+ *  and the user interrupted no start on them. */
 export const turnAnswers = (work: WorkState): ReadonlyArray<ServedAnswer> =>
   blockingAnswers(work).filter(
-    (item) => holdingStart(item, work.presence) === undefined,
+    (item) =>
+      holdingStart(item, work.presence) === undefined &&
+      !interrupted(item.started_by[0], work.presence),
   );
 
 /** Open own tasks that are waiting or stalled and not delegated to a step. */
 export const dueOwnTasks = (work: WorkState): ReadonlyArray<OwnTaskRecord> =>
   work.activity.own_tasks.filter(
     (task) =>
-      (task.state === "waiting" || task.state === "stalled") && !waitsOnStep(task),
+      (task.state === "waiting" || task.state === "stalled") &&
+      !waitsOnStep(task) &&
+      !interrupted(task.start, work.presence),
   );
 
 export const claimantTurn = (
@@ -293,13 +306,14 @@ export const claimantTurn = (
   }
   const live = present.live_turn ?? { state: null, since: null };
   const said = live.state;
-  const cut = present.turn_cut === true && said !== "busy";
   const since = parseMoment(live.since);
   const newest = latestMoment([opened, closed, since]);
   const isNewest = (moment: DateTime.DateTime | null) =>
     moment !== null &&
     newest !== null &&
     DateTime.toEpochMillis(moment) === DateTime.toEpochMillis(newest);
+  // Busy since before the end, a subagent works past it. Busy since, a later turn begins.
+  const cut = present.turn_cut === true && (said !== "busy" || !isNewest(closed));
   const taking = (kind: ServedStep["kind"], from: DateTime.DateTime | null) => ({
     kind,
     since: from !== null ? DateTime.formatIsoOffset(from) : null,

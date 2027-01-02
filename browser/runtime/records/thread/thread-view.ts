@@ -31,6 +31,7 @@ import {
 import { buttonView } from "../../lib/controls.js";
 import { objectSchema } from "../../lib/effect-helpers.js";
 import { renderInline, inlineText, type Inline } from "../../lib/inline.js";
+import { isFormulaAlone } from "../../shared/inline.js";
 import { voicedNodes, wordsText } from "../../base/voice.js";
 import { measure } from "../../lib/shown-box.js";
 import { sizeObserver, nextRender } from "../../lib/frame-pass.js";
@@ -272,7 +273,10 @@ function quoteView(
       ? h.blockquote
           .key("words")
           .attr("id", quoteId)
-          .class("lf-thread-quote")
+          .class(
+            "lf-thread-quote",
+            isFormulaAlone(quote.quoteInline) && "lf-thread-formula",
+          )
           .attr("dir", "auto")
           .attr("data-lf-expanded", String(expanded))
           .onMount(MeasureQuote({ open: model.quoteOpen, words: quote.words }))

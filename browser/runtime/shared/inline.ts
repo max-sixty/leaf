@@ -10,14 +10,8 @@
  * native `title`, search, logs) read `inlineText`. */
 import type { View } from "effect/ui";
 import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect.js";
-import {
-  FORMULA_CLASS,
-  formulasReady,
-  hasFormulaClass,
-  isFormula,
-  loadFormulas,
-  typesetFormula,
-} from "./formulas.js";
+import { FORMULA_CLASS, hasFormulaClass } from "./declared-fact.js";
+import { formulasReady, isFormula, loadFormulas, typesetFormula } from "./formulas.js";
 import { PendingTaskEvent } from "./pending-task.js";
 import { excerptEnd, excerptWords } from "./text-format.js";
 
@@ -117,6 +111,10 @@ export const InlineSchema: Schema.Codec<Inline> = Schema.Union([
 /** Whether `node` is a canonical inline LaTeX formula (`<code class="language-math">`). */
 const isFormulaElement = (node: InlineNode): boolean =>
   typeof node !== "string" && node.tag === "code" && hasFormulaClass(node.attrs?.class);
+
+/** Whether `value` is one formula and no words. */
+export const isFormulaAlone = (value: Inline): boolean =>
+  typeof value !== "string" && value.length === 1 && isFormulaElement(value[0]!);
 
 /** Keep only safe directional/language attributes (`dir`, `lang`), plus the canonical
  *  `language-math` class token on `<code>`, stripping all other classes and attributes. */

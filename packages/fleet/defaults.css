@@ -226,8 +226,8 @@ lf-fleet {
    * theirs, in the chat and in the sidebar, whose rows stand in from its edges. */
   .lf-rows-group > .lf-rows-head,
   .lf-rows-group > .lf-rows-head > .lf-fleet-band-toggle {
-    padding-inline: calc(var(--lf-fleet-inset, 0px) + var(--lf-fleet-name))
-      calc(var(--lf-fleet-inset, 0px) + var(--lf-row-pad));
+    padding-inline-start: calc(var(--lf-fleet-inset, 0px) + var(--lf-fleet-name));
+    padding-inline-end: calc(var(--lf-fleet-inset, 0px) + var(--lf-row-pad));
   }
 
   .lf-rows-group > .lf-rows-head > .lf-fleet-band-toggle::before {
@@ -1003,7 +1003,8 @@ lf-fleet {
     display: flex;
     align-items: center;
     gap: var(--lf-sp-1);
-    padding-inline: var(--lf-sp-1);
+    padding-inline-start: var(--lf-sp-1);
+    padding-inline-end: var(--lf-sp-1);
 
     > span {
       display: grid;
@@ -1270,12 +1271,14 @@ lf-fleet {
   }
 
   .lf-fleet-pop-act {
-    padding-inline: var(--lf-row-pad);
+    padding-inline-start: var(--lf-row-pad);
+    padding-inline-end: var(--lf-row-pad);
     font: var(--lf-font-small);
   }
 
   .lf-fleet-pop-link {
-    margin-inline: auto var(--lf-row-pad);
+    margin-inline-start: auto;
+    margin-inline-end: var(--lf-row-pad);
     font: var(--lf-font-small);
     color: var(--lf-accent);
     text-decoration: none;

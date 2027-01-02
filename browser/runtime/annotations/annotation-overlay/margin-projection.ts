@@ -1596,8 +1596,10 @@ export class MarginOverlay extends Context.Service<
       // (dom/press.js), as the comment box and the floating panel's field do. A press away,
       // Escape or its Close put it away.
       //
-      // Focus that a press moved closes nothing here, since the press itself says whether
-      // it was away from the card (`pressedAway`).
+      // Focus that a press moved outside what the card's thread is on closes nothing here,
+      // since the press itself says whether it was away from the card (`pressedAway`). Inside
+      // it, as on an option in a commented section, only the place tells that the user went
+      // on to another question.
       function followCurrentLocation(cause: string, left: Element | null) {
         const owed = awaitingRow !== null;
         awaitingRow = null;
@@ -1605,7 +1607,7 @@ export class MarginOverlay extends Context.Service<
         unfoldCurrentLocation(active);
         const selected = card.selection(readAtom);
         if (
-          cause === "press" ||
+          (cause === "press" && !under(active, card.subjectNow()?.target ?? null)) ||
           !active ||
           active === document.body ||
           !active.isConnected ||

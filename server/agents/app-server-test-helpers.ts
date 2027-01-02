@@ -1,5 +1,5 @@
 /**
- * Shared Unix-socket JSON-RPC App Server test double for `codex-dialog.test.ts`,
+ * Shared Unix-socket JSON-RPC App Server test double for `codex-observer.test.ts`,
  * `inference.test.ts`, and `worker/server/agent.test.ts`.
  */
 import { Effect, Predicate, type Scope } from "effect";

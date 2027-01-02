@@ -45,7 +45,7 @@ import { applicationLayer } from "./runtime/application.js";
 import { AnchorTravel } from "./runtime/records/app-services.js";
 import { documentRead, StateFeed } from "./runtime/host/state-feed.js";
 import { renderReadiness } from "./runtime/state/semantic-state.js";
-import { AtomRegistry, Context, Effect, Layer } from "/vendor/effect-ui.js";
+import { AtomRegistry, Context, Effect, Layer } from "/vendor/effect.js";
 import { captureInitialDocument } from "./runtime/features/version.js";
 import "./runtime/panel/page-about.js";
 import { AgeElement } from "./runtime/age.js";

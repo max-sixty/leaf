@@ -11,7 +11,7 @@ import {
   Exit,
   Layer,
   Scope,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { History } from "/runtime/records/history.js";
 import { Errors } from "/runtime/transport/errors.js";
 import { ServerClient } from "/runtime/transport/server-client.js";

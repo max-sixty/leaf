@@ -435,12 +435,26 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
             {
               "not": {
                 "properties": {
-                  "verb": {
-                    "const": "decide",
+                  "meaning": {
+                    "properties": {
+                      "state": {
+                        "properties": {
+                          "origin": {
+                            "const": "lf-suggestion",
+                          },
+                        },
+                        "required": [
+                          "origin",
+                        ],
+                      },
+                    },
+                    "required": [
+                      "state",
+                    ],
                   },
                 },
                 "required": [
-                  "verb",
+                  "meaning",
                 ],
               },
             },
@@ -490,12 +504,26 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "when": [
         {
           "properties": {
-            "verb": {
-              "const": "decide",
+            "meaning": {
+              "properties": {
+                "state": {
+                  "properties": {
+                    "origin": {
+                      "const": "lf-suggestion",
+                    },
+                  },
+                  "required": [
+                    "origin",
+                  ],
+                },
+              },
+              "required": [
+                "state",
+              ],
             },
           },
           "required": [
-            "verb",
+            "meaning",
           ],
         },
       ],

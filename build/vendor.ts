@@ -393,6 +393,15 @@ const bundles = {
   // absolute offsets from the grid, and keeps its `grid-area`, from which a browser
   // measures those offsets instead, so it is drawn off the picture. The edit drops the
   // area as it pins the box. Remove it once a release does.
+  //
+  // Works around SnapDOM 3.11.1: a capture makes Chrome report a diff's lines as not
+  // drawn for a frame, so a comment box anchored to one stands at the window's corner.
+  // SnapDOM forces each `content-visibility: auto` box near the crop to `visible` while
+  // it clones, then puts the old style back. Chrome then treats the box as newly `auto`
+  // and, in the next frame's animation callbacks, reports its contents skipped
+  // (`checkVisibility`) though they are painted. The edit forces only a box whose
+  // contents the browser is skipping, read from its first child, so a box on screen is
+  // never touched. Remove it once a release does the same.
   snapdom: () => ({
     out: `${assets}/vendor/snapdom.esm.js`,
     entryPoints: [input("entries/snapdom/entry.mjs")],
@@ -407,6 +416,10 @@ const bundles = {
           [
             'c.style.position="absolute",c.style.left=`${B}px`',
             'c.style.position="absolute",c.style.gridArea="auto",c.style.left=`${B}px`',
+          ],
+          [
+            '==="auto"&&o.push(Jf(i,[["content-visibility","visible"]]))',
+            '==="auto"&&!i.firstElementChild?.checkVisibility({contentVisibilityAuto:!0})&&o.push(Jf(i,[["content-visibility","visible"]]))',
           ],
         ],
       },

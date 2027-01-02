@@ -468,7 +468,8 @@ test("c on a part, a shape or a row comments on it, past the question's thread",
 <svg id="plan" viewBox="0 0 200 60" width="200" role="img" aria-label="Plan">
 <g id="door" tabindex="0" aria-label="Door"><rect width="60" height="60"/></g></svg>
 <table><tbody><tr id="rug" tabindex="0"><td>Rug</td></tr></tbody></table>
-<lf-picked-part id="room"></lf-picked-part></lf-group>`,
+<lf-picked-part id="room"></lf-picked-part></lf-group>
+<table id="paints"><tbody><tr id="ochre" tabindex="0"><td>Ochre</td></tr></tbody></table>`,
     ),
     {
       files: widgetFiles(
@@ -486,7 +487,11 @@ test("c on a part, a shape or a row comments on it, past the question's thread",
         },
         "picked-part",
       ),
-      events: [{ ...partComment("ask"), id: "ask-comment" }, partComment("room")],
+      events: [
+        { ...partComment("ask"), id: "ask-comment" },
+        partComment("room"),
+        { ...partComment("paints"), id: "paints-comment" },
+      ],
     },
   );
   await openPage(page, served.url);
@@ -507,6 +512,7 @@ test("c on a part, a shape or a row comments on it, past the question's thread",
     for (const [at, named] of [
       ["#door", "Door"],
       ["#rug", "Rug"],
+      ["#ochre", "Ochre"],
       ['[data-lf-part="thing:sofa"]', "Sofa"],
     ] as const) {
       await page.keyboard.press("Tab");

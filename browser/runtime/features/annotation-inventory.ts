@@ -580,19 +580,16 @@ export function createAnnotationInventory({
   }
   // Whether the user at `place` stands on a subject of its own inside `target`, which a
   // thread on `target` isn't about: a part of a picture, a row of a widget's data, a
-  // shape with an id, or an element with one that a question holds, such as a table's
-  // row. A plain control is none, so there the thread of the block around it goes on (the
-  // maintainer's choice), and neither is the widget that asks.
+  // shape or a table's row with an id, or anything else with one that takes focus. A plain
+  // control is none, so there the thread of the block around it goes on (the maintainer's
+  // choice), and neither is the widget that asks.
   function standsOnOwn(get: AtomRead, place: Element, target: Element) {
     const aim = focusTargetAt(place);
     if (aim?.anchor.part) return aim.element === place || !isWithin(place, aim.element);
     if (place === target || aim?.element !== place) return false;
     if (aim.anchor.item || place instanceof SVGElement) return true;
-    const question = questionAt(get, place);
     return (
-      question !== null &&
-      question.id !== `widget:${place.id}` &&
-      !place.matches(PRESSES)
+      questionAt(get, place)?.id !== `widget:${place.id}` && !place.matches(PRESSES)
     );
   }
   // Which of the threads filed under `target`, an element holding `place`, are at the

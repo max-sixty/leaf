@@ -192,32 +192,24 @@ and inspect `leaf page state <page>` if counts look wrong or the page asks for s
 no widget records.
 
 From the first handoff on, let the page carry the options, findings, answers, and
-results—do not duplicate them in chat. End each turn by where the user is:
+results—do not duplicate them in chat. End each turn by what happened in it:
 
-- **They commented on the page**, so they are reading there. Once you have answered, with
-  or without an edit, end with one short line, such as “Answered on the page.”
-- **They wrote in chat, or you hand over or finish work.** They may read only the latest
-  of these messages. However small the request, say in two or three sentences what is
-  ready or done and any caveat before relying on it, then what still waits on them and
-  any news that changes something they decided, such as what it breaks, until they have
-  answered or read it.
+- **You did or ran something outside the page, something failed, a decision breaks
+  something, or you asked the user something new**: say that first, in two or three
+  sentences, even where a thread says it too. End with the page's exact `url` (or
+  `sidecar_url` when printed): “Paging by cursor is built, uncommitted on `main`, and its
+  tests pass. It breaks saved links to page numbers. The page asks whether to commit it:
+  <url>”
+- **You only answered or edited the page**: one short line, such as “Answered on the page.”
 
-For example, in chat:
-
-- “Three ways to page the orders list are ready to compare: <url>. Pick one and I'll
-  build it with tests, uncommitted. Nothing in the repository has changed yet.”
-- “Paging by cursor is built, uncommitted on `main`, and its tests pass: <url>. I haven't
-  run it against production data. The page asks whether to commit it.”
-
-Put follow-on questions (such as whether to commit) on the page. Include the exact `url`
-(or `sidecar_url` when printed). In Claude Code, keep any message sent before a tool call
-under 200 characters so its URL is not summarized away. Open the page in Claude Desktop's
-Browser pane (`preview_start` / `browser_repl`) or Codex (`open_in_codex`) when offered.
-Include a one-file exported copy with the first link when a phone will read it
-(`references/serving-pages.md`, "Copies"), and say it won't follow the page. When someone
-else will read it, follow "For someone else" there before you serve it. End Claude Code
-background sessions (`$CLAUDE_JOB_DIR`) with their status line
-(`references/harnesses.md`, "Background sessions").
+Put follow-on questions (such as whether to commit) on the page. In Claude Code, keep
+any message sent before a tool call under 200 characters so its URL is not summarized
+away. Open the page in Claude Desktop's Browser pane (`preview_start` / `browser_repl`)
+or Codex (`open_in_codex`) when offered. Include a one-file exported copy with the first
+link when a phone will read it (`references/serving-pages.md`, "Copies"), and say it
+won't follow the page. When someone else will read it, follow "For someone else" there
+before you serve it. In a Claude Code background session (`$CLAUDE_JOB_DIR`), put its
+status line last, after the `url` (`references/harnesses.md`, "Background sessions").
 
 Then end your turn. Your harness watches held pages and delivers input mid-turn or wakes
 you when idle; run `leaf wait` or `leaf server run` only when Leaf tells you to. Leave the

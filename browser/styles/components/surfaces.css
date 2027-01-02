@@ -511,7 +511,8 @@ button.lf-inline-action,
   --lf-face-floor: auto;
   position: relative;
 }
-:where(.lf-btn)::after,
+:where(.lf-btn:not([data-lf-external]))::after,
+:where(.lf-btn[data-lf-external])::before,
 :where(button.lf-symbol-action)::after,
 :where(button.lf-inline-action)::after,
 :where(.lf-compose-press)::after,

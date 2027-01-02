@@ -214,7 +214,9 @@ there).
 ## End the turn
 
 From the first handoff on, let the page carry the options, findings, answers, and
-results—do not duplicate them in chat. End each turn by what happened in it:
+results—do not duplicate them in chat. In chat, name an option by its title, never by a
+number: on the page a number is a key that picks an option, and the page's numbers needn't
+follow the options' order. End each turn by what happened in it:
 
 - **You did or ran something outside the page, something failed, a decision breaks
   something, or you asked the user something new**: say that first, in two or three

@@ -288,6 +288,7 @@ export const OptionItem = <Msg>(
     hidden: collapsed || filteredOut ? "until-found" : undefined,
     "data-lf-filter-hidden": filteredOut ? node.key : undefined,
     "data-lf-focus-face": pressable ? "" : undefined,
+    "data-lf-command": pressable ? answer : undefined,
   };
   const children = [
     // The digit covers the mark while the user is in the question, so it goes once the

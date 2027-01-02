@@ -7,6 +7,7 @@ import { SampleHost, SampleMountOptions } from "./_internal/browser/runtime/base
 import { focusDestination } from "./_internal/browser/runtime/dom/focus.js";
 import { ScopeKeysParts } from "./_internal/browser/runtime/dom/keyboard/shown-keys.js";
 import { retainUserIntent } from "./_internal/browser/runtime/dom/user-intent.js";
+import { WatchAnswers } from "./_internal/browser/runtime/host/answer-digits.js";
 import { InputReading as Reading } from "./_internal/browser/runtime/host/data.js";
 import { RecordAction, LeafServices, PressMark } from "./_internal/browser/runtime/host/leaf-services.js";
 import { Inline } from "./lib/inline.js";
@@ -187,10 +188,10 @@ export type WidgetKeys = ScopeKeysParts & {
  *
  *  The keys report while the user is where the view's `scope` stands. A widget that asks
  *  a question (`question`, as `h.props.id` names it) gives its answers, the rows marked
- *  `answer`, their digits (records/questions/digits.ts), which report while the user is
+ *  `answer`, their digits (host/answer-digits.ts), which report while the user is
  *  in the question's own scope, whose name Leaf puts on the widget's host and on each
  *  place that stands for the question (state/work/source.ts, `questionScope`). */
-export declare function withKeys<Msg, V extends View.Input<Msg, any> | ReadonlyArray<View.Input<Msg, any>>>(h: Html.H<Msg>, { title, rows, at, key }: RenderedKeys<Msg>, view: (keys: WidgetKeys) => V): View.Child<Msg, AtomRegistry.AtomRegistry | Exclude<View.Requirements<V>, never>>;
+export declare function withKeys<Msg, V extends View.Input<Msg, any> | ReadonlyArray<View.Input<Msg, any>>>(h: Html.H<Msg>, { title, rows, at, key }: RenderedKeys<Msg>, view: (keys: WidgetKeys) => V): View.Child<Msg, AtomRegistry.AtomRegistry | WatchAnswers | Exclude<View.Requirements<V>, never>>;
 /** Place in a widget's `view` to report view-derived status to its `Seat` through `Leaf`:
  *  - `busy`: while true, Leaf draws `aria-busy="true"` on `<tag>`, holds page
  *    presentation, and waits before marking bound data. Each keyed `Tell` with
@@ -292,10 +293,11 @@ type HeldReadingState<T> = {
  *  growth would move nothing they see, or `release` moves. */
 export declare function HoldReading<const In extends UiCommand.ArgsInput, T>(args: In, options: HeldReadingOptions<UiCommand.ArgsOf<In>, T>): Mount.Factory<UiCommand.ArgsOf<In>, HeldReadingState<T>, Element, AtomRegistry.AtomRegistry>;
 /** All requirements a widget component may declare: Leaf's provided services,
- *  the press of the `ThreadMark` it may draw (`PressMark`), the shared document
- *  `AtomRegistry`, any ancestor widget's `Component.SharedKey`, and what the parts Leaf
- *  offers a widget to draw ask: its field (`WidgetField`), its threads' cards
- *  (`ThreadCards`) and the authored nodes it draws, the seats of the widgets among them
+ *  the press of the `ThreadMark` it may draw (`PressMark`), the sight of its answers
+ *  (`WatchAnswers`), the shared document `AtomRegistry`, any ancestor widget's
+ *  `Component.SharedKey`, and what the parts Leaf offers a widget to draw ask: its
+ *  field (`WidgetField`), its threads' cards (`ThreadCards`) and the authored nodes it
+ *  draws, the seats of the widgets among them
  *  included (`AuthoredRequirements`). The document's root provides those parts' services
  *  and the seats' and Leaf's icon's Features, and a widget sees them as a component sees
  *  whatever its ancestors provide: Effect UI makes what a component provides "available
@@ -303,7 +305,7 @@ export declare function HoldReading<const In extends UiCommand.ArgsInput, T>(arg
  *  the root's tree renders, so its implementation runs with the tree's services as well
  *  as those its Layer was built with (`effect/src/ui/internal/kernel.ts`,
  *  `Context.merge(ctx, found.context)`). */
-type WidgetRequirements = LeafServices | PressMark | AtomRegistry.AtomRegistry | Component.Shared.Any | Component.Requirements<typeof WidgetField> | Component.Requirements<typeof ThreadCards> | AuthoredRequirements;
+type WidgetRequirements = LeafServices | PressMark | WatchAnswers | AtomRegistry.AtomRegistry | Component.Shared.Any | Component.Requirements<typeof WidgetField> | Component.Requirements<typeof ThreadCards> | AuthoredRequirements;
 /** The default-export contract for a Leaf widget module:
  *  `export default MyWidget satisfies WidgetComponent`. */
 export type WidgetComponent = Component.Mountable.Members<any, any, WidgetRequirements>;

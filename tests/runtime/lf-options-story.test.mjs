@@ -7,6 +7,7 @@ import test from "node:test";
 import { Locator, Story, TestHost } from "effect/ui/testing";
 import { Component, Effect, Html, HtmlCommand, Schema } from "/vendor/effect-ui.js";
 import { noop } from "/runtime/lib/effect-helpers.js";
+import { WatchAnswers } from "/runtime/host/answer-digits.js";
 import { Draft, Focus, Leaf, RecordAction } from "/runtime/leaf.js";
 import {
   GroupPageFacts,
@@ -17,6 +18,11 @@ import {
   WriteCell,
 } from "../../packages/default/widgets/lf-options.js";
 import { playTest } from "./effect-test.mjs";
+
+/** The seat's sight of the answers, which all show in a test host. */
+const answersShown = WatchAnswers.toLayer(() =>
+  Effect.succeed({ hides: () => false, show: () => {} }),
+);
 
 /** @param {string} id @param {string} label @param {string} [value] @param {Record<string, string>} [extra] */
 const optionNode = (id, label, value, extra = {}) => ({
@@ -517,6 +523,7 @@ test("Options draws Done pressed state and reports one choice or none", () => {
         yield* play.expect(done).toHaveAttribute("aria-pressed", "false");
         assert.equal(play.root.model().choice?.value, "");
       }),
+    { layer: answersShown },
   );
 });
 
@@ -547,6 +554,7 @@ test("a settled group names its authored selected option when prior picks are in
         yield* play.expect(row).toHaveAttribute("aria-expanded", "true");
         yield* play.expect(Locator.attr("id", "c-pg")).toHaveAttribute("hidden", false);
       }),
+    { layer: answersShown },
   ));
 
 test("Story.explore: Options pick, Done, own-words, and settled disclosure invariants", () => {

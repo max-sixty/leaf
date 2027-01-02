@@ -11,8 +11,8 @@
    owner reports it (key-reading.ts, `checkedScope`), and `parsed` and `pressesOf` share
    the supported modifiers `Mod`, `Alt`, and `Shift`. Unknown modifier names are errors
    rather than bindings that accidentally fire on a bare key. `spell` is the one
-   platform-aware display of a binding. A command id is dotted and lowercase (`COMMAND_ID`), so the
-   current sentence is never used as an identifier. */
+   platform-aware display of a binding. A command id is dotted and holds no space
+   (`COMMAND_ID`), so the current sentence is never used as an identifier. */
 import {
   HtmlKeyboard,
   ListNavigation,
@@ -138,9 +138,10 @@ export const bindingEnabled = (binding: string) =>
   bindingEnabledFor(binding, readAtom(quickShortcutsAtom));
 // Prose is allowed to change; a command's identity is not. A press, a pick from the
 // command reference and a menu row name a command by this id within its scope's address.
-// Dotted, lowercase names keep the namespace visible and rule out accidentally using the
-// current sentence as an identifier.
-export const COMMAND_ID = /^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)+$/;
+// A dotted name keeps the namespace visible, and one without a space rules out accidentally
+// using the current sentence as an identifier. What follows the namespace can hold an id the
+// page's author wrote, as an option's does, so it takes any character an id can.
+export const COMMAND_ID = /^[a-z][a-z0-9-]*\.\S+$/;
 
 // The names `KeyboardEvent.key` gives keys a command can be bound to, as UI Events lists
 // them (https://www.w3.org/TR/uievents-key/): the keys that move, edit, act and lock, then

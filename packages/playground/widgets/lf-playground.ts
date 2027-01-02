@@ -2242,12 +2242,15 @@ export const Playground = Html.component({
           "data-lf-playground-would": wouldBe(node),
         },
       });
+    const commandAt = (button: number) =>
+      button ? `playground.choose-${button + 1}` : "playground.choose";
     const drawSubmit = (node: SourceElement) => {
       const state =
         node === sender && marked ? (matchesSubmitted ? "chosen" : "edited") : "";
       return renderSource(h, node, {
         attrs: {
           [SUBMIT_ATTR]: state,
+          "data-lf-command": commandAt(submits.indexOf(node)),
           "aria-pressed": String(state === "chosen"),
           ...sentAttrs(Boolean(state)),
           "aria-disabled": ready ? undefined : "true",
@@ -2552,7 +2555,7 @@ export const Playground = Html.component({
     const rows: RenderedRow<Msg>[] = titles.map(
       ({ title }, button): RenderedRow<Msg> => {
         return {
-          id: button ? `playground.choose-${button + 1}` : "playground.choose",
+          id: commandAt(button),
           ...(offered
             ? { answer: true }
             : { keys: digits[button] ? [digits[button]] : [] }),

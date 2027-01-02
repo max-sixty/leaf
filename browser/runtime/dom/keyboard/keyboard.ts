@@ -25,7 +25,7 @@ import { contents, registered } from "../../lib/effect-helpers.js";
 import { composingKey } from "../../lib/keys.js";
 import { scrollMoves, userScrollsDown } from "../../shared/scroll-range.js";
 import { isHTML, nativeLayerKind, renderedParent } from "../../shared/shadow-tree.js";
-import { MODIFIER_KEYS, scrollsUp } from "../control-selectors.js";
+import { MODIFIER_KEYS, PRESSES, scrollsUp } from "../control-selectors.js";
 import { onLocationChange } from "../focus.js";
 import { deepFocus } from "../focus-targets.js";
 import {
@@ -278,7 +278,8 @@ const CloseRequests = Component.define({
    so it says it ran as a press does (`sayRan`), with the command's words and whether
    it takes the user somewhere. A control that only asks for a command by its address,
    as a menu row or a tab does, stands in no scope offering it, and `askKey` says it
-   ran. */
+   ran. A click on a control inside one that names a command, as a link in an option,
+   is that control's. */
 const KEY_COMMAND = "data-lf-command";
 const clickedCommands: Subscription.Subscription<never, AtomRegistry.AtomRegistry> =
   Subscription.make("clicked-commands", [], () =>
@@ -293,7 +294,8 @@ const clickedCommands: Subscription.Subscription<never, AtomRegistry.AtomRegistr
             .composedPath()
             .find(
               (node): node is Element =>
-                node instanceof Element && node.hasAttribute(KEY_COMMAND),
+                node instanceof Element &&
+                (node.hasAttribute(KEY_COMMAND) || node.matches(PRESSES)),
             );
           if (
             !control ||

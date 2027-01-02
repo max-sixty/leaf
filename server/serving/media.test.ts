@@ -11,7 +11,7 @@ import { readEvents } from "../records/events";
 import { checkSource } from "../records/source-checks";
 import { cmdStamp } from "../records/stamping";
 import { sha256Hex } from "../storage/state-home";
-import { cmdMedia } from "./media";
+import { cmdMedia, mediaName } from "./media";
 import { startPageServer } from "./page-server";
 import { SIMPLE_PAGE, makePageRunner } from "../records/contract-test-helpers";
 
@@ -86,6 +86,58 @@ describe("serving/media & message media doors", () => {
           }),
         { stamp: true },
       ),
+  );
+
+  it.live("keeps a cited source as text or a PDF, and serves no file beside it", () =>
+    inPage(
+      "leaf-media-source-",
+      (pageDir, dir) =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const markup = "<!doctype html><p>Café</p><script>leak()</script>";
+          const contents = {
+            "saved.html": markup,
+            "notes.md": "# Café",
+            "paper.pdf": "%PDF-1.4",
+            "private.md": "not cited",
+            "picture.txt": "GIF\0",
+          };
+          for (const [name, text] of Object.entries(contents))
+            yield* fs.writeFileString(pathService.join(dir, name), text);
+          const copied = yield* cmdMedia(
+            pageDir,
+            ["saved.html", "notes.md", "paper.pdf"].map((name) =>
+              pathService.join(dir, name),
+            ),
+          );
+          const server = yield* startPageServer({ pageDir });
+          const open = (path: string) =>
+            Effect.promise(async () => {
+              const got = await fetch(`${server.origin}${server.pageRoot}${path}`, {
+                headers: { Cookie: `${server.cookieName}=${server.token}` },
+              });
+              return [got.status, got.headers.get("content-type"), await got.text()];
+            });
+          assert.deepStrictEqual(
+            yield* Effect.forEach(copied, ({ path }) => open(path)),
+            [
+              [200, "text/plain; charset=utf-8", markup],
+              [200, "text/plain; charset=utf-8", "# Café"],
+              [200, "application/pdf", "%PDF-1.4"],
+            ],
+          );
+          const uncopied = mediaName(encoder.encode(contents["private.md"]), ".txt");
+          assert.strictEqual((yield* open(`/media/${uncopied}`))[0], 404);
+
+          const refused = yield* Effect.flip(
+            cmdMedia(pageDir, [pathService.join(dir, "picture.txt")]),
+          );
+          assert.instanceOf(refused, RefusedError);
+          assert.include(refused.reason, "picture.txt: not text");
+        }),
+      { stamp: true },
+    ),
   );
 
   it.live(

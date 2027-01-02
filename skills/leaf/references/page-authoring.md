@@ -47,7 +47,8 @@ together? What should hold still as they change one thing? Put what they
 compare side by side in a container with the class `lf-compare` (its entry in
 the page reference says how), which keeps matching parts, such as captions and
 pictures, level when one side’s text wraps to more lines. Let them see the
-effect where they act, and make it clear which action sends you an answer
+effect of what they set wherever the page states the result, its heading and
+opening included, and make it clear which action sends you an answer
 (`authoring-questions.md`). A control for exploring the page can stay local.
 
 ## Show what a claim rests on
@@ -68,10 +69,30 @@ find the result they need. What would they have to remember across a
 scroll or a click? Weigh that cost against the attention a detail takes
 when it stays in view.
 
+The user may read the page days after you write it, or in a tab left open overnight. A
+“Today” or “23 days to go” that you typed, or that your script drew once, is then wrong.
+So type neither, even over the list of what to do today. Name the day by its date, and let
+an `lf-age` beside it or around it say how far off it is, in a label as much as in a
+heading:
+
+```html
+<h2>Sunday 10 January <lf-age datetime="2027-01-10"></lf-age></h2>
+<li>
+  Call the broadband company
+  <span class="due"><lf-age datetime="2027-01-10">Sun 10 Jan</lf-age></span>
+</li>
+```
+
 Link each pull request, issue, commit, URL, and file or source line with a known
 destination in every section, decision and reply that names it, since the user may reach
 that one first and opens what it names to check it. A link to an `id` on the page
-previews its target on hover or focus.
+previews its target on hover or focus. For a saved file you cite, link the path that
+`leaf page media <page> <file>` prints, followed by `#:~:text=` and the words you rest on,
+percent-encoded, which the browser opens it at. For a PDF, put the page first, as in
+`#page=2:~:text=`. Say beside the link which page or section the words are in, for a
+browser that opens the file at its start or downloads it. A saved web page opens as its
+markup, so pick words with no tag or entity among them. The command copies the whole
+file, so whoever opens the page can read all of it.
 
 ## Read the page reference
 

@@ -4,7 +4,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
 {
   "budget_summary": {
     "delivery_clauses_distinct_count": 35,
-    "delivery_clauses_distinct_total_chars": 15460,
+    "delivery_clauses_distinct_total_chars": 15646,
     "delivery_framing_chars": {
       "cut_short": 171,
       "inline_opening": 79,
@@ -19,7 +19,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "line_fork_idle": 998,
       "line_fork_running": 1059,
       "summary_fork": 2291,
-      "turn_end_check_static_without_page_text": 8016,
+      "turn_end_check_static_without_page_text": 8140,
     },
     "lifecycle_notices_chars": {
       "session_start_compact": 358,
@@ -55,34 +55,34 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
         "events_bytes": 770,
         "handling_bytes": 1828,
         "threads_bytes": 2,
-        "total_bytes": 3018,
+        "total_bytes": 3006,
       },
       "comment_single": {
         "events_bytes": 517,
-        "handling_bytes": 3856,
+        "handling_bytes": 4042,
         "threads_bytes": 454,
-        "total_bytes": 5248,
+        "total_bytes": 5426,
       },
       "reply_with_dead_progress_and_summary": {
         "events_bytes": 486,
-        "handling_bytes": 3993,
+        "handling_bytes": 4179,
         "threads_bytes": 1033,
-        "total_bytes": 6014,
+        "total_bytes": 6190,
       },
       "resolve_only": {
         "events_bytes": 287,
         "handling_bytes": 330,
         "threads_bytes": 456,
-        "total_bytes": 1458,
+        "total_bytes": 1452,
       },
     },
     "typical_event_clause_chars": {
-      "action_in_thread": 3962,
+      "action_in_thread": 4148,
       "action_page_question": 1772,
-      "comment_untitled": 3803,
-      "edit_rewrite": 4035,
-      "reaction_on_reply": 4532,
-      "reply_titled": 3929,
+      "comment_untitled": 3989,
+      "edit_rewrite": 4221,
+      "reaction_on_reply": 4718,
+      "reply_titled": 4115,
       "resolve": 317,
     },
     "wakes_chars": {
@@ -626,7 +626,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "applies_to": [
         "answering.reply",
       ],
-      "chars": 3274,
+      "chars": 3460,
       "opening": "If the event asks for work, post one line in its thread",
       "when": [
         "always",
@@ -833,11 +833,11 @@ The backfill moves to Tuesdays.",
       "answer_form": 583,
       "guidance_paragraphs": {
         "conversation-loop.md: For an action you take once the user agrees": 660,
-        "conversation-loop.md: The user's **Questions** list holds": 621,
+        "conversation-loop.md: The user's **Questions** list holds": 745,
       },
-      "total_static_chars": 8016,
+      "total_static_chars": 8140,
       "turn_end_check_md": 6152,
-      "writer_system": 6560,
+      "writer_system": 7092,
     },
   },
   "lifecycle_notices": {

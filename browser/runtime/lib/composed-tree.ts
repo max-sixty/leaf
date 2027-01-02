@@ -21,7 +21,7 @@ export const hostIn = <N extends Node>(
 };
 
 /** Whether `node` is inside `root`, or `root` itself, climbing across shadow boundaries. */
-export const under = (
+export const isWithin = (
   node: Node | null | undefined,
   root: Node | null | undefined,
 ): boolean => {

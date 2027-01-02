@@ -100,7 +100,7 @@ import { THREAD_CARD } from "../../records/thread/outlets.js";
 import { MARGIN_REACTIONS } from "../margin-reactions.js";
 import { ROOT_LANE, type LaneHome } from "./margin-carriers.js";
 import { clusterMarginEntries } from "./margin-roving.js";
-import { offerAttributes, buttonAttributes } from "../../lib/controls.js";
+import { controlAttributes, buttonAttributes } from "../../lib/controls.js";
 import { actionClass } from "../../shared/control-faces.js";
 import { inlineText } from "../../lib/inline.js";
 import { clamp } from "../../lib/rect.js";
@@ -343,7 +343,7 @@ function relation(choice: Choice | null | undefined, opens: boolean) {
 // the class every margin entry wears. Its offer, role and tab stop are its entry's
 // (`entryAttributes`), drawn after these.
 const readingAttributes = (className: string) =>
-  offerAttributes("span", `${actionClass("entry", className)} lf-margin-entry`);
+  controlAttributes("span", `${actionClass("entry", className)} lf-margin-entry`);
 
 // A node the row's last commit drew, by its ref, or null.
 const found = <N extends Element>(ref: Renderer.Ref<N>) =>

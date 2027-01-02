@@ -219,9 +219,11 @@ const sessionNow = (
 ): string => {
   if (running.length === 0) {
     return midTurn
-      ? "The conversation above ends partway through the session's turn. The session " +
-          "has since begun the next thing it was going to do, such as writing a file, " +
-          "which you can't see. It reads the message once that step has run to its end."
+      ? "The session is partway through a turn, on a step the conversation above doesn't " +
+          "show, such as writing a file. What the user asked for in the turn may not be " +
+          "shown either, but the session knows it, so where you can't tell what the message " +
+          "refers to, say it in the user's words. It reads the message once that step has " +
+          "run to its end, so whatever it does about the message comes after that step."
       : "The session's turn has ended, and it reads the message now.";
   }
   const calls = running

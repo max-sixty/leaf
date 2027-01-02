@@ -364,10 +364,10 @@ const testLineRulesAndRaces = Effect.fnUntraced(function* ({ dir }: AgentsEnvCtx
   assert.include(followPrompt, "In `forks._line`.");
   assert.include(followPrompt, 'Bash command: "pytest -x" description: "tests"');
 
-  // Between tool calls, the fork hears that the session is partway through its turn.
+  // Between tool calls, the fork hears that the session is partway through a turn.
   assert.include(
     forkPrompt((yield* lineAsk("s1", basis(pNext, q1.id, followUp.id), []))[0]),
-    "partway through the session's turn",
+    "partway through a turn",
   );
 
   // Round stays immutable across later agent edits of an earlier answer.

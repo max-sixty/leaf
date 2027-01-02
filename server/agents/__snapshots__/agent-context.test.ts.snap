@@ -18,7 +18,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
     "fork_prompts_static_chars": {
       "line_fork_idle": 1017,
       "line_fork_running": 1147,
-      "line_fork_writing": 1185,
+      "line_fork_writing": 1351,
       "summary_fork": 2104,
       "turn_end_check_static_without_page_text": 6237,
     },
@@ -861,7 +861,7 @@ This message comes from Leaf, not the user. The user just wrote in a thread on a
 
 Every tool call is denied here, so don't call tools, and reply straight away without thinking it over.
 
-The conversation above ends partway through the session's turn. The session has since begun the next thing it was going to do, such as writing a file, which you can't see. It reads the message once that step has run to its end. The whole thread, as Leaf delivers it; "events" are the user's messages, oldest first:
+The session is partway through a turn, on a step the conversation above doesn't show, such as writing a file. What the user asked for in the turn may not be shown either, but the session knows it, so where you can't tell what the message refers to, say it in the user's words. It reads the message once that step has run to its end, so whatever it does about the message comes after that step. The whole thread, as Leaf delivers it; "events" are the user's messages, oldest first:
 
 <thread-json>
 

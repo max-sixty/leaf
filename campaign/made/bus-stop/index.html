@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Bus stop poster</title>
+<meta name="description" content="Try four settings on a bus stop timetable poster and see it from arm's length and from two metres.">
+<link rel="stylesheet" href="/page/styles.css">
+<script type="module" src="/page/poster.js"></script>
+</head>
+<body>
+<main>
+<header id="top">
+  <h1>A bus stop timetable that older passengers can read</h1>
+  <p>Change the settings and watch one A3 poster from both distances. Sit with your screen at arm’s length, about 60&nbsp;cm away. The stop and its times are invented: <a href="#own">put yours in</a> before you choose a type size.</p>
+</header>
+<lf-playground id="poster" label="Which timetable poster should we print?">
+<div class="bench">
+  <form id="poster-form" class="rail">
+    <fieldset id="set-group">
+      <legend>Group the times <span>largest type that fits</span></legend>
+      <label id="group-route" class="opt pic"><input type="radio" name="group" value="route" checked><svg class="ico" viewBox="0 0 46 38" aria-hidden="true"><rect x="2" y="2" width="8" height="4" fill="#1b4fa8"/><rect x="2" y="8" width="6" height="2.5" fill="currentColor"/><rect x="11" y="8" width="6" height="2.5" fill="currentColor"/><rect x="20" y="8" width="6" height="2.5" fill="currentColor"/><rect x="29" y="8" width="6" height="2.5" fill="currentColor"/><rect x="38" y="8" width="6" height="2.5" fill="currentColor"/><rect x="2" y="14" width="8" height="4" fill="#b3261e"/><rect x="2" y="20" width="6" height="2.5" fill="currentColor"/><rect x="11" y="20" width="6" height="2.5" fill="currentColor"/><rect x="20" y="20" width="6" height="2.5" fill="currentColor"/><rect x="29" y="20" width="6" height="2.5" fill="currentColor"/><rect x="2" y="26" width="8" height="4" fill="#0b6b3a"/><rect x="2" y="32" width="6" height="2.5" fill="currentColor"/><rect x="11" y="32" width="6" height="2.5" fill="currentColor"/><rect x="20" y="32" width="6" height="2.5" fill="currentColor"/></svg><span class="nm">By route<small>Your bus, then its times</small></span><span class="lim" id="lim-group-route"></span></label>
+      <label id="group-day" class="opt pic"><input type="radio" name="group" value="day"><svg class="ico" viewBox="0 0 46 38" aria-hidden="true"><rect x="2" y="2" width="42" height="1.6" fill="currentColor"/><rect x="2" y="5.0" width="5" height="2" fill="#1b4fa8"/><rect x="11" y="5.0" width="6" height="2" fill="currentColor"/><rect x="20" y="5.0" width="6" height="2" fill="currentColor"/><rect x="29" y="5.0" width="6" height="2" fill="currentColor"/><rect x="38" y="5.0" width="6" height="2" fill="currentColor"/><rect x="2" y="7.8" width="5" height="2" fill="#b3261e"/><rect x="11" y="7.8" width="6" height="2" fill="currentColor"/><rect x="20" y="7.8" width="6" height="2" fill="currentColor"/><rect x="29" y="7.8" width="6" height="2" fill="currentColor"/><rect x="2" y="10.6" width="5" height="2" fill="#0b6b3a"/><rect x="11" y="10.6" width="6" height="2" fill="currentColor"/><rect x="20" y="10.6" width="6" height="2" fill="currentColor"/><rect x="2" y="14" width="42" height="1.6" fill="currentColor"/><rect x="2" y="17.0" width="5" height="2" fill="#1b4fa8"/><rect x="11" y="17.0" width="6" height="2" fill="currentColor"/><rect x="20" y="17.0" width="6" height="2" fill="currentColor"/><rect x="29" y="17.0" width="6" height="2" fill="currentColor"/><rect x="38" y="17.0" width="6" height="2" fill="currentColor"/><rect x="2" y="19.8" width="5" height="2" fill="#b3261e"/><rect x="11" y="19.8" width="6" height="2" fill="currentColor"/><rect x="20" y="19.8" width="6" height="2" fill="currentColor"/><rect x="29" y="19.8" width="6" height="2" fill="currentColor"/><rect x="2" y="22.6" width="5" height="2" fill="#0b6b3a"/><rect x="11" y="22.6" width="6" height="2" fill="currentColor"/><rect x="20" y="22.6" width="6" height="2" fill="currentColor"/><rect x="2" y="26" width="42" height="1.6" fill="currentColor"/><rect x="2" y="29.0" width="5" height="2" fill="#1b4fa8"/><rect x="11" y="29.0" width="6" height="2" fill="currentColor"/><rect x="20" y="29.0" width="6" height="2" fill="currentColor"/><rect x="29" y="29.0" width="6" height="2" fill="currentColor"/><rect x="2" y="31.8" width="5" height="2" fill="#b3261e"/><rect x="11" y="31.8" width="6" height="2" fill="currentColor"/><rect x="20" y="31.8" width="6" height="2" fill="currentColor"/></svg><span class="nm">By part of day<small>Morning to evening</small></span><span class="lim" id="lim-group-day"></span></label>
+      <label id="group-hour" class="opt pic"><input type="radio" name="group" value="hour"><svg class="ico" viewBox="0 0 46 38" aria-hidden="true"><rect x="2" y="2" width="12" height="4" fill="#1b4fa8"/><rect x="2" y="9.0" width="12" height="2.3" fill="currentColor"/><rect x="2" y="13.6" width="12" height="2.3" fill="currentColor"/><rect x="2" y="18.2" width="12" height="2.3" fill="currentColor"/><rect x="2" y="22.799999999999997" width="12" height="2.3" fill="currentColor"/><rect x="2" y="27.4" width="12" height="2.3" fill="currentColor"/><rect x="2" y="32.0" width="12" height="2.3" fill="currentColor"/><rect x="17" y="2" width="12" height="4" fill="#b3261e"/><rect x="17" y="9.0" width="6" height="2.3" fill="currentColor"/><rect x="17" y="13.6" width="6" height="2.3" fill="currentColor"/><rect x="17" y="18.2" width="6" height="2.3" fill="currentColor"/><rect x="17" y="22.799999999999997" width="6" height="2.3" fill="currentColor"/><rect x="17" y="27.4" width="6" height="2.3" fill="currentColor"/><rect x="17" y="32.0" width="6" height="2.3" fill="currentColor"/><rect x="32" y="2" width="12" height="4" fill="#0b6b3a"/><rect x="32" y="13.6" width="6" height="2.3" fill="currentColor"/><rect x="32" y="22.799999999999997" width="6" height="2.3" fill="currentColor"/><rect x="32" y="32.0" width="6" height="2.3" fill="currentColor"/></svg><span class="nm">Hour by hour<small>A column for each route</small></span><span class="lim" id="lim-group-hour"></span></label>
+    </fieldset>
+    <fieldset id="set-clock">
+      <legend>Clock</legend>
+      <label id="clock-12" class="opt"><input type="radio" name="clock" value="12" checked><span class="nm">12 hour, 2:35pm</span><span class="lim" id="lim-clock-12"></span></label>
+      <label id="clock-24" class="opt"><input type="radio" name="clock" value="24"><span class="nm">24 hour, 14:35</span><span class="lim" id="lim-clock-24"></span></label>
+    </fieldset>
+    <fieldset id="set-map" class="pair">
+      <legend>Map</legend>
+      <label id="map-no" class="opt"><input type="radio" name="map" value="no" checked><span class="nm">No map</span><span class="lim" id="lim-map-no"></span></label>
+      <label id="map-yes" class="opt"><input type="radio" name="map" value="yes"><span class="nm">Map</span><span class="lim" id="lim-map-yes"></span></label>
+    </fieldset>
+    <fieldset id="set-size">
+      <legend>Type size of the times <span class="pt"><output for="size">28</output></span></legend>
+      <input type="range" id="size" name="size" min="18" max="60" value="28" aria-label="Type size of the times, in points">
+      <p id="fit" role="status"></p>
+      <button id="use-max" type="button" commandfor="poster" command="--set" value="size=28">Use the largest that fits</button>
+    </fieldset>
+    <footer>
+      <button id="send" class="send">Send this one to print</button>
+      <p>I’ll make it into an A3 PDF for your printer. If the invented times are still on it, I’ll ask for yours first.</p>
+    </footer>
+  </form>
+  <div class="views">
+    <form id="view-form">
+      <fieldset id="set-eyes">
+        <legend>Seen with</legend>
+        <label id="eyes-clear"><input type="radio" name="eyes" value="clear" checked> Clear sight</label>
+        <label id="eyes-weak"><input type="radio" name="eyes" value="weak"> Weaker sight (6/12)</label>
+      </fieldset>
+      <details id="check">
+        <summary>Match your screen</summary>
+        <div class="pop">
+          <p>Hold a bank card flat on the screen and drag until the outline is the same size. Laptop screens usually need it larger.</p>
+          <input type="range" id="ppmm" name="ppmm" min="2.8" max="7.5" step="0.02" value="3.78" aria-label="Size of the card outline">
+          <div id="card" aria-hidden="true">Bank card</div>
+        </div>
+      </details>
+    </form>
+    <div class="panes">
+      <figure id="near-view">
+        <figcaption><strong>From arm’s length</strong> <span>Life size. Scroll to move over it.</span></figcaption>
+        <div class="wall" id="near-wall" tabindex="0" role="region" aria-label="Poster from arm’s length"><div class="stage" id="near"></div></div>
+      </figure>
+      <figure id="far-view">
+        <figcaption><strong>From two metres</strong> <span>The whole sheet</span></figcaption>
+        <div class="wall" id="far-wall"><div class="stage" id="far"></div></div>
+      </figure>
+    </div>
+    <table id="reach">
+      <thead><tr><th scope="col">With weaker sight (6/12)</th><th scope="col">Height on paper</th><th scope="col">Easy to read up to</th><th scope="col">Can just be made out at</th></tr></thead>
+      <tbody id="reach-rows"></tbody>
+    </table>
+  </div>
+</div>
+<section id="own">
+  <h2>Put your own stop on it</h2>
+  <p>Type or paste times in the 24-hour clock, such as 14:35, with a space or a new line between them. They go with the poster you send.</p>
+  <label class="stop">Stop name<input form="poster-form" name="stop" value="Market Square"></label>
+  <div class="own-routes">
+        <fieldset id="own-1" class="own-route blue">
+          <legend>Route 1</legend>
+          <label class="num">Number<input form="poster-form" name="r1no" value="4" maxlength="4"></label>
+          <label class="dest">Goes to<input form="poster-form" name="r1to" value="Railway Station"></label>
+          <label class="wide">Calls at, in order<input form="poster-form" name="r1via" value="High Street, Library, Town Hall"></label>
+          <label class="wide">Monday to Saturday<textarea form="poster-form" name="r1times" rows="5">7:05 7:35 8:05 8:35 9:05 9:35 10:05 10:35 11:05 11:35 12:05 12:35 13:05 13:35 14:05 14:35 15:10 15:40 16:10 16:40 17:10 17:40 18:10 19:10 20:10</textarea></label>
+          <label class="wide">Sunday, or leave empty<textarea form="poster-form" name="r1sun" rows="2">10:10 11:10 12:10 13:10 14:10 15:10 16:10</textarea></label>
+        </fieldset>
+        <fieldset id="own-2" class="own-route red">
+          <legend>Route 2</legend>
+          <label class="num">Number<input form="poster-form" name="r2no" value="7" maxlength="4"></label>
+          <label class="dest">Goes to<input form="poster-form" name="r2to" value="Hospital"></label>
+          <label class="wide">Calls at, in order<input form="poster-form" name="r2via" value="Health Centre, Park Road, College"></label>
+          <label class="wide">Monday to Saturday<textarea form="poster-form" name="r2times" rows="5">7:20 8:20 9:20 10:20 11:20 12:20 13:20 14:20 15:25 16:25 17:25 18:25</textarea></label>
+          <label class="wide">Sunday, or leave empty<textarea form="poster-form" name="r2sun" rows="2"></textarea></label>
+        </fieldset>
+        <fieldset id="own-3" class="own-route green">
+          <legend>Route 3</legend>
+          <label class="num">Number<input form="poster-form" name="r3no" value="12" maxlength="4"></label>
+          <label class="dest">Goes to<input form="poster-form" name="r3to" value="Riverside"></label>
+          <label class="wide">Calls at, in order<input form="poster-form" name="r3via" value="Church Lane, Garden Centre, Mill Bridge"></label>
+          <label class="wide">Monday to Saturday<textarea form="poster-form" name="r3times" rows="5">9:50 11:50 13:50 15:55 17:55</textarea></label>
+          <label class="wide">Sunday, or leave empty<textarea form="poster-form" name="r3sun" rows="2"></textarea></label>
+        </fieldset>
+  </div>
+  <p id="own-status" role="status"></p>
+</section>
+<section id="basis">
+  <h2>What the two views assume</h2>
+  <p>The left view is the real size of the print. The right one is three tenths of that, because something 2&nbsp;m away looks as big as something three tenths its size at 60&nbsp;cm. Both depend on <em>Match your screen</em>.</p>
+  <p>Weaker sight is a person who can just read the 6/12 line of an optician’s chart with their glasses on. The blur is an estimate of that, and adds to your own eyesight. “Easy to read” allows letters twice the smallest size they can make out. Glare, poor light and cataracts make it worse, so tape a print up at the stop and try it with a few passengers before you order more.</p>
+</section>
+</lf-playground>
+</main>
+</body>
+</html>

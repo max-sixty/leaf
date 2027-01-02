@@ -1333,6 +1333,36 @@ test(
   },
 );
 
+// Firefox draws a caret beside the empty span that hides a line's indent in the line's
+// first word, which CodeMirror read back as a move there.
+test(
+  "a held ArrowLeft crosses a line's hidden indent to the draft's start",
+  { tag: "@firefox" },
+  async ({ page, serve }) => {
+    const source = "> - Item\n>\n>       A\n>       \n>       B";
+    await serveDraft(
+      serve,
+      page,
+      "Draft indent",
+      oneDraft("Draft indent", "indent", source),
+      { roots: true },
+    );
+    const field = await openEdit(page, "indent");
+    await rendered(page);
+    await setCaret(field, source.length);
+    let [at] = await readCaret(field);
+    for (let next = -1; next !== at;) {
+      if (next >= 0) at = next;
+      await page.keyboard.press("ArrowLeft");
+      await rendered(page);
+      [next] = await readCaret(field);
+      expect(next, `ArrowLeft from ${at}`).toBeLessThanOrEqual(at);
+    }
+    expect(at).toBe(0);
+    await page.keyboard.press("Escape");
+  },
+);
+
 test(
   "keys at the edge of a draft's words act on what it shows",
   { tag: "@firefox" },

@@ -83,6 +83,7 @@ import {
   renderedParent,
   renderedUnder,
   skipped,
+  skipper,
 } from "../../shared/shadow-tree.js";
 import { anchoringIsReady } from "../../readings/anchor-resolution.js";
 import { exposes } from "../../readings/key-badges/exposes.js";
@@ -567,11 +568,21 @@ export class PageFinder extends Context.Service<PageFinder, PageFinderService>()
         const ranges = Object.freeze(found.map(matchRange));
         return { query, reading, found, ranges, active: -1 };
       };
+      // Words in a box whose content the browser skips, as `content-visibility: auto` or a
+      // closed disclosure has it, stand above the window or below it with the box, which is
+      // asked for them, since asking for theirs lays it out.
+      const bottomOf = (match: Match) => {
+        const parent = renderedParent(match[0]!.node);
+        const box = (parent && skipper(parent))?.getBoundingClientRect();
+        return box && (box.bottom <= 0 || box.top >= 0)
+          ? box.bottom
+          : segmentsBox(match).bottom;
+      };
       // Words land on the first match from the top of the window down, else the first.
       const firstOf = (found: readonly Match[]) =>
         found.length
           ? Math.max(
-              found.findIndex((match) => segmentsBox(match).bottom > 0),
+              found.findIndex((match) => bottomOf(match) > 0),
               0,
             )
           : -1;

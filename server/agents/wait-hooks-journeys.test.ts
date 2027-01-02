@@ -233,11 +233,13 @@ describe("agents/wait-hooks-journeys", () => {
                   `- ${codexPage}: the Codex page is still live. Keep this turn active and poll the existing shell session running \`leaf wait\`, alone or after \`leaf delivery ack\`, with \`write_stdin\`.`,
               });
               assert.isNull(yield* codexStop({ stop_hook_active: true }));
+              const c = yield* appendComment(codexPage, "Check this.");
+              const again = (yield* codexStop({ stop_hook_active: true }))!;
+              assert.include(again.reason, "leaf delivery read");
 
               yield* (yield* Sessions).promptTurn("codex-thread");
-              const c = yield* appendComment(codexPage, "Check this.");
               const withInput = (yield* codexStop())!;
-              assert.include(withInput.reason, "1 update you haven't picked up.");
+              assert.include(withInput.reason, "leaf delivery read");
               assert.include(
                 withInput.reason,
                 "running `leaf wait`, alone or after `leaf delivery ack`",
@@ -258,6 +260,7 @@ describe("agents/wait-hooks-journeys", () => {
               yield* leases
                 .supersede(waitLease, { path: "/leaf", protocol: KERNEL_PROTOCOL })
                 .pipe(Scope.provide(adapterScope));
+              yield* (yield* Sessions).promptTurn("codex-thread");
               assert.isNull(yield* codexStop());
               yield* Scope.close(adapterScope, Exit.void);
               yield* Scope.close(waitScope, Exit.void);

@@ -683,9 +683,10 @@ export class HookTransport extends Context.Service<
         }
 
         // Codex prints all that Stop hands the turn, over the answer the user is reading.
-        // So its adapter starts the next turn with what came meanwhile, and a pointer the
-        // turn never read is handed to it again as a pointer.
-        const defer =
+        // So where its adapter watches the page, that starts the next turn with what came
+        // meanwhile, and Stop hands over anything else as a pointer: one the turn never
+        // read, and input that no adapter would carry.
+        const printed =
           event === "Stop" &&
           plans.some((plan) => harnesses.specFor(plan.harness.name).adapter);
         const batches: Array<DeliveryBatch> = [];
@@ -693,7 +694,8 @@ export class HookTransport extends Context.Service<
           if (plan.batch === null || watches) continue;
           const cut = through[plan.page] ?? 0;
           const pointed = plan.pending.some((item) => item.seq <= cut);
-          if (pointed ? event !== "Stop" || repeated : defer) continue;
+          if (pointed ? event !== "Stop" || repeated : printed && plan.watched)
+            continue;
           batches.push(plan.batch);
         }
 
@@ -737,7 +739,7 @@ export class HookTransport extends Context.Service<
             attention,
             expected,
             remaining,
-            defer,
+            printed,
           );
         } else if (attention.length > 0) {
           message = attention.join("\n");

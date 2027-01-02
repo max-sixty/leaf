@@ -1,5 +1,6 @@
 /* Generated from registry.json by `leaf package types` — do not edit by hand. */
 export type DataChoice = { "value": string; "options": ReadonlyArray<{ "value": string; "label": string; }>; "disabled": boolean; };
+export type DataRows = ReadonlyArray<string>;
 export type DataValues = { [key: string]: string | number | boolean | null | ReadonlyArray<string>; };
 export type DataFileList = { "files": ReadonlyArray<{ "path": string; "key"?: string; "status"?: "added" | "modified" | "deleted" | "renamed"; "additions"?: number; "deletions"?: number; }>; "current"?: string; };
 export type DataTextDocument = string | { "key"?: string; "name": string; "text": string; "revision"?: string; };

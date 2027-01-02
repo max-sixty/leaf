@@ -4,7 +4,7 @@
  * Questions, Tasks, and Done read from `Work`. Authored `<lf-open-item>`
  * children supply only what core does not model (`call`, `proposal`, and external
  * `done`). A single-choice `<lf-options>` with one `.lf-recommended` option surfaces
- * under Recommended with a `command="--choose"` button.
+ * under Recommended with a `command="--set"` button.
  *
  * Dismissals are two sets, because `invalidated` reaches only elements. `dismiss`
  * holds the ids of dismissed `<lf-open-item>`s. `clear` holds ended `Work` rows as
@@ -867,7 +867,7 @@ const OpenItems = Html.component({
           ? h.button
               .attrs(buttonAttributes("answer", "lf-oi-take"))
               .attr("commandfor", rec.optionsId)
-              .attr("command", "--choose")
+              .attr("command", "--set")
               .attr("value", rec.value)
               .attr("disabled", readonly ? "" : undefined)
               .on("click", Message.TookRec({ focusNext }))

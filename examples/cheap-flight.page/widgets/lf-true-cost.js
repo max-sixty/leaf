@@ -35,7 +35,7 @@ const TrueCost = Html.component({
       $.run(
         Invoke.make({
           to: $.props.attrs.for,
-          command: "--choose",
+          command: "--set",
           value: id,
           label: `Chose “${name}”`,
         }),

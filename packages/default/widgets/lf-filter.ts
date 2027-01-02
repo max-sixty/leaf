@@ -32,6 +32,7 @@ import {
   type SourceElement,
   type SourceNode,
   sourceText,
+  Tell,
   widgetProps,
 } from "/runtime/leaf.js";
 import { listenEvents } from "/runtime/lib/effect-helpers.js";
@@ -758,6 +759,13 @@ export const Filter = Html.component({
           : null,
       ]);
 
+    // What another widget reads: the rows that match, whether or not Find has brought
+    // back another.
+    const matching = directRows
+      ? [...directRows.keys()].flatMap(({ attrs: { id } }, i) =>
+          id && passes(entries[i]!) ? [id] : [],
+        )
+      : entries.filter((entry) => passes(entry)).map(({ key }) => key);
     const attrs = (node: SourceElement) =>
       visibleDirect.has(node.key)
         ? {}
@@ -803,7 +811,13 @@ export const Filter = Html.component({
     })[0];
 
     return renderHost(h, (root) =>
-      root.onMount(Watch(unread ? { unread } : {})).children(tools, renderedChildren),
+      root
+        .onMount(Watch(unread ? { unread } : {}))
+        .children(
+          tools,
+          renderedChildren,
+          Tell(h, { key: "rows", props: { outputs: { rows: matching } } }),
+        ),
     );
   },
 });

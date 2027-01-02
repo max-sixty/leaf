@@ -8,7 +8,7 @@ export const minuteOf = (time) => {
 export const clock = (minute) =>
   `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
 
-/** A stretch as the chart's `--show` command carries it, "14:07/14:19", and back:
+/** A stretch as the chart's `--set` command carries it, "14:07/14:19", and back:
  *  null for words that name none. */
 export const spell = ({ from, to }) => `${from}/${to}`;
 export const readStretch = (words) => {

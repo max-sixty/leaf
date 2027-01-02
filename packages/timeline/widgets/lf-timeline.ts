@@ -45,6 +45,7 @@ import {
   renderHost,
   Kept,
   Leaf,
+  Tell,
   srOnly,
   type SourceElement,
   type SourceNode,
@@ -316,6 +317,8 @@ const StepReach = Html.ref("Timeline.step-reach", "span");
 export const TimelineMessage = UiSchema.TaggedEnum({
   PressedStepControl: { step: Schema.Number },
   PickedStep: { step: Schema.Number },
+  /** Another widget asks for the step an event stands at, or for none. */
+  Asked: { event: Schema.String },
   RevealedEvent: { trip: Schema.Number, key: Schema.String },
   FocusedStep: { step: Schema.Number },
   BlurredStep: { step: Schema.Number },
@@ -516,7 +519,9 @@ export const Timeline = Html.component({
       onChange: (ask) =>
         ask?._tag === "Show"
           ? TimelineMessage.RevealedEvent({ trip: ask.id, key: ask.key })
-          : undefined,
+          : ask?._tag === "Invoke" && ask.command === "--set"
+            ? TimelineMessage.Asked({ event: ask.value })
+            : undefined,
       report: (model) => ({ shown: model.shown }),
     },
   },
@@ -539,6 +544,10 @@ export const Timeline = Html.component({
       $.model.focusedStep === step ? $.evolve({ focusedStep: null }) : $.model,
     PressedStepControl: ($, { step }) => selectStep($, step, true),
     PickedStep: ($, { step }) => selectStep($, step, false),
+    Asked: ($, { event: id }) => {
+      const event = readTimeline($.props).events.find((each) => each.id === id);
+      return event || !id ? selectStep($, event?.step ?? -1, false) : $.model;
+    },
     RevealedEvent: ($, { trip, key }) => {
       const event = readTimeline($.props).events.find(
         ({ id }) => `event:${id}` === key,
@@ -662,6 +671,21 @@ export const Timeline = Html.component({
         )
         .children(
           withKeys(h, steps, (keys) => [
+            Tell(h, {
+              key: "choice",
+              props: {
+                outputs: {
+                  choice: {
+                    value: step ? reading.events[step.events[0]!]!.id : "",
+                    options: reading.events.map(({ id, label }) => ({
+                      value: id,
+                      label,
+                    })),
+                    disabled: false,
+                  },
+                },
+              },
+            }),
             h.div
               .attrs(offerAttributes("div", "lf-timeline-controls"))
               .attr("role", "group")

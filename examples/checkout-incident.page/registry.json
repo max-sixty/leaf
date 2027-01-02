@@ -5,7 +5,7 @@
       "stretch": {
         "description": "The stretch of the hour being read: it takes in the minute `from` and stops at `to`.",
         "instructions": {
-          "producer": "Take the invoker command `--show`, whose button's `value` is a stretch written `14:07/14:19`: cut it to the hour the widget holds and publish it. Ignore a value that names no stretch there."
+          "producer": "Take the invoker command `--set`, whose button's `value` is a stretch written `14:07/14:19`: cut it to the hour the widget holds and publish it. Ignore a value that names no stretch there."
         },
         "schema": {
           "type": "object",
@@ -26,7 +26,7 @@
       "change-looked-at": {
         "description": "The change being looked at, by its `id` among those that went out.",
         "instructions": {
-          "producer": "Take the invoker command `--look`, whose button's `value` is a change's id: publish that change. Ignore an id the widget doesn't hold."
+          "producer": "Take the invoker command `--set`, whose button's `value` is a change's id: publish that change. Ignore an id the widget doesn't hold."
         },
         "schema": {
           "type": "object",

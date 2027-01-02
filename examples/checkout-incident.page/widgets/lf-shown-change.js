@@ -28,7 +28,7 @@ const ShownChange = Html.component({
   init: () => null,
   update: {
     Revealed: ($, { change }) =>
-      $.run(Invoke.make({ to: $.props.attrs.for, command: "--look", value: change })),
+      $.run(Invoke.make({ to: $.props.attrs.for, command: "--set", value: change })),
   },
   view: (h) => {
     const id = h.props.looking?.value?.id;

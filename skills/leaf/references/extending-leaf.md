@@ -198,24 +198,49 @@ it has a `name`.
 
 For other words that time changes, read `Clock` under `reads`.
 
-### Coordination and server commands
+### Sharing data between widgets
 
-Widgets on one page pass values by `outputs` and `inputs`, bound by `id`. Report declared
-outputs on `Leaf` (`report: (model, props) => ({ outputs: { ... } })`), or from `view`
-with `Tell(h, { props: { outputs } })` when a value depends on `h.reads`. Give an input both
-`"source": "source"` and `"reference": "for"`, as `lf-metric` does, unless only one of the
-agent's data and another widget could supply it.
+Any widget can read a `data/` source for itself. So share what only the page knows: what
+the user picked, typed or set, or where they are. Share it as it stands, whether or not
+they have sent it.
 
-Where several widgets show one value and the user can change it in any of them, as a map
-and a height chart share a place on a walk, one widget owns it. The owner publishes the
-value and takes a command that changes it, which the contract's `producer` instructions
-name. Each of the others draws the value it reads through `for`, and on the user's press
-or drag asks the owner with `Invoke.make({ to, command: "--name", value })`, where `to` is
-the owner's id. An action that the owner records is named in Undo by the `label` you add.
+**Widgets you write together** share a `UiAtom`, which a module they all import exports:
 
-A button asks the same with `commandfor` and `command="--name"`. Nothing checks that the
-widget handles the name. Leaf delivers either as
-`{ _tag: "Invoke", id, command, value, label }` through the owner's `Leaf`:
+```js
+export const Place = UiAtom.share(Atom.make(0).pipe(Atom.keepAlive), {
+  name: "hike/Place",
+});
+```
+
+Each reads it under `reads`, as `{ place: Place }`, and sets it with
+`$.run(Place.set(6.9))`. None of them owns it, so any can be taken off the page. Every
+widget on the page that imports it shares the one value. `Atom.make(stream)` runs its
+stream once in a tab, however many widgets read it, as Leaf's `Work` does.
+
+**Widgets written apart**, as yours and Leaf's are, share through a data contract, bound by
+id. The holder declares an output, and the reader names the holder in `for`. Use the
+contract that says what the value means to the user, so that the page's author can put
+another holder in its place:
+
+| What the user does                     | Contract        | Its value                     |
+| -------------------------------------- | --------------- | ----------------------------- |
+| picks one of several, or stands at one | `choice`        | which one, and all of them    |
+| sets several things                    | `values`        | each one's value, by its name |
+| narrows a list                         | `rows`          | the ids of the rows that show |
+| writes                                 | `text-document` | the words                     |
+
+Declare one of your own only for a value that none of these fits.
+
+Report a declared output on `Leaf` (`report: (model, props) => ({ outputs: { ... } })`), or
+from `view` with `Tell(h, { props: { outputs } })` when a value depends on `h.reads`. Give an
+input `"reference": "for"`, and `"source": "source"` too where the agent's data could supply
+the same value, as `lf-metric` does.
+
+On a press or a drag, a reader asks the holder with
+`Invoke.make({ to, command: "--set", value, label })`, where `to` is the holder's id, and a
+button asks with `commandfor`, `command="--set"` and `value`. The contract says how `value`
+is written. The holder does what the user's own press there would do, recording it where
+that records, with `label` or the button's words to name it in Undo:
 
 ```js
 reads: {
@@ -223,24 +248,22 @@ reads: {
     provider: Leaf,
     optional: true,
     onChange: (ask) =>
-      ask?._tag === "Invoke"
-        ? Msg.Invoked({ command: ask.command, value: ask.value, label: ask.label })
+      ask?._tag === "Invoke" && ask.command === "--set"
+        ? Msg.Asked({ value: ask.value, label: ask.label })
         : undefined,
   },
 },
 ```
 
-A widget and those inside it share state by Effect UI's `shares` and `reads`. What any
-widget on the page may read, wherever it stands, is a `UiAtom`, as Leaf's `Work` is:
-`export const Builds = UiAtom.share(Atom.make(stream), { name: "live/Builds" });` runs its
-stream once in a tab, however many widgets read it. For either, the reader imports the key
-from the module that exports it, as `./<tag>.js` in the same package and
-`/widgets/<tag>.js` in another, and names it as a `provider` under `reads`. Another
-package's key comes untyped, and `package check` refuses a `.ts` component that reads it
-so, so give it its type first, as in
-`const Filter: Component.SharedKey<"Filter", readonly string[] | null> = FilterShare;`,
-or `UiAtom.Shared<name, value>` for a `UiAtom`.
-Each widget records only its own verbs.
+A command that sets no value, such as `--reset`, has a name of its own. Nothing checks that
+the holder handles it.
+
+**A widget and those inside it** share state by Effect UI's `shares` and `reads`.
+
+To read another package's `UiAtom` or share, import it from `/widgets/<tag>.js`. It comes
+untyped, and `package check` refuses a `.ts` component that reads it so, so give it its type
+first, as in `const Filter: Component.SharedKey<"Filter", readonly string[] | null> = FilterShare;`,
+or `UiAtom.Shared<name, value>` for a `UiAtom`. Each widget records only its own verbs.
 
 ## Reading the page and content helpers
 

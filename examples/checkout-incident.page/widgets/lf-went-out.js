@@ -61,7 +61,7 @@ const WentOut = Html.component({
   init: () => null,
   update: {
     Pressed: ($, { id }) => look($, id),
-    Asked: ($, { command, value }) => (command === "--look" ? look($, value) : $),
+    Asked: ($, { command, value }) => (command === "--set" ? look($, value) : $),
   },
   view: (h) => {
     const data = h.props.data?.value;
@@ -115,7 +115,7 @@ function look($, id) {
   return $.run(Looking.set($.props, id)).run(
     Invoke.make({
       to: attrs.for,
-      command: "--show",
+      command: "--set",
       value: spell(within(data.value, at - AROUND, at + AROUND)),
     }),
   );

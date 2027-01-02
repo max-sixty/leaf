@@ -26,7 +26,7 @@
  * whose `value` the pick names, or in the first column without a `value` where the
  * pick names none or no column holds it. Dropping the card in another column asks its
  * owner, the widget whose choice it shows, to pick that column's value (`Invoke`, with
- * the command `--choose`), in words that name the move so Undo names it. A
+ * the command `--set`), in words that name the move so Undo names it. A
  * phone's button moves a card in one press with nothing in hand, so every such card
  * keeps its buttons drawn. A column without a `value` asks for the empty pick. A
  * column with one takes the card only where one option carries that value. A card no
@@ -205,7 +205,7 @@ function parseBoard(
   return { columns, cards };
 }
 
-// Whether `--choose` takes `value`: the empty pick, or the one option carrying it.
+// Whether `--set` takes `value`: the empty pick, or the one option carrying it.
 const takes = (choice: Choice, value: string) =>
   !value || choice.options.filter((option) => option.value === value).length === 1;
 
@@ -287,7 +287,7 @@ const drawn = ({ card, to, placement, pointer }: Drag): Placement =>
 const sameSlot = (a: Slot, b: Slot) => a.column === b.column && a.index === b.index;
 
 // Whether the card can stand in `column`: any column for a card the board places,
-// and for a card showing a choice one holding a value its `--choose` takes.
+// and for a card showing a choice one holding a value its `--set` takes.
 const takesCard = (card: CardView, column: ParsedColumn) =>
   !card.shows || Boolean(card.choice && takes(card.choice, column.value));
 
@@ -470,7 +470,7 @@ function send(
       ? $.evolve(next).run(
           Invoke.make({
             to: shown.shows,
-            command: "--choose",
+            command: "--set",
             value: column.value,
             label: `Moved “${shown.title}” to ${column.label}`,
           }),

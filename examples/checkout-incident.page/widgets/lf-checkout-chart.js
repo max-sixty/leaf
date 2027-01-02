@@ -1,6 +1,6 @@
 /* lf-checkout-chart: failed checkouts and response time, minute by minute, and the
  * stretch of the hour being read. It owns that stretch: the pointer draws it (`brush.js`),
- * the keyboard moves either end, and other widgets ask for one with `--show`. */
+ * the keyboard moves either end, and other widgets ask for one with `--set`. */
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   InputReading,
@@ -73,7 +73,7 @@ const Chart = Html.component({
           : [from, Math.max(minute, from + 1)];
       }),
     Asked: ($, { command, value }) => {
-      const asked = command === "--show" ? readStretch(value) : null;
+      const asked = command === "--set" ? readStretch(value) : null;
       return asked ? show($, () => [minuteOf(asked.from), minuteOf(asked.to)]) : $;
     },
   },

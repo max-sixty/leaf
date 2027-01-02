@@ -343,12 +343,12 @@ test("a card showing a choice asks its owner for the column's value, past a colu
       s.send(step(1))
         .expectExact(said("rail — Doing, position 1 of 1"))
         .resolve(Announce, Component.noop);
-      // Dropping asks the owner for the column's value through `--choose`.
+      // Dropping asks the owner for the column's value through `--set`.
       s.send(BoardMessage.PressedDrop())
         .expectExact(
           Invoke.make({
             to: "rail-choice",
-            command: "--choose",
+            command: "--set",
             value: "next",
             label: "Moved “rail” to Doing",
           }),
@@ -442,7 +442,7 @@ test("a choice naming no column or no unique destination stands with the undecid
         .expectExact(
           Invoke.make({
             to: "pager-choice",
-            command: "--choose",
+            command: "--set",
             value: "",
             label: "Moved “pager” to Todo",
           }),

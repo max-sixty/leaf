@@ -37,6 +37,8 @@ import {
   readPageSource,
   sourceById,
   AgentName,
+  Leaf,
+  Tell,
   type WidgetComponent,
   type RenderedKeys,
   renderHost,
@@ -383,7 +385,10 @@ const TabViewsProps = Schema.Struct({
 });
 type TabViewsProps = typeof TabViewsProps.Type;
 
-const openIn = ({ facts, activeView }: TabViewsProps, open: string) =>
+const openIn = (
+  { facts, activeView }: Pick<TabViewsProps, "facts" | "activeView">,
+  open: string,
+) =>
   [activeView, open].find((id) => facts.panels.some((panel) => panel.id === id)) ??
   facts.panels[0]?.id ??
   "";
@@ -798,12 +803,37 @@ export function inlineTabs<Msg, const C extends View.Input<Msg, unknown>>(
     );
 }
 
+const TabsRoot = Renderer.ref<HTMLElement>("Tabs.root");
+const HostMessage = UiSchema.TaggedEnum({ Asked: { tab: Schema.String } });
+
+/** Opens the panel another widget asks for (`--set`). */
+const ShowPanel = Command.make(
+  "ShowPanel",
+  { args: { tab: Schema.String } },
+  ({ tab }) =>
+    Effect.gen(function* () {
+      const host = yield* drawn(TabsRoot);
+      const views = host && viewsOf(host);
+      const panel = views?.members.find(({ id }) => id === tab);
+      if (views && panel) yield* views.show(panel);
+      return Component.noop;
+    }),
+);
+
 export const Tabs = Html.component({
   name: "Tabs",
   props: Schema.Struct(widgetProps),
   model: Schema.Null,
-  message: Schema.Never,
+  message: HostMessage,
   reads: {
+    leaf: {
+      provider: Leaf,
+      optional: true,
+      onChange: (ask) =>
+        ask?._tag === "Invoke" && ask.command === "--set"
+          ? HostMessage.Asked({ tab: ask.value })
+          : undefined,
+    },
     facts: {
       provider: TabFacts,
       select: (_, { id, scope, attrs, children }) => ({
@@ -822,21 +852,42 @@ export const Tabs = Html.component({
   },
 }).make({
   init: () => null,
-  update: {},
+  update: { Asked: ($, { tab }) => $.run(ShowPanel.make({ tab })) },
   view: (h) =>
     renderHost(h, (host) =>
-      host.attr("data-lf-focus-face", "over").children(
-        TabViews(h, {
-          key: "views",
-          props: {
-            facts: h.reads.facts,
-            side: h.props.attrs.list === "side",
-            activeView: h.props.activeView ?? null,
-            search: h.reads.search,
-            children: h.props.children ?? [],
-          },
-        }),
-      ),
+      host
+        .ref(TabsRoot)
+        .attr("data-lf-focus-face", "over")
+        .children(
+          Tell(h, {
+            key: "choice",
+            props: {
+              outputs: {
+                choice: {
+                  value: openIn(
+                    { facts: h.reads.facts, activeView: h.props.activeView ?? null },
+                    "",
+                  ),
+                  options: h.reads.facts.panels.map(({ id, label }) => ({
+                    value: id,
+                    label,
+                  })),
+                  disabled: false,
+                },
+              },
+            },
+          }),
+          TabViews(h, {
+            key: "views",
+            props: {
+              facts: h.reads.facts,
+              side: h.props.attrs.list === "side",
+              activeView: h.props.activeView ?? null,
+              search: h.reads.search,
+              children: h.props.children ?? [],
+            },
+          }),
+        ),
     ),
 });
 

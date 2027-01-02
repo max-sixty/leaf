@@ -60,7 +60,7 @@ const LogMessages = Html.component({
       const from = clock(start + counts.findIndex(Boolean));
       const to = clock(start + counts.findLastIndex(Boolean) + 1);
       return next.run(
-        Invoke.make({ to: attrs.for, command: "--show", value: spell({ from, to }) }),
+        Invoke.make({ to: attrs.for, command: "--set", value: spell({ from, to }) }),
       );
     },
   },

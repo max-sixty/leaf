@@ -4,7 +4,7 @@
       "choice": {
         "description": "A pick among options, shaped like a `<select>`'s. `value` is the value of the picked option, the one value every picked option carries where the pick holds several, and the empty string where the pick is empty or its options carry different values. `options` lists each option in order, with the `value` it answers with and the `label` that names it. `disabled` is true while the user can't change the pick.",
         "instructions": {
-          "producer": "Take the invoker command `--choose`, whose button's `value` is an option's value, or the empty string for the empty pick. Where `disabled` is false and exactly one option carries that value, do what the user's own press on that option does, or empty the pick. Where that records it, the button's words name the change. Take no other request: a value two options carry doesn't say which the user picks. Publish the new `choice` in the task that takes the request, and whenever else its value changes."
+          "producer": "Take the invoker command `--set`, whose button's `value` is an option's value, or the empty string for the empty pick. Where `disabled` is false and exactly one option carries that value, do what the user's own press on that option does, or empty the pick. Where that records it, the button's words name the change. Take no other request: a value two options carry doesn't say which the user picks. Publish the new `choice` in the task that takes the request, and whenever else its value changes."
         },
         "schema": {
           "type": "object",
@@ -27,6 +27,10 @@
           "required": ["value", "options", "disabled"],
           "additionalProperties": false
         }
+      },
+      "rows": {
+        "description": "The ids of the rows a widget shows, in order, such as the ones a filter lets through.",
+        "schema": { "type": "array", "items": { "type": "string" } }
       },
       "values": {
         "description": "What the user has set in a widget, by name: each field of a form, each row's answer in a table, the column of each card on a board. A value is text, a number, true or false, a list where several are picked, and null where none is. It follows each change as the user makes it, sent or not.",
@@ -204,6 +208,7 @@
     "example": "<section id=\"recent\">\n  <h2>Recent activity</h2>\n  <lf-activity id=\"page-activity\"></lf-activity>\n</section>"
   },
   "lf-filter": {
+    "outputs": { "rows": { "contract": "rows" } },
     "description": "Search a table, a list or a selectable option group, and narrow it by its fields, with a count of matching rows. A field of numbers draws how its values spread, and the reader drags across the part to keep. Filters stay in the reader’s tab.",
     "attributes": {
       "properties": {
@@ -470,6 +475,7 @@
     "instructions": "Give the card its name in `label`, which names it wherever Leaf does, such as when the user moves it, and its title and prose as content, the title its first `<strong>`: the card draws none of its label. Keep the card's face to what a scan of the board needs: `.lf-tag` chips for facts such as size, owner or a blocked state, leading the title, then the title and a sentence of where it stands. Put its history and reasoning in a closed `<details>` at the card's foot, or in a section of the page the card links to, so one long story doesn't stretch its column. Keep its id stable across moves. Use `$invalidated` to withdraw the user's moves. `for` makes the card a view of a decision widget's answer: it stands in the column whose `value` that answer names, and moving it changes the answer (read the `lf-board` instructions for the composition). A title written directly in such a card, rather than inside a paragraph, links to the question, unless you put a link of your own in it. Name a widget in the card's own page or message that holds its pick as a `choice`, as an `lf-options` does; `page check`, and the check of a message that holds the card, refuse any other."
   },
   "lf-tabs": {
+    "outputs": { "choice": { "contract": "choice" } },
     "description": "Several views shown one at a time: page navigation, a tabbed box, or a queue beside its open item.",
     "attributes": {
       "properties": {

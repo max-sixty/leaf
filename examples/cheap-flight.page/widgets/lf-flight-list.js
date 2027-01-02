@@ -38,7 +38,7 @@ export default Html.component({
       provider: Leaf,
       optional: true,
       onChange: (ask) =>
-        ask?._tag === "Invoke" && ask.command === "--choose"
+        ask?._tag === "Invoke" && ask.command === "--set"
           ? Message.Tried({ id: ask.value })
           : undefined,
       report: (model, props) => ({

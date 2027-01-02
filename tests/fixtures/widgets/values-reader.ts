@@ -1,5 +1,5 @@
-/* `<lf-values-reader>`: draws as JSON what the user has set in the widget its `for` names,
- * and asks that widget to cancel the gym. */
+/* `<lf-values-reader>`: draws as JSON what the widget its `for` names publishes, and asks
+ * that widget for what `ask` says. */
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   InputReading,
@@ -22,9 +22,9 @@ const ValuesReader = Html.component({
     Asked: ($) =>
       $.run(
         Invoke.make({
-          to: $.props.attrs?.for ?? "",
+          to: $.props.attrs.for ?? "",
           command: "--set",
-          value: "gym=cancel",
+          value: $.props.attrs.ask ?? "",
         }),
       ),
   },
@@ -32,7 +32,7 @@ const ValuesReader = Html.component({
     renderHost(h, (root) =>
       root.children(
         h.output.children(JSON.stringify(h.props.values?.value ?? null)),
-        h.button.on("click", Msg.Asked()).children("Cancel the gym"),
+        h.button.on("click", Msg.Asked()).children("Ask"),
       ),
     ),
 });

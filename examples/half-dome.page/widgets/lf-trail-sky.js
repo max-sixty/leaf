@@ -98,7 +98,7 @@ export default Html.component({
       $.run(
         Invoke.make({
           to: $.props.attrs.starts,
-          command: "--choose",
+          command: "--set",
           value: start,
           label: `Leave at ${startsOf($.props).find(({ value }) => value === start)?.label}`,
         }),

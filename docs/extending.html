@@ -1225,7 +1225,11 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
               <div class="lf-scroll" id="cascade-scroll">
                 <svg
                   class="lf-drawing"
-                  style="min-width: 760px"
+                  style="
+                    min-width: 760px;
+                    --lf-drawing-size: 11.5px;
+                    --lf-drawing-small-size: 10px;
+                  "
                   viewBox="0 0 760 310"
                   role="img"
                   aria-label="The page document's CSS cascade layers, highest first: the page's unlayered rules; any other layer the page names, where Tailwind's theme, components and utilities go; Leaf's widgets, controls, Layouts and drawn text; the page's base layer, where Tailwind puts preflight and the author's base rules; the theme the page selects; Leaf's clearing of form controls; and the page's reset layer, where a page can import preflight instead."

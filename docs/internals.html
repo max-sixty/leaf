@@ -47,7 +47,6 @@
         color: var(--lf-ink);
       }
       .revision-pair svg {
-        font-size: 14px;
         max-width: 320px;
         margin-inline: auto;
       }
@@ -4729,7 +4728,7 @@ leaf thread create ./review --title "Queue limit" --question --parent &lt;task> 
                       rx="2"
                     />
                     <circle class="ghost" cx="146" cy="118" r="3" />
-                    <text x="154" y="115">Not on the</text>
+                    <text x="154" y="111">Not on the</text>
                     <text x="154" y="128">page now</text>
                   </svg>
                   <figcaption id="cap-anchor-detached">
@@ -7121,6 +7120,7 @@ flowchart LR
               <figure id="interface-drawing">
                 <svg
                   class="lf-drawing"
+                  style="--lf-drawing-size: 11.5px; --lf-drawing-small-size: 10px"
                   viewBox="0 0 360 412"
                   role="img"
                   aria-label="The widget's element stands in the middle. Above it, Leaf's runtime passes props to the component that draws the element, and the component issues Commands to the runtime. Below it are the package's three files: the declaration describes the element, the module draws it and the stylesheet styles it. Leaf's server reads the declaration and runs no module. The module may use Leaf's functions and Leaf's elements, and the stylesheet uses Leaf's custom properties and classes."

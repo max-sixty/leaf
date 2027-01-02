@@ -218,6 +218,14 @@ export const recentPlaceInput = () => {
   const at = focused(readAtom);
   return !over || (at !== over.deref() && at !== document.body) ? "focus" : "pointer";
 };
+// How many scrolls had been chosen as the user last moved the pointer or pressed it.
+const scrollsAtPoint = createStateAtom(0);
+/** Where the user points while that names their place: null once focus has named one, or
+ *  once they have scrolled anything under a pointer that stayed where it was. */
+export const pointsInPage = () =>
+  recentPlaceInput() === "pointer" && !steeredSince(readAtom(scrollsAtPoint.atom))
+    ? pointerRestsAt()
+    : null;
 /** Hears what names the user's place, and what they set on the page, for as long as the
  *  root stands. */
 export const placeInputLayer = Layer.effectDiscard(
@@ -230,8 +238,10 @@ export const placeInputLayer = Layer.effectDiscard(
       const { x, y } = pointerAt();
       // WebKit sends a move where the pointer already stands as a scroll or a layout
       // passes under it. The window hears a move before `pointerAt` takes its position.
-      if (event.type !== "pointermove" || event.clientX !== x || event.clientY !== y)
+      if (event.type !== "pointermove" || event.clientX !== x || event.clientY !== y) {
         pointed.set(new WeakRef(focused(read) ?? document.body));
+        if (event.type !== "wheel") scrollsAtPoint.set(scrollChoices());
+      }
     };
     const capture = { capture: true, passive: true, signal };
     for (const type of ["pointerdown", "pointermove", "wheel"] as const)

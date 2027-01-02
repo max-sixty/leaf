@@ -293,11 +293,11 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
   // place recorded before it opened stands until the reader scrolls.
   const behindModal = (region: ReadingRegion | null) =>
     !nativeModalAdmits(region?.body ?? pageDocument());
-  const standing = (region: ReadingRegion | null, options?: { aimed: boolean }) =>
+  const standing = (region: ReadingRegion | null) =>
     (behindModal(region) && places.get(region?.id ?? PAGE)?.reading) ||
-    capturePlace(region, options);
+    capturePlace(region);
 
-  function captureView(options?: { aimed: boolean }): CapturedView {
+  function captureView(): CapturedView {
     dropGonePlaces();
     const active = activeReadingRegion(readingRegions());
     const regions: Record<string, ReadingPlace> = Object.fromEntries(
@@ -311,7 +311,7 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
       if (reading) regions[region.id] = reading;
     }
     return {
-      page: standing(null, options),
+      page: standing(null),
       partShown: fragmentShown(fragmentAddress(location.hash)),
       revision: get(runtimeAtoms.revision),
       activeRegion: active?.id,
@@ -398,13 +398,16 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
     });
   }
 
-  // A revision can fold the passage the user is reading, as a review's next round folds
-  // the one before it. It opens where they are, and what they weren't reading stays folded.
-  async function restoreThroughRevision(view: CapturedView, currentIntent: UserIntent) {
-    const folded = view.page && foldedPassage(view.page);
+  // A revision can fold the passage the user points at, as a review's next round folds the
+  // one before it, or the line at the window's top. One of them opens where they are, and
+  // what they weren't reading stays folded.
+  async function restoreThroughRevision(
+    { pointed, ...view }: CapturedView & { pointed: ReadingPlace | null },
+    currentIntent: UserIntent,
+  ) {
+    const page = [pointed, view.page].find((place) => place && foldedPassage(place));
+    const folded = page && foldedPassage(page);
     if (!folded) return restoreView(view, currentIntent);
-    // They keep the passage, even on a page read from its top.
-    const { start: _, ...page } = view.page!;
     const reading = { ...view, page };
     if (folded.words) reveal(folded.words, currentIntent);
     restoreView(reading, currentIntent);

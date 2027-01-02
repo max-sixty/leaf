@@ -27,21 +27,27 @@ export function rangeOf(segments: readonly Segment[]) {
   return range;
 }
 
-// Where a segment's range starts and ends: around its characters in their text node,
-// unless what draws them is another tree. A host whose shadow root no entry declares is
-// read by its light children (`walk`), and its tree may draw words it slots nowhere as
-// something else, as a typeset formula draws its LaTeX as MathML (formulas.js); words
-// drawn so have no box of their own, so their range stands at the host's edges, and
-// holds the drawing that shows them.
-export function segmentBounds({
-  node,
-  start,
-  end,
-}: Segment): [Node, number, Node, number] {
+/** The host whose shadow tree draws a segment's words as something else, as a typeset
+ *  formula draws its LaTeX as MathML (formulas.js), or null where the page draws the words
+ *  themselves. A host whose shadow root no entry declares is read by its light children
+ *  (`walk`), and its tree may slot them nowhere. */
+export const drawnByHost = ({ node }: Segment): Element | null => {
   const host = node.parentElement;
-  const parent = host?.parentNode;
-  if (!host?.shadowRoot || !parent || node.assignedSlot || declaredRoot(host))
-    return [node, start, node, end];
+  return host?.shadowRoot &&
+    host.parentNode &&
+    !node.assignedSlot &&
+    !declaredRoot(host)
+    ? host
+    : null;
+};
+
+// Where a segment's range starts and ends: around its characters in their text node,
+// unless its host draws them (`drawnByHost`). Words drawn so have no box of their own, so
+// their range stands at the host's edges, and holds the drawing that shows them.
+export function segmentBounds(segment: Segment): [Node, number, Node, number] {
+  const host = drawnByHost(segment);
+  if (!host) return [segment.node, segment.start, segment.node, segment.end];
+  const parent = host.parentNode!;
   const at = Array.prototype.indexOf.call(parent.childNodes, host);
   return [parent, at, parent, at + 1];
 }

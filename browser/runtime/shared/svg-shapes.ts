@@ -38,11 +38,16 @@ const mask = (attrs: SvgAttrs, children: readonly SvgShape[]): SvgShape => [
 // (`panel/icon-gestures.ts`), so the still mark leaves them out.
 const LINE_GLINT = "lf-line-glint";
 const MIDRIB_GLINT = "lf-midrib-glint";
-const LEAF_LINES = [
-  { id: "line-1", x: "17.56", cy: "10.36", width: "8.59" },
-  { id: "line-2", x: "12.14", cy: "16.3", width: "11.58" },
-  { id: "line-3", x: "8.09", cy: "22.24", width: "6.3" },
+/** The side of the mark's square, in its own units. */
+export const LEAF_SIZE = 32;
+export const LEAF_LINES = [
+  { id: "line-1", x: 17.56, cy: 10.36, width: 8.59 },
+  { id: "line-2", x: 12.14, cy: 16.3, width: 11.58 },
+  { id: "line-3", x: 8.09, cy: 22.24, width: 6.3 },
 ] as const;
+/** The lobe that the lines are cut out of. */
+export const LEAF_RIGHT_LOBE =
+  "M7.29 26.28 C10.3 19.57, 16.43 9.24, 29.4 2.2 C29.35 16.4, 19.9 30.2, 7.4 26.35 Z";
 const LEAF_SHAPES: readonly SvgShape[] = [
   defs([
     mask(
@@ -62,7 +67,7 @@ const LEAF_SHAPES: readonly SvgShape[] = [
               "data-lf-part": id,
               x: "0",
               y: "-1.26",
-              width,
+              width: String(width),
               height: "2.52",
               rx: "1.26",
               fill: "#000",
@@ -93,10 +98,10 @@ const LEAF_SHAPES: readonly SvgShape[] = [
                 ]),
                 group({ "data-lf-part": "lobe-right" }, [
                   group({ transform: "rotate(-44) translate(-6.45 -25.85)" }, [
-                    path(
-                      "M7.29 26.28 C10.3 19.57, 16.43 9.24, 29.4 2.2 C29.35 16.4, 19.9 30.2, 7.4 26.35 Z",
-                      { class: "lf-tone", mask: "url(#lf-icon-lines)" },
-                    ),
+                    path(LEAF_RIGHT_LOBE, {
+                      class: "lf-tone",
+                      mask: "url(#lf-icon-lines)",
+                    }),
                     ...LEAF_LINES.map(({ id, x, cy, width }) =>
                       group({ transform: `translate(${x} ${cy})` }, [
                         rect({
@@ -104,7 +109,7 @@ const LEAF_SHAPES: readonly SvgShape[] = [
                           "data-lf-part": `glint-${id}`,
                           x: "0",
                           y: "-1.26",
-                          width,
+                          width: String(width),
                           height: "2.52",
                           rx: "1.26",
                         }),

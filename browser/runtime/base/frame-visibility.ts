@@ -35,8 +35,8 @@
 
    `pageShows` adds the tab's own visibility (`document.visibilityState === "visible"`).
 
-   A document out of sight wears `data-lf-unshown` on its root, where the sheen and the
-   halo stop (styles/components/surfaces.css): neither browser stops an animation in a
+   A document out of sight wears `data-lf-unshown` on its root, where the marks
+   of work stop (styles/components/surfaces.css): neither browser stops an animation in a
    hidden frame.
 
    The shift watch (tests/shift_watch.js) keeps an observer of a box fixed over each

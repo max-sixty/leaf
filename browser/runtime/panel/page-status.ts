@@ -184,3 +184,7 @@ export const PageStatus = Html.component({
 
 /** The page's status as the panel says it. */
 export const panelStatus = (get: AtomRead) => get(statusEntryAtom).model;
+
+/** Whether the status reports an agent's work under way, and asks nothing of the user. */
+export const reportsWork = ({ tone, asks }: ReturnType<typeof panelStatus>) =>
+  tone === "working" && !asks;

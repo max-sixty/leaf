@@ -1,13 +1,11 @@
-/** The marks of an agent's work under way, the sheen, the halo and the line up Leaf's icon,
- *  run only where the user can see them: each one running redraws its page at every
- *  refresh. */
+/** The marks of an agent's work under way, the sheen, the halo and the lines the leaf writes
+ *  on Leaf's icon, run only where the user can see them: each one running keeps the
+ *  browser at work. */
 import type { Frame, Page } from "playwright/test";
 import { expect, test } from "../harness/fixtures.ts";
 import { leafPage, type ServedPage } from "../harness/serve.ts";
 import { contentFrameOf, openPage, waitUntilReady } from "../harness/waits.ts";
 import { claimPage } from "./margin/helpers.ts";
-
-const WORDS = "The retry budget is three attempts before a person reviews it. ";
 
 /** Show the agent at work on `subject`. */
 async function work(
@@ -75,11 +73,12 @@ test(
 
     const working = await show("At work");
     const marks = () => running(working, "");
-    await expect.poll(marks).toBe(3);
+    // The sheen, the halo and the leaf's three lines.
+    await expect.poll(marks).toBe(5);
     await show("At rest");
     await expect.poll(marks).toBe(0);
     await show("At work");
-    await expect.poll(marks).toBe(3);
+    await expect.poll(marks).toBe(5);
   },
 );
 
@@ -91,16 +90,14 @@ test(
     await work(served, isolatedSession.env, "page");
     await openPage(page, served.url);
     await expect.poll(() => sheens(page)).toBe(1);
-    const places = await page
-      .locator(".lf-fp-field .lf-compose-placeholder-words")
-      .evaluate((words) => {
-        const [sheen] = words.getAnimations();
-        sheen!.pause();
-        return Array.from({ length: 100 }, (_, i) => {
-          sheen!.currentTime = i * 10;
-          return getComputedStyle(words).maskPosition;
-        });
+    const places = await page.locator(".lf-fp-field .lf-sheen").evaluate((sheen) => {
+      const [passing] = sheen.getAnimations({ subtree: true });
+      passing!.pause();
+      return Array.from({ length: 100 }, (_, i) => {
+        passing!.currentTime = i * 10;
+        return getComputedStyle(sheen, "::after").translate;
       });
+    });
     expect(places.filter((place, i) => place !== places[i - 1])).toHaveLength(12);
   },
 );
@@ -128,40 +125,35 @@ test("words typed over the agent's status stop its sheen", async ({
   await expect.poll(() => sheens(page)).toBe(1);
 });
 
-test("a thread's working line rests while it is scrolled out of view", async ({
+test("the leaf is whole while it moves for something else, then writes again", async ({
   isolatedSession,
   page,
   serve,
 }) => {
-  const comment = {
+  const asked = {
     id: "c0000001",
     kind: "comment" as const,
     author: "user" as const,
     revision: 1,
+    text: "Can it wait?",
   };
-  const served = await serve(leafPage("Plan", "<h1>Plan</h1>"), {
-    events: [
-      { ...comment, author: "user", text: "Can it wait?" },
-      ...Array.from({ length: 12 }, () => ({
-        kind: "reply" as const,
-        author: "agent" as const,
-        parent: comment.id,
-        revision: 1,
-        text: WORDS.repeat(4),
-      })),
-    ],
-  });
-  await work(served, isolatedSession.env, comment.id);
+  const served = await serve(leafPage("Plan", "<h1>Plan</h1>"), { events: [asked] });
+  await work(served, isolatedSession.env, "page");
   await openPage(page, served.url);
-  await page.keyboard.press("t");
-  const words = page.locator(".lf-thread-working-words");
-  await words.scrollIntoViewIfNeeded();
-  const running = () => sheens(page, ".lf-thread-working-words");
-  await expect.poll(running).toBe(1);
+  const strips = page.locator(".lf-fp-writing > svg");
+  await expect(strips).toHaveCount(3);
+  // Stopped with every line but the last written, so that only the leaf's move can
+  // change what they show.
+  const shown = () =>
+    strips.evaluateAll((svgs) => svgs.map((svg) => getComputedStyle(svg).scale));
+  await strips.evaluateAll((svgs) => {
+    for (const anim of svgs.flatMap((svg) => svg.getAnimations())) {
+      anim.pause();
+      anim.currentTime = 0.82 * 3600;
+    }
+  });
+  expect(await shown()).toEqual(["0 1", "0 1", "1"]);
 
-  await page.locator(".lf-msg").last().hover();
-  await page.mouse.wheel(0, -20_000);
-  await expect.poll(running).toBe(0);
-  await page.mouse.wheel(0, 20_000);
-  await expect.poll(running).toBe(1);
+  await page.keyboard.press("t");
+  await expect.poll(shown).toEqual(["0 1", "0 1", "0 1"]);
 });

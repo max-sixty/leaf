@@ -99,7 +99,7 @@ import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 import { PANEL_THREAD_SCOPE, PANEL_THREAD_SCOPES } from "../records/thread/landing.js";
 import { OpenFirstUnread, type ReadTracking } from "../records/thread/read.js";
 import { drawingScopes, threadRows } from "../records/thread/thread-keys.js";
-import { actionName, symbolSvg } from "../shared/symbols.js";
+import { actionName, leafWriting, symbolSvg } from "../shared/symbols.js";
 import { isHTML } from "../shared/shadow-tree.js";
 import { viewHeadingNodes } from "../records/thread/messages.js";
 import { landOn, walkKeys, walkTarget } from "../records/walk-position.js";
@@ -1489,6 +1489,7 @@ export function panelIconView<Msg>(
               .attr("aria-expanded", icon.expanded ? "true" : "false")
               .on("click", () => onPress)
               .children(
+                icon.tone === "working" ? leafWriting(h) : null,
                 h.span
                   .class("lf-badges")
                   .attr("aria-hidden", "true")

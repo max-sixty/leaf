@@ -80,7 +80,7 @@ import { agentAtom, unsentAtom } from "../state/semantic-state.js";
 import { threadList, threadStateAtom } from "../records/thread/state.js";
 import { PanelAct, PanelActs } from "./panel-events.js";
 import { PanelStore } from "./panel-state.js";
-import { panelStatus } from "./page-status.js";
+import { panelStatus, reportsWork } from "./page-status.js";
 import { type RenderedThread, panelDrawnAtom } from "../records/thread/card.js";
 import {
   datedWords,
@@ -771,13 +771,17 @@ export const createField = Effect.fnUntraced(function* (
   // where the user stands drawn apart before it, so the ink a status that asks wears
   // stays the status's (floating-panel.css). The editor draws them from their data
   // (`ledStatusNodes`). Null, for no words, leaves the native placeholder.
-  function fieldHint({ says, words, lead }: FieldReading): Hint | null {
+  function fieldHint(
+    { says, words, lead }: FieldReading,
+    working: boolean,
+  ): Hint | null {
     if (!wordsText(words)) return null;
     const parts = [words].flat();
     const leadParts = says === "status" ? lead : [];
     return hint(ledStatusNodes, {
       lead: leadParts,
       rest: parts.slice(leadParts.length),
+      working: says === "status" && working,
     });
   }
 
@@ -812,7 +816,7 @@ export const createField = Effect.fnUntraced(function* (
               ? `Reply to ${threadTitle(key, get(threadStateAtom))}`
               : PAGE_FIELD_NAME,
         hint: wordsText(now.words),
-        hintParts: fieldHint(now),
+        hintParts: fieldHint(now, reportsWork(panelStatus(get))),
         enters: now.end,
         pips: now.pips,
         closed,

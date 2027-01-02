@@ -837,7 +837,7 @@ test.describe("agent replies", () => {
       ),
     ).toBe(false);
 
-    await expect(line).toHaveAttribute("data-lf-live", "");
+    await expect(line.locator(".lf-sheen")).toHaveCount(1);
     await expect(line.getByRole("button")).toHaveCount(0);
     const height = await line.evaluate((n) => n.getBoundingClientRect().height);
     steps.push(
@@ -1169,7 +1169,7 @@ test("the work under way stands below everything said until the answer takes its
   });
   await told(page);
   expect(await order()).toEqual(sent);
-  await expect(steps).toHaveAttribute("data-lf-live", "");
+  await expect(steps.locator(".lf-sheen")).toHaveCount(1);
   await expect(steps).toContainText("Reading the changelog");
 
   const answer = await codexSay(

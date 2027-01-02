@@ -24,7 +24,7 @@ import { pressesOf } from "./page-keys/touch-controls.js";
 import { commandsBefore } from "./page-place.js";
 import { PanelEvents } from "./panel-events.js";
 import { FOLD } from "./panel-routes.js";
-import { panelStatus } from "./page-status.js";
+import { panelStatus, reportsWork } from "./page-status.js";
 import { threadHolds } from "./threads.js";
 import { pressedVersion, versionKey } from "./versions-list.js";
 
@@ -192,13 +192,15 @@ export function createMenu(panel: PanelStoreService) {
   function menu(get: AtomRead) {
     const words = get(panel.atom).query.trim();
     if (words) return found(words, get);
-    const { tone, summaryParts, adds, addsParts, age } = panelStatus(get);
+    const status = panelStatus(get);
+    const { tone, summaryParts, adds, addsParts, age } = status;
     const signed = summaryParts[0]?.voice === "agent";
     const now = new Map(get(offeredAtom).map((row) => [row.key, row]));
     const seats = get(seatsAtom) ?? [...now.values()];
     return {
       status: {
         tone,
+        working: reportsWork(status),
         speaker: signed ? capitalized(get(agentAtom)) : null,
         summary: summaryParts,
         age: signed ? age : "",

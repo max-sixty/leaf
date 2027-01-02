@@ -14,17 +14,9 @@
    paints never replay the cue. The fragment is captured inertly before its first
    upgrade; presentation waits for preparation before capturing typed authored state. */
 import { blockAnchor, codeAttributes } from "../../readings/block-attributes.js";
-import {
-  Atom,
-  Component,
-  Effect,
-  Html,
-  Mount,
-  Schema,
-  UiAtom,
-} from "/vendor/effect.js";
+import { Atom, Html, Schema, UiAtom } from "/vendor/effect.js";
 import { DOMPurify } from "/vendor/purify.esm.js";
-import { contents, registered } from "../../lib/effect-helpers.js";
+import { contents } from "../../lib/effect-helpers.js";
 import { tooltipFace } from "../../shared/tooltip.js";
 import { setRenderedChildren } from "../../dom/dom-children.js";
 import { collectingLinks, linkMarks, pageLink } from "./message-links.js";
@@ -112,7 +104,7 @@ import { registeredTag, registry } from "../../state/registry.js";
 import { agentAtom, pageClaimedAtom, reachAtom } from "../../state/semantic-state.js";
 import { readAtom, type AtomRead } from "../../base/state-atom.js";
 import type { Immutable } from "../../base/snapshot.js";
-import { halo } from "../../shared/symbols.js";
+import { halo, sheen } from "../../shared/symbols.js";
 import { isNews, quotedWords } from "../../shared/thread-readings.js";
 import type { ThreadRecord } from "./workflow.js";
 import type { ListedDraft } from "../drafts.js";
@@ -424,27 +416,6 @@ export const threadHeadingWords = (
   titled: thread.title != null,
 });
 
-/** Stops the sheen over `words` while they are out of view (surfaces.css), for which
- *  Chromium would otherwise restyle and repaint the page at every refresh. */
-export function restSheenOutOfView(words: HTMLElement) {
-  const seen = new IntersectionObserver((entries) => {
-    if (entries.at(-1)!.isIntersecting) words.style.removeProperty("--lf-motion-sheen");
-    else words.style.setProperty("--lf-motion-sheen", "0s");
-  });
-  seen.observe(words);
-  return () => seen.disconnect();
-}
-
-export const NamePending = Mount.make(
-  "ThreadMessages.naming",
-  { args: {} },
-  (words: HTMLElement) =>
-    registered(() => restSheenOutOfView(words)).pipe(
-      Effect.andThen(Effect.never),
-      Effect.as(Component.noop),
-    ),
-);
-
 /** The heading `words` says, drawn by an Effect UI view with its builder `h`. */
 export const threadHeadingNodes = <Msg>(
   h: Html.H<Msg>,
@@ -452,10 +423,7 @@ export const threadHeadingNodes = <Msg>(
 ) =>
   pending
     ? [
-        h.span
-          .class("lf-thread-name-pending")
-          .onMount(NamePending())
-          .children("Naming thread…"),
+        h.span.class("lf-thread-name-pending").children("Naming thread…", sheen(h)),
         h.span.class("lf-quiet").children(` ${inlineText(name)}`),
       ]
     : [renderInline(h, name)];

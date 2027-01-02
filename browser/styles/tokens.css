@@ -51,7 +51,7 @@
   inherits: true;
   initial-value: 520ms;
 }
-/* The continuous sheen marking agent work in progress (surfaces.css, floating-panel.css),
+/* The continuous sheen marking agent work in progress (surfaces.css),
    and the delay before an aria-busy control fades (chrome.css). */
 @property --lf-motion-sheen {
   syntax: "<time>";
@@ -69,11 +69,11 @@
   inherits: true;
   initial-value: 1.6s;
 }
-/* One rise of the line up Leaf's icon while the agent works (floating-panel.css). */
-@property --lf-motion-icon-sap {
+/* One writing of the lines on Leaf's icon while the agent works (floating-panel.css). */
+@property --lf-motion-icon-write {
   syntax: "<time>";
   inherits: true;
-  initial-value: 2.2s;
+  initial-value: 3.6s;
 }
 /* How a walk's strip of pips moves (floating-panel.css, `.lf-stops`): each stop's share of
    it, and how far a pip has widened into the one the user is at, from 0 to 1. They are

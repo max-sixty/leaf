@@ -27,6 +27,7 @@ import { buttonAttributes } from "../lib/controls.js";
 import { keepsFocus } from "../lib/effect-helpers.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { Exposure, type ReadTracking } from "../records/thread/read.js";
+import { sheen } from "../shared/symbols.js";
 import { renderInline, InlineSchema, inlineText, type Inline } from "../lib/inline.js";
 
 export const PanelRowRef = Html.ref("FloatingPanel.row", "button");
@@ -185,7 +186,15 @@ export const statusNodes = <Msg>(
  *  peek. */
 export const ledStatusNodes = <Msg>(
   h: Html.H<Msg>,
-  { lead, rest }: { lead: readonly StatusWord[]; rest: readonly StatusWord[] },
+  {
+    lead,
+    rest,
+    working = false,
+  }: {
+    lead: readonly StatusWord[];
+    rest: readonly StatusWord[];
+    working?: boolean;
+  },
 ): (string | View.Content<Msg, ReadTracking>)[] => [
   ...(lead.length
     ? [
@@ -196,6 +205,7 @@ export const ledStatusNodes = <Msg>(
       ]
     : []),
   ...statusNodes(h, rest),
+  ...(working ? [sheen(h)] : []),
 ];
 
 /** An age the panel shows at a line's end, whose tooltip says the clock time behind it. */

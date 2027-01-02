@@ -53,7 +53,7 @@ function playAnatomical(
   const midribGlint = part(svg, "midrib-glint");
 
   // Put color inside keyframes rather than inline styles so `fill: "none"` reverts
-  // cleanly and never leaves the `working` sap pulse stuck in green or red.
+  // cleanly and never leaves a glint stuck in green or red.
   const pulseGlint = (
     idx: number,
     delay: number,
@@ -483,6 +483,16 @@ export const makeGestureFollower = () => {
           playing = [];
           const step = moment === "walk" ? walkStep++ : 0;
           playing = playAnatomical(mark, moment, mark.parentElement ?? host, step);
+          // The strips that write the lines of a working leaf (shared/symbols.ts,
+          // `leafWriting`) wouldn't turn with it, so they start over once it is still.
+          const ends = Math.max(
+            0,
+            ...playing.map((anim) => Number(anim.effect!.getComputedTiming().endTime)),
+          );
+          for (const strip of mark.parentElement?.querySelectorAll(
+            ".lf-fp-writing > svg",
+          ) ?? [])
+            for (const anim of strip.getAnimations()) anim.currentTime = -ends;
         },
         { immediate: true },
       );

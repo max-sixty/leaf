@@ -77,6 +77,8 @@ const REASON_WORDS: Record<
 
 // A failed response's word, on its workflow and on the failure reply that reports it.
 export const NOT_ANSWERED = leafText("Not answered");
+// What the user did that can't get through, on a message of theirs and in the panel.
+export const WAITING_TO_SEND = leafText("Waiting to send");
 const UNCLAIMED = leafText("No agent");
 // A thread settled, wherever its state is said.
 export const RESOLVED = leafText("Resolved");
@@ -95,7 +97,7 @@ export const queuedWord = ({ waits_on }: Workflow, agent: string) =>
 // in the agent. A send the server hasn't taken says so while it can't get through.
 export const workflowWord = (workflow: Workflow | null | undefined, agent: string) => {
   if (!workflow) return null;
-  if (workflow.unsent) return leafText("Waiting to send");
+  if (workflow.unsent) return WAITING_TO_SEND;
   const { state, reason } = workflow;
   if (reason === "awaiting_user") return waitsInAgent(agent);
   const waitingWord = workflow.unclaimed

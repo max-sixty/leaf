@@ -4,7 +4,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
 {
   "budget_summary": {
     "delivery_clauses_distinct_count": 38,
-    "delivery_clauses_distinct_total_chars": 12161,
+    "delivery_clauses_distinct_total_chars": 12143,
     "delivery_framing_chars": {
       "cut_short": 171,
       "inline_opening": 79,
@@ -19,7 +19,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "line_fork_idle": 1390,
       "line_fork_running": 1372,
       "summary_fork": 2104,
-      "turn_end_check_static_without_page_text": 6214,
+      "turn_end_check_static_without_page_text": 6237,
     },
     "lifecycle_notices_chars": {
       "session_start_compact": 358,
@@ -549,7 +549,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "applies_to": [
         "handling.action",
       ],
-      "chars": 275,
+      "chars": 257,
       "opening": "Ask in a thread on the element if you need",
       "when": [
         {
@@ -889,8 +889,8 @@ The backfill moves to Tuesdays.",
         "conversation-loop.md: Distinguish permission from user-only steps:": 671,
         "conversation-loop.md: Questions holds everything waiting on the user:": 609,
       },
-      "total_static_chars": 6214,
-      "turn_end_check_md": 4351,
+      "total_static_chars": 6237,
+      "turn_end_check_md": 4374,
       "writer_system": 6079,
     },
   },

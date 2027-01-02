@@ -876,13 +876,12 @@
     .lf-compose-placeholder-words {
     color: var(--lf-fp-asks);
   }
-  /* Where the user stands, before the status (panel/field.ts, `fieldHint`), keeps
-     the empty field's quiet face when the status wears an asks or blocked ink: the user's
+  /* Where the user stands, before the status (panel/field.ts, `fieldHint`,
+     `unsaidStatus`), keeps the empty field's quiet face when the status wears an asks or blocked ink: the user's
      own choices ask nothing of them. Under the working sheen it takes the status's face,
      since the sheen's mask would dim the quiet ink a second time. */
   .lf-floating-panel:is([data-lf-asks], [data-lf-tone="blocked"])
-    .lf-fp-field
-    leaf-text[data-lf-says="status"]
+    :is(.lf-fp-field leaf-text[data-lf-says="status"], .lf-fp-peek)
     .lf-fp-status-prefix {
     color: var(--lf-muted);
   }

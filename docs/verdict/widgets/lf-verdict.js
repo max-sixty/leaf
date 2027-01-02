@@ -40,7 +40,7 @@ const Verdict = Html.component({
             .attrs(buttonAttributes("answer"))
             .attr("data-lf-part", `choice:${value}`)
             .attr("aria-pressed", String(pressed))
-            .attr("aria-disabled", String(!decide?.available))
+            .attr("disabled", decide?.available ? undefined : "")
             .attr("title", pressed && decide?.delivered ? "Delivered" : undefined)
             .on("click", Message.Chose({ value, label }))
             .children(

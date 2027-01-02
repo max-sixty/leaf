@@ -60,7 +60,7 @@ test("a plain element draws, records, and takes a comment", async ({ page, serve
   ];
 
   await expect(hold).toHaveAttribute("aria-pressed", "true");
-  await expect(hold).toHaveAttribute("aria-disabled", "false");
+  await expect(hold).toBeEnabled();
   await expect(hold).toHaveAttribute("title", "Safest");
   await expectQuestionsAnswered(page, "1/1");
 
@@ -147,7 +147,7 @@ test("the starter package init writes draws and records", async ({
   await expect(yes).toHaveAttribute("aria-pressed", "false");
 
   const quoted = page.locator("#quoted-thing").getByRole("button", { name: "Yes" });
-  await expect(quoted).toHaveAttribute("aria-disabled", "true");
+  await expect(quoted).toBeDisabled();
   await quoted.click({ force: true });
   await roundTrip(page);
   await expect(quoted).toHaveAttribute("aria-pressed", "false");

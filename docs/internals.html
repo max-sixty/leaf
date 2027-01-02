@@ -7450,7 +7450,7 @@ const Verdict = Html.component({
             .attrs(buttonAttributes("answer"))
             .attr("data-lf-part", `choice:${value}`)
             .attr("aria-pressed", String(pressed))
-            .attr("aria-disabled", String(!decide?.available))
+            .attr("disabled", decide?.available ? undefined : "")
             .attr("title", pressed &amp;&amp; decide?.delivered ? "Delivered" : undefined)
             .on("click", Message.Chose({ value, label }))
             .children(
@@ -7565,11 +7565,9 @@ export default Verdict;
                     pressed style and a screen reader says which is pressed.
                     <code>decide.available</code> is false while the user may not press,
                     as when the page has no server to record the action.
-                    <code>aria-disabled</code> shows that and, unlike
-                    <code>disabled</code>, leaves the button in the keyboard’s reach.
-                    Leaf records nothing for a press while it is false, so the module
-                    needs no check of its own. <code>decide.undoable</code> says whether
-                    Undo would take the answer back.</lf-note
+                    <code>disabled</code> shows that and takes no press.
+                    <code>decide.undoable</code> says whether Undo would take the answer
+                    back.</lf-note
                   >
                   <lf-note at="58"
                     >Exporting the component as <code>default</code> from

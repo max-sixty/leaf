@@ -28,7 +28,7 @@
    threads quote a passage of (`passageRows`). An entry stays the same object from one
    collection to the next for as long as what it is made from holds still
    (`keptEntry`), so a reader learns whether an entry changed by comparing the two. */
-import { Atom, Context, Equal, Option, Effect } from "/vendor/effect-ui.js";
+import { Atom, Context, Equal, Option, Effect } from "/vendor/effect.js";
 import { standingRepliesAtom } from "../records/thread/focus.js";
 import { standsOnPage } from "../records/thread/replies.js";
 import { KINDS } from "../base/contribution-model.js";
@@ -39,6 +39,7 @@ import { statusSymbol, stepStatus } from "../shared/status-mark.js";
 import { contributionEntries, followContributions } from "./contributions.js";
 import { marginRow, threadMarks } from "./margin-model.js";
 import { agentAtom, selectPart } from "../state/semantic-state.js";
+import { PRESSES } from "../dom/control-selectors.js";
 import { livePoint } from "../readings/anchor-line.js";
 import { runtimeAtoms } from "../state/context.js";
 import {
@@ -91,7 +92,7 @@ import {
   isElement,
   renderedOrdering,
 } from "../shared/shadow-tree.js";
-import { placeOf, questionBound } from "../records/current-target.js";
+import { placeOf, questionAt, questionBound } from "../records/current-target.js";
 import { questionPlace, workAtom } from "../records/work/place.js";
 import { hasSource } from "../state/work/source.js";
 import { readAtom, type AtomRead } from "../base/state-atom.js";
@@ -106,7 +107,7 @@ import {
   versionToken,
 } from "./version.js";
 import { GENERATED, inChrome } from "../base/ui-marks.js";
-import { standsIn } from "../readings/anchor-resolution.js";
+import { focusTargetAt, standsIn } from "../readings/anchor-resolution.js";
 import { scrollToElement } from "./anchor-travel.js";
 import type {
   AnnotationItem,
@@ -116,6 +117,7 @@ import type {
 } from "./margin-model.js";
 import type { ContributionOffer, ContributionSource } from "./contributions.js";
 import type { Anchor, Workflow } from "../../types/domain.js";
+import { aboutPassage, cardStandsBy } from "../records/thread/destination.js";
 import type { ThreadRecord } from "../records/thread/workflow.js";
 import {
   placedThread,
@@ -381,7 +383,7 @@ export function createAnnotationInventory({
   // threads at (readings/anchor-line.js), one more for each passage threads quote, and one more
   // for each part of a picture threads are about (state/visual-parts.js): those threads stand
   // there together, by what they are about, and everything else about the target (its
-  // other threads, a question's marker, a widget's actions) keeps the target's own
+  // other threads, a question's Page Map row, a widget's actions) keeps the target's own
   // row. `pointed` is `{ key, element, passage, name, surface }`: the row's key (a pointed
   // row's its first comment gave it, a passage's from its words, `passageRows`, a part's
   // its id), the element it stands by or the passage (a resolved anchor), the words
@@ -434,10 +436,7 @@ export function createAnnotationInventory({
     const starts = new Map<Text, Map<number, number | undefined>>();
     for (const [{ node, start }] of quoted)
       starts.set(node, (starts.get(node) ?? new Map()).set(start, undefined));
-    const text = quoteFrom(segments, (node, offset, length) => {
-      const at = starts.get(node);
-      if (at?.has(offset)) at.set(offset, length);
-    });
+    const text = quoteFrom(segments, starts);
     const before = ({ node, start }: Segment) =>
       starts.get(node)?.get(start) ?? text.length;
     return quoted.map((passage) => {
@@ -571,11 +570,25 @@ export function createAnnotationInventory({
     for (let at: Node | null = place; at; at = composedParentNode(at)) {
       if (!isElement(at)) continue;
       const filed = byPlace.get(at);
-      const ids = filed ? threadsAt(place, at, filed, chrome) : [];
+      const ids = filed ? threadsAt(get, place, at, filed, chrome) : [];
       if (ids.length) return ids;
       if (at === bound) break;
     }
     return [];
+  }
+  // Whether the user at `place` stands on a subject of its own inside `target`, which a
+  // thread on `target` isn't about: a part of a picture, a row of a widget's data, a
+  // shape or a table's row with an id, or anything else with one that takes focus. A plain
+  // control is none, so there the thread of the block around it goes on (the maintainer's
+  // choice), and neither is the widget that asks.
+  function standsOnOwn(get: AtomRead, place: Element, target: Element) {
+    const aim = focusTargetAt(place);
+    if (aim?.anchor.part) return aim.element === place || !isWithin(place, aim.element);
+    if (place === target || aim?.element !== place) return false;
+    if (aim.anchor.item || place instanceof SVGElement) return true;
+    return (
+      questionAt(get, place)?.id !== `widget:${place.id}` && !place.matches(PRESSES)
+    );
   }
   // Which of the threads filed under `target`, an element holding `place`, are at the
   // place, read off where each stands now: its pointed row's box and the part of a
@@ -584,6 +597,7 @@ export function createAnnotationInventory({
   // the target (`chrome`) is at it. One on the row its anchor names is about that row
   // still, as a passage is whose first row is the one not drawn.
   function threadsAt(
+    get: AtomRead,
     place: Element,
     target: Element,
     filed: readonly Filed[],
@@ -616,7 +630,9 @@ export function createAnnotationInventory({
       }
       if (!best || rank >= best.rank) best = { point, rank, ids: [thread.id] };
     }
-    return best?.ids ?? [];
+    if (!best || (!chrome && best.rank < 3 && standsOnOwn(get, place, target)))
+      return [];
+    return best.ids;
   }
 
   // Each collection builds every group on the page again from every record, and sorts
@@ -674,11 +690,11 @@ export function createAnnotationInventory({
       | { thread: ThreadRecord; draft?: never }
       | { draft: ListedDraft; thread?: never };
     type Standing = StandingSubject & {
-      placement: Placement;
       target: Element;
-      point: Element | null;
-      passage: readonly [Segment, ...Segment[]] | null;
-      anchor: Anchor;
+      placement?: Placement;
+      point?: Element | null;
+      passage?: readonly [Segment, ...Segment[]] | null;
+      anchor?: Anchor;
     };
     const standing: Standing[] = [];
     const quotedIn = new Map<Element, (readonly [Segment, ...Segment[]])[]>();
@@ -696,15 +712,23 @@ export function createAnnotationInventory({
       if (passage) quotedIn.set(target, [...(quotedIn.get(target) ?? []), passage]);
       standing.push({ ...subject, placement, target, point, passage, anchor });
     };
-    // Where placement puts each, as it stands now, which the collection follows.
+    // Where placement puts each, as it stands now, which the collection follows. A thread
+    // whose words a revision cut has no place until a reply's words are placed, so while
+    // its card is open it keeps its row at the element the card stands by. That says where
+    // the card is, not what the thread is about, so nothing marks the element
+    // (margin-projection.js, `trace`).
     for (const thread of reading.threads.collection.threads) {
       if (
-        !thread.anchor ||
+        !aboutPassage(thread) ||
         reading.seated.has(thread.id) ||
         !standsOnPage(thread, reading.replies, drafted)
       )
         continue;
-      stand({ thread }, placedAt(get, thread.id), thread.anchor);
+      const { anchor } = thread;
+      const placement = anchor && placedAt(get, thread.id);
+      const held = placement?.place ? null : cardStandsBy(get, thread.id);
+      if (held) standing.push({ thread, target: held });
+      else if (anchor) stand({ thread }, placement, anchor);
     }
     for (const draft of reading.putAway) {
       const anchor = draftAnchor(draft);
@@ -717,19 +741,19 @@ export function createAnnotationInventory({
       const { placement, target, point, passage, anchor } = item;
       const pointed: Pointed | null = point
         ? {
-            key: placement.pointRow,
+            key: placement!.pointRow,
             element: point,
-            name: pointName(placement.pointWords),
+            name: pointName(placement!.pointWords),
           }
-        : anchor.part
-          ? partRow(target, placement, anchor.part)
+        : anchor?.part
+          ? partRow(target, placement!, anchor.part)
           : passage
             ? {
                 key: rows.get(target)?.shift() as string,
-                passage: placement,
+                passage: placement!,
                 name:
                   pointName(inlineOfSegments(passage, target)) ??
-                  pointName(anchor.quote),
+                  pointName(anchor?.quote),
               }
             : null;
       if (item.thread) {
@@ -778,12 +802,13 @@ export function createAnnotationInventory({
       add(collecting, target, {
         kind: "question",
         id: `question:${id}`,
+        // Its bar marks the question in the margin (margin-bars.js), so the Page Map alone
+        // lists it.
+        marker: false,
         // The group this row stands in already names the question; the row says why it is
         // there, since these are the questions the user owes.
         text: "Waiting on me",
         words: WAITING_ON_ME,
-        // The marker's own label is the question, which says more than the kind its
-        // glyph already shows: the widget's name.
         label: labelOf(target) || null,
         act: { kind: "question", id },
       });

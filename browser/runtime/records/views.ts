@@ -29,7 +29,7 @@ import {
   Renderer,
   Scope,
   Stream,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { decoded } from "../base/anchor-coordinate.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { readAtom, stateOf, type AtomRead } from "../base/state-atom.js";

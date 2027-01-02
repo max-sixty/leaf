@@ -43,6 +43,10 @@ variants:
     metadata:
       scenario: steer-running
       purpose: A message that changes a command the session is running.
+  withdrawn-unseen:
+    metadata:
+      scenario: withdrawn-unseen
+      purpose: A withdrawal of the step under way, from a request the fork can't see.
   # The claude-code journey's `fork-busy` question (`leaf-dev journey run
   # claude-code`), asked just after the session has added a card to the page's
   # source and ended its turn.

@@ -4,7 +4,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Locator, Page } from "playwright/test";
-import { boxOf, center } from "../../harness/actions.ts";
+import { boxOf, center, commentOn } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
@@ -330,24 +330,26 @@ test(
   },
 );
 
-test("a turn that glides brings the question's mark along", async ({ page, serve }) => {
-  const served = await serve(INCIDENT_REPORT);
+test("a turn that glides brings a margin marker along", async ({ page, serve }) => {
+  const served = await serve(INCIDENT_REPORT, {
+    events: [commentOn("incident-fix-gist")],
+  });
   await openPage(page, served.url);
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await resized(page, 1440, 900);
 
-  await page.locator("#incident-fix-ask").evaluate((ask) => {
+  await page.locator("#incident-fix-gist").evaluate((gist) => {
     scrollBy({
-      top: ask.getBoundingClientRect().top - innerHeight * 0.3,
+      top: gist.getBoundingClientRect().top - innerHeight * 0.3,
       behavior: "instant",
     });
   });
   await rendered(page);
-  const mark = '[data-lf-margin-for="incident-fix-ask"] .lf-margin-marker';
+  const mark = '[data-lf-margin-for="incident-fix-gist"] .lf-margin-marker';
   const beside = async () => {
-    const ask = await top(page, "#incident-fix-ask");
+    const gist = await top(page, "#incident-fix-gist");
     await rendered(page);
-    return (await top(page, mark)) - ask;
+    return (await top(page, mark)) - gist;
   };
 
   const stood = await beside();
@@ -362,7 +364,9 @@ for (const motion of ["reduce", "no-preference"] as const) {
     `Skim holds the reading when a margin mark moves up (${motion})`,
     { tag: "@firefox" },
     async ({ page, serve }) => {
-      const served = await serve(incidentWithRows());
+      const served = await serve(incidentWithRows(), {
+        events: [commentOn("incident-fix-gist")],
+      });
       await openPage(page, served.url);
       await page.emulateMedia({ reducedMotion: motion });
       await resized(page, 1440, 900);
@@ -399,7 +403,7 @@ for (const motion of ["reduce", "no-preference"] as const) {
       }
 
       const mark = page.locator(
-        '[data-lf-margin-for="incident-fix-ask"] .lf-margin-marker',
+        '[data-lf-margin-for="incident-fix-gist"] .lf-margin-marker',
       );
       if (motion === "reduce") {
         await mark.click();
@@ -409,12 +413,9 @@ for (const motion of ["reduce", "no-preference"] as const) {
         await expect(mark).toBeFocused();
         await page.keyboard.press("Enter");
       }
-      const question = page.getByRole("group", {
-        name: "How should 4.3 change the cache key?",
-        exact: true,
-      });
-      await expect(question).toBeFocused();
-      await expect(question).toBeInViewport();
+      const card = page.locator(".lf-margin-preview");
+      await expect(card).toBeVisible();
+      await expect(card).toBeInViewport();
     },
   );
 }
@@ -527,6 +528,28 @@ test("pointing at a depth hangs each depth's page under its button and outlines 
   );
 });
 
+test("Escape puts the sheets away before the comment box behind them", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(DIAL_PAGE);
+  await openPage(page, served.url);
+  const box = page.locator("leaf-text:focus-within");
+  const sheets = page.locator(".lf-dial-hang-panel[data-lf-dial-open]");
+
+  await page.locator("#timeline-gist").click();
+  await page.keyboard.press("c");
+  await expect(box).toBeFocused();
+  await page.locator('lf-dial .lf-dial-depth[value="read"]').hover();
+  await expect(sheets).toHaveCount(1);
+
+  await page.keyboard.press("Escape");
+  await expect(sheets).toHaveCount(0);
+  await expect(box).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(box).toHaveCount(0);
+});
+
 test("the sheets hang once the pointer rests and never while it crosses", async ({
   page,
   serve,
@@ -608,7 +631,8 @@ test("Skim keeps what the author marks whatever it is", async ({ page, serve }) 
   await depth(page, "Everything");
   await expect(page.locator("#raw-figure")).toBeVisible();
   await depth(page, "Read");
-  await expect(page.locator("main [hidden]")).toHaveCount(0);
+  // A chart keeps its name in a hidden part of its own (lf-chart.ts).
+  await expect(page.locator("main [hidden]:not(lf-chart *)")).toHaveCount(0);
 });
 
 test("Tab passes over what Skim folds, and stops on it once shown", async ({

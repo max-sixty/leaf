@@ -108,8 +108,8 @@ they are in and the secondary controls named below.
   cue at rest where edits save themselves.
 - **The pressed control stays live** while its gesture travels, neither disabled nor
   shown as busy, and a second press does what the control then says, such as Undo. A
-  Send that waits for the user's own picture to upload has sent nothing yet, so it does
-  show as busy.
+  double click is one press. A Send that waits for the user's own picture to upload has
+  sent nothing yet, so it does show as busy.
 - **A panel, dialog or popover stays open over a press that changes a setting it
   shows**, such as Turn on inspector in About this page or Compare in Versions, and the
   control then shows the new state. It closes on a press that takes the user out of it:
@@ -184,6 +184,11 @@ tooltip alone.
   finished work is muted (`styles/tokens.css`, "Leaf's own marks"). Where one mark
   stands for several things and one of them waits on the user (Questions), such as a
   question to answer, the mark shows that rather than unread replies.
+- **A symbol in the margin gives the user something the page isn't showing there** (the
+  maintainer's rule). A press opens it, such as a thread or a change's old words, or
+  acts, as Accept does, or the symbol itself says it, such as what the agent is working
+  on. A place where a symbol would add nothing has a margin bar alone, as a question
+  waiting on the user does, or no mark.
 - **A mark of work in progress is clear at a glance** (the maintainer's criterion). The
   user looks for a fraction of a second, too short to see a slow change. So any one
   instant of the mark, its faintest included, tells it from an idle mark and from an
@@ -198,19 +203,22 @@ tooltip alone.
   and sees which way they went. Where the page stays put and the user steps in runs, as
   through a timeline, a card's threads or a diff's folds, each step shows its result at
   once.
-- **A change moves whole or not at all.** Where one part of it travels, each part that
-  changes place with it travels too, over the same time and on the same curve. One part
-  that jumps into place spoils the motion beside it. So what leaves a row or a list gives
-  its room back as it goes, as `foldBlock` (`runtime/dom/motion.js`) and a walk's finished
-  pip (`styles/floating-panel.css`, `.lf-stop-left`) do, and the layout carries the rest.
-  A still can't show such a jump, so read `leaf-dev probe --animations`, whose `jumps`
-  lists each part that jumped beside one that moved.
+- **A change reads as one motion, or happens at once.** Where one part travels, no part
+  beside it jumps, whether in place, size or strength, since a jump spoils the motion
+  beside it. What leaves may go sooner and faster than what takes its place. What leaves a
+  row or a list gives its room back as it goes, as `foldBlock` (`runtime/dom/motion.js`)
+  and a walk's finished pip (`styles/floating-panel.css`, `.lf-stop-left`) do, and the
+  layout carries the rest. A still can't show a jump. `leaf-dev probe --animations` lists
+  each part that jumped to its place beside one that moved (`jumps`), and the frames of a
+  slowed film show one in size or strength
+  (`.claude/skills/developing-leaf/references/recordings.md`).
 - Motion the user waits on stays under 300 ms. A result shows as soon as it is ready: a
   waiting indicator may be delayed, but never stays up for a minimum time. Typing never
   tweens the field, its box or a list it filters.
 - **The mark on a set's chosen one travels to the choice the user presses**, where the set
   opts in (`data-lf-one-mark`, experimental), as choosers, strips of tabs and Fleet's
-  list do. The press's own result draws at once, so the user doesn't wait on the mark. A
+  list do, and on a page's own segmented radios, also where the user presses a preset or
+  Reset that chooses for them. The press's own result draws at once, so the user doesn't wait on the mark. A
   choice that changes any other way, as by a stepping key, shows its mark in place.
 - An arriving message has its full height in its first frame, since the code that keeps
   the user's place measures it then (`runtime/dom/motion.js`).
@@ -218,6 +226,7 @@ tooltip alone.
   works, and stops in a page out of sight: the sheen over working words, the icon's midrib
   sap pulse, and the halo, which stands once for each thing in hand and pulses in a way
   that a list of them can carry all day (`styles/components/controls.css`, "The halo").
+  `leaf-dev bench-idle` measures what these marks cost in Fleet on a phone.
   Script plays motion through `motion` (`runtime/dom/motion.js`), which answers the
   reduced-motion setting.
 
@@ -225,8 +234,8 @@ tooltip alone.
 
 A region with a scroll of its own shows its bounds and its focus. At its ends it passes
 the wheel and touch on to the page, except in a modal or a region that is a task of its
-own, such as a workspace's pane. Zoom and pan take a deliberate control, so the wheel
-over a drawing goes on scrolling the page.
+own, such as a workspace's pane or the floating panel's open view. Zoom and pan take a
+deliberate control, so the wheel over a drawing goes on scrolling the page.
 
 ## Styles and layouts
 

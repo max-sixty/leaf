@@ -342,7 +342,7 @@ test("an unfinished widget paint does not block recovery once /api/state answers
     route.fulfill({ status: 503, body: "" }),
   );
   served.nudge();
-  await expect(panelField(page)).toHaveAttribute("placeholder", OFFLINE);
+  await expect(page.locator(".lf-live")).toHaveText(OFFLINE);
   await startupFreshness.waitFor("paintedTimes", page, [2], {
     polling: PROBE_POLL_MS,
   });
@@ -353,6 +353,7 @@ test("an unfinished widget paint does not block recovery once /api/state answers
   ]);
   await told(page);
   await expect(panelField(page)).not.toHaveAttribute("placeholder", OFFLINE);
+  await expect(page.locator(".lf-fp-peek[data-lf-shown]")).toHaveCount(0);
   await consumeBrowserErrors(page, httpErrorConsole(503));
 });
 
@@ -431,8 +432,8 @@ test("a page asks its source before reloading, and retries a failed startup modu
 
   // 2. A failed startup module or stylesheet asks its server once more, then stops asking if still broken.
   for (const { lost, fails } of [
-    { lost: "vendor/effect-ui.js", fails: "once" as const },
-    { lost: "vendor/effect-ui.js", fails: "every time" as const },
+    { lost: "vendor/effect.js", fails: "once" as const },
+    { lost: "vendor/effect.js", fails: "every time" as const },
     { lost: "theme.css", fails: "once" as const },
   ]) {
     const retryPage = await browser.newPage(

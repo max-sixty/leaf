@@ -11,7 +11,8 @@
    Rejected: each owner tracking presses itself, which left each to wait out a release's
    click its own way, by a timer the next press could outrun or a flag that a stopped
    release left standing. */
-import { Atom, AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
+import { Atom, AtomRegistry, Effect, Layer, Option } from "/vendor/effect.js";
+import { browserScrolls } from "./arrivals.js";
 import { PRESSES } from "./control-selectors.js";
 import { hearInputs } from "./user-inputs.js";
 import { pressIsKeyboardActivation } from "../base/pointer.js";
@@ -72,6 +73,14 @@ export const pressHeld = (get: AtomRead) => get(presses.atom).held;
  *  `mousedown` moves focus: from the press's start, since Safari on iOS 27 can send the
  *  click before the release, until the click, or until the press is over without one. */
 export const clickOwed = (get: AtomRead) => get(presses.atom).owed;
+/** What `atom` says, kept as a press found it while the user holds it (`pressHeld`). Focus
+ *  moves as the button goes down, and the user may yet let go elsewhere, having pressed
+ *  nothing. */
+export const heldInPress = <A>(atom: Atom.Atom<A>) =>
+  Atom.make((get): A => {
+    const now = get(atom);
+    return pressHeld(get) ? Option.getOrElse(get.self<A>(), () => now) : now;
+  });
 // How many holds widgets say stand (`HOLD`, shared/widget-events.js), each until its promise
 // settles, as it must when the element leaves the page too: one left standing would hold
 // every waiter for the rest of the page's life.
@@ -155,10 +164,12 @@ export const claimReleaseClick = () => {
 // platform judges its own light dismissal (a popover's), so a drag that starts outside
 // and ends inside, or inside and ends outside, leaves the surface open, a touch scroll
 // the browser cancels puts nothing away, and a finger and a mouse are one route. A
-// secondary press, which opens a context menu on one platform before its release and
-// after it on another, puts nothing away. The surface goes as the press completes,
-// after the press's own handlers have read the scene it began in, and before its click,
-// which may open what replaces it; `dismiss(path, from)` hears both ends' paths. Safari
+// finger that stops a flick's scroll puts nothing away either, though Chrome on Android
+// ends its press as it ends a tap's. A secondary press, which opens a context menu on
+// one platform before its release and after it on another, puts nothing away. The
+// surface goes as the press completes, after the press's own handlers have read the
+// scene it began in, and before its click, which may open what replaces it;
+// `dismiss(path, from)` hears both ends' paths. Safari
 // on an iPhone sends a tap no click if a control comes into view after the finger
 // lifts, taking it for a menu that opened, as a draft's Edit does once its editor
 // closes. So a tap on a control puts the surface away as the click arrives, or once the
@@ -200,6 +211,8 @@ const pressedAt = (path: EventTarget[]): EventTarget[] => {
 };
 const pressable = (path: EventTarget[]) =>
   path.some((node) => node instanceof Element && node.matches(PRESSES));
+const stillRuns = (node: EventTarget) =>
+  node instanceof Element && browserScrolls(node);
 type Away = (path: EventTarget[]) => boolean;
 type Dismiss = (path: EventTarget[], from: EventTarget[]) => void;
 /** `onPressAway` for a surface that is a menu while `menu` says so. A touch that puts a
@@ -217,6 +230,7 @@ export const onMenuPressAway = (
     const isMenu = menu();
     // Read as the press begins, before it brings focus in (dom/user-inputs.js).
     if (!isMenu && start.pointerType === "mouse" && !document.hasFocus()) return null;
+    if (start.pointerType === "touch" && begun.some(stillRuns)) return null;
     const claims = start.pointerType === "touch" && isMenu;
     if (claims) claimReleaseClick();
     if (!dismiss) return null;

@@ -16,17 +16,18 @@ live sample.
   plain HTML controls or playgrounds) in a real browser, add `--runtime` rather than
   writing a separate file; Leaf's own choices stay locked.
 - **iPhone preview caveat**: iOS file previews block scripts without triggering
-  `<noscript>` or `@media (scripting: none)`, drop widgets and images, and prompt on
-  in-page links. Use plain checkboxes for checklists and keep script-driven elements such
-  as counts `hidden` until script reveals them.
+  `<noscript>` or `@media (scripting: none)`, and prompt on in-page links. A `--runtime`
+  file loses its widgets and images there, and a default export keeps them but locks its
+  checkboxes. For a checklist, use plain checkboxes and `--runtime`, and keep
+  script-driven elements such as counts `hidden` until script reveals them.
 - **When `$ARGUMENTS` asks for `--export`**: finish checks (`SKILL.md`, "Check and
   review"), export into the project's user-files location, and return the `file://` URL
   without starting a server or waiting. Exporting a live page does not end its session.
 - **Linked files**: a link to a bound file (`/files/ID`) needs the page's server, so a copy
   locks it. Send the file beside the copy.
 - **Privacy**: exports strip all conversation records—threads, attachments, tasks, plan,
-  and version notes—but keep everything in page markup and bound data, so remove private
-  context before sharing.
+  and version notes—but keep the user's picks and edits and everything in page markup and
+  bound data, so remove private context before sharing.
 
 ## For someone else
 
@@ -58,9 +59,9 @@ computer can't reach over your session's connection. A program on this machine u
 
 Behind a loopback reverse proxy, Leaf honors `X-Forwarded-Proto`, `X-Forwarded-Host`, and
 `X-Forwarded-Prefix`. Path-mounting proxies must strip the prefix and send
-`X-Forwarded-Prefix`; proxies that cannot, such as `tailscale serve --set-path`, need one
-`--port` per page. Ensure the proxy streams `/api/stream` without buffering, as nginx
-does.
+`X-Forwarded-Prefix`; proxies that cannot, such as `tailscale serve --set-path`, must serve
+each page at the root of its own port. Ensure the proxy streams `/api/stream` without
+buffering, as nginx does.
 
 ## Unreachable URLs and `--host`
 
@@ -113,8 +114,8 @@ features or restart a persistent page; Codex waits until updated hooks are trust
 When a Leaf update raises the page protocol, the next turn or write command upgrades the
 page in place, and older Leaf versions can no longer open it. Where Leaf refuses
 instead—as for a page whose log it can't read, that another live session holds, or that a
-later Leaf saved—the refusal says what to do. Run `leaf page check`, with `--render` for
-widgets, after an update to catch breaking changes.
+later Leaf saved—the refusal says what to do. Run `leaf page check` after an update to
+catch breaking changes.
 
 ## Page lifetime
 
@@ -144,8 +145,8 @@ minutes, which is how long a line counts, and end the task when the part is up.
 
 ## Taking up a page from another session
 
-1. Find it with `leaf page list`; closed pages are omitted though their directories
-   remain.
+1. Find it with `leaf page list`. It leaves out closed pages. Its `closed` counts those in
+   the directory it names, and one kept in a project stands in that project's `.leaf/`.
 2. Run `leaf server start <page>` before any other work. It serves the page and claims it
    from any session the user has closed, though `leaf page list` shows that session as
    `session_alive`, since a comment can still wake it. It refuses where the other session

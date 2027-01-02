@@ -18,7 +18,9 @@
 
    Send takes presses only once the pointer has rested on it, where it stands over the
    words' last line (`ArmSend`, lib/hover-dwell.js); the frame says where the pointer
-   stands (`data-lf-send-pointed`, `data-lf-send-armed`), which response.css reads. */
+   stands (`data-lf-send-pointed`, `data-lf-send-armed`), which response.css reads. The
+   press beside the words (field-options.js) comes back over them with Send, and the
+   pointer keeps both as it moves from Send to that press. */
 import {
   Effect,
   Html,
@@ -27,7 +29,7 @@ import {
   Schema,
   Stream,
   UiSchema,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import type { View } from "effect/ui";
 import { buttonView } from "../lib/controls.js";
 import { keepsFocus } from "../lib/effect-helpers.js";
@@ -36,13 +38,10 @@ import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import { KeyScope, runsIf } from "../dom/keyboard/key-reading.js";
 import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 import { PRESS } from "../lib/keys.js";
-import {
-  KeySequence,
-  keySequenceModel,
-  neutralSteps,
-} from "../dom/keyboard/key-sequence.js";
+import { KeySequence, neutralSteps } from "../dom/keyboard/key-sequence.js";
 import { spell } from "../dom/keyboard/bindings.js";
 import { AdvertisesKeys, ScopeBindings } from "../dom/keyboard/shown-keys.js";
+import { PRESS_BESIDE_WORDS } from "./field-options.js";
 import type { ReadTracking } from "./thread/read.js";
 
 const SendProps = Schema.Struct({
@@ -169,15 +168,23 @@ export const ArmSend = Mount.makeStream(
           arm: () => Queue.offerUnsafe(queue, FrameMessage.ArmedSend()),
           unpoint: () => Queue.offerUnsafe(queue, FrameMessage.LeftSend()),
         });
+        const beside = (event: PointerEvent) =>
+          event.target instanceof Element && event.target.closest(PRESS_BESIDE_WORDS);
         const signal = yield* Effect.abortSignal;
-        frame.addEventListener("pointermove", arming.move, { signal });
+        frame.addEventListener(
+          "pointermove",
+          (event) => {
+            if (!beside(event)) arming.move(event);
+          },
+          { signal },
+        );
         frame.addEventListener("pointerleave", arming.move, { signal });
         // A press on the words puts Send away, so a second press of a double-click
         // selects rather than sends.
         frame.addEventListener(
           "pointerdown",
           (event) => {
-            if (!event.composedPath().includes(send)) arming.reset();
+            if (!event.composedPath().includes(send) && !beside(event)) arming.reset();
           },
           { signal },
         );
@@ -210,10 +217,7 @@ const sendSays = (h: H, send: SendProps) => ({
   keys: send.binding === null ? [] : [[spell(send.binding)]],
   detail: [
     send.line
-      ? h.span.children(
-          "New line ",
-          KeySequence(h, keySequenceModel(neutralSteps([send.line]))),
-        )
+      ? h.span.children("New line ", KeySequence(h, neutralSteps([send.line])))
       : null,
   ],
 });

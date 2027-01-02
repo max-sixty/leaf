@@ -27,7 +27,7 @@ import {
   Option,
   Scheduler,
   UiAtom,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { sameAnchor } from "../../base/anchor-coordinate.js";
 import { syncScheduler, unhandledRunner } from "../../base/effect-runtime.js";
 import {
@@ -39,6 +39,7 @@ import {
   until,
 } from "../../base/state-atom.js";
 import { isLocationWithin, focusDestination, focused } from "../../dom/focus.js";
+import { keysLeft } from "../../readings/keys-left.js";
 import { blurToReading } from "../../readings/focus-return.js";
 import { drawn } from "../../dom/focus-targets.js";
 import { covered, outOfWindow, placeBox, seenRect } from "../../dom/geometry.js";
@@ -403,10 +404,10 @@ export const targetAt = (get: AtomRead, anchor: Anchor | null) => {
 /** The row inside `target` the gesture that opened the box pointed at, where it stands. */
 export const pointIn = (get: AtomRead, target: Element | null) =>
   livePoint(target, get(box.atom).on?.point ?? null);
-// An element response exits to its subject, or the declared proxy representing it where
-// the subject can't take focus, and never to a focus saved before the gesture: being on
-// an option comments on its question, and closing returns to the question itself. A
-// drawing's proxy is the fallback, not the parent, even for a user who pressed it, since
+// An element response exits to the control the user's keys were on inside its subject
+// (readings/keys-left.ts), such as the option they were at as they commented on its
+// question, else to the subject, or the declared proxy representing it where the subject
+// can't take focus. A drawing's proxy is the fallback, not the parent, even for a user who pressed it, since
 // it is a hidden stand-in for the drawing, which the user sees. A part of a drawing is
 // returned to as travel reaches it (`addressedFocus`). A quoted selection, and a subject
 // the page no longer holds, name no place.
@@ -414,7 +415,8 @@ const returnPlaces = (get: AtomRead, anchor: Anchor | null) => {
   if (!anchor || anchor.quote) return [];
   const drawing = anchor.part ? elementOf(anchor) : null;
   const part = drawing && anchor.part ? addressedFocus(drawing, anchor.part) : null;
-  return [part, targetAt(get, anchor), visualActionAnchor(anchor)];
+  const target = targetAt(get, anchor);
+  return [part, target && keysLeft(get, target), target, visualActionAnchor(anchor)];
 };
 // The words of the element a comment was pointed at, as the passage that finds them
 // again once a re-render has replaced the element (readings/anchor-line.js).
@@ -607,6 +609,11 @@ const make = Effect.gen(function* () {
   );
 
   // ---------- opening ----------
+  // A box a scroll has carried off comes back into view as the user goes on in it.
+  const bringBack = () => {
+    const element = boxElement(get);
+    if (element) bringBackSurfaceOf(element);
+  };
   /** `anchor` with what the user sees there now (`withShown`). */
   const shown = (anchor: Anchor) => withShown(get, anchor);
   /** Opens the box on the draft of the anchor `to`, whatever gesture asked, leaving the words
@@ -614,7 +621,8 @@ const make = Effect.gen(function* () {
    *  target it landed on (`point`), or null; a route that names none leaves the box where
    *  it stands on this anchor, and one that takes no focus leaves the user on their way
    *  there. `drawing` is a change to the draft, which its history holds. A kept draft keeps
-   *  the words its place showed when it was begun. */
+   *  the words its place showed when it was begun. On a whole widget, where every press
+   *  shares one draft, a press on something else it names gives its own. */
   const open = (
     to: Anchor | null,
     {
@@ -634,8 +642,11 @@ const make = Effect.gen(function* () {
     const draft = anchoredCommentBoxCtx(to);
     const kept = keptDraft(get, draft);
     const begun = kept?.text || kept?.drawing ? kept.anchor : null;
-    const anchor =
-      to && (begun ? { ...to, ...(begun.shown && { shown: begun.shown }) } : shown(to));
+    const fresh = to && shown(to);
+    const then = begun?.shown;
+    const now = fresh?.shown?.label;
+    const keeps = then && (to?.item || to?.part || !now || then.label === now);
+    const anchor = fresh && { ...fresh, ...(keeps && { shown: then }) };
     const at = get(box.atom);
     const same = at.on && at.on.draft === draft ? at : null;
     const about = isPageModeActive(get, "design") ? ("design" as const) : null;
@@ -652,8 +663,10 @@ const make = Effect.gen(function* () {
       point: point === undefined ? (same?.on.point ?? null) : point,
       captured: captured || (same?.on.captured ?? false),
     };
-    if (takes) arrive(on);
-    else boxState.set({ on, arriving: same?.arriving ?? null });
+    if (takes) {
+      if (same) bringBack();
+      arrive(on);
+    } else boxState.set({ on, arriving: same?.arriving ?? null });
     if (drawing) {
       setDrawing(anchor, drawing);
       // The box on the drawing's draft stands as the box draws it, after this.
@@ -687,7 +700,9 @@ const make = Effect.gen(function* () {
    *  first. */
   const commentOn = ({ anchor, revision, element = null, point = null }: Target) => {
     if (element && !seenRect(element, new Map())) scrollToElement(element);
-    clearSelection(getSelection());
+    // The caret of a user already writing in the field stays: focus alone, already there,
+    // wouldn't put it back.
+    if (!get(inField)) clearSelection(getSelection());
     open(anchor, revision ? { revision, point: element } : { point });
   };
   /** Takes the user into the open box's field, brought back into view. */
@@ -695,8 +710,7 @@ const make = Effect.gen(function* () {
     const { on } = get(box.atom);
     if (!on) return;
     const intent = retainUserIntent();
-    const element = boxElement(get);
-    if (element) bringBackSurfaceOf(element);
+    bringBack();
     arrive(on, intent);
   };
   // Where Resume writing opens the box on the draft `ctx` names: its passage, or for a

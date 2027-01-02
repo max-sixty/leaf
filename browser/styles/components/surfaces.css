@@ -791,6 +791,33 @@ summary {
     --lf-more-down: initial;
     scroll-padding-block-end: 0;
   }
+  /* An open rewrite's head stays at the top while its message passes under it, so Discard
+     and Save stay in reach however long the message is. Under a finger they are the only
+     way to end the rewrite, since Return makes a new line. Its ground runs over the
+     field's frame at the sides, and up over a panel's padding. */
+  &:has(.lf-msg-editor) {
+    --lf-more-up: initial;
+    scroll-padding-block-start: calc(var(--lf-msg-head-height) + 10px);
+  }
+  & .lf-msg:has(> .lf-msg-body > .lf-msg-editor) > .lf-msg-head {
+    position: sticky;
+    /* Over the marks on the corners of the message's pictures. */
+    z-index: 2;
+    inset-block-start: 0;
+    &::before {
+      content: "";
+      position: absolute;
+      z-index: -1;
+      /* To the field's edge, which stands up to a pixel and a half over the head, and
+         past the field's end, no further, which would scroll. */
+      inset-block: -11px 2px;
+      inset-inline: -1rem -3px;
+      background: var(--lf-msg-ground);
+    }
+    & .lf-msg-controls::before {
+      block-size: calc(var(--lf-msg-head-height) - 4px);
+    }
+  }
   &:focus-within {
     --lf-more-mask: initial;
   }
@@ -1143,6 +1170,21 @@ summary {
   grid-template: auto minmax(var(--lf-step-room, auto), auto) / minmax(0, 1fr);
   row-gap: var(--lf-msg-body-gap);
 }
+/* What a message waits for while the agent has yet to see it, under its words: three lines
+   at most, whole under a resting pointer. Its box keeps the room once the agent has
+   (records/thread/transcript.js, `holdStepRoom`). */
+.lf-msg-wait {
+  min-block-size: var(--lf-step-room, 0);
+  & > span:not(:empty) {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
+    padding-block-start: var(--lf-msg-body-gap);
+    color: var(--lf-muted);
+    font: var(--lf-font-small);
+  }
+}
 .lf-thread-working-words {
   align-self: start;
   inline-size: fit-content;
@@ -1211,12 +1253,14 @@ summary {
     mask-position: 0% 0;
   }
 }
-/* Without a length the sheen and the halo (controls.css) are over as they start. In a
-   page out of sight (base/frame-visibility.js) they would redraw the page at every
-   refresh. */
+/* Without a length the marks of work are over as they start: the sheen, the halo
+   (controls.css) and the line up the icon (floating-panel.css). In a page out of sight
+   (base/frame-visibility.js) each would redraw the page at every refresh, and Fleet keeps
+   many such pages loaded. */
 :root[data-lf-unshown] {
   --lf-motion-sheen: 0s;
   --lf-motion-halo: 0s;
+  --lf-motion-icon-sap: 0s;
 }
 @media (forced-colors: active) {
   @keyframes lf-sheen {

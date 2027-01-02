@@ -54,7 +54,7 @@ import {
   UiAtom,
   UiSchema,
   type Atom,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import {
   contributionEntry,
   countedKind,
@@ -78,7 +78,7 @@ import {
   clusterProjection,
   focusedOfferOf,
   dotOf,
-  markerFace,
+  kindsIn,
   primaryReading,
   railChoices,
   readingBehavior,
@@ -120,7 +120,6 @@ import type { View } from "effect/ui";
 
 type Projection = ReturnType<typeof clusterProjection<ContributionOffer>>;
 type ContributionItem = Extract<Projection["direct"][number], { kind: "contribution" }>;
-type NoticeItem = Extract<Projection["direct"][number], { kind: "notice" }>;
 
 /** Where a focused marker stands, which its name says: its place among the markers,
  *  and how far down the column its target stands, in whole percent. */
@@ -135,8 +134,6 @@ export type RowReading = {
   readonly forced: boolean;
   readonly folded: boolean;
   readonly agent: string;
-  // The kinds the page's current location selects at this row's target.
-  readonly selected: readonly string[];
   // Which of this row's controls the card hangs from (`controlId`), if any.
   readonly opener: string | null;
   // The marker's place while it holds focus, which its name then says.
@@ -215,7 +212,6 @@ export const SPILL = "spill";
 // The group itself, which holds the user while the reactions stand in it.
 const OPTIONS = "options";
 export const readingId = (choice: Pick<Choice, "key">) => `reading:${choice.key}`;
-const noticeId = (offered: ContributionOffer) => `notice:${offered.key}`;
 
 // A row's projection and what each of its controls says, from its reading alone.
 export function rowFaces(reading: RowReading) {
@@ -226,11 +222,11 @@ export function rowFaces(reading: RowReading) {
     forcedInlineKey: forced ? entry.key : null,
     folded,
   });
-  const markerKinds = markerFace(entry).kinds;
+  const markerKinds = kindsIn(entry, { markerOnly: true });
   const markerShown =
     !focusedOfferOf(entry, expandedKey, expandedOwner) &&
     markerKinds.length > 0 &&
-    !cluster.hasPrimary;
+    cluster.direct.length === 0;
   const options = cluster.options.hidden ? [] : cluster.options.visible;
   return {
     cluster,
@@ -238,9 +234,7 @@ export function rowFaces(reading: RowReading) {
     markerShown,
     moreShown: cluster.hasOptions && !(cluster.optionsOpen && !cluster.folded),
     // The ids of the controls the row shows, in its order, by where they stand.
-    direct: cluster.direct.flatMap((item) =>
-      item.kind === "contribution" ? [controlId(item.record)] : [],
-    ),
+    direct: cluster.direct.map((item) => controlId(item.record)),
     options: [
       ...options.flatMap((item) =>
         item.kind === "contribution"
@@ -273,17 +267,14 @@ export function threadControl(entry: Entry, faces: ReturnType<typeof rowFaces>) 
 // reading the markers without moving focus hears each one's subject alone.
 function markerName(entry: Entry, place: Place | null) {
   const choice = primaryReading(entry);
-  const face = markerFace(entry).face;
+  const face = readingFace(choice);
   const count = choice?.items.length ?? 0;
   const userContext = spokenContext(choice);
   const lone = choice?.items.length === 1 ? choice.items[0] : null;
   // A workflow item says what the work is about, which its target's title doesn't,
   // without the workflow's word, which the face says.
   const subject = lone?.subject ?? inlineText(entry.title);
-  // A lone item's own words, such as an own task's title, which its subject does not say.
-  const own = lone?.label ?? null;
-  const said = own && !subject.includes(own) ? `, ${own}` : "";
-  const reading = `${countedKind(face, count)}${said}${userContext ? `, ${userContext}` : ""}`;
+  const reading = `${countedKind(face, count)}${userContext ? `, ${userContext}` : ""}`;
   const down =
     place?.position == null ? "" : `, ${clamp(place.position, 0, 100)} percent down`;
   const where = place ? `, ${place.index + 1} of ${place.of}${down}` : "";
@@ -292,12 +283,11 @@ function markerName(entry: Entry, place: Place | null) {
 
 // A reading's entry record: the marker's for the entry's primary reading, an option's
 // for its own. Threads and drafts are labeled by their kind alone, so the entry's title
-// says whose turn they are and what they are about. A question's label, and a titled
-// task's, is its own words, so the title adds its kind.
+// says whose turn they are and what they are about.
 function readingRecord(
   entry: Entry,
   choice: Choice | null | undefined,
-  accessibleLabel: string | null,
+  accessibleLabel: string,
 ) {
   const face = readingFace(choice);
   return contributionEntry({
@@ -611,7 +601,7 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
     if (stands) return now === at.in ? null : [at.id];
     // The reactions stand with none chosen, as a reply's do (records/thread/reaction-strips.ts).
     if (reacting(reading)) return [OPTIONS];
-    const primary = faces.cluster.hasPrimary ? (faces.direct[0] ?? null) : null;
+    const primary = faces.direct[0] ?? null;
     const options = at.in === "options" || at.id === SPILL;
     if (!faces.cluster.hasOptions && (at.in === "more" || options))
       return [primary, faces.markerShown ? MARKER : null].filter((id) => id !== null);
@@ -689,13 +679,12 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
       const entered = (id: string, where: At["in"]) =>
         RowMessage.Entered({ at: { id, in: where } });
 
-      // One of the row's readings, the marker's or an option's: its face, the
-      // reading's relation, and the selection the page's current location paints on it.
+      // One of the row's readings, the marker's or an option's: its face and the
+      // reading's relation.
       const readingParts = (choice: Choice | null | undefined, id: string) => {
         const items = choice?.items ?? [];
         return {
           relation: relation(choice, reading.opener === id),
-          selected: choice && reading.selected.includes(choice.kind) ? "" : undefined,
           face: dotOf(items),
           receipt: (choice ? receipts.get(choice.key) : null) ?? null,
           awaitsUser: awaitingUser(items),
@@ -703,11 +692,7 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
       };
 
       const drawnIds = new Set([...faces.direct, ...faces.options]);
-      const contribution = (
-        item: ContributionItem,
-        primary: boolean,
-        where: At["in"],
-      ) => {
+      const contribution = (item: ContributionItem, where: At["in"]) => {
         const { record } = item;
         const id = controlId(record);
         // A status presses nothing, so nothing lands on it either.
@@ -720,7 +705,7 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
           id,
           attrs: {
             id: controlDomId("margin", key, record),
-            "data-lf-margin-entry-primary": primary ? "" : undefined,
+            "data-lf-margin-entry-primary": where === "direct" ? "" : undefined,
           },
           // The entries it relates to that this row draws, not one spilled to the Page Map.
           related: (entry) =>
@@ -730,13 +715,6 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
           focusin: entered(id, where),
         });
       };
-      const notice = (item: NoticeItem) =>
-        h.span
-          .key(noticeId(item.offered))
-          .class("lf-margin-receipt")
-          .attr("data-lf-margin-receipt", item.notice.tone)
-          .children(item.notice.text);
-
       const readingOption = (choice: Choice) => {
         const id = readingId(choice);
         const face = readingFace(choice);
@@ -760,7 +738,6 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
               agent,
             }),
             "data-lf-kinds": choice.kind,
-            "data-lf-target-selected": parts.selected,
             ...parts.relation,
           })
           .on("focusin", entered(id, "options"))
@@ -772,11 +749,7 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
           .children(entryFace(h, record, parts.face));
       };
 
-      const direct = cluster.direct.map((item, index) =>
-        item.kind === "contribution"
-          ? contribution(item, cluster.hasPrimary && index === 0, "direct")
-          : notice(item),
-      );
+      const direct = cluster.direct.map((item) => contribution(item, "direct"));
 
       const primary = primaryReading(entry);
       const markerRecord = readingRecord(
@@ -802,7 +775,6 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
           [KEY_SCOPE]: "margin.marker",
           hidden: faces.markerShown ? undefined : "",
           "data-lf-kinds": faces.markerKinds.map(({ kind }) => kind).join(" "),
-          "data-lf-target-selected": markerParts.selected,
           ...markerParts.relation,
         })
         .on("focusin", entered(MARKER, "marker"))
@@ -876,7 +848,7 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
         .children(
           cluster.options.visible.map((item) =>
             item.kind === "contribution"
-              ? contribution(item, false, "options")
+              ? contribution(item, "options")
               : readingOption(item.choice),
           ),
           spill && spillRecord
@@ -886,7 +858,6 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
                 .attrs({
                   ...buttonAttributes("entry", "lf-margin-spill lf-margin-entry"),
                   ...entryAttributes(spillRecord, { relation: false }),
-                  "data-lf-spill-count": String(spill.count),
                 })
                 .on("focusin", entered(SPILL, "options"))
                 .on("click", RowMessage.Pressed({ id: SPILL }))
@@ -916,7 +887,6 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
           "aria-label": cluster.label,
           "data-lf-options-open": cluster.optionsOpen ? "" : undefined,
           "data-lf-folded": cluster.folded ? "" : undefined,
-          "data-lf-state": cluster.state,
         })
         .on("focusout", ({ within }) => (within ? undefined : RowMessage.Left()))
         .onMount(

@@ -1205,6 +1205,174 @@ test("a chart that fails on a redraw recovers once drawn again", async ({
   ).toHaveLength(1);
 });
 
+const SETTINGS = `<lf-playground id="settings" settled><form>
+<label><input type="radio" name="month" value="April" checked> April</label>
+<label><input type="radio" name="month" value="May"> May</label>
+<label>Growth <input type="range" name="growth" min="0" max="100" value="0"></label>
+</form></lf-playground>`;
+const SIGNUPS = chartMarkup(
+  "signups",
+  `{
+  ariaLabel: \`Signups by plan in \${values.month}, at \${values.growth}% growth\`,
+  y: {domain: [0, 100]},
+  marks: [Plot.barY(
+    {April: [{plan: "Free", n: 40}, {plan: "Team", n: 20}], May: [{plan: "Free", n: 30}, {plan: "Team", n: 50}]}[values.month],
+    {x: "plan", y: (d) => d.n * (1 + values.growth / 100)},
+  )],
+}`,
+  'for="settings"',
+);
+
+test(
+  "a chart draws what the user sets in the playground it names",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(
+      leafPage("Signups", `<h1>Signups</h1>${SIGNUPS}${SETTINGS}`),
+    );
+    await openPage(page, served.baseUrl);
+    const chart = page.locator("#signups");
+    const bars = () =>
+      chart
+        .locator("svg [data-lf-plot=bar] rect")
+        .evaluateAll((drawn) =>
+          drawn.map((bar) => Math.round(Number(bar.getAttribute("height")))),
+        );
+    const named = (month: string, growth: number) =>
+      expect(chart).toHaveAccessibleName(
+        `Signups by plan in ${month}, at ${growth}% growth`,
+      );
+    await named("April", 0);
+    const april = await bars();
+    expect(april[0]).toBeCloseTo(2 * april[1]!, -1);
+
+    await page.getByRole("radio", { name: "May" }).check();
+    await named("May", 0);
+    const may = await bars();
+    expect(may[1]).toBeGreaterThan(may[0]!);
+
+    await page.getByRole("slider", { name: "Growth" }).fill("50");
+    await named("May", 50);
+    expect((await bars())[1]).toBeCloseTo(1.5 * may[1]!, -1);
+
+    await page.getByRole("slider", { name: "Growth" }).fill("0");
+    await page.getByRole("radio", { name: "April" }).check();
+    await named("April", 0);
+    expect(await bars()).toEqual(april);
+  },
+);
+
+// The axis rises with the numbers, so a bar whose number rose is drawn shorter than before.
+const MOVING_PAGE = leafPage(
+  "Signups",
+  `<h1>Signups</h1>${SETTINGS}` +
+    chartMarkup(
+      "signups",
+      `{
+  ariaLabel: \`Signups by plan in \${values.month}, at \${values.growth}% growth\`,
+  marks: [
+    Plot.barY(SIGNUPS, {x: "plan", y: "n"}),
+    Plot.text(SIGNUPS, {x: "plan", y: "n", text: "n", dy: -6}),
+  ],
+}`.replaceAll(
+        "SIGNUPS",
+        `{April: [{plan: "Free", n: 80}, {plan: "Team", n: 10}], May: [{plan: "Free", n: 200 + values.growth}, {plan: "Team", n: 700}]}[values.month]`,
+      ),
+      'for="settings"',
+    ),
+  // A move lasting a minute stays under way, so each reading places it by hand.
+  { head: "<style>:root { --lf-motion-fold: 60s; }</style>" },
+);
+
+test(
+  "a chart's bars move to the numbers the user sets, and stay under a dragged slider",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(MOVING_PAGE);
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await openPage(page, served.baseUrl);
+    const chart = page.locator("#signups");
+    const named = (month: string, growth: number) =>
+      expect(chart).toHaveAccessibleName(
+        `Signups by plan in ${month}, at ${growth}% growth`,
+      );
+    // Each bar's height, and how far its amount stands above it, at \`progress\` of the
+    // move; null where nothing moves.
+    const drawnAt = (progress: number) =>
+      chart.locator("svg[role=img]").evaluate((svg, at) => {
+        const moves = svg.getAnimations({ subtree: true });
+        for (const move of moves) {
+          move.pause();
+          move.currentTime = at * Number(move.effect!.getTiming().duration);
+        }
+        const amounts = [...svg.querySelectorAll("[data-lf-plot=text] text")];
+        if (!moves.length) return null;
+        return [...svg.querySelectorAll("[data-lf-plot=bar] rect")].map((bar, i) => {
+          const { top, height } = bar.getBoundingClientRect();
+          return { height, above: top - amounts[i]!.getBoundingClientRect().bottom };
+        });
+      }, progress);
+    await named("April", 0);
+    expect(await drawnAt(0)).toBeNull();
+
+    await page.getByRole("radio", { name: "May" }).check();
+    await named("May", 0);
+    const [start, end] = [(await drawnAt(0))!, (await drawnAt(0.99999))!];
+    const [free, team] = [0, 1].map((i) => end[i]!.height / start[i]!.height);
+    expect(free).toBeCloseTo(200 / 80, 1);
+    expect(team! / 70).toBeCloseTo(1, 1);
+    for (const i of [0, 1])
+      expect(start[i]!.above, "an amount rides on its bar").toBeCloseTo(
+        end[i]!.above,
+        0,
+      );
+
+    const slider = (await page.getByRole("slider", { name: "Growth" }).boundingBox())!;
+    const y = slider.y + slider.height / 2;
+    await page.mouse.move(slider.x + slider.width / 4, y);
+    await page.mouse.down();
+    await page.mouse.move(slider.x + slider.width / 2, y);
+    await expect(chart).toHaveAccessibleName(/in May, at [45]\d% growth/);
+    expect(await drawnAt(0), "a drag's numbers show at once").toBeNull();
+    await page.mouse.up();
+
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.getByRole("radio", { name: "April" }).check();
+    await expect(chart).toHaveAccessibleName(/in April/);
+    expect(await drawnAt(0)).toBeNull();
+  },
+);
+
+test("a chart's bars stay under a finger on a slider, and move at a tap", async ({
+  browser,
+  serve,
+}) => {
+  const page = await mobilePage(browser, (await serve(MOVING_PAGE)).url);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const chart = page.locator("#signups");
+  const moves = () =>
+    chart
+      .locator("svg[role=img]")
+      .evaluate((svg) => svg.getAnimations({ subtree: true }).length);
+  await page.getByRole("radio", { name: "May" }).tap();
+  await expect(chart).toHaveAccessibleName(/in May, at 0%/);
+  expect(await moves()).toBe(4);
+
+  const slider = await boxOf(page.getByRole("slider", { name: "Growth" }));
+  const y = slider.y + slider.height / 2;
+  const cdp = await openDevtools(page);
+  await dispatchTouch(cdp, "touchStart", [[slider.x + 10, y]]);
+  for (const share of [0.25, 0.5, 0.75])
+    await dispatchTouch(cdp, "touchMove", [[slider.x + slider.width * share, y]]);
+  await expect(chart).toHaveAccessibleName(/in May, at 7\d%/);
+  expect(await moves()).toBe(0);
+  await dispatchTouch(cdp, "touchEnd", []);
+
+  await page.getByRole("radio", { name: "April" }).tap();
+  await expect(chart).toHaveAccessibleName(/in April/);
+  expect(await moves()).toBe(4);
+});
+
 test("a chart in a closed thread draws at its visible width when opened", async ({
   page,
   serve,
@@ -1272,6 +1440,46 @@ test("a chart in a shut tab draws when the tab opens", async ({ page, serve }) =
 
   await page.getByRole("tab", { name: "Numbers" }).click();
   await expect(page.locator("#tab-chart svg[role=img]")).toBeVisible();
+});
+
+test("a chart whose numbers change in a shut tab makes room for its words", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "chart in a tab",
+      `<h1 id="t">Views</h1><lf-playground id="settings" settled><form>
+<label><input type="radio" name="month" value="April" checked> April</label>
+<label><input type="radio" name="month" value="May"> May</label>
+</form></lf-playground><lf-tabs id="views"><lf-tab id="numbers" label="Numbers">` +
+        chartMarkup(
+          "tab-chart",
+          '{ariaLabel: `Hours in ${values.month}`, y: {label: null}, marks: [Plot.barX([{team: "a team with a long name", hours: {April: 4, May: 9}[values.month]}], {x: "hours", y: "team"})]}',
+          'for="settings"',
+        ) +
+        '</lf-tab><lf-tab id="words" label="Words"><p id="p">Some words.</p></lf-tab></lf-tabs>',
+    ),
+  );
+  await openPage(page, served.url);
+  const chart = page.locator("#tab-chart");
+  // How far the name's start stands inside the drawing.
+  const inset = () =>
+    chart.locator("svg[role=img]").evaluate((svg) => {
+      const name = [...svg.querySelectorAll("text")].find((text) =>
+        text.textContent!.startsWith("a team"),
+      )!;
+      return name.getBoundingClientRect().left - svg.getBoundingClientRect().left;
+    });
+  await expect(chart).toHaveAccessibleName("Hours in April");
+  expect(await inset()).toBeGreaterThanOrEqual(-1);
+
+  await page.getByRole("tab", { name: "Words" }).click();
+  await page.getByRole("radio", { name: "May" }).check();
+  await rendered(page);
+  await page.getByRole("tab", { name: "Numbers" }).click();
+  await expect(chart).toHaveAccessibleName("Hours in May");
+  expect(await inset()).toBeGreaterThanOrEqual(-1);
 });
 
 test("a chart first laid out on paper draws at its stated height", async ({
@@ -1549,10 +1757,15 @@ test("a bar chart's step stands its walk stop on the bar Plot drew", async ({
   await expect(tall.locator("svg[role=img]")).toBeVisible();
   await scrollChartCenter(tall);
   await rendered(page);
+  const drawn = await tall.locator("svg[role=img]").elementHandle();
   await page.clock.pauseAt(Date.now() + 1_000);
   await page.keyboard.press("ArrowRight");
   await page.clock.runFor(100);
   expect(await panelSays(page)).toContain("Point 2 of 12");
+  expect(
+    await drawn!.evaluate((node) => node.isConnected),
+    "a step keeps the chart's drawing",
+  ).toBe(true);
   expect(
     await walkWords.call(
       "standsOn",
@@ -1963,7 +2176,9 @@ test("Alt off a chart's marks takes the whole chart", async ({ page, serve }) =>
   expect(await said(page)).toEqual(["week 3", "sessions 8,412"]);
   await page.mouse.click(x, y + 25);
   await page.keyboard.up("Alt");
-  await expect(page.locator("#lf-anchored-comment-box-quote")).not.toHaveText(/week/);
+  await expect(page.locator("#lf-anchored-comment-box-quote")).toHaveText(
+    "\u00a7 chart \u00b7 Sessions by week, rising from 4,100 to 9,300",
+  );
   await page.keyboard.type("Why does it rise?");
   await sending(page, "the chart's comment", () => page.keyboard.press("Enter"));
   expect(await commentAnchors(served)).toEqual([{ element: "p-dots" }]);
@@ -2082,6 +2297,55 @@ test("Alt takes a chart's axis, legend entry, or text", async ({ page, serve }) 
   );
 });
 
+test(
+  "Alt on an amount printed beside a bar takes the bar",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const body = `((cost) => ({ariaLabel: "Cost of each job", marks: [
+      Plot.barX(cost, {x: "gbp", y: "job"}),
+      Plot.text(cost, {x: "gbp", y: "job", text: "gbp", dx: 4, textAnchor: "start"})]}))(
+      [{job: "drain", gbp: 900}, {job: "plaster", gbp: 420}, {job: "skip", gbp: 420}])`;
+    const stack = `{ariaLabel: "Rain by week", marks: [
+      Plot.barY([{week: "one", side: "north", mm: 12}, {week: "one", side: "south", mm: 20}],
+        {x: "week", y: "mm", fill: "side"}),
+      Plot.text([{week: "one", mm: 32}], {x: "week", y: "mm", text: "mm", dy: -8})]}`;
+    const served = await serve(
+      leafPage(
+        "amounts",
+        chartMarkup("p-amounts", body) + chartMarkup("p-stack", stack),
+      ),
+    );
+    await openPage(page, served.url);
+    const quote = page.locator("#lf-anchored-comment-box-quote");
+    for (const [chart, nth, words] of [
+      // Two bars have this amount.
+      ["p-amounts", 2, "gbp 420, job skip"],
+      // The total of a stack is no one bar's.
+      ["p-stack", 0, "32"],
+    ] as const) {
+      const amount = page.locator(`#${chart} [data-lf-plot=text] text`).nth(nth);
+      await amount.scrollIntoViewIfNeeded();
+      const b = await boxOf(amount);
+      const [x, y] = [b.x + b.width / 2, b.y + b.height / 2];
+      await page.mouse.move(x, y);
+      await dwelt(page);
+      await page.keyboard.down("Alt");
+      await page.mouse.click(x, y);
+      await page.keyboard.up("Alt");
+      await expect(quote).toHaveText(`\u00a7 chart \u00b7 ${words}`);
+      await page.keyboard.press("Escape");
+      await expect(page.locator(".lf-anchored-comment-box-draft")).toBeHidden();
+    }
+
+    // A click on the amount chooses the bar, as one on the bar does, and `c` takes it.
+    const amount = page.locator("#p-amounts [data-lf-plot=text] text").first();
+    await amount.scrollIntoViewIfNeeded();
+    await amount.click();
+    await page.keyboard.press("c");
+    await expect(quote).toHaveText("\u00a7 chart \u00b7 gbp 900, job drain");
+  },
+);
+
 test("c after a click on a point takes that point", async ({ page, serve }) => {
   await openPage(page, (await serve(POINTS_PAGE)).url);
   const quote = page.locator("#lf-anchored-comment-box-quote");
@@ -2145,6 +2409,9 @@ test("c after a click on a point takes that point", async ({ page, serve }) => {
     await expect(press).toHaveCount(0);
     await page.keyboard.press("c");
     await expect(page.locator('.lf-fp-field leaf-text[name="comment"]')).toBeFocused();
+    // The first Escape goes back to the chart they clicked, and the next lets go of it.
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#p-dots")).toBeFocused();
     await page.keyboard.press("Escape");
   });
 

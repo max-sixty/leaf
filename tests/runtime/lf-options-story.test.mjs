@@ -293,7 +293,7 @@ test("an asked pick answers with the option holding its value, and an empty one 
       .expectExact(chose(["hold"], "Hold it"))
       .resolve(RecordAction, Component.noop),
   );
-  // A value two options share does not say which to pick, so `--choose` ignores it.
+  // A value two options share does not say which to pick, so `--set` ignores it.
   tell(
     {
       children: [optionNode("now", "Now", "next"), optionNode("soon", "Soon", "next")],

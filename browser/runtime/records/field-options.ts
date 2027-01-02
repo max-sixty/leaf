@@ -12,7 +12,7 @@
    Escape from anywhere closes the row and puts the user in the field. A press outside it,
    and focus leaving it, ask the owner to close it. The owner holds whether it stands
    open. */
-import { Html, Popover, Schema, type View } from "/vendor/effect-ui.js";
+import { Html, Popover, Schema, type View } from "/vendor/effect.js";
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 import { buttonView, buttonAttributes } from "../lib/controls.js";
@@ -30,6 +30,10 @@ const methodOf = (pointerType: string): OpenMethod =>
     : pointerType === "touch" || pointerType === "pen"
       ? pointerType
       : "mouse";
+
+/** The press that stays beside the words: the ⋯, or what the user chose. */
+export const PRESS_BESIDE_WORDS =
+  ".lf-response-trigger[data-lf-with-words], .lf-field-chosen";
 
 type Press = {
   /** The id of the row it opens. */
@@ -79,7 +83,9 @@ export const optionsPress = <Msg>(
         .attr("data-lf-with-words", withWords ? "" : undefined),
   );
 
-/** What the user chose in the row, named in the field's slot `foot` in place of the ⋯. */
+/** What the user chose in the row, named in the field's slot `foot` in place of the ⋯: a
+ *  press in a box of its own, which stands on the field's paper where it comes over the
+ *  words (response.css). */
 export const chosenPress = <Msg>(
   h: Html.H<Msg>,
   {
@@ -91,15 +97,15 @@ export const chosenPress = <Msg>(
     readonly onPress: (method: OpenMethod) => Msg;
   },
 ) =>
-  opens(
-    h.button.key("chosen").attrs(buttonAttributes("inline", "lf-field-chosen")),
-    press,
-    onPress,
-  )
-    .attr("slot", "foot")
-    .attr("data-lf-hint", "")
-    .attr("aria-label", `${press.label}: ${chosen}`)
-    .children(chosen);
+  h.span
+    .key("chosen")
+    .attrs({ class: "lf-field-chosen", slot: "foot" })
+    .children(
+      opens(h.button.attrs(buttonAttributes("inline")), press, onPress)
+        .attr("data-lf-hint", "")
+        .attr("aria-label", `${press.label}: ${chosen}`)
+        .children(chosen),
+    );
 
 /** The row `id`, which `draw` fills with its choices, over or under the field whose
  *  element is `field`. */

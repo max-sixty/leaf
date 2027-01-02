@@ -250,8 +250,8 @@ export const summarizeBrowserCheck = (
   };
   if (run.screens !== null) {
     const next = run.gates.includes("render check")
-      ? 'before handoff, follow page-checkpoints.md, "Pre-handoff review"'
-      : "look at them as the page's reader would before you serve the page";
+      ? 'follow page-checkpoints.md, "Full review"'
+      : "look at them as the page's reader would";
     json["screenshots"] = formatScreensJson(run.screens, pathService, next);
   }
   return {
@@ -796,9 +796,6 @@ export const cmdPackageCheckRender = Effect.fn("pageCheck.cmdPackageCheckRender"
     const ownTags = Result.isSuccess(parsedDecls)
       ? Object.keys(parsedDecls.success).filter((k) => isElementName(k))
       : [];
-    const ownContracts = Result.isSuccess(parsedDecls)
-      ? dataContractsOf(parsedDecls.success)
-      : {};
     const pages = buildExamplePages(composed.registry, ownTags);
     const shown = new Set<string>();
     for (const [, doc] of pages) {
@@ -815,9 +812,6 @@ export const cmdPackageCheckRender = Effect.fn("pageCheck.cmdPackageCheckRender"
         }> = [];
 
         const undrawn: Array<RenderFinding> = [];
-        // The package's widgets drawn with the example text of another package's
-        // contract, which can't know what form of text they read.
-        const madeUp = new Set<string>();
         const serveResult = yield* Effect.gen(function* () {
           if (pages.length === 0) return;
           const tmpPage = yield* fs.makeTempDirectoryScoped({
@@ -857,12 +851,6 @@ export const cmdPackageCheckRender = Effect.fn("pageCheck.cmdPackageCheckRender"
                   );
                 continue;
               }
-              if (
-                typeof value === "string" &&
-                ownTags.includes(tag) &&
-                !(contract in ownContracts)
-              )
-                madeUp.add(tag);
               const revision = valueRevision(value);
               const updated = yield* localNowIso;
               sources[binding.source] = { contract, revision, run: "", updated, value };
@@ -958,19 +946,7 @@ export const cmdPackageCheckRender = Effect.fn("pageCheck.cmdPackageCheckRender"
           saveScreens: true,
         });
 
-        const allRaw: Array<RenderFinding> = [
-          ...quality.findings.map((finding) => {
-            if (finding.code !== "unreadable-examples") return finding;
-            const error = String(finding.values?.["error"]);
-            const refused = [...madeUp]
-              .filter((tag) => error.includes(`<${tag} `) || error.includes(`<${tag}>`))
-              .map((tag) => elementAt(tag));
-            return refused.length === 0
-              ? finding
-              : { ...finding, values: { ...finding.values, made_up_text: refused } };
-          }),
-          ...undrawn,
-        ];
+        const allRaw: Array<RenderFinding> = [...quality.findings, ...undrawn];
         for (const entry of quality.exampleOutputs) {
           const item = served[entry.index];
           if (item !== undefined) {

@@ -112,6 +112,63 @@ test(
   },
 );
 
+// The rows share one Tab stop, so a user left at nothing by a row finds the arrows dead and
+// Done the next Tab, where the Enter meant for a row sends the answers.
+test(
+  "a comment goes back to the row it was made from",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(branches(...FOUR), { packages: ["table"] });
+    await openPage(page, served.baseUrl);
+    const view = page.locator(".lf-fp-view");
+    const comment = async (close = () => page.keyboard.press("Escape")) => {
+      await page.keyboard.press("c");
+      await page.keyboard.type("only if cheap");
+      await sending(page, "the comment", () => page.keyboard.press("Enter"));
+      await expect(view).toBeFocused();
+      await close();
+      await expect(view).toBeHidden();
+    };
+
+    await test.step("from an answer clicked, which comments on the page", async () => {
+      await answer(page, "nav", "Keep").locator(".lf-table-mark").click();
+      await stands(page, { nav: ["answered", "Keep"] });
+      await comment();
+      await expect(page.locator("#nav")).toBeFocused();
+      await page.keyboard.press("ArrowDown");
+      await expect(page.locator("#tax")).toBeFocused();
+    });
+
+    await test.step("from an answer keyed, in a window with no room for a card", async () => {
+      await resized(page, 600, 800);
+      await page.keyboard.press("1");
+      await stands(page, { tax: ["answered", "Delete"] });
+      await comment();
+      await expect(page.locator("#tax")).toBeFocused();
+      await page.keyboard.press("ArrowDown");
+      await expect(page.locator("#pdf")).toBeFocused();
+    });
+
+    await test.step("by the thread's ✕", async () => {
+      await comment(() => page.locator(".lf-fp-close").click());
+      await expect(page.locator("#pdf")).toBeFocused();
+      await page.keyboard.press("ArrowUp");
+      await expect(page.locator("#tax")).toBeFocused();
+    });
+
+    await test.step("by the ✕ of a thread's card, in a window with room for one", async () => {
+      await resized(page, 1200, 800);
+      await page.keyboard.press("ArrowUp");
+      await expect(page.locator("#nav")).toBeFocused();
+      await page.keyboard.press("c");
+      await page.keyboard.type("only if cheap");
+      await sending(page, "the comment", () => page.keyboard.press("Enter"));
+      await page.locator(".lf-margin-preview-close").click();
+      await expect(page.locator("#nav")).toBeFocused();
+    });
+  },
+);
+
 test(
   "Escape goes back to the row once its thread has moved to other words",
   { tag: ["@firefox", "@webkit"] },
@@ -429,6 +486,41 @@ test(
     await done.focus();
     await page.keyboard.press(nextControl(browserName));
     await expect(page.getByRole("link", { name: "Next row left" })).toBeFocused();
+  },
+);
+
+// A sheet is narrower than the window, where the rows would stack.
+test(
+  "paper keeps the columns, with a ring to tick or the answer given",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(branches(...FOUR), { packages: ["table"] });
+    await openPage(page, served.baseUrl);
+    await tabOnto(page.locator("#csv"));
+    await sending(page, "the answer", () => page.keyboard.press("2"));
+    await page.keyboard.press("ArrowDown");
+    await resized(page, 600, 900);
+    // The key that agrees stands in the ring of the recommendation the user is on.
+    const ring = answer(page, "nav", "Delete").locator(".lf-table-mark");
+    const opacity = () =>
+      ring.evaluate((mark) => getComputedStyle(mark, "::before").opacity);
+    expect(await opacity()).toBe("0");
+    await expect(page.locator("thead")).toBeHidden();
+    await page.emulateMedia({ media: "print" });
+    await expect(page.getByRole("columnheader", { name: "Keep" })).toBeVisible();
+    expect(await opacity()).toBe("1");
+    for (const row of ["csv", "nav", "tax", "pdf"])
+      for (const value of ["Delete", "Keep"]) {
+        const mark = answer(page, row, value).locator(".lf-table-mark");
+        await expect(mark).toBeVisible();
+        const [at, head] = await Promise.all([
+          boxOf(mark),
+          boxOf(page.locator("th.lf-table-answer", { hasText: value })),
+        ]);
+        expect(at.x + at.width / 2).toBeCloseTo(head.x + head.width / 2, 0);
+      }
+    await expect(answer(page, "csv", "Keep").locator(".lf-picked")).toBeVisible();
+    await page.emulateMedia({ media: null });
   },
 );
 

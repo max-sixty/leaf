@@ -121,7 +121,7 @@
    silently discover nested widget families inside shadow roots as new top-level
    content. */
 
-import { Atom, Context, Effect, Layer, PubSub, Stream } from "/vendor/effect-ui.js";
+import { Atom, Context, Effect, Layer, PubSub, Stream } from "/vendor/effect.js";
 import { isWithin, upFrom } from "../lib/composed-tree.js";
 import { isShadowRoot, shadowHost } from "../shared/shadow-host.js";
 import {
@@ -194,6 +194,7 @@ import {
   spacedFrom,
 } from "./segment-text.js";
 import {
+  excerptInline,
   INLINE_TAGS,
   inlineElement,
   inlineText,
@@ -208,8 +209,8 @@ import type {
   IndexedRawSegment,
   RawSegment,
   SearchableReading,
+  Starts,
   TextUnit,
-  Visit,
 } from "./segment-text.js";
 import {
   sourceElements,
@@ -264,12 +265,6 @@ type Reading = keyof typeof READINGS;
 type Settlements = ReadonlyMap<string, { tag: string; retires: string }>;
 
 // ---------- passages ----------
-// A passage is a list of {node, start, end} segments, and everything that reads the
-// page's text speaks in them: the search for a quote, the capture of one, the landmark
-// a revision change rides on, the version comparison's block keys. One shape means one
-// answer to what the page says. A second answer can disagree with the first — what a
-// selection rendered as versus what the document holds — so there is no room for one.
-//
 // Two skip lists, because two jobs genuinely differ, and the difference is the whole
 // reason .lf-ui and data-lf-gen are two markers rather than one. Anchoring skips the
 // runtime's own words, inline scripts, and the stylesheet a rendered diagram carries
@@ -314,7 +309,7 @@ const settlementsWith = (get: AtomRead): Settlements => get(settled.atom);
 /** Follows through `get` what the words the page draws under `node` are read from: the
  * nodes there, which the walk tells it of as it hears them change (`followDrawn`), and
  * the settlements, which take words off the page. Each reader of a drawn element's words
- * that takes `get` reads it (`passageText`, `saysInlineWith`, `contentLabel`), so it follows them
+ * that takes `get` reads it (`passageText`, `excerptInlineWith`, `contentLabel`), so it follows them
  * as a widget or a script redraws them. A reader of a Source element's words follows the
  * Source it holds and the settlements alone (`contentLabel`): what the author's markup settles
  * is read from the Source, and only what a widget or a script draws is read here. */
@@ -382,6 +377,9 @@ export const headingRank = (heading: Element) => Number(heading.localName.slice(
 // What a heading in it heads, as a page's title in its header heads the page (`headed`).
 const HEADERS = "header, hgroup";
 export const DATUM = "[data-lf-projection][data-lf-item]";
+/** The datum a segment's words belong to, though a generated element in it holds them. */
+export const datumOf = (segment: Segment | undefined) =>
+  segment ? closestAcross(segment.node, DATUM) : null;
 // A part of the page's words, which its prose leaves out: a datum whose words are parted
 // from those around it, and which heads nothing outside it.
 const PART = `${DATUM}:not(${HEADING}, ${HEADERS})`;
@@ -460,21 +458,9 @@ export const leftThePage = (sel = getSelection()) =>
 // the slot, its marker notwithstanding. The authored reading keeps what a source holds,
 // so everything an upgrade generated goes, a declared label included: no source has one.
 //
-// A text node's parent is an element, and every reading of these nodes says so: the
-// walk asks it of a shadow root's own text and of a slotted node's place, and
-// `authored` of a node it is handed. Written once per reading, it would be several
-// answers to one question, one of them quietly admitting a node without a parent —
-// which is a claim about the page nothing backs: what a widget stages into a shadow
-// root is the only text these walks reach with no element over it, and a module staging
-// a bare text node would be handing the page words no cell, no fence and no block. So
-// the assertion is one function, and refusing is what it does.
-//
-// It refuses in the words of the mistake, which is the half that was missing. Throwing
-// out of the pass the render check reads the console for is the loud direction, and the
-// throw was `Cannot read properties of null (reading 'closest')` on a page showing
-// nothing at all — naming neither the widget that staged the text nor what was wrong
-// with it. A refusal whose message is a property name reaches its author as the runtime
-// being broken, which is the one thing it isn't.
+// Every text node these readings take has an element over it, except what a module
+// stages bare into a shadow root, which would give the page words with no cell, fence or
+// block. `elementOver` refuses that in words its author can act on.
 const bareTextRefusal = (n: Text) => {
   const host = shadowHost(n.getRootNode());
   const at = host
@@ -492,23 +478,15 @@ export const elementOver = (n: Node): Element => {
   if (isText(n)) throw bareTextRefusal(n);
   throw new Error("A passage node has no element over it");
 };
-// The walk asks it of a declared root before crossing in, and the refusal is final: the
-// root is refused for good (`refuseShadowRoot`, dom/shadow.js), and from then on every walk,
-// this one included, reads its host as it reads a host whose root the registry does not
-// declare, by the host's own children, which are the words the file holds. So the page
-// refuses the text once, here, whichever reader reaches it first, and no reader meets it
-// again. Thrown out of each reader instead, it would be refused again on every repaint
-// frame, key and selection, each an uncaught error and each a report. The one refusal
-// is reported to the agent here, and before the page upgrades it is also the page's
-// startup failure, its own fault, which no server update fixes: it is declared
-// (`lf-startup-failed`, `page`), so the readable fallback shows at once, the notice
-// says the page has a problem, and the page never presents (leaf.js). A page already
-// upgraded keeps running without those words, and without the root: a mark or a
-// projection painted into it is never cleared, and an id inside it stops resolving,
-// since every sweep of declared roots (`declaredRoot`) has dropped it. A module that
-// stages the same words again in another root, as a plain custom element's does when it
-// upgrades over the body as served and again over the body Leaf's root draws, makes the
-// same mistake, which the page has already reported (the walk's `refuse`).
+// The walk asks it of a declared root before crossing in, and refuses the root for good
+// (`refuseShadowRoot`, dom/shadow.js): every later walk reads its host by its light
+// children. Refused in each reader instead, it would be reported on every repaint, key
+// and selection. Before the page upgrades, the refusal is also the page's startup failure
+// (`lf-startup-failed`, `page`), so the readable fallback shows and the page never
+// presents (leaf.js). Once upgraded, the page keeps running without the root: a mark
+// painted into it is never cleared, and an id inside it stops resolving. A module that
+// stages the same words in another root, as an element upgraded twice does, is reported
+// once (the walk's `refuse`).
 function refusesBareText(root: ShadowRoot) {
   const bare = [...root.childNodes].filter(isText).find((node) => node.data.trim());
   if (!bare) return false;
@@ -597,7 +575,8 @@ export const holdsEditedValue = (segments: readonly Segment[]) =>
 // own (`indexed`). A module may rearrange its children and rewrite the words it
 // generates, so a cell keeps a selection's context off what the module draws next to
 // it, and a snapped end in the cell it was put in, as in one side of a suggestion. A
-// quote runs on from one authored child into the next (`indexed`, `walls`).
+// quote runs on across those edges, as over a row and the buttons drawn in it
+// (`indexed`, `walls`).
 //
 // An opaque widget is a mounted host whose module draws it (`upgrades`) and that does
 // not keep its markup as the author wrote it (`verbatim`). Its authored children stand
@@ -1199,8 +1178,8 @@ export const blockAt = (node: Node | null) => closestAcross(node, BLOCKS);
 export const segmentBlock = (segment: RawSegment) =>
   segment.block ?? segment.node.parentElement;
 
-export const quoteFrom = (segments: readonly Segment[], visit?: Visit) =>
-  readSegments(segments, false, visit);
+export const quoteFrom = (segments: readonly Segment[], starts?: Starts) =>
+  readSegments(segments, false, starts);
 export const readingFrom = (segments: readonly Segment[]) =>
   readSegments(segments, true);
 
@@ -1310,10 +1289,12 @@ export const passageText = (get: AtomRead, el: Node, options: SaysOptions = {}) 
   followWords(get, el);
   return saying(el, options);
 };
-/** `saysInline`, read through `get` as `passageText` reads `says`. */
-export const saysInlineWith = (get: AtomRead, el: Element): Inline => {
+/** The start of what an element says, as `saysInline` reads it and `excerptInline` cuts it
+ *  to `cap`, read through `get` as `passageText` reads `says`. It reads one character past
+ *  `cap`, which shows that the words run on. */
+export const excerptInlineWith = (get: AtomRead, el: Element, cap: number): Inline => {
   followWords(get, el);
-  return saysInline(el);
+  return excerptInline(excerptInlineOf(el, { upTo: cap + 1 }).inline, cap);
 };
 /** The start of what an element says, as `says` reads it, for a reader that shows no
  * more than that: read no further than `upTo` characters other than whitespace. `cut` is
@@ -2498,7 +2479,7 @@ const cellOf = ({ cells }: Segment, own: ReadonlySet<Element | null>) => {
 // Words in reading order as one string with a way back to the nodes they came from: a
 // space or an edge between each two (`spacedFrom`), and a fence wherever the passage
 // cell or the part they stand in changes. A fence is a wall, which no quote crosses,
-// where the words start or stop being a part's, a module's or a field's. The page's
+// where the words start or stop being a part's, a datum's or a field's. The page's
 // `prose` leaves out the words of its parts, with a fence where they stood, and a run
 // read only to find a selection of it again is `one cell`.
 function indexed(
@@ -2525,7 +2506,11 @@ function indexed(
     const parted = part !== previousPart || (read !== "one cell" && segment.partBefore);
     if (cell !== previousCell || parted) {
       fences.push(length);
-      if (parted || segment.gen !== previous?.gen || segment.field !== previous?.field)
+      if (
+        parted ||
+        segment.field !== previous?.field ||
+        datumOf(segment) !== datumOf(previous)
+      )
         walls.push(length);
     }
     if (previous) {

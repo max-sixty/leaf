@@ -16,7 +16,7 @@ import {
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { HELD_WIDGET, HELD_WIDGET_MODULE } from "../../harness/pages.ts";
+import { HELD_WIDGET, HELD_WIDGET_MODULE, TARGETS_PAGE } from "../../harness/pages.ts";
 import { tokenColor } from "../../harness/rings.ts";
 import { leafPage, LONG_PAGE, type ServeFixture } from "../../harness/serve.ts";
 import { widgetFixture } from "../../harness/widget-fixture.ts";
@@ -295,7 +295,10 @@ for (const { label, touch, words } of [
         await expect(field).toBeFocused();
         await expect(field).toHaveJSProperty("value", words);
         expect(await selectionText(page)).toBe("");
-        await expect(action).toBeHidden();
+        // A finger's bar goes back to the passage its open box is about.
+        if (touch)
+          await expect(action).toHaveAttribute("placeholder", /Earlier subject/);
+        else await expect(action).toBeHidden();
 
         await selectInBrowser();
         await (touch ? action.tap() : action.click());
@@ -533,6 +536,23 @@ test("comment follows a new keyboard location while Resume recovers earlier draf
       .map((e) => [e["text"], e["anchor"]]),
   ).toEqual([[words, { element: "p3" }]]);
 });
+
+test(
+  "Alt-clicking the picture a comment is being written on leaves the user writing",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(TARGETS_PAGE);
+    await openPage(page, served.url);
+    const field = page.locator(BOX);
+    const picture = page.locator("#fig svg");
+    await picture.click({ modifiers: ["Alt"], position: { x: 20, y: 20 } });
+    await expect(field).toBeFocused();
+    await page.keyboard.type("Is this corner");
+    await picture.click({ modifiers: ["Alt"], position: { x: 200, y: 40 } });
+    await page.keyboard.type(" damp?");
+    await expect(field).toHaveJSProperty("value", "Is this corner damp?");
+  },
+);
 
 test("Alt-clicking another passage from an open draft opens an empty draft and announces Draft kept", async ({
   page,

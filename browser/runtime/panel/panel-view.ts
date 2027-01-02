@@ -38,6 +38,7 @@ import {
 import { PANEL } from "../records/thread/deferred-updates.js";
 import { inUse } from "../records/thread/reply-landing.js";
 import { WatchCopy } from "../transport/copy-control.js";
+import { NOTICE_PRESS } from "../transport/notifications.js";
 import { shareUrl } from "../state/context.js";
 import { asReadingRegion, ReadingRegions } from "../readings/reading-regions.js";
 import {
@@ -66,7 +67,7 @@ import {
   Atom,
   type AtomRegistry,
   UiAtom,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import type { View } from "effect/ui";
 import { coarsePointer } from "../base/pointer.js";
 import { latestOffered, type VersionsReading } from "../features/version-picker.js";
@@ -450,6 +451,7 @@ const peekContent = (h: H, peek: FloatingPanelProps["peek"]) => {
       ? h.button
           .attrs(buttonAttributes("inline", "lf-fp-peek-press"))
           .attr("data-lf-bare", "")
+          .attr(NOTICE_PRESS, "")
           .on("click", FloatingPanelMessage.PressedNotice())
           .children(statusNodes(h, peek.words))
       : statusNodes(h, peek.words);

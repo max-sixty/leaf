@@ -86,11 +86,12 @@ import { askKey, KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 import { DOCUMENT } from "../dom/keyboard/key-location.js";
 import { runsIf, type KeyScope } from "../dom/keyboard/key-reading.js";
 import { ScopeKeys, type ScopeKeysParts } from "../dom/keyboard/shown-keys.js";
-import { nativeLayers } from "../dom/layer-stack.js";
+import { nativeLayers, showNativeLayer } from "../dom/layer-stack.js";
+import { clippedPlace } from "../dom/geometry.js";
 import { setAttrIfChanged } from "../lib/dom-diff.js";
 import { TitleWhereCut } from "../lib/tooltip.js";
 import { byRenderedOrder, closestAcross } from "../shared/shadow-tree.js";
-import { motionPlays } from "../dom/motion.js";
+import { motion, motionPlays } from "../dom/motion.js";
 import { motionTime } from "../lib/motion-timing.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { followDrawn, pageQueryAll, saysInline } from "../readings/passages.js";
@@ -140,7 +141,7 @@ import {
   Subscription,
   UiAtom,
   UiSchema,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import type PhotoSwipe from "/vendor/photoswipe.esm.js";
 
 // Page media is whatever a reference names under this directory. The name a file there
@@ -367,13 +368,11 @@ const surfaceOf = (el: Element) =>
     ? document
     : closestAcross(el, `${THREAD}, ${DRAFT_MEDIA}`);
 
-// Whether the browser draws what a press on `el` shows: its picture, since a link may
-// draw no box of its own around one.
+// The picture a press on `el` shows, since a link may draw no box of its own around one,
+// and whether the browser draws it.
+const pictureOf = (el: Element) => el.querySelector("img, canvas") ?? el;
 const drawn = (el: Element) =>
-  (el instanceof HTMLImageElement
-    ? el
-    : (el.querySelector("img, canvas") ?? el)
-  ).checkVisibility({ visibilityProperty: true });
+  pictureOf(el).checkVisibility({ visibilityProperty: true });
 
 // The images a step from `from` reaches, in reading order: each the viewer opens from
 // where `from` stands that the browser draws. An image no such reading finds, as in a
@@ -754,25 +753,109 @@ const Prepare = Mount.makeStream(
     ),
 );
 
+// How the page draws `picture`, as a keyframe that draws the viewer's `image` the same:
+// in its place, fitted, rounded and cropped alike. Null where no motion plays or that
+// place is out of view.
+const onPage = (image: Element, picture: Element) => {
+  const seen = motionPlays() && clippedPlace(picture, new Map());
+  if (!seen) return null;
+  const from = picture.getBoundingClientRect();
+  const to = image.getBoundingClientRect();
+  const { objectFit, objectPosition, borderRadius, border, padding } =
+    getComputedStyle(picture);
+  const crop = [
+    seen.top - from.top,
+    from.right - seen.right,
+    from.bottom - seen.bottom,
+    seen.left - from.left,
+  ];
+  return {
+    width: `${from.width}px`,
+    height: `${from.height}px`,
+    translate: `${from.left - to.left}px ${from.top - to.top}px`,
+    clipPath: `inset(${crop.map((edge) => `${edge}px`).join(" ")})`,
+    ...{ objectFit, objectPosition, borderRadius, border, padding },
+  };
+};
+// The crop of an image in the viewer, outside its box, which shows its shadow.
+const UNCROPPED = "inset(-100px)";
+
+// Keep `picture` out of sight on the page until the caller cancels this, so the user sees
+// one copy of it, since the page shows through the viewer's ground. By a filter, since a
+// reading of what the page shows, as Go-to's is, leaves out an element with no opacity,
+// and the user can act on the picture already.
+const hide = (picture: Element) =>
+  picture.animate({ filter: ["opacity(0)", "opacity(0)"] }, { fill: "forwards" });
+
+// Grow the viewer's `image` from its `picture`. It plays over an image already open at its
+// fit, so a key or press on the way does what it always does, where PhotoSwipe's own
+// opening leaves taps and its close unheard until it ends.
+//
+// Experimental, as `goBack` is: change them freely, or take them out. Without them the
+// image shows at its full size at once, and goes at once as the viewer closes.
+const grow = (image: Element, picture: Element) => {
+  const start = onPage(image, picture);
+  if (!start) return;
+  const { objectFit, objectPosition } = start;
+  const end = { objectFit, objectPosition, clipPath: UNCROPPED };
+  motion(image, [start, end], motionTime("--lf-motion-fold"));
+};
+
+// Take `image` from the closing viewer back to its `picture`, from where and as it is
+// drawn now, in a popover over a page that is already the user's. A scroll or a dialog's
+// opening, such as the viewer's own, ends it.
+const goBack = (image: HTMLImageElement, picture: Element, chrome: Element) => {
+  const end = onPage(image, picture);
+  if (!end) return;
+  const { left, top, width, height } = image.getBoundingClientRect();
+  const { clipPath, borderRadius, border, padding } = getComputedStyle(image);
+  const start = {
+    ...end,
+    ...{ width: `${width}px`, height: `${height}px`, translate: "0px 0px" },
+    ...{ borderRadius, border, padding },
+    clipPath: clipPath === "none" ? UNCROPPED : clipPath,
+  };
+  image.style.cssText = `all: unset; position: fixed; left: ${left}px; top: ${top}px; box-sizing: border-box; overflow: clip; pointer-events: none; outline: 1px solid var(--lf-rule); box-shadow: var(--lf-raise-2)`;
+  // The page's own copy is the one to hear of and to open.
+  image.alt = "";
+  image.popover = "manual";
+  chrome.append(image);
+  showNativeLayer(image);
+  const hidden = hide(picture);
+  const played = motion(image, [start, end], motionTime("--lf-motion-fold"));
+  const ended = new AbortController();
+  const arrive = () => {
+    ended.abort();
+    hidden.cancel();
+    image.remove();
+  };
+  const heard = { capture: true, signal: ended.signal };
+  window.addEventListener("scroll", arrive, heard);
+  window.addEventListener(
+    "beforetoggle",
+    ({ target }) => target instanceof HTMLDialogElement && arrive(),
+    heard,
+  );
+  played?.finished.then(arrive, arrive);
+};
+
 // Show a prepared image in a PhotoSwipe of its own, which fits it to the stage the
 // viewer has drawn for it, and tell the viewer how it stands zoomed. `zoom` counts the
-// presses of zoom asked of it. PhotoSwipe's styles stand in the viewer, since the
-// authored head is replaced on revision.
+// presses of zoom asked of it. The image the viewer opens on grows from its place on the
+// page, and the one on screen as it closes goes back to its own (`goBack`). PhotoSwipe's
+// styles stand in the viewer, since the authored head is replaced on revision.
 const Inspect = Mount.makeStream(
   "MediaViewer.inspect",
   {
     args: {
+      step: Schema.Number,
       url: Schema.String,
       alt: Schema.String,
       size: SizeSchema,
       zoom: Schema.Number,
     },
   },
-  (
-    node: HTMLElement,
-    { url, alt, size }: { url: string; alt: string; size: typeof SizeSchema.Type },
-    changes: Stream.Stream<{ zoom: number }>,
-  ) =>
+  (node: HTMLElement, { step, url, alt, size }, changes) =>
     Stream.callback<Msg, never, Renderer.Refs>((queue) =>
       Effect.gen(function* () {
         const tell = (message: Msg) => void Queue.offerUnsafe(queue, message);
@@ -810,7 +893,8 @@ const Inspect = Mount.makeStream(
                 trapFocus: false,
                 returnFocus: false,
                 escKey: false,
-                // The native dialog owns its opening and closing. Zoom alone animates.
+                // The native dialog opens and closes, and `grow` and `goBack` draw the
+                // image on its way.
                 showHideAnimationType: "none",
                 zoomAnimationDuration: !motionPlays()
                   ? 0
@@ -869,10 +953,32 @@ const Inspect = Mount.makeStream(
         };
         pswp.on("zoomPanUpdate", ({ slide }) => tellZoom(slide));
         pswp.init();
+        // PhotoSwipe has Safari decode the image again before it stands. It has decoded.
+        const content = pswp.currSlide?.content;
+        if (content?.isDecoding) content.appendImage();
         // Modality belongs to the containing native dialog, not a second ARIA dialog.
         pswp.element?.removeAttribute("role");
         pswp.element?.removeAttribute("aria-modal");
         tellZoom(pswp.currSlide);
+        const picture = pictureOf(itemAt(step)!.from);
+        const hidden = yield* Effect.acquireRelease(
+          Effect.sync(() => hide(picture)),
+          (held) => Effect.sync(() => held.cancel()),
+        );
+        // A step shows its image at once.
+        if (step === 0) grow(content!.element!, picture);
+        dialog.addEventListener(
+          "beforetoggle",
+          ({ newState }) => {
+            const image = content?.element;
+            if (newState !== "closed" || !(image instanceof HTMLImageElement)) return;
+            // PhotoSwipe removes the image it holds as it ends.
+            content!.element = undefined;
+            goBack(image, picture, dialog.closest(".lf-chrome")!);
+            hidden.cancel();
+          },
+          { signal: yield* Effect.abortSignal },
+        );
         yield* changes.pipe(
           Stream.drop(1),
           Stream.runForEach(() =>
@@ -1311,13 +1417,14 @@ const viewerView = (
             .class("lf-media-viewer-probe")
             .onMount(Prepare({ request: model.asked })),
       // The image's own PhotoSwipe, which stands over the dialog's box.
-      model.closing || shown.url === null || !shown.size
+      shown.url === null || !shown.size
         ? null
         : h.div
             .key(`image ${shown.step}`)
             .class("lf-media-viewer-inspect")
             .onMount(
               Inspect({
+                step: shown.step,
                 url: shown.url,
                 alt: shown.image.alt,
                 size: shown.size,

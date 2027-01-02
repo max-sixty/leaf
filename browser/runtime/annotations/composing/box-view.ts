@@ -43,7 +43,7 @@ import {
   Stream,
   UiAtom,
   UiSchema,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import type { AtomRead } from "../../base/state-atom.js";
 import { inChrome } from "../../base/ui-marks.js";
 import { COMMENT_HINT } from "../../base/voice.js";
@@ -65,7 +65,7 @@ import { CommentField, type ShelfDrawing } from "../../records/comment-field.js"
 import { leaveCommand } from "../../records/dialog-opening.js";
 import { OpenMethod, optionsPress, optionsRow } from "../../records/field-options.js";
 import { reactionAvailable, ThreadActions } from "../../records/thread/actions.js";
-import { anchorLabelWith } from "../../records/thread/messages.js";
+import { anchorLabelWith, targetNameWith } from "../../records/thread/messages.js";
 import { runtimeAtoms } from "../../state/context.js";
 import { Margin } from "../overlay.js";
 import { boxChoices, reactHere } from "../reactions.js";
@@ -95,9 +95,6 @@ const COMMENT_FIELD = "lf-comment-field";
 // What the box draws
 // ---------------------------------------------------------------------------
 
-// The name of what `anchor` points at, as the box says it, without the section sign a
-// heading's name starts with.
-const targetName = (label: string) => label.replace(/^§\s*/, "");
 // The open box: the draft it writes and what its field says and sends, which the draft's
 // mode decides; the quote the field is described by; the reactions a live page offers,
 // each pressed where it stands on the target; and the second send an outlet's hold
@@ -110,7 +107,7 @@ const openBox = (get: AtomRead) => {
   const { anchor, about, suggest, drawing } = draft;
   const quote = anchor ? inlineText(anchorLabelWith(get, anchor, about)) : "";
   return {
-    label: targetName(quote),
+    label: targetNameWith(get, anchor, about),
     quote,
     suggest,
     reactions: get(runtimeAtoms.hostAvailable)

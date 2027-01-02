@@ -18,8 +18,8 @@
  * - `in-place-update`: replacing `.agents/plugins/leaf` in place leaves the page
  *   server running, and a follow-up comment restarts it at the same keyed URL
  *   while a tab holds an open HTTP/1.1 keep-alive connection and gets answered;
- * - `quit`: terminating `agy acp` ends the session's ancestor process so the
- *   page's claim is no longer alive.
+ * - `quit`: terminating `agy acp` leaves the page with its conversation, which the user
+ *   can open again.
  */
 import * as fsSync from "node:fs";
 import * as http from "node:http";
@@ -260,8 +260,8 @@ const runSteps = Effect.fn("journey.antigravity.steps")(function* (
 
   yield* agy.leave!;
   yield* checkFlag(
-    !(yield* leaf.pageState).session_alive,
-    "quit: the ended session's claim on the page is still active",
+    (yield* leaf.pageState).session_alive === true,
+    "quit: the conversation that `agy` left no longer holds the page",
   );
   yield* user.passed("quit");
 });

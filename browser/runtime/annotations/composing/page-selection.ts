@@ -18,6 +18,7 @@ import { type AtomRead, createStateAtom, readAtom } from "../../base/state-atom.
 import { inChrome } from "../../base/ui-marks.js";
 import { CARET_KEYS, PRESSES, selectsAll } from "../../dom/control-selectors.js";
 import { isLocationWithin, focused, focusLost } from "../../dom/focus.js";
+import type { Anchor } from "../../readings/anchor-resolution.js";
 import { landAtReading } from "../../readings/focus-return.js";
 import { takesLetters } from "../../dom/focus-targets.js";
 import { placeBox } from "../../dom/geometry.js";
@@ -62,7 +63,7 @@ import {
   Effect,
   Layer,
   Option,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { standingReactions } from "../margin-reactions.js";
 import {
   boxAnchor,
@@ -164,6 +165,15 @@ export const offeredWords: Atom.Atom<Quoted | null> = Atom.make(
  *  on them. */
 export const offersToFinger = (get: AtomRead) =>
   get(offeredWords) !== null && coarsePointer.matches;
+/** What a press on the panel's field comments on, read through `get`: the words offered,
+ *  or to a finger what the box floating open over the page is on. The box takes the
+ *  selection as it opens, and a scroll can then leave the field the only place to write in
+ *  sight. */
+export const fieldTarget = (get: AtomRead): Anchor | null => {
+  const words = get(offeredWords);
+  const begun = coarsePointer.matches && HOME === "floating" ? boxAnchor(get) : null;
+  return words ?? begun;
+};
 /** Where the words selected on the page stand in the window, or null while none are. */
 export const selectedBox = () => {
   const selection = pageSelection();
@@ -172,7 +182,7 @@ export const selectedBox = () => {
 /** Comments on the selected words, read again where they still stand, and otherwise on
  *  the passage read when they last settled, since a field taking focus, or a tap on iOS,
  *  can drop the page's selection before the press ends. */
-export const commentOnWords = (comment: Comment, settled: Quoted | null = null) => {
+export const commentOnWords = (comment: Comment, settled: Anchor | null = null) => {
   const words = selectedWords(readAtom) ?? settled;
   if (words) comment.open(words);
 };
@@ -210,8 +220,9 @@ export function raiseSelection(comment: Comment) {
   const at = boxAnchor(readAtom);
   const words = selectedWords(readAtom);
   const beside = words !== null && sameWords(words, at);
-  const offers = coarsePointer.matches || HOME === "panel";
-  if (beside || (words && offers)) return;
+  // A finger's words are offered, and its box goes by a press away. A scroll ends a press
+  // with no words too, and once the keyboard has gone the user is still on their comment.
+  if (beside || coarsePointer.matches || (words && HOME === "panel")) return;
   if (words) comment.open(words, { focus: false });
   else if (!anchoringIsReady() || barePassage(readAtom)) comment.putAway();
 }

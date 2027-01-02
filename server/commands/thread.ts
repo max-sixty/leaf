@@ -9,6 +9,7 @@ import { writablePageDir } from "../pages/renewal";
 import { resultCommand } from "../platform/command-result";
 import type { FileLockError, LockTimeoutError } from "../platform/file-lock";
 import { RefusedError } from "../platform/refusals";
+import { NO_BODY } from "../platform/util";
 import { EventRecord } from "../records/events";
 import { collapse, drawnMarkup } from "../source/passages";
 import { readBodyInput } from "./body-input";
@@ -429,6 +430,13 @@ const threadEditCommand = resultCommand(
     message: Argument.String("message").pipe(
       Argument.withDescription("The id of the message to edit."),
     ),
+    quote: Flag.optional(
+      Flag.String("quote").pipe(
+        Flag.withDescription(
+          "replace only these words, exactly as the message's source has them",
+        ),
+      ),
+    ),
     text: Flag.optional(
       Flag.String("text").pipe(
         Flag.withDescription("the replacement text; without it, from stdin"),
@@ -441,23 +449,38 @@ const threadEditCommand = resultCommand(
     ),
   },
   Schema.Struct({ records: Schema.Array(EventRecord) }),
-  ({ message, page, text, title }) =>
+  ({ message, page, quote, text, title }) =>
     Effect.gen(function* () {
       const pageDir = yield* writablePageDir(page);
-      const renamesOnly = Option.isSome(title) && Option.isNone(text);
-      const body = renamesOnly ? undefined : yield* readBodyInput(text);
-      yield* checkDraws(pageDir, "edit", body);
+      const renamesOnly =
+        Option.isSome(title) && Option.isNone(text) && Option.isNone(quote);
+      const words = renamesOnly ? undefined : yield* readBodyInput(text);
       const thread = yield* Thread;
+      let body = words;
+      let base: string | undefined;
+      if (Option.isSome(quote)) {
+        if (Option.isNone(text) && !words) {
+          return yield* new RefusedError({
+            reason: `empty text (${NO_BODY}; pass --text '' to cut the quoted words)`,
+            exitCode: 2,
+          });
+        }
+        ({ text: body, base } = yield* mapThreadErrors(
+          thread.reworded(pageDir, message, quote.value, words ?? ""),
+        ));
+      }
+      yield* checkDraws(pageDir, "edit", body);
       const records = yield* mapThreadErrors(
         thread.cmdEdit(pageDir, message, body, {
           title: Option.getOrUndefined(title),
+          base,
         }),
       );
       return { records };
     }).pipe(Effect.provide(LiveAgentsLayer)),
 ).pipe(
   Command.withDescription(
-    "Replace the text of MESSAGE, which you wrote, rename its thread with --title, or do both, with --text. Without --text, --title leaves the text as it is, and takes a message by anyone.",
+    "Replace the text of MESSAGE, which you wrote, or the words --quote gives in it, rename its thread with --title, or do both, with --text. Without --text, --title leaves the text as it is, and takes a message by anyone.",
   ),
   Command.withShortDescription("Edit a message's text, or its thread's title."),
 );

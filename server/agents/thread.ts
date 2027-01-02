@@ -29,7 +29,7 @@ import {
   withCheckedSource,
 } from "../records/activation";
 import type { WorkState } from "../records/activity";
-import { type EventRecord, withdrawnIds } from "../records/events";
+import { type EventRecord, readEvents, withdrawnIds } from "../records/events";
 import { elementAt } from "../records/findings";
 import { questionsInWords } from "../records/questions";
 import { type SourceCheck, checkedText } from "../records/source-checks";
@@ -208,8 +208,23 @@ export interface ThreadService {
     pageDir: string,
     message: string,
     text: string | undefined,
-    options?: { readonly title?: string | undefined },
+    options?: {
+      readonly title?: string | undefined;
+      /** The record whose words `text` rewrites, refused once another has replaced them. */
+      readonly base?: string | undefined;
+    },
   ) => Effect.Effect<ReadonlyArray<EventRecord>, ThreadError>;
+  /** The message's whole text with `words` in place of the one `quote` in it, and the
+   *  record that text was read from, both for `cmdEdit`. */
+  readonly reworded: (
+    pageDir: string,
+    message: string,
+    quote: string,
+    words: string,
+  ) => Effect.Effect<
+    { readonly text: string; readonly base?: string | undefined },
+    ThreadError
+  >;
   readonly cmdSummarize: (
     pageDir: string,
     fromMessage: string,
@@ -1100,6 +1115,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
                 ...(identity ?? {}),
                 message,
                 text,
+                ...(options?.base !== undefined ? { base: options.base } : {}),
                 ...(active !== null && drawnMarkup(text) !== ""
                   ? { revision: active.revision }
                   : {}),
@@ -1116,6 +1132,27 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
         yield* noteFindings(...advice);
         return records;
       }, provide);
+
+      const reworded: ThreadService["reworded"] = Effect.fn("Thread.reworded")(
+        function* (pageDir, message, quote, words) {
+          const { wordedBy } = threadStructure(yield* readEvents(pageDir));
+          const standing = wordedBy.get(message);
+          // Admission says why any other message can't be edited.
+          if (standing === undefined) return { text: words };
+          const text = String(standing["text"]);
+          const parts = quote === "" ? [text] : text.split(quote);
+          if (parts.length !== 2) {
+            return yield* new RefusedError({
+              reason:
+                parts.length === 1
+                  ? `--quote isn't in the message, whose text as written is ${JSON.stringify(text)}`
+                  : `--quote stands ${parts.length - 1} times in the message; quote more of the words around the one to replace`,
+            });
+          }
+          return { text: parts.join(words), base: standing.id };
+        },
+        provide,
+      );
 
       const cmdSummarize: ThreadService["cmdSummarize"] = Effect.fn(
         "Thread.cmdSummarize",
@@ -1169,6 +1206,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
         postLine,
         failAnswer,
         cmdEdit,
+        reworded,
         cmdSummarize,
         cmdResolve: setThreadResolved("resolve"),
         cmdReopen: setThreadResolved("reopen"),

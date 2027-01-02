@@ -370,6 +370,27 @@ withAgentsCli(SUITE, (it) => {
         assert.strictEqual(editedJson.records[0]!.kind, "thread_title");
         assert.strictEqual(editedJson.records[0]!.title, "Service Shape");
 
+        // `--quote` rewrites those words alone, where the message holds them once.
+        const editRoot = (...args: ReadonlyArray<string>) =>
+          runMainCli(["thread", "edit", pageDir, createdRecord.id, ...args], {
+            env: baseEnv,
+          });
+        const reworded = yield* editRoot("--quote", "Effect Context", "--text", "a");
+        assert.strictEqual(reworded.exitCode, 0, reworded.stderr || reworded.stdout);
+        assert.strictEqual(
+          JSON.parse(reworded.stdout).records[0].text,
+          "Should we use a.Service?",
+        );
+        for (const [refusal, ...args] of [
+          ["isn't in the message", "--quote", "Layer", "--text", "b"],
+          ["stands 4 times", "--quote", "e", "--text", "b"],
+          ["empty text", "--quote", "Should"],
+        ]) {
+          const refused = yield* editRoot(...args);
+          assert.notStrictEqual(refused.exitCode, 0);
+          assert.include(refused.stdout + refused.stderr, refusal!);
+        }
+
         // Reply into thread by PAGE MESSAGE + --resolve, then reopen.
         const replied = yield* runMainCli(
           [

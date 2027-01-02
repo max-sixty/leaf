@@ -27,7 +27,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "summary_fork_handed": 170,
       "summary_fork_told": 281,
       "turn_end_check_found_fixed": 256,
-      "turn_end_check_found_overtaken": 1150,
+      "turn_end_check_found_overtaken": 1148,
       "turn_end_check_found_unfixed_current": 356,
       "turn_end_check_found_unfixed_earlier": 381,
       "turn_end_check_owed": 341,
@@ -943,7 +943,7 @@ the time, or for a correction that changes something the user has already answer
 settled exchanges under a summary ("Summarize a long discussion").
 
 \`\`\`bash
-leaf thread edit <page> <message> --text "The rollout reached 11 hosts."
+leaf thread edit <page> <message> --quote "12 hosts" --text "11 hosts"
 \`\`\`
 Leaf changed nothing for this; act on it if it still holds.",
     "turn_end_check_found_unfixed_current": "Leaf's turn-end check read your last turn and found the page holding what no longer fits the work on <page>: The page says the rollout ships dark, but your turn shipped it behind a flag.

@@ -122,10 +122,12 @@ the time, or for a correction that changes something the user has already answer
 settled exchanges under a summary ("Summarize a long discussion").
 
 ```bash
-leaf thread edit <page> <message> --text "The rollout reached 11 hosts."
+leaf thread edit <page> <message> --quote "12 hosts" --text "11 hosts"
 ```
 
-An edit can update message HTML too; user answers stay on the widget `id`s it keeps.
+`--quote` names the words to replace, exactly as the message's source has them, markup
+included; without it, `--text` replaces the whole message. User answers stay on the widget
+`id`s an edit keeps.
 
 Closing a thread belongs to the user, because finishing work does not mean they have
 nothing to add. Once every user message is answered, resolve a thread yourself only if

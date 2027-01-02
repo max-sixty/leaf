@@ -203,8 +203,10 @@ tooltip alone.
   beside it. What leaves may go sooner and faster than what takes its place. What leaves a
   row or a list gives its room back as it goes, as `foldBlock` (`runtime/dom/motion.js`)
   and a walk's finished pip (`styles/floating-panel.css`, `.lf-stop-left`) do, and the
-  layout carries the rest. A still can't show a jump, so read `leaf-dev probe
-  --animations`, whose `jumps` lists each part that jumped beside one that moved.
+  layout carries the rest. A still can't show a jump. `leaf-dev probe --animations` lists
+  each part that jumped to its place beside one that moved (`jumps`), and the frames of a
+  slowed film show one in size or strength
+  (`.claude/skills/developing-leaf/references/recordings.md`).
 - Motion the user waits on stays under 300 ms. A result shows as soon as it is ready: a
   waiting indicator may be delayed, but never stays up for a minimum time. Typing never
   tweens the field, its box or a list it filters.

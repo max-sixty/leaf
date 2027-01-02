@@ -7,8 +7,8 @@
  *   KEY=r OUT=.tmp/films/resolve.mp4 dev/leaf-dev probe ship-review --do press:t \
  *     --journey .claude/skills/developing-leaf/scripts/film_motion.ts
  *
- * To show one part of the window, set `CROP` to its `W:H:X:Y`. It needs `ffmpeg`, since an
- * iPhone draws nothing of the WebM that Playwright records.
+ * To show one part of the window, set `CROP` to its `W:H:X:Y`. It needs `ffmpeg`, since
+ * not every iPhone plays the WebM that Playwright records.
  *
  * It makes each `--lf-motion-*` time five times as long, which Leaf's styles and scripts
  * both read, so that a motion and what waits for its end still agree. What times itself

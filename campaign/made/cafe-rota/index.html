@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Saturday rota and queue</title>
+<meta name="description" content="Set a café's Saturday rota hour by hour and see the queue, the wait and the cost of the day.">
+<link rel="stylesheet" href="/page/styles.css">
+<script type="module" src="/page/board.js"></script>
+</head>
+<body>
+<main>
+<header>
+<h1>Who should be on to keep Saturday’s ten o’clock queue indoors?</h1>
+<p>A made-up Saturday at your café, with 434 customers between 8 and 4. The same ones come through whatever rota you set.</p>
+</header>
+<lf-playground id="saturday" label="Which Saturday rota should I write out?">
+<form>
+<div id="result">
+<div id="figures">
+<div id="fig-wait"><span>Wait at ten</span><strong></strong><em></em></div>
+<div id="fig-out"><span>Most outside</span><strong></strong><em></em></div>
+<div id="fig-cost"><span>Cost of the day</span><strong></strong><em></em></div>
+</div>
+<p id="verdict"><output name="summary"></output></p>
+</div>
+<div id="tries"><span>Try at ten</span>
+<button type="button" id="try-till" commandfor="saturday" command="--set" value="s8=2&amp;m8=sam&amp;t8=false&amp;s9=3&amp;m9=sam&amp;t9=false&amp;s10=3&amp;m10=sam&amp;t10=true&amp;s11=3&amp;m11=sam&amp;t11=true&amp;s12=3&amp;m12=sam&amp;t12=false&amp;s13=3&amp;m13=sam&amp;t13=false&amp;s14=2&amp;m14=sam&amp;t14=false&amp;s15=2&amp;m15=sam&amp;t15=false">Second till, same people</button>
+<button type="button" id="try-fourth" commandfor="saturday" command="--set" value="s8=2&amp;m8=sam&amp;t8=false&amp;s9=3&amp;m9=sam&amp;t9=false&amp;s10=4&amp;m10=sam&amp;t10=false&amp;s11=4&amp;m11=sam&amp;t11=false&amp;s12=3&amp;m12=sam&amp;t12=false&amp;s13=3&amp;m13=sam&amp;t13=false&amp;s14=2&amp;m14=sam&amp;t14=false&amp;s15=2&amp;m15=sam&amp;t15=false">Fourth person, one till</button>
+<button type="button" id="try-all" commandfor="saturday" command="--set" value="s8=2&amp;m8=sam&amp;t8=false&amp;s9=3&amp;m9=sam&amp;t9=false&amp;s10=4&amp;m10=rosa&amp;t10=true&amp;s11=3&amp;m11=sam&amp;t11=false&amp;s12=3&amp;m12=sam&amp;t12=false&amp;s13=3&amp;m13=sam&amp;t13=false&amp;s14=2&amp;m14=sam&amp;t14=false&amp;s15=2&amp;m15=sam&amp;t15=false"><strong class="lf-recommended">Fourth person, second till, Rosa on coffee</strong></button>
+<button type="reset" id="usual">Back to the usual rota</button>
+</div>
+<div id="board">
+<div class="row hours"><div class="lab">Customers</div><div id="hour-8"><b>8am</b><small>28</small></div><div id="hour-9"><b>9am</b><small>80</small></div><div id="hour-10"><b>10am</b><small>94</small></div><div id="hour-11"><b>11am</b><small>62</small></div><div id="hour-12"><b>12pm</b><small>56</small></div><div id="hour-13"><b>1pm</b><small>50</small></div><div id="hour-14"><b>2pm</b><small>40</small></div><div id="hour-15"><b>3pm</b><small>24</small></div></div>
+<div id="queue"></div>
+<p id="key"><span class="ordering">waiting to order</span><span class="coffee">waiting for coffee</span><span class="outside">out of the door</span><span class="usual">usual rota</span></p>
+<div class="row waits" id="waits"><div class="lab">Wait, minutes</div><div data-wait="8"></div><div data-wait="9"></div><div data-wait="10"></div><div data-wait="11"></div><div data-wait="12"></div><div data-wait="13"></div><div data-wait="14"></div><div data-wait="15"></div></div>
+<div class="row people" id="people"><div class="lab">People on</div><div class="step"><button type="button" tabindex="-1" data-step="-1" data-for="s8" aria-label="One fewer, 8 to 9">−</button><input type="number" id="s8" name="s8" min="2" max="6" required value="2" aria-label="People on, 8 to 9"><button type="button" tabindex="-1" data-step="1" data-for="s8" aria-label="One more, 8 to 9">+</button></div><div class="step"><button type="button" tabindex="-1" data-step="-1" data-for="s9" aria-label="One fewer, 9 to 10">−</button><input type="number" id="s9" name="s9" min="2" max="6" required value="3" aria-label="People on, 9 to 10"><button type="button" tabindex="-1" data-step="1" data-for="s9" aria-label="One more, 9 to 10">+</button></div><div class="step"><button type="button" tabindex="-1" data-step="-1" data-for="s10" aria-label="One fewer, 10 to 11">−</button><input type="number" id="s10" name="s10" min="2" max="6" required value="3" aria-label="People on, 10 to 11"><button type="button" tabindex="-1" data-step="1" data-for="s10" aria-label="One more, 10 to 11">+</button></div><div class="step"><button type="button" tabindex="-1" data-step="-1" data-for="s11" aria-label="One fewer, 11 to 12">−</button><input type="number" id="s11" name="s11" min="2" max="6" required value="3" aria-label="People on, 11 to 12"><button type="button" tabindex="-1" data-step="1" data-for="s11" aria-label="One more, 11 to 12">+</button></div><div class="step"><button type="button" tabindex="-1" data-step="-1" data-for="s12" aria-label="One fewer, 12 to 1">−</button><input type="number" id="s12" name="s12" min="2" max="6" required value="3" aria-label="People on, 12 to 1"><button type="button" tabindex="-1" data-step="1" data-for="s12" aria-label="One more, 12 to 1">+</button></div><div class="step"><button type="button" tabindex="-1" data-step="-1" data-for="s13" aria-label="One fewer, 1 to 2">−</button><input type="number" id="s13" name="s13" min="2" max="6" required value="3" aria-label="People on, 1 to 2"><button type="button" tabindex="-1" data-step="1" data-for="s13" aria-label="One more, 1 to 2">+</button></div><div class="step"><button type="button" tabindex="-1" data-step="-1" data-for="s14" aria-label="One fewer, 2 to 3">−</button><input type="number" id="s14" name="s14" min="2" max="6" required value="2" aria-label="People on, 2 to 3"><button type="button" tabindex="-1" data-step="1" data-for="s14" aria-label="One more, 2 to 3">+</button></div><div class="step"><button type="button" tabindex="-1" data-step="-1" data-for="s15" aria-label="One fewer, 3 to 4">−</button><input type="number" id="s15" name="s15" min="2" max="6" required value="2" aria-label="People on, 3 to 4"><button type="button" tabindex="-1" data-step="1" data-for="s15" aria-label="One more, 3 to 4">+</button></div></div>
+<p class="sub">On the coffee machine<small class="narrow">Time per drink and pay: Rosa 30s, £17 an hour. Sam 40s, £14.50. Jo 55s, £13.</small></p>
+<div class="row mach" id="row-rosa"><div class="lab"><button type="button" id="rosa-all-day" class="who" commandfor="saturday" command="--set" value="m8=rosa&amp;m9=rosa&amp;m10=rosa&amp;m11=rosa&amp;m12=rosa&amp;m13=rosa&amp;m14=rosa&amp;m15=rosa" aria-label="Rosa all day">Rosa <span>all day</span></button><small>30s a drink, £17/h</small></div><label class="cell"><input type="radio" id="m8-rosa" name="m8" value="rosa" aria-label="Rosa on the machine, 8 to 9"></label><label class="cell"><input type="radio" id="m9-rosa" name="m9" value="rosa" aria-label="Rosa on the machine, 9 to 10"></label><label class="cell"><input type="radio" id="m10-rosa" name="m10" value="rosa" aria-label="Rosa on the machine, 10 to 11"></label><label class="cell"><input type="radio" id="m11-rosa" name="m11" value="rosa" aria-label="Rosa on the machine, 11 to 12"></label><label class="cell"><input type="radio" id="m12-rosa" name="m12" value="rosa" aria-label="Rosa on the machine, 12 to 1"></label><label class="cell"><input type="radio" id="m13-rosa" name="m13" value="rosa" aria-label="Rosa on the machine, 1 to 2"></label><label class="cell"><input type="radio" id="m14-rosa" name="m14" value="rosa" aria-label="Rosa on the machine, 2 to 3"></label><label class="cell"><input type="radio" id="m15-rosa" name="m15" value="rosa" aria-label="Rosa on the machine, 3 to 4"></label></div>
+<div class="row mach" id="row-sam"><div class="lab"><button type="button" id="sam-all-day" class="who" commandfor="saturday" command="--set" value="m8=sam&amp;m9=sam&amp;m10=sam&amp;m11=sam&amp;m12=sam&amp;m13=sam&amp;m14=sam&amp;m15=sam" aria-label="Sam all day">Sam <span>all day</span></button><small>40s a drink, £14.50/h</small></div><label class="cell"><input type="radio" id="m8-sam" name="m8" value="sam" checked aria-label="Sam on the machine, 8 to 9"></label><label class="cell"><input type="radio" id="m9-sam" name="m9" value="sam" checked aria-label="Sam on the machine, 9 to 10"></label><label class="cell"><input type="radio" id="m10-sam" name="m10" value="sam" checked aria-label="Sam on the machine, 10 to 11"></label><label class="cell"><input type="radio" id="m11-sam" name="m11" value="sam" checked aria-label="Sam on the machine, 11 to 12"></label><label class="cell"><input type="radio" id="m12-sam" name="m12" value="sam" checked aria-label="Sam on the machine, 12 to 1"></label><label class="cell"><input type="radio" id="m13-sam" name="m13" value="sam" checked aria-label="Sam on the machine, 1 to 2"></label><label class="cell"><input type="radio" id="m14-sam" name="m14" value="sam" checked aria-label="Sam on the machine, 2 to 3"></label><label class="cell"><input type="radio" id="m15-sam" name="m15" value="sam" checked aria-label="Sam on the machine, 3 to 4"></label></div>
+<div class="row mach" id="row-jo"><div class="lab"><button type="button" id="jo-all-day" class="who" commandfor="saturday" command="--set" value="m8=jo&amp;m9=jo&amp;m10=jo&amp;m11=jo&amp;m12=jo&amp;m13=jo&amp;m14=jo&amp;m15=jo" aria-label="Jo all day">Jo <span>all day</span></button><small>55s a drink, £13/h</small></div><label class="cell"><input type="radio" id="m8-jo" name="m8" value="jo" aria-label="Jo on the machine, 8 to 9"></label><label class="cell"><input type="radio" id="m9-jo" name="m9" value="jo" aria-label="Jo on the machine, 9 to 10"></label><label class="cell"><input type="radio" id="m10-jo" name="m10" value="jo" aria-label="Jo on the machine, 10 to 11"></label><label class="cell"><input type="radio" id="m11-jo" name="m11" value="jo" aria-label="Jo on the machine, 11 to 12"></label><label class="cell"><input type="radio" id="m12-jo" name="m12" value="jo" aria-label="Jo on the machine, 12 to 1"></label><label class="cell"><input type="radio" id="m13-jo" name="m13" value="jo" aria-label="Jo on the machine, 1 to 2"></label><label class="cell"><input type="radio" id="m14-jo" name="m14" value="jo" aria-label="Jo on the machine, 2 to 3"></label><label class="cell"><input type="radio" id="m15-jo" name="m15" value="jo" aria-label="Jo on the machine, 3 to 4"></label></div>
+<div class="row till" id="row-till"><div class="lab">Second till<small>£15 to hire for the day</small></div><label class="cell"><input type="checkbox" id="t8" name="t8" aria-label="Second till open, 8 to 9"></label><label class="cell"><input type="checkbox" id="t9" name="t9" aria-label="Second till open, 9 to 10"></label><label class="cell"><input type="checkbox" id="t10" name="t10" aria-label="Second till open, 10 to 11"></label><label class="cell"><input type="checkbox" id="t11" name="t11" aria-label="Second till open, 11 to 12"></label><label class="cell"><input type="checkbox" id="t12" name="t12" aria-label="Second till open, 12 to 1"></label><label class="cell"><input type="checkbox" id="t13" name="t13" aria-label="Second till open, 1 to 2"></label><label class="cell"><input type="checkbox" id="t14" name="t14" aria-label="Second till open, 2 to 3"></label><label class="cell"><input type="checkbox" id="t15" name="t15" aria-label="Second till open, 3 to 4"></label></div>
+</div>
+<p id="jobs">One person makes coffee and one takes orders. A third runs the second till if it’s open. Anyone left over helps at the machine.</p>
+<footer>
+<label for="note">Real names, breaks, anything else for the rota<input type="text" id="note" name="note" autocomplete="off"></label>
+<button id="send">Send this rota</button>
+<p>I’ll write it out as shifts on this page, with start and finish times and breaks.</p>
+</footer>
+</form>
+</lf-playground>
+<details id="made-up">
+<summary>What I made up, and what it leaves out</summary>
+<ul>
+<li id="a-customers">The customers each hour are the numbers under the times. Comment on any of them with your own, and I’ll run your Saturday instead.</li>
+<li id="a-people">Rosa, Sam and Jo, how fast they are and what they’re paid.</li>
+<li id="a-speed">An order takes 45 seconds on average. Most people buy one drink, some two or three.</li>
+<li id="a-help">One helper at the machine cuts the time per drink by 30%, two by 40%, three or more by 45%.</li>
+<li id="a-wait">The wait runs from joining the queue to having the coffee in hand.</li>
+<li id="a-room">Twelve people fit inside. The rest stand outside the door.</li>
+<li id="a-cost">The cost is pay for the hours on the rota, plus £15 if the second till opens at all. Everyone off the machine is paid £13 an hour. Employer’s National Insurance, holiday pay, stock and rent aren’t in it.</li>
+<li id="a-leave">Nobody gives up and walks away, so a very long queue here would be lost sales in real life. Breaks, food and clearing tables aren’t in it either.</li>
+</ul>
+</details>
+</main>
+</body>
+</html>

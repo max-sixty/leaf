@@ -634,7 +634,7 @@ effectTest(
       });
       acceptHold.release();
       yield* sync();
-      assert.deepEqual(entryKeys(), ["accept", "reject"]);
+      assert.deepEqual(entryKeys(), ["accept", "reject", "edit"]);
       assert.equal(mounted.element()?.getAttribute("data-lf-state"), null);
       assert.equal(
         mounted.element()?.querySelector("lf-old")?.hasAttribute("data-lf-retired"),
@@ -680,7 +680,7 @@ effectTest(
       // Undo the accepted decision cleanly back to pending.
       offered.registration.activate("undo");
       yield* sync();
-      assert.deepEqual(entryKeys(), ["accept", "reject"]);
+      assert.deepEqual(entryKeys(), ["accept", "reject", "edit"]);
       assert.equal(mounted.element()?.getAttribute("data-lf-state"), null);
 
       // 4. Reject, then refuse Undo -> keeps rejected outcome and Undo entry + Undo failed notice;
@@ -711,7 +711,7 @@ effectTest(
       stopRefuse();
       offered.registration.activate("undo");
       yield* sync();
-      assert.deepEqual(entryKeys(), ["accept", "reject"]);
+      assert.deepEqual(entryKeys(), ["accept", "reject", "edit"]);
       assert.equal(mounted.element()?.getAttribute("data-lf-state"), null);
     }),
 );

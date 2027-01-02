@@ -289,6 +289,18 @@ lf-suggestion:has(
     }
   }
 }
+/* The field the user writes their own words for a change in takes the line, and what
+ * follows steps down under it while it is open. */
+.lf-suggestion-write {
+  display: block;
+  margin-block: 4px;
+  text-indent: 0;
+}
+lf-new:has(.lf-suggestion-write) {
+  padding-inline: 0;
+  border-bottom: none;
+  background: none;
+}
 /* Decided: the surviving slot is plain prose, the other one gone. The retired one is
  * folded away by the widget rather than dropped in a frame (lf-suggestion.js). A block
  * survivor gives up its padding over the same span: its 10px is the sentence the user is

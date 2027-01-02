@@ -66,27 +66,26 @@ const choiceNames = (items) =>
       (item.choice.kind === "comment" ? "threadList" : item.choice.items[0].id),
   );
 
-test("one peer stays directly usable; two peers earn More", () => {
+test("two peers stay directly usable; three peers earn More", () => {
   const entryFor = (entries) => inventory({ offers: [offer("widget", entries)] });
-  const two = clusterProjection(
-    entryFor([control("save", { rank: "complete" }), control("cancel")]),
-  );
-  assert.equal(two.direct[0].record.key, "save");
-  assert.equal(two.hasOptions, false);
-  assert.equal(two.options.hidden, false);
-  assert.deepEqual(choiceNames(two.options.visible), ["cancel"]);
-
-  const threeEntry = entryFor([
+  const controls = [
     control("save", { rank: "complete" }),
     control("cancel"),
     control("details"),
-  ]);
-  const closed = clusterProjection(threeEntry);
+  ];
+  const three = clusterProjection(entryFor(controls));
+  assert.equal(three.direct[0].record.key, "save");
+  assert.equal(three.hasOptions, false);
+  assert.equal(three.options.hidden, false);
+  assert.deepEqual(choiceNames(three.options.visible), ["cancel", "details"]);
+
+  const fourEntry = entryFor([...controls, control("history")]);
+  const closed = clusterProjection(fourEntry);
   assert.equal(closed.hasOptions, true);
   assert.equal(closed.options.hidden, true);
-  const open = clusterProjection(threeEntry, { expandedKey: threeEntry.key });
+  const open = clusterProjection(fourEntry, { expandedKey: fourEntry.key });
   assert.equal(open.options.hidden, false);
-  assert.deepEqual(choiceNames(open.options.visible), ["cancel", "details"]);
+  assert.deepEqual(choiceNames(open.options.visible), ["cancel", "details", "history"]);
 });
 
 test("a folded cluster stands as its toggle and opens to every control", () => {
@@ -148,7 +147,7 @@ test("interaction urgency outranks completion; completion leads equal-state peer
       offers: [
         offer("finish", [control("save", { rank: "complete" })]),
         offer("retry", [control("retry")], { state }),
-        offer("other", [control("details")]),
+        offer("other", [control("details"), control("history")]),
       ],
     });
   const idle = clusterProjection(entryFor("idle"));

@@ -20,7 +20,7 @@ import {
 import { openingTitle } from "../../browser/runtime/lib/element-title";
 import { titleWords } from "../../browser/runtime/shared/element-title";
 import { createMarkdownDialect } from "../../browser/runtime/shared/markdown-dialect.ts";
-import { retiredSlot } from "../../browser/runtime/shared/suggestion";
+import { retiredSlot, SUGGESTION } from "../../browser/runtime/shared/suggestion";
 import {
   type AuthoringElement,
   type HtmlElement,
@@ -290,6 +290,8 @@ interface PassageContext {
   readonly popover: boolean;
   readonly withheld: boolean;
   readonly readsText: boolean;
+  /** The user's words for the suggested change this is in, still to be placed. */
+  readonly wording: readonly [string, string] | undefined;
 }
 
 const EMPTY_STRING_MAP: ReadonlyMap<string, string> = new Map();
@@ -456,7 +458,15 @@ export const pagePassages = (
       entry.content === "markup";
     const withheld = data || (Boolean(parent?.withheld) && !member);
     const sub =
-      !silenced && !popover && wid !== undefined ? rewrites.get(wid) : undefined;
+      silenced || popover
+        ? undefined
+        : (parent?.wording ?? (wid === undefined ? undefined : rewrites.get(wid)));
+    // The user's words for a suggested change stand in the innermost element that holds
+    // its one line, as the page draws them.
+    const held = parent?.wording
+      ? node.childNodes.filter((n) => !isHtmlText(n) || n.value.trim())
+      : [];
+    const inward = tag === SUGGESTION || (held.length === 1 && isHtmlElement(held[0]!));
 
     let context: PassageContext = {
       node,
@@ -471,6 +481,7 @@ export const pagePassages = (
       popover,
       withheld,
       readsText: sub !== undefined || !(silenced || popover || withheld),
+      wording: inward ? sub : undefined,
     };
 
     const block =
@@ -478,7 +489,7 @@ export const pagePassages = (
     if (block !== undefined) blocks.push(block);
 
     const markdown = entry.content === "markdown";
-    if (sub !== undefined) {
+    if (sub !== undefined && !inward) {
       const [, words] = sub;
       if (markdown) {
         for (const child of mdNodes(words)) visit(child, context);

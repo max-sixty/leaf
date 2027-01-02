@@ -13,6 +13,7 @@ import { FileLock, type HeldLock } from "../platform/file-lock";
 import { startPageServer } from "../serving/page-server";
 import { buildBrowserState } from "../serving/served-page";
 import { ServedHistoryRow } from "./served-readings";
+import { captureAnchor } from "../source/anchor-capture";
 import { parseSourceDocument } from "../source/html";
 import { enclosingIds } from "../source/passages";
 import { createSourceReading, type SourceReading } from "../source/reading";
@@ -26,7 +27,7 @@ import { composeDefaultLayer } from "../source/registry-test-helpers";
 import { UNCLAIMED, leafPage } from "./test-helpers";
 import { type EventRecord, readEvents, toEventRecord } from "./events";
 import type { RefusedError } from "../platform/refusals";
-import { pageReading, retirementOutcomes } from "./projection";
+import { loggedWords, pageReading, retirementOutcomes } from "./projection";
 import { contents, coordinateKey, invalidatedUnder } from "./threads";
 import { withPageTransaction } from "./transaction";
 
@@ -286,6 +287,36 @@ describe("Event admission contracts", () => {
     const cleared = actions.get(decision)!;
     expect(cleared.event.detail).toEqual({ value: null });
     expect(retirementOutcomes(new Map([[decision, cleared]])).size).toBe(0);
+  });
+
+  it("reads a change accepted in the user's own words as those words", () => {
+    const change = (id: string, was: string, now: string) =>
+      `<lf-suggestion id="${id}"><lf-old>${was}</lf-old><lf-new>${now}</lf-new></lf-suggestion>`;
+    const source = leafPage(
+      "Letter",
+      `<p id="said">My mother, ${change("inline", "who played,", "who taught,")} had stopped.</p>` +
+        change("block", '<p id="was">Two men.</p>', '<p id="now">Two men came.</p>'),
+    );
+    const decide = (widget: string, wording: string) => ({
+      kind: "action",
+      widget,
+      verb: "decide",
+      detail: { outcome: "accept", wording },
+    });
+    const { events } = servedReading(source, [
+      decide("inline", "who taught us all,"),
+      decide("block", "Two men came on Tuesday."),
+    ]);
+    const document = parseSourceDocument(source);
+    const logged = loggedWords(
+      pageReading(createSourceReading(document, BASE_REGISTRY), events, 1).projection,
+    );
+    const anchors = (quote: string, element: string) =>
+      Result.getOrThrow(captureAnchor(document, BASE_REGISTRY, quote, element, logged))
+        .note === null;
+    expect(anchors("mother, who taught us all, had", "said")).toBe(true);
+    expect(anchors("who taught, had", "said")).toBe(false);
+    expect(anchors("came on Tuesday.", "now")).toBe(true);
   });
 
   it("validates custom detail schemas at admission, allows answer clears across schema changes, and follows thread markup", () => {

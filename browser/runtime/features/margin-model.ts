@@ -167,7 +167,7 @@ type ProjectionOptions = {
   folded?: boolean;
 };
 
-const RESTING_MARGIN_ENTRY_BUDGET = 2;
+const RESTING_MARGIN_ENTRY_BUDGET = 3;
 // The options toggle uses the shared kind face when folded; each face retains identity.
 const TOGGLE = Object.freeze({ action: "more", label: "More options" });
 const EXPANDED_MARGIN_ENTRY_BUDGET = 6;
@@ -345,9 +345,9 @@ export const secondaryCount = <O extends Offer>(
   entry.controls.length -
   Number(Boolean(primary)) +
   entry.afterControls.length;
-// One peer is not overflow. It costs the same second entry as `…`, but the peer says
-// what it does and is immediately usable. Ellipsis earns its place only from the third
-// margin entry onward.
+// Three controls stand at rest, as a suggested change's Accept, Reject and Edit do: each
+// says what it does and is immediately usable. Ellipsis earns its place from the fourth,
+// and a pin with no room for what it has folds instead (`canFold`).
 export const optionsOffered = <O extends Offer>(
   entry: MarginRow<O>,
   primary: Control<O> | null,

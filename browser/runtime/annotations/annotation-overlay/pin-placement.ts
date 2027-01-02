@@ -61,6 +61,7 @@ import type { Pin, RowAnswers } from "./margin-placement.js";
 
 export type Fold = {
   able: () => boolean;
+  face: () => number;
   controls: () => number;
   open: () => boolean;
 };
@@ -690,8 +691,8 @@ export type Folds = ReturnType<typeof passFolds>;
 //
 // A row that can fold (its `fold.able()`, margin-projection.js) is seated at both sizes,
 // which are worked out rather than read, since only the one it stands at is drawn:
-// unfolded its face is two controls, folded one, and opened `fold.controls()`, each a
-// square the row's height, beside the gaps and the focus ring's room the row keeps.
+// unfolded its face is `fold.face()` controls, folded one, and opened `fold.controls()`,
+// each a square the row's height, beside the gaps and the focus ring's room the row keeps.
 //
 // Answers what reads the words a row's block holds that pins are for (`deciding`).
 export function placePins(
@@ -821,7 +822,7 @@ export function placePins(
       count * height +
       (count - 1) * parseFloat(style.columnGap) +
       Math.max(0, parseFloat(style.paddingRight) - inset);
-    const wide = dimensions ? across(2, dimensions.style) : width;
+    const wide = dimensions ? across(dimensions.fold.face(), dimensions.style) : width;
     // A pin level with a pointed row keeps to that row, as a pin keeps to its target;
     // the row's boxes are read wherever it is drawn, a widget's shadow tree included,
     // since the walk below reads the room around the target, which is the document's.

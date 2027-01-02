@@ -661,6 +661,126 @@ test("a settled deletion keeps Undo and its work where its words stood", async (
 
 // A decision can leave a suggestion with no words. Each keeps the place its words had, so
 // several in one paragraph or section stand apart and none sends the user to the top.
+const WRITABLE_PAGE = leafPage(
+  "writable",
+  `<h1 id="t">The piano</h1>
+<p id="before">It smelled of coal and oranges that December, and nobody had yet told us that the piano was going, though the house had gone quiet.</p>
+<p id="said">My mother, ${wrapped("said-sug", "who had taught half the street to play,", "who had taught half the street its scales,")} had stopped taking pupils.</p>
+<p id="cut">She said <lf-suggestion id="cut-sug"><lf-old>very quietly</lf-old></lf-suggestion> that it was furniture.</p>
+${wrapped("two-sug", "<p>They were slow.</p>", "<p>They were careful.</p><p>They talked the whole time.</p>")}
+<p id="last">The older one asked for water.</p>`,
+);
+
+for (const width of [1440, 390])
+  test(
+    `a suggested change is accepted in the user's own words, written in its place, at ${width}px`,
+    { tag: ["@firefox", "@webkit"] },
+    async ({ page, serve }) => {
+      await resized(page, width, 844);
+      const served = await serve(WRITABLE_PAGE);
+      await openPage(page, served.baseUrl);
+      const change = page.locator("#said-sug");
+      const field = change.locator("leaf-text");
+      const words = () =>
+        field.evaluate((el: HTMLElement & { value: string }) => el.value);
+      const edit = async () => {
+        const button = marginBtn(page, "said-sug", "edit");
+        if (!(await button.isVisible()))
+          await marginBtn(page, "said-sug", "options").click();
+        await button.click();
+        await expect(field).toBeFocused();
+      };
+
+      // It is offered only where there is one run of words to write.
+      await expect(marginBtn(page, "cut-sug", "edit")).toHaveCount(0);
+      await expect(marginBtn(page, "two-sug", "edit")).toHaveCount(0);
+
+      // The field opens on the proposed words, the caret at their end, in the window,
+      // and the text below steps down for it.
+      const below = (await boxOf(page.locator("#last"))).y;
+      await edit();
+      expect(await words()).toBe("who had taught half the street its scales,");
+      expect((await boxOf(page.locator("#last"))).y).toBeGreaterThan(below);
+      const box = await boxOf(field);
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(width);
+      await page.keyboard.type(" and hymns,");
+
+      // Escape decides nothing, and what was typed is there on coming back.
+      await page.keyboard.press("Escape");
+      await expect(field).toHaveCount(0);
+      await expect(change.locator("lf-new")).toContainText("its scales,");
+      await expect(change.locator("lf-new")).not.toContainText("hymns");
+      await edit();
+      expect(await words()).toBe(
+        "who had taught half the street its scales, and hymns,",
+      );
+
+      await page.keyboard.press("ControlOrMeta+a");
+      await page.keyboard.type("who taught us all,");
+      await sending(page, "the user's words", () => page.keyboard.press("Enter"));
+      await expect(field).toHaveCount(0);
+      await expect(page.locator("#said")).toContainText(
+        "who taught us all, had stopped taking pupils.",
+      );
+      await expect(marginBtn(page, "said-sug", "undo")).toBeFocused();
+      const details = async () =>
+        (await served.readEvents())
+          .filter((e) => e.kind === "action")
+          .map((e) => e["detail"]);
+      expect(await details()).toEqual([
+        { outcome: "accept", wording: "who taught us all," },
+      ]);
+
+      // The words stand after a reload, and undo gives the suggestion back.
+      await page.reload();
+      await waitUntilReady(page);
+      await expect(page.locator("#said")).toContainText("who taught us all, had");
+      await sending(page, "the undo", () => undo(page));
+      await expect(change.locator("lf-new")).toContainText("its scales,");
+      await expect(change.locator("lf-old")).toBeVisible();
+
+      // Accept with nothing changed in the field is a plain Accept.
+      await edit();
+      await page.keyboard.press("ControlOrMeta+a");
+      await page.keyboard.type("who had taught half the street its scales,");
+      await sending(page, "the proposed words", () => page.keyboard.press("Enter"));
+      expect((await details()).at(-1)).toEqual({ outcome: "accept" });
+    },
+  );
+
+test("a phone folds a change's three controls where they don't fit", async ({
+  browser,
+  serve,
+}) => {
+  const served = await serve(WRITABLE_PAGE);
+  const page = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+  });
+  await openPage(page, served.url);
+  await marginsLaidOut(page);
+  const toggle = marginBtn(page, "said-sug", "options");
+  await toggle.tap();
+  for (const key of ["accept", "reject", "edit"]) {
+    const box = await boxOf(marginBtn(page, "said-sug", key));
+    expect(box.x, key).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width, key).toBeLessThanOrEqual(390);
+  }
+  await marginBtn(page, "said-sug", "edit").tap();
+  await page.keyboard.type(" and hymns,");
+  await sending(page, "the user's words", () =>
+    page
+      .locator("#said-sug")
+      .getByRole("button", { name: /use these words/i })
+      .tap(),
+  );
+  await expect(page.locator("#said")).toContainText(
+    "its scales, and hymns, had stopped",
+  );
+  await page.close();
+});
+
 test(
   "changes that leave no words keep the user and Undo where they were decided",
   { tag: ["@firefox", "@webkit"] },

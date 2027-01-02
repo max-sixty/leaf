@@ -503,6 +503,11 @@ export class MarginOverlay extends Context.Service<
                 expandedKey: openKey(),
                 expandedOwner: openOwner(),
               }),
+            // How many controls the pin shows unfolded, at rest.
+            face: () => {
+              const { hasOptions, options } = clusterProjection(row.entry);
+              return 1 + (hasOptions ? 1 : options.visible.length);
+            },
             // How many controls the pin shows opened: its options and the toggle.
             controls: () => {
               const { options } = clusterProjection(row.entry, {

@@ -18,7 +18,8 @@
           "properties": {
             "outcome": {
               "enum": ["accept", "reject"]
-            }
+            },
+            "wording": { "type": "string", "minLength": 1 }
           },
           "required": ["outcome"]
         }

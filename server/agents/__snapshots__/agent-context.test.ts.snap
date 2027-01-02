@@ -410,7 +410,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "applies_to": [
         "handling.action",
       ],
-      "chars": 313,
+      "chars": 380,
       "opening": "The user decided a suggestion (\`accept\` keeps \`lf-new\`,",
       "when": [
         {

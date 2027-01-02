@@ -339,6 +339,12 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
   makeState("live-sample-embedded", "feature-gallery", widgets.liveSampleEmbedded, {
     region: "#bg-live-sample",
   }),
+  makeState("live-sample-pointed", "feature-gallery", widgets.liveSamplePointed, {
+    region: "#bg-live-sample",
+  }),
+  makeState("live-sample-failed", "feature-gallery", widgets.liveSampleFailed, {
+    region: "#bg-live-sample",
+  }),
   makeState("live-sample-full-view", "feature-gallery", widgets.liveSampleFullView, {
     region: "#bg-live-sample .lf-sample-view",
   }),

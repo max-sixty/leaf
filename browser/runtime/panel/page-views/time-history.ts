@@ -368,5 +368,3 @@ export const lasted = (ms: number) => {
   const unit = ms < MINUTE ? 1000 : MINUTE;
   return elapsed(Math.round(ms / unit) * unit);
 };
-const DAY = { weekday: "short", day: "numeric", month: "short" } as const;
-export const dayOf = (at: number) => new Date(at).toLocaleDateString(undefined, DAY);

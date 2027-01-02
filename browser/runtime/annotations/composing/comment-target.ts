@@ -55,7 +55,7 @@ import { createStateAtom, type AtomRead } from "../../base/state-atom.js";
 import { focusedVisualPart } from "../../state/visual-parts.js";
 import { DATUM, followFiling, followLayout } from "../../readings/passages.js";
 import { selectedPanel } from "../../shared/controls.js";
-import { under } from "../../lib/composed-tree.js";
+import { isWithin } from "../../lib/composed-tree.js";
 import { registered } from "../../lib/effect-helpers.js";
 import { closestAcross } from "../../shared/shadow-tree.js";
 import { selectionAtom } from "../../dom/native-selection.js";
@@ -73,15 +73,15 @@ function groupHolding(get: AtomRead, node: Element) {
     .map((item) => questionPlace(item, inventory, scope))
     .filter(
       ({ source, context }) =>
-        source && context && context !== source && under(node, context),
+        source && context && context !== source && isWithin(node, context),
     );
   const group = grouped.reduce(
     (inner: Element | null, { context }) =>
-      inner && under(inner, context) ? inner : context,
+      inner && isWithin(inner, context) ? inner : context,
     null,
   );
   const answering = grouped.some(
-    ({ source, context }) => context === group && under(node, source),
+    ({ source, context }) => context === group && isWithin(node, source),
   );
   return answering ? null : group;
 }
@@ -94,8 +94,8 @@ function selectsWithin(get: AtomRead, held: Element) {
   return Boolean(
     selection &&
     !selection.isCollapsed &&
-    under(selection.anchorNode, held) &&
-    under(selection.focusNode, held),
+    isWithin(selection.anchorNode, held) &&
+    isWithin(selection.focusNode, held),
   );
 }
 

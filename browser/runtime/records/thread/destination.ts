@@ -116,6 +116,7 @@ import { tabEntry } from "../../state/storage.js";
 import type { Side } from "@floating-ui/dom";
 import type { UserIntent } from "../../dom/user-intent.js";
 import type { ReaderDestinations } from "./primary-reader.js";
+import type { Setting } from "../recorded-settings.js";
 type ThreadRecord = NonNullable<ReturnType<typeof threadNamed>>;
 // The tab's keys for the last two threads the user was in (`lastIn`, `before`).
 // The thread the user was last in, and the one before it, which the tab keeps, since a
@@ -226,7 +227,12 @@ export type OpenThread = (
 /** Show in message and Undo's landing on an element an agent sent in a message, or on
  *  the page (features/thread-routes.js, `showElement`). */
 export type ShowElement = (
-  target: { id: string; unit?: string | undefined; message?: string },
+  target: {
+    id: string;
+    unit?: string | undefined;
+    settings?: readonly Setting[];
+    message?: string;
+  },
   intent: UserIntent,
 ) => Promise<boolean>;
 /** What travel follows of the opening (`moves`): the opening, whether the user chose the
@@ -457,7 +463,7 @@ export const leave = (key: string) => {
   else release(key);
 };
 /** The margin no longer holds the thread `key` its card stood. One a widget seats, one
- *  being written in, and an open one where the user was in its card (`inCard`), stay open
+ *  being written in or holding an unsent reply, and an open one where the user was in its card (`inCard`), stay open
  *  where the reading puts them. Any other open one closes, and a resolved or withdrawn
  *  one steps on to `next`, the thread now at its place, as Resolve does, for the reader
  *  the user asked for, or closes where there is none. One resolved elsewhere with the
@@ -472,7 +478,8 @@ export const leaveMargin = (
 ): "stays" | "steps" | "travels" | "closes" => {
   const threads = get(threadStateAtom);
   const thread = threadNamed(key, threads);
-  const editing = replyIsEditing(get, key);
+  const editing =
+    replyIsEditing(get, key) || draftedThreads(get(draftsAtom), threads).has(key);
   const open = thread && (!thread.resolved || editing);
   if (thread && get(outletThreadsAtom).has(thread.id)) return "stays";
   if (open && (editing || inCard)) return "stays";

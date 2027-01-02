@@ -194,12 +194,21 @@ export const writingAt = (get: AtomRead, node: Element | null) => {
  *  where it is in an open list, menu or dialog, or in a box they are writing in, its
  *  Send, Save and Discard included; else null. A control that only holds focus, as the
  *  one a press or a closed list leaves them on, is not in hand, nor is one the pointer
- *  rests on. */
+ *  rests on, nor an empty reply: it has no words to keep still, and the user in it may
+ *  be waiting for the thread's answer. */
 export const inHandAtom = Atom.make((get) => {
   if (pressHeld(get) || dragHeld(get)) return "press";
   const at = focused(get);
-  return writingAt(get, at) || nativeLayerHolding(at) ? at : null;
+  const writing = writingAt(get, at) && !inEmptyReply(get, at);
+  return writing || nativeLayerHolding(at) ? at : null;
 });
+const inEmptyReply = (get: AtomRead, node: Element | null) => {
+  const session = sessionAt(node);
+  if (session === null || !isReply(session)) return false;
+  return (
+    !activeDraft(get, session)?.text && get(sessionAtom(session)).uploading === null
+  );
+};
 
 type Dictation = {
   recognizer: ReturnType<typeof createDictation> | null;

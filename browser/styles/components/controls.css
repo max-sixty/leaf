@@ -2464,6 +2464,7 @@ img[data-lf-media-zoom] {
     background: var(--lf-radio-track);
     box-shadow: 0 0 0 var(--lf-radio-pad) var(--lf-radio-track);
     cursor: pointer;
+    --lf-recommended: notch;
     --lf-ring-at: var(--lf-focus-ring-inset);
     /* Forced colors paint a transparent border, which would frame every option as the
        checked one is. */

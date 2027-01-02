@@ -592,6 +592,33 @@ test("clearing an answer reopens its question", async ({ page, serve }) => {
   await expectQuestionsAnswered(page, "0/1");
 });
 
+test(
+  "settling the question the user answered keeps them on it",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const source = (settled: string) =>
+      leafPage(
+        "settled under the user",
+        `<h1 id="title">Release</h1><lf-group id="ship-ask" label="Ship when?"><lf-options id="ship"${settled}>` +
+          `<lf-option id="ship-friday">Friday</lf-option>` +
+          `<lf-option id="ship-wait">Wait a week</lf-option></lf-options></lf-group>`,
+      );
+    const served = await serve(source(""));
+    await openPage(page, served.baseUrl);
+    const pick = page.locator("#ship-friday .lf-pick");
+    await pick.focus();
+    await page.keyboard.press("Space");
+    await roundTrip(page);
+    await expect(page.locator("#ship-friday")).toHaveAttribute("selected", "");
+    await expect(pick).toBeFocused();
+
+    await served.publish(2, source(" settled"), "settle the question");
+    await waitForRevision(page, 2);
+    await expect(pick).toBeHidden();
+    await expect(page.locator("#ship-ask")).toBeFocused();
+  },
+);
+
 test("one press on a kept pick answers the question asked again", async ({
   page,
   serve,

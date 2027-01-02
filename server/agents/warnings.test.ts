@@ -765,7 +765,7 @@ describe("agents/warnings", () => {
           });
           yield* fs.writeFileString(
             pathService.join(own, "widgets", "lf-parts.js"),
-            "export default null;\n",
+            'import { goneName } from "/runtime/leaf.js";\nexport default null;\n',
           );
           yield* fs.writeFileString(
             pathService.join(own, "registry.json"),
@@ -797,6 +797,7 @@ describe("agents/warnings", () => {
             });
             assert.strictEqual(exitCode, 1, stdout);
             assert.include(stdout, "take out `lf-parts.asks`");
+            assert.include(stdout, "exports no `goneName`");
           }
           const standing = Effect.map(
             run("page", "state", page),
@@ -810,11 +811,16 @@ describe("agents/warnings", () => {
           assert.include(saved.source.error ?? "", "take out `lf-parts.asks`");
           assert.strictEqual(saved.active.revision, 1);
 
-          // As a Leaf that knew the name would have put it live.
+          // As a Leaf that knew both names would have put it live, with an answer.
           yield* withPageTransaction(page, {}, (tx) =>
             Effect.gen(function* () {
               const checked = yield* checkSource(page, tx.events);
-              const event = { kind: "activation", author: "page" };
+              const event = {
+                kind: "reply",
+                author: "agent",
+                parent: thread,
+                text: "Three.",
+              };
               yield* activateCheckedEvent(tx, { ...checked, errors: [] }, event);
             }),
           ).pipe(Effect.provide(Layer.mergeAll(FileLock.layer, RevisionCache.layer)));
@@ -824,8 +830,26 @@ describe("agents/warnings", () => {
           const { findings } = yield* run("page", "check", page);
           assert.deepStrictEqual(
             findings?.map(({ code }) => code),
-            ["unknown-key"],
+            ["unknown-key", "import-name"],
           );
+          // The widget is broken for the user until it is mended, so every command says so.
+          const next = yield* user({ kind: "comment", revision: 2, text: "And now?" });
+          const { id: task } = yield* run(
+            ...["task", "create", page, "page", "--title", "Count"],
+          );
+          for (const args of [
+            ["thread", "reply", page, next, "--done", "--text", "<p>Still three.</p>"],
+            ["thread", "reply", page, next, "--text", "<p>Or four.</p>"],
+            ["thread", "edit", page, thread, "--title", "Parts"],
+            ["task", "status", page, task, "done"],
+          ]) {
+            const told = yield* run(...args);
+            assert.deepStrictEqual(
+              told.findings?.map(({ code }) => code),
+              ["import-name"],
+              args.join(" "),
+            );
+          }
         }),
       ),
   );

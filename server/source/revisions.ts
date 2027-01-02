@@ -109,6 +109,12 @@ export interface RevisionArtifact {
   readonly digest: string;
 }
 
+/** A capture of the saved source, with each thing in its scripts that no browser could
+ *  load (`module-links.ts`). */
+export interface CandidateArtifact extends RevisionArtifact {
+  readonly faults: ReadonlyArray<StructuredFinding>;
+}
+
 export interface VersionDescriptor {
   readonly version: number;
   readonly revision: number;
@@ -563,7 +569,7 @@ export const captureCandidateArtifact = Effect.fn("revisions.captureCandidateArt
     document: SourceDocument,
     { packages: selected, registry }: Pick<ComposedPage, "packages" | "registry">,
   ): Effect.fn.Return<
-    RevisionArtifact,
+    CandidateArtifact,
     RefusedError | PlatformError.PlatformError,
     FileSystem.FileSystem | Path.Path
   > {
@@ -673,19 +679,17 @@ export const captureCandidateArtifact = Effect.fn("revisions.captureCandidateArt
     for (const pageFile of yield* listPageFiles(pageDir)) {
       yield* captureGraph(pageFile);
     }
-    refused.push(
-      ...(yield* moduleFaults({
-        scripts,
-        aliases,
-        held,
-        resources,
-        publicModules,
-        layerPaths,
-      })),
-    );
+    const faults = yield* moduleFaults({
+      scripts,
+      aliases,
+      held,
+      resources,
+      publicModules,
+      layerPaths,
+    });
 
+    const unique = dedupFindings([...refused, ...faults]);
     if (refused.length > 0) {
-      const unique = dedupFindings(refused);
       return yield* new RefusedError({
         reason: formatFindingsMessage(unique),
         findings: unique,
@@ -709,6 +713,7 @@ export const captureCandidateArtifact = Effect.fn("revisions.captureCandidateArt
       packages,
       manifestBytes: manifest,
       digest: sha256Digest(manifest),
+      faults: unique,
     };
   },
 );

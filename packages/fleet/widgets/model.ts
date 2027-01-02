@@ -58,9 +58,9 @@
  * in its order, each with its reason, which says what came of the session, and an ×
  * (`leftAs`). The mark is the agent's, since a session with nothing in hand may still
  * have a pull request in review, and it lapses once the session takes another turn
- * (`stillSaid`). The × asks Fleet's agent to end the session, as End session does (the
- * maintainer's pick, 1 Jan 2027, over ending it on the press). The agent never ends one
- * unasked (the maintainer's pick, 30 Dec 2026).
+ * (`stillSaid`). The × ends the session at once, as End session does, and the row left
+ * in its place offers Reopen, as the session does afterwards among those without a page.
+ * The agent never ends one unasked (the maintainer's pick, 30 Dec 2026).
  *
  * The row of a session in Finished or Quiet says first how far its work is from landing, or
  * that Fleet can't tell (`atStake`), and that of a session at rest what the agent says it
@@ -265,6 +265,10 @@ export type FleetRequest = Readonly<{
   verb: string;
   about: string | null;
   title: string;
+  /** What its row says until it is answered. */
+  words: string;
+  /** Whether it ended a session, which Fleet can reopen. */
+  ended: boolean;
   asked: string;
   line: string | null;
   failed: boolean;
@@ -678,7 +682,7 @@ const GONE = leafSaid("detached", "Gone", null);
 
 /** Whether an entry has left the listing and keeps its row (`asSeen`): there is nothing to
  *  open or end there. */
-const isGone = ({ standing }: Pick<RailEntry, "standing">) => standing === GONE;
+export const isGone = ({ standing }: Pick<RailEntry, "standing">) => standing === GONE;
 
 /** The entries of `now` in the places the reader saw them in as they came among the rows
  *  (`seen`): each with the pages it had then, where one that has left the listing offers
@@ -884,6 +888,9 @@ const inGoals = (
   return goals.map((goal) => ({ ...goal, entries: served.get(goal.id) ?? [] }));
 };
 
+// How many of the sessions Fleet ended it goes on offering to reopen.
+const ENDED_SHOWN = 20;
+
 export function buildRailSections(
   entries: readonly RailEntry[],
   options: {
@@ -1031,10 +1038,20 @@ export function buildRailSections(
     open: searching || options.parkedOpen,
     showInlineUnpark: true,
   });
+  // The sessions Fleet ended stand there too, the last first, once their rows have gone.
+  const shown = new Set(entries.map(({ key }) => key));
+  const ended = filterRequests(options.requests, options.search)
+    .filter((one) => one.verb === "end" && !one.failed && !shown.has(one.about ?? ""))
+    .slice(0, ENDED_SHOWN);
+  const unpaged = folding("sessions", searching || options.sessionsOpen);
   add(
     "sessions",
-    "Sessions without a page",
-    folding("sessions", searching || options.sessionsOpen),
+    ended.length ? "Ended, or without a page" : "Sessions without a page",
+    {
+      ...unpaged,
+      requests: ended,
+      fold: { ...unpaged.fold, count: ended.length + unpaged.fold.count },
+    },
   );
   add("since", "Just arrived", { entries: buckets.since });
   return sections;
@@ -1126,7 +1143,8 @@ export const launchedSessions = (
     }),
   );
 
-/** The user's requests whose answer stands unresolved or is still to come, newest first.
+/** The user's requests whose answer stands unresolved or is still to come, newest first,
+ *  and each session they ended and haven't reopened.
  *  A launch that started a session stands until that session is among `holding`, those
  *  that hold a page Fleet lists, or its answer loses its words for the row, as it does once
  *  the session has held a page or ended. Those `seen` as the reader came among the rows
@@ -1138,12 +1156,15 @@ export function fleetRequests(
   holding: readonly (string | null)[] = [],
   seen: readonly FleetRequest[] | null = null,
 ): readonly FleetRequest[] {
+  // Carried out, with nothing left to say.
+  const settled = (id: string) =>
+    data?.answers[id] !== undefined && data.answers[id].line === undefined;
   const collect = <Detail extends { readonly asked: string }>(
     verb: string,
     reading:
       | { readonly units: Readonly<Record<string, { readonly detail: Detail }>> }
       | undefined,
-    describe: (detail: Detail) => Pick<FleetRequest, "title" | "about">,
+    describe: (detail: Detail) => Pick<FleetRequest, "title" | "about" | "words">,
   ): readonly FleetRequest[] =>
     Object.entries(reading?.units ?? {}).flatMap(([id, { detail }]) => {
       const answer = data?.answers[id];
@@ -1164,6 +1185,7 @@ export function fleetRequests(
           ...describe(detail),
           asked: detail.asked,
           line: answer?.line ?? null,
+          ended: verb === "end" && settled(id),
           failed: answer?.failed ?? false,
           thread: (thread && answer?.thread) ?? null,
           session,
@@ -1175,22 +1197,35 @@ export function fleetRequests(
         },
       ];
     });
+  // The last end or reopen of each session is how it stands.
+  const bySession = new Map(
+    Object.entries(state?.end?.units ?? {}).map((end) => [end[1].detail.session, end]),
+  );
+  const lastEnds = Object.fromEntries(
+    [...bySession.values()].filter(
+      ([id, { detail }]) => !detail.reopen || !settled(id),
+    ),
+  );
   const requests = [
     ...collect("launch", state?.launch, ({ prompt }) => ({
       title: promptTitle(prompt),
       about: null,
+      words: "Starting",
     })),
-    ...collect("end", state?.end, ({ title, page_key }) => ({
-      title: `End ${title}`,
-      about: page_key,
+    ...collect("end", { units: lastEnds }, ({ title, session, reopen }) => ({
+      title,
+      about: session,
+      words: reopen ? "Reopening" : "Ending",
     })),
     ...collect("close", state?.close, ({ title, page_key }) => ({
       title: `Close ${title}`,
       about: page_key,
+      words: "Close requested",
     })),
     ...collect("ask", state?.ask, ({ name, harness, session }) => ({
       title: `Ask ${name} for a page`,
       about: sessionKey({ harness, session }),
+      words: "Page requested",
     })),
   ];
   return requests.sort((a, b) => Date.parse(b.asked) - Date.parse(a.asked));

@@ -1,9 +1,14 @@
 /**
- * End the agent session holding a page Fleet lists, for a row's End session request.
+ * End the agent session holding a page Fleet lists, or bring back one it ended.
  *
- * Run as `leaf package run fleet end.ts PAGE_KEY`, with the `page_key` the request's
- * detail names. It prints `{"ok", "harness", "session_id"}` with `ended`, saying what it
- * did and how the conversation comes back, or with `error`, exiting 1.
+ * The page's server runs it as `end.ts PAGE ACTION` for each `end` action (`runs` in
+ * `registry.json`), as the user presses × or End session, with no check of its own: the row
+ * says what ending would leave, no end deletes work, and Reopen brings the session back. A
+ * failure opens a thread with the error.
+ *
+ * Fleet's agent runs it as `leaf package run fleet end.ts PAGE_KEY`. It prints
+ * `{"ok", "harness", "session_id"}` with `ended`, saying what it did and how the
+ * conversation comes back, or with `error`, exiting 1.
  *
  * Each harness's end keeps the conversation. Leaf must also read it as the session's end
  * (`Harnesses.ownerLives` in `server/agents/harnesses/index.ts`), or Fleet goes on
@@ -23,7 +28,16 @@
  *   sessions.
  */
 import { homedir } from "node:os";
-import { FleetError, message, runCommand } from "./lib/command.ts";
+import { dirname } from "node:path";
+import { askedBy, openThread, putAnswer } from "./lib/answers.ts";
+import {
+  canonical,
+  FleetError,
+  isDirectory,
+  message,
+  misused,
+  runCommand,
+} from "./lib/command.ts";
 import {
   antigravityCall,
   antigravityEndpoint,
@@ -39,6 +53,9 @@ import {
   succeeded,
   withCodex,
 } from "./lib/harnesses.ts";
+import { fleetListing } from "./lib/page.ts";
+
+const USAGE = "usage: leaf package run fleet end.ts PAGE_KEY | PAGE ACTION";
 
 // How many seconds a terminal session has to run its SessionEnd hooks and exit before
 // the result says it is still exiting.
@@ -116,28 +133,81 @@ async function endCodex(session: string, env: Environment): Promise<string> {
   return `Archived the chat; ${back}.`;
 }
 
-async function endAntigravity(session: string): Promise<string> {
-  await antigravityCall(antigravityEndpoint(), "UpdateConversation", {
+const archiveAntigravity = (session: string, archived: boolean) =>
+  antigravityCall(antigravityEndpoint(), "UpdateConversation", {
     conversationId: session,
-    annotations: { archived: true },
+    annotations: { archived },
   });
+
+async function endAntigravity(session: string): Promise<string> {
+  await archiveAntigravity(session, true);
   return "Archived the conversation, which the Antigravity app keeps among its archived ones.";
 }
 
-async function endSession(page: ListedPage): Promise<string> {
+async function endSession(
+  page: ListedPage,
+  fleets: string | null = null,
+): Promise<string> {
   const { harness, claim_session: session } = page;
   if (!session || !page.session_alive)
     return "Nothing to end: no live session holds the page.";
-  if (ownSessions().has(session))
+  if (session === fleets || ownSessions().has(session))
     throw new FleetError(
-      "this is the session running end.ts, which holds Fleet; ending it would leave " +
-        "Fleet with no agent",
+      "this session holds Fleet; ending it would leave Fleet with no agent",
     );
   const env = launchEnvironment();
   if (harness === "claude-code") return endClaudeCode(session, env);
   if (harness === "codex") return endCodex(session, env);
   if (harness === "antigravity") return endAntigravity(session);
   throw new FleetError(`Fleet can't end a session of ${harness}`);
+}
+
+/** Bring back the session that last held `page`. Leaf serves its pages again as it starts. */
+async function reopenSession(page: ListedPage): Promise<void> {
+  const { harness, claim_session: session, session_cwd: cwd } = page;
+  if (!session || page.session_alive) return;
+  const env = launchEnvironment();
+  if (harness === "claude-code") {
+    // `claude rm` deletes a job's worktree, which stood inside its repository.
+    let folder = cwd ?? homedir();
+    while (!isDirectory(folder)) folder = dirname(folder);
+    const resumed = run(["claude", "--bg", "--resume", session], env, { cwd: folder });
+    succeeded("claude --bg --resume", resumed);
+  } else if (harness === "codex")
+    await withCodex(homedir(), env, (request) =>
+      request("thread/unarchive", { threadId: session }),
+    );
+  else if (harness === "antigravity") await archiveAntigravity(session, false);
+  else throw new FleetError(`Fleet can't reopen a session of ${harness}`);
+}
+
+/** Carry out the `end` action `id` of the Fleet page in `directory`, and take it off its
+ *  row, or say there what is left. */
+async function carryOut(directory: string, id: string): Promise<void> {
+  const page = canonical(directory);
+  const asked = askedBy(page, id);
+  if (asked?.verb !== "end") misused(USAGE, `the page holds no end ${id}`);
+  const { session, title, reopen } = asked.detail;
+  const { own, pages } = fleetListing(page);
+  const among = (listed: readonly ListedPage[]) =>
+    listed.find((each) => each.claim_session === session);
+  const fleet = { page, url: own.local_url };
+  try {
+    const target = among(pages);
+    if (!target) throw new FleetError("Leaf no longer lists its page");
+    if (reopen) await reopenSession(target);
+    else await endSession(target, own.claim_session);
+    const stays = !reopen && among(leafPages())?.session_alive;
+    await putAnswer(fleet, asked, () => ({
+      ...(stays && { line: "Asked it to end" }),
+      failed: false,
+    }));
+  } catch (error) {
+    const line = `Couldn’t ${reopen ? "reopen" : "end"} it`;
+    const text = `${line}:\n\n> ${message(error).replaceAll("\n", "\n> ")}`;
+    const thread = openThread(page, { title: String(title), text, question: true });
+    await putAnswer(fleet, asked, () => ({ thread, line, failed: true }));
+  }
 }
 
 /** End the session holding the page whose key is the one argument, and print how that
@@ -164,4 +234,10 @@ export async function main(args: readonly string[]): Promise<number> {
   return ok ? 0 : 1;
 }
 
-if (import.meta.main) await runCommand(() => main(process.argv.slice(2)));
+if (import.meta.main)
+  await runCommand(() => {
+    const [page, action, ...more] = process.argv.slice(2);
+    return page && action && !more.length
+      ? carryOut(page, action)
+      : main(process.argv.slice(2));
+  });

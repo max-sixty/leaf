@@ -180,6 +180,7 @@ export type ListedPage = Readonly<{
   harness: string | null;
   claim_session: string | null;
   session_alive: boolean;
+  session_cwd: string | null;
 }>;
 
 export const leafPages = (): readonly ListedPage[] =>

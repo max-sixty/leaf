@@ -28,10 +28,10 @@ A page error that names `new-session.ts` and the action says what stopped the sc
 
 ## Answering a request
 
-The requests below ask something of you. Each row reads as asked, such as "End requested", until you answer with a script that opens a thread with your message, puts a few words on the row and ends the task the request opened on you:
+The requests below ask something of you. Each row reads as asked, such as "Close requested", until you answer with a script that opens a thread with your message, puts a few words on the row and ends the task the request opened on you:
 
 ```bash
-leaf package run fleet answer.ts <page> <action id> "Ended" \
+leaf package run fleet answer.ts <page> <action id> "Asked it to close" \
   --title "<the request in a few words>" --text "…"
 ```
 
@@ -41,15 +41,15 @@ The user seldom opens a thread whose row already says how the request ended, so 
 
 ## End requests
 
-End session, in the `···` of a session's row, which says how many pages it takes where the session holds several, and the × on the row of a session you marked finished ("Ordering the sidebar") send an `end` action on `lf-fleet` asking you to end that session in its harness. The session's row says "End requested" and then your words, and the request has a row of its own only where it failed or asks the user something; close and ask requests show the same way. Its `detail` names one of the session's pages by `page_key`, and the session by `title`, and `leaf page list` gives the session holding that page (`claim_session`, `harness`, `session_cwd`) and the other pages it holds, whose rows go with it.
+End session, in the `···` of a session's row, and the × on the row of a session you marked finished ("Ordering the sidebar") end that session without you, with all its pages: the page's server runs `end.ts`, which ends it the way its harness does. The row it leaves offers Reopen, and so does the session's row at the foot of the sidebar once the user has left it. Ending keeps the conversation, and keeps work not committed or not pushed, which the row names first. Where the script fails, a thread holds the error: see to the cause, or tell the user how to end or reopen the session themselves.
 
-Fleet asks the user for no confirmation, so you are the check between the press and the end. Ending a session keeps its conversation, but what it leaves unfinished loses the one agent that knows what it is for until someone resumes it: changes in its directory not committed or not pushed, work it is in the middle of, or a question or task on its pages still waiting on the user. Where none of that is at stake, end it. Where some is, tell the user what ending it would leave behind, and end it once they confirm.
+The user presses × on your word that nothing is left, so mark no session finished that still owes them something. To end a session they name in the chat, tell them first what ending it would leave behind, if anything, and then:
 
 ```bash
 leaf package run fleet end.ts <page_key>
 ```
 
-The script ends the session the way its harness does and prints its result as JSON. Answer with what the script did (`ended`) and the words "Ended", or with `--failed`, its `error` and how the user can end the session themselves. Where the result says a job's worktree stays, pass that on and leave removing it to the user. Where you ask first, the question is the answer, with words such as "End it? Unpushed commits".
+It prints its result as JSON, with what it did (`ended`) or its `error`.
 
 ## Close requests
 
@@ -111,7 +111,7 @@ Resolve a thread with your answer where it leaves nothing open. The list keeps i
 
 ## Ordering the sidebar
 
-As Fleet's agent you also keep its sidebar in order, most worth the user's attention first. You rank sessions, each with every page it holds; Fleet orders a session's pages beneath it itself, and keeps a page no session holds in a band of its own. Fleet moves a session the moment its listing says so: out of Needs attention once none of its pages asks the user anything, and into Unread while one holds messages they haven't read. Your rank sets the order otherwise. A session you mark finished, because it has done what the user asked and left nothing going, stands under Finished until it takes another turn or something waits there, with an × that asks you to end it. With each session's rank you write a few words on why, which its row there shows as a second line until what waits on the user in the session's pages changes, or, where the session has finished or is at rest, until it takes another turn. So where one stopped short, say at what and what it needs, such as "stopped at step 1 of 6; nudge it". The row then shows the title of a question or thread waiting there, until your next order. You also give the goals the sessions serve, each with a line on where it stands now, and Fleet groups both the sidebar and Summary by them; the user can group the sidebar by what needs attention or by repository instead. Ask nobody to confirm the goals: the user corrects one by saying so. `<lf-fleet>` draws the order from the page source its `source` attribute names, `fleet-order` on the page `start.ts` writes.
+As Fleet's agent you also keep its sidebar in order, most worth the user's attention first. You rank sessions, each with every page it holds; Fleet orders a session's pages beneath it itself, and keeps a page no session holds in a band of its own. Fleet moves a session the moment its listing says so: out of Needs attention once none of its pages asks the user anything, and into Unread while one holds messages they haven't read. Your rank sets the order otherwise. A session you mark finished, because it has done what the user asked and left nothing going, stands under Finished until it takes another turn or something waits there, with an × that ends it. With each session's rank you write a few words on why, which its row there shows as a second line until what waits on the user in the session's pages changes, or, where the session has finished or is at rest, until it takes another turn. So where one stopped short, say at what and what it needs, such as "stopped at step 1 of 6; nudge it". The row then shows the title of a question or thread waiting there, until your next order. You also give the goals the sessions serve, each with a line on where it stands now, and Fleet groups both the sidebar and Summary by them; the user can group the sidebar by what needs attention or by repository instead. Ask nobody to confirm the goals: the user corrects one by saying so. `<lf-fleet>` draws the order from the page source its `source` attribute names, `fleet-order` on the page `start.ts` writes.
 
 Once the page is yours, and before you end your turn, order the sessions yourself, as the subagent below does, so the page has goals to show. Then start both watchers with the page's directory, each as a background command whose exit wakes you, as a background Bash command does in Claude Code:
 

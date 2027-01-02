@@ -504,6 +504,19 @@ lf-fleet {
     z-index: 1;
   }
 
+  /* Beside the ···, on the line that says the session has gone. */
+  .lf-fleet-reopen-btn {
+    position: absolute;
+    inset-block-end: 2px;
+    inset-inline-end: calc(var(--lf-target-min) + var(--lf-sp-1));
+    z-index: 1;
+    font: var(--lf-font-small);
+  }
+
+  .lf-fleet-request > .lf-fleet-reopen-btn {
+    inset-inline-end: 0;
+  }
+
   /* The pages of a session holding several stand under its own row, indented on a line
    * that joins them to it, as a tree's branches do. The line spans the gap above each
    * row, so it runs unbroken. */

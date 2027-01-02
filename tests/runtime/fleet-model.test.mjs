@@ -1269,7 +1269,7 @@ test("a request stands from its press until it is settled, and a launch until it
       },
     },
     end: {
-      units: { r5: unit({ title: "Old survey", page_key: "o", asked: at(13) }) },
+      units: { r5: unit({ title: "Old survey", session: "o", asked: at(13) }) },
     },
   };
   const answer = (thread, line, failed = false) => ({ thread, line, failed });
@@ -1296,7 +1296,7 @@ test("a request stands from its press until it is settled, and a launch until it
     requests.map(({ title, line, thread: opens }) => [title, line, opens]),
     [
       ["New session", null, null],
-      ["End Old survey", null, null],
+      ["Old survey", null, null],
       ["Reword the docs", "Codex is starting on this", null],
       ["Fix the flake", "Couldn’t start: not trusted", "t1"],
     ],
@@ -1325,11 +1325,13 @@ test("a request stands from its press until it is settled, and a launch until it
       section.fold?.count,
       [...section.requests, ...section.entries].map(({ title }) => title),
     ]);
-  // The end of a session has no row of its own, since that session's row says it.
+  // The end of a session has no row among these, since that session's row says it, or its
+  // row at the foot once it has gone.
   const asked = ["New session", "Reword the docs"];
   const rest = [
     ["Unread", undefined, ["Importer"]],
     ["Quiet", 1, ["Codex port"]],
+    ["Ended, or without a page", 1, ["Old survey"]],
   ];
   assert.deepEqual(sections(), [
     ["New", undefined, asked],
@@ -1344,13 +1346,13 @@ test("a request stands from its press until it is settled, and a launch until it
     ...rest,
   ]);
   // Once its answer needs the user, it has one, as they leave the sidebar.
-  data.answers.r5 = answer("t5", "End it? Unpushed commits");
+  data.answers.r5 = answer("t5", "Couldn’t end it", true);
   threads.t5 = thread({ userTurn: true });
   const waiting = { requests: fleetRequests(state, data, threads) };
   assert.deepEqual(sections(waiting)[1], [
     "Needs attention",
     undefined,
-    ["End Old survey", "Fix the flake"],
+    ["Old survey", "Fix the flake"],
   ]);
   assert.deepEqual(sections({ requests: seen({ id: "r1", leads: true }) })[1], [
     "Needs attention",

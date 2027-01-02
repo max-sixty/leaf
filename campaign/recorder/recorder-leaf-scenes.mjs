@@ -159,14 +159,27 @@ export async function retitled(p, x, k) {
   await x.rec(async (m) => { await m("agent"); await x.s.appendEvent({ kind: "thread_title", author: "agent", agent: "Codex", thread: x.ids.one, title: "Why a nightly job, and what it does when it stops halfway" }); await k.nap(800); });
   x.say(await k.where(p)); await x.snap("end");
 }
-/** A heading's link, pressed and kept, and where it leaves the keyboard. */
-export async function headingLink(p, x, k) {
-  const h = p.locator("main h2").nth(1); await h.scrollIntoViewIfNeeded(); await h.hover(); await k.settle(p, 500); await x.snap("hover");
-  const a = h.locator("a, button").first(); x.say(await h.evaluate((e) => e.outerHTML.slice(0, 400)));
-  const box = await a.boundingBox(); await p.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await k.nap(700);
-  await x.rec(async (m) => { await p.mouse.down(); await k.nap(650); await m("up"); await p.mouse.up(); await k.nap(700); });
-  x.say(await k.where(p), p.url().replace(/^.*?#/, "#")); await x.snap("pressed"); await p.goBack(); await k.settle(p, 500); x.say("back", await k.where(p));
-}
+/** A heading's own link (on a page whose headings have ids), held, with a revision above it. */
+const headingHeld = (how) => async (p, x, k) => {
+  const h = p.locator("main h2[id]:visible, main section[id] > h2:visible").nth(1); await h.scrollIntoViewIfNeeded(); await k.settle(p, 1500); const r = await h.boundingBox(); await p.mouse.move(r.x + 40, r.y + r.height / 2 - 4); await p.mouse.move(r.x + 30, r.y + r.height / 2, { steps: 4 }); await k.nap(900);
+  const c = (await p.evaluate(() => window.faults.list(null))).find((c) => /heading-link/.test(c.face + c.kind)); if (!c) { x.say("no link"); await x.snap("none"); return; }
+  await p.mouse.move(...c.at, { steps: 8 }); await k.nap(700);
+  await x.rec(async (m) => { await m("down"); await p.mouse.down(); await k.nap(150); if (how) { await m("agent"); await k.revise(x, how); } await k.nap(700); await m("up"); await p.mouse.up(); await k.nap(900); }, { press: true, aim: c.key });
+  x.say(await k.where(p), await p.evaluate(() => document.querySelector(".lf-floating-panel")?.innerText.slice(-80))); await x.snap("end");
+  await p.keyboard.press("Tab"); await k.nap(200); x.say("tab", await k.where(p));
+};
+export const headingLink = headingHeld(null), headingLinkRevised = headingHeld("above");
+/** A link's preview, by resting on it and by Tab, as the agent acts while it is read. */
+const preview = (by) => async (p, x, k) => {
+  const link = p.locator('main p a[href^="#"]:visible').first(); await link.scrollIntoViewIfNeeded(); await k.settle(p, 300);
+  if (by === "rest") await link.hover(); else { await link.focus(); await p.keyboard.press("Shift+Tab"); await p.keyboard.press("Tab"); }
+  await k.nap(1500); await x.snap("shown"); x.say(await link.innerText(), await p.evaluate(() => window.faults.openNow()));
+  await x.rec(async (m) => { await m("agent"); await k.AGENTS.other(x); await k.nap(900); }); x.say("reply", await p.evaluate(() => window.faults.openNow()));
+  await x.rec(async (m) => { await m("agent"); await k.revise(x, "near"); await k.nap(1200); }); x.say("revised", await p.evaluate(() => window.faults.openNow())); await x.snap("revised");
+  if (by === "rest") { await x.rec(async (m) => { await m("down"); await p.mouse.down(); await k.nap(650); await m("up"); await p.mouse.up(); await k.nap(900); }); x.say("pressed", await k.where(p), p.url().replace(/^[^#]*/, "")); await p.keyboard.press("Tab"); await k.nap(200); x.say("tab", await k.where(p)); await p.goBack(); await k.settle(p, 900); x.say("back", await k.where(p)); }
+  else { await p.keyboard.press("Escape"); await k.nap(300); x.say("escape", await p.evaluate(() => window.faults.openNow()), await k.where(p)); }
+};
+export const previewRest = preview("rest"), previewFocus = preview("focus");
 /** Enter held long enough to repeat, on controls that put another in their place. */
 const heldKey = (state, sel, key = "Enter") => async (p, x, k) => {
   await k.STATES[state].go(p); const had = (await x.log()).length;
@@ -252,3 +265,37 @@ const sampleHeld = (nth) => async (p, x, k) => {
   }
 };
 export const sampleHeld0 = sampleHeld(0), sampleHeld1 = sampleHeld(1), sampleHeld2 = sampleHeld(2), sampleHeld3 = sampleHeld(3);
+/** A true double-click, as a hand used to a desktop gives, on controls that go as they are pressed. */
+const dbl = (state, sel) => async (p, x, k) => {
+  await k.STATES[state].go(p); const had = (await x.log()).length; const at = await centre(p.locator(sel).first()); await p.mouse.move(...at); await k.nap(500);
+  await x.rec(async () => { await p.mouse.dblclick(...at, { delay: 50 }); await k.nap(1200); });
+  x.say(await k.where(p), (await x.log()).slice(had), await p.evaluate(() => document.querySelector(".lf-floating-panel")?.innerText.slice(-70))); await x.snap("end");
+};
+export const dblOpenInPanel = dbl("cardtyped", ".lf-margin-preview-expand");
+export const dblResolve = dbl("cardtyped", ".lf-margin-preview .lf-resolve");
+export const dblReopen = dbl("resolved", ".lf-floating-panel .lf-reopen");
+export const dblEdit = dbl("card", ".lf-margin-preview .lf-msg-edit");
+export const dblSend = dbl("cardtyped", ".lf-margin-preview .lf-compose-submit");
+export const dblClose = dbl("cardtyped", ".lf-margin-preview-close");
+export const dblMark = dbl("rest", '.lf-margin-marker[aria-label*="hread"]');
+export const dblRow = dbl("threads", ".lf-fp-thread");
+export const dblIcon = dbl("rest", ".lf-fp-icon");
+// The same again, for a count.
+export { dblResolve as dblResolve2, dblResolve as dblResolve3, dblReopen as dblReopen2, dblReopen as dblReopen3, heldCommentKey as heldCommentKey2, heldCommentKey as heldCommentKey3 };
+
+// ---------- on a phone (--route=touch), where a selection's box and each thread stand in the panel
+const pickWords = (p, words) => p.evaluate((words) => { const w = document.createTreeWalker(document.querySelector("main"), 4); let n; while ((n = w.nextNode())) { const i = n.data.indexOf(words); if (i >= 0) { n.parentElement.scrollIntoView({ block: "center" }); const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + words.length); const s = getSelection(); s.removeAllRanges(); s.addRange(r); return; } } }, words);
+const phoneComment = (agent) => async (p, x, k) => {
+  const had = (await x.log()).length; await pickWords(p, "files and search"); await k.settle(p, 1200);
+  const field = p.locator(".lf-floating-panel leaf-text:visible").first(); x.say("offers", await field.innerText().catch(() => "")); await field.tap(); await k.nap(500);
+  await x.rec(async (m) => { await p.keyboard.type("Is this ", { delay: 40 }); await m("agent"); if (agent) await k.AGENTS[agent](x); await p.keyboard.type("the whole of it?", { delay: 40 }); await k.nap(900); }); x.say("typed", await k.where(p)); await x.snap("typed");
+  const send = await centre(p.locator(".lf-anchored-comment-box .lf-compose-submit:visible, .lf-floating-panel .lf-compose-submit:visible, .lf-floating-panel .lf-fp-send:visible").first()); const h = await k.hand(x);
+  await x.rec(async (m) => { await m("down"); await h.down(send); await k.nap(150); if (agent && h.holds) { await m("agent"); await k.AGENTS[agent](x); } await k.nap(600); await m("up"); await h.up(); await k.nap(1000); });
+  x.say("sent", (await x.log()).slice(had), await k.where(p)); await x.snap("sent");
+};
+export const phoneNone = phoneComment(null), phoneHere = phoneComment("other"), phoneAbove = phoneComment("above"), phoneRewrite = phoneComment("rewrite"), phoneRemove = phoneComment("remove");
+const phoneTwice = (state, sel) => async (p, x, k) => {
+  await k.STATES[state].go(p); const had = (await x.log()).length; const at = await centre(p.locator(sel).first()); await k.nap(700);
+  await x.rec(async () => { await p.touchscreen.tap(...at); await k.nap(120); await p.touchscreen.tap(...at); await k.nap(1200); }); x.say((await x.log()).slice(had), await k.where(p)); await x.snap("end");
+};
+export const phoneTwiceReopen = phoneTwice("resolved", ".lf-floating-panel .lf-reopen"), phoneTwiceResolve = phoneTwice("paneltyped", ".lf-floating-panel .lf-resolve"), phoneTwiceSend = phoneTwice("paneltyped", ".lf-floating-panel .lf-compose-submit:visible, .lf-floating-panel .lf-fp-send:visible");

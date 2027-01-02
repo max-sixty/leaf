@@ -54,6 +54,7 @@ async function open(long = false) {
     await s.reply({ parent: own.id, responds: own.id }, `Answer ${i}. In case ${i} the job notes where it stopped and goes on from there the next night, so nothing is done twice and nothing is left behind.`);
   }
   const ctx = await B.newContext({ viewport: view, ...(touch && { hasTouch: true, isMobile: browser !== "firefox", deviceScaleFactor: 1 }) });
+  if (browser === "chromium") await ctx.grantPermissions(["clipboard-read", "clipboard-write"]);
   const p = await ctx.newPage();
   p.setDefaultTimeout(8000);
   await p.goto(s.baseUrl, { timeout: 60000 });

@@ -37,10 +37,21 @@
    A mode standing at a place may say it is one (`mode`), with the words the panel names
    it by and the row its ✕ runs. The reading names the innermost, in the same order.
 
+   A character the user types is read through all of this first, and the position of its
+   key only after (`spokenFor`), so a letter of another script stays with the list that
+   takes letters or the scope that binds it.
+
    A scope is checked as it is reported (`checkedScope`), so one that gives a key two
    commands, or misspells one, fails its own report and leaves every other standing. */
-import { Schema } from "/vendor/effect-ui.js";
-import { COMMAND_ID, bindingEnabledFor, canonicalBinding, parsed } from "./bindings.js";
+import { HtmlKeyboard, Schema, type Html } from "/vendor/effect-ui.js";
+import {
+  COMMAND_ID,
+  bindingEnabledFor,
+  canonicalBinding,
+  latinPress,
+  parsed,
+  pressesOf,
+} from "./bindings.js";
 import { CARET_KEYS } from "../control-selectors.js";
 
 /** One command as its scope offers it now. */
@@ -296,7 +307,16 @@ const KeyCommand = Schema.Struct({
 });
 export type KeyCommand = typeof KeyCommand.Type;
 
+/** What keeps a character as it was typed: the bindings a scope keeps, whether or not one
+ *  runs, and whether the focused control chooses an item by the letter typed. */
+export const KeyTyped = Schema.Struct({
+  kept: Schema.Array(Schema.String),
+  names: Schema.Boolean,
+});
+export type KeyTyped = typeof KeyTyped.Type;
+
 export const KeyReading = Schema.Struct({
+  typed: KeyTyped,
   // Each key that runs a command here, and the command.
   bindings: Schema.Array(KeyBinding),
   // The keys of commands still waiting, which do nothing and the browser never answers.
@@ -332,6 +352,8 @@ export const KeyReading = Schema.Struct({
 export type KeyReading = typeof KeyReading.Type;
 
 const EDITING = new Set(["Enter", "Backspace", "Delete", ...CARET_KEYS]);
+// A character that starts an item's name.
+const NAMING = /^[\p{L}\p{N}]$/u;
 const controlKeeps = (
   control: KeyLocation["control"],
   binding: string,
@@ -349,10 +371,32 @@ const controlKeeps = (
   if (control.types && ([...key].length === 1 || EDITING.has(key))) return true;
   if (control.steps.includes(key)) return true;
   return (
-    control.names &&
-    /^[\p{L}\p{N}]$/u.test(key) &&
-    mods.every((modifier) => modifier === "Shift")
+    control.names && NAMING.test(key) && mods.every((modifier) => modifier === "Shift")
   );
+};
+
+/** Whether a press's character is kept as it was typed (`KeyTyped`), so its key's position
+ *  names no binding (bindings.ts, `matching`). In a list, a letter whose key has a letter
+ *  on a Latin keyboard may still name a binding, since any bound there is nearer than the
+ *  list's own letters, as it is for that Latin letter. */
+export const spokenFor = ({ kept, names }: KeyTyped) => {
+  const keeps = HtmlKeyboard.shortcuts(
+    kept.flatMap(pressesOf).map((press) => ({
+      ...press,
+      whileTyping: true,
+      whileModal: true,
+      repeat: true,
+      message: true,
+    })),
+  );
+  return (press: Html.KeyPayload) =>
+    keeps(press) === true ||
+    (names &&
+      !press.ctrl &&
+      !press.meta &&
+      !press.alt &&
+      NAMING.test(press.key) &&
+      !NAMING.test(latinPress(press).key));
 };
 
 type Offer = { readonly from: KeyScope; readonly row: KeyRow };
@@ -508,10 +552,13 @@ export function readKeys(input: KeyInput, quick: boolean): KeyReading {
   // the keys it keeps.
   let control: KeyLocation["control"] | null = null;
   let claimed = false;
+  let names = false;
   let misses: Offer | null = null;
   for (const step of steps) {
     if ("control" in step) {
       control = step.control;
+      // A scope over the user that claims every key has the letters before the control.
+      names = control.names && !claimed;
       continue;
     }
     if ("layer" in step) {
@@ -574,6 +621,7 @@ export function readKeys(input: KeyInput, quick: boolean): KeyReading {
     return { binding, repeat, native, last, to: addressOf(offer) };
   };
   return {
+    typed: { kept: [...kept], names },
     bindings: [
       ...[...runs].map(([binding, offer]) => bound(binding, offer)),
       ...(closes ? [bound("Escape", closes)] : []),

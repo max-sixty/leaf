@@ -63,7 +63,7 @@ class DeliveryRetry extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()("DeliveryRetry", {}) {}
 
-// Name the queued update in the reader's words (glossary.md, "Reader-facing words").
+// Name the queued update in the reader's words (reader-facing-words.md).
 const eventKindWord = (event: Command) => {
   switch (event.kind) {
     case "comment":

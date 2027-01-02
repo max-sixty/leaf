@@ -10,7 +10,11 @@
  * diagram when it would run past the box, at any viewport width. A flowchart that
  * still runs past it gets a compact layout if that is narrower. A drawing that
  * cannot fit scrolls at its own size (defaults.css). A box that shrinks to its
- * drawing's width skips a redraw at exactly that width, as Pele's mount does. */
+ * drawing's width skips a redraw at exactly that width, as Pele's mount does.
+ *
+ * In text larger than the browser's usual 16px a diagram is a smaller drawing enlarged,
+ * as a chart is (chart-drawing.js), so its words grow with the page's. Given a larger
+ * `fontSize` instead, Pele still wraps labels at Mermaid's 120px, a word or two a line. */
 import {
   Effect,
   Html,
@@ -178,12 +182,16 @@ const rooms = (node: HTMLElement) =>
 function installDrawing(
   node: HTMLElement,
   type: string,
-  { svg: markup, height }: { svg: string; height: number },
+  { svg: markup, width, height }: { svg: string; width: number; height: number },
   { title, description }: ReturnType<typeof spokenWords>,
 ) {
   node.innerHTML = markup;
   const svg = node.querySelector(":scope > svg");
   if (!svg) throw new Error("Pele returned no SVG");
+  if (svg.getAttribute("width") !== `${width}`) {
+    svg.setAttribute("width", `${width}`);
+    svg.setAttribute("height", `${height}`);
+  }
   if (title) svg.setAttribute("aria-label", title);
   if (description) svg.setAttribute("aria-description", description);
 
@@ -233,6 +241,15 @@ const Paint = Mount.makeStream(
           images: false,
           directionBreakpoint: Infinity,
         };
+        const rootText = getComputedStyle(node.ownerDocument.documentElement).fontSize;
+        const scale = Math.max(1, parseFloat(rootText) / 16);
+        const draw = (
+          diagram: ReturnType<typeof pele.parse>,
+          sized: { fontSize?: number; maxWidth?: number },
+        ) => {
+          const { svg, width, height } = pele.render(diagram, { ...options, ...sized });
+          return { svg, width: width * scale, height: height * scale };
+        };
         yield* changes.pipe(
           Stream.switchMap(({ source }) =>
             Stream.unwrap(
@@ -241,9 +258,9 @@ const Paint = Mount.makeStream(
                 const normal = pele.parse(spoken.drawn);
                 // A sequence is read from its messages, which Pele sets at 7/8 of this
                 // size, so where it fits they take the size of other diagrams' boxes.
-                const natural = pele.render(
+                const natural = draw(
                   normal,
-                  normal.type === "sequence" ? { ...options, fontSize: 16 } : options,
+                  normal.type === "sequence" ? { fontSize: 16 } : {},
                 );
                 let compact: typeof normal | undefined;
                 let drawn: Drawn | null = null;
@@ -254,11 +271,11 @@ const Paint = Mount.makeStream(
                   if (width === null) return;
                   let drawing = natural;
                   if (width && natural.width > width) {
-                    const sized = { ...options, maxWidth: width };
-                    drawing = pele.render(normal, sized);
+                    const sized = { maxWidth: width / scale };
+                    drawing = draw(normal, sized);
                     if (drawing.width > width) {
                       compact ??= pele.parse(spoken.drawn, { config: COMPACT });
-                      const narrower = pele.render(compact, sized);
+                      const narrower = draw(compact, sized);
                       if (narrower.width < drawing.width) drawing = narrower;
                     }
                   }

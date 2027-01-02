@@ -176,6 +176,28 @@ test("diagrams keep fonts and SVG definitions inside the page", async ({
   }
 });
 
+test("a diagram's words grow with the page's", async ({ page, serve }) => {
+  const label = async (text: number) => {
+    const served = await serve(
+      leafPage(
+        `text at ${text}px`,
+        `<h1 id="t">Flow</h1><lf-diagram id="flow"><pre>graph LR
+  A[one] --> B[two]</pre></lf-diagram>`,
+        { head: `<style>html { font-size: ${text}px; }</style>` },
+      ),
+    );
+    await page.goto(served.url);
+    const words = page.locator("lf-diagram svg text").first();
+    await expect(words).toBeVisible();
+    return words.evaluate(
+      (node) =>
+        parseFloat(getComputedStyle(node).fontSize) *
+        (node as SVGTextElement).getScreenCTM()!.a,
+    );
+  };
+  expectNear(await label(24), 1.5 * (await label(16)), 0.1);
+});
+
 test("a diagram label cannot inject markup into the drawing", async ({
   page,
   serve,

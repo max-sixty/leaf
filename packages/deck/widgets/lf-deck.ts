@@ -64,6 +64,8 @@ import {
   scrollIntoView,
   type SourceElement,
   type SourceNode,
+  Leaf,
+  Tell,
   viewsOf,
   type WidgetKeys,
   widgetProps,
@@ -290,6 +292,8 @@ export const DeckMessage = UiSchema.TaggedEnum({
   Swiped: { direction: Schema.Literals([1, -1]) },
   Review: {},
   Jump: { card: Index },
+  /** Another widget asks for the card with this id, or for the Summary. */
+  Asked: { card: Schema.String },
   HeldFloor: { floor: Schema.NullOr(Schema.Number) },
   Cooled: { id: Schema.Number },
   EndedMoving: { id: Schema.Number },
@@ -879,6 +883,18 @@ function stepMove(
   return requestMove($, cards, to, reading, direction < 0 ? "back" : "step", swipe);
 }
 
+// Opens `card`, or the Summary for null, as a press on its pip does.
+function jump(
+  $: DeckStep,
+  cards: readonly SourceElement[],
+  card: number | null,
+  reading: DeckReadingValue,
+) {
+  const open = indexOfKey(cards, $.model.open);
+  const back = card !== null && open !== null && card < open;
+  return requestMove($, cards, card, reading, back ? "back" : "step");
+}
+
 function followReading(
   $: DeckStep,
   cards: readonly SourceElement[],
@@ -948,6 +964,14 @@ export const Deck = Html.component({
       select: (_model, props) => deckReadingKeyFor(props),
       onChange: () => Msg.ReadingChanged(),
     },
+    leaf: {
+      provider: Leaf,
+      optional: true,
+      onChange: (ask) =>
+        ask?._tag === "Invoke" && ask.command === "--set"
+          ? Msg.Asked({ card: ask.value })
+          : undefined,
+    },
   },
 }).make({
   init: ($) => {
@@ -1006,16 +1030,12 @@ export const Deck = Html.component({
         $.reads.reading,
         "step",
       ),
-    Jump: ($, { card }) => {
+    Jump: ($, { card }) =>
+      jump($, viewChildren($.props.children), card, $.reads.reading),
+    Asked: ($, { card: id }) => {
       const cards = viewChildren($.props.children);
-      const open = indexOfKey(cards, $.model.open);
-      return requestMove(
-        $,
-        cards,
-        card,
-        $.reads.reading,
-        card !== null && open !== null && card < open ? "back" : "step",
-      );
+      const at = cards.findIndex(({ attrs }) => attrs.id === id);
+      return id && at < 0 ? $.model : jump($, cards, id ? at : null, $.reads.reading);
     },
     HeldFloor: ($, { floor }) => $.evolve({ floor }),
     Cooled: ($, { id }) =>
@@ -1296,7 +1316,33 @@ export const Deck = Html.component({
             floor,
           }),
         )
-        .children(withKeys(h, deckKeys, bar), authoredCards, end);
+        .children(
+          withKeys(h, deckKeys, bar),
+          authoredCards,
+          end,
+          Tell(h, {
+            key: "choice",
+            props: {
+              outputs: {
+                choice: {
+                  value: (open !== null && cardNodes[open]?.attrs.id) || "",
+                  options: cardNodes.flatMap(({ attrs: { id, label } }, i) =>
+                    id
+                      ? [
+                          {
+                            value: id,
+                            label:
+                              label || inlineText(reading?.cards[i]?.recap?.name) || id,
+                          },
+                        ]
+                      : [],
+                  ),
+                  disabled: readonly,
+                },
+              },
+            },
+          }),
+        );
     });
   },
 });

@@ -58,7 +58,7 @@ import {
   Stream,
   UiAtom,
   UiSchema,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { entryAttributes, entryFace } from "../../features/contribution-controls.js";
 import { contributionEntry, KINDS } from "../../base/contribution-model.js";
 import { focused, onLocationChange } from "../../dom/focus.js";

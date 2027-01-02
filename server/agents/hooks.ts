@@ -549,7 +549,8 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
         const sid = payload.session_id ?? "";
         if (sid.length === 0) return null;
         const held = yield* claims.held(sid);
-        if (held.length === 0) return null;
+        if (held.length === 0 && payload.hook_event_name !== "SessionStart")
+          return null;
         const watching = yield* harnesses.fromHook(harnessName, sid);
         if (!(yield* harnesses.watchesBetweenTurns(watching))) return null;
 
@@ -912,7 +913,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
 
         const hooked = yield* harnesses.fromHook(harnessName, sid);
         if (yield* harnesses.standsAside(hooked)) {
-          const resumed = normalized.source === "resume";
+          const resumed = normalized.source === "resume" && !options?.watch;
           if (resumed && (yield* harnesses.watchesBetweenTurns(hooked))) {
             yield* (options?.emitStdout ?? defaultEmitStdout)(
               JSON.stringify(

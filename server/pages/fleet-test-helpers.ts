@@ -5,7 +5,7 @@ import { DateTime, Effect, FileSystem, Path, type Scope } from "effect";
 import type { ChildProcessSpawner } from "effect/process";
 import { runProcess } from "../commands/cli-test-helpers";
 import { writeStub } from "../platform/launcher-test-helpers";
-import { shellQuote } from "../platform/util";
+import { shellJoin } from "../platform/util";
 import { pluginRoot } from "../storage/files";
 
 export const BUN_SCRIPT_FLAGS = [
@@ -59,11 +59,7 @@ export const writeBunExe = Effect.fnUntraced(function* (
   const path = yield* Path.Path;
   const scriptPath = path.join(dir, `.${name}.fake.mjs`);
   yield* fs.writeFileString(scriptPath, jsSource);
-  const bunCmd = [
-    shellQuote(process.execPath),
-    ...BUN_SCRIPT_FLAGS.map(shellQuote),
-    shellQuote(scriptPath),
-  ].join(" ");
+  const bunCmd = shellJoin(process.execPath, ...BUN_SCRIPT_FLAGS, scriptPath);
   return yield* writeStub(path.join(dir, name), `exec ${bunCmd} "$@"`);
 });
 

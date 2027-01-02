@@ -237,6 +237,7 @@ interface SemanticEffective {
   view: PageView | null;
   undone: Map<string, Undoing>;
   sending: string[];
+  unsent: boolean;
   activity: AuthoritativeState["activity"] | null;
 }
 
@@ -829,6 +830,10 @@ export function createSemanticApplication({
     };
     const unclaimed = isUnclaimed(state);
     const away = isAway(state);
+    // Whether a gesture the log hasn't taken can't get through now, however it is drawn.
+    const unsent = (entry: LedgerEntry) =>
+      SENDING.has(entry.state) &&
+      (reach.reach !== "reached" || (missed && !entry.launching));
     // A send this tab has not delivered, in the served workflow's shape. It serves a task
     // of its own until `localUpdates` names the thread's newest.
     const localWorkflow = (entry: LedgerEntry): Workflow | null => {
@@ -850,7 +855,6 @@ export function createSemanticApplication({
         delivered: false,
         ts: turn.ts ?? null,
         detail: null,
-        detail_seq: null,
         agent: null,
         session: null,
         delivery_seq: null,
@@ -862,9 +866,7 @@ export function createSemanticApplication({
         launching: entry.launching,
         unclaimed,
         away,
-        unsent:
-          SENDING.has(entry.state) &&
-          (reach.reach !== "reached" || (missed && !entry.launching)),
+        unsent: unsent(entry),
         subject: { kind: "thread", id: thread },
         revision: entry.event.revision ?? document.revision,
       };
@@ -957,6 +959,7 @@ export function createSemanticApplication({
       sending: unresolved
         .filter((entry) => SENDING.has(entry.state))
         .map((entry) => entry.event.attempt),
+      unsent: unresolved.some(unsent),
       activity: state?.activity ?? null,
     };
   }

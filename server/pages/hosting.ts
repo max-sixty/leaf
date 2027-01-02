@@ -48,7 +48,7 @@ import {
   type RecordCorruptError,
 } from "../platform/refusals";
 import { SignalExit, signalExitCode } from "../platform/run-main";
-import { randomHex, shellQuote } from "../platform/util";
+import { randomHex, shellJoin } from "../platform/util";
 import { withActivatedPage } from "../records/activation";
 import { answerCommand, blockingAnswers, workLists } from "../records/activity";
 import { writeRefusal } from "../records/admission";
@@ -167,7 +167,7 @@ const takeServerLock = Effect.fnUntraced(function* (canonicalDir: string) {
         new RefusedError({
           reason:
             `a process still holds ${lockPath} and did not stop; ` +
-            `inspect it with \`lsof ${shellQuote(lockPath)}\`, stop it, and retry`,
+            `inspect it with \`${shellJoin("lsof", lockPath)}\`, stop it, and retry`,
         }),
       ),
     ),
@@ -247,7 +247,7 @@ export const serverReading = Effect.fn("hosting.serverReading")(function* (
       page: canonicalDir,
       lifetime,
       ...(lifetime === "persistent"
-        ? { stop: `leaf server stop ${shellQuote(canonicalDir)}` }
+        ? { stop: shellJoin("leaf", "server", "stop", canonicalDir) }
         : {}),
       runtime: service.runtime,
     },
@@ -566,8 +566,8 @@ export const cmdClose = Effect.fn("hosting.cmdClose")(function* (
           reason:
             `${ownTasks.length} open task${ownTasks.length !== 1 ? "s" : ""}: ${named}. ` +
             "End each before closing with " +
-            '`leaf task status <page> <id> done --text "<where the result is>"`, or ' +
-            '`leaf task status <page> <id> dropped --text "<why>"`.',
+            `\`${shellJoin("leaf", "task", "status", canonicalDir)} <id> done --text "<where the result is>"\`, or ` +
+            `\`${shellJoin("leaf", "task", "status", canonicalDir)} <id> dropped --text "<why>"\`.`,
         });
       }
       return { session: resolved?.claim.id ?? null };

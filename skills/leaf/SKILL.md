@@ -188,18 +188,23 @@ keyed `url`, `source_error`, and Questions/Tasks counts. Fix any `source_error` 
 and inspect `leaf page state <page>` if counts look wrong or the page asks for something
 no widget records.
 
-From the first handoff on, let the page carry the options, findings, and results—do not
-duplicate them in chat. Keep your chat reply to two or three sentences: what is ready or
-done, what is the user's next step (if any), and any caveat before relying on it:
+From the first handoff on, let the page carry the options, findings, answers, and
+results—do not duplicate them in chat. End each turn by where the user is:
+
+- **They commented on the page**, so they are reading there. Once you have answered, with
+  or without an edit, end with one short line, such as “Answered on the page.”
+- **They wrote in chat, or you hand over or finish work.** They may read only the latest
+  of these messages. However small the request, say in two or three sentences what is
+  ready or done and any caveat before relying on it, then what still waits on them and
+  any news that changes something they decided, such as what it breaks, until they have
+  answered or read it.
+
+For example, in chat:
 
 - “Three ways to page the orders list are ready to compare: <url>. Pick one and I'll
   build it with tests, uncommitted. Nothing in the repository has changed yet.”
 - “Paging by cursor is built, uncommitted on `main`, and its tests pass: <url>. I haven't
   run it against production data. The page asks whether to commit it.”
-
-The user may read only the latest of these messages. So until they have answered or read
-it, each one also names what still waits on them and any news that changes something they
-decided, such as what it breaks, even where a thread or an earlier message says so.
 
 Put follow-on questions (such as whether to commit) on the page. Include the exact `url`
 (or `sidecar_url` when printed). In Claude Code, keep any message sent before a tool call

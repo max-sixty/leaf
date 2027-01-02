@@ -19,7 +19,7 @@
  *
  * Experimental: change this freely, or take it out. Without it each set shows its mark in
  * place. */
-import { Effect, Layer } from "/vendor/effect-ui.js";
+import { Effect, Layer } from "/vendor/effect.js";
 import { nextRender } from "../shared/frame-pass.js";
 import { motionTime } from "../shared/motion-timing.js";
 import { motion, motionPlays } from "./motion.js";

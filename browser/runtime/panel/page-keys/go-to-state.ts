@@ -1,7 +1,7 @@
 /* What stands while Go-to does, which its keys, words, jumps and map all read: the
    sequence itself (`goToAtom`), which `GoToSequence` alone writes, and the map its chips
    draw (`goToHints`). */
-import { Atom, Command, Equal, Schema } from "/vendor/effect-ui.js";
+import { Atom, Command, Equal, Schema } from "/vendor/effect.js";
 import type { AtomRead } from "../../base/state-atom.js";
 import {
   GO_TO_OPEN,

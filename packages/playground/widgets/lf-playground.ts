@@ -1795,6 +1795,9 @@ export const Playground = Html.component({
         ask?._tag === "Invoke" && ask.command === "--set"
           ? Message.PressedPreset({ query: ask.value })
           : undefined,
+      report: ({ fields }) => ({
+        outputs: { values: fields.length ? valuesOf(fields) : null },
+      }),
     },
     putAway: {
       provider: OpenTooltips,

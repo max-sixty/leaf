@@ -282,3 +282,46 @@ test("Shift and an arrow select onto a formula that ends the draft, and back", a
     expect(await readCaret(field), key).toEqual([1, end]);
   }
 });
+
+test("an address that ends a line wraps in the field where the sent one does", async ({
+  page,
+  serve,
+}) => {
+  const words = "see it at https://example.com/way\nnext words";
+  const served = await serve(
+    leafPage(
+      "Drafts",
+      `<h1>Drafts</h1><lf-draft id="sent"><pre>${words}</pre></lf-draft>` +
+        `<lf-draft id="open"><pre>${words}</pre></lf-draft>`,
+    ),
+  );
+  await page.addInitScript(EDITOR_ROOTS);
+  await openPage(page, served.url);
+  await draftControl(page, "edit", "open").click();
+  const [sent, open] = [page.locator("#sent"), page.locator("#open")];
+  await expect(open.locator("leaf-text")).toBeFocused();
+  // The caret stands outside the address, which shows its mark there.
+  await setCaret(open.locator("leaf-text"), 0);
+  const top = async (draft: Locator) => {
+    const { glyphs } = await draftDrawing.call("drawnGlyphs", draft);
+    // The address's last letter, since Firefox also breaks an address after a `/`.
+    return glyphs.find(([, at]) => at === words.indexOf("\n"))![3];
+  };
+  // The widths either side of the one that just holds the first line, in any font. The mark
+  // is 16px wide, so a step of 4px meets the widths that hold the address without it.
+  const fits = await sent.evaluate((draft) => {
+    const address = draft.querySelector("a")!;
+    const box = draft.getBoundingClientRect();
+    const padding = address.closest("p")!.getBoundingClientRect().left - box.left;
+    return Math.ceil(address.getBoundingClientRect().right - box.left + padding);
+  });
+  const wrapped = new Set<number>();
+  for (let width = fits + 8; width > fits - 24; width -= 4) {
+    await page.addStyleTag({ content: `lf-draft { width: ${width}px }` });
+    await rendered(page);
+    const place = await top(sent);
+    wrapped.add(Math.round(place));
+    expect(await top(open), `${width}px wide`).toBeCloseTo(place, 0);
+  }
+  expect(wrapped.size).toBe(2);
+});

@@ -311,6 +311,9 @@ test("projecting an inline value preserves its typography and resolved quote", (
   assert.equal(says(paragraph), "The rate is 42%.");
   assert.equal(quoteFrom(findQuote(pageText(), "42%", {}, value)), "42%");
   assert.deepEqual(findQuote(pageText(), "is 42%", {}), []);
+  // A generated element inside the datum holds the datum's words.
+  value.querySelector("b").dataset.lfGen = "1";
+  assert.deepEqual(findQuote(pageText(), "is 42", {}), []);
 });
 
 test("words the page gains or loses are in the next reading", () => {

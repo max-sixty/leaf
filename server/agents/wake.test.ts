@@ -1,6 +1,6 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
-import { Clock, Deferred, Effect, Fiber, FileSystem, Path } from "effect";
+import { Clock, Deferred, Duration, Effect, Fiber, FileSystem, Path } from "effect";
 import { FileLock } from "../platform/file-lock";
 import { Leases, WAITER_LOCK } from "../platform/leases";
 import { retryDelaySeconds } from "../platform/util";
@@ -542,5 +542,58 @@ describe("agents/wake", () => {
           assert.include((yield* Fiber.join(watching)) ?? "", "Shorten this.");
         }),
     ),
+  );
+
+  it.live(
+    "rests between looks, unless it holds a wake back until the clock allows",
+    () =>
+      withAgentEnv(
+        { prefix: "leaf-wake-test-", harness: "claude-code", sid: "sess-rests" },
+        ({ dir, path }) =>
+          Effect.gen(function* () {
+            const sessions = yield* Sessions;
+            const page = yield* initPage(path.join(dir, "page"));
+            yield* claimSession(page, { id: "sess-rests" });
+            yield* fakeServing(page);
+            const harness = (yield* (yield* Harnesses).fromEnv)!;
+            // What the watch waits for once its first pass has read the page; its feed's own
+            // look is the other long sleep.
+            const restAfterOnePass = Effect.gen(function* () {
+              const slept: Array<Duration.Duration> = [];
+              const parked = yield* Deferred.make<void>();
+              const watching = yield* watchBetweenTurns(harness, {
+                hook_event_name: "Stop",
+              }).pipe(
+                Effect.updateService(Clock.Clock, (clock) =>
+                  Object.assign(Object.create(clock) as Clock.Clock, {
+                    sleep: (duration: Duration.Duration) => {
+                      if (Duration.toSeconds(duration) < 5)
+                        return clock.sleep(duration);
+                      slept.push(duration);
+                      return (
+                        slept.length === 2
+                          ? Deferred.succeed(parked, undefined)
+                          : Effect.void
+                      ).pipe(Effect.andThen(Effect.never));
+                    },
+                  }),
+                ),
+                Effect.forkChild,
+              );
+              yield* Deferred.await(parked);
+              yield* Fiber.interrupt(watching);
+              return slept.map(Duration.toSeconds).sort((a, b) => a - b);
+            });
+
+            yield* sessions.promptTurn("sess-rests", "t-1");
+            yield* sessions.closeTurn("sess-rests");
+            assert.deepStrictEqual(yield* restAfterOnePass, [10, 10]);
+
+            // Its turn is still open, so the comment may yet reach the agent in it.
+            yield* sessions.promptTurn("sess-rests", "t-2");
+            yield* appendComment(page, "Shorten this.");
+            assert.deepStrictEqual(yield* restAfterOnePass, [5, 10]);
+          }),
+      ),
   );
 });

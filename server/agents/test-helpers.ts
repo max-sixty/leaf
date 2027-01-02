@@ -71,6 +71,7 @@ import { Sessions } from "./sessions";
 import { Thread } from "./thread";
 import { ThreadTitles } from "./thread-titles";
 import { Wake, type WakeService } from "./wake";
+import { IDLE_LOOK_INTERVAL } from "../serving/page-inputs";
 import { REVIVAL_CHECK_INTERVAL } from "./watch";
 
 export type Obj = Record<string, unknown>;
@@ -467,16 +468,19 @@ export const mockSpawnerLayer = (
 
 /**
  * Fork `watch` (`cmdWait` / `watchBetweenTurns`) and wait until its first pass
- * parks in `feed.awaitChange(REVIVAL_CHECK_INTERVAL)`.
+ * parks in `feed.awaitChange`. Its feed's own look sleeps `IDLE_LOOK_INTERVAL` too, from
+ * the feed's start.
  */
 export const forkWatchUntilParked = <A, E, R>(watch: Effect.Effect<A, E, R>) =>
   Effect.gen(function* () {
     const parked = yield* Deferred.make<void>();
+    let idleSleeps = 0;
     const fiber = yield* watch.pipe(
       Effect.updateService(Clock.Clock, (clock) =>
         Object.assign(Object.create(clock) as Clock.Clock, {
           sleep: (duration: Duration.Duration) =>
-            (Duration.equals(duration, REVIVAL_CHECK_INTERVAL)
+            (Duration.equals(duration, REVIVAL_CHECK_INTERVAL) ||
+            (Duration.equals(duration, IDLE_LOOK_INTERVAL) && ++idleSleeps === 2)
               ? Deferred.succeed(parked, undefined)
               : Effect.void
             ).pipe(Effect.andThen(clock.sleep(duration))),

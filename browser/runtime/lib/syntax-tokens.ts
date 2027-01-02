@@ -1,7 +1,6 @@
 export {
   codePieces,
   ensureSyntaxLanguage,
-  type PaintedRange,
   paintTokens,
   sourceCodeLanguage,
   syntax,

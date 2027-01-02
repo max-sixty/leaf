@@ -4,6 +4,7 @@
    check-api.js so core checks never load that renderer. */
 export { startNearWork } from "./readings/presentation.js";
 export { declarationFor, declaredElements, registry } from "./state/registry.js";
+export { setButtonAttributes } from "./shared/controls.js";
 export { readWidgetOutput } from "./state/widget-output.js";
 export { validationWidgetStates } from "./validation.js";
 export {

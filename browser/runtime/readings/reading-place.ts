@@ -82,6 +82,7 @@ import { contentsRects, DRAWING, draws } from "../shared/shown-box.js";
 import { under, upFrom } from "../lib/composed-tree.js";
 import {
   builtIn,
+  closedOver,
   eachRenderedElement,
   isText,
   renderedOrder,
@@ -91,12 +92,13 @@ import {
   skipped,
 } from "../shared/shadow-tree.js";
 import { DIRECT_PRESSES } from "../dom/control-selectors.js";
-import { inUi, inChrome, isAuthoredNode } from "../base/ui-marks.js";
+import { inUi, inChrome } from "../base/ui-marks.js";
 import { blockAt, layoutBox, pageBlocks, pageDocument, pageRuns } from "./passages.js";
 import { segmentsBox } from "./passage-geometry.js";
 import {
   ADDRESSABLE,
   anchorForPassage,
+  awaitsDrawing,
   quoteRepeats,
   resolveAnchor,
   elementOf,
@@ -914,37 +916,37 @@ export function pointedPassage(page: ReadingPlace | null): ReadingPlace | null {
   const named = lines.filter(names);
   const first = named.find(({ box }) => y < box.bottom) ?? named.at(-1);
   if (!first) return null;
+  // A line whose words can't be told from others like them, as a diff's file name, leaves it
+  // to the next that can.
   for (const { segments } of lines.slice(lines.indexOf(first))) {
     const quoted = lineAnchor(segments);
-    // A widget's own line, as a diff's count of hidden lines, doesn't find the widget's
-    // words again once a revision folds it, so the next line that does stands for it.
-    if (!quoted || (!quoted.anchor.item && !isAuthoredNode(segments[0]!.node)))
-      continue;
-    return {
-      ...quoted.anchor,
-      y: page.y,
-      scroller: page.scroller,
-      width: page.width,
-      revision: page.revision,
-      quoteTop: segmentsBox(segments).top - band.top,
-    };
+    if (quoted)
+      return {
+        ...quoted.anchor,
+        y: page.y,
+        scroller: page.scroller,
+        width: page.width,
+        revision: page.revision,
+        quoteTop: segmentsBox(segments).top - band.top,
+      };
   }
   return null;
 }
 /** What a revision folded of the words a place names, for its caller to open: the element
- *  holding them, or the widget to ask for them where it draws them only once asked. Null
- *  where the page shows them or has them no more, and for a page left at its top. */
+ *  holding them, or the widget to ask for them where it holds them undrawn. Null where the
+ *  page shows them, where nothing can open them or its widget's data holds them no more,
+ *  and for a page left at its top. */
 export function foldedPassage(view: ReadingPlace) {
   if (!view.quote || view.start) return null;
-  if (focusedPlace(view) || drawnPlace(view[DRAWN_PLACE]) || drawnQuote(view).length)
-    return null;
-  const anchor = { ...view, quote: view.quote };
-  const [words] = targetSegments(resolveAnchor(anchor));
-  if (words) return { words: renderedParent(words.node) };
-  const widget = view.item ? elementOf(view) : null;
+  if (focusedPlace(view) || drawnPlace(view[DRAWN_PLACE])) return null;
+  const anchor = { ...view, quote: view.quote, element: view.element ?? null };
+  const at = resolveAnchor(anchor);
+  const [words] = targetSegments(at);
+  if (words) return closedOver(words.node) && { words: renderedParent(words.node) };
+  const widget = awaitsDrawing(anchor, at) && elementOf(view);
   // A widget on show that is still drawing has folded nothing.
   if (!widget || (widget.ariaBusy === "true" && widget.checkVisibility())) return null;
-  return { widget, anchor: { ...anchor, element: view.element ?? null } };
+  return { widget, anchor };
 }
 
 // The quote's words where the page shows every one of them, else none. Words that a

@@ -977,6 +977,11 @@ const reviewedWords = Array.from(
   { length: 40 },
   (_, i) => `<p id="finding-${i}">Finding ${i} names a fault the review found.</p>`,
 ).join("");
+const reviewedTable = `<table>${Array.from(
+  { length: 20 },
+  (_, i) =>
+    `<tr><td>Fault-${i}</td><td>${`What goes wrong in case ${i}, and for whom. `.repeat(12)}</td></tr>`,
+).join("")}</table>`;
 
 const roundTwo = `<h2>What changed</h2>${Array.from(
   { length: 12 },
@@ -988,7 +993,7 @@ const FIRST_REVIEW = "<details id='first'><summary>The first review</summary>";
 // Rows this far from the window are left undrawn until it comes near them.
 const TALL = '<div style="height: 2500px">What the second round found</div>';
 
-for (const { name, was, now, line, lowerEdge = false } of [
+for (const { name, was, now, line, down = 0 } of [
   {
     name: "prose put in a closed section",
     was: reviewedWords,
@@ -1002,11 +1007,19 @@ for (const { name, was, now, line, lowerEdge = false } of [
     line: "line_30 = 30",
   },
   {
-    name: "the pointer at the lower edge of a diff's row",
-    was: reviewedDiff(),
-    now: `${roundTwo}${FIRST_REVIEW}${reviewedDiff()}</details>`,
-    line: "line_30 = 30",
-    lowerEdge: true,
+    name: "the pointer in a table's cell, below its words",
+    was: `<p id="intro">What the author says the change does.</p>${reviewedTable}`,
+    now:
+      `<p id="intro">What the author says the change does.</p>${roundTwo}` +
+      `${FIRST_REVIEW}${reviewedTable}</details>`,
+    line: "Fault-2",
+    down: 30,
+  },
+  {
+    name: "the pointer on a diff's file name",
+    was: `${reviewedWords}${reviewedDiff()}`,
+    now: `${roundTwo}${reviewedWords}${FIRST_REVIEW}${reviewedDiff()}</details>`,
+    line: "app.py",
   },
   {
     name: "a diff that opens a long way below the window",
@@ -1044,10 +1057,7 @@ for (const { name, was, now, line, lowerEdge = false } of [
       });
       await scrollSettled(page);
       const before = (await read.boundingBox())!;
-      await page.mouse.move(
-        before.x + 20,
-        before.y + before.height * (lowerEdge ? 0.97 : 0.5),
-      );
+      await page.mouse.move(before.x + 20, before.y + before.height / 2 + down);
 
       await served.publish(
         2,
@@ -1164,22 +1174,40 @@ for (const { name, x, pointed } of [
     },
   );
 
-for (const { name, now } of [
-  { name: "below a new section", now: `${TALL}${reviewedDiff()}` },
+const introduction = Array.from(
+  { length: 12 },
+  (_, i) => `<p id="intro-${i}">Introduction ${i}, which stays as it was.</p>`,
+).join("");
+const MOVED_INTRODUCTION = `${between}<section id="intro"><h2>Introduction</h2>${introduction}</section>`;
+
+for (const { name, was = reviewedDiff(), now } of [
   {
-    name: "under a heading of its own",
-    now: `${between}<section id="code"><h2>The code</h2>${reviewedDiff()}</section>`,
+    name: "pushed below a new section",
+    now: `${introduction}${TALL}${reviewedDiff()}`,
+  },
+  {
+    name: "moved under a heading of its own",
+    now: `${introduction}${between}<section id="code"><h2>The code</h2>${reviewedDiff()}</section>`,
+  },
+  {
+    name: "rewritten in a diff it folds",
+    now: `${MOVED_INTRODUCTION}${FIRST_REVIEW}${reviewedDiff().replace(
+      /^\+line_([12]?\d) = .*/gm,
+      "+renamed_$1 = 0",
+    )}</details>`,
+  },
+  {
+    name: "hidden with no way to open it",
+    was: reviewedWords,
+    now: `${MOVED_INTRODUCTION}<div style="display: none">${reviewedWords}</div>`,
   },
 ])
   test(
-    `a revision that only pushes the pointed line away keeps what stands above it (${name})`,
+    `a revision keeps what stands above a pointed line it has nothing to open for (${name})`,
     { tag: ["@firefox", "@webkit"] },
     async ({ page, serve }) => {
-      const intro = Array.from(
-        { length: 12 },
-        (_, i) => `<p id="intro-${i}">Introduction ${i}, which stays as it was.</p>`,
-      ).join("");
-      const served = await serve(review(`${intro}${reviewedDiff()}`));
+      const end = '<div style="height: 900px"></div>';
+      const served = await serve(review(`${introduction}${was}${end}`));
       await openPage(page, served.baseUrl);
       await resized(page, 1000, 800);
       await page.mouse.wheel(0, 200);
@@ -1188,10 +1216,11 @@ for (const { name, now } of [
       await page.mouse.move(300, 700);
       const read = page.locator("#intro-6");
       const before = (await read.boundingBox())!.y;
-      await served.publish(2, review(`${intro}${now}`), "add a section");
+      await served.publish(2, review(`${now}${end}`), "the second round");
       await waitForRevision(page, 2);
       await rendered(page);
       expect(Math.abs((await read.boundingBox())!.y - before)).toBeLessThanOrEqual(4);
+      await expect(page.locator("#first[open]")).toHaveCount(0);
     },
   );
 

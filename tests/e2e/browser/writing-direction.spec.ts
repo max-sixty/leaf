@@ -362,7 +362,7 @@ test(
       leafPage(
         "Letter",
         `<h1>Letter</h1><lf-draft id="draft"><pre>
-نبدأ بملف \`config.yaml\` ثم ننقل الرفوف.
+\`config.yaml\` نبدأ به ثم ننقل الرفوف.
 
 - أولاً: نقيس</pre></lf-draft>`,
       ),
@@ -387,8 +387,9 @@ test(
         throw new Error(`no ${word}`);
       });
     };
-    const read = await page.locator("#draft .lf-draft-body").evaluate(places);
-    expect(read[0]).toBe(0);
+    const body = page.locator("#draft .lf-draft-body");
+    await expect(body).toHaveCSS("direction", "rtl");
+    const read = await body.evaluate(places);
     await pressDraftControl(page, "edit", "draft");
     expect(await page.locator("#draft leaf-text").evaluate(places)).toEqual(read);
   },

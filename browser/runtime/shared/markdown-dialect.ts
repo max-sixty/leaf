@@ -259,6 +259,13 @@ export function createMarkdownDialect<Env extends DialectEnv = DialectEnv>({
     return markup.replace("<pre>", `<pre${attributes}>`);
   };
   markdown.renderer.rules.code_block = markdown.renderer.rules.fence;
+  // Code reads from the left in a sentence of any script, as the editor shows it, and
+  // leaves `dir="auto"` to the words around it.
+  const inlineCode = markdown.renderer.rules.code_inline!;
+  markdown.renderer.rules.code_inline = (tokens, at, options, env, renderer) => {
+    parserItem(tokens, at).attrSet("dir", "ltr");
+    return inlineCode(tokens, at, options, env, renderer);
+  };
   // Message paragraphs preserve typed spaces. A break has one visible carrier:
   // MarkdownIt's formatting newline after <br> would become a second line there.
   markdown.renderer.rules.softbreak = (_tokens, _at, options) =>

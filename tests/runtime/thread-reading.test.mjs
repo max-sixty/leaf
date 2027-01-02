@@ -410,7 +410,7 @@ test("an untitled thread goes by the words its opening renders, everywhere it is
     "Is ",
     { tag: "strong", children: ["this"] },
     " the ",
-    { tag: "code", children: ["retry"] },
+    { tag: "code", attrs: { dir: "ltr" }, children: ["retry"] },
     " path?",
   ]);
   assert.equal(inlineText(threadName(prose)), "Is this the retry path?");

@@ -55,6 +55,7 @@ import {
   readPageLog,
   unacknowledged,
 } from "../records/events";
+import type { CutTurns } from "../records/served-readings";
 import { PageServices, type ServiceRecord, pageUrl } from "../serving/service-record";
 import {
   type LoadedRevision,
@@ -253,7 +254,7 @@ export interface PagePresence extends Omit<PresenceReading, "live_turn">, Served
   readonly turn: string | null;
   readonly turn_closed: string | null;
   readonly turn_cut: boolean;
-  readonly cut_turns: ReadonlyArray<string>;
+  readonly cut_turns: CutTurns;
   readonly turn_opened: string | null;
   readonly session_began: string | null;
   readonly claimed_at: string | null;
@@ -737,10 +738,12 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
               isTurnCut(session) ||
               live.live_turn?.cut === true ||
               live.failure !== null,
-            cut_turns: (session?.cutTurns ?? []).filter(
-              (cut) =>
-                (live.live_turn?.state ?? "idle") === "idle" ||
-                !session?.outlivedTurns?.includes(cut),
+            cut_turns: Object.fromEntries(
+              Object.entries(session?.cutTurns ?? {}).filter(
+                ([cut]) =>
+                  (live.live_turn?.state ?? "idle") === "idle" ||
+                  !session?.outlivedTurns?.includes(cut),
+              ),
             ),
             turn_opened: turnOpened,
             session_began:

@@ -22,6 +22,7 @@ import { type DescribedElement, aboutElement, threadElement } from "./facts";
 import { discussedBy, threadTopics } from "./questions";
 import type {
   ActivityDetailSource,
+  CutTurns,
   ServedCompactActivity,
   ServedDoing,
   ServedStallReason,
@@ -122,7 +123,7 @@ export interface PresenceReading {
   readonly turn_opened?: string | null;
   readonly turn_closed?: string | null;
   readonly turn_cut?: boolean;
-  readonly cut_turns?: ReadonlyArray<string>;
+  readonly cut_turns?: CutTurns;
   readonly failure?: string | null;
   readonly held?: Readonly<{
     readonly call: ServedCall;
@@ -180,8 +181,6 @@ export type ServedAnswer = DistributiveOmit<ServedWorkflow, "waits_on"> & {
   readonly task: string;
   readonly queued: boolean;
   readonly handling: boolean;
-  /** Whether the turn in which the agent said it was on it was cut short. */
-  readonly cut: boolean;
   readonly answer: AnswerAddress;
 };
 
@@ -241,7 +240,7 @@ export const startHolds = (
   ) {
     return true;
   }
-  if (start.turn && present.cut_turns?.includes(start.turn)) return false;
+  if (start.turn && present.cut_turns?.[start.turn]) return false;
   const began = parseMoment(present.session_began);
   const startTs = parseMoment(start.ts);
   return (
@@ -264,37 +263,35 @@ export const holdingStart = (
       startHolds(start, present),
   );
 
-/** Whether the agent `said` it was on something in a turn that was cut short since, and no
- *  subagent works past it. It then waits for the user's word, so no reminder names it. */
-const wasCut = (
-  said: Readonly<{ session?: string | null; turn?: string | null }> | null,
-  present: PresenceReading,
-): boolean =>
-  Boolean(said?.turn) &&
-  said!.session === present.claim_session &&
-  present.cut_turns?.includes(said!.turn!) === true;
-
-/** Answers owed whose updates the cursor has passed, that no harness queue holds and no
- *  cut turn left. */
+/** Answers owed whose updates the cursor has passed and no harness queue holds. */
 export const blockingAnswers = (work: WorkState): ReadonlyArray<ServedAnswer> => {
   const cursor = acknowledged(work.durable.events);
-  return work.answers.filter((item) => item.seq <= cursor && !item.queued && !item.cut);
+  return work.answers.filter((item) => item.seq <= cursor && !item.queued);
 };
 
-/** Blocking answers owed that hold the claimant's turn open (no active start holds them). */
+/** Whether the user interrupted the turn that wrote `start`. What it started waits for
+ *  their word, so no reminder names it. */
+const interrupted = (
+  start: Readonly<{ readonly turn?: string | null }> | null | undefined,
+  present: PresenceReading,
+): boolean => present.cut_turns?.[start?.turn ?? ""] === "interrupted";
+
+/** Blocking answers owed that hold the claimant's turn open: no active start holds them,
+ *  and the user interrupted no start on them. */
 export const turnAnswers = (work: WorkState): ReadonlyArray<ServedAnswer> =>
   blockingAnswers(work).filter(
-    (item) => holdingStart(item, work.presence) === undefined,
+    (item) =>
+      holdingStart(item, work.presence) === undefined &&
+      !interrupted(item.started_by[0], work.presence),
   );
 
-/** Open own tasks that are waiting or stalled, not delegated to a step and not left by a
- *  cut turn. */
+/** Open own tasks that are waiting or stalled and not delegated to a step. */
 export const dueOwnTasks = (work: WorkState): ReadonlyArray<OwnTaskRecord> =>
   work.activity.own_tasks.filter(
     (task) =>
       (task.state === "waiting" || task.state === "stalled") &&
       !waitsOnStep(task) &&
-      !wasCut(task.start, work.presence),
+      !interrupted(task.start, work.presence),
   );
 
 export const claimantTurn = (
@@ -398,7 +395,6 @@ const startLapse = (
 type WorkflowStatus = Types.Mutable<DistributiveOmit<ServedWorkflow, "waits_on">> & {
   queued: boolean;
   handling: boolean;
-  cut: boolean;
 };
 
 const resolveWorkflowStatuses = (
@@ -409,7 +405,7 @@ const resolveWorkflowStatuses = (
     readonly held: boolean;
     readonly turn: Turn;
     readonly owed: ReadonlySet<string>;
-    readonly onIt: ReadonlyMap<string, FoldedMessage>;
+    readonly onIt: ReadonlyMap<string, string>;
   },
 ): readonly [Array<WorkflowStatus>, Map<string, ServedStart>, Array<string | null>] => {
   const { held, turn, owed, onIt } = options;
@@ -436,12 +432,6 @@ const resolveWorkflowStatuses = (
     let detail = rawDetail;
     let agent = rest.agent;
     let session = rest.session;
-    const line = onIt.get(rest.input);
-    const said =
-      start !== null && start.seq > (line?.seq ?? 0) ? start : (line ?? null);
-    // One handed over since was not yet taken up as the turn was cut.
-    const cut =
-      said !== null && said.seq > (rest.delivery_seq ?? 0) && wasCut(said, present);
 
     if (delivery_failed) {
       state = "waiting";
@@ -476,7 +466,7 @@ const resolveWorkflowStatuses = (
             present.turn_cut === true &&
             (present.turn ?? null) === null &&
             rest.delivery_session === (present.claim_session ?? null);
-          const ended = cut || (turn.ended !== null && (inTurn || withProcess));
+          const ended = turn.ended !== null && (inTurn || withProcess);
           reason = ended ? "stopped" : "quiet";
         }
       } else if (pickup === null) {
@@ -486,9 +476,10 @@ const resolveWorkflowStatuses = (
           reason = "undelivered";
         }
       }
-      if (state === "waiting" && line !== undefined) {
+      const onItTs = onIt.get(rest.input);
+      if (state === "waiting" && onItTs !== undefined) {
         state = "running";
-        ts = line.ts;
+        ts = onItTs;
       }
     }
 
@@ -504,7 +495,6 @@ const resolveWorkflowStatuses = (
       thread: null,
       queued: pickup === "queued" && !(start !== null && held),
       handling,
-      cut,
     };
     const item: WorkflowStatus =
       rawSubject.kind === "widget"
@@ -619,7 +609,7 @@ export const canonicalActivity = (
   work: WorkReading,
   now: DateTime.DateTime,
   turn: Turn,
-  onIt: ReadonlyMap<string, FoldedMessage>,
+  onIt: ReadonlyMap<string, string>,
 ): CanonicalActivity => {
   const handed = present.handoff;
   const updates = work.updates.all;
@@ -860,7 +850,7 @@ export const canonicalActivity = (
   const waitsOn =
     turn.step?.kind === "working" ? { call: called?.open ? called.text : null } : null;
   const servedWorkflowsList: Array<ServedWorkflow> = mutableWorkflows.map(
-    ({ queued: _q, handling: _h, cut: _c, ...wf }) => ({
+    ({ queued: _q, handling: _h, ...wf }) => ({
       ...wf,
       waits_on: wf.delivered ? null : waitsOn,
     }),
@@ -930,8 +920,8 @@ export const canonicalActivity = (
 
 export const lined = (
   threads: ReadonlyMap<string, FoldedThread>,
-): Map<string, FoldedMessage> => {
-  const found = new Map<string, FoldedMessage>();
+): Map<string, string> => {
+  const found = new Map<string, string>();
   for (const thread of threads.values()) {
     const owed = updatesToAnswer(thread);
     if (owed.length === 0) continue;
@@ -947,7 +937,7 @@ export const lined = (
     }
     if (working !== null) {
       for (const turn of owed) {
-        if (turn.seq < working.seq) found.set(turn.id, working);
+        if (turn.seq < working.seq) found.set(turn.id, working.ts);
       }
     }
   }

@@ -25,6 +25,7 @@
 import { Predicate, Schema, SchemaRepresentation } from "effect";
 import { NonNegativeInt } from "../platform/util";
 import {
+  CutTurns,
   NullableInt,
   NullableString,
   OfferSchema,
@@ -384,8 +385,8 @@ const ServedReading = named(
       "Whether that turn was cut short, by the user's interrupt, a request that failed or the end of the process that ran it.",
     ),
     cut_turns: doc(
-      Schema.Array(Schema.String),
-      "The turns of the claimant's session that were cut short and that no subagent or fork works past, whose starts hold nothing once a later turn has begun (`activity.startHolds`).",
+      CutTurns,
+      "The turns of the claimant's session that were cut short, each with what cut it, and that no subagent or fork works past, whose starts hold nothing once a later turn has begun (`activity.startHolds`).",
     ),
     turn_opened: doc(
       NullableString,

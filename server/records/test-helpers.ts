@@ -29,7 +29,7 @@ export const UNCLAIMED: PagePresence = {
   turn: null,
   turn_closed: null,
   turn_cut: false,
-  cut_turns: [],
+  cut_turns: {},
   turn_opened: null,
   session_began: null,
   claimed_at: null,

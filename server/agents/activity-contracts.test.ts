@@ -332,17 +332,6 @@ const testClaudeCodeRegistryAndCoordinator = Effect.fnUntraced(function* ({
     yield* status("busy");
     yield* at("UserPromptSubmit", "t4");
     assert.strictEqual(yield* state, "stalled");
-
-    // Claude Code is busy again a moment before the next prompt's hook runs.
-    yield* declareWork(page, "Checking results", { session: "s-out" });
-    yield* at("Interrupt", "t4");
-    yield* status("idle");
-    yield* status("busy");
-    const { own_tasks } = yield* actOf(page);
-    assert.deepStrictEqual(
-      own_tasks.map((task) => task.state),
-      ["stalled", "stalled"],
-    );
   }
 
   // A prompt queued behind a cut turn makes the session busy again before the turn's hook
@@ -364,6 +353,7 @@ const testClaudeCodeRegistryAndCoordinator = Effect.fnUntraced(function* ({
     yield* setReg(sid, "busy");
     yield* TestClock.adjust("300 millis");
     yield* hook("claude-code", event, sid, { prompt_id: "t1", ended_at, ...cut });
+    assert.strictEqual((yield* actOf(page)).own_tasks[0]!.state, "stalled", event);
     yield* hook("claude-code", "UserPromptSubmit", sid, { prompt_id: "t2" });
     assert.strictEqual((yield* actOf(page)).own_tasks[0]!.state, "stalled", event);
   }

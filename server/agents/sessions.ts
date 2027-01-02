@@ -26,6 +26,7 @@ import {
 import { parseRfc3339Utc } from "../platform/rfc3339";
 import { providing, randomHex } from "../platform/util";
 import { PICKUP_GRACE } from "../records/activity";
+import type { CutTurns } from "../records/served-readings";
 import {
   canonicalPath,
   installedProtocol,
@@ -336,7 +337,7 @@ export interface SessionsService {
       readonly turnId?: string | undefined;
       readonly expected?: SessionStamp | null | undefined;
       readonly endedAt?: DateTime.Utc | undefined;
-      readonly cut?: boolean | undefined;
+      readonly cut?: CutTurns[string] | undefined;
     },
   ) => Effect.Effect<boolean, LockedRecordError>;
   readonly endSession: (sessionId: string) => Effect.Effect<void, LockedRecordError>;
@@ -571,7 +572,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
           readonly turnId?: string | undefined;
           readonly running: boolean;
           readonly observedAt?: DateTime.Utc | undefined;
-          readonly cut?: boolean | undefined;
+          readonly cut?: CutTurns[string] | undefined;
           readonly outlived?: boolean | undefined;
         },
       ): Effect.Effect<SessionLifecycle | null, PlatformError.PlatformError> =>
@@ -628,7 +629,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
               },
               ...(options.cut &&
                 currentTurnId !== null && {
-                  cutTurns: [...(record.cutTurns ?? []), currentTurnId],
+                  cutTurns: { ...record.cutTurns, [currentTurnId]: options.cut },
                 }),
             },
             nextRevision,
@@ -799,7 +800,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
           readonly turnId?: string | undefined;
           readonly expected?: SessionStamp | null | undefined;
           readonly endedAt?: DateTime.Utc | undefined;
-          readonly cut?: boolean | undefined;
+          readonly cut?: CutTurns[string] | undefined;
         },
       ): Effect.fn.Return<boolean, LockedRecordError> {
         return yield* withSessionLock(sessionId, () =>
@@ -1240,7 +1241,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
                 turnId: parsed.turn,
                 running: false,
                 observedAt: parsed.closedAt,
-                cut: parsed.cut,
+                cut: parsed.cut ? "interrupted" : undefined,
               });
             }
             return current;

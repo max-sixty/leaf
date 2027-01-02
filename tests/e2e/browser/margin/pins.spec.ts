@@ -982,8 +982,9 @@ test.describe("pin seating, folding, and controls", () => {
       await expect(toggle).toContainText(expectedLabel);
       await pressVisible(page, toggle, touch);
     };
+    // The menu stays over the press, and its row shows what the next one does.
     await toggleAnnotations("Hide annotations");
-    await expect(page.locator(PANEL)).not.toHaveAttribute("data-lf-open", /./);
+    await expect(page.locator(PANEL)).toHaveAttribute("data-lf-open", "menu");
     await expect(page.locator(CHROME_ROOT)).toHaveAttribute(
       "data-lf-annotations-hidden",
       "",
@@ -997,6 +998,8 @@ test.describe("pin seating, folding, and controls", () => {
       "data-lf-annotations-hidden",
       /.*/,
     );
+    await page.keyboard.press("Escape");
+    await expect(page.locator(PANEL)).not.toHaveAttribute("data-lf-open", /./);
     await expect(pin).toBeVisible();
 
     const marker = pin.getByRole("button", { name: /^Thread,/ });

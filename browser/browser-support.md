@@ -829,10 +829,10 @@ document parses. Where it finds none, as on a page Leaf has yet to draw, it look
 just after `load`, scrolls to the element and focuses it. Firefox also holds `load`
 until every `import()` begun before it has loaded, so that came after the user had begun
 to scroll, select or type, and undid it. `runtime/prepaint.ts` has an empty element bear
-the name while the document parses, so Firefox's first look ends its search. Firefox
-takes no first look in a document held back by `blocking="render"`, as one Leaf reloads
-is, and notes the fragment as the entry starts. So `runtime/bootstrap.ts` keeps it out
-of that document's address until then. Without the second look, no element matches
+the name until the entry starts, so Firefox's first look ends its search. Firefox takes
+no first look in a document held back by `blocking="render"`, as one Leaf reloads is,
+and notes the fragment as the entry starts. So `runtime/bootstrap.ts` keeps it out of
+that document's address until then. Without the second look, no element matches
 `:target` after a reload, as in Chromium and WebKit, so a popup that only `:target`
 shows closes. Aiming it again there (`records/history.ts`, `retarget`) scrolled a tab
 panel away from the reader's place in WebKit, and a pane in Firefox. A text fragment

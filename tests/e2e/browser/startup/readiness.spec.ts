@@ -270,10 +270,6 @@ async function reloadTwice(
       held.push(route);
       return arrived.resolve();
     }
-    return resume(route);
-  };
-  const resume = (route: Route) => {
-    const at = pagePath(route.request().url());
     return documents === 1 && by === "Leaf" && (at === "/registry.json" || isApi(at))
       ? fromAnotherRuntime(route)
       : passOn(route);
@@ -299,7 +295,7 @@ async function reloadTwice(
     } else {
       await Promise.all([
         page.waitForNavigation({ waitUntil: "commit" }),
-        ...held.map(resume),
+        ...held.map(answer),
       ]);
     }
     await waitUntilReady(page);

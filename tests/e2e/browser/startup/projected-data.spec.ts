@@ -30,6 +30,7 @@ import { changeBar } from "../../harness/change-bars.ts";
 import {
   compareWith,
   fetchWholeState,
+  holdRoutes,
   openPage,
   panelSettled,
   panelView,
@@ -66,8 +67,6 @@ interface DataWindow extends Window {
   __leafStateRequests?: number;
   publications?: unknown[];
   dataDeliveries?: unknown[];
-  __lfStateAsked?: boolean;
-  __lfReleaseState?: () => void;
 }
 
 const anchors = inPage<typeof Anchors>("tests/in_page/anchors.js");
@@ -886,44 +885,30 @@ test("a data widget draws each new value, recovers, and receives writes made dur
 
   // 2. Data written while a fresh revision starts shows once that revision finishes booting.
   const revPage = await browser.newPage();
-  await revPage.addInitScript(`
-    window.__lfStateAsked = false;
-    const nativeFetch = window.fetch.bind(window);
-    const released = new Promise((resolve) => { window.__lfReleaseState = resolve; });
-    window.fetch = async (...args) => {
-      const url = args[0] instanceof Request ? args[0].url : String(args[0]);
-      const pathname = new URL(url, location.href).pathname;
-      if (document.querySelector('meta[name="lf-revision"]')?.content === "2" && pathname.includes("/api/")) {
-        window.__lfStateAsked = true;
-        await released;
-      }
-      return nativeFetch(...args);
-    };
-  `);
   await openPage(revPage, served.baseUrl);
   const originalDocument = await revPage.evaluate(() => performance.timeOrigin);
 
-  await served.publish(
-    2,
-    DATA_PROJECTION_HTML.replace(
-      "Live status follows.",
-      "Live status follows now.",
-    ).replace(
-      "</head>",
-      '<script type="module">window.__leafRevisionMark = "two";</script></head>',
-    ),
-    "refreshed the page",
-  );
-  await revPage.waitForFunction(() => (window as DataWindow).__lfStateAsked === true);
-  expect(await revPage.evaluate(() => performance.timeOrigin)).not.toBe(
-    originalDocument,
-  );
-
-  await set([
-    { key: "api", value: "Running" },
-    { key: "worker", value: "Ready" },
-  ]);
-  await revPage.evaluate(() => (window as DataWindow).__lfReleaseState?.());
+  await holdRoutes(revPage, "**/leaf.js", async (held) => {
+    await served.publish(
+      2,
+      DATA_PROJECTION_HTML.replace(
+        "Live status follows.",
+        "Live status follows now.",
+      ).replace(
+        "</head>",
+        '<script type="module">window.__leafRevisionMark = "two";</script></head>',
+      ),
+      "refreshed the page",
+    );
+    await held;
+    expect(await revPage.evaluate(() => performance.timeOrigin)).not.toBe(
+      originalDocument,
+    );
+    await set([
+      { key: "api", value: "Running" },
+      { key: "worker", value: "Ready" },
+    ]);
+  });
   await waitUntilReady(revPage);
   served.nudge();
   await expect(revPage.locator('[data-lf-item="api"]')).toContainText("Running");

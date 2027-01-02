@@ -60,12 +60,12 @@ import type {
   if (held) arrived.hash = "";
   if (away || marks.length) rename(arrived);
   if (held) {
-    const at = window.navigation?.currentEntry?.key;
     const name = () => {
       if (!window.lfNameFragment) return;
       delete window.lfNameFragment;
       arrived.hash = hash;
-      if (window.navigation?.currentEntry?.key === at) rename(arrived);
+      if (window.navigation?.currentEntry?.key === window.lfCheckpoint.arrivedAt)
+        rename(arrived);
     };
     window.lfNameFragment = name;
     document.addEventListener("DOMContentLoaded", name);

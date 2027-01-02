@@ -38,8 +38,8 @@ test.use({ watchShifts: false });
 const DRAWING_ORIGIN = "https://leaf.invalid";
 const RENDER_VIEWPORT = { width: 1280, height: 720 } as const;
 const COPY =
-  "This is a copy, so its controls don’t work. " +
-  "To answer, reply to the message it came with.";
+  "This is a copy, so its controls and its links to files don’t work. " +
+  "To answer, or to ask for a file, reply to the message it came with.";
 const OFFLINE_WIDGET = widgetFixture("offline-choice");
 const OFFLINE_REGISTRY = {
   "lf-offline-test": {
@@ -647,6 +647,42 @@ test("a control that only a script answers is shut and says why in a copy", asyn
     await page.locator("#edit").click();
   }
 });
+
+test(
+  "a link to a file on the page's server is shut and says why in a copy",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ browser, isolatedSession: session, page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Your letter",
+        `<h1>Your letter</h1><p><a href="/files/letter">Word file</a></p>
+        <lf-draft id="note"><pre>\nSend the [letter](/files/letter).</pre></lf-draft>
+        <div><template shadowrootmode="open"><a href="/files/letter">Signed file</a></template></div>`,
+      ),
+    );
+    const letter = path.join(session.dir, "letter.docx");
+    fs.writeFileSync(letter, Buffer.from([0x50, 0x4b, 0, 0xff]));
+    await served.run(["file", "bind", served.pageDir, "letter", letter]);
+    const still = await openStatic(browser, session, served.pageDir, "still.html");
+    await openExport(page, session, served.pageDir, "live.html");
+    for (const [copy, names] of [
+      [still.page, ["Word file", "letter", "Signed file"]],
+      // A copy opened from disk writes no Markdown link to a path, so it holds the words.
+      [page, ["Word file", "Signed file"]],
+    ] as const) {
+      for (const name of names) {
+        const link = copy.getByRole("link", { name, exact: true });
+        await expect(link).toHaveAttribute("aria-disabled", "true");
+        await expect(link).toHaveAttribute("tabindex", "0");
+        await link.hover({ force: true });
+        await expect.poll(() => saysWhy(copy, link)).toBe(true);
+        await copy.mouse.down();
+        await copy.mouse.up();
+        await expect(copy.getByRole("heading", { name: "Your letter" })).toBeVisible();
+      }
+    }
+  },
+);
 
 test("a recorded pick cannot be changed in a copy", async ({
   browser,

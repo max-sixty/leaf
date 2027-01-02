@@ -80,7 +80,7 @@ export const inChrome = (node: Node | null) =>
 // the same empty context cannot be told apart and both detach; and it must still print,
 // because it is the only thing naming the row it stands in. data-lf-echo is that third answer: the label stays chrome, so no passage,
 // and paper strikes the same bargain with it as with data-lf-said — the press goes,
-// the words stay. Paper is the medium that bargain holds in.
+// the words stay.
 //
 // Neither marker touches data-lf-offer. That attribute is `offerAttributes`' mark: a
 // control a widget injected, true for the mark's whole life however it is worded, and

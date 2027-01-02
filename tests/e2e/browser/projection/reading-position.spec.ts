@@ -2269,7 +2269,9 @@ for (const width of [390, 1440])
         if (at === "Send") return;
         await expect(read).toContainText("Translucent 3px halo");
         await expect(read).toBeInViewport();
-        expect(Math.abs((await option.boundingBox())!.y - before)).toBeLessThanOrEqual(2);
+        expect(Math.abs((await option.boundingBox())!.y - before)).toBeLessThanOrEqual(
+          2,
+        );
       },
     );
 

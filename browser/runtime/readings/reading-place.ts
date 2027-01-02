@@ -28,8 +28,8 @@
  *   card are, the top of what that surface is about (off-flow.js, `subjectOf`). That marks
  *   no place once a version removes it, while it is out of sight, or where it is the block
  *   being read and starts above the edge.
- * - The words the user has selected, by their top, while it is in sight and no control
- *   above marks the place. Focus on what holds the words, as a press in a code pane leaves
+ * - The words the user has selected, by their top, through a revision, while it is in
+ *   sight and no control above marks the place. Focus on what holds the words, as a press in a code pane leaves
  *   it, gives way to them, and focus moved elsewhere ends them. At the box's start, the
  *   start stands ahead of them, by the same choice as for the first line.
  * - What the edge cuts where no words stand: a drawing, by how far through its height the
@@ -106,7 +106,7 @@ import {
   pageBlocks,
   pageDocument,
   pageRuns,
-  pageWords,
+  pageSelection,
 } from "./passages.js";
 import { segmentsBox } from "./passage-geometry.js";
 import {
@@ -140,7 +140,7 @@ import {
 import { runtimeAtoms } from "../state/context.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { focused } from "../dom/focus.js";
-import { holdsRange, pageRange } from "../dom/native-selection.js";
+import { pageRange } from "../dom/native-selection.js";
 import { typesText } from "../dom/focus-targets.js";
 import { readAtom } from "../base/state-atom.js";
 import {
@@ -202,15 +202,13 @@ const rests = ({ x, y }: ReturnType<typeof pointerAt>) =>
 const surfaceOf = (node: Element) =>
   containingReadingRegionFor(node)?.host ?? pageDocument();
 const focusedNow = () => focused(readAtom);
-// The words the user has selected in the page while focus is on `on`, where it holds them.
+// The words the user has selected in the page while focus is on `on`, where it holds
+// either end of them.
 function selectedOn(on: Element | null) {
-  const selection = getSelection();
-  const words = holdsRange(selection) ? pageRange(selection) : null;
-  return on &&
-    words &&
-    !words.collapsed &&
-    pageWords(words.startContainer) &&
-    under(words.startContainer, on)
+  const selection = pageSelection();
+  const words = selection && pageRange(selection);
+  return words &&
+    [words.startContainer, words.endContainer].some((end) => under(end, on))
     ? words
     : null;
 }
@@ -805,11 +803,16 @@ export function capturePlace(region: ReadingRegion | null = null): ReadingPlace 
       : null;
   const subject = byFocus ? subjectOf(held) : null;
   const body = region?.body ?? pageDocument();
-  const rides = (node: Element) =>
-    under(node, body) &&
-    !stuckBox(node) &&
-    !closestAcross(node, MARGIN_ROW) &&
-    !subjectOf(node);
+  const rides = (place: Element | Range) => {
+    const node = placeHolder(place);
+    return (
+      node &&
+      under(node, body) &&
+      !stuckBox(node) &&
+      !closestAcross(node, MARGIN_ROW) &&
+      [...scrollersOf(place)].includes(box)
+    );
+  };
   const on = focusedNow();
   const selected =
     !view.start && !subject && (!control || control === on || !rides(control))
@@ -828,15 +831,14 @@ export function capturePlace(region: ReadingRegion | null = null): ReadingPlace 
     at &&
     mark &&
     currentLocation &&
-    rides(currentLocation) &&
-    (!about || seenAtRest(about)) &&
-    [...scrollersOf(mark)].includes(box) &&
+    rides(mark) &&
+    (!subject || seenAtRest(subject)) &&
     !under(currentLocationBody, currentLocation)
       ? {
           on: sameControl(at),
           mark: mark instanceof Element ? sameControl(mark) : null,
           surface: new WeakRef(surfaceOf(currentLocation)),
-          intent: retainUserIntent(onHeld || words ? { source: at } : {}),
+          intent: retainUserIntent(onHeld ? { source: at } : {}),
           pointer: onHeld || words ? null : pointerAt(),
           top: placeBox(mark).top - boxTop,
         }

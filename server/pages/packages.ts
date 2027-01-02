@@ -31,7 +31,7 @@ import {
   questionErrors,
   suggestionErrors,
 } from "../records/markup-checks";
-import { extractLayoutClasses, motionVarsFromCss } from "../source/css-lint";
+import { motionVarsFromCss } from "../source/css-lint";
 import { payloadError } from "../source/data";
 import { parseSourceDocument } from "../source/html";
 import {
@@ -217,13 +217,11 @@ export const readShippedBrowserFacts = Effect.fn("packages.readShippedBrowserFac
 
     const sources: Array<{ readonly kind: "css" | "js"; readonly text: string }> = [];
     const nonVendorCss: Array<string> = [];
-    let layoutsCss = "";
 
     for (const entry of entries) {
       if (entry.rel.endsWith(".css")) {
         sources.push({ kind: "css", text: entry.text });
         if (!isVendorPath(entry.rel)) nonVendorCss.push(entry.text);
-        if (entry.rel === "layouts.css") layoutsCss = entry.text;
       } else {
         sources.push({ kind: "js", text: entry.text });
       }
@@ -232,7 +230,6 @@ export const readShippedBrowserFacts = Effect.fn("packages.readShippedBrowserFac
     const facts: ShippedBrowserFacts = {
       runtimeProperties: collectSetProperties(sources, false),
       shippedMotionVars: motionVarsFromCss(nonVendorCss),
-      layoutClasses: extractLayoutClasses(layoutsCss),
     };
     shippedBrowserFactsCache.set(fs, facts);
     return facts;

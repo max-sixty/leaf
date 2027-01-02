@@ -20,7 +20,7 @@ import {
 } from "../../features/version-comparison.js";
 import { eventInvalidation } from "../../base/state-atom.js";
 import { asDataUrl, pageImage } from "../../host/page-image.js";
-import { under } from "../../lib/composed-tree.js";
+import { isWithin } from "../../lib/composed-tree.js";
 import { hasArea } from "../../lib/rect.js";
 import { ownName, titlingHeading } from "../../readings/addressable-names.js";
 import {
@@ -232,8 +232,8 @@ function drawnParts(source: readonly SourceNode[]) {
 /** The part that something said about `at` stands with: the one that holds it, or for an
  *  element of several, such as a question over a table, the heading that titles it. */
 function partAt<P extends { live: Element }>(parts: readonly P[], at: Element) {
-  const inside = parts.filter(({ live }) => under(live, at));
-  if (!inside.length) return parts.findLast(({ live }) => under(at, live));
+  const inside = parts.filter(({ live }) => isWithin(live, at));
+  if (!inside.length) return parts.findLast(({ live }) => isWithin(at, live));
   if (inside.length === 1) return inside[0];
   let title: Element | null = null;
   for (let up: Element | null = at; up && !title; up = up.parentElement)

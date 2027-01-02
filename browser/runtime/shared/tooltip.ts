@@ -5,7 +5,7 @@
    - `tooltip` puts the kit's `Tooltip` on a button or a link the view draws. Resting the
      pointer on it, or a Tab onto it, shows its name, the keys that press it now and any
      lines of detail. Escape, a press, moving on or another tooltip opening puts them
-     away. A button built with `actionPress` (controls.js) draws its own, so a view calls
+     away. A button built with `buttonView` (controls.js) draws its own, so a view calls
      `tooltip` only for a link or a row.
    - `placedTip` draws the same face at a place that is no button or link, such as a
      chart's point or a radio's label, while the view that knows the place draws it. It

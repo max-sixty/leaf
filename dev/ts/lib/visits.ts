@@ -191,18 +191,6 @@ export const armSource = Effect.fn("visits.armSource")(function* (
   return own;
 });
 
-/** Admit unacknowledged JSONL events using `armDir`'s own `server/` admission rules. */
-export const admitLogEvents = (
-  armDir: string,
-  pageDir: string,
-  logPath: string,
-): Effect.Effect<void, CliError.UserError> =>
-  Effect.gen(function* () {
-    const events = yield* tryUser(() => readEventLines(logPath));
-    if (events.length === 0) return;
-    yield* armRecords({ armDir, pageDir, events, logPath });
-  });
-
 /** Build `source` into `pageDir` with `armDir`'s own launcher and records, under the state
  *  home `stateDir`. The page selects `extraPackages` after the source's own. */
 export const prepareArmSource = Effect.fn("visits.prepareArmSource")(function* (

@@ -37,7 +37,7 @@ import { Views } from "../base/views.js";
 import { setScroll } from "../dom/arrivals.js";
 import { focused } from "../dom/focus.js";
 import { visibleBand } from "../dom/geometry.js";
-import { under } from "../lib/composed-tree.js";
+import { isWithin } from "../lib/composed-tree.js";
 import { viewChildren } from "../lib/source-nodes.js";
 import { elementNamed } from "../readings/anchor-resolution.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
@@ -390,7 +390,7 @@ function name(
 
 const holds = (member: Element, fragment: string) => {
   const target = elementNamed(readAtom, fragment);
-  return Boolean(target) && under(target, member);
+  return Boolean(target) && isWithin(target, member);
 };
 
 const inPageFlow = (holder: Element) =>
@@ -426,8 +426,8 @@ function open(holder: Element, member: Element, from: number) {
     const active = focused(readAtom);
     if (
       active instanceof HTMLElement &&
-      under(active, holder) &&
-      !under(active, member)
+      isWithin(active, holder) &&
+      !isWithin(active, member)
     )
       scrollIntoView(active, { block: "nearest" });
   }

@@ -325,7 +325,6 @@ describe("server/serving/served-page", () => {
         html: new TextEncoder().encode(html),
         resources: new Map(),
         packages: ["default"],
-        hasLayerPackages: true,
         manifestBytes: new Uint8Array(),
         digest: "sha256:0123456789abcdef",
       },

@@ -84,7 +84,7 @@ const writeFakeRevision = (pageDir: string, revision: number, html: string) =>
     const htmlHash = sha256Hex(html);
     const manifest = JSON.stringify({
       html: `sha256:${htmlHash}`,
-      layer: {},
+      layer: { packages: [] },
       resources: {},
     });
     const manifestHash = sha256Hex(manifest);

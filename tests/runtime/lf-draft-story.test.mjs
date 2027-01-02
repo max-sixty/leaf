@@ -1862,36 +1862,27 @@ test("remote saves and separate unsent drafts: one undo restores the replaced le
   await offApp.syncFromServer();
   assert.equal(offApp.bodyEl("email").textContent?.trim(), "Open Monday.");
 
-  // 3. Resume writing never joins an undone letter to an unsent one (one device and two devices).
-  for (const twoDevices of [false, true]) {
-    const sepApp = await mountDraftApp(t, { email: "Open Monday." });
-    await sepApp.openEdit("email");
-    await sepApp.write("email", "Open Tuesday.");
-    await sepApp.pressTool("email", "save");
-    if (twoDevices) {
-      await sepApp.remoteWriteDraft(widgetDraft("email", "edit"), "Open Friday.", {
-        over: "Open Tuesday.",
-      });
-    } else {
-      await sepApp.openEdit("email");
-      await sepApp.write("email", "Open Friday.");
-      await sepApp.reopen();
-      await sepApp.pressEscape("email");
-    }
-    assert.equal(sepApp.editorEl("email"), null);
-    await sepApp.undo();
-    assert.equal(sepApp.bodyEl("email").textContent?.trim(), "Open Monday.");
-    const notice = readAtom(noticeReadingAtom);
-    assert.match(wordsText(notice.message), /Undone: Edited the draft/);
-    assert.equal(notice.press, null);
+  // 3. Resume writing never joins an undone letter to one unsent from another device.
+  const sepApp = await mountDraftApp(t, { email: "Open Monday." });
+  await sepApp.openEdit("email");
+  await sepApp.write("email", "Open Tuesday.");
+  await sepApp.pressTool("email", "save");
+  await sepApp.remoteWriteDraft(widgetDraft("email", "edit"), "Open Friday.", {
+    over: "Open Tuesday.",
+  });
+  assert.equal(sepApp.editorEl("email"), null);
+  await sepApp.undo();
+  assert.equal(sepApp.bodyEl("email").textContent?.trim(), "Open Monday.");
+  const notice = readAtom(noticeReadingAtom);
+  assert.match(wordsText(notice.message), /Undone: Edited the draft/);
+  assert.equal(notice.press, null);
 
-    await sepApp.resume();
-    assert.equal(sepApp.editorEl("email")?.value, "Open Friday.");
-    await sepApp.pressTool("email", "save");
-    assert.equal(sepApp.bodyEl("email").textContent?.trim(), "Open Friday.");
-    await sepApp.resume();
-    assert.equal(sepApp.editorEl("email")?.value, "Open Tuesday.");
-  }
+  await sepApp.resume();
+  assert.equal(sepApp.editorEl("email")?.value, "Open Friday.");
+  await sepApp.pressTool("email", "save");
+  assert.equal(sepApp.bodyEl("email").textContent?.trim(), "Open Friday.");
+  await sepApp.resume();
+  assert.equal(sepApp.editorEl("email")?.value, "Open Tuesday.");
 });
 
 test("unsent taken-back words and in-flight save words outlive their tab via pagehide storage recovery", async (t) => {

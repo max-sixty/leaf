@@ -2185,6 +2185,31 @@ test("c after Escape takes the whole chart", async ({ page, serve }) => {
   });
 });
 
+// Chromium rings a clicked chart at the next key. A busy page hears the keys after it
+// before any timer runs, which holding the page's clock stands for.
+test("c takes the chart however fast it follows the key that rings it", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(POINTS_PAGE);
+  await page.clock.install();
+  await openPage(page, served.url);
+  const chart = page.locator("#p-bins");
+  await expect(chart.locator("svg[role=img]")).toBeVisible();
+  await page.mouse.click(...(await shapeMiddle(page, "p-bins", 0)));
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+  await page.keyboard.press("ArrowRight");
+  const ringed = await chart.evaluate((n) => n.matches(":focus-visible"));
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("c");
+  await page.clock.resume();
+  const box = ringed
+    ? page.locator(".lf-anchored-comment-box-draft leaf-text")
+    : page.locator('.lf-fp-field leaf-text[name="comment"]');
+  await expect(box).toBeVisible();
+  await expect(box).toBeFocused();
+});
+
 test("a comment on a chart's point stays on its datum", async ({ page, serve }) => {
   const served = await serve(POINTS_PAGE, {
     events: [...Object.entries(POINT_IDS), ["p-dots", "point:0;x=9;y=1"] as const].map(

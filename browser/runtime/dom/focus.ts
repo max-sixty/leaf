@@ -185,7 +185,8 @@ const pressLedAtom = Atom.make((get) => typeof get(latestInput.atom) !== "string
 // Overrides `:focus-visible` across a single task when the browser disagrees with Leaf's
 // own focus state:
 // - `"hidden"`: pointer press focus went unseen; holds `shownFocus` null across
-//   Chromium's synchronous `:focus-visible` flip on keydown until the key's task ends.
+//   Chromium's synchronous `:focus-visible` flip on keydown until the key's task ends,
+//   or the next key, which a busy page can hear before that task's timer.
 // - an object token: `focusDestination(..., { visible: true })` landed on a control whose
 //   browser ignored `focusVisible: true` (such as a `<button>` in Chromium after a click);
 //   holds `shownFocus` on that node only until the task ends so an immediate picked
@@ -713,10 +714,18 @@ export const currentLocationLayer = Layer.effectDiscard(
     );
     look(read);
 
+    // Whether the latest input was a key that had the browser ring an unseen focus.
+    let keyRinged = false;
     for (const type of ["keydown", "pointerdown", "wheel", "touchstart"])
       window.addEventListener(
         type,
         (event) => {
+          const rings =
+            type === "keydown" &&
+            read(focusOverride.atom) === "hidden" &&
+            Boolean(standing(read)?.matches(SHOWS_FOCUS));
+          if (rings && keyRinged) focusOverride.set(null);
+          keyRinged = rings;
           if (type === "pointerdown") {
             const pressed = pressOn(event.composedPath());
             latestInput.set(pressed);

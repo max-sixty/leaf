@@ -12,7 +12,7 @@
    placement names for as long as the reading stands, and says which of those quotes a
    change can have moved, so only they are searched for again. */
 
-import { under } from "../lib/composed-tree.js";
+import { isWithin } from "../lib/composed-tree.js";
 import { COLLAPSE, COLLAPSE_CHARS } from "../state/kernel-facts.js";
 import {
   EDGE,
@@ -108,7 +108,7 @@ function candidates<S extends RawSegment>(
   copies: readonly Copy[],
   within?: Element | null,
 ) {
-  const stands = (at: number) => under(pointAt(reading, at)?.node, within);
+  const stands = (at: number) => isWithin(pointAt(reading, at)?.node, within);
   let past = -1;
   return copies.filter(({ from, to }) => {
     if (from < past || (within && !(stands(from) && stands(to - 1)))) return false;

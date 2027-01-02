@@ -22,11 +22,7 @@ import {
   Stream,
 } from "/vendor/effect-ui.js";
 import { voicedNodes } from "../base/voice.js";
-import {
-  KeySequence,
-  keySequenceModel,
-  neutralSteps,
-} from "../dom/keyboard/key-sequence.js";
+import { KeySequence, neutralSteps } from "../dom/keyboard/key-sequence.js";
 import { buttonAttributes } from "../lib/controls.js";
 import { keepsFocus } from "../lib/effect-helpers.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
@@ -151,7 +147,7 @@ export const statusNodes = <Msg>(
   const nodes: (string | View.Content<Msg, ReadTracking>)[] = [];
   for (const part of parts) {
     if (typeof part === "object" && "keys" in part) {
-      nodes.push(KeySequence(h, keySequenceModel(neutralSteps(part.keys))));
+      nodes.push(KeySequence(h, neutralSteps(part.keys)));
     } else if (
       typeof part === "string" ||
       "since" in part ||

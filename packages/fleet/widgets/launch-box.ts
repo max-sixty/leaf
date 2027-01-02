@@ -18,7 +18,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { Draft, Focus, WidgetField } from "/runtime/leaf.js";
-import { offerAttributes, radioGroup } from "/runtime/lib/controls.js";
+import { controlAttributes, radioGroup } from "/runtime/lib/controls.js";
 import { keepsFocus } from "/runtime/lib/effect-helpers.js";
 import { HARNESS_NAMES } from "./model.js";
 
@@ -170,7 +170,7 @@ export const LaunchBox = Html.component({
               offered.length
                 ? h.select
                     .key(`model:${harness}`)
-                    .attrs(offerAttributes("select", "lf-fleet-launch-model"))
+                    .attrs(controlAttributes("select", "lf-fleet-launch-model"))
                     .attr("aria-label", "Model")
                     .value(choice.model ?? "")
                     .on("pointerdown", () => Message.Pointed())

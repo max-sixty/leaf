@@ -1660,7 +1660,10 @@ describe("hooks contracts: inline/pointer delivery, transfer races, transcript a
             for (const turn of ["again", "and again"]) {
               yield* Sessions.use((s) => s.promptTurn("s-srv", turn));
               yield* Sessions.use((s) => s.closeTurn("s-srv", { cut: true }));
-              yield* wake.wakeInterrupted(page, { listening: false, live_turn: srvLive });
+              yield* wake.wakeInterrupted(page, {
+                listening: false,
+                live_turn: srvLive,
+              });
             }
             assert.lengthOf(nudged, 1);
             yield* say(page, "and the docs?");

@@ -130,7 +130,10 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
       true,
     );
     // An interrupt starts no watch to wait for.
-    const cutT2 = { ...closedT2, turn: { ...closedT2.turn, cut: true } } as SessionLifecycle;
+    const cutT2 = {
+      ...closedT2,
+      turn: { ...closedT2.turn, cut: true },
+    } as SessionLifecycle;
     const idle = { state: "idle", since: "2026-12-24T12:02:00Z" } as const;
     assert.strictEqual(laterTurnWakes(gate, closedT2, closedEpoch + 1, idle), false);
     assert.strictEqual(laterTurnWakes(gate, cutT2, closedEpoch + 1, idle), true);

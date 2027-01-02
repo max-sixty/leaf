@@ -1731,6 +1731,13 @@ test("an answer stands apart from the changes that came with it", async () => {
   assert.equal(both.rest.news.summaries, 1, "the summary waits by itself");
   assert.equal(both.rest.news.replies, 0);
   assert.equal(answerApart(drawn, reading("Ready.", [asked, reply]), "Codex"), null);
+  const nod = agent("nod", { seq: 5, parent: "asked", emoji: "👍" });
+  const nodded = answerApart(
+    drawn,
+    reading("Ready.", [asked, nod], { summaries }),
+    "Codex",
+  );
+  assert.equal(nodded.change.news.replies, 1, "an emoji of the agent's is an answer");
   assert.equal(
     answerApart(drawn, reading("Ready.", [asked], { summaries }), "Codex"),
     null,

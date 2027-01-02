@@ -194,6 +194,7 @@ import {
 } from "../../base/reading-continuity.js";
 import { pagePresented } from "../../base/page-readiness.js";
 import { closestAcross, renderedUnder } from "../../shared/shadow-tree.js";
+import { isReactionChip } from "../../shared/thread-readings.js";
 import { threadReading, type ThreadReading, type ThreadRecord } from "./thread-card.js";
 import type { messageReading } from "./messages.js";
 import { summaryRanges } from "./summary-ranges.js";
@@ -375,7 +376,10 @@ export function withheld(was: ThreadRecord, now: ThreadRecord, answered = false)
   });
   const stood = new Set(was.msgs.map(({ id }) => id));
   const msgs = answered
-    ? [...kept, ...now.msgs.filter((each) => !stood.has(each.id) && !isReaction(each))]
+    ? [
+        ...kept,
+        ...now.msgs.filter((each) => !stood.has(each.id) && !isReactionChip(each)),
+      ]
     : kept;
   // A step stands as drawn: one the drawn reading ended, by its turn or by a message
   // this one shows, stays ended, and one its turn ended since stands until the news

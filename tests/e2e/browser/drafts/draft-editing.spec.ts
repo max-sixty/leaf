@@ -12,7 +12,6 @@ import {
 import type * as CopyOutcomes from "../../../in_page/copy_outcomes.ts";
 import type * as DraftDrawing from "../../../in_page/draft_drawing.ts";
 import type * as Gestures from "../../../in_page/gestures.ts";
-import type * as Posts from "../../../in_page/posts.ts";
 import type * as VersionPicker from "../../../in_page/version_picker.ts";
 import {
   appendComment,
@@ -89,7 +88,6 @@ test.use({ watchShifts: false });
 const copyOutcomes = inPage<typeof CopyOutcomes>("tests/in_page/copy_outcomes.js");
 const draftDrawing = inPage<typeof DraftDrawing>("tests/in_page/draft_drawing.js");
 const gestures = inPage<typeof Gestures>("tests/in_page/gestures.js");
-const posts = inPage<typeof Posts>("tests/in_page/posts.js");
 const versionPicker = inPage<typeof VersionPicker>("tests/in_page/version_picker.js");
 
 const CHROME_ROOT = "body > div.lf-chrome";
@@ -3815,8 +3813,13 @@ test("an empty draft survives reload and a live revision", async ({ page, serve 
   await expect(draft.locator("leaf-text")).toBeVisible();
   await expect(draft.locator("leaf-text")).toHaveJSProperty("value", "");
 
-  await posts.call("failAction", page, "edit");
+  const held = await holdMatching(
+    page,
+    (request) => (request.postDataJSON() as { verb?: string }).verb === "edit",
+  );
   await pressDraftControl(page, "save", "draft-ops");
+  await (await held.next()).fulfill({ status: 503, body: "offline" });
+  await consumeBrowserErrors(page, httpErrorConsole(503));
   // A 503 cannot say whether the server appended before its answer was lost. Keep
   // the one saved gesture visibly pending and its draft recoverable; reopening the
   // editor would invite a second gesture while this attempt is still retrying.
@@ -3825,7 +3828,7 @@ test("an empty draft survives reload and a live revision", async ({ page, serve 
   await expect(draft.locator(".lf-draft-body")).toHaveText("");
   expect(await storedDraftText(page, "widget:edit:draft-ops")).toBe("");
 
-  await posts.call("stopFailing", page);
+  await held.release();
   await waitForRevision(page, 2);
   await expect(page.locator("#draft-ops .lf-draft-body")).toHaveText("");
   await untilDraftSettled(page, "widget:edit:draft-ops");

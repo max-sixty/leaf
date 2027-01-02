@@ -1012,19 +1012,6 @@ const reading = (
             },
             { signal },
           );
-        // Enter held on a button presses it once.
-        host.addEventListener(
-          "keydown",
-          (event) => {
-            if (
-              event.repeat &&
-              event.key === "Enter" &&
-              (event.target as Element).matches("button, [type=submit]")
-            )
-              event.preventDefault();
-          },
-          { signal },
-        );
         host.addEventListener(
           "reset",
           (event) => {

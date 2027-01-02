@@ -2085,7 +2085,7 @@ test("mounted pre-load form.reset() leaves saved user settings intact, and revis
   }
 });
 
-test("mounted presets accept script clearing, rewrite number/color, ignore repeated Enter, and restore a select's empty prompt", async () => {
+test("mounted presets accept script clearing, rewrite number/color, and restore a select's empty prompt", async () => {
   // 1. Script clearing `city` on preset `country=Japan` is accepted (`acted: true`).
   const tripHtml = `<lf-playground id="trip"><form id="trip-form">
     <input name="country" value="France"><input name="city">
@@ -2109,7 +2109,7 @@ test("mounted presets accept script clearing, rewrite number/color, ignore repea
     pg.close();
   }
 
-  // 2. Empty number reset, color preset, double-press idempotence, and repeated Enter prevention.
+  // 2. Empty number reset, color preset, and double-press idempotence.
   const tunedHtml = `<lf-playground id="tuned"><form>
     <button id="plum" commandfor="tuned" command="--set" value="accent=#8b4a5f">Plum</button>
     <input type="number" name="count" value="5">
@@ -2133,14 +2133,6 @@ test("mounted presets accept script clearing, rewrite number/color, ignore repea
     assert.equal(pg.actions.length, before + 1);
     await pg.undo();
     assert.equal(accent.value, "#123456");
-    const repeatEnter = new KeyboardEvent("keydown", {
-      key: "Enter",
-      repeat: true,
-      bubbles: true,
-      cancelable: true,
-    });
-    plum.dispatchEvent(repeatEnter);
-    assert.equal(repeatEnter.defaultPrevented, true);
   } finally {
     pg.close();
   }

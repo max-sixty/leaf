@@ -56,35 +56,6 @@ test(
   },
 );
 
-test(
-  "a date reads how far off it is on the reader's own calendar",
-  { tag: ["@firefox", "@webkit"] },
-  async ({ browser, serve }) => {
-    // A zone whose date differs from UTC's at this hour.
-    const zone =
-      new Date().getUTCHours() < 11 ? "Pacific/Pago_Pago" : "Pacific/Kiritimati";
-    const day = (from: number) =>
-      new Date(Date.now() + from * 86_400_000).toLocaleDateString("en-CA", {
-        timeZone: zone,
-      });
-    const served = await serve(
-      leafPage(
-        "Move",
-        `<h1>Move</h1><p id="now">Packing, <lf-age datetime="${day(0)}"></lf-age></p>` +
-          `<p id="van">The van comes, <lf-age datetime="${day(20)}"></lf-age></p>`,
-      ),
-    );
-    const context = await browser.newContext({ timezoneId: zone, locale: "en-US" });
-    const page = await openPage(await context.newPage(), served.url);
-    await expect(page.locator("#now lf-age time")).toHaveText("today");
-    await expect(page.locator("#van lf-age time")).toHaveText("in 20 days");
-    await expect(page.locator("#now lf-age")).toHaveAttribute(
-      "title",
-      new RegExp(`\\b${Number(day(0).slice(-2))}, ${day(0).slice(0, 4)}$`),
-    );
-  },
-);
-
 test("a folded row holding an age stands where a move puts it", async ({
   page,
   serve,

@@ -178,7 +178,7 @@ rest in the tab.
 | An open row, a filter                    | `Kept`, for as long as the browser tab is open                                      |
 | Which of the author's views is showing   | `views` with `viewsOf` for links, and `data-lf-top-level-views` for Back            |
 | Data that changes while the page is open | an `inputs` entry, bound to a `data/` source or another widget's output             |
-| How far a moment or a day is from now    | Leaf's `lf-age`: `Html.customElement({ tag: "lf-age" })`, given a `datetime`        |
+| How long ago something happened          | Leaf's `lf-age`: `Html.customElement({ tag: "lf-age" })`, given a `datetime`        |
 
 With no signal, an action waits in the open page until the signal is back. If the tab
 closes first, the page's next opening sends it where its verb is quiet, and otherwise

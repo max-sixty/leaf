@@ -11,14 +11,13 @@ import {
   liveWidgetQuestions,
   questionContexts,
   questionPlaceNames,
-  updateTask,
   type Question,
   type Task,
 } from "./work/source.js";
 import { deriveEventId } from "../shared/event-id.js";
 import { foldedRecordValue } from "../shared/question.js";
 import { turnMessage } from "../shared/thread-readings.js";
-import { collection, ended, on, rowList } from "../shared/work-status.js";
+import { collection, ended, on, rowList, updateTask } from "../shared/work-status.js";
 import { isAway, isUnclaimed } from "./unclaimed.js";
 import { AtomRegistry } from "/vendor/effect-ui.js";
 import {
@@ -525,10 +524,9 @@ function localWorkLists(
   };
 }
 
-/* The tasks this tab's sends open before the server has read them, in the served
- * task's shape (server/records/tasks.ts, `updateTask`): the answer a message it is
- * sending is owed, one per thread for the newest, as the server's reply to the newest
- * answers every message before it. Each local workflow names the task it serves. */
+/* The tasks this tab's sends open before the server has read them (`updateTask`): the
+ * answer a message it is sending is owed, one per thread for the newest, as the server's
+ * reply to the newest answers every message before it. Each local workflow names the task it serves. */
 function localUpdates(workflows: readonly Workflow[]) {
   const newest: Map<string | null, Workflow> = new Map();
   for (const workflow of workflows)

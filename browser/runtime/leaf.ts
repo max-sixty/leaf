@@ -345,8 +345,8 @@ export const Focus = Object.assign(FocusCommand, {
 
 // ---------- Declarations, HoldReading, viewsOf ----------
 
-type Declarations = Partial<Pick<HTMLElement, "lfFields" | "lfParts">>;
 const DECLARED = ["lfFields", "lfParts"] as const;
+type Declarations = Partial<Pick<HTMLElement, (typeof DECLARED)[number]>>;
 
 // The widget whose view drew `at`: `at` itself where it is the widget's own `<tag>`.
 const drawerOf = (at: Node | null): HTMLElement | undefined => {

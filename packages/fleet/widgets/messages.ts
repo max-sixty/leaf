@@ -572,7 +572,10 @@ export const Messages = Html.component({
                 { action: open.resolved ? "reopen" : "resolve", key: "resolve" },
                 (press) =>
                   keys
-                    .control(press, "fleet.chat.resolve")
+                    .control(
+                      press,
+                      open.resolved ? "fleet.chat.reopen" : "fleet.chat.resolve",
+                    )
                     .attr("data-lf-disc", "")
                     .attr("data-lf-tone", open.resolved ? "positive" : "ink")
                     // The second press of a double one would take it back.
@@ -589,10 +592,19 @@ export const Messages = Html.component({
         title: "In the chat",
         rows: resolve
           ? [
+              // Leaf's own keys for a thread, so one `r` too many doesn't reopen it.
               {
                 id: "fleet.chat.resolve",
-                title: open.resolved ? "Reopen this thread" : "Resolve this thread",
+                title: "Resolve this thread",
                 keys: ["r"],
+                when: !open.resolved,
+                message: resolve,
+              },
+              {
+                id: "fleet.chat.reopen",
+                title: "Reopen this thread",
+                keys: ["Shift+r"],
+                when: open.resolved,
                 message: resolve,
               },
               {

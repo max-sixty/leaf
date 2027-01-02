@@ -1597,6 +1597,17 @@ test.describe("the summary", () => {
     await sending(page, "the key", () => page.keyboard.press("r"));
     await expect(row("which bracket fits?")).toBeFocused();
 
+    // Leaf's keys for a thread: `r` only resolves, and `R` reopens.
+    await row("which bracket fits?").click();
+    await view.locator(".lf-msg").click();
+    await page.keyboard.press("r");
+    const reopen = view.getByRole("button", { name: "Reopen", exact: true });
+    await expect(reopen).toHaveAttribute("aria-keyshortcuts", /Shift\+r/);
+    await sending(page, "the reopening", () => page.keyboard.press("Shift+r"));
+    await expect(press).toBeVisible();
+    await sending(page, "the key", () => page.keyboard.press("r"));
+    await expect(row("which bracket fits?")).toBeFocused();
+
     await page.reload();
     await waitUntilReady(page);
     await expect(resolved).toBeVisible();

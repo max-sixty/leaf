@@ -5,8 +5,6 @@ import { Html } from "../../vendor/effect-ui.js";
 export declare const AXIS_EDGE = 12;
 /** The least distance between major ticks, in pixels. */
 export declare const AXIS_TICK_SPACING = 84;
-/** What a mark's label adds to the width of its words: its padding and its stroke. */
-export declare const AXIS_LABEL_CHROME = 12;
 /** The least room between two labels in one row, in pixels. */
 export declare const AXIS_LABEL_GAP = 8;
 /** A time in milliseconds as seconds, such as "1.2 s": with `digits` decimals, or

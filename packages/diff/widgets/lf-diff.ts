@@ -169,7 +169,6 @@ import { clamp } from "/runtime/lib/rect.js";
 import {
   ensureSyntaxLanguage,
   hangColumns,
-  type PaintedRange,
   paintTokens,
   syntax,
   tokenLines,
@@ -1942,7 +1941,7 @@ const PaintSyntax = Mount.make(
   { args: { file: objectRef<ParsedFile>(), rendering: objectRef<Rendering>() } },
   (pre: HTMLElement, _initial, changes) =>
     Effect.gen(function* () {
-      let painted: PaintedRange[] = [];
+      let painted: ReturnType<typeof paintTokens> = [];
       const clear = () => {
         for (const [highlight, range] of painted) highlight.delete(range);
       };

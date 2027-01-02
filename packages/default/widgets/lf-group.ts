@@ -15,13 +15,13 @@ import {
   ThreadMark,
 } from "/runtime/leaf.js";
 import { offerAttributes } from "/runtime/lib/controls.js";
-import { type MarkupReader, openingTitle } from "/runtime/lib/element-title.js";
+import { openingTitle } from "/runtime/lib/element-title.js";
 
 // Hidden elements keep their slot as `""` so a hidden child ahead of a heading still
 // suppresses the Thread button where `group.css` does not pad the heading clear of it.
-const visibleHeadingReader: MarkupReader<SourceElement> = {
-  tagOf: (node) => (Object.hasOwn(node.attrs, "hidden") ? "" : node.tag),
-  childrenOf: (node) => node.children,
+const visibleHeadingReader = {
+  tagOf: (node: SourceElement) => (Object.hasOwn(node.attrs, "hidden") ? "" : node.tag),
+  childrenOf: (node: SourceElement) => node.children,
 };
 
 const hasOpeningHeading = (children: readonly SourceNode[]): boolean =>

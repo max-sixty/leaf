@@ -100,7 +100,6 @@ export {
 } from "./host/leaf-services.js";
 export { renderHost, Leaf, srOnly, widgetProps } from "./readings/widget-primitives.js";
 export type { WidgetMeta } from "./state/widget-output.js";
-export type { ScopeKeysParts } from "./dom/keyboard/shown-keys.js";
 export { PageSearch } from "./annotations/composing/page-search.js";
 export { Clock } from "./state/clock.js";
 export { Kept } from "./state/storage.js";

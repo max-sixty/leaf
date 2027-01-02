@@ -38,12 +38,12 @@ import {
   sourceById,
   AgentName,
   type WidgetComponent,
+  type WidgetKeys,
   type RenderedKeys,
   renderHost,
   renderSource,
   Focus,
   ReadingRegions,
-  type ScopeKeysParts,
   scrollIntoView,
   type SourceElement,
   type SourceNode,
@@ -640,7 +640,7 @@ export const TabViews = Html.component({
     const { walked } = model;
     const stripId = h.id("strip");
 
-    const tabs = (keys: ScopeKeysParts) =>
+    const tabs = (keys: WidgetKeys) =>
       panels.map((panel, index) => {
         const tab = Tab(h, panel, h.props, { index, open: panel.id === open });
         return keys.control(
@@ -659,7 +659,7 @@ export const TabViews = Html.component({
         );
       });
 
-    const column = (keys: ScopeKeysParts) => {
+    const column = (keys: WidgetKeys) => {
       const rows = tabs(keys);
       const starts = panels.flatMap(({ group }, index) =>
         index && panels[index - 1]!.group === group ? [] : [index],

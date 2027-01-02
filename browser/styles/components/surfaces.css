@@ -1222,6 +1222,8 @@ summary {
 }
 .lf-sheen {
   --lf-sheen-veil: color-mix(in srgb, var(--lf-surface) 55%, transparent);
+  /* Were the gap quite clear, Firefox would draw a faint dark line down it. */
+  --lf-sheen-gap: color-mix(in srgb, var(--lf-surface) 2%, transparent);
   position: absolute;
   inset: 0;
   overflow: clip;
@@ -1235,12 +1237,7 @@ summary {
   background: linear-gradient(
     110deg,
     var(--lf-sheen-veil) 44.7%,
-    /* With nothing here, Firefox draws a faint dark line down the gap. */ color-mix(
-        in srgb,
-        var(--lf-surface) 2%,
-        transparent
-      )
-      50%,
+    var(--lf-sheen-gap) 50%,
     var(--lf-sheen-veil) 55.3%
   );
   translate: calc(-100% / 3);

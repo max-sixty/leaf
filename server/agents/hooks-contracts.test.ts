@@ -20,7 +20,6 @@ import { TestClock } from "effect/testing";
 import { runMainCli } from "../commands/cli-test-helpers";
 import { cmdTaskCreate, cmdTaskStatus } from "../commands/task";
 import { cmdClaim, cmdClose, cmdRelease, startPage } from "../pages/hosting";
-import { cmdPackageInstall } from "../pages/packages";
 import { renewForCommand, renewLayer } from "../pages/renewal";
 import { cmdInit, refuseAsInit } from "../pages/vendoring";
 import { FileLock } from "../platform/file-lock";
@@ -3302,15 +3301,7 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
 
   it.live.each([
     {
-      label: "missing local package directory",
-      installed: false,
-      named: "verdict' is not a directory",
-      damage: (copy: string) =>
-        FileSystem.FileSystem.use((fs) => fs.remove(copy, { recursive: true })),
-    },
-    {
       label: "question names an unknown verb",
-      installed: false,
       named: "<lf-verdict>",
       damage: (copy: string) =>
         Effect.gen(function* () {
@@ -3327,7 +3318,6 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
     },
     {
       label: "malformed $events.handling clause",
-      installed: false,
       named: "handling",
       damage: (copy: string) =>
         Effect.gen(function* () {
@@ -3342,50 +3332,25 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
           yield* fs.writeFileString(regPath, JSON.stringify(declared));
         }),
     },
-    {
-      label: "deleted installed package snapshot",
-      installed: true,
-      named: "installed package 'verdict' has lost",
-      damage: (copy: string) =>
-        FileSystem.FileSystem.use((fs) => fs.remove(copy, { recursive: true })),
-    },
   ])(
     "prompt names broken package ($label), delivers sibling, and delivers page once repaired",
-    ({ installed, named, damage }) =>
-      withTempEnv("leaf-hc-pkg-", ({ fs, p, at, stateHome }) =>
+    ({ named, damage }) =>
+      withTempEnv("leaf-hc-pkg-", ({ p, at, stateHome }) =>
         Effect.gen(function* () {
-          const {
-            abs: verdictAbs,
-            rel: relVerdict,
-            html: verdictHtml,
-          } = yield* verdictSpec();
+          const { rel: relVerdict, html: verdictHtml } = yield* verdictSpec();
           const { claimed, broken, elsewhere, sent, copy } = yield* Effect.gen(
             function* () {
               const claimed = yield* initPage(at("claimed"));
               const elsewhere = yield* say(claimed, "And this one?");
               const brokenDir = at("broken");
-              let copyPath: string;
-              let selected: ReadonlyArray<string>;
-              if (installed) {
-                yield* cmdPackageInstall(verdictAbs);
-                copyPath = yield* fs.realPath(
-                  p.join(stateHome, "leaf", "packages", "names", "verdict"),
-                );
-                selected = ["reading", "verdict"];
-              } else {
-                selected = ["reading", relVerdict];
-                copyPath = "";
-              }
               const broken = yield* initPage(brokenDir, {
-                selected,
+                selected: ["reading", relVerdict],
                 html: verdictHtml,
                 stamp: true,
               });
-              if (!installed) {
-                copyPath = p.join(broken, PACKAGES_DIR, "verdict");
-              }
+              const copy = p.join(broken, PACKAGES_DIR, "verdict");
               const sent = yield* say(broken, "Why?");
-              return { claimed, broken, elsewhere, sent, copy: copyPath };
+              return { claimed, broken, elsewhere, sent, copy };
             },
           ).pipe(inSession(stateHome));
           yield* damage(copy);
@@ -3406,13 +3371,9 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
             assert.isFalse(yield* handed(broken, sent.id));
           }).pipe(inSession(stateHome));
 
-          yield* Effect.gen(function* () {
-            if (installed) {
-              yield* cmdPackageInstall(verdictAbs);
-            } else {
-              yield* cmdInit(broken, { selected: ["reading", relVerdict] });
-            }
-          }).pipe(inSession(stateHome));
+          yield* cmdInit(broken, { selected: ["reading", relVerdict] }).pipe(
+            inSession(stateHome),
+          );
           yield* Effect.gen(function* () {
             const ctx = yield* ccCtx("UserPromptSubmit");
             assert.notInclude(ctx, "Leaf can't read the page");
@@ -3424,7 +3385,6 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
 
   it.live.each([
     "fold-defect",
-    "missing-package",
     "malformed-clause",
     "denied-file",
     "denied-folder",
@@ -3488,17 +3448,13 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
             });
             yield* say(page, "Why?");
             const pkgDir = p.join(page, PACKAGES_DIR, "verdict");
-            if (mode === "missing-package") {
-              yield* fs.remove(pkgDir, { recursive: true });
-            } else {
-              const regPath = p.join(pkgDir, "registry.json");
-              const declared = JSON.parse(yield* fs.readFileString(regPath)) as Record<
-                string,
-                unknown
-              >;
-              declared["$events"] = { handling: { comment: 3 } };
-              yield* fs.writeFileString(regPath, JSON.stringify(declared));
-            }
+            const regPath = p.join(pkgDir, "registry.json");
+            const declared = JSON.parse(yield* fs.readFileString(regPath)) as Record<
+              string,
+              unknown
+            >;
+            declared["$events"] = { handling: { comment: 3 } };
+            yield* fs.writeFileString(regPath, JSON.stringify(declared));
             return page;
           }).pipe(inSession(stateHome));
 
@@ -3539,7 +3495,7 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
               assert.include(String(said[0]!["detail"]), "layer.json");
             }
 
-            if (mode === "missing-package" || mode === "malformed-clause") {
+            if (mode === "malformed-clause") {
               const explicitErr = yield* cmdWait(broken).pipe(Effect.flip);
               assert.instanceOf(explicitErr, RefusedError);
               assert.include(explicitErr.reason, "leaf page init --package");

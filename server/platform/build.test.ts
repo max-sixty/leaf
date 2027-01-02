@@ -141,6 +141,11 @@ describe("an installed copy", () => {
         path.join(root, "server/main.ts"),
         "throw new Error('from source');",
       );
+      // Leaf's own scripts were stripped of their types as it was compiled.
+      fs.writeFileSync(
+        path.join(root, "server/vendor/amaro.js"),
+        "throw new Error('loaded the stripper');",
+      );
       expect(await leaf("page", "list")).toEqual(listed);
       const page = path.join(home, "page");
       expect((await leaf("page", "init", page)).code).toBe(0);

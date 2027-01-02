@@ -88,6 +88,7 @@ import { beginWalk, listWalkPosition } from "../../records/walk-position.js";
 import {
   stepText,
   keySequenceModel,
+  neutralSteps,
   KeySequence,
 } from "../../dom/keyboard/key-sequence.js";
 import type { KeySequenceStep } from "../../dom/keyboard/key-sequence.js";
@@ -162,7 +163,6 @@ const ReferenceEntrySchema = Schema.Struct({
   id: Schema.String,
   sectionId: Schema.String,
   sectionTitle: Schema.String,
-  steps: Schema.Array(Schema.String),
   keySequence: Schema.NullOr(KeySequenceSchema),
   title: Schema.String,
   description: Schema.String,
@@ -197,25 +197,15 @@ const commandReferenceBinding = (value: string | null | undefined) =>
     .replace(/^\s+/, "")
     .replace(/\s+/g, " ");
 
-const referenceKeySteps = (
-  keys: readonly (readonly string[])[],
-  shown: readonly string[],
-): KeySequenceStep[] => {
-  const [binding, ...rest] = shown;
-  const spokenIndex =
-    binding !== undefined && !rest.length
-      ? keys.map(stepText).lastIndexOf(spell(binding))
-      : -1;
-  return keys.map((one, index) => {
-    const text = stepText(one);
-    return {
-      text,
-      keys: one,
-      spoken:
-        index === spokenIndex && binding !== undefined ? spokenBinding(binding) : text,
-      state: "neutral",
-    };
-  });
+// A step's keys as the reference draws them, and as a listener hears them.
+const keyStep = (bindings: readonly string[]): KeySequenceStep => {
+  const keys = bindings.map(spell);
+  return {
+    text: stepText(keys),
+    keys,
+    spoken: stepText(bindings.map(spokenBinding)),
+    state: "neutral",
+  };
 };
 
 // The catalog from the keyboard's reading where `?` was pressed
@@ -236,30 +226,25 @@ function readingCatalog(commands: readonly KeyCommand[]): ReferenceCatalog {
           .sort((left, right) => exit(left) - exit(right))
           .map((command) => {
             const { at, description, keys, through, label, runs } = command;
-            const shown = through.map(spell);
-            const keySteps = through.length
-              ? shown.map((key) => [key])
+            const steps = through.length
+              ? through.map((key) => keyStep([key]))
               : label !== null
-                ? [[label]]
+                ? neutralSteps([label])
                 : keys.length
-                  ? [keys.map(spell)]
+                  ? [keyStep(keys)]
                   : [];
-            const steps = keySteps.map(stepText);
             // Titles are written for the surface that shows them most: a compact lowercase
             // word for a hint, a sentence for a route only the reference shows. Listed
             // together, the reference starts every one with a capital, as a menu does.
             const name = capitalized(command.title);
             const words = commandReferenceWords(
-              `${at.command} ${title} ${steps.join(" ")} ${name} ${description}`,
+              `${at.command} ${title} ${steps.map(({ text }) => text).join(" ")} ${name} ${description}`,
             );
             return {
               id: at.command,
               sectionId,
               sectionTitle: title,
-              steps,
-              keySequence: steps.length
-                ? keySequenceModel(referenceKeySteps(keySteps, keys))
-                : null,
+              keySequence: steps.length ? keySequenceModel(steps) : null,
               title: name,
               description,
               actionable: runs,
@@ -268,8 +253,13 @@ function readingCatalog(commands: readonly KeyCommand[]): ReferenceCatalog {
                   display: spell(key),
                   spoken: spokenBinding(key),
                 })),
-                ...(shown.length
-                  ? [{ display: shown.join(" "), spoken: shown.join(" ") }]
+                ...(through.length
+                  ? [
+                      {
+                        display: through.map(spell).join(" "),
+                        spoken: through.map(spokenBinding).join(" "),
+                      },
+                    ]
                   : []),
               ],
               words,
@@ -293,9 +283,12 @@ const headingItem = (key: string, id: string, title: string) =>
 const commandItem = (entry: ReferenceEntry, promoted: boolean) =>
   ({ kind: "entry", key: `entry:${entry.id}`, entry, promoted }) as const;
 
-// What the meta line says of the row ↑↓ selects. The row already shows its title.
+// What the meta line says of the row ↑↓ selects, its keys as a listener hears them, since
+// it is a live region. The row already shows its title.
 const selectionMeta = (entry: ReferenceEntry) =>
-  [entry.description || entry.title, entry.steps[0]].filter(Boolean).join(" · ");
+  [entry.description || entry.title, entry.keySequence?.label]
+    .filter(Boolean)
+    .join(" · ");
 
 // The frozen catalog ranked by the search's words, without reading its rendered rows:
 // what the results show, in order, each row keyed by its command, and the commands among

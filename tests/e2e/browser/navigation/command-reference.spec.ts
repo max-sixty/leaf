@@ -1131,6 +1131,16 @@ test("the reference walks, ranks and runs the commands that work where it opened
     await expect(place).toHaveCount(0);
   });
 
+  await test.step("a listener hears each key of a sequence, with its Shift", async () => {
+    await search.fill("g c");
+    await page.keyboard.press("ArrowDown");
+    await expect(reference.locator("[aria-live]")).toHaveText(/ · g then Shift\+c$/);
+    await expect(
+      commands.first().getByRole("group", { name: "g then Shift+c" }),
+    ).toHaveText("gC");
+    await search.fill("");
+  });
+
   await test.step("Enter runs the chosen command on the page", async () => {
     await search.fill("thread.previous");
     await page.keyboard.press("Enter");

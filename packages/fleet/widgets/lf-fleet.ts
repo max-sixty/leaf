@@ -731,7 +731,17 @@ function railOf(
         ),
     ),
   ];
-  const entries = held ? asSeen(held.entries, listed) : listed;
+  // One reopened stands in the row its Reopen had.
+  const entries = held
+    ? asSeen(
+        held.entries,
+        listed.filter(
+          ({ key }) =>
+            !held.requests.some((one) => one.ended && one.about === key) ||
+            held.entries.some((one) => one.key === key),
+        ),
+      )
+    : listed;
   // One put off comes back once the user is out of the sidebar, and folds as they ask.
   const putOff = new Set([
     ...(held?.putOff ?? []),

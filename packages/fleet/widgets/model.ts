@@ -1097,7 +1097,11 @@ export function fleetRequests(
     reading:
       | { readonly units: Readonly<Record<string, { readonly detail: Detail }>> }
       | undefined,
-    describe: (detail: Detail) => Pick<FleetRequest, "title" | "about" | "words">,
+    describe: (
+      detail: Detail,
+      id: string,
+    ) => Pick<FleetRequest, "title" | "about" | "words"> &
+      Partial<Pick<FleetRequest, "ended">>,
   ): readonly FleetRequest[] =>
     Object.entries(reading?.units ?? {}).flatMap(([id, { detail }]) => {
       const answer = data?.answers[id];
@@ -1115,10 +1119,10 @@ export function fleetRequests(
         {
           id,
           verb,
-          ...describe(detail),
+          ended: false,
+          ...describe(detail, id),
           asked: detail.asked,
           line: answer?.line ?? null,
-          ended: verb === "end" && settled(id),
           failed: answer?.failed ?? false,
           thread: (thread && answer?.thread) ?? null,
           session,
@@ -1134,10 +1138,14 @@ export function fleetRequests(
   const bySession = new Map(
     Object.entries(state?.end?.units ?? {}).map((end) => [end[1].detail.session, end]),
   );
+  // One reopened keeps the row it had while the reader is there.
   const lastEnds = Object.fromEntries(
-    [...bySession.values()].filter(
-      ([id, { detail }]) => !detail.reopen || !settled(id),
-    ),
+    [...bySession.values()].flatMap(([id, { detail }]) => {
+      const was = seen?.find((one) => one.ended && one.about === detail.session);
+      return was || !detail.reopen || !settled(id)
+        ? [[id, { detail: { ...detail, asked: was?.asked ?? detail.asked } }]]
+        : [];
+    }),
   );
   const requests = [
     ...collect("launch", state?.launch, ({ prompt }) => ({
@@ -1145,10 +1153,11 @@ export function fleetRequests(
       about: null,
       words: "Starting",
     })),
-    ...collect("end", { units: lastEnds }, ({ title, session, reopen }) => ({
+    ...collect("end", { units: lastEnds }, ({ title, session, reopen }, id) => ({
       title,
       about: session,
-      words: reopen ? "Reopening" : "Ending",
+      words: reopen ? (settled(id) ? "Reopened" : "Reopening") : "Ending",
+      ended: !reopen && settled(id),
     })),
     ...collect("close", state?.close, ({ title, page_key }) => ({
       title: `Close ${title}`,

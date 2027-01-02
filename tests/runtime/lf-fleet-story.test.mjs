@@ -873,6 +873,59 @@ test("an ended session's row holds its place until the reader leaves the sidebar
   });
 });
 
+test("a reopened session keeps the row its Reopen stood in until the reader leaves the sidebar", () => {
+  const film = "a".repeat(32);
+  const end = (id, title, minute, extra = {}) => [
+    id,
+    {
+      request: id,
+      asked: `2026-12-20T10:0${minute}:00Z`,
+      session: title,
+      title,
+      ...extra,
+    },
+  ];
+  const before = [end("e1", "Fit the baffles", 1), end("e2", "Mount the poles", 2)];
+  const props = (ends, settled) =>
+    fleetProps({
+      state: { end: unitMap(Object.fromEntries(ends)) },
+      answers: {
+        answers: Object.fromEntries(settled.map((id) => [id, { failed: false }])),
+      },
+    });
+  sceneTest(Fleet, props(before, ["e1", "e2"]), (s) => {
+    const open = rawPage(film, "Cut the film", { questions: ["q1"] });
+    setupFleetScene(s, { pages: fleetPages(open) });
+    s.shared(FleetKept, { ...defaultFleetKept, sessionsOpen: true });
+    const rows = () =>
+      s
+        .all(Locator.className("lf-fleet-row"))
+        .map((row) => Locator.textOf(row))
+        .filter((text) => /baffles|poles/.test(text));
+    const rail = Locator.className("lf-fleet-rail");
+    assert.deepEqual(rows(), ["Mount the polesEnded", "Fit the bafflesEnded"]);
+    s.fire(rail, "pointerenter", { pointerType: "mouse" });
+
+    const again = end("e3", "Mount the poles", 9, { reopen: true });
+    s.props(props([...before, again], ["e1", "e2"]));
+    assert.deepEqual(rows(), ["Mount the polesReopening", "Fit the bafflesEnded"]);
+    s.props(props([...before, again], ["e1", "e2", "e3"]));
+    s.shared(
+      FleetLivePages,
+      fleetPages(
+        open,
+        rawPage("b".repeat(32), "Mount the poles", { session: "Mount the poles" }),
+      ),
+    );
+    assert.deepEqual(rows(), ["Mount the polesReopened", "Fit the bafflesEnded"]);
+    s.fire(Locator.className("lf-fleet-stage-wrap"), "pointerenter", {
+      pointerType: "mouse",
+    });
+    assert.equal(rows().filter((text) => /Reopened/.test(text)).length, 0);
+    assert.equal(rows().at(-1), "Fit the bafflesEnded");
+  });
+});
+
 test("no row moves under the reader as sessions start and pages open and close above it", () => {
   const [north, south, last, more, fresh] = ["a", "b", "c", "d", "e"].map((key) =>
     key.repeat(32),

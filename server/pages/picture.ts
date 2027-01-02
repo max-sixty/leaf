@@ -4,18 +4,14 @@
  * it over an ephemeral preview `PageServer`, and renders the cropped PNG in the host's
  * browser.
  */
-import { Effect, type FileSystem, Path, type PlatformError, Predicate } from "effect";
+import { Effect, Path, type PlatformError, Predicate } from "effect";
 import type { HttpServerError } from "effect/http";
 import type { Presence } from "../agents/presence";
 import type { FileLockError, LockTimeoutError } from "../platform/file-lock";
 import { launchBrowser } from "../platform/playwright";
 import { RefusedError } from "../platform/refusals";
 import { readEvents } from "../records/events";
-import {
-  type CapturePictureOptions,
-  type CapturePictureResult,
-  capturePicture,
-} from "../render/picture";
+import { capturePicture } from "../render/picture";
 import { type PageRouteServices, startPageServer } from "../serving/page-server";
 import type { ServingRuntime } from "../serving/runtime";
 import { loadRevision } from "../source/revisions";
@@ -23,36 +19,17 @@ import { canonicalPath } from "../storage/files";
 import type { StateHome } from "../storage/state-home";
 import { capturePageSnapshot } from "./snapshot";
 
-type DrawPicture = (
-  url: string,
-  options: CapturePictureOptions,
-) => Effect.Effect<
-  CapturePictureResult,
-  RefusedError,
-  FileSystem.FileSystem | Path.Path | StateHome
->;
-
-const drawPicture: DrawPicture = (url, options) =>
-  launchBrowser({ engine: "chromium" }).pipe(
-    Effect.mapError(
-      (err) => new RefusedError({ reason: `no picture: ${err.message}` }),
-    ),
-    Effect.flatMap(({ browser }) => capturePicture(browser, url, options)),
-    Effect.scoped,
-  );
-
 interface PictureResult {
   readonly file: string;
 }
 
 /**
  * Capture and render the drawing in comment `message` over its revision as it
- * stood at `comment.seq`, returning the output PNG path. A test passes its own `draw`.
+ * stood at `comment.seq`, returning the output PNG path.
  */
 export const cmdPicture = Effect.fn("picture.cmdPicture")(function* (
   pageDir: string,
   message: string,
-  draw: DrawPicture = drawPicture,
 ): Effect.fn.Return<
   PictureResult,
   | RefusedError
@@ -103,7 +80,12 @@ export const cmdPicture = Effect.fn("picture.cmdPicture")(function* (
         host: "127.0.0.1",
         port: 0,
       });
-      const drawn = yield* draw(preview.url, {
+      const { browser } = yield* launchBrowser({ engine: "chromium" }).pipe(
+        Effect.mapError(
+          (err) => new RefusedError({ reason: `no picture: ${err.message}` }),
+        ),
+      );
+      const drawn = yield* capturePicture(browser, preview.url, {
         pageDir: canonicalDir,
         message,
         revision,

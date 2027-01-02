@@ -8,7 +8,6 @@
  * `Sessions.closeTurn` CAS for epoch-safe close.
  */
 import {
-  type Cause,
   Clock,
   Context,
   Duration,
@@ -25,10 +24,8 @@ import {
   Semaphore,
 } from "effect";
 import type { ChildProcessSpawner } from "effect/process";
-import type { Socket } from "effect/socket";
 import {
   type AppServerConnection,
-  type AppServerRequestRejectedError,
   type AppServerTimeoutError,
   appServerHandshake,
   appServerRequest,
@@ -430,10 +427,7 @@ export const prepareCodexDelivery = Effect.fn("agent.prepareCodexDelivery")(func
 
 type ThreadFailureError = Effect.Error<ReturnType<Thread["Service"]["failAnswer"]>>;
 
-type AppServerRpcError =
-  | AppServerRequestRejectedError
-  | Socket.SocketError
-  | Cause.TimeoutError;
+type AppServerRpcError = Effect.Error<ReturnType<typeof appServerRequest>>;
 
 export type HostedAgentError =
   | ThreadFailureError

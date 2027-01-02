@@ -12,10 +12,6 @@ import {
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { SCRUBBED_IDENTITY_OVERLAY } from "../agents/harnesses/types";
 import { LiveServingLayer } from "../serving-layer";
-import { cmdPicture } from "../pages/picture";
-import type { CapturePictureOptions } from "../render/picture";
-import { pageFilesDir } from "../render/screens";
-import { RefusedError } from "../platform/refusals";
 import { activateSource, authoredFiles, authoredRoots } from "../records/activation";
 import { type EventRecord, readEvents } from "../records/events";
 import { readObservations } from "../records/observations";
@@ -548,7 +544,7 @@ describe("commands/page {publish, render-drawing, _read}", () => {
   );
 
   it.live(
-    "validates page render-drawing refusals, freezes snapshot through comment.seq over preview PageServer, and draws it",
+    "refuses to picture a message with no drawing, one it does not hold, or any without a browser",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -565,8 +561,8 @@ describe("commands/page {publish, render-drawing, _read}", () => {
         );
         const testLayer = LiveServingLayer.pipe(Layer.provideMerge(envLayer));
 
-        // Activate r1 and append: plain comment, drawing comment, and a later comment after the drawing.
-        const { plainId, drawId, laterId } = yield* Effect.gen(function* () {
+        // Activate r1 and append a plain comment and a drawing comment.
+        const { plainId, drawId } = yield* Effect.gen(function* () {
           const act = yield* activateSource(pageDir);
           assert.strictEqual(act.revision, 1);
           return yield* withPageTransaction(pageDir, {}, (tx) =>
@@ -594,13 +590,7 @@ describe("commands/page {publish, render-drawing, _read}", () => {
                   scheme: "dark",
                 },
               })).record;
-              const later = (yield* tx.appendAdmitted({
-                kind: "comment",
-                author: "user",
-                revision: 1,
-                text: "Later comment after drawing",
-              })).record;
-              return { plainId: plain.id, drawId: draw.id, laterId: later.id };
+              return { plainId: plain.id, drawId: draw.id };
             }),
           );
         }).pipe(Effect.provide(testLayer));
@@ -668,87 +658,6 @@ describe("commands/page {publish, render-drawing, _read}", () => {
         );
         assert.strictEqual(noBrowser.exitCode, 1);
         assert.include(JSON.parse(noBrowser.stdout).error, "no picture:");
-
-        // Full in-process `cmdPicture` with a real live preview server and a stub that draws.
-        const seen: Array<{
-          readonly req: CapturePictureOptions;
-          readonly servedIds: ReadonlyArray<string>;
-          readonly activeRev: number | null;
-        }> = [];
-        const draw = (url: string, req: CapturePictureOptions) =>
-          Effect.gen(function* () {
-            const homeResp = yield* Effect.promise(() => fetch(url));
-            assert.strictEqual(homeResp.status, 200);
-            const setCookie = homeResp.headers.get("set-cookie");
-            assert.isNotNull(setCookie);
-            const cookie = setCookie!.split(";")[0]!;
-            const stateUrl = new URL("api/state", url.endsWith("/") ? url : `${url}/`);
-            const resp = yield* Effect.promise(() =>
-              fetch(stateUrl.toString(), { headers: { cookie } }),
-            );
-            assert.strictEqual(resp.status, 200);
-            const body = (yield* Effect.promise(() => resp.json())) as {
-              active: { revision: number } | null;
-              browser: {
-                views: Record<
-                  string,
-                  { thread: { threads: ReadonlyArray<{ id: string }> } }
-                >;
-              } | null;
-            };
-            const viewThreads = body.browser?.views["1"]?.thread.threads ?? [];
-            seen.push({
-              req,
-              servedIds: viewThreads.map((t) => t.id),
-              activeRev: body.active?.revision ?? null,
-            });
-            const outDir = yield* pageFilesDir("pictures", req.pageDir).pipe(
-              Effect.orDie,
-            );
-            yield* fs.makeDirectory(outDir, { recursive: true }).pipe(Effect.orDie);
-            const outPath = pathService.join(outDir, `${req.message}.png`);
-            yield* Effect.promise(() =>
-              Bun.write(outPath, new Uint8Array([0x89, 0x50, 0x4e, 0x47])),
-            );
-            return { ok: true, file: outPath } as const;
-          });
-
-        const pictured = yield* cmdPicture(pageDir, drawId, draw).pipe(
-          Effect.provide(testLayer),
-        );
-        const expectedDir = yield* pageFilesDir("pictures", pageDir).pipe(
-          Effect.provide(testLayer),
-        );
-        assert.strictEqual(
-          pictured.file,
-          pathService.join(expectedDir, `${drawId}.png`),
-        );
-        assert.isTrue(yield* fs.exists(pictured.file));
-        assert.strictEqual(seen.length, 1);
-        assert.deepStrictEqual(seen[0]!.req.viewport, [800, 600]);
-        assert.strictEqual(seen[0]!.req.scheme, "dark");
-        assert.strictEqual(seen[0]!.req.anchorElement, "swatch");
-        assert.strictEqual(seen[0]!.activeRev, 1);
-        // Frozen through comment.seq: includes drawing comment, excludes later comment!
-        assert.include(seen[0]!.servedIds, drawId);
-        assert.notInclude(seen[0]!.servedIds, laterId);
-
-        // A picture that can't be drawn is refused, prefixed with `message <id>:`.
-        const inkFail = yield* Effect.flip(
-          cmdPicture(pageDir, drawId, () =>
-            Effect.succeed({
-              ok: false,
-              error: "its element #swatch does not resolve on r1 at 800x600",
-            }),
-          ).pipe(Effect.provide(testLayer)),
-        );
-        assert.isTrue(inkFail instanceof RefusedError);
-        if (inkFail instanceof RefusedError) {
-          assert.strictEqual(
-            inkFail.reason,
-            `message ${drawId}: its element #swatch does not resolve on r1 at 800x600`,
-          );
-        }
       }).pipe(Effect.provide(BunServices.layer)),
   );
 

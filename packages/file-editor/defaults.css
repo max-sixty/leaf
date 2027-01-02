@@ -1,8 +1,9 @@
 /* The optional file editor's frame and its view, drawn in the page's own tree (below).
- * Public host input: --lf-file-editor-height chooses the editing region height in flow;
+ * Public host input: --lf-file-editor-height chooses the editing region height in flow,
+ * which an editor of one shorter file doesn't reach;
  * in a definite-height grid or flex container the editor stretches or shrinks to fill
  * the cell through the view's flex basis. The source takes the theme's code size
- * (--lf-code-size), and colors and focus the shared inherited theme inputs, which a
+ * (--lf-code-size), or a message's (--lf-msg-size) where it is prose, and colors and focus the shared inherited theme inputs, which a
  * page may set on lf-file-editor too. */
 lf-file-editor {
   display: flex;
@@ -196,6 +197,43 @@ lf-file-editor {
     overflow: auto;
     font-size: max(var(--lf-input-text-min), 1em);
     --lf-holds-height: 1;
+  }
+  /* In flow, the editor of one file stands as tall as its words, as a draft does, up to
+   * the height that an editor of several keeps through them all. A pane still fills.
+   * Containment lets the region claim that height and give it up in a shorter pane;
+   * `editor.ts` measures the words. */
+  @media screen {
+    :scope .lf-file-editor-one {
+      flex-basis: auto;
+      & .lf-file-editor-edit {
+        contain: size;
+        contain-intrinsic-block-size: min(
+          var(--lf-file-editor-words, 100vmax),
+          var(--lf-file-editor-height, var(--lf-file-editor-default-height))
+        );
+      }
+      /* The comparison opens in room of its own, which a short file's has too little of. */
+      & .lf-file-editor-compared {
+        contain: size;
+        contain-intrinsic-block-size: var(
+          --lf-file-editor-height,
+          var(--lf-file-editor-default-height)
+        );
+      }
+      & .cm-scroller {
+        --lf-holds-height: 0;
+      }
+    }
+  }
+  /* A file of prose is typed as a message is. */
+  :scope .lf-file-editor-prose {
+    & .cm-editor {
+      font-size: var(--lf-msg-size);
+    }
+    & .cm-scroller {
+      font-family: var(--lf-sans);
+      line-height: 1.5;
+    }
   }
   @container (width <= 36rem) {
     :scope .lf-file-editor-view {

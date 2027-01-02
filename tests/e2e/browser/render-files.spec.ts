@@ -429,7 +429,14 @@ test("file editor uses package typography and the inherited focus ring", async (
     l.evaluate((n) => Number.parseFloat(getComputedStyle(n).fontSize));
   expectNear(
     await fontSize(editor),
-    (await fontSize(page.locator("html"))) * 0.84375,
+    await page.evaluate(() => {
+      const probe = document.createElement("i");
+      probe.style.fontSize = "var(--lf-msg-size)";
+      document.body.append(probe);
+      const size = Number.parseFloat(getComputedStyle(probe).fontSize);
+      probe.remove();
+      return size;
+    }),
     0.01,
   );
 
@@ -437,7 +444,7 @@ test("file editor uses package typography and the inherited focus ring", async (
     document.querySelector("#change-theme")!.addEventListener("click", () => {
       const s = document.createElement("style");
       s.textContent =
-        ":root { --lf-focus-ring: 7px dashed magenta; --lf-focus-ring-w: 7px; --lf-syn-string: rgb(0, 85, 102); } lf-file-editor { --lf-code-size: 30px; }";
+        ":root { --lf-focus-ring: 7px dashed magenta; --lf-focus-ring-w: 7px; --lf-syn-string: rgb(0, 85, 102); } lf-file-editor { --lf-msg-size: 30px; }";
       document.head.append(s);
     }),
   );
@@ -1069,6 +1076,29 @@ for (const width of [320, 390] as const) {
   });
 }
 
+test("one file's editor stands as tall as its words, up to a bound, and a Markdown file is typed as prose", async ({
+  isolatedSession: ses,
+  page,
+  serve,
+}) => {
+  const { editor, widget } = await openNotes(page, serve, ses, "A short reply.\n");
+  await expect(editor).toHaveAttribute("aria-readonly", "false");
+  await expect(editor).toHaveAttribute("spellcheck", "true");
+  await expect(widget.locator(".cm-lineNumbers")).toHaveCount(0);
+  const scroller = widget.locator(".cm-scroller");
+  const sizes = () =>
+    scroller.evaluate((port) => [port.clientHeight, port.scrollHeight] as const);
+  const [short, words] = await sizes();
+  expect(short).toBe(words);
+  expect(short).toBeLessThan(150);
+  await editor.click();
+  await page.keyboard.insertText("Another line.\n".repeat(80));
+  await expect.poll(async () => (await sizes())[1]).toBeGreaterThan(1000);
+  const [bound, all] = await sizes();
+  expect(bound).toBeGreaterThan(300);
+  expect(bound).toBeLessThan(all);
+});
+
 test("file editor long filename keeps the phone editable", async ({
   browser,
   isolatedSession: ses,
@@ -1084,10 +1114,10 @@ test("file editor long filename keeps the phone editable", async ({
   const editor = editorBox(widget);
   await expect(editor).toHaveAttribute("aria-readonly", "false");
   await expect(widget.locator(".lf-file-editor-name")).toHaveText(filename);
-  const line = (await editor.locator(".cm-line").first().boundingBox())!.height;
+  const scroller = widget.locator(".cm-scroller");
   expect(
-    (await widget.locator(".lf-file-editor-edit").boundingBox())!.height,
-  ).toBeGreaterThan(10 * line);
+    await scroller.evaluate((port) => port.scrollHeight - port.clientHeight),
+  ).toBe(0);
   expect(
     (await widget.locator(".lf-file-editor-head").boundingBox())!.width,
   ).toBeLessThan(320);
@@ -1319,7 +1349,7 @@ test("a page presents without a file whose first read has waited a second", asyn
   serve,
 }) => {
   const { served } = await setupBound(serve, ses, {
-    files: { notes: ["work/notes.md", "Notes.\n"] },
+    files: { notes: ["work/notes.txt", "Notes.\n"] },
   });
   const held = await holdMatching(page, () => true, "**/api/files/notes");
   try {
@@ -1452,13 +1482,15 @@ test("a failed save and a conflict leave the editor's room, focus and caret wher
       const box = host.querySelector(".lf-file-editor-edit")!.getBoundingClientRect();
       return [box.top - host.getBoundingClientRect().top, box.height];
     });
-  const resting = await room();
 
-  await page.route("**/api/files/notes", failPost);
   let draft = Array.from({ length: 40 }, (_, i) => `Draft line ${i}.\n`).join("");
+  await page.route("**/api/files/notes", failPost);
   await editor.click();
   await page.keyboard.press("ControlOrMeta+a");
   await page.keyboard.insertText(draft);
+  // The region grows to its bound with the words, before the save that fails.
+  await rendered(page);
+  const resting = await room();
   await expect(retry).toBeVisible();
   expect(await room()).toEqual(resting);
   await expect(editor).toBeFocused();

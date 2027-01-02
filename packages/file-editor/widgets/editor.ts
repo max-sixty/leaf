@@ -200,16 +200,23 @@ const loadLanguage = (name: string) => {
   }
   return pending;
 };
+/** Whether the file at `path` holds prose, which reads and is typed as a message does:
+ * in the interface's type with the browser's spelling, and with no line numbers. */
+export const isProse = (path: string) => langForPath(path) === "markdown";
+// A paragraph of prose wraps to the edge it starts at, as it will read.
+const PARAGRAPH = /^(?![-*+>]\s|\d+[.)]\s)\S/;
 // Each line in view wraps with its continuation rows hanging from its indent, so a row
 // a long line wraps onto reads as the rest of that line: started at the editor's edge,
 // it read as a line of its own, and in YAML as a new top-level key. The line states its
 // hang inline from its leading spaces and tabs at the editor's tab stops, capped at 100%
 // so Firefox does not inflate intrinsic sizing.
-const lineHangs = (view: EditorView) => {
+const lineHangs = (view: EditorView, prose: boolean) => {
   const marks = [];
   for (const { from, to } of view.visibleRanges)
     for (let at = from; at <= to;) {
       const { text, from: start, to: end } = view.state.doc.lineAt(at);
+      at = end + 1;
+      if (prose && PARAGRAPH.test(text)) continue;
       marks.push(
         Decoration.line({
           attributes: {
@@ -217,23 +224,25 @@ const lineHangs = (view: EditorView) => {
           },
         }).range(start),
       );
-      at = end + 1;
     }
   return Decoration.set(marks);
 };
-const hangs = ViewPlugin.fromClass(
-  class {
-    declare decorations: DecorationSet;
-    constructor(view: EditorView) {
-      this.decorations = lineHangs(view);
-    }
-    update(update: ViewUpdate) {
-      if (update.docChanged || update.viewportChanged)
-        this.decorations = lineHangs(update.view);
-    }
-  },
-  { decorations: (plugin) => plugin.decorations },
-);
+const hanging = (prose: boolean) =>
+  ViewPlugin.fromClass(
+    class {
+      declare decorations: DecorationSet;
+      constructor(view: EditorView) {
+        this.decorations = lineHangs(view, prose);
+      }
+      update(update: ViewUpdate) {
+        if (update.docChanged || update.viewportChanged)
+          this.decorations = lineHangs(update.view, prose);
+      }
+    },
+    { decorations: (plugin) => plugin.decorations },
+  );
+const hangs = hanging(false);
+const proseHangs = hanging(true);
 // The lines the last write from elsewhere changed, such as an agent's: shown until
 // the next one replaces them, and each until the reader edits that line, so a reader
 // whose file changed under them sees where. A file's first reading marks nothing.
@@ -461,9 +470,23 @@ export function createEditor(
     shownHint
       ? placeholder(shownHint)
       : original === null
-        ? [lineNumbers(), highlightActiveLineGutter(), highlightActiveLine()]
+        ? [
+            highlightActiveLine(),
+            ...(prose ? [] : [lineNumbers(), highlightActiveLineGutter()]),
+          ]
         : [];
-  let readonly = readOnly,
+  // The browser corrects prose as it does a message, and leaves code as typed.
+  const typedAs = () => [
+    beside(),
+    prose ? proseHangs : hangs,
+    EditorView.contentAttributes.of({
+      spellcheck: String(prose),
+      autocapitalize: prose ? "sentences" : "off",
+      autocomplete: "off",
+    }),
+  ];
+  let prose = isProse(filename),
+    readonly = readOnly,
     shownLanguage: string | null | undefined = null,
     conflict = original,
     // Where `goToLine` put the caret, until the caret moves or the view scrolls. A
@@ -496,7 +519,7 @@ export function createEditor(
         drawSelection(),
         keymap.of([...defaultKeymap, ...historyKeymap]),
         language.of([]),
-        hint.of(beside()),
+        hint.of(typedAs()),
         theme,
         dropCursor(),
         rectangularSelection(),
@@ -514,14 +537,10 @@ export function createEditor(
           role: "textbox",
           "aria-label": label,
           "aria-multiline": "true",
-          spellcheck: "false",
-          autocapitalize: "off",
-          autocomplete: "off",
         }),
         keyed.of(EditorView.contentAttributes.of(shownKeys)),
         editable.of(readonlyExtension()),
         EditorView.lineWrapping,
-        hangs,
         // A comparison is created with the disk version it shows and only ever moves
         // to a later one (`setConflict`); the primary editor never shows one.
         original === null
@@ -538,6 +557,11 @@ export function createEditor(
           },
         }),
         EditorView.updateListener.of((update) => {
+          if (update.geometryChanged)
+            parent.style.setProperty(
+              "--lf-file-editor-words",
+              `${Math.ceil(update.view.contentHeight)}px`,
+            );
           if (update.selectionSet && update.state.selection.main.head !== centered)
             centered = -1;
           if (
@@ -632,7 +656,7 @@ export function createEditor(
     set placeholder(text: string) {
       if (shownHint === text) return;
       shownHint = text;
-      view.dispatch({ effects: hint.reconfigure(beside()) });
+      view.dispatch({ effects: hint.reconfigure(typedAs()) });
     },
     // The attributes of the widget's keys as they stand now.
     set keys(value: Readonly<Record<string, string>>) {
@@ -656,6 +680,10 @@ export function createEditor(
       return view.contentDOM;
     },
     setLabel(label: string) {
+      if (prose !== isProse(label)) {
+        prose = !prose;
+        view.dispatch({ effects: hint.reconfigure(typedAs()) });
+      }
       showLanguage(langForPath(label));
     },
     setConflict(value: string) {
@@ -677,12 +705,13 @@ export function createEditor(
     // change.
     resume({ state: next, scroll }: KeptFile, name: string) {
       centered = -1;
+      prose = isProse(name);
       // The state shown takes this file's language with its other settings, in the one
       // update, since it may hold another file's or none yet.
       const settings = next.update({
         effects: [
           editable.reconfigure(readonlyExtension()),
-          hint.reconfigure(beside()),
+          hint.reconfigure(typedAs()),
           keyed.reconfigure(EditorView.contentAttributes.of(shownKeys)),
           languageEffect(langForPath(name)),
         ],

@@ -126,7 +126,7 @@ import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
 import { describeFailure } from "/runtime/lib/exception.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
-import { createEditor, followKept, mergeFileText, type KeptFile } from "./editor.js";
+import { createEditor, followKept, isProse, mergeFileText, type KeptFile } from "./editor.js";
 
 // Typing and the text reading both wait for this pause.
 const PAUSE = 500;
@@ -1196,7 +1196,9 @@ function draw(h: Html.H<Msg>, model: Model, props: Props) {
   };
   return withKeys(h, fileKeys, (keys) =>
     h.div
-      .class(`lf-file-editor-view lf-ui${comparing ? " lf-file-editor-split" : ""}`)
+      .class(
+        `lf-file-editor-view lf-ui${comparing ? " lf-file-editor-split" : ""}${props.bindings.length > 1 ? "" : " lf-file-editor-one"}${isProse(name) ? " lf-file-editor-prose" : ""}`,
+      )
       .attr("data-lf-gen", "1")
       .attr("data-lf-address", open.binding)
       .children(

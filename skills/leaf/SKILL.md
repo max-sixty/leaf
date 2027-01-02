@@ -78,7 +78,7 @@ Leaf is a stack of primitives; pick the level that best serves each part of the 
 - **Core** (every page): comments on any passage, live revisions while the user reads,
   Questions, and a durable event log.
 - **Bundled packages**: choices, editable drafts, charts, and boards are on every page;
-  diffs, diagrams, live readings, and playgrounds come from selectable packages. Widgets
+  diffs, diagrams, live readings, file editors, and playgrounds come from selectable packages. Widgets
   record user answers, let users comment on chart points or diff lines, and handle
   keyboard navigation out of the box.
 - **User-installed packages**: take priority over bundled ones that do the same job,

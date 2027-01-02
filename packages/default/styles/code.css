@@ -150,6 +150,7 @@ lf-code[inert][aria-busy] > pre {
 .lf-code-caption {
   font: var(--lf-font-small);
   font-style: italic;
+  font-synthesis-style: none;
 }
 .lf-code-caption {
   display: block;

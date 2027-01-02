@@ -67,6 +67,7 @@ blockquote {
   border-inline-end-width: 0;
   color: var(--lf-muted);
   font-style: var(--lf-quote-style);
+  font-synthesis-style: none;
   --lf-block-frame: 1;
 }
 

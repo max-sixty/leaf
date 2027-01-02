@@ -50,7 +50,7 @@ export const markdownStyles = `
      marker, as in the message, so it is the same bullet or number at the same place: the inset is the item's margin, as it is its list's padding in the message,
      since the platform draws the marker outside the item's border. */
   .lf-md-quote { border-inline-start: var(--lf-quote-rule); font-style: var(--lf-quote-style);
-    padding-inline: var(--lf-quote-inset); color: var(--lf-muted); }
+    font-synthesis-style: none; padding-inline: var(--lf-quote-inset); color: var(--lf-muted); }
   .lf-md-item { margin-inline-start: var(--lf-list-inset); }
   /* The source's markers that open a line stand in the insets before its words, each as
      wide as its container's rule and inset, so each stands beside the rule it draws,

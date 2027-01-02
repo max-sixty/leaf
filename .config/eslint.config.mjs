@@ -1680,8 +1680,8 @@ export default [
         ...entryBoundary["no-restricted-syntax"].slice(1),
         {
           selector:
-            "ExportNamedDeclaration, ExportDefaultDeclaration, ExportAllDeclaration",
-          message: "leaf.js only boots the runtime; domain owners export APIs.",
+            "ExportNamedDeclaration:not([declaration.id.name='boot']), ExportDefaultDeclaration, ExportAllDeclaration",
+          message: "leaf.js exports only `boot`; domain owners export APIs.",
         },
       ],
     },

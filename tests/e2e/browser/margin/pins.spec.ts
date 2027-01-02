@@ -27,9 +27,14 @@ import {
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { FOLDING_PAGE, PANEL_PAGE, regionsSideBySide } from "../../harness/pages.ts";
+import {
+  FOLDING_PAGE,
+  PANEL_PAGE,
+  regionsSideBySide,
+  solidSvg,
+} from "../../harness/pages.ts";
 import { addTestWidgetPackage, leafPage } from "../../harness/serve.ts";
-import { exampleMediaDir, REPO_ROOT } from "../../harness/session.ts";
+import { exampleMediaBytes, REPO_ROOT } from "../../harness/session.ts";
 import {
   expectNear,
   marginsLaidOut,
@@ -342,16 +347,16 @@ test.describe("pin seating, folding, and controls", () => {
     browser,
     serve,
   }) => {
-    const mediaDir = exampleMediaDir();
     const html = fs.readFileSync(
       path.join(REPO_ROOT, "examples", "release-notes.html"),
       "utf8",
     );
-    const pngs = ["051bee487bfb5d13.png", "a99a1b63048502d0.png"] as const;
+    const pngs = [
+      "051bee487bfb5d13.1800x746.png",
+      "a99a1b63048502d0.1800x746.png",
+    ] as const;
     const served = await serve(html, {
-      files: Object.fromEntries(
-        pngs.map((f) => [`media/${f}`, fs.readFileSync(path.join(mediaDir, f))]),
-      ),
+      files: Object.fromEntries(pngs.map((f) => [`media/${f}`, exampleMediaBytes(f)])),
     });
     const page = await openNewPage(browser, served.url, PHONE);
     await marginsLaidOut(page);
@@ -1448,6 +1453,47 @@ test.describe("pin seating, folding, and controls", () => {
       }
     },
   );
+
+  // CSS computes a picture in a paragraph inline, as it does a run of words, whose pin
+  // may stand apart from it.
+  test("a picture's pin stands inside its corner, even on a line of words", async ({
+    page,
+    serve,
+  }) => {
+    const words = "Six hours of a town's calls, each one a dot. ".repeat(5);
+    const picture = (id: string) =>
+      `<svg id="${id}" width="120" height="70"><rect width="120" height="70" fill="#ddd"></rect><text x="10" y="40">Calls</text></svg>`;
+    const ids = ["among", "alone"];
+    const served = await serve(
+      leafPage(
+        "Calls",
+        `<p>${words}${picture("among")} ${words}</p><p>${words}<span id="alone"><img alt="Calls" width="120" height="70" src="data:image/svg+xml,${encodeURIComponent(solidSvg(120, 70, "#ccc")).replaceAll("'", "%27")}"></span> ${words}</p>`,
+        { layout: null },
+      ),
+      {
+        events: ids.map((element) => ({
+          kind: "comment",
+          author: "user",
+          revision: 1,
+          text: "Which town is this?",
+          anchor: { element },
+        })),
+      },
+    );
+    await resized(page, 390, 780);
+    await openPage(page, served.url);
+    await marginsLaidOut(page);
+    await rendered(page);
+    const pictures = [page.locator("#among"), page.locator("#alone img")];
+    for (const [i, id] of ids.entries()) {
+      const [drawn] = await readAllEdges(pictures[i]!);
+      const pins = await visibleEntries(page, id);
+      expect(pins).toHaveLength(1);
+      expect(pins[0]!.left).toBeGreaterThanOrEqual(drawn!.left);
+      expect(pins[0]!.right).toBeLessThanOrEqual(drawn!.right);
+      expect(rectsMeet(pins[0]!, drawn!)).toBe(true);
+    }
+  });
 
   test("pin cover leaves hidden panel contents unmeasured", async ({ page, serve }) => {
     const source = leafPage(

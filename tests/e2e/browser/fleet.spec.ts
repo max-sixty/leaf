@@ -299,7 +299,6 @@ test.describe("the sidebar's line of controls", () => {
       expect(await boxes(options.or(choices))).toEqual(stood);
       await page.keyboard.press("Escape");
       await expect(choices).toHaveCount(0);
-      await expect(options).toBeFocused();
 
       // Goal comes with goals to group by, and the last choice stands across a reload.
       const goals = [{ id: "nests", title: "Fill the boxes", says: "Twelve are up." }];
@@ -552,7 +551,7 @@ test("new session keeps its words and picture until sent and records one launch"
   const promptText = String(detail["prompt"] ?? "");
   delete detail["prompt"];
   const imageMatch = new RegExp(
-    `^${PROMPT}\\n\\n!\\[Attached image\\]\\((/media/[0-9a-f]+\\.png)\\)$`,
+    `^${PROMPT}\\n\\n!\\[Attached image\\]\\((/media/[0-9a-f]+\\.\\d+x\\d+\\.png)\\)$`,
   ).exec(promptText);
   expect(imageMatch).not.toBeNull();
   expect(

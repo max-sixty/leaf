@@ -135,12 +135,17 @@ function inSampleOrSrcdoc(location: string): boolean {
 function consoleFinding(message: ConsoleMessage): BrowserProblem | null {
   const url = message.location().url;
   const text = message.text();
-  if (url.startsWith("chrome:")) return null;
+  // The browser's own scripts, and Playwright's in WebKit, which sandboxed frames refuse.
+  if (/^(chrome|web-inspector):/.test(url)) return null;
   const kind = message.type();
   if (kind === "warning" && text.startsWith(REORDERED_MICROTASKS)) return null;
-  if (kind === "warning" && text.startsWith(FORCED_LAYOUT) && inSampleOrSrcdoc(url)) {
+  // A frame still loading, which the page's recorder reads too (host/recorder.ts).
+  if (
+    kind === "warning" &&
+    text.startsWith(FORCED_LAYOUT) &&
+    (inSampleOrSrcdoc(url) || text.includes("/vendor/rrweb-record.esm.js"))
+  )
     return null;
-  }
   if (kind === "warning") {
     return { code: "console-warning", at: "", values: { text, url } };
   }
@@ -236,15 +241,24 @@ function isChromiumOnly(item: ExpectedProblem): item is ChromiumOnlyText {
   return typeof item === "object" && "chromiumOnly" in item;
 }
 
+// Chromium names why a request got no answer. WebKit words that its own way, and logs
+// nothing where the test aborts the request.
+const isUnanswered = (item: ExpectedProblem) =>
+  isChromiumOnly(item) && item.text.includes("net::");
+const unansweredInWebKit = ({ code, values }: BrowserProblem) =>
+  code === "console-error" &&
+  /^Failed to load resource: (?!the server responded)/.test(String(values["text"]));
+
 function matchersForEngine(
   page: Page,
   expected: readonly ExpectedProblem[],
 ): ProblemMatcher[] {
-  const isFirefox = page.context().browser()?.browserType().name() === "firefox";
+  const engine = page.context().browser()?.browserType().name();
   const result: ProblemMatcher[] = [];
   for (const item of expected) {
     if (isChromiumOnly(item)) {
-      if (!isFirefox) result.push(item.text);
+      if (engine === "webkit" && isUnanswered(item)) result.push(unansweredInWebKit);
+      else if (engine !== "firefox") result.push(item.text);
     } else {
       result.push(item);
     }
@@ -289,6 +303,13 @@ export async function consumeBrowserErrors(
     throw new Error("expected browser problems cannot be empty");
   }
   if (!matchersForEngine(page, expected).length) return [];
+  const engine = page.context().browser()?.browserType().name();
+  if (
+    engine === "webkit" &&
+    expected.every(isChromiumOnly) &&
+    expected.some(isUnanswered)
+  )
+    return drainBrowserErrors(page, ...expected);
 
   await waitForFirstError(page, stateOf(page));
   const errors = drainBrowserErrors(page, ...expected);

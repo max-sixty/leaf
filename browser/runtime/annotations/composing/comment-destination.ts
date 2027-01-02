@@ -416,12 +416,13 @@ const hearPastes = Effect.fn(function* (openBox: () => unknown) {
     if (take) take(given);
   };
   // A picture of the page's own, dragged, is a file to Chromium too, and no new one. The
-  // pointer moves over the page only once a drag has ended, or where the page cancelled it,
-  // while `dragend` isn't heard from an element that has left the page.
+  // drag is over at its `dragend`, or as the pointer next moves over the page, since none is
+  // heard where the page cancelled the drag or the element has left.
   let own = false;
   const capture = { capture: true, signal };
   window.addEventListener("dragstart", () => (own = true), capture);
-  window.addEventListener("pointermove", () => (own = false), capture);
+  for (const over of ["dragend", "pointermove"])
+    window.addEventListener(over, () => (own = false), capture);
   // Put last on the window again as each event begins, so the page's own code, whenever it
   // began listening, has gone first.
   const hearLast = <K extends "paste" | "dragover" | "drop">(

@@ -172,19 +172,27 @@ test(
       expect(await drop(page, "#words", held)).toEqual([false, false]);
     });
     await test.step("a picture of the page's own is no new file, until its drag is over", async () => {
-      await page
-        .locator("#p0")
-        .evaluate((node) =>
-          node.dispatchEvent(new DragEvent("dragstart", { bubbles: true })),
-        );
-      const pictured = { files: [PICTURE] };
-      expect(await drop(page, "#p0", pictured)).toEqual([false, false]);
-      await page.mouse.move(6, 6);
-      await page.mouse.move(8, 8);
-      expect(await drop(page, "#p0", pictured)).toEqual([true, true]);
-      await expect(field).toBeFocused();
-      await expect(pictures).toHaveCount(2);
-      await leave(page);
+      const drag = (type: string) =>
+        page
+          .locator("#p0")
+          .evaluate(
+            (node, type) => node.dispatchEvent(new DragEvent(type, { bubbles: true })),
+            type,
+          );
+      // The page hears no end of a drag that it cancelled, and the pointer then moves.
+      for (const [ends, count] of [
+        [() => drag("dragend"), 2],
+        [() => page.mouse.move(8, 8), 3],
+      ] as const) {
+        await page.mouse.move(6, 6);
+        await drag("dragstart");
+        expect(await drop(page, "#p0", { files: [PICTURE] })).toEqual([false, false]);
+        await ends();
+        expect(await drop(page, "#p0", { files: [PICTURE] })).toEqual([true, true]);
+        await expect(field).toBeFocused();
+        await expect(pictures).toHaveCount(count);
+        await leave(page);
+      }
     });
     await test.step("nothing goes to the page behind a dialog", async () => {
       await page.evaluate(() =>
@@ -198,10 +206,10 @@ test(
       await expect(page.locator("#in-dialog")).not.toBeFocused();
     });
     // None of it went to the box the user had left, which takes the next.
-    await expect(pictures).toHaveCount(2);
+    await expect(pictures).toHaveCount(3);
     await paste(page, held);
     await expect(field).toBeFocused();
-    await expect(pictures).toHaveCount(3);
+    await expect(pictures).toHaveCount(4);
     await expect(field).toHaveJSProperty("value", "See this: door");
   },
 );

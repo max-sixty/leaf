@@ -3085,11 +3085,15 @@ img[data-lf-media-zoom] {
 /* What a list says in its rows' place when it has none, such as that nothing matches
    a search or that its rows are still to come (`.lf-rows-empty`): a muted line where
    the first row would stand, starting where the rows' marks do, so it reads as the
-   list's one line rather than a notice about it. */
+   list's one line rather than a notice about it. Under a group's rows it keeps the gap
+   a band would, or it would read as one more of them. */
 .lf-rows-empty {
   margin: 0;
   padding: 5px 8px;
   color: var(--lf-muted);
+}
+.lf-rows-group:not(:empty) + .lf-rows-empty {
+  margin-block-start: var(--lf-sp-1);
 }
 /* A note is the author's prose about a source line, not another source line. It is a
    small card under its line, placed at the line's code column by its host

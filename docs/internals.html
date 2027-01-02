@@ -2621,10 +2621,12 @@ flowchart TD
                     <td><code>observations.jsonl</code></td>
                     <td>
                       A diagnostic trace of requests, Leaf’s commands and hooks, and
-                      which kind of control the user acts on and when, without the words
-                      they type, how long each passage was on their screen, each change
-                      in what the agent was doing, and the Git commit and branch each
-                      revision was written against. The page’s Time and Unseen views
+                      which kind of control the user acts on and when, how long each
+                      passage was on their screen, each change in what the agent was
+                      doing, and the Git commit and branch each revision was written
+                      against. Browser interaction rows omit what you type, paste or
+                      select unless you set
+                      <code>full_trace = true</code>. The page’s Time and Unseen views
                       read when it was on screen, which passages, and what the agent was
                       doing
                     </td>

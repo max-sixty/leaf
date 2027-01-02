@@ -146,9 +146,11 @@ and scripts in `page/`, linked as `/page/styles.css`, so later edits stay focuse
 - Put a `data` or `markdown` widget body in `<script type="text/plain">` unescaped, or in
   `<pre>` with `&`, `<`, and `>` escaped. Use `<pre>` inside thread replies or when the
   text contains `</script>`.
-- Put prose the user will send elsewhere, such as an email or team message, in an editable
-  draft on the page—even when asked in a thread—so there is one canonical copy to edit and
-  link to. The words of a document they send as a file stay in the file
+- Put whatever the user will print, send or hand over on the page itself, even when they
+  ask for a file or ask in a thread: prose such as an email in an editable draft, and a
+  laid-out piece as it will print, in HTML rather than a picture so that they can comment
+  on its words. Make any file of it from that copy, and again after each change. The words
+  of a document that the user keeps or sends as a file of its own stay in that file
   (`authoring-files.md`).
 - Wrap wide drawings, pictures, videos, or timelines in `.lf-scroll`. On unthemed pages,
   wrap wide `<table>`s too; themed tables scroll automatically.

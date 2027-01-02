@@ -1,6 +1,8 @@
 Third-party licenses for acorn
 
 ===== acorn 8.19.2 (MIT) =====
+Source: https://github.com/acornjs/acorn
+
 MIT License
 
 Copyright (C) 2012-2022 by various contributors (see AUTHORS)

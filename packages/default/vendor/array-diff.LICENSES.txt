@@ -1,6 +1,8 @@
 Third-party licenses for array-diff
 
 ===== diff 10.0.1 (BSD-3-Clause) =====
+Source: https://github.com/kpdecker/jsdiff
+
 BSD 3-Clause License
 
 Copyright (c) 2009-2015, Kevin Decker <kpdecker@gmail.com>
@@ -32,6 +34,8 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ===== node-diff3 4.0.0 (MIT) =====
+Source: https://github.com/bhousel/node-diff3
+
 ### The MIT License (MIT)
 
 diff function extracted from Project Synchrotron.

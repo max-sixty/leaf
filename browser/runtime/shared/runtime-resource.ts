@@ -13,7 +13,9 @@ export const layerRoot = (doc: Document | DocumentFragment | Element) => {
   return entry?.dataset.lfEntry?.replace(/leaf\.js$/, "") ?? "";
 };
 
-const readDelivery = () => {
+/** How this document is delivered: its offline marker and payload, and where Leaf's files
+ *  are. A function, as a library that bundles this module loads without a document. */
+export const documentDelivery = () => {
   const root = layerRoot(document);
   const marker = document.querySelector<HTMLScriptElement>(
     'script[type="application/json"][data-lf-runtime][data-lf-offline]',
@@ -33,9 +35,3 @@ const readDelivery = () => {
     },
   };
 };
-
-let delivery: ReturnType<typeof readDelivery> | undefined;
-/** How this document is delivered: its offline marker and payload, and where Leaf's files
- *  are. Read at the first call, as a library that bundles this module loads without a
- *  document, and once, since an export's payload holds every file it carries. */
-export const documentDelivery = () => (delivery ??= readDelivery());

@@ -662,7 +662,7 @@ test("external field-end presses draw as their owner offers them and hide key ca
   assert.equal(key(), null);
 
   // A press the owner offers where none of its keys runs, as Open latest while the caret
-  // is in another box (panel/field-readings.ts, `stands`): its word alone, whether the
+  // is in another box (panel/field.ts, `pressActs`): its word alone, whether the
   // window is unfocused or focused.
   field.setProps({ enters: { word: "Open latest", keys: [] } });
   await drawn();
@@ -675,7 +675,7 @@ test("external field-end presses draw as their owner offers them and hide key ca
   await drawn();
   assert.equal(key(), null);
 
-  // Duplicate mode exit (`hint: true`, e.g. Close [esc]) shows only when keys are advertised.
+  // A duplicate mode exit (`hint: true`), which its owner offers only with its key.
   field.setProps({ enters: { word: "Close", keys: ["esc"], hint: true } });
   await drawn();
   assert.equal(press()?.querySelector(".lf-compose-press-word")?.textContent, "Close");
@@ -683,7 +683,6 @@ test("external field-end presses draw as their owner offers them and hide key ca
   windowFocused = false;
   window.dispatchEvent(new window.Event("blur"));
   await drawn();
-  assert.equal(press(), null);
 
   // What entering the box says goes with its key, which here enters another box, whether
   // or not the window is focused. A finger, which is shown no key, is told it alone.

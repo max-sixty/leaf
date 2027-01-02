@@ -1239,8 +1239,16 @@ export const PLACES: readonly Place[] = [
     name: "box-pointed",
     page: "thread",
     put: putBoxPointed,
-    mark: found("#p-17"),
+    mark: found("#p-20"),
     around: { between: "p-20" },
+    engines: CHROMIUM,
+  },
+  {
+    name: "selected-down",
+    page: "thread",
+    put: putSelected("#p-20", 450),
+    mark: found("#p-20"),
+    around: PAGE_ABOVE,
     engines: CHROMIUM,
   },
   {

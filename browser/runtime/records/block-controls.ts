@@ -2,7 +2,7 @@
    top-right corner, and the link at the start of a heading the page gives an address,
    whose press copies the page's URL ending in that address's fragment. A block a widget
    draws as its own notation, such as a code listing or a draft's toolbar, draws its own
-   Copy with it (`actionPress` with `PresentCopy`).
+   Copy with it (`buttonView` with `PresentCopy`).
 
    The view that draws a Source supplies its blocks: it draws, on every `pre` holding
    code and every heading but those of a live sample, an attribute holding the block's
@@ -74,7 +74,7 @@ import { focusDestination, focused, tabStep } from "../dom/focus.js";
 import { PRESSES } from "../dom/control-selectors.js";
 import { onPress } from "../dom/press.js";
 import { PresentCopy } from "../transport/copy-control.js";
-import { actionPress, type PressButton } from "../lib/controls.js";
+import { buttonView, type PressButton } from "../lib/controls.js";
 import { contents, listenEvents, Press } from "../lib/effect-helpers.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
 import { layoutPx } from "../lib/dom-diff.js";
@@ -408,7 +408,7 @@ const BlockControl = Html.component({
       : null;
     if (!measure?.addressed) return stand.children([keys]);
     const words = WORDS[kind];
-    const face = actionPress(
+    const face = buttonView(
       h,
       words.role,
       kind === "code"
@@ -672,7 +672,7 @@ export const MessageCopies = Html.component({
           ]
         : []),
       ...h.props.ids.map((id) =>
-        actionPress(
+        buttonView(
           h,
           "mark",
           "lf-code-copy",

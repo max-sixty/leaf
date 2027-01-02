@@ -431,11 +431,12 @@
                   Claude Code answers it without a terminal, in the permission mode you
                   left, and says so if something needed your approval.
                   <code>claude -c</code> opens the conversation with that answer in it.
-                  In Antigravity’s app, waits until you open the app. With other agents,
-                  the page’s server stops when its session closes. A tab left open still
-                  shows the page. What you do there waits in that tab until the server
-                  is back, so keep the tab open until then, or you may lose it. Resume
-                  the session and send it any prompt: Leaf serves the page at the same
+                  In Antigravity, waits until you open its app again or send
+                  <code>agy</code> a message. With other agents, the page’s server stops
+                  when its session closes. A tab left open still shows the page. What
+                  you do there waits until the server is back. Keep the tab open until
+                  then: closing it loses a pick, though not a comment. Resume the
+                  session and send it any prompt: Leaf serves the page at the same
                   address, and hands over whatever is still unanswered. Another session
                   can also take the page over.
                 </td>
@@ -470,9 +471,9 @@
             <strong>Half-written comments</strong> are saved as you type, and are still
             there after you reload the page or close its tab. If the page can’t be
             reached, your browser keeps them until you next open the page there. A
-            comment you sent meanwhile goes once the page is back. If you closed the tab
-            first, it returns as a draft for you to send again. While you are commenting
-            on a passage, your tab holds back any new version of it.
+            comment you send meanwhile goes once the page is back, or when you next open
+            it there. While you are commenting on a passage, your tab holds back any new
+            version of it.
           </li>
           <li id="keeps-place">
             <strong>Your reading position</strong> stays on the passage you are reading,
@@ -638,10 +639,10 @@
           key covers every Leaf page on the machine. Anyone who has a link and can reach
           the machine can read all your pages and comment as you. The agent acts on
           those comments as yours, under its usual permissions. Where Claude Code would
-          ask you first, Leaf allows its own commands, and reading and changing the
-          page’s files, unless a rule of yours asks about them. You’re still asked
-          before Claude reads any other file outside your project, and before a Leaf
-          command copies files into a page.
+          ask you first, Leaf allows most <code>leaf</code> commands, and reading and
+          changing the page’s files, unless a rule of yours asks about them. You’re
+          still asked before Claude reads any other file outside your project, and
+          before a Leaf command copies files into a page.
         </p>
         <p id="access-others">
           <strong>Another website open in your browser</strong> can’t read your pages or
@@ -840,8 +841,8 @@
             >
           </li>
           <li id="machine-project">
-            <code>.leaf</code> in your project holds the pages that Codex makes. Git
-            ignores it.
+            <code>.leaf</code> in your project holds the pages that Codex and
+            Antigravity make instead. Git ignores it.
           </li>
           <li id="machine-trace">
             <code>observations.jsonl</code> and <code>observations/</code>, in a page’s
@@ -947,16 +948,16 @@
           <li id="instructions-calls">
             <strong>Model calls Leaf makes itself</strong>, through your agent’s login.
             With every agent, one short call names each thread you start. It sends your
-            first message and the words it is about. In Claude Code there are more.
-            Three send the whole conversation to the model again: one writes the line
-            saying what the agent is doing, one summarizes a long exchange, and one
-            checks the page after each turn. If the check finds a question missing from
-            the page, a short call to Opus writes it. If it finds a passage out of date,
-            Leaf changes a few words itself. For a larger fix, in auto or bypass mode, a
-            copy of the session with its tools may correct the page.
-            <a href="/using/#turn-off">Turning parts off</a> says how to stop these
-            calls. A widget or script on a page can ask a model through the same login
-            too. The exact prompts are in
+            first message, the words it is about and the titles of the page’s other open
+            threads. In Claude Code there are more. Three send the whole conversation to
+            the model again: one writes the line saying what the agent is doing, one
+            summarizes a long exchange, and one checks the page after each turn. If the
+            check finds a question missing from the page, a short call to Opus writes
+            it. If it finds a passage out of date, Leaf changes a few words itself. For
+            a larger fix, in auto or bypass mode, a copy of the session with its tools
+            may correct the page. <a href="/using/#turn-off">Turning parts off</a> says
+            how to stop these calls. A widget or script on a page can ask a model
+            through the same login too. The exact prompts are in
             <a href="/internals/#forks">Leaf’s internals</a>.
           </li>
         </ul>

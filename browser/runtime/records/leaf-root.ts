@@ -97,14 +97,18 @@ export function planRevision(
     const next = drawnByKey.get(drawn.src.key);
     return drawn.at === element ? next !== undefined : next === drawn.src;
   };
-  // Whether the revision settles a question `node` stands in: a widget over it asks
-  // and won't as the revision writes it. Settled, a widget drops the
-  // fields that took its answer.
-  const settles = (node: Node) => {
+  // Whether the revision takes `node` from the user where it stands, by what it writes on
+  // something over it: it settles a question, whose widget then drops the fields that took
+  // its answer, or closes a disclosure.
+  const shuts = (node: Node) => {
     for (let at: Node | null = node; at; at = composedParentNode(at)) {
       const src = drawnFrom(at);
-      const next = src && registry[src.tag]?.question && drawnByKey.get(src.key);
-      if (next && stillAsks(src.attrs) && !stillAsks(next.attrs)) return true;
+      const next = src && drawnByKey.get(src.key);
+      if (!next) continue;
+      if (registry[src.tag]?.question && stillAsks(src.attrs) && !stillAsks(next.attrs))
+        return true;
+      if (src.tag === "details" && "open" in src.attrs && !("open" in next.attrs))
+        return true;
     }
     return false;
   };
@@ -117,7 +121,7 @@ export function planRevision(
     if (!node?.isConnected) return false;
     const drawn = drawnOver(node);
     if (!drawn) return true;
-    if (settles(node)) return false;
+    if (shuts(node)) return false;
     const { at, src } = drawn;
     const next = drawnByKey.get(src.key);
     if (next === src) return true;
@@ -166,13 +170,21 @@ const INLINE_SCRIPT_MARK = "leaf.headScript";
  *  (state/page-source.js, `pageScriptsRan`). A seat's region presents only once the draw
  *  that shows its widget has committed (host/widget-host.js, `MarkRendered`), and a script
  *  runs in a task after the one that adds it, so the first script reads the page as that
- *  draw left it. By then the document has said `DOMContentLoaded`, and `load` unless a
- *  file is still on its way, and much page code starts on one of them. So what it has
- *  said is said again once every script has started. */
+ *  draw left it. Much page code starts on `DOMContentLoaded` or `load`. The first script
+ *  waits for the document to say the first, which can come after the page is drawn, and the
+ *  second has come too unless a file is still on its way. So what the document has said is
+ *  said again once every script has started. */
 export async function runHeadScripts(scripts: readonly ExtractedScript[]) {
   await whenApplicationPresented();
   if (scripts.length) {
     const releaseHold = holdRendering();
+    const [arrival] = performance.getEntriesByType(
+      "navigation",
+    ) as PerformanceNavigationTiming[];
+    if (arrival?.domContentLoadedEventStart === 0)
+      await new Promise((said) =>
+        document.addEventListener("DOMContentLoaded", said, { once: true }),
+      );
     // A document's `load` waits for its frames, and a frame whose document is open never
     // finishes, so a `load` still to come can't land among the scripts, as Firefox's does
     // while an `import()` started before it is fetching. A document without an origin,

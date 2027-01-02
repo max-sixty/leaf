@@ -22,6 +22,7 @@ interface PackageCheckReport {
     readonly code: string;
     readonly at?: string;
     readonly severity: string;
+    readonly text: string;
     readonly values: Readonly<Record<string, unknown>>;
   }>;
   readonly browser: {
@@ -213,7 +214,6 @@ describe("render/widget-quality (`package check --render`)", () => {
         const [thrown, ...others] = yield* widgetFindings(pkg, env);
         assert.deepStrictEqual(others, []);
         assert.strictEqual(thrown!.code, "unreadable-examples");
-        assert.notProperty(thrown!.values, "made_up_text");
         assert.include(String(thrown!.values["error"]), "no way to draw Attic, Barn");
 
         yield* writeFiles(pkg, {
@@ -227,31 +227,35 @@ describe("render/widget-quality (`package check --render`)", () => {
           ["contract-example"],
         );
 
-        // Refusing text the check made up is no fault of the widget's. The advice names
-        // only the widget that refused it.
+        // Refusing text that only the contract's example gave is no fault of the widget's,
+        // and its example can give it text it reads.
         const { "lf-rooms": declared } = roomsRegistry();
         const text = { ...declared.inputs.rooms, contract: "text-document" };
-        const refuses = { ...declared, inputs: { rooms: text } };
-        const reads = {
-          ...refuses,
-          inputs: { text: { ...text, property: "text" } },
-          example: '<lf-reads id="reads" source="words"></lf-reads>',
+        const module = (yield* readWidgetFixture("throws-on-data"))
+          .replaceAll("rooms:", "value:")
+          .replace("h.props.rooms", "h.props.value")
+          .replace("if (rooms)", 'if (rooms && String(rooms) !== "Attic")')
+          .replace('rooms.join(", ")', "String(rooms)");
+        const given = {
+          ...declared,
+          content: "data",
+          inputs: { value: { ...text, property: "value" } },
         };
-        const readsModule = (yield* readWidgetFixture("throws-on-data"))
-          .replaceAll("rooms:", "text:")
-          .replace("h.props.rooms", "h.props.text")
-          .replace("if (rooms)", "if (!h)");
         yield* writeFiles(pkg, {
-          "registry.json": JSON.stringify({ "lf-rooms": refuses, "lf-reads": reads }),
-          "widgets/lf-reads.js": readsModule,
+          "registry.json": JSON.stringify({ "lf-rooms": given }),
+          "widgets/lf-rooms.js": module,
         });
-        assert.deepStrictEqual(
-          (yield* widgetFindings(pkg, env)).map((f) => [
-            f.code,
-            f.values["made_up_text"],
-          ]),
-          [["unreadable-examples", ["<lf-rooms>"]]],
-        );
+        const [refused, ...rest] = yield* widgetFindings(pkg, env);
+        assert.deepStrictEqual(rest, []);
+        assert.strictEqual(refused!.code, "unreadable-examples");
+        assert.include(refused!.text, "leave what the widget says");
+
+        const example =
+          '<lf-rooms id="rooms"><script type="text/plain">Attic</script></lf-rooms>';
+        yield* writeFiles(pkg, {
+          "registry.json": JSON.stringify({ "lf-rooms": { ...given, example } }),
+        });
+        assert.deepStrictEqual(yield* widgetFindings(pkg, env), []);
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 

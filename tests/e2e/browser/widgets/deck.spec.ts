@@ -179,7 +179,11 @@ test("the end of the pass lists each answer, focuses review by keyboard, and a r
     "Ship the beta?",
     "Post the notes?",
   ]);
-  await expect(recap.locator("span")).toHaveText(["Yes", "Waiting on me", "No"]);
+  await expect(recap.locator(":scope > span")).toHaveText([
+    "Yes",
+    "Waiting on me",
+    "No",
+  ]);
 
   // Enter on the focused end-frame button steps back into the remaining card.
   await page.keyboard.press("Enter");
@@ -200,6 +204,42 @@ test("the end of the pass lists each answer, focuses review by keyboard, and a r
   await expect(page.locator(SHOWN)).toHaveCount(0);
   await recap.getByRole("link", { name: "Keep Redis?" }).click();
   await openCard(page, "store-ask");
+});
+
+test("a card's marks stay in the summary while another question on it waits", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Deck",
+      '<h1>Before the release</h1><lf-deck id="deck">' +
+        card("store", "Keep Redis?") +
+        `<section id="both">${card("beta", "Ship the beta?")}${card("docs", "Ship the docs?")}</section>` +
+        "</lf-deck>",
+    ),
+  );
+  await openPage(page, served.url);
+  await answer(page, "store-yes");
+  await openCard(page, "both");
+  await answer(page, "beta-no");
+  await forward(page, "Summary");
+  const said = page.locator("lf-deck .lf-deck-recap > li > span");
+  await expect(said).toHaveText(["Yes", "No · Waiting on me"]);
+
+  await served.appendEvent({
+    kind: "comment",
+    author: "agent",
+    agent: "Claude",
+    revision: 1,
+    question: true,
+    text: "For how long?",
+    anchor: { element: "store-choice" },
+  });
+  await expect(said).toHaveText(["Yes · Waiting on me", "No · Waiting on me"]);
+  await expect(page.locator("lf-deck .lf-deck-end")).toContainText(
+    "2 cards waiting on me.",
+  );
 });
 
 test("a recap row opens a card with no id of its own", async ({ page, serve }) => {

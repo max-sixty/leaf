@@ -204,7 +204,10 @@ html:not([data-lf-interactive]) [data-lf-view] {
       }
       html[data-lf-interactive]
         body:not([data-lf-go-to-active])
-        lf-toc[data-lf-toc-covered]:not(:hover, :focus-within) {
+        lf-toc[data-lf-toc-covered]:not(
+          :hover:not([data-lf-toc-strayed]),
+          :focus-within
+        ) {
         opacity: 0;
         z-index: 0;
       }
@@ -333,24 +336,17 @@ html:not([data-lf-interactive]) [data-lf-view] {
         opacity: 0;
         transition: opacity var(--lf-motion-fold) ease-out;
       }
-      lf-toc:is(:hover, :focus-within) [data-lf-toc-on],
-      lf-toc:is(:hover, :focus-within) .lf-toc-rows::after {
+      lf-toc:is(:hover:not([data-lf-toc-strayed]), :focus-within) [data-lf-toc-on],
+      lf-toc:is(:hover:not([data-lf-toc-strayed]), :focus-within) .lf-toc-rows::after {
         opacity: 1;
         pointer-events: auto;
       }
-      /* Go-to reads what shows as it arms, so nothing fades in for it. What it shows over
-         a resting pointer doesn't take the pointer, or it would stay, hovered, once Go-to
-         ends. */
-      body[data-lf-go-to-active] lf-toc[data-lf-toc-covered]:not(:hover),
-      body[data-lf-go-to-active]
-        lf-toc[data-lf-toc-covered]:not(:hover)
-        .lf-toc-link::before {
-        pointer-events: none;
-      }
+      /* Go-to reads what shows as it arms, so nothing fades in for it. */
       @scope (body[data-lf-go-to-active] lf-toc) {
         :scope:is(lf-toc) [data-lf-toc-on],
         :scope:is(lf-toc) .lf-toc-rows::after {
           opacity: 1;
+          pointer-events: auto;
           transition: none;
         }
       }

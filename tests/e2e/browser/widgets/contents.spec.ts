@@ -561,6 +561,7 @@ test("pointing at the map shows its words over the page", async ({ page, serve }
       () => page.keyboard.press("Shift+Tab"),
       () => focusInPage.call("releaseFocus", page),
     ],
+    [() => page.keyboard.press("g"), () => page.keyboard.press("Escape")],
     [() => page.mouse.move(34, 60), () => page.mouse.move(900, 60)],
     [() => page.mouse.move(0, 400), () => page.mouse.move(900, 60)],
   ] as const) {
@@ -617,6 +618,10 @@ test(
       await expect(word).toHaveCSS("opacity", "0");
       await page.keyboard.press("g");
       await expect(word).toHaveCSS("opacity", "1");
+      // A letter for the title and for each section.
+      await expect(
+        page.locator('.lf-go-to-hint[data-lf-hint-code][data-lf-go-to-kind="Link"]'),
+      ).toHaveCount(2);
       await page.keyboard.press(key);
       await expect(word).toHaveCSS("opacity", "0");
     };

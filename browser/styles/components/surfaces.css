@@ -660,16 +660,17 @@ summary {
    boxes in the flow, among the rows they are about. */
 [data-lf-scrollable="end"]
   .lf-page-thread:not([data-lf-thread-surface] .lf-page-thread) {
-  /* The row ends the box, so it stands at one place at the end and further up. */
-  padding-block-end: 0;
+  /* Its words stand as far in as a card's. The row ends the box, so it stands at one
+     place at the end and further up. */
+  padding: var(--lf-thread-frame) var(--lf-thread-frame) 0;
   .lf-thread-reply {
     position: sticky;
     inset-block-end: 0;
     /* Its ground is as wide as the messages' (`--lf-transcript-start`) and fades in over
        the last message's half-gap, so what passes under is gone before it meets the box.
        The scroller's own fade would thin the box too, so none is drawn here (controls.css). */
-    margin: -12px calc(-1 * var(--lf-sp-1)) 0;
-    padding: 12px var(--lf-sp-1) var(--lf-sp-2);
+    margin: -12px calc(-1 * var(--lf-thread-frame)) 0;
+    padding: 12px 0 var(--lf-sp-2);
     background: linear-gradient(transparent, var(--lf-surface) 8px);
     [data-lf-scrollable="end"]:has(&) {
       --lf-more-down: initial;
@@ -736,8 +737,8 @@ summary {
 .lf-thread-transcript {
   /* A message's ground runs to the sides of its thread, as in a package's reader, where
      no surface says otherwise. */
-  --lf-transcript-start: calc(var(--lf-thread-text-inset) + var(--lf-sp-1));
-  --lf-transcript-end: var(--lf-sp-1);
+  --lf-transcript-start: calc(var(--lf-thread-text-inset) + var(--lf-thread-frame));
+  --lf-transcript-end: var(--lf-thread-frame);
   min-width: 0;
   padding-inline-start: var(--lf-thread-text-inset);
   padding-inline-end: 0;

@@ -1712,7 +1712,7 @@ test.describe("the summary", () => {
     await listPages(page, PAGES);
     await openPage(page, withPage(served.url, "summary"));
     const { view, list, row, rows, title } = summaryOf(page);
-    const resolved = list.getByRole("heading", { name: "Resolved" });
+    const resolved = list.getByRole("button", { name: "Resolved" });
     const stood = await rows.allInnerTexts();
     const middle = stood.findIndex((words) => words.includes("which bracket fits?"));
 
@@ -1742,7 +1742,9 @@ test.describe("the summary", () => {
 
     await page.reload();
     await waitUntilReady(page);
-    await expect(resolved).toBeVisible();
+    await expect(resolved).toHaveText("Resolved1");
+    await expect(row("which bracket fits?")).toHaveCount(0);
+    await resolved.click();
     await expect(rows.last()).toContainText("which bracket fits?");
   });
 

@@ -1044,9 +1044,13 @@ lf-fleet {
       padding-block: var(--lf-sp-2);
     }
 
-    /* As wide as the rows, past what a page's own headings measure. */
-    h3 {
-      max-inline-size: none;
+    /* Its name stands over the rows' own, and its arrow over their marks. */
+    .lf-rows-group > .lf-rows-head > .lf-fleet-band-toggle {
+      padding-inline: calc(var(--lf-sp-2) + var(--lf-fleet-lead) + 8px) var(--lf-sp-3);
+
+      &::before {
+        inset-inline-start: calc(var(--lf-sp-2) + (var(--lf-fleet-lead) - 0.8em) / 2);
+      }
     }
 
     .lf-row-lead {
@@ -1158,22 +1162,17 @@ lf-fleet {
 
   .lf-fleet-about {
     display: block;
-    padding-inline-start: 12px;
+    padding-inline-start: 15px;
     color: var(--lf-muted);
     font: var(--lf-font-small);
   }
 
-  /* The box under the list, and the words in it, stand where a thread's own do, inside the
-   * padding its messages have. */
+  /* The box under the list stands where a thread's own does. */
   .lf-fleet-foot {
     grid-row: 3;
     box-sizing: border-box;
     max-inline-size: calc(46rem + 2 * var(--lf-sp-2));
-    padding: var(--lf-sp-1) calc(var(--lf-sp-2) + var(--lf-sp-1)) var(--lf-sp-2);
-
-    leaf-text {
-      padding-inline-start: 7px;
-    }
+    padding: var(--lf-sp-1) var(--lf-sp-2) var(--lf-sp-2);
   }
 
   .lf-fleet-popover {

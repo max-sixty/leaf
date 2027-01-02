@@ -140,6 +140,8 @@ leaf-composition-field,
   display: flex;
   align-items: baseline;
   gap: 0.25em;
+  flex: 1;
+  min-width: 0;
   block-size: 1lh;
   white-space: nowrap;
   user-select: none;

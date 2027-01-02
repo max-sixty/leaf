@@ -193,7 +193,8 @@ lf-fleet {
   .lf-fleet-list {
     flex: 1 1 0;
     min-block-size: 0;
-    padding-block-end: var(--lf-sp-2);
+    --lf-rows-foot: var(--lf-sp-2);
+    padding-block-end: var(--lf-rows-foot);
     display: flex;
     flex-direction: column;
   }
@@ -215,18 +216,6 @@ lf-fleet {
   .lf-fleet-band {
     display: flex;
     flex-direction: column;
-  }
-
-  /* On the head rather than the band, so a band arriving above doesn't change an
-   * ancestor's margin and suppress scroll anchoring (controls.css, .lf-rows-group). */
-  .lf-fleet-band + .lf-fleet-band > .lf-rows-head {
-    margin-block-start: var(--lf-sp-1);
-  }
-
-  /* A folded band that ends the list takes up the list's foot padding, so it meets the
-   * rail's bottom edge once the list is scrolled to its end. */
-  .lf-fleet-band:last-child > .lf-rows-head:last-child {
-    margin-block-end: calc(-1 * var(--lf-sp-2));
   }
 
   .lf-fleet-band > .lf-rows-head,
@@ -335,13 +324,19 @@ lf-fleet {
      * its scroll anchor in Chromium, and lose its place as a band arrives above. */
     overflow-anchor: none;
 
+    /* As on a page (Leaf's controls.css), a session at work looks no larger than a
+     * finished one. */
     > .lf-fleet-halo {
       position: absolute;
-      inset: calc(50% - 8px);
+      inline-size: 190%;
+      block-size: auto;
     }
 
     > .lf-fleet-unread {
       position: relative;
+      inline-size: 100%;
+      block-size: 100%;
+      scale: 0.7;
     }
   }
 

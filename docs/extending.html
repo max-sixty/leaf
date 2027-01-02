@@ -479,8 +479,8 @@ leaf package check packages/signoff --render</code></pre>
             <p>
               This is the whole <code>registry.json</code> of another widget,
               <code>lf-verdict</code>, which asks whether to ship a release. The
-              <code>lf-signoff</code> that <code>package init</code> wrote is the same
-              without <code>visual</code>.
+              <code>lf-signoff</code> that <code>package init</code> wrote has the same
+              shape, with other names and no <code>visual</code>.
             </p>
             <pre id="verdict-registry"><code class="language-json">{
   "lf-verdict": {
@@ -744,15 +744,15 @@ leaf package check packages/signoff --render</code></pre>
               <code>"task": true</code>. For one that should work while the agent is
               busy, name a script of the package instead, as in
               <code>"runs": "start.ts"</code>. The page’s server runs it on each press,
-              with the page’s directory and the event’s id. Only a package selected by
-              name can declare one, and previews and exported copies run none.
+              with the page’s directory and the event’s id. It runs only on a page that
+              selects the package by name; previews and exported copies run none.
             </p>
             <p id="record-invalidated">
               Answers carry over to later versions of the page. To ask again, the agent
-              adds the attribute <code>invalidated</code> to the element it changed. A
-              widget’s tag takes that attribute without declaring it. The elements
-              inside a widget, and a list the user puts in order, need it in
-              <code>attributes</code>, as <code>{"type": "boolean"}</code>.
+              adds the attribute <code>invalidated</code>. A widget’s tag takes that
+              attribute without declaring it. The elements inside a widget, and a list
+              the user puts in order, need it in <code>attributes</code>, as
+              <code>{"type": "boolean"}</code>.
             </p>
           </section>
           <section id="theme">
@@ -762,7 +762,7 @@ leaf package check packages/signoff --render</code></pre>
               no other file, so make the directory yourself. The three colors below
               recolor most of what Leaf draws in the page, since it mixes its borders,
               muted text and surfaces from them. Leaf’s panel, thread cards, comment box
-              and dialogs keep Leaf’s own background, which
+              and dialogs keep Leaf’s own fonts, and its own background, which
               <code>--lf-box-paper</code> sets. The green in Questions is
               <code>--lf-ok</code> and, for its words, <code>--lf-ok-ink</code>.
             </p>
@@ -780,10 +780,10 @@ h3 {
               A page can select your theme after <code>reading</code>, Leaf’s own, and
               then yours needs only what it changes. Selected alone, yours starts from
               the browser’s defaults, so it also needs
-              <code>color-scheme: light dark</code> and the <code>body</code>’s
-              background, color and font. <code>theme.css</code> styles what the page’s
-              author wrote. To change how a widget looks, use
-              <code>overrides.css</code> (<a href="#styles-stylesheet-roles"
+              <code>color-scheme: light dark</code> and the <code>body</code>’s color
+              and font. <code>theme.css</code> styles what the page’s author wrote. To
+              change how a widget looks, use <code>overrides.css</code> (<a
+                href="#styles-stylesheet-roles"
                 >Stylesheets</a
               >).
             </p>
@@ -793,7 +793,8 @@ h3 {
             <p>
               <code>PAGE</code> is a directory for Leaf to create. Give the package’s
               path relative to where you run the command, or starting with
-              <code>~</code>.
+              <code>~</code>. Write a path that has no slash as <code>./signoff</code>,
+              since a bare word is a package’s name.
             </p>
             <pre
               id="page-init-command"
@@ -1046,7 +1047,8 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
                 <tr>
                   <td><code>overrides.css</code></td>
                   <td>
-                    A theme’s changes to widgets and to Leaf’s Layouts, which beat every
+                    A theme’s changes to widgets and to the tokens of Leaf’s Layouts,
+                    such as <code>--lf-col</code>, which beat every
                     <code>defaults.css</code>.
                   </td>
                 </tr>
@@ -1209,14 +1211,20 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
               <code>lf-theme</code> (<code>theme.css</code>) and <code>lf-reset</code>.
               A page’s own CSS beats all of them, except what it puts in a layer named
               <code>base</code> or <code>reset</code>, and a rule on a bare
-              <code>button</code>, field, <code>details</code>, <code>pre</code> or
-              <code>code</code>, which stops at the ones Leaf draws:
+              <code>button</code>, field or <code>details</code>, which Leaf’s own
+              controls ignore. One on a bare <code>pre</code> or <code>code</code> stops
+              at Leaf’s threads, but reaches the code in widgets such as
+              <code>lf-draft</code>:
             </p>
             <figure id="cascade-figure" data-width="wide">
               <div class="lf-scroll" id="cascade-scroll">
                 <svg
                   class="lf-drawing"
-                  style="min-width: 760px"
+                  style="
+                    min-width: 760px;
+                    --lf-drawing-size: 11.5px;
+                    --lf-drawing-small-size: 10px;
+                  "
                   viewBox="0 0 760 310"
                   role="img"
                   aria-label="The page document's CSS cascade layers, highest first: the page's unlayered rules; any other layer the page names, where Tailwind's theme, components and utilities go; Leaf's widgets, controls, Layouts and drawn text; the page's base layer, where Tailwind puts preflight and the author's base rules; the theme the page selects; Leaf's clearing of form controls; and the page's reset layer, where a page can import preflight instead."
@@ -2141,7 +2149,8 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
                 width; adding <code>data-width="wide"</code> or
                 <code>data-width="available"</code> overrides it on any block. A table
                 is as wide as its columns need, up to <code>wide</code>. In a workspace,
-                every block fills its pane.
+                tables, boards and other wide blocks fill their pane, and prose keeps
+                its measure.
               </p>
               <p id="column-bound">
                 <code>data-scrollable</code> caps a log, feed, or long listing to a
@@ -2587,8 +2596,8 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
               <pre id="workspace-markup"><code>&lt;main class="layout-workspace"&gt;
   &lt;header&gt;&lt;h1&gt;Payments alerts&lt;/h1&gt;&lt;/header&gt;
   &lt;div id="regions"&gt;
-    &lt;lf-pane label="Queue"&gt;…&lt;/lf-pane&gt;
-    &lt;lf-pane label="Alert"&gt;…&lt;/lf-pane&gt;
+    &lt;lf-pane id="queue" label="Queue"&gt;…&lt;/lf-pane&gt;
+    &lt;lf-pane id="alert" label="Alert"&gt;…&lt;/lf-pane&gt;
   &lt;/div&gt;
 &lt;/main&gt;
 

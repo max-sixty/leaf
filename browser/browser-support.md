@@ -662,7 +662,8 @@ padding from buttons.
   window.** The anchored comment box is a flex column (`annotation-chrome.css`).
 - **Typed `attr()`** (`attr(data-x type(<integer>))`) reads as nothing. The gaps in a
   message and a draft are spelled out by count instead (`rendered.css`, `draft.css`), and a
-  block's anchor name is written into its style (`records/block-controls.ts`).
+  block's anchor name is written into its style (`records/block-controls.ts`). A picture
+  takes its room only once it loads (`base.css`).
 - **`:has()` over `:empty` isn't rechecked** when text arrives in the empty element, though
   one over an attribute is. So the boxes an option's digit stands in are always
   positioned (`packages/default/styles/options.css`).
@@ -871,9 +872,9 @@ ended with the error `network`. Real speech was never transcribed in a test (Oct
 ### NVDA's reading of a page as it opens
 
 NVDA starts reading a page aloud as soon as the browser reports it loaded. Leaf's page
-has no words yet then, since they arrive in the source template and are drawn by
-script (`server/serving/delivery.ts`, `#lf-source`), so NVDA reads the address and
-stops. It does the same on a plain page that shows its words a second after loading,
+gives it no words yet then, since the copy that shows first is `inert`
+(`runtime/first-paint.ts`) and the runtime draws the rest later, so NVDA reads the
+address and stops. It does the same on a plain page that shows its words a second after loading,
 and `aria-busy` on that page until its words were drawn didn't change it. Leaf leaves
 this as it is. Heard with NVDA 2026.3 in Chrome on December 26, 2026. Recheck on that
 plain page: the gap closes when NVDA reads its words without a key.

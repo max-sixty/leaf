@@ -112,7 +112,7 @@ import { agentAtom, pageClaimedAtom, reachAtom } from "../../state/semantic-stat
 import { readAtom, type AtomRead } from "../../base/state-atom.js";
 import type { Immutable } from "../../base/snapshot.js";
 import { halo } from "../../shared/symbols.js";
-import { isNews } from "../../shared/thread-readings.js";
+import { isNews, quotedWords } from "../../shared/thread-readings.js";
 import type { ThreadRecord } from "./workflow.js";
 import type { ListedDraft } from "../drafts.js";
 import type { Said, WordPart, Words } from "../../base/voice.js";
@@ -1138,7 +1138,8 @@ export const anchorPlaceWith = (
   );
 
 // An anchor in running text, such as an accessible name or a feed's line: its place,
-// then the words it quotes, which only the marks set off from the words around them. A
+// then the words it quotes, which only the marks set off from the words around them, or
+// the term the user selected of a formula it quotes whole (`shown`). A
 // surface that draws the two apart, as a thread's quote does (thread-card.js,
 // `quoteReading`), reads `anchorPlaceWith` and the quote instead. Code that reads it
 // once, as a paint or a press does, reads `anchorLabel`.
@@ -1148,7 +1149,7 @@ export const anchorLabelWith = (
   about?: string | null | undefined,
 ): Inline =>
   joinInline(
-    [anchorPlaceWith(get, anchor, about), anchor?.quote && `“${anchor.quote}”`],
+    [anchorPlaceWith(get, anchor, about), anchor?.quote && `“${quotedWords(anchor)}”`],
     " · ",
   );
 export const anchorLabel = (

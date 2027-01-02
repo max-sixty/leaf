@@ -1084,19 +1084,21 @@
     block-size: clamp(0px, calc((var(--lf-stop-pitch) - 9px) * 0.67), 6px);
     box-shadow: 0 0 0 1.5px var(--lf-fp-surface);
   }
-  /* The halo of a stop the agent works on (controls.css, `.lf-halo`) is a band round the
-     stop, paler than the stop throughout its pulse, which also parts it from the stop as
-     it swells. The stop keeps its neighbors' shade, so a dot stands out more than work
-     does (the maintainer's choice). It takes at most a quarter of the gap to the next
-     stop, and the swell a tenth more. */
+  /* The halo of a stop the agent works on (controls.css, `.lf-halo`) is a soft light
+     inside the stop's edge. The stop keeps its neighbors' size and shade, so a dot stands
+     out more than work does (the maintainer's choice). */
   .lf-fp-field .lf-stop-halo {
-    --lf-halo-band: min(2px, calc(var(--lf-stop-pitch) * 0.12));
-    --lf-halo-swell: 1.12;
     position: absolute;
-    inset: calc(-1 * var(--lf-halo-band));
-    border-radius: calc(var(--lf-r-s) + var(--lf-halo-band));
-    border: var(--lf-halo-band) solid
-      color-mix(in srgb, var(--lf-accent) 50%, transparent);
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inset 0 0 3px 1px
+      color-mix(in srgb, var(--lf-halo-ink, var(--lf-accent)) 70%, transparent);
+  }
+  /* The stop the user is at is filled at full strength, which the accent wouldn't show
+     against. */
+  .lf-fp-field
+    .lf-stop[data-lf-current]:not([data-lf-stop="draft"], [data-lf-stop="settled"]) {
+    --lf-halo-ink: var(--lf-fp-surface);
   }
   .lf-floating-panel[data-lf-asks] {
     --lf-fp-asks: var(--lf-ink);
@@ -1539,12 +1541,12 @@
     --lf-top-covered: 0px;
     --lf-landing-room: 0px;
     --lf-rows-bleed: var(--lf-thread-pad);
-    --lf-fp-foot: 6px;
+    --lf-rows-foot: 6px;
     grid-area: 1 / 1;
     min-height: 0;
     max-height: 100%;
     overflow-y: auto;
-    padding: 8px var(--lf-rows-bleed) var(--lf-fp-foot);
+    padding: 8px var(--lf-rows-bleed) var(--lf-rows-foot);
     box-sizing: border-box;
     scrollbar-width: thin;
   }
@@ -1832,17 +1834,6 @@
     > .lf-fp-list > .lf-rows:empty + .lf-rows-empty {
       margin-block-start: 8px;
     }
-  }
-  /* The view's foot padding is room under a last row. A folded band that ends the view
-     takes it up, so the band meets the view's bottom edge as it does the sides. The
-     margin is the band's own, since a change to the view's padding as the band arrives
-     would suppress the scroll anchoring that holds the row being read (controls.css,
-     `.lf-rows-group`). */
-  .lf-fp-view .lf-rows-group:last-child > .lf-rows-head:last-child {
-    margin-block-end: calc(-1 * var(--lf-fp-foot));
-  }
-  .lf-fp-list > .lf-rows:not(:last-child):not(:empty) {
-    margin-block-end: var(--lf-sp-1);
   }
   /* Done's band sticks over the rows under it, so a view that has one states the band in
      its landing band (`--lf-top-covered`, tokens.css) and its `scroll-padding`. */

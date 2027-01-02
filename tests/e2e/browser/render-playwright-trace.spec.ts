@@ -523,6 +523,8 @@ test(
     try {
       await page.goto(served.url, { waitUntil: "commit" });
       taken.push(await held.next(), await held.next());
+      // The page the runtime draws, past the copy of its words that stands first.
+      await expect(page.locator("body > main:not([inert])")).toBeVisible();
       await expect(busy).toHaveCount(3);
       await expect(page.locator("#before")).toBeVisible();
       await expect(page.locator("#after")).toBeHidden();

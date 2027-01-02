@@ -1,6 +1,6 @@
 /* lf-open-items: calm, scannable ledger across Decisions, Recommended, In progress,
-   Calls made, Proposals, and Done. Uses hairline dividers, geometric category marks
-   paired with words, and standard Leaf control faces. */
+   Calls made, Proposals, and Done. Hairlines divide the rows, and each section's heading
+   draws its symbol in the column where a row shows its own state. */
 
 lf-open-items {
   container-type: inline-size;
@@ -87,7 +87,7 @@ lf-open-items .lf-oi-filter {
 .lf-oi-section-title {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--lf-sp-2);
   margin: 0;
   font: var(--lf-font-small);
   font-weight: 600;
@@ -176,6 +176,10 @@ lf-open-item {
   place-items: center;
   block-size: 1lh;
   color: var(--lf-muted);
+}
+
+.lf-oi-section-title .lf-oi-mark {
+  inline-size: 16px;
 }
 
 .lf-oi-symbol {
@@ -406,21 +410,26 @@ lf-open-items .lf-oi-take {
   .lf-oi-row,
   lf-open-item,
   lf-open-items .lf-oi-row-btn {
-    grid-template-columns: 16px minmax(0, 1fr);
     grid-template-areas:
-      "mark head"
-      ". body"
-      ". actions";
+      "mark head corner"
+      ". body corner"
+      ". actions actions";
     row-gap: var(--lf-sp-1);
   }
 
-  lf-open-item > :not([data-lf-gen]) {
-    grid-column: 2 / -1;
+  /* A worded press drops below the row's words; a symbol keeps the row's corner. */
+  .lf-oi-actions {
+    display: contents;
   }
 
-  .lf-oi-actions {
-    justify-content: flex-start;
-    padding-block-start: 2px;
+  .lf-oi-actions > * {
+    grid-area: actions;
+    justify-self: start;
+  }
+
+  lf-open-items .lf-oi-actions > .lf-oi-symbol-press {
+    grid-area: corner;
+    align-self: start;
   }
 
   lf-open-items .lf-oi-take {

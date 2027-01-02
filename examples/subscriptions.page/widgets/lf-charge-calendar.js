@@ -13,7 +13,7 @@ import {
 import { CANCEL, cancelled, dollars, KEEP } from "../subscriptions.js";
 
 const Message = UiSchema.TaggedEnum({
-  Pressed: { id: Schema.String, name: Schema.String, answer: Schema.String },
+  Pressed: { id: Schema.String, answer: Schema.String },
 });
 
 const WEEK = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -38,13 +38,12 @@ const ChargeCalendar = Html.component({
 }).make({
   init: () => null,
   update: {
-    Pressed: ($, { id, name, answer }) =>
+    Pressed: ($, { id, answer }) =>
       $.run(
         Invoke.make({
           to: $.props.attrs.for,
           command: "--set",
           value: String(new URLSearchParams({ [id]: answer })),
-          label: `${answer}: ${name}`,
         }),
       ),
   },
@@ -63,7 +62,7 @@ const ChargeCalendar = Html.component({
           "aria-pressed": String(gone),
           "aria-label": `Cancel ${name}, ${dollars(price)}`,
         })
-        .on("click", Message.Pressed({ id, name, answer: gone ? KEEP : CANCEL }))
+        .on("click", Message.Pressed({ id, answer: gone ? KEEP : CANCEL }))
         .children(h.span.children(name), " ", h.strong.children(dollars(price)));
     };
     return renderHost(h, (root) =>

@@ -809,8 +809,8 @@ test("a changed datum keeps its old words open when its label changes", async ({
       "The revised requirement uses automatic review.",
     ),
   );
+  await expect(card.locator(".lf-quote-label")).toContainText("Current plan");
   await rendered(page);
-  expect(await card.locator(".lf-quote-label").innerText()).toContain("Current plan");
   await expect(disclosure).toHaveAttribute("aria-expanded", "true");
   expect(await readRoom()).toEqual(opened);
   expect(opened.whole || opened.scrolls).toBe(true);

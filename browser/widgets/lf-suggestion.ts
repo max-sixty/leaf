@@ -383,24 +383,21 @@ const SuggestionMount = Mount.makeStream(
 
         const readMargin = (): ReadingOptions => {
           const outcome = current.outcome;
-          const items = entries();
           return {
             kind: "change",
             subject: subject(),
             side: "before",
-            entries: items,
-            readings: items.length
-              ? [
-                  {
-                    id: `suggestion:${current.id}`,
-                    kind: outcome ? "action" : "question",
-                    text: outcome
-                      ? `${outcome === "accept" ? "Accepted" : "Rejected"} suggested change`
-                      : "Accept or reject suggested change",
-                    activate: () => margin?.focus(focusKey(), "move"),
-                  },
-                ]
-              : [],
+            entries: entries(),
+            readings: [
+              {
+                id: `suggestion:${current.id}`,
+                kind: outcome ? "action" : "question",
+                text: outcome
+                  ? `${outcome === "accept" ? "Accepted" : "Rejected"} suggested change`
+                  : "Accept or reject suggested change",
+                activate: () => margin?.focus(focusKey(), "move"),
+              },
+            ],
           };
         };
 

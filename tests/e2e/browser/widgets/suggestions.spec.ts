@@ -39,7 +39,7 @@ import {
   told,
   waitUntilReady,
 } from "../../harness/waits.ts";
-import { claimPage, rowFor } from "../margin/helpers.ts";
+import { claimPage, openPageMap, rowFor } from "../margin/helpers.ts";
 import { unfoldedButton } from "../projection/helpers.ts";
 import { openMarginCard } from "../threads/support.ts";
 import { expectAcceptAll } from "./helpers.ts";
@@ -784,6 +784,11 @@ test("a page opened again after a decision shows plain words, and Questions undo
   await expect(words.locator("lf-old")).toBeVisible();
   await expect(words.locator("lf-new")).toBeHidden();
   await expect(marginBtn(page, "sug-refill", "undo")).toHaveCount(0);
+
+  await openPageMap(page);
+  const map = page.getByRole("dialog", { name: "Page Map", exact: true });
+  await expect(map.getByText("Rejected suggested change")).toBeVisible();
+  await page.keyboard.press("Escape");
 
   await openQuestions(page);
   const row = (await showDone(page, "Questions")).filter({ hasText: "Rejected" });

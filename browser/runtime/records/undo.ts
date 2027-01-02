@@ -1468,7 +1468,7 @@ export const makeUndo = Effect.gen(function* () {
       message === null && at ? (aimTargetAt(at)?.anchor.element ?? null) : null;
     // Both stand whether or not the page holds an undo list now, as between revisions,
     // so a list that arrives later is ordered by them.
-    const before = heldNow(readAtom);
+    const before = heldNow(read);
     discards.set([
       ...discards.peek(),
       {

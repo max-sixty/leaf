@@ -343,7 +343,7 @@ test("unifies all categories, takes recommendations, acts without duplication, d
   });
 });
 
-test("a page's rules for its own headings stop at a section's title", async ({
+test("a page's rules for its headings and buttons reach its own, ones it recommends included, and stop at a section's title", async ({
   page,
   serve,
 }) => {
@@ -351,7 +351,7 @@ test("a page's rules for its own headings stop at a section's title", async ({
     const served = await serve(
       leafPage(
         "Items",
-        `<h1>Items</h1><h3 id="mine">Mine</h3><lf-open-items id="items"><lf-open-item id="kept" kind="call" label="Kept two passes"><p>Slower, and exact.</p></lf-open-item></lf-open-items>`,
+        `<h1>Items</h1><h3 id="mine">Mine</h3><h3 id="advised" class="lf-recommended">Advised</h3><button id="pick" class="lf-recommended">Pick</button><lf-open-items id="items"><lf-open-item id="kept" kind="call" label="Kept two passes"><p>Slower, and exact.</p></lf-open-item></lf-open-items>`,
         { head: `<style>${rules}</style>` },
       ),
       { packages: ["work"] },
@@ -364,9 +364,12 @@ test("a page's rules for its own headings stop at a section's title", async ({
   };
   const plain = await faces("");
   expect(
-    await faces("h3 { margin-block: 40px 4px; color: red; font-size: 30px; }"),
+    await faces("h3, button { margin-block: 40px 4px; color: red; font-size: 30px; }"),
   ).toEqual(plain);
-  await expect(page.locator("#mine")).toHaveCSS("margin-top", "40px");
+  for (const own of ["#mine", "#advised", "#pick"]) {
+    await expect(page.locator(own)).toHaveCSS("margin-top", "40px");
+    await expect(page.locator(own)).toHaveCSS("font-size", "30px");
+  }
 });
 
 test("exhibit mode disables controls and phone width stays within viewport", async ({

@@ -271,7 +271,7 @@ test(
     await expect(sample).toHaveAttribute("data-lf-load-state", "ready");
     const frame = sample.locator("iframe");
     const child = await contentFrameOf(frame);
-    await sample.getByRole("button", { name: "Expand", exact: true }).click();
+    await pressSampleControl(sample, "Expand");
     const { width } = await boxOf(frame);
 
     await child.locator("#child-heading").click();

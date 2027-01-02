@@ -71,7 +71,7 @@ import {
 import { Reconnect } from "./reconnect";
 import { ServerControl } from "./server-control";
 import { noteSessionMove } from "./session-changes";
-import { Sessions, isTurnClosed, turnIdOf } from "./sessions";
+import { Sessions, isTurnClosed, isTurnCut, isTurnOpen, turnIdOf } from "./sessions";
 import { summaryTakeAnswer } from "./summary-fork";
 import { Thread } from "./thread";
 import {
@@ -313,6 +313,9 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
           // A new process forgets the hooks recorded so far, so it takes over first. A
           // session that never held a page has no owner to take over from.
           if (last !== null && last.owner.kind !== "unowned") {
+            if (spec.silentInterrupt && isTurnOpen(last)) {
+              yield* sessions.closeTurn(sid, { expected: last, cut: true });
+            }
             // Missing owner env skips takeover rather than failing the hook.
             const owner = yield* harnesses
               .owner(hooked)
@@ -404,7 +407,12 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
             const cwd = payload.cwd ?? null;
             unserved = yield* reconnect.serveAgain(hooked, startedMs, cwd);
           }
-          expected = yield* sessions.promptTurn(sid, turnId);
+          const last = expected?.turn;
+          const outlived =
+            last?.kind === "closed" &&
+            (isTurnCut(expected) || expected?.outlivedTurns !== undefined) &&
+            (yield* harnesses.worksPast(hooked, last.closedAt));
+          expected = yield* sessions.promptTurn(sid, turnId, outlived);
           if (expected === null || event === "TurnStart") return;
         }
 
@@ -455,11 +463,11 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
           }
         }
 
+        const endedAt =
+          payload.ended_at != null
+            ? DateTime.makeUnsafe(payload.ended_at * 1000)
+            : undefined;
         if (event === "Interrupt") {
-          const endedAt =
-            payload.ended_at != null
-              ? DateTime.makeUnsafe(payload.ended_at * 1000)
-              : undefined;
           yield* sessions.closeTurn(sid, {
             turnId,
             expected,
@@ -490,6 +498,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
             yield* sessions.closeTurn(sid, {
               turnId,
               expected,
+              endedAt,
               cut: payload.turn_cut,
             });
           }
@@ -540,7 +549,8 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
         const sid = payload.session_id ?? "";
         if (sid.length === 0) return null;
         const held = yield* claims.held(sid);
-        if (held.length === 0) return null;
+        if (held.length === 0 && payload.hook_event_name !== "SessionStart")
+          return null;
         const watching = yield* harnesses.fromHook(harnessName, sid);
         if (!(yield* harnesses.watchesBetweenTurns(watching))) return null;
 
@@ -903,7 +913,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
 
         const hooked = yield* harnesses.fromHook(harnessName, sid);
         if (yield* harnesses.standsAside(hooked)) {
-          const resumed = normalized.source === "resume";
+          const resumed = normalized.source === "resume" && !options?.watch;
           if (resumed && (yield* harnesses.watchesBetweenTurns(hooked))) {
             yield* (options?.emitStdout ?? defaultEmitStdout)(
               JSON.stringify(

@@ -58,6 +58,9 @@ Develop the work with the user on a live web page.
 With no subject in `$ARGUMENTS`, continue the work under discussion. For input Leaf
 delivers from an existing page, start at **Respond to input** on that page.
 
+Where your `run_command` tool takes `BypassSandbox`, set it to `true` on every `leaf`
+command.
+
 When the user returns to work an earlier session put on a page, or asks about something
 they wrote there, run `leaf server start <page>` first (`leaf page list` finds the page).
 Until you do, their input goes to the old session or waits even while the page is open.
@@ -113,9 +116,9 @@ asking widget or `--question`—before mentioning it in headings, chat, or statu
 Give new work a new directory, even on a subject that another page covers, since writing
 into that page's replaces it. Store it where it lasts, because it holds comments and
 decisions: usually `~/.local/state/leaf/pages/<slug>/`, or `.leaf/<slug>/` inside the
-project when a sandbox blocks home writes (Leaf hides `.leaf/` from Git). Avoid `/tmp` and
-remember that `git clean -x` or worktree removal deletes hidden directories, so export
-anything that must outlive the directory.
+project in Antigravity or when a sandbox blocks home writes (Leaf hides `.leaf/` from
+Git). Avoid `/tmp` and remember that `git clean -x` or worktree removal deletes hidden
+directories, so export anything that must outlive the directory.
 
 Check available packages (bundled and user-installed) and select the ones that fit:
 
@@ -210,28 +213,31 @@ there).
 
 ## End the turn
 
-From the first handoff on, let the page carry the options, findings, and results—do not
-duplicate them in chat. Keep your closing message to two or three sentences: what is ready
-or done, what is the user's next step (if any), and any caveat before relying on it:
+From the first handoff on, let the page carry the options, findings, answers, and
+results—do not duplicate them in chat. End each turn by what happened in it:
 
-- “Three ways to page the orders list are ready to compare: <url>. Pick one and I'll
-  build it with tests, uncommitted. Nothing in the repository has changed yet.”
-- “Paging by cursor is built, uncommitted on `main`, and its tests pass: <url>. I haven't
-  run it against production data. The page asks whether to commit it.”
+- **You did or ran something outside the page, something failed, a decision breaks
+  something, or you asked the user something new**: say that first, in two or three
+  sentences, even where a thread says it too. End with the page's exact `url` (or
+  `sidecar_url` when printed): “Paging by cursor is built, uncommitted on `main`, and its
+  tests pass. It breaks saved links to page numbers. The page asks whether to commit it:
+  <url>”
+- **You only answered or edited the page**: one short line, such as “Answered on the page.”
 
-The user may read only the latest of these messages. So until they have answered or read
-it, each one also names what still waits on them and any news that changes something they
-decided, such as what it breaks, even where a thread or an earlier message says so.
+The user may read only the latest of these messages. So until they have read what a decision
+of theirs breaks, end every one with it, whatever the turn did: “Renamed the file. Paging by
+cursor still breaks saved links to page numbers: <url>”
 
-Put follow-on questions (such as whether to commit) on the page. End Claude Code
-background sessions (`$CLAUDE_JOB_DIR`) with their status line
+Put follow-on questions (such as whether to commit) on the page. In a Claude Code
+background session (`$CLAUDE_JOB_DIR`), put its status line last, after the `url`
 (`references/harnesses.md`, "Background sessions").
 
 Then end your turn. Your harness watches held pages and delivers input mid-turn or wakes
 you when idle; run `leaf wait` or `leaf server run` only when Leaf tells you to. Leave the
 page up when its work is finished, even after "that's all for this one", because closing
 it kills the link the user may come back to. Close it only when they ask for the page
-itself to go (`references/page-checkpoints.md`, "Ending").
+itself to go (`references/page-checkpoints.md`, "Ending"), and keep its folder even then:
+it holds their comments and answers, which are theirs and not part of what you made.
 
 ## While planning
 

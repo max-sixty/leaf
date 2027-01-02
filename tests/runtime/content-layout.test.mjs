@@ -1,7 +1,7 @@
 /* Authored margin content layout is inert until its scoped layer opens it and owns no annotation geometry. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Effect, Exit, Scope } from "/vendor/effect-ui.js";
+import { Effect, Exit, Scope } from "/vendor/effect.js";
 
 test("import and a closed DocumentLayout schedule start no document layout owner", async () => {
   let frames = 0;

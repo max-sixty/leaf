@@ -29,7 +29,8 @@
    ends. It is margin chrome: target, cluster and card are one place. Being elsewhere on
    the page, releasing the target, or pressing outside that place dismisses it, but for a
    card the user is writing a reply in, which focus moving leaves standing
-   (`followCurrentLocation`). Escape inside closes it beside the target; Send keeps focus
+   (`followCurrentLocation`). Escape inside closes it onto the control the user left in the
+   target, else beside the target; Send keeps focus
    on its thread. The card shows the threads of the innermost target holding the user's
    place that has any, up to `questionBound` (records/current-target.js), and never those
    of a target inside it: a thread on a question's options shows from the options, not
@@ -137,6 +138,7 @@ import {
 import { onMenuPressAway, onPressAway } from "../../dom/press.js";
 import { scrollToElement, supplyFocus } from "../../features/anchor-travel.js";
 import { nativePress } from "../../dom/keyboard/bindings.js";
+import { keysLeft } from "../../readings/keys-left.js";
 import { readingRegionFor } from "../../readings/reading-regions.js";
 import { KEY_SCOPE, keyLocation, locatedIn } from "../../dom/keyboard/key-location.js";
 import { reportedKeys } from "../../dom/keyboard/key-scopes.js";
@@ -169,7 +171,6 @@ import {
   supplyCard,
 } from "../../records/thread/destination.js";
 import { currentLocationThreadId } from "../../records/thread/focus.js";
-import { questionNodeHere } from "../../features/question-view.js";
 import {
   createStateAtom,
   followKeys,
@@ -188,7 +189,7 @@ import {
   Layer,
   Option,
   Schema,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { registered } from "../../lib/effect-helpers.js";
 import {
   markControl,
@@ -224,12 +225,10 @@ import { contributionItemKey } from "../../base/contribution-model.js";
 import { sameFields } from "../../base/snapshot.js";
 import type { Change } from "../../features/version-comparison.js";
 import type { RowAnswers } from "./margin-placement.js";
-import type { ContributionKind } from "../../base/contribution-model.js";
 import type { UserIntent } from "../../dom/user-intent.js";
 
 type ShowPreview = ReturnType<typeof createMarginCard>["show"];
 type Options = { key: string | null; owner: string | null };
-type Selection = { target: Element | null; kind: ContributionKind };
 
 type Faces = ReturnType<typeof rowFaces>;
 
@@ -356,21 +355,6 @@ export class MarginOverlay extends Context.Service<
       const openKey = () => options().key;
       const openOwner = () => options().owner;
 
-      // Where the page's current location selects a margin entry: a question's at the question
-      // the user is in (features/question-view.js, `questionNodeHere`), and a comment's where
-      // the thread they are in stands, as drawn, which lags focus across a press
-      // (records/thread/focus.js, `currentLocationThreadId`). The selection belongs to the
-      // reading, not to focus or a particular feature's control: the rail draws it on the
-      // control that shows the selected reading, the visible marker or an unfolded option
-      // (margin-rail.js). An open disclosure uses aria-expanded instead.
-      const selections = Atom.make((get): readonly Selection[] => [
-        { kind: "question", target: questionNodeHere(get) },
-        {
-          kind: "comment",
-          target: placedThread(get, currentLocationThreadId(get))?.place ?? null,
-        },
-      ]).pipe(Atom.withEquality(Equal.equals));
-
       // Where a gesture asks a row to put the user once the row's draw commits (margin-rail.js,
       // `landing`), with the intent of the gesture that asked, which the landing consumes.
       // A row consumes the request it lands (`landed`), so the same one asked again lands too.
@@ -460,7 +444,11 @@ export class MarginOverlay extends Context.Service<
         openPageThread,
         openInPanel,
         onClose: closedPreview,
-        dismiss: () => closePreview("entry"),
+        dismiss: () => {
+          const from = besideTarget();
+          const left = from ? keysLeft(read, from) : null;
+          closePreview(left && !unfoldedUnder() ? "page" : "entry", { onto: [left] });
+        },
       });
       const preview = () => card.element;
       const previewOpen = card.isOpen;
@@ -610,7 +598,6 @@ export class MarginOverlay extends Context.Service<
           const open = get(openOptions);
           const placed = card.placedFor(get);
           const shown = card.selection(get);
-          const target = get(annotationInventory.atom).targets.get(key) ?? null;
           const reading: RowReading = {
             entry,
             expandedKey: open.key === key ? open.key : null,
@@ -618,9 +605,6 @@ export class MarginOverlay extends Context.Service<
             forced: placed?.entryKey === key,
             folded: get(foldedAt(key)),
             agent: get(agentAtom),
-            selected: get(selections)
-              .filter((selection) => target !== null && selection.target === target)
-              .map((selection) => selection.kind),
             opener: null,
             place: get(markerPlace(key)),
             receipts: new Map(
@@ -1124,6 +1108,7 @@ export class MarginOverlay extends Context.Service<
 
       // Closing the card hands a user who was in it on once the draw that closes it has
       // committed. A close aimed at the card itself, its Close or its Escape, hands them back
+      // to the control their keys were on in its target (readings/keys-left.ts), else its Close
       // to the margin control it hangs from as the rail draws it, or to More where that draw
       // folds the control behind it (`"entry"`; margin-rail.js, `landing`); any other, a mode
       // or a rerender, lets them go onto the page beside `from`, or puts them on `onto`
@@ -1187,7 +1172,8 @@ export class MarginOverlay extends Context.Service<
       // with the card coming back beside them, and a walk resumes from that thread. A target
       // that takes focus and carries its widget's keys, as a table's row and a chart do, takes
       // the user back while it is in view, so those keys go on, a chart from the point the
-      // thread is about.
+      // thread is about, and so does the control in the target their keys were on, such as
+      // an ask's option.
       // One press is on trial, while the user tries it in use. Rejected:
       // a middle step out onto the target with the card still up, which only the focus
       // ring tells apart from the card: after a click its first press leaves the card up and
@@ -1271,7 +1257,11 @@ export class MarginOverlay extends Context.Service<
             closePreview(unfoldedUnder() ? "entry" : "page", {
               always: true,
               from,
-              onto: keyed ? [part ? addressedFocus(keyed, part) : null, keyed] : [],
+              onto: [
+                keyed && part ? addressedFocus(keyed, part) : null,
+                from ? keysLeft(read, from) : null,
+                keyed,
+              ],
             });
           },
         };
@@ -1605,8 +1595,10 @@ export class MarginOverlay extends Context.Service<
       // (dom/press.js), as the comment box and the floating panel's field do. A press away,
       // Escape or its Close put it away.
       //
-      // Focus that a press moved closes nothing here, since the press itself says whether
-      // it was away from the card (`pressedAway`).
+      // Focus that a press moved outside what the card's thread is on closes nothing here,
+      // since the press itself says whether it was away from the card (`pressedAway`). Inside
+      // it, as on an option in a commented section, only the place tells that the user went
+      // on to another question.
       function followCurrentLocation(cause: string, left: Element | null) {
         const owed = awaitingRow !== null;
         awaitingRow = null;
@@ -1614,7 +1606,7 @@ export class MarginOverlay extends Context.Service<
         unfoldCurrentLocation(active);
         const selected = card.selection(readAtom);
         if (
-          cause === "press" ||
+          (cause === "press" && !isWithin(active, card.subjectNow()?.target ?? null)) ||
           !active ||
           active === document.body ||
           !active.isConnected ||

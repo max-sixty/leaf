@@ -135,10 +135,18 @@ const MOVED_TO_CLOSED_TAB = MOVED_PASSAGE_PAGE.replace(MOVED_WORDS, "").replace(
   '<p id="other-words">Other words.</p>',
   `<p>Other words.</p>${MOVED_WORDS}`,
 );
-// Words with nothing to open, which a revision can't show again in place.
-const MOVED_OUT_OF_SIGHT = MOVED_PASSAGE_PAGE.replace(
+const MOVED_AS_TABS_ARE_RENAMED = MOVED_TO_CLOSED_TAB.replaceAll(
+  "view-open",
+  "view-next",
+).replaceAll("view-closed", "view-earlier");
+const MOVED_TO_CLOSED_FOLD = MOVED_PASSAGE_PAGE.replace(
   MOVED_WORDS,
-  `<div style="display: none">${MOVED_WORDS}</div>`,
+  `<details><summary>Earlier</summary>${MOVED_WORDS}</details>`,
+);
+const MOVED_TO_NEW_TABS = MOVED_PASSAGE_PAGE.replace(
+  MOVED_WORDS,
+  `<lf-tabs id="rounds"><lf-tab id="round-2" label="Second"><p>New words.</p></lf-tab>` +
+    `<lf-tab id="round-1" label="First">${MOVED_WORDS}</lf-tab></lf-tabs>`,
 );
 
 const REWORDED_PAGE = leafPage(
@@ -220,13 +228,12 @@ async function answeredComment(
   return root;
 }
 
-async function leaveCard(page: Page): Promise<void> {
+/** Escape from the card, onto the control `back` the user commented from, else nothing. */
+async function leaveCard(page: Page, back = page.locator("body")): Promise<void> {
   const preview = page.locator(".lf-margin-preview");
   await page.keyboard.press("Escape");
   await expect(preview).toBeHidden();
-  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(
-    true,
-  );
+  await expect(back).toBeFocused();
 }
 
 async function seededThread(
@@ -780,49 +787,54 @@ test("a card open across a revision opens where its passage stands", async ({
   browser,
   serve,
 }) => {
-  for (const installation of ["in-place", "fresh"] as const) {
-    for (const passage of ["drawn", "in-a-closed-tab"] as const) {
-      await test.step(`${installation} / ${passage}`, async () => {
-        const served = await serve(MOVED_PASSAGE_PAGE, {
-          events: [commentOn("moved-words")],
-        });
-        const page = await openNewPage(browser, served.baseUrl);
-        await resized(page, 1440, 900);
-        expect(
-          await openingThreads.call("openThread", page, "moved-words", "stay"),
-        ).toBe(true);
-        const card = page.locator(".lf-margin-preview");
-        await expect(card).toBeVisible();
-        await page.locator(".lf-margin-preview-close").focus();
-        let revised =
-          passage === "in-a-closed-tab"
-            ? MOVED_TO_CLOSED_TAB
-            : MOVED_PASSAGE_PAGE.replace("Other words.", "Revised words.");
-        if (installation === "fresh") {
-          revised = executableRevision(revised, "fresh");
-        }
-        const firstDocument = await page.evaluate(() => performance.timeOrigin);
-        await served.publish(2, revised, "Revise it");
-        await waitForRevision(page, 2);
-        expect(
-          (await page.evaluate(() => performance.timeOrigin)) !== firstDocument,
-        ).toBe(installation === "fresh");
-        // A revision installed in place opens the tab its card's passage moved into; one
-        // that reloads the page leaves the tab closed and the thread to the panel.
-        if (passage === "drawn" || installation === "in-place") {
-          await expect(page.locator("#moved-words")).toBeVisible();
-          await expect(card).toBeVisible();
-          await expect(page.locator(".lf-margin-preview-close")).toBeFocused();
-          await expect(page.locator(PANEL_THREAD)).toHaveCount(0);
-        } else {
-          await expect(
-            page.locator(PANEL).getByRole("button", { name: "Close", exact: true }),
-          ).toBeFocused();
-          await expect(page.locator("#view-closed")).toBeHidden();
-          await expect(card).toBeHidden();
-        }
+  const drawn = MOVED_PASSAGE_PAGE.replace("Other words.", "Revised words.");
+  // A revision opens a fold, or tabs it adds, round its card's passage. It leaves the user
+  // on their tab of tabs they had while that tab stands, and a reload opens nothing.
+  for (const [installation, passage, revision, stays] of [
+    ["in-place", "drawn", drawn, true],
+    ["in-place", "in-a-closed-fold", MOVED_TO_CLOSED_FOLD, true],
+    ["in-place", "in-new-tabs", MOVED_TO_NEW_TABS, true],
+    ["in-place", "in-a-closed-tab", MOVED_TO_CLOSED_TAB, false],
+    ["in-place", "in-renamed-tabs", MOVED_AS_TABS_ARE_RENAMED, true],
+    ["fresh", "drawn", drawn, true],
+    ["fresh", "in-a-closed-tab", MOVED_TO_CLOSED_TAB, false],
+  ] as const) {
+    await test.step(`${installation} / ${passage}`, async () => {
+      const served = await serve(MOVED_PASSAGE_PAGE, {
+        events: [commentOn("moved-words")],
       });
-    }
+      const page = await openNewPage(browser, served.baseUrl);
+      await resized(page, 1440, 900);
+      expect(await openingThreads.call("openThread", page, "moved-words", "stay")).toBe(
+        true,
+      );
+      const card = page.locator(".lf-margin-preview");
+      await expect(card).toBeVisible();
+      await page.locator(".lf-margin-preview-close").focus();
+      const revised =
+        installation === "fresh" ? executableRevision(revision, "fresh") : revision;
+      const firstDocument = await page.evaluate(() => performance.timeOrigin);
+      await served.publish(2, revised, "Revise it");
+      await waitForRevision(page, 2);
+      expect(
+        (await page.evaluate(() => performance.timeOrigin)) !== firstDocument,
+      ).toBe(installation === "fresh");
+      if (stays) {
+        await expect(page.locator("#moved-words")).toBeVisible();
+        await expect(card).toBeVisible();
+        await expect(page.locator(".lf-margin-preview-close")).toBeFocused();
+        await expect(page.locator(PANEL_THREAD)).toHaveCount(0);
+      } else {
+        await expect(
+          page.locator(PANEL).getByRole("button", { name: "Close", exact: true }),
+        ).toBeFocused();
+        await expect(page.locator("#view-closed")).toBeHidden();
+        await expect(card).toBeHidden();
+        await expect(
+          page.locator(PANEL_THREAD).locator(".lf-thread-quote-head"),
+        ).toHaveText("§ paragraph · Words a revision moves.");
+      }
+    });
   }
 });
 
@@ -843,7 +855,7 @@ test(
     const link = card.locator(".lf-msg .lf-msg-link").first();
     await link.focus();
     await expect(link).toBeFocused();
-    await served.publish(2, MOVED_OUT_OF_SIGHT, "Revise it");
+    await served.publish(2, MOVED_TO_CLOSED_TAB, "Revise it");
     await waitForRevision(page, 2);
     await expect(card).toBeHidden();
     await expect(
@@ -1049,14 +1061,12 @@ test("non-thread entries raise no preview and design mode retires and suppresses
 
   await test.step("one information margin entry raises no preview", async () => {
     await resized(page, 1600, 900);
-    const questionMarker = page
-      .locator('.lf-margin-marker[data-lf-kinds="question"]')
-      .first();
-    await expect(questionMarker).not.toHaveAttribute("aria-controls", /.+/);
-    await expect(questionMarker).not.toHaveAttribute("aria-expanded", /.+/);
-    await questionMarker.hover();
+    const status = page.locator('.lf-margin-marker[data-lf-kinds="sent"]');
+    await expect(status).not.toHaveAttribute("aria-controls", /.+/);
+    await expect(status).not.toHaveAttribute("aria-expanded", /.+/);
+    await status.hover();
     await expect(preview).toBeHidden();
-    await questionMarker.click();
+    await status.click();
     await expect(preview).toBeHidden();
   });
 
@@ -1505,7 +1515,7 @@ test("a card is one press to leave however it came to its thread", async ({
 
   await test.step("a send from a control", async () => {
     await sendFromControl("job-mounts", "Worth checking before the frost.");
-    await leaveCard(page);
+    await leaveCard(page, page.locator("#job-mounts .lf-pick"));
   });
 
   await test.step("a send from a control, then t", async () => {
@@ -1520,7 +1530,7 @@ test("a card is one press to leave however it came to its thread", async ({
     await putCardAway(page);
     await openThreads(page);
     await sendFromControl("tl-clamp", "A fourth thought.");
-    await leaveCard(page);
+    await leaveCard(page, page.locator("#tl-clamp .lf-pick"));
   });
 });
 

@@ -9,7 +9,7 @@
    symbol readers know only as a press, such as Send's arrow, which would read as a press
    still owed. */
 import type { View } from "effect/ui";
-import type { Html } from "/vendor/effect-ui.js";
+import type { Html } from "/vendor/effect.js";
 
 import { symbolShapes, type SvgShape } from "./svg-shapes.js";
 

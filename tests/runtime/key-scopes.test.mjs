@@ -15,7 +15,7 @@ import {
   Layer,
   Schema,
   UiSchema,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
 import { KEY_SCOPE } from "/runtime/dom/keyboard/key-location.js";

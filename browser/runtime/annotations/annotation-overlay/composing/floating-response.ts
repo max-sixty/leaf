@@ -10,7 +10,7 @@
    subject a decision took off the page stands beside what held it, and one on words a
    version took out beside their gap. One whose subject the page doesn't draw stands at
    the window's top-left corner until it is drawn again. */
-import { Atom, AtomRegistry, Effect } from "/vendor/effect-ui.js";
+import { Atom, AtomRegistry, Effect } from "/vendor/effect.js";
 import { scrollDrawn } from "../../../dom/arrivals.js";
 import { pageRange } from "../../../dom/native-selection.js";
 import { cancelRender, nextRender, sizeObserver } from "../../../lib/frame-pass.js";
@@ -177,10 +177,21 @@ export const placeComment = Effect.fnUntraced(function* (boxElement: HTMLElement
     const drawn = boxField();
     if (!drawn) return null;
     const shownBox = shown(boxElement.getBoundingClientRect());
-    const field = shown(drawn.getBoundingClientRect());
     const style = getComputedStyle(boxElement);
     const scaleX = shownBox.width / parseFloat(style.width);
     const scaleY = shownBox.height / parseFloat(style.height);
+    // The row the actions stand on goes with them on Send (response.css).
+    const words = input();
+    const row = words?.matches(":state(actions-reached)")
+      ? parseFloat(getComputedStyle(words).lineHeight)
+      : 0;
+    const whole = drawn.getBoundingClientRect();
+    const field = shown({
+      left: whole.left,
+      right: whole.right,
+      top: whole.top,
+      bottom: whole.bottom - row * scaleY,
+    });
     const left = parseFloat(style.paddingLeft);
     const top = parseFloat(style.paddingTop);
     const width = field.width / scaleX + left + parseFloat(style.paddingRight);

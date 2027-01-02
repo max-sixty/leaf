@@ -660,6 +660,7 @@ it.layer(servingWorkspaceLayer({ prefix: "leaf-serving-unit-" }), {
                 reason: null,
                 intervention: null,
                 detail: "",
+                doing: null,
                 step: null,
                 counts: {
                   running: 0,
@@ -1155,6 +1156,7 @@ it.layer(servingWorkspaceLayer({ prefix: "leaf-serving-clock-" }), {
                       reason: null,
                       intervention: null,
                       detail: "measuring",
+                      doing: null,
                       step: null,
                       counts: { running: 1, waiting: 0, stalled: 0, undelivered: 0 },
                       ts: null,
@@ -1166,6 +1168,7 @@ it.layer(servingWorkspaceLayer({ prefix: "leaf-serving-clock-" }), {
                       reason: null,
                       intervention: null,
                       detail: "",
+                      doing: null,
                       step: null,
                       counts: { running: 0, waiting: 1, stalled: 0, undelivered: 0 },
                       ts: null,
@@ -1529,7 +1532,7 @@ it.layer(servingWorkspaceLayer({ prefix: "leaf-serving-clock-" }), {
 });
 
 describe("server/serving/delivery modulepreloads", () => {
-  it("composeDocument emits modulepreloads and registry preload only for served live pages", () => {
+  it("composeDocument loads a served page's words first, and preloads nothing for an export", () => {
     const js = (code: string) =>
       ({
         data: new TextEncoder().encode(code),
@@ -1543,6 +1546,8 @@ describe("server/serving/delivery modulepreloads", () => {
         ),
       ],
       ["/runtime/bundle-a.js", js('import "/vendor/effect-ui.js";')],
+      ["/runtime/first-paint.js", js('import "./bundle-early.js";')],
+      ["/runtime/bundle-early.js", js("export {};")],
       ["/runtime/data.json", { data: new Uint8Array(2), mime: "application/json" }],
       ["/vendor/effect-ui.js", js("export {};")],
       ["/vendor/lazy.js", js("export {};")],
@@ -1552,6 +1557,7 @@ describe("server/serving/delivery modulepreloads", () => {
       ],
       ["/widgets/lf-used.js", js("export {};")],
       ["/widgets/lf-hidden.js", js("export {};")],
+      ["/registry.json", { data: new Uint8Array(2), mime: "application/json" }],
     ]);
     const registry = {
       $modules: {
@@ -1560,7 +1566,10 @@ describe("server/serving/delivery modulepreloads", () => {
         "lf-hidden": "widgets/lf-hidden.js",
       },
     };
-    const render = (mode: "overlay" | "page", preloadModules?: boolean) =>
+    const render = (
+      mode: "overlay" | "page",
+      served?: { readonly pageRoot: string; readonly preloadModules: boolean },
+    ) =>
       composeDocument({
         document: parseSourceDocument(
           `<!doctype html><html><head><title>t</title></head><body data-annotations="${mode}"><lf-used></lf-used><lf-page></lf-page><template><lf-hidden></lf-hidden></template></body></html>`,
@@ -1573,10 +1582,24 @@ describe("server/serving/delivery modulepreloads", () => {
         delivery: {
           address: (ref) => `/rev${ref}`,
           runtime: "<script data-lf-runtime></script>",
-          preloadModules,
+          ...served,
         },
       });
-    const overlayHtml = render("overlay", true);
+    const served = { pageRoot: "/page", preloadModules: true };
+    const overlayHtml = render("overlay", served);
+    const preloads = [
+      ...overlayHtml.matchAll(
+        /<link rel="modulepreload" href="\/rev([^"]+)" fetchpriority="(\w+)"/g,
+      ),
+    ];
+    expect(preloads.slice(0, 3).map(([, path, priority]) => [path, priority])).toEqual([
+      ["/runtime/first-paint.js", "high"],
+      ["/runtime/bundle-early.js", "high"],
+      ["/leaf.js", "low"],
+    ]);
+    expect(overlayHtml).toContain(
+      '<script type="module" src="/rev/runtime/first-paint.js"',
+    );
     expect(overlayHtml).toContain('href="/rev/leaf.js"');
     expect(overlayHtml).toContain('href="/rev/runtime/bundle-a.js"');
     expect(overlayHtml).toContain('href="/rev/vendor/effect-ui.js"');
@@ -1592,11 +1615,18 @@ describe("server/serving/delivery modulepreloads", () => {
     expect(overlayHtml).toContain('["registry","/rev/registry.json"]');
     expect(overlayHtml.match(/vendor\/effect-ui\.js/g)).toHaveLength(1);
 
-    const pageHtml = render("page", true);
+    const pageHtml = render("page", served);
     expect(pageHtml).not.toContain("annotation-overlay/index.js");
+
+    // leaf.page's build writes the preloads of the documents it publishes.
+    const publishedHtml = render("overlay", { ...served, preloadModules: false });
+    expect(publishedHtml).not.toContain('rel="modulepreload"');
+    expect(publishedHtml).toContain('["registry","/rev/registry.json"]');
+    expect(publishedHtml).toContain("/rev/runtime/first-paint.js");
 
     const offlineHtml = render("overlay");
     expect(offlineHtml).not.toContain('rel="modulepreload"');
     expect(offlineHtml).not.toContain('"registry"');
+    expect(offlineHtml).not.toContain("first-paint.js");
   });
 });

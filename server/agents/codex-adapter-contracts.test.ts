@@ -31,7 +31,7 @@ import { startMockUnixAppServer } from "../../worker/server/test-fixtures";
 import { cmdClaim } from "../pages/hosting";
 import { FileLock } from "../platform/file-lock";
 import { isDarwin } from "../platform/fs-ops";
-import { Leases, readAdapterLeaf } from "../platform/leases";
+import { Leases, readLeaseRecord } from "../platform/leases";
 import { ProcessInfo } from "../platform/process-info";
 import { RefusedError } from "../platform/refusals";
 import { readEnv } from "../platform/util";
@@ -2620,7 +2620,7 @@ describe("codex adapter contracts — approval wait, Stop policy race & reminder
               yield* fs.writeFileString(
                 pathService.join(t.pageDir, "layer.json"),
                 JSON.stringify({
-                  format: `leaf-layer/${KERNEL_PROTOCOL - 1}`,
+                  format: "leaf-layer/0.1",
                   packages: ["default"],
                 }),
               );
@@ -2628,7 +2628,7 @@ describe("codex adapter contracts — approval wait, Stop policy race & reminder
               yield* leases.supersede(waitPath, {
                 commit: "000000000000",
                 path: "/old-leaf",
-                protocol: KERNEL_PROTOCOL - 1,
+                protocol: "0.1",
               });
 
               yield* reconnect.serveAgain(
@@ -2637,10 +2637,10 @@ describe("codex adapter contracts — approval wait, Stop policy race & reminder
                 t.dir,
               );
               assert.deepStrictEqual(unrenewableSpawns, []);
-              assert.deepStrictEqual(yield* readAdapterLeaf(waitPath), {
+              assert.deepStrictEqual(yield* readLeaseRecord(waitPath), {
                 commit: "000000000000",
                 path: "/old-leaf",
-                protocol: KERNEL_PROTOCOL - 1,
+                protocol: "0.1",
               });
               assert.isFalse(yield* leases.leaseSpeaksHere(waitPath));
             }),
@@ -2683,7 +2683,7 @@ describe("codex adapter contracts — approval wait, Stop policy race & reminder
               yield* fs.writeFileString(
                 pathService.join(t.pageDir, "layer.json"),
                 JSON.stringify({
-                  format: `leaf-layer/${KERNEL_PROTOCOL - 1}`,
+                  format: "leaf-layer/0.1",
                   packages: ["default"],
                 }),
               );
@@ -2691,7 +2691,7 @@ describe("codex adapter contracts — approval wait, Stop policy race & reminder
               yield* leases.supersede(waitPath, {
                 commit: "000000000000",
                 path: "/old-leaf",
-                protocol: KERNEL_PROTOCOL - 1,
+                protocol: "0.1",
               });
 
               yield* reconnect.serveAgain(

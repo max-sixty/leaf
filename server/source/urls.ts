@@ -32,6 +32,11 @@ export const MEDIA_TYPES: Readonly<Record<string, string>> = {
   ".m4a": "audio/mp4",
   ".ogg": "audio/ogg",
   ".wav": "audio/wav",
+  // A source a page cites: a paper, or any text. A saved web page is text too, since as
+  // HTML it could still send its reader to its publisher from a file outside Leaf's
+  // server, where no header holds it and its own policy can't stop a refresh.
+  ".pdf": "application/pdf",
+  ".txt": "text/plain",
 };
 
 const CONTENT_TYPES: Readonly<Record<string, string>> = {
@@ -45,24 +50,23 @@ const CONTENT_TYPES: Readonly<Record<string, string>> = {
   ".ttf": "font/ttf",
   ".otf": "font/otf",
   ".wasm": "application/wasm",
-  ".txt": "text/plain",
   ".md": "text/markdown",
   // Source text here; the tables below know the ending as MPEG video.
   ".ts": "text/plain",
   ".mts": "text/plain",
-  ".pdf": "application/pdf",
   ...MEDIA_TYPES,
 };
 
 export const JAVASCRIPT_SUFFIXES: ReadonlySet<string> = new Set([".js", ".mjs"]);
 
-export const MEDIA_EXT_PATTERN = Object.keys(MEDIA_TYPES)
+/** A media file's name (`serving/media.ts`, `mediaName`). */
+export const MEDIA_NAME_PATTERN = `[a-f0-9]{${MEDIA_DIGEST}}(?:\\.\\d+x\\d+)?(?:${Object.keys(
+  MEDIA_TYPES,
+)
   .map((ext) => RegExp.escape(ext))
-  .join("|");
+  .join("|")})`;
 
-export const SERVED_MEDIA_RE = new RegExp(
-  `^/${MEDIA_DIR}/[a-f0-9]{${MEDIA_DIGEST}}(?:${MEDIA_EXT_PATTERN})$`,
-);
+export const SERVED_MEDIA_RE = new RegExp(`^/${MEDIA_DIR}/${MEDIA_NAME_PATTERN}$`);
 
 // Preserve leading UTF-8 BOM (`ignoreBOM: true`) so decoded text, byte counts,
 // and digests stay exact.

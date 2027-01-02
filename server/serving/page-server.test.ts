@@ -31,7 +31,6 @@ import { capturePageSnapshot } from "../pages/snapshot";
 import { cmdInit } from "../pages/vendoring";
 import { writeFiles } from "../platform/fs-test-helpers";
 import * as fsOps from "../platform/fs-ops";
-import { KERNEL_PROTOCOL } from "../platform/leases";
 import { activateSource } from "../records/activation";
 import { readEvents } from "../records/events";
 import { readObservations } from "../records/observations";
@@ -596,7 +595,7 @@ it.layer(PageServerTestLayer, {
         const mediaJson = (yield* Effect.promise(() => goodMediaRes.json())) as {
           path: string;
         };
-        expect(mediaJson.path).toMatch(/^\/media\/[a-f0-9]{16}\.png$/);
+        expect(mediaJson.path).toMatch(/^\/media\/[a-f0-9]{16}\.1x1\.png$/);
 
         const rangeRes = yield* server.fetch(
           `${server.origin}${server.pageRoot}${mediaJson.path}`,
@@ -1631,7 +1630,7 @@ it.layer(PageServerTestLayer, {
   );
 
   it.effect(
-    "tells an open tab of its claim and its session's turns, and not of the session's other records",
+    "tells an open tab of its claim, its session's turns and dialogs, and not of the session's other records",
     () =>
       Effect.gen(function* () {
         const home = yield* StateHome;
@@ -1676,6 +1675,12 @@ it.layer(PageServerTestLayer, {
         const before = yield* reading;
         yield* sessions.queueLines(session, ["Leaf: a line for the next prompt."]);
         expect(yield* reading).toBe(before);
+        // The call a dialog asks about is drawn on the page.
+        const ask = { at: yield* DateTime.now, call: { tool: "Bash" } };
+        yield* sessions.updateState(session, (state) =>
+          Effect.succeed([{ ...state, asks: [ask] }, undefined] as const),
+        );
+        yield* hears;
         yield* sessions.endSession(session);
       }),
   );
@@ -2347,7 +2352,7 @@ it.layer(PageServerTestLayer, {
         const failing = yield* words(yield* ask("/api/state"));
         expect(failing).toContain("layer.json is not a JSON record");
         expect(failing).not.toContain(tempRoot);
-        const older = `leaf-layer/${KERNEL_PROTOCOL - 1}`;
+        const older = "leaf-layer/0.1";
         yield* fs.writeFileString(layer, authored.replace(/leaf-layer\/\d+/, older));
         const refused = yield* words(
           yield* post("/api/event", { kind: "comment", revision: 1, text: "Hi" }),
@@ -2512,7 +2517,7 @@ it.layer(PageServerTestLayer, {
           `<meta name="lf-reload-digest" content="${executing.reloadDigest}" data-lf-runtime>` +
           `<meta name="lf-version" content="1" data-lf-runtime>`;
         const assetRoot = `${server.pageRoot}/revisions/${executing.identity}`;
-        const entry = `<script type="module" src="${assetRoot}/leaf.js" data-lf-runtime></script>`;
+        const entry = `<script type="module" data-lf-runtime>import { boot } from "${assetRoot}/leaf.js";`;
         expect(body.split(marker).length - 1).toBe(1);
         expect(body).toContain(`<head><meta charset="utf-8" data-lf-runtime>${marker}`);
         expect(body.indexOf(marker)).toBeLessThan(body.indexOf(entry));

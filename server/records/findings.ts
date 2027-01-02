@@ -843,6 +843,18 @@ const CHECK_TEMPLATES = {
     (_at, v: { readonly elements: ReadonlyArray<AuthoredBlock> }) =>
       `Markdown shown as typed \u2014 HTML reads no Markdown, so the page shows the backticks, ** or brackets of a code span, bold or link in ${authoredBlocks(v.elements)}; write each as <code>, <strong> or <a href>, or, where the syntax is itself the text, put it in <code>, <samp> or <pre>`,
   ),
+  "dead-link": defineTemplate(
+    (
+      _at,
+      v: {
+        readonly links: ReadonlyArray<{ readonly href: string; readonly line: number }>;
+      },
+    ) =>
+      `links that open nothing, since the page holds no such file: ${v.links
+        .map(({ href, line }) => `${formatQuoted(href)} (line ${line})`)
+        .join(", ")}; put each file under page/ and link it as /page/…, link its ` +
+      "address on the web, or, for the page itself, link ./",
+  ),
   "unpointable-section": defineTemplate(
     (_at, v: { readonly elements: ReadonlyArray<AuthoredBlock> }) =>
       `unpointable \u2014 a reader cannot point at a whole section with no id: ${authoredBlocks(v.elements)}; give each an id`,
@@ -865,10 +877,10 @@ const CHECK_TEMPLATES = {
   ),
   "relocated-anchor": defineTemplate(
     (_at, v: { readonly thread: string; readonly element: string | null }) =>
-      `open thread ${v.thread} anchor no longer resolves; its revision moves it ` +
+      `the words open thread ${v.thread} quotes are gone, so it ` +
       (v.element !== null
-        ? `to element ${formatQuoted(v.element)}; your next reply in words in it has to say where it stands now: ${PLACEMENTS}`
-        : "to a detached thread; a reply in it with --quote or --element places it again"),
+        ? `stands on element ${formatQuoted(v.element)}, which needs no message only to place it; your next reply in words in it has to say where it stands now: ${PLACEMENTS}`
+        : "stands in Threads, off the page; your next reply in it places it again with --quote or --element"),
   ),
   "dropped-quote": defineTemplate(
     (
@@ -912,6 +924,20 @@ const CHECK_TEMPLATES = {
       },
     ) =>
       `the user moved ${v.units.map((unit) => `#${unit}`).join(", ")} to #${v.place} in #${v.element}, which the page no longer has, so each goes back to where your HTML has it; put #${v.place} back, write each where they would want it now, or tell them`,
+  ),
+  "unplaced-picks": defineTemplate(
+    (
+      _at,
+      v: {
+        readonly element: string;
+        readonly picks: Readonly<Record<string, string>>;
+      },
+    ) =>
+      `the user picked ${Object.entries(v.picks)
+        .map(([id, name]) => `\u201c${name}\u201d (#${id})`)
+        .join(
+          ", ",
+        )} in #${v.element}, which the page no longer has; it still shows what they picked, by that name and as no longer offered, and asks them again where they picked nothing else. Where you only renamed an option, give it its old id back`,
   ),
   "another-leaf-serving": defineTemplate(
     (

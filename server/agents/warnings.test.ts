@@ -230,6 +230,64 @@ describe("agents/warnings", () => {
   );
 
   it.live(
+    "names the user's pick of an option a revision renames or takes out",
+    () =>
+      scoped(
+        Effect.gen(function* () {
+          const question = (...options: ReadonlyArray<string>) =>
+            `<lf-group id="ask" label="How should it page?"><lf-options id="how">${options
+              .map(
+                (id) => `<lf-option id="${id}" label="By ${id}">By ${id}</lf-option>`,
+              )
+              .join("")}</lf-options></lf-group>`;
+          const { page, run, write, heard, user } = yield* makePage(
+            question("cursor", "offset"),
+          );
+          const check = run("page", "check", page).pipe(Effect.map(heard));
+          const publish = run("page", "publish", page, "--text", "Next");
+          const thread = (yield* run(
+            ...["thread", "create", page, "--title", "T", "--text", "x"],
+          )).id;
+          const reply = run("thread", "reply", page, thread, "--text", "Done.").pipe(
+            Effect.map(heard),
+          );
+          const waiting = run("page", "state", page).pipe(
+            Effect.map((told) => {
+              const { state, work_lists } = told as unknown as WholePageState;
+              return [state.map(({ detail }) => detail), work_lists.questions.length];
+            }),
+          );
+          yield* user({
+            kind: "action",
+            revision: 1,
+            widget: "how",
+            verb: "choose",
+            detail: { value: ["cursor"] },
+          });
+          assert.deepStrictEqual(yield* waiting, [[{ value: ["cursor"] }], 0]);
+
+          yield* write(document(question("keyset", "offset")));
+          const lost = [["unplaced-picks", "how"]];
+          assert.deepStrictEqual(yield* check, lost);
+          yield* publish;
+          assert.deepStrictEqual(yield* waiting, [
+            [{ value: [], removed: { cursor: "By cursor" } }],
+            1,
+          ]);
+          assert.deepStrictEqual(yield* reply, lost);
+          assert.deepStrictEqual(yield* reply, []);
+
+          yield* write(document(question("keyset", "offset", "more")));
+          assert.deepStrictEqual(yield* check, []);
+          yield* write(document(question("cursor", "offset", "more")));
+          yield* publish;
+          assert.deepStrictEqual(yield* waiting, [[{ value: ["cursor"] }], 0]);
+        }),
+      ),
+    { tags: ["integration"] },
+  );
+
+  it.live(
     "names a thread whose selected words a data write dropped, until a reply places it",
     () =>
       scoped(
@@ -278,7 +336,16 @@ describe("agents/warnings", () => {
           yield* save("Tasks *compact early*, and debugging costs.");
           assert.deepStrictEqual(yield* check, [["dropped-quote", pays]]);
           const reply = (...args: ReadonlyArray<string>) =>
-            run("thread", "reply", page, pays, "--text", "Reworded.", ...args);
+            run(
+              "thread",
+              "reply",
+              page,
+              pays,
+              "--done",
+              "--text",
+              "Reworded.",
+              ...args,
+            );
           assert.deepInclude(heard(yield* reply()), ["dropped-quote", pays]);
           assert.notDeepInclude(heard(yield* reply("--element", "essay")), [
             "dropped-quote",
@@ -672,6 +739,43 @@ describe("agents/warnings", () => {
           posted.findings?.map(({ code }) => code),
           ["literal-markdown"],
         );
+      }),
+    ),
+  );
+
+  it.live("names a link to a file that the page doesn't hold, until it does", () =>
+    scoped(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const { page, run, write } = yield* makePage("<p>Soon.</p>");
+        const href = "./src/main.html#L10";
+        const home = "index.html";
+        yield* write(
+          document(
+            `<p>See <a href="${href}">line 10</a>, or <a href="${home}">all</a>.</p>`,
+          ),
+        );
+        const dead = yield* run("page", "check", page);
+        assert.deepStrictEqual(
+          dead.findings?.map(({ code, values }) => [code, values]),
+          [
+            [
+              "dead-link",
+              {
+                links: [
+                  { href, line: 1 },
+                  { href: home, line: 1 },
+                ],
+              },
+            ],
+          ],
+        );
+        const folder = pathService.join(page, "page", "src");
+        yield* fs.makeDirectory(folder, { recursive: true });
+        yield* fs.writeFileString(pathService.join(folder, "main.html"), "<p>10</p>");
+        yield* fs.writeFileString(pathService.join(page, "page", home), "<p>All</p>");
+        assert.deepStrictEqual((yield* run("page", "check", page)).findings, []);
       }),
     ),
   );

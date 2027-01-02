@@ -4,7 +4,14 @@
  * since the agent's last reply, so a revision that answers a message needs no
  * check before its reply.
  */
-import { Effect, FileSystem, Path, type PlatformError, Predicate } from "effect";
+import {
+  Effect,
+  FileSystem,
+  Path,
+  type PlatformError,
+  Predicate,
+  Result,
+} from "effect";
 import type { ChildProcessSpawner } from "effect/process";
 import {
   type RefusedError,
@@ -17,14 +24,26 @@ import { makeCheckFinding } from "../records/findings";
 import { unpointableBlocks } from "../records/markup-checks";
 import { type PageReading, pageReading } from "../records/projection";
 import { type SourceCheck, revisionMoves } from "../records/source-checks";
-import { buildThreads, threadNames } from "../records/threads";
+import {
+  buildThreads,
+  actionNames,
+  pickedMembers,
+  threadNames,
+} from "../records/threads";
 import { PageServices } from "../serving/service-record";
 import { drawnReadings, readData } from "../source/data";
 import type { SourceDocument } from "../source/html";
 import { isRunningLeaf } from "../source/layer";
 import { collapse, valueCopies } from "../source/passages";
 import { declarationWarnings } from "../source/registry";
-import { type RevisionCache, loadRevision, sheetDrops } from "../source/revisions";
+import {
+  type RevisionArtifact,
+  type RevisionCache,
+  loadRevision,
+  pageFilePath,
+  sheetDrops,
+} from "../source/revisions";
+import { resourceReference } from "../source/urls";
 import { walkDirectoryFiles } from "../storage/files";
 
 /**
@@ -188,30 +207,49 @@ const coveredRewrites = Effect.fnUntraced(function* (
 });
 
 /**
- * The user's moves into a place that `page` no longer holds and revision `after` did,
- * where what they moved is still written where it was, so it goes back there. Writing it
- * elsewhere says where it goes now.
+ * What the user decided that names something `page` no longer holds and revision `after`
+ * did: a move into it, where what they moved is still written where it was, so it goes
+ * back there, and a pick of it, which the page keeps by name (`withRemoved`). Writing
+ * what they moved elsewhere says where it goes now.
  */
-const unplacedMoves = Effect.fn("warnings.unplacedMoves")(function* (
+const unplacedDecisions = Effect.fn("warnings.unplacedDecisions")(function* (
   pageDir: string,
   log: ReadonlyArray<EventRecord>,
   after: number,
   page: PageReading,
 ) {
   const units = new Map<string, Array<string>>();
-  for (const { detail, meaning, revision, widget } of page.projection.unplaced) {
+  const picks = new Map<string, Map<string, string>>();
+  const now = page.document.byId;
+  for (const action of page.projection.unplaced) {
+    const { detail, meaning, revision, widget } = action;
     const { reading } = yield* loadRevision(pageDir, Math.max(after, revision), log);
     const then = reading.document.byId;
+    const names = actionNames(action);
+    for (const member of pickedMembers(action)) {
+      if (!then.has(member) || now.has(member)) continue;
+      const name = names.get(member) ?? `#${member}`;
+      getOrInsert(picks, widget, () => new Map()).set(member, name);
+    }
+    if (meaning.state?.record?.kind !== "position") continue;
     const place = String(detail["value"]);
     const holder = (byId: typeof then) => byId.get(meaning.unit)?.holder?.attrs.id;
-    if (then.has(place) && holder(then) === holder(page.document.byId)) {
+    if (then.has(place) && holder(then) === holder(now)) {
       getOrInsert(units, JSON.stringify([widget, place]), () => []).push(meaning.unit);
     }
   }
-  return [...units].map(([key, moved]) => {
-    const [element, place] = JSON.parse(key) as [string, string];
-    return makeCheckFinding("unplaced-moves", "", { element, place, units: moved });
-  });
+  return [
+    ...[...units].map(([key, moved]) => {
+      const [element, place] = JSON.parse(key) as [string, string];
+      return makeCheckFinding("unplaced-moves", "", { element, place, units: moved });
+    }),
+    ...[...picks].map(([element, lost]) =>
+      makeCheckFinding("unplaced-picks", "", {
+        element,
+        picks: Object.fromEntries(lost),
+      }),
+    ),
+  ];
 });
 
 /** What the user did that a changed declaration stopped, by widget and verb. */
@@ -248,6 +286,26 @@ const droppedCss = Effect.fnUntraced(function* (
   return sheetDrops(sheets);
 });
 
+/**
+ * Links to a file that the revision doesn't hold, so a press opens an error, and to a
+ * `file:` address, which no browser opens from a served page. A path from the root, as
+ * `/using/`, may name a page of the site this one is published to.
+ */
+const deadLinks = (document: SourceDocument, { resources }: RevisionArtifact) => {
+  const links = document.authoring.linked.filter(({ href }) => {
+    if (/^\s*file:/i.test(href)) return true;
+    const reference = resourceReference(href, "/");
+    if (href.trim().startsWith("/") || Result.isFailure(reference)) return false;
+    const path = reference.success;
+    return (
+      path !== null &&
+      !/^\/(?:$|media\/|versions\/)/.test(path) &&
+      !resources.has(pageFilePath(path))
+    );
+  });
+  return links.length > 0 ? [makeCheckFinding("dead-link", "", { links })] : [];
+};
+
 const otherServingLeaf = Effect.fnUntraced(function* (pageDir: string) {
   const services = yield* PageServices;
   const server = yield* services.runningServer(pageDir);
@@ -264,7 +322,7 @@ const otherServingLeaf = Effect.fnUntraced(function* (pageDir: string) {
 
 const sourceWarnings = Effect.fnUntraced(function* (
   pageDir: string,
-  { reading: { document }, registry, declarations, notes }: SourceCheck,
+  { reading: { document }, registry, declarations, notes, artifact }: SourceCheck,
 ) {
   const pathService = yield* Path.Path;
   const { sources } = yield* readData(pageDir, registry);
@@ -284,6 +342,7 @@ const sourceWarnings = Effect.fnUntraced(function* (
         : [makeCheckFinding("unreadable-data", "", { source, error })],
     ),
     ...unpointableBlocks(document),
+    ...(artifact === null ? [] : deadLinks(document, artifact)),
     ...(yield* otherServingLeaf(pageDir)),
   ];
 });
@@ -332,7 +391,7 @@ export const revisionWarnings = Effect.fn("warnings.revisionWarnings")(function*
   return [
     ...threads,
     ...(yield* coveredRewrites(pageDir, log, after, page)),
-    ...(yield* unplacedMoves(pageDir, log, after, page)),
+    ...(yield* unplacedDecisions(pageDir, log, after, page)),
     ...(yield* sourceWarnings(pageDir, checked)),
   ];
 });

@@ -46,6 +46,8 @@ export interface PinReading {
   readonly targets: ReadonlyArray<{
     readonly for: string;
     readonly parts: ReadonlyArray<Box>;
+    /** Whether the target is a run of words, which the reader decides on. */
+    readonly run: boolean;
     readonly blocks: ReadonlyArray<Box>;
   }>;
   readonly pins: ReadonlyArray<{
@@ -201,6 +203,14 @@ export const CASES: ReadonlyArray<PinCase> = [
     [{ element: "one-word-p", quote: "seats" }],
     { far: ["phone"] },
     "On a phone every seat touching the word is on words, so the pin takes its paragraph's clear corner rather than covering them; the word's highlight says which it is.",
+  ),
+  pinCase(
+    "change-mid-line",
+    "Two small changes, each among full lines of a column that leaves its margins free.",
+    `<p id="change-mid-line-p" style="width:600px;max-width:calc(100% - 80px);margin-inline:auto">${WORDS} ${MORE} I first told you about this on <lf-suggestion id="change-mid-line-a"><lf-old>4 October</lf-old><lf-new>14 October</lf-new></lf-suggestion>, by email, with four photographs, and you rang me the next day, which I appreciated. I don't know whether he did.<lf-suggestion id="change-mid-line-b"><lf-new> If he didn't, please ask him.</lf-new></lf-suggestion> Since then I have written on 16 November. ${MORE} ${WORDS}</p>`,
+    [{ element: "change-mid-line-a" }, { element: "change-mid-line-b" }],
+    { far: ["desktop", "phone"], words: ["phone"] },
+    "On a desktop each pin stands in the margin beside the paragraph, level with its change, so it hides no words. On a phone the margin is narrower than a pin, so the pin covers words beside the change, never the change's own (`deciding`).",
   ),
   pinCase(
     "list-items",
@@ -450,6 +460,13 @@ export const faults = (reading: PinReading): Array<PinFault> => {
       if (parts.length > 0 && Math.min(...parts.map((p) => distance(entry, p))) > REACH)
         add("far", pin.for);
       if (entry.left < 0 || entry.right > reading.width) add("offscreen", pin.for);
+      // Over words this pin or another is for, which the user is deciding on.
+      if (
+        reading.targets.some(
+          ({ run, parts }) => run && parts.some((b) => meets(entry, b)),
+        )
+      )
+        add("deciding", pin.for);
       for (const kind of BOX_KINDS) {
         if (reading[kind].some((b) => meets(entry, b))) add(kind, pin.for);
       }

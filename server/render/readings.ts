@@ -1,7 +1,7 @@
 /**
  * Settled-page probe readings, responsive width sweep, fault-run aggregation,
- * arrangement breakpoint detection, shrunk-label advice, and preview-shift
- * advice.
+ * arrangement breakpoint detection, shrunk-label advice, SVG contrast advice, and
+ * preview-shift advice.
  */
 import { Clock, Duration, Effect, Predicate } from "effect";
 import type * as Playwright from "playwright-core";
@@ -44,6 +44,8 @@ export type ArrangementChange = readonly [
 
 export interface GeometryReading {
   readonly overflow: number;
+  /** Whether the page shows any control of Leaf's floating panel. */
+  readonly controls: boolean;
   readonly widest?: ReadonlyArray<Readonly<Record<string, unknown>>> | undefined;
   readonly misplaced: ReadonlyArray<Readonly<Record<string, unknown>>>;
   readonly contained: ReadonlyArray<Readonly<Record<string, unknown>>>;
@@ -176,6 +178,7 @@ export const sweptFaults = (
 ): Array<RenderFinding> => {
   const extractOne = (reading: GeometryReading): Map<string, RenderFinding> => {
     const out = overflowFaults(reading.overflow, reading.misplaced, reading.widest);
+    if (!reading.controls) out.set("controls", makeFinding("controls-hidden"));
     for (const [k, v] of keyedRecords(reading.contained)) out.set(k, v);
     for (const [k, v] of keyedRecords(reading.clipped)) out.set(k, v);
     for (const [k, v] of keyedRecords(reading.covered)) out.set(k, v);
@@ -490,4 +493,69 @@ export const previewShiftAdvice = (
     return [...worstByBar.entries()].map(([barAt, shift]) =>
       makeFinding("preview-shift", { at: barAt, values: shift }),
     );
+  });
+
+const colorSchemesFn = (): ReadonlyArray<string> => {
+  const g = globalThis as unknown as {
+    readonly document: { readonly documentElement: unknown };
+    getComputedStyle(element: unknown): { readonly colorScheme: string };
+  };
+  return g.getComputedStyle(g.document.documentElement).colorScheme.split(/\s+/);
+};
+
+/**
+ * Run `read` in the opposite color scheme when the page declares both `light` and
+ * `dark`, then restore `scheme`. Returns `undefined` on a single-scheme page.
+ */
+export const inOtherScheme = <A, E, R>(
+  page: Playwright.Page,
+  scheme: "light" | "dark",
+  read: (other: "light" | "dark") => Effect.Effect<A, E, R>,
+) =>
+  Effect.gen(function* () {
+    const schemes = yield* tryPlaywright(() => page.evaluate(colorSchemesFn));
+    if (!schemes.includes("light") || !schemes.includes("dark")) return undefined;
+    const other: "light" | "dark" = scheme === "light" ? "dark" : "light";
+    yield* tryPlaywright(() => page.emulateMedia({ colorScheme: other }));
+    yield* rendered(page);
+    yield* finishAtTop(page);
+    const result = yield* read(other);
+    yield* tryPlaywright(() => page.emulateMedia({ colorScheme: scheme }));
+    yield* rendered(page);
+    yield* finishAtTop(page);
+    return result;
+  });
+
+interface ContrastReadingPayload {
+  readonly labelled: boolean;
+  readonly drawings: ReadonlyArray<
+    Readonly<Record<string, unknown>> & { readonly at: string }
+  >;
+}
+
+/**
+ * Advice naming each SVG drawing with labels below readable contrast, checked in the
+ * active color scheme and (when the page draws SVG labels and supports both schemes) in
+ * the alternate scheme as well.
+ */
+export const contrastAdvice = (page: Playwright.Page, scheme: "light" | "dark") =>
+  Effect.gen(function* () {
+    const toFindings = (
+      drawings: ContrastReadingPayload["drawings"],
+      inScheme: "light" | "dark",
+    ) =>
+      drawings.map(({ at, ...values }) =>
+        makeFinding("low-contrast", { at, values: { ...values, scheme: inScheme } }),
+      );
+    const first = yield* evaluateProbe<ContrastReadingPayload>(page, "lowContrastSvg");
+    const findings = toFindings(first.drawings, scheme);
+    if (first.labelled) {
+      const second = yield* inOtherScheme(page, scheme, (other) =>
+        evaluateProbe<ContrastReadingPayload>(page, "lowContrastSvg").pipe(
+          Effect.map((reading) => toFindings(reading.drawings, other)),
+        ),
+      );
+      if (second !== undefined) findings.push(...second);
+    }
+    return findings;
   });

@@ -6,6 +6,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import kernel from "../../browser/runtime/kernel-registry.json" with { type: "json" };
+import { documentEntries, FIRST_PAINT } from "./document-entries.ts";
 import { servedNames } from "./ts-names.ts";
 
 const browser = path.resolve(import.meta.dirname, "../../browser");
@@ -24,16 +25,13 @@ export const publicRuntimeEntries = [
   .filter((name) => name.startsWith("/runtime/"))
   .map((name) => name.slice(1));
 
-// What draws a page's annotations, which boot imports once it runs
-// (`browser/leaf.ts`), unless the page presents its own.
-export const OVERLAY = "runtime/annotations/annotation-overlay/index.js";
-
 export const runtimeEntries = [
-  "leaf.js",
-  OVERLAY,
+  FIRST_PAINT,
+  ...documentEntries("overlay"),
   "runtime/transport/server-client.js",
   "runtime/records/media.js",
-  // Loaded by `server/pages/static-export.js` via `leaf:/runtime/shared/copied-controls.js`.
+  // Loaded by `server/pages/static-export.js`, as `leaf:/runtime/shared/…`.
+  "runtime/shared/clock-time.js",
   "runtime/shared/copied-controls.js",
   ...publicRuntimeEntries,
   "runtime/check-api.js",

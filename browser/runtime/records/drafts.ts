@@ -83,6 +83,7 @@ import { alike, sameFields } from "../base/snapshot.js";
 import { anchorKey } from "../base/anchor-coordinate.js";
 import { DRAFT_FORMAT } from "../state/kernel-facts.js";
 import { selectPart, sendingAtom } from "../state/semantic-state.js";
+import { descriptorsAtom } from "../state/widget-reading.js";
 import { readAtom, stateOf, type AtomRead } from "../base/state-atom.js";
 import { registered } from "../lib/effect-helpers.js";
 import type {
@@ -804,9 +805,11 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
       // A write costs the server a locked rewrite of the page's drafts, and each tab on the
       // page a reading of them. So the drafts that changed (`due`) are written together,
       // once every write before them is answered, and then none for `SAVE_GAP`, unless a
-      // draft is sent or ends (`now`). Together, since one gesture can change several, as a
-      // move puts one draft's words in another, and the server should never hold the end of
-      // the first without the words in the second.
+      // draft is sent or ends, or a generation changes only what it keeps beside its words
+      // (`now`). The gap is for typing; a page opened in it takes up the generation before,
+      // such as a widget's field of words a save has since put in a file. Together, since
+      // one gesture can change several, as a move puts one draft's words in another, and
+      // the server should never hold the end of the first without the words in the second.
       const due = new Set<string>();
       const save = (changed: Iterable<string>, now = false) => {
         for (const ctx of changed) due.add(ctx);
@@ -979,14 +982,19 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
           if (now.missed && !was.missed && !config.offlineInteractive)
             for (const ctx of new Set([...now.sending.values()].map((s) => s.ctx)))
               runBeside(keepUnsent(ctx));
-          for (const [ctx, { record }] of now.copies)
-            if (was.copies.get(ctx)?.record !== record) {
+          for (const [ctx, { record }] of now.copies) {
+            const before = was.copies.get(ctx)?.record;
+            if (before !== record) {
               // Any settlement — local or adopted from another tab — ends the draft,
               // moving errors that stood over its box to the Errors list (transport/errors.js).
               if (record.settled) errors.passErrorsAt(ctx);
               if (!config.offlineInteractive) keepUnsentInLayer(ctx);
-              save([ctx], record.settled);
+              // A generation that leaves the words as they were isn't typing.
+              const untyped =
+                before?.attempt !== record.attempt && before?.text === record.text;
+              save([ctx], record.settled || untyped);
             }
+          }
         }),
       );
 
@@ -1024,7 +1032,7 @@ type DraftPart = "page" | "comment" | "reply" | "rewrite" | "widget";
 // draft (`moveDraft`).
 // - `page`: the page's own comment (`PAGE_DRAFT`, unlisted) or a saved page comment
 //   (`pageDraftContext`, listed under Drafts);
-// - `comment`: a comment on a passage or element, under its anchor's key
+// - `comment`: a comment on a passage or element, under its key
 //   (`anchoredCommentBoxCtx`), its record holding the anchor (`AnchoredCommentBoxDraft`);
 // - `reply`: a thread's reply box, under the thread's id;
 // - `rewrite`: a rewrite of a message, under that message's id (thread/message-edit.js).
@@ -1048,8 +1056,18 @@ export const rewriteContext = (id: string) => PREFIX.rewrite + id;
 // back to the box they were written in (records/undo.js, `writtenIn`). The prefix keeps
 // a verb named like a message part, such as `reply`, out of the message drafts; a verb
 // name holds no colon and an id no space, so the context names one box.
-export const widgetDraft = (widget: string, verb: string, unit?: string) =>
-  `${PREFIX.widget}${verb}:${widget}${unit === undefined ? "" : ` ${unit}`}`;
+//
+// A verb that gathers the question's answer in steps, naming the same `record` and taking
+// `words` beside it, shares the question's draft, so words half typed stay in their field
+// as a revision has the widget record by the other, as a question that comes to take
+// several answers does.
+const descriptorOf = (widget: string) => readAtom(descriptorsAtom).get(widget);
+export const widgetDraft = (widget: string, verb: string, unit?: string) => {
+  const { question = verb, verbs } = descriptorOf(widget)?.declaration ?? {};
+  const kept = (each: string) => (verbs?.[each]?.words && verbs[each].record) || null;
+  const shared = kept(verb) && sameFields(kept(verb), kept(question));
+  return `${PREFIX.widget}${shared ? question : verb}:${widget}${unit === undefined ? "" : ` ${unit}`}`;
+};
 // Words an undo took back from a widget's record wait in a draft for each act, so no box
 // opens on them and no typing replaces them, until Resume writing moves them to the box's
 // (draft-resume.js). No verb's name holds a space.
@@ -1075,12 +1093,14 @@ export type AnchoredCommentBoxDraft = {
 };
 
 // A passage comment's draft, as the anchored comment box (annotations/composing/box.js)
-// keeps it. `anchoredCommentBoxCtx` is the key the draft is kept under, one for each
-// passage, and `anchoredCommentBoxPayload` is the record kept beside the words, touched
-// now. `DRAFT_FORMAT` marks the payload apart from a widget's own payload, which
+// keeps it. `anchoredCommentBoxCtx` is the key the draft is kept under, the anchor's and,
+// where the quote holds more than the user selected, as of a formula, that selection's
+// words. `anchoredCommentBoxPayload` is the record kept beside the words, touched now. `DRAFT_FORMAT` marks the payload apart from a widget's own payload, which
 // `isAnchoredCommentBoxDraft` checks before its box is restored.
 export const anchoredCommentBoxCtx = (anchor: CommentAnchor | null) =>
-  commentContext(anchorKey(anchor));
+  commentContext(
+    anchorKey(anchor?.quote ? { ...anchor, excerpt: anchor.shown?.excerpt } : anchor),
+  );
 export const anchoredCommentBoxPayload = (
   fields: Omit<AnchoredCommentBoxDraft, "format" | "touched">,
 ): AnchoredCommentBoxDraft => ({
@@ -1313,8 +1333,11 @@ export const draftsAtom = Atom.make((get) => {
 export const standsInWidget = (ctx: string) => {
   const { part, name } = draftSubject(undoneFrom(ctx) ?? ctx) ?? {};
   if (part !== "widget" || !name) return false;
-  const widget = readAtom(widgets.atom)?.get(widgetIn(name));
-  return Boolean(widget?.specs.has(name.split(":", 1)[0]!));
+  const widget = descriptorOf(widgetIn(name));
+  return (
+    widget?.document.kind === "page" &&
+    Boolean(widget.declaration.verbs?.[name.split(":", 1)[0]!])
+  );
 };
 /** The contexts of the drafts holding words the user wrote in widget `id`. */
 export const draftsOfWidget = (get: AtomRead, id: string) =>

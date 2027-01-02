@@ -4,7 +4,7 @@
  * document-positioned chrome. */
 import { under } from "../lib/composed-tree.js";
 import { excludedByInert, renderedParent, skipped } from "../shared/shadow-tree.js";
-import { uiInside } from "../base/ui-marks.js";
+import { inChrome, uiInside } from "../base/ui-marks.js";
 import { nativeModalAdmits, watchLayerChanges } from "./layer-stack.js";
 import { isNativeLayer, nativeLayerHolding } from "../shared/shadow-tree.js";
 import { hasArea, overlapsAcross, union } from "../lib/rect.js";
@@ -390,7 +390,8 @@ export function overCharacter(node: Node, at: number, x: number, y: number) {
 // floating editor holds focus, when the browser's own caret reveal is given none.
 // It clears what stands over the whole scroller (a page tab strip); a header
 // over part of it, a diff's file header, is cleared by the `scroll-margin` of the rows
-// it stands over. Scroll anchoring looks for the box it keeps still in the band the
+// it stands over, and one nothing declares, as an author's sticky heading, by what the
+// browser draws there (`pastKept`). Scroll anchoring looks for the box it keeps still in the band the
 // padding leaves: the spec's optimal viewing region, which Chrome reads from
 // `scroll-padding` too (`motionBand`).
 //
@@ -550,7 +551,8 @@ export function headerCuts(item: Element, clips: ClipCache = new Map()) {
 // by its holder's padding: that boundary is one scroll offset wide.
 //
 // Which band a sticky box covers is a different question, answered from its stated
-// height whether it is stuck or not (`headerInset`, `footerInset`).
+// height whether it is stuck or not (`headerInset`, `footerInset`), and for a landing
+// from what the browser draws (`pastKept`).
 export function stuckBox(node: Element, within: Element | null = null) {
   let el: Element | null = node;
   for (; el?.nodeType === 1 && el !== within; el = renderedParent(el)) {
@@ -597,11 +599,11 @@ export const inWindow = (
   el: Element,
   style: CSSStyleDeclaration = getComputedStyle(el),
 ) => isHTML(el) && fixedInWindow(el, style) && !style.positionAnchor?.startsWith("--");
-// The box a sticky box moves within, its containing block: the first box around it that
-// holds blocks, past `display: contents` and inline wrappers, or `stop` where the climb
-// reaches it first.
-export function stickyHolder(sticky: Element, stop: Element | null = null) {
-  let parent = renderedParent(sticky);
+// The block holding `node`, which a sticky box moves within and a run of words wraps in:
+// the first box around it that holds blocks, past `display: contents` and inline wrappers,
+// or `stop` where the climb reaches it first.
+export function blockHolding(node: Element, stop: Element | null = null) {
+  let parent = renderedParent(node);
   while (
     parent &&
     parent !== stop &&
@@ -632,6 +634,89 @@ function stickLines(sticky: Element, style: CSSStyleDeclaration) {
     foot: band.bottom - padBottom - Number.parseFloat(style.bottom),
   };
 }
+// Every element at a point of the viewport, topmost first, those of a shadow tree ahead of
+// its host.
+export const elementsAt = (
+  x: number,
+  y: number,
+  root: Document | ShadowRoot = document,
+): Element[] =>
+  root
+    .elementsFromPoint(x, y)
+    .filter((hit) => hit.getRootNode() === root)
+    .flatMap((hit) =>
+      hit.shadowRoot ? [...elementsAt(x, y, hit.shadowRoot), hit] : [hit],
+    );
+// Where the words of `where` start, for a hit test of what covers them: beside a box
+// floated into it, and under a heading narrower than it is. Its middle where it holds none.
+function wordsX(where: Element | Range) {
+  const box = placeBox(where);
+  let line = where instanceof Range ? where.getClientRects()[0] : undefined;
+  if (!(where instanceof Range)) {
+    const texts = document.createTreeWalker(where, NodeFilter.SHOW_TEXT);
+    while (!line && texts.nextNode())
+      if (texts.currentNode.nodeValue?.trim())
+        line = contentsRects(texts.currentNode)[0];
+  }
+  const middle = (box.left + box.right) / 2;
+  return line ? Math.max(line.left, box.left, 0) + Math.min(4, line.width / 2) : middle;
+}
+// Where the room for `where` starts (`edge` "top") or ends ("bottom") in the window: at
+// `at`, or past the boxes kept in sight over it there, by a focus ring's room. Such a box
+// sticks in `box`, or is fixed in the window where `box` is the page's scroller; with
+// null, in any box. An author who keeps one there with CSS tells Leaf nothing about it, and
+// its script can hide or move it, so the browser says what it draws where the words of
+// `where` would stand. A reading taken before `where` is there finds the boxes that stand
+// there now, so a landing that moved reads again.
+//
+// A sticky box counts out to where it ends once it sticks, which stays put however far
+// `where` still has to go. One standing further in than its own height isn't kept at the
+// edge, so asking 4px in, then 8, 16 and on as far as `size` finds every one that is. One
+// that would leave no room is passed over. Leaf's own boxes declare what they cover
+// (`headerInset`), so its chrome asks nothing here.
+export function pastKept(
+  where: Element | Range,
+  box: Element | null,
+  edge: "top" | "bottom",
+  at: number,
+  size: number = placeBox(where).height,
+) {
+  const holder = placeHolder(where);
+  if (!holder || inChrome(holder)) return at;
+  const page = holder.ownerDocument.scrollingElement;
+  const inward = edge === "top" ? 1 : -1;
+  const { bottom: foot } = layoutWindow();
+  // How far inward from the edge a box kept there reaches, or null where `el` is none.
+  const reach = (el: Element, from: number) => {
+    const style = getComputedStyle(el);
+    const fixed = inWindow(el, style) && (!box || box === page);
+    const lines = !fixed && style.position === "sticky" ? stickLines(el, style) : null;
+    if (inChrome(el) || (!fixed && (!lines || (box && lines.scroller !== box))))
+      return null;
+    const { top, bottom, height } = el.getBoundingClientRect();
+    const near = edge === "top" ? (lines?.top ?? top) : (lines?.foot ?? bottom);
+    const far = near + inward * height;
+    const standsOff = (near - from) * inward > height;
+    return standsOff || Number.isNaN(near) || far <= 0 || far >= foot ? null : far;
+  };
+  const x = wordsX(where);
+  const own = (el: Element) =>
+    under(holder, el) ||
+    (where instanceof Range ? where.intersectsNode(el) : under(el, where));
+  let past = at;
+  for (let depth = 4; depth === 4 || depth < Math.min(size, foot); depth *= 2)
+    for (const el of elementsAt(x, past + inward * depth)) {
+      if (own(el)) break;
+      const far = reach(el, past);
+      if (far === null || (far - past) * inward <= 0) continue;
+      past = far;
+      depth = 2;
+      break;
+    }
+  if (past === at) return at;
+  const ring = getComputedStyle(holder).getPropertyValue("--lf-focus-region-room");
+  return past + inward * (Number.parseFloat(ring) || 0);
+}
 // Whether `sticky` stands where sticking holds it, in the scroller around it.
 export function sticks(
   sticky: Element,
@@ -642,7 +727,7 @@ export function sticks(
   const { scroller, band, padTop, padBottom, top: topLine, foot: footLine } = lines;
   const box = sticky.getBoundingClientRect();
   // Where that holder is the scroller itself, its scrolled content rather than its frame.
-  const parent = stickyHolder(sticky, scroller);
+  const parent = blockHolding(sticky, scroller);
   const content = band.top - scroller.scrollTop;
   const holder =
     parent === scroller
@@ -987,7 +1072,7 @@ export function readMarkRoom(boxes: Element[]) {
     return {
       box,
       side: left ? "left" : right ? "right" : null,
-      flush: flushAt(box, clips, Boolean(left || right)),
+      flush: flushAt(box, clips),
     };
   });
   return () =>
@@ -997,18 +1082,18 @@ export function readMarkRoom(boxes: Element[]) {
     });
 }
 // Where the marks on `box` stand when they have no room at the gap its kind gives them,
-// or null where they have: `inside` its edge where a clip would cut them (`clipsMarks`),
-// or on its edge where they would cover the box before or after it (`neighborWithin`), as
-// between rows. Words that start at the box's edge, with no padding or frame between,
-// would touch marks standing on it, so there (`words`) the marks keep their gap at the
-// sides, where no neighbor stands. The start side says it for both, since words line up
-// at the start and end anywhere.
-function flushAt(box: Element, clips: ClipCache, reaches: boolean) {
+// or null where they have: `inside` its edge where its kind stands them there or a clip
+// would cut them (`clipsMarks`), or on its edge where they would cover the box before or
+// after it (`neighborWithin`), as between rows. Words that start at the box's edge, with
+// no padding or frame between, would touch marks standing on it, so there (`words`) the
+// marks keep their gap at the sides, where no neighbor stands. The start side says it
+// for both, since words line up at the start and end anywhere.
+function flushAt(box: Element, clips: ClipCache) {
   const room = bandRoom(box);
-  if (room <= 0 && !reaches) return null;
+  if (room <= 0) return insideAt(box);
   const scale = scaleOf(box);
   const marked = markedOf(box, room, scale);
-  if (clipsMarks(box, marked, scale, clips)) return "inside";
+  if (clipsMarks(box, marked, scale, clips)) return insideAt(box);
   const style = getComputedStyle(box);
   const px = (name: string) => Number.parseFloat(style.getPropertyValue(name));
   // An inline box stands among its line's words, and a kind that stands marks on the
@@ -1020,16 +1105,39 @@ function flushAt(box: Element, clips: ClipCache, reaches: boolean) {
   return neighbor === "above or below" &&
     !framed &&
     px("padding-inline-start") < px("--lf-focus-region-gap") &&
-    holdsWords(box)
+    firstWords(box)
     ? "words"
     : "edge";
 }
-// Whether `box` holds words, reading no further than the first.
-function holdsWords(box: Element) {
-  const words = document.createTreeWalker(box, NodeFilter.SHOW_TEXT, (text) =>
-    text.nodeValue?.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP,
+// How marks inside the edge of `box` are drawn: `open`, as brackets in a border image,
+// where what it holds stands off its top and foot, so nothing covers the brackets' lips:
+// its border and padding keep it off, or it lays out words in lines of its own, as a line
+// of a diff does, whose leading does. CSS draws no border image on a table, or on its
+// parts, where their borders collapse.
+function insideAt(box: Element) {
+  const style = getComputedStyle(box);
+  const px = (name: string) => Number.parseFloat(style.getPropertyValue(name));
+  const clear = ["top", "bottom"].every(
+    (edge) =>
+      px(`border-${edge}-width`) + px(`padding-${edge}`) >= px("--lf-focus-ring-w"),
   );
-  return words.nextNode() !== null;
+  if (style.display.startsWith("table")) return "inside";
+  return clear || laysOutWords(box) ? "inside open" : "inside";
+}
+// Whether the first words in `box` stand in a line of its own, not in a block it holds.
+function laysOutWords(box: Element) {
+  let at = firstWords(box)?.parentElement;
+  while (at && at !== box && getComputedStyle(at).display === "inline")
+    at = at.parentElement;
+  return at === box;
+}
+// The first words in `box`, reading no further.
+function firstWords(box: Element) {
+  return document
+    .createTreeWalker(box, NodeFilter.SHOW_TEXT, (text) =>
+      text.nodeValue?.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP,
+    )
+    .nextNode();
 }
 // Where a sibling of `box` stands that `marked`, the box its marks would take, covers
 // part of. Each way, the first such sibling answers, and the walk ends at one wholly past
@@ -1075,8 +1183,6 @@ function neighborWithin(box: Element, marked: Box) {
 // stands at the window's edge, as a full-height workspace's body, says where its marks
 // stand (layouts.css). Read half a pixel of the box's own short, for the whole pixels
 // of a scroll size.
-// A box whose kind stands its marks inside takes the stamp only to stop reaching over a
-// list marker, since the stamp stands them no further in.
 function clipsMarks(
   box: Element,
   marked: Box,

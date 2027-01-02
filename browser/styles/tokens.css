@@ -19,7 +19,8 @@
    the press: a mark's move uses `--lf-motion-disclosure` over a short way, and this
    is a taller distance traveled by the whole column below it. A decided suggestion's
    retired slot folds over it, a frame returns from its editor to its shorter reading
-   over it, and a picture's zoom (runtime/records/media.js) takes the same time. */
+   over it, and a picture's zoom (runtime/records/media.js) takes the same time, as does
+   the mark of a set on its way to the choice pressed (runtime/dom/chosen-mark.js). */
 @property --lf-motion-fold {
   syntax: "<time>";
   inherits: true;
@@ -62,7 +63,7 @@
   inherits: true;
   initial-value: 200ms;
 }
-/* One breath of the halo on a thread, task or page the agent works on (controls.css). */
+/* One pulse of the halo on a thread, task or page the agent works on (controls.css). */
 @property --lf-motion-halo {
   syntax: "<time>";
   inherits: true;
@@ -455,9 +456,11 @@
      in pixels, which an inline SVG reads as its own units, because the shapes around the
      words are numbers in those units. In rem, or at a rung a density restates, a
      reader's larger default size or a working page would change the words and leave the
-     boxes that hold them as drawn. The viewBox scales words and shapes together. */
-  --lf-drawing-size: 11.5px;
-  --lf-drawing-small-size: 10px;
+     boxes that hold them as drawn. The viewBox scales words and shapes together. A
+     drawing as wide as the page shows at about its own size, so these are sizes to read
+     at, the first a diagram's own (`lf-diagram`). */
+  --lf-drawing-size: 14px;
+  --lf-drawing-small-size: 12px;
   /* Inline code, a quote, a code block's inset, a list's inset, a table cell's inset and
      a link, as the element rules below draw them. They are tokens because the anchored comment box draws a draft
      in the same faces (runtime/annotations/composing/text-field.js), inside a shadow root those
@@ -474,8 +477,6 @@
   --lf-table-edge: max(var(--lf-focus-ring-room), var(--lf-raise-1-blur));
   --lf-link-underline-offset: 2px;
   --lf-serif: Charter, "Bitstream Charter", "Iowan Old Style", Georgia, ui-serif, serif;
-  --lf-sans: system-ui, -apple-system, "Segoe UI", sans-serif;
-  --lf-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
 
   /* The ink every raised surface casts its shadow in, and the veil laid over the page
      behind a dialog or a drawer. --lf-ink is light on a dark page, so a veil mixed from
@@ -661,11 +662,11 @@
   }
 }
 /* The boxes Leaf's chrome draws (the panel, a thread card, the comment box and dialogs)
-   stand on Leaf's own paper and ink rather than the page's, so they look alike on every
-   page. The maintainer chose this over taking the page's paper. The `reading` theme's
-   page has the same two colors by coincidence, so either can change without the other.
-   The accent and the status colors stay the page's, since a mark in the page and its
-   counterpart in the chrome mean the same thing. A theme that sets
+   stand on Leaf's own paper and ink, and set their words in its own fonts, so they look
+   alike on every page. The maintainer chose this over taking the page's. The `reading`
+   theme's page has the same two colors by coincidence, so either can change without the
+   other. The accent and the status colors stay the page's, since a mark in the page and
+   its counterpart in the chrome mean the same thing. A theme that sets
    `--lf-box-paper` on `:root` colors these boxes and, raised (`--lf-box-card`,
    response.css), the fields that widgets draw in the page, which otherwise take the
    page's paper. A comment box in the panel keeps the panel's, which a theme may have set. */
@@ -676,6 +677,17 @@
   --lf-paper: var(--lf-box-paper, light-dark(#faf9f5, #191815));
   --lf-ink: light-dark(#1c1b18, #e8e4db);
   color: var(--lf-ink);
+  font: var(--lf-font-ui);
+}
+/* A page or a theme sets its own fonts on `:root`. The boxes declare Leaf's again, so they
+   keep them. */
+:root,
+:where(.lf-chrome [part~="panel"]),
+:where(.lf-chrome [part~="card"]),
+:where(.lf-chrome > [part~="comment-box"]),
+:where(.lf-chrome dialog) {
+  --lf-sans: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --lf-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 /* The values Leaf derives from a theme's role tokens (colors, corners, lifts and the
    type ladder). A custom property resolves where it is declared, so these are declared on
@@ -914,11 +926,11 @@
   --lf-font-name: 600 var(--lf-text-label) / var(--lf-ui-lh) var(--lf-sans);
   /* A plan's goal, over its steps: a message's words, strong. */
   --lf-font-goal: 600 var(--lf-msg-size) / 1.5 var(--lf-sans);
-  /* A keyboard badge's box: the line box, which is a ratio of the font, plus the ring
-     drawn around it (chrome.css dresses one; surfaces.css centers the key in that box).
-     `packages/default/styles/options.css` (`--lf-option-key-size`) carries the same
-     `1.478` formula so option digits stay centered over their marks if the ratio moves. */
-  --lf-key-badge-size: calc(round(var(--lf-text-xs) * 1.478 + 2px, 1px));
+  /* A key badge's box, its border included. The maintainer chose one size for every key,
+     small enough to stand inside a framed press (controls.css, `data-lf-control`).
+     `packages/default/styles/options.css` (`--lf-option-key-size`) repeats it, to center
+     option digits over their marks. */
+  --lf-key-badge-size: round(1rem, 1px);
   /* The interface's fonts. Two are every sheet's, Leaf's and a package's: the
      interface's own (`--lf-font-ui`) and the small one (`--lf-font-small`), each a
      whole font (size, line height and family) at the regular weight. Every rule of

@@ -178,7 +178,7 @@ rest in the tab.
 | An open row, a filter                    | `Kept`, for as long as the browser tab is open                                      |
 | Which of the author's views is showing   | `views` with `viewsOf` for links, and `data-lf-top-level-views` for Back            |
 | Data that changes while the page is open | an `inputs` entry, bound to a `data/` source or another widget's output             |
-| How long ago something happened          | Leaf's `lf-age`: `Html.customElement({ tag: "lf-age" })`, given a `datetime`        |
+| How far a moment or a day is from now    | Leaf's `lf-age`: `Html.customElement({ tag: "lf-age" })`, given a `datetime`        |
 
 With no signal, an action waits in the open page until the signal is back. If the tab
 closes first, the page's next opening sends it where its verb is quiet, and otherwise
@@ -297,9 +297,11 @@ resolves clashes. Each row has an `id` such as `signoff.next`, `title`, `keys` i
 `KeyboardEvent.key`'s names (`"ArrowLeft"`, `" "`), the `message` the matching button
 sends, and `when: false` while that button is disabled. Put `keys.scope(element)`
 on the part where they work, or `at: "host"` beside `rows` for the whole widget, and
-`keys.control(button, id)` on the button. A text field keeps Enter, editing keys and
-every character, `Mod+s` included, from the scopes around it, so for such a key put the
-scope on the field.
+`keys.control(button, id)` on the button. A text field keeps every character typed in
+it, so a ready-made answer's digit works before the field opens: where `b` puts the user
+in a reason's field to type, `1` gives the first ready reason in place of `b`. A field
+also keeps Enter, editing keys and `Mod+s` from the scopes around it, so for those put
+the scope on the field.
 `keys.badge(element, id)` shows the key. For a field a library makes in a Mount, set
 `keys.field`'s attributes on it. In an editor of existing content, `Mod+s` saves.
 
@@ -371,4 +373,4 @@ pages talk, as `lf-inbox.ts` does.
 ## Pages without Leaf
 
 Widgets need Leaf's runtime. `leaf page export` writes a page to one file that keeps
-what each widget drew ([serving-pages.md](serving-pages.md), "Exported files").
+what each widget drew ([serving-pages.md](serving-pages.md), "Copies").

@@ -163,6 +163,7 @@
   display: flex;
   justify-content: flex-end;
   align-items: center;
+  align-self: center;
   min-inline-size: 0;
   block-size: 0;
   margin-inline-start: calc(-1 * var(--lf-sp-2));
@@ -272,10 +273,14 @@ svg[data-lf-symbol] {
    says nothing of size still draws at 16px rather than at the 300px an unsized SVG
    takes. Rejected: each class restating the 16px, so a place that wanted another size
    had to know which. The page's rule for its own pictures (prose-face.css) leaves these
-   alone. */
+   alone.
+   A symbol has no words to stand on a row's baseline, so it centers itself on the row.
+   A row of words and symbols then needs only `align-items: baseline`, which stands words
+   of any size on one line (browser/AGENTS.md, "Words read together share a baseline"). */
 :where(svg[data-lf-symbol]) {
   inline-size: 16px;
   block-size: 16px;
+  align-self: center;
 }
 /* An answer the user picked, as a mark a widget draws on a button's corner or in the
    place of the answer's empty mark: one tick (`check`) until the agent has the answer
@@ -457,8 +462,8 @@ svg[data-lf-symbol][data-lf-tone="muted"] {
   color: var(--lf-muted);
   white-space: nowrap;
 }
-/* Each speaker has one face wherever a seat shows its words (base/voice.js, glossary.md
-   "Reader-facing words"): the agent's are regular and upright, as its messages are set,
+/* Each speaker has one face wherever a seat shows its words (base/voice.js,
+   reader-facing-words.md): the agent's are regular and upright, as its messages are set,
    and whatever Leaf says, such as Delivered, Not answered or a notice, stands apart from
    them in that face's italic, as a stage direction does from the lines. The seat keeps
    only its size and leading, which rank the words among its others. */
@@ -496,9 +501,11 @@ input[data-lf-voice="leaf"]::placeholder {
 .lf-unread-dot[data-lf-turn="user"] {
   background: var(--lf-ok);
 }
-/* The halo: the agent is at work here (shared/symbols.js, `halo`). A pale disc, wider
-   than a dot so a glance tells them apart, which an unread reply's dot stands on. It
-   takes the dot's box, so nothing beside it moves as work starts. */
+/* The halo: the agent is at work here (shared/symbols.js, `halo`). A small pale square in
+   a soft round light. It takes the dot's box, so nothing beside it moves as work starts,
+   and looks no larger than the dot: the light fades out a little past the box, since one
+   that fades out at its edge looks smaller than the dot. An
+   unread reply's dot shrinks to cover the square, which leaves the light showing. */
 .lf-halo {
   position: relative;
   flex: none;
@@ -511,24 +518,44 @@ input[data-lf-voice="leaf"]::placeholder {
   position: relative;
   width: 100%;
   height: 100%;
+  scale: 0.7;
 }
+/* In a 7px box, the symbol's square is 5px across and its light 12px, sizes the
+   maintainer set by eye beside a finished mark. */
 .lf-halo-symbol {
   position: absolute;
-  inset: calc(50% - 8px);
+  place-self: center;
+  inline-size: 190%;
+  block-size: auto;
 }
-/* It breathes once as it is drawn, as it is at each step of the work, and again as the
-   user comes back to the page (host/halo-returns.js). Between, it rests in a face that
-   reads by itself, since an animation redraws the page for as long as it runs. It holds
-   its end, where `getAnimations` finds it to play again. */
+svg[data-lf-symbol="activity"] {
+  fill-opacity: 0.75;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, currentColor 55%, transparent) 50%,
+    transparent 90%
+  );
+}
+/* It pulses for as long as the agent is at work (the maintainer's choice), on a page that
+   may stand open all day. So only the opacity of a whole box changes, which the browser's
+   compositor does by itself: animating a shape inside the SVG, or a box that wears a
+   mask, redraws the page on the thread that takes the user's keys. It changes in steps,
+   since each change is a frame to composite, and all the halos change together
+   (host/halo-time.js). It brightens and never grows (browser/AGENTS.md, "A mark of work in
+   progress is clear at a glance"). At its faintest it still tells work from an idle mark,
+   and at its strongest its square stays paler than a dot. */
 svg[data-lf-symbol="activity"],
 .lf-stop-halo {
-  opacity: 0.7;
-  animation: lf-runtime-4f3c2a8d-halo var(--lf-motion-halo) ease-in-out both;
+  opacity: 0.85;
+  animation: lf-runtime-4f3c2a8d-halo var(--lf-motion-halo) steps(10) infinite;
 }
 @keyframes lf-runtime-4f3c2a8d-halo {
+  from,
+  to {
+    opacity: 0.7;
+  }
   50% {
     opacity: 1;
-    scale: var(--lf-halo-swell, 1.2);
   }
 }
 /* Where nothing is unread, the icon and any put-away draft mark (a thread's margin entry,
@@ -617,17 +644,10 @@ svg[data-lf-symbol="activity"],
   width: var(--lf-badge-dot);
   height: var(--lf-badge-dot);
 }
-/* The halo is a size up here, as the dot is, and covers what it stands over with paper as
-   a dot does, which it reaches past. */
+/* The halo covers what it stands over with paper, as a dot does. */
 .lf-badges > .lf-halo {
   border-radius: 50%;
   background: var(--lf-paper);
-  box-shadow: 0 0 0 4px var(--lf-paper);
-}
-.lf-badges > .lf-halo > .lf-halo-symbol {
-  inset: calc(50% - 10px);
-  inline-size: 20px;
-  block-size: 20px;
 }
 /* The key that answers a margin entry's question with it where the user is
    (features/contribution-controls.js, `entryFace`) stands first, centered on the dots'
@@ -1447,15 +1467,19 @@ svg[data-lf-symbol="activity"],
 }
 /* The mark stands on the corner of the button that holds it, out of its flow. Beside the
    button's words it would widen the button, or add a line to it, and so move what the
-   user is about to read or press as they pick. */
+   user is about to read or press as they pick. It hangs past the button's edge by the
+   smallest gap a row keeps (`--lf-sp-1`) and reaches inside by the answer face's
+   padding, so it covers no words and no control beside it. */
 :where(button:has(> .lf-picked)) {
   position: relative;
 }
 button > .lf-picked,
 .lf-answer[aria-pressed="true"]:not(:has(> .lf-picked))::before {
   position: absolute;
-  inset-block-start: calc(var(--lf-choice-mark) / -2);
-  inset-inline-start: calc(var(--lf-choice-mark) / -2);
+  inset-block-start: calc(-1px - var(--lf-sp-1));
+  inset-inline-start: calc(-1px - var(--lf-sp-1));
+  inline-size: calc(11px + var(--lf-sp-1));
+  block-size: calc(11px + var(--lf-sp-1));
 }
 /* The gutter face: what makes a line's number in a code view's gutter a press that
    takes a comment on its line, as a diff's do (lf-diff.js). The number stands in the
@@ -2448,12 +2472,18 @@ img[data-lf-media-zoom] {
     background: var(--lf-radio-track);
     box-shadow: 0 0 0 var(--lf-radio-pad) var(--lf-radio-track);
     cursor: pointer;
+    --lf-recommended: notch;
     --lf-ring-at: var(--lf-focus-ring-inset);
     /* Forced colors paint a transparent border, which would frame every option as the
        checked one is. */
     @media (forced-colors: active) {
       border-color: Canvas;
     }
+  }
+  /* Such a box draws each choice as its name, so a button in it is marked as an option is,
+     whatever words it holds out of sight. */
+  :where(fieldset > button) {
+    --lf-recommended: notch;
   }
   /* A finger's reach, under a name in the label that answers a press of its own. */
   :where(fieldset > label:has(> input[type="radio"]))::after {
@@ -2579,7 +2609,6 @@ img[data-lf-media-zoom] {
    Questions (`user`) and Threads (`thread`) from neutral actions, each setting its
    role's ink on its role's tint (tokens.css). */
 .lf-inline-action[data-lf-control] {
-  --lf-key-badge-size: 16px;
   gap: 5px;
   min-height: 24px;
   padding: 0 6px;
@@ -2592,9 +2621,6 @@ img[data-lf-media-zoom] {
 }
 .lf-inline-action[data-lf-control]:has(> .lf-binding-sequence) {
   padding-inline: 7px 3px;
-}
-.lf-inline-action[data-lf-control] .lf-key-badge {
-  padding: 0 3px;
 }
 .lf-inline-action[data-lf-control][data-lf-tone="user"] {
   color: var(--lf-ok-ink);
@@ -2687,6 +2713,8 @@ img[data-lf-media-zoom] {
   text-align: start;
   text-decoration: none;
   --lf-ring-at: var(--lf-focus-ring-inset);
+  /* The stronger fill, of the open tab and of an accent pill. */
+  --lf-row-accent: color-mix(in srgb, var(--lf-accent) 16%, var(--lf-accent-tint));
 }
 /* It declines the shadow every generated press takes under the pointer (surfaces.css),
    which, inset, would leave the stripe's room unwashed. */
@@ -2731,7 +2759,7 @@ img[data-lf-media-zoom] {
   --lf-offer-hover: color-mix(in srgb, var(--lf-ink) 3%, transparent);
   &[aria-selected="true"] {
     isolation: isolate;
-    background-color: color-mix(in srgb, var(--lf-accent) 16%, var(--lf-accent-tint));
+    background-color: var(--lf-row-accent);
     /* The muted ink holds 4.5:1 on the tints and washes (tokens.css), not on this
        stronger fill, so what qualifies the open tab, such as its summary, steps up. */
     --lf-muted: var(--lf-ink);
@@ -2787,7 +2815,8 @@ img[data-lf-media-zoom] {
 /* An inset pill row (`data-lf-pill`), as in a navigation sidebar beside colored status
    marks: borderless with rounded corners, neutral fill for the current item, neutral
    hover, and instant tonal press, so status dots and badges carry all color without
-   competing against an accent stripe or wash. */
+   competing against an accent stripe or wash. Its current item takes the accent's fill
+   (`data-lf-pill="accent"`) where the list has to show that it holds the keys. */
 .lf-row[data-lf-pill] {
   border-radius: var(--lf-r);
   --lf-offer-hover: color-mix(in srgb, var(--lf-ink) 5%, transparent);
@@ -2797,8 +2826,11 @@ img[data-lf-media-zoom] {
     color-mix(in srgb, var(--lf-ink) 11%, var(--lf-surface)),
     color-mix(in srgb, var(--lf-ink) 14%, var(--lf-surface))
   );
-  /* The muted ink holds 4.5:1 on paper, not on this stronger neutral fill, so
-     qualifiers such as subtitles and timestamps step up. */
+  &[data-lf-pill="accent"] {
+    background-color: var(--lf-row-accent);
+  }
+  /* The muted ink holds 4.5:1 on paper, not on these stronger fills, so qualifiers such
+     as subtitles and timestamps step up. */
   --lf-muted: var(--lf-ink);
   --lf-offer-hover: transparent;
   @media (forced-colors: active) {
@@ -2813,6 +2845,34 @@ img[data-lf-media-zoom] {
     color-mix(in srgb, var(--lf-ink) 9%, transparent),
     color-mix(in srgb, var(--lf-ink) 9%, transparent)
   );
+}
+/* A set whose chosen one wears a mark that travels (`data-lf-one-mark`,
+   dom/chosen-mark.js). While the mark is on its way to the choice the user pressed, that
+   choice's own ground is bare and this box wears it, under the words of every choice it
+   passes. So the set is the stacking context, and the choice is none until the mark
+   arrives. */
+[data-lf-one-mark] {
+  isolation: isolate;
+}
+/* Forced colors draw every border, a bare one's too, and mark the chosen row with an
+   outline, so there the mark shows in place. */
+@media (forced-colors: none) {
+  [data-lf-mark-travels] {
+    position: relative;
+    background-color: transparent !important;
+    border-color: transparent !important;
+    &::before {
+      content: "";
+      position: absolute;
+      box-sizing: border-box;
+      z-index: -1;
+      border-radius: inherit;
+      pointer-events: none;
+    }
+  }
+  .lf-row[aria-current][data-lf-mark-travels] {
+    isolation: auto;
+  }
 }
 /* The row of the thread whose passage the pointer is on (`.lf-mark-hover`,
    annotations/comment-marks.js, `paintRow`) wears the wash of its lit words, so the row
@@ -2978,15 +3038,6 @@ img[data-lf-media-zoom] {
 .lf-rows-group > .lf-rows-group {
   display: contents;
 }
-/* In a list of groups, the space between them hangs above each band but the first, so
-   a group joining above the one being read changes the style of no box holding the
-   row being read: a margin changed there suppresses the anchoring that holds that row
-   in place. It is as wide as the gap under a band (below), so a group of one row reads as
-   centered between its bands. */
-.lf-rows-group > .lf-rows-head:not(:first-child),
-.lf-rows-group > .lf-rows-group:not(:first-child) > .lf-rows-head {
-  margin-block-start: var(--lf-sp-1);
-}
 /* A band sliding over the stuck one covers it whole: a cap of the band's ground, a
    band tall, stands above it while the band is within a band's height of the slot,
    which the cap's own view timeline tells (its `exit` range), so the stuck band's
@@ -3021,13 +3072,30 @@ img[data-lf-media-zoom] {
   align-items: center;
   box-sizing: border-box;
   block-size: var(--lf-rows-band);
-  margin-inline-start: calc(-1 * var(--lf-rows-bleed, 0px));
-  margin-inline-end: calc(-1 * var(--lf-rows-bleed, 0px));
+  margin: var(--lf-sp-1) calc(-1 * var(--lf-rows-bleed, 0px));
   padding: 0 calc(var(--lf-rows-bleed, 0px) + 8px);
   background: color-mix(in srgb, var(--lf-ink) 6%, var(--lf-surface));
 }
-.lf-rows-group > .lf-rows-head:not(:last-child) {
-  margin-block-end: var(--lf-sp-1);
+/* A band keeps one gap on both sides, so a group of one row reads as centered between its
+   bands. The first band shown meets the list's top, unless the line that stands in the
+   rows' place (`.lf-rows-empty`) is above it. A folded band leaves the gap to the band
+   after it, or, where it ends the list, takes up the padding its scroller keeps there
+   (`--lf-rows-foot`, as `--lf-rows-bleed` at the sides), so it meets the surface's bottom
+   edge as it does the others.
+
+   These margins are the band's own, whichever way a list is built: a group joining above
+   the one being read then changes the style of no box holding the row being read, where a
+   changed margin suppresses the anchoring that holds that row in place. So a list's own
+   sheet says how far its bands reach, and leaves the gaps to these rules. */
+.lf-rows-group:nth-child(1 of :is(.lf-rows-empty, .lf-rows-group):not([hidden], :empty))
+  > .lf-rows-head:first-child {
+  margin-block-start: 0;
+}
+.lf-rows-group > .lf-rows-head:last-child {
+  margin-block-end: 0;
+}
+.lf-rows-group:last-child > .lf-rows-head:last-child {
+  margin-block-end: calc(-1 * var(--lf-rows-foot, 0px));
 }
 .lf-rows-group > .lf-rows-head .lf-row-main {
   flex: 1;
@@ -3059,11 +3127,15 @@ img[data-lf-media-zoom] {
 /* What a list says in its rows' place when it has none, such as that nothing matches
    a search or that its rows are still to come (`.lf-rows-empty`): a muted line where
    the first row would stand, starting where the rows' marks do, so it reads as the
-   list's one line rather than a notice about it. */
+   list's one line rather than a notice about it. Under a group's rows it keeps the gap
+   a band would, or it would read as one more of them. */
 .lf-rows-empty {
   margin: 0;
   padding: 5px 8px;
   color: var(--lf-muted);
+}
+.lf-rows-group:not(:empty) + .lf-rows-empty {
+  margin-block-start: var(--lf-sp-1);
 }
 /* A note is the author's prose about a source line, not another source line. It is a
    small card under its line, placed at the line's code column by its host

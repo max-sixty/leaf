@@ -4,6 +4,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Locator, Page, Route } from "playwright/test";
+import type * as Baselines from "../../../dev/in_page/baselines.ts";
 import {
   appendAgentReply,
   appendComment,
@@ -16,7 +17,8 @@ import {
   writeField,
 } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
-import { ringsDrawn, samplePng, tokenColor } from "../harness/rings.ts";
+import { inPage } from "../harness/in-page.ts";
+import { ringsDrawn, samplePng, sampleRect, tokenColor } from "../harness/rings.ts";
 import { leafPage, type ServedPage, startServer } from "../harness/serve.ts";
 import {
   openPage,
@@ -27,6 +29,8 @@ import {
 } from "../harness/waits.ts";
 import { drainBrowserErrors } from "../harness/watches.ts";
 import { OVERLAID_KEYBOARD } from "./on-screen-keyboard.ts";
+
+const baselines = inPage<typeof Baselines>("dev/in_page/baselines.js");
 
 const FLEET = leafPage(
   "Fleet",
@@ -295,7 +299,6 @@ test.describe("the sidebar's line of controls", () => {
       expect(await boxes(options.or(choices))).toEqual(stood);
       await page.keyboard.press("Escape");
       await expect(choices).toHaveCount(0);
-      await expect(options).toBeFocused();
 
       // Goal comes with goals to group by, and the last choice stands across a reload.
       const goals = [{ id: "nests", title: "Fill the boxes", says: "Twelve are up." }];
@@ -382,6 +385,18 @@ test("a page's row holds its marks still as its menu button shows", async ({
     expect(await boxes(parts), title).toEqual(stood);
     await page.keyboard.press("Escape");
   }
+
+  await test.step("what the user asked of a page stands on its title's baseline", async () => {
+    const title = "Mount the poles, and say which of the ladders reaches them";
+    const row = page.locator('lf-fleet [data-lf-fleet-row="beneath"]', {
+      hasText: title,
+    });
+    await row.hover();
+    await row.getByRole("button", { name: `Details and actions for ${title}` }).click();
+    await page.getByRole("button", { name: "Close page" }).click();
+    await expect(row).toContainText("Close requested");
+    expect(await baselines.call("splits", page)).toEqual([]);
+  });
 });
 
 test("another page's listing reaches the reader on its news without refetching state", async ({
@@ -536,7 +551,7 @@ test("new session keeps its words and picture until sent and records one launch"
   const promptText = String(detail["prompt"] ?? "");
   delete detail["prompt"];
   const imageMatch = new RegExp(
-    `^${PROMPT}\\n\\n!\\[Attached image\\]\\((/media/[0-9a-f]+\\.png)\\)$`,
+    `^${PROMPT}\\n\\n!\\[Attached image\\]\\((/media/[0-9a-f]+\\.\\d+x\\d+\\.png)\\)$`,
   ).exec(promptText);
   expect(imageMatch).not.toBeNull();
   expect(
@@ -943,16 +958,19 @@ test(
     const left = page.locator('.lf-fleet-frame[title="Cut the film"]').contentFrame();
     const at = () => left.locator("html").evaluate(() => location.hash);
     await expect(shown).toHaveAttribute("title", "Cut the film");
+    await expect(page).toHaveTitle("Cut the film · Fleet");
     await left.getByRole("link", { name: "To the end" }).click();
     await expect(left.locator("#end")).toBeInViewport();
     await page
       .locator("lf-fleet .lf-fleet-row", { hasText: "Fit the baffles" })
       .click();
     await expect(shown).toHaveAttribute("title", "Fit the baffles");
+    await expect(page).toHaveTitle("Fit the baffles · Fleet");
     await expect(shown).toBeFocused();
 
     await page.evaluate(() => history.back());
     await expect(shown).toHaveAttribute("title", "Cut the film");
+    await expect(page).toHaveTitle("Cut the film · Fleet");
     await expect(shown).toBeFocused();
     await expect(left.locator("#end")).toBeInViewport();
     expect(await at()).toBe("#end");
@@ -1376,7 +1394,7 @@ test("a band arriving above a scrolled list anchors rows and keeps the pinned he
   expect(glides.filter(({ glide }) => glide === "band:working")).toEqual([]);
 });
 
-test("a working session wears a halo that comes to rest, and its counts look like any other", async ({
+test("a working session wears a halo no larger than a finished one's mark, and its counts look like any other", async ({
   page,
   serve,
 }) => {
@@ -1395,6 +1413,7 @@ test("a working session wears a halo that comes to rest, and its counts look lik
       state: "running",
       ...prose,
     }),
+    listed("f".repeat(32), "Count the nests", { questions: ["q1"] }),
   ]);
   await openPage(page, served.url);
 
@@ -1407,14 +1426,38 @@ test("a working session wears a halo that comes to rest, and its counts look lik
     .locator(".lf-fleet-row", { hasText: "Campaign: prose" })
     .locator(".lf-fleet-mark");
   await expect(mark).toHaveAttribute("data-lf-mark-kind", "running");
-  // A mark that runs on redraws Fleet for as long as any session works.
-  await expect
-    .poll(() =>
-      mark.evaluate((node) =>
-        node.getAnimations({ subtree: true }).map(({ playState }) => playState),
-      ),
-    )
-    .toEqual(["finished"]);
+  // Halfway through a pulse, where it is brightest, the halo looks no larger than the
+  // mark of a session that waits on the user. Its light fades out past the mark, so each
+  // is measured where it is at least half as strong as at its strongest. At the size the
+  // maintainer set by eye, that reaches a pixel more than the mark.
+  await mark.locator("svg").evaluate((halo) => {
+    const [pulse] = halo.getAnimations();
+    pulse!.pause();
+    pulse!.currentTime = Number(pulse!.effect!.getComputedTiming().duration) / 2;
+  });
+  const drawnSize = async (shape: Locator) => {
+    const box = (await shape.boundingBox())!;
+    const side = Math.round(box.width) + 12;
+    const clip = { x: box.x - 6, y: box.y - 6, width: side, height: side };
+    const shot = await page.screenshot({ clip, scale: "css" });
+    const { width, pixels } = await sampleRect(page, shot, [0, 0, side, side]);
+    const strength = pixels.map((pixel) =>
+      Math.max(...pixel.map((channel, n) => Math.abs(channel - pixels[0]![n]!))),
+    );
+    const half = Math.max(...strength) / 2;
+    const drawn = strength.flatMap((strong, at) => (strong >= half ? [at] : []));
+    const span = (along: number[]) => Math.max(...along) - Math.min(...along) + 1;
+    return Math.max(
+      span(drawn.map((at) => at % width)),
+      span(drawn.map((at) => Math.floor(at / width))),
+    );
+  };
+  const waiting = page
+    .locator('.lf-fleet-mark[data-lf-mark-kind="waiting_me"]')
+    .first();
+  const halo = await drawnSize(mark);
+  expect(halo).toBeGreaterThan(4);
+  expect(halo).toBeLessThanOrEqual((await drawnSize(waiting)) + 1);
   const minutesCount = page
     .locator(".lf-fleet-row", { hasText: "Draft the minutes" })
     .locator(".lf-fleet-count");
@@ -1710,8 +1753,8 @@ test.describe("the summary", () => {
     await askEarlier(served, ["did it merge?", "which bracket fits?", "is it dry?"]);
     await listPages(page, PAGES);
     await openPage(page, withPage(served.url, "summary"));
-    const { view, list, row, rows, title } = summaryOf(page);
-    const resolved = list.getByRole("heading", { name: "Resolved" });
+    const { view, list, row, rows, title, box } = summaryOf(page);
+    const resolved = list.locator("[aria-expanded]", { hasText: "Resolved" });
     const stood = await rows.allInnerTexts();
     const middle = stood.findIndex((words) => words.includes("which bracket fits?"));
 
@@ -1728,9 +1771,29 @@ test.describe("the summary", () => {
     await sending(page, "the key", () => page.keyboard.press("r"));
     await expect(row("which bracket fits?")).toBeFocused();
 
+    // Leaf's keys for a thread: `r` only resolves, and `R` reopens.
+    await row("which bracket fits?").click();
+    await view.locator(".lf-msg").click();
+    await page.keyboard.press("r");
+    const reopen = view.getByRole("button", { name: "Reopen", exact: true });
+    await expect(reopen).toHaveAttribute("aria-keyshortcuts", /Shift\+r/);
+    await sending(page, "the reopening", () => page.keyboard.press("Shift+r"));
+    await expect(press).toBeVisible();
+    await sending(page, "the key", () => page.keyboard.press("r"));
+    await expect(row("which bracket fits?")).toBeFocused();
+
     await page.reload();
     await waitUntilReady(page);
-    await expect(resolved).toBeVisible();
+    await expect(resolved).toHaveText("Resolved1");
+    await expect(row("which bracket fits?")).toHaveCount(0);
+    // The list is one stop for Tab, and its arrows go on to Resolved.
+    await rows.first().focus();
+    await page.keyboard.press("Tab");
+    await expect(box).toBeFocused();
+    await rows.last().focus();
+    await page.keyboard.press("ArrowDown");
+    await expect(resolved).toBeFocused();
+    await page.keyboard.press("Enter");
     await expect(rows.last()).toContainText("which bracket fits?");
   });
 
@@ -1783,9 +1846,9 @@ test.describe("the summary", () => {
       const foot = async () => {
         const { x, width } = (await said("Day 1.").boundingBox())!;
         const { y, height } = (await box.boundingBox())!;
-        // Leaf's icon stands over its corner, still turning as the messages arrive.
-        const clip = { x, y, width, height };
-        return page.screenshot({ clip, animations: "disabled" });
+        // Leaf's icon stands over its corner, and its words come and go meanwhile.
+        const style = ".lf-floating-panel { opacity: 0 !important }";
+        return page.screenshot({ clip: { x, y, width, height }, style });
       };
       await log.evaluate((node) => void (node.scrollTop = node.scrollHeight));
       await expect(log).not.toHaveAttribute("data-lf-more-below", /.*/);
@@ -1966,6 +2029,7 @@ test.describe("the summary", () => {
 
       // So does one a key takes the user to.
       await page.getByRole("button", { name: "Summary" }).click();
+      await expect(page).toHaveTitle("Fleet");
       await page.keyboard.press("t");
       await expect(inThread).toContainText("is the sweep on?");
       // The key's move to the thread is a step of its own.

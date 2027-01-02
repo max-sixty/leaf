@@ -451,6 +451,7 @@ const runtimeLayers = [
     paths: [
       "application.js",
       "bootstrap.js",
+      "first-paint.js",
       "prepaint.js",
       "check-api.js",
       "validation.js",
@@ -1680,8 +1681,8 @@ export default [
         ...entryBoundary["no-restricted-syntax"].slice(1),
         {
           selector:
-            "ExportNamedDeclaration, ExportDefaultDeclaration, ExportAllDeclaration",
-          message: "leaf.js only boots the runtime; domain owners export APIs.",
+            "ExportNamedDeclaration:not([declaration.id.name='boot']), ExportDefaultDeclaration, ExportAllDeclaration",
+          message: "leaf.js exports only `boot`; domain owners export APIs.",
         },
       ],
     },
@@ -1823,11 +1824,14 @@ export default [
   },
   {
     // The boundary that loads authored/package modules, whose paths are data rather
-    // than runtime dependencies, and the inspector, whose bundle no export or
-    // published page carries. Literal imports still enter the graph.
+    // than runtime dependencies, and those that load the inspector, the recorder and
+    // its player, whose bundles no export or published page carries. Literal imports
+    // still enter the graph.
     files: [
       "browser/runtime/records/widget-loader.ts",
       "browser/runtime/host/inspector.ts",
+      "browser/runtime/host/recorder.ts",
+      "browser/runtime/panel/page-views/playback.ts",
     ],
     rules: {
       "no-restricted-syntax": [

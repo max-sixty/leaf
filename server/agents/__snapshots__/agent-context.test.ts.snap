@@ -3,8 +3,8 @@
 exports[`agents/agent-context > agent-context catalog matches snapshot across clauses, envelopes, framing, notices, remedies, wakes, and fork prompts 1`] = `
 {
   "budget_summary": {
-    "delivery_clauses_distinct_count": 35,
-    "delivery_clauses_distinct_total_chars": 15460,
+    "delivery_clauses_distinct_count": 38,
+    "delivery_clauses_distinct_total_chars": 11670,
     "delivery_framing_chars": {
       "cut_short": 171,
       "inline_opening": 79,
@@ -18,8 +18,8 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
     "fork_prompts_static_chars": {
       "line_fork_idle": 998,
       "line_fork_running": 1059,
-      "summary_fork": 2291,
-      "turn_end_check_static_without_page_text": 8016,
+      "summary_fork": 2104,
+      "turn_end_check_static_without_page_text": 6214,
     },
     "lifecycle_notices_chars": {
       "session_start_compact": 358,
@@ -27,7 +27,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "summary_fork_handed": 170,
       "summary_fork_told": 281,
       "turn_end_check_found_fixed": 256,
-      "turn_end_check_found_overtaken": 1321,
+      "turn_end_check_found_overtaken": 1150,
       "turn_end_check_found_unfixed_current": 356,
       "turn_end_check_found_unfixed_earlier": 381,
       "turn_end_check_owed": 341,
@@ -52,38 +52,38 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
     },
     "typical_delivery_envelope_bytes": {
       "action_page_question": {
-        "events_bytes": 770,
-        "handling_bytes": 1828,
+        "events_bytes": 779,
+        "handling_bytes": 1464,
         "threads_bytes": 2,
-        "total_bytes": 3006,
+        "total_bytes": 2655,
       },
       "comment_single": {
-        "events_bytes": 517,
-        "handling_bytes": 3856,
+        "events_bytes": 526,
+        "handling_bytes": 2890,
         "threads_bytes": 454,
-        "total_bytes": 5240,
+        "total_bytes": 4287,
       },
       "reply_with_dead_progress_and_summary": {
-        "events_bytes": 486,
-        "handling_bytes": 3993,
+        "events_bytes": 495,
+        "handling_bytes": 3029,
         "threads_bytes": 1033,
-        "total_bytes": 6004,
+        "total_bytes": 5053,
       },
       "resolve_only": {
         "events_bytes": 287,
-        "handling_bytes": 330,
+        "handling_bytes": 259,
         "threads_bytes": 456,
-        "total_bytes": 1452,
+        "total_bytes": 1381,
       },
     },
     "typical_event_clause_chars": {
-      "action_in_thread": 3962,
-      "action_page_question": 1772,
-      "comment_untitled": 3803,
-      "edit_rewrite": 4035,
-      "reaction_on_reply": 4532,
-      "reply_titled": 3929,
-      "resolve": 317,
+      "action_in_thread": 2984,
+      "action_page_question": 1403,
+      "comment_untitled": 2824,
+      "edit_rewrite": 3019,
+      "reaction_on_reply": 3367,
+      "reply_titled": 2952,
+      "resolve": 246,
     },
     "wakes_chars": {
       "wake_due_task": 336,
@@ -97,8 +97,8 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
         "handling.comment",
         "handling.reply",
       ],
-      "chars": 603,
-      "opening": "The user's message is an emoji, a reaction to what it is",
+      "chars": 415,
+      "opening": "This is an emoji reaction to what its \`anchor\` names (or",
       "when": [
         {
           "required": [
@@ -111,8 +111,8 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "applies_to": [
         "handling.comment",
       ],
-      "chars": 372,
-      "opening": "The user wrote this with no passage selected, so it has",
+      "chars": 245,
+      "opening": "The user commented with no passage selected. \`viewing\`",
       "when": [
         {
           "required": [
@@ -125,8 +125,8 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "applies_to": [
         "handling.comment",
       ],
-      "chars": 731,
-      "opening": "The user drew on the page. \`drawing.excerpt\`, when",
+      "chars": 471,
+      "opening": "The user drew on the page. \`drawing.excerpt\` (when",
       "when": [
         {
           "required": [
@@ -140,8 +140,8 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
         "handling.comment",
         "handling.reply",
       ],
-      "chars": 171,
-      "opening": "The message links an image in Markdown, as",
+      "chars": 143,
+      "opening": "This message links an image at \`/media/<file>\` under the",
       "when": [
         {
           "properties": {
@@ -178,7 +178,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "applies_to": [
         "handling.comment",
       ],
-      "chars": 614,
+      "chars": 483,
       "opening": "A design comment is about how the page looks or behaves.",
       "when": [
         {
@@ -197,8 +197,8 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "applies_to": [
         "handling.reply",
       ],
-      "chars": 126,
-      "opening": "The batch's \`threads\` holds the thread's context; \`leaf",
+      "chars": 128,
+      "opening": "The batch's \`threads\` holds recent thread context; \`leaf",
       "when": [
         "always",
       ],
@@ -207,8 +207,8 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "applies_to": [
         "handling.reply",
       ],
-      "chars": 244,
-      "opening": "This thread's entry in the batch's \`threads\` has a",
+      "chars": 201,
+      "opening": "This thread's entry in \`threads\` carries a",
       "when": [
         {
           "properties": {
@@ -228,8 +228,8 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "applies_to": [
         "handling.reply",
       ],
-      "chars": 688,
-      "opening": "The user's message answered your questions in \`settled\`,",
+      "chars": 293,
+      "opening": "The user's reply automatically cleared your questions in",
       "when": [
         {
           "required": [
@@ -242,8 +242,8 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "applies_to": [
         "handling.reply",
       ],
-      "chars": 582,
-      "opening": "Your questions in \`waiting\`, asked with a widget in this",
+      "chars": 443,
+      "opening": "Your widget questions in \`waiting\` stay in Questions",
       "when": [
         {
           "required": [
@@ -256,8 +256,8 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "applies_to": [
         "handling.edit",
       ],
-      "chars": 232,
-      "opening": "The user rewrote their message \`message\` in place:",
+      "chars": 195,
+      "opening": "The user rewrote message \`message\` (\`text\` is new, \`was\`",
       "when": [
         {
           "properties": {
@@ -272,8 +272,8 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "applies_to": [
         "handling.edit",
       ],
-      "chars": 254,
-      "opening": "The user deleted their message \`message\`: \`was\` is what",
+      "chars": 200,
+      "opening": "The user deleted message \`message\` (\`was\` is its old",
       "when": [
         {
           "properties": {
@@ -288,8 +288,8 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "applies_to": [
         "handling.edit",
       ],
-      "chars": 366,
-      "opening": "Where a summary in this thread's \`summaries\` lists",
+      "chars": 218,
+      "opening": "If any summary in \`threads[].summaries\` includes",
       "when": [
         {
           "properties": {
@@ -314,8 +314,8 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "applies_to": [
         "handling.edit",
       ],
-      "chars": 133,
-      "opening": "The message is a suggestion, so \`text\` is now its exact",
+      "chars": 140,
+      "opening": "The edited message is a suggestion, so \`text\` is now its",
       "when": [
         {
           "properties": {
@@ -336,8 +336,8 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "applies_to": [
         "handling.resolve",
       ],
-      "chars": 317,
-      "opening": "The user resolved the thread, which takes it off their",
+      "chars": 246,
+      "opening": "The user resolved this thread, clearing any questions",
       "when": [
         "always",
       ],
@@ -346,8 +346,8 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "applies_to": [
         "handling.reopen",
       ],
-      "chars": 192,
-      "opening": "The user reopened a closed thread. Reopening needs no",
+      "chars": 174,
+      "opening": "The user reopened this thread. Reopening needs no",
       "when": [
         "always",
       ],
@@ -366,8 +366,8 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "applies_to": [
         "handling.action",
       ],
-      "chars": 247,
-      "opening": "The user saved this without asking you for anything",
+      "chars": 187,
+      "opening": "Saved quietly (\`sent: false\`) without asking for a",
       "when": [
         {
           "required": [
@@ -406,8 +406,8 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "applies_to": [
         "handling.action",
       ],
-      "chars": 385,
-      "opening": "The user's save left out each change in",
+      "chars": 310,
+      "opening": "The user's save missed the changes in \`detail.unmerged\`",
       "when": [
         {
           "properties": {
@@ -485,8 +485,8 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "applies_to": [
         "handling.action",
       ],
-      "chars": 388,
-      "opening": "The user decided a suggestion; \`detail.outcome\` says",
+      "chars": 313,
+      "opening": "The user decided a suggestion (\`accept\` keeps \`lf-new\`,",
       "when": [
         {
           "properties": {
@@ -504,8 +504,8 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "applies_to": [
         "handling.action",
       ],
-      "chars": 155,
-      "opening": "If you need clarification, ask in a thread on the",
+      "chars": 133,
+      "opening": "Ask in a thread on the element if you need",
       "when": [
         {
           "not": {
@@ -549,8 +549,8 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "applies_to": [
         "handling.action",
       ],
-      "chars": 325,
-      "opening": "If you need clarification, ask in a thread on the",
+      "chars": 275,
+      "opening": "Ask in a thread on the element if you need",
       "when": [
         {
           "properties": {
@@ -582,8 +582,8 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "applies_to": [
         "handling.action",
       ],
-      "chars": 366,
-      "opening": "Your questions in \`waiting\`, asked in a thread about",
+      "chars": 253,
+      "opening": "Your thread questions in \`waiting\` about this widget",
       "when": [
         {
           "required": [
@@ -606,8 +606,8 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "applies_to": [
         "handling.error",
       ],
-      "chars": 140,
-      "opening": "The page's runtime reported a failure in the user's",
+      "chars": 114,
+      "opening": "The page reported a browser runtime error. Fix the page",
       "when": [
         "always",
       ],
@@ -616,8 +616,8 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "applies_to": [
         "handling.render",
       ],
-      "chars": 258,
-      "opening": "Leaf's render check read the revision you handed over,",
+      "chars": 203,
+      "opening": "Leaf's render check inspected your handed-over revision",
       "when": [
         "always",
       ],
@@ -626,8 +626,8 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "applies_to": [
         "answering.reply",
       ],
-      "chars": 3274,
-      "opening": "If the event asks for work, post one line in its thread",
+      "chars": 1137,
+      "opening": "If an event asks for work, post a one-line progress note",
       "when": [
         "always",
       ],
@@ -636,22 +636,18 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "applies_to": [
         "answering.reply",
       ],
-      "chars": 831,
-      "opening": "The batch's \`questions\` are what the page still asks the",
+      "chars": 1310,
+      "opening": "Leave decisions with the user. Praise, questions, or",
       "when": [
-        {
-          "required": [
-            "questions",
-          ],
-        },
+        "always",
       ],
     },
     "c31": {
       "applies_to": [
         "answering.reply",
       ],
-      "chars": 529,
-      "opening": "Replies render as Markdown in a narrow card; keep points",
+      "chars": 377,
+      "opening": "Replies render as Markdown in a narrow card: keep points",
       "when": [
         "always",
       ],
@@ -660,8 +656,48 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "applies_to": [
         "answering.reply",
       ],
-      "chars": 118,
-      "opening": "The widget is in a thread message: continue the work the",
+      "chars": 523,
+      "opening": "The batch's \`questions\` lists what the page currently",
+      "when": [
+        {
+          "required": [
+            "questions",
+          ],
+        },
+      ],
+    },
+    "c33": {
+      "applies_to": [
+        "answering.reply",
+      ],
+      "chars": 252,
+      "opening": "The user already resolved this thread, so a reply",
+      "when": [
+        {
+          "properties": {
+            "thread": {
+              "properties": {
+                "resolved": {
+                  "const": "user",
+                },
+              },
+              "required": [
+                "resolved",
+              ],
+            },
+          },
+          "required": [
+            "thread",
+          ],
+        },
+      ],
+    },
+    "c34": {
+      "applies_to": [
+        "answering.reply",
+      ],
+      "chars": 119,
+      "opening": "This widget is in a thread message: continue the work",
       "when": [
         {
           "properties": {
@@ -682,13 +718,13 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
         },
       ],
     },
-    "c33": {
+    "c35": {
       "applies_to": [
         "answering.reply",
         "answering.status",
       ],
-      "chars": 421,
-      "opening": "Your tasks in the batch's \`on_hold\` are on hold, with",
+      "chars": 259,
+      "opening": "If this input supplies or ends what an \`on_hold\` task",
       "when": [
         {
           "required": [
@@ -697,12 +733,12 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
         },
       ],
     },
-    "c34": {
+    "c36": {
       "applies_to": [
         "answering.status",
       ],
-      "chars": 1496,
-      "opening": "It answers a page question and opens a task on you. The",
+      "chars": 767,
+      "opening": "This answers a page question and opens a task on you.",
       "when": [
         {
           "not": {
@@ -713,12 +749,28 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
         },
       ],
     },
-    "c35": {
+    "c37": {
       "applies_to": [
         "answering.status",
       ],
-      "chars": 575,
-      "opening": "The user pressed a button, which opens a task on you,",
+      "chars": 382,
+      "opening": "In the same revision, fix anything their pick made",
+      "when": [
+        {
+          "not": {
+            "required": [
+              "command",
+            ],
+          },
+        },
+      ],
+    },
+    "c38": {
+      "applies_to": [
+        "answering.status",
+      ],
+      "chars": 434,
+      "opening": "This button press opens a task on you. Run \`leaf task",
       "when": [
         {
           "required": [
@@ -795,20 +847,18 @@ The whole thread, as Leaf delivers it but with every message; "events" are the u
 <thread-json>
 
 Leaf suggests folding the messages from m1 through m4. Choose the range yourself, as the session's guidance has it:
-> Fold what compresses most: settled detail and finished exchanges whose outcome a few
-> sentences carry. Keep in full messages whose exact wording still matters to the current
-> exchange (such as a question a kept answer replies to, or a framing opener), and every
-> message that still asks the user something. Where a question no longer applies, retire it
-> (\`authoring-questions.md\`) before folding its message. A new summary replaces
-> each summary it overlaps in full. Messages left out of the replacement appear in
-> full again. Separate summaries stay folded.
+> Fold settled detail and finished exchanges whose outcome fits in a few sentences. Keep in
+> full any message whose exact wording the current exchange still turns on, such as a
+> framing opener or a question a kept reply answers, and every message that still asks the
+> user something; retire moot questions first (\`authoring-questions.md\`). A new summary
+> replaces any summary it overlaps, omitted messages reappear in full, and separate
+> summaries stay folded.
 
 The range runs forward from one spoken message of the thread through another and ends before the user's newest messages in "events"; Leaf takes no other. Leaf posts your summary as the session's own: the thread shows it in place of the range, and the originals stay available to unfold. It answers nothing; the main session answers the newest messages. Write it as the session's guidance has it:
-> A summary is what the user reads in place of the messages it folds, opening originals only
-> for detail, so keep it much shorter — a few sentences, usually under sixty words, stating
-> where the range landed: each decision with its reason, the standing answer after any
-> corrections, and what remains open. Write from the originals rather than only earlier
-> summaries, leaving intermediate steps and detail to the originals.
+> A summary replaces the folded messages for readers who only unfold originals for detail.
+> Keep it concise—a few sentences, usually under 60 words—and write directly from the
+> originals: state each decision with its reason, the standing answer after corrections, and
+> what stays open, leaving intermediate back-and-forth to the originals.
 
 Reply with this JSON alone: {"from": "<the range's first message id>", "through": "<its last message id>", "text": "<the summary's Markdown>"}, or {"fold": false} where nothing in the thread compresses without losing wording the current exchange still turns on.
 </leaf-summary-fork>",
@@ -832,12 +882,12 @@ The backfill moves to Tuesdays.",
     "turn_end_check_static_overhead_chars": {
       "answer_form": 583,
       "guidance_paragraphs": {
-        "conversation-loop.md: For an action you take once the user agrees": 660,
-        "conversation-loop.md: The user's **Questions** list holds": 621,
+        "conversation-loop.md: Distinguish permission from user-only steps:": 671,
+        "conversation-loop.md: Questions holds everything waiting on the user:": 609,
       },
-      "total_static_chars": 8016,
-      "turn_end_check_md": 6152,
-      "writer_system": 6560,
+      "total_static_chars": 6214,
+      "turn_end_check_md": 4351,
+      "writer_system": 6079,
     },
   },
   "lifecycle_notices": {
@@ -855,15 +905,13 @@ It is yours like any summary you write: to change it, summarize that range again
 It rests on these words in this session's transcript (session s1):
 > The rollout reaches 12 hosts.
 Your guidance for it (threads.md):
-The user comes back to a thread to learn where its subject stands, so leave each of yours
-ending there, with no answer standing that you have since found wrong. Edit a message
-that was wrong when you wrote it, such as a miscount or a misquoted result, so the thread
-reads right from the top. Write it as you would now; Leaf labels it \`edited\`, marks it
-unread and keeps the old wording in the log. A correction posted as a reply leaves the
-wrong words above it for the user to reconcile. Where a message still asks the user to
-pick, edit it whenever its facts or your advice change, so they choose from what holds
-now. Reply instead with other news: work that moved on after the message, which stays true
-of its time, or a correction that changes something the user has already answered. Fold
+Keep every thread accurate from top to bottom so returning readers see where its subject
+stands—leave each of yours ending there, with no answer standing that you have since found
+wrong. Edit a message in place (\`leaf thread edit\`) when it was wrong when written, such
+as a miscount or misquoted result, or when facts or your advice change on a message that
+still asks the user to pick. Leaf labels it \`edited\` and marks it unread while keeping
+history in the log. Reply instead for genuine progress after a message that was true at
+the time, or for a correction that changes something the user has already answered. Fold
 settled exchanges under a summary ("Summarize a long discussion").
 
 \`\`\`bash

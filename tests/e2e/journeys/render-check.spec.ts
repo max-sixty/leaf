@@ -306,7 +306,7 @@ test("a drawing fitted until its labels are unreadable gets advice and still pas
   const [squeezed] = named("squeezed");
   const [large] = named("large");
   expect(squeezed!.widths, JSON.stringify(squeezed)).toEqual([360, 1920]);
-  expect([squeezed!.values["labels"], squeezed!.values["set"]]).toEqual([3, 11.5]);
+  expect([squeezed!.values["labels"], squeezed!.values["set"]]).toEqual([3, 14]);
 
   const [low, high] = large!.widths!;
   expect(low, JSON.stringify(large)).toBe(360);
@@ -576,7 +576,8 @@ test("the render check reports a box its container clips away", async ({
   const source = LONG_PAGE.replace(
     "</main>",
     "<div id='clipping' style='width: 300px; overflow: hidden'>" +
-      "<div id='eaten' style='width: 420px'>Nobody sees the end of this.</div></div>" +
+      "<div id='eaten' style='width: 420px'>Nobody sees the end of this line, which runs on past " +
+      "the box.</div></div>" +
       "<div id='scrolling' style='width: 300px; overflow-x: auto; padding-bottom: 15px'>" +
       "<div id='reachable' style='width: 420px'>This one scrolls into view.</div></div>" +
       "<div id='holding' style='width: 300px; height: 40px; overflow: hidden'>" +
@@ -600,7 +601,7 @@ test("the render check reports a box its container clips away", async ({
       "<div id='over-by-three' style='width: 303px'>Three pixels over this one." +
       "<div id='inner-box' style='position: relative; width: 200px; height: 40px; overflow: hidden'>" +
       "<div id='over-by-far' style='position: absolute; left: 0; width: 600px'>Four " +
-      "hundred over that one.</div></div></div></div>" +
+      "hundred over that one, and a line long enough to reach its edge.</div></div></div></div>" +
       "<div id='html-drawing' style='--lf-drawing: 1; width: 120px; overflow: hidden'>" +
       "<div id='drawing-pixels' style='width: 300px; height: 30px; background: coral'>" +
       "</div><lf-test-drawing-control id='clipped-drawing'></lf-test-drawing-control>" +
@@ -680,7 +681,11 @@ test("the render check reports a box its container clips away", async ({
       ),
   );
   expect((cut.get("<pre id=capped-log>") ?? [0, 0])[0]).toBeGreaterThan(500);
-  expect((cut.get("<div id=short-box>") ?? [0, 0])[0]).toBeGreaterThan(0);
+  const hidden = (at: string) =>
+    advice
+      .filter((f) => f.code === "hidden-at-first" && f.at === at)
+      .flatMap((f) => f.values["content"]);
+  expect(hidden("<div id=short-box>")).toEqual(["Second of three.", "Third of three."]);
   expect((cut.get("<div id=unwrapped>") ?? [0, 0])[1]).toBeGreaterThan(0);
 
   const quiet = [
@@ -988,8 +993,8 @@ body { max-width: 768px; margin-inline: auto; }
   expect(naming("in-the-margin", "logical")).toEqual([]);
   expect(naming("inner-word")).toEqual([]);
   expect(
-    reported("clipped-out", "<div id=off-window>").filter(
-      (f) => f.values["container"] === "the window",
+    reported("hidden-at-first", "the window").filter((f) =>
+      (f.values["content"] as string[]).includes("Gone."),
     ),
     JSON.stringify(findings),
   ).not.toEqual([]);
@@ -1002,6 +1007,43 @@ body { max-width: 768px; margin-inline: auto; }
   expect(naming("veiled", "seen")).toEqual([]);
   expect(naming("riding", "rolled")).toEqual([]);
 });
+
+// What a page's script moves, whether or not that moves what Leaf lays out beside the
+// question, neither holds the check nor counts as the widget's drawing.
+for (const [moves, script] of [
+  [
+    "each frame",
+    "const drive = () => { car.style.transform = `translateX(${n++ % 40}px)`;" +
+      " road.style.height = `${n % 60}px`; requestAnimationFrame(drive); }; drive();",
+  ],
+  [
+    "twenty times a second",
+    "setInterval(() => { car.style.transform = `translateX(${n++ % 40}px)`; }, 50);",
+  ],
+] as const)
+  test(`a script that moves things ${moves} leaves a question's page checkable`, async ({
+    serve,
+    watchedBrowser,
+  }) => {
+    const served = await serve(
+      leafPage(
+        "A playable option",
+        `<h1 id="t">A playable option</h1><div id="road"></div>
+<lf-group id="ask"><h2 id="ask-h">Which ride?</h2><lf-options id="ride">
+<lf-option id="slow" label="Slow"><p>It <b id="car" style="display: inline-block">moves</b></p></lf-option>
+<lf-option id="fast" label="Fast"><p>A fast one.</p></lf-option></lf-options></lf-group>
+<script>let n = 0; const car = document.getElementById("car");
+const road = document.getElementById("road"); ${script}</script>`,
+      ),
+    );
+    const { findings, complete } = await renderRevision(
+      watchedBrowser.unwatched,
+      served.url,
+      { servedTimeoutMs: 30_000 },
+    );
+    expect(complete).toBe(true);
+    expect(findings.filter((f) => f.code !== "still-drawing")).toEqual([]);
+  });
 
 test("the render check reports a compact spill", async ({ serve, watchedBrowser }) => {
   const source = leafPage(
@@ -1058,7 +1100,7 @@ test("the render check reads a page that scrolls sideways only between viewports
 
   const cut = new Set(
     reading.advice
-      .filter((f) => f.code === "clipped-content")
+      .filter((f) => f.code === "hidden-at-first")
       .map((f) => JSON.stringify([f.at, f.widths])),
   );
   expect(cut).toEqual(

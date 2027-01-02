@@ -906,7 +906,7 @@ test("a diff line's comment follows the line an agent's reply quotes, once the u
   await runLeaf(
     [
       ...["thread", "reply", served.pageDir, comment],
-      ...["--quote", line("run_time"), "--text", "Done."],
+      ...["--quote", line("run_time"), "--done", "--text", "Done."],
     ],
     isolatedSession.env,
   );
@@ -1675,6 +1675,8 @@ test("large diff filters, navigates lazy files, and inline diff omits search on 
     await served.setData("review-patch", makeManifest('+return "newer"\n'));
     await told(page);
     await summaries.nth(1).click();
+    // Its rows move the next file as they draw.
+    await expect(diff.locator("[data-line]")).toHaveCount(2);
     await summaries.nth(2).click();
     await expect(diff.locator("[data-line]")).toHaveCount(4);
 

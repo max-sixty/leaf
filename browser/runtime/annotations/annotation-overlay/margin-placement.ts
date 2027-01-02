@@ -28,6 +28,9 @@ export type SeatSet = {
   span?: Box | undefined;
   /** Seat outside the target's left edge (when clear of neighbor blocks). */
   outsideLeft?: Box | null | undefined;
+  /** Seats in the margin beside the block holding a run of words, nearest the words'
+   *  line first. Absent where the target is no run of words in a block. */
+  aside?: readonly Box[] | undefined;
 };
 export type Row = {
   rect: Box;
@@ -192,6 +195,71 @@ export const inSeatingOrder = <R extends Row>(rows: readonly R[]) =>
       a.rect.top - b.rect.top,
   );
 
+// The seats outside a part's edges, `size` wide and `height` tall, each null where it isn't
+// offered (`candidatesBy`): `right` at its top, and `left` at `top`.
+export const sidesOf = ({
+  size,
+  height,
+  gap,
+  bounds,
+  lane,
+  beside,
+}: {
+  size: number;
+  height: number;
+  gap: number;
+  bounds: Box;
+  lane: Pick<Box, "left" | "right">;
+  beside: (rect: Box) => boolean;
+}) => {
+  const meetsLane = (left: number) => left < lane.right && lane.left < left + size;
+  return {
+    right(part: Box, passage = false) {
+      const near = part.right + gap;
+      const left = meetsLane(near) ? lane.right + gap : near;
+      const edge = {
+        left,
+        right: left + size,
+        top: part.top,
+        bottom: part.top + height,
+      };
+      // A passage's highlight identifies its words even where the clip makes
+      // the marker straddle their edge. Other subjects keep the outside seat.
+      const seat = passage ? boundedHome(edge, bounds) : edge;
+      const level = {
+        ...seat,
+        left: Math.min(near, seat.left),
+        top: Math.max(seat.top, part.top),
+        bottom: Math.min(seat.bottom, part.bottom),
+      };
+      return seat.right < part.left ||
+        meetsLane(seat.left) ||
+        level.bottom <= level.top ||
+        beside(level)
+        ? null
+        : seat;
+    },
+    // Past the part's left edge, or beyond the lane there, offered when no neighbor block
+    // stands level with it: lets a crowded row use a left gutter beside itself without
+    // sliding across the viewport away from the target. In a gutter with no room past the
+    // lane it stands in the lane: `placeRow` asks for this seat only when no other is
+    // clear, and a bar behind the pin costs less than a pin over the row.
+    left(part: Box, top = part.top) {
+      const near = part.left - gap - size;
+      const beyond = lane.left - gap - size;
+      const left = meetsLane(near) && beyond >= bounds.left ? beyond : near;
+      const seat = { left, right: left + size, top, bottom: top + height };
+      const level = {
+        ...seat,
+        right: near + size,
+        top: Math.max(seat.top, part.top),
+        bottom: Math.min(seat.bottom, part.bottom),
+      };
+      return level.bottom <= level.top || beside(level) ? null : seat;
+    },
+  };
+};
+
 // The seats by one subject, in the order a pin takes them, `size` wide and as tall as
 // `home`, the pin's seat inside the subject's top-right corner, `gap` from the subject
 // where they stand off it; `parts` are the subject's boxes, `inline` whether it is a
@@ -244,27 +312,7 @@ export function candidatesBy(
   const height = home.bottom - home.top;
   const box = union(parts) ?? home;
   const end = parts.at(-1);
-  const meetsLane = (left: number) => left < lane.right && lane.left < left + size;
-  const outside = (part: Box) => {
-    const near = part.right + gap;
-    const left = meetsLane(near) ? lane.right + gap : near;
-    const edge = { left, right: left + size, top: part.top, bottom: part.top + height };
-    // A passage's highlight identifies its words even where the clip makes
-    // the marker straddle their edge. Other subjects keep the outside seat.
-    const seat = passage ? boundedHome(edge, bounds) : edge;
-    const level = {
-      ...seat,
-      left: Math.min(near, seat.left),
-      top: Math.max(seat.top, part.top),
-      bottom: Math.min(seat.bottom, part.bottom),
-    };
-    return seat.right < part.left ||
-      meetsLane(seat.left) ||
-      level.bottom <= level.top ||
-      beside(level)
-      ? null
-      : seat;
-  };
+  const sides = sidesOf({ size, height, gap, bounds, lane, beside });
   // Measure below the subject's foot. A short subject's home is taller than
   // the subject itself and its foot would skip the block immediately below it.
   const under = {
@@ -320,31 +368,16 @@ export function candidatesBy(
   // Where another block stands within the gap over the target, as the row above does in a
   // table, the seat above is in that block and reads as its pin.
   const touched = beside({ ...above, top: above.bottom, bottom: box.top });
-  // A seat outside the target's left edge, or beyond the lane there, offered when no
-  // neighbor block stands level with it: lets a crowded row use a left gutter beside
-  // itself without sliding across the viewport away from the target. In a gutter with no
-  // room past the lane it stands in the lane: `placeRow` asks for this seat only when no
-  // other is clear, and a bar behind the pin costs less than a pin over the row.
-  const outsideLeft = (() => {
-    const near = box.left - gap - size;
-    const beyond = lane.left - gap - size;
-    const left = meetsLane(near) && beyond >= bounds.left ? beyond : near;
-    const seat = { left, right: left + size, top: home.top, bottom: home.top + height };
-    const level = {
-      ...seat,
-      right: near + size,
-      top: Math.max(seat.top, box.top),
-      bottom: Math.min(seat.bottom, box.bottom),
-    };
-    return level.bottom <= level.top || beside(level) ? null : seat;
-  })();
   return {
-    before: [outside(box), ...(inline && end ? [outside(end)] : [])],
+    before: [
+      sides.right(box, passage),
+      ...(inline && end ? [sides.right(end, passage)] : []),
+    ],
     home: { ...home, left: home.right - size },
     along,
     after: [touched ? null : above, below],
     span: box,
-    outsideLeft,
+    outsideLeft: sides.left(box, home.top),
   };
 }
 
@@ -355,16 +388,19 @@ export function candidatesBy(
 // `floor`, that clears what is there: the empty end of a line below a full one.
 //
 // A pin is meant to read as its target's, so every seat touches the target, or the lane
-// its bars stand in. Its corner seat slid left along the target's top, past the controls,
+// its bars stand in, or stands level with it beside the block that holds it. Its corner seat slid left along the target's top, past the controls,
 // pins and words there, to the first room that covers nothing, is one more clear seat,
 // tried after the others: beside an option's mark, in the room its title leaves, rather
 // than over the heading above.
+// A pin for a run of words, whose block leaves it a margin, then stands there, level with
+// its words (`aside`).
 // Where no seat is clear, the pin still stands by its target rather than wandering off
 // to room elsewhere on the page, and the reader hides annotations to see what it covers.
 // It takes, of the places by its target that cover no control (where a press would
-// reach the pin instead), the one that covers the fewest words, and of those the least
-// of the rest (`leastCovering`): a pin over a meter's end beats one over the figure
-// beside it, and one over the end of a heading's line beats one over a paragraph. The
+// reach the pin instead), the one that covers the least of the words pins are for
+// (`deciding`), then the fewest other words, and of those the least of the rest
+// (`leastCovering`): a pin over a meter's end beats one over the figure beside it, and
+// one over the end of a heading's line beats one over a paragraph. The
 // places are its seats, in their order, then the places along the target's top beside
 // each thing that covers it (`candidatesBy`, `along`), then the corner pushed below any pin
 // already seated there, as a short list item's pin stands below its neighbor's rather
@@ -406,7 +442,16 @@ export function candidatesBy(
 // The answer is its seat, `{ rect, folded }`.
 export function placeRow(
   pin: Pin,
-  { gap, occupied }: { gap: number; occupied: Footprints },
+  {
+    gap,
+    occupied,
+    deciding = () => [],
+  }: {
+    gap: number;
+    occupied: Footprints;
+    /** The words the pins in this one's block are for, read only where no seat is clear. */
+    deciding?: () => readonly Box[];
+  },
 ) {
   // What a rect overlaps first: one of `own`, the pin's own room, else a footprint.
   const blocking =
@@ -418,7 +463,7 @@ export function placeRow(
     const pressed = blocking(pin.controls);
     const rect =
       (pin.held && inside(pin.held, pin.bounds) ? pin.held : null) ??
-      leastCovering([home], { cover: [], words: [] }, pressed, pin.bounds) ??
+      leastCovering([home], [], pressed, pin.bounds) ??
       slid(home, pressed, gap, "left", pin.bounds.left) ??
       home;
     return { rect, folded: false };
@@ -497,7 +542,11 @@ export function placeRow(
   };
   const clearAside = (seats: SeatSet, bounds: Box) =>
     pinSpot(
-      [asideOf(seats, bounds, avoiding, cornerHit(seats)), seats.outsideLeft ?? null],
+      [
+        asideOf(seats, bounds, avoiding, cornerHit(seats)),
+        seats.outsideLeft ?? null,
+        ...(seats.aside ?? []),
+      ],
       avoiding,
       bounds,
     );
@@ -530,8 +579,17 @@ export function placeRow(
     const read = below.bottom <= pin.floor + gap + (corner.bottom - corner.top);
     rect =
       leastCovering(
-        [...choices, ...seats.along, ...(read ? [below] : [])],
-        pin,
+        [
+          // A run of words' places are brought inside the bounds, which an opened fold
+          // narrows, so one beside the words still counts. Any other target's are passed
+          // over there, since brought in one would straddle the target's edge.
+          ...(seats.aside
+            ? choices.map((seat) => seat && boundedHome(seat, bounds))
+            : choices),
+          ...seats.along,
+          ...(read ? [below] : []),
+        ],
+        [deciding(), pin.words, pin.cover],
         pressed,
         bounds,
       ) ??
@@ -555,12 +613,21 @@ export function shiftedPin(
   const dx = scroll.x + move.x;
   const dy = scroll.y + move.y;
   const at = (box: Box) => shifted(box, dx, dy);
-  const seatsAt = ({ before, home, after, along, span, outsideLeft }: SeatSet) => ({
+  const seatsAt = ({
+    before,
+    home,
+    after,
+    along,
+    span,
+    outsideLeft,
+    aside,
+  }: SeatSet) => ({
     before: before.map((seat) => seat && at(seat)),
     home: at(home),
     after: after.map((seat) => seat && at(seat)),
     along: along.map(at),
     ...(span ? { span: at(span) } : {}),
+    ...(aside ? { aside: aside.map(at) } : {}),
     ...(outsideLeft !== undefined
       ? { outsideLeft: outsideLeft && at(outsideLeft) }
       : {}),
@@ -593,12 +660,12 @@ function boundedHome(home: Box, bounds: Box) {
 }
 
 // Of the offered `seats` inside `bounds` that `pressed` finds clear, the first of those
-// that cover the least area of `words`, and of those the least of the rest of `cover`,
-// or null: a hidden figure misleads the reader, where a covered drawing's end only
-// hides it.
+// that cover the least area of the first of `covers`, of those the least of the next, and
+// so on, or null: a hidden figure misleads the reader, where a covered drawing's end
+// only hides it.
 function leastCovering(
   seats: readonly (Box | null)[],
-  { cover, words }: Pick<Pin, "cover" | "words">,
+  covers: readonly (readonly Box[])[],
   pressed: Blocked,
   bounds: Box,
 ) {
@@ -608,11 +675,12 @@ function leastCovering(
   const area = (boxes: readonly Box[], seat: Box) =>
     boxes.reduce((sum, box) => sum + shared(box, seat), 0);
   let best: Box | null = null;
-  let least = [Infinity, Infinity];
+  let least = covers.map(() => Infinity);
   for (const seat of seats) {
     if (!seat || !inside(seat, bounds) || pressed(seat)) continue;
-    const covered = [area(words, seat), area(cover, seat)];
-    if (covered[0]! < least[0]! || (covered[0] === least[0] && covered[1]! < least[1]!))
+    const covered = covers.map((boxes) => area(boxes, seat));
+    const differs = covered.findIndex((covers, i) => covers !== least[i]);
+    if (differs >= 0 && covered[differs]! < least[differs]!)
       [best, least] = [seat, covered];
   }
   return best;

@@ -219,6 +219,7 @@ import {
   waitingTitle,
   withGone,
 } from "./model.js";
+import { bandToggle } from "./bands.js";
 import { GlideRows } from "./glide.js";
 import { Harness, LaunchBox, LaunchChoice } from "./launch-box.js";
 import { usualHarness } from "./listing.js";
@@ -1010,7 +1011,7 @@ function rowLines(h: Html.H<FleetMessage>, row: RowLines, beneath = false) {
       .class("lf-fleet-row-main")
       .attr("data-lf-unmarked", mark === null && !beneath ? "" : undefined)
       .children(
-        mark === null ? null : statusMark(h, mark, { step: ts }),
+        mark === null ? null : statusMark(h, mark),
         h.span.class("lf-fleet-row-title").children(title),
         beneath ? words : null,
         waitingMarks(h, unread, counters),
@@ -1061,7 +1062,7 @@ function menuHead(
         ? h.div
             .class("lf-fleet-pop-status")
             .children(
-              statusMark(h, standing.mark, { step: standing.ts }),
+              statusMark(h, standing.mark),
               h.span
                 .attr("data-lf-voice", standing.voice)
                 .children(
@@ -1197,6 +1198,7 @@ const openTab = (h: Html.H<FleetMessage>, page: FleetPage) =>
 type RowOptions = {
   // The key of the page the stage shows, listed or not.
   readonly selectedKey: string | null;
+  readonly focusSurface: FocusSurface;
   readonly group: RailGroup;
   readonly popoverKey: string | null;
   readonly readonly: boolean;
@@ -1217,6 +1219,11 @@ type EntryOptions = RowOptions & {
   readonly finished: boolean;
   readonly reason: string | null;
 };
+
+/** The fill a `current` row takes, which is the accent's while the sidebar holds the keys.
+ *  The maintainer chose to show that by this as well as by the line above the sidebar. */
+const pillFill = (current: boolean, focusSurface: FocusSurface) =>
+  current && focusSurface === "hub" ? "accent" : "";
 
 /** The press of a row, over its `lines`, which opens what the row stands for. */
 const rowPress = (
@@ -1285,7 +1292,7 @@ function drawRow(
     readonly items?: (popId: string) => View.Input<FleetMessage>;
     readonly acts: (popId: string) => View.Children<FleetMessage, never>;
   },
-  { selectedKey, popoverKey, readonly, shownRow }: RowOptions,
+  { selectedKey, focusSurface, popoverKey, readonly, shownRow }: RowOptions,
 ) {
   const { lines, place, unparks, ends, page, attention, held, says } = row;
   const { meta, standing, items, acts } = row;
@@ -1306,6 +1313,7 @@ function drawRow(
     readonly,
   )
     .attr("aria-current", active ? "page" : undefined)
+    .attr("data-lf-pill", pillFill(active, focusSurface))
     .attr(
       "data-lf-fleet-detached",
       own && page.activity.presence === "gone" ? "1" : undefined,
@@ -1709,36 +1717,6 @@ function pageMenuItems(
         )
       : null,
   );
-}
-
-// The head of a band the user folds: its name and its count, inside Leaf's shared
-// `.lf-rows-head` band so folding and open bands share one heading surface.
-function bandToggle(
-  h: Html.H<FleetMessage>,
-  band: {
-    readonly id: string;
-    readonly label: string;
-    readonly count: number;
-    readonly open: boolean;
-    readonly toggle: typeof CollapsibleSectionSchema.Type;
-  },
-  readonly: boolean,
-) {
-  return h.div
-    .class("lf-rows-head")
-    .attr("data-lf-glide", `band:${band.id}`)
-    .children(
-      h.button
-        .attrs(buttonAttributes("row", "lf-fleet-band-toggle lf-disclosure-marker"))
-        .attr("data-lf-band", "")
-        .attr("aria-expanded", band.open ? "true" : "false")
-        .attr("disabled", readonly ? "" : undefined)
-        .on("click", FleetMessage.ToggleSection({ section: band.toggle }))
-        .children(
-          h.span.class("lf-row-main lf-fleet-band-label").children(band.label),
-          h.span.class("lf-row-end lf-fleet-band-count").children(String(band.count)),
-        ),
-    );
 }
 
 /** A press showing `action`'s symbol, which `draw` may give a key or a ref. */
@@ -2416,7 +2394,7 @@ export const Fleet = Html.component({
       const row = h.button
         .ref(RowRef.at(SUMMARY))
         .attrs(buttonAttributes("row", "lf-fleet-row"))
-        .attr("data-lf-pill", "")
+        .attr("data-lf-pill", pillFill(onSummary, model.focusSurface))
         .attr("disabled", readonly ? "" : undefined)
         .attr("aria-current", onSummary ? "page" : undefined)
         .on("click", FleetMessage.ShowSummary())
@@ -2445,6 +2423,7 @@ export const Fleet = Html.component({
     const drawBand = (section: RailSection, shownRow: WidgetKeys) => {
       const rowOptions = {
         selectedKey,
+        focusSurface: model.focusSurface,
         group,
         popoverKey,
         readonly,
@@ -2489,7 +2468,11 @@ export const Fleet = Html.component({
         .class("lf-fleet-band lf-rows-group")
         .children(
           section.fold
-            ? bandToggle(h, { ...section, ...section.fold }, readonly)
+            ? bandToggle(
+                h,
+                { ...section, ...section.fold, readonly },
+                FleetMessage.ToggleSection({ section: section.fold.toggle }),
+              )
             : h.div
                 .class("lf-rows-head lf-fleet-band-head")
                 .attr("data-lf-glide", `band:${section.id}`)
@@ -2635,6 +2618,7 @@ export const Fleet = Html.component({
               listing
                 .scope(h.div)
                 .class("lf-fleet-list")
+                .attr("data-lf-one-mark", '[aria-current="page"]')
                 .pipe(asReadingRegion({ name: "fleet-pages" }))
                 .children(
                   rows.includes(SUMMARY) ? drawSummaryRow(shownRow) : null,

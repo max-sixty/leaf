@@ -105,6 +105,14 @@ const askedPage = (pages: SiteManifest["pages"], pathname: string) => {
   };
 };
 
+/** What a visitor is told while the site is back at a release before the one that saved
+ * their page, which stays in the store for the later one. */
+const LATER_RELEASE =
+  "A newer release of leaf.page saved this page. It will open again once that release is back.";
+
+const savedByLaterRelease = (error: unknown): boolean =>
+  error instanceof RefusedError && error.findings?.[0]?.code === "newer-protocol";
+
 const agentAnswer = (answer: AgentAnswer) => jsonOk(answer);
 
 const makeAgentRoutesLayer = (agentHarness: AgentHarnessService | null) =>
@@ -323,7 +331,20 @@ export const makeWebsiteHttpApp = Effect.fn("http.makeWebsiteHttpApp")(
             wait: method !== "GET" && method !== "HEAD",
           });
           return response;
-        }).pipe(Effect.catchCause(makeFaultCauseHandler(recordFault, pageDir)));
+        }).pipe(
+          Effect.catchIf(savedByLaterRelease, () =>
+            decodedInside.startsWith("/api/")
+              ? jsonError(LATER_RELEASE, 503)
+              : Effect.succeed(
+                  HttpServerResponse.text(
+                    '<!doctype html><html lang="en"><meta name="viewport" ' +
+                      `content="width=device-width"><title>leaf.page</title><p>${LATER_RELEASE}`,
+                    { status: 503, contentType: "text/html; charset=utf-8" },
+                  ),
+                ),
+          ),
+          Effect.catchCause(makeFaultCauseHandler(recordFault, pageDir)),
+        );
       });
 
       return yield* pageResponseMiddleware({

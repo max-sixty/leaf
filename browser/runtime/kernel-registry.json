@@ -60,6 +60,7 @@
       "--lf-raise-1",
       "--lf-raise-2",
       "--lf-ring-at",
+      "--lf-rows-foot",
       "--lf-rule",
       "--lf-sans",
       "--lf-scroll-height",
@@ -138,9 +139,12 @@
       "data-lf-joined",
       "data-lf-layout-shell",
       "data-lf-media-caption",
+      "data-lf-media-height",
+      "data-lf-media-width",
       "data-lf-more-before",
       "data-lf-more-below",
       "data-lf-offer",
+      "data-lf-one-mark",
       "data-lf-open-key",
       "data-lf-part",
       "data-lf-partial",
@@ -262,6 +266,7 @@
       "picture",
       "progress",
       "q",
+      "rb",
       "ruby",
       "s",
       "samp",
@@ -283,6 +288,18 @@
       "wbr"
     ],
     "why-phrasing": "HTML's phrasing content, the elements a line of words runs through, less the autonomous custom elements, which stand in a line only where their widget declares `inline`. A suggestion's slot holding an element outside it is a block (`base.css`, held to this list by `build/registry.test.ts`). Both readings read it (`enter` in readings/passages.js, `server/source/passages.ts`): an element outside it, a text block or a widget among them, starts words of its own, parted from those around it by a space, while two runs of words that meet where an element in it starts or ends meet at an edge, a place a word may end, so the browser finds `<span>one</span><span>two</span>` quoted as one word or as two. So it decides the words a capture writes to the log and whether a logged quote still resolves. It also decides what a version comparison marks: the element that changed words are read in, whatever its tag.",
+    "silent": [
+      "head",
+      "script",
+      "style",
+      "template",
+      "noscript",
+      "textarea",
+      "rt",
+      "rtc",
+      "rp"
+    ],
+    "why-silent": "The elements whose text is none of the page's words: code, what stands unread, a field's default value, and the readings over a word (`<ruby>仕事<rt>しごと</rt></ruby>` reads \"仕事\"), which would part the word from the one after it. So search, quotes and the names both runtimes give an element leave them out. The browser's reading for a version comparison keeps them, since an author may change one.",
     "context": 24,
     "why-context": "How many characters of context a selection's anchor keeps on each side of its quote at first. The browser knows which occurrence the user selected, and widens the context until the resolver finds that one. An agent's quote carries the context around the one copy the page's files hold, and none where they hold the words zero or several times, so then only a sole copy answers it.",
     "closing": ".,;:!?…)]}'’”»",
@@ -290,7 +307,7 @@
     "why-closing-and-opening": "Outside a text block, where two elements' words meet with nothing between them, the words a reading shows put a space (`shownApart` in readings/segment-text.js, `server/source/passages.ts`), since a page most often draws such words apart, as a chip beside its title or a title above its description. No space goes before a mark that closes what precedes it or after one that opens what follows, so `<strong>Leave it</strong>; the send` reads \"Leave it; the send\" and `(<code>beta</code>)` reads \"(beta)\". A straight `'` only closes, as a possessive after code does (`<code>Foo</code>'s`), and a straight `\"` only opens, so a chip before a quoted title (`<small class=\"lf-tag\">recommended</small><strong>\"Update\" …`) still reads apart. A capture logs the words beside an anchor's quote with these spaces."
   },
   "$events": {
-    "protocol": 102,
+    "protocol": "0.103",
     "draft": {
       "description": "The anchored comment box's submission payload, kept beside its words in the shared draft generation (`runtime/records/drafts.js`): the anchor and the revision it was captured on, whether it is a suggestion or about design, its drawing, and when it was last touched. A draft's drawing adds `at`, the matrix that stands it in its anchor's element, which the comment leaves out. Its `format` (`leaf-draft`) marks this payload apart from a widget's own payload, and `isAnchoredCommentBoxDraft` checks its fields before restoring the box.",
       "schema": {
@@ -344,26 +361,26 @@
       "derived": ["meaning", "attention", "facts"],
       "browser_discard": ["id", "author", "agent", "session", "ts", "seq", "attention"]
     },
-    "description": "The kernel's event kinds; `server/records/events.md` says what each one means. Each kind's `record` is the closed schema of the event as the log stores it, and a kind with a `browser` schema can also be posted to POST /api/event. Admission fills in the fields `ownership.derived` names; browser ingress drops those `ownership.browser_discard` names before validating. A layer extends widget behavior through `verbs`, but cannot add kinds or change who owns a field. `protocol` is the page protocol, a page's only version number (`layer-registry.md`, \"Page protocol\"). A `bookkeeping` kind never asks the agent for anything and travels outside the queue of the user's updates. A `message` kind is said in a thread. An `undoable` kind is an event of the user's own that an `undo` may withdraw. The server and the browser both read these classifications from here (`server/source/registry.ts` and `runtime/state/kernel-facts.js`). `handling` and `answering` hold the instructions delivered with each event, and a later layer may restate them one kind at a time. Each maps a kind (of event, or of the answer it owes: `reply` or `status`) to an ordered list of clauses: a `text`, and an optional `when` JSON Schema matched against the event's record, the `answer` it owes and its thread's entry in the batch's `threads`. A delivered event carries its kind's matching clauses, then its answer's, so it is told only its own case. Instructions that differ by route are not clauses: the delivery says once who acknowledges it.",
+    "description": "The kernel's event kinds; `server/records/events.md` says what each one means. Each kind's `record` is the closed schema of the event as the log stores it, and a kind with a `browser` schema can also be posted to POST /api/event. Admission fills in the fields `ownership.derived` names; browser ingress drops those `ownership.browser_discard` names before validating. A layer extends widget behavior through `verbs`, but cannot add kinds or change who owns a field. `protocol` is the page protocol, the semantic version of what a page saves (`layer-registry.md`, \"Page protocol\"). A `bookkeeping` kind never asks the agent for anything and travels outside the queue of the user's updates. A `message` kind is said in a thread. An `undoable` kind is an event of the user's own that an `undo` may withdraw. The server and the browser both read these classifications from here (`server/source/registry.ts` and `runtime/state/kernel-facts.js`). `handling` and `answering` hold the instructions delivered with each event, and a later layer may restate them one kind at a time. Each maps a kind (of event, or of the answer it owes: `reply` or `status`) to an ordered list of clauses: a `text`, and an optional `when` JSON Schema matched against the event's record, the `answer` it owes and its thread's entry in the batch's `threads`. A delivered event carries its kind's matching clauses, then its answer's, so it is told only its own case. Instructions that differ by route are not clauses: the delivery says once who acknowledges it.",
     "handling": {
       "comment": [
         {
           "when": {
             "required": ["emoji"]
           },
-          "text": "The user's message is an emoji, a reaction to what it is on: the passage or element its `anchor` names, or the page where it has none, or, as a reply, the message its `parent` names. Act on it where it asks for a change, and ask what they meant where you can't tell. Reply with words only where your reply tells them something new: what you changed, your question, or how you read it where they may have meant a change you aren't making. Where a reaction agrees or acknowledges and needs no visible message, as a 👍 on your answer does, settle it quietly with `leaf thread reply <answer.ref> --no-reply`."
+          "text": "This is an emoji reaction to what its `anchor` names (or the page if none, or `parent` on a reply). Act when it asks for a change, and ask when its meaning is unclear. Reply in words only when you have something new to tell the user (a change, a question, or how you read a possible request); when it agrees or acknowledges—such as a 👍 on your answer—settle quietly with `leaf thread reply <answer.ref> --no-reply`."
         },
         {
           "when": {
             "required": ["viewing"]
           },
-          "text": "The user wrote this with no passage selected, so it has no anchor. `viewing` holds the ids of the elements whose words or pictures were on their screen as they sent it, page chrome such as a header included. Use it to resolve a pointer such as \"this one\"; a comment that reads as about the whole page still is, and where `viewing` doesn't settle what a pointer means, ask."
+          "text": "The user commented with no passage selected. `viewing` lists the element ids visible on their screen (page chrome included); use it to resolve pointers like \"this one\". A comment about the whole page still is; ask if a pointer remains ambiguous."
         },
         {
           "when": {
             "required": ["drawing"]
           },
-          "text": "The user drew on the page. `drawing.excerpt`, when present, is the page's text inside the ink's bounding box, from its first word to its last; it is absent where the box covers no words, as over a picture. `drawing.strokes` are coordinates in one frame: the comment's target, or the visual inside it that the optional `drawing.frame` names (CSS pixels for HTML, user units for SVG, intrinsic pixels for an image, canvas or video), and `drawing.box` is that frame's size. To see what the mark covers, run `leaf page render-drawing <page> <message>` with the comment's `id`; it prints the path of a PNG of the revision as the user saw it, with the ink drawn over it. Answer it like any comment; its `text`, if any, explains the mark."
+          "text": "The user drew on the page. `drawing.excerpt` (when present) is the page text inside the ink's bounding box; `drawing.strokes` are coordinates in the target (or `drawing.frame`), sized by `drawing.box` (CSS px for HTML, user units for SVG, intrinsic px for images, canvas, or video). Run `leaf page render-drawing <page> <message>` (passing the comment's `id`) to get a PNG of the revision with the ink overlaid. Answer like any comment; `text`, if any, explains the mark."
         },
         {
           "when": {
@@ -374,7 +391,7 @@
               }
             }
           },
-          "text": "The message links an image in Markdown, as `/media/<digest>.<ext>` under the page directory the batch names. Open the image before answering; its alt text is only a label."
+          "text": "This message links an image at `/media/<file>` under the batch's page directory. Open the image before answering; its alt text is only a label."
         },
         {
           "when": {
@@ -396,18 +413,18 @@
               }
             }
           },
-          "text": "A design comment is about how the page looks or behaves. Its anchor's `element` is an authored element's id or, if it starts `lf-`, a part of Leaf's chrome, such as `lf-comment-field`. `name`, when present, is the accessible name of the control, region or picture the user clicked. Fix it in this page's source. If the behavior belongs to a package's widget, or the user asks for a wider fix, change the package and take the change into the page as the Leaf skill's `references/extending-leaf.md` says, and say so in your reply. A fix to Leaf itself is the user's to raise; offer to file it (SKILL.md, \"Commands\")."
+          "text": "A design comment is about how the page looks or behaves. `anchor.element` is an authored id or, if starting with `lf-`, Leaf chrome (such as `lf-comment-field`); `name`, when present, is the clicked element's accessible name. Fix page issues in this page's source. For a package widget or a wider fix, update the package and take it into the page (`references/extending-leaf.md`), and say so in your reply. Offer to file a Leaf issue for bugs in Leaf itself (`SKILL.md`, \"Commands\")."
         }
       ],
       "reply": [
         {
-          "text": "The batch's `threads` holds the thread's context; `leaf page state <page> <message>` reads its history, 50 messages at a time."
+          "text": "The batch's `threads` holds recent thread context; `leaf page state <page> <message>` reads full history, 50 messages at a time."
         },
         {
           "when": {
             "required": ["emoji"]
           },
-          "text": "The user's message is an emoji, a reaction to what it is on: the passage or element its `anchor` names, or the page where it has none, or, as a reply, the message its `parent` names. Act on it where it asks for a change, and ask what they meant where you can't tell. Reply with words only where your reply tells them something new: what you changed, your question, or how you read it where they may have meant a change you aren't making. Where a reaction agrees or acknowledges and needs no visible message, as a 👍 on your answer does, settle it quietly with `leaf thread reply <answer.ref> --no-reply`."
+          "text": "This is an emoji reaction to what its `anchor` names (or the page if none, or `parent` on a reply). Act when it asks for a change, and ask when its meaning is unclear. Reply in words only when you have something new to tell the user (a change, a question, or how you read a possible request); when it agrees or acknowledges—such as a 👍 on your answer—settle quietly with `leaf thread reply <answer.ref> --no-reply`."
         },
         {
           "when": {
@@ -418,7 +435,7 @@
               }
             }
           },
-          "text": "The message links an image in Markdown, as `/media/<digest>.<ext>` under the page directory the batch names. Open the image before answering; its alt text is only a label."
+          "text": "This message links an image at `/media/<file>` under the batch's page directory. Open the image before answering; its alt text is only a label."
         },
         {
           "when": {
@@ -429,29 +446,29 @@
               }
             }
           },
-          "text": "This thread's entry in the batch's `threads` has a `summary_hint`: an earlier range of messages worth summarizing. As you answer, follow the Leaf skill's `references/threads.md`, \"Summarize a long discussion\". The hint needs no separate answer."
+          "text": "This thread's entry in `threads` carries a `summary_hint` for an earlier stretch worth folding. Fold it as you answer (`references/threads.md`, \"Summarize a long discussion\"); no separate reply needed."
         },
         {
           "when": {
             "required": ["settled"]
           },
-          "text": "The user's message answered your questions in `settled`, as their next message in a thread always does, so those have left Questions. Judge from each one's `text` whether it did. One still stands where its answer is still missing, as when they asked something back or the step is still to do: give `--question` its id on your reply in this thread, which asks again, repeating the flag for each such: `leaf thread reply <answer.ref> --question <id> --text \"<your reply>\"`. The same question returns to Questions, standing on your reply. One they answered stays answered, and anything more you need from them, even on the same subject, is a new question: ask it with `--question` and no id."
+          "text": "The user's reply automatically cleared your questions in `settled` from Questions. Check each one's `text` to see if they actually answered it. To keep an unanswered one open on your reply, pass `--question <id>` (repeat for each); anything new you need to ask uses `--question` without an id."
         },
         {
           "when": {
             "required": ["waiting"]
           },
-          "text": "Your questions in `waiting`, asked with a widget in this thread, still wait on the user's pick, even where their words answer them. Judge from each one's `text` whether the words do. If they answer every one and nothing else in the thread waits on the user, close the thread: `--resolve` on a `--done` reply, or `leaf thread resolve <page> <message>` after any other. Otherwise leave it open, and take each answered one off Questions by rewriting the message that asks it, with its widget retired: `leaf thread edit <page> <message>`, with `settled` on an `lf-options`, for example."
+          "text": "Your widget questions in `waiting` stay in Questions until pressed, even if the user's words answered them. Check each one's `text`: if their reply settles every one and nothing else in the thread waits on them, close the thread (`--resolve` on a `--done` reply, or `leaf thread resolve <page> <message>`). Otherwise edit each answered widget's message to retire it (`leaf thread edit <page> <message>`, e.g. adding `settled` on `lf-options`)."
         }
       ],
       "edit": [
         {
           "when": { "properties": { "text": { "minLength": 1 } } },
-          "text": "The user rewrote their message `message` in place: `text` is the new wording and `was` the old. If `message` opens the thread and the title no longer fits, retitle it with `leaf thread edit <page> <message> --title \"<a few words>\"`."
+          "text": "The user rewrote message `message` (`text` is new, `was` is old). If it opens the thread and the title no longer fits, retitle it with `leaf thread edit <page> <message> --title \"<a few words>\"`."
         },
         {
           "when": { "properties": { "text": { "maxLength": 0 } } },
-          "text": "The user deleted their message `message`: `was` is what it said, and the thread now shows it as deleted. If you have nothing to tell them, settle it with `leaf thread reply <answer.ref> --no-reply`, adding `--resolve` where the thread holds nothing else."
+          "text": "The user deleted message `message` (`was` is its old text). If nothing needs saying, settle with `leaf thread reply <answer.ref> --no-reply` (adding `--resolve` if nothing else remains in the thread)."
         },
         {
           "when": {
@@ -463,7 +480,7 @@
               }
             }
           },
-          "text": "Where a summary in this thread's `summaries` lists `message` in its `covers`, the thread shows that summary in the message's place, as you wrote it before this change. If the change alters what the summary reports, summarize its range again with `leaf thread summarize <page> --from <from> --through <through> --file summary.md`, which replaces it; if not, leave it."
+          "text": "If any summary in `threads[].summaries` includes `message` in `covers` and this edit changes what the summary reports, replace it with `leaf thread summarize <page> --from <from> --through <through> --file summary.md`."
         },
         {
           "when": {
@@ -473,17 +490,17 @@
               "text": { "minLength": 1 }
             }
           },
-          "text": "The message is a suggestion, so `text` is now its exact replacement text. Apply it verbatim, or reply with your reason for declining."
+          "text": "The edited message is a suggestion, so `text` is now its exact replacement text. Apply it verbatim, or reply with your reason for declining."
         }
       ],
       "resolve": [
         {
-          "text": "The user resolved the thread, which takes it off their list and retires any question you asked in it. A message or a pick of theirs there that you have not answered stays owed: answer it as usual. A reply reopens the thread. Add `--resolve` on a `--done` reply to leave it closed, or settle quietly with `--no-reply`."
+          "text": "The user resolved this thread, clearing any questions you asked in it. Unanswered user messages or picks there still owe an answer. Any reply reopens the thread: pass `--resolve` on a `--done` reply to keep it closed, or settle with `--no-reply`."
         }
       ],
       "reopen": [
         {
-          "text": "The user reopened a closed thread. Reopening needs no separate answer; if the thread's latest user message was never answered, `leaf page state <page> <message>` shows the `answer` still owed."
+          "text": "The user reopened this thread. Reopening needs no separate answer; if its latest user message is still unanswered, `leaf page state <page> <message>` shows the owed `answer`."
         }
       ],
       "action": [
@@ -494,7 +511,7 @@
           "when": {
             "required": ["sent"]
           },
-          "text": "The user saved this without asking you for anything (`sent` is false): it is how they left the widget, for you to read beside what else they say. Where they changed it again after writing to you, the one before their words is what those are about."
+          "text": "Saved quietly (`sent: false`) without asking for a reply: read it as context beside what else the user says (if they edited it again after writing, their words refer to the state before)."
         },
         {
           "when": {
@@ -513,7 +530,7 @@
             "required": ["detail"],
             "properties": { "detail": { "required": ["unmerged"] } }
           },
-          "text": "The user's save left out each change in `detail.unmerged`, from `was` to `now`, made while they were writing, by you or by them on another device. Put each into `detail.value` in your next version, keeping every sentence they wrote word for word, and mark the draft `invalidated`. That revision settles their save, so don't end it with `done`. Leave out one their words have overtaken."
+          "text": "The user's save missed the changes in `detail.unmerged` (`was` → `now`) made while they wrote. Merge each un-overtaken change into `detail.value` in your next revision—preserving every sentence they wrote verbatim—and mark the draft `invalidated`. That revision settles their save, so don't end it with `done`."
         },
         {
           "when": {
@@ -562,7 +579,7 @@
               }
             }
           },
-          "text": "The user decided a suggestion; `detail.outcome` says which way: `accept` keeps the lf-new branch and `reject` the lf-old one. The page already shows it, and the user may be aiming at the next one, so while other suggestions on the page wait, leave the page as it is unless something else has to change. Then write each kept branch in as plain prose with its ids and remove its suggestion."
+          "text": "The user decided a suggestion (`accept` keeps `lf-new`, `reject` keeps `lf-old`). The page already shows the outcome and they may be deciding the next one, so wait until other suggestions settle (unless something else must change), then replace each decided suggestion with its kept branch and ids as plain prose."
         },
         {
           "when": {
@@ -592,7 +609,7 @@
               ]
             }
           },
-          "text": "If you need clarification, ask in a thread on the affected element. To take a choice back in a later revision, mark it `invalidated` and tell the user why."
+          "text": "Ask in a thread on the element if you need clarification. To retract a choice in a later revision, mark it `invalidated` and say why."
         },
         {
           "when": {
@@ -611,13 +628,13 @@
               }
             }
           },
-          "text": "If you need clarification, ask in a thread on the affected element. Where their words overrule a setting in the form, mark the form `invalidated` and write every value in `detail.values` into it, with that one as their words ask, and have the page's opening and totals follow. What they have changed since they sent it stays."
+          "text": "Ask in a thread on the element if you need clarification. If their words override a form setting, mark the form `invalidated`, write `detail.values` with that override into markup, and update the page's opening and totals to match (keeping any edits they made since sending)."
         },
         {
           "when": {
             "required": ["waiting"]
           },
-          "text": "Your questions in `waiting`, asked in a thread about this widget, still wait on the user. Judge from each one's `text` whether this action answers it. Resolve the thread of one it settles, unless something else in that thread still waits on them: `leaf thread resolve <page> <message>`, the message being its id after `message:`. Leave one that still needs the user."
+          "text": "Your thread questions in `waiting` about this widget still wait on the user. Check each one's `text`: resolve any thread this action settles (unless something else there still waits) with `leaf thread resolve <page> <message>` (the id after `message:`)."
         }
       ],
       "undo": [
@@ -627,26 +644,43 @@
       ],
       "error": [
         {
-          "text": "The page's runtime reported a failure in the user's browser. Fix the page or widget and save the fix. Reply only if the user asked about it."
+          "text": "The page reported a browser runtime error. Fix the page or widget and save; reply only if the user asked about it."
         }
       ],
       "render": [
         {
-          "text": "Leaf's render check read the revision you handed over, as the user's browser draws it. Fix each failure it lists and save the fix. Weigh each warning against the page, and change the page only where that helps the user. Reply only if the user asked about it."
+          "text": "Leaf's render check inspected your handed-over revision in a browser. Fix each failure and save. Weigh each warning and change the page only when it helps the user. Reply only if the user asked about it."
         }
       ]
     },
     "answering": {
       "reply": [
         {
-          "text": "If the event asks for work, post one line in its thread before any other command, even a read: `leaf thread reply <answer.ref> --progress --text \"<what you will do>\"`. Then do any work outside the page, such as code and its tests, and read the result. Praise, a question or a doubt about a plan or a proposal changes the page alone, even where the user has asked for the result to be built. Keep its question open, say what you would try first, and build once they pick an option or say to go ahead. A reply lights a dot that calls the user over, and `--progress` doesn't, so reply once you have the answer or have made the change, in a later turn if need be. Read every waiting event, then answer each question in words as soon as you have tried the case most likely to prove your answer wrong, with a command that only replies: the user sees nothing until the whole command is written. Where your answer leaves the page wrong or out of date, declare the edit with `--task \"<the edit>\" --running \"<line>\"`, even when the reply also asks them to choose. Once every question is answered, make one edit for them all, ending with `leaf task status <page> <reply-id> done` for each task it settles and a reply to each change: what changed, what you settled where they left it open, and what follows from it elsewhere. Ending a task posts nothing in the thread, so reply there with any result you haven't stated. Where a later event overtakes your answer, put it right in that answer's thread. With nothing else waiting, make an edit of a few words and answer in one command instead, `<save> && leaf thread reply <answer.ref> <declaration> <<'EOF'`, saying in a sentence or two what changed and where. The reply checks and activates your saved source before posting, so that edit needs no task. If an edit rewrote the thread's passage, move the thread with `--quote \"<its new words>\"`. The declaration says whose turn your answer leaves, which completing what was asked doesn't settle. `--question` when it is the user's (a decision, something to try or review before deciding, or an answer or permission), which puts the reply in Questions. Where one of the batch's `questions` already asks it, answer `--done` instead, or the user finds one decision there twice. When choices are listable, put them in an asking widget such as `<lf-options id=\"…\">` holding an `<lf-option id=\"…\">` per choice so the user answers with a press (`references/threads.md`, \"Ask for a pick\"). `--task \"<what you owe>\"` when more is yours to do, with `--running \"<line>\"` to start now, `--later` for deferred work, which a later session isn't told about, or `--on-hold \"<what it waits on>\"` if blocked externally. Where either belongs to a larger task of yours, name that task with `--parent <task>`. `--done` when nobody has a next move, or `--no-reply` (no text) to settle quietly as for 👍 or \"thanks!\". The user closes the thread, so add `--resolve` with either only where they asked you to, they have already resolved it (`resolved` is `user` on its entry in `threads`) and your answer needs nothing from them, another clause says to, or nothing they could say would change the outcome. Where you answered such a thread with `--task`, run `leaf thread resolve <page> <message>` once the task ends."
+          "text": "If an event asks for work, post a one-line progress note before any other command, even a read: `leaf thread reply <answer.ref> --progress --text \"<what you will do>\"`. A real reply lights an unread dot that calls the user over and `--progress` does not, so reply once you have an answer or completed change, after testing the most likely counterexample to your answer. Read all waiting events and answer questions in words first with reply-only commands, since the user sees nothing until a command finishes. When your answer leaves the page wrong or out of date, declare the edit with `--task \"<edit>\" --running \"<line>\"`, even when the reply also asks a question. Then make one combined edit, end each task with `leaf task status <page> <reply-id> done`, and reply with any unstated outcome, since ending a task posts nothing in the thread. For a single tiny edit when nothing else waits, `<save> && leaf thread reply <answer.ref> <declaration> <<'EOF'` activates the edit and needs no task. Move any thread whose passage you rewrote with `--quote \"<new words>\"`, and fix any answer overtaken by a later event in that answer's thread."
+        },
+        {
+          "text": "Leave decisions with the user. Praise, questions, or doubts about a plan or proposal update the page alone, even where the user has asked for the result to be built: keep its question open and build once they pick or say go ahead. Answer \"what if?\" about standing picks without re-asking, and note that a recommendation leaves open decisions open. State whose turn your reply leaves. Pass `--question` when it is the user's turn for a decision, review, answer, or permission; if a page widget (answered or not) or `batch.questions` already asks it, reply `--done` instead so the user does not see one decision twice. For listable choices, embed an asking widget such as `<lf-options id=\"…\">` with `<lf-option id=\"…\">` children (`references/threads.md`, \"Ask for a pick\"). Pass `--task \"<what you owe>\"` when more is yours to do, paired with `--running \"<line>\"` to start now, `--later` for deferred work a later session will not be told about, or `--on-hold \"<what it waits on>\"` if blocked externally; attach either to a larger task with `--parent <task>`. Pass `--done` when nobody has a next move, or `--no-reply` with no text to settle quietly as for 👍 or \"thanks!\". The user closes threads, so add `--resolve` only if they asked, another clause says to, or nothing they could say would change the outcome."
+        },
+        {
+          "text": "Replies render as Markdown in a narrow card: keep points short and fence code or markup. Describe edits to this thread's own passage in words, and link sections elsewhere as `[name](#id)`. Quote deciding source words verbatim, conditions included. Mention any other issue you spotted, such as a wrong figure elsewhere on the page, because the user may never check the terminal."
         },
         {
           "when": { "required": ["questions"] },
-          "text": "The batch's `questions` are what the page still asks the user. Each stands in Questions, the user's list, except while you owe an answer about it or an open task of yours names it in `blocks`. It belongs there while you would act on an answer given now. So where your answer is a `--task`, add `--blocks <id>` for each question whose answer has to wait for that task: the task redraws, settles or carries out what it asks, the user asked for the result before deciding, or you would act on a pick only once the task ends, as when a merge waits for it. That question leaves Questions at once and returns when the task ends, if the page still asks it. Leave the others there, since the user may be about to answer one: a question the task touches only in part or only gathers more evidence on, or one whose pick you would act on now."
+          "text": "The batch's `questions` lists what the page currently asks the user. On a `--task` reply, pass `--blocks <id>` for each question whose answer must wait for that task (the task redraws, settles, or carries out what it asks, the user asked for the result before deciding, or you would act on a pick only once the task ends, as when a merge waits for it), hiding it from Questions until the task ends. Leave others open (a question the task only touches in part or gathers evidence on, or one whose pick you would act on now)."
         },
         {
-          "text": "Replies render as Markdown in a narrow card; keep points in short paragraphs or list items and fence code or markup. The thread already reaches its own passage or element, so describe changes there in words and link only sections elsewhere as `[name](#section-id)`. Where an answer rests on a source, quote the words it turns on from the source itself, conditions included. Say in the reply anything else you noticed that they would want to know, such as a wrong figure elsewhere on the page. They may never look at the terminal."
+          "when": {
+            "required": ["thread"],
+            "properties": {
+              "thread": {
+                "required": ["resolved"],
+                "properties": {
+                  "resolved": { "const": "user" }
+                }
+              }
+            }
+          },
+          "text": "The user already resolved this thread, so a reply reopens it. Add `--resolve` on a `--done` reply, or settle with `--no-reply`, if nothing needs their follow-up. If you reply with `--task`, run `leaf thread resolve <page> <message>` once the task ends."
         },
         {
           "when": {
@@ -662,25 +696,29 @@
               }
             }
           },
-          "text": "The widget is in a thread message: continue the work the user's answer selects or unblocks, and answer in that thread."
+          "text": "This widget is in a thread message: continue the work the user's answer selects or unblocks, and answer in that thread."
         },
         {
           "when": { "required": ["on_hold"] },
-          "text": "Your tasks in the batch's `on_hold` are on hold, with any reason in `detail`. Where this input is what one waits on, or ends it, it frees that task: take its work up now with `leaf task status <page> <id> running --text \"<the work, in a line>\"`, which ends its hold, and once the work is done finish it with `leaf task status <page> <id> done --text \"<where the result is>\"`. Leave on hold a task this input doesn't free."
+          "text": "If this input supplies or ends what an `on_hold` task waits on (`detail`), resume it with `leaf task status <page> <id> running --text \"<work>\"` and finish with `leaf task status <page> <id> done --text \"<where the result is>\"`. Leave unrelated tasks on hold."
         }
       ],
       "status": [
         {
           "when": { "not": { "required": ["command"] } },
-          "text": "It answers a page question and opens a task on you. The user may still be reading there and choose again, so keep the options and the evidence of the question they answered last until they say they are done or move on. Before your turn ends, say what came of the answer where they pressed: inside a form right after its last button, and otherwise right under the widget. Say what you found or changed, what is still open, and whether picking another would replace what you did or add to it, but not what they picked or sent, which the page already shows. In the same revision, correct every other part the answer made untrue, such as advice they turned down, a plan or patch drawn on another pick, and the page’s title and opening. Settle each question answered earlier, unless its work failed or is half done, as its widget’s instructions say: `settled` on an `lf-options`, for example, folds it to a line that names the pick, and the user can still open it. Cut the words over it to what a later reader needs. Once no question holds up the work, have the page open on what was agreed before you start it (`SKILL.md`, \"Respond to input\"). Once the work is finished, have the question’s heading say the outcome; work that failed or is half done still reads as open. If they choose again, put the question back in its heading before you start. Before work it unblocks, run `leaf task status <page> <event-id> running --text \"<the work>\"`; always end with `leaf task status <page> <event-id> done`."
+          "text": "This answers a page question and opens a task on you. Run `leaf task status <page> <event-id> running --text \"<work>\"` before unblocked work, and always end with `leaf task status <page> <event-id> done`. The user is looking where they pressed and may still switch picks. Before your turn ends, put what you found or changed, what stays open, whether switching replaces or adds to it, and any next question right under the widget, or after a form's last button, never above it and without echoing their pick. Leave the question they just answered, its options, and its evidence in place until they finish or move on. Update its heading to the outcome once finished work lands, keep failed or partial work reading open, and restore the question heading if they switch."
+        },
+        {
+          "when": { "not": { "required": ["command"] } },
+          "text": "In the same revision, fix anything their pick made untrue: overturned advice, plans or patches built on another pick, and the page's title and opening. Settle earlier answered questions whose work succeeded, such as adding `settled` on `lf-options` and trimming prose above them. Once no question holds up the work, open the page on what was agreed (`SKILL.md`, \"Respond to input\")."
         },
         {
           "when": { "required": ["command"] },
-          "text": "The user pressed a button, which opens a task on you, and looks there for what comes of it. Do the work, and before your turn ends write what you found or changed where they pressed: inside a form right after its last button, and otherwise right under the widget, unless its package says where that goes. The widget already shows what they sent, so leave that out, and where nothing else came of it, add nothing. For work that outlasts your turn, run `leaf task status <page> <event-id> running --text \"<the work>\"`; always end with `leaf task status <page> <event-id> done`."
+          "text": "This button press opens a task on you. Run `leaf task status <page> <event-id> running --text \"<work>\"` if it outlasts your turn, and always end with `leaf task status <page> <event-id> done`. Before your turn ends, put what you found or changed where they pressed: after a form's last button, otherwise directly under the widget unless its package specifies elsewhere. Omit what they sent, and add nothing if nothing else came of it."
         },
         {
           "when": { "required": ["on_hold"] },
-          "text": "Your tasks in the batch's `on_hold` are on hold, with any reason in `detail`. Where this input is what one waits on, or ends it, it frees that task: take its work up now with `leaf task status <page> <id> running --text \"<the work, in a line>\"`, which ends its hold, and once the work is done finish it with `leaf task status <page> <id> done --text \"<where the result is>\"`. Leave on hold a task this input doesn't free."
+          "text": "If this input supplies or ends what an `on_hold` task waits on (`detail`), resume it with `leaf task status <page> <id> running --text \"<work>\"` and finish with `leaf task status <page> <id> done --text \"<where the result is>\"`. Leave unrelated tasks on hold."
         }
       ]
     },

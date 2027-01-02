@@ -122,14 +122,15 @@
   outline-offset: var(--lf-band-gap);
 }
 /* Every runtime mark on a box is drawn by the box itself, as its outline, as its border
-   image beside a list marker, or by its last cell in a row a clip meets (both below), so
-   it moves with the box through every scroll, transform and layout change in every engine
-   and passes under what the page stacks over the box as the box's own words do.
+   image beside a list marker or inside its edge, or by its last cell in a row a clip
+   meets (all below), so it moves with the box through every scroll, transform and layout
+   change in every engine and passes under what the page stacks over the box as the box's
+   own words do.
 
    Tier 2 — About this (subordinate reference marks): open 1.5px brackets (`8px` lips on
-   top and bottom, punched open by `clip-path: polygon(evenodd, ...)`), giving an
-   unmistakable shape contrast against Tier 1's closed 2px focus ring in light, dark, and
-   Forced Colors alike.
+   top and bottom, punched open by `clip-path: polygon(evenodd, ...)` or drawn open in a
+   border image), giving an unmistakable shape contrast against Tier 1's closed 2px focus
+   ring in light, dark, and Forced Colors alike.
    - The margin's trace of any entry but a comment's (`[data-lf-traced]`), and action
      targets (`[data-lf-mark="action"]`): quiet warm-gray (`--lf-target-trace-ink`,
      1.5px brackets).
@@ -198,7 +199,10 @@
    outside the box or on its edge, never further in, so the band's edge stops at 0. The
    image takes the place of any border the box draws of its own while the mark shows.
    Focus alone keeps the outline, so a page's `:focus { outline: none }` still hides
-   it. */
+   it. The image runs one ink from end to end, or leaves the middle of its top and
+   bottom to `--lf-band-between` for open brackets (below). Its one-pixel corner slices
+   stretch to the band's width, so a lip that ends 8px from the band's end ends at
+   `9px - band` in the image. */
 :where([data-lf-beside-marker="left"]) {
   --lf-band-reach-left: var(--lf-list-inset);
 }
@@ -220,20 +224,22 @@
   --lf-band-edge: max(0px, var(--lf-band-gap) + var(--lf-band-w, 1.5px));
   outline-style: none !important;
   border-image: linear-gradient(
-      var(--lf-band-ink, var(--lf-mark-ink)),
-      var(--lf-band-ink, var(--lf-mark-ink))
+      to right,
+      var(--lf-band-ink, var(--lf-mark-ink)) calc(9px - var(--lf-band-w, 1.5px)),
+      var(--lf-band-between, var(--lf-band-ink, var(--lf-mark-ink)))
+        calc(9px - var(--lf-band-w, 1.5px)) calc(100% - 9px + var(--lf-band-w, 1.5px)),
+      var(--lf-band-ink, var(--lf-mark-ink)) calc(100% - 9px + var(--lf-band-w, 1.5px))
     )
     1 / var(--lf-band-w, 1.5px) / var(--lf-band-edge)
     calc(var(--lf-band-edge) + var(--lf-band-reach-right)) var(--lf-band-edge)
     calc(var(--lf-band-edge) + var(--lf-band-reach-left)) !important;
 }
-/* A box a clip round it would cut its marks on (dom/geometry.js, `clipsMarks`), as a
-   table filling a scroll area or a column at a board's edge, stands them one band inside
-   its edge, ahead of what its kind says (tokens.css, "Where it stands"), and reaches over
-   no list marker beside it, which the clip cuts too. Only while a mark shows, so the
-   box's own outline keeps its place and a stamp left on a box no longer marked does
-   nothing. */
-:where([data-lf-flush="inside"]):where(
+/* A box whose kind stands its marks inside its edge (tokens.css, "Where it stands"), or
+   that a clip round it would cut them on (dom/geometry.js, `clipsMarks`), as a table
+   filling a scroll area or a column at a board's edge, stands them one band inside, and
+   reaches over no list marker beside it. Only while a mark shows, so the box's own
+   outline keeps its place and a stamp left on a box no longer marked does nothing. */
+:where([data-lf-flush~="inside"]):where(
   [data-lf-aimed],
   [data-lf-traced],
   [data-lf-proxied],
@@ -342,6 +348,14 @@
     calc(var(--lf-band-from) - 0.5px) calc(-0.5px - var(--lf-band-edge)),
     -9999px -9999px
   );
+  /* A box whose band is a border image draws its brackets open in the image (above),
+     so the clip, which also cuts whatever the box holds, as a control's focus ring on
+     its edge, stays only where it bounds the aim's veil. */
+  --lf-band-between: transparent;
+  &:where([data-lf-beside-marker]:not([data-lf-aimed])),
+  &:where([data-lf-flush="words"]:not([data-lf-aimed])) {
+    clip-path: none;
+  }
   &:where([data-lf-aimed]):where([data-lf-beside-marker], [data-lf-flush="words"]) {
     --lf-band-over: calc((var(--lf-band-reach-left) + var(--lf-band-reach-right)) / 2);
     --lf-aim-veil-shift: calc(
@@ -350,6 +364,30 @@
   }
   &:where([data-lf-aimed]):where(fieldset:has(> legend), table:has(> caption)) {
     --lf-band-over: 100vmax;
+  }
+  /* Inside the box the clip would cut the box's own ground with the band, and what is
+     behind it would show from lip to lip as a pale line. So the mark is the outline
+     whole, or brackets in a border image on the box's edge where the box has room for
+     them there (`open`, dom/geometry.js, `insideAt`). The image takes the place of the
+     box's border while the mark shows. A box that wears the ring of a control focused in
+     it keeps its outline. */
+  &:where([data-lf-flush~="inside"]) {
+    clip-path: none;
+    &:where([data-lf-aimed]):where(fieldset:has(> legend), table:has(> caption)) {
+      clip-path: inset(0);
+    }
+  }
+  &:where(
+    [data-lf-flush~="open"]:not(:has(:focus-visible, leaf-text:state(words-focused)))
+  ) {
+    outline-style: none !important;
+    border-image: linear-gradient(
+        to right,
+        var(--lf-band-ink) 8px,
+        transparent 8px calc(100% - 8px),
+        var(--lf-band-ink) calc(100% - 8px)
+      )
+      1 / var(--lf-band-w) !important;
   }
 }
 /* Tier 1 — Here outranks every Tier 2 mark on a shared box: closed 2px solid `--lf-ok`. */
@@ -382,6 +420,7 @@
   clip-path: none;
   --lf-band-w: var(--lf-focus-ring-w);
   --lf-band-ink: var(--lf-ok);
+  --lf-band-between: initial;
   --lf-band-over: 0px;
 }
 /* A forced palette draws marks in its highlight, keeping Tier 1 (closed 2px) distinct from
@@ -399,14 +438,16 @@
    color the comment will have. It is the one mark about a box that fills it, and only
    while the user aims, so it covers the ground a chosen or hovered box wears, and takes
    the place of any shadow of the box's own. WebKit draws no shadow on a table's rows and
-   row groups, so theirs is a background. */
+   row groups, so theirs is a background. So is that of a box whose brackets take the
+   place of its border (`open`, above), since a shadow inside the box starts within the
+   border and would leave it bare. */
 :where([data-lf-aimed]) {
   box-shadow:
     inset 0 0 0 100vmax var(--lf-mark),
     var(--lf-aim-veil-shift) 0 0
       calc(max(0px, var(--lf-band-gap)) + var(--lf-band-over)) var(--lf-mark) !important;
 }
-:where(tr, thead, tbody, tfoot):where([data-lf-aimed]) {
+:where(tr, thead, tbody, tfoot, [data-lf-flush~="open"]):where([data-lf-aimed]) {
   background-image: linear-gradient(var(--lf-mark) 0 0) !important;
   box-shadow: none !important;
 }
@@ -414,7 +455,7 @@
    theme's does. Drawn inside the row, the outline's brackets would have their clip cut
    a strip out of it, so the row's last cell draws them instead, over the whole row. A
    row's own pseudo-element would add a column, and authors label cells by `::before`. */
-:where(tr[data-lf-flush="inside"]):where(
+:where(tr[data-lf-flush~="inside"]):where(
   [data-lf-aimed],
   [data-lf-traced],
   [data-lf-mark]:not([data-lf-mark="focus"])
@@ -430,7 +471,6 @@
     )
   ) {
     outline-style: none !important;
-    clip-path: none;
   }
   > :where(th, td):last-child::after {
     content: "";
@@ -509,15 +549,15 @@
   --lf-ring-at: 0px;
   outline-style: solid !important;
 }
-/* A landing clears the sticky headers stacked over what it lands on. Its scroller's
+/* The browser's own scroll to a target clears the sticky headers declared over it, so a
+   control Tab reveals stands clear in its first frame, before Leaf's landing finds every
+   box kept in sight there (dom/geometry.js, `pastKept`). The scroller's
    `scroll-padding` clears those over the whole scroller (the head room, a page tab
    strip); this margin clears the rest, those over part of it, such as a framed tab
    set's strip or a diff's file header: the slot (`--lf-top`, base.css) less what the
    band covers whole (`--lf-top-covered`). A margin the page gives a box itself
-   replaces this one, which is how a page clears a header of its own (page-layout.md). Content the band covers past, beside a page tab
-   strip rather than under it, keeps no margin. The browser's own scroll to a target
-   reads it, and so does the runtime's landing (readings/landing-scroll.js), as one reading of
-   the same clearance. */
+   replaces this one. Content the band covers past, beside a page tab strip rather than
+   under it, keeps no margin. */
 :where(*) {
   scroll-margin-top: max(0px, var(--lf-top) - var(--lf-top-covered, var(--lf-top)));
 }
@@ -559,8 +599,8 @@
    focus-ring room at its scroller's edge, as a margin entry's does (controls.css): a question
    landed at the top of a scrolling pane stood flush with it, the top of its ring cut
    off under the pane's header rule. At no weight, in the theme's tier, so a widget
-   whose box wears the mark keeps a margin of its own, as a deck's card keeps its
-   bar in view above it. */
+   whose box wears the mark keeps a margin of its own, as a deck's card keeps the
+   edges of the cards behind it in view. */
 :where([data-lf-in-question]) {
   scroll-margin-block-start: var(--lf-focus-ring-landing);
   scroll-margin-block-end: var(--lf-focus-ring-landing);

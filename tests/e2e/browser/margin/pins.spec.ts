@@ -27,9 +27,14 @@ import {
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { FOLDING_PAGE, PANEL_PAGE, regionsSideBySide } from "../../harness/pages.ts";
+import {
+  FOLDING_PAGE,
+  PANEL_PAGE,
+  regionsSideBySide,
+  solidSvg,
+} from "../../harness/pages.ts";
 import { addTestWidgetPackage, leafPage } from "../../harness/serve.ts";
-import { exampleMediaDir, REPO_ROOT } from "../../harness/session.ts";
+import { exampleMediaBytes, REPO_ROOT } from "../../harness/session.ts";
 import {
   expectNear,
   marginsLaidOut,
@@ -342,16 +347,16 @@ test.describe("pin seating, folding, and controls", () => {
     browser,
     serve,
   }) => {
-    const mediaDir = exampleMediaDir();
     const html = fs.readFileSync(
       path.join(REPO_ROOT, "examples", "release-notes.html"),
       "utf8",
     );
-    const pngs = ["051bee487bfb5d13.png", "a99a1b63048502d0.png"] as const;
+    const pngs = [
+      "051bee487bfb5d13.1800x746.png",
+      "a99a1b63048502d0.1800x746.png",
+    ] as const;
     const served = await serve(html, {
-      files: Object.fromEntries(
-        pngs.map((f) => [`media/${f}`, fs.readFileSync(path.join(mediaDir, f))]),
-      ),
+      files: Object.fromEntries(pngs.map((f) => [`media/${f}`, exampleMediaBytes(f)])),
     });
     const page = await openNewPage(browser, served.url, PHONE);
     await marginsLaidOut(page);
@@ -1409,6 +1414,84 @@ test.describe("pin seating, folding, and controls", () => {
         }
         expect(faults).toEqual({});
       });
+    }
+  });
+
+  test(
+    "two small changes on one phone line keep their words clear of both pins",
+    { tag: ["@firefox", "@webkit"] },
+    async ({ browser, serve }) => {
+      const change = (id: string, was: string, now: string) =>
+        `<lf-suggestion id="${id}"><lf-old>${was}</lf-old><lf-new>${now}</lf-new></lf-suggestion>`;
+      const leads = ["On ", "We moved ", "He moved it from ", "It was on the "];
+      const ids = leads.flatMap((_, i) => [`a${i}`, `b${i}`]);
+      const served = await serve(
+        leafPage(
+          "Dates",
+          `<h1>Dates</h1>${leads
+            .map(
+              (lead, i) =>
+                `<p>${lead}${change(`a${i}`, "4", "14")} ${change(`b${i}`, "3", "9")} he rang and we agreed that somebody would come and look at it, and we waited the rest of that month for them to come to us.</p>`,
+            )
+            .join("")}`,
+          { layout: null },
+        ),
+      );
+      const page = await openNewPage(browser, served.url, {
+        viewport: PHONE.viewport,
+        hasTouch: true,
+      });
+      await marginsLaidOut(page);
+      await rendered(page);
+      const words = await readAllEdges(page.locator("lf-suggestion > *"));
+      expect(words).toHaveLength(4 * leads.length);
+      for (const id of ids) {
+        const pins = await visibleEntries(page, id);
+        expect(pins.length).toBeGreaterThan(0);
+        for (const pin of pins)
+          expect(words.filter((word) => rectsMeet(pin, word))).toEqual([]);
+      }
+    },
+  );
+
+  // CSS computes a picture in a paragraph inline, as it does a run of words, whose pin
+  // may stand apart from it.
+  test("a picture's pin stands inside its corner, even on a line of words", async ({
+    page,
+    serve,
+  }) => {
+    const words = "Six hours of a town's calls, each one a dot. ".repeat(5);
+    const picture = (id: string) =>
+      `<svg id="${id}" width="120" height="70"><rect width="120" height="70" fill="#ddd"></rect><text x="10" y="40">Calls</text></svg>`;
+    const ids = ["among", "alone"];
+    const served = await serve(
+      leafPage(
+        "Calls",
+        `<p>${words}${picture("among")} ${words}</p><p>${words}<span id="alone"><img alt="Calls" width="120" height="70" src="data:image/svg+xml,${encodeURIComponent(solidSvg(120, 70, "#ccc")).replaceAll("'", "%27")}"></span> ${words}</p>`,
+        { layout: null },
+      ),
+      {
+        events: ids.map((element) => ({
+          kind: "comment",
+          author: "user",
+          revision: 1,
+          text: "Which town is this?",
+          anchor: { element },
+        })),
+      },
+    );
+    await resized(page, 390, 780);
+    await openPage(page, served.url);
+    await marginsLaidOut(page);
+    await rendered(page);
+    const pictures = [page.locator("#among"), page.locator("#alone img")];
+    for (const [i, id] of ids.entries()) {
+      const [drawn] = await readAllEdges(pictures[i]!);
+      const pins = await visibleEntries(page, id);
+      expect(pins).toHaveLength(1);
+      expect(pins[0]!.left).toBeGreaterThanOrEqual(drawn!.left);
+      expect(pins[0]!.right).toBeLessThanOrEqual(drawn!.right);
+      expect(rectsMeet(pins[0]!, drawn!)).toBe(true);
     }
   });
 

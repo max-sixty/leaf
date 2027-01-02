@@ -657,34 +657,94 @@ for (const [inPane, formatted, label] of [
 }
 
 test(
-  "a table too wide for its draft wraps in the field as it does in the body",
+  "a table too wide for its draft stands in the field as it does in the body",
   { tag: ["@firefox", "@webkit"] },
   async ({ page, serve }) => {
     await page.setViewportSize({ width: 480, height: 800 });
-    const wide = [
+    const wraps = [
       "| Step | What happens | Owner |",
-      "| --- | --- | --- |",
+      "| --- | --- | ---: |",
       "| Import | The importer reads each file in the folder and writes its rows to the staging table | Ada |",
       "| Check | Rows that fail are listed on the review page | The operations team |",
       "",
       "Afterwards.",
     ].join("\n");
-    await serveDraft(serve, page, "Wide", oneDraft("Wide", "wide", wide), {
-      roots: true,
-    });
-    const draft = page.locator("#wide");
-    const words = ["Import", "importer", "staging", "Ada", "review", "team", "After"];
-    const read = await draftAsDrawn(draft, words);
-    const field = await openEdit(page, "wide");
-    for (const caret of ["Afterwards", "Ada", "---"]) {
-      await setCaret(field, wide.indexOf(caret) + 1);
-      await rendered(page);
-      expectDrawnNear(await draftAsDrawn(draft, words), read, 1, {
-        keys: words.filter(
-          (word) => caret !== "Ada" || !wide.split("\n")[2]!.includes(word),
-        ),
-      });
+    // Columns of long words scroll, since wrapping them can't make them narrow enough.
+    const scrolls = [
+      "| Responsible | Organisation | Correspondence | Accommodation | Cost |",
+      "| --- | --- | --- | --- | ---: |",
+      "| Hall | Neighbourhood council | Administrator | Congregational | 4200 |",
+      "| Chairs | Ben | None | None | 300 |",
+      "",
+      "Later.",
+    ].join("\n");
+    await serveDraft(
+      serve,
+      page,
+      "Wide",
+      oneDraft(
+        "Wide",
+        "wraps",
+        wraps,
+        `<lf-draft id="scrolls"><pre>${scrolls}</pre></lf-draft>`,
+      ),
+      { roots: true },
+    );
+    for (const { id, source, words, carets } of [
+      {
+        id: "wraps",
+        source: wraps,
+        words: ["Import", "importer", "staging", "Ada", "review", "team", "After"],
+        carets: ["Afterwards", "Ada", "---"],
+      },
+      {
+        id: "scrolls",
+        source: scrolls,
+        words: ["Hall", "council", "4200", "Chairs", "Ben", "300", "Later"],
+        carets: ["Later", "council", "---"],
+      },
+    ]) {
+      const draft = page.locator(`#${id}`);
+      const read = await draftAsDrawn(draft, words);
+      const field = await openEdit(page, id);
+      for (const caret of carets) {
+        await setCaret(field, source.indexOf(caret) + 1);
+        await rendered(page);
+        const own = source.split("\n").find((line) => line.includes(caret))!;
+        expectDrawnNear(await draftAsDrawn(draft, words), read, 1, {
+          keys: words.filter((word) => !own.startsWith("|") || !own.includes(word)),
+        });
+      }
     }
+
+    // Scrolled to its last column, the table takes a click there, and the row's source
+    // stands in view.
+    const draft = page.locator("#scrolls");
+    const field = draft.locator("leaf-text");
+    await setCaret(field, scrolls.length);
+    const room = (scroll: boolean) =>
+      field.evaluate((el, scroll) => {
+        const root = (window as DraftWindow).editorRoots!.get(el)!;
+        const room = root.querySelector(".lf-md-table-room")!;
+        if (scroll) room.scrollLeft = room.scrollWidth;
+        const edges = (of?: Element | null) => {
+          const r = of?.getBoundingClientRect();
+          return r && [r.left, r.right];
+        };
+        return {
+          scrolled: room.scrollLeft,
+          edges: edges(room),
+          source: edges(root.querySelector(".lf-md-shows-source .lf-md-row-source")),
+        };
+      }, scroll);
+    expect((await room(true)).scrolled).toBeGreaterThan(20);
+    const box = await boxOf(draft);
+    const [x, y, width, height] = (await draftAsDrawn(draft, ["300"])).boxes["300"]!;
+    await page.mouse.click(box.x + x! + width! - 1, box.y + y! + height! / 2);
+    await rendered(page);
+    expect(await caretPos(field)).toBe(scrolls.indexOf("300") + 1);
+    const { edges, source } = await room(false);
+    expectNearArray(source!, edges!, 1, "the row's source");
   },
 );
 
@@ -1332,6 +1392,42 @@ test(
     await page.keyboard.press("Escape");
   },
 );
+
+// Firefox draws a caret beside an empty span that hides a line's leading spaces in the
+// line's first word, which CodeMirror read back as a move there.
+for (const [name, source] of [
+  ["an item's later line", "> - Item\n>\n>       A\n>       \n>       B"],
+  ["a rule", "> a\n>\n>    ---\n>\nb"],
+] as const)
+  for (const key of ["ArrowLeft", "ArrowRight"] as const)
+    test(
+      `a held ${key} crosses the hidden spaces leading ${name}`,
+      { tag: "@firefox" },
+      async ({ page, serve }) => {
+        const back = key === "ArrowLeft";
+        await serveDraft(
+          serve,
+          page,
+          "Draft indent",
+          oneDraft("Draft indent", "indent", source),
+          { roots: true },
+        );
+        const field = await openEdit(page, "indent");
+        await rendered(page);
+        await setCaret(field, back ? source.length : 0);
+        let [at] = await readCaret(field);
+        for (let next = -1; next !== at;) {
+          if (next >= 0) at = next;
+          await page.keyboard.press(key);
+          await rendered(page);
+          [next] = await readCaret(field);
+          if (back) expect(next, `${key} from ${at}`).toBeLessThanOrEqual(at);
+          else expect(next, `${key} from ${at}`).toBeGreaterThanOrEqual(at);
+        }
+        expect(at).toBe(back ? 0 : source.length);
+        await page.keyboard.press("Escape");
+      },
+    );
 
 test(
   "keys at the edge of a draft's words act on what it shows",
@@ -3250,6 +3346,27 @@ test(
 );
 
 test(
+  "lines put in at once where the user is typing all arrive",
+  { tag: "@webkit" },
+  async ({ page, serve }) => {
+    await serveDraft(
+      serve,
+      page,
+      "Draft lines at once",
+      oneDraft("Draft", "notes", "Bring **a mug**"),
+    );
+    const editor = await openEdit(page, "notes");
+    await setCaret(editor, "Bring **a mug**".length);
+    await page.keyboard.type(" and");
+    // As a text replacement or a dictated note comes.
+    await page.keyboard.insertText(" a pen\na pad\n\nand tea");
+    await expectVal(editor, "Bring **a mug** and a pen\na pad\n\nand tea");
+    await page.keyboard.type(" too");
+    await expectVal(editor, "Bring **a mug** and a pen\na pad\n\nand tea too");
+  },
+);
+
+test(
   "in a list item Backspace takes a character, and Tab and Shift+Tab leave the field",
   { tag: "@firefox" },
   async ({ page, serve }) => {
@@ -3593,6 +3710,86 @@ test("a click on a reply's draft opens it in the panel", async ({ page, serve })
     .getByText("The note to send.")
     .click({ modifiers: ["ControlOrMeta"] });
   await expect(draft.locator("leaf-text")).toBeFocused();
+});
+
+test("an empty draft takes what the user types from a press or the keyboard", async ({
+  page,
+  serve,
+}) => {
+  await serveDraft(
+    serve,
+    page,
+    "Remarks",
+    '<h1 id="title">Remarks</h1><lf-draft id="blank"><pre></pre></lf-draft>' +
+      '<lf-draft id="spaces"><pre>\n  \n</pre></lf-draft>' +
+      '<lf-draft id="asked" placeholder="Your remarks on the workshop, and who should hear about it"><pre></pre></lf-draft>' +
+      '<p id="end">Thank you.</p>',
+  );
+  const words = "Grove is short because the van is off the road.";
+  const saved = (id: string) => page.locator(`#${id} .lf-draft-body`);
+
+  await test.step("a prompt is none of the page's words", async () => {
+    await expect(page.locator("#asked")).toContainText("Your remarks");
+    const copied = await page.evaluate(() => {
+      const passage = getSelection()!;
+      passage.setBaseAndExtent(
+        document.getElementById("title")!,
+        0,
+        document.getElementById("end")!,
+        1,
+      );
+      const text = passage.toString();
+      passage.removeAllRanges();
+      return text;
+    });
+    expect(copied.split(/\s*\n\s*/)).toEqual(["Remarks", "Thank you."]);
+  });
+
+  await test.step("from the keyboard", async () => {
+    const draft = page.locator("#blank");
+    await page.locator("#title").click();
+    await page.keyboard.press("Tab");
+    await expect(draft.locator('[data-lf-draft-action="edit"]')).toBeFocused();
+    await page.keyboard.press("Enter");
+    await page.keyboard.type(words);
+    await sending(page, "the save", () => page.keyboard.press("Escape"));
+    await expect(saved("blank")).toHaveText(words);
+    await openEdit(page, "blank");
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.press("Backspace");
+    await sending(page, "the emptying", () => page.keyboard.press("Escape"));
+    await expect(draft).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(draft.locator("leaf-text")).toBeFocused();
+    await page.keyboard.press("Escape");
+  });
+
+  await test.step("with a prompt of several lines, and nothing below it moves", async () => {
+    await page.setViewportSize({ width: 390, height: 800 });
+    const below = async () => (await page.locator("#end").boundingBox())!.y;
+    const draft = page.locator("#asked");
+    const rest = await below();
+    await draft.click();
+    await expect(draft.locator("leaf-text")).toBeFocused();
+    expect(await below()).toBe(rest);
+    await expect(draft.locator(".lf-draft-prompt")).toBeVisible();
+    await page.keyboard.type("Good.");
+    await expect(draft.locator(".lf-draft-prompt")).toBeHidden();
+    expect(await below()).toBe(rest);
+    await page.keyboard.press("Escape");
+    await page.setViewportSize({ width: 1280, height: 720 });
+  });
+
+  for (const id of ["blank", "spaces"])
+    await test.step(`from a press on ${id}`, async () => {
+      const draft = page.locator(`#${id}`);
+      await expect(draft).toHaveCSS("cursor", "text");
+      await draft.click();
+      await page.keyboard.type(words);
+      await sending(page, "the save", () => page.keyboard.press("Escape"));
+      await expect(saved(id)).toHaveText(words);
+    });
+  await expect(page.locator(".lf-compose, .lf-margin-preview:visible")).toHaveCount(0);
 });
 
 test("an empty draft survives reload and a live revision", async ({ page, serve }) => {

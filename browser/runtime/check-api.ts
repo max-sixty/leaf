@@ -12,7 +12,8 @@ export {
   visualParts,
 } from "./state/visual-parts.js";
 // The one-shot reader a probe hands a public reader that takes `get` (`/runtime/leaf.js`).
-export { readAtom } from "./base/state-atom.js";
+export { readAtom, until } from "./base/state-atom.js";
+export { recorderAtom } from "./host/recorder.js";
 export {
   readApplication,
   watchSemantic,
@@ -174,6 +175,7 @@ export {
 export { shadowHost } from "./shared/shadow-host.js";
 export { threadCounts } from "./shared/thread-readings.js";
 export { RUNTIME_PAINT_ATTRIBUTE } from "./base/page-paint.js";
+export { shownScheme } from "./base/color-scheme.js";
 export { pageScroller } from "./dom/scrolling.js";
 export {
   readingBlock,
@@ -208,7 +210,6 @@ export { scopedMediaUrl } from "./records/media.js";
 // as a probe of a reload's new document can make while its widgets load, finds none.
 export const pendingRestoration = () =>
   captureDocumentBoundary(document) && service(History).pendingRestoration();
-export const reloadAt = (url: URL) => service(History).reloadAt(url);
 // What the tab keeps of a page as it leaves: its entry's checkpoint and its saved view.
 export type { EntryRecord } from "./records/history.js";
 export type { CapturedView } from "./records/history.js";
@@ -264,7 +265,7 @@ export {
 export { servedElements } from "./features/version.js";
 export const showLatest = () => service(Versions).showLatest();
 
-export { pageRange } from "./dom/native-selection.js";
+export { holdsRange, pageRange } from "./dom/native-selection.js";
 // The mounted application's diagnostic operations: render probes and in-page helpers
 // call these bound operations instead of looking up services generically.
 export { leafServicesLayer } from "./host/leaf-services.js";

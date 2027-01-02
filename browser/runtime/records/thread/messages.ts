@@ -57,7 +57,7 @@ import {
   RESOLVED,
   strongestWorkflow,
   threadLeading,
-  threadStep,
+  threadAtWork,
   threadTurn,
   threadWord,
   workflowWord,
@@ -112,7 +112,7 @@ import { agentAtom, pageClaimedAtom, reachAtom } from "../../state/semantic-stat
 import { readAtom, type AtomRead } from "../../base/state-atom.js";
 import type { Immutable } from "../../base/snapshot.js";
 import { halo } from "../../shared/symbols.js";
-import { isNews } from "../../shared/thread-readings.js";
+import { isNews, quotedWords } from "../../shared/thread-readings.js";
 import type { ThreadRecord } from "./workflow.js";
 import type { ListedDraft } from "../drafts.js";
 import type { Said, WordPart, Words } from "../../base/voice.js";
@@ -461,23 +461,20 @@ export const threadHeadingNodes = <Msg>(
 
 /** What a thread's row wears in Threads and Page Map, for a view that draws it later
  *  (`threadRowParts`). */
-export const threadRowWords = (get: AtomRead, thread: ThreadRecord) => {
-  const turn = threadTurn(thread);
-  return {
-    key: thread.id,
-    heading: threadHeadingWords(get, thread),
-    unread: isNews(thread),
-    step: threadStep(thread),
-    userTurn: turn?.turn === "user",
-  };
-};
+export const threadRowWords = (get: AtomRead, thread: ThreadRecord) => ({
+  key: thread.id,
+  heading: threadHeadingWords(get, thread),
+  unread: isNews(thread),
+  working: threadAtWork(thread),
+  userTurn: threadTurn(thread)?.turn === "user",
+});
 
 /** The parts of that row: its dot, for news, green on the user's turn, which the
  *  row's `data-lf-unread` shows (controls.css), on the halo while the agent works there;
  *  its name; and what pointing at it says. */
 export const threadRowParts = <Msg>(
   h: Html.H<Msg>,
-  { key, heading, unread, step, userTurn }: ReturnType<typeof threadRowWords>,
+  { key, heading, unread, working, userTurn }: ReturnType<typeof threadRowWords>,
 ) => {
   const dot = h.span
     .class("lf-unread-dot")
@@ -486,7 +483,7 @@ export const threadRowParts = <Msg>(
     // that CSS doesn't collapse keeps apart.
     .children(unread ? h.span.class("lf-quiet").children("New\u00a0") : null);
   return {
-    dot: step === null ? dot : halo(h, step, dot),
+    dot: working ? halo(h, dot) : dot,
     name: threadHeadingNodes(h, heading),
     says: ThreadsSay(h, { props: { threads: [key], row: true } }),
   };
@@ -1141,7 +1138,8 @@ export const anchorPlaceWith = (
   );
 
 // An anchor in running text, such as an accessible name or a feed's line: its place,
-// then the words it quotes, which only the marks set off from the words around them. A
+// then the words it quotes, which only the marks set off from the words around them, or
+// the term the user selected of a formula it quotes whole (`shown`). A
 // surface that draws the two apart, as a thread's quote does (thread-card.js,
 // `quoteReading`), reads `anchorPlaceWith` and the quote instead. Code that reads it
 // once, as a paint or a press does, reads `anchorLabel`.
@@ -1151,7 +1149,7 @@ export const anchorLabelWith = (
   about?: string | null | undefined,
 ): Inline =>
   joinInline(
-    [anchorPlaceWith(get, anchor, about), anchor?.quote && `“${anchor.quote}”`],
+    [anchorPlaceWith(get, anchor, about), anchor?.quote && `“${quotedWords(anchor)}”`],
     " · ",
   );
 export const anchorLabel = (

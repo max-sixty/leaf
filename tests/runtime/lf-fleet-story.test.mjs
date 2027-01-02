@@ -1608,13 +1608,15 @@ test("the list puts what waits first, then what is unread, then the rest, and th
   });
   sceneTest(Messages, messagesProps(), (s) => {
     openChatScene(s, [roof, count, merged, bracket, poles]);
-    assert.deepEqual(named(s), [
+    const open = [
       "which bracket fits?",
       "did it merge?",
       "which poles are left?",
       "why is the count slow?",
-      "check the roof hatch",
-    ]);
+    ];
+    assert.deepEqual(named(s), open);
+    s.click(HtmlLocator.role("button", { name: /^Resolved/ }));
+    assert.deepEqual(named(s), [...open, "check the roof hatch"]);
     s.expect(chatRow("which bracket")).toHaveText(/Wood or steel\?$/);
     s.expect(
       Locator.inside(chatRow("which bracket"), Locator.attr("aria-label", "Your turn")),

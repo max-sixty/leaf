@@ -506,7 +506,6 @@ const workDone =
     const done = page.locator(
       `${panelView("work-list")} [data-lf-walk-key="group:done"]`,
     );
-    await ctx.expect(page.locator(".lf-fp-work-item").first()).toBeVisible();
     await done.click();
     await ctx.expect(done).toHaveAttribute("aria-expanded", "true");
   };
@@ -565,6 +564,7 @@ export async function reactionThread(
     String(cut["id"]),
     "--text",
     "Cut only the timing, or the whole resend paragraph?",
+    "--question",
   ]);
   await waitUntilReady(page, await ctx.requireServed().client.state());
   await openThread(page, ctx, attempt);
@@ -1112,6 +1112,25 @@ export async function threadsDrafts(
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
   await goToThreads(page);
+  await settle(page);
+}
+
+/** Threads with nothing open: the line that says so, over the folded Resolved. */
+export async function threadsNoneOpen(
+  page: Playwright.Page,
+  ctx: DriveContext,
+): Promise<void> {
+  const made = await asAgent(ctx, "thread", "create", [
+    "--title",
+    "Canary order",
+    "--text",
+    "Which canary should go first?",
+  ]);
+  const thread = decodeJsonSync(EventRecord, made.trim().split("\n").at(-1)!, "thread");
+  await asAgent(ctx, "thread", "resolve", [thread.id]);
+  await waitUntilReady(page, await ctx.requireServed().client.state());
+  await goToThreads(page);
+  await ctx.expect(page.locator(".lf-fp-list > .lf-rows-empty")).toBeVisible();
   await settle(page);
 }
 

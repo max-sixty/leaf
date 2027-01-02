@@ -718,6 +718,8 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
           const facts: Array<PageFacts> = [];
           for (const resolved of held) {
             const pageDir = resolved.claim.page;
+            // The user can't meet anything left on a stopped page.
+            if ((yield* pageServices.readService(pageDir))?.enabled === false) continue;
             // Skip an unreadable page or broken source so remaining held pages still check.
             const events = yield* readEvents(pageDir).pipe(
               Effect.catchIf(isPermissionDenied, () => Effect.undefined),
@@ -792,16 +794,13 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
         ) {
           const hooked = yield* harnesses.fromHook(harnessName, sid);
           if (harnesses.specFor(hooked.name).sandboxBridge) {
-            // Missing owner env skips opportunistic bridge setup.
-            const owner = yield* harnesses
-              .owner(hooked)
-              .pipe(Effect.catchTag("RefusedError", () => Effect.undefined));
-            if (owner !== undefined) {
+            const pid = yield* harnesses.processPid(hooked);
+            if (pid !== undefined) {
               yield* Effect.gen(function* () {
                 const needsStart = yield* sandboxBridge.ensureSession(
                   hooked.name,
                   hooked.session,
-                  owner,
+                  pid,
                 );
                 if (needsStart) {
                   yield* sandboxBridge.startDetachedServer(hooked.name);

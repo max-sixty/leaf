@@ -553,6 +553,10 @@ test("a title a page script writes stands behind the count", async ({
   await expect(page.locator("#go-no")).not.toHaveAttribute("selected", "");
   await expect(page).toHaveTitle("(1) One");
   expect(await chromeContracts.call("pageName", page)).toBe("One");
+  await page.evaluate(() => {
+    document.title = "One";
+  });
+  await expect(page).toHaveTitle("(1) One");
 });
 
 for (const scheme of ["light", "dark"] as const) {
@@ -3532,7 +3536,17 @@ test(
       await resized(page, 360, 698);
       await rendered(page);
       const stood = await viewHeight();
-      expect(stood).toBeLessThan(440);
+      // The panel stands short of its cap by more than the 1px the held-height
+      // checks below allow, so the arriving questions would grow it if it didn't
+      // hold its height.
+      const room = await page
+        .locator(".lf-fp-card")
+        .evaluate(
+          (el) =>
+            parseFloat(getComputedStyle(el).maxHeight) -
+            el.getBoundingClientRect().height,
+        );
+      expect(room).toBeGreaterThan(1);
 
       for (let i = 0; i < 5; i += 1) {
         await shortServed.appendEvent({

@@ -75,6 +75,7 @@ import {
   hostedSampleLayer,
 } from "./host/sample-child.js";
 import { currentLocationLayer, steppedOnto } from "./dom/focus.js";
+import { chosenMarkLayer } from "./dom/chosen-mark.js";
 import { pressLayer } from "./dom/press.js";
 import { placeInputLayer, recentPlaceInput } from "./readings/user-place.js";
 import { Keys, searchFieldsLayer } from "./dom/keyboard/keyboard.js";
@@ -115,6 +116,7 @@ import { GoToHints, GoToKeys } from "./panel/page-keys/go-to-sequence.js";
 import { goToWords } from "./panel/page-keys/go-to-state.js";
 import { PickerKeys } from "./annotations/composing/page-search.js";
 import { PickerHints } from "./annotations/composing/select-mode.js";
+import { PAGE_PAINT_ATTRIBUTE } from "./base/page-paint.js";
 import { readAtom } from "./base/state-atom.js";
 import { contents } from "./lib/effect-helpers.js";
 import { type AuthoredRequirements, drawNodes } from "./readings/authored-tree.js";
@@ -449,20 +451,28 @@ const scriptsTitle = (waiting: number, written: string) => {
   return written.startsWith(count) ? written.slice(count.length) : written;
 };
 
-/** A title other than `shown`, the one the root draws, as the page's own script sets it
- *  by `document.title`. Keyed on the title shown, so the head's own write of a new one
- *  ends this watch rather than reaching it, and any other change in the head, as a
- *  revision replacing its authored nodes, leaves the title as it was and says nothing. */
-const TitleWrites = (shown: string) =>
-  Subscription.make("leaf/TitleWrites", [shown], ([shown]) =>
+/** A title the page's own script sets by `document.title` over `shown`, the one the root
+ *  draws from the authored `title` and the `waiting` count. Keyed on both, so the head's
+ *  own write of a new title ends this watch rather than reaching it, and any other change
+ *  in the head, as a revision replacing its authored nodes, leaves the title as it was and
+ *  says nothing. A script writing the page's current title again gives the head nothing
+ *  new to draw, and Effect UI hands the document a head only when it changes
+ *  (`effect/src/ui/internal/headRun.ts`, `Folding.run`), so the watch puts the count
+ *  back itself. */
+const TitleWrites = (waiting: number, title: string) =>
+  Subscription.make("leaf/TitleWrites", [waiting, title], ([waiting, title]) =>
     Stream.callback<typeof DocumentMessage.Type>((queue) =>
       Effect.acquireRelease(
         Effect.sync(() => {
+          const shown = tabTitle(waiting, title);
           const watch = new MutationObserver(() => {
-            if (document.title !== shown)
+            if (document.title === shown) return;
+            const written = scriptsTitle(waiting, labelWords(document.title));
+            if (written === title) document.title = shown;
+            else
               Queue.offerUnsafe(
                 queue,
-                DocumentMessage.TitleWritten({ title: labelWords(document.title) }),
+                DocumentMessage.TitleWritten({ title: written }),
               );
           });
           watch.observe(document.head, {
@@ -518,12 +528,8 @@ const LeafDocument = Html.component({
     Counted: ($, { waiting }) => $.evolve({ waiting }),
     // The page's own title from then on, with what waits on the user still counted in
     // front of it.
-    TitleWritten: ($, { title: written }) => {
-      const title = scriptsTitle($.model.waiting, written);
-      return title === $.model.authored.title
-        ? $.model
-        : $.run(AuthoredRootShare.set({ ...$.model.authored, title }));
-    },
+    TitleWritten: ($, { title }) =>
+      $.run(AuthoredRootShare.set({ ...$.model.authored, title })),
     Dressed: ($, { appearance }) =>
       $.model.sample
         ? $.evolve({ sample: { ...$.model.sample, appearance } })
@@ -536,7 +542,7 @@ const LeafDocument = Html.component({
     Heard: ($, { message }) => $.run(HearHost.make({ message })),
   },
   subscriptions: ({ model: { authored, waiting, sample } }) => [
-    TitleWrites(tabTitle(waiting, authored.title)),
+    TitleWrites(waiting, authored.title),
     hearDocumentLayers,
     KeepTypedInputs,
     SourceDrawn,
@@ -665,6 +671,7 @@ const pageInputsLayer = Layer.mergeAll(
   scrollAimLayer,
   fieldCaretsLayer,
   searchFieldsLayer,
+  chosenMarkLayer,
 );
 
 /** The Commands of the chrome's views that reach past the views, which the root
@@ -753,6 +760,19 @@ export const mountDocument = <Provided = never>(
 ): Effect.Effect<void, unknown, Scope.Scope> =>
   Effect.gen(function* () {
     const parsed = [...document.body.childNodes];
+    // A picture that has loaded, or failed to, has a size of its own, so it stops standing
+    // at the one its address states (base.css). The page's pictures load after the draw
+    // below.
+    const done = ({ target }: Event) => {
+      if (
+        target instanceof HTMLImageElement &&
+        target.hasAttribute(PAGE_PAINT_ATTRIBUTE.mediaWidth)
+      )
+        target.setAttribute(PAGE_PAINT_ATTRIBUTE.mediaDone, "");
+    };
+    const signal = yield* Effect.abortSignal;
+    for (const ended of ["load", "error"])
+      document.addEventListener(ended, done, { capture: true, signal });
     const props = {
       authored,
       sample: connection
@@ -785,6 +805,7 @@ export const mountDocument = <Provided = never>(
         Effect.gen(function* () {
           const registry = yield* AtomRegistry.AtomRegistry;
           const history = yield* History;
+          const serverClient = yield* ServerClient;
           return yield* mountRoot(
             LeafRoot,
             { ...props, waiting: registry.get(waitingAtom) },
@@ -796,7 +817,7 @@ export const mountDocument = <Provided = never>(
               // checkpoint is read first, while the words the user typed still stand.
               fallback: (_failure, h) => {
                 history.holdCheckpoint();
-                queueMicrotask(() => history.reloadAt(new URL(location.href)));
+                queueMicrotask(() => serverClient.reloadDocument());
                 return h.span;
               },
             },

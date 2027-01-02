@@ -235,7 +235,7 @@ test("the width sweep reads each width settled, not partway through a transition
   expect(findings).toEqual([]);
 });
 
-test("blank padding may cross the content edge or a clip, and paint and words may not", async ({
+test("blank padding may cross the content edge, and paint and words may not; a clip may cut paint", async ({
   page,
   serve,
 }) => {
@@ -261,7 +261,6 @@ test("blank padding may cross the content edge or a clip, and paint and words ma
   );
   await openPage(page, served.url);
   expect(placed(await misplacedBoxes(page))).toEqual([
-    "clipped-out <div id=held-tint>",
     "clipped-out <p id=child>",
     "past-column <div id=bordered>",
     "past-column <div id=indented>",
@@ -293,8 +292,7 @@ Words that aren't shown at all.</p>`,
   );
   await openPage(page, served.url);
   expect(placed(await misplacedBoxes(page))).toEqual([
-    "clipped-content <div id=turned>",
-    "clipped-out <p id=cut>",
+    "hidden-at-first <div id=turned>",
   ]);
 });
 
@@ -334,6 +332,137 @@ customElements.define('stage-row', class extends HTMLElement {
     "<div id=own>": false,
     "<div> in <stage-row id=stages>": true,
   });
+});
+
+// Nothing tells a lost column or row from a carousel's next slide, so each is named as
+// hidden at first. A line an edge crosses is lost, and a cropped picture or a fill isn't.
+test("the check tells content an edge cuts from content hidden at first", async ({
+  serve,
+  watchedBrowser,
+}) => {
+  const slides = (style: string) =>
+    ["First", "Second", "Third"]
+      .map((n) => `<div style="${style}">${n} slide.</div>`)
+      .join("");
+  const served = await serve(
+    leafPage(
+      "Crops and cuts",
+      `<h1>Crops and cuts</h1>
+<div id="bar" style="overflow: hidden; height: 12px"><div style="height: 12px; background: teal; transform: translateX(-40%)"></div></div>
+<div id="crop" style="overflow: hidden; width: 200px; height: 90px"><svg viewBox="0 0 2 1" style="display: block; max-width: none; width: 400px; margin: -50px 0 0 -150px"><rect width="2" height="1"/></svg></div>
+<div id="across" style="overflow: hidden"><div style="display: flex">${slides("flex: 0 0 100%")}</div></div>
+<div id="down" style="overflow: hidden; height: 60px">${slides("height: 60px")}</div>
+<div id="box" style="overflow: hidden"><div id="sales" style="display: flex; width: 660px">
+<div style="flex: 0 0 410px">West</div><div>$412 <button id="csv">Export</button></div></div></div>
+<div id="column" style="overflow: hidden; max-width: 600px"><div style="display: flex; width: 900px">
+<div style="flex: 0 0 300px">Region</div><div style="flex: 0 0 300px">Units</div><div>Revenue</div></div></div>
+<div id="rows" style="overflow: hidden; height: 2.5lh"><p style="margin: 0">One.<br>Two.<br>Three.</p></div>`,
+    ),
+  );
+  const { advice } = await renderRevision(watchedBrowser.unwatched, served.url);
+  const first = advice.filter((f) => f.code === "hidden-at-first");
+  const hides = (id: string) =>
+    first
+      .filter((f) => f.at === `<div id=${id}>`)
+      .map((f) => [f.widths, f.values["content"]]);
+  expect(hides("across")).toEqual([
+    [
+      [360, 1920],
+      ["Second slide.", "Third slide."],
+    ],
+  ]);
+  expect(hides("down")).toEqual([
+    [
+      [360, 1920],
+      ["Second slide.", "Third slide."],
+    ],
+  ]);
+  expect(hides("box").at(-1)).toEqual([
+    [360, 440],
+    ["$412", "<button id=csv>", "Export"],
+  ]);
+  expect(hides("column")).toEqual([[[360, 1920], ["Revenue"]]]);
+  expect(hides("bar").concat(hides("crop"))).toEqual([]);
+  expect(
+    advice.filter((f) => f.code !== "hidden-at-first").map((f) => [f.code, f.at]),
+  ).toEqual([
+    ["clipped-content", "<div id=rows>"],
+    ["clipped-out", "<div id=sales>"],
+    ["clipped-out", "<div> in <div id=column>"],
+  ]);
+});
+
+// A cell or a slide that clips its own words doesn't answer for the box that hides it.
+test("content hidden at first is named though it clips itself", async ({
+  serve,
+  watchedBrowser,
+}) => {
+  const own = "overflow: hidden; text-overflow: ellipsis; white-space: nowrap";
+  const served = await serve(
+    leafPage(
+      "Clips within clips",
+      `<h1>Clips within clips</h1>
+<div id="box" style="overflow: hidden"><table id="sales" style="display: table; width: 660px; table-layout: fixed">
+<tr><td style="width: 410px; ${own}">West</td><td style="${own}">$412</td></tr></table></div>
+<div id="slides" style="overflow: hidden"><div style="display: flex">${[
+        "One",
+        "Two",
+        "Three",
+        "Four",
+      ]
+        .map((n) => `<div style="flex: 0 0 33.333%; overflow: hidden">${n}</div>`)
+        .join("")}</div></div>
+<p id="trip" style="height: 1lh; max-width: 20em; overflow: hidden">The trip includes meals
+and a hut. Cancellation costs an extra $250.</p>
+<p id="address" style="white-space: pre; overflow: hidden">12 Ash Lane
+York</p>
+<div id="card" style="overflow: hidden"><div class="lf-scroll" style="overflow-x: auto">
+<div style="width: 2000px; text-align: end">Scrolled to</div></div></div>`,
+    ),
+  );
+  const { advice } = await renderRevision(watchedBrowser.unwatched, served.url);
+  expect(advice.map((f) => [f.code, f.at, f.widths, f.values["content"]])).toEqual([
+    ["hidden-at-first", "<div id=slides>", [360, 1920], ["Four"]],
+    ["hidden-at-first", "<p id=trip>", [360, 1920], ["a line of <p id=trip>"]],
+    ["clipped-out", "<table id=sales>", [480, 480], undefined],
+    ["hidden-at-first", "<div id=box>", [360, 440], ["$412"]],
+  ]);
+});
+
+test("the check names the widths at which the page hides Leaf's controls", async ({
+  serve,
+  watchedBrowser,
+}) => {
+  for (const rule of [
+    "display: none",
+    "translate: 0 50vh",
+    "height: 0; overflow: hidden",
+  ]) {
+    const served = await serve(
+      leafPage("Bare on a phone", "<h1>Bare on a phone</h1><p>Words.</p>", {
+        head: `<style>@media (max-width: 600px) { .lf-floating-panel { ${rule.replaceAll(/;|$/g, " !important;")} } }</style>`,
+      }),
+    );
+    const { advice } = await renderRevision(watchedBrowser.unwatched, served.url);
+    expect(
+      advice.map((f) => [f.code, f.widths]),
+      rule,
+    ).toEqual([["controls-hidden", [360, 600]]]);
+  }
+});
+
+test("the check finds Leaf's icon where the page seats it", async ({
+  serve,
+  watchedBrowser,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Seated icon",
+      "<header><h1>Seated icon</h1><lf-icon></lf-icon></header><p>Words.</p>",
+    ),
+  );
+  const { advice } = await renderRevision(watchedBrowser.unwatched, served.url);
+  expect(advice).toEqual([]);
 });
 
 interface ClippedControl {
@@ -459,8 +588,7 @@ ${question("sized-ask")}
     "the question must span its block",
   ).toBeGreaterThan(100);
   expect(placed(await misplacedBoxes(page))).toEqual([
-    "clipped-out <div id=bare>",
-    "clipped-out <div id=tinted>",
+    "hidden-at-first the window",
     "past-column <div id=bare>",
     "past-column <div id=sized>",
     "past-column <div id=tinted>",

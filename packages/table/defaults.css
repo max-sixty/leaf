@@ -77,10 +77,6 @@ lf-table > table > caption {
       z-index: 2;
       background: var(--lf-surface);
     }
-    /* A row the keys land on stops clear of the header. */
-    lf-table > table > tbody > tr {
-      scroll-margin-block-start: calc(var(--lf-table-top) + 4rem);
-    }
   }
 }
 
@@ -150,11 +146,14 @@ lf-table > table > tbody > tr,
 .lf-table-mark:has(> .lf-recommended)::before {
   border-color: var(--lf-accent);
 }
-/* The key that agrees covers the focused row's ring. */
+/* The key that agrees takes the place of the focused row's ring. */
 .lf-table-mark > .lf-key-badge {
   position: static;
   grid-area: 1 / 1;
   justify-self: center;
+}
+.lf-table-mark:has(> .lf-key-badge:not([hidden]))::before {
+  opacity: 0;
 }
 /* The word a mark says for itself where no header stands over it. */
 .lf-table-word {

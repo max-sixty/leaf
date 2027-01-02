@@ -241,7 +241,9 @@ lf-tabs[data-lf-views] > lf-tab {
       container-type: inline-size;
       display: grid;
       grid-template-rows: auto minmax(0, 1fr);
-      grid-template-columns: clamp(min(12rem, 100%), 26%, 18rem) minmax(0, 1fr);
+      /* The list sizes its column, so a page that hides the list gives up its room. */
+      grid-template-columns: auto minmax(0, 1fr);
+      --lf-tab-list-size: clamp(min(12rem, 100cqi), 26cqi, 18rem);
       align-items: start;
       & > lf-tab {
         grid-area: 1 / 2 / -1;
@@ -263,7 +265,7 @@ lf-tabs[data-lf-views] > lf-tab {
       }
       & > .lf-tabstrip:not(:popover-open) {
         position: static;
-        inline-size: auto;
+        inline-size: calc(var(--lf-tab-list-size) - 1px);
         block-size: auto;
         margin: 0;
         margin-inline-end: 1px;
@@ -328,9 +330,19 @@ lf-tabs[data-lf-views] > lf-tab {
         align-self: stretch;
         min-block-size: 0;
         background: var(--lf-field);
-        border-inline-end: 1px solid var(--lf-rule);
+        /* A border would keep the column a pixel wide without its list. */
+        box-shadow: inset -1px 0 var(--lf-rule);
         border-start-start-radius: var(--lf-tab-corner);
         border-end-start-radius: var(--lf-tab-corner);
+        @media (forced-colors: active) {
+          border-inline-end: 1px solid;
+        }
+      }
+      lf-tabs[list="side"][data-lf-views]:dir(rtl)::before {
+        box-shadow: inset 1px 0 var(--lf-rule);
+      }
+      lf-tabs[list="side"][data-lf-views][inert]::before {
+        inline-size: var(--lf-tab-list-size);
       }
       @container not style(--lf-full-height: 1) {
         lf-tabs[list="side"][data-lf-views] > .lf-tabstrip:not(:popover-open) {

@@ -1,8 +1,13 @@
 /* The platform's own keys at the focused control, as where the user is reads them
    (key-location.ts, `KeyLocation`'s `control`): a widget's typeahead, a disclosure
-   standing open, and native activation. */
+   standing open, and native activation. And which keys a control leaves the browser to
+   scroll with. */
+import type { Html } from "/vendor/effect-ui.js";
 import { ROLE_BUTTON_OFFER } from "../../shared/controls.js";
-import { PRESS } from "../../lib/keys.js";
+import { isHTML } from "../../shared/shadow-tree.js";
+import { MAC, PRESS } from "../../lib/keys.js";
+import { SCROLL_KEYS } from "../control-selectors.js";
+import { controlNavigationKeys, typesText } from "../focus-targets.js";
 
 // A widget whose ARIA pattern types ahead moves to the item whose name starts with the
 // letter or digit typed: a menu, a tree, a listbox or a select-only combobox, whether
@@ -67,3 +72,38 @@ export const followsLink = ({ presses }: { readonly presses: readonly string[] }
   presses.length === 1 && presses[0] === "Enter";
 export const nativeActivationKeys = (control: Element | null): readonly string[] =>
   ACTIVATION.find(([selector]) => control?.matches(selector))?.[1] ?? [];
+
+type Press = Pick<Html.KeyPayload, "key" | "shift" | "ctrl" | "meta" | "alt">;
+// With a modifier but Shift, a Mac scrolls for ⌘ or ⌥ with an up or down arrow, and
+// other platforms for Ctrl with Home or End.
+const MODIFIED_SCROLLS = MAC ? ["ArrowUp", "ArrowDown"] : ["Home", "End"];
+/** Whether `control` leaves `press` to the browser, which scrolls for it unless a script
+ *  takes it. A field keeps the keys that move its caret: on a Mac, Home, End, PageUp and
+ *  PageDown move it only with Shift, and a one-line field keeps PageUp and PageDown
+ *  nowhere. */
+export function leavesScroll(
+  control: Element | null,
+  { key, shift, ctrl, meta, alt }: Press,
+) {
+  const modified = ctrl || meta || alt;
+  if (modified) {
+    const scrolls = MAC ? !ctrl && meta !== alt : ctrl && !meta && !alt;
+    if (!scrolls || shift || !MODIFIED_SCROLLS.includes(key)) return false;
+  } else if (!SCROLL_KEYS.has(key)) return false;
+  if (typesText(control)) {
+    const line = isHTML(control, "input");
+    const pages = key === "PageUp" || key === "PageDown";
+    return (
+      !modified &&
+      ((line && pages) ||
+        (MAC &&
+          !shift &&
+          (line || isHTML(control, "textarea")) &&
+          (pages || key === "Home" || key === "End")))
+    );
+  }
+  return ![
+    ...controlNavigationKeys(control),
+    ...nativeActivationKeys(control),
+  ].includes(key);
+}

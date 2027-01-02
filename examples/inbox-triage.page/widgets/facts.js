@@ -1,11 +1,10 @@
 /* What the page says of each email, read from the markup and what the person did to it.
  *
  * What may change under the person's eyes is a fact: one string under a key. `<mail>.when`,
- * `.chase`, `.todo`, `.draft`, `.head` (who the reply goes to, and its subject),
- * `<mail>.past.<entry>` and `principles.draft`. The agent writes them in the
- * markup, and one the person sets (`set`) stands until the agent changes it. So what
- * changed, its old beside its new, and putting it back are one rule for them all.
- * A reply's words are its `lf-draft`'s, which keeps the person's own edits. */
+ * `.chase`, `.todo`, `.draft` and `.head` (who the reply goes to, and its subject). The
+ * agent writes them in the markup. An email is marked as changed until the person opens it
+ * where one of its facts isn't what it was when they last had it open. A reply's words are
+ * its `lf-draft`'s, which keeps the person's own edits. */
 import { sourceText } from "/runtime/leaf.js";
 import { elementChildren, walkSourceElements } from "/runtime/lib/source-nodes.js";
 
@@ -18,10 +17,15 @@ const tagged = (node, name) =>
 /** What `node` says on one line, its paragraphs a space apart. */
 export const line = (node) => {
   if (!node) return "";
-  const parts = elementChildren(node.children).some(({ tag }) => tag === "p")
-    ? elementChildren(node.children).map(line)
-    : [sourceText(node)];
-  return parts.join(" ").replace(/\s+/g, " ").trim();
+  const list = /^[uo]l$/.test(node.tag);
+  const parts =
+    list || elementChildren(node.children).some(({ tag }) => /^(p|ul|ol)$/.test(tag))
+      ? elementChildren(node.children).map(line)
+      : [sourceText(node)];
+  return parts
+    .join(list ? ", " : " ")
+    .replace(/\s+/g, " ")
+    .trim();
 };
 /** The Markdown an `lf-draft` was written with, or null for an empty one. */
 const markdown = (draft) =>
@@ -69,15 +73,17 @@ export const headed = (kind, message, subject, me) => {
 
 // ---------- The markup ----------
 
+/** Whether the element `id` names is `mail`'s, or stands in it. */
+export const holds = (mail, id) =>
+  mail.id === id || all(mail.node, ({ attrs }) => attrs.id === id).length > 0;
 export const isMail = (node) => isElement(node) && node.tag === "article";
-const factsOf = ({ id, attrs, todo, reply, past }) =>
+const factsOf = ({ id, attrs, todo, reply }) =>
   Object.entries({
     when: dated(attrs["data-when"] ?? "now", attrs["data-why"]),
     chase: dated(reply?.attrs["data-chase"], reply?.attrs["data-chase-why"]),
     todo: todo ? line(all(todo, ({ tag }) => /^h\d$/.test(tag))[0] ?? todo) : null,
     draft: reply ? markdown(reply.draft) : null,
     head: reply?.head.kind ? JSON.stringify(reply.head) : null,
-    ...Object.fromEntries(past.map((node) => [`past.${node.attrs.id}`, line(node)])),
   }).map(([name, value]) => [`${id}.${name}`, value]);
 
 const written = (children) => {
@@ -122,22 +128,24 @@ const written = (children) => {
         ),
       },
       person,
-      past: all(person, ({ tag }) => tag === "li"),
     };
   });
   const part = (id) => (children ?? []).find(({ attrs }) => attrs?.id === id);
-  const rules = tagged(part("principles"), "lf-draft");
   return {
     mails,
-    rules,
     events: elementChildren(part("calendar")?.children)
-      .map((node) => ({ node, on: node.attrs["data-on"] ?? "", what: line(node) }))
+      .map((node) => ({
+        node,
+        on: node.attrs["data-on"] ?? "",
+        what: line(node),
+        /** The emails it is about. */
+        about: all(node, ({ tag }) => tag === "a").map(({ attrs }) =>
+          attrs.href.slice(1),
+        ),
+      }))
       // What has no hour stands after what has one.
       .sort((a, b) => (a.on.padEnd(11, "~") < b.on.padEnd(11, "~") ? -1 : 1)),
-    facts: Object.fromEntries([
-      ...mails.flatMap(factsOf),
-      ["principles.draft", markdown(rules)],
-    ]),
+    facts: Object.fromEntries(mails.flatMap(factsOf)),
   };
 };
 
@@ -150,29 +158,17 @@ export function read({ attrs, children, state }, seen, questions) {
   const me = attrs?.["data-me"] ?? "";
   const own = new Set(people(me).map(addressOf));
   const mine = (from) => own.has(addressOf(from));
-  const { mails, rules, events, facts } = written(children);
-  // What they last accepted, on a page that has moved on a day, is what it says now.
-  const last = seen?.today === today ? seen.facts : facts;
-  const shown = (key) => {
+  const { mails, events, facts } = written(children);
+  // What the person set stands until the agent changes it in the markup.
+  const fact = (key) => {
     const authored = facts[key] ?? null;
     const given = state?.set?.units?.[key]?.detail;
-    if (!given) return { now: authored, was: key in last ? last[key] : null };
-    return { now: given.over === authored ? given.to : authored, was: given.to };
+    return given?.over === authored ? given.to : authored;
   };
-  const fact = (key) => shown(key).now;
-  const changes = [...new Set([...Object.keys(facts), ...Object.keys(last)])]
-    .map((key) => {
-      const owner = key.split(".")[0];
-      const draft = mails.find(({ id }) => id === owner)?.reply?.draft ?? rules;
-      return { key, owner, draft: draft?.attrs.id, ...shown(key) };
-    })
-    .filter(
-      ({ key, owner, now, was }) =>
-        now !== was &&
-        (last[key] ?? null) !== (facts[key] ?? null) &&
-        // An email that has just come, or gone, is no change to check.
-        (owner === "principles" ||
-          (`${owner}.when` in last && `${owner}.when` in facts)),
+  const last = seen?.today === today ? seen.facts : facts;
+  const moved = ({ id }) =>
+    Object.keys(facts).some(
+      (key) => key.startsWith(`${id}.`) && (last[key] ?? null) !== facts[key],
     );
 
   const every = mails.map((mail) => {
@@ -216,13 +212,15 @@ export function read({ attrs, children, state }, seen, questions) {
         ? "back"
         : settled
           ? "done"
-          : when.day === "never"
-            ? "nothing"
-            : mail.attrs["data-due"]?.slice(0, 10) <= today
-              ? "due"
-              : !todo && writing && reply?.head.kind
-                ? "ready"
-                : "needs";
+          : answered
+            ? "asked"
+            : when.day === "never"
+              ? "nothing"
+              : mail.attrs["data-due"]?.slice(0, 10) <= today
+                ? "due"
+                : !todo && writing && reply?.head.kind
+                  ? "ready"
+                  : "needs";
     return {
       ...mail,
       newest,
@@ -237,7 +235,11 @@ export function read({ attrs, children, state }, seen, questions) {
           .slice(0, 3)
           .map(nameOf)
           .join(", ") ||
-        (head?.to ? `To ${people(head.to).map(nameOf).join(", ")}` : "No sender"),
+        (head?.to || newest.to
+          ? `To ${people(head?.to || newest.to)
+              .map(nameOf)
+              .join(", ")}`
+          : "No sender"),
       due: mail.attrs["data-due"],
       // News for today stands before what is due.
       first: mail.attrs["data-due"] ?? (todo ? undefined : ""),
@@ -262,80 +264,80 @@ export function read({ attrs, children, state }, seen, questions) {
             : when.day === "later"
               ? today
               : when.day,
-      // A moment of the history as it stands where the person put it back, by its id.
-      kept: Object.fromEntries(
-        Object.keys(state?.set?.units ?? {})
-          .filter((key) => key.startsWith(`${id}.past.`))
-          .map((key) => [key.split(".")[2], fact(key)]),
-      ),
-      changed: changes.some(({ owner }) => owner === id),
+      // What is settled or waits asks nobody to look again.
+      changed: /^(due|ready|needs)$/.test(group) && moved(mail),
     };
   });
   // Everybody the emails name, for who is typed by name alone.
   const named = every.flatMap(({ messages }) =>
     messages.flatMap(({ from, to, cc }) => [from, to, cc].flatMap(people)),
   );
+  /** The address somebody means by `one`, a name or part of one. */
+  const knownBy = (one) => {
+    const match = (each) =>
+      each.includes("<") && nameOf(each).toLowerCase().includes(one.toLowerCase());
+    const whole = (each) => match(each) && nameOf(each).length === one.length;
+    return one.includes("@") ? one : (named.find(whole) ?? named.find(match) ?? one);
+  };
   const grouped = (name, key) =>
     every.filter(({ group }) => group === name).sort(key ? by(key) : () => 0);
   return {
     today,
     me,
     facts,
+    last,
     mails: every,
-    changes,
+    events,
     groups: {
       due: grouped("due", "due"),
       ready: grouped("ready", "due"),
       needs: grouped("needs", "first"),
+      asked: grouped("asked", "due"),
       back: grouped("back", "back"),
       nothing: grouped("nothing"),
       done: grouped("done"),
     },
-    known: (list) =>
+    known: (list) => people(list).map(knownBy).join(", "),
+    /** A list of addresses by name alone, where the name leads back to the address. */
+    named: (list) =>
       people(list)
-        .map((one) => {
-          const said = one.toLowerCase();
-          const match = (each) =>
-            each.includes("<") && nameOf(each).toLowerCase().includes(said);
-          return one.includes("@") ? one : (named.find(match) ?? one);
-        })
+        .map((one) => (knownBy(nameOf(one)) === one ? nameOf(one) : one))
         .join(", "),
-    /** What `day` holds: what is on, and the emails about that, due or back then. */
-    on: (day) => {
-      const held = events.filter(({ on }) => on.startsWith(day));
-      const about = held.flatMap(({ node }) =>
-        all(node, ({ tag }) => tag === "a").map(({ attrs }) => attrs.href.slice(1)),
-      );
-      const mails = every.flatMap((mail) => {
-        if (mail.back === day) return [{ mail, why: reason(mail) }];
-        if (mail.group === "done") return [];
-        const due = mail.group !== "nothing" && mail.due?.startsWith(day);
-        return due || about.includes(mail.id) ? [{ mail }] : [];
-      });
-      return { events: held, mails };
-    },
     /** The emails that say every word of `words`, each with the line that says the most
-     *  of them, those with it in their subject first. */
+     *  of them, from a little before the first, and those with it in their subject first. */
     find: (words) => {
       // Each word from its start, so “lease” doesn’t find “please”.
-      const wanted = words
-        .match(/[\p{L}\d]+/gu)
-        ?.map((word) => RegExp(`\\b${word}`, "i"));
-      const says = (text) => (wanted ?? []).filter((word) => word.test(text)).length;
+      const wanted = words.match(/[\p{L}\d]+/gu) ?? [];
+      const word = (each) => RegExp(`\\b${each}`, "i");
+      const any = RegExp(`\\b(${wanted.join("|")})`, "i");
+      const says = (text) => wanted.filter((each) => word(each).test(text)).length;
       const most = (best, text) => (says(text) > says(best) ? text : best);
       return every
         .map((mail) => ({
           mail,
           said: [
-            mail.subject,
+            line(mail.gist),
             ...all(mail.node, ({ tag }) => /^(p|td|pre)$/.test(tag)).map(line),
             ...mail.messages.flatMap(({ from, to, cc }) =>
               [from, to, cc].map((list) => people(list).map(nameOf).join(", ")),
             ),
           ],
         }))
-        .filter(({ said }) => wanted && says(said.join(" ")) === wanted.length)
-        .map(({ mail, said }) => ({ mail, why: said.reduce(most).slice(0, 140) }))
+        .filter(
+          ({ mail, said }) =>
+            wanted.length && says([mail.subject, ...said].join(" ")) === wanted.length,
+        )
+        .map(({ mail, said }) => {
+          const best = said.reduce(most);
+          const from = Math.max(0, best.search(any));
+          const start = from < 60 ? 0 : best.lastIndexOf(" ", from - 30) + 1;
+          return {
+            mail,
+            why: `${start ? "… " : ""}${best.slice(start, start + 160)}`.split(
+              RegExp(`(\\b(?:${wanted.join("|")})\\p{L}*)`, "giu"),
+            ),
+          };
+        })
         .sort((a, b) => says(b.mail.subject) - says(a.mail.subject));
     },
   };

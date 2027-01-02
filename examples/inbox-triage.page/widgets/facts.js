@@ -15,8 +15,14 @@ const classed = (node, name) =>
   elementChildren(node.children).filter(({ attrs }) => attrs.class === name);
 const tagged = (node, name) =>
   elementChildren(node?.children).find(({ tag }) => tag === name);
-export const line = (node) =>
-  node ? sourceText(node).replace(/\s+/g, " ").trim() : "";
+/** What `node` says on one line, its paragraphs a space apart. */
+export const line = (node) => {
+  if (!node) return "";
+  const parts = elementChildren(node.children).some(({ tag }) => tag === "p")
+    ? elementChildren(node.children).map(line)
+    : [sourceText(node)];
+  return parts.join(" ").replace(/\s+/g, " ").trim();
+};
 /** The Markdown an `lf-draft` was written with, or null for an empty one. */
 const markdown = (draft) =>
   elementChildren(draft?.children)[0]?.attrs["data-lf-source-words"]?.trim() || null;
@@ -240,6 +246,7 @@ export function read({ attrs, children, state }, seen) {
       sent,
       archived,
       group,
+      put,
       back:
         group !== "back"
           ? undefined
@@ -257,6 +264,10 @@ export function read({ attrs, children, state }, seen) {
       changed: changes.some(({ owner }) => owner === id),
     };
   });
+  // Everybody the emails name, for who is typed by name alone.
+  const named = every.flatMap(({ messages }) =>
+    messages.flatMap(({ from, to, cc }) => [from, to, cc].flatMap(people)),
+  );
   const grouped = (name, key) =>
     every.filter(({ group }) => group === name).sort(key ? by(key) : () => 0);
   return {
@@ -272,15 +283,29 @@ export function read({ attrs, children, state }, seen) {
       nothing: grouped("nothing"),
       done: grouped("done"),
     },
-    /** What `day` holds: what is on, what comes back, and what is due. */
-    on: (day) => ({
-      events: events.filter(({ on }) => on.startsWith(day)),
-      mails: every.flatMap((mail) => {
-        if (mail.group === "done" || mail.group === "nothing") return [];
+    known: (list) =>
+      people(list)
+        .map((one) => {
+          const said = one.toLowerCase();
+          const match = (each) =>
+            each.includes("<") && nameOf(each).toLowerCase().includes(said);
+          return one.includes("@") ? one : (named.find(match) ?? one);
+        })
+        .join(", "),
+    /** What `day` holds: what is on, and the emails about that, due or back then. */
+    on: (day) => {
+      const held = events.filter(({ on }) => on.startsWith(day));
+      const about = held.flatMap(({ node }) =>
+        all(node, ({ tag }) => tag === "a").map(({ attrs }) => attrs.href.slice(1)),
+      );
+      const mails = every.flatMap((mail) => {
         if (mail.back === day) return [{ mail, why: reason(mail) }];
-        return !mail.back && mail.due?.startsWith(day) ? [{ mail }] : [];
-      }),
-    }),
+        if (mail.group === "done") return [];
+        const due = !mail.back && mail.group !== "nothing" && mail.due?.startsWith(day);
+        return due || about.includes(mail.id) ? [{ mail }] : [];
+      });
+      return { events: held, mails };
+    },
     /** The emails that say every word of `words`, each with the line that says the first. */
     find: (words) => {
       // Each word from its start, so “lease” doesn’t find “please”.
@@ -292,27 +317,29 @@ export function read({ attrs, children, state }, seen) {
           ),
       );
       const says = (text) => wanted.filter((word) => word.test(text)).length;
-      return every.flatMap((mail) => {
-        const said = [
-          mail.subject,
-          ...mail.messages.map(({ from, to, cc }) => [from, to, cc].join(" ")),
-          ...all(mail.node, ({ tag }) => /^(p|li|td|pre)$/.test(tag)).map(line),
-        ];
-        if (!says(said.join(" ")) || says(said.join(" ")) < wanted.length) return [];
-        const best = said.reduce(
-          (best, text) => (says(text) > says(best) ? text : best),
-          "",
-        );
-        const at = Math.max(
-          0,
-          best.search(wanted.find((word) => word.test(best))) - 30,
-        );
-        return [{ mail, why: `${at ? "… " : ""}${best.slice(at, at + 140)}` }];
-      });
+      return every
+        .flatMap((mail) => {
+          const said = [
+            mail.subject,
+            ...mail.messages.map(({ from, to, cc }) => [from, to, cc].join(" ")),
+            ...all(mail.node, ({ tag }) => /^(p|td|pre)$/.test(tag)).map(line),
+          ];
+          if (!says(said.join(" ")) || says(said.join(" ")) < wanted.length) return [];
+          const best = said.reduce(
+            (best, text) => (says(text) > says(best) ? text : best),
+            "",
+          );
+          const at = Math.max(
+            0,
+            best.search(wanted.find((word) => word.test(best))) - 30,
+          );
+          return [{ mail, why: `${at ? "… " : ""}${best.slice(at, at + 140)}` }];
+        })
+        .sort((a, b) => says(b.mail.subject) - says(a.mail.subject));
     },
   };
 }
 
 /** Why an email comes back on its day. */
-export const reason = ({ sent, chase, when, back }) =>
-  sent && back !== when.day ? chase.why || "if there’s no answer" : when.why;
+export const reason = ({ put, chase, when }) =>
+  put ? when.why : chase.why || "if there’s no answer";

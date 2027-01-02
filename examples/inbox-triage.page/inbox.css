@@ -58,7 +58,7 @@ lf-triage {
   height: calc(100dvh - var(--lf-top, 0px));
   outline: none;
 }
-lf-triage :is(.rows, .open-mail, .check, #principles) {
+lf-triage :is(.rows, .open-mail, .check) {
   --lf-holds-height: 1;
   overflow: auto;
   scrollbar-width: thin;
@@ -99,22 +99,13 @@ lf-triage .list {
 }
 /* ---- The week ------------------------------------------------------------------------ */
 
-lf-triage .head {
-  display: flex;
-  grid-column: 1 / -1;
-  align-items: stretch;
-  background: var(--list);
-  border-bottom: 1px solid var(--line);
-}
-#mail h1 {
-  position: absolute;
-  clip-path: inset(50%);
-}
 lf-triage .week {
   display: grid;
-  flex: 1;
+  grid-column: 1 / -1;
   grid-template-columns: 1.25fr repeat(6, minmax(0, 1fr));
   min-width: 0;
+  background: var(--list);
+  border-bottom: 1px solid var(--line);
 }
 lf-triage .week button {
   display: flex;
@@ -158,7 +149,15 @@ lf-triage .week [aria-pressed="true"] {
 lf-triage .week .today b {
   color: var(--lf-accent);
 }
+#mail h1 {
+  flex: none;
+  font-size: 15px;
+  font-weight: 650;
+}
 lf-triage .top {
+  display: flex;
+  gap: 12px;
+  align-items: center;
   padding: 10px 12px 6px;
 }
 lf-triage .top input {
@@ -245,7 +244,7 @@ lf-triage .row:hover {
 lf-triage .row[aria-current] {
   background: var(--at);
 }
-lf-triage .row:focus-visible {
+lf-triage :is(.row, .week button, .reply textarea):focus-visible {
   outline: 2px solid var(--lf-accent);
   outline-offset: -2px;
 }
@@ -311,31 +310,24 @@ lf-triage .events b {
 
 /* ---- Its foot ------------------------------------------------------------------------ */
 
-lf-triage .hand:not(:empty) {
+lf-triage .hand:empty {
+  display: none;
+}
+lf-triage .hand {
+  z-index: 3;
   display: flex;
+  grid-area: 2 / 2;
   gap: 8px;
   align-items: center;
-  padding: 9px 16px;
-  border-top: 1px solid var(--line);
-}
-lf-triage .tell {
-  margin: 10px 12px 4px;
-  padding: 7px 12px;
-  color: var(--soft);
-  text-align: start;
-  background: var(--lf-paper);
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  font: 400 14px/1.4 var(--says);
+  place-self: center end;
+  padding-inline: 16px clamp(14px, 2vw, 28px);
 }
 #principles lf-draft {
   margin: 6px 0;
   font-size: 13px;
 }
 #principles {
-  flex: none;
-  max-height: 50dvh;
-  padding: 2px 16px 10px;
+  padding: 14px 16px 10px;
   font-size: 13px;
 }
 #principles > summary,
@@ -351,7 +343,7 @@ lf-triage .tell {
 
 lf-triage .bar {
   display: flex;
-  grid-column: 2;
+  grid-area: 2 / 2;
   flex-wrap: wrap;
   gap: 4px;
   align-items: center;
@@ -382,7 +374,7 @@ lf-triage .kind[aria-pressed="true"] {
   color: var(--lf-accent);
 }
 lf-triage > :is(.open-mail, .check) {
-  grid-column: 2;
+  grid-area: 3 / 2;
   box-sizing: border-box;
   min-width: 0;
   outline: none;
@@ -423,6 +415,20 @@ lf-triage .reply:not([hidden]) {
   border: 1px solid var(--line);
   border-radius: 9px;
   box-shadow: 0 1px 5px rgb(0 0 0 / 8%);
+}
+lf-triage .reply {
+  position: relative;
+}
+lf-triage .reply .to textarea {
+  padding-inline-end: 64px;
+}
+lf-triage .state {
+  position: absolute;
+  inset: 0 0 auto auto;
+  padding: 6px 14px;
+  color: var(--lf-accent);
+  font-size: 13px;
+  line-height: 20px;
 }
 lf-triage .reply label {
   display: grid;
@@ -505,14 +511,16 @@ lf-triage .reply footer {
   align-items: center;
   padding: 6px 14px 10px;
 }
+lf-triage .reply:last-child {
+  margin-bottom: 0;
+}
+lf-triage .sent footer .undo {
+  margin-inline-start: auto;
+}
 #mail .chase {
   margin-inline-start: auto;
   color: var(--soft);
   font-size: 13px;
-}
-lf-triage .chase select {
-  min-height: 0;
-  padding: 0 2px;
 }
 #mail .forwarded {
   padding: 0 14px 6px;
@@ -769,7 +777,7 @@ lf-triage .check b {
     overflow: visible;
   }
   lf-triage:not([data-reading]) > :is(.open-mail:not([hidden]), .check),
-  lf-triage[data-reading] > :is(.head, .list),
+  lf-triage[data-reading] > :is(.week, .list),
   lf-triage:not([data-reading]) > .bar {
     display: none;
   }
@@ -833,12 +841,12 @@ lf-triage .check b {
   lf-triage .reply footer {
     padding-top: 18px;
   }
-  lf-triage .hand:not(:empty) {
-    position: sticky;
-    z-index: 2;
-    bottom: 0;
-    padding-inline-end: 68px;
+  lf-triage .hand {
+    position: fixed;
+    inset: auto 0 0;
+    padding: 10px 68px 10px 16px;
     background: var(--list);
+    border-top: 1px solid var(--line);
   }
   lf-triage .check li {
     grid-template-columns: minmax(0, 1fr) auto;

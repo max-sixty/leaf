@@ -61,7 +61,8 @@ the panel or a widget inherits whatever scopes surround it. When one scope appea
 several places, such as a question whose digits work from its thread, the authored group
 around the widget and a Questions row that draws its options, each of those elements
 names it. One exception reaches outside the climb, from a selected tab to its panel's
-question (`key-location.ts` header).
+question, or from the bar of a widget with views to the question of the one in sight
+(`key-location.ts` header).
 
 Most scopes attach `around` the DOM elements that name them; some register instead at a
 slot in `PLACES` (`over`, `open`, or `page`), which no element orders. `key-reading.ts`'s

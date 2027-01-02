@@ -1012,47 +1012,6 @@ lf-playground[controls="rail"] {
           0 0 0 1px var(--lf-rule),
           var(--lf-raise-2);
       }
-      /* A setting's options stand in one row that a finger slides, so that many options,
-       * or tall drawings of them, leave the preview its room. None is so wide that it
-       * hides the next. */
-      & > form:first-of-type {
-        container-type: inline-size;
-
-        & [data-lf-scroll="options"] {
-          display: grid;
-          overflow-x: auto;
-          scroll-padding-inline: var(--lf-sp-5);
-          /* A sent option's mark stands over its corner. */
-          padding-block-start: 8px;
-          /* The name's room. A fieldset paints from the middle of a legend taller than
-           * its border, so the fade at the row's end would cut the name in half. */
-          border-block-start: var(--lf-playground-name) solid transparent;
-
-          &:not(:has(> legend)) {
-            border-block-start: 0;
-          }
-          & > :is(label, .lf-playground-info) {
-            grid-row: 1;
-          }
-          & > label {
-            inline-size: max-content;
-            min-inline-size: 100%;
-            max-inline-size: 60cqi;
-          }
-          /* The line under them stays put as they slide, clear of the fade, and widens no
-           * column. */
-          & > .lf-playground-words {
-            grid-area: 2 / 1;
-            position: sticky;
-            inset-inline-start: 0;
-            box-sizing: border-box;
-            inline-size: 100cqi;
-            min-inline-size: 0;
-            margin-inline: -3px calc(3px - 100cqi);
-            padding-inline-end: var(--lf-sp-5);
-          }
-        }
-      }
       & > :not(form) {
         --lf-top: var(--lf-playground-top);
         --lf-bottom: var(--lf-playground-deck, 0px);

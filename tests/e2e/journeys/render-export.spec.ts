@@ -184,7 +184,7 @@ for (const stem of ["course-page", "release-query", "code-comparison"] as const)
         await width.press("ArrowLeft");
       }
       await playground.getByRole("radio", { name: "B", exact: true }).click();
-      submit = playground.getByRole("button", { name: "Apply treatment" });
+      submit = playground.getByRole("button", { name: "Use this version" });
     }
     await sending(live, `the ${stem} configuration`, () => submit.click());
     await live.close();

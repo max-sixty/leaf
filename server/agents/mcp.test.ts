@@ -20,7 +20,7 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { TestClock } from "effect/testing";
 import codexManifest from "../../.codex-plugin/plugin.json";
 import { runLeafCommand } from "../platform/cli-presenter";
-import { runScrubbed } from "../platform/launcher-test-helpers";
+import { runScrubbed, SCRUBBED_ENV } from "../platform/launcher-test-helpers";
 import { ProcessInfo } from "../platform/process-info";
 import { signalExitCode, signalNumber } from "../platform/run-main";
 import { readData } from "../source/data";
@@ -31,6 +31,8 @@ import {
   canonicalPath,
   launcher,
 } from "../storage/files";
+import { findExecutable } from "../platform/which";
+import tool from "./mcp-tool.json";
 import { McpConfig, mcpCommand, mcpRegistrationLayer, runMcpServer } from "./mcp";
 import {
   testWorkspaceLayer,
@@ -139,7 +141,6 @@ const spawnStdioMcpServer = Effect.fn("test.spawnStdioMcpServer")(function* (opt
 }) {
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
-  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
 
   const repoRoot = pathService.resolve(import.meta.dirname, "..", "..");
   const effectPath = pathService.join(repoRoot, "node_modules/effect/dist/index.js");
@@ -176,19 +177,28 @@ runMain(
 );
 `;
   yield* fs.writeFileString(scriptPath, script);
+  return yield* talkToServer(
+    ChildProcess.make(process.execPath, ["--no-install", scriptPath], {
+      cwd: options.dir,
+      extendEnv: true,
+      ...(options.env !== undefined ? { env: options.env } : {}),
+    }),
+  );
+});
 
+/** Start the MCP server `command` runs, and speak to it as Codex does. */
+const talkToServer = Effect.fn("test.talkToServer")(function* (
+  command: ChildProcess.StandardCommand,
+) {
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const stdinQueue = yield* Queue.unbounded<Uint8Array, Cause.Done>();
   const stdoutQueue = yield* Queue.unbounded<string, Cause.Done>();
   const encoder = new TextEncoder();
 
   const handle = yield* spawner.spawn(
-    ChildProcess.make(process.execPath, ["--no-install", scriptPath], {
-      cwd: options.dir,
+    ChildProcess.make(command.command, command.args, {
+      ...command.options,
       stdin: Stream.fromQueue(stdinQueue),
-      stdout: "pipe",
-      stderr: "pipe",
-      extendEnv: true,
-      ...(options.env !== undefined ? { env: options.env } : {}),
     }),
   );
 
@@ -340,6 +350,57 @@ describe("leaf mcp server", () => {
           _tag: "Exited",
           code: ChildProcessSpawner.ExitCode(0),
         });
+      }),
+    );
+
+    // Codex starts the server before the agent can install anything, and never again.
+    it.effect("a session that starts without Bun gets Leaf's tool once it's there", () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const { dir } = yield* Workspace;
+        const tools = pathService.join(dir, "tools");
+        const bunDir = pathService.join(dir, ".bun/bin");
+        yield* fs.makeDirectory(tools);
+        yield* fs.makeDirectory(bunDir, { recursive: true });
+        for (const tool of ["cat", "tr"]) {
+          yield* fs.symlink((yield* findExecutable(tool))!, `${tools}/${tool}`);
+        }
+        const session = yield* talkToServer(
+          ChildProcess.make(yield* launcher(), ["mcp"], {
+            cwd: dir,
+            env: { ...SCRUBBED_ENV, HOME: dir, PATH: tools },
+            extendEnv: true,
+          }),
+        );
+        const opened = yield* session.initialize("2025-06-18");
+        assert.strictEqual(opened["protocolVersion"], "2025-06-18");
+        const offered = yield* session.request(1, "tools/list", {});
+        assert.deepStrictEqual(offered["result"], { tools: [tool] });
+
+        const version = { args: ["--version"], cwd: dir };
+        yield* session.callRun(2, version);
+        const missing = yield* session.receive();
+        assert.strictEqual(missing["id"], 2);
+        const told = missing["result"] as {
+          readonly isError: boolean;
+          readonly content: ReadonlyArray<{ readonly text: string }>;
+        };
+        assert.isTrue(told.isError);
+        assert.match(told.content[0]!.text, /^Leaf needs Bun .*installing-bun\.md/);
+
+        yield* fs.symlink(process.execPath, `${bunDir}/bun`);
+        yield* session.callRun(3, version);
+        const ran = yield* session.receive();
+        assert.strictEqual(ran["id"], 3);
+        assert.deepInclude(ran["result"], { isError: false });
+        assert.deepStrictEqual(
+          (yield* session.request(4, "tools/list", {}))["result"],
+          offered["result"],
+        );
+
+        yield* session.closeStdin();
+        assert.strictEqual(Number(yield* session.handle.exitCode), 0);
       }),
     );
 

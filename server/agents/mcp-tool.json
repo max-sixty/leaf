@@ -1,0 +1,24 @@
+{
+  "name": "run",
+  "description": "Run a `leaf` command outside Codex's sandbox, which refuses what Leaf needs. Returns its stdout, its stderr and, when it fails, its exit status.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "args": {
+        "type": "array",
+        "items": { "type": "string" },
+        "description": "The words after `leaf`, such as [\"server\", \"start\", \"<page>\"]."
+      },
+      "cwd": {
+        "type": "string",
+        "description": "The absolute directory to run in: your working directory."
+      },
+      "stdin": {
+        "type": "string",
+        "description": "Text to pipe to the command, as a heredoc would."
+      }
+    },
+    "required": ["args", "cwd"],
+    "additionalProperties": true
+  }
+}

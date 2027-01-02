@@ -15,8 +15,9 @@ manages tools.
 - **Version**: a manager's package can be older than Leaf needs. Where it is, look for
   Bun's own source for that manager, such as the Homebrew formula `oven-sh/bun/bun`.
 - **Reach**: `leaf` runs the first Bun that is new enough on `PATH` or in `~/.bun/bin`. The
-  hooks that bring you the user's comments look too, from any directory and with the `PATH`
-  your harness started with. So install Bun for the user rather than for one project, and
+  hooks that bring you the user's comments and Codex's `run` tool look too, each time they
+  run, from any directory and with the `PATH` your harness started with, so nothing has to
+  restart. So install Bun for the user rather than for one project, and
   leave a project's older pinned Bun as it is. Where the new one is in none of those
   directories, as when a version manager adds each tool's own to `PATH` in new shells,
   link it into `~/.bun/bin`.

@@ -872,10 +872,13 @@ describe("agents/agent-context", () => {
             text: "Rollout plan\nThe backfill moves to Tuesdays.",
           });
 
-          const lineForkIdle = linePrompt("<thread-json>", []);
-          const lineForkRunning = linePrompt("<thread-json>", [
-            { tool: "Bash", input: { command: "pytest" } },
-          ]);
+          const lineForkIdle = linePrompt("<thread-json>", [], false);
+          const lineForkWriting = linePrompt("<thread-json>", [], true);
+          const lineForkRunning = linePrompt(
+            "<thread-json>",
+            [{ tool: "Bash", input: { command: "pytest" } }],
+            true,
+          );
           const summaryForkPrompt = yield* summaryPrompt("<thread-json>", {
             from: "m1",
             through: "m4",
@@ -891,6 +894,7 @@ describe("agents/agent-context", () => {
           const forkPrompts = {
             line_fork_idle: lineForkIdle,
             line_fork_running: lineForkRunning,
+            line_fork_writing: lineForkWriting,
             summary_fork: summaryForkPrompt,
             page_repair_prompt: pageRepairPrompt,
             turn_end_check_static_overhead_chars: {
@@ -935,6 +939,7 @@ describe("agents/agent-context", () => {
             fork_prompts_static_chars: {
               line_fork_idle: lineForkIdle.length,
               line_fork_running: lineForkRunning.length,
+              line_fork_writing: lineForkWriting.length,
               summary_fork: summaryForkPrompt.length,
               turn_end_check_static_without_page_text: totalStaticChars,
             },

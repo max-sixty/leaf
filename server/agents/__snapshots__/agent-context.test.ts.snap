@@ -16,8 +16,9 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "wait_ack_codex": 329,
     },
     "fork_prompts_static_chars": {
-      "line_fork_idle": 998,
-      "line_fork_running": 1059,
+      "line_fork_idle": 1017,
+      "line_fork_running": 1147,
+      "line_fork_writing": 1185,
       "summary_fork": 2104,
       "turn_end_check_static_without_page_text": 6237,
     },
@@ -834,11 +835,11 @@ This message comes from Leaf, not the user. The user just wrote in a thread on a
 
 Every tool call is denied here, so don't call tools, and reply straight away without thinking it over.
 
-The conversation above ends where the session last sent it to the model. The whole thread, as Leaf delivers it; "events" are the user's messages, oldest first:
+The session's turn has ended, and it reads the message now. The whole thread, as Leaf delivers it; "events" are the user's messages, oldest first:
 
 <thread-json>
 
-The line stands in the thread as the agent's until the agent's answer replaces it. Write what the agent will do about the message, in a few of the user's words, as the agent would before starting ("Reading the reconnect traces"; "Recording your choice and making that change"). Leave the answer out of the line, even where the conversation above holds it.
+The line stands in the thread as the agent's until the agent's answer replaces it, and has to be true all that time. Write what the agent will do once it has read the message, in the future tense and a few of the user's words ("Will read the reconnect traces"; "Will record your choice and make that change"). Leave the answer out of the line, even where the conversation above holds it.
 
 Reply with this JSON alone: {"line": "<the line>"}
 </leaf-line-fork>",
@@ -847,11 +848,24 @@ This message comes from Leaf, not the user. The user just wrote in a thread on a
 
 Every tool call is denied here, so don't call tools, and reply straight away without thinking it over.
 
-The session is running a tool now, which the conversation above doesn't show, and whose result you can't see: Bash command: "pytest". The whole thread, as Leaf delivers it; "events" are the user's messages, oldest first:
+The session is running a tool now, which the conversation above doesn't show, and whose result you can't see: Bash command: "pytest". It reads the message once that call has run to its end. The whole thread, as Leaf delivers it; "events" are the user's messages, oldest first:
 
 <thread-json>
 
-The line stands in the thread as the agent's until the agent's answer replaces it. Write what the agent will do about the message, in a few of the user's words, as the agent would before starting ("Reading the reconnect traces"; "Recording your choice and making that change"). Leave the answer out of the line, even where the conversation above holds it.
+The line stands in the thread as the agent's until the agent's answer replaces it, and has to be true all that time. Write what the agent will do once it has read the message, in the future tense and a few of the user's words ("Will read the reconnect traces"; "Will record your choice and make that change"). Leave the answer out of the line, even where the conversation above holds it.
+
+Reply with this JSON alone: {"line": "<the line>"}
+</leaf-line-fork>",
+    "line_fork_writing": "<leaf-line-fork>
+This message comes from Leaf, not the user. The user just wrote in a thread on a Leaf page this session holds. You are a fork of the session, and Leaf asks you for the one-line progress message it posts in the thread at once, saying what the agent will do about the message.
+
+Every tool call is denied here, so don't call tools, and reply straight away without thinking it over.
+
+The conversation above ends partway through the session's turn. The session has since begun the next thing it was going to do, such as writing a file, which you can't see. It reads the message once that step has run to its end. The whole thread, as Leaf delivers it; "events" are the user's messages, oldest first:
+
+<thread-json>
+
+The line stands in the thread as the agent's until the agent's answer replaces it, and has to be true all that time. Write what the agent will do once it has read the message, in the future tense and a few of the user's words ("Will read the reconnect traces"; "Will record your choice and make that change"). Leave the answer out of the line, even where the conversation above holds it.
 
 Reply with this JSON alone: {"line": "<the line>"}
 </leaf-line-fork>",

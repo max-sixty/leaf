@@ -170,7 +170,7 @@ const testImmediateAndStopped = Effect.fnUntraced(function* ({
   const prompt = forkPrompt((yield* lineAsk("s1", basis(p1, asked, asked), []))[0]);
   assert.isTrue(prompt.startsWith("<leaf-line-fork>"));
   assert.include(prompt, "Why a 2-second poll?");
-  assert.include(prompt, "ends where the session last sent it to the model");
+  assert.include(prompt, "it reads the message now");
 
   const posted = (yield* routeLine("s1", basis(p1, asked, asked), {
     answer: lineAnswer(" checking why the poll is 2 s\n"),
@@ -363,6 +363,12 @@ const testLineRulesAndRaces = Effect.fnUntraced(function* ({ dir }: AgentsEnvCtx
   );
   assert.include(followPrompt, "In `forks._line`.");
   assert.include(followPrompt, 'Bash command: "pytest -x" description: "tests"');
+
+  // Between tool calls, the fork hears that the session is partway through its turn.
+  assert.include(
+    forkPrompt((yield* lineAsk("s1", basis(pNext, q1.id, followUp.id), []))[0]),
+    "partway through the session's turn",
+  );
 
   // Round stays immutable across later agent edits of an earlier answer.
   const pEdit = yield* initClaimedPage(dir, "edit-immutable");

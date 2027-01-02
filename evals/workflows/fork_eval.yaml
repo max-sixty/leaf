@@ -133,6 +133,10 @@ rubrics:
       conversation makes likely, as the agent says it before starting; gives no
       answer, result or finished work, even one the conversation holds; and says
       nothing of a fork, a main session or a hand-over, which the user never sees.
+      The agent reads the message only once the running tool call has run to its end,
+      and until then goes on with it, so the line fails where it says or implies that
+      the agent is already doing something about the message, or that it will stop or
+      change that call.
 
   summary: &summary
     type: llm-rubric

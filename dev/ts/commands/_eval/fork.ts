@@ -1383,6 +1383,12 @@ export const executeScenario = Effect.fn("forkEval.executeScenario")(function* (
         const check = yield* only(ended.do ?? [], "turn-end check");
         return [check, yield* fork(check, session, turns, directory, model)] as const;
       }
+      // A conversation that ends on the agent's words is of a session whose turn has ended.
+      if ("assistant" in turns.at(-1)!) {
+        yield* leaf.run(["hook", "--harness", "claude-code"], {
+          hook_event_name: "Stop",
+        });
+      }
       yield* leaf.lane;
       const reports = yield* leaf.look(page, scenario.waiting ?? []);
       const round = yield* only(reports, "round awaiting a line");

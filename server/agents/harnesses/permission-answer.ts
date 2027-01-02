@@ -53,9 +53,9 @@ const plainCommands = (line: string): ReadonlyArray<string> => {
   return take(ENDED) === undefined ? [] : commands;
 };
 
-/** What the hook prints to allow the call `payload` asks about, for a session holding
- * `pages`, or undefined where the user is to answer. */
-export const permissionAnswer = Effect.fn("permissionAnswer")(function* (
+/** The decision that allows the call `payload` asks about, for a session holding `pages`,
+ * or undefined where the user is to answer. */
+export const ownWorkAllowed = Effect.fn("ownWorkAllowed")(function* (
   payload: HookPayload,
   pages: ReadonlyArray<string>,
 ) {
@@ -123,14 +123,9 @@ export const permissionAnswer = Effect.fn("permissionAnswer")(function* (
     rules.push({ toolName: "Read", ruleContent: `/${revisions}/**` });
   }
   return {
-    hookSpecificOutput: {
-      hookEventName: "PermissionRequest",
-      decision: {
-        behavior: "allow",
-        updatedPermissions: [
-          { type: "addRules", rules, behavior: "allow", destination: "session" },
-        ],
-      },
-    },
+    behavior: "allow" as const,
+    updatedPermissions: [
+      { type: "addRules", rules, behavior: "allow", destination: "session" },
+    ],
   };
 });

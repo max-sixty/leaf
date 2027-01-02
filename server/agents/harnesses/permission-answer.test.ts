@@ -3,7 +3,7 @@ import { Effect } from "effect";
 import { writeFile } from "../../platform/fs-test-helpers";
 import { pluginRoot } from "../../storage/files";
 import { agentWorkspaceLayer, Workspace } from "../test-helpers";
-import { permissionAnswer } from "./permission-answer";
+import { ownWorkAllowed } from "./permission-answer";
 
 it.layer(agentWorkspaceLayer({ prefix: "leaf-permission-answer-" }))(
   "agents/harnesses/permission-answer",
@@ -24,7 +24,7 @@ it.layer(agentWorkspaceLayer({ prefix: "leaf-permission-answer-" }))(
           tool_input: object,
           more: object = suggested,
         ) =>
-          permissionAnswer({ tool_name, tool_input: { ...tool_input }, ...more }, [
+          ownWorkAllowed({ tool_name, tool_input: { ...tool_input }, ...more }, [
             page,
           ]).pipe(Effect.map((answer) => answer !== undefined));
 

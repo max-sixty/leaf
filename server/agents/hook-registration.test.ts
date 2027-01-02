@@ -316,9 +316,14 @@ withHooks("agents/hook-registration", (it) => {
   it.effect("a permission dialog waits for Leaf's answer, and takes it", () =>
     Effect.gen(function* () {
       const { env } = yield* heldPage("s1");
-      const hook = registeredHook("claude-code", "PermissionRequest");
-      assert.isNotTrue(hook.async);
-      const ran = yield* runScrubbed("sh", ["-c", hook.command], {
+      const [hook, ...others] = REGISTRATIONS["claude-code"]
+        ["PermissionRequest"]!.filter(({ matcher }) =>
+          new RegExp(matcher!).test("Bash"),
+        )
+        .flatMap(({ hooks }) => hooks);
+      assert.deepStrictEqual(others, []);
+      assert.isNotTrue(hook!.async);
+      const ran = yield* runScrubbed("sh", ["-c", hook!.command], {
         env: { ...env, CLAUDE_PLUGIN_ROOT: yield* pluginRoot() },
         stdin: JSON.stringify({
           hook_event_name: "PermissionRequest",

@@ -5,7 +5,7 @@ import type { Locator, Page } from "playwright/test";
 import type * as ControlName from "../../../../dev/in_page/control_name.ts";
 import type * as FocusRings from "../../../../dev/in_page/focus_rings.ts";
 import type * as ControlsRings from "../../../in_page/controls_rings.ts";
-import { openPanelThread, openThreads } from "../../harness/actions.ts";
+import { marginControl, openPanelThread, openThreads } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import {
@@ -1012,27 +1012,24 @@ test("reduced motion draws focus rings immediately with no running transitions",
   expect(seen.ring.slice(0, 2)).toEqual([seen.want.split(/\s+/)[0], "solid"]);
 });
 
-test("a question margin marker wears its single focus ring whole beside trace brackets", async ({
+test("a margin marker wears its single focus ring whole beside trace brackets", async ({
   page,
   serve,
 }) => {
   const served = await serve(
     leafPage(
-      "Decision",
-      `<lf-group id="decision" label="Ready?"><h2 id="decision-h">Ready?</h2>
-        <p>Review the evidence before choosing.</p>
-        <lf-options id="answer">
-          <lf-option id="yes">Approve</lf-option>
-          <lf-option id="no">Hold</lf-option>
-        </lf-options>
-      </lf-group>`,
+      "Meeting",
+      `<lf-suggestion id="change" style="display: block; padding: 1rem">
+        <lf-old><p>The meeting starts at nine.</p></lf-old>
+        <lf-new><p>The meeting starts at ten.</p></lf-new>
+      </lf-suggestion>`,
     ),
   );
   await openPage(page, served.url);
-  const marker = page.locator('.lf-margin-entry[data-lf-kinds="question"]');
-  const decision = page.locator("#decision");
+  const marker = marginControl(page, "suggestion:change", "accept");
+  const passage = page.locator("#change");
   await marker.hover();
-  await expect(decision).toHaveAttribute("data-lf-traced", "");
+  await expect(passage).toHaveAttribute("data-lf-traced", "");
   await page.mouse.move(0, 0);
 
   let reached = false;
@@ -1043,11 +1040,11 @@ test("a question margin marker wears its single focus ring whole beside trace br
       break;
     }
   }
-  expect(reached, "Tab did not reach the question's margin marker").toBe(true);
+  expect(reached, "Tab did not reach the margin marker").toBe(true);
   await rendered(page);
 
-  await expect(decision).toHaveAttribute("data-lf-traced", "");
-  const trace = await readMark(decision);
+  await expect(passage).toHaveAttribute("data-lf-traced", "");
+  const trace = await readMark(passage);
   expect(trace).not.toBeNull();
   expect([1, 1.5]).toContain(trace!.width);
   expect(trace!.brackets).toBe(true);
@@ -1055,7 +1052,7 @@ test("a question margin marker wears its single focus ring whole beside trace br
   const drawn = await ringsDrawn(page);
   const markerName = await controlName.call("named", marker);
   expect(drawn.some((ring) => ring.who === markerName)).toBe(true);
-  expect(ringFaults(drawn, "on the question's margin marker")).toEqual([]);
+  expect(ringFaults(drawn, "on the margin marker")).toEqual([]);
 });
 
 test("a scroller's continuation fade lifts for box marks without stripping nested fades", async ({

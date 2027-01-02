@@ -158,8 +158,11 @@ const protobufFields = (
     const tag = varint();
     const [field, wire] = [Math.floor(tag / 8), tag % 8];
     if (!(field > 0)) return null;
-    if (wire === 0) fields.push([field, varint()]);
-    else if (wire === 2) {
+    if (wire === 0) {
+      const value = varint();
+      if (Number.isNaN(value)) return null;
+      fields.push([field, value]);
+    } else if (wire === 2) {
       const length = varint();
       fields.push([field, bytes.subarray(at, at + length)]);
       at += length;
@@ -176,14 +179,17 @@ const protobufFields = (
  *  whole as such a step counts as no wait: `waiting_steps` (8), each with its `step` (1),
  *  whose `status` (4) is `WAITING` (9), and then its index (2). */
 const waitsForUser = (summary: unknown): boolean => {
-  const within = (message: unknown, field: number) =>
-    (message instanceof Uint8Array ? (protobufFields(message) ?? []) : [])
-      .filter(([number]) => number === field)
-      .map(([, value]) => value);
-  return within(summary, 8)
-    .filter((waiting) => within(waiting, 2).length > 0)
-    .flatMap((waiting) => within(waiting, 1))
-    .some((step) => within(step, 4).includes(9));
+  const read = (message: unknown) =>
+    message instanceof Uint8Array ? (protobufFields(message) ?? []) : [];
+  const values = (fields: ReturnType<typeof read>, field: number) =>
+    fields.filter(([number]) => number === field).map(([, value]) => value);
+  return values(read(summary), 8)
+    .map(read)
+    .some(
+      (waiting) =>
+        values(waiting, 2).length > 0 &&
+        values(waiting, 1).some((step) => values(read(step), 4).includes(9)),
+    );
 };
 
 const idleHasActiveChild = (summary: SummaryRow | null): boolean =>

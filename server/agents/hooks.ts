@@ -71,7 +71,7 @@ import {
 import { Reconnect } from "./reconnect";
 import { ServerControl } from "./server-control";
 import { noteSessionMove } from "./session-changes";
-import { Sessions, isTurnClosed, isTurnOpen, turnIdOf } from "./sessions";
+import { Sessions, isTurnClosed, isTurnCut, isTurnOpen, turnIdOf } from "./sessions";
 import { summaryTakeAnswer } from "./summary-fork";
 import { Thread } from "./thread";
 import {
@@ -410,6 +410,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
           const last = expected?.turn;
           const outlived =
             last?.kind === "closed" &&
+            (isTurnCut(expected) || expected?.outlivedTurns !== undefined) &&
             (yield* harnesses.worksPast(hooked, last.closedAt));
           expected = yield* sessions.promptTurn(sid, turnId, outlived);
           if (expected === null || event === "TurnStart") return;

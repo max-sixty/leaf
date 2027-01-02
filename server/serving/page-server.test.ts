@@ -2281,12 +2281,17 @@ it.layer(PageServerTestLayer, {
           yield* fs.writeFileString(`${pageDir}/index.html`, SAMPLE_PAGE_HTML);
           yield* activateSource(pageDir);
           // It goes to that version's own address, which its other files stand beside.
-          const dropped = yield* ask(first.link.slice(server.pageRoot.length), {
-            headers: {
-              Referer: `${server.origin}${server.pageRoot}/versions/v1.html`,
+          const dropped = yield* ask(
+            `${first.link.slice(server.pageRoot.length)}?plan=b`,
+            {
+              headers: {
+                Referer: `${server.origin}${server.pageRoot}/versions/v1.html`,
+              },
             },
-          });
-          expect(dropped.headers.get("location")).toBe(first.frame.split("?")[0]);
+          );
+          expect(dropped.headers.get("location")).toBe(
+            `${first.frame.split("?")[0]}?plan=b`,
+          );
         }),
       (pageDir) =>
         Effect.gen(function* () {

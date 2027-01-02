@@ -372,8 +372,12 @@ export const servePageFile = Effect.fn("assets.servePageFile")(function* (
       const resource = deliveredResource(artifact, logicalPath, address);
       if (resource === undefined) continue;
       // The linking revision's own address, which the files this one loads are beside.
-      if (revision !== active)
-        return HttpServerResponse.redirect(address(logicalPath), { status: 302 });
+      if (revision !== active) {
+        const { search } = new URL(request.url, "http://page");
+        return HttpServerResponse.redirect(address(logicalPath) + search, {
+          status: 302,
+        });
+      }
       return yield* resourceResponse(resource, {
         "Leaf-Layer": artifact.layerIdentity,
       });

@@ -32,6 +32,19 @@ const FORMULAS = leafPage(
 );
 
 test(
+  "a long formula wraps among words",
+  { tag: "@webkit" },
+  async ({ page, serve }) => {
+    const served = await serve(FORMULAS);
+    await openPage(page, served.url);
+    const beyond = await page
+      .locator("#series")
+      .evaluate((p) => p.scrollWidth - p.clientWidth);
+    expect(beyond).toBe(0);
+  },
+);
+
+test(
   "a formula is drawn as MathML and quoted by its LaTeX",
   { tag: "@firefox" },
   async ({ page, serve }) => {
@@ -81,6 +94,100 @@ test(
     await page.evaluate(() => getSelection()?.removeAllRanges());
     await page.mouse.click(formula.x + formula.width / 2, startY);
     expect(await anchors.call("selectedPassage", page)).toBeNull();
+  },
+);
+
+test(
+  "a comment on one term of a formula names the term",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(FORMULAS);
+    await openPage(page, served.url);
+    const field = (name: string) => page.getByLabel(`Comment on “${name}”`);
+    const highlight = async (name: string) => {
+      // WebKit gets one `<math>` for each row a long formula could break into.
+      const row = page.locator("#cost math").filter({ hasText: name }).first();
+      const box = await wordBox(row, name);
+      const y = box.y + box.height / 2;
+      await select(page, [box.x + 0.5, y], [box.right + 0.5, y]);
+      await expect(field(name)).toBeVisible();
+    };
+    const write = async (name: string, words: string) => {
+      await highlight(name);
+      await page.keyboard.press("c");
+      await expect(field(name)).toBeFocused();
+      await page.keyboard.type(words);
+      await page.keyboard.press("Escape");
+    };
+
+    // Each term of one formula has a draft of its own, which another term's leaves alone.
+    await write("c", "Cost of what?");
+    await write("h", "Per hour?");
+    await page.reload();
+    const sent = async () =>
+      (await served.readEvents())
+        .filter((event) => event.kind === "comment")
+        .map(({ text, anchor }) => ({ text, anchor }));
+    const said = (excerpt: string, text: string) => ({
+      text,
+      anchor: expect.objectContaining({
+        element: "cost",
+        quote: "c(x) = h x + c_0",
+        shown: { excerpt },
+      }),
+    });
+    for (const [name, words] of [
+      ["c", "Cost of what?"],
+      ["h", "Per hour?"],
+    ] as const) {
+      await highlight(name);
+      await expect(field(name)).toHaveJSProperty("value", words);
+      await page.keyboard.press("c");
+      await expect(field(name)).toBeFocused();
+      await page.keyboard.press("Enter");
+      await expect.poll(async () => (await sent()).at(-1)).toEqual(said(name, words));
+    }
+    expect(await sent()).toHaveLength(2);
+  },
+);
+
+test(
+  "a numbered formula has its number at the block's right edge",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const display = (id: string, latex: string) =>
+      `<pre id="${id}"><code class="language-math">${latex}</code></pre>`;
+    const served = await serve(
+      leafPage(
+        "Numbered formulas",
+        "<h1>Cost</h1>" +
+          display("short", "a = b \\tag{1}") +
+          display("longer", "J(X) = \\frac{\\int_K^X c(x)\\,dx}{X - K} \\tag{2}") +
+          display("rows", "\\begin{align} a &= b \\\\ c &= d \\end{align}"),
+      ),
+    );
+    await openPage(page, served.url);
+    const gaps = await page.evaluate(() =>
+      [...document.querySelectorAll("pre > code")].flatMap((block) => {
+        const edge = block.getBoundingClientRect().right;
+        const root = block.querySelector("span")!.shadowRoot!;
+        return [...root.querySelectorAll("mtr > :last-child > mtext")].map((number) =>
+          Math.abs(edge - number.getBoundingClientRect().right),
+        );
+      }),
+    );
+    expect(gaps).toHaveLength(4);
+    expect(Math.max(...gaps)).toBeLessThan(2);
+
+    // Echoed among words, where LaTeX allows no number, the formula is still drawn.
+    const { id } = await served.postEvent({
+      kind: "comment",
+      revision: 1,
+      text: "Why?",
+      anchor: { element: "short", quote: "a = b \\tag{1}" },
+    });
+    await openPanelThread(page, id);
+    await expect(page.locator(".lf-thread-quote math").first()).toBeVisible();
   },
 );
 

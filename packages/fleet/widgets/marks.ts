@@ -6,18 +6,11 @@ import { counted } from "/runtime/lib/text-format.js";
 import type { PriorityCounter, StatusMark, Unread } from "./model.js";
 
 /** How a session, page or request stands, as a mark. The words beside it say the same.
- *  Work in hand is the halo a page marks it with, which `dot` stands on, and which each
- *  `step` of the work draws anew, so it breathes. */
+ *  Work in hand is the halo a page marks it with, which `dot` stands on. */
 export const statusMark = <M>(
   h: Html.H<M>,
   mark: StatusMark | "asked" | "failed",
-  {
-    step = null,
-    dot = null,
-  }: {
-    step?: string | number | null;
-    dot?: ReturnType<typeof unreadDot<M>> | null;
-  } = {},
+  dot: ReturnType<typeof unreadDot<M>> | null = null,
 ) =>
   h.span
     .class("lf-fleet-mark")
@@ -25,11 +18,7 @@ export const statusMark = <M>(
     // The dot has a name of its own.
     .attr("aria-hidden", dot ? undefined : "true")
     .children(
-      mark === "running"
-        ? symbolSvg(h, "activity", "lf-fleet-halo")
-            .key(`step:${step}`)
-            .attr("data-lf-fleet-step", step?.toString())
-        : null,
+      mark === "running" ? symbolSvg(h, "activity", "lf-fleet-halo") : null,
       dot,
     );
 

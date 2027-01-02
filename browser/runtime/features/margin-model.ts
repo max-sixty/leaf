@@ -31,7 +31,11 @@ import {
   contributionState,
   contributionEntryStateRank,
 } from "../base/contribution-model.js";
-import { threadLeading, threadStep, threadWords } from "../records/thread/workflow.js";
+import {
+  threadAtWork,
+  threadLeading,
+  threadWords,
+} from "../records/thread/workflow.js";
 import { leafText, runOf, wordsText } from "../base/voice.js";
 import type {
   ContributionKind,
@@ -406,13 +410,14 @@ export function markerFace<O extends Offer>(entry: MarginRow<O>) {
   };
 }
 
-export function readingFace(choice: ReadingChoice | null | undefined) {
-  return (
-    (choice?.items.length === 1 && choice.items[0].workflowFace) ||
-    (choice && KINDS[choice.kind]) ||
-    KINDS.action
-  );
-}
+/** The face an item wears in the margin and the Page Map: its own where it has one, as a
+ *  receipt and the agent's own task do, else its kind's. */
+export const itemFace = (item: AnnotationItem): KindFace =>
+  item.workflowFace ?? KINDS[item.kind];
+
+// Only threads share a reading, and each wears its kind's face.
+export const readingFace = (choice: ReadingChoice | null | undefined) =>
+  choice ? itemFace(choice.items[0]) : KINDS.action;
 
 export function readingState(choice: ReadingChoice | null | undefined) {
   return (
@@ -460,11 +465,7 @@ export const dotOf = (items: readonly AnnotationItem[]) => ({
   unreadUserTurn: items.some(
     (item) => (item.unread ?? 0) > 0 && Boolean(item.userAttention),
   ),
-  // The newest step of the work in its threads, which the halo breathes at.
-  step: items.reduce<number | null>((newest, { thread }) => {
-    const step = thread ? threadStep(thread) : null;
-    return step === null ? newest : Math.max(step, newest ?? 0);
-  }, null),
+  working: items.some(({ thread }) => thread && threadAtWork(thread)),
   draft: hasDrafts(items),
 });
 

@@ -582,4 +582,9 @@ lf-options > [part~="settled"] {
   lf-options > :is(lf-option, [part~="write"])[hidden="until-found"] {
     position: absolute !important;
   }
+  /* Folded, it has only that line to draw, so it stays in the column whatever room its
+   * options asked for (`data-width`). */
+  lf-options:has(> [part~="settled"]:not([part~="open"])) {
+    --lf-natural-width: 100%;
+  }
 }

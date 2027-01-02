@@ -4,7 +4,13 @@
  * page's `window.__holdReveal` is set, once a test calls the resolver it leaves in
  * `window.__reveals`. A trip to an item it doesn't hold is answered with no place. */
 import { Command, Effect, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
-import { type WidgetComponent, renderHost, Leaf, widgetProps } from "/runtime/leaf.js";
+import {
+  itemMarks,
+  type WidgetComponent,
+  renderHost,
+  Leaf,
+  widgetProps,
+} from "/runtime/leaf.js";
 
 const Shown = Schema.Struct({ id: Schema.Number, at: Schema.NullOr(Schema.String) });
 const ItemsMsg = UiSchema.TaggedEnum({
@@ -71,7 +77,7 @@ const Items = Html.component({
               .children(`Item ${item}`),
           ),
           [1, 2, 3, 4].map((part) =>
-            h.p
+            itemMarks(h.p, `${model.item}/${part}`, null)
               .key(`${model.item}-${part}`)
               .attr("data-item", model.item)
               .attr("data-part", String(part))

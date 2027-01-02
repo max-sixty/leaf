@@ -1041,13 +1041,18 @@ keeps the place in every engine" in WebKit.
 
 ### A size container's first layout in WebKit
 
-WebKit lays out an element with `container-type` once without anything in it, and then
-again with its content. So where a change hides one such box and shows another, the page
-is short for the first layout, and a page scrolled further than that leaves it is taken
-up, often to its top, as by pressing a tab of an `<lf-tabs>` or picking a recording in an
-`<lf-trace-compare>`. Recheck: on a page scrolled 250px, set `hidden` on a `div` and clear
-it on another, each holding a `container-type: inline-size` box of 1,300px at the page's
-end, and read `scrollY`.
+WebKit lays out an element with `container-type` once without anything a change newly
+draws in it, and then again with it. So where a change hides one such box and shows
+another, the page is short for the first layout, and a page scrolled further than that
+leaves it is taken up, often to its top. Leaf puts the page back as a widget's view
+switches (`browser/runtime/records/views.ts`, `show`), as by pressing a tab of an
+`<lf-tabs>` or picking a recording in an `<lf-trace-compare>`. Left as it is where a
+page's own script or CSS makes such a switch, and between a text document's Preview and
+Source.
+
+Recheck: on a page scrolled 250px, set `hidden` on a `div` and clear it on another, each
+holding a `container-type: inline-size` box of 1,300px at the page's end, and read
+`scrollY`.
 
 ### Percentage scroll margins in Chromium
 

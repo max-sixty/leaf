@@ -646,7 +646,8 @@ const exportDocument = Effect.fn("exporting.exportDocument")(function* (options:
       htmlAttributes: { "data-lf-export-pending": "" },
       head:
         "<style>[data-lf-export-pending] body {visibility:hidden}</style>" +
-        "<noscript><style>[data-lf-export-pending] body {visibility:visible}</style></noscript>" +
+        "<noscript><style>[data-lf-export-pending] body {visibility:visible} " +
+        "html::before {display:none !important}</style></noscript>" +
         `<script type="application/gzip" data-lf-export>${packed}</script>`,
     },
   });

@@ -10,6 +10,26 @@
 export const SOURCE_TEMPLATE_TAG = '<template id="lf-source">';
 
 /**
+ * Head styles that say why a page is blank, for a browser whose first script hasn't run
+ * after a few seconds. That script removes them (`browser/runtime/prepaint.ts`). An
+ * extension or a policy can block every script in a browser that runs them, and that
+ * browser still reads `<noscript>` as text, so nothing takes the body out of its template.
+ * Some extensions then draw `<noscript>` themselves, so these hide the note inside it.
+ */
+export const UNSTARTED_CSS = `@media (scripting: enabled) {
+  html::before {
+    content: "This page is blank because its scripts didn’t run. An extension or a company’s settings may be blocking them. Allow scripts for this page, or ask for a copy that needs none.";
+    display: block;
+    padding: 1rem;
+    font: 1rem/1.5 system-ui, sans-serif;
+    visibility: hidden;
+    animation: lf-unstarted 0s 3s forwards;
+  }
+  p[data-lf-unscripted] { display: none; }
+}
+@keyframes lf-unstarted { to { visibility: visible; } }`;
+
+/**
  * Opens that `<template>` in a browser that runs scripts. In one that doesn't, where
  * nothing could take the body out of it, opens no template and leaves the body on the
  * page, under a note.
@@ -21,11 +41,11 @@ export const SOURCE_TEMPLATE_TAG = '<template id="lf-source">';
  * (`browser/runtime/features/version.ts`) undoes.
  */
 export const SOURCE_TEMPLATE_OPEN =
-  '<noscript><p class="lf-chrome" dir="ltr" data-lf-runtime role="note" ' +
-  'style="padding:1rem">This browser is blocking the page’s scripts. You can read the ' +
-  "page, but not comment or answer on it, and anything its scripts draw is missing. " +
-  "Ask for an exported copy, which shows what they draw.</p>" +
-  `<!--</noscript>${SOURCE_TEMPLATE_TAG}<!----></noscript>`;
+  '<noscript><p class="lf-chrome" dir="ltr" data-lf-runtime data-lf-unscripted ' +
+  'role="note" style="padding:1rem">This browser is blocking the page’s scripts. You ' +
+  "can read the page, but not comment or answer on it, and " +
+  "anything its scripts draw is missing. Ask for an exported copy, which shows what " +
+  `they draw.</p><!--</noscript>${SOURCE_TEMPLATE_TAG}<!----></noscript>`;
 
 /** Closing tag ending the authored-body `<template>`. */
 export const SOURCE_TEMPLATE_CLOSE = "</template>";

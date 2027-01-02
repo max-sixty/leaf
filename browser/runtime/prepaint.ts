@@ -6,6 +6,8 @@
 // (server/serving/delivery.ts, `composeDocument`).
 (() => {
   const root = document.documentElement;
+  // Says the page's scripts never ran (server/serving/document-markers.ts).
+  document.querySelector("style[data-lf-unstarted]")?.remove();
   const THEME_LINK = "[rel=stylesheet][data-lf-runtime]";
   // A document reports faults only until it departs. A navigation away aborts the
   // document's requests, and those failures are the navigation's, not the page's.

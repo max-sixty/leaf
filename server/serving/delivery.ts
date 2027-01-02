@@ -45,6 +45,7 @@ import {
   INITIAL_STATE_OPEN,
   SOURCE_TEMPLATE_CLOSE,
   SOURCE_TEMPLATE_OPEN,
+  UNSTARTED_CSS,
   jsonScript,
 } from "./document-markers";
 import {
@@ -937,7 +938,8 @@ export const composeDocument = (options: {
     : undefined;
   const prepaintScript =
     prepaintResource !== undefined
-      ? runtimeElement(
+      ? runtimeElement("style", { "data-lf-unstarted": true }, UNSTARTED_CSS) +
+        runtimeElement(
           "script",
           {},
           Result.getOrElse(decodeUtf8Strict(prepaintResource.data), () => ""),

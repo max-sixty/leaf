@@ -747,6 +747,14 @@ const bundles = {
           ],
           ["if (isUntaintedAccessors && isUntaintedMethods) {", "{"],
           [
+            '!!iframe.contentDocument && !iframe.matches("[sandbox]:not([sandbox~=\\"allow-same-origin\\" i])")',
+            "!!frameDocument(iframe)",
+          ],
+          [
+            'target.hasAttribute("src") && target.contentDocument)',
+            'target.hasAttribute("src") && frameDocument(target))',
+          ],
+          [
             "if (!n.contentDocument) attributes.rr_src",
             "if (!frameDocument(n)) attributes.rr_src",
           ],

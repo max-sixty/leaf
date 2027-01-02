@@ -479,7 +479,7 @@ export type ServedState = typeof ServedState.Type;
 
 // --- Delta patches, endpoint responses, drafts, and neighbor listings ---
 
-type ServedChange =
+export type ServedChange =
   | { readonly at: ReadonlyArray<string>; readonly value: unknown }
   | { readonly at: ReadonlyArray<string> }
   | {
@@ -727,6 +727,8 @@ const ServedPageListing = named(
   }),
   "What a serving page publishes for its neighbors (`listing-publisher.ts`). A neighbor substitutes its own default where the page runs a Leaf whose value for a field this one can't read (`presence.readPageListing`).",
 );
+
+export type ServedPageListing = typeof ServedPageListing.Type;
 
 const ServedLivePage = named(
   "LivePage",

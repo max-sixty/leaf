@@ -315,8 +315,7 @@ export class PageServices extends Context.Service<PageServices, PageServicesServ
       /** Whether this is a container, whose loopback no browser outside it reaches. */
       const contained = Effect.gen(function* () {
         return (
-          (yield* fs.exists("/.dockerenv")) ||
-          (yield* fs.exists("/run/.containerenv"))
+          (yield* fs.exists("/.dockerenv")) || (yield* fs.exists("/run/.containerenv"))
         );
       });
 

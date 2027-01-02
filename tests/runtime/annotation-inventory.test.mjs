@@ -306,7 +306,8 @@ const threadStart = (/** @type {string} */ id) => ({
 // that part, as a chart's keys stand on a point, and then it is the thread there,
 // above one on the whole picture; a node inside another part is about that part alone,
 // which no reading of the picture's parts decides. A thread on a part the picture
-// doesn't draw now stands on the picture, and is about nothing drawn there.
+// doesn't draw now stands on the picture, and is about nothing drawn there. A part with no
+// thread of its own has none, since the picture's is about the whole.
 test("a part's thread is at its picture where focus there stands on the part", (t) => {
   registry["lf-plot"] = { visual: { prefixes: ["point:"] } };
   t.after(() => delete registry["lf-plot"]);
@@ -371,6 +372,8 @@ test("a part's thread is at its picture where focus there stands on the part", (
     reads = 0;
     assert.deepEqual(inventory.threadIdsAt(readAtom, part("inside-q")), ["on-q"]);
     assert.equal(reads, 0, "no reading of the picture's parts");
+    standsOn = "point:r";
+    assert.deepEqual(inventory.threadIdsAt(readAtom, plot), []);
   } finally {
     document.body.replaceChildren();
   }
@@ -543,16 +546,18 @@ test("threadIdsAt stops at a shared question group instead of climbing to an enc
   document.body.innerHTML =
     '<main><section id="outer">' +
     '<lf-group id="shared">' +
-    '<lf-options id="pick-a"><lf-option id="opt-a">A</lf-option></lf-options>' +
-    '<lf-options id="pick-b"><lf-option id="opt-b">B</lf-option></lf-options>' +
+    '<lf-options id="pick-a"><lf-option id="opt-a"><b>A</b></lf-option></lf-options>' +
+    '<lf-options id="pick-b"><lf-option id="opt-b"><b>B</b></lf-option></lf-options>' +
     "</lf-group>" +
     '<lf-group id="shared-quiet">' +
-    '<lf-options id="pick-c"><lf-option id="opt-c">C</lf-option></lf-options>' +
-    '<lf-options id="pick-d"><lf-option id="opt-d">D</lf-option></lf-options>' +
+    '<lf-options id="pick-c"><lf-option id="opt-c"><b>C</b></lf-option></lf-options>' +
+    '<lf-options id="pick-d"><lf-option id="opt-d"><b>D</b></lf-option></lf-options>' +
     "</lf-group>" +
     "</section></main>";
   const element = (/** @type {string} */ id) =>
     /** @type {Element} */ (document.getElementById(id));
+  // Focus on an option is on the mark in it.
+  const mark = (/** @type {string} */ id) => element(id).firstElementChild;
   const widgetQuestion = (/** @type {string} */ id, /** @type {string} */ target) => ({
     id: `widget:${id}`,
     source: { kind: "widget", id, tag: "lf-options" },
@@ -607,9 +612,9 @@ test("threadIdsAt stops at a shared question group instead of climbing to an enc
     },
   });
   try {
-    assert.deepEqual(inventory.threadIdsAt(readAtom, element("opt-a")), ["on-shared"]);
-    assert.deepEqual(inventory.threadIdsAt(readAtom, element("opt-b")), ["on-shared"]);
-    assert.deepEqual(inventory.threadIdsAt(readAtom, element("opt-c")), []);
+    assert.deepEqual(inventory.threadIdsAt(readAtom, mark("opt-a")), ["on-shared"]);
+    assert.deepEqual(inventory.threadIdsAt(readAtom, mark("opt-b")), ["on-shared"]);
+    assert.deepEqual(inventory.threadIdsAt(readAtom, mark("opt-c")), []);
   } finally {
     document.body.replaceChildren();
   }

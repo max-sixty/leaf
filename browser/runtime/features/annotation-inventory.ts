@@ -39,6 +39,7 @@ import { statusSymbol, stepStatus } from "../shared/status-mark.js";
 import { contributionEntries, followContributions } from "./contributions.js";
 import { marginRow, threadMarks } from "./margin-model.js";
 import { agentAtom, selectPart } from "../state/semantic-state.js";
+import { PRESSES } from "../dom/control-selectors.js";
 import { livePoint } from "../readings/anchor-line.js";
 import { runtimeAtoms } from "../state/context.js";
 import {
@@ -91,7 +92,7 @@ import {
   isElement,
   renderedOrdering,
 } from "../shared/shadow-tree.js";
-import { placeOf, questionBound } from "../records/current-target.js";
+import { placeOf, questionAt, questionBound } from "../records/current-target.js";
 import { questionPlace, workAtom } from "../records/work/place.js";
 import { hasSource } from "../state/work/source.js";
 import { readAtom, type AtomRead } from "../base/state-atom.js";
@@ -106,7 +107,7 @@ import {
   versionToken,
 } from "./version.js";
 import { GENERATED, inChrome } from "../base/ui-marks.js";
-import { standsIn } from "../readings/anchor-resolution.js";
+import { focusTargetAt, standsIn } from "../readings/anchor-resolution.js";
 import { scrollToElement } from "./anchor-travel.js";
 import type {
   AnnotationItem,
@@ -571,11 +572,28 @@ export function createAnnotationInventory({
     for (let at: Node | null = place; at; at = composedParentNode(at)) {
       if (!isElement(at)) continue;
       const filed = byPlace.get(at);
-      const ids = filed ? threadsAt(place, at, filed, chrome) : [];
+      const ids = filed ? threadsAt(get, place, at, filed, chrome) : [];
       if (ids.length) return ids;
       if (at === bound) break;
     }
     return [];
+  }
+  // Whether the user at `place` stands on a subject of its own inside `target`, which a
+  // thread on `target` isn't about: a part of a picture, a row of a widget's data, a
+  // shape with an id, or an element with one that a question holds, such as a table's
+  // row. A plain control is none, so there the thread of the block around it goes on (the
+  // maintainer's choice), and neither is the widget that asks.
+  function standsOnOwn(get: AtomRead, place: Element, target: Element) {
+    const aim = focusTargetAt(place);
+    if (aim?.anchor.part) return aim.element === place || !under(place, aim.element);
+    if (place === target || aim?.element !== place) return false;
+    if (aim.anchor.item || place instanceof SVGElement) return true;
+    const question = questionAt(get, place);
+    return (
+      question !== null &&
+      question.id !== `widget:${place.id}` &&
+      !place.matches(PRESSES)
+    );
   }
   // Which of the threads filed under `target`, an element holding `place`, are at the
   // place, read off where each stands now: its pointed row's box and the part of a
@@ -584,6 +602,7 @@ export function createAnnotationInventory({
   // the target (`chrome`) is at it. One on the row its anchor names is about that row
   // still, as a passage is whose first row is the one not drawn.
   function threadsAt(
+    get: AtomRead,
     place: Element,
     target: Element,
     filed: readonly Filed[],
@@ -616,7 +635,9 @@ export function createAnnotationInventory({
       }
       if (!best || rank >= best.rank) best = { point, rank, ids: [thread.id] };
     }
-    return best?.ids ?? [];
+    if (!best || (!chrome && best.rank < 3 && standsOnOwn(get, place, target)))
+      return [];
+    return best.ids;
   }
 
   // Each collection builds every group on the page again from every record, and sorts

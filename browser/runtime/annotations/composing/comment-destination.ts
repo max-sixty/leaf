@@ -159,17 +159,15 @@ function commentDestination(get: AtomRead, threads: Here, now = false): Destinat
   // enclosing a non-question control they stand on (for a question, `threadIdsAt` stops
   // at `questionBound`): a new thread there would close the card they are reading, and
   // starts from `s`, which chooses an element. An undrawn thread continues only where it
-  // is about what they stand on: its target lies within the element they stand at, or it
-  // names the very target they stand on, as a thread on the point a chart's keys stand on
-  // does. That element is the question holding focus, answered or not, unless they stand
-  // on one item or part its widget draws, which is a subject of its own. So with no card
-  // shown, an element inside a commented block takes a thread of its own.
+  // is about what they stand on: its target lies within the element they stand at, the
+  // question holding focus, answered or not, else the element itself, or it names the
+  // very target they stand on, as a thread on the point a chart's keys stand on does. So
+  // with no card shown, an element inside a commented block takes a thread of its own.
   const target = threadId && placedThread(get, threadId)?.place;
-  const question = here?.anchor.item || here?.anchor.part ? null : heldQuestion(get);
   const continues =
     threadId &&
     (!here ||
-      (target && under(target, question ?? here.element)) ||
+      (target && under(target, heldQuestion(get) ?? here.element)) ||
       sameAnchor(threadNamed(threadId, get(threadStateAtom))?.anchor, here.anchor));
   // A captured passage outranks the focus it preceded, but a kept draft is not a current
   // target: once the user lands elsewhere, Comment names that new place. The element

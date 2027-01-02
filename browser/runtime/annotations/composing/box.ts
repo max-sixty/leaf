@@ -304,7 +304,9 @@ export const homeWith = (get: AtomRead) =>
  *  `"floating"` (document-root.ts, `ChromeRoot`) or `"panel"` (panel/panel-view.ts).
  *  An export draws no box. */
 export const commentOutlet = Atom.make((get) =>
-  get(runtimeAtoms.hostAvailable) ? (get(commentOfferAtom)?.outlet ?? homeWith(get)) : null,
+  get(runtimeAtoms.hostAvailable)
+    ? (get(commentOfferAtom)?.outlet ?? homeWith(get))
+    : null,
 );
 export const CommentOutlet = UiAtom.share(commentOutlet, { name: "CommentOutlet" });
 

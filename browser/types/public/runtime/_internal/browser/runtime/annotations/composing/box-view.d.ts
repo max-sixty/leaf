@@ -7,11 +7,17 @@ declare const BoxAct_base: Command.Service<BoxAct, "leaf/AnchoredCommentBox.act"
     readonly message: {
         readonly _tag: "ClosedOptions";
     } | {
+        readonly _tag: "LetGoOfSubject";
+    } | {
+        readonly _tag: "PressedSubject";
+    } | {
         readonly _tag: "PressedSuggest";
     } | {
         readonly _tag: "ReachedReactions";
     } | {
         readonly _tag: "RemovedDrawing";
+    } | {
+        readonly _tag: "TookOffered";
     } | {
         readonly _tag: "UndidStroke";
     } | {

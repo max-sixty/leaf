@@ -635,7 +635,7 @@ export const AnchoredCommentBox = Html.component({
                 .attr("id", ANCHORED_COMMENT_BOX_QUOTE)
                 .attr("hidden", "")
                 .children(open.quote),
-              surface === "panel" && open.about 
+              surface === "panel" && open.about
                 ? aboutLine(h, open.about, offered)
                 : null,
               field(h, open, offer, h.reads.drawing, surface),

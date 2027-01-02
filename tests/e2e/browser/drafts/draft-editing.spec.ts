@@ -3346,6 +3346,27 @@ test(
 );
 
 test(
+  "lines put in at once where the user is typing all arrive",
+  { tag: "@webkit" },
+  async ({ page, serve }) => {
+    await serveDraft(
+      serve,
+      page,
+      "Draft lines at once",
+      oneDraft("Draft", "notes", "Bring **a mug**"),
+    );
+    const editor = await openEdit(page, "notes");
+    await setCaret(editor, "Bring **a mug**".length);
+    await page.keyboard.type(" and");
+    // As a text replacement or a dictated note comes.
+    await page.keyboard.insertText(" a pen\na pad\n\nand tea");
+    await expectVal(editor, "Bring **a mug** and a pen\na pad\n\nand tea");
+    await page.keyboard.type(" too");
+    await expectVal(editor, "Bring **a mug** and a pen\na pad\n\nand tea too");
+  },
+);
+
+test(
   "in a list item Backspace takes a character, and Tab and Shift+Tab leave the field",
   { tag: "@firefox" },
   async ({ page, serve }) => {

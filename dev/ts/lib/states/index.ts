@@ -293,6 +293,9 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
   makeState("plan-option-card-picked", "review-a-plan", widgets.optionPicked, {
     region: "lf-options:has(#plan-hand-over)",
   }),
+  makeState("plan-option-removed", "review-a-plan", widgets.optionRemoved, {
+    region: "lf-options#plan-shared-choice",
+  }),
   makeState("ship-option-references", "ship-review", widgets.optionReferences, {
     region: "#off-workaround-decision",
   }),

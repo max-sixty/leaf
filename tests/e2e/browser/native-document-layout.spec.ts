@@ -715,6 +715,33 @@ test("paper keeps a heading with what follows and wraps plain preformatted text"
 });
 
 test(
+  "a page that scrolls inside a box placed over the window prints all of it",
+  ALL_ENGINES,
+  async ({ browserName, page, serve }) => {
+    const lines = Array.from({ length: 60 }, (_, i) => `<p>Line ${i}</p>`).join("");
+    const served = await serve(
+      `<!doctype html><html lang="en"><head><title>App</title><style>
+html, body { height: 100%; margin: 0 }
+header { height: 40px }
+nav, #app { position: absolute; inset: 40px auto 0 0; width: 200px; overflow: auto }
+#app { inset: 40px 0 0 200px; width: auto }
+</style></head><body><header>App</header><nav><p>One</p></nav><div id="app"><h1>App</h1>${lines}</div></body></html>`,
+    );
+    await openPage(page, served.url);
+    await page.evaluate(() => dispatchEvent(new Event("beforeprint")));
+    await page.emulateMedia({ media: "print" });
+    await expect(page.locator("#app")).toHaveCSS("overflow-y", "visible");
+
+    test.skip(browserName !== "chromium", "Only Chromium prints to a PDF");
+    await page.evaluate(() => dispatchEvent(new Event("afterprint")));
+    const pdf = (await page.pdf({ width: "800px", height: "600px" })).toString(
+      "latin1",
+    );
+    expect(pdf.match(/\/Type\s*\/Page\b(?!s)/g)!.length).toBeGreaterThan(2);
+  },
+);
+
+test(
   "paper shows all that scrolls on screen, and the page comes back as it was",
   ALL_ENGINES,
   async ({ browserName, page, serve }) => {

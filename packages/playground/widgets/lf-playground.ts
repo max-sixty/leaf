@@ -2075,7 +2075,7 @@ export const Playground = Html.component({
           each.form === form ? [[each.name, each.start]] : [],
         ),
       );
-      const mine = over(props, model, settingsWith(starts, Object.keys(starts)));
+      const mine = over(props, model, settingsWith(starts));
       const [next, commands] = set(props, model, mine);
       return $.set(next).run(...commands);
     },
@@ -2083,7 +2083,7 @@ export const Playground = Html.component({
       const { props, model } = $;
       if (!props.state?.choose?.available) return $;
       const { submits } = partsOf(props);
-      const { sender, matchesSubmitted } = submissionState(props, model);
+      const { sent, sender, matchesSubmitted } = submissionState(props, model);
       // Enter in a field sends the answer the user gave again.
       const button = (entered && sender) || submits[at]!;
       if (matchesSubmitted && button === sender) return $;
@@ -2100,9 +2100,15 @@ export const Playground = Html.component({
           verb: "choose",
           detail: {
             values: { ...values, ...(name && { [name]: value }) },
-            changed: model.fields.flatMap(({ name, start }) =>
-              name in values && !same(values[name], start) ? [name] : [],
-            ),
+            changed: model.fields.flatMap(({ name, start }) => {
+              if (!(name in values)) return [];
+              const value = values[name];
+              // A start the page has moved since is no change of theirs.
+              const theirs =
+                !same(value, start) || model.mine[name]?.scripted === false;
+              const last = sent && name in sent ? sent[name] : start;
+              return theirs && !same(value, last) ? [name] : [];
+            }),
             ...(Object.keys(says).length && { says }),
           },
           summary:

@@ -233,7 +233,7 @@ const untilClear = (move: () => boolean) => void (move() && move());
 // larger of those of the elements it starts and ends with, or whose words it does, so a
 // side list's run of a group's label and a tab keeps the room the tab's ring needs
 // (lf-tabs.js, `showTab`), and a diff's words clear the numbers that stick over them.
-function scrollMargin(where: Destination, side: MarginSide = "Top"): number {
+export function scrollMargin(where: Destination, side: MarginSide = "Top"): number {
   if (!(where instanceof Range)) {
     const style = getComputedStyle(where);
     const read = (name: string) => Number.parseFloat(style.getPropertyValue(name)) || 0;

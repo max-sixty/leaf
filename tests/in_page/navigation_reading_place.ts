@@ -7,6 +7,7 @@ import {
   alreadyShown,
   capturePlace,
   fitsWhole,
+  scrollMargin,
   landingBand,
   readingBlock,
   readingRegionFor,
@@ -20,7 +21,7 @@ import {
   shownBox,
 } from "/runtime/check-api.js";
 import { scrollIntoView, shownWindow } from "/runtime/leaf.js";
-import { landingTop, landOn, band as pageBand, roomAbove } from "./landing.js";
+import { landingTop, landOn, band as pageBand } from "./landing.js";
 
 type Region = NonNullable<ReturnType<typeof readingRegionFor>>;
 type Place = NonNullable<ReturnType<typeof capturePlace>>;
@@ -209,7 +210,7 @@ export function aligned(
   const box = scroller ? find(scroller) : document.scrollingElement;
   if (!box) throw new Error("the page has no scroller");
   const offset = shownBox(item).top - bandOf(box).top;
-  const margin = roomAbove(item);
+  const margin = scrollMargin(item);
   return exact ? Math.abs(offset - margin) < 2 : offset > -2 && offset < margin + 2;
 }
 
@@ -305,7 +306,7 @@ export function landLongerThanPane() {
   landOn(box);
   return {
     before,
-    room: roomAbove(box),
+    room: scrollMargin(box),
     pane: pane.scrollTop,
     seen: seenHeight(box),
     top: Math.round(box.getBoundingClientRect().top),

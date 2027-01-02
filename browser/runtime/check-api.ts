@@ -225,7 +225,7 @@ export const placeAgain = () => service(AnchorPlacement).placeAgain();
 export { nativeLayers, showNativeLayer } from "./dom/layer-stack.js";
 export { elementFrame } from "./dom/element-frame.js";
 export { elementBorderFrame, innerBox, scrollAxes } from "./dom/element-axes.js";
-export { fitsWhole, alreadyShown } from "./readings/landing-scroll.js";
+export { fitsWhole, alreadyShown, scrollMargin } from "./readings/landing-scroll.js";
 export { scrolling, setScroll, watchScrollEnds } from "./dom/arrivals.js";
 export {
   chromeSheet,

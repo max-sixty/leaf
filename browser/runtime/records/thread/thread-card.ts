@@ -319,7 +319,10 @@ function workingMessage(
     (item) => item.state === "stalled" && item.start?.text,
   );
   return stoppedOwn?.start?.text
-    ? line(stoppedOwn.start.text, { condition: ownTaskWord(stoppedOwn, agent) })
+    ? line(stoppedOwn.start.text, {
+        timestamp: stoppedOwn.start.ts,
+        condition: ownTaskWord(stoppedOwn, agent),
+      })
     : progressLine();
 }
 

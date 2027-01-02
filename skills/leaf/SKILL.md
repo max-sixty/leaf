@@ -211,8 +211,10 @@ there).
 ## End the turn
 
 From the first handoff on, let the page carry the options, findings, and results—do not
-duplicate them in chat. Keep your closing message to two or three sentences: what is ready
-or done, what is the user's next step (if any), and any caveat before relying on it:
+duplicate them in chat. Name an option there by its title, never by a number: on the
+page a number is a key that picks an option, and the page's numbers needn't follow the
+options' order. Keep your closing message to two or three sentences: what is ready or
+done, what is the user's next step (if any), and any caveat before relying on it:
 
 - “Three ways to page the orders list are ready to compare: <url>. Pick one and I'll
   build it with tests, uncommitted. Nothing in the repository has changed yet.”

@@ -38,7 +38,7 @@ import { coarsePointer } from "../../base/pointer.js";
 import { scopesAround } from "./key-location.js";
 import { KeyAddress, KeyBinding, KeyTyped, spokenFor } from "./key-reading.js";
 import { AskKey, sayRan } from "./key-scopes.js";
-import { Keyboard, keyReading } from "./shown-keys.js";
+import { Keyboard, keyReadingNow } from "./shown-keys.js";
 
 const ListenerMessage = UiSchema.TaggedEnum({
   PressedKey: { binding: Schema.NullOr(Schema.String), to: KeyAddress },
@@ -283,7 +283,7 @@ const clickedCommands: Subscription.Subscription<never, AtomRegistry.AtomRegistr
           const command = control.getAttribute(KEY_COMMAND);
           const names = scopesAround(control);
           const offered = () =>
-            keyReading((atom) => registry.get(atom))
+            keyReadingNow((atom) => registry.get(atom))
               .input.scopes.filter(
                 ({ stands, scope }) => stands === "around" && names.has(scope),
               )

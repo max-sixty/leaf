@@ -67,6 +67,9 @@ const shown = heldInPress(settled);
 /** The keyboard's reading as the last script left it, or as a press under way found it,
  *  for what shows the keys. */
 export const keyReading = (get: AtomRead) => get(shown);
+/** The keyboard's reading now, for what a click runs: a press moves the user into the
+ *  scope that names its control, which the reading it found lacks. */
+export const keyReadingNow = (get: AtomRead) => get(keyboard);
 
 /** Whether a binding of `current` reaches an element: one an `around` scope takes reaches
  *  only what stands in that scope. */

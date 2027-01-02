@@ -2163,7 +2163,7 @@ test("a preset under the pointer or the keys shows the settings and the preview 
         (
           controls,
         ) => `<lf-group id="${controls}-q" label="Which tone?"><lf-playground id="${controls}" controls="${controls}"><form>
-<button id="${controls}-loud" commandfor="${controls}" command="--set" value="size=large&amp;weight=light&amp;gap=7">Loud</button>
+<fieldset><button id="${controls}-loud" commandfor="${controls}" command="--set" value="size=large&amp;weight=light&amp;gap=7">Loud</button></fieldset>
 <fieldset><legend>Size</legend><label><input type="radio" name="size" value="small" checked> Small <small>Fits a card</small></label><label><input type="radio" name="size" value="large"> Large <small>Fills a page</small></label></fieldset>
 <fieldset><legend>Weight</legend><label><input type="radio" name="weight" value="light" checked> Light</label><label><input type="radio" name="weight" value="bold"> Bold</label></fieldset>
 <fieldset><legend>Face</legend><label><input type="radio" name="face" value="sans" checked> Sans</label><label><input type="radio" name="face" value="serif"> Serif</label></fieldset>

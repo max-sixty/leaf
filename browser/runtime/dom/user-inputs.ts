@@ -96,9 +96,8 @@ const aimed = Atom.make<Held>(null).pipe(Atom.keepAlive);
 export const aimedAt = (get: AtomRead) => get(aimed)?.deref() ?? null;
 
 const writing = Atom.make<Held>(null).pipe(Atom.keepAlive);
-/** The field the user last typed in, for 2.5 seconds after each key in it or their leaving
- *  it: whatever a widget does about its words by then answers the user. None once they
- *  emptied it, or its widget recorded its words. */
+/** The field the user last typed in, for 2.5 seconds after each edit; none once they
+ *  emptied it. */
 export const writingIn = (get: AtomRead) => get(writing)?.deref() ?? null;
 
 // Writes what the user is at to `atom`, which goes back to `rest` after 2.5 seconds with
@@ -126,6 +125,7 @@ export const userInputsLayer = Layer.effectDiscard(
     const moveHands = yield* spells(hands, false);
     const handsMoved = () => moveHands(true);
     const aim = yield* spells(aimed, null);
+    const write = yield* spells(writing, null);
     const count = (away: boolean) =>
       registry.update(userInputsAtom, (inputs) => ({
         count: inputs.count + 1,
@@ -158,6 +158,16 @@ export const userInputsLayer = Layer.effectDiscard(
       },
       signal,
       ["pointermove", "pointerdown", "pointerout"],
+    );
+    hearInputs(
+      (event) => {
+        const [target] = event.composedPath();
+        // A tick's or a slider's `input` is no `InputEvent`.
+        if (event instanceof InputEvent && target instanceof Element)
+          write("value" in target && target.value ? new WeakRef(target) : null);
+      },
+      signal,
+      ["input"],
     );
     // Going Back or Forward is the user's word too, though the browser's own buttons send
     // the page no input. Where the Navigation API runs, the step counts as it begins,
@@ -323,9 +333,6 @@ export type UserInputsService = Readonly<{
   /** The words the user last left in each field they typed in, which a widget may have
    *  written over since. */
   words: WeakMap<Element, string>;
-  /** Forgets the words of the field whose own event is being handled, such as its Enter
-   *  or `change`, as the widget records an action for it: the log has them now. */
-  recorded(): void;
   /** Whether the user has changed `node`, or a control in the exclusive group it
    *  stands in. */
   edited(node: Element): boolean;
@@ -359,7 +366,6 @@ export class UserInputs extends Context.Service<UserInputs, UserInputsService>()
   static readonly layer = Layer.effect(
     UserInputs,
     Effect.gen(function* () {
-      const registry = yield* AtomRegistry.AtomRegistry;
       const signal = yield* Effect.abortSignal;
       const changed = listedWeakly();
       const undone = listedWeakly();
@@ -367,10 +373,6 @@ export class UserInputs extends Context.Service<UserInputs, UserInputsService>()
       const starts: WeakMap<Element, string | null> = new WeakMap();
       const changedGroups: WeakMap<Node, Set<string>> = new WeakMap();
       const words: WeakMap<Element, string> = new WeakMap();
-      let latest: WeakRef<Event> | null = null;
-      // The last field typed in, while its words are still only there.
-      let field: Held = null;
-      const write = yield* spells(writing, null);
       secretsEnding.observe(document, {
         subtree: true,
         attributeFilter: ["type", "autocomplete"],
@@ -393,12 +395,8 @@ export class UserInputs extends Context.Service<UserInputs, UserInputsService>()
           if (event.type === "beforeinput" && !changed.has(target))
             starts.set(target, contentOf(target));
           noteChange(target);
-          if (event.type === "input" && "value" in target) {
+          if (event.type === "input" && "value" in target)
             words.set(target, String(target.value));
-            // A tick's or a slider's `input` is no `InputEvent`.
-            if (event instanceof InputEvent)
-              field = target.value ? new WeakRef(target) : null;
-          }
           const start = starts.get(target);
           if (event.type === "input" && start != null && contentOf(target) === start) {
             changed.delete(target);
@@ -414,24 +412,10 @@ export class UserInputs extends Context.Service<UserInputs, UserInputsService>()
       };
       for (const type of ["beforeinput", "input", "click"])
         window.addEventListener(type, hear, { capture: true, passive: true, signal });
-      const handle = (event: Event) => {
-        latest = new WeakRef(event);
-        const [target] = event.composedPath();
-        if (field && event.isTrusted && field.deref() === target) write(field);
-      };
-      for (const type of ["keydown", "input", "change", "focusout"])
-        window.addEventListener(type, handle, { capture: true, passive: true, signal });
       return UserInputs.of({
         changed,
         undone,
         words,
-        recorded() {
-          // An event has a path only while it is handled.
-          const [target] = latest?.deref()?.composedPath() ?? [];
-          if (!(target instanceof Element) || !words.delete(target)) return;
-          field = null;
-          registry.set(writing, null);
-        },
         edited(node) {
           if (changed.has(node)) return true;
           const group = groupOf(node);

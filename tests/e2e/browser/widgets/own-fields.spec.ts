@@ -173,6 +173,43 @@ test("words a widget’s own Cancel takes away go", async ({ page, serve }) => {
   await expect(comment(page)).toHaveJSProperty("value", "");
 });
 
+test("words a later Save records are offered nowhere", async ({ page, serve }) => {
+  const served = await own(page, serve, "cancel");
+  await type(why(page, "ash"), "Too tall ");
+  await sending(page, "the tick", () => page.getByLabel("Fell ash").click());
+  // Past the time the user counts as still typing.
+  await page.waitForTimeout(3500);
+  const save = row(page, "ash").getByRole("button", { name: "Save" });
+  await sending(page, "the note", () => save.click());
+  await expect(why(page, "ash")).toBeHidden();
+  await reload(page);
+  await expect(comment(page)).toHaveJSProperty("value", "");
+  expect(await acts(served)).toEqual([
+    { value: "+ash" },
+    { row: "ash", text: "Too tall " },
+  ]);
+});
+
+test("words a button recorded stay out once their row goes", async ({
+  page,
+  serve,
+}) => {
+  const served = await own(page, serve, "button");
+  await type(why(page, "elm"), "Diseased");
+  await type(why(page, "ash"), "Too tall");
+  await page.waitForTimeout(3500);
+  const save = row(page, "ash").getByRole("button", { name: "Save" });
+  await sending(page, "the note", () => save.click());
+  await page.locator("h1").click();
+  await arrive(page, served, ["oak"]);
+  await expect(row(page, "ash")).toBeHidden();
+  await expect(comment(page)).toHaveJSProperty("value", "Why: Diseased");
+  await consumeBrowserErrors(
+    page,
+    ...["Diseased", "Too tall"].map((words) => ({ code: "words-left-screen", words })),
+  );
+});
+
 test("words of a field a reload hides are kept", async ({ page, serve }) => {
   const served = await serve(
     PAGE(`<button id="edit" type="button">Edit</button>

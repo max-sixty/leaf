@@ -579,6 +579,28 @@ export const captureDrawn = ({
     return [[node, { words, ...(label && { label }), drawn: nameOf(node) }, widget]];
   });
 
+// Every word and number `detail` holds, as a field would say it.
+const sayings = (detail: unknown): string[] =>
+  detail !== null && typeof detail === "object"
+    ? Object.values(detail).flatMap(sayings)
+    : [String(detail).trim()];
+/** Lets go of the words in `widget`'s own fields that an action it records holds, whatever
+ *  press records it and however long after: the log has them now. Where more fields say the
+ *  same words than the action does, nothing tells which it took, so they all stay. */
+export const forgetRecorded = (
+  inputs: UserInputsService,
+  widget: string,
+  detail: unknown,
+) => {
+  const said = sayings(detail);
+  const fields = captureDrawn(inputs).filter(([, , { id }]) => id === widget);
+  for (const words of new Set(said)) {
+    const saying = fields.filter(([, record]) => record.words.trim() === words);
+    if (saying.length <= said.filter((one) => one === words).length)
+      for (const [node] of saying) inputs.words.delete(node);
+  }
+};
+
 // What a reload carries of the page (records/history.js): its controls' states and the
 // user's words. Focus and its caret are the record's, which puts them back once the page
 // has presented; a layer the page opened and how far a box was scrolled a reload loses.

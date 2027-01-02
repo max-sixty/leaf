@@ -194,9 +194,8 @@ export const writingAt = (get: AtomRead, node: Element | null) => {
     ? typesText(node)
     : get(engagedAtom).has(session) || activeDraft(get, session) !== null;
 };
-/** Whether the user is typing in a field `widget` draws for itself, or has only just
- *  stopped (dom/user-inputs.js, `writingIn`): what goes from it now, they took away. */
-export const typesIn = (get: AtomRead, widget: Element) => {
+// Whether the user is typing in a field `widget` draws for itself, or has only just stopped.
+const typesIn = (get: AtomRead, widget: Element) => {
   const field = writingIn(get);
   return field !== null && sessionAt(field) === null && renderedUnder(field, widget);
 };

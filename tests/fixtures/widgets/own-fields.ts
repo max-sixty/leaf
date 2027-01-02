@@ -5,8 +5,10 @@
  * - `misnamed`: it is drawn for a verb the tag doesn't declare.
  * - `saved`: it shows the row's recorded note, and records a change as the user leaves it.
  * - `id`, `name`, `label`, `model`: a plain input stands beside it, with an id; a name, in
- *   a row that declares itself; neither, recording its words as it changes; an id and a
- *   value the Model holds; or an id, and Escape closes it. */
+ *   a row that declares itself; neither, recording its words as it changes; or an id and a
+ *   value the Model holds.
+ * - `button`, `cancel`: the input has an id, and a Save that records its words. In
+ *   `cancel`, Save and Escape close it. */
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   InputReading,
@@ -22,6 +24,7 @@ const Message = UiSchema.TaggedEnum({
   Pressed: { value: Schema.String },
   Typed: { text: Schema.String },
   Closed: {},
+  Saved: { row: Schema.String },
 });
 
 const OwnFields = Html.component({
@@ -41,6 +44,10 @@ const OwnFields = Html.component({
       $.run(RecordAction.make({ verb: "pick", detail: { value } })),
     Typed: ($, { text: typed }) => $.evolve({ typed }),
     Closed: ($) => $.evolve({ closed: true }),
+    Saved: ($, { row }) =>
+      $.evolve({ closed: true }).run(
+        RecordAction.make({ verb: "note", detail: { row, text: $.model.typed } }),
+      ),
   },
   view: (h, { typed, closed }) => {
     const { id = "", attrs, state } = h.props;
@@ -55,11 +62,19 @@ const OwnFields = Html.component({
         return why.on("change", ({ value: text }) => Message.Sent({ row, text }));
       const named = why.attr("id", `why-${row}`);
       if (kind === "id") return named;
-      if (kind === "cancel")
-        return closed
+      if (kind === "cancel" || kind === "button")
+        return closed && kind === "cancel"
           ? null
-          : named.on("keydown", ({ key }) =>
-              key === "Escape" ? Message.Closed() : undefined,
+          : h.span.children(
+              named
+                .on("keydown", ({ key }) =>
+                  key === "Escape" ? Message.Closed() : undefined,
+                )
+                .on("input", ({ value }) => Message.Typed({ text: value })),
+              h.button
+                .attr("type", "button")
+                .on("click", Message.Saved({ row }))
+                .children("Save"),
             );
       if (kind !== "model") return null;
       return named

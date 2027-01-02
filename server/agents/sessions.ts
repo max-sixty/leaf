@@ -94,20 +94,20 @@ export const isTurnCut = (record: SessionLifecycle | null | undefined): boolean 
 /** How long a wake may take to open its turn before the session may be woken again. */
 export const SUCCESSOR_SECONDS = 5;
 
+const openedSince = (record: SessionLifecycle, at: DateTime.Utc): boolean => {
+  const opened = record.turn.kind === "unstarted" ? null : record.turn.openedAt;
+  return opened !== null && DateTime.isGreaterThan(opened, at);
+};
+
 /** When the session was last woken, where no turn of its has opened since. */
 const wakeWithoutTurn = (
   session: SessionLifecycle | null,
   state: SessionState | null | undefined,
 ): DateTime.Utc | undefined => {
-  const wake = state?.lastWake;
-  if (wake === undefined) return undefined;
-  const opened =
-    session === null || session.turn.kind === "unstarted"
-      ? null
-      : session.turn.openedAt;
-  return opened !== null && DateTime.isGreaterThan(opened, wake.at)
+  const at = state?.lastWake?.at;
+  return at === undefined || (session !== null && openedSince(session, at))
     ? undefined
-    : wake.at;
+    : at;
 };
 
 /**
@@ -122,9 +122,7 @@ const startedByWake = (
   now: DateTime.Utc,
 ): boolean =>
   live?.starting !== undefined &&
-  Option.exists(parseRfc3339Utc(live.starting), (started) =>
-    DateTime.isGreaterThan(started, at),
-  ) &&
+  live.starting > DateTime.toEpochMillis(at) &&
   DateTime.isLessThan(now, DateTime.addDuration(at, PICKUP_GRACE));
 
 /**
@@ -197,16 +195,6 @@ export const pointedPages = (
     return {};
   }
   return { ...entry.pages };
-};
-
-const openedSince = (record: SessionLifecycle, at: DateTime.Utc): boolean => {
-  const opened =
-    record.turn.kind === "open"
-      ? record.turn.openedAt
-      : record.turn.kind === "closed"
-        ? record.turn.openedAt
-        : null;
-  return opened !== null && DateTime.isGreaterThan(opened, at);
 };
 
 const closedTurnFor = (

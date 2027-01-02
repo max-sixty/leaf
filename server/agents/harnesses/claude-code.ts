@@ -514,16 +514,11 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
         if (mapped === undefined) return null;
         const instant = DateTime.make(current.statusUpdatedAt);
         if (Option.isNone(instant)) return null;
-        const started =
-          current.promptedAt == null && current.startedAt != null
-            ? DateTime.make(current.startedAt)
-            : Option.none();
+        const starting = (current.promptedAt ?? Infinity) > current.statusUpdatedAt;
         return {
           state: mapped,
           since: DateTime.formatIso(instant.value),
-          ...(Option.isSome(started) && {
-            starting: DateTime.formatIso(started.value),
-          }),
+          ...(starting && current.startedAt != null && { starting: current.startedAt }),
         };
       });
 

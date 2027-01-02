@@ -262,8 +262,9 @@ const LiveTurnSchema = Schema.Struct({
   since: Schema.NonEmptyString,
   /** The turn was cut short, from a harness whose hooks don't say so. */
   cut: Schema.optionalKey(Schema.Literal(true)),
-  /** When the process that runs the session started, until it takes its first prompt. */
-  starting: Schema.optionalKey(Schema.NonEmptyString),
+  /** When the process that runs the session started, in epoch milliseconds, until its
+   *  state is newer than its first prompt. Only what judges a wake reads it. */
+  starting: Schema.optionalKey(Schema.Finite),
 });
 export type LiveTurn = typeof LiveTurnSchema.Type;
 

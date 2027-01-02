@@ -630,11 +630,17 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
             turnEnding(active.session),
           );
 
+        let servedTurn: LiveTurn | null = null;
+        if (liveTurn !== null) {
+          const { starting: _starting, ...turn } = liveTurn;
+          servedTurn = turn;
+        }
+
         return {
           listening,
           unanswered_wake: wake,
           session_alive: resolved !== null ? active !== null : null,
-          live_turn: liveTurn,
+          live_turn: servedTurn,
           doing,
           held: askedCall(liveTurn, sessionState) ?? sessionState?.refused ?? null,
           session_name: sessionName,

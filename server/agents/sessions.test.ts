@@ -115,8 +115,8 @@ describe("agents/sessions", () => {
     const late = DateTime.makeUnsafe("2026-12-24T00:04:00Z");
     const idle = { state: "idle" as const, since: "2026-12-24T00:03:00Z" };
     // Idle from the start, in a process that the wake started or that was there before it.
-    const loading = { ...idle, starting: "2026-12-24T00:02:59Z" };
-    const before = { ...idle, starting: "2026-12-24T00:01:59Z" };
+    const loading = { ...idle, starting: Date.parse("2026-12-24T00:02:59Z") };
+    const before = { ...idle, starting: Date.parse("2026-12-24T00:01:59Z") };
     const unanswered = "2026-12-24T00:02:00.000Z";
     for (const [live, now, came] of [
       [idle, soon, unanswered],

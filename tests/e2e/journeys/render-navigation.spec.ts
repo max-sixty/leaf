@@ -22,6 +22,7 @@ import {
   scrollSettled,
   tabOnto,
 } from "../harness/waits.ts";
+import { pressSampleControl } from "../browser/sample-reading-helpers.ts";
 
 const marginRefresh = inPage<typeof MarginRefresh>("tests/in_page/margin_refresh.js");
 
@@ -247,7 +248,7 @@ test("the feature gallery exercises its core journeys", async ({ page, serve }) 
       await expect(frame.locator(".lf-fp-title")).toHaveText(title);
     }
     const sample = page.locator("#bg-panel-sample");
-    await sample.getByRole("button", { name: "Reset", exact: true }).click();
+    await pressSampleControl(sample, "Reset");
     await expect(sample).toHaveAttribute("data-lf-load-state", "ready");
     await expect(shown).toHaveAttribute("data-lf-thread", RESOLVED_THREAD);
 

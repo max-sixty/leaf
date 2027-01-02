@@ -1631,7 +1631,7 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
           yield* fs.writeFileString(
             pathService.join(page, "layer.json"),
             JSON.stringify({
-              format: `leaf-layer/${KERNEL_PROTOCOL + 1}`,
+              format: "leaf-layer/999.0",
               packages: [],
             }),
           );

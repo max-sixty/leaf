@@ -174,7 +174,7 @@ const AppServerNotificationSchema = Schema.Union([
 const decodeJsonObject = Schema.decodeUnknownOption(JsonObjectSchema);
 const decodeRpcError = Schema.decodeUnknownOption(JsonRpcErrorObjectSchema);
 const decodeRpcResponse = Schema.decodeUnknownOption(JsonRpcResponseSchema);
-const decodeThreadScopedNotification = Schema.decodeUnknownOption(
+export const decodeThreadScopedNotification = Schema.decodeUnknownOption(
   ThreadScopedNotificationSchema,
 );
 const decodeTurnCompleted = Schema.decodeUnknownOption(TurnCompletedNotificationSchema);

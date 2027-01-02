@@ -163,6 +163,11 @@ const atKey = (event) => {
   const reply = target.closest?.(".reply");
   if (reply && key === "Enter" && (MAC ? event.metaKey : event.ctrlKey))
     nextRender(() => reply.querySelector(".send")?.click());
+  // Enter in an address line is done with it: the name typed there becomes an address.
+  else if (reply && key === "Enter" && /^(to|cc|subject)$/.test(target.name)) {
+    event.preventDefault();
+    target.blur();
+  }
   if (target.type === "search" && (key === "Enter" || key === "ArrowDown")) {
     event.preventDefault();
     const row = event.currentTarget.querySelector(".row");
@@ -217,8 +222,8 @@ const dayAfter = (day, count) =>
 
 const live = ({ readonly, state }) => !readonly && Boolean(state?.send?.available);
 /** What the page says now, what the list shows of it, and the email that stands open. */
-const looked = (props, { open, day, search }, seen) => {
-  const page = read(props, seen);
+const looked = (props, { open, day, search }, { seen, work }) => {
+  const page = read(props, seen, work?.all ?? []);
   const found = search ? page.find(search) : day ? page.on(day).mails : null;
   const listed = found
     ? found.map(({ mail }) => mail)
@@ -262,7 +267,7 @@ const Triage = Html.component({
     did: [],
   }),
   update: (() => {
-    const now = ($) => looked($.props, $.model, $.reads.seen);
+    const now = ($) => looked($.props, $.model, $.reads);
     const set = (page, fact, to, more) =>
       RecordAction.make({
         verb: "set",
@@ -448,7 +453,7 @@ const Triage = Html.component({
     };
   })(),
   view: (h, model) => {
-    const page = looked(h.props, model, h.reads.seen);
+    const page = looked(h.props, model, h.reads);
     const { today, groups, changes, found, open } = page;
     const can = live(h.props);
     const checking = model.checking && changes.length > 0;
@@ -605,14 +610,8 @@ const Triage = Html.component({
           );
       }),
     );
-    const ended = new Set(
-      (h.reads.work?.all ?? [])
-        .filter(({ state }) => state === "ended")
-        .map(({ id }) => id),
-    );
-    const when = ({ back, due, group, sent, archived, asks }) => {
-      if (asks.length && asks.every((id) => ended.has(`widget:${id}`)) && !archived)
-        return "Answered";
+    const when = ({ back, due, group, sent, archived, answered }) => {
+      if (answered && !sent) return "Answered";
       if (group === "done") return archived ? "Archived" : "Sending";
       if (sent) return "Sending";
       if (!due || group === "nothing") return null;

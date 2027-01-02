@@ -145,7 +145,7 @@ const by = (key) => (a, b) => (a[key] ?? "9999").localeCompare(b[key] ?? "9999")
 
 // ---------- With what the person did ----------
 
-export function read({ attrs, children, state }, seen) {
+export function read({ attrs, children, state }, seen, questions) {
   const today = attrs?.["data-today"] ?? "";
   const me = attrs?.["data-me"] ?? "";
   const own = new Set(people(me).map(addressOf));
@@ -202,7 +202,15 @@ export function read({ attrs, children, state }, seen) {
     // Sending settles neither a to-do nor a day they chose.
     const put = when.day === "later" || (when.day > today && when.day < "a");
     const waits = sent && chase.day;
-    const settled = archived || (sent && !todo);
+    const asks = all(mail.todo, ({ tag }) => tag === "lf-options");
+    const answered =
+      asks.length > 0 &&
+      asks.every(({ attrs }) =>
+        questions.some(
+          (each) => each.id === `widget:${attrs.id}` && each.state === "ended",
+        ),
+      );
+    const settled = archived || (sent && (!todo || answered));
     const group =
       (put && !archived) || (settled && waits)
         ? "back"
@@ -234,10 +242,7 @@ export function read({ attrs, children, state }, seen) {
       when,
       chase,
       todoNode: mail.todo,
-      /** Its questions, by the widgets that ask them. */
-      asks: all(mail.todo, ({ tag }) => tag === "lf-options").map(
-        ({ attrs }) => attrs.id,
-      ),
+      answered,
       todo,
       head,
       letter,
@@ -306,35 +311,26 @@ export function read({ attrs, children, state }, seen) {
       });
       return { events: held, mails };
     },
-    /** The emails that say every word of `words`, each with the line that says the first. */
+    /** The emails that say every word of `words`, each with the line that says the most
+     *  of them, those with it in their subject first. */
     find: (words) => {
       // Each word from its start, so “lease” doesn’t find “please”.
-      const wanted = (words.match(/[^\s]+/g) ?? []).map(
-        (word) =>
-          new RegExp(
-            `(?<![\\p{L}\\d])${RegExp.escape?.(word) ?? word.replace(/\W/g, "\\$&")}`,
-            "iu",
-          ),
-      );
-      const says = (text) => wanted.filter((word) => word.test(text)).length;
+      const wanted = words
+        .match(/[\p{L}\d]+/gu)
+        ?.map((word) => RegExp(`\\b${word}`, "i"));
+      const says = (text) => (wanted ?? []).filter((word) => word.test(text)).length;
+      const most = (best, text) => (says(text) > says(best) ? text : best);
       return every
-        .flatMap((mail) => {
-          const said = [
+        .map((mail) => ({
+          mail,
+          said: [
             mail.subject,
             ...mail.messages.map(({ from, to, cc }) => [from, to, cc].join(" ")),
             ...all(mail.node, ({ tag }) => /^(p|td|pre)$/.test(tag)).map(line),
-          ];
-          if (!says(said.join(" ")) || says(said.join(" ")) < wanted.length) return [];
-          const best = said.reduce(
-            (best, text) => (says(text) > says(best) ? text : best),
-            "",
-          );
-          const at = Math.max(
-            0,
-            best.search(wanted.find((word) => word.test(best))) - 30,
-          );
-          return [{ mail, why: `${at ? "… " : ""}${best.slice(at, at + 140)}` }];
-        })
+          ],
+        }))
+        .filter(({ said }) => wanted && says(said.join(" ")) === wanted.length)
+        .map(({ mail, said }) => ({ mail, why: said.reduce(most).slice(0, 140) }))
         .sort((a, b) => says(b.mail.subject) - says(a.mail.subject));
     },
   };

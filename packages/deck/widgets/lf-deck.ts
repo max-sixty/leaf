@@ -411,7 +411,8 @@ const WatchDeck = Mount.makeStream(
             // A swipe steps the way Back and Next draw it: toward the line's start goes on.
             const stepFor = (dx: number) =>
               dx < 0 !== host.matches(":dir(rtl)") ? 1 : -1;
-            const canStep = (dx: number) => stepFor(dx) === 1 || current.open !== 0;
+            const canStep = (dx: number) =>
+              current.open !== (stepFor(dx) === 1 ? null : 0);
             const clearDrag = () => {
               const active = drag;
               if (!active) return;
@@ -422,19 +423,21 @@ const WatchDeck = Mount.makeStream(
               active.card.style.removeProperty("rotate");
               active.release?.();
             };
+            // The cards and the Summary, which move alike.
+            const faces = () =>
+              [...host.children].filter(
+                (child): child is HTMLElement =>
+                  child instanceof HTMLElement &&
+                  child.matches("[data-lf-view], .lf-deck-end"),
+              );
             const slideRunning = () =>
-              [...host.children].some(
-                (child) =>
-                  (child.hasAttribute("data-lf-view") ||
-                    child.classList.contains("lf-deck-end")) &&
-                  (child
-                    .getAnimations?.()
-                    .some(
-                      (animation) =>
-                        animation.playState === "running" ||
-                        animation.playState === "paused",
-                    ) ??
-                    false),
+              faces().some((face) =>
+                face
+                  .getAnimations?.()
+                  .some(
+                    ({ playState }) =>
+                      playState === "running" || playState === "paused",
+                  ),
               );
             const needsDisplayHold = !initial.readonly && !animatesDisplay();
             const reduced = matchMedia("(prefers-reduced-motion: reduce)");
@@ -560,16 +563,16 @@ const WatchDeck = Mount.makeStream(
                       event.pointerType !== "touch" ||
                       !(target instanceof Element) ||
                       target.closest("lf-deck") !== host ||
-                      target.closest(TOUCH_CONTROLS) ||
                       drag?.moving
                     )
                       return;
-                    const cardIndex = views.members.findIndex((one) =>
-                      one.contains(target),
+                    const card = faces().find(
+                      (face) => !face.hidden && face.contains(target),
                     );
-                    if (cardIndex < 0 || cardIndex !== current.open) return;
-                    const card = views.members[cardIndex];
-                    if (!(card instanceof HTMLElement)) return;
+                    if (!card) return;
+                    // The Summary is itself an offer, though not a control to press.
+                    const control = target.closest(TOUCH_CONTROLS);
+                    if (control && control !== card) return;
                     // A box holding more than it shows sideways scrolls under the finger.
                     const path = event.composedPath();
                     if (
@@ -670,12 +673,7 @@ const WatchDeck = Mount.makeStream(
                 host.addEventListener(
                   "lostpointercapture",
                   (event) => {
-                    if (
-                      !views.members.some((card) =>
-                        card.hasPointerCapture(event.pointerId),
-                      )
-                    )
-                      cancel(event);
+                    if (!drag?.card.hasPointerCapture(event.pointerId)) cancel(event);
                   },
                   { signal },
                 );

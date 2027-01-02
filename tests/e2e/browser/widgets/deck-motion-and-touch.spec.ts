@@ -66,7 +66,7 @@ async function drag(
   way: 1 | -1 = -1,
 ): Promise<void> {
   const box = await boxOf(title);
-  const x = box.x + 200;
+  const x = box.x + box.width / 2;
   const y = box.y + box.height / 2;
   const start = Date.now() / 1_000;
   const end = start + rest + seconds;
@@ -646,6 +646,21 @@ for (const dir of ["ltr", "rtl"] as const) {
     await openCard(page, "store-ask");
     await flick("store", on);
     await openCard(page, "beta-ask");
+
+    // The Summary after the last card is swiped as a card is.
+    await waitForLanded(page);
+    await flick("beta", on);
+    await openCard(page, "notes-ask");
+    await waitForLanded(page);
+    await flick("notes", on);
+    const summary = page.locator(".lf-deck-end");
+    await expect(page.locator(SHOWN)).toHaveCount(0);
+    await waitForLanded(page);
+    await drag(page, cdp, summary.locator("p"), 0, 0.05, on);
+    await expect(page.locator(SHOWN)).toHaveCount(0);
+    await expect(summary).toBeVisible();
+    await drag(page, cdp, summary.locator("p"), 0, 0.05, back);
+    await openCard(page, "notes-ask");
   });
 }
 

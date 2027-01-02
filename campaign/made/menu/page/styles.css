@@ -1,0 +1,124 @@
+@font-face{font-family:"Alegreya";src:url(/page/fonts/alegreya-latin-400-normal.woff2) format("woff2");font-weight:400;font-style:normal;font-display:block}
+@font-face{font-family:"Alegreya";src:url(/page/fonts/alegreya-latin-400-italic.woff2) format("woff2");font-weight:400;font-style:italic;font-display:block}
+@font-face{font-family:"Alegreya";src:url(/page/fonts/alegreya-latin-500-normal.woff2) format("woff2");font-weight:500;font-style:normal;font-display:block}
+@font-face{font-family:"Alegreya Sans";src:url(/page/fonts/alegreya-sans-latin-400-normal.woff2) format("woff2");font-weight:400;font-style:normal;font-display:block}
+@font-face{font-family:"Alegreya Sans";src:url(/page/fonts/alegreya-sans-latin-500-normal.woff2) format("woff2");font-weight:500;font-style:normal;font-display:block}
+@font-face{font-family:"Alegreya Sans";src:url(/page/fonts/alegreya-sans-latin-700-normal.woff2) format("woff2");font-weight:700;font-style:normal;font-display:block}
+@font-face{font-family:"Alegreya Sans";src:url(/page/fonts/alegreya-sans-latin-400-italic.woff2) format("woff2");font-weight:400;font-style:italic;font-display:block}
+@font-face{font-family:"Young Serif";src:url(/page/fonts/young-serif-latin-400-normal.woff2) format("woff2");font-weight:400;font-style:normal;font-display:block}
+@font-face{font-family:"Jost";src:url(/page/fonts/jost-latin-400-normal.woff2) format("woff2");font-weight:400;font-style:normal;font-display:block}
+@font-face{font-family:"Jost";src:url(/page/fonts/jost-latin-500-normal.woff2) format("woff2");font-weight:500;font-style:normal;font-display:block}
+@font-face{font-family:"Jost";src:url(/page/fonts/jost-latin-600-normal.woff2) format("woff2");font-weight:600;font-style:normal;font-display:block}
+@font-face{font-family:"Jost";src:url(/page/fonts/jost-latin-400-italic.woff2) format("woff2");font-weight:400;font-style:italic;font-display:block}
+
+:root {
+  color-scheme: light dark;
+  --lf-paper: light-dark(#f8f9f7, #1a1e1c);
+  --lf-ink: light-dark(#1d2421, #e6eae7);
+  --lf-accent: light-dark(#8a1f4b, #ee8fb3);
+  --lf-sans: "Alegreya Sans", sans-serif;
+  --table: light-dark(#d3dad5, #0f1211);
+  --edge: light-dark(#8d9892, #66716b);
+}
+* { box-sizing: border-box; }
+body { text-rendering: geometricPrecision; margin: 0; background: var(--lf-paper); color: var(--lf-ink); font: 400 1rem/1.35 var(--lf-sans); }
+
+/* The workbench: choices on the left, the sheet on the table */
+#menu { display: grid; grid-template-columns: 21.5rem minmax(0, 1fr); block-size: 100dvh; margin: 0; }
+.rail { display: flex; flex-direction: column; min-block-size: 0; }
+.rail header { padding: 1rem 1.25rem .5rem; }
+h1 { font: 400 1.5rem/1.15 "Young Serif", serif; margin: 0 0 .3rem; }
+.rail header p { margin: 0; color: var(--lf-muted); }
+#choices { display: flex; flex-direction: column; flex: 1; min-block-size: 0; margin: 0; }
+.fields { flex: 1; min-block-size: 0; overflow: auto; padding: .25rem 1.25rem 1rem; }
+fieldset { border: 0; margin: 0; padding: 0; min-inline-size: 0; }
+.fields fieldset, .name { display: block; margin-block-start: .8rem; }
+legend, .name span { padding: 0; margin-block-end: .3rem; font-weight: 700; }
+.tiles { display: grid; grid-template-columns: repeat(var(--n, 2), 1fr); gap: .35rem; }
+.tile {
+  display: flex; align-items: center; justify-content: center; gap: .5rem;
+  min-block-size: 2.25rem; padding: .25rem .4rem; text-align: center; line-height: 1.1;
+  border: 1px solid var(--edge); border-radius: 3px; cursor: pointer; position: relative;
+}
+.tile input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.tile:hover { border-color: var(--lf-ink); }
+.tile:has(:checked) { border-color: var(--lf-accent); box-shadow: inset 0 0 0 1px var(--lf-accent); color: var(--lf-accent); font-weight: 500; }
+.tile:has(:focus-visible) { outline: 2px solid var(--lf-accent); outline-offset: 2px; }
+.tile svg { inline-size: 1.25rem; flex: none; }
+.tiles + .tiles { margin-block-start: .35rem; }
+.f-alegreya { font: 500 1.15rem/1.1 Alegreya, serif; }
+.f-young { font: 400 1rem/1.1 "Young Serif", serif; }
+.f-jost { font: 500 1.05rem/1.1 Jost, sans-serif; }
+#typeface-q .tile { font-weight: inherit; }
+.name input { display: block; inline-size: 100%; min-block-size: 2.25rem; padding: .3rem .6rem; font: inherit; color: inherit; background: transparent; border: 1px solid var(--edge); border-radius: 3px; }
+#choices footer { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; padding: .75rem 1.25rem; border-block-start: 1px solid var(--lf-rule); }
+.send { flex: 1; min-block-size: 2.5rem; font: 700 1.05rem var(--lf-sans); color: var(--lf-paper); background: var(--lf-accent); border: 0; border-radius: 3px; cursor: pointer; }
+.quiet { min-block-size: 2.25rem; padding: 0 .7rem; font: 500 1rem var(--lf-sans); color: inherit; background: transparent; border: 1px solid var(--edge); border-radius: 3px; cursor: pointer; }
+.send:hover, .quiet:hover { filter: brightness(1.1); border-color: var(--lf-ink); }
+.send:focus-visible, .quiet:focus-visible { outline: 2px solid var(--lf-accent); outline-offset: 2px; }
+
+.table { display: flex; flex-direction: column; min-inline-size: 0; min-block-size: 0; background: var(--table); }
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1rem; padding: .6rem 1.25rem; }
+#fit { margin: 0 auto 0 0; }
+#fit.tight { color: var(--lf-accent); font-weight: 700; }
+#view fieldset { display: flex; gap: .35rem; }
+#view .tile { padding-inline: .7rem; }
+#stage { max-block-size: none; flex: 1; min-block-size: 0; overflow: auto; padding: .25rem 1.25rem 1.25rem; }
+#paper { margin-inline: auto; position: relative; }
+
+/* The printed sheet, US Letter at 96 px to the inch */
+#sheet {
+  color-scheme: light; position: absolute; inset: 0 auto auto 0; transform-origin: 0 0;
+  inline-size: 816px; block-size: 1056px; overflow: hidden;
+  padding: 58px 67px 48px; display: flex; flex-direction: column;
+  background: #fff; color: #1b1b1b; box-shadow: 0 2px 10px #0003;
+  font-size: var(--size, 16px); line-height: 1.25; --g: 1; --spot: #8a1f4b;
+}
+#sheet[data-columns="1"] { padding-inline: 138px; }
+#sheet :is(h2, h3, h4, p) { margin: 0; font-size: 1em; font-weight: inherit; }
+#sheet .mast { display: flex; align-items: baseline; justify-content: space-between; gap: 24px; padding-block-end: 10px; border-block-end: 1.5px solid currentColor; margin-block-end: 20px; }
+#sheet .mast h2 { font: var(--display); font-size: 46px; line-height: 1.05; overflow-wrap: anywhere; }
+#sheet .mast p { font: var(--display); font-size: 20px; }
+#sheet .body { flex: 1; min-block-size: 0; }
+#sheet .cols { display: grid; gap: 0 46px; align-items: start; }
+#sheet[data-columns="2"] .cols { grid-template-columns: 1fr 1fr; }
+#sheet .sec { padding-block-end: calc(1.15em * var(--g)); }
+#sheet .sec h3 { font: var(--display); font-size: 1.5em; line-height: 1.15; color: var(--spot); margin-block-end: calc(.3em * var(--g)); }
+#sheet .dish { padding-block-end: calc(.55em * var(--g)); }
+#sheet .line { display: flex; align-items: baseline; }
+#sheet h4 { font-weight: var(--name-weight); }
+#sheet .v { font-size: .78em; font-weight: 400; font-style: italic; margin-inline-start: .4em; }
+#sheet .price { margin-inline-start: .8em; white-space: nowrap; font-variant-numeric: lining-nums tabular-nums; }
+#sheet[data-price="words"] .price { font-style: italic; }
+#sheet:not([data-place="after"]) .price { margin-inline-start: auto; padding-inline-start: .5em; }
+#sheet .dots { display: none; flex: 1; min-inline-size: 1em; margin-inline-start: .5em; border-block-end: 1.5px dotted #777; }
+#sheet[data-place="dots"] .dots { display: block; }
+#sheet .desc { font-size: .88em; line-height: 1.28; color: #444; text-wrap: pretty; }
+#sheet:not([data-place="after"]) .desc { padding-inline-end: 3.2em; }
+#sheet .set { border: 1.5px solid var(--spot); padding: .7em .9em; margin-block-end: calc(1.15em * var(--g)); }
+#sheet .set h3 { font: var(--display); font-size: 1.25em; line-height: 1.15; color: var(--spot); }
+#sheet .set .desc { padding: 0; margin-block-start: .25em; }
+#sheet .foot { font-size: 12.5px; padding-block-start: 8px; color: #444; }
+#sheet[data-type="alegreya"] { font-family: Alegreya, serif; --display: italic 400 1em Alegreya, serif; --name-weight: 500; }
+#sheet[data-type="young"] { font-family: "Alegreya Sans", sans-serif; --display: 400 1em "Young Serif", serif; --name-weight: 700; }
+#sheet[data-type="young"] .sec h3 { font-size: 1.35em; }
+#sheet[data-type="jost"] { font-family: Jost, sans-serif; --display: 600 1em Jost, sans-serif; --name-weight: 500; letter-spacing: -.003em; }
+#sheet[data-type="jost"] .desc { font-size: .84em; }
+
+@media (width < 52rem) {
+  #menu { display: flex; flex-direction: column-reverse; block-size: auto; }
+  .table { position: sticky; inset-block-start: var(--lf-top, 0px); z-index: 1; block-size: 52dvh; }
+  .bar { padding: .4rem .75rem; gap: .35rem; }
+  #fit { inline-size: 100%; }
+  #stage { padding: 0 .75rem .75rem; }
+  .fields { overflow: visible; }
+  #print { display: none; }
+}
+@page { size: letter; margin: 0; }
+@media print {
+  body { background: #fff; }
+  .rail, .bar { display: none !important; }
+  #menu, .table, #stage { display: block; block-size: auto; padding: 0; overflow: visible; background: none; position: static; }
+  #paper { inline-size: 816px !important; block-size: 1055px !important; margin: 0; }
+  #sheet { transform: none !important; box-shadow: none; block-size: 1055px; print-color-adjust: exact; }
+}

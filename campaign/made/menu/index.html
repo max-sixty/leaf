@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Dinner menu</title>
+  <meta name="description" content="Try layouts for the new dinner menu on the printed page and send the one to lay out.">
+  <link rel="stylesheet" href="/page/styles.css">
+  <script type="module" src="/page/menu.js"></script>
+</head>
+<body>
+<main>
+  <lf-playground id="menu" label="Which dinner menu should I lay out?">
+    <div class="rail">
+      <header>
+        <h1>Your dinner menu</h1>
+        <p id="intro">It opens on the version I’d print, on US Letter in dollars. I made up the dishes and prices, so comment on any you want changed.</p>
+      </header>
+      <form id="choices">
+        <div class="fields">
+        <fieldset id="columns-q">
+          <legend>Columns</legend>
+          <div class="tiles" style="--n:2">
+            <label class="tile" id="columns-1"><input type="radio" name="columns" value="1"><svg viewBox="0 0 20 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="1" y="1" width="18" height="22"/><path d="M5 7h10M5 12h10M5 17h10"/></svg>One</label>
+            <label class="tile" id="columns-2"><input type="radio" name="columns" value="2" checked><svg viewBox="0 0 20 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="1" y="1" width="18" height="22"/><path d="M4 7h5M4 12h5M4 17h5M11 7h5M11 12h5M11 17h5"/></svg>Two</label>
+          </div>
+        </fieldset>
+        <fieldset id="price-q">
+          <legend>Prices</legend>
+          <div class="tiles" style="--n:4">
+            <label class="tile" id="price-plain"><input type="radio" name="price" value="plain" checked>24</label>
+            <label class="tile" id="price-dollar"><input type="radio" name="price" value="dollar">$24</label>
+            <label class="tile" id="price-cents"><input type="radio" name="price" value="cents">$24.00</label>
+            <label class="tile" id="price-words"><input type="radio" name="price" value="words"><em>twenty-four</em></label>
+          </div>
+          <div class="tiles" style="--n:3">
+            <label class="tile" id="place-after"><input type="radio" name="place" value="after" checked>After the dish</label>
+            <label class="tile" id="place-right"><input type="radio" name="place" value="right">Right edge</label>
+            <label class="tile" id="place-dots"><input type="radio" name="place" value="dots">Dotted line</label>
+          </div>
+        </fieldset>
+        <fieldset id="detail-q">
+          <legend>Under each dish</legend>
+          <div class="tiles" style="--n:3">
+            <label class="tile" id="detail-name"><input type="radio" name="detail" value="name">Nothing</label>
+            <label class="tile" id="detail-short"><input type="radio" name="detail" value="short" checked>Ingredients</label>
+            <label class="tile" id="detail-full"><input type="radio" name="detail" value="full">Full line</label>
+          </div>
+        </fieldset>
+        <fieldset id="first-q">
+          <legend>First section</legend>
+          <div class="tiles" style="--n:2">
+            <label class="tile" id="first-small"><input type="radio" name="first" value="small" checked>Small plates</label>
+            <label class="tile" id="first-mains"><input type="radio" name="first" value="mains">Mains</label>
+            <label class="tile" id="first-veg"><input type="radio" name="first" value="veg">Vegetables</label>
+            <label class="tile" id="first-set"><input type="radio" name="first" value="set">Set dinner</label>
+          </div>
+        </fieldset>
+        <fieldset id="typeface-q">
+          <legend>Typeface</legend>
+          <div class="tiles" style="--n:3">
+            <label class="tile f-young" id="typeface-young"><input type="radio" name="typeface" value="young" checked>Young Serif</label>
+            <label class="tile f-alegreya" id="typeface-alegreya"><input type="radio" name="typeface" value="alegreya">Alegreya</label>
+            <label class="tile f-jost" id="typeface-jost"><input type="radio" name="typeface" value="jost">Jost</label>
+          </div>
+        </fieldset>
+        <label class="name" for="name"><span>Restaurant name</span>
+          <input id="name" name="name" maxlength="40" autocomplete="off" placeholder="Prints at the top">
+        </label>
+        </div>
+        <footer>
+          <button class="send">Lay out this menu</button>
+          <button class="quiet" type="reset">Reset</button>
+        </footer>
+      </form>
+    </div>
+    <div class="table">
+      <div class="bar">
+        <p id="fit" role="status"></p>
+        <form id="view">
+          <fieldset aria-label="Size on screen">
+            <label class="tile" id="size-whole"><input type="radio" name="size" value="whole" checked>Whole page</label>
+            <label class="tile" id="size-actual"><input type="radio" name="size" value="actual">Actual size</label>
+          </fieldset>
+        </form>
+        <button class="quiet" id="print" type="button">Print a test</button>
+      </div>
+      <div id="stage" data-scrollable="start"><div id="paper"><article id="sheet" aria-label="The printed menu, US Letter"></article></div></div>
+    </div>
+  </lf-playground>
+</main>
+</body>
+</html>

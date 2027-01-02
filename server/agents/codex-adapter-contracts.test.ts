@@ -1325,6 +1325,72 @@ describe("codex adapter contracts — hooks, crash/interrupt, pointers & races",
       ),
   );
 
+  it.live("hands over again, to be answered, a pick that Codex gave up on", () =>
+    withCodexTask({ html: PAGE.replace(" settled", "") }, (t) =>
+      Effect.gen(function* () {
+        const failed = (turn: string) =>
+          t.rollout
+            .write("event_msg", {
+              type: "task_complete",
+              turn_id: turn,
+              error: { message: "Limit.", codex_error_info: "usage_limit_exceeded" },
+            })
+            .pipe(Effect.andThen(t.adapterStep()));
+        const failures = pickupsOf(t.pageDir).pipe(
+          Effect.map((all) => all.filter(([phase]) => phase === "failed").length),
+        );
+        const owed = Effect.gen(function* () {
+          const events = yield* readEvents(t.pageDir);
+          const { work } = yield* (yield* Presence).readWork(t.pageDir, events);
+          return work.answers.map((e) => e.input);
+        });
+        const answerOf = (batch: Rec, id: string) =>
+          (batchEvs(batch).find((e) => e["id"] === id)?.["answer"] as Rec)?.["kind"];
+
+        const pick = yield* append(t.pageDir, {
+          kind: "action",
+          author: "user",
+          revision: 1,
+          widget: "plan-choice",
+          verb: "choose",
+          detail: { value: ["flag-first"] },
+        });
+        yield* t.adapterStep();
+        yield* t.begin("one", deliveryPointerXml(t.queued.at(-1)!));
+        yield* failed("one");
+        assert.deepStrictEqual([yield* failures, yield* owed], [1, []]);
+
+        // The user's prompt in the terminal carries it, and that turn fails too.
+        const prompted = inlinedPayload(hookContext(yield* t.begin("two", "go on")));
+        assert.strictEqual(
+          answerOf((prompted["batches"] as ReadonlyArray<Rec>)[0]!, pick.id),
+          "status",
+        );
+        assert.deepStrictEqual(yield* owed, [pick.id]);
+        yield* failed("two");
+        assert.deepStrictEqual([yield* failures, yield* owed], [2, []]);
+
+        // So does their next comment.
+        const comment = yield* t.comment();
+        yield* t.adapterStep();
+        yield* t.begin("three", deliveryPointerXml(t.queued.at(-1)!));
+        const read = yield* (yield* Delivery).cmdDeliveryRead(t.queued.at(-1)!);
+        assert.strictEqual(answerOf(read.batches[0]! as Rec, pick.id), "status");
+        assert.sameMembers(yield* owed, [pick.id, comment.id]);
+
+        // Esc on a prompt of their own isn't about the pick.
+        yield* t.rollout.completed("three");
+        yield* t.adapterStep();
+        yield* t.begin("five", "something else");
+        yield* t.rollout.aborted("five");
+        yield* t.adapterStep();
+        yield* t.begin("six", "and go on");
+        yield* t.rollout.completed("six");
+        assert.isFalse(yield* t.adapterStep());
+      }),
+    ),
+  );
+
   it.live("says why Codex gave up before Leaf recorded what it queued", () =>
     Effect.gen(function* () {
       let giveUp: Effect.Effect<void> = Effect.void;

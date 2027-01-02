@@ -351,8 +351,14 @@ const handedOver = (params: {
         ask([source], settledEvent);
         continue;
       }
-      const gaveUp = deliveries.get(source.id)?.get("failed");
-      const changed = coordSeq.get(coordinate) ?? 0;
+      // What a harness gave up on is the agent's again once a later delivery carries it.
+      const delivery = deliveries.get(source.id);
+      const gaveUp = delivery?.get("failed");
+      const changed = Math.max(
+        coordSeq.get(coordinate) ?? 0,
+        delivery?.get("queued")?.seq ?? 0,
+        delivery?.get("opened")?.seq ?? 0,
+      );
       const failure = gaveUp && gaveUp.seq >= changed ? gaveUp : null;
       addBatch([source], null, failure);
       ask([source], failure);

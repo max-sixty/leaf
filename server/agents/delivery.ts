@@ -1101,6 +1101,12 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
               : (work.presence.claim_session ?? null);
           const factsMap = eventFacts(durable, batch as ReadonlyArray<FoldedMessage>);
           const answersByInput = work.answerByInput;
+          // A press that a harness gave up on is owed again once this delivery carries it.
+          for (const { input, subject, delivery_failed } of durable.workflows) {
+            if (delivery_failed && subject.kind === "widget") {
+              answersByInput.set(input, { kind: "status", action: input });
+            }
+          }
           const questions = durable.questions.all;
           const settled = settledByMessage(questions);
           const aboutWidget = batch.some((e) => e.kind === "action")
@@ -1361,6 +1367,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
           if (ev.kind === "delivery") {
             for (const id of ev.events) {
               newest.set(`${id}:${ev.phase}`, [ev.session, ev.turn]);
+              if (ev.phase !== "failed") newest.delete(`${id}:failed`);
             }
           }
         }

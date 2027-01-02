@@ -353,6 +353,27 @@ export async function fleetAgentOrder(
   await serveFleetListing(page, ctx, await rankedRows(page));
 }
 
+/** The sidebar with the choices behind its ⋯ open. */
+export async function fleetSidebarOptions(
+  page: Playwright.Page,
+  ctx: DriveContext,
+): Promise<void> {
+  await fleetAgentOrder(page, ctx);
+  await page.getByRole("button", { name: "Sidebar options" }).click();
+  await settle(page);
+}
+
+/** The sidebar with Find open on the words that filter it. */
+export async function fleetSidebarFind(
+  page: Playwright.Page,
+  ctx: DriveContext,
+): Promise<void> {
+  await fleetAgentOrder(page, ctx);
+  await page.getByRole("button", { name: "Find a page" }).click();
+  await page.keyboard.type("importer");
+  await settle(page);
+}
+
 /** The Summary, its chat on the list of threads: two that wait on the user, a long one the
  *  agent is at work on, and a resolved one. Answers the id of the long one. */
 const openSummary = async (
@@ -440,6 +461,22 @@ export async function fleetSummary(
   await openSummary(page, ctx);
 }
 
+/** The Summary with the choices behind its ⋯ open. */
+export async function fleetSummaryOptions(
+  page: Playwright.Page,
+  ctx: DriveContext,
+): Promise<void> {
+  await openSummary(page, ctx);
+  await page.getByRole("button", { name: "Summary options" }).click();
+  await settle(page);
+}
+
+const showChat = async (page: Playwright.Page) => {
+  await page.getByRole("button", { name: "Summary options" }).click();
+  await page.getByRole("radio", { name: "Chat" }).click();
+  await page.keyboard.press("Escape");
+};
+
 /** The Summary with nothing to decide, each goal a line. */
 export async function fleetSummaryClear(
   page: Playwright.Page,
@@ -462,7 +499,7 @@ export async function fleetThreads(
   ctx: DriveContext,
 ): Promise<void> {
   await fleetSummary(page, ctx);
-  await page.getByRole("radio", { name: /^Chat/ }).click();
+  await showChat(page);
   await settle(page);
 }
 
@@ -494,7 +531,7 @@ export async function fleetChat(
   ctx: DriveContext,
 ): Promise<void> {
   const slow = await openSummary(page, ctx);
-  await page.getByRole("radio", { name: /^Chat/ }).click();
+  await showChat(page);
   await openCount(page, ctx, slow);
 }
 

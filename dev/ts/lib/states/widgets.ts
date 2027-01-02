@@ -417,7 +417,7 @@ export async function dialPress(page: Playwright.Page): Promise<void> {
 export async function screenshotOptions(page: Playwright.Page): Promise<void> {
   await screenshotComparison(page);
   const shot = page.locator("#bg-shot");
-  await shot.locator(".lf-shot-scale").click();
+  await shot.getByRole("button", { name: "Image options" }).click();
   await shot.locator(".lf-shot-toolbar").evaluate((node) => {
     node.scrollIntoView({ block: "start" });
   });

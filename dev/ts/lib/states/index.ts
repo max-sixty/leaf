@@ -96,7 +96,16 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
     region: "lf-fleet",
   }),
   makeState("fleet-agent-order", "fleet", fleet.fleetAgentOrder, {
-    region: ".lf-fleet-list",
+    region: ".lf-fleet-rail",
+  }),
+  makeState("fleet-sidebar-options", "fleet", fleet.fleetSidebarOptions, {
+    region: ".lf-fleet-rail",
+  }),
+  makeState("fleet-sidebar-find", "fleet", fleet.fleetSidebarFind, {
+    region: ".lf-fleet-rail",
+  }),
+  makeState("fleet-summary-options", "fleet", fleet.fleetSummaryOptions, {
+    region: "lf-fleet",
   }),
   makeState("fleet-summary", "fleet", fleet.fleetSummary, {
     region: "lf-fleet",
@@ -125,6 +134,12 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
   }),
   makeState("fleet-sessions", "fleet", fleet.fleetSessions, {
     region: ".lf-fleet-list",
+  }),
+  makeState("inbox-queue", "inbox", inbox.inboxQueue, {
+    region: "#inbox",
+  }),
+  makeState("inbox-options", "inbox", inbox.inboxOptions, {
+    region: "#inbox",
   }),
   makeState("inbox-parked", "inbox", inbox.inboxParked, {
     region: "#inbox",

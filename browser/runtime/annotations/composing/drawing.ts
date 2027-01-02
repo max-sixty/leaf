@@ -8,10 +8,12 @@
  * picture or a drawing and its comment can take one (`joined`). Leaf can't tell a
  * stroke that corrects the last one from a second one to send with it, so the box shows
  * both, and a press on either takes it off the drawing (drawing-ink.js), as a finger's tap
- * does in Draw mode. The comment is about what its first stroke is, so taking that one off
- * moves the draft to what the next is about, recorded as each was drawn (`subjects`). In
- * Draw mode strokes go on joining the last one's draft with its box put away. Any other stroke
- * starts a comment of its own. A ring is about what it goes round (`ringed`), and a line,
+ * does in Draw mode. A comment a stroke began is about what its first stroke is, so taking
+ * that one off moves the draft to what the next is about, recorded as each was drawn
+ * (`subjects`). One the user opened on something stays about that, whatever they draw. The
+ * box comes to each stroke (box.js, `standingAnchor`) and names what its comment is about
+ * where that is something else. In Draw mode strokes go on joining the last one's draft
+ * with its box put away. Any other stroke starts a comment of its own. A ring is about what it goes round (`ringed`), and a line,
  * such as an arrow, about what is under its first point, or the target nearest a point in
  * empty space.
  *
@@ -549,8 +551,8 @@ export class Draw extends Context.Service<Draw, DrawService>()("leaf/Draw") {
             let strokes: Drawing["strokes"] = held.strokes.toSpliced(at, 1);
             let on = { anchor, frame: held.frame };
             let frame = frameOn(targetOf(anchor), held.frame);
-            // The comment is about what its first stroke is.
-            const first = at === 0 && subjects[0];
+            // A comment a stroke began is about what its first stroke is.
+            const [first] = subjects;
             if (first && frame && comment.canRefile(anchor, first.anchor)) {
               const next = frameOn(targetOf(first.anchor), first.frame);
               if (next) {
@@ -602,7 +604,14 @@ export class Draw extends Context.Service<Draw, DrawService>()("leaf/Draw") {
               return write(field);
             }
             const own = ringed(get, stroke) ?? { ...stroke, element: stroke.target };
-            const { anchor, element, reference } = joined(get, stroke.at) ?? own;
+            const draft = joined(get, stroke.at);
+            // Words whose strokes were all taken off go with the next one.
+            const moves =
+              draft &&
+              !draftDrawing(get, draft.anchor) &&
+              comment.canRefile(draft.anchor, own.anchor);
+            if (moves) comment.setDrawing(draft.anchor, null, own.anchor);
+            const { anchor, element, reference } = draft && !moves ? draft : own;
             const on = frameOn(element, reference);
             if (!on) return drop("Stroke canceled because its page element changed.");
             // A draft settled mid-stroke leaves this stroke to start a drawing of its own.

@@ -4778,12 +4778,14 @@ leaf thread create ./review --title "Queue limit" --question --parent &lt;task> 
                 drag draws. A ring is anchored on the element it goes round, and a line,
                 such as an arrow, on the one under its start, or the nearest one.
                 Strokes drawn while the comment box stands open join its drawing, and a
-                press on one removes it. The anchor is the first remaining stroke's. The
-                box stands beside the newest stroke, and names the comment's target when
-                that is elsewhere. The comment stores up to 32 strokes as positions
-                within that element's box, or in the coordinates of a picture inside it,
-                with the box's size, the words the ink covers, and the window size and
-                color scheme it was drawn in.
+                press on one removes it. A comment that a stroke began is anchored where
+                its first remaining stroke is, unless another draft stands there. One
+                opened on an element stays on it. The box stands beside the newest
+                stroke, and names the comment's target when that is elsewhere. The
+                comment stores up to 32 strokes as positions within that element's box,
+                or in the coordinates of a picture inside it, with the box's size, the
+                words the ink covers, and the window size and color scheme it was drawn
+                in.
               </p>
               <p id="drawings-replay">
                 The ink moves with its element and scales with a picture; words that

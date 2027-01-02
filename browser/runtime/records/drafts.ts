@@ -1088,6 +1088,8 @@ export type AnchoredCommentBoxDraft = {
   revision: number | null;
   suggest: boolean;
   about: "design" | null;
+  // Whether a stroke began the comment, so what it is about follows its strokes.
+  drawn: boolean;
   drawing: DraftDrawing | null;
   touched: number;
 };
@@ -1128,6 +1130,7 @@ export const commentDraft = (comment: {
     revision: comment.revision ?? null,
     suggest: Boolean(comment.suggestion),
     about: comment.about ?? null,
+    drawn: false,
     drawing: comment.drawing ?? null,
   }),
 });

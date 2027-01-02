@@ -184,6 +184,7 @@ const draftOn = (on: Passage, stored: ReturnType<typeof activeDraft>) => {
     revision,
     about: payload ? payload.about : on.about,
     suggest: payload?.suggest ?? false,
+    drawn: payload ? payload.drawn : on.blank.drawn,
     drawing: payload?.drawing ?? null,
   };
 };
@@ -662,7 +663,12 @@ const make = Effect.gen(function* () {
       ...subject,
       draft,
       over: loadDraft(draft)?.attempt ?? null,
-      blank: anchoredCommentBoxPayload({ ...subject, suggest: false, drawing: null }),
+      blank: anchoredCommentBoxPayload({
+        ...subject,
+        suggest: false,
+        drawn: Boolean(drawing && !kept && !same),
+        drawing: null,
+      }),
       point: point === undefined ? (same?.on.point ?? null) : point,
       captured: captured || (same?.on.captured ?? false),
     };
@@ -771,11 +777,17 @@ const make = Effect.gen(function* () {
     save(draft, { drawing });
     if (!isOn(ctx) && !draftHoldsWork(ctx)) clearDraft(ctx);
   };
-  /** Whether the draft at `from` can become one about `to`: not over another draft there,
-   *  nor from under pictures that land on the draft they were pasted into. */
+  /** Whether the draft at `from` can become one about `to`: a comment a stroke began can,
+   *  though not over another draft there, nor from under pictures that land on the draft
+   *  they were pasted into. One the user opened on something stays about that. */
   const canRefile = (from: Anchor | null, to: Anchor | null) => {
     const [ctx, next] = [from, to].map(anchoredCommentBoxCtx) as [string, string];
-    return ctx === next || (!loadDraft(next) && !get(sessionAtom(ctx)).uploading);
+    return (
+      ctx === next ||
+      (Boolean(draftAt(ctx)?.drawn) &&
+        !loadDraft(next) &&
+        !get(sessionAtom(ctx)).uploading)
+    );
   };
   // Writes `drawing` with the draft about `to`, which its words, history and open box
   // follow there. Says whether it could.

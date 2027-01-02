@@ -2212,7 +2212,55 @@ test(
       expect(await storedDrafts(page)).toEqual({});
     });
 
+    await test.step("the comment a missed ring began goes with the ring drawn after it", async () => {
+      await page.keyboard.press("Escape");
+      const missed = await ring(page.locator("#due"));
+      await page.keyboard.type("Too short");
+      await page.mouse.click(...missed);
+      await expect(page.locator(PENDING)).toHaveCount(0);
+      await ring(page.locator("#timer"));
+      await sendDrawing(page, "the ring drawn again");
+      const sent = await lastEvent(served);
+      expect(sent["anchor"]).toEqual({ element: "timer" });
+      expect(sent["text"]).toBe("Too short");
+    });
+
     const about = page.locator(".lf-comment-about");
+
+    await test.step("a comment opened on a heading stays on it, and says so", async () => {
+      await page.keyboard.press("Escape");
+      const [x, y] = await center(page.locator("#title"));
+      await page.keyboard.down("Alt");
+      await page.mouse.click(x, y);
+      await page.keyboard.up("Alt");
+      await expect(field).toBeFocused();
+      await page.keyboard.type("Shorter");
+      await expect(about).toHaveCount(0);
+      const missed = await ring(page.locator("#due"));
+      await expect(about).toHaveText("On heading · Jobs");
+      await ring(page.locator("#timer"));
+      await pressOff(missed);
+      await expect(about).toHaveText("On heading · Jobs");
+      await sendDrawing(page, "the heading's drawing");
+      expect((await lastEvent(served))["anchor"]).toEqual({ element: "title" });
+    });
+
+    await test.step("a ring left on an item with a draft of its own names what the comment is about", async () => {
+      await page.keyboard.press("Escape");
+      await ring(page.locator("#timer"));
+      await page.keyboard.type("Kept for later");
+      await page.keyboard.press("Escape");
+      const missed = await ring(page.locator("#due"));
+      await page.keyboard.type("Too close");
+      await ring(page.locator("#timer"));
+      await pressOff(missed);
+      await expect(about).toHaveText("On i · Due 5 January");
+      await sendDrawing(page, "the named item's drawing");
+      expect((await lastEvent(served))["anchor"]).toEqual({ element: "due" });
+      expect(
+        Object.values(await storedDrafts(page)).map((draft) => draft?.text),
+      ).toEqual(["Kept for later"]);
+    });
 
     await test.step("the box comes to a ring drawn far from it, and the page stays", async () => {
       await page.keyboard.press("Escape");

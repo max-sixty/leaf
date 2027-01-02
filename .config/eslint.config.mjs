@@ -313,12 +313,11 @@ const diagnosticEntries = ["leaf.js", "check-api.js"];
 const runtimeImportsBesides = (entries) =>
   `^/runtime/(?!${entries.map((entry) => `${entry.replaceAll(".", "\\.")}$|`).join("")}lib/[^/\\\\%]+$)`;
 // What a test's page code imports of the runtime, statically or by a literal
-// `import()`: the public entries, the library, the overlay's diagnostic adapter and the
-// client that speaks to the page's server; every other owner stays private.
+// `import()`: the public entries, the library, and the overlay's diagnostic adapter;
+// every other owner stays private.
 const inPageEntries = [
   ...diagnosticEntries,
   "annotations/annotation-overlay/check-api.js",
-  "transport/server-client.js",
 ];
 const inPageRuntime = runtimeImportsBesides(inPageEntries);
 const inPageRelativeRuntime = "^\\.{1,2}/(?:.*/)?runtime/";
@@ -1681,8 +1680,8 @@ export default [
         ...entryBoundary["no-restricted-syntax"].slice(1),
         {
           selector:
-            "ExportNamedDeclaration, ExportDefaultDeclaration, ExportAllDeclaration",
-          message: "leaf.js only boots the runtime; domain owners export APIs.",
+            "ExportNamedDeclaration:not([declaration.id.name='boot']), ExportDefaultDeclaration, ExportAllDeclaration",
+          message: "leaf.js exports only `boot`; domain owners export APIs.",
         },
       ],
     },
@@ -2082,6 +2081,10 @@ export default [
             // Speculative fold preview uses a dashed accent outline (detail/defaults.css).
             'details:not([open])[data-lf-dial-ghost="comes"] > summary',
             '.lf-dial-more[data-lf-dial-ghost="comes"]',
+            // A playground picture's edge: a border would resize the picture, and a forced
+            // palette drops a shadow (playground/defaults.css).
+            ":where(figure > img)",
+            ":where(figure > picture > img)",
           ],
         },
       ],

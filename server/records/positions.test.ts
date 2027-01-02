@@ -313,7 +313,7 @@ describe("records/projection — board position folds across revisions, undo, ch
   );
 
   it.live(
-    "render-check snapshot and export pageLog fold the board identically to publishing, and idless siblings do not shift indexes",
+    "render-check snapshot and export pageLog fold the board identically to publishing, beside a member of another tag",
     () =>
       Effect.gen(function* () {
         yield* withBoard(function* (fx) {
@@ -401,7 +401,7 @@ describe("records/projection — board position folds across revisions, undo, ch
             });
             assert.deepStrictEqual(
               (yield* fx.folded("reading-board"))["reading-done"],
-              ["reading-a", "reading-b"],
+              ["reading-a", "reading-label", "reading-b"],
             );
           },
           {
@@ -417,7 +417,7 @@ describe("records/projection — board position folds across revisions, undo, ch
               "<h2>Plan</h2>",
               '<h2>Plan</h2><lf-board id="reading-board">' +
                 '<lf-column id="reading-todo" label="To do"><lf-card id="reading-a">A</lf-card></lf-column>' +
-                '<lf-column id="reading-done" label="Done"><lf-label>Already reviewed</lf-label>' +
+                '<lf-column id="reading-done" label="Done"><lf-label id="reading-label">Already reviewed</lf-label>' +
                 '<lf-card id="reading-b">B</lf-card></lf-column></lf-board>',
             ),
           },

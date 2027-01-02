@@ -2,7 +2,16 @@
  * Shared Effect `HttpRouter` for live pages, read-only previews, hosted
  * publications, and recursive capability-authorized child samples.
  */
-import { Cause, Effect, type Layer, Path, Result } from "effect";
+import {
+  Cause,
+  Effect,
+  type FileSystem,
+  type Layer,
+  Path,
+  Result,
+  Stream,
+} from "effect";
+import { Ndjson } from "effect/encoding";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { Inference } from "../agents/inference/index";
 import { RefusedError } from "../platform/refusals";
@@ -13,6 +22,10 @@ import {
 } from "../records/observations";
 import { observeReader } from "../records/reader";
 import { boundPaths, readFile, saveFile } from "../source/file-bindings";
+import { readPageHistory } from "../source/page-history";
+import { readTurns } from "../records/turns";
+import { pageWork } from "../records/workflows";
+import { RevisionCache, latestRevision } from "../source/revisions";
 import { MEDIA_DIR, MEDIA_EXT_PATTERN, quotePath } from "../source/urls";
 import {
   canonicalPath,
@@ -52,6 +65,7 @@ import {
   requestedViewRevision,
   requireLivePage,
   requireViewRevision,
+  requestOpensTab,
   requireWritable,
 } from "./context";
 import { deliveredResource, deliveryAddress } from "./delivery";
@@ -63,6 +77,7 @@ import { BROWSER_DIRS, LAYER_TOP_FILES, RENDER_PROBES_DIR } from "./runtime";
 import {
   MAX_LOCAL_IMAGE_BYTES,
   MAX_POSTED_BYTES,
+  NOT_READY_HTML,
   READ_ONLY_MESSAGE,
   readBoundedBody,
   readUploadedImage,
@@ -73,7 +88,8 @@ import {
   type ServedState,
   type ServedStateOrDelta,
 } from "./served-state";
-import { buildStreamResponse } from "./sse";
+import { STREAM_HEADERS, buildStreamResponse } from "./sse";
+import { readTrace } from "./trace";
 import { REVISION_DOC_RE, VERSION_DOC_RE, revisionPath } from "../source/page-paths";
 
 const deliverState = (
@@ -91,7 +107,7 @@ const deliverState = (
 
 const BROWSER_FILE_PATTERN =
   "(?:(?!\\.{1,2}/)[^/\\\\\\x00-\\x1f]+/)*(?!\\.{1,2}$)[^/\\\\\\x00-\\x1f]+";
-export const SERVED_PATH_RE = new RegExp(
+const SERVED_PATH_RE = new RegExp(
   `^/(?:${[
     ...LAYER_TOP_FILES.map(RegExp.escape),
     `runtime/${BROWSER_FILE_PATTERN}(?:\\.js|\\.mjs|\\.css)`,
@@ -102,7 +118,7 @@ export const SERVED_PATH_RE = new RegExp(
     `revisions/${REVISION_DOC_RE.source.slice(1, -1)}`,
   ].join("|")})$`,
 );
-export const PAGE_RESOURCE_RE = new RegExp(
+const PAGE_RESOURCE_RE = new RegExp(
   `^/(?:api|${BROWSER_DIRS.join("|")}|${MEDIA_DIR}|revisions|versions|${RENDER_PROBES_DIR})(?:/|$)|^/(?:${LAYER_TOP_FILES.map(RegExp.escape).join("|")})$`,
 );
 
@@ -208,6 +224,11 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
         }
 
         if (revision === null) {
+          if (requestOpensTab(request))
+            return HttpServerResponse.text(NOT_READY_HTML, {
+              status: 404,
+              contentType: "text/html; charset=utf-8",
+            });
           return yield* httpError(
             "this page has no live revision yet: its index.html is missing or has an error",
             404,
@@ -311,12 +332,14 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
       }).pipe(catchRefused(404)),
     );
 
+    // The runtime draws the tab's icon; this answers the browser's own request for one.
+    // Firefox blocks an empty answer to a keyless request, from a sample's sandboxed tab,
+    // and warns in the console.
     yield* router.add(
       "GET",
       "/favicon.ico",
-      HttpServerResponse.empty({
-        status: 204,
-        headers: { "Content-Type": "image/x-icon" },
+      HttpServerResponse.text('<svg xmlns="http://www.w3.org/2000/svg"/>', {
+        contentType: "image/svg+xml",
       }),
     );
 
@@ -356,6 +379,58 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
 
     yield* router.add(
       "GET",
+      "/api/turns",
+      Effect.gen(function* () {
+        const ctx = yield* requireLivePage("Only a live page reads back its turns.");
+        const events = yield* ctx.source.events;
+        const revision = latestRevision(events);
+        if (revision === null) return yield* notFound;
+        const { reading } = yield* (yield* RevisionCache).load(
+          ctx.source.pageDir,
+          revision,
+          events,
+        );
+        return jsonFor(
+          API_ENDPOINTS["GET /api/turns"].response,
+          readTurns(pageWork(events, reading, revision)),
+        );
+      }),
+    );
+
+    // What the page's views read of its private trace. Only the page's own server holds
+    // one, and it answers a browser with the page's key.
+    yield* router.add(
+      "GET",
+      "/api/trace",
+      PageRequest.use((ctx) =>
+        ctx.keyed && ctx.source.writable
+          ? Effect.map(readTrace(ctx.source.pageDir), (rows) =>
+              jsonFor(API_ENDPOINTS["GET /api/trace"].response, rows),
+            )
+          : notFound,
+      ),
+    );
+
+    yield* router.add(
+      "GET",
+      "/api/history",
+      Effect.gen(function* () {
+        const ctx = yield* requireLivePage("Only a live page reads back its history.");
+        const services = yield* Effect.context<
+          FileSystem.FileSystem | Path.Path | RevisionCache
+        >();
+        return HttpServerResponse.stream(
+          readPageHistory(ctx.source.pageDir, yield* ctx.source.events).pipe(
+            Stream.pipeThroughChannel(Ndjson.encode()),
+            Stream.provideContext(services),
+          ),
+          { contentType: "application/x-ndjson", headers: STREAM_HEADERS },
+        );
+      }),
+    );
+
+    yield* router.add(
+      "GET",
       "/api/drafts",
       PageRequest.use((ctx) =>
         Effect.map(ctx.source.drafts, (drafts) =>
@@ -386,7 +461,7 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
       "/api/files/:name",
       Effect.gen(function* () {
         const ctx = yield* PageRequest;
-        if (!ctx.source.writable) {
+        if (!ctx.source.readsFiles) {
           return jsonFor(API_ENDPOINTS["GET /api/files/:name"].response, null);
         }
         const binding = (yield* HttpRouter.params)["name"] ?? "";
@@ -415,7 +490,8 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
       "/api/files/:name/relative",
       Effect.gen(function* () {
         const ctx = yield* PageRequest;
-        if (ctx.isSample || !ctx.keyed || !ctx.source.writable) return yield* notFound;
+        if (ctx.isSample || !ctx.keyed || !ctx.source.readsFiles)
+          return yield* notFound;
         const binding = (yield* HttpRouter.params)["name"] ?? "";
         const boundPath = (yield* boundPaths(ctx.source.pageDir)).get(binding);
         if (boundPath === undefined) return yield* notFound;
@@ -632,6 +708,8 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
         );
         if (ctx.source.writable) {
           yield* observeReader(ctx.source.pageDir, body);
+          // No watch hears this record, and the page's listing says whether it was opened.
+          yield* ctx.source.notifyChanged;
         }
         return emptyPlain204;
       }),

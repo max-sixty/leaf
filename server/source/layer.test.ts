@@ -93,7 +93,7 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
 
         // Higher protocol (even with moved `packages` -> `selection`) -> newer-protocol
         yield* writeJson(fs, layerPath, {
-          format: `leaf-layer/${KERNEL_PROTOCOL + 1}`,
+          format: "leaf-layer/999.0",
           selection: { packages: ["reading"] },
         });
         const newerErr = yield* readLayerRecord(dir).pipe(Effect.flip);
@@ -106,18 +106,18 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
 
         // Lower protocol -> older-protocol with recorded protocol number
         yield* writeJson(fs, layerPath, {
-          format: "leaf-layer/36",
+          format: "leaf-layer/0.36",
           packages: ["reading"],
         });
         const foreignErr = yield* readLayerRecord(dir).pipe(Effect.flip);
         assert.strictEqual(foreignErr._tag, "RefusedError");
         if (foreignErr._tag === "RefusedError") {
-          assert.include(foreignErr.reason, "page protocol 36");
+          assert.include(foreignErr.reason, "page protocol 0.36");
           const f = foreignErr.findings?.[0];
           assert.strictEqual(f?.code, "older-protocol");
           assert.strictEqual(
             (f?.values as Record<string, unknown> | undefined)?.["recorded"],
-            36,
+            "0.36",
           );
         }
 
@@ -1041,10 +1041,14 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
         const pathService = yield* Path.Path;
         const tmp = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-ref-live-" });
 
-        // Bare page (`packages: []`) has empty $instructions.
+        // Bare page (`packages: []`) has empty $instructions and lists unselected optional packages.
         const bare = pathService.join(tmp, "bare");
         yield* makeMinimalPage(bare, []);
-        assert.deepStrictEqual((yield* cmdReference(bare)).$instructions, {});
+        const bareRef = yield* cmdReference(bare);
+        assert.deepStrictEqual(bareRef.$instructions, {});
+        const bareAvailable = bareRef["$available-packages"] ?? [];
+        assert.isFalse(bareAvailable.some((pkg) => pkg.name === "default"));
+        assert.isTrue(bareAvailable.some((pkg) => pkg.name === "diff"));
 
         // Page selecting instructed package + active revision + newer candidate page/registry.json.
         const pkg = pathService.join(tmp, "instructed");

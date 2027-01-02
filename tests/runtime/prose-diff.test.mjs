@@ -17,21 +17,22 @@ import { acceptData } from "/runtime/host/data.js";
 import { notifyDataSubscribers } from "./data-delivery.mjs";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { errorsAtom } from "/runtime/transport/errors.js";
-import "./boot.mjs";
+import { useBoot } from "./boot.mjs";
 import { walkSource } from "/runtime/readings/authored-tree.js";
 import { mountRoot } from "/runtime/readings/effect-root.js";
 import { afterDraw } from "./chrome-root.mjs";
-import { documentContextFor } from "/runtime/base/document-context.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import { whenApplicationPresented } from "/runtime/state/semantic-state.js";
 import temml from "/vendor/temml.esm.js";
-import { mountTree } from "./mount-tree.mjs";
 import {
   FoldedProse,
   FoldedProseMessage,
   ProseDiff,
 } from "../../packages/diff/widgets/lf-prose-diff.js";
 import diffPackage from "../../packages/diff/registry.json" with { type: "json" };
+
+const boot = useBoot();
+const { mountTree } = boot;
 
 let mounted = 0;
 /** A text, or a document naming its text, as the reading Leaf hands the diff, or none.
@@ -42,7 +43,7 @@ const reading = (text) => (text === null ? undefined : { value: text, origin: nu
  * drew.
  * @param {Parameters<typeof reading>[0]} before @param {Parameters<typeof reading>[0]} after
  * @param {Record<string, string>} [attrs] */
-async function drawDiff(before, after, attrs) {
+async function drawDiff(before, after, attrs = {}) {
   const host = document.createElement("lf-prose-diff");
   document.body.append(host);
   const scope = Scope.makeUnsafe();
@@ -54,7 +55,7 @@ async function drawDiff(before, after, attrs) {
       {
         key: `prose-diff-${++mounted}`,
       },
-    ).pipe(Effect.provideContext(documentContextFor(document)), Scope.provide(scope)),
+    ).pipe(Effect.provideContext(boot.context), Scope.provide(scope)),
   );
   await afterDraw(() => {});
   const read = () => ({
@@ -69,6 +70,7 @@ async function drawDiff(before, after, attrs) {
     /** @param {string | null} nextBefore @param {string | null} nextAfter */
     revise: async (nextBefore, nextAfter) => {
       root.setProps({
+        attrs,
         beforeText: reading(nextBefore),
         afterText: reading(nextAfter),
       });

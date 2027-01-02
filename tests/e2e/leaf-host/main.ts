@@ -254,7 +254,6 @@ const answer = (
           startTemporaryPageServer(request.pageDir, {
             token: request.token,
             port: request.port,
-            publication: request.publication,
           }),
         ),
       );

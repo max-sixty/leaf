@@ -82,7 +82,9 @@ const watchScriptCache = new Map<string, string>();
 
 /** Build and cache the combined health-sensor init script by its variants. The sensors
  *  hold what Leaf and a page draw to Leaf's rules, so they stay out of the inspector's
- *  frame, which is Effect UI's own. */
+ *  frame, which is Effect UI's own. That frame shares its page's origin, and a frame
+ *  checks `location.ancestorOrigins` before reading `frameElement`, since WebKit logs a
+ *  console error for reading it under a cross-origin parent. */
 function buildWatchScript(shifts: boolean, nativeFrames: boolean): string {
   const key = `${shifts}:${nativeFrames}`;
   const cached = watchScriptCache.get(key);
@@ -107,7 +109,8 @@ function buildWatchScript(shifts: boolean, nativeFrames: boolean): string {
   ];
   const script =
     "if (!/^(image\\/(?!svg)|video\\/|audio\\/)/.test(document.contentType) &&\n" +
-    '  !window.frameElement?.matches("[data-effect-ui-devtools]")) {\n' +
+    "  !((location.ancestorOrigins?.[0] ?? origin) === origin &&\n" +
+    '    window.frameElement?.matches("[data-effect-ui-devtools]"))) {\n' +
     sensors
       .map(
         (sensor) =>
@@ -457,6 +460,10 @@ async function judgeFrameWatches(frame: Frame): Promise<void> {
 export async function judgeWatches(page: Page): Promise<void> {
   for (const frame of page.frames()) {
     try {
+      // A frame that runs no script has no watches, and WebKit never answers a poll there.
+      const host = frame.parentFrame() && (await frame.frameElement());
+      const sandbox = (await host?.getAttribute("sandbox")) ?? "allow-scripts";
+      if (!sandbox.includes("allow-scripts")) continue;
       await judgeFrameWatches(frame);
     } catch (err) {
       if (!frame.isDetached() && !page.isClosed()) {
@@ -649,6 +656,9 @@ export function createWatchedBrowser(
       }
 
       page.on("console", (message: ConsoleMessage) => {
+        // A frame that runs no script refuses the harness's own, which nobody else adds.
+        if (/^Blocked script execution in 'about:(blank|srcdoc)'/.test(message.text()))
+          return;
         const problem = consoleFinding(message);
         const refusedMatch = MODULE_TYPE_REFUSED.exec(message.text());
         if (refusedMatch?.[1]) typeRefused.add(refusedMatch[1]);

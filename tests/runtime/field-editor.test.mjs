@@ -118,6 +118,7 @@ async function draftField(source, caret = source.length, body = false) {
       const line = view.state.doc.lineAt(range.head);
       return EditorSelection.cursor(forward ? line.to : line.from);
     },
+    coordsAtPos: () => null,
     moveVertically(range, forward) {
       const { doc } = view.state;
       const line = doc.lineAt(range.head);
@@ -182,17 +183,19 @@ test("Return continues a list or quote, and ends it on an empty line", async () 
     ["an item", "- a⏎b", "- a\n- b"],
     ["a numbered item", "1. a⏎b", "1. a\n2. b"],
     ["a task", "- [x] a⏎b", "- [x] a\n- [ ] b"],
-    ["an empty item", "- a⏎⏎b", "- a\nb"],
-    ["an empty numbered item", "1. a⏎⏎b", "1. a\nb"],
-    ["an empty task", "- [ ] a⏎⏎b", "- [ ] a\nb"],
+    ["an empty item", "- a⏎⏎b", "- a\n\nb"],
+    ["an empty numbered item", "1. a⏎⏎b", "1. a\n\nb"],
+    ["an empty task", "- [ ] a⏎⏎b", "- [ ] a\n\nb"],
     ["an empty nested item", "1. a⏎⌫⌫⌫   - b⏎⏎c", "1. a\n   - b\n2. c"],
-    ["an empty item in a quote", "> - a⏎⏎b⏎⏎c", "> - a\n> b\nc"],
+    ["an empty item in a quote", "> - a⏎⏎b⏎⏎c", "> - a\n>\n> b\n\nc"],
     ["leaving a list", "- a⏎⌫⌫b", "- a\nb"],
     ["a nested item", "- a⏎⌫⌫  - b⏎c", "- a\n  - b\n  - c"],
     ["an item in a quote", "> - a⏎b", "> - a\n> - b"],
     ["an item's later line", "- a⏎⌫⌫  b⏎c", "- a\n  b\n  c"],
+    ["an item's empty later line", "- a⏎⌫⌫  b⏎⏎c", "- a\n  b\n\nc"],
+    ["below an item's code", "- ```⏎a⏎```⏎⏎b", "- ```\n  a\n  ```\n\nb"],
     ["a quote", "> a⏎b", "> a\n> b"],
-    ["an empty quoted line", "> a⏎⏎b", "> a\nb"],
+    ["an empty quoted line", "> a⏎⏎b", "> a\n\nb"],
     ["an empty quoted line of code", "> ```⏎⏎a", "> ```\n> \n> a"],
     ["leaving a quote", "> a⏎⌫⌫b", "> a\nb"],
     ["spaces", "  a⏎b", "  a\nb"],
@@ -201,6 +204,7 @@ test("Return continues a list or quote, and ends it on an empty line", async () 
     ["a heading", "# a⏎b", "# a\nb"],
     ["code", "```⏎a⏎⏎b```⏎c", "```\na\n\nb```\nc"],
     ["code in an item", "- ```⏎a⏎b", "- ```\n  a\n  b"],
+    ["a dash in a quote's indented code", ">     - ⏎a", ">     - \n> a"],
     ["an item's words in code", "```⏎- a⏎b", "```\n- a\nb"],
     ["words after closing marks", "```⏎a⏎```b", "```\na\n```b"],
   ]) {
@@ -216,7 +220,26 @@ test("Return continues a list or quote, and ends it on an empty line", async () 
   const split = await draftField("- one two", "- one ".length);
   assert.equal(split.type("⏎"), "- one \n- two", "splitting an item");
   const below = await draftField("> - a\n> \nb", "> - a\n> ".length);
-  assert.equal(below.type("⏎"), "> - a\n\nb", "an empty quoted line under an item");
+  assert.equal(below.type("⏎"), "> - a\n\n\nb", "an empty quoted line under an item");
+});
+
+// A line can be added below whatever a draft ends in. Code that no line closes takes every
+// line below it, so it is left out.
+test("Return alone leads out of every list and quote", async () => {
+  const nested = ["- a\n\n  b", "> - a\n>   b", "- a\n  - b\n    ```\n    c\n    ```"];
+  for (const source of [...ENUMERATED_DRAFTS, ...nested]) {
+    const field = await draftField(source, source.length, true);
+    const { view } = field;
+    const last = () => view.state.doc.line(view.state.doc.lines).text;
+    for (let presses = 0; presses === 0 || last(); presses++) {
+      assert.ok(presses < 6, `still in a block: ${JSON.stringify(source)}`);
+      field.press("Enter");
+    }
+    field.type("x");
+    const { boxes } = previewInfo(view.state);
+    const inside = boxes.filter(({ to }) => to >= view.state.doc.length);
+    assert.deepEqual(inside, [], JSON.stringify(view.state.doc.toString()));
+  }
 });
 
 test("a paste keeps its containers", async () => {
@@ -424,6 +447,11 @@ test("a formatted paste arrives as Markdown, and any other as its plain text", a
     null,
     "into inline code",
   );
+  assert.equal(
+    await at("    echo ", 9, 9, "<p><strong>now</strong></p>", "now"),
+    null,
+    "into indented code",
+  );
 });
 
 // What a draft's body shows.
@@ -484,7 +512,7 @@ test("a line begun in a draft is the line its body shows", async () => {
     ["in an item", "- Alpha ▏bravo", enter("Enter"), "- Alpha \n- ▏bravo"],
     ["in a numbered item", "1. Alpha▏", enter("Enter"), "1. Alpha\n2. ▏"],
     ["in a done task", "- [x] Alpha▏", enter("Enter"), "- [x] Alpha\n- [ ] ▏"],
-    ["on an empty item", "- A\n- ▏", enter("Enter"), "- A\n▏"],
+    ["on an empty item", "- A\n- ▏", enter("Enter"), "- A\n\n▏"],
     ["Shift+Enter in an item", "- A▏", enter("Shift-Enter"), "- A\n- ▏"],
     ["Shift+Enter in a line", "Alpha ▏bravo.", enter("Shift-Enter"), "Alpha \n▏bravo."],
     ["among a heading's words", "# Ti▏tle", enter("Enter"), "# Ti\n▏tle"],
@@ -573,9 +601,20 @@ test("Mod+] and Mod+[ indent the selected lines and take the indent off", async 
   assert.equal(field.view.state.doc.toString(), "- a\n  - b\n  - c");
 });
 
-// Generate the line from the block the writer means. Comparing two readings of
-// the same Markdown would miss a mistake they share, and checking only the finished
-// word would miss a second bullet that flashes while typing `- *but*`.
+// How many boxes and headings the last line stands in, by what it holds. Each list's marker
+// counts once its space is typed, and a `#` too. Words alone join the quote or item above.
+// Generate this from what the writer means: comparing two readings of the same Markdown
+// would miss a mistake they share, and checking only the finished word would miss a second
+// bullet that flashes while typing `- *but*`.
+function standsIn(before, line) {
+  const [markers] = /^(?:(?:[-*+]|1[.)]) )*/.exec(line);
+  const rest = line.slice(markers.length);
+  const heading = Number(/^#{1,2} /.test(rest));
+  if (markers || heading) return markers.split(" ").length - 1 + heading;
+  // The start of a marker stands as typed, in the quote but in no item.
+  const begun = /^(?:[-*+]|\d+[.)]?)$/.test(rest);
+  return Number(before === "> a\n" || (before === "- a\n" && !begun));
+}
 test("line starts draw as typed, letter by letter", async () => {
   const drawn = ({ view: { state } }) => {
     const last = state.doc.line(state.doc.lines);
@@ -589,27 +628,23 @@ test("line starts draw as typed, letter by letter", async () => {
   for (const before of ["", "Para\n", "Para\n  ", "- a\n", "- a\n\n", "> a\n"]) {
     for (const marker of ["", ...markers]) {
       const field = await draftField(before);
-      // Until the space, the marker itself is words.
-      for (const ch of marker) {
-        const source = field.type(ch);
-        assert.equal(drawn(field), Number(ch === " "), JSON.stringify(source));
-      }
-      const start = before + marker;
-      assert.equal(field.view.state.doc.toString(), start);
+      const check = (line) => {
+        const source = field.type(line.at(-1));
+        assert.equal(source, before + line);
+        assert.equal(drawn(field), standsIn(before, line), JSON.stringify(source));
+      };
+      for (let at = 1; at <= marker.length; at++) check(marker.slice(0, at));
       const opened = field.view.state;
       const bodies = ["Para", "+1", "1.5", "#1", "*but*"];
       if (marker && !marker.startsWith("#")) bodies.push("- again", "1. x");
       for (const body of bodies) {
         field.view.state = opened;
-        let was = start;
-        for (const ch of body) {
-          const source = field.type(ch);
-          assert.equal(source, was + ch);
-          assert.equal(drawn(field), Number(Boolean(marker)), JSON.stringify(source));
+        for (let at = 1; at <= body.length; at++) {
+          const line = marker + body.slice(0, at);
+          check(line);
           const typed = field.view.state;
-          assert.equal(field.type("⌫"), was, JSON.stringify(source));
+          assert.equal(field.type("⌫"), before + line.slice(0, -1));
           field.view.state = typed;
-          was = source;
         }
       }
     }
@@ -621,11 +656,11 @@ test("line starts draw as typed, letter by letter", async () => {
     ["1. ", "1. \n2. "],
     ["- [x] ", "- [x] \n- [ ] "],
   ]) {
-    const source = `Prose\n${marker}Start\n- `;
+    const source = `Prose\n\n${marker}Start\n- `;
     const field = await draftField(source, source.indexOf("Start"));
     const after = field.type("⏎");
     const { state } = field.view;
-    assert.equal(after, `Prose\n${split}Start\n- `);
+    assert.equal(after, `Prose\n\n${split}Start\n- `);
     assert.equal(state.selection.main.head, after.indexOf("Start"));
     assert.equal(
       previewInfo(state).boxes.filter((box) => box.cls.includes("lf-md-listed")).length,
@@ -635,7 +670,7 @@ test("line starts draw as typed, letter by letter", async () => {
   }
   const carried = await draftField("- a");
   assert.equal(carried.type("⏎- again"), "- a\n- - again");
-  assert.equal(drawn(carried), 1);
+  assert.equal(drawn(carried), 2);
   // An item pasted into an item stays its list's.
   assert.equal(
     (await draftField("- first\n  Next", 7, true)).paste("one\n- two"),
@@ -643,20 +678,128 @@ test("line starts draw as typed, letter by letter", async () => {
   );
 });
 
-test("a field shows the spaces its lines start with", async () => {
+// Markdown reads a `-` under a line of words as a heading's underline, with its space or
+// without.
+test("a marker typed under a line of words restyles that line only once it's finished", async () => {
+  const heading = ({ view: { state } }) =>
+    /lf-md-heading/.test(previewInfo(state).lines.get(0) ?? "");
+  for (const after of ["", "\nMore"]) {
+    const draft = `Notes\n${after}`;
+    const item = await draftField(draft, "Notes\n".length);
+    for (const ch of "- milk") {
+      const source = item.type(ch);
+      assert.ok(!heading(item), JSON.stringify(source));
+    }
+    for (const [line, finished] of [
+      ["--", false],
+      ["---", true],
+      ["==", false],
+      ["===", true],
+    ]) {
+      const field = await draftField(draft, "Notes\n".length);
+      const source = field.type(line);
+      assert.equal(heading(field), finished, JSON.stringify(source));
+      // Left unfinished, the line reads as it will be sent.
+      field.view.dispatch({ selection: { anchor: 0 } });
+      assert.ok(heading(field), JSON.stringify(source));
+    }
+  }
+  // So does a marker with its space.
+  for (const [line, underlines] of /** @type {const} */ ([
+    ["- ", true],
+    ["1. ", false],
+  ])) {
+    const field = await draftField("Notes\n");
+    field.type(line);
+    const boxes = () => previewInfo(field.view.state).boxes.length;
+    assert.equal(boxes(), 1, line);
+    field.view.dispatch({ selection: { anchor: 0 } });
+    assert.equal(boxes(), 0, line);
+    assert.equal(heading(field), underlines, line);
+  }
+  // The caret alone decides it, whatever brought it to the line and wherever it is there.
+  const opened = await draftField("Notes\n-");
+  for (const [anchor, restyled] of /** @type {const} */ ([
+    [7, false],
+    [6, false],
+    [5, true],
+    [6, false],
+  ])) {
+    opened.view.dispatch({ selection: { anchor } });
+    assert.equal(heading(opened), restyled, String(anchor));
+  }
+});
+
+test("a last line with no words adds nothing that only a word would make", async () => {
+  // A `\` is a line break once a word follows it, and four spaces begin code.
+  for (const [draft, seen] of [
+    ["Look in C:\\temp\\\n", []],
+    ["Alpha\n\n    ", []],
+    ["Look in C:\\temp\\\nb", ["\\"]],
+  ]) {
+    const { ranges, lines } = previewInfo((await draftField(draft)).view.state);
+    assert.deepEqual(
+      ranges
+        .filter(({ replace }) => replace)
+        .map(({ from, to }) => draft.slice(from, to)),
+      seen,
+      JSON.stringify(draft),
+    );
+    assert.doesNotMatch([...lines.values()].join(" "), /lf-md-code/);
+  }
+});
+
+test("a field hides the spaces its lines start with, but while the caret is among them", async () => {
   const hidden = ({ view: { state } }) =>
     previewInfo(state).ranges.filter(({ replace }) => replace).length;
   const field = await draftField("if x:\n");
-  assert.equal(field.type("   go"), "if x:\n   go");
+  assert.equal(field.type("   "), "if x:\n   ");
   assert.equal(hidden(field), 0);
-  // In a list item they place the line under its words.
-  assert.equal(hidden(await draftField("- item\n  more")), 1);
+  assert.equal(field.type("go"), "if x:\n   go");
+  assert.equal(hidden(field), 1);
+  // In a list item they stand in the gap beside the line's words, so none are hidden.
+  assert.equal(hidden(await draftField("- item\n  more")), 0);
+});
+
+test("an underlined heading and indented code draw as GitHub reads them", async () => {
+  const draft = "Two\nlines\n===\n\n    one\n      two\n\nEnd";
+  const field = await draftField(draft);
+  const { lines, ranges } = previewInfo(field.view.state);
+  const classes = draft.split("\n").map((_, n) => {
+    const { from } = field.view.state.doc.line(n + 1);
+    return lines.get(from) ?? "";
+  });
+  assert.deepEqual(
+    classes.map((cls) => /lf-md-(?:h1|code-block)/.exec(cls)?.[0]),
+    [
+      ...["lf-md-h1", "lf-md-h1", undefined, undefined],
+      ...["lf-md-code-block", "lf-md-code-block", undefined, undefined],
+    ],
+  );
+  const hidden = ranges.filter(({ replace }) => replace);
+  assert.deepEqual(
+    hidden.map(({ from, to }) => draft.slice(from, to)),
+    ["===", "    ", "    "],
+  );
+  // The spaces that make a line code show while the caret is among them, and no other
+  // line's do.
+  for (const [anchor, shown] of [
+    [draft.indexOf("one") + 1, 0],
+    [draft.indexOf("one") - 2, 1],
+  ]) {
+    field.view.dispatch({ selection: { anchor } });
+    const { ranges } = previewInfo(field.view.state);
+    assert.equal(ranges.filter(({ replace }) => replace).length, 3 - shown);
+  }
 });
 
 // The rules every key keeps, over drafts built from every Markdown block:
 // - Record: the draft holds what a plain text box would, with the caret where it would
 //   stand. Return may also write the marker of a list's next item.
-// - Undo: one Undo gives back the words and the selection.
+// - Undo: one Undo gives back the words and the selection, and undoing every step gives
+//   back the draft.
+// - Leave: whatever block a draft ends in, Return alone leads to a line outside it, once a
+//   code block has its closing line. Until it has, the block shows that it hasn't.
 //
 // `LEAF_FUZZ_DRAFTS` raises the random fuzzer's draft count and `LEAF_FUZZ_SEED` picks
 // another run (`pnpm run fuzz:editor`). The lines a draft is drawn from are shared with
@@ -718,11 +861,12 @@ function inPlainBox(source, { from, to, empty }, key) {
   };
 }
 
-// A line that holds only markers, and what Return may leave of one, or write after its
-// line break: quote marks, bullets or numbers, and an item's indent.
-const BARE = /^[ \t]*(?:(?:>[ \t]*|(?:[-+*]|\d{1,9}[.)])[ \t]+))+(?:\[[ xX]\][ \t]+)?$/;
-const BEGINS = /^ *(?:(?:>|[-+*]|\d{1,9}[.)]) +)*(?:\[ \] )?$/;
-const BEGINNING = /^(?:[ \t]|>|[-+*]|\d{1,9}[.)])/;
+// A line that holds only markers or an indent, and what Return may leave of one, or write
+// after its line break: an empty line, quote marks, bullets or numbers, and an item's indent.
+const BARE =
+  /^(?:[ \t]+|[ \t]*(?:(?:>[ \t]*|(?:[-+*]|\d{1,9}[.)])[ \t]+))+(?:\[[ xX]\][ \t]+)?)$/;
+const BEGINS = /^(?:[> ]*\n)? *(?:(?:>|[-+*]|\d{1,9}[.)]) +)*(?:\[ \] )?$/;
+const BEGINNING = /^(?:[ \t]|>|[-+*]|\d{1,9}[.)])/m;
 
 /** Press `key` in `field` and hold the step to the rules above. */
 function checkStep(field, key, label, fail) {
@@ -755,18 +899,54 @@ function checkStep(field, key, label, fail) {
       return;
   }
 
+  // A line under a quote's or an item's words goes on with them, with no marker of its own.
+  const block = was
+    .slice(0, line.to)
+    .split(/\n[ \t]*\n/)
+    .at(-1);
   const plain = inPlainBox(was, main, key);
   const { head } = after.selection.main;
   const wrote = now.slice(plain.caret, head);
   const rest = now.slice(0, plain.caret) + now.slice(head);
   if (
     rest === plain.text &&
-    (!wrote ||
-      (key.endsWith("Enter") && BEGINS.test(wrote) && BEGINNING.test(line.text)))
+    (!wrote || (key.endsWith("Enter") && BEGINS.test(wrote) && BEGINNING.test(block)))
   )
     return;
   fail("record", `${label}: ${JSON.stringify(was)} -> ${JSON.stringify(now)}`);
 }
+
+/** Add a line below the block `field`'s draft ends in, as a person would: close a code
+ * block that is open, then press Return until a word typed stands outside every block. */
+function checkLeave(field, label, fail) {
+  const { view } = field;
+  const text = () => view.state.doc.toString();
+  const end = () => view.dispatch({ selection: { anchor: view.state.doc.length } });
+  end();
+  const open = openFence(text());
+  if (open) {
+    const { lines } = previewInfo(view.state);
+    if (![...lines.values()].some((cls) => cls.includes("lf-md-code-unclosed")))
+      fail("leave", `${label}: ${JSON.stringify(text())} looks closed`);
+    field.press("Shift-Enter");
+    field.type(open.token.markup);
+  }
+  for (let presses = 0; presses < 9; presses++) {
+    field.press("Shift-Enter");
+    const last = placedMarkdownTokens(`${text()}Zed`).filter(
+      ({ token }) => token.level === 0 && token.type === "paragraph_open",
+    );
+    if (last.some(({ from }) => from === text().length)) return;
+  }
+  fail("leave", `${label}: no way out of ${JSON.stringify(text())}`);
+}
+/** The code block that takes the next word typed at the end of `source`, for want of a
+ * closing line. */
+const openFence = (source) =>
+  placedMarkdownTokens(/(?:^|\n)[\s>]*$/.test(source) ? `${source}x` : source).find(
+    ({ token, to, markers }) =>
+      token.type === "fence" && to >= source.length && markers.length < 2,
+  );
 
 // Deterministic bounded-exhaustive shapes spanning every block grammar form, container
 // nesting, gap count, and inline mark so every combination is guaranteed to run.
@@ -848,12 +1028,14 @@ test("every key at every caret records what a plain text box would", async () =>
   report();
 });
 
-test("blank lines stand outside a list", async () => {
-  // Blank lines between loose list items stand outside `.lf-md-item` block wrappers.
+test("blank lines stand outside a list or an empty quote", async () => {
+  // The words typed on one stand at the margin, so its caret does too.
   for (const loose of [
     "- First\n\n- Second",
     "- First\n\n\n- Second",
     "1. One\n\n2. Two",
+    ">\n\nWords",
+    "> > \n\n\nWords",
   ]) {
     const f = await draftField(loose, 0, true);
     const { boxes } = previewInfo(f.view.state);
@@ -862,12 +1044,15 @@ test("blank lines stand outside a list", async () => {
       const line = doc.line(ln);
       if (line.text.trim()) continue;
       const wrapped = boxes.some(
-        (b) => /\blf-md-item\b/.test(b.cls) && b.from <= line.from && line.to <= b.to,
+        (b) =>
+          /\blf-md-(?:item|quote)\b/.test(b.cls) &&
+          b.from <= line.from &&
+          line.to <= b.to,
       );
       assert.equal(
         wrapped,
         false,
-        `blank line ${ln} in ${JSON.stringify(loose)} must not be wrapped by .lf-md-item`,
+        `blank line ${ln} in ${JSON.stringify(loose)} stands in a box`,
       );
     }
   }
@@ -913,10 +1098,11 @@ test("a list's inset shows only with its bullet or number", async () => {
     }
   }
   // Typed below an item, a line indented to go on with it stands in its inset, and a
-  // nested item's as typed from its marker's start until the marker's space.
+  // nested item's as typed from its marker's start until the marker's space. Words with no
+  // indent go on with the item too, as they do on GitHub.
   const field = await draftField("- milk\n");
   for (const [ch, items] of /** @type {const} */ ([
-    [" ", 0],
+    [" ", 1],
     [" ", 1],
     ["-", 0],
     [" ", 2],
@@ -1072,6 +1258,14 @@ test("the field's keys keep their promises over generated drafts", async () => {
         assert.fail(`${named()} threw ${error.stack}`);
       }
     }
+    if (n % 4 === 0)
+      checkLeave(await draftField(view.state.doc.toString()), named(), fail);
+    for (let was = null; was !== view.state.doc;) {
+      was = view.state.doc;
+      field.press("Mod-z");
+    }
+    if (view.state.doc.toString() !== source)
+      fail("undo all", `${named()}: ${JSON.stringify(view.state.doc.toString())}`);
   }
   report();
 });

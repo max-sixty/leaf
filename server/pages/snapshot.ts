@@ -75,9 +75,11 @@ export interface CapturePageSnapshotOptions {
   readonly tx?: PageTransactionHandle | undefined;
   readonly publication?: ServedReading["publication"] | undefined;
   readonly preview?: ServedReading["preview"] | undefined;
-  readonly release?: string | undefined;
   readonly drafts?: DraftsReading | undefined;
   readonly files?: Readonly<Record<string, GrantedFileEntry>> | undefined;
+  /** Let the page's requests read the files bound to it, which no copy that leaves the
+   *  machine may. */
+  readonly readsFiles?: boolean | undefined;
   readonly sourceError?: string | null | undefined;
 }
 
@@ -297,7 +299,6 @@ export const capturePageSnapshot = Effect.fn("snapshot.capturePageSnapshot")(fun
           next_transition_at: null,
         },
         reading: readingToken,
-        ...(options.release !== undefined ? { release: options.release } : {}),
       };
     });
 
@@ -306,6 +307,7 @@ export const capturePageSnapshot = Effect.fn("snapshot.capturePageSnapshot")(fun
   const source: PageSource = {
     pageDir: canonicalDir,
     writable: false,
+    readsFiles: options.readsFiles ?? false,
     dataResources,
     activeRevision: Effect.succeed(revision),
     revisionNames: Effect.succeed(revisionNames),

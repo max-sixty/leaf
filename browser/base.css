@@ -179,14 +179,20 @@
   syntax: "*";
   inherits: false;
 }
-/* What a mark drawn on a box is drawn with (element-marks.css): its gap, band, ink, the
- * room it keeps past the box and the edge its band ends at, its reach over a list
- * marker, and how far the aim's veil spreads past the band and shifts. None inherits, so a box
- * inside a marked one is marked only as it is itself, and marking a box restyles that box
- * alone: one that inherited would restyle every element of a long text document each time
- * ⌥ aimed at it. The gap is a length so a box's edge stated as `0` reaches the brackets'
- * `calc` as `0px` (untyped, a unitless `0` invalidates the clip polygon). The room is a
- * length too, so scripts read it in pixels (dom/geometry.js, `markedBox`). */
+/* What a mark drawn on a box is drawn with (element-marks.css): its gap, the gap its
+ * box's kind gives it where there is room, its band, ink, the room it keeps past the box
+ * and the edge its band ends at, its reach over a list marker, and how far the aim's veil
+ * spreads past the band and shifts. None inherits, so a box inside a marked one is marked
+ * only as it is itself, and marking a box restyles that box alone: one that inherited
+ * would restyle every element of a long text document each time ⌥ aimed at it. The gap is
+ * a length so a box's edge stated as `0` reaches the brackets' `calc` as `0px` (untyped,
+ * a unitless `0` invalidates the clip polygon). The room is a length too, so scripts read
+ * it in pixels (dom/geometry.js, `markedBox`). */
+@property --lf-kind-gap {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
 @property --lf-band-gap {
   syntax: "<length>";
   inherits: false;
@@ -200,6 +206,10 @@
   syntax: "*";
   inherits: false;
 }
+@property --lf-band-between {
+  syntax: "*";
+  inherits: false;
+}
 @property --lf-band-room {
   syntax: "<length>";
   inherits: false;
@@ -209,14 +219,6 @@
   syntax: "<length>";
   inherits: false;
   initial-value: 0px;
-}
-/* Where a mark stands while a clip round its box would cut it outside
- * (element-marks.css, `[data-lf-flush]`), ahead of where the box says; set only while
- * that stamp is in force, which is how the runtime tells (dom/geometry.js,
- * `clipsMarks`). It doesn't inherit, so a box inside a stamped one answers for itself. */
-@property --lf-flush-at {
-  syntax: "*";
-  inherits: false;
 }
 @property --lf-band-from {
   syntax: "*";

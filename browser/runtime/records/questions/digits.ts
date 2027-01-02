@@ -1,26 +1,33 @@
 /* The digits that answer a widget's question.
 
    A widget's answers are the rows of its keys it marks `answer` (`/runtime/leaf.js`,
-   `withKeys`). Each has a digit, 1–9 in the widget's order, which gives it wherever the
+   `withKeys`). Each has a digit (lib/keys.ts, `answerDigits`), which gives it wherever the
    user is in the question: in the widget, or at anything that stands for the question
    (state/work/source.ts, `questionScope`), as the group round it does while they read its
-   evidence. An answer keeps its digit as a revision adds or drops others, and one that
-   arrives takes the first digit no answer standing has. */
+   evidence. An answer keeps its digit as a revision adds or drops others. */
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import { KeyRow } from "../../dom/keyboard/key-reading.js";
 import { KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
+import { answerDigits } from "../../lib/keys.js";
 
 const Answers = Schema.Array(KeyRow);
 
-// The commands in the order their digits count: those of `held` that stand keep theirs,
-// and each that came since takes the place of one that has gone, or else the next.
-const numbered = (answers: typeof Answers.Type, held: readonly string[]) => {
-  const commands = answers.map(({ command }) => command);
-  const arrived = commands.filter((command) => !held.includes(command));
-  const kept = held.map((command) =>
-    commands.includes(command) ? command : (arrived.shift() ?? command),
+const Digits = Schema.Record(Schema.String, Schema.String);
+
+// The digit of each command that has one, those in `held` keeping theirs.
+const numbered = (answers: typeof Answers.Type, held: typeof Digits.Type) => {
+  const digits = answerDigits(
+    answers.map(({ command, title, keys }) => {
+      const kept = held[command];
+      return { title, keys: kept === undefined ? keys : [...keys, kept] };
+    }),
   );
-  return [...kept, ...arrived];
+  return Object.fromEntries(
+    answers.flatMap(({ command }, at) => {
+      const digit = digits[at];
+      return digit === undefined ? [] : [[command, digit]];
+    }),
+  );
 };
 
 const Pressed = { command: Schema.String, binding: Schema.NullOr(Schema.String) };
@@ -37,21 +44,21 @@ export const AnswerDigits = Html.component({
     title: Schema.NullOr(Schema.String),
     answers: Answers,
   }),
-  model: Schema.Struct({ digits: Schema.Array(Schema.String) }),
+  model: Digits,
   message: DigitsMessage,
   events: DigitsEvents,
 }).make({
-  init: ($) => ({ digits: numbered($.props.answers, []) }),
+  init: ($) => numbered($.props.answers, {}),
   onPropsChange: () => DigitsMessage.Changed(),
   update: {
-    Changed: ($) => $.set({ digits: numbered($.props.answers, $.model.digits) }),
+    Changed: ($) => $.set(numbered($.props.answers, $.model)),
     Keyed: ($, pressed) => $.emit(DigitsEvents.Pressed(pressed)),
   },
-  view: (h, { digits }) => {
+  view: (h, digits) => {
     const { question, of, title, answers } = h.props;
     const rows = answers.map((answer) => {
-      const digit = digits.indexOf(answer.command) + 1;
-      return { ...answer, keys: digit <= 9 ? [String(digit)] : [] };
+      const digit = digits[answer.command];
+      return { ...answer, keys: digit === undefined ? [] : [digit] };
     });
     return KeyScopeRows(h, {
       props: { scope: { scope: question, of, title, stands: "around", rows } },

@@ -52,6 +52,25 @@ describe("commands/page-reference (production main.ts CLI, refusals, and EPIPE)"
           "diff",
           "monitoring",
         ]);
+        const available = parsed["$available-packages"] as ReadonlyArray<{
+          readonly name: string;
+          readonly installed: boolean;
+          readonly description: string;
+          readonly entries: ReadonlyArray<string>;
+        }>;
+        assert.isTrue(Array.isArray(available));
+        const availableNames = new Set(available.map((pkg) => pkg.name));
+        for (const omitted of ["default", "reading", "diff", "monitoring"]) {
+          assert.isFalse(availableNames.has(omitted), omitted);
+        }
+        const diagram = available.find((pkg) => pkg.name === "diagram");
+        assert.isDefined(diagram);
+        assert.strictEqual(diagram!.installed, false);
+        assert.isAbove(diagram!.description.length, 0);
+        assert.include(diagram!.entries, "lf-diagram");
+        const uiTheme = available.find((pkg) => pkg.name === "ui");
+        assert.isDefined(uiTheme);
+        assert.deepStrictEqual(uiTheme!.entries, []);
 
         // Exact top-level key lookup via variadic [name...]
         const scoped = yield* runMainCli([
@@ -73,6 +92,17 @@ describe("commands/page-reference (production main.ts CLI, refusals, and EPIPE)"
         assert.deepStrictEqual(scopedJson["lf-options"], parsed["lf-options"]);
         assert.deepStrictEqual(scopedJson["lf-option"], parsed["lf-option"]);
         assert.deepStrictEqual(scopedJson["$instructions"], parsed["$instructions"]);
+
+        const availableOnly = yield* runMainCli([
+          "page",
+          "reference",
+          pageDir,
+          "$available-packages",
+        ]);
+        assert.strictEqual(availableOnly.exitCode, 0, availableOnly.stderr);
+        assert.deepStrictEqual(JSON.parse(availableOnly.stdout.trim()), {
+          "$available-packages": available,
+        });
 
         const canonPageDir = yield* fs.realPath(pageDir);
         // Unknown key from a bundled package refuses (exit 1) with exact `leaf page init --package` hint
@@ -97,16 +127,68 @@ describe("commands/page-reference (production main.ts CLI, refusals, and EPIPE)"
         // Unknown key from an installed package also hints `leaf page init --package`
         const xdgState = pathService.join(tmp, "xdg-state");
         const installedSnap = pathService.join(tmp, "installed-kit");
-        yield* fs.makeDirectory(installedSnap, { recursive: true });
+        yield* fs.makeDirectory(pathService.join(installedSnap, "instructions"), {
+          recursive: true,
+        });
+        yield* fs.writeFileString(
+          pathService.join(installedSnap, "instructions", "author.md"),
+          "Use custom-kit for custom widgets.\n",
+        );
         yield* fs.writeFileString(
           pathService.join(installedSnap, "registry.json"),
           JSON.stringify({
             "lf-custom-widget": { description: "Custom installed widget." },
           }),
         );
+        const brokenSnap = pathService.join(tmp, "broken-kit");
+        yield* fs.makeDirectory(brokenSnap, { recursive: true });
+        yield* fs.writeFileString(
+          pathService.join(brokenSnap, "registry.json"),
+          "{not json",
+        );
+        const unreadableSnap = pathService.join(tmp, "unreadable-kit");
+        yield* fs.makeDirectory(unreadableSnap, { recursive: true });
+        const unreadableReg = pathService.join(unreadableSnap, "registry.json");
+        yield* fs.writeFileString(unreadableReg, "{}");
+        yield* fs.chmod(unreadableReg, 0o000);
+        yield* Effect.addFinalizer(() =>
+          fs.chmod(unreadableReg, 0o644).pipe(Effect.ignore),
+        );
         const namesDir = pathService.join(xdgState, "leaf", "packages", "names");
         yield* fs.makeDirectory(namesDir, { recursive: true });
         yield* fs.symlink(installedSnap, pathService.join(namesDir, "custom-kit"));
+        yield* fs.symlink(brokenSnap, pathService.join(namesDir, "broken-kit"));
+        yield* fs.symlink(unreadableSnap, pathService.join(namesDir, "unreadable-kit"));
+        const withInstalled = yield* runMainCli(
+          ["page", "reference", pageDir, "$available-packages"],
+          { env: { XDG_STATE_HOME: xdgState } },
+        );
+        assert.strictEqual(withInstalled.exitCode, 0, withInstalled.stderr);
+        const withInstalledList = (
+          JSON.parse(withInstalled.stdout.trim()) as {
+            readonly "$available-packages": ReadonlyArray<{
+              readonly name: string;
+              readonly installed: boolean;
+              readonly description: string;
+              readonly entries: ReadonlyArray<string>;
+              readonly contracts: ReadonlyArray<string>;
+            }>;
+          }
+        )["$available-packages"];
+        assert.deepStrictEqual(
+          withInstalledList.find((pkg) => pkg.name === "custom-kit"),
+          {
+            name: "custom-kit",
+            installed: true,
+            description: "Use custom-kit for custom widgets.",
+            entries: ["lf-custom-widget"],
+            contracts: [],
+          },
+        );
+        assert.isUndefined(withInstalledList.find((pkg) => pkg.name === "broken-kit"));
+        assert.isUndefined(
+          withInstalledList.find((pkg) => pkg.name === "unreadable-kit"),
+        );
         const missingInstalled = yield* runMainCli(
           ["page", "reference", pageDir, "lf-custom-widget"],
           { env: { XDG_STATE_HOME: xdgState } },
@@ -159,6 +241,7 @@ describe("commands/page-reference (production main.ts CLI, refusals, and EPIPE)"
         assert.include(help.stdout, "  $instructions?: {[key]: {[key]: string}}");
         assert.include(help.stdout, "  $modules?: {[key]: string}");
         assert.include(help.stdout, "  $data?: object");
+        assert.include(help.stdout, "  $available-packages?: AvailablePackage[]");
 
         // Usage error -> exit 2, JSON refusal on stdout (silent stderr when merged via LEAF_STDERR_APART=0)
         const usageErr = yield* runMainCli(["page", "reference", "--bogus", pageDir], {
@@ -222,7 +305,7 @@ describe("commands/page-reference (production main.ts CLI, refusals, and EPIPE)"
         // Newer protocol -> exit 1 on stdout with newer-protocol finding
         yield* fs.writeFileString(
           pathService.join(pageDir, LAYER_FILE),
-          JSON.stringify({ format: `leaf-layer/${KERNEL_PROTOCOL + 5}`, packages: [] }),
+          JSON.stringify({ format: "leaf-layer/999.0", packages: [] }),
         );
         const newer = yield* runMainCli(["page", "reference", pageDir]);
         assert.strictEqual(newer.exitCode, 1);

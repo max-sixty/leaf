@@ -809,8 +809,8 @@ export const Tabs = Html.component({
       select: (_, { id, scope, attrs, children }) => ({
         id: id ?? "",
         scope: scope || undefined,
-        side: attrs?.list === "side",
-        flowPage: attrs?.flow === "page",
+        side: attrs.list === "side",
+        flowPage: attrs.flow === "page",
         children,
       }),
     },
@@ -830,7 +830,7 @@ export const Tabs = Html.component({
           key: "views",
           props: {
             facts: h.reads.facts,
-            side: h.props.attrs?.list === "side",
+            side: h.props.attrs.list === "side",
             activeView: h.props.activeView ?? null,
             search: h.reads.search,
             children: h.props.children ?? [],

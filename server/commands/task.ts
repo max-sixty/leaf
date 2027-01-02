@@ -206,7 +206,7 @@ const taskCreateCommand = resultCommand(
     text: Flag.optional(
       Flag.String("text").pipe(
         Flag.withDescription(
-          "optional line the user reads (such as what you are doing with running, or what the task waits on with on_hold)",
+          "optional line the user reads (such as what you are doing with running, or what the task waits on with on_hold, shown after “Waiting on”)",
         ),
       ),
     ),
@@ -260,7 +260,7 @@ const taskStatusCommand = resultCommand(
     text: Flag.optional(
       Flag.String("text").pipe(
         Flag.withDescription(
-          "a line the user reads: required with failed and dropped (why it ended); optional with running (what you are doing), on_hold (what it waits on), done (where the result is), waiting, or later",
+          "a line the user reads: required with failed and dropped (why it ended); optional with running (what you are doing), on_hold (what it waits on, shown after “Waiting on”), done (where the result is; shown in Tasks, not in the thread), waiting, or later",
         ),
       ),
     ),

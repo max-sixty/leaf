@@ -13,6 +13,7 @@ import {
   currentWritingPlace,
   draftsAtom,
   loadDraft,
+  moveDraft,
   replyContext,
   resumeWritingPlace,
   rewriteContext,
@@ -92,6 +93,93 @@ effectTest("one shared draft edit is appended once across tabs", () =>
     assert.equal(server.readDrafts().drafts[ctx], undefined);
     assert.equal(tab.draft(ctx), null);
   }),
+);
+
+effectTest("typing saves a draft about once a second", () =>
+  Effect.gen(function* () {
+    clearBrowserStorage();
+    const server = createPageServer({ html: LONG_HTML });
+    const tab = yield* openTab(server);
+    yield* tab.settle();
+    const saves = () => tab.requests.filter((r) => r.path === "/api/draft").length;
+    const opening = saves();
+
+    const words = "Fit the south bracket.";
+    for (let typed = 1; typed <= words.length; typed++) {
+      saveDraft(PAGE_DRAFT, words.slice(0, typed));
+      yield* tab.advance(100);
+    }
+    yield* tab.settle();
+    assert.equal(server.readDrafts().drafts[PAGE_DRAFT]?.text, words);
+    const typing = saves() - opening;
+    assert.ok(
+      typing <= 4,
+      `${words.length} letters in 2.2 seconds took ${typing} saves`,
+    );
+  }),
+);
+
+effectTest(
+  "a draft's end, a move and a page hidden wait for no gap between saves",
+  () =>
+    Effect.gen(function* () {
+      clearBrowserStorage();
+      const server = createPageServer({ html: LONG_HTML });
+      const tab = yield* openTab(server);
+      const stored = (ctx) => server.readDrafts().drafts[ctx]?.text;
+      const ctx = passageCtx();
+      saveDraft(ctx, "Kept earlier.", passagePayload());
+      yield* tab.settle();
+
+      // The words a draft takes in stand on the server as soon as the draft they leave ends.
+      saveDraft(PAGE_DRAFT, "T");
+      yield* tab.advance(0);
+      saveDraft(PAGE_DRAFT, "Typed");
+      moveDraft(ctx, PAGE_DRAFT, "Typed\n\nKept earlier.");
+      yield* tab.advance(0);
+      assert.equal(stored(ctx), undefined);
+      assert.equal(stored(PAGE_DRAFT), "Typed\n\nKept earlier.");
+      yield* tab.settle();
+
+      // So do words moved into a draft whose own words are on their way, whatever the user
+      // types after them.
+      saveDraft(ctx, "Kept too.", passagePayload());
+      yield* tab.settle();
+      const sending = tab.hold("/api/draft");
+      saveDraft(PAGE_DRAFT, "Typed on");
+      const typed = yield* Effect.promise(() => sending.next());
+      moveDraft(ctx, PAGE_DRAFT, "Typed on\n\nKept too.");
+      yield* tab.advance(0);
+      saveDraft(PAGE_DRAFT, "Typed on\n\nKept too. X");
+      yield* tab.advance(0);
+      assert.equal(stored(ctx), "Kept too.");
+      typed.continue();
+      sending.release();
+      yield* tab.advance(0);
+      assert.equal(stored(ctx), undefined);
+      assert.equal(stored(PAGE_DRAFT), "Typed on\n\nKept too. X");
+      yield* tab.settle();
+
+      // A draft put away while its words are on their way goes once they arrive.
+      const hold = tab.hold("/api/draft");
+      saveDraft(PAGE_DRAFT, "Put away");
+      const out = yield* Effect.promise(() => hold.next());
+      clearDraft(PAGE_DRAFT);
+      out.continue();
+      hold.release();
+      yield* tab.advance(0);
+      assert.equal(stored(PAGE_DRAFT), undefined);
+      yield* tab.settle();
+
+      saveDraft(PAGE_DRAFT, "A");
+      yield* tab.advance(0);
+      saveDraft(PAGE_DRAFT, "A phrase");
+      yield* tab.advance(0);
+      assert.equal(stored(PAGE_DRAFT), "A");
+      tab.setHidden(true);
+      yield* tab.advance(0);
+      assert.equal(stored(PAGE_DRAFT), "A phrase");
+    }),
 );
 
 effectTest("one shared options answer is recorded once across tabs", () =>

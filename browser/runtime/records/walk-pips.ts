@@ -78,8 +78,9 @@ const stopBar = <Msg>(h: Html.H<Msg>, stop: StopMark, current: boolean) =>
     .class("lf-stop")
     .attr("data-lf-stop", stop.mark)
     .attr("data-lf-current", current ? "" : undefined)
-    .attr("data-lf-working", stop.working ? "" : undefined)
     .children(
+      // The halo, round the pip rather than under the dot on its corner.
+      stop.working ? h.span.class("lf-stop-halo") : null,
       stop.unread
         ? h.span
             .class("lf-unread-dot")

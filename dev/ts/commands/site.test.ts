@@ -1,4 +1,4 @@
-/** Tests for `leaf-dev site` subcommands: carry, demo, previews, build, and verify. */
+/** Tests for `leaf-dev site` subcommands: demo, previews, build, and verify. */
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import * as http from "node:http";
@@ -51,15 +51,6 @@ import {
   websiteSession,
 } from "./_journey/website.ts";
 import { checkLinks, publishPages } from "./_site/build.ts";
-import { zipSync } from "fflate";
-import {
-  carryRelease,
-  fileCount,
-  savedTree,
-  unpackArtifactZip,
-  type WorkflowArtifact,
-  type WorkflowRun,
-} from "./_site/carry.ts";
 import { makeDemoWaiter, type WaitProcessHandle } from "./_site/demo.ts";
 import { bootstrapAssets, serveExamples } from "./_site/previews.ts";
 import {
@@ -99,171 +90,6 @@ const makeTempDir = useTempDirs("leaf-site-test-");
 afterEach(() => {
   mockNetworkInterfaces.fn = null;
   vi.restoreAllMocks();
-});
-
-const EMPTY_MANIFEST = {
-  scope: "1.1",
-  routes: { layer: [], session: [], files: [] },
-  pages: {},
-};
-
-const makeRelease = (root: string, release: string, count: number): string => {
-  fs.mkdirSync(path.join(root, "_leaf"), { recursive: true });
-  fs.writeFileSync(
-    path.join(root, SITE_MANIFEST),
-    JSON.stringify({ ...EMPTY_MANIFEST, release }),
-    "utf8",
-  );
-  for (let i = 0; i < count; i++) {
-    fs.writeFileSync(path.join(root, `file-${i}.txt`), `${release}-${i}`, "utf8");
-  }
-  return root;
-};
-
-describe("site carry", () => {
-  it("holds the live release beside its own", async () => {
-    const dir = makeTempDir();
-    const assets = makeRelease(path.join(dir, "new"), "new-release", 2);
-    const live = makeRelease(path.join(dir, "live"), "live-release", 2);
-    await Effect.runPromise(
-      carryRelease(assets, live, 10).pipe(Effect.provide(BunServices.layer)),
-    );
-
-    const carried = path.join(assets, "_leaf", "releases", "live-release");
-    expect(fs.readFileSync(path.join(carried, "file-0.txt"), "utf8")).toBe(
-      "live-release-0",
-    );
-    expect(
-      JSON.parse(fs.readFileSync(path.join(assets, SITE_MANIFEST), "utf8")),
-    ).toEqual({
-      ...EMPTY_MANIFEST,
-      release: "new-release",
-      carried: "/_leaf/releases/live-release",
-    });
-  });
-
-  it("refuses a live release whose manifest the Worker couldn't read", async () => {
-    const dir = makeTempDir();
-    const assets = makeRelease(path.join(dir, "new"), "new-release", 1);
-    const live = makeRelease(path.join(dir, "live"), "live-release", 1);
-    const before = fs.readFileSync(path.join(assets, SITE_MANIFEST), "utf8");
-    fs.writeFileSync(
-      path.join(live, SITE_MANIFEST),
-      JSON.stringify({ release: "live-release", pages: {} }),
-      "utf8",
-    );
-
-    const exit = await Effect.runPromiseExit(
-      carryRelease(assets, live, 10).pipe(Effect.provide(BunServices.layer)),
-    );
-    expect(Exit.isFailure(exit)).toBe(true);
-    expect(fs.readFileSync(path.join(assets, SITE_MANIFEST), "utf8")).toBe(before);
-    expect(fs.existsSync(path.join(assets, "_leaf", "releases"))).toBe(false);
-  });
-
-  it("refuses when combined releases exceed Cloudflare's file limit and leaves assets intact", async () => {
-    const dir = makeTempDir();
-    const assets = makeRelease(path.join(dir, "new"), "new-release", 3);
-    const live = makeRelease(path.join(dir, "live"), "live-release", 3);
-    const before = fs.readFileSync(path.join(assets, SITE_MANIFEST), "utf8");
-
-    const exit = await Effect.runPromiseExit(
-      carryRelease(assets, live, fileCount(assets) + fileCount(live) - 1).pipe(
-        Effect.provide(BunServices.layer),
-      ),
-    );
-    expect(Exit.isFailure(exit)).toBe(true);
-    expect(fs.readFileSync(path.join(assets, SITE_MANIFEST), "utf8")).toBe(before);
-    expect(fs.existsSync(path.join(assets, "_leaf", "releases"))).toBe(false);
-  });
-
-  const baseRun: WorkflowRun = {
-    id: 1,
-    path: ".github/workflows/publish-site.yaml",
-    event: "push",
-    head_branch: "main",
-    head_repository: { id: 42 },
-    repository: { id: 42 },
-  };
-  const artifact = (runId: number, extra: Partial<WorkflowArtifact> = {}) => ({
-    id: runId * 10,
-    name: "site-assets-live-release",
-    expired: false,
-    workflow_run: { id: runId },
-    ...extra,
-  });
-
-  const badVariants: ReadonlyArray<readonly [string, Partial<WorkflowRun>]> = [
-    ["head_repository", { head_repository: { id: 99 } }],
-    ["path", { path: ".github/workflows/ci.yaml" }],
-    ["event", { event: "pull_request" }],
-    ["head_branch", { head_branch: "feature" }],
-  ];
-
-  for (const [label, override] of badVariants) {
-    it(`rejects artifacts from runs differing in ${label}`, () => {
-      const runs = new Map<number, WorkflowRun>([
-        [1, { ...baseRun, ...override }],
-        [2, { ...baseRun, id: 2, event: "workflow_dispatch" }],
-      ]);
-      const run = (id: number) => runs.get(id)!;
-      expect(savedTree("live-release", [artifact(1)], run)).toBeNull();
-      expect(savedTree("live-release", [artifact(1), artifact(2)], run)).toBe(20);
-    });
-  }
-
-  it("skips expired artifacts and artifacts of another name", () => {
-    const run = (id: number): WorkflowRun => ({ ...baseRun, id });
-    expect(
-      savedTree(
-        "live-release",
-        [artifact(1, { expired: true }), artifact(2, { name: "site-assets-other" })],
-        run,
-      ),
-    ).toBeNull();
-  });
-
-  it("unpacks a single zstd-compressed tar (preserving hard links) and refuses multiple members", async () => {
-    const dir = makeTempDir();
-    const src = path.join(dir, "src");
-    fs.mkdirSync(path.join(src, "_leaf"), { recursive: true });
-    fs.writeFileSync(
-      path.join(src, "_leaf", "site.json"),
-      JSON.stringify({ release: "r1" }),
-    );
-    fs.writeFileSync(path.join(src, "a.js"), "export const v = 1;\n");
-    fs.linkSync(path.join(src, "a.js"), path.join(src, "b.js"));
-    const tarRun = Bun.spawnSync(["tar", "-cf", "-", "-C", src, "."]);
-    expect(tarRun.exitCode, tarRun.stderr.toString()).toBe(0);
-    const zipBytes = zipSync({
-      "site-assets.tar.zst": Bun.zstdCompressSync(tarRun.stdout),
-    });
-    const tree = path.join(dir, "tree");
-    await Effect.runPromise(
-      unpackArtifactZip(zipBytes, tree).pipe(Effect.provide(BunServices.layer)),
-    );
-    expect(fs.readFileSync(path.join(tree, "a.js"), "utf8")).toBe(
-      "export const v = 1;\n",
-    );
-    expect(fs.readFileSync(path.join(tree, "b.js"), "utf8")).toBe(
-      "export const v = 1;\n",
-    );
-    expect(
-      JSON.parse(fs.readFileSync(path.join(tree, "_leaf", "site.json"), "utf8")),
-    ).toEqual({ release: "r1" });
-
-    const twoMembers = zipSync({
-      "a.tar.zst": new Uint8Array([1]),
-      "b.tar.zst": new Uint8Array([2]),
-    });
-    await expect(
-      Effect.runPromise(
-        unpackArtifactZip(twoMembers, path.join(dir, "bad")).pipe(
-          Effect.provide(BunServices.layer),
-        ),
-      ),
-    ).rejects.toThrow("expected 1 archive member in artifact.zip, got 2");
-  });
 });
 
 /** The milliseconds each frame of `gif` shows, read by walking its blocks. */
@@ -593,7 +419,11 @@ describe("site verify", () => {
 
   it("formats startupLine, extracts shownIds, and reads builtRelease", async () => {
     const dir = makeTempDir();
-    makeRelease(dir, "abc123", 0);
+    fs.mkdirSync(path.join(dir, path.dirname(SITE_MANIFEST)), { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, SITE_MANIFEST),
+      JSON.stringify({ release: "abc123" }),
+    );
     expect(await Effect.runPromise(builtRelease(dir))).toBe("abc123");
 
     expect(
@@ -761,7 +591,6 @@ describe("site verify", () => {
                 payload: {
                   active: { revision: 1, url: "revisions/1.html" },
                   layer: { identity: "layer-1" },
-                  release,
                   browser: { basis: { through_seq: 3 } },
                   events: [],
                 },
@@ -773,7 +602,6 @@ describe("site verify", () => {
                 payload: {
                   active: { revision: 1, url: "revisions/1.html" },
                   layer: { identity: "layer-1" },
-                  release,
                   browser: { basis: { through_seq: 0 } },
                   events: [],
                 },

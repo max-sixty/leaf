@@ -1,13 +1,14 @@
 /**
  * End-to-end process tests for Claude Code's sandbox bridge through `bin/leaf`:
  * macOS `sandbox-exec` Seatbelt isolation, stdin/stdout/stderr separation,
- * dropped proxy connections executing at most once, and stdin that never ends.
+ * dropped proxy connections executing at most once, stdin that never ends, and another
+ * version's bridge already running.
  */
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem, type Path, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { type AddressInfo, connect, createServer, type Server } from "node:net";
 import { Claims } from "../agents/claims";
-import { BRIDGE_ADDRESS } from "../agents/schemas";
 import { collectStreamText } from "../commands/cli-test-helpers";
 import { readEvents } from "../records/events";
 import {
@@ -16,7 +17,9 @@ import {
   inDirectory,
 } from "../serving/serving-test-helpers";
 import { launcher } from "../storage/files";
+import { FileLock } from "./file-lock";
 import { runScrubbed, SCRUBBED_ENV } from "./launcher-test-helpers";
+import { readLeaseRecord } from "./leases";
 
 /**
  * A sandboxed Claude Code session whose hook before a `leaf` command left a bridge
@@ -47,11 +50,10 @@ const bridged = Effect.fn("test.bridged")(function* (state: {
     }),
   });
   assert.strictEqual(started.exitCode, 0, started.stderr);
-  const bridge = yield* BRIDGE_ADDRESS.read(`${leafHome}/bridge/claude-code.json`);
-  assert.isDefined(bridge, "bridge never published its address");
+  const bridge = yield* readLeaseRecord(`${leafHome}/bridge/claude-code.lease`);
   yield* Effect.addFinalizer(() =>
     Effect.sync(() => {
-      if (bridge != null) process.kill(bridge.pid, "SIGTERM");
+      if (typeof bridge?.["pid"] === "number") process.kill(bridge["pid"], "SIGTERM");
     }),
   );
 
@@ -68,7 +70,7 @@ const bridged = Effect.fn("test.bridged")(function* (state: {
     const stdout = yield* collectStreamText(child.stdout);
     return { exitCode: Number(yield* child.exitCode), stdout };
   }, Effect.timeout("15 seconds"));
-  return { env, leaf, runHeldOpen };
+  return { env, leaf, port: Number(bridge?.["port"]), runHeldOpen };
 });
 
 describe("platform/bridge-process (end-to-end bin/leaf through SandboxBridge)", () => {
@@ -109,11 +111,29 @@ describe("platform/bridge-process (end-to-end bin/leaf through SandboxBridge)", 
     ),
   );
 
+  it.live("a bridge whose address this Leaf can't read gives way to a new one", () =>
+    inDirectory(agentsLayer, (_dir, state) =>
+      Effect.gen(function* () {
+        const bridgeDir = `${state.XDG_STATE_HOME}/leaf/bridge`;
+        yield* FileSystem.FileSystem.use((fs) =>
+          fs.makeDirectory(bridgeDir, { recursive: true }),
+        );
+        const older = yield* FileLock.use((locks) =>
+          locks.supersede(`${bridgeDir}/claude-code.lease`, '{"socket": "elsewhere"}'),
+        );
+        const { env, leaf } = yield* bridged(state);
+        assert.isFalse(yield* older.stillNamed);
+        const version = yield* runScrubbed(leaf, ["--version"], { env });
+        assert.strictEqual(version.exitCode, 0, version.stderr);
+      }),
+    ),
+  );
+
   it.live("a command whose proxy connection drops after acceptance runs once", () =>
     inDirectory(agentsLayer, (dir, state) =>
       Effect.gen(function* () {
         const pageDir = yield* activatedPage(dir);
-        const { env, leaf } = yield* bridged(state);
+        const { env, leaf, port } = yield* bridged(state);
         const posted = readEvents(pageDir).pipe(
           Effect.map(
             (all) => all.filter((event) => event["text"] === "Said once").length,
@@ -123,41 +143,38 @@ describe("platform/bridge-process (end-to-end bin/leaf through SandboxBridge)", 
           yield* Effect.context<FileSystem.FileSystem | Path.Path>(),
         );
         let requests = 0;
+        let answers = true;
         const proxy = yield* Effect.acquireRelease(
-          Effect.sync(() =>
-            Bun.serve({
-              hostname: "127.0.0.1",
-              port: 0,
-              async fetch(request) {
-                requests += 1;
-                const { body } = await fetch(request.url, request);
-                const bridge = body!.getReader();
-                return new Response(
-                  new ReadableStream({
-                    async start(caller) {
-                      caller.enqueue((await bridge.read()).value);
-                      while ((await inPage(posted)) < requests) await Bun.sleep(5);
-                      await proxy.stop(true);
-                    },
-                  }),
-                );
-              },
-            }),
-          ),
-          (server) => Effect.promise(() => server.stop(true)),
+          Effect.callback<Server>((resume) => {
+            const server = createServer((caller) => {
+              requests += 1;
+              const bridge = connect(port, "127.0.0.1");
+              caller.on("error", () => {}).pipe(bridge);
+              bridge.once("data", async (answer) => {
+                if (answers) caller.write(answer);
+                while ((await inPage(posted)) < requests) await Bun.sleep(5);
+                caller.destroy();
+              });
+            }).listen(0, "127.0.0.1", () => resume(Effect.succeed(server)));
+          }),
+          (server) => Effect.sync(() => server.close()),
         );
-        const HTTP_PROXY = `http://127.0.0.1:${proxy.port}`;
-        const ran = yield* runScrubbed(
-          leaf,
-          [
-            ...["thread", "create", pageDir, "--element", "p1"],
-            ...["--title", "Once", "--text", "Said once"],
-          ],
-          { env: { ...env, HTTP_PROXY, http_proxy: HTTP_PROXY } },
-        );
-        assert.strictEqual(ran.exitCode, 1);
-        assert.include(ran.stderr, "bridge closed before the command finished");
-        assert.deepStrictEqual([requests, yield* posted], [1, 1]);
+        const HTTP_PROXY = `http://127.0.0.1:${(proxy.address() as AddressInfo).port}`;
+        for (const runs of [1, 2]) {
+          const ran = yield* runScrubbed(
+            leaf,
+            [
+              ...["thread", "create", pageDir, "--element", "p1"],
+              ...["--title", "Once", "--text", "Said once"],
+            ],
+            { env: { ...env, HTTP_PROXY, http_proxy: HTTP_PROXY } },
+          );
+          assert.strictEqual(ran.exitCode, 1);
+          assert.include(ran.stderr, "bridge closed before the command finished");
+          assert.deepStrictEqual([requests, yield* posted], [runs, runs]);
+          // The next drops before the client hears any of the bridge's answer.
+          answers = false;
+        }
       }),
     ),
   );

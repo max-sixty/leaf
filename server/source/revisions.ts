@@ -75,6 +75,7 @@ import {
   dependencyReference,
   posixExtname,
   resolveDependency,
+  resourceReference,
   resourceType,
 } from "./urls";
 import { REVISION_NAME_RE, revisionDocument, versionDocument } from "./page-paths";
@@ -262,8 +263,7 @@ export const revisionLabels = (
       labels[rev] = `v${version}`;
     } else {
       const earlier = stampedRevisions.findLastIndex((stampedRev) => stampedRev < rev);
-      labels[rev] =
-        earlier >= 0 ? `Unpublished after v${newest[earlier]!}` : "Unpublished";
+      labels[rev] = earlier >= 0 ? `Edited since v${newest[earlier]!}` : "Unnumbered";
     }
   }
   return labels;
@@ -403,6 +403,14 @@ const listPageFiles = Effect.fn("revisions.listPageFiles")(function* (
   }
   const widgets = yield* servedModules(pathService.join(pageDir, "page"), widgetFiles);
   return [...otherFiles, ...[...widgets.keys()].map((rel) => `/page/${rel}`)];
+});
+
+/** Whether `pathname` names one of the page's own files, which it serves with or without
+ *  their `page/`. */
+const isPageFile = Effect.fnUntraced(function* (pageDir: string, pathname: string) {
+  const pathService = yield* Path.Path;
+  const own = pathname.startsWith("/page/") ? pathname : `/page${pathname}`;
+  return (yield* statIfExists(pathService.join(pageDir, own)))?.type === "File";
 });
 
 const mediaFileError = Effect.fnUntraced(function* (
@@ -880,7 +888,8 @@ export const readRevisionManifestDigest = Effect.fn(
   return sha256Digest(manifestBytes);
 });
 
-/** Unserved or missing `/media/...` references. */
+/** Each reference that the page would answer with nothing: a file outside it, or one its
+ *  media lacks. One to another server is that server's to answer. */
 export const unansweredMedia = Effect.fn("revisions.unansweredMedia")(function* (
   refs: Iterable<string>,
   pageDir: string,
@@ -891,8 +900,9 @@ export const unansweredMedia = Effect.fn("revisions.unansweredMedia")(function* 
 > {
   const errors: Array<StructuredFinding> = [];
   for (const ref of [...new Set(refs)].sort()) {
-    const parsed = URL.parse(ref, "https://page.invalid");
-    const pathname = parsed !== null ? parsed.pathname : ref;
+    const local = resourceReference(ref, "/index.html");
+    const pathname = Result.isSuccess(local) ? local.success : ref;
+    if (pathname === null || (yield* isPageFile(pageDir, pathname))) continue;
     const err = yield* mediaFileError(pageDir, pathname, ref);
     if (err !== null) errors.push(err);
   }
@@ -910,11 +920,11 @@ export const uncapturedErrors = Effect.fn("revisions.uncapturedErrors")(function
   FileSystem.FileSystem | Path.Path
 > {
   const refused: Array<StructuredFinding> = [];
-  const media = new Set<string>(document.authoring.mediaRefs);
+  const refs = new Set<string>(document.resourceRefs);
   for (const target of analyzeDeliveredSheets(document, publicModules, refused)) {
-    if (target.startsWith(`/${MEDIA_DIR}/`)) media.add(target);
+    if (target.startsWith(`/${MEDIA_DIR}/`)) refs.add(target);
   }
-  refused.push(...(yield* unansweredMedia(media, pageDir)));
+  refused.push(...(yield* unansweredMedia(refs, pageDir)));
   return refused;
 });
 
@@ -1025,6 +1035,39 @@ export const readLatestHtml = Effect.fn("revisions.readLatestHtml")(function* (
   const { manifestRecord } = yield* readStoredManifest(pageDir, activation);
   const file = storedPath(pathService, pageDir, manifestRecord.html, "index.html");
   return new TextDecoder().decode(yield* readStoredBytes(pageDir, activation, file));
+});
+
+/** What one revision's document and its words' vocabulary are read from, for a reader of
+ *  many revisions (`page-history.ts`): `document` and `packages` name their contents, so
+ *  a reader that holds the same name already has the same reading. */
+export const storedDocument = Effect.fn("revisions.storedDocument")(function* (
+  pageDir: string,
+  activation: string,
+) {
+  const pathService = yield* Path.Path;
+  const cache = yield* RevisionCache;
+  const { manifestRecord } = yield* readStoredManifest(pageDir, activation);
+  const { html, layer, resources } = manifestRecord;
+  return {
+    document: html,
+    packages: JSON.stringify([
+      layer?.packages,
+      resources[PAGE_DECLARATIONS],
+      Object.keys(resources).filter((path) => PAGE_WIDGET_LOGICAL_RE.test(path)),
+    ]),
+    readHtml: Effect.map(
+      readStoredBytes(
+        pageDir,
+        activation,
+        storedPath(pathService, pageDir, html, "index.html"),
+      ),
+      (bytes) => new TextDecoder().decode(bytes),
+    ),
+    readRegistry: readRevisionArtifactByActivation(pageDir, activation).pipe(
+      Effect.flatMap((artifact) => cache.vocabulary(artifact, pageDir)),
+      Effect.map(({ registry }) => registry),
+    ),
+  };
 });
 
 const readRevisionArtifactByActivation = Effect.fnUntraced(function* (

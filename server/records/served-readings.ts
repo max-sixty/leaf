@@ -222,13 +222,14 @@ export const ServedWorkReason = named(
   Schema.NullOr(
     Schema.Literals([
       "awaiting_user",
+      "refused",
       "stopped",
       "quiet",
       "undelivered",
       "delivery_failed",
     ]),
   ),
-  "What a state leaves out (`work-status.ts`). Under `running`: `awaiting_user`, the agent's turn waits on the user in its own window. Under `waiting`: `awaiting_user`, an update that turn has not started waits behind the same window; `delivery_failed`, the harness gave up and handed it back. Under `stalled`: `stopped`, the turn that took it in was seen to end before answering, or the start on it no longer holds since its session's generation ended or another session took the page; `quiet`, another session's start or a delivery nothing has renewed within the working grace; `undelivered`, no turn has taken it in past the delivery grace, or while the session is away.",
+  "What a state leaves out (`work-status.ts`). Under `running`: `awaiting_user`, the agent's turn waits on the user in its own window. Under `waiting`: `awaiting_user`, an update that turn has not started waits behind the same window; `refused`, the harness refused a call of the turn that took it in, which the user can ask for there; `delivery_failed`, the harness gave up and handed it back. Under `stalled`: `stopped`, the turn that took it in was seen to end before answering, or the start on it no longer holds since its session's generation ended or another session took the page; `quiet`, another session's start or a delivery nothing has renewed within the working grace; `undelivered`, no turn has taken it in past the delivery grace, or while the session is away.",
 );
 export type ServedWorkReason = typeof ServedWorkReason.Type;
 
@@ -239,17 +240,35 @@ export const ServedOutcome = named(
 );
 export type ServedOutcome = typeof ServedOutcome.Type;
 
+export const ServedCall = named(
+  "Call",
+  Schema.Struct({
+    tool: Schema.String,
+    purpose: Schema.optionalKey(Schema.String),
+  }),
+  "A tool call that waits for the user, by its tool and the agent's own words for its purpose, never its command.",
+);
+export type ServedCall = typeof ServedCall.Type;
+
 export const ServedStep = named(
   "Step",
   Schema.Struct({
     kind: Schema.Literals(["working", "background", "awaiting_user"]),
     since: NullableString,
+    call: Schema.optionalKey(ServedCall),
   }),
-  "What the harness shows the session holding the page doing now: `working`, in the `background` once its turn has closed, or stopped at a dialog in its own window (`awaiting_user`). It is the session's, not the page's: no harness says which page or message a step is for, so every page the session holds carries the same one. The browser words each kind (`runtime/state/status-copy.js`).",
+  "What the harness shows the session holding the page doing now: `working`, in the `background` once its turn has closed, or stopped at a dialog in its own window (`awaiting_user`), and where the harness says it, the `call` the dialog asks about. It is the session's, not the page's: no harness says which page or message a step is for, so every page the session holds carries the same one. The browser words each kind (`runtime/state/status-copy.js`).",
 );
 export type ServedStep = typeof ServedStep.Type;
 
 // --- Activity & workflows ---
+
+export const ServedDoing = named(
+  "Doing",
+  Schema.Struct({ text: Schema.String, since: Schema.String }),
+  "What the agent said of a tool call, in its own words, and when it made the call.",
+);
+export type ServedDoing = typeof ServedDoing.Type;
 
 export const ActivityCounts = Schema.Struct({
   running: Schema.Int,
@@ -264,6 +283,10 @@ export const ActivityDetailSource = Schema.NullOr(
 
 const CompactActivityBase = {
   detail: Schema.String,
+  doing: doc(
+    Schema.optionalKey(Schema.NullOr(ServedDoing)),
+    "While `running` and the session works, the described call it is making in its open turn, or made last while it makes no other, where it is newer than `detail`; then it says what the agent is doing in place of `detail`. Null otherwise, and where the harness keeps no record of its calls.",
+  ),
   counts: doc(
     ActivityCounts,
     "The answers the agent owes, each counted once: as `undelivered` where no turn has taken its update in and nothing is at work on it, and otherwise by where its update stands.",
@@ -271,6 +294,10 @@ const CompactActivityBase = {
   ts: NullableString,
   next_transition_at: NullableString,
   step: Schema.NullOr(ServedStep),
+  refused: doc(
+    Schema.optionalKey(Schema.NullOr(ServedCall)),
+    "The call the harness refused in the last turn, while that turn owes an answer, or null.",
+  ),
 };
 
 const compactActivityBranches = <F extends Schema.Struct.Fields>(extra: F) =>
@@ -493,6 +520,40 @@ export const ServedActionWords = named(
 );
 export type ServedActionWords = typeof ServedActionWords.Type;
 
+export const ServedAsk = Schema.Struct({
+  events: doc(
+    Strings,
+    "The user's events that waited together, in the order they came.",
+  ),
+  settled: doc(
+    NullableString,
+    "The event that settled them: an answer, a `done`, what closed their thread for the agent, or the harness giving up.",
+  ),
+  stopped: doc(
+    NullableString,
+    "The user's resolve that took their thread off the list while the agent still owes them.",
+  ),
+});
+export type ServedAsk = typeof ServedAsk.Type;
+
+export const ServedTurnsResponse = named(
+  "TurnsResponse",
+  Schema.Struct({
+    events: Schema.Record(
+      Schema.String,
+      Schema.Struct({
+        thread: Schema.optionalKey(Schema.String),
+        withdrawn: Schema.optionalKey(Schema.Literal(true)),
+        action: Schema.optionalKey(ServedActionWords),
+        version: Schema.optionalKey(Schema.String),
+      }),
+    ),
+    asks: Schema.Array(ServedAsk),
+  }),
+  "The response `GET /api/turns` gives: what the server's folds make of the log that `GET /api/events` gives raw (`turns.ts`). Each event that is in a thread, was taken back, is an action or is a message since edited is in `events` by its id, with its thread, what the action did and the edit whose words the message now has (`contentVersion`). `asks` is each thing the agent was asked.",
+);
+export type ServedTurnsResponse = typeof ServedTurnsResponse.Type;
+
 const ThreadRef = Schema.NullOr(Schema.Struct({ id: Schema.String }));
 const CommentAbout = Schema.NullOr(logged("comment", "about"));
 const CommentHolds = Schema.NullOr(logged("comment", "holds"));
@@ -545,6 +606,57 @@ export const ServedHistoryRow = named(
   "One logged event as a history feed reads it (`facts.history`). Which of the optional fields a row carries follows its kind.",
 );
 export type ServedHistoryRow = typeof ServedHistoryRow.Type;
+
+export const ServedHistoryPassage = named(
+  "HistoryPassage",
+  Schema.Struct({
+    passage: doc(
+      Schema.Int,
+      "The passage's number, which it keeps as it is rewritten or moved.",
+    ),
+    tag: doc(Schema.String, "Its element's tag."),
+    id: doc(NullableString, "The nearest authored id, its own where it has one."),
+    words: doc(
+      Schema.String,
+      "Its words, apart from those of the passages inside it, which follow it in the list. Empty where they say everything.",
+    ),
+    says: Schema.optionalKey(
+      doc(
+        Schema.String,
+        "All it says, on one that holds other passages. On any other, `words` is that.",
+      ),
+    ),
+  }),
+  "One passage of a revision (`source/page-history.ts`).",
+);
+export type ServedHistoryPassage = typeof ServedHistoryPassage.Type;
+
+export const ServedHistoryRevision = named(
+  "HistoryRevision",
+  Schema.Struct({
+    revision: doc(Schema.Int, "The revision's number."),
+    activation: doc(Schema.String, "Its activation, `rN-<digest>`."),
+    ts: doc(Schema.String, "When it went live."),
+    splices: doc(
+      Schema.Array(
+        Schema.Struct({
+          at: doc(
+            Schema.Int,
+            "The first place taken out or put in, in this revision's list.",
+          ),
+          drop: doc(Schema.Int, "How many passages it takes out there."),
+          add: doc(
+            Schema.Array(ServedHistoryPassage),
+            "The passages it puts in their place.",
+          ),
+        }),
+      ),
+      "What turns the passages of the revision before into this one's, made in order. A passage both taken out and put in was rewritten, where its words differ, or else moved.",
+    ),
+  }),
+  "One revision of the page, as a line of `GET /api/history`.",
+);
+export type ServedHistoryRevision = typeof ServedHistoryRevision.Type;
 
 export const ServedMessageEdited = named(
   "MessageEdited",
@@ -615,6 +727,12 @@ const ServedAnswer = named(
       doc(
         Strings,
         "What the user answered a widget's question with in their own words, beside what `value` records (`$verbs.words`).",
+      ),
+    ),
+    removed: Schema.optionalKey(
+      doc(
+        Schema.Record(Schema.String, Schema.String),
+        "What the user picked that a revision has since taken off the page: the name each had when they picked it, by its id.",
       ),
     ),
     summary: Schema.optionalKey(

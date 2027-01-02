@@ -1361,9 +1361,9 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
             <section id="bg-message-questions">
               <h3>A message waiting on me</h3>
               <p>
-                Press Expand, then open Questions, and reply to the environment
-                question: Questions no longer counts it. Its Show opens the page thread.
-                Reset restores the question.
+                Point at the sample and press Expand, then open Questions, and reply to
+                the environment question: Questions no longer counts it. Its Show opens
+                the page thread. Reset restores the question.
               </p>
               <lf-sample
                 id="bg-message-question-sample"
@@ -1728,6 +1728,55 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
               press <strong>Turn on inspector</strong> there, do the same thing again,
               and open the inspector from the window's upper right. It lists what ran
               and what caused it.
+            </p>
+          </section>
+
+          <section id="bg-page-views">
+            <h2><strong>The page as a whole</strong></h2>
+            <p id="bg-page-views-guide">
+              In <strong>About this page</strong>, press <strong>Place</strong>. The
+              page stands in miniature, each part with a lane from its first day to now:
+              a tick where its words were rewritten, a dot where you spoke of it. Press
+              a part, or walk them with <kbd>↑</kbd> and <kbd>↓</kbd>, to read each
+              rewrite as a redline with what the agent was working on, and go on to the
+              thread, the revision or the place on the page.
+            </p>
+            <p id="bg-page-views-life">
+              Then turn to <strong>Life</strong>, where each column is a revision and
+              each stripe a passage. This page's first versions were short, so most of
+              its last column is new. Point at a stripe to read what it said and how
+              long it lasted. Press it, or walk with the arrow keys, to see each of its
+              wordings and go on to the page, the thread or the revision.
+            </p>
+          </section>
+
+          <section id="bg-time">
+            <h2><strong>The page over time</strong></h2>
+            <p id="bg-time-guide">
+              Press <strong>Time</strong> in About this page. Each line is a sitting:
+              your messages and choices stand on it, and the agent's work on each hangs
+              under it. Point at one, or Tab to the lines and step with <kbd>←</kbd> and
+              <kbd>→</kbd>, to read its story beside the page as it was then. The line
+              breaks where the page was on no screen, and a wait thins where the agent
+              was stopped, out of quota or waiting for you in its own window, which its
+              story names.
+            </p>
+          </section>
+
+          <section id="bg-unseen">
+            <h2><strong>What you haven’t seen yet</strong></h2>
+            <p id="bg-unseen-guide">
+              Stop here a moment, scroll away, and have the agent rewrite this paragraph
+              and add another to this section while neither is on your screen. Then
+              press
+              <strong>Unseen</strong> in About this page. The new paragraph is ringed in
+              blue and this one in amber, and what you stopped at has a strip that
+              stands out more the longer it was there. Point at a passage to read it,
+              this one as a redline, and press it to hold it. Walk what is new with
+              <kbd>↓</kbd> and <kbd>↑</kbd>, every passage with <kbd>→</kbd> and
+              <kbd>←</kbd>, and press <kbd>Enter</kbd> to go to the one held. What this
+              sample held before you came has no mark, since its log is older than the
+              record of your screen.
             </p>
           </section>
 
@@ -2539,7 +2588,9 @@ gallery/
                 <p class="bg-feature-elements">lf-age</p>
                 <h3>
                   <strong>Age</strong
-                  ><span class="bg-feature-detail">: how long ago, kept current</span>
+                  ><span class="bg-feature-detail"
+                    >: how far from now, kept current</span
+                  >
                 </h3>
               </hgroup>
               <p id="bg-age-line">
@@ -2548,10 +2599,15 @@ gallery/
                   >20 Nov 2026, 02:10 UTC</lf-age
                 >
               </p>
+              <p id="bg-age-day">
+                The sample move is on Saturday 30 January 2027
+                <lf-age id="bg-age-move" datetime="2027-01-30"></lf-age>
+              </p>
               <p id="bg-age-guide">
-                The line above holds the time its author wrote, and Leaf shows how long
-                ago that was. Rest the pointer on the age: the preview says when, in
-                your own zone. Select the line from “sample” to its end and press
+                The first line holds the time its author wrote, and Leaf shows how long
+                ago that was. The second counts days to or from a date. Rest the pointer
+                on the age: the preview says when, in your own zone. Select the first
+                line from “sample” to its end and press
                 <kbd>c</kbd>: the comment quotes the time as written, so it still finds
                 its passage after the age has grown.
               </p>
@@ -2897,10 +2953,10 @@ gallery/
               <p id="bg-topic-contents-guide">
                 Switch between Prepare and Operate: each index lists only that topic's
                 headings. In this narrow window, the index starts open below the tabs.
-                Follow “Save a snapshot” to reveal its closed details. Press Expand on a
-                wide screen: the same contents sits in the left margin as a reading map,
-                with labels on hover or focus. Narrow the window to bring the index back
-                below the tabs.
+                Follow “Save a snapshot” to reveal its closed details. Point at the
+                sample and press Expand on a wide screen: the same contents sits in the
+                left margin as a reading map, with labels on hover or focus. Narrow the
+                window to bring the index back below the tabs.
               </p>
               <lf-sample id="bg-topic-contents" label="topic contents" window>
                 <template id="bg-topic-contents-page" data-sample class="layout-column">
@@ -3208,9 +3264,10 @@ gallery/
                 <p id="bg-live-sample-guide">
                   Enter the practice page, accept its suggestion, and add a comment. Its
                   decisions and Threads belong to that page alone. Close any open
-                  controls and press <kbd>Escape</kbd> to return here. Try “Expand” to
-                  use the whole window, then “Collapse”; your choices and drafts stay.
-                  “Reset” clears the practice page.
+                  controls and press <kbd>Escape</kbd> to return here. Point at the
+                  practice page to show its controls, or tap them above it on a touch
+                  screen. Try “Expand” to use the whole window, then “Collapse”; your
+                  choices and drafts stay. “Reset” clears the practice page.
                 </p>
                 <lf-sample id="bg-live-sample" label="practice release note">
                   <template id="bg-live-sample-page" data-sample>

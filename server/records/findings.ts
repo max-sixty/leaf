@@ -486,6 +486,10 @@ const CHECK_TEMPLATES = {
     (_at, v: { readonly path: string }) => `no ${v.path}; write index.html first`,
     GUARANTEES.serves,
   ),
+  "skipped-log-lines": defineTemplate(
+    (_at, v: { readonly path: string; readonly lines: ReadonlyArray<number> }) =>
+      `${v.path} holds no event Leaf can read at line ${v.lines.join(", ")}; \`sed -n <line>p\` shows it`,
+  ),
   "not-utf8": defineTemplate(
     (_at, v: { readonly path: string; readonly error: string }) =>
       `${v.path} is not UTF-8: ${v.error}`,
@@ -851,16 +855,20 @@ const CHECK_TEMPLATES = {
     (_at, v: { readonly elements: ReadonlyArray<AuthoredBlock> }) =>
       `unpointable \u2014 a comment aimed at a block with no id lands on the whole of the element named: ${authoredBlocks(v.elements)}; give each block its own id`,
   ),
+  "no-data": defineTemplate(
+    (at, v: { readonly line: number; readonly source: string }) =>
+      `${lineAt(at, v.line)} has no data: ${formatQuoted(v.source)} holds no value; \`leaf data set PAGE ${v.source}\` stores one`,
+  ),
   "unreadable-data": defineTemplate(
     (_at, v: { readonly source: string; readonly error: string }) =>
       `data source ${formatQuoted(v.source)} is unreadable: ${v.error}`,
   ),
   "relocated-anchor": defineTemplate(
     (_at, v: { readonly thread: string; readonly element: string | null }) =>
-      `open thread ${v.thread} anchor no longer resolves; its revision moves it ` +
+      `the words open thread ${v.thread} quotes are gone, so it ` +
       (v.element !== null
-        ? `to element ${formatQuoted(v.element)}; your next reply in words in it has to say where it stands now: ${PLACEMENTS}`
-        : "to a detached thread; a reply in it with --quote or --element places it again"),
+        ? `stands on element ${formatQuoted(v.element)}, which needs no message only to place it; your next reply in words in it has to say where it stands now: ${PLACEMENTS}`
+        : "stands in Threads, off the page; your next reply in it places it again with --quote or --element"),
   ),
   "dropped-quote": defineTemplate(
     (
@@ -893,6 +901,31 @@ const CHECK_TEMPLATES = {
       v: { readonly element: string; readonly verb: string; readonly count: number },
     ) =>
       `${v.count} of the user's \`${v.verb}\` actions in #${v.element} no longer count, because its widget no longer declares that verb as they were recorded; put the verb and its fields back, or tell the user what they'll have to do again`,
+  ),
+  "unplaced-moves": defineTemplate(
+    (
+      _at,
+      v: {
+        readonly element: string;
+        readonly place: string;
+        readonly units: ReadonlyArray<string>;
+      },
+    ) =>
+      `the user moved ${v.units.map((unit) => `#${unit}`).join(", ")} to #${v.place} in #${v.element}, which the page no longer has, so each goes back to where your HTML has it; put #${v.place} back, write each where they would want it now, or tell them`,
+  ),
+  "unplaced-picks": defineTemplate(
+    (
+      _at,
+      v: {
+        readonly element: string;
+        readonly picks: Readonly<Record<string, string>>;
+      },
+    ) =>
+      `the user picked ${Object.entries(v.picks)
+        .map(([id, name]) => `\u201c${name}\u201d (#${id})`)
+        .join(
+          ", ",
+        )} in #${v.element}, which the page no longer has; it still shows what they picked, by that name and as no longer offered, and asks them again where they picked nothing else. Where you only renamed an option, give it its old id back`,
   ),
   "another-leaf-serving": defineTemplate(
     (

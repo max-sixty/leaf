@@ -642,7 +642,7 @@ test(
 );
 
 test(
-  "a press that goes to a thread's question frames it, in its card and in a phone's panel",
+  "a press that goes to a thread's question puts the caret in its card's reply, and frames it in a phone's panel",
   { tag: "@webkit" },
   async ({ browser, browserName, serve }) => {
     test.skip(browserName === "firefox", "iPhone viewport uses mobile touch emulation");
@@ -650,17 +650,29 @@ test(
     const { url } = await serve(QUEUE_PAGE, {
       events: askedThread(asked, "Weekly?", "Weekly or daily?", { element: "cadence" }),
     });
-    for (const [surface, device] of [
-      [".lf-margin-preview", {}],
-      [".lf-fp-view", devices["iPhone 15"]],
-    ] as const) {
-      const page = await openPage(await browser.newPage(device), url);
-      await fieldPress(page).click();
-      await expect(
-        page.locator(`${surface} .lf-msg[data-lf-event="${asked}-q"]:focus-visible`),
-      ).toBeVisible();
-      await page.close();
-    }
+    const desktop = await openPage(await browser.newPage(), url);
+    await fieldPress(desktop).click();
+    const card = desktop.locator(".lf-margin-preview");
+    const reply = card.locator("leaf-text");
+    await expect(reply).toBeFocused();
+    await expect(card.locator(`.lf-msg[data-lf-event="${asked}-q"]`)).toBeInViewport();
+    await desktop.keyboard.type("Yes, really weekly");
+    await expect(reply).toHaveJSProperty("value", "Yes, really weekly");
+    await desktop.close();
+
+    const skimming = await openPage(await browser.newPage(), url);
+    await fieldPress(skimming).click();
+    await expect(skimming.locator(".lf-margin-preview leaf-text")).toBeFocused();
+    await fieldPress(skimming).click();
+    await expect(skimming.locator("#channel-ask")).toBeFocused();
+    await skimming.close();
+
+    const phone = await openPage(await browser.newPage(devices["iPhone 15"]), url);
+    await fieldPress(phone).click();
+    await expect(
+      phone.locator(`.lf-fp-view .lf-msg[data-lf-event="${asked}-q"]:focus-visible`),
+    ).toBeVisible();
+    await phone.close();
   },
 );
 

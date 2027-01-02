@@ -6,7 +6,7 @@ import test from "node:test";
 import { HtmlLocator } from "effect/ui/html/testing";
 import { Locator, Story } from "effect/ui/testing";
 import { Component } from "/vendor/effect-ui.js";
-import "./boot.mjs";
+import { useBoot } from "./boot.mjs";
 import { freshKey, walkSource } from "/runtime/readings/authored-tree.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import { whenApplicationPresented } from "/runtime/state/semantic-state.js";
@@ -19,8 +19,10 @@ import { ANY, NumberRange } from "../../packages/default/widgets/filter-numbers.
 import { Options } from "../../packages/default/widgets/lf-options.js";
 import MinSize from "../fixtures/widgets/min-size-filter.ts";
 import { defineTestWidget } from "./test-widgets.mjs";
-import { drawSettled, mountTree } from "./mount-tree.mjs";
+import { drawSettled } from "./mount-tree.mjs";
 import { sceneTest, storyTest } from "./effect-test.mjs";
+
+const { mountTree } = useBoot();
 
 /** Acknowledge passive DOM observer mounts (`Filter.Watch`, `FilterNumbers.Drag`,
  *  `OpaqueMount`) drawn on the current scene view. */
@@ -522,6 +524,7 @@ test("NumberRange handles hover counts, drag, move, single-bar toggle, typed end
     label: "Cost",
     unit: "$",
     decimals: 2,
+    lang: "en",
     values: costs,
     left,
     range,
@@ -530,6 +533,7 @@ test("NumberRange handles hover counts, drag, move, single-bar toggle, typed end
     label: "Duration",
     unit: "min",
     decimals: 0,
+    lang: "en",
     values: durations,
     left: durations,
     range,
@@ -632,6 +636,56 @@ test("NumberRange handles hover counts, drag, move, single-bar toggle, typed end
     s.click(clear).emitted({ _tag: "Changed", range: ANY });
   });
 
+  // 2c. The range reads and writes its column's language, in any digits. Words that are no
+  // number there, such as one with the other marks, change nothing.
+  for (const [lang, shown, cases] of [
+    [
+      "en",
+      "1.50",
+      {
+        "1,200.50": 1200.5,
+        "1’200.50": 1200.5,
+        "1,200": 1200,
+        "1.200": 1.2,
+        "1,20,000": 120000,
+        "۱٬۲۰۰٫۵": 1200.5,
+        "１２００": 1200,
+        "1.2K": 1200,
+        "1.200,50": null,
+        "12,5": null,
+      },
+    ],
+    [
+      "de",
+      "1,50",
+      {
+        "1.200,50": 1200.5,
+        "1 200,50": 1200.5,
+        "1.200": 1200,
+        "1.200.000": 1200000,
+        "1,200": 1.2,
+        "1,200.50": null,
+        "28.12.2026": null,
+      },
+    ],
+    ["fr", "1,50", { "1\u202f200,50": 1200.5, "1 200": 1200 }],
+    ["de_DE", "1,50", { "1.200,50": 1200.5 }],
+    // A language the browser doesn't know writes as English does.
+    ["qaa", "1.50", { "1,200.50": 1200.5 }],
+  ])
+    sceneTest(NumberRange, { ...costProps(), lang }, (s) => {
+      ackMounts(s);
+      const from = HtmlLocator.role("textbox", { name: "Cost from" });
+      s.expect(from).toHaveValue(shown);
+      for (const [typed, read] of Object.entries(cases)) {
+        s.type(from, typed);
+        s.fire(from, "change", {}).emitted({
+          _tag: "Changed",
+          range: { from: read, to: null },
+        });
+      }
+    });
+
   // 3. Filter status reports blank rows excluded by active numeric range and hides them.
   filterScene(
     makeFilterProps(RUNS_HTML, {
@@ -732,6 +786,7 @@ test("Story.explore: NumberRange never emits inverted ranges and always clears h
       label: "Duration",
       unit: "min",
       decimals: 0,
+      lang: "en",
       values: durations,
       left: durations,
       range: { from: 4, to: 8 },

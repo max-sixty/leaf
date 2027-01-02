@@ -2,10 +2,11 @@
  * `leaf page reference PAGE [NAME...]` CLI command.
  *
  * Prints the candidate vocabulary PAGE/index.html is checked against (elements,
- * CSS selector idioms, `$` layer facts including `$data.contracts`, and
- * `$instructions` grouped by audience then package in layer precedence order)
- * as one JSON object on stdout, or only the named exact top-level keys when
- * `NAME` arguments are given.
+ * CSS selector idioms, `$` layer facts including `$data.contracts`,
+ * `$instructions` grouped by audience then package in layer precedence order,
+ * and unselected optional packages under `$available-packages`) as one JSON
+ * object on stdout, or only the named exact top-level keys when `NAME`
+ * arguments are given.
  */
 import { Effect } from "effect";
 import { Argument, Command } from "effect/cli";

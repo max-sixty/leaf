@@ -72,9 +72,13 @@ Every kept case costs time and money on each later run. So `evals/` keeps a case
 for a user-visible outcome of a shipped workflow that no check or test catches,
 with the grader controls it needs (`evals/README.md`, "Case format"), and drops
 it once code or a check catches that outcome. Most instruction changes keep no
-case, and one that nearly fits a kept case extends it. Maintainer guidance
-keeps a case for a decision that would be costly to lose and that a later edit
-could drop without anyone noticing.
+case, and one that nearly fits a kept case extends or tightens it. The cases of
+a temporary A/B stay out of `evals/` unless one meets that bar. Where several
+do, keep one for each independent way the workflow can fail. When two would fail
+for the same reason, keep the harder, such as revising an existing page rather
+than writing a new one. Maintainer guidance keeps a case for a decision that
+would be costly to lose and that a later edit could drop without anyone
+noticing.
 
 Give a case's subject the task, context, tools and handoff it would receive in normal
 use, with only the fixture facts the case needs, and keep grading criteria and harness

@@ -92,8 +92,9 @@ the name the part had when they commented.
 A part's record holds:
 
 - **`id`** is all you are told, so have it say which part, without spaces: `cell:12-40`,
-  or a place such as `at:-0.7436,0.1318` where the user can zoom. Leaf ignores one whose
-  prefix `visual` doesn't list.
+  or a place such as `at:-0.7436,0.1318` where the user can zoom. Name a bar or a node for
+  what it shows, as `bar:loft`, since a bar added before `bar:9` would take its comments.
+  Leaf ignores an id whose prefix `visual` doesn't list.
 - **`element`** is the empty box the brackets close on. Leaf asks again after a box
   changes, so change one only when it moves. Boxes pile up unless you clear them before
   sending `lf-layout`, as `moveTo` does. Do both after a zoom too. Leaf scrolls to a

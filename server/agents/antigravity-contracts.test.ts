@@ -18,7 +18,7 @@ import { activateSource } from "../records/activation";
 import { readEvents } from "../records/events";
 import { readObservations } from "../records/observations";
 import { appendComment, appendEvent } from "../records/test-helpers";
-import { keyCookieSpec } from "../serving/security";
+import { keyCookies } from "../serving/security";
 import { PageServices } from "../serving/service-record";
 import { isRunningLeaf, installProvenance, provenanceLabel } from "../source/layer";
 import { canonicalPath } from "../storage/files";
@@ -551,7 +551,9 @@ describe("agents/antigravity contracts", () => {
             assert.strictEqual(cont["decision"], "continue");
             assert.isFalse(isTurnClosed(yield* sessions.readLifecycle(sid)));
             assert.deepStrictEqual(yield* stop(sid, "USER_CANCELED"), {});
-            assert.isTrue(isTurnClosed(yield* sessions.readLifecycle(sid)));
+            const cancelled = yield* sessions.readLifecycle(sid);
+            assert.isTrue(isTurnClosed(cancelled));
+            assert.propertyVal(cancelled?.turn, "cut", true);
 
             // It holds a turn only once.
             const held = (executionNum: number) =>
@@ -1429,15 +1431,16 @@ if (c.e) process.stderr.write(c.e); if (c.o) process.stdout.write(c.o); process.
     () =>
       withDir("leaf-agy-misc-", (dir, fs, p) =>
         Effect.gen(function* () {
-          const framed = ["none", true, true];
-          const plain = ["lax", false, false];
+          const plain = [["lax", false, false]];
+          const framed = [["none", true, true]];
+          const local = [...plain, ...framed];
           for (const [host, dest, site, want] of [
-            ["127.0.0.1:41234", "iframe", "same-site", framed],
+            ["127.0.0.1:41234", "iframe", "same-site", local],
             ["localhost:41234", "frame", "cross-site", framed],
-            ["LOCALHOST:41234", "iframe", "same-site", framed],
-            ["[::1]:41234", "iframe", "same-site", framed],
-            ["[::1]", "iframe", "same-site", framed],
-            ["[::ffff:127.0.0.1]:80", "iframe", "same-site", framed],
+            ["LOCALHOST:41234", "iframe", "same-site", local],
+            ["[::1]:41234", "iframe", "same-site", local],
+            ["[::1]", "iframe", "same-site", local],
+            ["[::ffff:127.0.0.1]:80", "iframe", "same-site", local],
             ["127.0.0.1:41234", "document", "none", plain],
             ["example.tail.ts.net:41234", "iframe", "same-site", plain],
             ["evil@localhost", "iframe", "same-site", plain],
@@ -1447,7 +1450,7 @@ if (c.e) process.stderr.write(c.e); if (c.o) process.stdout.write(c.o); process.
             ["preview.example", "iframe", "cross-site", framed],
             ["preview.example", "document", "cross-site", plain],
           ] as const) {
-            const cookie = keyCookieSpec(
+            const cookies = keyCookies(
               "secret",
               Headers.fromInput({
                 host,
@@ -1456,8 +1459,12 @@ if (c.e) process.stderr.write(c.e); if (c.o) process.stdout.write(c.o); process.
               }),
               "http",
             );
-            assert.deepStrictEqual(
-              [cookie.sameSite, cookie.secure, cookie.partitioned],
+            assert.deepStrictEqual<unknown>(
+              cookies.map(([, , options]) => [
+                options?.sameSite,
+                options?.secure,
+                options?.partitioned ?? false,
+              ]),
               want,
             );
           }

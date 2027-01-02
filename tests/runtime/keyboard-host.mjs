@@ -17,7 +17,6 @@ import {
 import { TestHost } from "effect/ui/testing";
 import { HtmlPlay, TestGlobalEvents } from "effect/ui/html/testing";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
-import { documentContextFor } from "/runtime/base/document-context.js";
 import { currentLocationLayer } from "/runtime/dom/focus.js";
 import { Keys } from "/runtime/dom/keyboard/keyboard.js";
 import { KEY_SCOPE } from "/runtime/dom/keyboard/key-location.js";
@@ -25,7 +24,7 @@ import { KeyScopeRows, reportedKeys } from "/runtime/dom/keyboard/key-scopes.js"
 import { keyReading } from "/runtime/dom/keyboard/shown-keys.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
-import "./page-inputs.mjs";
+import { pageInputsLayer } from "./page-inputs.mjs";
 import { settled } from "./timing.mjs";
 
 const offers = createStateAtom(
@@ -66,16 +65,17 @@ export const OfferedKeys = Html.component({
 });
 
 /** Host the keyboard for the length of the test `t`, with a `view` that reports to it as
- *  the document's root draws one, drawn in `at`, and the `layer` its presses run in, and
- *  read what it reads now. A view that reports keys draws here: the keyboard hears only
- *  the views its own root draws.
+ *  the document's root draws one, drawn in `at`, and the `layer` its presses run in (over
+ *  explicit `base` context when supplied), and read what it reads now. A view that
+ *  reports keys draws here: the keyboard hears only the views its own root draws.
  * @param {{ after: (fn: () => unknown) => void }} t @param {any} [view] @param {any} [layer]
- * @param {Element} [at] */
+ * @param {Element} [at] @param {any} [base] */
 export async function hostKeyboard(
   t,
   view = null,
   layer = Layer.empty,
   at = document.createElement("div"),
+  base = documentRuntime.context,
 ) {
   const Root = Html.component({
     name: "Root",
@@ -92,12 +92,11 @@ export async function hostKeyboard(
       ]),
   });
   if (!at.isConnected) document.body.append(at);
+  const env = Layer.merge(pageInputsLayer, layer).pipe(
+    Layer.provideMerge(Layer.succeedContext(base)),
+  );
   const root = Effect.runFork(
-    Layer.launch(BrowserHost.mount(Root, {}, at)).pipe(
-      Effect.provide(Layer.merge(documentRuntime.layer, layer)),
-      // The services the document's root draws its views with, as a box's needs.
-      Effect.provideContext(documentContextFor(document)),
-    ),
+    Layer.launch(BrowserHost.mount(Root, {}, at)).pipe(Effect.provide(env)),
   );
   t.after(async () => {
     await Effect.runPromise(Fiber.interrupt(root));

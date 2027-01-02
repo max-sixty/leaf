@@ -3,13 +3,11 @@ import type { ServedState } from "../../../../browser/types/contract.js";
 import { canonical, FleetError, message } from "./command.ts";
 import { DIRECT, leaf, leafPages, type ListedPage } from "./harnesses.ts";
 
-/** Where the Fleet page is served, and the harness whose live session holds it. */
-export function fleetServer(
-  page: string,
-): Readonly<{ url: string; harness: string | null }> {
-  const { server, session_alive, harness } = JSON.parse(leaf(["page", "state", page]));
+/** The URL the Fleet page is served at. */
+export function fleetServer(page: string): string {
+  const { server } = JSON.parse(leaf(["page", "state", page]));
   if (!server?.url) throw notServing(page);
-  return { url: server.url, harness: session_alive ? harness : null };
+  return server.url;
 }
 
 const notServing = (page: string) =>

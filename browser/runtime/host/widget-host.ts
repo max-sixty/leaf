@@ -166,7 +166,7 @@ import {
   type PressMark,
 } from "./leaf-services.js";
 import { WidgetOutlets } from "../records/thread/outlets.js";
-import { placeAgain } from "../records/thread/anchor-placement.js";
+import { AnchorPlacement } from "../records/thread/anchor-placement.js";
 import {
   presentationClaims,
   type Claim,
@@ -537,7 +537,18 @@ const makeWidgetHostLayer = ({ region: named, ...identity }: WidgetHostKey) => {
         const publish =
           outputs && identity.id ? yield* outputProducer(identity) : () => {};
         return ({ reports }: { readonly reports: readonly unknown[] }) =>
-          Effect.sync(() => publish(Object.assign({}, ...reports)));
+          Effect.sync(() => {
+            const reported = Object.assign({}, ...reports);
+            publish(reported);
+            // A checking browser defines this before any page code runs, to judge what
+            // the widget reports by its declaration (render-probes/outputs.js), what no
+            // other widget could read included.
+            const { id: widget, tag } = identity;
+            window.lfOutputReported?.(
+              { widget, tag, outputs: reported },
+              outputs ?? {},
+            );
+          });
       }),
     ),
     // Work that finishes what the widget drew holds the seat's region, as a task
@@ -640,16 +651,11 @@ const WidgetHostLeaf = Html.component({
             : show
               ? undefined
               : invokes[0]?.id;
+      const reports = $.collected.flatMap(({ outputs }) => outputs ?? []);
       return $.emit(
         WidgetHostLeafEvent.HostChanged({ host: collectHost($.collected) }),
       ).run(
-        ...(hasOutputs
-          ? [
-              PublishOutputs.make({
-                reports: $.collected.flatMap(({ outputs }) => outputs ?? []),
-              }),
-            ]
-          : []),
+        ...(hasOutputs || reports.length > 0 ? [PublishOutputs.make({ reports })] : []),
         ...(ended === undefined ? [] : [TripsFamily.set(widget, { end: ended, at })]),
       );
     },
@@ -740,12 +746,10 @@ const widgetHostStatus = (
 // Has placement place every anchor again once a widget stands rendered, since a widget
 // held at the page's first draw stands placed while it still shows placeholders
 // (records/thread/anchor-placement.js, `placeAgain`).
-const PlaceAgain = Command.make("leaf/WidgetHostPlaceAgain", {}, () =>
-  Effect.sync(() => {
-    placeAgain();
-    return Component.noop;
-  }),
-);
+class PlaceAgain extends Command.Service<PlaceAgain>()(
+  "leaf/WidgetHostPlaceAgain",
+  {},
+) {}
 
 // A Stream that holds `claim` while a component's `subscriptions` issue it.
 const claiming = (claim: Claim) =>
@@ -1503,7 +1507,10 @@ export const widgetHostLayer = Layer.merge(
     Effect.gen(function* () {
       const errors = yield* Errors;
       const serverClient = yield* ServerClient;
-      return WidgetHostFeature.toLayer(makeWidgetHost(errors, serverClient));
+      const placement = yield* AnchorPlacement;
+      return WidgetHostFeature.toLayer(makeWidgetHost(errors, serverClient)).pipe(
+        Layer.provide(PlaceAgain.toLayer(() => Effect.sync(placement.placeAgain))),
+      );
     }),
   ),
 );

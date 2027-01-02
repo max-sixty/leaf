@@ -118,10 +118,8 @@ type TimelineReading = {
 const time = (value: string | null) =>
   value == null || value === "" ? null : Number(value);
 
-const attrOf = (
-  attrs: Readonly<Record<string, string>> | undefined,
-  name: string,
-): string | null => (attrs && Object.hasOwn(attrs, name) ? attrs[name]! : null);
+const attrOf = (attrs: Readonly<Record<string, string>>, name: string): string | null =>
+  Object.hasOwn(attrs, name) ? attrs[name]! : null;
 
 const lengthOf = (ms: number) => elapsed(ms < 60_000 ? Number(ms.toPrecision(3)) : ms);
 
@@ -131,7 +129,7 @@ const wholeLabel = ({ label, length }: TimelineEvent) =>
 /** Authored runs, lanes and events, from the widget's `{ attrs, children }` props, become
  *  the timeline's one ordered reading. */
 export function readTimeline(source: {
-  readonly attrs?: Readonly<Record<string, string>> | undefined;
+  readonly attrs: Readonly<Record<string, string>>;
   readonly children?: readonly SourceNode[] | undefined;
 }): TimelineReading {
   const problems: string[] = [];
@@ -404,7 +402,7 @@ const DeclareTimeline = Mount.make(
     Effect.gen(function* () {
       const readFrom = (children: readonly SourceNode[], start: string | undefined) =>
         readTimeline({
-          attrs: start === undefined ? undefined : { start },
+          attrs: start === undefined ? {} : { start },
           children,
         });
       let current = readFrom(initial.children, initial.start);
@@ -553,7 +551,7 @@ export const Timeline = Html.component({
   },
   view: (h, model) => {
     const reading = readTimeline(h.props);
-    const label = h.props.attrs?.label ?? "Timeline";
+    const label = h.props.attrs.label ?? "Timeline";
     const current = reading.steps.findIndex((step) => step.time === h.reads.time);
     const step = reading.steps[current];
     const stop = model.focusedStep ?? Math.max(current, 0);
@@ -654,11 +652,11 @@ export const Timeline = Html.component({
     // a stop before its controls in Tab order, unless its author gave it a stop.
     return renderHost(h, (root) =>
       root
-        .attr("tabindex", h.props.attrs?.tabindex ?? "-1")
+        .attr("tabindex", h.props.attrs.tabindex ?? "-1")
         .onMount(
           DeclareTimeline({
             children: h.props.children ?? NO_CHILDREN,
-            start: h.props.attrs?.start,
+            start: h.props.attrs.start,
             ruler: model.ruler,
           }),
         )

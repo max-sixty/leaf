@@ -12,7 +12,8 @@ import { ShowHeld, ThreadPlaces } from "/runtime/records/thread/deferred-updates
 import { OpenFirstUnread } from "/runtime/records/thread/read.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { mountRoot } from "/runtime/readings/effect-root.js";
-import { documentContextFor } from "/runtime/base/document-context.js";
+import { AnchorPlacement } from "/runtime/records/thread/anchor-placement.js";
+import { useBoot } from "./boot.mjs";
 import {
   ALONE,
   ThreadMessage,
@@ -31,9 +32,12 @@ import { servedGestureCases } from "../served.mjs";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { scopesNamed } from "/runtime/dom/keyboard/key-scopes.js";
 import { whenApplicationPresented } from "/runtime/state/semantic-state.js";
-import { mountChrome } from "./chrome-root.mjs";
-import { mountCard, serveThreads } from "./seated-threads.mjs";
+import { seatedThreads } from "./seated-threads.mjs";
 import { settled as drawn, turns } from "./timing.mjs";
+
+const boot = useBoot();
+const { mountChrome } = boot;
+const { mountCard, serveThreads } = seatedThreads(boot);
 
 // The acts a card drawn alone takes (`ThreadActions`): none the cases below press.
 const cardCommands = {
@@ -117,7 +121,7 @@ test("a thread card names its thread by the opening of its name, not its whole f
 // move an anchor asks it to (records/thread/anchor-placement.js, `placeAgain`), without
 // a paint of its own.
 test("a thread card's quote follows a renamed heading once placement places it again", async () => {
-  const { placeAgain } = await import("/runtime/records/thread/anchor-placement.js");
+  const placeAgain = () => boot.get(AnchorPlacement).placeAgain();
   pagePart("quoted-part", "First");
   const heading = document.querySelector("#quoted-part h2");
   const [thread] = serveThreads("quoted-part", [
@@ -141,7 +145,7 @@ test("a thread card's quote follows a renamed heading once placement places it a
 // The card quotes the words its thread is about where placement puts them, and follows
 // placement as the words leave the page, without the page being presented again.
 test("a thread card's quote follows placement as the quoted words leave the page", async () => {
-  const { placeAgain } = await import("/runtime/records/thread/anchor-placement.js");
+  const placeAgain = () => boot.get(AnchorPlacement).placeAgain();
   pagePart("quoted-words", "Part", "Alpha words");
   const [thread] = serveThreads("quoted-words", [
     {
@@ -703,7 +707,7 @@ test("the page presents a thread message once its code is dressed, and again aft
         '<pre style="--lf-code-block: 1"><code class="language-json">{"a": 1}\n</code></pre>',
       ),
       host,
-    ).pipe(Effect.provideContext(documentContextFor(document)), Scope.provide(scope)),
+    ).pipe(Effect.provideContext(boot.context), Scope.provide(scope)),
   );
   t.after(() => {
     void Effect.runFork(Scope.close(scope, Exit.void));
@@ -898,7 +902,7 @@ test("an agent edit swapping plain text and widget islands keeps the exact .lf-m
   const scope = Scope.makeUnsafe();
   const root = Effect.runSync(
     mountRoot(SeatedMessage, makeMsg("Plain first", 1, false), host).pipe(
-      Effect.provideContext(documentContextFor(document)),
+      Effect.provideContext(boot.context),
       Scope.provide(scope),
     ),
   );
@@ -992,7 +996,7 @@ test("ThreadMessage renders .lf-msg-leaves as plain text when unlinked and as a 
         },
       }),
       host,
-    ).pipe(Effect.provideContext(documentContextFor(document)), Scope.provide(scope)),
+    ).pipe(Effect.provideContext(boot.context), Scope.provide(scope)),
   );
   t.after(() => {
     void Effect.runFork(Scope.close(scope, Exit.void));

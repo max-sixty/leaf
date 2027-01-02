@@ -35,6 +35,10 @@
 
    `pageShows` adds the tab's own visibility (`document.visibilityState === "visible"`).
 
+   A document out of sight wears `data-lf-unshown` on its root, where the halo
+   stops (styles/components/controls.css): neither browser stops an animation in a hidden
+   frame.
+
    The shift watch (tests/shift_watch.js) keeps an observer of a box fixed over each
    frame's viewport instead: it runs in every frame, Leaf's or not, before the runtime
    it judges, and has no host to ask. */
@@ -143,6 +147,10 @@ export function readSampleVisibility() {
 }
 function publish() {
   const visibility = frameVisibility();
+  document.documentElement.toggleAttribute(
+    "data-lf-unshown",
+    visibility?.visible === false,
+  );
   for (const callback of observers) callback(visibility);
 }
 /** Whether the Leaf page at another port that frames this one shows it (embed-host.js). */

@@ -1,0 +1,377 @@
+@scope (lf-playground[controls] > form) to (lf-playground) {
+/* The default face of a native control the page writes, and of its label: Leaf's ui
+ * font (tokens.css, `--lf-font-ui`), rather than the document's serif or the browser's
+ * 13.33px Arial, as Leaf's own controls take it (control-face.css). A control keeps the
+ * browser's ink, which goes with the browser's ground for it, until its theme gives it
+ * a face of Leaf's (controls.css, "The faces of Leaf's control roles"). What the browser
+ * draws itself, such as a slider or a progress bar, takes the page's accent from the
+ * root, so a page can set another on any part of itself.
+ *
+ * The control is the author's, so the face is a theme's default for it and stands at the
+ * head of `lf-theme`, below the page's `base` layer: a framework's own rule
+ * for its controls, such as Tailwind's `font: inherit`, outranks it. It weighs nothing,
+ * and markup's reading face stands in a layer of that tier below it (code-face.css, prose-face.css), so a
+ * control standing in prose takes this face rather than the prose's. A declared tree
+ * holds no control of the page's, so only the document reads it.
+ *
+ * The `font` shorthand states every font property, and the properties it leaves out
+ * are stated beside it, since any declared value beats an inherited one. */
+:where(:root body button:not(.lf-chrome *)),
+:where(:root body input:not(.lf-chrome *)),
+:where(:root body select:not(.lf-chrome *)),
+:where(:root body textarea:not(.lf-chrome *)),
+:where(:root body label:not(.lf-chrome *)) {
+  font: var(--lf-font-ui);
+  font-feature-settings: normal;
+  font-variation-settings: normal;
+  letter-spacing: normal;
+  word-spacing: normal;
+  text-transform: none;
+}
+/* On a touch screen, a field the user types in takes the input text minimum (tokens.css,
+   `--lf-input-text-min`) as its default size, since iOS Safari zooms the page onto a
+   smaller field as it takes focus. A size the page gives its own field outranks it. */
+@media (pointer: coarse) {
+  :where(:root body input:not(.lf-chrome *, [type="checkbox"], [type="radio"])),
+  :where(:root body select:not(.lf-chrome *)),
+  :where(:root body textarea:not(.lf-chrome *)) {
+    font-size: max(var(--lf-input-text-min), var(--lf-text-sm));
+  }
+}
+:where(:root) {
+  accent-color: var(--lf-accent);
+}
+/* A page's dialog or popover wears the popover face (controls.css, `.lf-popover`), which
+   leaves the room inside to the popover. A dialog keeps the browser's. */
+:where(:root body :is(dialog, [popover]):not(.lf-chrome *, [data-lf-runtime])) {
+  --lf-block-frame: 1;
+}
+:where(:root body [popover]:not(.lf-chrome *, [data-lf-runtime])) {
+  padding: var(--lf-sp-3);
+}
+
+/* Generated from browser/styles/components/controls.css by build/styles.ts. */
+
+/* Region "Face: Popover" */
+:where(dialog:not([data-lf-runtime]):not([data-lf-offer], .lf-chrome *):is(:popover-open, [open])), :where([popover]:not([data-lf-runtime]):not([data-lf-offer], .lf-chrome *):is(:popover-open, [open])), :where(:where(:popover-open :is(dialog, [popover]):not([data-lf-runtime]):not([data-lf-offer], .lf-chrome *))) {
+  --lf-surface: var(--lf-card);
+  border: 1px solid var(--lf-rule);
+  border-radius: var(--lf-r);
+  background: var(--lf-surface);
+  color: var(--lf-ink);
+  box-shadow: var(--lf-raise-2);
+}
+
+/* Region "Face: Word" */
+:where(button:not([data-lf-offer], .lf-chrome *)) {
+  border-radius: var(--lf-r);
+  color: var(--lf-muted);
+  cursor: pointer;
+  white-space: inherit;
+  background-color: #0000;
+  border: 1px solid #0000;
+  padding-block-start: max(4px, (var(--lf-control-height) - 1lh) / 2 - 1px);
+  padding-block-end: max(4px, (var(--lf-control-height) - 1lh) / 2 - 1px);
+  padding-inline-start: var(--lf-control-pad);
+  padding-inline-end: var(--lf-control-pad);
+  text-decoration: none;
+  display: inline-block;
+}
+
+:where(button:not([data-lf-offer], .lf-chrome *):is([type="submit"], form:not([method="dialog"]) :not([type="button"], [type="reset"], [command], [commandfor], [form=""]))) {
+  color: var(--lf-accent);
+  border-color: color-mix(in srgb, var(--lf-accent) 45.0%, var(--lf-card));
+}
+
+@media (hover: hover) {
+  :where(button:not([data-lf-offer], .lf-chrome *):not(:is([type="submit"], form:not([method="dialog"]) :not([type="button"], [type="reset"], [command], [commandfor], [form=""]))):is(:hover, :active)) {
+    background-color: var(--lf-field);
+  }
+
+  :where(button:not([data-lf-offer], .lf-chrome *):is([type="submit"], form:not([method="dialog"]) :not([type="button"], [type="reset"], [command], [commandfor], [form=""])):hover) {
+    background-color: var(--lf-accent-tint);
+  }
+
+  :where(button:not([data-lf-offer], .lf-chrome *):is([type="submit"], form:not([method="dialog"]) :not([type="button"], [type="reset"], [command], [commandfor], [form=""])):active) {
+    background-color: color-mix(in oklab, var(--lf-accent-tint), var(--lf-field) 10.0%);
+  }
+}
+
+:where(button:not([data-lf-offer], .lf-chrome *):is(:disabled, [aria-disabled="true"])) {
+  opacity: .5;
+  cursor: not-allowed;
+  background-color: #0000;
+}
+
+:where(button:not([data-lf-offer], .lf-chrome *):is(:disabled, [aria-disabled="true"])) :where(*) {
+  pointer-events: none;
+}
+
+:where(button:not([data-lf-offer], .lf-chrome *):hover) {
+  box-shadow: none;
+}
+
+/* Region "Face: Choice" */
+:where(label:not([data-lf-offer], .lf-chrome *):has(input:is([type="checkbox"], [type="radio"]):not([data-lf-offer]))) {
+  --lf-choice-pad: max(var(--lf-sp-1), var(--lf-focus-ring-room));
+  padding: max(var(--lf-choice-pad), (var(--lf-target-min) - 1lh) / 2)
+    var(--lf-choice-pad);
+  min-inline-size: var(--lf-target-min);
+  box-sizing: border-box;
+  cursor: pointer;
+  font: var(--lf-font-ui);
+  --lf-ring-at: var(--lf-focus-ring-inset);
+  display: inline-block;
+}
+
+:where(:where(label:not([data-lf-offer], .lf-chrome *):has(input:is([type="checkbox"], [type="radio"]):not([data-lf-offer])) input:is([type="checkbox"], [type="radio"]))) {
+  appearance: none;
+  print-color-adjust: exact;
+  width: var(--lf-choice-mark);
+  height: var(--lf-choice-mark);
+  border: 1px solid color-mix(in oklab, var(--lf-muted) 75.0%, var(--lf-card));
+  color: var(--lf-ink);
+  background-color: var(--lf-field);
+  cursor: pointer;
+  user-select: none;
+  flex: none;
+  justify-content: center;
+  align-items: center;
+  display: inline-flex;
+}
+
+:where(:where(label:not([data-lf-offer], .lf-chrome *):has(input:is([type="checkbox"], [type="radio"]):not([data-lf-offer])) input:is([type="checkbox"], [type="radio"])):disabled) {
+  cursor: not-allowed;
+}
+
+:where(:where(label:not([data-lf-offer], .lf-chrome *):has(input:is([type="checkbox"], [type="radio"]):not([data-lf-offer])) input[type="checkbox"])) {
+  border-radius: min(calc(var(--lf-choice-mark) * .375), var(--lf-r-s));
+}
+
+:where(:where(label:not([data-lf-offer], .lf-chrome *):has(input:is([type="checkbox"], [type="radio"]):not([data-lf-offer])) input[type="checkbox"]):where(:checked, :indeterminate)) {
+  color: light-dark(var(--lf-card), var(--lf-paper));
+  background-color: var(--lf-accent);
+  border-color: var(--lf-accent);
+}
+
+:where(:where(label:not([data-lf-offer], .lf-chrome *):has(input:is([type="checkbox"], [type="radio"]):not([data-lf-offer])) input[type="checkbox"]):where(:checked, :indeterminate)):after {
+  content: "";
+  width: var(--lf-choice-mark);
+  height: var(--lf-choice-mark);
+  background-color: currentColor;
+  scale: .8;
+}
+
+:where(:where(label:not([data-lf-offer], .lf-chrome *):has(input:is([type="checkbox"], [type="radio"]):not([data-lf-offer])) input[type="checkbox"]):checked):after {
+  mask: url("data:image/svg+xml;utf8,<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 448 512\"><!--! Font Awesome Free 7.0.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2025 Fonticons, Inc. --><path fill=\"currentColor\" d=\"M434.8 70.1c14.3 10.4 17.5 30.4 7.1 44.7l-256 352c-5.5 7.6-14 12.3-23.4 13.1s-18.5-2.7-25.1-9.3l-128-128c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l101.5 101.5 234-321.7c10.4-14.3 30.4-17.5 44.7-7.1z\"/></svg>") center / 1em 1em no-repeat;
+}
+
+:where(:where(label:not([data-lf-offer], .lf-chrome *):has(input:is([type="checkbox"], [type="radio"]):not([data-lf-offer])) input[type="checkbox"]):indeterminate):after {
+  mask: url("data:image/svg+xml;utf8,<svg xmlns=\"http://www.w3.org/2000/svg\" height=\"16\" width=\"14\" viewBox=\"0 0 448 512\"><path d=\"M431 256c0 17.7-14.3 32-32 32H49c-17.7 0-32-14.3-32-32s14.3-32 32-32h350c17.7 0 32 14.3 32 32z\"/></svg>") center no-repeat;
+}
+
+:where(:where(label:not([data-lf-offer], .lf-chrome *):has(input:is([type="checkbox"], [type="radio"]):not([data-lf-offer])) input[type="radio"])) {
+  color: #0000;
+  border-radius: 50%;
+}
+
+:where(:where(label:not([data-lf-offer], .lf-chrome *):has(input:is([type="checkbox"], [type="radio"]):not([data-lf-offer])) input[type="radio"]):checked) {
+  color: var(--lf-accent);
+  border-color: var(--lf-accent);
+}
+
+:where(:where(label:not([data-lf-offer], .lf-chrome *):has(input:is([type="checkbox"], [type="radio"]):not([data-lf-offer])) input[type="radio"]):checked):after {
+  content: "";
+  aspect-ratio: 1;
+  background-color: currentColor;
+  border-radius: 50%;
+  width: 100%;
+  scale: .7;
+}
+
+:where(label:not([data-lf-offer], .lf-chrome *):has(input:is([type="checkbox"], [type="radio"]):not([data-lf-offer])):has(input:disabled)) {
+  opacity: .5;
+  cursor: not-allowed;
+}
+
+:where(label:not([data-lf-offer], .lf-chrome *):has(input:is([type="checkbox"], [type="radio"]):not([data-lf-offer]))) :where(input:where([type="checkbox"], [type="radio"])) {
+  float: inline-start;
+  font-size: inherit;
+  line-height: inherit;
+  margin-block-start: max(0px, (1lh - var(--lf-choice-mark)) / 2);
+  margin-block-end: max(0px, (1lh - var(--lf-choice-mark)) / 2);
+  margin-inline-start: 0;
+  margin-inline-end: var(--lf-choice-gap);
+}
+
+:where(label:not([data-lf-offer], .lf-chrome *):has(input:is([type="checkbox"], [type="radio"]):not([data-lf-offer]))) :where(input:where([type="checkbox"], [type="radio"]):disabled) {
+  opacity: 1;
+}
+
+@media (forced-colors: active) {
+  :where(label:not([data-lf-offer], .lf-chrome *):has(input:is([type="checkbox"], [type="radio"]):not([data-lf-offer]))) :where(input:where([type="checkbox"], [type="radio"])) {
+    appearance: auto;
+  }
+
+  :where(label:not([data-lf-offer], .lf-chrome *):has(input:is([type="checkbox"], [type="radio"]):not([data-lf-offer]))) :where(input:where([type="checkbox"], [type="radio"])):after {
+    content: none;
+  }
+}
+
+:where(label:not([data-lf-offer], .lf-chrome *):has(input:is([type="checkbox"], [type="radio"]):not([data-lf-offer]))) :where(input:where([type="checkbox"], [type="radio"]):focus-visible) {
+  outline: none;
+}
+
+:where(label:not([data-lf-offer], .lf-chrome *):has(input:is([type="checkbox"], [type="radio"]):not([data-lf-offer])):has(input:where([type="checkbox"], [type="radio"]):focus-visible)) {
+  outline: var(--lf-focus-ring);
+  clip-path: none;
+  --lf-band-w: var(--lf-focus-ring-w);
+  --lf-band-ink: var(--lf-ok);
+}
+
+/* Region "Face: Toggle" */
+:where(button:not([data-lf-offer], .lf-chrome *):is([aria-pressed="true"], [aria-checked="true"])) {
+  border-color: var(--lf-accent);
+  color: var(--lf-accent);
+  background: var(--lf-accent-tint);
+}
+
+@media (forced-colors: active) {
+  :where(button:not([data-lf-offer], .lf-chrome *):not(:is([type="submit"], form:not([method="dialog"]) :not([type="button"], [type="reset"], [command], [commandfor], [form=""]))):is([aria-pressed="false"], [aria-checked="false"], [aria-selected="false"])) {
+    border-color: canvas;
+  }
+}
+
+:where(button:not([data-lf-offer], .lf-chrome *):is([aria-pressed="true"], [aria-checked="true"])[data-lf-partial]) {
+  border-color: rgb(from var(--lf-accent) r g b / 40.0%);
+}
+
+:where(button:not([data-lf-offer], .lf-chrome *):is([type="submit"], form:not([method="dialog"]) :not([type="button"], [type="reset"], [command], [commandfor], [form=""]))[aria-pressed="true"]) {
+  color: var(--lf-ink);
+  border-color: var(--lf-ok);
+  background: var(--lf-ok-tint);
+}
+
+/* Region "Face: Field" */
+:where(input:not([data-lf-offer], .lf-chrome *):not([type="button"], [type="checkbox"], [type="color"], [type="file"], [type="hidden"], [type="image"], [type="radio"], [type="range"], [type="reset"], [type="submit"])), :where(select:not([data-lf-offer], .lf-chrome *):is([multiple], :not([size]), [size="0"], [size="1"])), :where(textarea:not([data-lf-offer], .lf-chrome *)) {
+  height: max(var(--lf-control-height), 1lh + 2px);
+  padding: 0 var(--lf-control-pad);
+  border: 1px solid var(--lf-rule);
+  border-radius: var(--lf-r);
+  color: var(--lf-ink);
+  background-color: var(--lf-card);
+  cursor: text;
+}
+
+:where(input:not([data-lf-offer], .lf-chrome *):not([type="button"], [type="checkbox"], [type="color"], [type="file"], [type="hidden"], [type="image"], [type="radio"], [type="range"], [type="reset"], [type="submit"]):disabled), :where(select:not([data-lf-offer], .lf-chrome *):is([multiple], :not([size]), [size="0"], [size="1"]):disabled), :where(textarea:not([data-lf-offer], .lf-chrome *):disabled) {
+  opacity: .5;
+  cursor: not-allowed;
+}
+
+:where(select:not([data-lf-offer], .lf-chrome *):is([multiple], :not([size]), [size="0"], [size="1"])) {
+  appearance: none;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  background-repeat: no-repeat;
+  min-width: 0;
+  overflow: hidden;
+}
+
+:where(select:not([data-lf-offer], .lf-chrome *)[multiple]) {
+  height: auto;
+}
+
+:where(input:not([data-lf-offer], .lf-chrome *)[type="range"]) {
+  border-radius: var(--lf-r);
+}
+
+:where(textarea:not([data-lf-offer], .lf-chrome *)) {
+  height: auto;
+  padding-block-start: var(--lf-sp-2);
+  padding-block-end: var(--lf-sp-2);
+}
+
+:where(select:not([data-lf-offer], .lf-chrome *)), :where(textarea:not([data-lf-offer], .lf-chrome *)), :where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="button"], [type="submit"], [type="reset"], [type="image"]):not([data-lf-offer], .lf-chrome *)) {
+  box-sizing: border-box;
+  --lf-ring-at: 0px;
+  width: auto;
+}
+
+:where(select:not([data-lf-offer], .lf-chrome *):focus-visible), :where(textarea:not([data-lf-offer], .lf-chrome *):focus-visible), :where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="button"], [type="submit"], [type="reset"], [type="image"]):not([data-lf-offer], .lf-chrome *):focus-visible) {
+  border-color: #0000;
+}
+
+:where(select:not([multiple]):is(:not([size]), [size="0"], [size="1"]):not([data-lf-offer], .lf-chrome *)) {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m4 6.25 4 4 4-4' fill='none' stroke='%237a7a7a' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-position: right 8px center;
+  background-size: 14px 14px;
+  align-items: center;
+  padding-inline-end: 30px;
+}
+
+:where(select:not([multiple]):is(:not([size]), [size="0"], [size="1"]):not([data-lf-offer], .lf-chrome *))::picker-icon {
+  display: none;
+}
+
+:where(select:not([multiple]):is(:not([size]), [size="0"], [size="1"]):not([data-lf-offer], .lf-chrome *))::picker(select) {
+  --lf-surface: var(--lf-card);
+  border: 1px solid var(--lf-rule);
+  border-radius: var(--lf-r);
+  background: var(--lf-surface);
+  color: var(--lf-ink);
+  box-shadow: var(--lf-raise-2);
+  padding: var(--lf-sp-1) 0;
+  margin-block-start: var(--lf-sp-1);
+  margin-block-end: var(--lf-sp-1);
+}
+
+:where(select:not([multiple]):is(:not([size]), [size="0"], [size="1"]):not([data-lf-offer], .lf-chrome *)) :where(option) {
+  padding: var(--lf-sp-1) var(--lf-sp-3) var(--lf-sp-1) var(--lf-sp-2);
+  gap: var(--lf-sp-2);
+  color: var(--lf-ink);
+  font: var(--lf-font-ui);
+  cursor: pointer;
+  background: none;
+  border-inline-start: 2px solid #0000;
+}
+
+:where(select:not([multiple]):is(:not([size]), [size="0"], [size="1"]):not([data-lf-offer], .lf-chrome *)) :where(option:checked) {
+  background: var(--lf-accent-tint);
+  border-inline-start-color: var(--lf-accent);
+  color: var(--lf-ink);
+  font-weight: 500;
+}
+
+:where(select:not([multiple]):is(:not([size]), [size="0"], [size="1"]):not([data-lf-offer], .lf-chrome *)) :where(option:focus-visible) {
+  background: var(--lf-offer-hover);
+  outline: none;
+}
+
+@media (hover: hover) {
+  :where(select:not([multiple]):is(:not([size]), [size="0"], [size="1"]):not([data-lf-offer], .lf-chrome *)) :where(option:hover) {
+    background: var(--lf-offer-hover);
+  }
+}
+
+:where(select:not([multiple]):is(:not([size]), [size="0"], [size="1"]):not([data-lf-offer], .lf-chrome *):dir(rtl)) {
+  background-position: 8px;
+}
+
+@media (forced-colors: active) {
+  :where(select:not([multiple]):is(:not([size]), [size="0"], [size="1"]):not([data-lf-offer], .lf-chrome *)) {
+    appearance: auto;
+    background-image: none;
+    padding-inline-end: var(--lf-control-pad);
+  }
+
+  :where(select:not([multiple]):is(:not([size]), [size="0"], [size="1"]):not([data-lf-offer], .lf-chrome *))::picker-icon {
+    display: revert;
+  }
+}
+
+:where(input:not([data-lf-offer], .lf-chrome *))::placeholder, :where(textarea:not([data-lf-offer], .lf-chrome *))::placeholder {
+  color: var(--lf-muted);
+  opacity: 1;
+}
+
+}

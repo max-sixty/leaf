@@ -1,6 +1,6 @@
 /* lf-open-items: calm, scannable ledger across Decisions, Recommended, In progress,
-   Calls made, Proposals, and Done. Uses hairline dividers, geometric category marks
-   paired with words, and standard Leaf control faces. */
+   Calls made, Proposals, and Done. Hairlines divide the rows, and each section's heading
+   draws its symbol in the column where a row shows its own state. */
 
 lf-open-items {
   container-type: inline-size;
@@ -41,11 +41,6 @@ lf-open-items {
 }
 
 .lf-oi-filters {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: max(var(--lf-sp-1), var(--lf-target-min) - var(--lf-control-height))
-    var(--lf-sp-1);
   margin-block-end: var(--lf-sp-2);
 }
 
@@ -53,19 +48,14 @@ lf-open-items .lf-oi-filter {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  min-block-size: var(--lf-target-min);
-  padding-block: 0;
-  padding-inline: 6px;
-  font: var(--lf-font-small);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+  padding-inline: var(--lf-sp-2);
 }
 
 .lf-oi-filter-count {
   color: var(--lf-muted);
 }
 
-.lf-oi-filter[aria-pressed="true"] .lf-oi-filter-count {
+.lf-oi-filter[aria-checked="true"] .lf-oi-filter-count {
   color: inherit;
 }
 
@@ -97,7 +87,7 @@ lf-open-items .lf-oi-filter {
 .lf-oi-section-title {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--lf-sp-2);
   margin: 0;
   font: var(--lf-font-small);
   font-weight: 600;
@@ -154,7 +144,8 @@ lf-open-items .lf-oi-row-btn {
   align-items: start;
   box-sizing: border-box;
   inline-size: 100%;
-  padding-block: var(--lf-sp-2);
+  /* Room for a press centered on the title's line, which is taller on a touch screen. */
+  padding-block: max(var(--lf-sp-2), (var(--lf-target-min) - 1lh) / 2 + var(--lf-sp-1));
   padding-inline: var(--lf-sp-1);
   overflow-wrap: anywhere;
 }
@@ -162,6 +153,10 @@ lf-open-items .lf-oi-row-btn {
 lf-open-items .lf-oi-row-btn {
   font: var(--lf-font-ui);
   text-align: start;
+}
+
+.lf-oi-row-btn > :is(.lf-oi-head, .lf-oi-actions) {
+  align-self: baseline;
 }
 
 .lf-oi-row,
@@ -186,6 +181,10 @@ lf-open-item {
   place-items: center;
   block-size: 1lh;
   color: var(--lf-muted);
+}
+
+.lf-oi-section-title .lf-oi-mark {
+  inline-size: 16px;
 }
 
 .lf-oi-symbol {
@@ -272,12 +271,6 @@ lf-open-item > details > summary {
   color: var(--lf-muted);
 }
 
-.lf-oi-act-tag {
-  align-self: center;
-  color: var(--lf-accent);
-  background: var(--lf-accent-tint);
-}
-
 .lf-oi-meta {
   display: inline-flex;
   align-items: baseline;
@@ -328,15 +321,15 @@ lf-open-items [data-lf-tone="failed"] .lf-oi-status {
   }
 }
 
+/* One line tall, so a press taller than the title centers on it without opening the row. */
 .lf-oi-actions {
   grid-area: actions;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: max(var(--lf-sp-1), var(--lf-target-min) - var(--lf-control-height))
-    var(--lf-sp-1);
+  gap: var(--lf-sp-1);
   align-self: start;
+  block-size: 1lh;
 }
 
 .lf-oi-cue {
@@ -390,9 +383,15 @@ lf-open-items .lf-oi-take {
 .lf-oi-dismissed > summary.lf-oi-dismissed-summary {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--lf-sp-2);
   padding-block: var(--lf-sp-2) var(--lf-sp-1);
   padding-inline: var(--lf-sp-1);
+}
+
+/* The chevron stands in the headings' symbol column. */
+.lf-oi-dismissed > summary.lf-oi-dismissed-summary::before {
+  inline-size: 16px;
+  margin-inline-end: 0;
 }
 
 .lf-oi-dismissed-head {
@@ -422,21 +421,40 @@ lf-open-items .lf-oi-take {
   .lf-oi-row,
   lf-open-item,
   lf-open-items .lf-oi-row-btn {
-    grid-template-columns: 16px minmax(0, 1fr);
     grid-template-areas:
-      "mark head"
-      ". body"
-      ". actions";
+      "mark head corner"
+      ". body body"
+      ". actions actions";
     row-gap: var(--lf-sp-1);
+    padding-block: var(--lf-sp-2);
   }
 
   lf-open-item > :not([data-lf-gen]) {
     grid-column: 2 / -1;
   }
 
+  /* The symbol press brings the gap before the corner, so a row without one gives its
+     title the full width. */
+  .lf-oi-head {
+    margin-inline-end: calc(-1 * var(--lf-sp-2));
+  }
+
+  /* A worded press drops below the row's words; a symbol keeps the row's corner. */
   .lf-oi-actions {
-    justify-content: flex-start;
-    padding-block-start: 2px;
+    display: contents;
+  }
+
+  .lf-oi-actions > * {
+    grid-area: actions;
+    justify-self: start;
+  }
+
+  lf-open-items .lf-oi-actions > .lf-oi-symbol-press {
+    grid-area: corner;
+    align-self: start;
+    margin-inline-start: var(--lf-sp-2);
+    font: var(--lf-font-ui);
+    margin-block: calc((1lh - var(--lf-symbol-action-face)) / 2);
   }
 
   lf-open-items .lf-oi-take {

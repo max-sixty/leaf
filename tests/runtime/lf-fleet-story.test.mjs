@@ -13,6 +13,9 @@ import {
   Layer,
 } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
+import { applicationState } from "/runtime/state/semantic-state.js";
+import { clearDraft, replyContext, saveDraft } from "/runtime/records/drafts.js";
+import { servedState, servedThread } from "../served.mjs";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import {
   Announce,
@@ -23,7 +26,6 @@ import {
   PrimaryThreadView,
   ThreadAction,
 } from "/runtime/leaf.js";
-import { ThreadActions } from "/runtime/records/thread/actions.js";
 import { normalizePages, SUMMARY } from "../../packages/fleet/widgets/model.js";
 import {
   Fleet,
@@ -37,14 +39,8 @@ import {
   ChatOpened,
   ChatThreads,
   Messages,
-  NEW,
 } from "../../packages/fleet/widgets/messages.js";
-import {
-  playTest,
-  provideDocumentTestLayer,
-  sceneTest,
-  storyTest,
-} from "./effect-test.mjs";
+import { playTest, sceneTest, storyTest } from "./effect-test.mjs";
 
 const NOW = "2026-12-30T19:00:00.000Z";
 const FOUR_MIN_AGO = "2026-12-30T18:56:00.000Z";
@@ -64,6 +60,7 @@ const rawPage = (
     detail = "",
     ts = FOUR_MIN_AGO,
     presence = "here",
+    opened = true,
   } = {},
 ) => ({
   page_key: key,
@@ -72,7 +69,9 @@ const rawPage = (
   claim_session: session ?? `session-${key}`,
   session_name: name,
   session_cwd: cwd ?? `/Users/max/workspace/aviary.${key.slice(0, 4)}`,
+  turn: null,
   agent: "Claude",
+  opened,
   activity: {
     presence,
     state,
@@ -122,7 +121,8 @@ const defaultFleetKept = {
   railHidden: false,
   railGroup: null,
   summaryShows: "both",
-  summaryThread: NEW,
+  summaryThread: null,
+  finishedOpen: true,
   quietOpen: false,
   strandedOpen: false,
   parkedOpen: false,
@@ -263,6 +263,7 @@ const thread = (key, name, overrides = {}) => ({
   waits: false,
   unread: false,
   drafted: false,
+  agent: null,
   line: null,
   about: null,
   at: NOW,
@@ -409,7 +410,7 @@ test("New session guards unavailable launch, records launch on send, reopens on 
       prompt: PROMPT,
     });
     assert.equal(s.model.composerOpen, false);
-    assert.equal(s.model.search, "");
+    assert.equal(s.model.search, null);
     assert.equal(s.model.revealed, "req-1");
     s.expectExact(
       RecordAction.make({
@@ -461,7 +462,7 @@ test("launch requests stand until answered/resolved, and stand for their session
     }),
   };
 
-  // 1. Unanswered launches stand newest first with "Requested", no empty notice, and no button.
+  // 1. Unanswered launches stand newest first with "Starting", no empty notice, and no button.
   sceneTest(Fleet, fleetProps({ state: launches }), (s) => {
     setupFleetScene(s, { pages: [] });
     s.expect(Locator.className("lf-fleet-list-empty")).toHaveCount(0);
@@ -469,8 +470,8 @@ test("launch requests stand until answered/resolved, and stand for their session
       .all(Locator.className("lf-fleet-request"))
       .map((node) => Locator.textOf(node));
     assert.equal(reqRows.length, 2);
-    assert.match(reqRows[0], /^Reword the docs.*Requested/);
-    assert.match(reqRows[1], new RegExp(`^${PROMPT}.*Requested`));
+    assert.match(reqRows[0], /^Reword the docs.*Starting/);
+    assert.match(reqRows[1], new RegExp(`^${PROMPT}.*Starting`));
     s.expect(HtmlLocator.role("button", { name: new RegExp(PROMPT) })).toHaveCount(0);
 
     // 2. Agent answers r-1 as failed with a user-turn question thread -> moves to Needs attention
@@ -510,9 +511,10 @@ test("launch requests stand until answered/resolved, and stand for their session
     s.expect(HtmlLocator.role("button", { name: new RegExp(PROMPT) })).toHaveCount(0);
   });
 
-  // 3. Answered launch naming a running session stands as that session's row (hiding
-  //    "Sessions without a page"), shows "Ask for a page" on it, opens its thread,
-  //    and yields once the session's live page arrives.
+  // 3. A launch that started a session goes on in its row under New, with nothing to
+  //    press, and yields to the session's page, which stands there until the user has
+  //    opened it. Until the page does, the folded Sessions without a page lists the
+  //    session too, for the user to ask one that never takes its page.
   const startedState = {
     launch: unitMap({
       "r-flake": { request: "r-flake", asked: NOW, prompt: PROMPT },
@@ -523,8 +525,7 @@ test("launch requests stand until answered/resolved, and stand for their session
     answers: {
       answers: {
         "r-flake": {
-          thread: "t-ok",
-          line: "Started · Claude Code",
+          line: "Claude Code is starting on this",
           failed: false,
           session: "flake",
         },
@@ -533,27 +534,41 @@ test("launch requests stand until answered/resolved, and stand for their session
     sessions: { agent: null, sessions: [running("flake", PROMPT)] },
   });
   sceneTest(Fleet, startedProps, (s) => {
-    setupFleetScene(s, {
-      pages: [],
-      threads: { "t-ok": { resolved: true, userTurn: false, unread: false } },
-    });
-    s.expect(Locator.text("Sessions without a page", { exact: false })).toHaveCount(0);
-    const launchBtn = rowBtn(PROMPT);
-    s.expect(launchBtn).toHaveText(/Started · Claude Code/);
-    s.expect(HtmlLocator.role("button", { name: "Ask for a page" })).toExist();
-    s.click(launchBtn)
-      .expectExact(OpenThread.make({ thread: "t-ok" }))
-      .resolve(OpenThread, Component.noop);
-
-    // Once the session opens a live page, the launch row disappears and the page stands.
-    s.shared(
-      FleetLivePages,
-      fleetPages(
-        rawPage("f".repeat(32), "Bench flake", { session: "flake", name: PROMPT }),
-      ),
-    );
+    setupFleetScene(s, { pages: [] });
+    const unpaged = HtmlLocator.role("button", { name: /^Sessions without a page/ });
+    s.expect(unpaged).toHaveCount(1);
+    const starting = Locator.className("lf-fleet-request");
+    s.expect(starting).toHaveText(new RegExp(`^${PROMPT}.*Claude Code is starting`));
     s.expect(rowBtn(PROMPT)).toHaveCount(0);
-    s.expect(rowBtn("Bench flake")).toExist();
+    s.expect(HtmlLocator.role("button", { name: "Ask for a page" })).toHaveCount(0);
+
+    const listed = (opened) =>
+      s.shared(
+        FleetLivePages,
+        fleetPages(
+          rawPage("f".repeat(32), "Bench flake", {
+            session: "flake",
+            state: "running",
+            detail: "Claude Code is starting on this",
+            opened,
+          }),
+        ),
+      );
+    const band = (label) =>
+      Locator.make(`${label} band`, (root) =>
+        Locator.elements(root).filter(
+          (node) =>
+            (node.attrs.class ?? "").includes("lf-fleet-band ") &&
+            Locator.textOf(node).startsWith(label),
+        ),
+      );
+    listed(false);
+    s.expect(starting).toHaveCount(0);
+    s.expect(unpaged).toHaveCount(0);
+    s.expect(band("New")).toHaveText(/Bench flake.*Claude Code is starting on this/);
+    listed(true);
+    s.expect(band("New")).toHaveCount(0);
+    s.expect(band("Running")).toHaveText(/Bench flake/);
   });
 });
 
@@ -742,6 +757,92 @@ test("multi-page session ends whole session, beneath page closes alone, and solo
   });
 });
 
+test("the × on a finished session's row asks to end it, as End session does", () => {
+  const baffles = "b".repeat(32);
+  const key = `session-${baffles}`;
+  const title = "Fit the baffles";
+  const order = {
+    goals: [],
+    order: [
+      {
+        session: key,
+        title,
+        why: "all 14 fitted",
+        finished: { turn: null },
+        waiting: { questions: [], unread: [] },
+      },
+    ],
+  };
+  const pages = fleetPages(rawPage(baffles, title, { state: "idle" }));
+  const detail = { page_key: baffles, title };
+  const says = `Asked to end ${title}`;
+  const ending = { request: `${key}@${NOW}`, asked: NOW, ...detail };
+  const cross = Locator.className("lf-fleet-end-btn");
+  sceneTest(Fleet, fleetProps({ order }), (s) => {
+    setupFleetScene(s, { pages });
+    s.expect(rowBtn(title)).toHaveText(/all 14 fitted/);
+    s.click(cross);
+    resolveDateRequest(s, { subject: key, spec: { verb: "end", detail }, says });
+    s.expectExact(
+      RecordAction.make({ verb: "end", detail: ending, summary: says }),
+    ).resolve(RecordAction, Component.noop);
+
+    const state = { end: unitMap({ [ending.request]: ending }) };
+    s.props(fleetProps({ order, state }));
+    s.expect(rowBtn(title)).toHaveText(/End requested/);
+    s.expect(cross).toHaveAttribute("aria-disabled", "true");
+    s.expect(popAct(title, "End session")).toHaveAttribute("aria-disabled", "true");
+  });
+});
+
+test("an ended session's row holds its place until the reader leaves the sidebar", () => {
+  const first = "b".repeat(32);
+  const second = "c".repeat(32);
+  const place = (key, title) => ({
+    session: `session-${key}`,
+    title,
+    why: "merged",
+    finished: { turn: null },
+    waiting: { questions: [], unread: [] },
+  });
+  const order = {
+    goals: [],
+    order: [place(first, "Fit the baffles"), place(second, "Mount the poles")],
+  };
+  const pages = fleetPages(
+    rawPage(first, "Fit the baffles", { state: "idle" }),
+    rawPage(second, "Mount the poles", { state: "idle" }),
+  );
+  sceneTest(Fleet, fleetProps({ order }), (s) => {
+    setupFleetScene(s, { pages });
+    const rows = () =>
+      s
+        .all(Locator.className("lf-fleet-row"))
+        .map((row) => Locator.textOf(row))
+        .filter((text) => /baffles|poles/.test(text));
+    const crosses = () => s.all(Locator.className("lf-fleet-end-btn")).length;
+    const rail = Locator.className("lf-fleet-rail");
+    assert.equal(crosses(), 2);
+    s.fire(rail, "pointerenter", { pointerType: "mouse" });
+
+    // The first session ends: its page is held by nobody, and then no longer listed.
+    const [, poles] = pages;
+    const unheld = fleetPages(
+      rawPage(first, "Fit the baffles", { state: "idle", presence: "gone" }),
+    );
+    for (const listed of [[...unheld, poles], [poles]]) {
+      s.shared(FleetLivePages, listed);
+      assert.equal(rows().length, 2);
+      assert.match(rows()[0], /Fit the baffles.*Gone/);
+      assert.match(rows()[1], /Mount the poles.*merged/);
+      assert.equal(crosses(), 1);
+    }
+    s.fire(rail, "pointerleave", { pointerType: "mouse" });
+    assert.equal(rows().length, 1);
+    assert.match(rows()[0], /Mount the poles/);
+  });
+});
+
 // ---------- 4. Fleet Scene & Story: held rail/drawer order, folded Quiet wake-up, parks, Sweep, unpaged sessions ----------
 
 test("open drawer, pointer, and focus hold rows still until released, then settle and surface requests", () => {
@@ -801,7 +902,9 @@ test("open drawer, pointer, and focus hold rows still until released, then settl
           "Draft the minutes",
           "Survey notes",
         ]);
-        s.fire(rail, "pointerleave", { pointerType: "mouse" });
+        s.fire(Locator.className("lf-fleet-stage"), "pointerenter", {
+          pointerType: "mouse",
+        });
       } else {
         s.fire(rail, "focusout", { within: false });
       }
@@ -1008,6 +1111,8 @@ test("addressed arrival, Sweep stepping + Escape, and sessions without a page as
     s.expect(Locator.text("Codex · aviary · census", { exact: false })).toExist();
 
     // Filter matches unpaged session by harness name.
+    s.click(HtmlLocator.role("button", { name: "Find a page" }));
+    resolveCmd(s, "Fleet.focusSearch", Component.noop);
     const search = HtmlLocator.role("searchbox", { name: "Find a page" });
     s.type(search, "Claude Code");
     s.expect(Locator.text("restart-nudge-sessions", { exact: false })).toExist();
@@ -1077,7 +1182,7 @@ test("addressed arrival, Sweep stepping + Escape, and sessions without a page as
 
 // ---------- 5. Fleet + Summary: goals, held questions, inline choice answering, narrow switch ----------
 
-test("Fleet groups by goals, holds summary questions under pointer until Settle, and switches to Attention", () => {
+test("Fleet groups by goals, holds summary questions under pointer until the reader looks away, and switches to Attention", () => {
   const POLES = "a".repeat(32);
   const CENSUS = "b".repeat(32);
   const SQUIRRELS = {
@@ -1117,13 +1222,26 @@ test("Fleet groups by goals, holds summary questions under pointer until Settle,
     rawPage(POLES, "Fit the baffles", { questions: ["Which ladder?"] }),
     rawPage(CENSUS, "Winter visitors", { questions: ["Which feeder?"] }),
   );
+  const pages0 = fleetPages(
+    rawPage(POLES, "Fit the baffles", { questions: ["Which bracket?"] }),
+    rawPage(CENSUS, "Winter visitors", { state: "running", detail: "counting" }),
+  );
 
-  // 1. Sidebar groups by goals, and switching to Attention persists via Kept.
+  // 1. Sidebar groups by goals, which hold their order under the pointer as a question
+  //    comes, and switching to Attention persists via Kept.
   sceneTest(Fleet, fleetProps({ order }), (s) => {
-    setupFleetScene(s, { pages: pages1 });
+    setupFleetScene(s, { pages: pages0 });
     const labels = () =>
       s.all(Locator.className("lf-fleet-band-label")).map((n) => Locator.textOf(n));
+    const rail = Locator.className("lf-fleet-rail");
     assert.deepEqual(labels(), [SQUIRRELS.title, SURVEY.title]);
+    s.fire(rail, "pointerenter", { pointerType: "mouse" });
+    s.shared(FleetLivePages, pages1);
+    assert.deepEqual(labels(), [SQUIRRELS.title, SURVEY.title]);
+    s.fire(Locator.className("lf-fleet-shell"), "pointerleave", {
+      pointerType: "mouse",
+    });
+    assert.deepEqual(labels(), [SURVEY.title, SQUIRRELS.title]);
   });
   sceneTest(Fleet, fleetProps({ order }), (s) => {
     setupFleetScene(s, { pages: pages1, kept: { railGroup: "attention" } });
@@ -1139,31 +1257,79 @@ test("Fleet groups by goals, holds summary questions under pointer until Settle,
       .resolve(keepCmd({ railGroup: "attention" }), Component.noop);
   });
 
-  // 2. While pointer is in Summary, replaced question stays under SQUIRRELS (`left: true`),
-  //    new question joins under "Just asked", and Settle moves it under SQUIRRELS.
+  // 2. While pointer is in Summary, or crosses to it from the sidebar with the change
+  //    already come, replaced question stays under SQUIRRELS (`left: true`),
+  //    new question joins under "Just asked", and the reader leaving the window moves it
+  //    under SQUIRRELS.
   storyTest(Fleet, fleetProps({ order }), (s) => {
     setupFleet(s, { pages: pages1 });
     s.send({ _tag: "ShowSummary" }).resolve(Focus, Component.noop);
     assert.equal(s.model.selectedKey, SUMMARY);
-    s.send({ _tag: "InSummary", by: "pointer", inside: true }).expectNone();
+    s.send({ _tag: "Pointed", at: "rail" }).expectNone();
     assert.equal(s.model.held?.asked?.length, 2);
 
     s.shared(FleetLivePages, pages2);
+    s.send({ _tag: "Pointed", at: "summary" }).expectNone();
+    assert.equal(s.model.glide, 0);
     const heldGoalIds = s.model.held?.asked?.map((g) => g.id);
-    assert.deepEqual(heldGoalIds, ["squirrels", "survey", "_since"]);
+    assert.deepEqual(heldGoalIds, ["survey", "squirrels", "_since"]);
     assert.equal(s.model.held?.asked?.[2].title, "Just asked");
-    const squirrelQ = s.model.held?.asked?.[0].questions[0];
+    const squirrelQ = s.model.held?.asked?.[1].questions[0];
     assert.equal(squirrelQ?.label, "Which bracket?");
     assert.equal(squirrelQ?.left, true);
     assert.equal(s.model.held?.asked?.[2].questions[0].label, "Which ladder?");
 
-    // Window blur (`Settle`) settles held goals so Which ladder? stands under squirrels.
-    s.send({ _tag: "Settle", glide: true }).expectNone();
-    assert.deepEqual(
-      s.model.held?.asked?.map((g) => g.id),
-      ["squirrels", "survey"],
+    // Out of the window, the pointer resting in the summary holds nothing, so what comes
+    // meanwhile is in its place too when the reader is back.
+    const goals = () =>
+      s.model.held?.asked?.map(({ id, questions }) => [
+        id,
+        questions.map(({ label }) => label),
+      ]);
+    s.send({ _tag: "LookedAway", away: true }).expectNone();
+    assert.equal(s.model.glide, 1);
+    s.shared(FleetLivePages, pages1);
+    s.send({ _tag: "LookedAway", away: false }).expectNone();
+    const back = [
+      ["survey", ["Which feeder?"]],
+      ["squirrels", ["Which bracket?"]],
+    ];
+    assert.deepEqual(goals(), back);
+    s.shared(FleetLivePages, pages2);
+    assert.deepEqual(goals(), [...back, ["_since", ["Which ladder?"]]]);
+
+    // An answer the server refused lets the rows catch up under the reader.
+    s.send({ _tag: "Settle" }).expectNone();
+    assert.deepEqual(goals(), [back[0], ["squirrels", ["Which ladder?"]]]);
+  });
+
+  // 3. A reader already in the summary as the first listing comes sees its questions first.
+  storyTest(Fleet, fleetProps({ order }), (s) => {
+    setupFleet(s, { pages: null });
+    s.send({ _tag: "ShowSummary" }).resolve(Focus, Component.noop);
+    s.send({ _tag: "Pointed", at: "summary" }).expectNone();
+    s.shared(
+      FleetLivePages,
+      fleetPages(
+        rawPage(POLES, "Fit the baffles"),
+        rawPage(CENSUS, "Winter visitors", { questions: ["Which feeder?"] }),
+      ),
     );
-    assert.equal(s.model.held?.asked?.[0].questions[0].label, "Which ladder?");
+    assert.deepEqual(
+      s.model.held?.asked?.map(({ id }) => id),
+      ["survey", "squirrels"],
+    );
+  });
+
+  // 4. Focus in the summary holds it with the pointer elsewhere, until focus leaves.
+  storyTest(Fleet, fleetProps({ order }), (s) => {
+    setupFleet(s, { pages: pages1 });
+    s.send({ _tag: "ShowSummary" }).resolve(Focus, Component.noop);
+    s.send({ _tag: "FocusChanged", surface: "page" }).expectNone();
+    s.shared(FleetLivePages, pages2);
+    assert.equal(s.model.held?.asked?.length, 3);
+    s.send({ _tag: "FocusChanged", surface: "hub" }).expectNone();
+    assert.equal(s.model.glide, 1);
   });
 });
 
@@ -1211,7 +1377,7 @@ test("Summary answers choices inline, ignores double-click, toggles back, rolls 
     source: "fleet-order",
     goals,
     shows: "both",
-    thread: NEW,
+    thread: null,
     at: 0,
     held: true,
     glide: 0,
@@ -1227,7 +1393,7 @@ test("Summary answers choices inline, ignores double-click, toggles back, rolls 
     s.shared(ChatOpened, null);
     ackMounts(s);
 
-    s.expect(Locator.text("2 things to decide", { exact: false })).toExist();
+    s.expect(Locator.attr("aria-label", "2 questions")).toExist();
     s.expect(Locator.attr("data-lf-item", "trip")).toExist();
     const lateBtn = HtmlLocator.role("button", { name: "The 5:30" });
     const twoBtn = HtmlLocator.role("button", { name: "The 2 pm" });
@@ -1247,7 +1413,7 @@ test("Summary answers choices inline, ignores double-click, toggles back, rolls 
       )
       .resolve(AnswerQuestion, Component.noop);
     s.expect(lateBtn).toHaveAttribute("aria-pressed", "true");
-    s.expect(Locator.text("1 thing to decide", { exact: false })).toExist();
+    s.expect(Locator.attr("aria-label", "1 question")).toExist();
 
     // Second click on same choice takes answer back (`choice: null`) -> back to 2 things.
     s.click(lateBtn)
@@ -1261,7 +1427,7 @@ test("Summary answers choices inline, ignores double-click, toggles back, rolls 
       )
       .resolve(AnswerQuestion, Component.noop);
     s.expect(lateBtn).toHaveAttribute("aria-pressed", "false");
-    s.expect(Locator.text("2 things to decide", { exact: false })).toExist();
+    s.expect(Locator.attr("aria-label", "2 questions")).toExist();
 
     // Server error on AnswerQuestion reverts pressed state, announces reason, and emits Outdated.
     s.click(twoBtn).fail(AnswerQuestion, new Error("The question has changed"));
@@ -1325,13 +1491,15 @@ test("Summary answers choices inline, ignores double-click, toggles back, rolls 
   });
 });
 
-// ---------- 6. The Summary's chat (`Messages`): what it opens on, its menu, a new thread, Resolve ----------
+// ---------- 6. The Summary's chat (`Messages`): its list, a thread in its place, Resolve ----------
 
 const messagesProps = (overrides = {}) => ({
   widget: "fleet",
-  shown: NEW,
+  shown: null,
   linked: ["squirrels"],
   hidden: false,
+  held: true,
+  glide: 0,
   ...overrides,
 });
 const openChat = (s, threads, reading) => {
@@ -1351,7 +1519,7 @@ const openChatScene = (s, threads) => {
   });
   ackMounts(s);
 };
-const menuNames = (s) =>
+const named = (s) =>
   s
     .all(
       Locator.inside(
@@ -1360,41 +1528,35 @@ const menuNames = (s) =>
       ),
     )
     .map((node) => Locator.textOf(node));
-const chatTitle = Locator.inside(
-  Locator.className("lf-fleet-chat-bar"),
-  Locator.tag("h2"),
-);
+const chatRow = (text) =>
+  Locator.make(`row(${text})`, (root) =>
+    Locator.all(root, Locator.className("lf-fleet-thread")).filter((node) =>
+      Locator.textOf(node).includes(text),
+    ),
+  );
 
-test("the chat opens on the thread it last showed, or on a new one", () => {
+test("the chat opens on its list, or on the thread it last showed until the user has settled it", () => {
   const poles = thread("poles", "which poles are left?");
   const asks = thread("asks", "which bracket fits?", { waits: true, unread: true });
-  // What waits elsewhere doesn't change it.
-  storyTest(Messages, messagesProps({ shown: "poles" }), (s) => {
-    openChat(s, [poles, asks]);
-    assert.equal(s.model.shown, "poles");
-  });
-  for (const shown of [NEW, "gone", "done"])
-    storyTest(Messages, messagesProps({ shown }), (s) => {
-      openChat(s, [
-        poles,
-        asks,
-        thread("done", "is it fitted?", { resolved: true, settled: true }),
-      ]);
-      assert.equal(s.model.shown, NEW, `last on ${shown}`);
+  const done = { resolved: true, settled: true };
+  for (const [last, shown] of [
+    [null, null],
+    ["poles", "poles"],
+    ["gone", null],
+    ["done", null],
+  ])
+    storyTest(Messages, messagesProps({ shown: last }), (s) => {
+      openChat(s, [poles, asks, thread("done", "is it fitted?", done)]);
+      assert.equal(s.model.shown, shown, `last on ${last}`);
     });
 });
 
-test("Back past the first thread opened returns to what the chat showed before it", () => {
+test("a thread Leaf closes gives the list its place back, unless the goals took the chat's", () => {
   const poles = thread("poles", "which poles are left?");
   const asks = thread("asks", "which bracket fits?");
   const opening = (s) => {
     openChat(s, [poles, asks]);
-    s.send({ _tag: "Picked", thread: "asks", part: "reply" });
-    resolveCmd(s, "FleetChat.leaveMenu", {
-      _tag: "Left",
-      thread: "asks",
-      part: "reply",
-    });
+    s.send({ _tag: "Picked", thread: "asks", writes: true });
     s.expectExact(OpenThread.make({ thread: "asks", part: "reply" })).resolve(
       OpenThread,
       Component.noop,
@@ -1404,14 +1566,14 @@ test("Back past the first thread opened returns to what the chat showed before i
       .emitted({ _tag: "Reached" });
     s.shared(ChatThreads, chatReading([poles, asks], { opened: "asks" }));
   };
-  storyTest(Messages, messagesProps({ shown: "poles" }), (s) => {
+  storyTest(Messages, messagesProps(), (s) => {
     opening(s);
     s.shared(ChatThreads, chatReading([poles, asks]));
-    s.emitted({ _tag: "Showed", shown: "poles" });
-    assert.equal(s.model.shown, "poles");
+    s.emitted({ _tag: "Showed", shown: null });
+    resolveCmd(s, "FleetChat.focusRow", Component.noop, { thread: "asks" });
+    assert.equal(s.model.shown, null);
   });
-  // The goals taking the chat's place closes the thread too, and it stands there still.
-  storyTest(Messages, messagesProps({ shown: "poles" }), (s) => {
+  storyTest(Messages, messagesProps(), (s) => {
     opening(s);
     s.props(messagesProps({ shown: "asks", hidden: true }));
     s.shared(ChatThreads, chatReading([poles, asks]));
@@ -1419,7 +1581,7 @@ test("Back past the first thread opened returns to what the chat showed before i
   });
 });
 
-test("the menu lists what waits, then what is unread, then the rest, and the resolved last, and holds still", () => {
+test("the list puts what waits first, then what is unread, then the rest, and the resolved last", () => {
   const poles = thread("poles", "which poles are left?", {
     at: "2026-12-30T18:59:00Z",
   });
@@ -1435,80 +1597,92 @@ test("the menu lists what waits, then what is unread, then the rest, and the res
   });
   const count = thread("count", "why is the count slow?", {
     at: "2026-12-30T18:55:00Z",
+    agent: "running",
     line: "Timing last night’s photos",
     drafted: true,
   });
   const roof = thread("roof", "check the roof hatch", {
     resolved: true,
     settled: true,
+    line: "It is shut.",
   });
-  sceneTest(Messages, messagesProps({ shown: "poles" }), (s) => {
+  sceneTest(Messages, messagesProps(), (s) => {
     openChatScene(s, [roof, count, merged, bracket, poles]);
-    s.expect(chatTitle).toHaveText("which poles are left?1");
-    s.expect(Locator.attr("aria-label", "1 other thread for you")).toExist();
-    s.expect(Locator.className("lf-fleet-thread")).toHaveCount(0);
-
-    s.fire(Locator.attr("popover", "auto"), "toggle", { open: true });
-    s.resolve(Focus, Component.noop).resolve(HtmlCommand.ScrollIntoView, {
-      found: true,
-    });
-    const listed = [
+    const open = [
       "which bracket fits?",
       "did it merge?",
       "which poles are left?",
       "why is the count slow?",
-      "check the roof hatch",
     ];
-    assert.deepEqual(menuNames(s), listed);
-    const row = (text) =>
-      Locator.make(`row(${text})`, (root) =>
-        Locator.all(root, Locator.className("lf-fleet-thread")).filter((node) =>
-          Locator.textOf(node).includes(text),
-        ),
-      );
-    s.expect(row("which bracket")).toHaveText(/Wood or steel\?$/);
-    s.expect(row("why is the count")).toHaveText(/Draft\s*Timing last night’s photos$/);
-    s.expect(row("which poles")).toHaveAttribute("aria-current", "true");
-
-    // The rows hold still while it is open, whatever arrives, and catch up at its next.
-    const asks = { ...poles, waits: true, line: "All three?" };
-    s.shared(ChatThreads, chatReading([asks, { ...count, settled: true }]));
-    assert.deepEqual(menuNames(s), listed);
-    s.fire(Locator.attr("popover", "auto"), "toggle", { open: false });
-    s.expect(Locator.className("lf-fleet-thread")).toHaveCount(0);
+    assert.deepEqual(named(s), open);
+    s.click(HtmlLocator.role("button", { name: /^Resolved/ }));
+    assert.deepEqual(named(s), [...open, "check the roof hatch"]);
+    s.expect(chatRow("which bracket")).toHaveText(/Wood or steel\?$/);
+    s.expect(
+      Locator.inside(chatRow("which bracket"), Locator.attr("aria-label", "Your turn")),
+    ).toExist();
+    s.expect(
+      Locator.inside(chatRow("did it merge"), Locator.attr("aria-label", "Unread")),
+    ).toExist();
+    s.expect(
+      Locator.inside(
+        chatRow("why is the count"),
+        Locator.attr("data-lf-mark-kind", "running"),
+      ),
+    ).toExist();
+    s.expect(chatRow("why is the count")).toHaveText(
+      /Draft\s*Timing last night’s photos$/,
+    );
+    // Without "It is shut."
+    s.expect(chatRow("check the roof")).toHaveText("check the roof hatch");
   });
 });
 
-test("the menu returns the user to the box of what the chat shows already", () => {
-  const poles = thread("poles", "which poles are left?");
-  for (const shown of ["poles", NEW])
-    storyTest(Messages, messagesProps({ shown }), (s) => {
-      openChat(s, [poles]);
-      s.send({ _tag: "Picked", thread: shown, part: "reply" });
-      resolveCmd(s, "FleetChat.leaveMenu", {
-        _tag: "Left",
-        thread: shown,
-        part: "reply",
-      });
-      resolveCmd(s, "FleetChat.focusBox", Component.noop, { lost: false });
-    });
+test("the rows hold their places while the user is among them, but for a thread open again", () => {
+  const at = (minute) => ({ at: `2026-12-30T18:${minute}:00Z` });
+  const poles = thread("poles", "which poles are left?", at("30"));
+  const count = thread("count", "why is the count slow?", at("20"));
+  const settled = { resolved: true, settled: true };
+  const roof = thread("roof", "check the roof hatch", { ...settled, ...at("10") });
+  const snow = thread("snow", "snow on Friday", { unread: true, ...at("50") });
+  const stand = (s, open, under) => {
+    const rows = (settled) =>
+      s.model.rows.filter((row) => row.settled === settled).map(({ key }) => key);
+    assert.deepEqual([rows(false), rows(true)], [open, under]);
+  };
+  storyTest(Messages, messagesProps(), (s) => {
+    openChat(s, [poles, count, roof]);
+    const done = { ...poles, ...settled };
+    const asks = { ...roof, resolved: false, settled: false, waits: true };
+    s.shared(ChatThreads, chatReading([done, count, asks, snow]));
+    stand(s, ["poles", "count", "snow"], ["roof"]);
+
+    // The one the user goes into while it is open again joins the open ones, and the one
+    // they resolved stays.
+    s.send({ _tag: "Reached", token: 2, thread: "roof" })
+      .emitted({ _tag: "Showed", shown: "roof" })
+      .emitted({ _tag: "Reached" });
+    s.shared(ChatThreads, chatReading([done, count, asks, snow], { opened: "roof" }));
+    s.send({ _tag: "Closed" }).emitted({ _tag: "Showed", shown: null });
+    resolveCmd(s, "FleetChat.focusRow", Component.noop, { thread: "roof" });
+    stand(s, ["poles", "count", "snow", "roof"], []);
+
+    s.props(messagesProps({ held: false }));
+    stand(s, ["roof", "snow", "count"], ["poles"]);
+  });
 });
 
 test("a new thread starts from the box, and one taken back or refused leaves the user there", () => {
   const poles = thread("poles", "which poles are left?");
-  storyTest(Messages, messagesProps({ shown: "poles" }), (s) => {
+  storyTest(Messages, messagesProps(), (s) => {
     openChat(s, [poles]);
-    s.send({ _tag: "PressedNew" });
-    resolveCmd(s, "FleetChat.addEntry", { _tag: "Started" });
-    s.emitted({ _tag: "Showed", shown: NEW });
-    resolveCmd(s, "FleetChat.focusBox", Component.noop, { lost: false });
-    s.send({ _tag: "Sent", text: "is the barn camera on?", attempt: "a1" })
-      .expectExact(
-        ThreadAction.make({
-          action: { kind: "start", text: "is the barn camera on?", attempt: "a1" },
-        }),
-      )
-      .resolve(ThreadAction, Component.noop);
+    s.send({ _tag: "Sent", text: "is the barn camera on?", attempt: "a1" });
+    resolveCmd(s, "FleetChat.addEntry");
+    s.expectExact(
+      ThreadAction.make({
+        action: { kind: "start", text: "is the barn camera on?", attempt: "a1" },
+      }),
+    ).resolve(ThreadAction, Component.noop);
     const camera = thread("a1", "is the barn camera on?");
     s.shared(ChatThreads, chatReading([poles, camera], { opened: "a1" }));
     s.send({ _tag: "Reached", token: 2, thread: "a1" })
@@ -1517,145 +1691,216 @@ test("a new thread starts from the box, and one taken back or refused leaves the
     resolveCmd(s, "FleetChat.focusBox", Component.noop, { lost: true });
 
     s.shared(ChatThreads, chatReading([poles]));
-    s.emitted({ _tag: "Showed", shown: NEW });
+    s.emitted({ _tag: "Showed", shown: null });
     resolveCmd(s, "FleetChat.focusBox", Component.noop, { lost: true });
-    assert.equal(s.model.shown, NEW);
+    assert.equal(s.model.shown, null);
   });
 });
 
-test("Resolve leaves the user in the thread, whose button then reopens it", () => {
+test("the bar says what waits elsewhere, and its Resolve goes back to the list where a reopening stays", () => {
   const poles = thread("poles", "which poles are left?", {
     about: { item: "squirrels", label: "Keep squirrels off" },
   });
+  const asks = thread("asks", "which bracket fits?", { waits: true });
+  const press = (name) => HtmlLocator.role("button", { name });
+  const resolving = (resolved) =>
+    ThreadAction.make({ action: { kind: "resolve", thread: "poles", resolved } });
   sceneTest(Messages, messagesProps({ shown: "poles" }), (s) => {
-    openChatScene(s, [poles]);
+    openChatScene(s, [poles, asks]);
     s.expect(Locator.className("lf-fleet-about")).toHaveAttribute(
       "href",
       "#fleet:squirrels",
     );
-    const press = (name) => HtmlLocator.role("button", { name });
-    const resolving = (resolved) =>
-      ThreadAction.make({ action: { kind: "resolve", thread: "poles", resolved } });
+    s.expect(Locator.attr("aria-label", "1 other thread for you")).toExist();
     s.fire(press("Resolve"), "click", { clickCount: 2 }).expectIgnored();
-    s.click(press("Resolve")).expectExact(resolving(true));
+    s.click(press("Resolve"));
+    assert.deepEqual(s.pending[0].command.args, resolving(true).args);
     s.resolve(ThreadAction, Component.noop);
-    s.shared(ChatThreads, chatReading([{ ...poles, resolved: true, settled: true }]));
-    s.expect(chatTitle).toHaveText("which poles are left?");
+    resolveCmd(s, "FleetChat.goBack", { _tag: "Closed" });
+    s.emitted({ _tag: "Showed", shown: null });
+    resolveCmd(s, "FleetChat.focusRow", Component.noop, { thread: "poles" });
+    s.expect(Locator.className("lf-fleet-chat-bar")).toHaveCount(0);
+  });
+  sceneTest(Messages, messagesProps({ shown: "poles" }), (s) => {
+    openChatScene(s, [{ ...poles, resolved: true, unread: true }, asks]);
     s.click(press("Reopen")).expectExact(resolving(false));
     s.resolve(ThreadAction, Component.noop);
+    s.expect(Locator.className("lf-fleet-chat-bar")).toExist();
   });
 });
 
 test("the chat reads whose turn a thread is, the agent's line in it and what is left to read", async () => {
   const makeThread = (
     id,
-    { turns, leading = null, resolved = null, unread = [], tasks = [], root = {} },
+    { turns, title = id, leading = null, resolved = null, unread = {} },
   ) => {
-    const drawn = turns.map(([author, text, ts], n) => ({
-      id: `${id}-${n}`,
-      key: `${id}-${n}`,
+    const msgs = turns.map(([author, text, ts], n) => ({
+      id: n ? `${id}-${n}` : id,
       kind: n ? "reply" : "comment",
       author,
       text,
       ts,
-      body: { text },
+      seq: n + 1,
+      revision: 1,
     }));
-    return {
-      key: id,
-      id,
-      title: id,
-      anchor: null,
-      resolved,
+    return servedThread(msgs, {
+      title,
+      ...(leading ? { leading } : {}),
+      ...(resolved ? { resolved } : {}),
       unread,
-      leading,
-      tasks,
-      workflows: [],
-      msgs: drawn,
-      root: { ...drawn[0], ...root },
-      turns: drawn,
-    };
+    });
   };
   const asked = ["user", "did it merge?", "2026-12-30T18:50:00Z"];
   const answered = ["agent", "Yes, at noon.", "2026-12-30T18:56:00Z"];
-  const byAgent = { author: "agent", ts: "2026-12-30T18:57:00Z" };
-  const reading = {
-    phase: "ready",
-    open: null,
-    drafted: new Map([["works", "half a thought"]]),
-    threads: [
-      makeThread("works", {
-        turns: [asked, answered],
-        tasks: [{ state: "running", start: { text: "Checking pole 9 of 14" } }],
-      }),
-      makeThread("asks", {
-        turns: [asked, answered],
-        leading: {
-          next_actor: "user",
-          state: "waiting",
-          source: { kind: "message", id: "asks-1" },
-          prompt: { text: "Wood or steel?" },
-        },
-      }),
-      // The user has yet to read the answer the agent resolved it with.
-      makeThread("answered", {
-        turns: [asked, answered],
-        unread: ["answered-1"],
-        resolved: byAgent,
-      }),
-      // The agent opened and resolved it alone, or the user resolved it.
-      makeThread("alone", {
-        turns: [answered],
-        unread: ["alone-0"],
-        resolved: byAgent,
-      }),
-      makeThread("closed", {
-        turns: [asked, answered],
-        unread: ["closed-1"],
-        resolved: { ...byAgent, author: "user" },
-      }),
-      makeThread("withdrawn", { turns: [asked], root: { withdrawing: true } }),
-    ],
+  const byAgent = {
+    id: "res-agent",
+    kind: "resolve",
+    author: "agent",
+    ts: "2026-12-30T18:57:00Z",
+    seq: 10,
   };
-  await playTest(
-    Messages,
-    messagesProps(),
-    () =>
-      Effect.gen(function* () {
-        yield* TestHost.settle;
-        const { threads } = documentRuntime.registry.get(ChatThreads.atom);
-        const read = Object.fromEntries(
-          threads.map(({ key, waits, unread, drafted, settled, line, at }) => [
-            key,
-            { waits, unread, drafted, settled, line, at },
-          ]),
-        );
-        const quiet = {
-          waits: false,
-          unread: false,
-          drafted: false,
-          settled: false,
-          line: null,
-          at: answered[2],
-        };
-        assert.deepEqual(read, {
-          works: { ...quiet, drafted: true, line: "Checking pole 9 of 14" },
-          asks: { ...quiet, waits: true, line: "Wood or steel?" },
-          answered: { ...quiet, unread: true },
-          alone: { ...quiet, unread: true, settled: true, at: byAgent.ts },
-          closed: { ...quiet, unread: true, settled: true, at: byAgent.ts },
-        });
-      }),
-    {
-      layer: Layer.mergeAll(
-        Layer.succeed(AtomRegistry.AtomRegistry, documentRuntime.registry),
-        Layer.effectDiscard(
-          provideDocumentTestLayer(
-            Layer.succeed(ThreadActions, { readThreads: () => reading }),
-          ),
-        ),
-      ),
-    },
+  const worksDraft = replyContext("works");
+  applicationState.identify(1);
+  applicationState.adopt(
+    servedState({
+      browser: {
+        views: {
+          1: {
+            thread: {
+              threads: [
+                makeThread("works", { turns: [asked, answered] }),
+                makeThread("asks", {
+                  turns: [asked, ["agent", "Wood or steel?", answered[2]]],
+                  leading: "q-asks",
+                }),
+                // The one message of a thread with no title of its own names it.
+                makeThread("sent", {
+                  turns: [asked],
+                  title: null,
+                  leading: "task-sent",
+                }),
+                // The user has yet to read the answer the agent resolved it with.
+                makeThread("answered", {
+                  turns: [asked, answered],
+                  unread: { "answered-1": "answered-1" },
+                  resolved: byAgent,
+                }),
+                // The agent opened and resolved it alone, or the user resolved it.
+                makeThread("alone", {
+                  turns: [answered],
+                  unread: { alone: "alone" },
+                  resolved: byAgent,
+                }),
+                makeThread("closed", {
+                  turns: [asked, answered],
+                  unread: { "closed-1": "closed-1" },
+                  resolved: { ...byAgent, id: "res-user", author: "user" },
+                }),
+                makeThread("withdrawn", { turns: [asked] }),
+              ],
+            },
+            questions: [
+              {
+                id: "q-asks",
+                thread: "asks",
+                next_actor: "user",
+                state: "waiting",
+                source: { kind: "message", id: "asks-1" },
+                prompt: { text: "Wood or steel?" },
+              },
+            ],
+            tasks: [
+              {
+                id: "task-works",
+                source: { kind: "task", id: "task-works", subject: { kind: "page" } },
+                thread: "works",
+                state: "running",
+                reason: null,
+                start: { text: "Checking pole 9 of 14" },
+              },
+              // Held by a dialog in the agent's window, so the agent isn't at work on it.
+              {
+                id: "task-held",
+                source: { kind: "task", id: "task-held", subject: { kind: "page" } },
+                thread: "sent",
+                state: "running",
+                reason: "awaiting_user",
+                start: { text: "Ordering the pegs" },
+              },
+              {
+                id: "task-sent",
+                source: {
+                  kind: "update",
+                  id: "sent",
+                  subject: { kind: "thread", id: "sent" },
+                },
+                thread: "sent",
+                next_actor: "agent",
+                state: "waiting",
+              },
+            ],
+          },
+        },
+      },
+    }),
   );
+  saveDraft(worksDraft, "half a thought");
+  applicationState.enqueue(
+    {
+      kind: "undo",
+      undoes: "withdrawn",
+      author: "user",
+      revision: 1,
+      attempt: "undo-withdrawn",
+    },
+    "now",
+  );
+  try {
+    await playTest(
+      Messages,
+      messagesProps(),
+      () =>
+        Effect.gen(function* () {
+          yield* TestHost.settle;
+          const { threads } = documentRuntime.registry.get(ChatThreads.atom);
+          const read = Object.fromEntries(
+            threads.map(({ key, waits, unread, drafted, settled, agent, line, at }) => [
+              key,
+              { waits, unread, drafted, settled, agent, line, at },
+            ]),
+          );
+          const quiet = {
+            waits: false,
+            unread: false,
+            drafted: false,
+            settled: false,
+            agent: null,
+            line: answered[1],
+            at: answered[2],
+          };
+          assert.deepEqual(read, {
+            works: {
+              ...quiet,
+              drafted: true,
+              agent: "running",
+              line: "Checking pole 9 of 14",
+            },
+            asks: { ...quiet, waits: true, line: "Wood or steel?" },
+            sent: { ...quiet, agent: "asked", line: null, at: asked[2] },
+            answered: { ...quiet, unread: true },
+            alone: { ...quiet, unread: true, settled: true, at: byAgent.ts },
+            closed: { ...quiet, unread: true, settled: true, at: byAgent.ts },
+          });
+        }),
+      {
+        layer: Layer.succeed(AtomRegistry.AtomRegistry, documentRuntime.registry),
+      },
+    );
+  } finally {
+    applicationState.refuse("undo-withdrawn");
+    clearDraft(worksDraft);
+    applicationState.adopt(servedState());
+  }
 });
 
 // ---------- 7. Exhaustive Story.explore state-space invariants across Fleet and Summary ----------
@@ -1685,6 +1930,8 @@ test("Story.explore: Fleet Sweep bounds, focusSeq monotonicity, and transition i
       { _tag: "SetGroup", group: "attention" },
       { _tag: "SetSearch", query: "film" },
       { _tag: "ClearFilter" },
+      { _tag: "ToggledFind" },
+      { _tag: "FocusSearch" },
       { _tag: "ToggleRailOverlay", open: null },
       { _tag: "ToggleSection", section: "parked" },
       { _tag: "PopoverToggled", key: p1, open: true },
@@ -1692,8 +1939,8 @@ test("Story.explore: Fleet Sweep bounds, focusSeq monotonicity, and transition i
       { _tag: "TogglePark", key: `session-${p1}` },
       { _tag: "ToggleSweep" },
       { _tag: "StepSweep", delta: 1 },
-      { _tag: "PointerInRail", inside: true },
-      { _tag: "PointerInRail", inside: false },
+      { _tag: "Pointed", at: "rail" },
+      { _tag: "Pointed", at: null },
       { _tag: "OpenComposer" },
       { _tag: "CloseComposer" },
       { _tag: "SendLaunch", prompt: PROMPT, attempt: "a1" },
@@ -1766,7 +2013,7 @@ test("Story.explore: Summary choice toggle, error rollback, and narrow-switch in
       },
     ],
     shows: "both",
-    thread: NEW,
+    thread: null,
     at: 0,
     held: true,
     glide: 0,

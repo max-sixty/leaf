@@ -38,6 +38,7 @@ import {
   INLINE_OPENING,
   inlineContext,
   pointerContext,
+  presented,
 } from "./delivery";
 import { linePrompt } from "./forks";
 import { Harnesses, type HarnessInstance } from "./harnesses/index";
@@ -72,6 +73,7 @@ const FIXED_NOW_MS = Date.parse(FIXED_NOW_ISO);
 // session lifetime without injecting agent-facing context.
 const NON_CONTEXT_EVENTS = new Set([
   ...["PreToolUse", "SessionEnd", "Interrupt"],
+  ...["PermissionRequest", "PermissionDenied"],
   ...[
     "session_start",
     "session_shutdown",
@@ -467,12 +469,12 @@ describe("agents/agent-context", () => {
               );
               const mutable = structuredClone(captured) as unknown as {
                 page: string;
-                handling: Record<string, string>;
                 threads: Array<{
                   messages?: Array<{ ts?: string }>;
                   summaries?: Array<{ id?: string }>;
                 }>;
                 events: Array<{
+                  [key: string]: unknown;
                   ts?: string;
                   answer?: { ref?: string };
                 }>;
@@ -492,18 +494,17 @@ describe("agents/agent-context", () => {
                   ev.answer.ref = ev.answer.ref.replace(pageDir, "<page>");
                 }
               }
-              const inline = inlineContext({
-                id: deliveryId,
-                batches: [mutable as unknown as Readonly<Record<string, unknown>>],
-              });
+              const shown = { id: deliveryId, batches: [mutable] };
+              const inline = inlineContext(shown);
+              const { handling, batches } = presented(shown);
               const sectionBytes = (value: unknown) =>
                 utf8Encoder.encode(JSON.stringify(value, null, 1)).byteLength;
 
               return {
                 total_bytes: utf8Encoder.encode(inline).byteLength,
-                handling_bytes: sectionBytes(mutable.handling ?? {}),
+                handling_bytes: sectionBytes(handling),
                 threads_bytes: sectionBytes(mutable.threads ?? []),
-                events_bytes: sectionBytes(mutable.events ?? []),
+                events_bytes: sectionBytes(batches[0]!["events"]),
               };
             });
 
@@ -867,6 +868,7 @@ describe("agents/agent-context", () => {
               },
             ],
             owed: [],
+            openThreads: [],
             text: "Rollout plan\nThe backfill moves to Tuesdays.",
           });
 

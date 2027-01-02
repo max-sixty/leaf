@@ -4,8 +4,10 @@
  * Fleet shows it in the stage in place of a page. The agent that holds Fleet writes the
  * goals and what stands in each, with the order of the sessions (`scripts/order.ts`), and
  * the questions come from the listing the sidebar draws from (`model.ts`, `summaryGoals`),
- * so the two agree. A goal and a question are each a row of data, so the user can comment
- * on one.
+ * so the two agree. The goals that ask something come first, the most pressing question's
+ * goal leading, each with its words under its title and its questions beside them. A goal
+ * with nothing to decide is one line under those, its words beside its title. A goal and a
+ * question are each a row of data, so the user can comment on one.
  *
  * Under a question stand the choices its page offers, and a press on one answers it there
  * (`AnswerQuestion`). Its name opens its page, whose title stands over the page's
@@ -16,8 +18,9 @@
  *
  * The chat is the user's threads with Fleet's agent (`messages.ts`).
  *
- * Goals and the chat stand side by side, and a switch gives either the whole width. A
- * narrow summary has room for one, so the switch there has no Both. A container query can't
+ * Goals and the chat stand side by side, and a switch behind the head's ⋯ gives either the
+ * whole width. Goals alone hides the chat, so the threads waiting there are marked beside
+ * the ⋯. A narrow summary has room for one side, so the switch there has no Both. A container query can't
  * say which choice stands, so script reads the summary's width (`Room`). */
 import {
   Command,
@@ -29,8 +32,8 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { Announce, AnswerQuestion, asReadingRegion, itemMarks } from "/runtime/leaf.js";
-import { buttonAttributes, radioGroup } from "/runtime/lib/controls.js";
-import { keepsFocus, listenEvents, observeSize } from "/runtime/lib/effect-helpers.js";
+import { buttonAttributes, optionsMenu, radioGroup } from "/runtime/lib/controls.js";
+import { listenEvents, observeSize } from "/runtime/lib/effect-helpers.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
 import { counted } from "/runtime/lib/text-format.js";
 import { GlideRows } from "./glide.js";
@@ -85,7 +88,7 @@ const Message = UiSchema.TaggedEnum({
   PickedShows: { shows: SummaryShows },
   Narrowed: { narrow: Schema.Boolean },
   Reached: {},
-  ShowedThread: { shown: Schema.String },
+  ShowedThread: { shown: Schema.NullOr(Schema.String) },
   Stood: { at: Schema.Number },
 });
 type Message = typeof Message.Type;
@@ -96,7 +99,7 @@ const Events = UiSchema.TaggedEnum({
     thread: Schema.NullOr(Schema.String),
   },
   Shows: { shows: SummaryShows },
-  ShowedThread: { shown: Schema.String },
+  ShowedThread: { shown: Schema.NullOr(Schema.String) },
   Stood: { at: Schema.Number },
   Outdated: {},
 });
@@ -145,8 +148,8 @@ export const Summary = Html.component({
     // Null until the page has the listing, so goals and their questions arrive at once.
     goals: Schema.NullOr(SummaryGoals),
     shows: SummaryShows,
-    // What the chat shows (`messages.ts`).
-    thread: Schema.String,
+    // The thread the chat last showed (`messages.ts`).
+    thread: Schema.NullOr(Schema.String),
     // How far the goals are scrolled.
     at: Schema.Number,
     // Whether the reader is among Fleet's rows, which hold their places meanwhile.
@@ -231,8 +234,6 @@ export const Summary = Html.component({
       const given = model.given[key];
       return given ? given.choice === null : !left;
     };
-    const waiting = (questions: readonly SummaryQuestion[]) =>
-      questions.filter(has).length;
     // A page's questions stand together, so its title stands once, over the first.
     const question = (
       one: SummaryQuestion,
@@ -246,10 +247,8 @@ export const Summary = Html.component({
         target: one.target,
         thread: one.thread,
       });
-      return h.li
-        .key(one.key)
+      return itemMarks(h.li, one.key, null, { label: one.label })
         .class("lf-fleet-asks")
-        .attrs(itemMarks(one.key, null, { label: one.label, identity: one.key }))
         .attr("data-lf-glide", one.key)
         .attr("tabindex", "-1")
         .children(
@@ -302,19 +301,13 @@ export const Summary = Html.component({
     };
 
     const goal = ({ id, title, says, questions }: SummaryGoal) => {
-      const count = waiting(questions);
+      const count = questions.filter(has).length;
       return h.section
         .key(id)
-        .class("lf-fleet-goal")
+        .class("lf-fleet-goal", questions.length === 0 && "lf-fleet-goal-line")
         .children(
-          h.div
+          itemMarks(h.div, id, source === null ? null : { source }, { label: title })
             .class("lf-fleet-goal-about")
-            .attrs(
-              itemMarks(id, source === null ? null : { source }, {
-                label: title,
-                identity: id,
-              }),
-            )
             .attr("data-lf-glide", id)
             .attr("tabindex", "-1")
             .children(
@@ -330,9 +323,7 @@ export const Summary = Html.component({
               ),
               says ? h.p.children(says) : null,
             ),
-          questions.length
-            ? h.ul.children(questions.map(question))
-            : h.p.class("lf-fleet-goal-clear").children("Nothing to decide."),
+          questions.length ? h.ul.children(questions.map(question)) : null,
         );
     };
 
@@ -347,33 +338,20 @@ export const Summary = Html.component({
           .key("head")
           .class("lf-fleet-summary-head")
           .children(
-            // The goals' own line, which the chat alone would read as its threads'.
-            h.p.children(
-              h.props.goals === null || shows === "chat"
-                ? ""
-                : waiting(asked)
-                  ? `${counted(waiting(asked), "thing")} to decide`
-                  : "Nothing to decide",
-            ),
-            radioGroup(h, {
-              className: "lf-fleet-shows",
-              label: "Show",
-              items: narrow ? SHOWS.filter(({ id }) => id !== "both") : SHOWS,
-              optionClass: "lf-fleet-group-btn",
-              value: ({ id }) => id,
-              checked: ({ id }) => id === shows,
-              onPick: ({ id }) => Message.PickedShows({ shows: id }),
-              // Goals alone hides the chat, so its choice says what waits there.
-              render: (button, { id, label }) =>
-                button
-                  .on("mousedown", () => undefined, keepsFocus)
-                  .children(
-                    label,
-                    id === "chat" && shows === "goals"
-                      ? threadsForYou(h, h.reads.news)
-                      : null,
-                  ),
-            }),
+            shows === "goals" ? threadsForYou(h, h.reads.news) : null,
+            optionsMenu(h, "Summary options", (box) =>
+              box.class("lf-fleet-options").children(
+                h.span.attr("aria-hidden", "true").children("Show"),
+                radioGroup(h, {
+                  label: "Show",
+                  items: narrow ? SHOWS.filter(({ id }) => id !== "both") : SHOWS,
+                  value: ({ id }) => id,
+                  checked: ({ id }) => id === shows,
+                  onPick: ({ id }) => Message.PickedShows({ shows: id }),
+                  render: (button, { label }) => button.children(label),
+                }),
+              ),
+            ).key("options"),
           ),
         h.div
           .key("goals")
@@ -406,6 +384,8 @@ export const Summary = Html.component({
                 ? [...goals.map(({ id }) => id), ...asked.map(({ key }) => key)]
                 : [],
             hidden: shows === "goals",
+            held: h.props.held && shows !== "goals",
+            glide: h.props.glide,
           },
           onEmit: {
             Showed: ({ shown }) => Message.ShowedThread({ shown }),

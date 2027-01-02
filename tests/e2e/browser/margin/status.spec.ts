@@ -928,6 +928,87 @@ test("a thread an open task holds says so beside the page", async ({ page, serve
   );
 });
 
+test("a thread wears a halo while the agent works, and a reply's dot on it while more is left to do", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  const served = await serve(QUESTION_PAGE);
+  await openPage(page, served.baseUrl);
+  await resized(page, 1440, 900);
+  const asked = await appendComment(served, "Can these share one visit?", {
+    anchor: { element: "bracket" },
+  });
+  await claimPage(served, isolatedSession.env);
+  await served.pickUp([asked]);
+  await served.run([
+    "task",
+    "status",
+    served.pageDir,
+    asked,
+    "running",
+    "--text",
+    "Checking the visit windows",
+  ]);
+  await told(page);
+  await openThreads(page);
+
+  const places = [
+    rowFor(page, "bracket").locator(":scope > .lf-margin-marker"),
+    page.locator(`.lf-fp-thread[data-lf-key="${asked}"]`),
+  ];
+  for (const place of places) {
+    await expect(place.locator(".lf-halo")).toBeVisible();
+    await expect(place.locator(".lf-unread-dot:visible")).toHaveCount(0);
+  }
+  // The halos run on for as long as the work does, all at one moment, whenever each was
+  // drawn.
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const halos = document
+          .getAnimations()
+          .filter((played) =>
+            (played as CSSAnimation).animationName?.endsWith("-halo"),
+          );
+        return (
+          halos.length > 1 &&
+          halos.every(
+            ({ effect, playState, startTime }) =>
+              playState === "running" &&
+              effect!.getComputedTiming().iterations === Infinity &&
+              startTime === halos[0]!.startTime,
+          )
+        );
+      }),
+    )
+    .toBe(true);
+
+  // An answer that leaves more to do is still a reply, so it lights the dot.
+  const { id: answer } = await served.appendEvent({
+    kind: "reply",
+    author: "agent",
+    agent: "Claude",
+    parent: asked,
+    responds: asked,
+    revision: 1,
+    text: "They can, on Tuesday. I'll ask the fitter.",
+    task: { title: "Ask the fitter", state: "running" },
+  });
+  await told(page);
+  for (const place of places) {
+    await expect(place.locator(".lf-halo .lf-unread-dot")).toBeVisible();
+    await expect(place.locator(".lf-halo")).toBeVisible();
+  }
+
+  await served.run(["task", "status", served.pageDir, answer, "done"]);
+  await told(page);
+  for (const place of places) {
+    await expect(place.locator(".lf-unread-dot")).toBeVisible();
+    await expect(place.locator(".lf-halo")).toHaveCount(0);
+  }
+});
+
 test("unit claim arrivals share one window with the open Page Map", async ({
   isolatedSession,
   page,

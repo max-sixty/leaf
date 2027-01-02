@@ -1,15 +1,19 @@
 /* What Fleet's sidebar and its scripts both read: from the list of live pages, which
  * session holds a page and what waits on the user there, and what a launch is called
- * on its row and on the thread that answers it (`promptTitle`). The sidebar hides an
+ * on its row and on the thread that answers it (`promptTitle`), and the harness it starts
+ * in where the user picks none (`usualHarness`). The sidebar hides an
  * agent's reason, and `scripts/order.ts` tells the agent what changed, by the one rule
  * here (`waitingChanged`).
  *
  * It imports no module of Leaf's runtime, since the scripts run outside a page, where
  * `/runtime/` names nothing. */
 
+import type { DataFleetSessions } from "../registry.js";
+
 interface LivePageListing {
   readonly page_key: string;
   readonly claim_session: string | null;
+  readonly turn: string | null;
   readonly activity: {
     readonly presence: "here" | "away" | "gone";
     readonly step: {
@@ -31,6 +35,12 @@ export const promptTitle = (prompt: string): string =>
     .map((line) => line.trim())
     .find((line) => /[\p{L}\p{N}]/u.test(line) && !IMAGE_LINE.test(line)) ??
   "New session";
+
+/** The harness a new session starts in where the user picks none, which New session's box
+ *  shows picked: that of Fleet's agent, or Claude Code where the list names none. */
+export const usualHarness = (listed: DataFleetSessions | null | undefined) =>
+  listed?.sessions.find(({ session }) => session === listed.agent)?.harness ??
+  "claude-code";
 
 /** What waits on the user in a row, sorted: the ids of its questions, and of the
  *  newest unread message of each thread holding messages they haven't read. */
@@ -77,6 +87,17 @@ export function sessionWaiting(pages: readonly LivePageListing[]): Waiting {
     unread: named((waiting) => waiting.unread),
   };
 }
+
+/** What the agent says of a session that has done all the user asked: the turn the session
+ *  had last taken when the agent read it. */
+export type Finished = Readonly<{ turn: string | null }>;
+
+/** Whether `finished`, the agent's word on the session holding `pages`, still stands. A
+ *  turn taken since may have left something open that the agent hasn't seen. */
+export const stillFinished = (
+  finished: Finished | null | undefined,
+  pages: readonly LivePageListing[],
+): boolean => finished != null && pages.every(({ turn }) => turn === finished.turn);
 
 /** What the session holding `pages` is doing now, on whichever of them, or null where its
  *  harness shows nothing. Each page's server publishes it for itself, so for a moment the

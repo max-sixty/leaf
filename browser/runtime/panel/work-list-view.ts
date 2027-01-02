@@ -61,17 +61,6 @@ const undoPress = <Msg>(h: Html.H<Msg | PanelEvents>, { key, answers }: WorkLine
     { action: "undo", key: `undo:${key}` },
     PanelEvents.PressedUndo({ key }),
   );
-const commentPress = <Msg>(
-  h: Html.H<Msg | PanelEvents>,
-  { key, commentTarget }: WorkLine,
-) =>
-  commentTarget &&
-  itemPress(
-    h,
-    "lf-fp-comment",
-    { action: "comment", key: `comment:${key}` },
-    PanelEvents.PressedComment({ key, target: commentTarget }),
-  );
 
 // What an answered question was answered with, and what became of the answer, but where
 // the line's mark says that (`marked`).
@@ -210,7 +199,6 @@ const bodyView = <Msg>(h: Html.H<Msg | PanelEvents>, line: WorkLine, parts: Part
             .key("ways")
             .class("lf-fp-work-ways")
             .children(
-              commentPress(h, line),
               answers.kind === "reply" &&
                 itemPress(
                   h,
@@ -334,11 +322,7 @@ const lineView = <Msg>(
             .children(steps.map((step) => lineView(h, step, parts, stop)))
         : null,
       isCard ? bodyView(h, line, parts) : null,
-      goes &&
-        h.span
-          .key("ways")
-          .class("lf-fp-work-ways")
-          .children(undoPress(h, line), commentPress(h, line)),
+      goes && h.span.key("ways").class("lf-fp-work-ways").children(undoPress(h, line)),
     );
 };
 

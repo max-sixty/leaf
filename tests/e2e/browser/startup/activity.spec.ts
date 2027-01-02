@@ -97,7 +97,7 @@ test("the leaf perks as the agent takes up work not as the page reconnects", asy
   await told(page);
   await expect(page.locator(ICON)).toHaveAttribute("data-lf-tone", "working");
   // Confirm controls.css's 1.6px stroke never leaks onto filled anatomical parts, and
-  // that no mark of the work under way moves without end.
+  // that no mark of the work under way but the halo moves without end.
   expect(
     await page.evaluate(() => {
       const svg = document.querySelector('.lf-fp-icon > svg[data-lf-symbol="leaf"]')!;
@@ -106,10 +106,12 @@ test("the leaf perks as the agent takes up work not as the page reconnects", asy
         stemStroke: getComputedStyle(stem).stroke,
         endless: document
           .getAnimations()
-          .filter((a) => a.effect?.getComputedTiming().iterations === Infinity).length,
+          .filter((a) => a.effect?.getComputedTiming().iterations === Infinity)
+          .map((a) => (a as CSSAnimation).animationName)
+          .filter((name) => !name.endsWith("-halo")),
       };
     }),
-  ).toEqual({ stemStroke: "none", endless: 0 });
+  ).toEqual({ stemStroke: "none", endless: [] });
   await page.waitForFunction(
     () => ((window as LeafAnimateWindow).__lfLeaf?.length ?? 0) === 1,
   );

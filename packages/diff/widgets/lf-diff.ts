@@ -2528,43 +2528,48 @@ function fileEntry(h: H, props: FileProps) {
           filePath(h, summary),
           h.span.class("lf-diff-stat").children(metadataWords(summary)),
         );
-  return h.div
-    .key(`file:${path}`)
-    .class(
-      ["lf-diff-file", runStart && "lf-diff-run-start", runEnd && "lf-diff-run-end"]
-        .filter(Boolean)
-        .join(" "),
-    )
-    .attr("id", id ?? undefined)
-    .attr("data-lf-gen", "1")
-    .attr("data-lf-path", path)
-    .attr("data-lf-address", fileSeat)
-    // Clicking between a file's lines enters this file and the diff's key scope without
-    // adding a Tab stop, as clicking a line does.
-    .attr("tabindex", "-1")
-    // A file the filter leaves out is hidden until found, so the browser's find and
-    // Leaf's travel to a passage in it show it again (`beforematch`).
-    .attr("hidden", filtered ? "until-found" : undefined)
-    .children(
-      h.div
-        .key("actions")
-        .attrs(offerAttributes("div", "lf-diff-file-actions"))
-        .children(
-          opener
-            ? actionPress(
-                h,
-                "symbol",
-                "lf-diff-comment lf-diff-file-comment",
-                `Comment on ${path || "file"}`,
-                { key: `comment:${path}`, action: "comment" },
-                (press) => press.on("click", DiffMessage.PressedFileComment({ path })),
-              )
-            : null,
-        ),
-      body,
-      seats.includes(fileSeat) ? threadOutlet(h, fileSeat, { path, file: true }) : null,
-    )
-    .pipe((file) => (walk?.key === "" ? file.onMount(WalkStop(placeOf(walk))) : file));
+  return (
+    h.div
+      .key(`file:${path}`)
+      .class(
+        ["lf-diff-file", runStart && "lf-diff-run-start", runEnd && "lf-diff-run-end"]
+          .filter(Boolean)
+          .join(" "),
+      )
+      .attr("id", id ?? undefined)
+      .attr("data-lf-gen", "1")
+      .attr("data-lf-path", path)
+      .attr("data-lf-address", fileSeat)
+      // Clicking between a file's lines enters this file and the diff's key scope without
+      // adding a Tab stop, as clicking a line does.
+      .attr("tabindex", "-1")
+      // A file the filter leaves out is hidden until found, so the browser's find and
+      // Leaf's travel to a passage in it show it again (`beforematch`).
+      .attr("hidden", filtered ? "until-found" : undefined)
+      .children(
+        h.div
+          .key("actions")
+          .attrs(offerAttributes("div", "lf-diff-file-actions"))
+          .children(
+            opener
+              ? actionPress(
+                  h,
+                  "symbol",
+                  "lf-diff-comment lf-diff-file-comment",
+                  `Comment on ${path || "file"}`,
+                  { key: `comment:${path}`, action: "comment" },
+                  (press) =>
+                    press.on("click", DiffMessage.PressedFileComment({ path })),
+                )
+              : null,
+          ),
+        body,
+        seats.includes(fileSeat)
+          ? threadOutlet(h, fileSeat, { path, file: true })
+          : null,
+      )
+      .pipe((file) => (walk?.key === "" ? file.onMount(WalkStop(placeOf(walk))) : file))
+  );
 }
 
 // The place a walk stop in the file holds, without where in the file it stands.

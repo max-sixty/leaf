@@ -232,6 +232,19 @@ const sentence = (words: string) => (/[.!?…]$/u.test(words) ? words : `${words
 
 // ---------- what follows the search ----------
 
+// WebKit walks a highlight's ranges for each one added, so a letter found 90,000 times held
+// the page for ten seconds. It takes them all at once, where Chromium, which adds quickly,
+// refuses a call of so many arguments.
+function highlightOf(ranges: readonly AbstractRange[]) {
+  try {
+    return new Highlight(...ranges);
+  } catch {
+    const all = new Highlight();
+    for (const range of ranges) all.add(range);
+    return all;
+  }
+}
+
 type Marks = Pick<Search, "found" | "active">;
 /** Marks an open search's matches, for as long as the document's root stands. */
 export const searchMarksLayer = Layer.effectDiscard(
@@ -241,16 +254,13 @@ export const searchMarksLayer = Layer.effectDiscard(
     let painted: Marks = NONE;
     const paint = ({ found, active }: Marks) => {
       if (found !== painted.found) {
-        const all = Object.assign(new Highlight(), { priority: 4 });
+        const ranges = found.flatMap(matchRanges);
+        const all = Object.assign(highlightOf(ranges), { priority: 4 });
         const holding = new Map<Element, string>();
-        // One at a time, since a call takes only so many arguments.
-        for (const match of found)
-          for (const range of matchRanges(match)) {
-            all.add(range);
-            for (const node of [range.startContainer, range.endContainer]) {
-              const element = holdingElement(node);
-              if (element) holding.set(element, "");
-            }
+        for (const range of ranges)
+          for (const node of [range.startContainer, range.endContainer]) {
+            const element = holdingElement(node);
+            if (element) holding.set(element, "");
           }
         holders(holding);
         if (all.size) CSS.highlights.set(SEARCH_MATCH, all);

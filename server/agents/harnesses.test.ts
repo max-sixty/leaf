@@ -15,6 +15,7 @@ import { HttpClient, HttpClientError, HttpClientResponse } from "effect/http";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { TestClock } from "effect/testing";
 import { HARNESS_IDENTITY_ENV_VARS } from "../platform/env";
+import { FileLock } from "../platform/file-lock";
 import { ProcessInfo } from "../platform/process-info";
 import { StateHome } from "../storage/state-home";
 import {
@@ -376,6 +377,39 @@ describe("agents/harnesses", () => {
             ),
           );
         }).pipe(Effect.provide(makeTestLayer({ XDG_STATE_HOME: dir }, agyHttp)));
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.effect(
+    "a Codex thread outlives its process's restart but not being unloaded",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-codex-thread-" });
+        const lockPath = pathService.join(dir, "thread.lock");
+        yield* Effect.gen(function* () {
+          const harnesses = yield* Harnesses;
+          const locks = yield* FileLock;
+          const lives = harnesses.ownerLives(
+            { kind: "codex-thread", lockPath },
+            makeSession(),
+            "s1",
+          );
+          const loaded = locks.withLock(lockPath, () => lives);
+
+          assert.isFalse(yield* lives);
+          assert.isTrue(yield* loaded);
+          assert.isTrue(yield* lives);
+          yield* TestClock.adjust(Duration.seconds(20));
+          assert.isTrue(yield* lives);
+          assert.isTrue(yield* loaded);
+          assert.isTrue(yield* lives);
+          yield* TestClock.adjust(Duration.seconds(20));
+          assert.isTrue(yield* lives);
+          yield* TestClock.adjust(Duration.seconds(20));
+          assert.isFalse(yield* lives);
+        }).pipe(Effect.provide(makeTestLayer({ XDG_STATE_HOME: dir }, DeadHttpLayer)));
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 

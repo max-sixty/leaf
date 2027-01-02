@@ -3,7 +3,9 @@
  * ownership, 1s-TTL session index thread naming, and dialog live-turn reading.
  */
 import {
+  Clock,
   DateTime,
+  Duration,
   Effect,
   FileSystem,
   Option,
@@ -36,6 +38,14 @@ import {
 const POLL_UNIFIED_EXEC =
   "the existing shell session running `leaf wait`, alone or after " +
   "`leaf delivery ack`, with `write_stdin`";
+
+/**
+ * How long a thread may be out of every process's hands and still be open, as while
+ * Codex's background process replaces itself. That process gives its threads 10 s to shut
+ * down, and its successor loads them again as it starts. Where Codex says that it
+ * unloaded the thread, the session's adapter ends the session without this wait.
+ */
+const RESTART_GRACE: Duration.Duration = Duration.seconds(30);
 
 const unwrapHookPrompts = (text: string): string => {
   if (!text.toLowerCase().includes("<hook_prompt")) return text;
@@ -103,6 +113,7 @@ export const makeCodexRuntime = (proc: ProcessInfo["Service"]) =>
     const pathService = yield* Path.Path;
     const sessions = yield* Sessions;
     const home = yield* StateHome;
+    const fileLock = yield* FileLock;
     const provide = yield* providing(FileSystem.FileSystem, Path.Path, FileLock);
 
     const codexHomeDir = codexHome.pipe(provide);
@@ -128,45 +139,45 @@ export const makeCodexRuntime = (proc: ProcessInfo["Service"]) =>
       HARNESS_CACHE_TTL,
     );
 
+    /** The newest rollout Codex keeps for the session, under `sessions/<year>/<month>/<day>`. */
     const findNativeTranscript = (
       sessionId: string,
     ): Effect.Effect<string | undefined> =>
       Effect.gen(function* () {
-        const sessionsRoot = pathService.join(yield* codexHomeDir, "sessions");
-        const suffix = `-${sessionId}.jsonl`;
-        let newest: string | undefined;
-        const years = yield* fs
-          .readDirectory(sessionsRoot)
-          .pipe(Effect.orElseSucceed(() => [] as Array<string>));
-        for (const year of years) {
-          const months = yield* fs
-            .readDirectory(pathService.join(sessionsRoot, year))
-            .pipe(Effect.orElseSucceed(() => [] as Array<string>));
-          for (const month of months) {
-            const days = yield* fs
-              .readDirectory(pathService.join(sessionsRoot, year, month))
-              .pipe(Effect.orElseSucceed(() => [] as Array<string>));
-            for (const day of days) {
-              const dayDir = pathService.join(sessionsRoot, year, month, day);
-              const files = yield* fs
-                .readDirectory(dayDir)
-                .pipe(Effect.orElseSucceed(() => [] as Array<string>));
-              for (const file of files) {
-                if (file.startsWith("rollout") && file.endsWith(suffix)) {
-                  const full = pathService.join(dayDir, file);
-                  if (newest === undefined || full > newest) {
-                    newest = full;
-                  }
-                }
-              }
-            }
-          }
-        }
-        return newest;
-      });
+        const root = pathService.join(yield* codexHomeDir, "sessions");
+        const rollouts = new Bun.Glob("*/*/*/rollout*.jsonl");
+        const found = yield* Effect.tryPromise(() =>
+          Array.fromAsync(rollouts.scan({ cwd: root, followSymlinks: true })),
+        );
+        const newest = found
+          .filter((file) => file.endsWith(`-${sessionId}.jsonl`))
+          .sort()
+          .at(-1);
+        return newest === undefined ? undefined : pathService.join(root, newest);
+      }).pipe(Effect.orElseSucceed(() => undefined));
 
     const chatExists = (session: SessionLifecycle | null): Effect.Effect<boolean> =>
       savedTranscript(fs, session).pipe(Effect.map((saved) => saved !== undefined));
+
+    const closedSince = new Map<string, number | null>();
+    /**
+     * Whether a process has the thread loaded, for which Codex holds `lockPath`. Codex's
+     * background process unloads a thread a minute after its last window closes, unless a
+     * turn is running. Only a process that has seen the thread open waits out a restart,
+     * since to any other a thread nobody has loaded looks the same as one left long ago.
+     */
+    const threadOpen = Effect.fn("Codex.threadOpen")(function* (lockPath: string) {
+      if (yield* fileLock.probeHeld(lockPath)) {
+        closedSince.set(lockPath, null);
+        return true;
+      }
+      const seen = closedSince.get(lockPath);
+      if (seen === undefined) return false;
+      const now = yield* Clock.currentTimeMillis;
+      const since = seen ?? now;
+      closedSince.set(lockPath, since);
+      return now - since < Duration.toMillis(RESTART_GRACE);
+    });
 
     /**
      * The nearest `codex` above this command. On Linux, Codex's sandbox runs each command
@@ -191,6 +202,11 @@ export const makeCodexRuntime = (proc: ProcessInfo["Service"]) =>
       const codex = yield* codexAbove;
       if (codex !== undefined) {
         const { pid, argv } = codex;
+        // A terminal's background process listens on `unix://`, and the lock below is
+        // where it keeps a loaded thread. Both are Codex's internals (read in its source at
+        // 0.177.4 and 0.180.0), and a Codex that changes one fails silently here. Without
+        // the argument a terminal's session reads as a desktop chat, which outlives
+        // quitting. Without the lock its owner is the process, which ends at each update.
         if (argv.includes("app-server") && !argv.includes("unix://")) {
           let record = yield* sessions
             .readLifecycle(sessionId)
@@ -212,6 +228,15 @@ export const makeCodexRuntime = (proc: ProcessInfo["Service"]) =>
             });
           }
           return { kind: "codex-chat" };
+        }
+        if (argv.includes("app-server")) {
+          const lockPath = pathService.join(
+            yield* codexHomeDir,
+            "thread-writer-locks",
+            `${sessionId}.lock`,
+          );
+          // Codex keeps no lock for a thread it doesn't save.
+          if (yield* threadOpen(lockPath)) return { kind: "codex-thread", lockPath };
         }
         return { kind: "pid", pid };
       }
@@ -361,5 +386,5 @@ export const makeCodexRuntime = (proc: ProcessInfo["Service"]) =>
           : `no delivery adapter. Start \`${shellJoin("leaf", "page", "claim", pageDir)}\` so this turn can finish and later updates start new turns.`,
     };
 
-    return { runtime, chatExists };
+    return { runtime, chatExists, threadOpen };
   });

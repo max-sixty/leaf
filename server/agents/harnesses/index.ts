@@ -364,6 +364,8 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
             return yield* claude.appLives(sessionId, sessionOwner.recordPath);
           case "codex-chat":
             return yield* codex.chatExists(session);
+          case "codex-thread":
+            return yield* codex.threadOpen(sessionOwner.lockPath);
           case "antigravity":
             return yield* antigravity.ownerLives(sessionId, sessionOwner.pid);
           case "t3-code":

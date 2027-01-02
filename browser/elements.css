@@ -479,6 +479,16 @@ lf-suggestion[data-lf-state] > :is(lf-old, lf-new):not([data-lf-retired]) {
   --lf-top-start: calc(-1 * var(--lf-pane-inset));
   --lf-block-frame: 1;
 }
+/* Where a pane's body scrolls (layouts.css), it keeps room for its scrollbar, so words
+ * don't wrap again when one comes. A widget that fills the pane and scrolls inside itself
+ * sets `auto`, so that it reaches the pane's edge. */
+@media screen {
+  @container style(--lf-full-height: 1) {
+    :where([data-lf-reading-role="pane"]) > :not(header, footer) {
+      scrollbar-gutter: stable;
+    }
+  }
+}
 
 /* Focused decision slice (`?focus=<target>`, `features/focus-mode.ts`): hides
  * non-ancestor siblings without mutating authored DOM or scripts. */

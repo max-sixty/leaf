@@ -879,10 +879,10 @@ const CHECK_TEMPLATES = {
   ),
   "relocated-anchor": defineTemplate(
     (_at, v: { readonly thread: string; readonly element: string | null }) =>
-      `open thread ${v.thread} anchor no longer resolves; its revision moves it ` +
+      `the words open thread ${v.thread} quotes are gone, so it ` +
       (v.element !== null
-        ? `to element ${formatQuoted(v.element)}; your next reply in words in it has to say where it stands now: ${PLACEMENTS}`
-        : "to a detached thread; a reply in it with --quote or --element places it again"),
+        ? `stands on element ${formatQuoted(v.element)}, which needs no message only to place it; your next reply in words in it has to say where it stands now: ${PLACEMENTS}`
+        : "stands in Threads, off the page; your next reply in it places it again with --quote or --element"),
   ),
   "dropped-quote": defineTemplate(
     (
@@ -926,6 +926,20 @@ const CHECK_TEMPLATES = {
       },
     ) =>
       `the user moved ${v.units.map((unit) => `#${unit}`).join(", ")} to #${v.place} in #${v.element}, which the page no longer has, so each goes back to where your HTML has it; put #${v.place} back, write each where they would want it now, or tell them`,
+  ),
+  "unplaced-picks": defineTemplate(
+    (
+      _at,
+      v: {
+        readonly element: string;
+        readonly picks: Readonly<Record<string, string>>;
+      },
+    ) =>
+      `the user picked ${Object.entries(v.picks)
+        .map(([id, name]) => `\u201c${name}\u201d (#${id})`)
+        .join(
+          ", ",
+        )} in #${v.element}, which the page no longer has; it still shows what they picked, by that name and as no longer offered, and asks them again where they picked nothing else. Where you only renamed an option, give it its old id back`,
   ),
   "another-leaf-serving": defineTemplate(
     (

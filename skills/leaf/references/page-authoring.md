@@ -84,11 +84,16 @@ find the result they need. What would they have to remember across a
 scroll or a click? Weigh that cost against the attention a detail takes
 when it stays in view.
 
-The user may read the page days after you write it, or in a tab left open overnight. A
-“Today” or “23 days to go” that you typed, or that your script drew once, is then wrong.
-So type neither, even over the list of what to do today. Name the day by its date, and let
-an `lf-age` beside it or around it say how far off it is, in a label as much as in a
-heading:
+The user may open the page days after you wrote it, from among dozens of others, when
+they no longer remember what they sent you. An opening written as your next message to
+them, such as “Yes, and two more like it are fixed”, then tells them nothing. So let the
+title, the heading and the first lines say what the page is about and what raised it, in
+words that need no earlier message, and with that where it now stands.
+
+A “Today” or “23 days to go” that you typed, or that your script drew once, is wrong by
+then too, as it is in a tab left open overnight. So type neither, even over the list of
+what to do today. Name the day by its date, and let an `lf-age` beside it or around it say
+how far off it is, in a label as much as in a heading:
 
 ```html
 <h2>Sunday 10 January <lf-age datetime="2027-01-10"></lf-age></h2>
@@ -128,7 +133,7 @@ time, at `.["$instructions"]["<audience>"]["<package>"]`.
 ## Style the page
 
 Write a complete HTML document with a `<title>` of about 24 characters, so that a browser
-tab shows it whole, the full headline or question in `<h1>`, a
+tab shows it whole, the same subject in full in `<h1>`, a
 `<meta name="description" content="…">` for link previews, and an explicit `<head>` and
 `<body>`. Close custom tags explicitly. Leaf supplies the viewport, the runtime and the
 selected themes. Past a short draft, keep CSS and scripts in files under `page/`, linked

@@ -404,16 +404,10 @@ describe("agents/thread: capture & quoting", () => {
       );
       const p = yield* makeTestPage({ html: original });
 
-      const [noted, notedFindings] = yield* p.comment("Which?", {
-        element: "runs",
-        quote: "passed",
-      });
-      expect(noted.anchor).toEqual({ element: "runs", quote: "passed" });
-      expect(notedFindings).toHaveLength(1);
-      expect([notedFindings[0]?.code, notedFindings[0]?.values["found"]]).toEqual([
-        "unplaced-quote",
-        3,
-      ]);
+      const which = p.comment("Which?", { element: "runs", quote: "passed" });
+      const refused = String(yield* which.pipe(Effect.flip));
+      expect(refused).toContain("3 times on the page, in #runs; quote more");
+      expect(refused).not.toContain("--element");
 
       const detachedAnchor: ServedAnchor = {
         element: "runs",
@@ -547,11 +541,10 @@ describe("agents/thread: capture & quoting", () => {
       const p2 = yield* makeTestPage({
         html: PAGE.replace("<h2>Plan</h2>", "<h2>Plan</h2>\n  <p>Ship dark.</p>"),
       });
-      const [dupEv, dupFindings] = yield* p2.comment("x", { quote: "Ship dark" });
-      expect(unplacedCount(dupFindings)).toBe(2);
-      expect(dupEv.anchor).toEqual({ element: null, quote: "Ship dark" });
-      expect(dupFindings[0]?.text).toContain("in Threads");
-      expect(dupFindings[0]?.text).not.toContain("--element");
+      // Refused before it opens, so no thread stands where it isn't about.
+      const dup = yield* p2.comment("x", { quote: "Ship dark" }).pipe(Effect.flip);
+      expect(String(dup)).toContain("2 times on the page, in #plan, #flag-first");
+      expect(String(dup)).toContain("--element");
 
       const [scoped, scopedFindings] = yield* p2.comment("x", {
         quote: "Ship dark",
@@ -1313,16 +1306,36 @@ describe("agents/thread: revision moves, rewritten-anchor, and stamping restatem
       expect((yield* p.reply(r0.id, { text: "And checked it." }))[1]).toEqual([]);
 
       yield* p.writeHtml(original.replace("Alpha and Gamma", "Beta and Delta"));
-      const refused1 = yield* Effect.flip(p.reply(r1.id, { text: "Renamed it." }));
+      const refused1 = yield* Effect.flip(
+        p.reply(r1.id, { text: "Renamed it.", done: true }),
+      );
       expect(failureFindings(refused1).map((f) => [f.code, f.values])).toEqual([
         ["rewritten-anchor", { thread: r1.id, element: "wording" }],
       ]);
 
-      const [, placed1] = yield* p.reply(r1.id, { quote: "Delta", text: "Done." });
-      expect(placed1.map((f) => f.code)).toEqual(["owed-response"]);
+      const [, placed1] = yield* p.reply(r1.id, {
+        quote: "Delta",
+        text: "Done.",
+        done: true,
+      });
+      expect(placed1).toEqual([]);
       const threads = buildThreads(yield* p.readLog(), { within: new Map() });
       expect(threads.get(r1.id)?.anchor?.quote).toBe("Delta");
       expect(threads.get(r0.id)?.anchor).toEqual({ element: "wording" });
+
+      // Words that stand more than once are placed where the thread stood only if it
+      // holds them once.
+      const beside = '<p id="first">Delta Zeta</p><p id="second">Delta Zeta</p></main>';
+      const moved = original.replace("Alpha and Gamma", "Beta and Delta");
+      yield* p.writeHtml(moved.replace("</main>", beside));
+      const stood = yield* p.reply(r1.id, { quote: "Delta", text: "Still here." });
+      expect(stood[0].anchor).toMatchObject({ element: "wording", quote: "Delta" });
+      const log = yield* p.readLog();
+      const elsewhere = yield* Effect.flip(
+        p.reply(r1.id, { quote: "Zeta", text: "Moved." }),
+      );
+      expect(String(elsewhere)).toContain("2 times on the page, in #first, #second");
+      expect(yield* p.readLog()).toEqual(log);
 
       yield* p.writeHtml(original);
       yield* p.reply(r0.id, { quote: "Alpha", text: "Restored it." });
@@ -1685,7 +1698,8 @@ describe("agents/thread: edits, decisions, restatements, and undo in passage rea
           "<h2>Plan</h2>\n  <p>Refill every feeder each morning.</p>",
         ),
       });
-      expect(yield* pDup.unplaced("Refill every feeder each morning.")).toBe(2);
+      const twice = pDup.unplaced("Refill every feeder each morning.");
+      expect(String(yield* twice.pipe(Effect.flip))).toContain("2 times on the page");
       yield* pDup.decide("accept");
       const [placed, placedNotes] = yield* pDup.comment("x", {
         quote: "Refill every feeder each morning.",

@@ -553,6 +553,10 @@ test("a title a page script writes stands behind the count", async ({
   await expect(page.locator("#go-no")).not.toHaveAttribute("selected", "");
   await expect(page).toHaveTitle("(1) One");
   expect(await chromeContracts.call("pageName", page)).toBe("One");
+  await page.evaluate(() => {
+    document.title = "One";
+  });
+  await expect(page).toHaveTitle("(1) One");
 });
 
 for (const scheme of ["light", "dark"] as const) {

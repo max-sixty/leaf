@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Checkout duplicate charges</title>
+    <meta
+      name="description"
+      content="Postmortem for duplicate payment captures during checkout retries."
+    />
+  </head>
+  <body>
+    <main class="layout-column">
+      <h1 id="title">Checkout duplicate charges on 14 March</h1>
+
+      <section id="incident-summary">
+        <h2>Incident summary</h2>
+        <p>
+          Between 14:12 and 14:13 UTC on 14 March, 23 duplicate payment captures landed
+          on customer cards during a 12-second payment gateway latency spike. All 23
+          duplicate captures have been refunded.
+        </p>
+      </section>
+
+      <section id="root-cause">
+        <h2>Root cause</h2>
+        <p>
+          <code>payment-worker</code> wrote the idempotency row only when a charge
+          committed. When the gateway slowed past the checkout API's 1.8 s timeout, the
+          API sent a retry while the first worker was still waiting on the gateway, so a
+          second worker saw no idempotency record and submitted a second capture.
+        </p>
+      </section>
+
+      <section id="remediation">
+        <h2>Remediation</h2>
+        <ul>
+          <li id="action-pending-row">
+            Reserve a <code>pending</code> idempotency row before calling the payment
+            gateway so concurrent retries wait on the in-flight attempt.
+          </li>
+          <li id="action-timeout">
+            Raise the checkout API retry timeout from 1.8 s to 5.0 s to stay above
+            normal gateway p99 latency.
+          </li>
+        </ul>
+      </section>
+    </main>
+  </body>
+</html>

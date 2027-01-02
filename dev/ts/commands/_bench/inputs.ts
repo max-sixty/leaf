@@ -945,15 +945,16 @@ const nameChange = async (tab: Tab): Promise<Goals> => {
     ),
   );
   tab.words = `# Bench change ${tab.serial()}`;
-  const valuePath = path.join(path.dirname(tab.directory), `s${d}.json`);
-  fs.writeFileSync(valuePath, JSON.stringify(documentText(d, tab.words)), "utf8");
-  Object.assign(tab.target, { source: `s${d}`, value: valuePath });
+  Object.assign(tab.target, {
+    source: `s${d}`,
+    value: JSON.stringify(documentText(d, tab.words)),
+  });
   return { painted: ["shows", [firstLine(d), tab.words]] };
 };
 
 const agentData = ({ directory, target, written }: Tab): Promise<number> =>
   written(
-    ["data", "set", directory, target.source, "--file", target.value],
+    ["data", "set", directory, target.source, "--text", target.value],
     sourceFilePath(directory, target.source, effectPath),
   );
 

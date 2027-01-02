@@ -84,7 +84,6 @@ export function contributeCarrier(): void {
         key: "edit",
         symbol: "edit",
         label: "Edit",
-        description: "Edit the proposed bracket",
         behavior: "disclosure",
       },
       {

@@ -275,6 +275,14 @@
     --lf-breakout-start: 0px;
     --lf-breakout-end: 0px;
   }
+  /* A browser shrinks the page of an export's copy to fit a wide box, which no script
+   * there shrinks by itself (dom/printing.js). The column stands at the sheet's start, so
+   * the box has the rest. */
+  @media print {
+    :root:not([data-lf-interactive]) .layout-column {
+      margin-inline-start: 0;
+    }
+  }
   @media screen {
     [data-lf-layout-box].layout-column {
       anchor-name: --lf-column;
@@ -677,7 +685,6 @@
         /* A sticking box stops at the scroller's padding edge, so the slot starts where
          * the body's padding says (`--lf-top-start`, elements.css). */
         --lf-top: var(--lf-top-start);
-        scrollbar-gutter: stable;
         --lf-holds-height: 1;
       }
       /* A page's own pane is a task of its own, so a wheel or reading key spent at its

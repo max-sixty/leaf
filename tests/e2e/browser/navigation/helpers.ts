@@ -257,6 +257,36 @@ export async function goToAddress(
   return code;
 }
 
+/** Walk the armed map aloud, each hint once, returning `[routeLabel, code]` pairs in order
+ *  without collapsing repeated announcements. */
+export async function heardList(
+  page: Page,
+): Promise<readonly (readonly [string, string])[]> {
+  await rendered(page);
+  const live = page.locator(".lf-live");
+  await expect(live).toHaveText(/^Go to — \d+ visible target/);
+  const count = await page.locator(CHIPS).count();
+  const heard: string[] = [];
+  for (let i = 0; i < count; i += 1) {
+    await page.keyboard.press("Tab");
+    await expect(live).toHaveText(/^Hint \S+: /);
+    if (heard.length > 0) {
+      await expect(live).not.toHaveText(heard.at(-1)!);
+    }
+    heard.push((await live.textContent()) ?? "");
+  }
+  return heard.map((one) => {
+    const match = /^Hint (\S+): (.+?)\.? Enter.*$/.exec(one);
+    expect(match, `unexpected live text: ${one}`).not.toBeNull();
+    return [match![2]!, match![1]!] as const;
+  });
+}
+
+/** Walk the armed map aloud, each hint once, returning `{ routeLabel: code }`. */
+export async function heardRoutes(page: Page): Promise<Record<string, string>> {
+  return Object.fromEntries(await heardList(page));
+}
+
 export function withDeckKeys(source: string): string {
   const script = `<script>
 window.deckHeard = [];

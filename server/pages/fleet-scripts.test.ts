@@ -1423,7 +1423,7 @@ console.log("gemini-4-neon-high\\tGemini Neon (High)");`,
       yield* later.step;
       yield* later.passed;
 
-      const dataSet = ["data", "set", listed.fleet, "fleet-sessions", "--file", "-"];
+      const dataSet = ["data", "set", listed.fleet, "fleet-sessions"];
       const session = { harness: "claude-code", session: "s1", name: "s1", cwd: "" };
       const models = written[0]?.[1]["models"] as Record<string, unknown>;
       assert.deepStrictEqual(Object.keys(models), ["claude-code", "antigravity"]);

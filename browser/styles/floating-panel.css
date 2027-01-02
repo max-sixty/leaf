@@ -24,7 +24,6 @@
     );
     --lf-fp-ring: color-mix(in srgb, var(--lf-ink) 34%, transparent);
     --lf-fp-faint: color-mix(in srgb, var(--lf-ink) 8%, transparent);
-    --lf-fp-hover: color-mix(in srgb, var(--lf-ink) 5%, transparent);
     /* What the panel raises, its corner marks and attached pictures, meets its ground
        (controls.css, `data-lf-corner`; response.css, `.lf-compose-media`). */
     --lf-surface: var(--lf-fp-surface);
@@ -151,9 +150,9 @@
     left: var(--lf-fp-left);
     width: var(--lf-fp-width);
   }
-  /* The card draws its own hairline and lift directly (`box-shadow` rather than `filter`
-     so `position: fixed` descendants such as the attachment shelf stay viewport-anchored).
-     It isolates the z-indexes of what it holds so glyphs raised over their press's disc
+  /* The card draws its own hairline, an outline, and its lift, a `box-shadow` rather than
+     a `filter` so that `position: fixed` descendants such as the attachment shelf stay
+     viewport-anchored. It isolates the z-indexes of what it holds so glyphs raised over their press's disc
      never stack over the Leaf menu.
 
      The panel looks the same whether or not the page has the keys (the maintainer's
@@ -174,9 +173,8 @@
     overflow: clip;
     border-radius: var(--lf-r-l);
     background: var(--lf-fp-surface);
-    box-shadow:
-      0 0 0 1px var(--lf-fp-ring),
-      var(--lf-raise-2);
+    outline: 1px solid var(--lf-fp-ring);
+    box-shadow: var(--lf-raise-2);
     /* The box never runs past the window's top, where an open view keeps its head and
        Close: a long draft and an open view share the window, the view taking what the
        field leaves and scrolling inside it (`.lf-fp-opened`), a thread's keeping what
@@ -876,13 +874,12 @@
     .lf-compose-placeholder-words {
     color: var(--lf-fp-asks);
   }
-  /* Where the user stands, before the status (panel/field.ts, `fieldHint`), keeps
-     the empty field's quiet face when the status wears an asks or blocked ink: the user's
+  /* Where the user stands, before the status (panel/field.ts, `fieldHint`,
+     `unsaidStatus`), keeps the empty field's quiet face when the status wears an asks or blocked ink: the user's
      own choices ask nothing of them. Under the working sheen it takes the status's face,
      since the sheen's mask would dim the quiet ink a second time. */
   .lf-floating-panel:is([data-lf-asks], [data-lf-tone="blocked"])
-    .lf-fp-field
-    leaf-text[data-lf-says="status"]
+    :is(.lf-fp-field leaf-text[data-lf-says="status"], .lf-fp-peek)
     .lf-fp-status-prefix {
     color: var(--lf-muted);
   }
@@ -1209,7 +1206,7 @@
       overflow: visible;
       transition:
         background-color var(--lf-motion-disclosure),
-        box-shadow var(--lf-motion-disclosure);
+        outline-color var(--lf-motion-disclosure);
     }
     /* The card is the icon's tile, and its badges stand on the tile's corners, as on any
        symbol's (`.lf-badges`, controls.css). */
@@ -2229,9 +2226,8 @@
     padding: 6px 10px;
     border-radius: var(--lf-r);
     background: var(--lf-fp-surface);
-    box-shadow:
-      0 0 0 1px var(--lf-fp-ring),
-      var(--lf-raise-1);
+    outline: 1px solid var(--lf-fp-ring);
+    box-shadow: var(--lf-raise-1);
     color: var(--lf-muted);
     font: var(--lf-font-small);
     pointer-events: none;
@@ -2524,12 +2520,6 @@
       .lf-floating-panel[data-lf-open] :is(.lf-fp-head, .lf-fp-row) {
         display: none;
       }
-    }
-  }
-  @media (forced-colors: active) {
-    .lf-fp-card,
-    .lf-fp-peek {
-      border: 1px solid CanvasText;
     }
   }
 

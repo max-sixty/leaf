@@ -1169,8 +1169,12 @@ test("a release page is wide and keeps the log on its newest line", async ({
 
   await resized(page, 560, 900);
   const narrow = await readBoxes();
-  expect(narrow["lp-rollback-region"]!["top"]).toBeGreaterThanOrEqual(
-    narrow["lp-release"]!["bottom"]!,
+  expect(
+    narrow["lp-rollback-region"]!["top"],
+    "the question follows what it is about, ahead of the evidence",
+  ).toBeGreaterThanOrEqual(narrow["lp-current-state"]!["bottom"]!);
+  expect(narrow["lp-checks"]!["top"]).toBeGreaterThanOrEqual(
+    narrow["lp-rollback-region"]!["bottom"]!,
   );
   expect(narrow["track"]!["width"]).toBe(narrow["lp-log"]!["width"]);
   expect(narrow["lp-rollback-region"]!["width"]).toBe(narrow["track"]!["contentWidth"]);
@@ -1539,7 +1543,9 @@ test("logs in a hidden tab open on their newest entries", async ({ page, serve }
       Object.defineProperty(Element.prototype, name, {
         ...read,
         get() {
-          if (inLog(this)) win.lfAsked!.push(`${name} ${(this as Element).localName}`);
+          // The page's recorder reads where a log stands a moment after it scrolls.
+          if (inLog(this) && !new Error().stack!.includes("rrweb-record"))
+            win.lfAsked!.push(`${name} ${(this as Element).localName}`);
           return read.get!.call(this) as number;
         },
       });

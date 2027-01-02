@@ -474,14 +474,15 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
       const channel =
         config.delivery.release && !inSample
           ? yield* Effect.acquireRelease(
-              Effect.sync(
+              // Firefox refuses a channel where it refuses the site's cookies.
+              Effect.try(
                 () =>
                   new window.BroadcastChannel(
                     `leaf-session:${config.delivery.release}:${config.pageUrl("")}`,
                   ),
               ),
               (opened) => Effect.sync(() => opened.close()),
-            )
+            ).pipe(Effect.orElseSucceed(() => null))
           : null;
 
       const notify = notifications.notice;
@@ -844,9 +845,12 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
                           attempt: event.attempt ?? null,
                           status: response.status,
                         });
-                        const answer = (yield* response.json.pipe(
-                          Effect.orElseSucceed(() => null),
-                        )) as EventAnswerBody | null;
+                        // A body lost on its way fails as a lost request does, and one that
+                        // isn't JSON says nothing of the event.
+                        const text = yield* response.text;
+                        const answer = yield* Effect.try(
+                          () => JSON.parse(text) as EventAnswerBody | null,
+                        ).pipe(Effect.orElseSucceed(() => null));
                         const state = stateIn(response, answer, held);
                         // A refused key is no answer to the event: the server read none of it, so the
                         // send failed the way a lost connection fails and is retried as one. The page

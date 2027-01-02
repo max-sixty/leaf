@@ -555,6 +555,11 @@ for (const sig of ["SIGTERM", "SIGINT"]) process.on(sig, () => { log({ e: "stop"
       const named = yield* asked({ element: "daily", name: "Cost chart" });
       assert.include(named, "<passage>\nCost chart\n</passage>");
 
+      // Where a press landed on a picture names nothing.
+      const excerpt = "Pressed at (376, 457) of 1200 × 700 on revision 1";
+      const pressed = yield* asked({ element: "daily", shown: { excerpt } });
+      assert.include(pressed, "<passage>\nExport runs nightly\n</passage>");
+
       const circled = yield* asked(
         { element: "daily" },
         {
@@ -575,6 +580,40 @@ for (const sig of ["SIGTERM", "SIGINT"]) process.on(sig, () => { log({ e: "stop"
       const quote = "b = \\sigma^2 a";
       const term = yield* asked({ element: null, quote, shown: { excerpt: "σ2" } });
       assert.include(term, "<passage>\nσ2\n</passage>");
+    }),
+  );
+
+  it.effect("a title is asked for beside the titles of the other open threads", () =>
+    Effect.gen(function* () {
+      const { at } = yield* Workspace;
+      const titles = yield* ThreadTitles;
+      const page = yield* setupPage(at("page"), "s1", "claude-code", "Claude");
+      yield* cmdStamp(page, "v1");
+      const agent = { author: "agent", agent: "Claude", session: "s1" };
+      const asked = Effect.fnUntraced(function* () {
+        const { id } = yield* appendComment(page, "What's causing it?");
+        return [id, (yield* titles.titleRequest(page, id))![1]] as const;
+      });
+      const [first, alone] = yield* asked();
+      assert.notInclude(alone, "<threads>");
+      yield* appendEvent(page, {
+        ...agent,
+        kind: "thread_title",
+        thread: first,
+        title: "Cause of the errors",
+      });
+
+      const [second, beside] = yield* asked();
+      assert.include(beside, "<threads>\nCause of the errors\n</threads>");
+      yield* appendEvent(page, {
+        ...agent,
+        kind: "thread_title",
+        thread: second,
+        title: "Cause after the rollback",
+      });
+      yield* appendEvent(page, { ...agent, kind: "resolve", thread: first });
+      const [, last] = yield* asked();
+      assert.include(last, "<threads>\nCause after the rollback\n</threads>");
     }),
   );
 

@@ -1,6 +1,8 @@
 Third-party licenses for pierre-trees
 
 ===== @pierre/trees 1.5.0 (apache-2.0) =====
+Source: https://github.com/pierrecomputer/pierre
+
 Apache License
                            Version 2.0, January 2004
                         http://www.apache.org/licenses/
@@ -253,6 +255,8 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ===== preact 11.0.0-beta.0 (MIT) =====
+Source: https://github.com/preactjs/preact
+
 The MIT License (MIT)
 
 Copyright (c) 2015-present Jason Miller

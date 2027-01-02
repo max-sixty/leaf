@@ -571,7 +571,8 @@ lf-options > [part~="done"] {
   justify-self: start;
   position: relative;
   & > .lf-done {
-    padding-inline: calc(var(--lf-option-pad-inline) + var(--lf-option-lead));
+    padding-inline-start: calc(var(--lf-option-pad-inline) + var(--lf-option-lead));
+    padding-inline-end: calc(var(--lf-option-pad-inline) + var(--lf-option-lead));
   }
   & > .lf-done > .lf-picked {
     position: absolute;

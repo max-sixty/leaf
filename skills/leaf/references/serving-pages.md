@@ -142,8 +142,8 @@ minutes, which is how long a line counts, and end the task when the part is up.
 
 ## Taking up a page from another session
 
-1. Find it with `leaf page list`; closed pages are omitted though their directories
-   remain.
+1. Find it with `leaf page list`, which leaves out closed pages unless you add `--all`.
+   That also gives the titles each page had before.
 2. Run `leaf server start <page>` before any other work. It serves the page and claims it
    from any session the user has closed, though `leaf page list` shows that session as
    `session_alive`, since a comment can still wake it. It refuses where the other session

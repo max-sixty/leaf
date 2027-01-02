@@ -104,7 +104,9 @@
  *
  * While the filter holds words, the last row asks Fleet's chat with them (`AskChat`), since
  * what the user remembers of the work is often in no title Fleet holds. Enter reaches it
- * where nothing matches. */
+ * where nothing matches. The filter also finds pages that have ended, by every title
+ * they had (the `pages` of `fleet-sessions`), and opening one starts its server again
+ * (`scripts/serve.ts`). */
 import {
   Atom,
   Command,
@@ -185,6 +187,9 @@ import {
   isHeld,
   isPutOff,
   type FleetSession,
+  holdsWords,
+  type KnownPage,
+  repoLocation,
   needsAttention,
   nextInLine,
   normalizePages,
@@ -410,6 +415,7 @@ const FleetMessage = UiSchema.TaggedEnum({
   },
   StepPage: { delta: Schema.Number, enter: Schema.Boolean },
   ShowSummary: {},
+  ServeEnded: { key: Schema.String, page: Schema.String },
   AskChat: {},
   StepRowFocus: { delta: Schema.Number },
   FocusRowAt: { last: Schema.Boolean },
@@ -729,6 +735,7 @@ function railOf(
     strandedOpen: kept.strandedOpen,
     putOffOpen: kept.putOffOpen,
     sessionsOpen: kept.sessionsOpen,
+    known: props.sessions?.value?.pages ?? [],
   });
   const listing = new Set(pages.map((page) => page.page_key));
   const visible = visiblePagesInSections(sections).filter((page) =>
@@ -1514,6 +1521,32 @@ function renderUnpaged(
     );
 }
 
+/** A page that has ended, over the title it had that the search found it by. A press
+ *  serves it again. */
+function renderEnded(
+  h: Html.H<FleetMessage>,
+  { page_key: key, page, titles, cwd }: KnownPage,
+  search: string,
+  readonly: boolean,
+) {
+  const [title, ...past] = titles;
+  const found = holdsWords(search);
+  const text = (found(title!) ? null : past.find(found)) ?? repoLocation(cwd);
+  const lines = rowLines(h, {
+    mark: null,
+    title: title!,
+    subtitle: { text: text ?? "", voice: "interface", tone: "default", dated: false },
+    ts: null,
+  });
+  return h.div
+    .key(key)
+    .class("lf-fleet-row-shell lf-fleet-unpaged")
+    .attr("data-lf-glide", key)
+    .children(
+      rowPress(h, key, false, FleetMessage.ServeEnded({ key, page }), lines, readonly),
+    );
+}
+
 /** A request's row: what the user asked over how it stands, which opens the thread holding
  *  the answer where it has one. A launch reads "Starting" until its session has started. */
 function renderRequest(
@@ -1912,6 +1945,15 @@ export const Fleet = Html.component({
       ).run(showRow(pageKey));
     },
     ShowSummary: ($) => $.evolve(showing($, SUMMARY)).run(focusSummary()),
+    // The page shows once its server is up and it stands in the list.
+    ServeEnded: ($, { key, page }) =>
+      $.evolve(showing($, key, { focus: true })).run(
+        RecordAction.make({
+          verb: "serve",
+          detail: { page_key: key, page },
+          summary: "Opened an ended page",
+        }),
+      ),
     // The summary shows first, so its chat is the one that opens the thread.
     AskChat: ($) =>
       $.evolve({ ...showing($, SUMMARY), search: null }).run(
@@ -2326,6 +2368,8 @@ export const Fleet = Html.component({
 
     // The filter's keys stand on its field, where Enter and the arrows come before the
     // keys its text claims, and on its box, so Escape there leaves the filter too.
+    const ended = sections.flatMap((section) => section.ended);
+    const firstEnded = ended.find(({ page_key }) => page_key === rows[0]);
     const filterKeys: RenderedKeys<FleetMessage> = {
       title: "In Fleet’s search",
       rows: [
@@ -2336,7 +2380,14 @@ export const Fleet = Html.component({
           travels: true,
           when: rows.length > 0,
           message:
-            rows[0] === ASK ? FleetMessage.AskChat() : FleetMessage.OpenFirstMatch(),
+            rows[0] === ASK
+              ? FleetMessage.AskChat()
+              : firstEnded
+                ? FleetMessage.ServeEnded({
+                    key: firstEnded.page_key,
+                    page: firstEnded.page,
+                  })
+                : FleetMessage.OpenFirstMatch(),
         },
         {
           id: "fleet.filter.first",
@@ -2370,6 +2421,7 @@ export const Fleet = Html.component({
           (child) => typeof child !== "string" && child.tag === "lf-icon",
         );
     const hasSeat = iconNodes.length > 0;
+    const opening = ended.find(({ page_key }) => page_key === selectedKey);
     const listEmpty = loading ? "Loading pages…" : "No other live pages.";
 
     const drawSummaryRow = (shownRow: WidgetKeys) => {
@@ -2488,7 +2540,13 @@ export const Fleet = Html.component({
                     .children(section.label),
                   h.span
                     .class("lf-row-end lf-fleet-band-count")
-                    .children(String(section.requests.length + section.entries.length)),
+                    .children(
+                      String(
+                        section.requests.length +
+                          section.entries.length +
+                          section.ended.length,
+                      ),
+                    ),
                 ),
           section.open || section.drawn.length > 0
             ? h.div.class("lf-fleet-band-rows").children(
@@ -2499,6 +2557,9 @@ export const Fleet = Html.component({
                         revealed: model.revealed === row.id,
                         readonly,
                       }),
+                ),
+                section.ended.map((page) =>
+                  renderEnded(h, page, model.search ?? "", readonly),
                 ),
               )
             : null,
@@ -2791,13 +2852,17 @@ export const Fleet = Html.component({
                               }),
                             )
                         : null,
-                      selectedKey === null && !loading
+                      (selectedKey === null && !loading) || opening
                         ? h.div
                             .class("lf-fleet-stage-empty")
                             .children(
                               h.p
                                 .class("lf-fleet-stage-empty-title")
-                                .children("No other live pages"),
+                                .children(
+                                  opening
+                                    ? `Opening ${opening.titles[0]}…`
+                                    : "No other live pages",
+                                ),
                             )
                         : null,
                     ),

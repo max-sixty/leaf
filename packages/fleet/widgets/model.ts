@@ -232,6 +232,9 @@ export type RailOrder = Readonly<Record<string, RailSlot>>;
 
 export type FleetSession = DataFleetSessions["sessions"][number];
 
+/** A page on this machine, whether or not it has ended, with every title it has had. */
+export type KnownPage = NonNullable<DataFleetSessions["pages"]>[number];
+
 /** Each harness Fleet starts, lists and messages sessions of, by its name. */
 export const HARNESS_NAMES: Readonly<Record<FleetSession["harness"], string>> = {
   "claude-code": "Claude Code",
@@ -249,6 +252,8 @@ export type RailSection = Readonly<{
   // The entries whose rows stand: an open band's all, and a folded one's held there
   // though they now belong in another band.
   drawn: readonly RailEntry[];
+  // Pages that have ended, which a search finds.
+  ended: readonly KnownPage[];
   /** What a band that folds is remembered by, and how many it holds. */
   fold: Readonly<{ toggle: CollapsibleBand; count: number }> | null;
   open: boolean;
@@ -366,7 +371,7 @@ export function parseRepoWorktree(cwd: string | null): {
 }
 
 /** Where a session works, as its repository and worktree, or null where nothing says. */
-function repoLocation(cwd: string | null): string | null {
+export function repoLocation(cwd: string | null): string | null {
   if (!cwd) return null;
   const { repo, worktree } = parseRepoWorktree(cwd);
   return worktree ? `${repo} · ${worktree}` : repo;
@@ -743,7 +748,11 @@ export function isPutOff(entry: RailEntry, off: PutOff): boolean {
 
 /** What a filter finds an entry by: what Fleet holds of it, its row's second line and the
  *  agent's reason included. */
-const entryText = (entry: RailEntry, order: AgentOrder): string =>
+const entryText = (
+  entry: RailEntry,
+  order: AgentOrder,
+  titles: ReadonlyMap<string, readonly string[]>,
+): string =>
   [
     entry.title,
     entry.standing.text,
@@ -751,13 +760,13 @@ const entryText = (entry: RailEntry, order: AgentOrder): string =>
     ...(entry.unpaged ? [sessionPlace(entry.unpaged), entry.unpaged.cwd] : []),
     ...entry.pages.flatMap((page) => [
       ...[page.title, page.session_name, page.repo, page.worktree, page.agent],
-      page.standing?.text,
+      ...[page.standing?.text, ...(titles.get(page.page_key) ?? [])],
       ...[...page.questions, ...page.unread_threads].map(({ title }) => title),
     ]),
   ].join("\n");
 
 /** Whether a text holds every word of `query`, in any order. */
-const holdsWords = (query: string) => {
+export const holdsWords = (query: string) => {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   return (text: string) => {
     const searched = text.toLowerCase();
@@ -852,11 +861,15 @@ export function buildRailSections(
     readonly strandedOpen: boolean;
     readonly putOffOpen: boolean;
     readonly sessionsOpen: boolean;
+    /** Every page on this machine. */
+    readonly known: readonly KnownPage[];
   },
 ): readonly RailSection[] {
   const holds = holdsWords(options.search);
+  const titles = new Map(options.known.map((page) => [page.page_key, page.titles]));
+  const listed = new Set(entries.flatMap(({ pages }) => pageKeys(pages)));
   const filtered = entries.filter((entry) =>
-    holds(entryText(entry, options.agentOrder)),
+    holds(entryText(entry, options.agentOrder, titles)),
   );
   const asked = options.requests.filter(({ title, line }) =>
     holds(`${title}\n${line ?? ""}`),
@@ -884,13 +897,15 @@ export function buildRailSections(
   for (const entry of standing) buckets[slot(entry).band].push(entry);
   const sections: RailSection[] = [];
   const add = (id: string, label: string, holds: Partial<RailSection>) => {
-    if (!holds.requests?.length && !holds.entries?.length) return;
+    const { requests, entries, ended } = holds;
+    if (![requests, entries, ended].some((rows) => rows?.length)) return;
     sections.push({
       id,
       label,
       requests: [],
       entries: [],
       drawn: (holds.open ?? true) ? (holds.entries ?? []) : [],
+      ended: [],
       fold: null,
       open: true,
       ...holds,
@@ -963,6 +978,17 @@ export function buildRailSections(
       fold: { ...unpaged.fold, count: ended.length + unpaged.fold.count },
     },
   );
+  // A session just ended has its Reopen above.
+  const offered = new Set(ended.map(({ about }) => about));
+  add("ended", "Ended", {
+    ended: options.known.filter(
+      ({ page_key, session, titles }) =>
+        searching &&
+        !listed.has(page_key) &&
+        !offered.has(session) &&
+        holds(titles.join("\n")),
+    ),
+  });
   add("since", "Just arrived", { entries: buckets.since });
   return sections;
 }
@@ -1009,11 +1035,12 @@ export const sectionRows = ({
 /** The rows a reader can act on, in the rail's order: each request that opens a thread
  *  by its id, and each entry's rows (`entryRows`). */
 export const railRows = (sections: readonly RailSection[]): readonly string[] =>
-  sections
-    .flatMap(sectionRows)
-    .flatMap((row) =>
+  sections.flatMap((section) => [
+    ...sectionRows(section).flatMap((row) =>
       "pages" in row ? entryRows(row) : row.thread === null ? [] : [row.id],
-    );
+    ),
+    ...section.ended.map(({ page_key }) => page_key),
+  ]);
 
 export const visiblePagesInSections = (
   sections: readonly RailSection[],

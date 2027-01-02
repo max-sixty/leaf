@@ -310,7 +310,7 @@
     "why-closing-and-opening": "Outside a text block, where two elements' words meet with nothing between them, the words a reading shows put a space (`shownApart` in readings/segment-text.js, `server/source/passages.ts`), since a page most often draws such words apart, as a chip beside its title or a title above its description. No space goes before a mark that closes what precedes it or after one that opens what follows, so `<strong>Leave it</strong>; the send` reads \"Leave it; the send\" and `(<code>beta</code>)` reads \"(beta)\". A straight `'` only closes, as a possessive after code does (`<code>Foo</code>'s`), and a straight `\"` only opens, so a chip before a quoted title (`<small class=\"lf-tag\">recommended</small><strong>\"Update\" …`) still reads apart. A capture logs the words beside an anchor's quote with these spaces."
   },
   "$events": {
-    "protocol": "0.103",
+    "protocol": "0.104",
     "draft": {
       "description": "The anchored comment box's submission payload, kept beside its words in the shared draft generation (`runtime/records/drafts.js`): the anchor and the revision it was captured on, whether it is a suggestion or about design, its drawing, and when it was last touched. A draft's drawing adds `at`, the matrix that stands it in its anchor's element, which the comment leaves out. Its `format` (`leaf-draft`) marks this payload apart from a widget's own payload, and `isAnchoredCommentBoxDraft` checks its fields before restoring the box.",
       "schema": {
@@ -1567,7 +1567,7 @@
               "pattern": "^r[1-9][0-9]*-[a-f0-9]{16}$"
             },
             "replaced": {
-              "description": "What the revision this one replaces held that this one doesn't (`replaced` in `server/records/projection.ts`): `asked`, the widgets that asked the user there and don't here; `ids`, the ids it authored that this one doesn't; and `bindings`, each data source it bound and this one doesn't, with the contract it bound the source under; and `ranks`, by move id, the rank each standing position move takes in this revision where it authors the move's container in another order (`translatedRanks`).",
+              "description": "What the revision this one replaces held that this one doesn't (`replaced` in `server/records/projection.ts`): `asked`, the widgets that asked the user there and don't here; `ids`, the ids it authored that this one doesn't; and `bindings`, each data source it bound and this one doesn't, with the contract it bound the source under; and `ranks`, by move id, the rank each standing position move takes in this revision where it authors the move's container in another order (`translatedRanks`); and `title`, its title, where this one has another.",
               "type": "object",
               "properties": {
                 "asked": {
@@ -1590,7 +1590,8 @@
                     "type": "string",
                     "pattern": "^[0-9a-z]*[1-9a-z]$"
                   }
-                }
+                },
+                "title": { "type": "string", "minLength": 1 }
               },
               "required": ["asked", "ids", "bindings", "ranks"],
               "additionalProperties": false

@@ -950,6 +950,7 @@ const ACTIONS_IN_FORCE: readonly [string, string, Record<string, unknown>][] = [
       prompt: "Fit the baffles",
     },
   ],
+  ["ab-fleet", "serve", { page_key: "aviary-poles", page: "/pages/poles" }],
   [
     "ab-fleet",
     "end",

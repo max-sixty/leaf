@@ -176,6 +176,7 @@ export function setData(page: string, source: string, json: string): void {
 export type ListedPage = Readonly<{
   page: string;
   page_key: string;
+  title: string;
   local_url: string | null;
   harness: string | null;
   claim_session: string | null;

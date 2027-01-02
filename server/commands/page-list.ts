@@ -2,7 +2,7 @@
  * `leaf page list` CLI command.
  */
 import { Effect, type FileSystem, Path, type PlatformError, Schema } from "effect";
-import { Command } from "effect/cli";
+import { Command, Flag } from "effect/cli";
 import { Claims } from "../agents/claims";
 import { Harnesses } from "../agents/harnesses/index";
 import { LiveAgentsLayer } from "../agents/live-layer";
@@ -20,7 +20,9 @@ import {
   type FileLockError,
   type LockTimeoutError,
 } from "../platform/file-lock";
+import { knownPages } from "../pages/hosting";
 import { readEvents } from "../records/events";
+import { replacedTitles } from "../records/projection";
 import { ThreadsCountSchema } from "../records/served-readings";
 import { PageServices, ServiceLifetimeSchema } from "../serving/service-record";
 import { htmlTitle } from "../source/html";
@@ -29,13 +31,18 @@ import { canonicalPath } from "../storage/files";
 import type { RecordCorruptError } from "../platform/refusals";
 import { pageKeyOfCanonical, StateHome } from "../storage/state-home";
 
-/** The newest revision's title, or `""` where the page has none that can be read. */
-const latestTitle = Effect.fn("pageList.latestTitle")(
+/** The newest revision's title, or `""` where the page has none that can be read, and the
+ *  titles it had before. */
+const titlesOf = Effect.fn("pageList.titlesOf")(
   function* (pageDir: string) {
-    const html = yield* readLatestHtml(pageDir, yield* readEvents(pageDir));
-    return html === null ? "" : htmlTitle(html);
+    const events = yield* readEvents(pageDir);
+    const html = yield* readLatestHtml(pageDir, events);
+    return {
+      latest: html === null ? "" : htmlTitle(html),
+      past: replacedTitles(events),
+    };
   },
-  Effect.orElseSucceed(() => ""),
+  Effect.orElseSucceed(() => ({ latest: "", past: [] as string[] })),
 );
 
 const compareLower = (a: string, b: string): number => {
@@ -48,6 +55,9 @@ export const PageListEntry = Schema.Struct({
   page: Schema.String.annotateKey({ description: "the page's directory" }),
   page_key: Schema.String.annotateKey({ description: "the id other pages know it by" }),
   title: Schema.String,
+  past_titles: Schema.optionalKey(Schema.Array(Schema.String)).annotateKey({
+    description: "with --all, the titles it had before, the latest first",
+  }),
   user_url: Schema.NullOr(Schema.String).annotateKey({
     description: "the link to give the user, or null where no server is up",
   }),
@@ -79,9 +89,12 @@ export const PageListEntry = Schema.Struct({
 export type PageListEntry = typeof PageListEntry.Type;
 
 /**
- * List this machine's served and claimed pages in title order.
+ * List this machine's served and claimed pages in title order, or with `all` every page
+ * the state home knows.
  */
-export const pageList = Effect.fn("pageList.pageList")(function* (): Effect.fn.Return<
+export const pageList = Effect.fn("pageList.pageList")(function* (
+  all = false,
+): Effect.fn.Return<
   ReadonlyArray<PageListEntry>,
   RecordCorruptError | PlatformError.PlatformError | FileLockError | LockTimeoutError,
   | FileSystem.FileSystem
@@ -132,6 +145,9 @@ export const pageList = Effect.fn("pageList.pageList")(function* (): Effect.fn.R
   }
 
   const allPages = new Set<string>([...listings.keys(), ...unlisted.keys()]);
+  if (all)
+    for (const page of yield* knownPages())
+      if (!(yield* pageServices.isPreview(page))) allPages.add(page);
   const listed: Array<PageListEntry> = [];
 
   for (const page of allPages) {
@@ -142,12 +158,14 @@ export const pageList = Effect.fn("pageList.pageList")(function* (): Effect.fn.R
     const server = unlisted.get(page)?.server;
     const url = listing?.url ?? server?.url;
 
+    const { latest, past } =
+      all || listing === undefined ? yield* titlesOf(page) : { latest: "", past: [] };
     let title: string;
     let questions: number | null;
     let threads: { readonly open: number; readonly unread: number } | null;
 
     if (listing === undefined) {
-      title = (yield* latestTitle(page)) || pathService.basename(page);
+      title = latest || pathService.basename(page);
       questions = null;
       threads = null;
     } else {
@@ -182,6 +200,7 @@ export const pageList = Effect.fn("pageList.pageList")(function* (): Effect.fn.R
       page,
       page_key: pageKeyOfCanonical(page),
       title,
+      ...(all ? { past_titles: past } : {}),
       user_url: links?.userUrl ?? url ?? null,
       local_url: links?.localUrl ?? url ?? null,
       lifetime: service?.lifetime ?? null,
@@ -206,10 +225,17 @@ export const pageList = Effect.fn("pageList.pageList")(function* (): Effect.fn.R
 /** `leaf page list` subcommand. */
 export const pageListCommand = resultCommand(
   "list",
-  {},
+  {
+    all: Flag.Boolean("all").pipe(
+      Flag.withDefault(false),
+      Flag.withDescription(
+        "List too each page in Leaf's state home that has closed, with the titles each page had before.",
+      ),
+    ),
+  },
   Schema.Struct({ pages: Schema.Array(PageListEntry) }),
-  () =>
-    pageList().pipe(
+  ({ all }) =>
+    pageList(all).pipe(
       Effect.map((pages) => ({ pages })),
       Effect.provide(LiveAgentsLayer),
     ),

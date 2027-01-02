@@ -75,7 +75,12 @@ const collectStreamText = (stream: Stream.Stream<Uint8Array, unknown>) =>
     ),
   );
 
-const writeFakeRevision = (pageDir: string, revision: number, html: string) =>
+const writeFakeRevision = (
+  pageDir: string,
+  revision: number,
+  html: string,
+  replacedTitle?: string,
+) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const pathService = yield* Path.Path;
@@ -102,6 +107,7 @@ const writeFakeRevision = (pageDir: string, revision: number, html: string) =>
       attention: false,
       revision,
       activation,
+      ...(replacedTitle === undefined ? {} : { replaced: { title: replacedTitle } }),
     });
     yield* fs.writeFileString(pathService.join(pageDir, EVENTS_FILE), `${event}\n`, {
       flag: "a",
@@ -151,6 +157,35 @@ describe("commands/page-list", () => {
         const junk = pathService.join(dir, "junk.json");
         yield* fs.writeFileString(junk, "{");
         assert.isUndefined(yield* readPageListing(junk));
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live(
+    "with `all`, lists a page nobody serves or holds, by every title it had",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-pl-all-" });
+        yield* Effect.gen(function* () {
+          const home = yield* StateHome;
+          const ended = yield* canonicalPath(pathService.join(home.pagesDir, "ended"));
+          yield* fs.makeDirectory(ended, { recursive: true });
+          yield* writeFakeRevision(ended, 1, "<title>Gray edges</title>");
+          yield* writeFakeRevision(
+            ended,
+            2,
+            "<title>Wrapping up</title>",
+            "Gray edges",
+          );
+          assert.deepStrictEqual(yield* pageList(), []);
+          assert.deepStrictEqual(
+            (yield* pageList(true)).map((entry) => [
+              ...[entry.page, entry.title, entry.past_titles, entry.local_url],
+            ]),
+            [[ended, "Wrapping up", ["Gray edges"], null]],
+          );
+        }).pipe(Effect.provide(makeUnitLayer({ XDG_STATE_HOME: dir })));
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 

@@ -16,6 +16,7 @@ import {
 import { TEST_PAGE, TEST_PAGE_GROUP } from "../records/test-helpers";
 import { readEvents } from "../records/events";
 import { pageDataBindingInventory } from "../records/page-data";
+import { replacedTitles } from "../records/projection";
 import { checkSource } from "../records/source-checks";
 import { resourceResponse } from "../serving/assets";
 import { deliverResource } from "../serving/delivery";
@@ -715,13 +716,15 @@ describe("source/revisions — capture, delivery rebasing, and cold reads", () =
         yield* Effect.gen(function* () {
           assert.isNull((yield* activateSource(dataP.pageDir)).error);
           yield* dataP.writeHtml(
-            (yield* dataP.readText("index.html")).replace(
-              '<lf-test-data id="test-data" source="project-feed"></lf-test-data>',
-              '<lf-sample id="outer" window><template id="outer-page" data-sample>' +
-                '<lf-sample id="inner" window><template id="inner-page" data-sample>' +
-                '<lf-test-data id="test-data" source="fresh-feed"></lf-test-data>' +
-                "</template></lf-sample></template></lf-sample>",
-            ),
+            (yield* dataP.readText("index.html"))
+              .replace(/<title>.*<\/title>/, "<title>Gray edges</title>")
+              .replace(
+                '<lf-test-data id="test-data" source="project-feed"></lf-test-data>',
+                '<lf-sample id="outer" window><template id="outer-page" data-sample>' +
+                  '<lf-sample id="inner" window><template id="inner-page" data-sample>' +
+                  '<lf-test-data id="test-data" source="fresh-feed"></lf-test-data>' +
+                  "</template></lf-sample></template></lf-sample>",
+              ),
           );
           assert.isNull((yield* activateSource(dataP.pageDir)).error);
           const events = yield* readEvents(dataP.pageDir);
@@ -731,6 +734,7 @@ describe("source/revisions — capture, delivery rebasing, and cold reads", () =
               .map((e) => e.replaced!.bindings),
             [{ "project-feed": "rows" }],
           );
+          assert.deepStrictEqual(replacedTitles(events), ["t"]);
           yield* fs.remove(
             manifestPath(
               dataP.pageDir,

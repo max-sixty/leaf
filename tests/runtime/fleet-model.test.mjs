@@ -180,6 +180,7 @@ test("normalizePages classifies standing, urgency, and terminal vs stranded band
   const sections = buildRailSections(entries, {
     search: "",
     putOff: NONE,
+    known: [],
     requests: [],
     railOrder: {},
     agentOrder: {},
@@ -422,6 +423,7 @@ test("the summary counts what waits under each goal, in the agent's order", () =
 const OPTIONS = {
   search: "",
   putOff: NONE,
+  known: [],
   requests: [],
   railOrder: {},
   agentOrder: {},

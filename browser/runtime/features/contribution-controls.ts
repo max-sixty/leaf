@@ -6,7 +6,7 @@
    Page Map and the seat beside a widget in a thread message
    (features/inline-contributions.js). The view draws the control's element
    (`contributionHostTag`), its face (`entryFace`) and every attribute it wears: the
-   entry's identity, role, state and relations, and the receipt the surface shows on it
+   entry's identity and role, and the receipt the surface shows on it
    (`entryAttributes`, `receiptAttributes`), with the question its contribution's source
    asks among its key scopes. One Mount on each control keeps what a view can't draw:
    the control stands as that surface's control for its entry while it is drawn
@@ -178,17 +178,15 @@ const receiptWork = (receipt: Workflow | null | undefined, agent: string) =>
     ? [workflowWord(receipt, agent)?.text ?? null, receipt.detail]
     : [];
 
-// A receipt's marks on a control from its words (`receiptWork`), which its description
-// says after what the control's own entry says of itself (`description`).
+// A receipt's marks on a control, its words (`receiptWork`) among them.
 const receiptMarks = (
   receipt: Workflow | null | undefined,
   awaitsUser: boolean,
-  description: string | null,
   work: readonly (string | null)[],
 ) => ({
   "data-lf-agent-workflow": progressFace(receipt) ?? undefined,
   "data-lf-turn": awaitsUser ? "user" : undefined,
-  "aria-description": [description, ...work].filter(Boolean).join(" · ") || undefined,
+  "aria-description": work.filter(Boolean).join(" · ") || undefined,
 });
 
 /** What a control says of the receipt its surface shows on it, as a view draws it:
@@ -199,7 +197,7 @@ const receiptMarks = (
 export const receiptAttributes = (
   receipt: Workflow | null | undefined,
   { awaitsUser = false, agent = "" }: { awaitsUser?: boolean; agent?: string } = {},
-) => receiptMarks(receipt, awaitsUser, null, receiptWork(receipt, agent));
+) => receiptMarks(receipt, awaitsUser, receiptWork(receipt, agent));
 
 // The `title` of an entry's control (`entryAttributes`, `titled`).
 const entryTitle = (record: PresentedEntry, work: readonly (string | null)[]) => {
@@ -228,12 +226,7 @@ const entryTitle = (record: PresentedEntry, work: readonly (string | null)[]) =>
  *  - its accessible name (`label`, else the entry's) and the keys that answer its
  *    question with it where the user is now (`aria-keyshortcuts`), as its face wears
  *    the first;
- *  - what it opens (`relation`): a disclosure says whether it stands open, and it names
- *    the element it controls, or the controls of the entries it relates to that the
- *    surface draws (`related`, their ids). A surface that says what its own controls
- *    open says `relation: false`;
- *  - the receipt the surface shows on it (`receiptAttributes`), its description saying
- *    the entry's own `description` first;
+ *  - the receipt the surface shows on it (`receiptAttributes`);
  *  - its `title` (`titled`), where its view draws no tooltip: its label,
  *    unless its face is that, as a reaction's emoji is, then its context line and what
  *    its contributor and its receipt say beyond them. */
@@ -242,8 +235,6 @@ export const entryAttributes = (
   {
     element = contributionHostTag(record),
     label = null,
-    related = [],
-    relation = true,
     seat = true,
     titled = true,
     receipt = null,
@@ -252,8 +243,6 @@ export const entryAttributes = (
   }: {
     element?: "span" | "button";
     label?: string | null;
-    related?: readonly string[];
-    relation?: boolean;
     seat?: boolean;
     titled?: boolean;
     receipt?: Workflow | null | undefined;
@@ -262,18 +251,14 @@ export const entryAttributes = (
   } = {},
 ): Record<string, string | undefined> => {
   const status = record.behavior === "status";
-  const opens = record.relation;
   const work = receiptWork(receipt, agent);
   return {
     "data-lf-margin-entry-key": record.key,
     "data-lf-margin-entry-owner": record.owner || undefined,
     "data-lf-behavior": record.behavior,
     "data-lf-tone": record.tone,
-    "data-lf-rank": record.rank,
-    "data-lf-state": record.state,
     "data-lf-offer": status ? "" : "button",
     "aria-pressed": record.pressed === null ? undefined : String(record.pressed),
-    "aria-busy": record.state === "busy" ? "true" : undefined,
     // A pending action can be the user's retained place even while it refuses a second
     // activation. A native disabled button cannot hold that place, so the immutable
     // record and registration refuse the press while aria says so to the user.
@@ -282,18 +267,7 @@ export const entryAttributes = (
     tabindex: element === "button" || !seat ? undefined : status ? "-1" : "0",
     "aria-label": label ?? record.accessibleLabel,
     "aria-keyshortcuts": ariaKeys(record.keys),
-    ...(relation && {
-      "aria-expanded":
-        record.behavior === "disclosure" ? String(opens?.expanded ?? false) : undefined,
-      "aria-controls":
-        opens?.kind === "element"
-          ? opens.id
-          : opens?.kind === "entries" && related.length
-            ? related.join(" ")
-            : undefined,
-      "aria-haspopup": opens?.popup || undefined,
-    }),
-    ...receiptMarks(receipt, awaitsUser, record.description, work),
+    ...receiptMarks(receipt, awaitsUser, work),
     title: titled ? entryTitle(record, work) : undefined,
   };
 };
@@ -618,9 +592,7 @@ const StandControl = Mount.make(
  *  entry's face (`entryFace`) and what it says of the entry and of the receipt the
  *  surface shows for it (`entryAttributes`, in the words `agent` names the agent by),
  *  with its contribution's question among its key scopes, and standing as the surface's
- *  control for the entry while it is drawn. A disclosure among the contribution's
- *  entries names the elements of those it relates to that the surface draws (`related`,
- *  an entry's element id, or null where the surface doesn't draw it). The surface adds
+ *  control for the entry while it is drawn. The surface adds
  *  the rest of what it puts on the control (`attrs`, and a `focusin` it hears). */
 export function contributedControl<Msg>(
   h: Html.H<Msg>,
@@ -632,7 +604,6 @@ export function contributedControl<Msg>(
     agent,
     id,
     attrs,
-    related,
     ref,
     pressed,
     focusin,
@@ -644,7 +615,6 @@ export function contributedControl<Msg>(
     agent: string;
     id: string;
     attrs: Readonly<Record<string, string | undefined>>;
-    related: (entry: { owner: string; key: string }) => string | null;
     ref: Renderer.Ref<HTMLButtonElement>;
     pressed: Msg;
     focusin?: Msg | undefined;
@@ -653,12 +623,6 @@ export function contributedControl<Msg>(
   const stand = StandControl({ surface, offer, record, receipt });
   const marks = {
     ...entryAttributes(record, {
-      related:
-        record.relation?.kind === "entries"
-          ? record.relation.keys.flatMap(
-              (key) => related({ owner: record.owner, key }) ?? [],
-            )
-          : [],
       receipt,
       agent,
     }),

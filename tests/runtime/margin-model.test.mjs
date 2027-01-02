@@ -69,7 +69,7 @@ const choiceNames = (items) =>
 test("one peer stays directly usable; two peers earn More", () => {
   const entryFor = (entries) => inventory({ offers: [offer("widget", entries)] });
   const two = clusterProjection(
-    entryFor([control("save", { rank: "complete" }), control("cancel")]),
+    entryFor([control("save"), control("cancel", { rank: "secondary" })]),
   );
   assert.equal(two.primary.record.key, "save");
   assert.equal(two.hasOptions, false);
@@ -77,9 +77,9 @@ test("one peer stays directly usable; two peers earn More", () => {
   assert.deepEqual(choiceNames(two.options.visible), ["cancel"]);
 
   const threeEntry = entryFor([
-    control("save", { rank: "complete" }),
-    control("cancel"),
-    control("details"),
+    control("save"),
+    control("cancel", { rank: "secondary" }),
+    control("details", { rank: "secondary" }),
   ]);
   const closed = clusterProjection(threeEntry);
   assert.equal(closed.hasOptions, true);
@@ -92,7 +92,7 @@ test("one peer stays directly usable; two peers earn More", () => {
 test("a folded cluster stands as its toggle and opens to every control", () => {
   const entry = inventory({
     offers: [
-      offer("widget", [control("accept", { rank: "complete" }), control("reject")], {
+      offer("widget", [control("accept"), control("reject")], {
         kind: "change",
       }),
     ],
@@ -119,18 +119,14 @@ test("a folded cluster stands as its toggle and opens to every control", () => {
   assert.deepEqual(choiceNames(whole.options.visible), ["reject"]);
 });
 
-test("a folded contribution with no kind is an action, and an unknown kind refused", () => {
+test("a folded contribution with no kind is an action", () => {
   const plain = inventory({
     offers: [offer("widget", [control("accept"), control("reject")])],
   });
   assert.equal(clusterProjection(plain, { folded: true }).toggle.symbol, "dot");
-  assert.throws(
-    () => offer("widget", [control("accept")], { kind: "suggestion" }),
-    /Unknown contribution kind "suggestion"/,
-  );
 });
 
-test("a cluster whose face is one control, a reading, or engaged does not fold", () => {
+test("a cluster whose face is one control or a reading does not fold", () => {
   const lone = inventory({ offers: [offer("widget", [control("edit")])] });
   assert.equal(canFold(lone), false);
   assert.equal(clusterProjection(lone, { folded: true }).folded, false);
@@ -139,41 +135,6 @@ test("a cluster whose face is one control, a reading, or engaged does not fold",
     items: [marker("thread", "comment")],
   });
   assert.equal(canFold(read), false);
-  const busy = inventory({
-    offers: [
-      offer("widget", [control("accept"), control("reject")], { state: "busy" }),
-    ],
-  });
-  assert.equal(canFold(busy), false);
-});
-
-test("interaction urgency outranks completion; completion leads equal-state peers", () => {
-  const entryFor = (state) =>
-    inventory({
-      offers: [
-        offer("finish", [control("save", { rank: "complete" })]),
-        offer("retry", [control("retry")], { state }),
-        offer("other", [control("details")]),
-      ],
-    });
-  const idle = clusterProjection(entryFor("idle"));
-  assert.equal(idle.primary.record.key, "save");
-  assert.equal(idle.options.hidden, true);
-  for (const state of ["engaged", "busy", "failed"]) {
-    const active = clusterProjection(entryFor(state));
-    assert.equal(active.primary.record.key, "retry", state);
-    assert.equal(active.options.hidden, false, state);
-    assert.equal(active.state, state);
-  }
-  const competing = clusterProjection(
-    inventory({
-      offers: [
-        offer("busy", [control("save", { rank: "complete" })], { state: "busy" }),
-        offer("failed", [control("retry")], { state: "failed" }),
-      ],
-    }),
-  );
-  assert.equal(competing.primary.record.key, "retry");
 });
 
 test("threads aggregate into one control and retain captured thread order", () => {
@@ -202,8 +163,10 @@ test("an open thread stays reachable while Page Map retains every action in orde
   const entry = inventory({
     offers: [
       offer("widget", [
-        control("save", { rank: "complete" }),
-        ...["a", "b", "c", "d", "e", "f"].map((key) => control(key)),
+        control("save"),
+        ...["a", "b", "c", "d", "e", "f"].map((key) =>
+          control(key, { rank: "secondary" }),
+        ),
       ]),
     ],
     items: [marker("thread", "comment")],
@@ -470,8 +433,8 @@ test("a workflow carrier suppresses only the reading it carries", () => {
     workflowReceipt,
     offers: [
       offer("widget", [
-        control("apply", { workflowReceipt: reviewReceipt }),
-        control("approve", { rank: "complete" }),
+        control("apply", { rank: "secondary", workflowReceipt: reviewReceipt }),
+        control("approve"),
       ]),
     ],
   });
@@ -618,13 +581,15 @@ test("reading IDs belong to their contribution in both margin and Page Map", () 
   );
 });
 
-test("contribution admission rejects missing and duplicate reading identities", () => {
-  for (const readings of [[{}], [{ id: "" }], [{ id: "same" }, { id: "same" }]]) {
-    assert.throws(
-      () => normalizeContributionReading({ readings }, "owner"),
-      /Contribution reading IDs must be nonempty and unique/,
-    );
-  }
+test("a contribution refuses two readings under one id", () => {
+  assert.throws(
+    () =>
+      normalizeContributionReading(
+        { readings: [{ id: "same" }, { id: "same" }] },
+        "owner",
+      ),
+    /Duplicate contribution reading ID/,
+  );
 });
 
 test("contribution reading projections contain data while producers retain activation", () => {
@@ -633,7 +598,6 @@ test("contribution reading projections contain data while producers retain activ
   const reading = normalizeContributionReading(declaration, "owner");
   assert.deepEqual(reading.readings, [{ id: "reading", text: "Open details" }]);
   assert.equal(declaration.readings[0].activate, activate);
-  assert.ok(Object.isFrozen(reading.readings[0]));
 });
 
 test("a contribution reading keeps only the fields a reading declares", () => {

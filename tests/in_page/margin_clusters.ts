@@ -84,7 +84,6 @@ const standProxies = () => {
           behavior: "disclosure",
           rank: "reading",
           visible: !hidden.includes("details"),
-          relation: { kind: "element", id: "how-cap", expanded: true },
         },
       ],
     },
@@ -118,18 +117,15 @@ export function pressHandingOn(key: Proxied): void {
   handOn = null;
 }
 
-let engaged = true;
-let busyOn: string | null = null;
+let editing = true;
 
 /** On each of `#first` and `#second`, two contributions: an ordinary one, a primary
  *  action and five secondary details, which records the last detail pressed on its
- *  element as `data-last-action`, and an editor's escape and completion. `#second`
- *  lists its entries and stands its contributions in the reverse order. While engaged,
- *  every detail shows; at rest, only the first. `only` names the elements whose
- *  contributions change. */
-const standDense = (only: readonly string[] = ["first", "second"]) => {
+ *  element as `data-last-action`, and an editor's Save and Cancel. `#second`
+ *  lists its entries and stands its contributions in the reverse order. While editing,
+ *  every detail shows; at rest, only the first. */
+const standDense = () => {
   for (const [index, id] of ["first", "second"].entries()) {
-    if (!only.includes(id)) continue;
     const target = byId(id);
     const ordered = (entries: Entry[]) => (index ? entries.reverse() : entries);
     const ordinary = () =>
@@ -144,7 +140,7 @@ const standDense = (only: readonly string[] = ["first", "second"]) => {
               symbol: "dot",
               label: `Detail ${n + 1} ${id}`,
               rank: "secondary",
-              visible: engaged || n === 0,
+              visible: editing || n === 0,
             })),
           ]),
         },
@@ -165,45 +161,35 @@ const standDense = (only: readonly string[] = ["first", "second"]) => {
               key: "cancel",
               symbol: "cross",
               label: `Cancel ${id}`,
-              rank: "escape",
-              state: "engaged",
-              visible: engaged,
+              rank: "secondary",
+              visible: editing,
             },
             {
               key: "save",
               symbol: "check",
               label: `Save ${id} with a longer explanation that must remain inside its tooltip`,
-              rank: "complete",
+              rank: "primary",
               tone: "positive",
-              state: busyOn === id ? "busy" : "engaged",
-              visible: engaged,
+              visible: editing,
             },
           ]),
-          state: engaged ? "engaged" : "idle",
         },
       );
     for (const offer of index ? [editor, ordinary] : [ordinary, editor]) offer();
   }
 };
 
-/** Stand the dense rows, engaged. */
+/** Stand the dense rows, being edited. */
 export function offerDense(): void {
-  engaged = true;
-  busyOn = null;
+  editing = true;
   standDense();
 }
 
 /** End the editing on every element, leaving each its first detail: one change to
  *  every contribution, which the margin paints once. */
 export function restDense(): void {
-  engaged = false;
+  editing = false;
   standDense();
-}
-
-/** Mark the completion of the editor on `#id` busy. */
-export function saveBusy(id: string): void {
-  busyOn = id;
-  standDense([id]);
 }
 
 /** Two secondary peers on `#how-cap`, which stand after the widget's own entries. */

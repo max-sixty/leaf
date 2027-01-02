@@ -495,7 +495,7 @@ test.describe("rail layout, fallbacks, and keyboard navigation", () => {
     await openPage(page, served.url);
     await resized(page, 1440, 900);
 
-    await marginRail.call("offerChoices", page, "held", "idle");
+    await marginRail.call("offerChoices", page, "held");
     await marginsLaidOut(page);
     const row = rowFor(page, "held-target");
     const beside = (await row.boundingBox())!.y;
@@ -504,7 +504,7 @@ test.describe("rail layout, fallbacks, and keyboard navigation", () => {
     await marginsLaidOut(page);
     await marginRail.call("offerActivation", page, "above");
     await marginsLaidOut(page);
-    await marginRail.call("offerChoices", page, "held", "idle");
+    await marginRail.call("offerChoices", page, "held");
     await marginsLaidOut(page);
     const pushed = (await row.boundingBox())!.y;
     expect(pushed).toBeGreaterThan(beside);
@@ -513,7 +513,6 @@ test.describe("rail layout, fallbacks, and keyboard navigation", () => {
     await expect(
       row.getByRole("button", { name: "Edit held", exact: true }),
     ).toBeVisible();
-    await marginRail.call("offerChoices", page, "held", "engaged");
     await contributions.call("withdraw", page, "above");
     await marginsLaidOut(page);
     expect((await row.boundingBox())!.y).toBe(pushed);

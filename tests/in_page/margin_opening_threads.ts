@@ -33,8 +33,7 @@ export async function openThread(id: string, route: Route): Promise<boolean> {
 let count = 0;
 
 /** On `#sug-refill`, `count` details; `growDetails` adds one more. */
-const standDetails = () =>
-  stand("details", "sug-refill", { entries: details(count), state: "engaged" });
+const standDetails = () => stand("details", "sug-refill", { entries: details(count) });
 
 /** A contribution on `#sug-refill` that holds no details yet. */
 export function offerDetails(): void {

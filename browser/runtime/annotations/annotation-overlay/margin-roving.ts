@@ -20,12 +20,7 @@ import {
   type MarginRow,
 } from "./margin-layout.js";
 import { contributionEntryRecord } from "../../features/contribution-controls.js";
-import {
-  canFold,
-  choosePrimary,
-  entryEngaged,
-  optionsOffered,
-} from "../../features/margin-model.js";
+import { canFold, choosePrimary, optionsOffered } from "../../features/margin-model.js";
 import {
   focusDestination,
   focused,
@@ -335,7 +330,6 @@ export function createMarginRoving({
       });
     if (!(standsFoldedNow || optionsOffered(current, primary))) return;
     if (expandedKey === current.key && expandedOwner) return;
-    if (entryEngaged(current)) return;
     // The node the user left may have left the page, and stands in no order then.
     const back = Boolean(left?.isConnected && renderedOrder(row.element, left) < 0);
     setOptionsOpen(current, true, {

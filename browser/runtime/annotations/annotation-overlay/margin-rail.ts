@@ -85,7 +85,6 @@ import {
   readingContext,
   readingFace,
   readingLabel,
-  readingState,
   spokenContext,
 } from "../../features/margin-model.js";
 import { CHANGE_CARD } from "../../features/version.js";
@@ -120,7 +119,6 @@ import type { View } from "effect/ui";
 
 type Projection = ReturnType<typeof clusterProjection<ContributionOffer>>;
 type ContributionItem = Extract<Projection["direct"][number], { kind: "contribution" }>;
-type NoticeItem = Extract<Projection["direct"][number], { kind: "notice" }>;
 
 /** Where a focused marker stands, which its name says: its place among the markers,
  *  and how far down the column its target stands, in whole percent. */
@@ -215,7 +213,6 @@ export const SPILL = "spill";
 // The group itself, which holds the user while the reactions stand in it.
 const OPTIONS = "options";
 export const readingId = (choice: Pick<Choice, "key">) => `reading:${choice.key}`;
-const noticeId = (offered: ContributionOffer) => `notice:${offered.key}`;
 
 // A row's projection and what each of its controls says, from its reading alone.
 export function rowFaces(reading: RowReading) {
@@ -238,9 +235,7 @@ export function rowFaces(reading: RowReading) {
     markerShown,
     moreShown: cluster.hasOptions && !(cluster.optionsOpen && !cluster.folded),
     // The ids of the controls the row shows, in its order, by where they stand.
-    direct: cluster.direct.flatMap((item) =>
-      item.kind === "contribution" ? [controlId(item.record)] : [],
-    ),
+    direct: cluster.direct.map((item) => controlId(item.record)),
     options: [
       ...options.flatMap((item) =>
         item.kind === "contribution"
@@ -297,7 +292,7 @@ function markerName(entry: Entry, place: Place | null) {
 function readingRecord(
   entry: Entry,
   choice: Choice | null | undefined,
-  accessibleLabel: string | null,
+  accessibleLabel: string,
 ) {
   const face = readingFace(choice);
   return contributionEntry({
@@ -314,7 +309,6 @@ function readingRecord(
     context: readingContext(choice),
     behavior: readingBehavior(face),
     rank: "reading",
-    state: readingState(choice),
     count: choice?.items.length ?? 0,
     accessibleLabel,
   });
@@ -702,7 +696,6 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
         };
       };
 
-      const drawnIds = new Set([...faces.direct, ...faces.options]);
       const contribution = (
         item: ContributionItem,
         primary: boolean,
@@ -722,21 +715,11 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
             id: controlDomId("margin", key, record),
             "data-lf-margin-entry-primary": primary ? "" : undefined,
           },
-          // The entries it relates to that this row draws, not one spilled to the Page Map.
-          related: (entry) =>
-            drawnIds.has(controlId(entry)) ? controlDomId("margin", key, entry) : null,
           ref: ControlRef.at(id),
           pressed: RowMessage.Pressed({ id }),
           focusin: entered(id, where),
         });
       };
-      const notice = (item: NoticeItem) =>
-        h.span
-          .key(noticeId(item.offered))
-          .class("lf-margin-receipt")
-          .attr("data-lf-margin-receipt", item.notice.tone)
-          .children(item.notice.text);
-
       const readingOption = (choice: Choice) => {
         const id = readingId(choice);
         const face = readingFace(choice);
@@ -754,7 +737,6 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
             ...readingAttributes("lf-margin-reading-option"),
             ...entryAttributes(record, {
               element: "span",
-              relation: false,
               receipt: parts.receipt,
               awaitsUser: parts.awaitsUser,
               agent,
@@ -773,9 +755,7 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
       };
 
       const direct = cluster.direct.map((item, index) =>
-        item.kind === "contribution"
-          ? contribution(item, cluster.hasPrimary && index === 0, "direct")
-          : notice(item),
+        contribution(item, cluster.hasPrimary && index === 0, "direct"),
       );
 
       const primary = primaryReading(entry);
@@ -793,7 +773,6 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
           // The rail's roving holds the markers' one tab stop (margin-roving.js).
           ...entryAttributes(markerRecord, {
             element: "span",
-            relation: false,
             seat: false,
             receipt: markerParts.receipt,
             awaitsUser: markerParts.awaitsUser,
@@ -837,7 +816,7 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
         .ref(MoreRef)
         .attrs({
           ...buttonAttributes("entry", "lf-margin-more lf-margin-entry"),
-          ...entryAttributes(moreRecord, { relation: false }),
+          ...entryAttributes(moreRecord),
           // Folded, the toggle stays while its options are open, after them: a pin
           // unfolds leftward from its right edge, so the toggle stays under the press.
           hidden: faces.moreShown ? undefined : "",
@@ -859,7 +838,6 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
             label: spill.label,
             behavior: "disclosure",
             rank: "overflow",
-            state: "idle",
           })
         : null;
       const options = h.div
@@ -885,7 +863,7 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
                 .ref(SpillRef)
                 .attrs({
                   ...buttonAttributes("entry", "lf-margin-spill lf-margin-entry"),
-                  ...entryAttributes(spillRecord, { relation: false }),
+                  ...entryAttributes(spillRecord),
                   "data-lf-spill-count": String(spill.count),
                 })
                 .on("focusin", entered(SPILL, "options"))
@@ -916,7 +894,6 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
           "aria-label": cluster.label,
           "data-lf-options-open": cluster.optionsOpen ? "" : undefined,
           "data-lf-folded": cluster.folded ? "" : undefined,
-          "data-lf-state": cluster.state,
         })
         .on("focusout", ({ within }) => (within ? undefined : RowMessage.Left()))
         .onMount(

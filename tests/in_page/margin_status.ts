@@ -5,7 +5,6 @@ import { type Entry, stand, withdraw } from "../../dev/in_page/contributions.js"
 
 type Receipt = NonNullable<Entry["workflowReceipt"]>;
 type Tone = NonNullable<Entry["tone"]>;
-type State = NonNullable<Entry["state"]>;
 
 /** A receipt holding only the fields the margin reads; naming a field the served
  *  workflow doesn't have is still an error. */
@@ -19,11 +18,9 @@ const servedWorkflow = (matches: (workflow: Receipt) => boolean) => {
 };
 
 const TONES: readonly Tone[] = ["neutral", "positive", "negative"];
-let toneState: State = "idle";
 let toneStage: "working" | "delivered" | null = null;
 
-/** One entry for each tone, on `#<tone>-target`, in the state and receipt stage the
- *  test sets next. */
+/** One entry for each tone, on `#<tone>-target`, in the receipt stage the test sets next. */
 export function contributeTones(): void {
   TONES.forEach((tone, index) =>
     stand(`tone-${tone}`, `${tone}-target`, {
@@ -33,8 +30,6 @@ export function contributeTones(): void {
           symbol: "check",
           label: tone,
           tone,
-          state: toneState,
-          disabled: toneState === "busy",
           workflowReceipt: toneStage
             ? receipt({
                 id: `tone-${index}`,
@@ -48,11 +43,6 @@ export function contributeTones(): void {
       ],
     }),
   );
-}
-
-export function setToneState(state: State): void {
-  toneState = state;
-  contributeTones();
 }
 
 export function setToneReceiptStage(stage: "working" | "delivered" | null): void {
@@ -84,7 +74,6 @@ export function contributeCarrier(): void {
         key: "edit",
         symbol: "edit",
         label: "Edit",
-        description: "Edit the proposed bracket",
         behavior: "disclosure",
       },
       {
@@ -113,17 +102,12 @@ let ownReceipt: Receipt | null = null;
 
 const showReceiptProbe = () => {
   const entries: Entry[] = [];
-  if (approving)
-    entries.push({
-      key: "approve",
-      symbol: "check",
-      label: "Approve",
-      rank: "complete",
-    });
+  if (approving) entries.push({ key: "approve", symbol: "check", label: "Approve" });
   entries.push({
     key: "edit",
     symbol: "edit",
     label: "Edit",
+    rank: "secondary",
     workflowReceipt: ownReceipt,
   });
   stand("receipt-probe", "bracket", { entries });

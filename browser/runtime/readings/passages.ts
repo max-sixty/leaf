@@ -1373,7 +1373,7 @@ const drawnHere = () => {
  *  Hidden words break it, as a filter's hidden rows break a drag down its list, and the
  *  elements beside the hidden one, such as the other rows, each hold a run of their own
  *  (`piece`), so each run stays one passage however the page sorts them. */
-export function drawnRuns(segments: readonly Segment[]) {
+export function drawnRuns(segments: Segment[]) {
   const draws = drawnHere();
   const hidden = new Set(segments.filter(({ node }) => !draws(node)));
   if (!hidden.size) return [{ piece: null, segments }];

@@ -43,8 +43,8 @@ export interface ServerSchemas {
   readonly contracts: Readonly<Record<string, JsonSchemaRecord>>;
 }
 
-/** The package whose data contracts stay out of what a page saves: a Fleet page's
- * sources are written by Fleet's own scripts, which write them afresh. */
+/** The package whose data contracts stay out of what a page saves: what has
+ * to last on a Fleet page is in its log, as the user's requests and their threads are. */
 const WRITES_ITS_OWN_DATA = "packages/fleet";
 
 /** What a page saves through the widgets Leaf ships, read from the vocabulary that all of

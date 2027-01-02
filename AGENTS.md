@@ -118,7 +118,7 @@ say what adopting it would change.
   design, or a change that leaves the core simpler, is yours to weigh.
 - **Adding a version number.** A new versioned record, schema version or version space
   needs the maintainer. Leaf has two: `$events.protocol`, for what a page saves, and
-  `worker/src/store-format.json`, for `leaf.page`'s SQLite tables and drafts store.
+  `worker/src/store-format.json`, for `leaf.page`'s SQLite tables.
   Moving one of them when its contract requires it needs no approval, except raising
   `$events.protocol`'s major version, which needs the maintainer.
 

@@ -459,12 +459,12 @@ function passageBlock(words: Node, target: Element) {
 function runBlock(target: Element) {
   const parts = shownParts(target);
   if (
-    !parts.some((part) => part.textContent.trim()) ||
     !parts.every(
       (part) =>
         /^(contents|inline)$/.test(getComputedStyle(part).display) &&
         !part.closest(DRAWING),
-    )
+    ) ||
+    !parts.some((part) => part.textContent.trim())
   )
     return null;
   const holder = blockHolding(target);

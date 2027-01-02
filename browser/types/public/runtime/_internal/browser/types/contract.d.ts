@@ -586,6 +586,9 @@ export type ServedMessage = (EventMap["comment"] & {
 export type ServedAnswer = {
     "value": unknown;
     "words"?: ReadonlyArray<string>;
+    "removed"?: {
+        [key: string]: string;
+    };
     "summary"?: string;
     "event": ServedEventReference | null;
 };
@@ -656,6 +659,9 @@ export type ServedQuestion = {
             "emoji"?: string;
         };
         "words"?: ReadonlyArray<string>;
+        "removed"?: {
+            [key: string]: string;
+        };
         "summary"?: string;
         "event": ServedEventReference | null;
     } | null;
@@ -683,6 +689,9 @@ export type ServedTask = {
     "answer": {
         "value": null;
         "words"?: ReadonlyArray<string>;
+        "removed"?: {
+            [key: string]: string;
+        };
         "summary"?: string;
         "event": ServedEventReference | null;
     } | null;

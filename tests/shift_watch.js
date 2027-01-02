@@ -4843,14 +4843,13 @@ export function watchShifts({
             // together, so it takes away only what each step's own comparison found
             // permitted. Ask append growth on sub-pixel steps too so the ease-out
             // tail of a smooth unfold credits its exact carry without crediting drift.
-            const appended = permittedAppend(
-              node,
-              previousRect,
-              drawnRect,
-              around,
-              growth(),
-              motion,
-            );
+            // Growth that explains the whole step permits it even where a native effect is
+            // credited with it too, as a card's opening is with the rise for an answer that
+            // comes while the run it began goes on. The run's comparison can credit that
+            // effect with nothing, and would then report the rise this step proved.
+            const explains = (by) =>
+              permittedAppend(node, previousRect, drawnRect, around, growth(), by);
+            const appended = explains(motion) || explains({ left: 0, top: 0 });
             // Append growth measures the node's layout move, which the placement and
             // anchor credits the step took away already make part of, as a placed
             // card's rise is both its placement's and its standing port's.
@@ -4862,13 +4861,18 @@ export function watchShifts({
               continue;
             }
           }
-          if (
-            !carriedBy(previousRect, currentRect, "y") &&
-            !carriedBy(previousRect, currentRect, "x")
-          )
-            continue;
+          // A box is carried where both its edges moved, less what the credits explain: one
+          // whose foot only its placement moved grew at its head.
+          const owed = unmoved(currentRect, {
+            left: scroll.left + motion.left,
+            top: scroll.top + motion.top,
+          });
+          const carried = (axis) =>
+            carriedBy(previousRect, currentRect, axis) !== 0 &&
+            carriedBy(previousRect, owed, axis) !== 0;
+          if (!carried("y") && !carried("x")) continue;
           const x =
-            carriedBy(previousRect, currentRect, "x") !== 0 &&
+            carried("x") &&
             uncredited(
               nextLeft - layoutLeft,
               currentRect.left - previousRect.left,
@@ -4876,7 +4880,7 @@ export function watchShifts({
               motion.left,
             );
           const y =
-            carriedBy(previousRect, currentRect, "y") !== 0 &&
+            carried("y") &&
             uncredited(
               nextTop - layoutTop,
               currentRect.top - previousRect.top,

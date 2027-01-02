@@ -12,7 +12,8 @@
  *   answered in their own words, the field they write it in, and Done. `OptionItem`
  *   (`option-face.ts`) draws each `<lf-option>` with `selected`,
  *   `hidden="until-found"`, key badge, mark (`OptionMark`), and § reference, and
- *   `OwnAnswer` draws the user's words as a picked one.
+ *   `OwnAnswer` draws the user's words as a picked one, and `RemovedPick` a pick whose
+ *   option the author has since taken out.
  * - `choice` output is reported to `Leaf` (which `WidgetHost` publishes to `Output`),
  *   `--choose` invoker commands arrive through `Leaf`, and `settledOpen` is kept in
  *   `OptionsKept`.
@@ -82,6 +83,8 @@ import {
   markWalk,
   OptionItem,
   OwnAnswer,
+  REMOVED,
+  RemovedPick,
   ownAnswers,
   SECTION,
   type Face,
@@ -96,7 +99,7 @@ const ELSE = "Something else";
 
 /** The verb a pick records: the answer itself, or where the group takes several, a mark
  *  that waits for Done to send it. Both record `selected`, so a mark reads as a pick does
- *  and a revision takes a dropped option out of either. */
+ *  and a revision sets a dropped option apart in either (`removedFrom`). */
 const pickVerb = ({ multiple }: { multiple: boolean }) =>
   multiple ? "mark" : "choose";
 
@@ -123,6 +126,13 @@ const picksOf = ({ attrs, state }: OptionsProps): Picks | null =>
   picksAt(state, "choose") ??
   picksAt(state, "mark");
 const ownWords = (props: OptionsProps) => picksOf(props)?.words ?? [];
+/** The options picked that the author has since taken out, by id with the name each had:
+ *  those of the answer that stands, or else of the marks. */
+const removedFrom = ({ attrs, state }: OptionsProps, standing: boolean) =>
+  Object.entries(
+    (Object.hasOwn(attrs ?? {}, "multiple") && !standing ? state?.mark : state?.choose)
+      ?.detail.removed ?? {},
+  );
 const ownName = (words: string): Inline => inlineFromHtml(renderInlineMarkdown(words));
 
 const available = (state: OptionsState | undefined): boolean =>
@@ -657,9 +667,21 @@ export const Options = Html.component({
       const config = groupConfig(props);
       const own = ownWords(props);
       const text = own[index];
-      if (text === undefined || !available(props.state)) return $.model;
+      if (!available(props.state)) return $.model;
       const options = allOptions(config, $.reads.facts);
       const value = pickedIds(props, options);
+      // After the user's words come the picks no longer offered. An act names only what
+      // the page offers, so the same picks again take those back.
+      if (text === undefined)
+        return $.run(
+          ...pick(
+            props,
+            $.reads.facts,
+            options,
+            { value, words: own },
+            `Took back what is ${REMOVED}`,
+          ),
+        ).run(...standOnQuestion());
       if (!config.multiple && $.reads.facts.asking)
         return $.run(
           ...pick(props, $.reads.facts, options, { value, words: own }, text),
@@ -688,7 +710,8 @@ export const Options = Html.component({
           ? `Dropped “${option.name}”`
           : `Chose “${option.name}”`;
       const own = ownWords($.props);
-      if (config.multiple || !own.length)
+      const gone = removedFrom($.props, answeredIn($.props, $.reads.facts));
+      if (config.multiple || !(own.length || gone.length))
         return $.run(
           ...pick($.props, $.reads.facts, options, { value: next, words: own }, says),
         );
@@ -750,6 +773,8 @@ export const Options = Html.component({
     const optionIds = options.map((option) => option.id);
     const picked = new Set(pickedIds(props, options));
     const own = ownWords(props).map((words) => ({ words, name: ownName(words) }));
+    const standing = answeredIn(props, h.reads.facts);
+    const removed = removedFrom(props, standing);
     const open = h.reads.settledOpen;
     const collapsed = settled && !open;
     const done = doneStands(props, h.reads.facts);
@@ -807,6 +832,7 @@ export const Options = Html.component({
                       .filter((option) => picked.has(option.id))
                       .map((option) => option.label),
                     ...own.map(({ name }) => name),
+                    ...removed.map(([, name]) => name),
                   ].filter(Boolean),
                   changes,
                   toggled: OptionsMessage.ToggledSettled(),
@@ -839,6 +865,26 @@ export const Options = Html.component({
                   ref: null,
                 },
                 press: OptionsMessage.PressedOwn({ index }),
+                walk: (binding) => OptionsMessage.Walked({ binding }),
+                collapsed,
+              }),
+            ),
+            ...removed.map(([id, name], index) =>
+              RemovedPick(h, {
+                id,
+                name,
+                face: {
+                  mark: choosable ? "press" : "image",
+                  // Done sends only what is offered, so one not yet sent isn't picked.
+                  checked: standing,
+                  kept: !standing,
+                  gone: true,
+                  delivered: standing && taken !== null,
+                  name: `${REMOVED}: ${name}`,
+                  available: canChoose,
+                  ref: null,
+                },
+                press: OptionsMessage.PressedOwn({ index: own.length + index }),
                 walk: (binding) => OptionsMessage.Walked({ binding }),
                 collapsed,
               }),

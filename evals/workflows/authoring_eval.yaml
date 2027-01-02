@@ -2,10 +2,13 @@
 delivery:
   leaf: I'll open it in Leaf.
   html: Build it with HTML, CSS and JavaScript. I'll open it through a static web server.
+target:
+  create: Write the page in {page} with index.html as its entry point.
+  revise: Revise the existing page in {page} (its index.html is already there).
 prompt: |-
   {prompt}
 
-  Write the page in {page} with index.html as its entry point. {delivery}
+  {target} {delivery}
   Your working directory is {cwd}. Cited capture files are relative to it.
 
   Use headless Chrome for any browser inspection. Installed executable: {browser}

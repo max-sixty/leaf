@@ -111,7 +111,15 @@ test("settings sent from a playground come back as a result the user can comment
     ),
   );
   await served.run(
-    ["thread", "reply", served.pageDir, comment.id, "--text", "Named the emulsion."],
+    [
+      "thread",
+      "reply",
+      served.pageDir,
+      comment.id,
+      "--done",
+      "--text",
+      "Named the emulsion.",
+    ],
     { env },
   );
   const second = await served.publish(

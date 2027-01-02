@@ -230,17 +230,6 @@ export const widgetFacts = (
         computed.names[id] = excerptWords(words, SECTION_EXCERPT_CHARS);
       }
     }
-    // An option the page no longer holds keeps what it was called when it was picked.
-    for (const { event: earlier } of projection.classified.values()) {
-      if (earlier.widget !== event.widget) continue;
-      for (const id of pickedMembers(event)) {
-        if (byId.has(id)) continue;
-        for (const field of ["excerpts", "names"] as const) {
-          const said = earlier.facts?.[field]?.[id];
-          if (said !== undefined) computed[field][id] = said;
-        }
-      }
-    }
     facts = computed;
   }
 

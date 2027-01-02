@@ -61,7 +61,6 @@ function board() {
   const moves = [];
   const state = () =>
     foldWidgetStates(authored, {
-      classified: new Map(),
       desired: new Map(
         moves
           .filter((m) => !m.withdrawn)
@@ -188,10 +187,7 @@ for (const { name, authored: containers, moves, order } of cases.folds) {
         },
       ]),
     );
-    const move = foldWidgetStates(snapshot, {
-      classified: new Map(),
-      desired,
-    }).get("board").state.move;
+    const move = foldWidgetStates(snapshot, { desired }).get("board").state.move;
     assert.deepEqual(move.value, order);
   });
 }
@@ -208,18 +204,12 @@ test("a widget nothing moved compares equal to its last folding", () => {
   };
   const coordinate = JSON.stringify(["board", "a", "move"]);
   const entry = { unit: "a", spec, e, value: "done" };
-  const first = foldWidgetStates(both, { classified: new Map(), desired: new Map() });
-  const moved = foldWidgetStates(both, {
-    classified: new Map(),
-    desired: new Map([[coordinate, entry]]),
-  });
+  const first = foldWidgetStates(both, { desired: new Map() });
+  const moved = foldWidgetStates(both, { desired: new Map([[coordinate, entry]]) });
   assert.equal(Equal.equals(moved.get("other"), first.get("other")), true);
   assert.equal(Equal.equals(moved.get("board"), first.get("board")), false);
   assert.deepEqual(moved.get("board").state.move.value.done, ["a"]);
   // The same entry in force again, in a new projection, compares equal.
-  const again = foldWidgetStates(both, {
-    classified: new Map(),
-    desired: new Map([[coordinate, entry]]),
-  });
+  const again = foldWidgetStates(both, { desired: new Map([[coordinate, entry]]) });
   assert.equal(Equal.equals(again.get("board"), moved.get("board")), true);
 });

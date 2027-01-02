@@ -131,11 +131,6 @@ export function projectionOrigins(
   return [...origins.values()];
 }
 
-type AuthoredValue = Exclude<
-  AuthoredWidget["state"][string],
-  { units: Record<string, unknown> }
->;
-
 export type FoldedWidget = {
   state: AuthoredWidget["state"];
   entries: ProjectionEntry[];
@@ -152,17 +147,9 @@ export function foldWidgetStates(
   projection: Projection,
 ) {
   const inForce = entriesInForce(projection);
-  // What each widget's picks named that the page no longer holds, by its name then.
-  const removed: Map<string, Record<string, string>> = new Map();
-  for (const { e, spec } of projection.classified.values())
-    if (spec.record?.kind === "attribute" && e.detail?.["removed"])
-      removed.set(e.widget, {
-        ...removed.get(e.widget),
-        ...Object(e.detail["removed"]),
-      });
   const states: Map<string, FoldedWidget> = new Map();
   for (const [id, authored] of authoredSnapshots)
-    states.set(id, foldWidget(authored, inForce.get(id) ?? [], removed.get(id) ?? {}));
+    states.set(id, foldWidget(authored, inForce.get(id) ?? []));
   return states;
 }
 
@@ -177,29 +164,11 @@ function entriesInForce(projection: Projection) {
   return inForce;
 }
 
-// Takes what the page no longer holds out of a pick and into `removed`. The server has
-// done so for an act it has logged (`withRemoved` in server/records/threads.ts), while a
-// gesture on its way there lists it beside the rest.
-function setApart(pick: AuthoredValue, names: Readonly<Record<string, string>>) {
-  const { removed, ...detail } = pick.detail as { removed?: Record<string, string> };
-  const listed = pick.value as readonly string[];
-  const gone = {
-    ...removed,
-    ...Object.fromEntries(
-      listed.flatMap((id) => (names[id] === undefined ? [] : [[id, names[id]]])),
-    ),
-  };
-  pick.value = listed.filter((id) => gone[id] === undefined);
-  pick.detail = { ...detail, value: pick.value };
-  if (Object.keys(gone).length) pick.removed = gone;
-}
-
 // One widget's state: its authored state with each entry in force on it applied, in
 // the order the projection ranks them.
 function foldWidget(
   authored: AuthoredMap extends ReadonlyMap<string, infer W> ? W : never,
   entries: readonly ProjectionEntry[],
-  names: Readonly<Record<string, string>>,
 ): FoldedWidget {
   if (!entries.length)
     return {
@@ -233,14 +202,11 @@ function foldWidget(
     // A record stands at the entry's value, which a revision that rewrote a member of
     // the set it records narrows (`InForce` in server/records/threads.ts), so the
     // event's own detail is the gesture as the user made it.
-    const current: AuthoredValue = {
-      action: e.verb,
-      value: record ? structuredClone(entry.value) : e.verb,
-      detail: structuredClone(e.detail),
-    };
-    if (record?.kind === "attribute" && Array.isArray(current.value))
-      setApart(current, names);
-    else if (record) current.detail = { ...current.detail, value: current.value };
+    const value = record ? structuredClone(entry.value) : e.verb;
+    const detail = record
+      ? { ...structuredClone(e.detail), value: structuredClone(entry.value) }
+      : structuredClone(e.detail);
+    const current = { action: e.verb, value, detail };
     const target = state[e.verb];
     if (target && "units" in target) {
       target.units[unit] = current;

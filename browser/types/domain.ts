@@ -182,10 +182,6 @@ interface ActionValue<
   action: string | null;
   value: Value;
   detail: Detail;
-  /** What the user picked that a revision has since taken off the page: the name each had
-   *  by its id, on a verb that records a set of members. An action keeps one by listing
-   *  its id in `detail.value`. */
-  removed?: Record<string, string>;
 }
 interface UnitValue<
   Detail extends Readonly<Record<string, unknown>> = Record<string, unknown>,

@@ -417,8 +417,7 @@ export const invalidatedReading = (
  * `action` on a page whose markup no longer holds every member it picked, as where a
  * revision renames an option. Each lost member stays in the pick under `detail.removed`,
  * apart from both the members the page holds and the user's own words. Where that leaves
- * neither, their answer names nothing the page offers, so the question asks again, unless
- * they gave it with the member already gone.
+ * neither, their answer names nothing the page offers, so the question asks again.
  */
 const withRemoved = (
   action: EventMap["action"],
@@ -436,9 +435,7 @@ const withRemoved = (
     },
   };
   const written = (action.detail["words"] ?? []) as ReadonlyArray<string>;
-  return pickedMembers(reading).length === 0 &&
-    written.length === 0 &&
-    lost.some((member) => action.meaning.depends.includes(member))
+  return pickedMembers(reading).length === 0 && written.length === 0
     ? unanswered(kept)
     : kept;
 };

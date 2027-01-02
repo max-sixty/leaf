@@ -662,10 +662,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
                 const holder = yield* claims.holder(txn.pageDir);
                 const session = (yield* harnesses.fromEnv)?.session;
                 if (
-                  work.answers.some(
-                    ({ answer }) =>
-                      answer.kind === "reply" && answer.responds === rawNamed,
-                  ) &&
+                  owed?.responds === rawNamed &&
                   (holder === null || holder.claim.id === session)
                 ) {
                   respondsTarget = rawNamed;

@@ -110,7 +110,6 @@ import {
   contents,
   invalidatedReading,
   invalidatedUnder,
-  pickedMembers,
   retractions,
   spokenMessages,
   threadNames,
@@ -501,7 +500,6 @@ const stateMeaning = (
   record: LfElementRecord,
   registry: ComposedRegistry,
   scope: "page" | "thread",
-  byId: ReadonlyMap<string, LfElementRecord>,
 ): AdmittedMeaning => {
   const origin = record.tag;
   const entry = elementDeclaration(registry, origin)!;
@@ -510,14 +508,7 @@ const stateMeaning = (
   return {
     scope,
     unit: dependencies[1]!,
-    // A pick of an option already gone rests on nothing the page holds.
-    depends: [
-      ...new Set(
-        spec.record?.kind === "attribute"
-          ? dependencies.filter((id) => byId.has(id))
-          : dependencies,
-      ),
-    ].sort(),
+    depends: [...new Set(dependencies)].sort(),
     state: stateDefinition(origin, entry, spec),
   };
 };
@@ -553,13 +544,7 @@ const admitWidgetEvent = (
     record = readings.thread.byId.get(event.widget)!;
     scope = "thread";
   }
-  const meaning = stateMeaning(
-    event,
-    record,
-    readings.registry,
-    scope,
-    scope === "page" ? sender.byId : readings.thread.byId,
-  );
+  const meaning = stateMeaning(event, record, readings.registry, scope);
   const closes = answerMeaning(record, event, readings.registry);
   if (closes !== undefined) meaning.answer = closes;
   return { ...event, meaning };
@@ -1034,17 +1019,7 @@ const recordContractError = (
       recordMembers(spec.record!, projection, byId, registry).get(event.widget) ??
       new Set<string>();
     const named = (event.detail["value"] ?? []) as ReadonlyArray<string>;
-    // A pick may keep an option that a revision has since taken out.
-    const removed = new Set(
-      [...projection.classified.values()].flatMap(({ event: earlier }) =>
-        earlier.widget === event.widget
-          ? pickedMembers(earlier).filter((id) => !byId.has(id))
-          : [],
-      ),
-    );
-    const strangers = [...new Set(named)]
-      .filter((id) => !members.has(id) && !removed.has(id))
-      .sort();
+    const strangers = [...new Set(named)].filter((id) => !members.has(id)).sort();
     if (strangers.length > 0) {
       return makeFinding("unknown-members", { ...recordInfo, strangers });
     }

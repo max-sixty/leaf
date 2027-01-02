@@ -468,6 +468,41 @@ input[data-lf-voice="leaf"]::placeholder {
 .lf-unread-dot[data-lf-turn="user"] {
   background: var(--lf-ok);
 }
+/* The halo: the agent is at work here (shared/symbols.js, `halo`). A pale disc, wider
+   than a dot so a glance tells them apart, which an unread reply's dot stands on. It
+   takes the dot's box, so nothing beside it moves as work starts. */
+.lf-halo {
+  position: relative;
+  flex: none;
+  display: grid;
+  width: 6px;
+  height: 6px;
+  color: var(--lf-accent);
+}
+.lf-halo > .lf-unread-dot {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+.lf-halo-symbol {
+  position: absolute;
+  inset: calc(50% - 8px);
+}
+/* It breathes once as it is drawn, as it is at each step of the work, and again as the
+   user comes back to the page (host/halo-returns.js). Between, it rests in a face that
+   reads by itself, since an animation redraws the page for as long as it runs. It holds
+   its end, where `getAnimations` finds it to play again. */
+svg[data-lf-symbol="activity"],
+.lf-stop-halo {
+  opacity: 0.7;
+  animation: lf-runtime-4f3c2a8d-halo var(--lf-motion-halo) ease-in-out both;
+}
+@keyframes lf-runtime-4f3c2a8d-halo {
+  50% {
+    opacity: 1;
+    scale: var(--lf-halo-swell, 1.2);
+  }
+}
 /* Where nothing is unread, the icon and any put-away draft mark (a thread's margin entry,
    a standalone margin-rail draft, or a widget's Thread button) wear it in a faint gray
    (panel/icon-press.js, `marks`; features/margin-model.js, `hasDrafts`; tokens.css,
@@ -550,9 +585,21 @@ input[data-lf-voice="leaf"]::placeholder {
   order: 2;
   margin: calc(-1 * var(--lf-badge-reach)) calc(-1 * var(--lf-badge-reach)) 0 0;
 }
-.lf-badges > .lf-unread-dot {
+.lf-badges > :is(.lf-unread-dot, .lf-halo) {
   width: var(--lf-badge-dot);
   height: var(--lf-badge-dot);
+}
+/* The halo is a size up here, as the dot is, and covers what it stands over with paper as
+   a dot does, which it reaches past. */
+.lf-badges > .lf-halo {
+  border-radius: 50%;
+  background: var(--lf-paper);
+  box-shadow: 0 0 0 4px var(--lf-paper);
+}
+.lf-badges > .lf-halo > .lf-halo-symbol {
+  inset: calc(50% - 10px);
+  inline-size: 20px;
+  block-size: 20px;
 }
 /* The key that answers a margin entry's question with it where the user is
    (features/contribution-controls.js, `entryFace`) stands first, centered on the dots'
@@ -2797,7 +2844,7 @@ img[data-lf-media-zoom] {
   font-variant-numeric: tabular-nums;
 }
 /* A thread's row keeps its dot's room whether or not it has news. */
-.lf-row:not([data-lf-unread]) > .lf-row-lead > .lf-unread-dot {
+.lf-row:not([data-lf-unread]) > .lf-row-lead .lf-unread-dot {
   visibility: hidden;
 }
 .lf-row-main {

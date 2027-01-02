@@ -125,10 +125,9 @@
 
     /* Paper can't scroll, so a box that scrolls shows all it holds: every marked scroll
        surface, and each box of the author's that dom/printing.js finds scrolling as
-       printing starts. What it holds wraps to the sheet first. The browser then shrinks
-       the page to fit what is wider still, which it does only for what no box clips. A
-       picture with its own proportions takes the box's width instead, and leaves the
-       page's words their size. */
+       printing starts. What it holds wraps to the sheet first. What is wider still
+       shrinks in its own box, by the scale that module measures, and the page's other
+       words keep their size. A browser that can't be measured shrinks the whole page. */
     .lf-scroll,
     [data-lf-scroll],
     [data-lf-scrolls],
@@ -139,9 +138,19 @@
       min-inline-size: auto !important;
     }
     [data-lf-scrolls]:not([data-lf-scrolls="across"]),
-    [data-lf-opens-on-paper] {
+    [data-lf-opens-on-paper]:not(.lf-scroll, [data-lf-scroll], [data-lf-scrolls]) {
       block-size: auto !important;
       max-block-size: none !important;
+    }
+    @supports (zoom: attr(data-lf-scale-on-paper type(<number>))) {
+      /* A browser shrinks the page for what overflows as it first lays out the sheet, so
+         a box holds its width in until it is measured. */
+      [data-lf-opens-on-paper="held"] {
+        overflow-x: clip !important;
+      }
+      [data-lf-scale-on-paper] {
+        zoom: attr(data-lf-scale-on-paper type(<number>)) !important;
+      }
     }
     .lf-scroll > :is(img, video, svg[viewBox]),
     [data-lf-scroll] > :is(img, video, svg[viewBox]) {

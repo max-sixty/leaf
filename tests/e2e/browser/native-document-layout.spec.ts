@@ -204,14 +204,8 @@ test("a block in a workspace question fills its region", async ({ page, serve })
       { layout: "workspace" },
     ),
   );
-  await served.setData("draft-before", {
-    name: "notes.md",
-    text: "Ship it.\n",
-  });
-  await served.setData("draft-after", {
-    name: "notes.md",
-    text: "Ship it now.\n",
-  });
+  await served.setData("draft-before", { name: "notes.md", text: "Ship it.\n" });
+  await served.setData("draft-after", { name: "notes.md", text: "Ship it now.\n" });
   await openPage(page, served.url);
   await resized(page, 1728, 900);
 
@@ -254,9 +248,7 @@ test(
       leafPage(
         "Loading",
         `<h1>Loading</h1><div id="room" style="width: 320px"><p>${img}</p><table><tr><td>${img}</td><td>Beside it</td></tr></table><span style="display: inline-block">${img}</span></div>`,
-        {
-          head: "<style>#room img { border: 2px solid; padding: 12px; }</style>",
-        },
+        { head: "<style>#room img { border: 2px solid; padding: 12px; }</style>" },
       ),
       { files: { [src.slice(1)]: SHOTS.before } },
     );
@@ -741,32 +733,53 @@ test(
     await page.evaluate(() => dispatchEvent(new Event("beforeprint")));
     await page.emulateMedia({ media: "print" });
     for (const id of ["table", "across", "down"])
-      await expect(page.locator(`#${id}`)).toHaveCSS("overflow", "visible");
+      await expect(page.locator(`#${id}`)).toHaveCSS("overflow-y", "visible");
     await page.emulateMedia({ media: null });
     await page.evaluate(() => dispatchEvent(new Event("afterprint")));
     await expect(page.locator("#across")).toHaveCSS("overflow-x", "auto");
     await expect(page.locator("#across")).toHaveAttribute("style", author!);
     await expect(page.locator("#down")).toHaveCSS("height", "60px");
+    const scrolled = () =>
+      page.evaluate(() =>
+        ["#table", "#across", "#down"].map((selector) => {
+          const { scrollLeft, scrollTop } = document.querySelector(selector)!;
+          return [scrollLeft, scrollTop];
+        }),
+      );
+    await page.evaluate(() => {
+      document.querySelector("#table")!.scrollLeft = 150;
+      document.querySelector("#across")!.scrollLeft = 180;
+      document.querySelector("#down")!.scrollTop = 20;
+    });
+    const reading = await scrolled();
+    expect(reading.every(([x, y]) => x! + y! >= 20)).toBe(true);
 
     test.skip(browserName !== "chromium", "Only Chromium prints to a PDF");
     // What the sheet shows is read in its own layout, which the query's change brings: how
+    // wide it is, where a browser shrinking the whole page lays out a wider one, and how
     // far the last words of the two wide boxes stand past the room they have.
-    const past = page.evaluate(
+    const printed = page.evaluate(
       () =>
-        new Promise<number[]>((done) => {
+        new Promise<{ sheet: number; past: number[] }>((done) => {
           const right = (selector: string) =>
             document.querySelector(selector)!.getBoundingClientRect().right;
           const read = () =>
-            done([
-              right("#table td:last-child") - document.documentElement.clientWidth,
-              right("#across span") - right("#across"),
-            ]);
+            done({
+              sheet: document.documentElement.clientWidth,
+              past: [
+                right("#table td:last-child") - document.documentElement.clientWidth,
+                right("#across span") - right("#across"),
+              ],
+            });
           matchMedia("print").addEventListener("change", read, { once: true });
         }),
     );
-    await page.pdf({ format: "A4" });
-    expect(Math.max(...(await past))).toBeLessThanOrEqual(1);
+    await page.pdf({ width: "800px", height: "1000px" });
+    const { sheet, past } = await printed;
+    expect(sheet).toBe(800);
+    expect(Math.max(...past)).toBeLessThanOrEqual(1);
     await expect(page.locator("#across")).toHaveAttribute("style", author!);
+    await expect.poll(scrolled).toEqual(reading);
   },
 );
 
@@ -779,6 +792,7 @@ test(
         "Paper",
         `<style>body { background: #faf7ef; }</style>
       <p id="tint" style="background:#f6e2a8">Free</p>
+      <p id="dark" style="background:#111;color:#fff">Dark words</p>
       <div id="panel" style="background:#1d2b4a;color:#fff"><p>Words</p><i id="chip" style="background:#b33">Late</i></div>`,
       ),
     );
@@ -790,6 +804,7 @@ test(
         .locator(selector)
         .evaluate((el) => getComputedStyle(el).getPropertyValue("print-color-adjust"));
     expect(await adjust("#tint")).toBe("exact");
+    expect(await adjust("#dark")).toBe("economy");
     expect(await adjust("#panel")).toBe("economy");
     expect(await adjust("#chip")).toBe("exact");
     await expect(page.locator("body")).toHaveCSS(
@@ -823,6 +838,12 @@ test(
         return document.title;
       }, name);
     expect(await printing("beforeprint")).toBe("Paper");
-    expect(await printing("afterprint")).toBe("(1) Paper");
+    await page.emulateMedia({ media: "print" });
+    await page.evaluate(() => (document.title = "Renamed"));
+    await rendered(page);
+    await expect(page).toHaveTitle("Renamed");
+    await printing("afterprint");
+    await expect(page).toHaveTitle("(1) Renamed");
+    await page.emulateMedia({ media: null });
   },
 );

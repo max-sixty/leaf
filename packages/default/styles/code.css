@@ -285,6 +285,7 @@ lf-code[inert][aria-busy] > lf-note {
 }
 @media print {
   .lf-code-source > .lf-code-line {
+    inline-size: auto !important;
     white-space: pre-wrap !important;
     overflow-wrap: anywhere !important;
   }

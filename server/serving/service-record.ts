@@ -12,11 +12,11 @@
  * - `PREVIEW` (`preview.json`): developer preview chrome metadata.
  * - `pageAccess`, `runningServer`, `pageOrigin`, `pageRoot`, `pageUrl`, and
  *   `linkCommand`.
- * - `pageLink`: the link the user is given, which may not be at the recorded address.
- *   The user's browser can be on another computer, and on another network than when the
- *   page was first served, so the link comes from the record and how this process's own
- *   session was reached. Whatever shows the user a link, or an agent one to pass on,
- *   takes it from here.
+ * - `pageLinks`: a served page's two addresses. The user's browser can be on another
+ *   computer, and on another network than when the page was first served, so the link
+ *   they are given (`userUrl`) comes from the record and how this process's own session
+ *   was reached. A program on this machine reads the page where its server listens
+ *   (`localUrl`).
  */
 import {
   Context,
@@ -32,10 +32,11 @@ import {
   type FileLockError,
   type LockTimeoutError,
 } from "../platform/file-lock";
-import { homeDir, isPrivateIp, soleAddress } from "../platform/fs-ops";
+import { homeDir } from "../platform/fs-ops";
 import {
   isIpAddress,
   isLoopbackIp,
+  isPrivateIp,
   providing,
   randomBase64Url,
   readEnv,
@@ -121,11 +122,13 @@ const HOSTNAME_RE = /^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$/;
 /** Whether `host` is a loopback IP address (not a hostname like `"localhost"`). */
 export const isLoopback = (host: string): boolean => isLoopbackIp(host);
 
-/** Origin of a page server URL, bracketing IPv6 addresses. */
-export const pageOrigin = (host: string, port: number): string => {
-  const formattedHost = host.includes(":") ? `[${host}]` : host;
-  return `http://${formattedHost}:${port}`;
-};
+/** `host:port`, bracketing IPv6 addresses. */
+const authority = (host: string, port: number): string =>
+  `${host.includes(":") ? `[${host}]` : host}:${port}`;
+
+/** Origin of a page server URL. */
+export const pageOrigin = (host: string, port: number): string =>
+  `http://${authority(host, port)}`;
 
 /** Keyed page path derived via HMAC-SHA256. */
 export const pageRoot = (canonicalPageDir: string, token: string): string => {
@@ -142,22 +145,22 @@ export const pageUrl = (
 ): string =>
   `${pageOrigin(host, port)}${pageRoot(canonicalPageDir, token)}/?t=${token}`;
 
-/** The link to give the user for a served page. */
-export interface PageLink {
-  /** Opens in the user's browser; only through the tunnel where `tunnel.url` is the same. */
-  readonly url: string;
-  /** Where the user's browser may be on a computer that can't reach `url`: the command
-   *  to run there, in which `HOST` stands for the name they reach this machine by over
-   *  SSH, and the link that opens while it runs. */
-  readonly tunnel?:
-    | {
-        readonly command: string;
-        readonly url: string;
-        /** In a container, whose address the computer that runs it may open directly, as
-         *  a Linux one does: the link there. */
-        readonly container?: string;
-      }
-    | undefined;
+/** The command that carries a browser on another computer to a server listening on `bind`
+ *  here, in which `HOST` stands for what its user gives `ssh` to reach this machine. */
+export const tunnelCommand = (bind: string, port: number): string =>
+  `ssh -N -L ${shellQuote(`127.0.0.1:${port}:${authority(bind, port)}`)} HOST`;
+
+/** Where a served page opens, each with the page's key. */
+export interface PageLinks {
+  /** The link to give the user. */
+  readonly userUrl: string;
+  /** For a program on this machine, wherever the user is. */
+  readonly localUrl: string;
+  /** Where the user's browser may be on a computer that can't reach this one: the
+   *  command to run there, and the link that opens while it runs, which `userUrl` may be. */
+  readonly tunnel?: { readonly command: string; readonly url: string } | undefined;
+  /** The page is served in a container to that container alone. */
+  readonly contained?: true | undefined;
 }
 
 /**
@@ -211,13 +214,10 @@ export interface PageServicesService {
   readonly runningServer: (
     canonicalPageDir: string,
   ) => Effect.Effect<ServiceRecord | undefined, PlatformError.PlatformError>;
-  readonly pageLink: (
-    canonicalPageDir: string,
-    service: Pick<ServiceRecord, "host" | "bind" | "port">,
-  ) => Effect.Effect<
-    PageLink,
-    RecordCorruptError | PlatformError.PlatformError | FileLockError | LockTimeoutError
-  >;
+  readonly pageLinks: (
+    url: string,
+    service: Pick<ServiceRecord, "bind" | "port">,
+  ) => Effect.Effect<PageLinks, PlatformError.PlatformError>;
   readonly linkCommand: (host: string, port: number) => string;
 }
 
@@ -322,24 +322,28 @@ export class PageServices extends Context.Service<PageServices, PageServicesServ
         );
       });
 
-      const pageLink: PageServicesService["pageLink"] = Effect.fn(
-        "PageServices.pageLink",
-      )(function* (canonicalPageDir, { host, bind, port }) {
-        const token = yield* hostKey;
-        const url = pageUrl(canonicalPageDir, host, port, token);
+      const pageLinks: PageServicesService["pageLinks"] = Effect.fn(
+        "PageServices.pageLinks",
+      )(function* (url, { bind, port }) {
+        const loopback = new URL(url);
+        loopback.hostname = "127.0.0.1";
+        const near = loopback.href;
         // The user, or the agent for them, named the address their browser reaches.
-        if (bind === "::") return { url };
+        if (bind === "::") return { userUrl: url, localUrl: near };
+        const here = { userUrl: url, localUrl: url };
         const ssh = yield* sshConnection;
-        if (ssh === undefined && !(yield* contained)) return { url };
-        const loopback = host === "localhost" ? host : "127.0.0.1";
-        const target = bind.includes(":") ? `[${bind}]` : bind;
-        const tunnel = {
-          command: `ssh -N -L 127.0.0.1:${port}:${target}:${port} HOST`,
-          url: pageUrl(canonicalPageDir, loopback, port, token),
-          ...(ssh === undefined && { container: url }),
-        };
-        const near = ssh !== undefined && !isLoopback(bind) && isPrivateIp(ssh.client);
-        return { url: near ? url : tunnel.url, tunnel };
+        if (ssh !== undefined) {
+          const tunnel = {
+            command: tunnelCommand(bind, port),
+            url: bind === "127.0.0.1" ? url : near,
+          };
+          return !isLoopback(bind) && isPrivateIp(ssh.client)
+            ? { ...here, tunnel }
+            : { ...here, userUrl: tunnel.url, tunnel };
+        }
+        return isLoopback(bind) && (yield* contained)
+          ? { ...here, contained: true as const }
+          : here;
       });
 
       const pageAccess: PageServicesService["pageAccess"] = Effect.fn(
@@ -381,16 +385,11 @@ export class PageServices extends Context.Service<PageServices, PageServicesServ
           };
         } else {
           // Another network can reach a page here only through an SSH tunnel, which
-          // needs no network to listen on.
+          // needs no network to listen on. A container's network is opened only by a
+          // stated host, since Leaf can't tell who else is on it.
           const ssh = yield* sshConnection;
           const addr =
-            (ssh !== undefined
-              ? isPrivateIp(ssh.client)
-                ? ssh.server
-                : undefined
-              : (yield* contained)
-                ? soleAddress()
-                : undefined) ?? "127.0.0.1";
+            ssh !== undefined && isPrivateIp(ssh.client) ? ssh.server : "127.0.0.1";
           access = { host: addr, bind: addr };
         }
 
@@ -430,7 +429,7 @@ export class PageServices extends Context.Service<PageServices, PageServicesServ
         isPreview,
         pageAccess,
         runningServer,
-        pageLink,
+        pageLinks,
         linkCommand: (host, port) => formatLinkCommand(host, port, home.accessPath),
       });
     }),

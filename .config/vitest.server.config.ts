@@ -18,7 +18,7 @@ export default {
     ],
     // A page server asks a harness's program to title threads, so ones that fail at once
     // come ahead of the developer's own. How a page's link opens depends on whether
-    // Leaf runs over SSH or in a container (`pageLink`), so these tests read as neither.
+    // Leaf runs over SSH or in a container (`pageLinks`), so these tests read as neither.
     env: {
       PATH: `${failing}:${process.env.PATH ?? ""}`,
       SSH_CONNECTION: "",

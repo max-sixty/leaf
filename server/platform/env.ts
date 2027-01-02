@@ -53,7 +53,7 @@ export const HOOK_ENV_VARS = [
   ...HARNESS_IDENTITY_ENV_VARS,
   "LEAF_DELIVERS",
   "LEAF_PI_WATCH",
-  // Where the user is (`service-record.ts`, `pageLink`), which changes when they resume
+  // Where the user is (`service-record.ts`, `pageLinks`), which changes when they resume
   // the session from elsewhere.
   "SSH_CONNECTION",
   "TERM_PROGRAM",

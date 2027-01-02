@@ -3855,10 +3855,10 @@ flowchart TD
                     <td>
                       The tab can’t reach the page’s server, because the session ended
                       or the network dropped. The tab keeps its changes and sends them
-                      once the server answers. Where the page comes from another
-                      machine, it reads
-                      <em>Page offline — check your connection</em>, and the menu gives
-                      the <code>ssh</code> command that reaches it, or
+                      once the server answers. The menu says to run again the
+                      <code>ssh</code> command that opened the page, if one did. At
+                      another machine's address the tab reads
+                      <em>Page offline — check your connection</em>, or
                       <em>You’re offline</em> while the browser says it has no network.
                       On leaf.page it reads <em>Lost the connection — reconnecting</em>.
                     </td>
@@ -6981,8 +6981,8 @@ flowchart LR
             <h2>Page addresses</h2>
             <p id="local-address">
               A page's server binds the address its session arrived through: the SSH
-              destination for a session over a private network, the container's own
-              address in a container, otherwise loopback. Where the user sets
+              destination for a session over a private network, otherwise loopback.
+              Where the user sets
               <code>host</code> in Leaf's config file to a hostname, such as the
               machine's name on a tailnet, a new page binds every interface and carries
               that name in its URL instead. A loopback name there or in
@@ -6995,10 +6995,13 @@ flowchart LR
             <p id="local-link">
               The link the user gets can differ from that record, since their browser
               may be on another computer, or on another network than when the page was
-              first served. <code>pageLink</code> in
+              first served. <code>pageLinks</code> in
               <code>server/serving/service-record.ts</code> reads the record with the
-              SSH connection of the session that asks, and gives the link and the
-              <code>ssh</code> command that opens it from there.
+              SSH connection of the session that asks, and gives the user's link, the
+              <code>ssh</code> command that opens it from there, and the address at
+              which a program on this machine reads the page.
+              <code>leaf page list</code> and <code>leaf page state</code> name the two
+              addresses <code>user_url</code> and <code>local_url</code>.
             </p>
             <p id="local-recovery">
               Each harness's contract says how its agent serves a page and hands over

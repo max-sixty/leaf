@@ -37,8 +37,7 @@ import {
   type RecordCorruptError,
 } from "../platform/refusals";
 import { NonNegativeInt } from "../platform/util";
-import { PageServices } from "../serving/service-record";
-import type { LockedRecordError } from "../storage/records";
+import { PageServices, pageUrl } from "../serving/service-record";
 import {
   authoredDigest,
   authoredFiles,
@@ -160,8 +159,9 @@ const ServerSchema = Schema.Struct({
   port: Schema.Int,
   enabled: Schema.Boolean,
   server_id: Schema.String,
-  url: Schema.String.annotateKey({
-    description: "openable URL for the running page server",
+  user_url: Schema.String.annotateKey({ description: "the link to give the user" }),
+  local_url: Schema.String.annotateKey({
+    description: "its address for a program on this machine",
   }),
   bind: Schema.optionalKey(Schema.Unknown),
   lifetime: Schema.optionalKey(Schema.Unknown),
@@ -622,7 +622,7 @@ const loadPageContext = Effect.fn("pageState.loadPageContext")(function* (
   nowIsoOverride?: string,
 ): Effect.fn.Return<
   LoadedPageContext,
-  RefusedError | RecordCorruptError | LockedRecordError,
+  RefusedError | RecordCorruptError | PlatformError.PlatformError,
   | FileSystem.FileSystem
   | Path.Path
   | RevisionCache
@@ -654,13 +654,17 @@ const loadPageContext = Effect.fn("pageState.loadPageContext")(function* (
   const readRunningServer = Effect.gen(function* () {
     const running = yield* pageServices.runningServer(resolvedPageDir);
     if (running === undefined) return null;
-    const { url } = yield* pageServices.pageLink(resolvedPageDir, running);
+    const token = yield* pageServices.readHostKey;
+    if (token === undefined) return null;
+    const url = pageUrl(resolvedPageDir, running.host, running.port, token);
+    const { userUrl, localUrl } = yield* pageServices.pageLinks(url, running);
     return {
       host: running.host,
       port: running.port,
       enabled: running.enabled,
       server_id: running.serverId,
-      url,
+      user_url: userUrl,
+      local_url: localUrl,
       bind: running.bind,
       lifetime: running.lifetime,
       runtime: running.runtime,

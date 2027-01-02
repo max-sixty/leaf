@@ -55,8 +55,7 @@ import {
   readPageLog,
   unacknowledged,
 } from "../records/events";
-import { PageServices } from "../serving/service-record";
-import type { LockedRecordError } from "../storage/records";
+import { PageServices, type ServiceRecord, pageUrl } from "../serving/service-record";
 import {
   type LoadedRevision,
   pageUnreadable,
@@ -913,7 +912,10 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
 
 export interface UnlistedPageStatus {
   readonly listing: LivePageListing | undefined;
-  readonly url: string | null;
+  /** The running server of a page that has published no listing. */
+  readonly server:
+    | { readonly service: ServiceRecord; readonly url: string }
+    | undefined;
 }
 
 /**
@@ -924,7 +926,7 @@ export const unlistedPageStatus = Effect.fn("presence.unlistedPageStatus")(funct
   canonicalPageDir: string,
 ): Effect.fn.Return<
   UnlistedPageStatus,
-  RecordCorruptError | LockedRecordError,
+  RecordCorruptError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path | FileLock | StateHome | PageServices
 > {
   const home = yield* StateHome;
@@ -934,18 +936,19 @@ export const unlistedPageStatus = Effect.fn("presence.unlistedPageStatus")(funct
   if (candidate !== undefined && candidate.page === canonicalPageDir) {
     const verified = yield* verifyLiveCandidate(candidate);
     if (verified !== undefined) {
-      return {
-        listing: verified.listing,
-        url: verified.listing.url,
-      };
+      return { listing: verified.listing, server: undefined };
     }
   }
   const service = yield* pageServices.runningServer(canonicalPageDir);
-  if (service !== undefined && (yield* pageServices.readHostKey) !== undefined) {
-    return {
-      listing: undefined,
-      url: (yield* pageServices.pageLink(canonicalPageDir, service)).url,
-    };
-  }
-  return { listing: undefined, url: null };
+  const token = service !== undefined ? yield* pageServices.readHostKey : undefined;
+  return {
+    listing: undefined,
+    server:
+      service !== undefined && token !== undefined
+        ? {
+            service,
+            url: pageUrl(canonicalPageDir, service.host, service.port, token),
+          }
+        : undefined,
+  };
 });

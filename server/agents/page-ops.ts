@@ -15,7 +15,7 @@ import {
 import { type CommandObservationSummary } from "../platform/cli-presenter";
 import { noteFindings } from "../platform/command-result";
 import { FileLock } from "../platform/file-lock";
-import { getOrInsert, randomHex } from "../platform/util";
+import { getOrInsert, randomHex, shellQuote } from "../platform/util";
 import {
   RefusedError,
   type StructuredFinding,
@@ -45,7 +45,7 @@ import {
   threadNames,
   unsent,
 } from "../records/threads";
-import type { PageLink } from "../serving/service-record";
+import { type PageLinks, tunnelCommand } from "../serving/service-record";
 import { captureAnchor } from "../source/anchor-capture";
 import { drawnReadings, readData, suppliedSources } from "../source/data";
 import { type SourceDocument, parseSourceDocument, inSample } from "../source/html";
@@ -411,20 +411,25 @@ export const agentFindings = {
     ),
   linkMayNeedTunnel: (
     url: string,
-    tunnel: NonNullable<PageLink["tunnel"]>,
+    tunnel: NonNullable<PageLinks["tunnel"]>,
   ): StructuredFinding => {
-    const run = `run \`${tunnel.command}\` in a terminal there, with the name they ssh by in place of HOST, and leave it running`;
+    const run = `run \`${tunnel.command}\` on that computer and leave it running, with what they usually give \`ssh\` in place of HOST, such as a user name and any \`-p\` or \`-J\``;
     return makeStructuredFinding(
       "link-may-need-tunnel",
       "warning",
-      tunnel.container !== undefined
-        ? `this is a container, and Leaf can't tell where the user's browser is. If they reach the computer that runs the container over SSH, \`url\` opens once they ${run}. If they sit at that computer, ${tunnel.container} opens on Linux, and Docker Desktop opens \`url\` only on a port the container published when it started (\`docker run -p 127.0.0.1:PORT:PORT\`), which \`leaf server start --port PORT\` serves on. Say so in the message that gives the link`
-        : tunnel.url === url
-          ? `the user's browser is on the computer they ssh from, where \`url\` opens only through a tunnel. In the message that gives the link, tell them to ${run}`
-          : `the user is here over SSH, and \`url\` opens only if their browser shares this machine's network, such as an office's or Tailscale's, which Leaf can't tell. In the message that gives the link, say what to do if it doesn't load: ${run}, then open ${tunnel.url}`,
+      tunnel.url === url
+        ? `the user's browser is on the computer they ssh from, where \`url\` opens only through a tunnel. In the message that gives the link, tell them to ${run}`
+        : `the user is here over SSH, and \`url\` opens only if their browser shares this machine's network, such as an office's or Tailscale's, which Leaf can't tell. In the message that gives the link, say what to do if it doesn't load: ${run}, then open ${tunnel.url}`,
       { url, command: tunnel.command, tunnel_url: tunnel.url },
     );
   },
+  linkInContainer: (pageDir: string, url: string, port: number): StructuredFinding =>
+    makeStructuredFinding(
+      "link-in-container",
+      "warning",
+      `this is a container, and \`url\` may open only inside it. In the message that gives the link, say so and ask whether Leaf may listen on the container's network, where other containers can open the page with its link. Once they agree, run \`leaf server start ${shellQuote(pageDir)} --host ADDRESS\` with the address \`hostname -i\` prints. That link opens on the Linux computer that runs the container. From a computer that reaches that one over SSH, it opens with 127.0.0.1 in place of ADDRESS while \`${tunnelCommand("ADDRESS", port)}\` runs there, with what they usually give \`ssh\` in place of HOST, such as any \`-p\` or \`-J\`. Docker Desktop opens only a port that the container published when it started, which \`--port\` serves on, at 127.0.0.1`,
+      { url },
+    ),
   turnNotOpened: (): StructuredFinding =>
     makeStructuredFinding(
       "turn-not-opened",

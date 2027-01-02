@@ -347,50 +347,77 @@ describe("serving/service-record", () => {
         const fs = yield* FileSystem.FileSystem;
         const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-svc-link-" });
         const near = "http://127.0.0.1:4000";
-        const loopback = { host: "127.0.0.1", bind: "127.0.0.1", port: 4000 };
-        const arrived = { host: "10.1.1.5", bind: "10.1.1.5", port: 4000 };
-        const stated = { host: "devbox.ts.net", bind: "::", port: 4000 };
+        const loopback = { host: "127.0.0.1", bind: "127.0.0.1" };
+        const arrived = { host: "10.1.1.5", bind: "10.1.1.5" };
+        const arrived6 = { host: "fd00::5", bind: "fd00::5" };
+        const stated = { host: "devbox.ts.net", bind: "::" };
         const through = (target: string) =>
-          `ssh -N -L 127.0.0.1:4000:${target}:4000 HOST`;
+          `ssh -N -L ${target.includes("[") ? `'${target}'` : target} HOST`;
         const office = "10.1.1.9 50000 10.1.1.5 22";
         const tailnet = "100.101.1.1 50000 100.90.1.5 22";
         const home = "203.0.113.7 50000 10.1.1.5 22";
-        for (const [ssh, container, service, url, tunnel] of [
+        for (const [ssh, container, service, userUrl, localUrl, tunnel] of [
           // At this machine, and by a name the user stated, the address opens as it is.
-          [undefined, false, loopback, near, null],
-          [home, false, stated, "http://devbox.ts.net:4000", null],
+          [undefined, false, loopback, near, near, null],
+          [home, false, stated, "http://devbox.ts.net:4000", near, null],
+          [undefined, true, stated, "http://devbox.ts.net:4000", near, null],
           // From the machine's own network it does too, but a jump host looks the same.
-          [office, false, arrived, "http://10.1.1.5:4000", through("10.1.1.5")],
-          // From anywhere else nothing but ssh gets in, whatever address the page has kept.
-          [home, false, arrived, near, through("10.1.1.5")],
-          [home, false, loopback, near, through("127.0.0.1")],
+          [
+            office,
+            false,
+            arrived,
+            "http://10.1.1.5:4000",
+            "http://10.1.1.5:4000",
+            through("127.0.0.1:4000:10.1.1.5:4000"),
+          ],
+          // From anywhere else nothing but ssh gets in, whatever address the page has
+          // kept. The server listens there alone, so programs here read it there.
+          [
+            home,
+            false,
+            arrived,
+            near,
+            "http://10.1.1.5:4000",
+            through("127.0.0.1:4000:10.1.1.5:4000"),
+          ],
+          // zsh reads bare brackets as a pattern.
+          [
+            home,
+            false,
+            arrived6,
+            near,
+            "http://[fd00::5]:4000",
+            through("127.0.0.1:4000:[fd00::5]:4000"),
+          ],
           [
             home,
             false,
             { ...loopback, host: "localhost" },
             "http://localhost:4000",
-            through("127.0.0.1"),
+            "http://localhost:4000",
+            through("127.0.0.1:4000:127.0.0.1:4000"),
           ],
-          // A container's own address opens, at most, on the computer that runs it.
-          [
-            undefined,
-            true,
-            { host: "172.17.0.2", bind: "172.17.0.2", port: 4000 },
-            near,
-            through("172.17.0.2"),
-          ],
+          // A container's loopback opens only inside it.
+          [undefined, true, loopback, near, near, "contained"],
         ] as const) {
-          const link = yield* PageServices.use((svc) =>
-            svc.pageLink(dir, service),
+          const links = yield* PageServices.use((svc) =>
+            svc.pageLinks(pageUrl(dir, service.host, 4000, "key"), {
+              bind: service.bind,
+              port: 4000,
+            }),
           ).pipe(
             Effect.provide(
               makeLayer({ XDG_STATE_HOME: dir, SSH_CONNECTION: ssh }, container),
             ),
           );
-          assert.strictEqual(new URL(link.url).origin, url);
-          assert.strictEqual(link.tunnel?.command ?? null, tunnel);
-          if (link.tunnel) {
-            const { hostname } = new URL(link.tunnel.url);
+          assert.strictEqual(new URL(links.userUrl).origin, userUrl);
+          assert.strictEqual(new URL(links.localUrl).origin, localUrl);
+          assert.strictEqual(
+            links.contained ? "contained" : (links.tunnel?.command ?? null),
+            tunnel,
+          );
+          if (links.tunnel) {
+            const { hostname } = new URL(links.tunnel.url);
             assert.include(["127.0.0.1", "localhost"], hostname);
           }
         }
@@ -399,14 +426,15 @@ describe("serving/service-record", () => {
           [office, "10.1.1.5"],
           [tailnet, "100.90.1.5"],
           [home, "127.0.0.1"],
+          // Who else is on a container's network, Leaf can't tell.
+          [undefined, "127.0.0.1"],
         ] as const) {
           const access = yield* PageServices.use((svc) => svc.pageAccess(dir)).pipe(
             Effect.provide(
-              makeLayer({
-                XDG_STATE_HOME: dir,
-                XDG_CONFIG_HOME: dir,
-                SSH_CONNECTION: ssh,
-              }),
+              makeLayer(
+                { XDG_STATE_HOME: dir, XDG_CONFIG_HOME: dir, SSH_CONNECTION: ssh },
+                ssh === undefined,
+              ),
             ),
           );
           assert.deepStrictEqual(access, { host, bind: host });

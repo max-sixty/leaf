@@ -78,6 +78,7 @@ import {
   ServiceLifetimeSchema,
   type ServiceRecord,
   pageOrigin,
+  pageUrl,
 } from "../serving/service-record";
 import {
   isRunningLeaf,
@@ -276,9 +277,18 @@ const startedServer = Effect.fn("hosting.startedServer")(function* (
   const harnesses = yield* Harnesses;
   const pageServices = yield* PageServices;
   const { service, reading } = yield* serverReading(canonicalDir);
-  const { url, tunnel } = yield* pageServices.pageLink(canonicalDir, service);
+  const {
+    userUrl: url,
+    tunnel,
+    contained,
+  } = yield* pageServices.pageLinks(
+    pageUrl(canonicalDir, service.host, service.port, yield* pageServices.hostKey),
+    service,
+  );
   if (tunnel !== undefined) {
     yield* noteFindings(agentFindings.linkMayNeedTunnel(url, tunnel));
+  } else if (contained) {
+    yield* noteFindings(agentFindings.linkInContainer(canonicalDir, url, service.port));
   }
   const sidecar = harness !== null ? yield* harnesses.sidecarUrl(harness) : null;
   if (sidecar !== null) {
@@ -1300,7 +1310,7 @@ export const revivePage = Effect.fn("hosting.revivePage")(function* (
       });
     }
     const url = yield* restartServer(canonicalDir, service, options?.deadline);
-    return url && (yield* pageServices.pageLink(canonicalDir, service)).url;
+    return url && (yield* pageServices.pageLinks(url, service)).userUrl;
   });
 
   return yield* effect.pipe(

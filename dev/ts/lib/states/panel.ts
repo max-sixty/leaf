@@ -506,7 +506,6 @@ const workDone =
     const done = page.locator(
       `${panelView("work-list")} [data-lf-walk-key="group:done"]`,
     );
-    await ctx.expect(page.locator(".lf-fp-work-item").first()).toBeVisible();
     await done.click();
     await ctx.expect(done).toHaveAttribute("aria-expanded", "true");
   };

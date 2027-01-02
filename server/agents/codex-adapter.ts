@@ -48,7 +48,7 @@ import { agentFindings } from "./page-ops";
 import { Presence } from "./presence";
 import { sameSessionStamp } from "./schemas";
 import { ServerControl } from "./server-control";
-import { Sessions, isTurnOpen, turnIdOf } from "./sessions";
+import { Sessions, isQueueHeld, isTurnOpen, turnIdOf } from "./sessions";
 import { checkServerState, REVIVAL_CHECK_INTERVAL, type ServerStatus } from "./watch";
 
 const QUEUE_TIMEOUT: Duration.Duration = Duration.seconds(20);
@@ -185,6 +185,9 @@ export const makeOffers = (
     yield* delivery.confirmEntered(harness, {
       ...(transcript !== undefined ? { transcript_path: transcript } : {}),
     });
+
+    // The prompt that ends the hold hands over what waits, through its hook.
+    if (isQueueHeld(observed)) return false;
 
     const payload = yield* waitingDelivery(sessionId);
     const latest = yield* sessions.readLifecycle(sessionId);

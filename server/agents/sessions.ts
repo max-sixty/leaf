@@ -91,6 +91,14 @@ export const isTurnClosed = (
 export const isTurnCut = (record: SessionLifecycle | null | undefined): boolean =>
   record?.turn.kind === "closed" && record.turn.cut === true;
 
+/**
+ * Whether Codex holds back what its adapter queues. After an interrupt it starts no queued
+ * message until the user writes in the terminal (`on_thread_idle` and `wake_if_loaded`
+ * in its queue extension). A desktop chat is left out, since the adapter also wakes its app.
+ */
+export const isQueueHeld = (record: SessionLifecycle | null | undefined): boolean =>
+  isTurnCut(record) && record?.owner.kind !== "codex-chat";
+
 /** How long a wake may take to open its turn before the session may be woken again. */
 export const SUCCESSOR_SECONDS = 5;
 

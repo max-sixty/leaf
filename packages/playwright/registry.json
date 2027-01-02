@@ -7,6 +7,93 @@
           "producer": "Initialize the page with package playwright and bind an lf-trace widget to the source id. Import the native archive with: leaf package run playwright import_trace.ts TRACE --page PAGE [--viewer-url URL] | leaf data set PAGE SOURCE --contract playwright-trace. Pass --viewer-url only when a running Playwright viewer opens the same unchanged trace.zip; omitting it hides the viewer link. Keep the original archive, since its SHA-256 scopes every imported action, image and saved-tree id, and import another recording under a new source id. Review the recording for credentials and personal data before sharing. The manifest keeps each action's title, tracing groups, timings, errors, method, selector, key and pointer coordinates in the native viewport's pixels; filled values, DOM, network, console, source and assertion details stay in the archive and its viewer."
         },
         "schema": {
+          "examples": [
+            {
+              "archive": {
+                "sha256": "0f2c91a4b7de31050f2c91a4b7de31050f2c91a4b7de31050f2c91a4b7de3105",
+                "format": 10
+              },
+              "streams": [
+                {
+                  "id": "trace-1-stream-1",
+                  "origin": "testRunner",
+                  "playwrightVersion": "1.63.0",
+                  "wallTime": 1791155411929,
+                  "monotonicTime": 2400
+                }
+              ],
+              "pages": [
+                {
+                  "id": "trace-1-stream-1-page-1",
+                  "stream": "trace-1-stream-1",
+                  "pageId": "page@1"
+                }
+              ],
+              "actions": [
+                {
+                  "id": "trace-1-stream-1-call-1",
+                  "stream": "trace-1-stream-1",
+                  "callId": "call@1",
+                  "pageId": "trace-1-stream-1-page-1",
+                  "title": "Click \"Place order\"",
+                  "method": "click",
+                  "input": {
+                    "selector": "#order",
+                    "key": null,
+                    "point": {
+                      "x": 480,
+                      "y": 320
+                    },
+                    "viewport": {
+                      "width": 960,
+                      "height": 640
+                    }
+                  },
+                  "startTime": 2500,
+                  "endTime": 2620,
+                  "error": null,
+                  "phases": {
+                    "after": {
+                      "pageId": "trace-1-stream-1-page-1",
+                      "timestamp": 2620,
+                      "imageId": "trace-1-stream-1-image-1",
+                      "tree": {
+                        "timestamp": 2625,
+                        "nodes": [
+                          {
+                            "path": "0",
+                            "role": "heading",
+                            "name": "Order placed",
+                            "text": null,
+                            "box": {
+                              "x": 48,
+                              "y": 48,
+                              "width": 864,
+                              "height": 48
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              ],
+              "images": [
+                {
+                  "id": "trace-1-stream-1-image-1",
+                  "pageId": "trace-1-stream-1-page-1",
+                  "stream": "trace-1-stream-1",
+                  "timestamp": 2622,
+                  "kind": "checkpoint",
+                  "url": "/media/0f2c91a4b7de3105.960x640.png",
+                  "width": 960,
+                  "height": 640,
+                  "callId": "call@1",
+                  "phase": "after"
+                }
+              ]
+            }
+          ],
           "type": "object",
           "properties": {
             "archive": {

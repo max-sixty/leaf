@@ -1,0 +1,49 @@
+<!doctype html>
+<!-- The file that Playback downloads, once playback.ts has written in its title, the
+     player and the recording. Its policy refuses every request, so opening it tells
+     nobody. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="
+        default-src 'none';
+        script-src 'unsafe-inline' data:;
+        style-src 'unsafe-inline';
+        img-src data:;
+        font-src data:;
+        media-src data:;
+      "
+    />
+    <title></title>
+    <style>
+      :root {
+        color-scheme: light dark;
+      }
+      body {
+        box-sizing: border-box;
+        height: 100vh;
+        margin: 0;
+        padding: 16px;
+      }
+      small {
+        color: GrayText;
+      }
+    </style>
+    <script type="importmap" id="imports"></script>
+    <script type="application/json" id="recording"></script>
+    <script type="module">
+      import { openPlayer } from "player";
+
+      const events = JSON.parse(document.getElementById("recording").textContent);
+      // Firefox goes on loading a page whose frame is written to before it has loaded.
+      addEventListener("load", () =>
+        openPlayer(document.querySelector("main"), events),
+      );
+    </script>
+  </head>
+  <body>
+    <main><small></small></main>
+  </body>
+</html>

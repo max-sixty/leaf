@@ -304,7 +304,8 @@ test("an address that ends a line wraps in the field where the sent one does", a
   await setCaret(open.locator("leaf-text"), 0);
   const top = async (draft: Locator) => {
     const { glyphs } = await draftDrawing.call("drawnGlyphs", draft);
-    return glyphs.find(([, at]) => at === words.indexOf("https") + 1)![3];
+    // The address's last letter, since Firefox also breaks an address after a `/`.
+    return glyphs.find(([, at]) => at === words.indexOf("\n"))![3];
   };
   // The widths either side of the one that just holds the first line, in any font. The mark
   // is 16px wide, so a step of 4px meets the widths that hold the address without it.

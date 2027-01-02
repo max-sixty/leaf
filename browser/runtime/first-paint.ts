@@ -33,6 +33,8 @@ const EMPTY_PICTURE = "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg
  *  picture whose size is known shows an empty one, which takes its room (base.css);
  *  Chromium gives a picture without an address none. */
 const still = (element: Element) => {
+  // Firefox warns in the console of a sound or video whose sources name no file.
+  if (element.localName === "source") return element.remove();
   for (const name of element.getAttributeNames())
     if (name.startsWith("on") || LOADS.includes(name)) element.removeAttribute(name);
   if (element.localName === "details") element.removeAttribute("name");

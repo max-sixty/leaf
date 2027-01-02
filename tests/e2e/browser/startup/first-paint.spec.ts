@@ -11,7 +11,10 @@ const PICTURE_NAME = "051bee487bfb5d13.1800x746.png";
 const PICTURE = `media/${PICTURE_NAME}`;
 const TALLER = "media/fc1f3c2d5e6a7b80.1800x900.png";
 const BROKEN = "media/0123456789abcdef.1800x746.png";
+const SOUND_NAME = "b5eb956d4548b3b0.mp3";
+const SOUND = `media/${SOUND_NAME}`;
 const files = {
+  [SOUND]: exampleMediaBytes(SOUND_NAME),
   [PICTURE]: exampleMediaBytes(PICTURE_NAME),
   [TALLER]: solidPng(1800, 900, [90, 120, 160]),
   [BROKEN]: Buffer.from("not an image"),
@@ -35,6 +38,7 @@ const PAGE = leafPage(
   <p id="under-settled">Under a settled question.</p>
   <lf-tabs id="tabs"><lf-tab id="first" label="First"><p>First panel.</p></lf-tab><lf-tab id="second" label="Second"><p id="second-words">Second panel.</p></lf-tab></lf-tabs>
   <button id="press" onclick="window.pressed = true">Press</button>
+  <audio controls preload="none"><source src="/${SOUND}" type="audio/mpeg"></audio>
   ${lines("line", 60)}
   <lf-shot id="pair" before="/${PICTURE}" after="/${TALLER}" alt="A pair"></lf-shot>
   <p id="under-pair">Under a pair of captures.</p>

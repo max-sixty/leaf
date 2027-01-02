@@ -1186,7 +1186,7 @@ describe("codex adapter contracts — hooks, crash/interrupt, pointers & races",
   );
 
   it.live.each([true, false])(
-    "leaves only unread input after an interrupted turn (read=%s)",
+    "leaves only unread input to the user's prompt after an interrupted turn (read=%s)",
     (read) =>
       withCodexTask({}, (t) =>
         Effect.gen(function* () {
@@ -1196,13 +1196,25 @@ describe("codex adapter contracts — hooks, crash/interrupt, pointers & races",
           if (read) yield* t.rollout.hooked(out);
           yield* t.rollout.aborted("user-turn");
           yield* t.hook("Interrupt");
-          assert.strictEqual(yield* t.adapterStep(), !read);
-          assert.strictEqual(yield* ackSeqOf(t.pageDir), read ? asked.seq : 0);
-          assert.deepStrictEqual(yield* pickupsOf(t.pageDir), [
-            ["opened", "user-turn", [asked.id]],
-            ...(read ? [] : [["queued", null, [asked.id]] as const]),
-          ]);
           assert.isFalse(yield* t.adapterStep());
+          assert.strictEqual(yield* ackSeqOf(t.pageDir), read ? asked.seq : 0);
+
+          const presence = yield* Presence;
+          const standing = readEvents(t.pageDir).pipe(
+            Effect.flatMap((events) => presence.readWork(t.pageDir, events)),
+            Effect.map(({ work }) => work.activity),
+          );
+          // Codex takes nothing until the user writes there, which the page asks for.
+          const later = yield* t.comment("And the footer");
+          assert.isFalse(yield* t.adapterStep());
+          const held = yield* standing;
+          assert.deepStrictEqual([held.presence, held.intervention], ["away", "nudge"]);
+
+          assert.deepStrictEqual(inlinedIds(yield* t.begin("resumed")), [
+            ...(read ? [] : [asked.id]),
+            later.id,
+          ]);
+          assert.strictEqual((yield* standing).presence, "here");
         }),
       ),
   );
@@ -1473,41 +1485,33 @@ describe("codex adapter contracts — hooks, crash/interrupt, pointers & races",
       ),
   );
 
-  it.live.each(["Stop", "Interrupt"] as const)(
-    "falls back an unread hook pointer to the idle queue after %s",
-    (ending) =>
-      withCodexTask({}, (t) =>
-        Effect.gen(function* () {
-          yield* t.begin();
-          const asked = yield* t.comment(LONG_INPUT);
-          assert.isString(pointedId(hookContext(yield* t.hook("PostToolUse"))));
-          if (ending === "Stop") {
-            assert.isString(pointedId(hookContext(yield* t.hook("Stop"))));
-            assert.strictEqual(yield* t.hook("PostToolUse"), "");
-            assert.strictEqual(
-              yield* t.hook("Stop", "user-turn", { stop_hook_active: true }),
-              "",
-            );
-          } else {
-            assert.strictEqual(yield* t.hook("Interrupt"), "");
-          }
-          assert.isTrue(
-            isTurnClosed(yield* (yield* Sessions).readLifecycle(SESSION_ID)),
-          );
-          assert.strictEqual(yield* t.hook("PostToolUse"), "");
-          assert.isTrue(yield* t.adapterStep());
-          assert.isFalse(yield* t.adapterStep());
-          assert.deepStrictEqual(
-            (yield* (yield* Delivery).readDelivery(
-              t.queued[0]!,
-            )).batches[0]!.events.map((e) => e["id"]),
-            [asked.id],
-          );
-          assert.deepStrictEqual(yield* pickupsOf(t.pageDir), [
-            ["queued", null, [asked.id]],
-          ]);
-        }),
-      ),
+  it.live("falls back an unread hook pointer to the idle queue after Stop", () =>
+    withCodexTask({}, (t) =>
+      Effect.gen(function* () {
+        yield* t.begin();
+        const asked = yield* t.comment(LONG_INPUT);
+        assert.isString(pointedId(hookContext(yield* t.hook("PostToolUse"))));
+        assert.isString(pointedId(hookContext(yield* t.hook("Stop"))));
+        assert.strictEqual(yield* t.hook("PostToolUse"), "");
+        assert.strictEqual(
+          yield* t.hook("Stop", "user-turn", { stop_hook_active: true }),
+          "",
+        );
+        assert.isTrue(isTurnClosed(yield* (yield* Sessions).readLifecycle(SESSION_ID)));
+        assert.strictEqual(yield* t.hook("PostToolUse"), "");
+        assert.isTrue(yield* t.adapterStep());
+        assert.isFalse(yield* t.adapterStep());
+        assert.deepStrictEqual(
+          (yield* (yield* Delivery).readDelivery(t.queued[0]!)).batches[0]!.events.map(
+            (e) => e["id"],
+          ),
+          [asked.id],
+        );
+        assert.deepStrictEqual(yield* pickupsOf(t.pageDir), [
+          ["queued", null, [asked.id]],
+        ]);
+      }),
+    ),
   );
 });
 
@@ -1914,7 +1918,7 @@ describe("codex adapter contracts — desktop wake, partial ack, pointer windows
   );
 
   it.effect(
-    "queues unread pointers once, shares waiting pointers, re-queues after POINTER_WINDOW_MS or interrupt, and handles wait/read on resume",
+    "queues unread pointers once, shares waiting pointers, re-queues after POINTER_WINDOW_MS but not an interrupt, and handles wait/read on resume",
     () =>
       Effect.gen(function* () {
         yield* TestClock.setTime(BASE_TIME_MS);
@@ -1983,7 +1987,7 @@ describe("codex adapter contracts — desktop wake, partial ack, pointer windows
               [a2.id, l2.id],
             );
 
-            // 4. Interrupted queued turn spends pointer -> next comment queues all unread.
+            // 4. Interrupted queued turn queues nothing more until the user writes in Codex.
             const spent = t.queued.at(-1)!;
             yield* t.rollout.started("interrupted-q");
             yield* t.hook("UserPromptSubmit", "interrupted-q", {
@@ -1993,27 +1997,18 @@ describe("codex adapter contracts — desktop wake, partial ack, pointer windows
             yield* t.rollout.aborted("interrupted-q");
             yield* t.hook("Interrupt", "interrupted-q");
             assert.isFalse(yield* t.adapterStep());
-            const l3 = yield* t.comment("After interrupt");
-            assert.isTrue(yield* t.adapterStep());
-            assert.deepStrictEqual(
-              (yield* delivery.readDelivery(t.queued.at(-1)!)).batches[0]!.events.map(
-                (e) => e["id"],
-              ),
-              [a2.id, l2.id, l3.id],
-            );
 
             // 5. Reading queued delivery / acking `cmdWait` while closed is refused; transcript `task_started` unlocks both.
-            const qResume = t.queued.at(-1)!;
             assert.include(
-              (yield* delivery.cmdDeliveryRead(qResume).pipe(Effect.flip)).message,
+              (yield* delivery.cmdDeliveryRead(spent).pipe(Effect.flip)).message,
               "receiving provider turn has ended",
             );
             yield* t.rollout.started("resumed-read");
-            yield* delivery.cmdDeliveryRead(qResume);
+            yield* delivery.cmdDeliveryRead(spent);
             assert.deepStrictEqual((yield* pickupsOf(t.pageDir)).at(-1), [
               "opened",
               "resumed-read",
-              [a2.id, l2.id, l3.id],
+              [a2.id, l2.id],
             ]);
 
             yield* t.rollout.completed("resumed-read");

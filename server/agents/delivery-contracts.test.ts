@@ -870,7 +870,7 @@ describe("delivery contracts — attention & eligibility rules", () => {
           );
           assert.deepStrictEqual(
             batch.events.map((ev) =>
-              clausesOf(ev).some((t) => t.startsWith("Button press:")),
+              clausesOf(ev).some((t) => t.startsWith("This button press")),
             ),
             [false, true],
           );

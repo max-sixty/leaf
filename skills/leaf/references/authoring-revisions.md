@@ -3,20 +3,20 @@
 ## Read before editing
 
 Before editing a live page, run `leaf page state <page>` and read it beside the active
-HTML (`active.file`). The HTML holds what you authored; `state` holds user actions in
-force, which override the HTML on screen.
+HTML named by `active.file`. The HTML holds what you authored; `state` holds user actions
+in force, which override the HTML on screen.
 
-- If `source.live` is false, `source.error` explains why `index.html` did not activate—
-  reconcile by id and content before editing (running `leaf page init` first if the error
-  asks for it).
+- When `source.live` is false, `source.error` explains why `index.html` did not activate.
+  Reconcile the two by id and content before editing, running `leaf page init` first if
+  the error asks for it.
 - Check `data_bindings` (`leaf data set`) and `files` (`leaf file bind`) for live sources,
   and check a widget's registry entry for how it stores and settles answers.
 
 ## Publish several authored files together
 
-When `index.html` and files under `page/` must change atomically, read `source.digest`
-from `leaf page state <page>`, stage the full replacement in a separate directory, and
-swap them together:
+When `index.html` and files under `page/` must change together, read `source.digest` from
+`leaf page state <page>`, stage the full replacement in a separate directory, and swap
+them in one step:
 
 ```sh
 leaf page publish <page> --replace <candidate> <digest> --text 'Updated the page'
@@ -24,40 +24,40 @@ leaf page publish <page> --replace <candidate> <digest> --text 'Updated the page
 
 ## Revisions and user-owned words
 
-- **User-owned or already-seen prose** (text they gave you or approved): preserve their
-  words verbatim from the first revision on and propose each edit as an `lf-suggestion`
-  wrapping only the changed words (linked to its thread when requested; write straight in
-  only words they gave you). Re-read any backing file before editing in case they edited
-  it directly.
-- **Drafts they are writing**: use an editable draft widget (`lf-draft`); their saved
+- **User-owned or already-seen prose**, such as a letter they handed you or a passage they
+  approved: preserve their words verbatim from the first version on and propose each edit
+  as an `lf-suggestion` wrapping only the changed words, linked to its thread when
+  requested. Write straight in only words they gave you. Re-read any backing file before
+  editing in case they edited it directly.
+- **Drafts they are writing**: use an editable draft widget such as `lf-draft`. Their saved
   edits survive revisions.
-- **Everything else** (new material, corrections): edit directly, and publish a version
-  note (`leaf page publish <page> --text '<what changed>'`) for major rewrites or
-  meaningful updates to a versioned record (`page-checkpoints.md`, "Publish checkpoints").
+- **Everything else**, new content and corrections included: edit directly, and name a
+  rewrite in the version note (`page-checkpoints.md`, "Publish checkpoints").
 
 ## Honor user state
 
-The event log is the sole store of user answers, edits, moves, and suggestion outcomes—
+The event log is the sole store of user answers, edits, moves, and suggestion outcomes, so
 leave them out of markup.
 
-Change only what the user asked for, leaving everything else (including remaining options)
-in place, and say explicitly if a change had to move something else.
+Change only what the user asked for, leaving everything else—including options they could
+still pick—in place. Say explicitly if a change had to move something else.
 
-Reflect answers promptly: a widget press shows immediately, while an answer given outside
-that widget (in chat or a thread) leaves the widget asking or showing an old pick until
-you settle it in a revision as its registry instructions describe. If work follows, save
-that settling revision first and note beside the answer that the work is underway.
+Reflect answers promptly. A press on a widget shows immediately, while an answer given in
+chat or another thread leaves the widget asking or showing an old pick until you settle it
+in a revision as its registry instructions describe. If work follows, save that settling
+revision by itself first and say beside the answer that the work is still to come.
 
 Follow a widget answer's `handling` clause for page updates and settling, fold decided
 suggestions into prose, keep element `id`s stable, and preserve the meaning of user
 decisions. Whenever later work or a thread changes a fact, status, or recommendation in an
-answered question, update it there too—settled or not (an anchored thread unfolds a
-settled question beside it). To re-ask a decision, use `$invalidated`.
+answered question, update it there too, settled or not; an anchored thread unfolds a
+settled question beside it. To ask again about a decision, mark the element `invalidated`
+(registry `$invalidated`).
 
 ## Make changes easy to find
 
-Compare your revision against the last one the user saw and tag significant new sections
-(e.g. a `.lf-tag` reading “new” beside the heading), removing those tags on the next
+Compare your revision against the last one the user saw and tag significant new sections,
+such as a `.lf-tag` reading “new” beside the heading. Remove those tags on the next
 revision.
 
 ## Keep the current page current
@@ -65,22 +65,22 @@ revision.
 Every revision should read like the page you would write today for the work as it now
 stands:
 
-- **Follow-up rounds** (e.g. a second review pass): open with what became of each prior
-  request and show the delta from the last version rather than re-dumping the whole thing.
-  Fold already-read material that still holds to one line.
-- **Active column, quiet history**: keep open only what the current work needs (and any
-  section with active commenting), showing results only for things that still exist. Drop
-  superseded sections or collapse them when current work still depends on them. Stable
+- **Follow-up rounds**: open with what became of each prior request and show the delta
+  from the last version rather than re-dumping the whole thing. Fold already-read material
+  that still holds to one line.
+- **Active column, quiet history**: keep open only what the current work needs and any
+  section with active commenting, showing results only for things that still exist. Drop
+  superseded sections, or collapse them where current work still rests on them. Stable
   `id`s move threads and user state with relocated passages without suggestions or
   `invalidated`; see `threads.md`, "Preserve revised anchors", when removing quoted text.
 - **Work lists**: shrink completed items to their outcome and move them to a collapsed
-  finished section (dropping old finished items on long-running pages—history lives in
-  the log and revisions). Leave self-tracking widgets like boards intact, and keep enough
-  context on deferred items to resume them.
-- **Summaries and status**: rewrite any lede or summary in 1–2 sentences from current
-  state rather than appending a changelog. Present decided-but-unstarted work as decided,
-  not underway; ask genuinely new questions under new `id`s.
+  finished section. On long-running pages, drop older finished items from `index.html`,
+  since the log and revisions keep their history. Leave self-tracking widgets like boards
+  intact, and keep enough context on deferred items to resume them.
+- **Summaries and status**: rewrite any lede or summary in one or two sentences from
+  current state rather than appending a changelog. Present decided-but-unstarted work as
+  decided, not under way, and pose genuinely new questions under new `id`s.
 - **Open threads and consistency**: when a revision finishes work promised in an open
-  thread, reply there with the outcome and link (ending a task posts nothing in the
-  thread). Before handoff, verify that page status, open tasks, and what you tell the user
-  agree.
+  thread, reply there with the outcome and where to find it, because ending a task posts
+  nothing in the thread. Before handoff, check that page status, open tasks, and what you
+  tell the user agree.

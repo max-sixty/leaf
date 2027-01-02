@@ -4,7 +4,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
 {
   "budget_summary": {
     "delivery_clauses_distinct_count": 38,
-    "delivery_clauses_distinct_total_chars": 11652,
+    "delivery_clauses_distinct_total_chars": 11589,
     "delivery_framing_chars": {
       "cut_short": 171,
       "inline_opening": 79,
@@ -18,8 +18,8 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
     "fork_prompts_static_chars": {
       "line_fork_idle": 998,
       "line_fork_running": 1059,
-      "summary_fork": 2117,
-      "turn_end_check_static_without_page_text": 5803,
+      "summary_fork": 2104,
+      "turn_end_check_static_without_page_text": 6143,
     },
     "lifecycle_notices_chars": {
       "session_start_compact": 358,
@@ -27,7 +27,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "summary_fork_handed": 170,
       "summary_fork_told": 281,
       "turn_end_check_found_fixed": 256,
-      "turn_end_check_found_overtaken": 990,
+      "turn_end_check_found_overtaken": 1005,
       "turn_end_check_found_unfixed_current": 356,
       "turn_end_check_found_unfixed_earlier": 381,
       "turn_end_check_owed": 341,
@@ -53,21 +53,21 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
     "typical_delivery_envelope_bytes": {
       "action_page_question": {
         "events_bytes": 779,
-        "handling_bytes": 1428,
+        "handling_bytes": 1464,
         "threads_bytes": 2,
-        "total_bytes": 2619,
+        "total_bytes": 2655,
       },
       "comment_single": {
         "events_bytes": 526,
-        "handling_bytes": 2682,
+        "handling_bytes": 2749,
         "threads_bytes": 454,
-        "total_bytes": 4079,
+        "total_bytes": 4146,
       },
       "reply_with_dead_progress_and_summary": {
         "events_bytes": 495,
-        "handling_bytes": 2821,
+        "handling_bytes": 2888,
         "threads_bytes": 1033,
-        "total_bytes": 4845,
+        "total_bytes": 4912,
       },
       "resolve_only": {
         "events_bytes": 287,
@@ -77,12 +77,12 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       },
     },
     "typical_event_clause_chars": {
-      "action_in_thread": 2845,
-      "action_page_question": 1365,
-      "comment_untitled": 2604,
-      "edit_rewrite": 2807,
-      "reaction_on_reply": 3147,
-      "reply_titled": 2732,
+      "action_in_thread": 2843,
+      "action_page_question": 1403,
+      "comment_untitled": 2683,
+      "edit_rewrite": 2886,
+      "reaction_on_reply": 3226,
+      "reply_titled": 2811,
       "resolve": 246,
     },
     "wakes_chars": {
@@ -626,8 +626,8 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "applies_to": [
         "answering.reply",
       ],
-      "chars": 1120,
-      "opening": "Pace & page edits: If an event asks for work, post a",
+      "chars": 1137,
+      "opening": "If an event asks for work, post a one-line progress note",
       "when": [
         "always",
       ],
@@ -636,8 +636,8 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "applies_to": [
         "answering.reply",
       ],
-      "chars": 1119,
-      "opening": "Restraint & turn ownership: Leave decisions with the",
+      "chars": 1169,
+      "opening": "Leave decisions with the user. Praise, questions, or",
       "when": [
         "always",
       ],
@@ -646,8 +646,8 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "applies_to": [
         "answering.reply",
       ],
-      "chars": 365,
-      "opening": "Reply style: Replies render as Markdown in a narrow",
+      "chars": 377,
+      "opening": "Replies render as Markdown in a narrow card: keep points",
       "when": [
         "always",
       ],
@@ -656,8 +656,8 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "applies_to": [
         "answering.reply",
       ],
-      "chars": 685,
-      "opening": "Page \`questions\`: The batch's \`questions\` lists what the",
+      "chars": 570,
+      "opening": "The batch's \`questions\` lists what the page currently",
       "when": [
         {
           "required": [
@@ -670,8 +670,8 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "applies_to": [
         "answering.reply",
       ],
-      "chars": 264,
-      "opening": "Resolved thread: The user already resolved this thread,",
+      "chars": 252,
+      "opening": "The user already resolved this thread, so a reply",
       "when": [
         {
           "properties": {
@@ -696,7 +696,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "applies_to": [
         "answering.reply",
       ],
-      "chars": 200,
+      "chars": 119,
       "opening": "This widget is in a thread message: continue the work",
       "when": [
         {
@@ -723,8 +723,8 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
         "answering.reply",
         "answering.status",
       ],
-      "chars": 276,
-      "opening": "Tasks \`on_hold\`: If this input supplies or ends what an",
+      "chars": 259,
+      "opening": "If this input supplies or ends what an \`on_hold\` task",
       "when": [
         {
           "required": [
@@ -737,8 +737,8 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "applies_to": [
         "answering.status",
       ],
-      "chars": 736,
-      "opening": "Result & stability: Answering a page question opens a",
+      "chars": 767,
+      "opening": "This answers a page question and opens a task on you.",
       "when": [
         {
           "not": {
@@ -753,8 +753,8 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "applies_to": [
         "answering.status",
       ],
-      "chars": 375,
-      "opening": "Keep the rest current: In the same revision, fix",
+      "chars": 382,
+      "opening": "In the same revision, fix anything their pick made",
       "when": [
         {
           "not": {
@@ -769,8 +769,8 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "applies_to": [
         "answering.status",
       ],
-      "chars": 389,
-      "opening": "Button press: Opens a task on you (\`leaf task status",
+      "chars": 434,
+      "opening": "This button press opens a task on you. Run \`leaf task",
       "when": [
         {
           "required": [
@@ -848,15 +848,15 @@ The whole thread, as Leaf delivers it but with every message; "events" are the u
 
 Leaf suggests folding the messages from m1 through m4. Choose the range yourself, as the session's guidance has it:
 > Fold settled detail and finished exchanges whose outcome fits in a few sentences. Keep in
-> full any message whose exact wording the current exchange still turns on (such as a
-> framing opener or a question a kept reply answers) and every message that still asks the
-> user something (retire moot questions first—\`authoring-questions.md\`). A new summary
-> replaces any summary it overlaps; omitted messages reappear in full, while non-overlapping
+> full any message whose exact wording the current exchange still turns on, such as a
+> framing opener or a question a kept reply answers, and every message that still asks the
+> user something; retire moot questions first (\`authoring-questions.md\`). A new summary
+> replaces any summary it overlaps, omitted messages reappear in full, and separate
 > summaries stay folded.
 
 The range runs forward from one spoken message of the thread through another and ends before the user's newest messages in "events"; Leaf takes no other. Leaf posts your summary as the session's own: the thread shows it in place of the range, and the originals stay available to unfold. It answers nothing; the main session answers the newest messages. Write it as the session's guidance has it:
-> A summary replaces the folded messages for readers who only unfold originals for detail,
-> so keep it concise (a few sentences, usually under 60 words) and write directly from the
+> A summary replaces the folded messages for readers who only unfold originals for detail.
+> Keep it concise—a few sentences, usually under 60 words—and write directly from the
 > originals: state each decision with its reason, the standing answer after corrections, and
 > what stays open, leaving intermediate back-and-forth to the originals.
 
@@ -882,12 +882,12 @@ The backfill moves to Tuesdays.",
     "turn_end_check_static_overhead_chars": {
       "answer_form": 583,
       "guidance_paragraphs": {
-        "conversation-loop.md: Distinguish permission from user-only steps:": 664,
-        "conversation-loop.md: Questions holds everything waiting on the user:": 606,
+        "conversation-loop.md: Distinguish permission from user-only steps:": 671,
+        "conversation-loop.md: Questions holds everything waiting on the user:": 609,
       },
-      "total_static_chars": 5803,
-      "turn_end_check_md": 3950,
-      "writer_system": 5774,
+      "total_static_chars": 6143,
+      "turn_end_check_md": 4280,
+      "writer_system": 5809,
     },
   },
   "lifecycle_notices": {
@@ -907,10 +907,11 @@ It rests on these words in this session's transcript (session s1):
 Your guidance for it (threads.md):
 Keep every thread accurate from top to bottom so returning readers never have to reconcile
 contradictory replies. Edit a message in place (\`leaf thread edit\`) when it was wrong when
-written (a miscount, a misquoted result) or when facts or your advice change on a message
-that still asks the user to pick; Leaf marks it \`edited\` and unread while preserving
-history in the log. Reply instead for genuine progress after a message that was true at
-the time, or for a correction that changes something the user has already answered.
+written, such as a miscount or misquoted result, or when facts or your advice change on a
+message that still asks the user to pick. Leaf labels it \`edited\` and marks it unread
+while keeping history in the log. Reply instead for genuine progress after a message that
+was true at the time, or for a correction that changes something the user has already
+answered.
 
 \`\`\`bash
 leaf thread edit <page> <message> --text "The rollout reached 11 hosts."

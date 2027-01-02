@@ -167,10 +167,12 @@ Test interactive controls on a throwaway copy with `leaf page try`
 (`references/page-checkpoints.md`, "Trying the page"); once the user has the page, save a
 revision before trying it.
 
-Run a full pre-handoff review (`references/page-checkpoints.md`, "Pre-handoff review"—
-other color scheme plus pointer/keyboard task pass) for long-lived pages, custom layouts,
-or durable records (which also get a published version note). Skip it for quick one-off
-reaction pages.
+Run a full pre-handoff review (`references/page-checkpoints.md`, "Pre-handoff review")
+for a page the user will rely on for long, that holds much, or whose layout is mostly
+your own. That pass adds the other color scheme and a try at the reader's task by pointer
+and keyboard. Skip it for a quick page the user reacts to once. A record—a page used
+beyond this conversation—always gets one, plus a version note afterward ("Publish
+checkpoints" there).
 
 ## Hand over the page
 
@@ -208,14 +210,17 @@ commands to run—start there, and open any conditional reference under **Contin
 input** that applies. Continue on the existing page without re-initializing or re-handing
 over.
 
-Settle outside-widget answers (chat or another thread) on the page before starting the
-work they trigger (`references/authoring-revisions.md`, "Honor user state").
+Settle an answer the user gave in chat or another thread before starting the work it
+triggers (`references/authoring-revisions.md`, "Honor user state").
 
-Keep the page and its threads current as work moves on: rewrite the whole page for where
-the work stands now rather than patching old sentences—open work and open questions lead,
-finished work shrinks to its outcome (`references/authoring-revisions.md`, "Keep the
-current page current"). Open agreed work with a one-line summary of each decision (and
-any divergence from what was agreed). In open threads, post outcomes when promised work
+Keep the page and its threads current as work moves on. Rewrite the whole page for where
+the work stands now rather than patching old sentences: open work and open questions fill
+the column, and finished work they have read shrinks to its outcome
+(`references/authoring-revisions.md`, "Keep the current page current"). Work the user
+agreed to opens on that agreement: each decision in a line, theirs and any of yours they
+might have made differently, with their reason where they went against your advice. When
+something turns out different from it, say there what was agreed, what is true instead,
+what you changed, and what still stands. In open threads, post outcomes when promised work
 lands, and edit messages that were wrong when written (`leaf thread edit`) instead of
 appending corrections unless the user has already answered (`references/threads.md`,
 "Keeping a thread current").
@@ -227,8 +232,9 @@ substantive research, editing, and testing to workers (`references/conversation-
 "Long-running work") while you handle direct answers, small edits, and integration.
 
 New page input arrives only between steps, so keep synchronous steps to about a minute.
-Run longer commands, CI watches, or background tasks asynchronously, then end your turn
-if your harness wakes you on completion (otherwise poll a minute at a time).
+Run longer commands, CI watches, or background work asynchronously, then end your turn
+if your harness wakes you on completion (otherwise poll a minute at a time). A fork you
+give a thread message to does the same.
 
 ## Commands
 
@@ -257,8 +263,8 @@ while its full text is still in context—memories and compaction summaries drop
   or live files on disk (not needed for review patches or quoted lines).
 - `references/picture-parts.md`: for canvases, photos, or moving drawings whose parts the
   user may point at.
-- `references/page-layout.md`: for `layout-workspace`, top-level tabs, breakout widths,
-  or scrolling boxes.
+- `references/page-layout.md`: for `layout-workspace`, tabs that divide the whole page, a
+  block wider than the reading column, or a box that scrolls.
 - `references/page-margins-and-layers.md`: for margin notes, sticky asides, CSS resets or
   cascade layers, framed boxes, modals/popovers, or page-level transforms/filters.
 - `references/page-behavior.md`: before adding scripts, non-CSS files under `page/`,
@@ -267,8 +273,8 @@ while its full text is still in context—memories and compaction summaries drop
 
 ### Continue after input
 
-- `references/conversation-loop.md`: for multi-step work, delegation, permission/manual
-  steps, or multi-contributor activity.
+- `references/conversation-loop.md`: for multi-step work, delegation, asking permission
+  or asking the user to do something no widget answers, or multi-contributor activity.
 - `references/harnesses.md`: when a sandbox blocks `leaf`, or before delegating messages
   or page work to a subagent.
 - `references/threads.md`: before opening, editing, summarizing, or resolving a thread.

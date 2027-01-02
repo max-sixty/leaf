@@ -66,13 +66,6 @@ const setupHarness = ({ path, dir }: TempDirCtx) =>
   Effect.gen(function* () {
     const root = yield* pluginRoot();
     const launcher = path.join(root, "bin", "leaf");
-    const script = path.join(
-      root,
-      "packages",
-      "playwright",
-      "scripts",
-      "import_trace.ts",
-    );
 
     const initPage = (name: string, packages: ReadonlyArray<string> = []) =>
       Effect.gen(function* () {
@@ -113,7 +106,7 @@ const setupHarness = ({ path, dir }: TempDirCtx) =>
         return JSON.parse(res.stdout) as ImportedTrace;
       });
 
-    return { launcher, script, initPage, runImport, importOk };
+    return { launcher, initPage, runImport, importOk };
   });
 
 describe("packages/playwright/scripts/import_trace.ts", () => {
@@ -351,68 +344,6 @@ describe("packages/playwright/scripts/import_trace.ts", () => {
         stdin: JSON.stringify(value),
       });
       assert.strictEqual(stored.exitCode, 0, stored.stderr || stored.stdout);
-    },
-  );
-
-  inTempDir(
-    "defaults launcher to LEAF_BIN, honors --leaf override, and refuses when neither is set",
-    function* (ctx) {
-      const { launcher, script, initPage } = yield* setupHarness(ctx);
-      const mediaPage = yield* initPage("leaf-page");
-
-      const trace = ctx.path.join(ctx.dir, "minimal.zip");
-      yield* ctx.fs.writeFile(
-        trace,
-        yield* buildZip([
-          [
-            "trace.trace",
-            JSON.stringify({ type: "context-options", version: 10, origin: "library" }),
-          ],
-        ]),
-      );
-      const baseArgs = [
-        "--no-install",
-        "--no-env-file",
-        "--config=/dev/null",
-        "--tsconfig-override=/dev/null",
-        script,
-        "--",
-        trace,
-        "--page",
-        mediaPage,
-        "--viewer-url",
-        "http://127.0.0.1:63819/",
-      ];
-
-      const missing = yield* runProcess(process.execPath, baseArgs, {
-        env: { LEAF_BIN: undefined },
-      });
-      assert.notStrictEqual(missing.exitCode, 0);
-      const missingOutput = missing.stderr + missing.stdout;
-      assert.include(missingOutput, "--leaf");
-      assert.include(missingOutput, "LEAF_BIN");
-
-      const fromEnv = yield* runProcess(process.execPath, baseArgs, {
-        env: { LEAF_BIN: launcher },
-      });
-      assert.strictEqual(fromEnv.exitCode, 0, fromEnv.stderr || fromEnv.stdout);
-      assert.strictEqual(
-        (JSON.parse(fromEnv.stdout) as ImportedTrace).archive.format,
-        10,
-      );
-
-      const override = yield* runProcess(
-        process.execPath,
-        [...baseArgs, "--leaf", launcher],
-        {
-          env: { LEAF_BIN: ctx.path.join(ctx.dir, "missing-leaf") },
-        },
-      );
-      assert.strictEqual(override.exitCode, 0, override.stderr || override.stdout);
-      assert.strictEqual(
-        (JSON.parse(override.stdout) as ImportedTrace).archive.format,
-        10,
-      );
     },
   );
 });

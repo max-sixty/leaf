@@ -4,8 +4,8 @@
 
 Leaf is often a developer tool, used by one person waiting on the page in the middle
 of their own work, so the time an agent takes to produce a page is usually part of
-its quality. Shipped instructions keep that path short: write the page, run
-`page check`, look it over and hand it over. Keep a reviewer subagent, render pass or
+its quality. Shipped instructions keep that path short: write the page, hand
+it over, then run `page check` and look it over. Keep a reviewer subagent, render pass or
 critique round off the path most pages take, and put it in the reference for a page
 that has to be especially well made, such as one that will be published.
 

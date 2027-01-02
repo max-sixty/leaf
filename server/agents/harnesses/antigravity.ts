@@ -519,12 +519,28 @@ export const makeAntigravityRuntime = (spawnObserved: SpawnObserved) =>
         return { state: "busy", since };
       });
 
-    const idleTurn = (updated: string | null | undefined): LiveTurn | null => {
-      if (updated === null || updated === undefined || !isRfc3339(updated)) {
-        return null;
-      }
-      return { state: "idle", since: updated };
-    };
+    /** Antigravity runs no Stop hook for a turn that the user's Esc or quitting ended, so
+     *  a turn that Leaf still has open when the conversation went idle was cut short. */
+    const idleTurn = (
+      sessionId: string,
+      updated: string | null | undefined,
+    ): Effect.Effect<LiveTurn | null, PlatformError.PlatformError> =>
+      Effect.gen(function* () {
+        if (updated === null || updated === undefined || !isRfc3339(updated)) {
+          return null;
+        }
+        const turn = (yield* sessions.readLifecycle(sessionId))?.turn;
+        const at = Option.getOrUndefined(parseRfc3339Utc(updated));
+        const cut =
+          turn?.kind === "open" &&
+          at !== undefined &&
+          DateTime.isGreaterThanOrEqualTo(at, turn.openedAt);
+        return {
+          state: "idle",
+          since: updated,
+          ...(cut && { cut: true as const }),
+        };
+      });
 
     /** The turn of a session whose owner's process has gone, before a turn of the process
      *  that has it now makes that its owner. The turn it quit in is over, whatever was
@@ -546,7 +562,7 @@ export const makeAntigravityRuntime = (spawnObserved: SpawnObserved) =>
         return opened !== undefined &&
           (at === undefined || DateTime.isGreaterThan(opened, at))
           ? { state: "idle", since: DateTime.formatIso(opened) }
-          : idleTurn(updated);
+          : yield* idleTurn(sessionId, updated);
       });
 
     const liveTurn = (
@@ -567,14 +583,14 @@ export const makeAntigravityRuntime = (spawnObserved: SpawnObserved) =>
             return yield* busyTurn(sessionId, updated);
           }
           if (runState === "RUN_STATE_CANCELLING") {
-            return idleTurn(updated);
+            return yield* idleTurn(sessionId, updated);
           }
           if (runState === "RUN_STATE_IDLE") {
             const summary = yield* Cache.get(summaryCache, sessionId);
             if (idleHasActiveChild(summary)) {
               return yield* busyTurn(sessionId, updated);
             }
-            return idleTurn(updated);
+            return yield* idleTurn(sessionId, updated);
           }
           return null;
         }
@@ -583,7 +599,7 @@ export const makeAntigravityRuntime = (spawnObserved: SpawnObserved) =>
         if (busy === null || summary === null) return null;
         return busy
           ? yield* busyTurn(sessionId, summary.updated)
-          : idleTurn(summary.updated);
+          : yield* idleTurn(sessionId, summary.updated);
       });
 
     const sessionName = (claim: {

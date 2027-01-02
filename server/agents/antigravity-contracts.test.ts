@@ -1176,9 +1176,11 @@ fs.appendFileSync(${JSON.stringify(callsFile)}, JSON.stringify({
               true,
             ];
             yield* TestClock.adjust("2 seconds");
+            // Antigravity runs no Stop hook for the user's Esc, so the turn is still open.
             assert.deepStrictEqual(yield* harnesses.liveTurn(AGY("agy-live")), {
               state: "idle",
               since: updateTime,
+              cut: true,
             });
             assert.strictEqual(yield* nameOf("agy-live"), "Fallback");
 

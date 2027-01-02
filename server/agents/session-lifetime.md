@@ -70,9 +70,10 @@ paints it without deciding again. It weighs the agent's own word against evidenc
   has put everything down ("Workflows and tasks").
 - **The turn's stamps**, and whether it was cut short (`cut`), by the user's interrupt, a
   request that failed or the end of the process that ran it. The hook or transcript that
-  hears the turn end records that, as does whatever records that the process ended, and
-  T3 Code, which has neither, says it of its latest run (`liveTurn`). Leaf never infers
-  it. An open turn is believed for 15 minutes after its last prompt, handoff or start of
+  hears the turn end records that, as does whatever records that the process ended. T3
+  Code, which has neither, says it of its latest run (`liveTurn`). Antigravity runs its
+  Stop hook at every other end of a turn but not at the user's interrupt, so a turn still
+  open once its own record says the conversation is idle was cut. An open turn is believed for 15 minutes after its last prompt, handoff or start of
   the session's own, and on Codex after each tool call. Past that, Leaf reads the turn as
   not running but doesn't say it ended.
 - **The harness's own record**, read live (`liveTurn`; a Codex terminal's dialog is what

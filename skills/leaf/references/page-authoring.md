@@ -60,6 +60,10 @@ Pick the form that fits the material:
 - **Side-by-side comparisons** → wrap items in `.lf-compare` so matching rows stay level
   when one side wraps (`leaf page reference`).
 
+Where a widget the user can change already shows a fact, such as the order of cards on a
+board, leave the fact out of the words beside it, since the user's next change makes them
+false.
+
 When page controls change a verdict or calculation, update every place that states it,
 including the heading and opening, and make clear which control sends you an answer
 (`authoring-questions.md`).

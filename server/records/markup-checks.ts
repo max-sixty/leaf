@@ -536,14 +536,6 @@ const recordedByPosition = (
   return ordered(rec) || ordered(rec.holder);
 };
 
-const PANE_BESIDE_BODY: ReadonlySet<string> = new Set([
-  "header",
-  "footer",
-  "script",
-  "style",
-  "template",
-]);
-
 const widgetErrors = (
   lfElements: ReadonlyArray<LfElementRecord>,
   registry: ComposedRegistry,
@@ -608,20 +600,6 @@ const widgetErrors = (
           owners: [...wantOwners],
           parent: rec.parent,
           ...(example !== null ? { example } : {}),
-        }),
-      );
-    }
-
-    // A pane is its header, one body and its footer (`reading-role`, browser/registry.json).
-    const bodies =
-      entry["reading-role"] === "pane"
-        ? rec.children.filter((c) => !PANE_BESIDE_BODY.has(c))
-        : [];
-    if (bodies.length > 1) {
-      errors.push(
-        makeCheckFinding("pane-bodies", elementAt(rec.tag, rec.attrs.id ?? ""), {
-          line: rec.line,
-          found: bodies,
         }),
       );
     }

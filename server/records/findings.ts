@@ -718,17 +718,6 @@ const CHECK_TEMPLATES = {
       `${lineAt(at, v.line)}: admits only ${jsonValue(v.admits)} members, found ${jsonValue(v.found)}`,
     GUARANTEES.shows,
   ),
-  "pane-bodies": defineTemplate(
-    (
-      at,
-      v: {
-        readonly line: number;
-        readonly found: ReadonlyArray<string>;
-      },
-    ) =>
-      `${lineAt(at, v.line)}: holds ${v.found.map((tag) => `<${tag}>`).join(", ")} between its header and footer, where blocks draw over one another; wrap them in one element, such as a <div>`,
-    GUARANTEES.shows,
-  ),
   "loose-text": defineTemplate(
     (at, v: { readonly line: number }) =>
       `${lineAt(at, v.line)}: loose text between its members isn't allowed`,

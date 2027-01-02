@@ -33,9 +33,8 @@
   border-radius: var(--lf-r);
   background: var(--lf-card);
   color: var(--lf-ink);
-  box-shadow:
-    0 0 0 1px var(--lf-rule),
-    var(--lf-raise-2);
+  outline: 1px solid var(--lf-rule);
+  box-shadow: var(--lf-raise-2);
   font: var(--lf-font-tip);
   text-align: start;
   white-space: normal;
@@ -134,9 +133,6 @@
   border-block-start: 1px solid color-mix(in srgb, currentColor 28%, transparent);
 }
 @media (forced-colors: active) {
-  .lf-preview-face {
-    border: 1px solid CanvasText;
-  }
   .lf-preview-detail {
     color: inherit;
   }

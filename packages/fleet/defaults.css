@@ -323,8 +323,7 @@ lf-fleet {
   }
 
   /* The halo, as a page marks a thread or task its agent is at work in (Leaf's
-   * controls.css). It rests between breaths: a dozen marks that always move take Firefox
-   * a tenth of a core on an idle Fleet. */
+   * controls.css). */
   .lf-fleet-mark[data-lf-mark-kind="running"] {
     position: relative;
     display: inline-grid;

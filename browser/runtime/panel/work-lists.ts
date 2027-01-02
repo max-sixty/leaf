@@ -118,8 +118,6 @@ export type WorkLine = Readonly<{
   walked: boolean;
   name: ReturnType<typeof threadHeadingWords>;
   standing: StatusMark;
-  /** The newest step of work in hand, by the log's `seq`, which its halo breathes at. */
-  step: number | null;
   /** What its mark says to assistive tech, or null where it wears none: Questions draws
    *  no marks, since its open lines all wait on the user and its Done lines say how each
    *  ended in words. */
@@ -226,15 +224,6 @@ const workOn = (item: CurrentWorkListItem, agent: string) => ({
         since: item.workflow?.ts ?? null,
       }),
 });
-
-// The newest step of the work a line's mark stands for, `lead`, where `item` is what the
-// line tells of. Only an update's task keeps its steps on a workflow.
-const stepSeq = (lead: PlanStep["lead"], item: CurrentWorkListItem) =>
-  ("start" in lead
-    ? lead.start?.seq
-    : item.kind === "task"
-      ? item.workflow?.detail_seq
-      : null) ?? null;
 
 // What a line offers for an answer: once answered, the answer, whom it went to, Undo while
 // it can be taken back, and the thread that waits on the user since; a reply to the thread
@@ -514,7 +503,6 @@ export const createWorkLists = Effect.gen(function* () {
       walked,
       name: nameOf(get, item),
       standing,
-      step: standing === "running" ? stepSeq(speaks.lead, tells) : null,
       word: inTasks ? wordOf(speaks, standing, agent) : null,
       count: goal
         ? `${steps.filter(({ outcome }) => outcome === "done").length} of ${steps.length}`

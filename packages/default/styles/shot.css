@@ -468,7 +468,7 @@ lf-shot::before,
 }
 .lf-shotcomparison .lf-shotviewport {
   border: 0;
-  border-radius: var(--lf-r-in);
+  border-radius: calc(var(--lf-r) - 1px);
   box-shadow: none;
 }
 /* The slider and the pixel view each wear the media frame's ring round the whole

@@ -474,7 +474,7 @@ lf-fleet {
   /* What the user asked of a page beneath its session, on its one line after its title. */
   .lf-fleet-row-main > .lf-fleet-sub-text {
     flex: 0 1 auto;
-    max-inline-size: 50%;
+    max-inline-size: 60%;
   }
 
   .lf-fleet-sub-text[data-lf-voice="agent"] {

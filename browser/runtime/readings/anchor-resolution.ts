@@ -1106,7 +1106,7 @@ export function aimTargetAt(
 function drawnAt(node: Element, owner: Element) {
   if (drawingWidget(node) !== owner || !generatedOver(node, owner)) return null;
   const row = closestAcross(node, 'button, [role="button"], label, a, li, tr');
-  if (row && row !== owner && under(row, owner)) return row;
+  if (row && row !== owner && isWithin(row, owner)) return row;
   const words = [...node.childNodes].some(
     ({ nodeType, nodeValue }) =>
       nodeType === Node.TEXT_NODE && /\S/.test(nodeValue ?? ""),
@@ -1144,7 +1144,7 @@ const markSays = (mark: Element) =>
 function markName(mark: Element, owner: Element, says = markSays) {
   const said = says(mark);
   const like = queryAllUnder(owner, mark.localName);
-  const apart = (other: Element) => !under(other, mark) && !under(mark, other);
+  const apart = (other: Element) => !isWithin(other, mark) && !isWithin(mark, other);
   if (!like.some((other) => apart(other) && says(other) === said)) return said;
   const place = `${mark.localName} ${like.indexOf(mark) + 1} of ${like.length}`;
   return said ? `${said} · ${place}` : place;

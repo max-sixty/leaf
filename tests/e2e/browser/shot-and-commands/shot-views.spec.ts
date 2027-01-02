@@ -520,7 +520,10 @@ test(
     const { page } = await openShots(
       browser,
       serve,
-      railPage().replace("</head>", "<style>:root { --lf-motion-fold: 60s; }</style></head>"),
+      railPage().replace(
+        "</head>",
+        "<style>:root { --lf-motion-fold: 60s; }</style></head>",
+      ),
       undefined,
       { reducedMotion: "no-preference" },
     );

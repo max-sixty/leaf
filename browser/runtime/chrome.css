@@ -91,30 +91,6 @@
   animation: lf-runtime-4f3c2a8d-working var(--lf-motion-disclosure) linear
     var(--lf-motion-working-delay) both;
 }
-/* Holding ⌥ changes what a click means. The aim's mark (`[data-lf-aimed]`, element-marks.css)
-   answers which item a press takes, and the hand over it that a press takes one.
-   Both are painted from one reading (`Aim.pointed`), so cursor and mark cannot
-   disagree. The hand stands on the element under the pointer (annotations/composing/aim.js), so
-   arming and a crossing restyle only what that element holds. Between the items an item
-   holds, the element under the pointer is the outer item itself, and a press there takes
-   it. That is how a comment takes a large item, such as a whole article, which the
-   maintainer requires. Between a page's sections the item is the article, so arming and
-   a crossing there restyle the whole page. The maintainer accepts that cost against
-   Responsiveness (root `AGENTS.md`), and a cheaper hand is welcome if a press there
-   still takes the article. An arrow there would say a press takes nothing. A hand on a
-   Leaf element under the pointer would cost less, but every reading of what lies under
-   the pointer would then have to look through that element. Elsewhere a press takes
-   nothing and the page keeps its own cursor, the I-beam over words no item
-   holds: an arrow declared on the body for them would restyle every element each time
-   the page arms or disarms, which can take Firefox over a second on a page of large text
-   documents. A control keeps its own cursor while armed. Only an armed page or
-   Design mode paints the hand, so the rule reads no mark on `body`, whose every change
-   makes Firefox visit the whole page. Where the aim's press takes an item on the page,
-   it takes it whatever cursor the page gives the item, so the hand covers that cursor,
-   as the crosshair does (integration.css). */
-body [data-lf-over-item] {
-  cursor: pointer !important;
-}
 /* A finger held on a picture offers it to comment on (composing/long-press.ts). Safari would open
    its menu for the picture, or select the words nearest it, which would be offered
    instead. A drawing's own words stay the phone's to select. To save a picture, the
@@ -927,7 +903,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     margin-block: var(--lf-sp-2) calc((1lh - var(--lf-control-height)) / 2);
     margin-inline-end: calc(-1 * var(--lf-control-pad));
   }
-  .lf-dialog-foot > * {
+  :is(.lf-dialog-foot, .lf-about-actions) > * {
     display: inline-flex;
     gap: var(--lf-sp-1);
     min-height: var(--lf-target-min);
@@ -952,7 +928,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     & > * {
       grid-area: 1 / 1;
     }
-    & > .lf-unread-dot {
+    & > :is(.lf-unread-dot, .lf-halo) {
       place-self: start;
       box-shadow: 0 0 0 2px var(--lf-surface);
     }
@@ -1020,6 +996,15 @@ body:has(> .lf-chrome[data-lf-presses-mark])
   }
   .lf-about-body details > .lf-facts {
     padding-top: var(--lf-sp-1);
+  }
+  /* What is done with the diagnostics ends their fold, its words starting where the
+     facts' do. The row takes its presses' font, since their padding is in ems. */
+  .lf-about-actions {
+    display: flex;
+    flex-wrap: wrap;
+    margin-block-start: var(--lf-sp-1);
+    margin-inline-start: calc(-1px - var(--lf-control-pad));
+    font: var(--lf-font-ui);
   }
   .lf-about-body dd > .lf-symbol-action {
     margin-block: calc(-1 * var(--lf-symbol-inset));
@@ -1403,13 +1388,13 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     }
   }
   /* Place (panel/page-views/place.ts). */
-  .lf-place-map {
+  .lf-page-view-map {
     display: flex;
     gap: 28px;
     padding-top: 16px;
     overflow: hidden auto;
   }
-  .lf-place-column {
+  .lf-page-view-column {
     position: relative;
     flex: none;
     background-repeat: no-repeat;
@@ -1430,7 +1415,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     stroke: var(--lf-ink);
     stroke-width: 1.5;
   }
-  .lf-place-part {
+  .lf-page-view-part {
     position: absolute;
     inset-inline-end: 0;
     /* Parts stand as close as the page's lines do, so a finger's reach past one's own box
@@ -1440,17 +1425,17 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     }
   }
   /* What a part's press looks like, over the picture. */
-  .lf-place-wash {
+  .lf-page-view-wash {
     display: block;
     height: 100%;
     border-radius: var(--lf-r-s);
   }
   @media (hover: hover) {
-    .lf-place-part:hover > .lf-place-wash {
+    .lf-page-view-part:hover > .lf-page-view-wash {
       background: var(--lf-offer-hover);
     }
   }
-  .lf-place-part[aria-pressed="true"] > .lf-place-wash {
+  .lf-page-view-part[aria-pressed="true"] > .lf-page-view-wash {
     background: color-mix(in srgb, var(--lf-accent) 16%, transparent);
   }
   /* The name of a part the picture doesn't show, where the picture would show it. */
@@ -1568,6 +1553,76 @@ body:has(> .lf-chrome[data-lf-presses-mark])
       border-radius: 50%;
     }
   }
+  /* Unseen (panel/page-views/unseen.ts). */
+  .lf-unseen-strip {
+    position: absolute;
+    width: 4px;
+    background: color-mix(
+      in srgb,
+      var(--lf-ink) var(--lf-unseen-wear),
+      var(--lf-surface)
+    );
+    forced-color-adjust: none;
+  }
+  .lf-unseen [data-lf-standing="new"] {
+    box-shadow: 0 0 0 1.5px var(--lf-accent);
+  }
+  .lf-unseen [data-lf-standing="changed"] {
+    box-shadow: 0 0 0 1.5px var(--lf-warn);
+  }
+  .lf-unseen-story {
+    display: flex;
+    flex-direction: column;
+    gap: var(--lf-sp-2);
+    min-height: 0;
+    & .lf-page-view-show {
+      margin-inline-start: auto;
+    }
+  }
+  .lf-unseen-head {
+    flex: none;
+    display: flex;
+    align-items: center;
+    min-height: var(--lf-control-height);
+    color: var(--lf-muted);
+  }
+  .lf-unseen-words {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    outline-offset: var(--lf-focus-ring-inset);
+    & p + p {
+      margin-top: var(--lf-sp-2);
+    }
+  }
+  .lf-unseen-key {
+    display: grid;
+    gap: var(--lf-sp-2);
+    margin: 0;
+    padding: 2px;
+    color: var(--lf-muted);
+    list-style: none;
+    & li {
+      display: flex;
+      align-items: center;
+      gap: var(--lf-sp-2);
+    }
+    & span {
+      width: 20px;
+      height: 10px;
+      border-radius: var(--lf-r-s);
+    }
+    & [data-lf-standing="seen"] {
+      height: 4px;
+      border-radius: 0;
+      background: linear-gradient(
+        to right,
+        color-mix(in srgb, var(--lf-ink) 12%, var(--lf-surface)),
+        color-mix(in srgb, var(--lf-ink) 90%, var(--lf-surface))
+      );
+      forced-color-adjust: none;
+    }
+  }
   .lf-page-map-search {
     width: 100%;
     margin-top: 10px;
@@ -1576,9 +1631,9 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     margin-top: 10px;
   }
   /* Each group is a box of its own, its band over its list, and the space between
-     groups hangs below each but the last. */
-  .lf-page-map-group:not(:last-child) {
-    margin-block-end: 10px;
+     groups hangs above each that follows one the search leaves showing. */
+  .lf-page-map-group:not([hidden]) ~ .lf-page-map-group {
+    margin-block-start: var(--lf-sp-1);
   }
   /* The box each dialog's view draws in lends its parts to the dialog's column
      (panel/page-map-dialog.js, panel/page-keys/command-reference.js). */

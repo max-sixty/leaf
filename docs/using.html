@@ -208,8 +208,9 @@
             your comments.
           </li>
           <li>
-            <em>Stopped</em>: the agent’s turn ended before it answered. Look in its own
-            window.
+            <em>Stopped</em> or <em>Stopped — ask Claude to go on</em>: the agent’s turn
+            ended before it answered, as when you interrupt it or its connection drops.
+            Its own window may say why. Ask it to go on.
           </li>
           <li>
             <em>Claude went quiet</em>: nothing has been heard from it for 15 minutes.
@@ -468,8 +469,9 @@
         <details id="processes">
           <summary>See and stop page servers</summary>
           <p id="processes-how">
-            <code>leaf page list</code> prints each page with its address and session,
-            and <code>leaf server stop PAGE</code> stops a page’s server. The
+            <code>leaf page list</code> prints each page with its address, its session
+            and how long its server runs (<code>lifetime</code>), and
+            <code>leaf server stop PAGE</code> stops a page’s server. The
             <code>leaf</code> command is on the agent’s path rather than yours, so ask
             the agent to run it.
           </p>
@@ -486,9 +488,9 @@
         <details id="remove">
           <summary>Remove Leaf</summary>
           <p id="removal-stop">
-            First ask the agent to stop the server of any page that outlives its
-            session, since removing the plugin leaves that server running. Then remove
-            the plugin:
+            First ask the agent to stop the server of each page that
+            <code>leaf page list</code> gives a <code>persistent</code> lifetime, since
+            removing the plugin leaves that server running. Then remove the plugin:
           </p>
           <lf-tabs id="remove-tabs">
             <lf-tab id="remove-claude" label="Claude Code">

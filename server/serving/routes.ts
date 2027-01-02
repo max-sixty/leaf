@@ -65,6 +65,7 @@ import {
   requestedViewRevision,
   requireLivePage,
   requireViewRevision,
+  requestOpensTab,
   requireWritable,
 } from "./context";
 import { deliveredResource, deliveryAddress } from "./delivery";
@@ -76,6 +77,7 @@ import { BROWSER_DIRS, LAYER_TOP_FILES, RENDER_PROBES_DIR } from "./runtime";
 import {
   MAX_LOCAL_IMAGE_BYTES,
   MAX_POSTED_BYTES,
+  NOT_READY_HTML,
   READ_ONLY_MESSAGE,
   readBoundedBody,
   readUploadedImage,
@@ -222,6 +224,11 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
         }
 
         if (revision === null) {
+          if (requestOpensTab(request))
+            return HttpServerResponse.text(NOT_READY_HTML, {
+              status: 404,
+              contentType: "text/html; charset=utf-8",
+            });
           return yield* httpError(
             "this page has no live revision yet: its index.html is missing or has an error",
             404,
@@ -325,12 +332,14 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
       }).pipe(catchRefused(404)),
     );
 
+    // The runtime draws the tab's icon; this answers the browser's own request for one.
+    // Firefox blocks an empty answer to a keyless request, from a sample's sandboxed tab,
+    // and warns in the console.
     yield* router.add(
       "GET",
       "/favicon.ico",
-      HttpServerResponse.empty({
-        status: 204,
-        headers: { "Content-Type": "image/x-icon" },
+      HttpServerResponse.text('<svg xmlns="http://www.w3.org/2000/svg"/>', {
+        contentType: "image/svg+xml",
       }),
     );
 
@@ -698,6 +707,8 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
         );
         if (ctx.source.writable) {
           yield* observeReader(ctx.source.pageDir, body);
+          // No watch hears this record, and the page's listing says whether it was opened.
+          yield* ctx.source.notifyChanged;
         }
         return emptyPlain204;
       }),

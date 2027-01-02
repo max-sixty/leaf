@@ -36,17 +36,8 @@ const Finalists = Html.component({
         ? h.p.class("lf-finalists-empty").children("Nobody is picked.")
         : h.ul.class("lf-finalists-list").children(
             picked.map((candidate) =>
-              h.li
-                .key(candidate.key)
+              itemMarks(h.li, candidate.key, origin, { label: candidate.name })
                 .class("lf-finalists-row")
-                // The row names the shortlist it shows, so a comment on it follows
-                // its candidate across new values.
-                .attrs(
-                  itemMarks(candidate.key, origin, {
-                    identity: candidate.key,
-                    label: candidate.name,
-                  }),
-                )
                 .children(
                   h.span.class("lf-finalists-name").children(candidate.name),
                   h.button

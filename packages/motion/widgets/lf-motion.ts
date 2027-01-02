@@ -190,7 +190,7 @@ export const MotionMessage = UiSchema.TaggedEnum({
 type MotionMessage = typeof MotionMessage.Type;
 
 const explicitDurationOf = (props: MotionProps): number | null => {
-  const duration = Number(props.attrs?.duration);
+  const duration = Number(props.attrs.duration);
   return duration > 0 ? duration : null;
 };
 
@@ -559,7 +559,7 @@ export const Motion = Html.component({
               .attrs(offerAttributes("div", CONTROLS))
               .attr("part", "controls")
               .attr("role", "group")
-              .attr("aria-label", h.props.attrs?.label ?? "")
+              .attr("aria-label", h.props.attrs.label ?? "")
               .attr("dir", "ltr")
               .children(
                 // The play button wears the symbol role's face and names its action, which

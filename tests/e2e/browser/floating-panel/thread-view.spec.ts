@@ -684,41 +684,45 @@ test("an answer past a full view waits behind New reply, with the user's turn wh
   );
 });
 
-test("a long reply takes its room from the thread's top", async ({ page, serve }) => {
-  const served = await serve(LONG_PAGE);
-  const root = await appendComment(served, "Which job comes first?");
-  await appendAgentReply(served, root, "The mounts come first. ".repeat(120));
-  await floating(page, served.url);
-  await fromBody(page, "t");
-  const view = viewOf(page, "thread");
-  await expect(view.locator(".lf-msg")).toHaveCount(2);
-  await settled(page);
-  await view.evaluate((v) => {
-    v.scrollTop = v.scrollHeight;
-  });
-  await settled(page);
-  const read = async () => {
-    const [box, last] = [
-      await boxOf(view),
-      await boxOf(view.locator(".lf-msg").last()),
-    ];
-    return { height: box.height, below: box.y + box.height - (last.y + last.height) };
-  };
-  const stood = await read();
-  await field(page).click();
-  for (let line = 1; line <= 12; line += 1) {
-    if (line > 1) await pressKeys(page, "Shift+Enter");
-    await page.keyboard.type(`Line ${line}`);
+test(
+  "a long reply takes its room from the thread's top",
+  { tag: "@webkit" },
+  async ({ page, serve }) => {
+    const served = await serve(LONG_PAGE);
+    const root = await appendComment(served, "Which job comes first?");
+    await appendAgentReply(served, root, "The mounts come first. ".repeat(120));
+    await floating(page, served.url);
+    await fromBody(page, "t");
+    const view = viewOf(page, "thread");
+    await expect(view.locator(".lf-msg")).toHaveCount(2);
     await settled(page);
-    expectNear((await read()).below, stood.below, 1, `line ${line}`);
-  }
-  expect((await read()).height).toBeLessThan(stood.height - 60);
-  await pressKeys(page, "ControlOrMeta+a", "Backspace");
-  await settled(page);
-  const back = await read();
-  expect(back.height).toBe(stood.height);
-  expectNear(back.below, stood.below, 1);
-});
+    await view.evaluate((v) => {
+      v.scrollTop = v.scrollHeight;
+    });
+    await settled(page);
+    const read = async () => {
+      const [box, last] = [
+        await boxOf(view),
+        await boxOf(view.locator(".lf-msg").last()),
+      ];
+      return { height: box.height, below: box.y + box.height - (last.y + last.height) };
+    };
+    const stood = await read();
+    await field(page).click();
+    for (let line = 1; line <= 12; line += 1) {
+      if (line > 1) await pressKeys(page, "Shift+Enter");
+      await page.keyboard.type(`Line ${line}`);
+      await settled(page);
+      expectNear((await read()).below, stood.below, 1, `line ${line}`);
+    }
+    expect((await read()).height).toBeLessThan(stood.height - 60);
+    await pressKeys(page, "ControlOrMeta+a", "Backspace");
+    await settled(page);
+    const back = await read();
+    expect(back.height).toBe(stood.height);
+    expectNear(back.below, stood.below, 1);
+  },
+);
 
 test("news in an open thread moves none of its controls", async ({ page, serve }) => {
   const served = await serve(LONG_PAGE, { comments: 3 });

@@ -1333,9 +1333,10 @@ flowchart TD
                 <p id="claude-activity">
                   Leaf reads Claude Code's session registry to tell whether a session is
                   busy, waiting or idle. If nothing is watching the page, Leaf can
-                  message the session through its socket, or resume a retired background
-                  session, or one whose terminal was closed, with
-                  <code>claude --bg --resume</code>. The socket accepting a message
+                  message the session through its socket, resume a retired background
+                  session with <code>claude --bg --resume</code>, or run one turn of a
+                  conversation whose terminal was closed with
+                  <code>claude -p --resume</code>. The socket accepting a message
                   doesn't show that the agent read it.
                 </p>
               </details>
@@ -2619,8 +2620,9 @@ flowchart TD
                       which kind of control the user acts on and when, without the words
                       they type, how long each passage was on their screen, each change
                       in what the agent was doing, and the Git commit and branch each
-                      revision was written against. The page’s Time view reads when it
-                      was on screen and what the agent was doing
+                      revision was written against. The page’s Time and Unseen views
+                      read when it was on screen, which passages, and what the agent was
+                      doing
                     </td>
                   </tr>
                   <tr id="data-row-machine">
@@ -3282,6 +3284,14 @@ flowchart TD
                 >GET /api/history</code
               >), so a published or exported page doesn't offer them.
             </p>
+            <p id="page-unseen">
+              Unseen, beside it, rings the passages that have never been on the user's
+              screen and those rewritten after they had been. The page's trace names
+              what was on screen by the digest of its words
+              (<code>browser/runtime/host/on-screen.ts</code>), and the history holds
+              each passage's earlier wordings, so a rewrite reads as what changed since
+              the last of them the user had on screen.
+            </p>
             <p id="live-revisions">
               A tab on the live URL installs each new revision, preserving reading
               position and active controls, once that won't interrupt the user (<a
@@ -3690,9 +3700,10 @@ flowchart TD
                   <pre>
 flowchart TD
   accTitle: Activity status by first matching condition
-  accDescr: Test each rule from top to bottom and stop at the first match. Otherwise continue to the next rule. An unclaimed page has no agent, active work is working, a silent turn went quiet, available input is awaits, stalled input won't wake the agent, otherwise the agent is away.
+  accDescr: Test each rule from top to bottom and stop at the first match. Otherwise continue to the next rule. An unclaimed page has no agent, active work is working, a turn cut short has stopped, a silent turn went quiet, available input is awaits, stalled input won't wake the agent, otherwise the agent is away.
   Owner["No live session&lt;br/&gt;Status: No agent"] --&gt;|otherwise| Work["Work active&lt;br/&gt;Status: Working"]
-  Work --&gt;|otherwise| Silent["Takes input, turn silent&lt;br/&gt;Status: Claude went quiet"]
+  Work --&gt;|otherwise| Cut["Takes input, turn cut short&lt;br/&gt;Status: Stopped"]
+  Cut --&gt;|otherwise| Silent["Takes input, turn silent&lt;br/&gt;Status: Claude went quiet"]
   Silent --&gt;|otherwise| Input["Takes input&lt;br/&gt;Status: Awaits"]
   Input --&gt;|otherwise| Stalled["Input stalled&lt;br/&gt;Status: Won't wake"]
   Stalled --&gt;|otherwise| Away["Status: Away"]
@@ -3780,6 +3791,13 @@ flowchart TD
                           menu’s full status counts it.</span
                         ></lf-gloss
                       >
+                    </td>
+                  </tr>
+                  <tr id="updates-reading-stopped">
+                    <th scope="row">Stopped — ask Claude to go on</th>
+                    <td>
+                      The user interrupted the turn, or a request of the agent’s failed,
+                      before it answered an update or finished what it had started.
                     </td>
                   </tr>
                   <tr id="updates-reading-quiet">

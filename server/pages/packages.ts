@@ -10,7 +10,6 @@ import {
   Schema,
 } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
-import MarkdownIt from "markdown-it";
 import { FileLock } from "../platform/file-lock";
 import { runCommandCapture } from "../platform/detached";
 import { fsyncDirectories, homeDir } from "../platform/fs-ops";
@@ -19,17 +18,28 @@ import {
   RefusedError,
   type SourceFinding,
   SourceFindingSchema,
+  toSourceFinding,
 } from "../platform/refusals";
 import { readShipped } from "../platform/shipped-js";
 import { stripTypeScript } from "../platform/render-host";
 import { isShippedAssetPath, servedNames, tsToJsName } from "../platform/ts-names";
 import { readEnv, shellQuote } from "../platform/util";
 import { findOnPath } from "../platform/which";
-import { extractLayoutClasses, motionVarsFromCss } from "../source/css-lint";
 import {
+  joinErrors,
+  markupFindings,
+  questionErrors,
+  suggestionErrors,
+} from "../records/markup-checks";
+import { extractLayoutClasses, motionVarsFromCss } from "../source/css-lint";
+import { payloadError } from "../source/data";
+import { parseSourceDocument } from "../source/html";
+import {
+  AvailablePackageSchema,
   isShippedPackage,
   layerWidgets,
   namedPackage,
+  packageDeclarations,
   packageLayer,
   parsePackageDeclarations,
   readLayerPackages,
@@ -39,6 +49,7 @@ import {
   resolvePackages,
   selectablePackages,
   servedModules,
+  summarizePackage,
   utf8Text,
 } from "../source/layer";
 import {
@@ -55,19 +66,24 @@ import {
 } from "../source/package-lint";
 import {
   composeRegistry,
+  type ComposedRegistry,
   declarationWarnings,
+  elementDeclaration,
   findingsToRefusedError,
   HTML_NAME,
   HTML_NAME_RE,
   isElementName,
   mergeLayerDeclarations,
-  parseRegistryDeclarations,
   quoteSingle,
   type RegistryObject,
   type ScriptRun,
   WIDGET_NAME,
 } from "../source/registry";
-import { generatePackageTypes, pascalCase } from "../source/registry-types";
+import {
+  dataContractsOf,
+  generatePackageTypes,
+  pascalCase,
+} from "../source/registry-types";
 import { collectSetProperties, type PropertySet } from "../source/styles";
 import { isVendorPath } from "../source/urls";
 import {
@@ -95,25 +111,10 @@ const WIDGET_NAME_RULE =
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder();
 
-// File-mode Markdown dialect for `instructions/author.md` summaries.
-const authorMarkdown = new MarkdownIt({ html: true, linkify: true });
-
 const PackageListEntrySchema = Schema.Struct({
-  name: Schema.String.annotateKey({ description: "selectable package name" }),
-  installed: Schema.Boolean.annotateKey({
-    description: "true when resolved from the user's package store",
-  }),
+  ...AvailablePackageSchema.fields,
   always: Schema.Boolean.annotateKey({
     description: "true for the default package composed into every page",
-  }),
-  description: Schema.String.annotateKey({
-    description: "first paragraph of instructions/author.md",
-  }),
-  entries: Schema.Array(Schema.String).annotateKey({
-    description: "declared registry keys",
-  }),
-  contracts: Schema.Array(Schema.String).annotateKey({
-    description: "declared $data.contracts ids",
   }),
 }).annotate({ identifier: "PackageListEntry" });
 
@@ -343,13 +344,6 @@ export const starterWidgetStyles = (tag: string): string =>
 export const hasInlineScriptMetadata = (source: string): boolean =>
   /^# \/\/\/ script\r?\n(?:(?!# \/\/\/\r?$)#(?: .*)?\r?\n)+# \/\/\/\r?$/m.test(source);
 
-/** First top-level paragraph of `instructions/author.md`, on one line. */
-export const extractAuthorDescription = (markdown: string): string => {
-  const tokens = authorMarkdown.parse(markdown, {});
-  const open = tokens.findIndex((t) => t.type === "paragraph_open" && t.level === 0);
-  return open < 0 ? "" : tokens[open + 1]!.content.trim().replace(/\s+/g, " ");
-};
-
 // --- Scripts ---
 
 interface ScriptFile {
@@ -422,6 +416,21 @@ const readScripts = Effect.fn("packages.readScripts")(function* (
   return scripts;
 });
 
+/** Every file the package at `root` gives a page or a command, refusing a folder that
+ *  gives none. */
+const readWholePackage = Effect.fn("packages.readWholePackage")(function* (
+  root: string,
+) {
+  if ((yield* statIfExists(root))?.type === "Directory") {
+    const [pkg, scripts] = yield* Effect.all([
+      readPackageBytes(root),
+      readScripts(root),
+    ]);
+    if (pkg.bytes.size > 0 || scripts.length > 0) return [pkg, scripts] as const;
+  }
+  return yield* new RefusedError({ reason: `${root} is not a package directory` });
+});
+
 /** The host's `uv`, which runs the Python `script`: `$UV`, or else `uv` on `$PATH` or
  *  where uv's installer puts it. */
 export const resolveUvBinary = Effect.fn("packages.resolveUvBinary")(function* (
@@ -474,34 +483,15 @@ export const cmdPackageList = Effect.fn("packages.cmdPackageList")(
     RefusedError | PlatformError.PlatformError,
     FileSystem.FileSystem | Path.Path
   > {
-    const packages: Array<typeof PackageListEntrySchema.Type> = [];
-    for (const { installed, name, root } of yield* selectablePackages()) {
-      const pkg = yield* readPackage(root);
-      const declarations = yield* packageDeclarations(pkg);
-      const data = declarations["$data"];
-      const contracts = Predicate.isObject(data) ? data["contracts"] : undefined;
-      packages.push({
-        name,
-        installed,
-        always: name === "default",
-        description: extractAuthorDescription(
-          new Map(pkg.instructions).get("author") ?? "",
-        ),
-        entries: Object.keys(declarations).filter((key) => !key.startsWith("$")),
-        contracts: Object.keys(contracts ?? {}),
-      });
-    }
+    const packages = yield* Effect.forEach(yield* selectablePackages(), (each) =>
+      Effect.map(summarizePackage(each), (summary) => ({
+        ...summary,
+        always: each.name === "default",
+      })),
+    );
     return { packages };
   },
 );
-
-const packageDeclarations = (pkg: {
-  readonly root: string;
-  readonly registryText: string | undefined;
-}) =>
-  Effect.fromResult(
-    parseRegistryDeclarations(pkg.registryText ?? "{}", `${pkg.root}/registry.json`),
-  ).pipe(Effect.mapError(findingsToRefusedError));
 
 /**
  * What `package init --widget` writes, the registry last so that an interrupted
@@ -807,6 +797,48 @@ const typeFindings = Effect.fnUntraced(function* (
   );
 });
 
+/** What `page check` says of each worked example as markup, for an author who copies it.
+ *  An example may name by id an element of the page it goes in, so only what it joins
+ *  within itself is judged. */
+const exampleFindings = (
+  declarations: RegistryObject,
+  registry: ComposedRegistry,
+  source: string,
+): ReadonlyArray<SourceFinding> =>
+  Object.keys(declarations)
+    .filter(isElementName)
+    .flatMap((tag) => {
+      const example = elementDeclaration(declarations, tag)?.example;
+      if (example === undefined) return [];
+      const document = parseSourceDocument(example, { fragment: true });
+      return markupFindings(document, registry, () => [
+        ...questionErrors(document, registry),
+        ...suggestionErrors(document.lfElements),
+        ...document.lfElements.flatMap((rec) =>
+          joinErrors(rec, registry, document.ids, document.byId),
+        ),
+      ]).map((finding) => ({
+        ...toSourceFinding(finding),
+        text: `${source}: the example of <${tag}>: ${finding.text}`,
+      }));
+    });
+
+/** Each of a contract's `examples` that isn't a value of it. */
+const contractExampleFindings = (
+  declarations: RegistryObject,
+  registry: ComposedRegistry,
+  source: string,
+): ReadonlyArray<SourceFinding> =>
+  Object.entries(dataContractsOf(declarations)).flatMap(([contract, { schema }]) =>
+    (schema.examples ?? []).flatMap((value) => {
+      const error = payloadError("one of its `examples`", contract, value, registry);
+      if (error === null) return [];
+      const values = { contract, error };
+      const text = `${source}: ${error}`;
+      return [{ code: "contract-example", severity: "error" as const, values, text }];
+    }),
+  );
+
 /**
  * Validate a package statically on the layer a page selecting it alone composes.
  *
@@ -826,17 +858,23 @@ export const cmdPackageCheck = Effect.fn("packages.cmdPackageCheck")(function* (
   const root = yield* canonicalPath(expandHome(rawPath, pathService));
 
   return yield* Effect.gen(function* () {
-    if ((yield* statIfExists(root))?.type !== "Directory") {
-      return yield* new RefusedError({ reason: `${root} is not a package directory` });
-    }
-    const pkg = yield* readPackageBytes(root);
-    const scripts = yield* readScripts(root);
+    const [pkg, scripts] = yield* readWholePackage(root);
     const composition = yield* checkPackageLayer(pkg);
     const declarations = yield* packageDeclarations(pkg);
     yield* checkRuns(root, declarations, scripts);
     const browserFacts = yield* readShippedBrowserFacts();
     const findings: Array<SourceFinding> = [
       ...declarationWarnings(
+        declarations,
+        composition.registry,
+        `${pkg.root}/registry.json`,
+      ),
+      ...exampleFindings(
+        declarations,
+        composition.registry,
+        `${pkg.root}/registry.json`,
+      ),
+      ...contractExampleFindings(
         declarations,
         composition.registry,
         `${pkg.root}/registry.json`,
@@ -962,13 +1000,7 @@ export const cmdPackageInstall = Effect.fn("packages.cmdPackageInstall")(functio
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
   const source = yield* canonicalPath(expandHome(rawSource, pathService));
-  if ((yield* statIfExists(source))?.type !== "Directory") {
-    return yield* new RefusedError({ reason: `${source} is not a package directory` });
-  }
-  const [pkg, scripts] = yield* withPackageLock(
-    source,
-    Effect.all([readPackageBytes(source), readScripts(source)]),
-  );
+  const [pkg, scripts] = yield* withPackageLock(source, readWholePackage(source));
   yield* checkPackageLayer(pkg);
   yield* checkRuns(source, yield* packageDeclarations(pkg), scripts);
   if (!HTML_NAME_RE.test(pkg.name)) {

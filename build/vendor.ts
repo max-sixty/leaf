@@ -311,6 +311,19 @@ const codemirrorAdaptations = (fullViewport = false): Adaptation[] => [
         "        if (browser.android && browser.chrome && !event.synthetic &&",
         "        if (browser.android && browser.chrome && !event.synthetic && !this.view.observer.editContext &&",
       ],
+      // A selection can end beside a block that replaces whole lines, as a drawn formula
+      // does, where no line holds its end, so CodeMirror ends the browser's selection in
+      // the line beside. It asked that line for a position past the line's end and got
+      // its start, which it then read back as the user's own selection: Shift+Right onto a
+      // formula ending the draft selected backward. End it at the line's near end, and
+      // mark the place as standing in for another, so it isn't read back.
+      // CodeMirror 6.44.5.
+      [
+        "        return before && side < 0 || !after ? before.domIn(beforeOff, side) : after.domIn(afterOff, side);",
+        `        let [near, off] = before && side < 0 || !after ? [before, beforeOff] : [after, afterOff];
+        let at = Math.max(0, Math.min(near.length, off)), dom = near.domIn(at, side);
+        return at == off ? dom : new DOMPos(dom.node, dom.offset, false);`,
+      ],
       ...(fullViewport ? fullViewportEdits : []),
     ],
   },
@@ -590,6 +603,9 @@ const bundles = {
             'token_o.markup = ">";',
             'token_o.lfSource = { markers }; token_o.markup = ">";',
           ],
+          // A quote with no words ends at its own last line. The parser skips the blank lines
+          // after one before it notes where the quote ends.
+          ["lines[1] = state.line;", "lines[1] = Math.min(state.line, nextLine);"],
           [
             "function escapedSplit(str) {\n\tconst result = [];",
             "function escapedSplit(str) {\n\tconst result = [];\n\tconst spans = [];\n\tlet cellStart = 0;",
@@ -1018,6 +1034,45 @@ function maybeIntervalK(`,
           ],
           ["(v) => interval.floor(v)", "(v) => floorOf(interval, v)", 2],
           ["(defined(v) ? i.floor(v) : v)", "(defined(v) ? floorOf(i, v) : v)"],
+          // JavaScript reads a time written with no zone in the zone of whoever opens the
+          // page, so it would show as another time to each reader. Plot reads it as UTC,
+          // except where the chart asks for the reader's own: on a `time` scale, or in a
+          // bin by a `Plot.timeInterval`.
+          ["    ? parse(x)\n", "    ? parse(/T[\\d:.]+$/.test(x) ? `${x}Z` : x)\n"],
+          [
+            "\n// Some channels may allow a string constant to be specified;",
+            `
+const localDate = (x) => (typeof x === "string" ? parse(x) : coerceDate(x));
+
+// Some channels may allow a string constant to be specified;`,
+          ],
+          [
+            '    case "utc":\n    case "time":\n      options = coerceType(channels, options, coerceDates);',
+            `    case "utc":
+      options = coerceType(channels, options, coerceDates);
+      break;
+    case "time":
+      options = coerceType(channels, options, (values) => map$1(values, localDate));`,
+          ],
+          // A bin takes strings for numbers unless its cuts are dates, so one cut by count
+          // would draw nothing.
+          [
+            "const bin = (data) => {\n    let V",
+            "const bin = (data, scale) => {\n    let V",
+          ],
+          [
+            "if (isTemporal(V) || isTimeThresholds(thresholds)) {\n      V = map$1(V, coerceDate, Float64Array);",
+            `if (isTemporal(V) || isTemporalString(V) || isTimeThresholds(thresholds)) {
+      const local = scale?.type === "time" || thresholds?.[intervalType] === "time";
+      V = map$1(V, local ? localDate : coerceDate, Float64Array);`,
+          ],
+          [
+            "const bin = bing(bx, by, data);",
+            "const bin = bing(bx, by, data, plotOptions);",
+          ],
+          ["function bing(bx, by, data) {", "function bing(bx, by, data, scales) {"],
+          ["const EX = bx?.(data);", "const EX = bx?.(data, scales?.x);"],
+          ["const EY = by?.(data);", "const EY = by?.(data, scales?.y);"],
           [
             'labelAnchor ?? (scale.bandwidth ? "center" : "top")',
             'labelAnchor ?? "top"',

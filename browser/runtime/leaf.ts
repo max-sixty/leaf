@@ -132,7 +132,7 @@ export { frameFor } from "./dom/arrivals.js";
 // nothing (the header).
 export { readAtom } from "./base/state-atom.js";
 export { mountShadowRoot } from "./shadow-root.js";
-export { onUserInput } from "./dom/user-inputs.js";
+export { heldSecret, onUserInput } from "./dom/user-inputs.js";
 export { retainUserIntent } from "./dom/user-intent.js";
 export { langForPath } from "./state/registry.js";
 // `replaceEntry(url)`: renames the entry the user is on to `url`, keeping where they were
@@ -205,7 +205,9 @@ export { backgroundFlash, motion } from "./dom/motion.js";
 // A package's route past presentation declares the arrival so a widget cannot defer
 // without the page knowing: `afterPresentation` waits for presentation and runs its
 // callback, which may return work the widget has already started (counted from its call).
-export { afterPresentation } from "./readings/presentation.js";
+// `whenNear(node, start)` starts work once the reader nears `node`, as painting a file far
+// down a patch, and starts it all for a check that reads the whole page.
+export { afterPresentation, whenNear } from "./readings/presentation.js";
 // Attach clipboard feedback to the button a widget drew for its current value, named by
 // `noun` in what Leaf says once pressed ("Code copied"). A function reads the value from
 // the pressed button, for words a page's script writes.
@@ -397,8 +399,8 @@ export type RenderedRow<Msg> = {
    *  on something within it, as Enter copies a block but leaves a block inside it its
    *  own Enter. */
   readonly itself?: boolean | undefined;
-  /** It answers the question the widget asks (`question`). Leaf gives it a digit, by its
-   *  place among the answers (records/questions/digits.ts), which gives it wherever the
+  /** It answers the question the widget asks (`question`). Leaf gives it a digit
+   *  (lib/keys.ts, `answerDigits`), which gives it wherever the
    *  user is in the question, the widget's thread and Questions' card included
    *  (state/work/source.ts, `questionScope`). Its own `keys` work where the view's `scope`
    *  stands. */
@@ -411,6 +413,9 @@ export type RenderedRow<Msg> = {
 export type RenderedKeys<Msg> = {
   readonly title: string | null;
   readonly rows: readonly RenderedRow<Msg>[];
+  /** Tells these keys from others one view draws under the same title, as its row's id
+   *  does in a list. */
+  readonly key?: string | undefined;
   readonly at?: "host" | undefined;
 };
 
@@ -489,11 +494,12 @@ export function withKeys<
   V extends View.Input<Msg, any> | ReadonlyArray<View.Input<Msg, any>>,
 >(
   h: Html.H<Msg>,
-  { title, rows, at }: RenderedKeys<Msg>,
+  { title, rows, at, key }: RenderedKeys<Msg>,
   view: (keys: WidgetKeys) => V,
 ) {
-  // A view that draws two scopes gives each its own title, which tells them apart.
-  const name = `widget:${h.id("keys", title ?? "")}`;
+  // A view that draws two scopes gives each its own title or `key`.
+  const own = [title ?? "", ...(key === undefined ? [] : [key])].join(":");
+  const name = `widget:${h.id("keys", own)}`;
   const pressed = {
     Pressed: ({ command }: { command: string }) =>
       rows.find(({ id }) => id === command)?.message as Msg,
@@ -514,7 +520,7 @@ export function withKeys<
   const question =
     answers.length && asking && !readonly ? questionScope(`widget:${asking}`) : null;
   return ScopeKeys(h, {
-    key: `keys:${title ?? ""}`,
+    key: `keys:${own}`,
     // The keys stand around the widget's own drawing, so a failure there is the
     // widget's.
     fallback: failWidget,
@@ -522,7 +528,12 @@ export function withKeys<
     props: { scope: name, ...(question && { answers: { scope: question, of: name } }) },
     view: (keys) =>
       contents(h, [
-        KeyScopeRows(h, { key: "keys", props: { scope }, onEmit: pressed }),
+        KeyScopeRows(h, {
+          key: "keys",
+          fallback: failWidget,
+          props: { scope, sole: true },
+          onEmit: pressed,
+        }),
         at === "host" && HostKeyScope(h, { key: "host", props: { keyScope: name } }),
         question &&
           AnswerDigits(h, {

@@ -18,6 +18,7 @@ import {
   ownRange,
   paintedSource,
 } from "../../features/version-comparison.js";
+import { eventInvalidation } from "../../base/state-atom.js";
 import { asDataUrl, pageImage } from "../../host/page-image.js";
 import { under } from "../../lib/composed-tree.js";
 import { hasArea } from "../../lib/rect.js";
@@ -164,7 +165,7 @@ const BELOW = { row: 44, height: 38 };
 /** What the picture shows of `box`, which `el` or its words fill: what every pane over it
  *  lets through, or null for nothing, as in a closed fold, whose words have boxes though
  *  nothing draws them. The window cuts nothing, since the picture holds the page whole. */
-function pictured(el: Element, box: Edges, clips: ClipCache): Edges | null {
+export function pictured(el: Element, box: Edges, clips: ClipCache): Edges | null {
   if (!el.checkVisibility()) return null;
   const { bands, window } = paintClips(el, box, clips, false);
   if (window && !hasArea(window)) return null;
@@ -174,6 +175,14 @@ function pictured(el: Element, box: Edges, clips: ClipCache): Edges | null {
     ? shown
     : null;
 }
+
+/** A box in the window, where it stands on the page. */
+export const onPage = ({ left, top, right, bottom }: Edges): Box => ({
+  x: left + scrollX,
+  y: top + scrollY,
+  width: right - left,
+  height: bottom - top,
+});
 
 /** The page's parts where they stand now, and the area the picture holds. */
 function drawnParts(source: readonly SourceNode[]) {
@@ -192,6 +201,9 @@ function drawnParts(source: readonly SourceNode[]) {
   });
   const shown = drawn.flatMap((part) => part.shown ?? []);
   const page = document.documentElement;
+  // Where panes scroll all of it out of sight, the picture is of the page whole.
+  if (!shown.length)
+    shown.push(new DOMRect(-scrollX, -scrollY, page.clientWidth, page.scrollHeight));
   const x = Math.max(0, Math.min(...shown.map(({ left }) => left + scrollX)) - PAD);
   const y = Math.max(0, Math.min(...shown.map(({ top }) => top + scrollY)) - PAD);
   const right = Math.max(...shown.map((box) => box.right + scrollX)) + PAD;
@@ -204,11 +216,7 @@ function drawnParts(source: readonly SourceNode[]) {
   };
   let below = area.y + area.height + PAD;
   const parts = drawn.map(({ shown: box, ...part }) => {
-    if (box) {
-      const [left, top] = [box.left + scrollX, box.top + scrollY];
-      const [width, height] = [box.right - box.left, box.bottom - box.top];
-      return { ...part, seen: true, box: { x: left, y: top, width, height } };
-    }
+    if (box) return { ...part, seen: true, box: onPage(box) };
     const row = {
       x: area.x + PAD,
       y: below,
@@ -242,13 +250,21 @@ function placeOf(ids: readonly string[], anchor: Anchor | null, pass: ReadingPas
   return target?.element ?? ids.map((id) => elementById(id)).find(Boolean);
 }
 
+// The page's width once a resize has come to rest, since the page lays out anew at each
+// and drawing it takes a while.
+const resized = eventInvalidation(window, "resize");
+const pageWidth = Atom.make((get) => {
+  get(resized);
+  return document.documentElement.clientWidth;
+}).pipe(Atom.debounce("250 millis"));
 /** The page's picture and its parts, as it is drawn. */
 const pageAtom = Atom.make((get) => {
   const source = get(pageSourceDrawn.atom) ?? [];
+  get(pageWidth);
   return Effect.gen(function* () {
     const { parts, area } = drawnParts(source);
     const picture =
-      parts.length < 2 || !parts.some(({ seen }) => seen)
+      parts.length < 2
         ? null
         : yield* Effect.tryPromise(async () => asDataUrl((await pageImage(area)).blob));
     return {

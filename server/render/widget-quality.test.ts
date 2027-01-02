@@ -9,7 +9,12 @@ import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem, Path } from "effect";
 import { runMainCli } from "../commands/cli-test-helpers";
-import { addTestWidget, readWidgetFixture } from "../source/journey-test-helpers";
+import { writeFiles } from "../platform/fs-test-helpers";
+import {
+  addTestWidget,
+  GIVER_REGISTRY,
+  readWidgetFixture,
+} from "../source/journey-test-helpers";
 
 interface PackageCheckReport {
   readonly status: number;
@@ -53,6 +58,25 @@ const widgetFindings = (
     );
     return report.findings;
   });
+
+/** Declares the `throws-on-data` fixture as `<lf-rooms>`. */
+const roomsRegistry = (examples: { readonly examples?: unknown } = {}) => ({
+  $data: {
+    contracts: {
+      rooms: {
+        description: "The names of the rooms.",
+        schema: { type: "array", items: { type: "string" }, ...examples },
+      },
+    },
+  },
+  "lf-rooms": {
+    description: "Lists the rooms.",
+    attributes: { required: ["id"] },
+    content: "empty",
+    inputs: { rooms: { contract: "rooms", source: "source", property: "rooms" } },
+    example: '<lf-rooms id="rooms" source="rooms"></lf-rooms>',
+  },
+});
 
 describe("render/widget-quality (`package check --render`)", () => {
   it.live("reports missing-example advice and saves distinct screens per layout", () =>
@@ -154,6 +178,128 @@ describe("render/widget-quality (`package check --render`)", () => {
       assert.strictEqual(init.exitCode, 0, init.stderr || init.stdout);
       assert.deepStrictEqual(yield* widgetFindings(pkg, env), []);
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live(
+    "draws an example with its contract's first one, and says where there is none",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const tmp = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-wq-data-" });
+        const pkg = pathService.join(tmp, "package");
+        yield* writeFiles(pkg, {
+          "registry.json": JSON.stringify(roomsRegistry()),
+          "widgets/lf-rooms.js": yield* readWidgetFixture("throws-on-data"),
+        });
+        const env = {
+          XDG_STATE_HOME: pathService.join(tmp, "state"),
+          LEAF_BROWSER_EXECUTABLE: yield* chromiumExecutable,
+        };
+        assert.deepStrictEqual(
+          (yield* widgetFindings(pkg, env)).map((f) => [
+            f.code,
+            f.at,
+            f.values["contract"],
+          ]),
+          [["example-without-data", "<lf-rooms>", "rooms"]],
+        );
+
+        yield* writeFiles(pkg, {
+          "registry.json": JSON.stringify(
+            roomsRegistry({ examples: [["Attic", "Barn"]] }),
+          ),
+        });
+        const [thrown, ...others] = yield* widgetFindings(pkg, env);
+        assert.deepStrictEqual(others, []);
+        assert.strictEqual(thrown!.code, "unreadable-examples");
+        assert.include(String(thrown!.values["error"]), "no way to draw Attic, Barn");
+
+        yield* writeFiles(pkg, {
+          "registry.json": JSON.stringify(
+            roomsRegistry({ examples: [["Attic"], "Barn"] }),
+          ),
+        });
+        const wrong = yield* runMainCli(["package", "check", pkg], { env });
+        assert.deepStrictEqual(
+          (JSON.parse(wrong.stdout) as PackageCheckReport).findings.map((f) => f.code),
+          ["contract-example"],
+        );
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("holds the outputs a press publishes to the widget's declaration", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const tmp = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-wq-outputs-" });
+      const pkg = pathService.join(tmp, "package");
+      yield* writeFiles(pkg, {
+        "registry.json": JSON.stringify({
+          ...GIVER_REGISTRY,
+          "lf-untold": {
+            description: "Publishes outputs it never declared.",
+            content: "empty",
+            example: "<lf-untold></lf-untold>",
+          },
+        }),
+        "widgets/lf-giver.js": yield* readWidgetFixture("output-on-press"),
+        "widgets/lf-untold.js": yield* readWidgetFixture("output-on-press"),
+      });
+      const findings = yield* widgetFindings(pkg, {
+        XDG_STATE_HOME: pathService.join(tmp, "state"),
+        LEAF_BROWSER_EXECUTABLE: yield* chromiumExecutable,
+      });
+      assert.deepStrictEqual(
+        findings.map((f) => `${f.code} ${f.at} ${String(f.values["output"])}`).sort(),
+        [
+          "invalid-output <lf-giver id=giver> pick",
+          "invalid-output <lf-giver id=giver> picked",
+          "invalid-output <lf-untold> pick",
+          "invalid-output <lf-untold> picked",
+        ],
+      );
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live(
+    "fails a widget whose parts take no comment, since its prefixes leave them out",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const tmp = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-wq-parts-" });
+        const pkg = pathService.join(tmp, "package");
+        yield* addTestWidget(pkg, "lf-room", true);
+        yield* fs.writeFileString(
+          pathService.join(pkg, "widgets", "lf-room.js"),
+          yield* readWidgetFixture("picked-part"),
+        );
+        const registryPath = pathService.join(pkg, "registry.json");
+        const registry = JSON.parse(yield* fs.readFileString(registryPath)) as Record<
+          string,
+          Record<string, unknown>
+        >;
+        registry["lf-room"]!["visual"] = { prefixes: ["seat:"] };
+        yield* fs.writeFileString(registryPath, JSON.stringify(registry));
+
+        const findings = yield* widgetFindings(pkg, {
+          XDG_STATE_HOME: pathService.join(tmp, "state"),
+          LEAF_BROWSER_EXECUTABLE: yield* chromiumExecutable,
+        });
+        assert.deepStrictEqual(
+          findings
+            .filter(({ code }) => code === "visual-parts")
+            .map(({ severity, values }) => [severity, values["problems"]]),
+          [
+            [
+              "error",
+              [{ kind: "unadmitted-parts", parts: ["thing:sofa", "thing:table"] }],
+            ],
+          ],
+          JSON.stringify(findings),
+        );
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
   it.live("fails controls that throw when pressed without leaving the page", () =>

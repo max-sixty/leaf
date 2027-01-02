@@ -124,7 +124,13 @@ const bookmark = (/** @type {Record<string, string>} */ attrs) => ({
   attrs,
   children: [],
 });
-const props = { id: "walk", value: read(recording), children: [], readonly: false };
+const props = {
+  id: "walk",
+  attrs: {},
+  value: read(recording),
+  children: [],
+  readonly: false,
+};
 
 /** @param {(s: any) => void} steps @param {object & { initialView?: any }} [given] */
 const story = (steps, { initialView, ...given } = {}) => {
@@ -575,9 +581,9 @@ test("an image away from the playhead says when it was taken", () =>
     s.send("DecodedPicture", { id: "i1", viewed: true });
     s.send("SeekedTimeline", { time: 900 });
     s.send("DecodedPicture", { id: "i3", viewed: true });
-    assert.equal(s.says("selection"), "Image from 0.310 s");
+    assert.equal(s.says("caption"), "Image from 0.310 s");
     s.send("SeekedTimeline", { time: 310 });
-    assert.equal(s.says("selection"), "");
+    assert.equal(s.says("caption"), "");
     s.send("PressedEnd", { end: "last" });
     s.send("DecodedPicture", { id: "i5", viewed: false });
     assert.equal(s.says("missing-image"), "Image couldn’t be loaded");
@@ -643,7 +649,7 @@ test("a recording in a sample takes no press or key", () =>
       assert.equal(moment.attrs.disabled, "");
       const [timeline] = s.drawn("timeline");
       assert.equal(timeline.attrs.tabindex, "-1");
-      for (const name of ["play", "next", "zoom-in"])
+      for (const name of ["play", "next", "zoom-in", "image-zoom-in", "pace"])
         assert.equal(s.drawn(name)[0].attrs.disabled, "", name);
     },
     { readonly: true, children: [bookmark({ target: phase("click", "after") })] },
@@ -716,9 +722,7 @@ test("a recording taken out and put back in a later task keeps how the user look
     `</lf-trace>`;
   return mounted(markup, async (container, tree, parse) => {
     const pace = () =>
-      /** @type {HTMLSelectElement} */ (
-        container.querySelector(".lf-trace-pace select")
-      );
+      /** @type {HTMLSelectElement} */ (container.querySelector(".lf-trace-pace"));
     const says = () => [
       container.querySelector(".lf-trace-position")?.textContent,
       container.querySelector('[aria-current="true"]')?.getAttribute("aria-label"),

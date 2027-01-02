@@ -16,7 +16,8 @@ export interface OutputReading {
   readonly tag: string;
   readonly id: string;
   readonly output: string;
-  readonly contract: string;
+  /** The contract the tag declares for the output, or null where it declares no such. */
+  readonly contract: string | null;
   readonly value: unknown;
   readonly document?: string;
 }

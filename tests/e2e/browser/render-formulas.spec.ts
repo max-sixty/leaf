@@ -190,7 +190,8 @@ test(
       const row = page.locator("#cost math").filter({ hasText: name }).first();
       const box = await wordBox(row, name);
       const y = box.y + box.height / 2;
-      await select(page, [box.x + 0.5, y], [box.right + 0.5, y]);
+      // `select` rounds its start down, and a press before the term takes the formula.
+      await select(page, [box.x + 1, y], [box.right + 0.5, y]);
       await expect(field(name)).toBeVisible();
     };
     const write = async (name: string, words: string) => {
@@ -253,7 +254,7 @@ test(
 
     const box = await wordBox(page.locator("#objective math"), "J");
     const y = box.y + box.height / 2;
-    await select(page, [box.x + 0.5, y], [box.right + 0.5, y]);
+    await select(page, [box.x + 1, y], [box.right + 0.5, y]);
     await expect(field("J")).toBeVisible();
     await page.keyboard.press("c");
     await expect(field("J")).toBeFocused();

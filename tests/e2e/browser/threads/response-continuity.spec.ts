@@ -9,6 +9,7 @@ import {
   EDITOR_ROOTS,
   openDevtools,
   openPanelThread,
+  storedDraft,
   storedDraftText,
   writeField,
 } from "../../harness/actions.ts";
@@ -258,6 +259,8 @@ for (const composing of [false, true])
 
     const mirrors = async (words: string) => {
       const resting = await pose(editor);
+      // The server refuses the other tab's words while this tab's are on their way.
+      await storedDraft(page, `reply:${root}`);
       await writeDraftElsewhere(other, `reply:${root}`, words);
       await expect(editor).toHaveJSProperty("value", words);
       await expect(editor).toBeFocused();

@@ -1135,9 +1135,10 @@ test("unseen press focus stays hidden through Chromium's synchronous keydown fli
     duringKeydown = shownFocus(readAtom);
   };
   other.addEventListener("keydown", readDuring, { once: true });
-  key(other, "c");
+  key(other, "ArrowRight");
   assert.equal(duringKeydown, null);
-  await settled();
+  // On a busy page the next key can come before any timer, and acts on the ringed button.
+  other.dispatchEvent(new KeyboardEvent("keyup", { key: "ArrowRight", bubbles: true }));
   assert.equal(shownFocus(readAtom), other);
 });
 

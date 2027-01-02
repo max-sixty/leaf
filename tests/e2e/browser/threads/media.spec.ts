@@ -1542,10 +1542,9 @@ test(
     await expect(zoom).toHaveText("Fit");
     await zoom.tap();
     await expect(zoom).toHaveText("100%");
-    const beside = async () => {
-      const { x, y, height } = (await image.boundingBox())!;
-      await page.touchscreen.tap(x + 20, y + height + 60);
-    };
+    // One place for every tap, since an image just opened is still growing.
+    const { x, y, height } = (await image.boundingBox())!;
+    const beside = () => page.touchscreen.tap(x + 20, y + height + 60);
     await beside();
     await expect(viewer).toBeHidden();
     await page.locator("#shot").tap();

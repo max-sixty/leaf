@@ -18,7 +18,7 @@ import { ProcessInfo } from "../../platform/process-info";
 import { RefusedError } from "../../platform/refusals";
 import { providing, readEnv } from "../../platform/util";
 import { canonicalPath, fileStamp } from "../../storage/files";
-import type { ServedDoing } from "../../records/served-readings";
+import type { SessionCall } from "../../records/activity";
 import { makeClaudeTranscripts } from "../claude-transcript";
 import {
   type LiveTurn,
@@ -511,7 +511,7 @@ export const makeClaudeCodeRuntime = (spawnObserved: SpawnObserved) =>
     const doing = (
       harness: HarnessInstance,
       opened: DateTime.DateTime,
-    ): Effect.Effect<ServedDoing | null> =>
+    ): Effect.Effect<SessionCall | null> =>
       transcriptPath(harness.session).pipe(
         Effect.flatMap((path) =>
           path === undefined ? Effect.succeed(null) : readCalls(path, opened),

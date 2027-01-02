@@ -60,8 +60,8 @@ import {
   targetSurface,
 } from "../readings/resolved-target.js";
 import { focusedVisualPart } from "../state/visual-parts.js";
-import { draftAnchor, draftSends } from "../records/drafts.js";
-import { draftsAtom, putAwayDraftsAtom } from "../records/draft-editors.js";
+import { draftAnchor, draftSends, draftsAtom } from "../records/drafts.js";
+import { putAwayDraftsAtom } from "../records/draft-editors.js";
 import { projectionOriginsAtom } from "../records/projection/authored.js";
 import { currentProjectionAtom } from "../records/projection/state.js";
 import { answers } from "../state/projection/model.js";

@@ -427,10 +427,8 @@ const widgetDraftAtom = ({
   id,
   verb,
   unit,
-}: DraftKey): Atom.Writable<DraftReading | null, DraftWrite> => {
-  if (!id) throw new Error(`Draft needs the id of the widget whose "${verb}" it keeps`);
-  return draftByCtx(widgetDraft(id, verb, unit));
-};
+}: DraftKey): Atom.Writable<DraftReading | null, DraftWrite> =>
+  draftByCtx(widgetDraft(id, verb, unit));
 
 const DraftFamily = UiAtom.family(widgetDraftAtom, { name: "leaf/Draft" });
 

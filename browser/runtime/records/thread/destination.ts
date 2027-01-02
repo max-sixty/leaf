@@ -90,7 +90,7 @@ import { registered } from "../../lib/effect-helpers.js";
 import { isLocationWithin, focused, onLocationChange } from "../../dom/focus.js";
 import { presented } from "../../dom/geometry.js";
 import { ThreadDestinations } from "../app-services.js";
-import { draftsAtom } from "../draft-editors.js";
+import { draftsAtom } from "../drafts.js";
 import { draftedThreads, threadNamed, threadStateAtom } from "./state.js";
 import { threadsInPanel } from "./threads-in-panel.js";
 import { currentLocationThreadId, heldThread, threadIn } from "./focus.js";

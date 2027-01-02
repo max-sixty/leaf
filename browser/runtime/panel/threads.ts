@@ -13,7 +13,7 @@ import { counted } from "../lib/text-format.js";
 import { followFiling } from "../readings/passages.js";
 import { draftAnchor, draftSends, widgetHome } from "../records/drafts.js";
 import {
-  draftsAtom,
+  listedDraftsAtom,
   registerListedDraftDestination,
   type EditorDestination,
 } from "../records/draft-editors.js";
@@ -152,8 +152,8 @@ export const createThreads = Effect.gen(function* () {
   // of it, and its tooltip reads both whole. The rows read in the page's order, each
   // where the thread it starts or joins stands, and a search reads their subjects and
   // words.
-  // The list reads the drafts list (records/draft-editors.js, `draftsAtom`), which repaints
-  // it when a draft starts or stops holding words, not per keystroke. While the list
+  // The list reads the drafts list (records/draft-editors.js, `listedDraftsAtom`), which
+  // repaints it when a draft starts or stops holding words, not per keystroke. While the list
   // stands, a draft that joins it, as one another tab writes or a refusal hands back,
   // waits behind the notice that holds new threads (`notice`), and its press
   // draws it. The user asked for Drafts, in place of unsent words following the next
@@ -162,7 +162,7 @@ export const createThreads = Effect.gen(function* () {
   // to hold.
   function listedDrafts(get: AtomRead) {
     const sought = words(get);
-    const saved = get(draftsAtom);
+    const saved = get(listedDraftsAtom);
     const state = saved.length ? get(threadStateAtom) : null;
     const rows = saved.map((draft) => {
       const inThread = draft.part === "reply" || draft.part === "rewrite";
@@ -180,8 +180,8 @@ export const createThreads = Effect.gen(function* () {
         key: `draft:${draft.context}`,
         // A reply or rewrite whose thread the log no longer holds, as an undo takes
         // one back, or a widget's words while the page lacks it, says so in Leaf's
-        // voice. A press on it, or on a widget's words no box shows, moves the words to
-        // the page.
+        // voice. A press on it, or on the words of a widget with no box for them, moves
+        // the words to the page.
         gone: left || (inThread && !thread),
         about: thread
           ? threadName(thread)
@@ -246,7 +246,7 @@ export const createThreads = Effect.gen(function* () {
       const key = get(settleKeyAtom);
       if (key === null) return null;
       const { collection, gestured } = get(threadStateAtom);
-      const saved = get(draftsAtom);
+      const saved = get(listedDraftsAtom);
       if (collection.phase !== "ready") return null;
       const prev = Option.getOrUndefined(get.self<ThreadsBaseline | null>());
       const readOnce: AtomRead = (atom) => get.once(atom);
@@ -386,7 +386,10 @@ export const createThreads = Effect.gen(function* () {
   const bind = () =>
     registerListedDraftDestination((context): EditorDestination | null => {
       const host = panelNodes()?.host;
-      if (!host || !registry.get(draftsAtom).some((draft) => draft.context === context))
+      if (
+        !host ||
+        !registry.get(listedDraftsAtom).some((draft) => draft.context === context)
+      )
         return null;
       const row = () =>
         panel.shows("threads")

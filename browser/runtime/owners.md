@@ -85,7 +85,7 @@ where a package answers with the browser's own call instead.
 | Which keys move a caret, and whether a key is Select All                                                   | `dom/control-selectors.js` `CARET_KEYS`, `selectsAll`                                     |
 | Native and ARIA press selectors (all presses, or directly operable controls without wrappers)              | `dom/control-selectors.js` `PRESSES`, `DIRECT_PRESSES`                                    |
 | The text of a control's `<label>` and `aria-labelledby` labels, excluding the control's own options        | `dom/control-labels.js` `labelText`                                                       |
-| The keys that would make a command's press now, as a chip shows them                                       | `panel/page-keys/touch-controls.js` `pressesOf`                                           |
+| The keys that would make a command's press now                                                             | `panel/page-keys/touch-controls.js` `pressesOf`                                           |
 | A hint map's walk and choose rows                                                                          | `readings/key-badges/hints.js` `createHintSession`                                        |
 | Which control is the same one once a version draws it anew                                                 | `readings/control-name.js` `sameControl`                                                  |
 | Whether focus is in view or sliding into view                                                              | `readings/user-place.js` `focusPlace`                                                     |
@@ -135,6 +135,7 @@ where a package answers with the browser's own call instead.
 | Whether a box is at its scroll end                                                                         | `dom/scrolling.js` `atScrollEnd`, `SCROLL_SLACK`                                          |
 | The positions a box's scroll takes on each axis, its vertical limit, and whether a write would move it     | `shared/scroll-range.js` `scrollRange`, `scrollLimit`, `fromEnd`, `scrollMoves`           |
 | Everything a box scrolls through, on screen, wherever it is scrolled to                                    | `dom/geometry.js` `scrolledBox`                                                           |
+| What printing changes: which boxes open, what shrinks to fit, and which grounds print                      | `dom/printing.js`                                                                         |
 | When a box's scroll ends and whether the browser or Leaf's write moves it                                  | `dom/arrivals.js` `watchScrollEnds`, `browserScrolls` (_lint_)                            |
 | When the page shows Leaf's own scroll write, boxes anchored to what it moved included                      | `dom/arrivals.js` `scrollDrawn`                                                           |
 | Whether the reader's input has set a box scrolling                                                         | `dom/arrivals.js` `readerScrolls`                                                         |
@@ -171,6 +172,7 @@ where a package answers with the browser's own call instead.
 | Whether a name and value stand as one non-empty CSS custom-property declaration                            | `lib/css-property.js` `declaresCustomProperty`                                            |
 | A number that names an object in a key built of strings, the same at every ask                             | `base/ids.js` `objectIds`                                                                 |
 | Which of this tab's gestures still wait for their POST's answer                                            | `state/semantic-state.js` `sendingAtom`                                                   |
+| Whether anything the user did here can't get through to the log now                                        | `state/semantic-state.js` `unsentAtom`                                                    |
 | What the floating panel's empty field says, for how long, and what its end offers                          | `panel/field-readings.js` `readField`                                                     |
 | Who says a word a seat shows about the work, and the face it says it in                                    | `base/voice.js` `agentText`, `leafText`, `voicedNodes`                                    |
 | Words as a label reads them, a count with its noun, and a label opening a sentence                         | `lib/text-format.js` `labelWords`, `counted`, `capitalized`                               |
@@ -223,7 +225,7 @@ where a package answers with the browser's own call instead.
 | The draft a widget's verb keeps the user's words in                                                        | `records/drafts.js` `widgetDraft`                                                         |
 | Which of an action's detail fields holds the words the user wrote                                          | `state/registry-contract.js` `declaredWords`                                              |
 | A draft as every view of it reads it: its words, whether this tab is sending them                          | `records/drafts.js` `draftAtom`                                                           |
-| Which message drafts hold words or a drawing, for every view of drafts                                     | `records/draft-editors.js` `draftsAtom`                                                   |
+| Which message drafts hold words or a drawing, for every view of drafts                                     | `records/drafts.js` `draftsAtom`                                                          |
 | The box on screen showing a draft, and the listed drafts none shows (put away)                             | `records/draft-editors.js` `shownIn`, `putAwayDraftsAtom`                                 |
 | The draft a text field holds, which an error about that draft covers                                       | `records/draft-editors.js` `draftIn`                                                      |
 | Which questions a region of the page holds                                                                 | `records/work/place.js` `readWork`                                                        |

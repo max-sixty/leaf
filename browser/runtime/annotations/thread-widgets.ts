@@ -40,8 +40,8 @@ import {
   ThreadOutlets,
 } from "../records/thread/outlets.js";
 import { ThreadOutlet, OutletThreads } from "../records/thread/inline.js";
-import { draftAtom } from "../records/drafts.js";
-import { draftsAtom, putAwayDraftsAtom } from "../records/draft-editors.js";
+import { draftAtom, draftsAtom } from "../records/drafts.js";
+import { putAwayDraftsAtom } from "../records/draft-editors.js";
 import { standsFor } from "../dom/press.js";
 import { drawn, openMarkOutlet } from "../records/thread/destination.js";
 import { AnchoredCommentBox } from "./composing/box-view.js";

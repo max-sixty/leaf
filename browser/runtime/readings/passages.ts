@@ -1376,7 +1376,7 @@ const drawnHere = () => {
 export function drawnRuns(segments: readonly Segment[]) {
   const draws = drawnHere();
   const hidden = new Set(segments.filter(({ node }) => !draws(node)));
-  if (!hidden.size) return [{ piece: null, segments: [...segments] }];
+  if (!hidden.size) return [{ piece: null, segments }];
   const broken = new Set<Element | null>();
   for (const { node } of hidden) {
     let box = upFrom(node);

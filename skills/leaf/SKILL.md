@@ -246,10 +246,6 @@ Every command takes the page directory. If `leaf` is not on `PATH`, run `../../b
 from this file's directory (if missing, report an incomplete plugin). Install Bun if
 needed (`references/installing-bun.md`).
 
-Write paths out rather than in shell variables, join `leaf` only to `leaf` and `jq` with
-`&&` or `|`, and change the page with your edit tool. Otherwise your harness may stop to
-ask the user in the terminal, where they aren't while they use the page.
-
 If Leaf itself blocks what you need to do, explain how to the user and offer to file an
 issue in the Leaf repository with the improvement.
 

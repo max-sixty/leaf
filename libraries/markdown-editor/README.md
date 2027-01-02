@@ -8,6 +8,9 @@ shows the syntax where the caret is. The document stays the Markdown source.
 It draws headings, emphasis, links, images, lists, task lists, quotes, code blocks, rules,
 tables and formulas.
 
+There are no compatibility guarantees yet. Any release can change or remove any part of
+the package, so pin an exact version.
+
 ## Use
 
 ```sh

@@ -2589,7 +2589,9 @@ gallery/
                 <p class="bg-feature-elements">lf-age</p>
                 <h3>
                   <strong>Age</strong
-                  ><span class="bg-feature-detail">: how long ago, kept current</span>
+                  ><span class="bg-feature-detail"
+                    >: how far from now, kept current</span
+                  >
                 </h3>
               </hgroup>
               <p id="bg-age-line">
@@ -2598,10 +2600,15 @@ gallery/
                   >20 Nov 2026, 02:10 UTC</lf-age
                 >
               </p>
+              <p id="bg-age-day">
+                The sample move is on Saturday 30 January 2027
+                <lf-age id="bg-age-move" datetime="2027-01-30"></lf-age>
+              </p>
               <p id="bg-age-guide">
-                The line above holds the time its author wrote, and Leaf shows how long
-                ago that was. Rest the pointer on the age: the preview says when, in
-                your own zone. Select the line from “sample” to its end and press
+                The first line holds the time its author wrote, and Leaf shows how long
+                ago that was. The second counts days to or from a date. Rest the pointer
+                on the age: the preview says when, in your own zone. Select the first
+                line from “sample” to its end and press
                 <kbd>c</kbd>: the comment quotes the time as written, so it still finds
                 its passage after the age has grown.
               </p>

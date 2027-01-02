@@ -146,8 +146,9 @@ domain as the same site, so a site on one of those can show the page in a frame.
 A JSON route takes only a body declared `application/json`, which a browser sends to
 another origin only once that origin allows it, as only a live sample's routes do. Every
 response carries `X-Content-Type-Options: nosniff`, and the data and media routes serve
-only JSON and admitted image, video and audio types, so neither can become a script
-module. An SVG in page media answers under a `sandbox` policy, so it opens as a picture.
+only JSON and the types in `MEDIA_TYPES` (`source/urls.ts`), so neither can become a
+script module. An SVG in page media answers under a `sandbox` policy, so it opens as a
+picture.
 Every answer under a live sample's address carries the sandbox its frame has
 (`SAMPLE_POLICY`), so the sample keeps an origin of its own however it is opened.
 

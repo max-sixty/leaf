@@ -40,16 +40,19 @@
     "instructions": "Omit this slot for a deletion."
   },
   "lf-age": {
-    "description": "How long ago a moment was, as “12m ago”, kept current while the page is open: for a time the reader weighs by its age, such as when a check last ran.",
+    "description": "How far a moment or a day is from now, as “12m ago”, “today” or “in 23 days”, kept current while the page is open: for a time the reader weighs against now, such as when a check last ran or how long until a deadline.",
     "attributes": {
       "properties": {
-        "datetime": { "type": "string", "format": "date-time" }
+        "datetime": {
+          "type": "string",
+          "anyOf": [{ "format": "date-time" }, { "format": "date" }]
+        }
       },
       "required": ["datetime"]
     },
     "inline": true,
-    "instructions": "Set `datetime` to the moment, with its seconds and its zone. On the page Leaf shows the relative age under 30 days and the short calendar date from 30 days on, and pointing at it reads the clock time in the reader's zone. Inside the element, write the time in your own words, which a reader sees wherever no script runs, such as a static export or the file opened without Leaf. Where you leave it empty, a static export shows the clock time there, with its zone, and the file alone shows nothing. An age changes width as it grows, and whatever follows it on its line, or takes its width from it as a table's column does, moves then: end the line with the age, or reserve its room in the page's CSS, with `display: inline-block` and a `min-width`.",
-    "example": "<p>Last nightly import: <lf-age datetime=\"2026-11-24T02:10:00Z\">24 Nov, 02:10 UTC</lf-age></p>"
+    "instructions": "Set `datetime` to a date alone, such as `2027-01-30`, to count days on the reader's calendar: “yesterday”, “today”, “in 23 days”. Write the date itself beside the element or, where the count stands alone, inside it, since a count doesn't say which day it means. Or set it to a moment, with its seconds and its zone, which reads as an age, such as “12m ago” or “in 3h”, and as the short calendar date from 30 days either way. Pointing at it reads the date, and for a moment the clock time in the reader's zone. Words inside the element must be true on any day: a reader sees them wherever no script runs, such as a static export or the file opened without Leaf. Where you leave it empty, a static export shows a moment's clock time there, with its zone, and nothing for a date, and the file alone shows nothing. An age changes width as it grows, and whatever follows it on its line, or takes its width from it as a table's column does, moves then: end the line with the age, or reserve its room in the page's CSS, with `display: inline-block` and a `min-width`.",
+    "example": "<p>Last nightly import: <lf-age datetime=\"2026-11-24T02:10:00Z\">24 Nov, 02:10 UTC</lf-age></p>\n<p>Moving day is Saturday 30 January <lf-age datetime=\"2027-01-30\"></lf-age></p>"
   },
   "lf-icon": {
     "description": "An empty box in page layout that seats the icon, the floating panel's button, anchoring the expanded panel beside it instead of the window corner.",

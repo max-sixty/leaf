@@ -87,7 +87,6 @@ import {
   activeDraftRecord,
   draftAtom,
   draftHasContent,
-  draftHoldsWork,
   isReply,
   saveDraft,
 } from "./drafts.js";
@@ -206,8 +205,9 @@ export const inHandAtom = Atom.make((get) => {
 const inEmptyReply = (get: AtomRead, node: Element | null) => {
   const session = sessionAt(node);
   if (session === null || !isReply(session)) return false;
-  get(draftAtom(session));
-  return !draftHoldsWork(session);
+  return (
+    !activeDraft(get, session)?.text && get(sessionAtom(session)).uploading === null
+  );
 };
 
 type Dictation = {

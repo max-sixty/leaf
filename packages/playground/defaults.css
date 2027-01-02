@@ -650,26 +650,14 @@ lf-playground[controls="rail"] {
     align-items: center;
     gap: max(var(--lf-sp-2), var(--lf-target-min) - var(--lf-control-height))
       var(--lf-sp-2);
-    anchor-scope: --lf-playground-more;
 
     & > [data-lf-playground-submit] {
       white-space: normal;
     }
-    & > .lf-playground-more {
-      display: contents;
-
-      & > [popovertarget] {
-        anchor-name: --lf-playground-more;
-      }
-    }
-    /* Until Leaf draws the button that opens it. */
-    & > output[name] {
-      display: none;
-    }
   }
   /* What the page writes after the buttons, such as what came of a press, stands under
    * them and stays in view with them. */
-  :where(footer > :not(button, input, output, .lf-playground-more)) {
+  :where(footer > :not(button, input)) {
     order: 1;
     flex: 1 0 100%;
     box-sizing: border-box;
@@ -717,65 +705,6 @@ lf-playground[controls="rail"] {
     margin-block-start: var(--lf-sp-1);
     color: var(--lf-muted);
     font: var(--lf-font-small);
-  }
-}
-
-.lf-playground-said:popover-open {
-  position: fixed;
-  position-anchor: --lf-playground-more;
-  position-area: block-end span-inline-start;
-  position-try-fallbacks:
-    flip-block,
-    flip-inline,
-    flip-block flip-inline;
-  inset: auto;
-  box-sizing: border-box;
-  inline-size: min(26rem, 100dvw - 2 * var(--lf-sp-4));
-  max-block-size: 60dvh;
-  margin: var(--lf-sp-1) 0;
-  padding: var(--lf-sp-2) var(--lf-sp-3) var(--lf-sp-3);
-  overflow-y: auto;
-}
-.lf-playground-said > header {
-  display: flex;
-  align-items: center;
-  gap: var(--lf-sp-1);
-
-  & > p {
-    flex: 1;
-    margin: 0;
-  }
-}
-.lf-playground-said > output {
-  display: block;
-  margin-block-start: var(--lf-sp-1);
-  font: var(--lf-font-ui);
-
-  & output {
-    font: inherit;
-    font-weight: 600;
-  }
-}
-
-.lf-playground-said-with {
-  margin: var(--lf-sp-2) 0 0;
-  color: var(--lf-muted);
-  font: var(--lf-font-small);
-}
-
-@media print {
-  .lf-playground-said {
-    position: static;
-    display: block;
-    order: 1;
-    flex: 1 0 100%;
-    padding: 0;
-    border: 0;
-    background: none;
-  }
-  .lf-playground-more > [popovertarget],
-  .lf-playground-said > header > button {
-    display: none;
   }
 }
 
@@ -998,7 +927,7 @@ lf-playground[controls="rail"] {
     /* Long words after the buttons leave the settings their room, and scroll. A keyboard
      * leaves too little of the window for both them and the field it types in. */
     @scope (lf-playground[controls] > form:first-of-type > footer) to (lf-playground) {
-      :where(:scope > :not(button, input, output, .lf-playground-more, [hidden])) {
+      :where(:scope > :not(button, input, [hidden])) {
         display: var(--lf-playground-after, block);
         max-block-size: 5lh;
         overflow-y: auto;

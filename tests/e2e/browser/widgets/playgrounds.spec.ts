@@ -28,9 +28,7 @@ import { HELD_WIDGET, HELD_WIDGET_MODULE } from "../../harness/pages.ts";
 import { markEdges, parseRgb, samplePng, tokenColor } from "../../harness/rings.ts";
 import { leafPage, type ServedPage, type ServeFixture } from "../../harness/serve.ts";
 import {
-  allowClipboard,
   contentFrameOf,
-  copiedText,
   dwelt,
   expectNear,
   holdMatching,
@@ -1969,14 +1967,6 @@ test("unthemed rail playgrounds style buttons and checkboxes with Leaf faces", a
   await expect(checkbox).toBeFocused();
   await expect(checkbox).toHaveCSS("outline-style", "none");
   await expect(wrap).toHaveCSS("outline-style", "solid");
-
-  // The summary popover opens cleanly with Leaf's popover face on unthemed pages.
-  await page
-    .locator("#unthemed-rail button[popovertarget]:not([popovertargetaction])")
-    .click();
-  const said = page.locator(".lf-playground-said");
-  await expect(said).toBeVisible();
-  await expect(said).toHaveCSS("background-color", card);
 });
 
 test("scene trigger buttons wear a framed face beside scene radios and stack on a phone", async ({
@@ -4446,9 +4436,8 @@ for (const controls of ["top", "rail"] as const) {
 <lf-playground id="tall" controls="${controls}" data-width="available"><form>${settings}<footer><button>Use these settings</button><button type='reset'>Reset</button><output name="summary">Set <output for='s0'></output> then ${outputs}.</output></footer></form><div>${"<p>The preview runs past the window.</p>".repeat(60)}</div></lf-playground></lf-group>`,
     );
     const form = page.locator("#tall > form");
-    const sentence = page.locator("#tall output[name=summary]");
     const send = btn(page, "Use these settings");
-    const more = page.locator("#tall footer [popovertarget]").first();
+    const reset = btn(page, "Reset");
     let box = { x: 0, y: 0, width: 0, height: 0 };
     let lastHeight = 0;
     for (const [width, height] of [
@@ -4463,18 +4452,13 @@ for (const controls of ["top", "rail"] as const) {
       box = await boxOf(form);
       expect(box.y).toBeGreaterThanOrEqual(0);
       expect(box.y + box.height).toBeLessThanOrEqual(height);
-      for (const part of [send, more]) {
+      for (const part of [send, reset]) {
         expect(await isInWindow(part)).toBe(true);
         expect(await isUncovered(part)).toBe(true);
       }
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
       ).toBe(true);
-      await page.getByLabel("Setting 23", { exact: true }).press("ArrowRight");
-      await more.click();
-      expect(await isInWindow(sentence)).toBe(true);
-      expect(await isUncovered(sentence.locator("output").last())).toBe(true);
-      await more.click();
     }
     expect((await boxOf(page.locator("#tall > div"))).y).toBeLessThan(box.y);
     expect(box.height).toBeLessThanOrEqual(lastHeight / 2 + 1);
@@ -4634,7 +4618,7 @@ for (const [source, control] of [
   });
 }
 
-test("the words the agent gets open from the buttons, and move nothing", async ({
+test("the words the agent gets stand under the buttons, and are sent as they stand", async ({
   page,
   serve,
 }) => {
@@ -4649,31 +4633,13 @@ test("the words the agent gets open from the buttons, and move nothing", async (
     ),
   );
   await openPage(page, served.url);
-  const bar = page.locator("#radius > form");
   const words = page.locator("#radius output[name=summary]");
-  const more = bar.locator("footer [popovertarget][aria-expanded]");
+  const send = page.getByRole("button", { name: "Use it" });
   await page.getByLabel("Radius", { exact: true }).fill("9");
-  await expect(words).toBeHidden();
-  const [bounds, button] = [await bar.boundingBox(), await more.boundingBox()];
-  await more.click();
   await expect(words).toHaveText("Round it by 9 px.");
-  await expect(words).toBeVisible();
-  await expect(page.getByText("With the value of every choice.")).toBeVisible();
-  await expect(more).toHaveAttribute("aria-expanded", "true");
-  expect([await bar.boundingBox(), await more.boundingBox()]).toEqual([bounds, button]);
-  await allowClipboard(page.context());
-  expect(await copiedText(bar.getByRole("button", { name: "Copy" }))).toBe(
-    "Round it by 9 px.",
-  );
-  await page.keyboard.press("Escape");
-  await expect(words).toBeHidden();
-  await expect(more).toBeFocused();
-  await page.emulateMedia({ media: "print" });
-  await expect(words).toBeVisible();
-  await expect(more).toBeHidden();
-  await page.emulateMedia({ media: null });
-  // Shut, they are sent whole.
-  await page.getByRole("button", { name: "Use it" }).click();
+  const [button, line] = [await boxOf(send), await boxOf(words)];
+  expect(line.y).toBeGreaterThanOrEqual(button.y + button.height);
+  await send.click();
   await expect
     .poll(async () =>
       (await served.readEvents()).findLast(({ verb }) => verb === "choose"),

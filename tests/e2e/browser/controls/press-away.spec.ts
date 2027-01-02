@@ -427,34 +427,6 @@ test("a touch that folds a pin's actions presses nothing under it", async ({
   await context.close();
 });
 
-test("a touch that closes the words a playground sends presses nothing under it", async ({
-  browser,
-  serve,
-}) => {
-  const served = await serve(
-    leafPage(
-      "Kitchen",
-      '<p><label><input id="agree" type="checkbox"> Agree</label></p>' +
-        '<lf-group id="ask"><h2>Which kitchen?</h2><lf-playground id="kitchen" controls="top">' +
-        '<form><label>Tap <input name="tap" value="Brass"></label><footer><button>Send</button>' +
-        '<output name="summary">Fit <output for="tap"></output>.</output></footer></form>' +
-        "</lf-playground></lf-group>",
-    ),
-  );
-  const context = await browser.newContext(PHONE);
-  const page = await openPage(await context.newPage(), served.url);
-  const agree = page.locator("#agree");
-  const words = page.locator(".lf-playground-said");
-  await page.getByRole("button", { name: /^What .* gets$/ }).tap();
-  await expect(words).toBeVisible();
-  await page.touchscreen.tap(...(await center(agree)));
-  await expect(words).toBeHidden();
-  await expect(agree).not.toBeChecked();
-  await page.touchscreen.tap(...(await center(agree)));
-  await expect(agree).toBeChecked();
-  await context.close();
-});
-
 test(
   "an icon the page seats puts the menu away by its own press",
   { tag: "@webkit" },

@@ -876,13 +876,19 @@ export function capturePlace(region: ReadingRegion | null = null): ReadingPlace 
       break;
     }
     // What the edge cuts in the reader's column is what they see there, ahead of the line
-    // below it, which stands for it where the node is gone.
+    // below it. The section around a drawing stands for it where the node is gone, and the
+    // line only where no section does.
     const x = column.xs[0] as number;
-    const drawing = drawnAt(column, box, x, boxTop) ?? paneAbove(box, x, boxTop, foot);
-    // The section the first block stands in, or the drawing where no block is on screen,
-    // kept only until a line supplies its own: a page with nothing quotable on screen
-    // still has somewhere to land.
-    section ??= drawing && closestAcross(drawing.box, ADDRESSABLE);
+    const cut = drawnAt(column, box, x, boxTop);
+    const drawing = cut ?? paneAbove(box, x, boxTop, foot);
+    const around = drawing && closestAcross(drawing.box, ADDRESSABLE);
+    if (cut && around) {
+      section = around;
+      landmark = null;
+    }
+    // The section the first block stands in, kept only until a line supplies its own: a
+    // page with nothing quotable on screen still has somewhere to land.
+    section ??= around;
     if (section)
       view = {
         ...view,
@@ -919,9 +925,9 @@ export function capturePlace(region: ReadingRegion | null = null): ReadingPlace 
           },
       );
     if (drawing) {
-      const { box: node, ...cut } = drawing;
+      const { box: node, ...at } = drawing;
       named = node;
-      view[DRAWN_PLACE] = { node: new WeakRef(node), ...cut };
+      view[DRAWN_PLACE] = { node: new WeakRef(node), ...at };
     }
   }
   const holdsNamed = named && isWithin(named, currentLocation);
@@ -1046,6 +1052,18 @@ function landmarkOf(view: ReadingPlace) {
 // stands for meanwhile.
 export const passageUndrawn = (view: ReadingPlace) =>
   Boolean(view.quote) && !focusedPlace(view) && !passageOf(view);
+// Whether the section a place on the page names stands where it did, and reaches the landing
+// edge again where the edge was in it: one still empty, whose script has yet to draw it, can
+// start where it did and end above.
+export function sectionStands(view: ReadingPlace) {
+  const section = sectionOf(view);
+  const band = landingBand(pageScroller);
+  if (!section || !band) return false;
+  return (
+    Math.abs(section.top() - band.top - section.was) <= SCROLL_SLACK &&
+    (section.was > 0 || shownBox(section.node).bottom > band.top)
+  );
+}
 export const placeNode = (view: ReadingPlace) => landmarkOf(view)?.node ?? null;
 // How far below its box's landing edge a place's landmark stands now, or null.
 export function placeOffset(view: ReadingPlace, region: ReadingRegion | null = null) {

@@ -1,11 +1,12 @@
-/** A page whose script fetches its data and then draws it keeps the reader's place as
- *  that script is saved or its data corrected, and a reader who scrolls before it has
- *  drawn stays where they went. */
+/** A page whose script fetches its data and then draws it keeps the reader's place, in
+ *  words or halfway down a chart, as that script is saved or its data corrected, and a
+ *  reader who scrolls before it has drawn stays where they went. */
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage } from "../../harness/serve.ts";
 import { holdRoutes, openPage, rendered, waitUntilReady } from "../../harness/waits.ts";
+import { drainBrowserErrors } from "../../harness/watches.ts";
 
 const SOURCE = leafPage(
   "Vitals",
@@ -86,3 +87,47 @@ test(
     expect(Math.abs((await top()) - before)).toBeLessThanOrEqual(2);
   },
 );
+
+// Halfway down a tall chart no words are in the window; with a short one the text below it
+// is, and doesn't stand for the chart.
+for (const height of [2400, 600])
+  test(
+    `a reload returns to halfway down a chart ${height}px tall`,
+    { tag: ["@firefox", "@webkit"] },
+    async ({ page, serve }) => {
+      const source = leafPage(
+        "Tides",
+        `<h1>Tides</h1>${"<p>How the tides were read.</p>".repeat(30)}
+<figure id="chart"></figure>
+${Array.from({ length: 60 }, (_, note) => `<p>Note ${note} on the tides.</p>`).join("")}`,
+        { head: '<script type="module" src="/page/chart.js"></script>' },
+      );
+      const draw = `const { height } = await (await fetch("/page/chart.json")).json();
+document.getElementById("chart").innerHTML =
+  \`<svg width="600" height="\${height}"><rect width="600" height="\${height}"/></svg>\`;`;
+      const served = await serve(source, {
+        files: { "page/chart.js": draw, "page/chart.json": JSON.stringify({ height }) },
+      });
+      await openPage(page, served.baseUrl);
+      const chart = page.locator("#chart svg");
+      const top = () => chart.evaluate((at) => at.getBoundingClientRect().top);
+      await chart.evaluate((at, by) => {
+        scrollBy(0, at.getBoundingClientRect().top + by);
+      }, height / 2);
+      await rendered(page);
+      const before = await top();
+
+      await page.evaluate(() => Reflect.set(window, "held", true));
+      fs.writeFileSync(
+        path.join(served.pageDir, "page/chart.js"),
+        `${draw}\n// Saved.`,
+      );
+      await page.waitForFunction(() => !Reflect.get(window, "held"));
+      await expect(chart).toBeVisible();
+      await waitUntilReady(page);
+      await rendered(page);
+      // The chart pushes down the text that stood in its room until it drew.
+      drainBrowserErrors(page, { code: "moved-without-input" });
+      expect(Math.abs((await top()) - before)).toBeLessThanOrEqual(2);
+    },
+  );

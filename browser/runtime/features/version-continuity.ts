@@ -105,6 +105,7 @@ import {
   passageUndrawn,
   placeNode,
   placeOffset,
+  sectionStands,
   rawOffsetFits,
   readingBlock,
   restorePlace,
@@ -421,27 +422,42 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
     if (currentIntent()) restoreOnceDrawn(reading, currentIntent);
   }
 
-  // An arrival's view can name words the page's own script has yet to draw, as one that
-  // fetches its data first does. Each change of the page's size until they stand looks
-  // for them, and the reader's own input ends the wait. New data can have reworded them, so
-  // their section stands for them once it has grown enough to stand where it did.
+  // An arrival's view can name words or a drawing the page's own script has yet to draw, as
+  // one that fetches its data first does. Each change of the page's size until they stand
+  // looks for them, and the reader's own input ends the wait. New data can have reworded
+  // the words, so their section stands for them once it has grown to stand where it did.
   function restoreOnceDrawn(view: CapturedView, currentIntent: UserIntent) {
     restoreView(view, currentIntent);
     const { page } = view;
-    const undrawn = () => currentIntent() && page && passageUndrawn(page);
-    if (!undrawn()) return;
-    let stood = false;
+    if (!page?.element && !page?.quote) return;
+    let stood = sectionStands(page);
+    const waits = () =>
+      currentIntent() &&
+      !page.start &&
+      !page.end &&
+      (page.quote ? passageUndrawn(page) : !stood);
+    if (!waits()) return;
+    // Until then the browser would hold still what follows the section, and move the page
+    // as the section fills, in WebKit after this has put it back.
+    const { style } = pageScroller as HTMLElement;
+    const anchored = style.overflowAnchor;
+    if (!stood) style.overflowAnchor = "none";
+    const end = () => {
+      drawing.disconnect();
+      unhear();
+      if (style.overflowAnchor === "none") style.overflowAnchor = anchored;
+    };
     const drawing = sizeObserver(() => {
-      const waits = undrawn();
-      if (!waits) drawing.disconnect();
-      if (!currentIntent()) return;
-      if (waits && (stood || placeOffset(page!) === null)) return;
-      restoreView(view, currentIntent);
-      stood =
-        Math.abs(Number(placeOffset(page!)) - Number(page!.elementTop)) <= SCROLL_SLACK;
+      const waited = waits();
+      if (currentIntent() && (!waited || (!stood && placeOffset(page) !== null))) {
+        restoreView(view, currentIntent);
+        stood = sectionStands(page);
+      }
+      if (!waits()) end();
     });
+    const unhear = onUserInput(end);
     drawing.observe(pageDocument());
-    whileOpen(() => drawing.disconnect());
+    whileOpen(end);
   }
 
   // A whole view's restore puts back the region the user works first, so that a box two

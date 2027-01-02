@@ -1163,3 +1163,170 @@ test("a scroller reclassifies when an ancestor changes its style", async ({
   await expect(box).not.toHaveAttribute("data-lf-scroll-direction", "ltr");
   await expect(box).not.toHaveAttribute("data-lf-more-after", "");
 });
+
+test(
+  "available media blocks align to prose while they fit right, and elastic blocks stay full width",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const files: Record<string, string> = {};
+    const imgFile = (w: number, h: number, color: string) => {
+      const svg = solidSvg(w, h, color);
+      files[mediaPath(svg)] = svg;
+      return mediaPath(svg);
+    };
+    const photo820 = imgFile(820, 276, "#d2dceb");
+    const retina1640 = imgFile(1640, 552, "#ebd7cd");
+    const drawing = (id: string, width: number, attrs = "") =>
+      `<svg id="${id}" class="lf-drawing" width="${width}" height="276" viewBox="0 0 ${width} 276" role="img" aria-label="${id}"${attrs}><rect class="box" x="1" y="1" width="${width - 2}" height="274" rx="6"/></svg>`;
+    const served = await serve(
+      leafPage(
+        "Natural media widths",
+        `
+<h1 id="title">Natural media widths</h1>
+<p id="prose">Prose at the reading measure.</p>
+<div id="room" data-width="available">Full available room.</div>
+<lf-group id="q-draw" label="Check the 820px drawing">
+  <h2>Check the 820px drawing</h2>
+  <figure id="fig-820" data-width="available">
+    <div class="lf-scroll">${drawing("svg-820", 820)}</div>
+    <figcaption id="cap-820">Caption aligned with prose when 820px fits to the right.</figcaption>
+  </figure>
+  <lf-options id="q-draw-opts"><lf-option id="q-draw-ok">Looks good</lf-option></lf-options>
+</lf-group>
+<figure id="fig-600" data-width="available">
+  ${drawing("svg-600", 600)}
+  <figcaption id="cap-600">Narrower than the column.</figcaption>
+</figure>
+<figure id="fig-1200" data-width="available">
+  <div class="lf-scroll">${drawing("svg-1200", 1200)}</div>
+  <figcaption id="cap-1200">Borrows only the left margin it needs when wider than right room.</figcaption>
+</figure>
+<figure id="fig-1400" data-width="available">
+  <div class="lf-scroll">${drawing("svg-1400", 1400)}</div>
+</figure>
+<figure id="fig-vb-880" data-width="available">
+  <div class="lf-scroll"><svg id="svg-vb-880" class="lf-drawing" viewBox="0 0 880 282" role="img" aria-label="viewBox-only drawing"><rect class="box" x="1" y="1" width="878" height="280" rx="6"/></svg></div>
+  <figcaption id="cap-vb-880">viewBox-only drawing aligns with prose at its coordinate width.</figcaption>
+</figure>
+<svg id="bare-svg-vb-840" class="lf-drawing" viewBox="0 0 840 270" role="img" aria-label="Bare viewBox-only drawing" data-width="available"><rect class="box" x="1" y="1" width="838" height="268" rx="6"/></svg>
+<div id="scroll-820" class="lf-scroll" data-width="available">${drawing("svg-scroll-820", 820)}</div>
+<figure id="fig-retina" data-width="available">
+  <a href="${retina1640}"><picture><source srcset="${retina1640}"><img id="img-retina" src="${retina1640}" width="820" height="276" alt="2x Retina capture"></picture></a>
+  <figcaption id="cap-retina">Picture wrapper with source element.</figcaption>
+</figure>
+<img id="bare-img" src="${photo820}" width="820" height="276" alt="Bare 820px capture" data-width="available">
+<figure id="fig-override-inline" data-width="available" style="--lf-natural-width: 900px">
+  ${drawing("svg-override-inline", 820)}
+</figure>
+<figure id="fig-override-css" data-width="available">
+  ${drawing("svg-override-css", 820)}
+</figure>
+<figure id="fig-fluid" data-width="available">
+  <svg id="svg-fluid" class="lf-drawing" width="100%" viewBox="0 0 820 276" role="img" aria-label="Fluid SVG"><rect class="box" x="1" y="1" width="818" height="274" rx="6"/></svg>
+</figure>
+<figure id="fig-scripted" data-width="available">
+  <svg id="svg-scripted" class="lf-drawing" role="img" aria-label="Script-sized chart"><rect class="box" x="1" y="1" width="100" height="100" rx="6"/></svg>
+</figure>
+<script>
+  const fig = document.getElementById("fig-scripted");
+  const svg = document.getElementById("svg-scripted");
+  const fit = () => {
+    const w = String(Math.round(fig.clientWidth));
+    if (svg.getAttribute("width") !== w) svg.setAttribute("width", w);
+  };
+  new ResizeObserver(fit).observe(fig);
+  fit();
+</script>
+`,
+        {
+          head: "<style>#fig-override-css { --lf-natural-width: 900px; }</style>",
+        },
+      ),
+      { files },
+    );
+    await openPage(page, served.url);
+
+    const ids = [
+      ...(["prose", "room", "q-draw", "fig-820", "cap-820"] as const),
+      ...(["fig-600", "cap-600", "fig-1200", "cap-1200", "fig-1400"] as const),
+      ...(["fig-vb-880", "cap-vb-880", "bare-svg-vb-840", "scroll-820"] as const),
+      ...(["fig-retina", "cap-retina", "bare-img"] as const),
+      ...([
+        "fig-override-inline",
+        "fig-override-css",
+        "fig-fluid",
+        "fig-scripted",
+      ] as const),
+    ];
+
+    // Starting at 390px also verifies `#fig-scripted` grows back after narrowing.
+    for (const width of [390, 1440, 1920]) {
+      await test.step(`${width}px`, async () => {
+        await resized(page, width, 900);
+        const at = await boxes(page, ids);
+        const proseLeft = at.prose.left;
+        const proseWidth = at.prose.width;
+        const roomLeft = at.room.left;
+        const roomRight = at.room.right;
+        const roomWidth = at.room.width;
+        const rightRoom = roomRight - proseLeft;
+
+        // Expected box for a natural width `nw` under `layouts.css` breakout rules.
+        const expected = (nw: number) => {
+          const w = Math.max(proseWidth, Math.min(nw, roomWidth));
+          const left = proseLeft + Math.min(0, rightRoom - w);
+          return { width: w, left };
+        };
+
+        for (const [id, nw] of [
+          ["fig-600", 600],
+          ["fig-820", 820],
+          ["fig-1200", 1200],
+          ["fig-1400", 1400],
+          ["fig-vb-880", 880],
+          ["bare-svg-vb-840", 840],
+          ["scroll-820", 820],
+          ["fig-retina", 820],
+          ["bare-img", 820],
+          ["fig-override-inline", 900],
+          ["fig-override-css", 900],
+        ] as const) {
+          const want = expected(nw);
+          expectNear(at[id].width, want.width, 1.5, `${id}.width`);
+          expectNear(at[id].left, want.left, 1.5, `${id}.left`);
+        }
+
+        // Bare SVG and img keep their intrinsic aspect ratio (not 150px contain fallback).
+        if (width >= 1440) {
+          expectNear(at["bare-svg-vb-840"].height, 270, 1.5, "bare-svg-vb-840.height");
+          expectNear(at["bare-img"].height, 276, 1.5, "bare-img.height");
+        }
+
+        // Captions line up with their figure's start edge and stay within prose measure.
+        for (const [fig, cap] of [
+          ["fig-600", "cap-600"],
+          ["fig-820", "cap-820"],
+          ["fig-1200", "cap-1200"],
+          ["fig-vb-880", "cap-vb-880"],
+          ["fig-retina", "cap-retina"],
+        ] as const) {
+          expectNear(at[cap].left, at[fig].left, 1.5, `${cap}.left`);
+          expect(at[cap].width, `${cap}.width`).toBeLessThanOrEqual(proseWidth + 1.5);
+        }
+
+        // Enclosing flow only grows to its 820px figure, not to the window edge.
+        await expect
+          .poll(async () => (await page.locator("#q-draw").boundingBox())!.width)
+          .toBeCloseTo(expected(820).width, 0);
+
+        // Elastic blocks (percentage-width SVG and script-sized chart) stay full available width.
+        for (const id of ["fig-fluid", "fig-scripted"] as const) {
+          expectNear(at[id].left, roomLeft, 1.5, `${id}.left`);
+          expectNear(at[id].width, roomWidth, 1.5, `${id}.width`);
+        }
+
+        expect(await rootOverflow(page)).toBe(0);
+      });
+    }
+  },
+);

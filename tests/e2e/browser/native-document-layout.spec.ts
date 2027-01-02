@@ -120,7 +120,7 @@ test("a question's words keep the column beside a wider block", async ({
         `<div>${q("kept", ev("kept"))}</div>` +
         `<details open><summary>More</summary><section id="disclosed"><h2 id="disclosed-head">Held in a disclosure</h2>${ev("disclosed")}</section></details>`,
     ),
-    { events: [commentOn("disclosed-head")] },
+    { events: [commentOn("holds"), commentOn("disclosed-head")] },
   );
   await openPage(page, served.url);
   await resized(page, 1728, 900);

@@ -1444,7 +1444,7 @@ test("hidden deck card annotations stay withheld", async ({ page, serve }) => {
 
   await (await threadRow(page, "c1")).click();
   await expect(page.locator("#card-one")).toBeVisible();
-  await expect(row("card-one").locator(".lf-margin-entry:visible")).toHaveCount(2);
+  await expect(row("card-one").locator(".lf-margin-entry:visible")).toHaveCount(1);
   await expect(row("card-two")).toBeHidden();
   await expect(row("card-three")).toBeHidden();
 

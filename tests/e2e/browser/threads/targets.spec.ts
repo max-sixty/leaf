@@ -747,7 +747,6 @@ test("the agent opens a thread on an item the page drew, and it follows the item
   await expect(label).toContainText("Current plan");
   expect(await threadsTargets.call("anchorReading", page, String(id))).toEqual({
     kind: "element",
-    exact: true,
     status: "exact",
   });
 });
@@ -790,7 +789,7 @@ test("a changed datum keeps its old words open when its label changes", async ({
   );
   expect(
     await threadsTargets.call("anchorReading", page, String(comment["id"])),
-  ).toEqual({ kind: "element", exact: false, status: "fallback" });
+  ).toEqual({ kind: "element", status: "fallback" });
 
   const card = await openFromThreads(page, String(comment["id"]));
   const quote = card.locator(".lf-thread-quote");

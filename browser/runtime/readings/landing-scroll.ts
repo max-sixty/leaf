@@ -234,12 +234,13 @@ const untilClear = (move: () => boolean) => void (move() && move());
 // side list's run of a group's label and a tab keeps the room the tab's ring needs
 // (lf-tabs.js, `showTab`), and a diff's words clear the numbers that stick over them.
 function scrollMargin(where: Destination, side: MarginSide = "Top"): number {
-  if (!(where instanceof Range))
-    return (
-      Number.parseFloat(
-        getComputedStyle(where).getPropertyValue(`scroll-margin-${side.toLowerCase()}`),
-      ) || 0
-    );
+  if (!(where instanceof Range)) {
+    const style = getComputedStyle(where);
+    const read = (name: string) => Number.parseFloat(style.getPropertyValue(name)) || 0;
+    const margin = read(`scroll-margin-${side.toLowerCase()}`);
+    // Its scroll margin has the ring's room only once it has focus (element-marks.css).
+    return side === "Top" ? Math.max(margin, read("--lf-landing-clear")) : margin;
+  }
   const edge = (node: Node, at: number) => {
     const element = [node.childNodes[at], node, node.parentElement].find(
       (part) => part instanceof Element,

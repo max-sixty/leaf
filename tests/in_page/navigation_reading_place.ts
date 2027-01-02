@@ -20,7 +20,7 @@ import {
   shownBox,
 } from "/runtime/check-api.js";
 import { scrollIntoView, shownWindow } from "/runtime/leaf.js";
-import { landingTop, landOn, band as pageBand } from "./landing.js";
+import { landingTop, landOn, band as pageBand, roomAbove } from "./landing.js";
 
 type Region = NonNullable<ReturnType<typeof readingRegionFor>>;
 type Place = NonNullable<ReturnType<typeof capturePlace>>;
@@ -198,7 +198,7 @@ export function restoreConcealed(
 }
 
 /** Whether the opening of `target` clears the landing band of `scroller`, or the
- *  page's with none: at the band's top less its scroll margin with `exact`, or within
+ *  page's with none: at the band's top less the room it keeps with `exact`, or within
  *  that margin of it. */
 export function aligned(
   target: string,
@@ -209,7 +209,7 @@ export function aligned(
   const box = scroller ? find(scroller) : document.scrollingElement;
   if (!box) throw new Error("the page has no scroller");
   const offset = shownBox(item).top - bandOf(box).top;
-  const margin = Number.parseFloat(getComputedStyle(item).scrollMarginTop) || 0;
+  const margin = roomAbove(item);
   return exact ? Math.abs(offset - margin) < 2 : offset > -2 && offset < margin + 2;
 }
 
@@ -305,7 +305,7 @@ export function landLongerThanPane() {
   landOn(box);
   return {
     before,
-    room: Number.parseFloat(getComputedStyle(box).scrollMarginTop),
+    room: roomAbove(box),
     pane: pane.scrollTop,
     seen: seenHeight(box),
     top: Math.round(box.getBoundingClientRect().top),
@@ -358,7 +358,7 @@ export function landBesideThePanel() {
   const stuck = document.createElement("button");
   stuck.textContent = "Stuck";
   stuck.style.cssText =
-    "position:absolute;left:20px;width:80px;height:30px;margin:0;scroll-margin-top:-12px";
+    "position:absolute;left:20px;width:80px;height:30px;margin:0;--lf-head-inset:0px";
   document.body.append(stuck);
   stuck.style.top = `${scrollY + band.bottom + 2 - 30}px`;
   stuck.focus({ preventScroll: true });

@@ -19,10 +19,20 @@ export function band(): { top: number; bottom: number } {
   return { top: shown.top, bottom: shown.bottom };
 }
 
+/** The room a landing keeps above `target`: its scroll margin, or what Leaf gives every
+ *  box where that is more (`--lf-landing-clear`, element-marks.css). */
+export function roomAbove(target: Element): number {
+  const style = getComputedStyle(target);
+  return Math.max(
+    Number.parseFloat(style.scrollMarginTop),
+    Number.parseFloat(style.getPropertyValue("--lf-landing-clear")),
+  );
+}
+
 /** Where the page lands the top of `target` in the window: the top of its band, past the
  *  room `target` keeps above it. */
 export function landingTop(target: Element): number {
-  return band().top + Number.parseFloat(getComputedStyle(target).scrollMarginTop);
+  return band().top + roomAbove(target);
 }
 
 /** Run `then` once, before the next trip's first frame. A trip adds its return stop and

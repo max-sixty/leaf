@@ -2649,6 +2649,25 @@ ${context}
     ).toBeFocused();
   });
 
+  test(
+    "slides the page snaps fill their box",
+    { tag: ["@firefox", "@webkit"] },
+    async ({ page, serve }) => {
+      const { url } = await serve(
+        leafPage(
+          "Slides",
+          `<h1>Slides</h1><div id="slides"><section>One</section><section id="two">Two</section><section>Three</section></div>`,
+          {
+            head: "<style>#slides { height: 400px; overflow-y: auto; scroll-snap-type: y mandatory } #slides section { height: 400px; margin: 0; scroll-snap-align: start }</style>",
+          },
+        ),
+      );
+      await openPage(page, url);
+      await page.evaluate(() => document.querySelector("#slides")!.scrollTo(0, 360));
+      await scrollSettled(page, "#slides");
+      expect(await page.locator("#slides").evaluate((box) => box.scrollTop)).toBe(400);
+    },
+  );
   test("align in the panel stays there without travel", async ({ page, serve }) => {
     const served = await serve(ALIGN_CURRENT_PAGE, {
       events: Array.from({ length: 8 }, (_, i) => ({

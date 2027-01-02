@@ -330,9 +330,13 @@ test("the caret goes through the spaces that indent a line, and moves no word", 
   page,
   serve,
 }) => {
-  const words = "- buy milk\n  and eggs\n\n> - Ada\n>   and Lin\n\n- run\n\n  ```\n  npm test\n  ```";
+  const words =
+    "- buy milk\n  and eggs\n\n> - Ada\n>   and Lin\n\n- run\n\n  ```\n  npm test\n  ```";
   const served = await serve(
-    leafPage("Drafts", `<h1>Drafts</h1><lf-draft id="d"><pre>${words}</pre></lf-draft>`),
+    leafPage(
+      "Drafts",
+      `<h1>Drafts</h1><lf-draft id="d"><pre>${words}</pre></lf-draft>`,
+    ),
   );
   await page.addInitScript(EDITOR_ROOTS);
   await openPage(page, served.url);
@@ -363,7 +367,10 @@ test("a code block shows both its fences while the caret is in it", async ({
 }) => {
   const words = "Run:\n\n```sh\nnpm test\n```\n\nThen:\n\n```\nnpm publish";
   const served = await serve(
-    leafPage("Drafts", `<h1>Drafts</h1><lf-draft id="d"><pre>${words}</pre></lf-draft>`),
+    leafPage(
+      "Drafts",
+      `<h1>Drafts</h1><lf-draft id="d"><pre>${words}</pre></lf-draft>`,
+    ),
   );
   await page.addInitScript(EDITOR_ROOTS);
   await openPage(page, served.url);

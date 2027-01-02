@@ -3,8 +3,10 @@
  *  shows the notes and the time until N hides them, and a chart on a slide nobody opened
  *  is drawn for the handout. Its author hears of a slide that holds more than fits. */
 import { readFileSync } from "node:fs";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { expect, test } from "../harness/fixtures.ts";
-import { leafPage } from "../harness/serve.ts";
+import { leafPage, runLeaf } from "../harness/serve.ts";
 import { reviseSource, selectWords } from "../harness/actions.ts";
 import { consumeBrowserErrors } from "../harness/watches.ts";
 import { openPage, sending } from "../harness/waits.ts";
@@ -27,7 +29,7 @@ const HOW = slide("how", "One more person");
 const DAYS = slide(
   "days",
   "By day",
-  `<lf-chart id="chart" data-height="300"><script type="text/plain">({ariaLabel: "Late by day", marks: [Plot.barY([["Mon", 3]])]})</script></lf-chart>`,
+  `<lf-chart id="chart" data-height="300"><script type="text/plain">({ariaLabel: "Late by day", marks: [Plot.barY([["Mon", 3], ["Sat", 7]], {x: "0", y: "1"})]})</script></lf-chart>`,
 );
 const talk = (...slides: string[]) =>
   leafPage(
@@ -45,7 +47,7 @@ test("a talk keeps the speaker's slide, and presents it with its notes and the t
   await openPage(page, served.baseUrl);
   const shown = page.locator("#talk > section:not([hidden], [inert])");
   await expect(page.locator("#days")).toHaveAttribute("hidden", "until-found");
-  await expect(page.locator("#chart svg rect").first()).toBeAttached();
+  await expect(page.locator('#chart [data-lf-plot="bar"] rect')).toHaveCount(2);
   await page.keyboard.press("ArrowRight");
   await expect(shown).toHaveId("how");
 
@@ -71,6 +73,10 @@ test("a talk keeps the speaker's slide, and presents it with its notes and the t
   await expect(page.locator("#talk-clock")).toHaveText(/by 3:00$/);
   await page.keyboard.press("n");
   await expect(page.locator("#days-notes")).toBeHidden();
+  await expect(page.locator("#talk-clock")).toBeEmpty();
+  await page.keyboard.press("ArrowLeft");
+  await expect(shown).toHaveId("why");
+  await expect(page.locator("#talk-clock")).toBeEmpty();
   // The press of Present moves the slide to the whole screen, and the script lifts each
   // slide's notes out of the way, within one task, to measure what the slide holds.
   await consumeBrowserErrors(
@@ -80,18 +86,42 @@ test("a talk keeps the speaker's slide, and presents it with its notes and the t
   );
 });
 
-test("a talk reports a slide that holds more than fits", async ({ page, serve }) => {
-  const tall = slide("how", "One more person", `<div style="height: 800px">More</div>`);
-  const served = await serve(talk(WHY, tall), { files: FILES });
-  const reported = page.waitForEvent("console", (said) =>
-    said.text().includes("Slide how needs"),
-  );
-  await page.goto(served.url);
-  await reported;
-  await consumeBrowserErrors(
+for (const [side, more] of [
+  ["taller", `<div style="height: 800px">More</div>`],
+  ["wider", `<div style="width: 1500px">First load to last load</div>`],
+])
+  test(`a talk reports a slide that holds something ${side} than fits`, async ({
     page,
-    { code: "page-exception" },
-    { code: "console-error" },
-    { code: "unchanged-write", what: "style" },
-  );
+    serve,
+  }) => {
+    const served = await serve(talk(WHY, slide("how", "One more person", more)), {
+      files: FILES,
+    });
+    const reported = page.waitForEvent("console", (said) =>
+      said.text().includes("Slide how is"),
+    );
+    await page.goto(served.url);
+    await reported;
+    await consumeBrowserErrors(
+      page,
+      { code: "page-exception" },
+      { code: "console-error" },
+      { code: "unchanged-write", what: "style" },
+    );
+  });
+
+test("a copy without scripts shows every slide, without the bar or the notes", async ({
+  browser,
+  isolatedSession: session,
+  serve,
+}) => {
+  const served = await serve(talk(WHY, HOW), { files: FILES });
+  const out = path.join(session.dir, "talk.html");
+  await runLeaf(["page", "export", served.pageDir, "--out", out], session.env);
+  const copy = await browser.newPage({ javaScriptEnabled: false });
+  await copy.goto(pathToFileURL(out).href);
+  await expect(copy.locator("#why-h")).toBeVisible();
+  await expect(copy.locator("#how-h")).toBeVisible();
+  await expect(copy.locator(".talk-bar")).toBeHidden();
+  await expect(copy.locator("#why-notes")).toBeHidden();
 });

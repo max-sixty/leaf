@@ -1,10 +1,7 @@
 # Slides
 
 For a talk: slides the user edits with you, rehearses in full screen and prints as a
-handout. Copy the script and the stylesheet into the page, which then owns them. They
-keep the user's slide through a revision, open the right one for a thread or a link,
-leave typed words alone, show the notes and a clock in full screen, and print one slide
-to a page:
+handout. Copy the script and the stylesheet into the page, which then owns them:
 
 ```bash
 mkdir -p <page>/page && cp "$(leaf --root)"/skills/leaf/references/slides.{js,css} <page>/page/
@@ -39,12 +36,13 @@ put this in a `<main>` with no Layout class, with your slides and nothing else i
   with body text of 28px or more.
 - **Everything has to fit its box**, since full screen and paper cut off the rest. After
   writing or changing a slide or its CSS, run `leaf page check`, which fails on a slide
-  whose content is taller than its box.
-- **Speaker's notes** go in an `<aside>` with an `id`, directly in the section, and the minutes planned
-  for the slide in `data-minutes`. Present shows the notes beside the slide, and the time
-  spent against the plan. N or the Notes button hides both, for showing the slides to
-  others, and they stay hidden the next time the user presses Present, until a reload.
-  Paper leaves the notes out.
+  whose content is taller or wider than its box.
+- **Speaker's notes** go in an `<aside>` with an `id`, directly in the section, and the
+  minutes planned for the slide in `data-minutes`. Present shows the notes beside the
+  slide, and the time spent against the plan. N or the Notes button hides both, for
+  showing the slides to others, and they stay hidden the next time the user presses
+  Present, until a reload. Paper and an exported copy don't show the notes, though the
+  copy's source still holds them.
 - **On a phone**, in a window narrower than 40rem, a slide is an ordinary block as wide as
   the window and as tall as its content. Give it smaller type and one column there, in
   `@container (width < 40rem)`.

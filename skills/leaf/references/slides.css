@@ -11,9 +11,8 @@
 #talk {
   --slide-notes: 0px;
   container-type: inline-size;
-  display: block;
   max-inline-size: max(20rem, (100dvh - 10rem) * 16 / 9);
-  margin: var(--talk-gap, 1rem) auto;
+  margin: 1rem auto;
 
   &:has(> section > aside) {
     --slide-notes: 8rem;
@@ -35,6 +34,14 @@
   color: var(--lf-muted);
   & > [role="status"] {
     flex: 1;
+  }
+}
+/* A copy without scripts has every slide and no speaker. */
+html:not([data-lf-interactive]) #talk {
+  --slide-notes: 0px;
+  & > .talk-bar,
+  & > section > aside {
+    display: none;
   }
 }
 @media screen {
@@ -172,7 +179,6 @@
     }
     & > section {
       page: talk-slide;
-      content-visibility: visible;
       break-before: page;
       inline-size: 1280px;
       block-size: 720px;

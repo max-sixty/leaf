@@ -1,6 +1,8 @@
 // A talk's slides, one at a time: slides.md says what markup this expects.
 import { afterPresentation, Focus } from "/runtime/leaf.js";
+import { setAttrIfChanged, setTextIfChanged } from "/runtime/lib/dom-diff.js";
 import { nextFrame } from "/runtime/lib/frame-pass.js";
+import { heldMember } from "/runtime/lib/held-member.js";
 
 const talk = () => document.getElementById("talk");
 const slides = () => [...talk().querySelectorAll(":scope > section")];
@@ -11,30 +13,24 @@ let notes = true;
 let started = 0;
 let laid = false;
 let revision = 0;
-function write(id, text) {
-  const node = document.getElementById(id);
-  if (node.textContent !== text) node.textContent = text;
-}
+const write = (id, text) => setTextIfChanged(document.getElementById(id), text);
 
 function draw() {
   const ids = slides().map((slide) => slide.id);
   // A cut slide gives way to the one that came after it.
-  if (!ids.includes(shown))
-    shown =
-      order.slice(order.indexOf(shown) + 1).find((id) => ids.includes(id)) ??
-      ids.at(order.length ? -1 : 0);
+  shown = heldMember(shown, order, ids) ?? ids[0];
   order = ids;
   for (const slide of slides()) {
     slide.toggleAttribute("inert", slide.id !== shown && !laid);
-    if (slide.id === shown || !laid) slide.removeAttribute("hidden");
-    else if (!slide.hidden) slide.setAttribute("hidden", "until-found");
+    const open = slide.id === shown || !laid;
+    setAttrIfChanged(slide, "hidden", open ? null : "until-found");
   }
   talk().toggleAttribute("data-bare", !notes);
   write("talk-count", `${ids.indexOf(shown) + 1} of ${ids.length}`);
   sessionStorage.setItem("talk-slide", shown);
   tick();
 }
-// The time since Present, and when the plan leaves the slide shown.
+// The time since Present, and when the plan leaves the slide shown, for the speaker alone.
 function tick() {
   const clock = (seconds) =>
     `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
@@ -43,7 +39,7 @@ function tick() {
     .reduce((sum, slide) => sum + Number(slide.dataset.minutes ?? 0), 0);
   const spent = clock((Date.now() - started) / 1000);
   const plan = planned ? `, move on by ${clock(planned * 60)}` : "";
-  write("talk-clock", presenting() ? spent + plan : "");
+  write("talk-clock", presenting() && notes ? spent + plan : "");
 }
 setInterval(tick, 1000);
 
@@ -62,10 +58,11 @@ async function layOut() {
   for (const slide of slides()) {
     const aside = slide.querySelector(":scope > aside");
     if (aside) aside.style.display = "none";
-    if (slide.scrollHeight > slide.clientHeight + 1)
+    const { scrollWidth, scrollHeight, clientWidth, clientHeight } = slide;
+    if (scrollWidth > clientWidth + 1 || scrollHeight > clientHeight + 1)
       reportError(
         new Error(
-          `Slide ${slide.id} needs ${slide.scrollHeight}px of its ${slide.clientHeight}px: full screen and paper cut off the rest`,
+          `Slide ${slide.id} is ${clientWidth} by ${clientHeight}px and holds ${scrollWidth} by ${scrollHeight}px: the rest is cut off`,
         ),
       );
     if (aside) aside.style.display = "";

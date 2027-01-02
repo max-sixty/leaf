@@ -85,7 +85,7 @@ import {
   skipped,
 } from "../shared/shadow-tree.js";
 import { DIRECT_PRESSES } from "../dom/control-selectors.js";
-import { inUi, inChrome, isAuthoredNode } from "../base/ui-marks.js";
+import { inUi, inChrome } from "../base/ui-marks.js";
 import { blockAt, layoutBox, pageBlocks, pageDocument, pageRuns } from "./passages.js";
 import { segmentsBox } from "./passage-geometry.js";
 import {
@@ -133,7 +133,7 @@ import { scrollIntoView } from "./landing-scroll.js";
 import { sameControl } from "./control-name.js";
 import { subjectOf } from "./off-flow.js";
 import { scrollChainOf, scrollersOf } from "./scroll-containers.js";
-import { pointerAt, pointerRestsAt } from "../base/pointer.js";
+import { pointerAt } from "../base/pointer.js";
 import type { BlockRun, Segment } from "./passages.js";
 import type { ReadingRegion } from "./reading-regions.js";
 import type { Box } from "../base/box.js";
@@ -879,34 +879,6 @@ export function capturePlace(region: ReadingRegion | null = null): ReadingPlace 
   return view;
 }
 
-/** The passage the user is reading, as a place in the page's scroller: the first words at
- *  or below the pointer where it last named their place, else at the reading line
- *  (user-place.js, `readingLine`). `capturePlace` keeps the line at the window's top where
- *  it is, which says nothing of a passage further down that a revision folds. */
-export function passageRead(): ReadingPlace | null {
-  const band = landingBand(pageScroller);
-  const column = band && columnIn(null, pageDocument());
-  if (!band || !column) return null;
-  const { y } = recentPlaceInput() === "pointer" ? pointerRestsAt() : { y: NaN };
-  const from = y > column.top && y < column.bottom ? y : readingLine();
-  for (const { segments } of linesDown(column, from)) {
-    const quoted = lineAnchor(segments);
-    // Words a widget draws that no item names are its controls, as a diff's count of
-    // hidden lines is, and it draws others after a revision.
-    const named = quoted && (quoted.anchor.item || quoted.anchor.part);
-    if (quoted && (named || isAuthoredNode(segments[0]!.node)))
-      return {
-        ...quoted.anchor,
-        y: pageScroller.scrollTop,
-        scroller: scrollerIdentity(pageScroller),
-        width: pageScroller.clientWidth,
-        revision: null,
-        quoteTop: segmentsBox(segments).top - band.top,
-      };
-  }
-  return null;
-}
-
 // The quote's words where the page draws every one of them, else none.
 const drawnQuote = (view: ReadingPlace) => {
   const segments = targetSegments(
@@ -959,14 +931,6 @@ function landmarkOf(view: ReadingPlace) {
 // stands for meanwhile.
 export const passageUndrawn = (view: ReadingPlace) =>
   Boolean(view.quote) && !focusedPlace(view) && !passageOf(view);
-/** What holds the words a place names where the page keeps them out of sight, as in a
- *  closed disclosure, or null where it draws them or has them no more. */
-export const concealedPassage = (view: ReadingPlace) =>
-  passageUndrawn(view)
-    ? (targetSegments(resolveAnchor({ ...view, quote: view.quote! })).map(({ node }) =>
-        renderedParent(node),
-      )[0] ?? null)
-    : null;
 export const placeNode = (view: ReadingPlace) => landmarkOf(view)?.node ?? null;
 // How far below its box's landing edge a place's landmark stands now, or null.
 export function placeOffset(view: ReadingPlace, region: ReadingRegion | null = null) {

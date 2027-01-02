@@ -969,62 +969,6 @@ for (const withHeading of [true, false]) {
   });
 }
 
-const REVIEWED_LINES = Array.from({ length: 60 }, (_, i) => `+line_${i} = ${i}`);
-const reviewedDiff = (attrs = "") =>
-  `<lf-diff id="reviewed"${attrs}><pre>\ndiff --git a/app.py b/app.py\n--- a/app.py\n` +
-  `+++ b/app.py\n@@ -0,0 +1,60 @@\n${REVIEWED_LINES.join("\n")}\n</pre></lf-diff>`;
-const reviewedWords = Array.from(
-  { length: 40 },
-  (_, i) => `<p id="finding-${i}">Finding ${i} names a fault the review found.</p>`,
-).join("");
-
-for (const { name, was, now, line } of [
-  {
-    name: "prose put in a closed section",
-    was: reviewedWords,
-    now: `<details><summary>The first review</summary>${reviewedWords}</details>`,
-    line: "Finding 20 names",
-  },
-  {
-    name: "a diff put in a closed section",
-    was: reviewedDiff(),
-    now: `<details><summary>The first review</summary>${reviewedDiff()}</details>`,
-    line: "line_30 = 30",
-  },
-  {
-    name: "a diff moved and folded to its files",
-    was: `<section id="latest"><h2>Latest</h2>${reviewedDiff()}</section>`,
-    now: `<section id="before"><h2>Before that</h2>${reviewedDiff(" collapsed")}</section>`,
-    line: "line_30 = 30",
-  },
-])
-  test(`a revision that folds what the user is reading leaves it open in place (${name})`, async ({
-    page,
-    serve,
-  }) => {
-    const article = (body: string) =>
-      leafPage("Review", `<h1 id="t">Review</h1>${body}<p id="end">End.</p>`);
-    const served = await serve(article(was));
-    await openPage(page, served.baseUrl);
-    await resized(page, 1000, 800);
-    const read = page.getByText(line).first();
-    await read.evaluate((at) => at.scrollIntoView({ block: "center" }));
-    await scrollSettled(page);
-    const before = (await read.boundingBox())!;
-    await page.mouse.move(before.x + 20, before.y + before.height / 2);
-
-    await served.publish(
-      2,
-      article(`<p id="result">The second round's result.</p>${now}`),
-      "open on the second round",
-    );
-    await waitForRevision(page, 2);
-    await expect(read).toBeInViewport();
-    await expect
-      .poll(async () => Math.abs((await read.boundingBox())!.y - before.y))
-      .toBeLessThanOrEqual(4);
-  });
-
 test("question repaints keep the scrolled Questions view reading across resize", async ({
   page,
   serve,

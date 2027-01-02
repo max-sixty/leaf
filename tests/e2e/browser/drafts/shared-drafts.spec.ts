@@ -122,8 +122,9 @@ async function reloadWhileWriting(
     reads.push(route);
   });
 
-  await page.keyboard.type("ept");
+  await page.keyboard.type("e");
   await sawKe.promise;
+  await page.keyboard.type("pt");
   await beforeReload();
   await restarting(page, () => page.reload());
   return {

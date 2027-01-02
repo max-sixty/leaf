@@ -124,7 +124,7 @@
   gap: var(--lf-sp-2);
 }
 #lm-btn-reel {
-  min-inline-size: 7.4rem;
+  min-inline-size: 5rem;
   white-space: nowrap;
 }
 .lm-tool-btn {
@@ -321,10 +321,6 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-}
-.lm-panel-size {
-  font: var(--lm-font-fine);
-  color: var(--lf-muted);
 }
 .lm-panel-icon-btn {
   position: relative;

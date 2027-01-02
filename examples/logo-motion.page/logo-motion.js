@@ -2,9 +2,9 @@ import { cancelAnimation, nextAnimation } from "/runtime/lib/frame-pass.js";
 import {
   applyPose,
   buildLeafSvg,
+  FULL_ONLY_MOMENTS,
   MOMENTS,
   playGesture,
-  REEL_SEQUENCE,
   toneForMoment,
 } from "./leaf-mark.js";
 
@@ -229,6 +229,16 @@ function startProgress(durationMs, loop = false) {
   state.rafId = nextAnimation(tick);
 }
 
+function setCaptions(moment, config, baseLabel, propLabel) {
+  setText(document.getElementById("lm-base-side-caption"), baseLabel);
+  setText(
+    document.getElementById("lm-prop-side-caption"),
+    config.coverage !== "full" && FULL_ONLY_MOMENTS.has(moment)
+      ? "moves in “Every moment”"
+      : propLabel,
+  );
+}
+
 function primeStageAtRest(moment) {
   state.moment = moment;
   state.isLooping = false;
@@ -236,9 +246,15 @@ function primeStageAtRest(moment) {
   const config = readConfig();
   const scene = readScene();
   updateChromeForMoment(moment);
-  for (const svg of allStageSvgs()) cancelSvgAnimations(svg);
   for (const svg of state.base) applyPose(svg, moment, BASELINE_CONFIG);
   for (const svg of state.prop) applyPose(svg, moment, config);
+  setCaptions(
+    moment,
+    config,
+    playGesture(state.base[0], moment, BASELINE_CONFIG).label,
+    playGesture(state.prop[0], moment, config).label,
+  );
+  for (const svg of allStageSvgs()) cancelSvgAnimations(svg);
   state.baseDur = 0;
   state.propDur = 0;
   state.progressDur = Math.round(520 / scene.speed);
@@ -327,8 +343,7 @@ function triggerMoment(moment, { fromReel = false, advanceWalk = true } = {}) {
   state.propDur = propRes.duration / scene.speed;
   state.isLooping = Boolean(propRes.loop);
 
-  setText(document.getElementById("lm-base-side-caption"), baseRes.label);
-  setText(document.getElementById("lm-prop-side-caption"), propRes.label);
+  setCaptions(moment, config, baseRes.label, propRes.label);
 
   startProgress(state.propDur, state.isLooping);
   if (state.isLooping) syncLoopVisibility();
@@ -353,25 +368,27 @@ function startReel() {
   setText(btn, "Stop");
   let idx = 0;
   const step = () => {
-    if (!state.reelPlaying) return;
-    const item = REEL_SEQUENCE[idx % REEL_SEQUENCE.length];
-    triggerMoment(item.id, { fromReel: true });
-    const speed = readScene().speed;
-    idx++;
-    state.reelTimer = setTimeout(step, item.hold / speed);
+    if (idx === MOMENTS.length) {
+      stopReel();
+      return;
+    }
+    triggerMoment(MOMENTS[idx++].id, { fromReel: true });
+    const moving = Math.max(state.baseDur, state.propDur);
+    state.reelTimer = setTimeout(step, Math.max(900, moving + 300));
   };
   step();
 }
 
 // The sentence sent with the answer names the choices by their labels.
-function updateSummary() {
-  const titles = document.querySelectorAll(
-    "#lm-choices-form label:has(input:checked) .lm-axis-title",
+function updateSummary(config) {
+  const titles = Object.entries(config).map(([name, value]) =>
+    document
+      .querySelector(`#lm-choices-form input[name="${name}"][value="${value}"]`)
+      .closest("label")
+      .querySelector(".lm-axis-title")
+      .textContent.trim(),
   );
-  setText(
-    document.getElementById("lm-chosen"),
-    [...titles].map((t) => t.textContent.trim()).join(" · "),
-  );
+  setText(document.getElementById("lm-chosen"), titles.join(" · "));
 }
 
 let lastKey = "";
@@ -381,7 +398,7 @@ function onStateChange() {
   const key = JSON.stringify({ cfg, scn });
   if (key === lastKey) return;
   lastKey = key;
-  updateSummary();
+  updateSummary(cfg);
   ensureStageSvgs();
   if (state.initialized) {
     triggerMoment(state.moment);

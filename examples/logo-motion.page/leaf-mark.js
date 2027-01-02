@@ -352,7 +352,7 @@ const EXISTING_LABELS = {
   beckon: "leans twice",
 };
 
-const FULL_ONLY_MOMENTS = new Set([
+export const FULL_ONLY_MOMENTS = new Set([
   "delivered",
   "awaiting-user",
   "draft-kept",
@@ -1508,19 +1508,4 @@ export const MOMENTS = [
   { id: "away", name: "Gone quiet", note: "Nothing from Claude for a while" },
   { id: "blocked", name: "Offline", note: "The page can’t reach its server" },
   { id: "error", name: "Not saved", note: "A save failed" },
-];
-
-export const REEL_SEQUENCE = [
-  { id: "working", hold: 1700 },
-  { id: "delivery", hold: 850 },
-  { id: "version", hold: 1000 },
-  { id: "reply", hold: 850 },
-  { id: "new-question", hold: 950 },
-  { id: "walk", hold: 480 },
-  { id: "walk", hold: 480 },
-  { id: "send", hold: 700 },
-  { id: "resolve", hold: 700 },
-  { id: "questions-empty", hold: 1300 },
-  { id: "miss", hold: 550 },
-  { id: "error", hold: 900 },
 ];

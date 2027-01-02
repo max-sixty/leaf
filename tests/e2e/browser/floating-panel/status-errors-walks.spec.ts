@@ -608,7 +608,7 @@ test("widget walk stops clear when in view and long walks draw a gradient track"
   ).toBe(true);
 });
 
-test("open thread Reply end press aligns with page end press, stands beside walk pips, and yields when c writes elsewhere", async ({
+test("open thread Reply key stands where the page end press's key does, beside walk pips, and yields when c writes elsewhere", async ({
   page,
   serve,
 }) => {
@@ -619,9 +619,6 @@ test("open thread Reply end press aligns with page end press, stands beside walk
 
   const readEndKey = () =>
     page.evaluate(() => {
-      const p = document.querySelector<HTMLElement>(".lf-fp-field .lf-compose-press");
-      if (p?.checkVisibility({ visibilityProperty: true }))
-        return p.getBoundingClientRect().right;
       const keys = [
         ...document.querySelectorAll<HTMLElement>(".lf-fp-field kbd"),
       ].filter((k) => k.textContent && k.checkVisibility({ visibilityProperty: true }));

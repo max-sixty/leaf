@@ -2507,6 +2507,7 @@ for (const where of ["margin", "panel"] as const) {
             `<h3 id="ask-${n}-h">Which ${n}?</h3><lf-options id="pick-${n}">` +
             `<lf-option id="pick-${n}-a">Alpha</lf-option>` +
             `<lf-option id="pick-${n}-b">Beta</lf-option></lf-options></lf-group>`,
+          "--question",
         ],
         isolatedSession.env,
       );

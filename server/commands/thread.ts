@@ -4,7 +4,7 @@ import { Argument, Command, Flag } from "effect/cli";
 import type { DeliveryRefusedError } from "../agents/delivery";
 import { LiveAgentsLayer } from "../agents/live-layer";
 import { ANSWER_REF_RE, parseAnswerRef, taskFields } from "../agents/page-ops";
-import { type OwedAnswerError, Thread } from "../agents/thread";
+import { NEXT_UNDECLARED, type OwedAnswerError, Thread } from "../agents/thread";
 import { writablePageDir } from "../pages/renewal";
 import { resultCommand } from "../platform/command-result";
 import type { FileLockError, LockTimeoutError } from "../platform/file-lock";
@@ -125,7 +125,7 @@ const threadCreateCommand = resultCommand(
 ).pipe(
   Command.withDescription(
     "Open a thread on the words --quote gives or on --element, or, with neither, on the page as a whole. The printed record's `id` is the thread's.\n\n" +
-      "The text is Markdown. HTML in it draws, and is checked before the thread opens. A --question is answered by a widget in the text that asks (such as an `lf-options` choice), or else by the user's next message in the thread. The saved source goes live first, so --quote its words. A quote Leaf doesn't find exactly once in the page's files is noted; unless the page as drawn shows it once, the thread stands on its element or, with none, in Threads.",
+      "The text is Markdown. HTML in it draws, and is checked before the thread opens. A --question is answered by a widget in the text that asks (such as an `lf-options` choice), or else by the user's next message in the thread. The saved source goes live first, so --quote its words. A quote that stands more than once is refused. One that Leaf doesn't find in the page's files is noted; unless the page as drawn shows it once, the thread stands on its element or, with none, in Threads.",
   ),
   Command.withShortDescription("Open a thread on words, an element or the whole page."),
 );
@@ -415,11 +415,7 @@ const threadReplyCommand = resultCommand(
         questionOpt !== false ||
         args.progress;
       if (!declaresNext) {
-        return yield* new RefusedError({
-          reason:
-            "declare what the answer leaves with --done, --no-reply, --task TITLE, or --question",
-          exitCode: 2,
-        });
+        return yield* new RefusedError({ reason: NEXT_UNDECLARED, exitCode: 2 });
       }
       const answered = parseAnswerRef(args.destination);
       if (answered !== undefined) yield* checkDraws(answered.pageDir, "reply", said);
@@ -429,8 +425,8 @@ const threadReplyCommand = resultCommand(
   Command.withDescription(
     "Answer an update, or add a message to a thread.\n\n" +
       "leaf thread reply REF ...           answers the update whose `answer.ref` is REF, in its delivery and, once you have received that, in `activity.answers` in `leaf page state`\n" +
-      "leaf thread reply PAGE MESSAGE ...  adds to MESSAGE's thread, and answers nothing\n\n" +
-      "An answer needs exactly one of --done, --no-reply, --task and --question, which say who acts next. PAGE MESSAGE needs none of them, takes --done only where the thread owes no answer, and refuses --no-reply.\n\n" +
+      "leaf thread reply PAGE MESSAGE ...  answers MESSAGE where it is the update the thread owes an answer, and otherwise adds to its thread and answers nothing\n\n" +
+      "An answer needs exactly one of --done, --no-reply, --task and --question, which say who acts next. A message that answers nothing needs none of them, takes --done only where the thread owes no answer, and refuses --no-reply.\n\n" +
       "The text is Markdown. HTML in it draws, and is checked before the reply posts. Any reply but --progress activates the saved source, and is refused while that is invalid.\n\n" +
       "A reply reopens a resolved thread unless --resolve closes it again; --no-reply and --progress leave it closed. Only the reply's own record is printed.",
   ),

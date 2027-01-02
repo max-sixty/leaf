@@ -538,8 +538,8 @@ describe("Anchor & thread-projection journeys", () => {
         const dropC = [["dropped-quote", cheaper.id, "essay-doc"]];
 
         expect(named((yield* c.check()).findings)).toEqual(dropC);
-        expect(yield* rNotes(early.id, "Kept.")).toEqual(dropC);
-        expect(yield* rNotes(cheaper.id, "Reworded.")).toEqual(dropC);
+        expect(yield* rNotes(early.id, "Kept.", "--done")).toEqual(dropC);
+        expect(yield* rNotes(cheaper.id, "Reworded.", "--done")).toEqual(dropC);
         const mvFlags = ["--element", "essay", "--quote", "more done per dollar"];
         expect(yield* rNotes(cheaper.id, "Moved.", ...mvFlags)).toEqual([]);
         expect(named((yield* c.check()).findings)).toEqual([]);

@@ -382,6 +382,9 @@ export const headingRank = (heading: Element) => Number(heading.localName.slice(
 // What a heading in it heads, as a page's title in its header heads the page (`headed`).
 const HEADERS = "header, hgroup";
 export const DATUM = "[data-lf-projection][data-lf-item]";
+/** The datum a segment's words belong to, though a generated element in it holds them. */
+export const datumOf = (segment: Segment | undefined) =>
+  segment ? closestAcross(segment.node, DATUM) : null;
 // A part of the page's words, which its prose leaves out: a datum whose words are parted
 // from those around it, and which heads nothing outside it.
 const PART = `${DATUM}:not(${HEADING}, ${HEADERS})`;
@@ -2522,10 +2525,12 @@ function indexed(
     const parted = part !== previousPart || (read !== "one cell" && segment.partBefore);
     if (cell !== previousCell || parted) {
       fences.push(length);
-      const datumEdge =
-        segment.gen !== previous?.gen &&
-        [segment.gen, previous?.gen].some((el) => el?.matches(DATUM));
-      if (parted || datumEdge || segment.field !== previous?.field) walls.push(length);
+      if (
+        parted ||
+        segment.field !== previous?.field ||
+        datumOf(segment) !== datumOf(previous)
+      )
+        walls.push(length);
     }
     if (previous) {
       texts.push(spacedFrom(segment, previous) ? " " : EDGE);

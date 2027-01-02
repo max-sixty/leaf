@@ -210,7 +210,6 @@ test(
     const source = leafPage(
       "Widget parts",
       `<h1>Parts</h1><p id="lead">The lead stands outside.</p><lf-plain id="plain">${one}${two}</lf-plain>` +
-        '<lf-rows id="rows"><p id="r1">Union Gas</p><p id="r2">Orchard Print</p></lf-rows>' +
         '<lf-group id="ask"><h2>Which one?</h2><lf-options id="picks">' +
         '<lf-option id="a"><strong>Drop it</strong> Editing continues.</lf-option>' +
         '<lf-option id="b"><strong>Keep it</strong> Costs memory.</lf-option></lf-options></lf-group>' +
@@ -221,23 +220,16 @@ test(
       files: pageWidgets(
         {
           "lf-plain": {
-            description: "Draws its authored children and nothing of its own.",
+            description: "Draws its authored children, and a button after the first.",
             attributes: { properties: {}, required: ["id"] },
             content: "markup",
             example: '<lf-plain id="example"><p>Words.</p></lf-plain>',
           },
-          "lf-rows": {
-            description: "Draws a button after each authored child.",
-            attributes: { properties: {}, required: ["id"] },
-            content: "markup",
-            example: '<lf-rows id="example"><p>Words.</p></lf-rows>',
-          },
         },
         {
-          "lf-plain.js": widgetFixture("authored-wrapper"),
-          "lf-rows.js": widgetFixture("authored-wrapper").replace(
+          "lf-plain.js": widgetFixture("authored-wrapper").replace(
             "renderSource(h, h.props.children ?? [])",
-            "$&.flatMap((row) => [row, h.button.children('Pay')])",
+            "$&.toSpliced(1, 0, h.button.children('Pay'))",
           ),
         },
       ),
@@ -273,14 +265,6 @@ test(
         "before",
         "Painted redblue before",
       ],
-      [
-        "over a button the widget draws",
-        "#r1",
-        "Gas",
-        "#r2",
-        "Orchard",
-        "Gas Pay Orchard",
-      ],
       ["within a suggestion's old words", "#wall", "red", "#wall", "red", "red"],
     ] as const)
       await test.step(name, async () => {
@@ -300,11 +284,11 @@ test(
     const { anchor } = await lastComment(served);
     expect(anchor).toEqual({
       element: "plain",
-      quote: "First opaque words. Second opaque words.",
+      quote: "First opaque words. Pay Second opaque words.",
       prefix: "",
       suffix: "",
     });
-    await expect.poll(marked).toEqual(["First opaque words.", "Second opaque words."]);
+    await expect.poll(marked).toEqual(["First opaque words.", "Pay", "Second opaque words."]);
 
     await test.step("the parts change places", async () => {
       await served.publish(2, source.replace(one + two, two + one), "Swap the parts");

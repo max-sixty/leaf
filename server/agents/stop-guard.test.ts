@@ -440,9 +440,11 @@ const testPagePickSettlementMatrix = Effect.fnUntraced(function* ({
   const [b0] = (yield* receiveLatest(p1, "s1"))!.batches;
   assert.deepStrictEqual([b0!.events[0]!["id"], edit["attention"]], [edit.id, false]);
   assert.isTrue(
-    Object.values(b0!.handling).some((t) =>
-      t.includes("`leaf task status <page> <event-id> done`"),
-    ),
+    (
+      b0!.events.find((e) => e["id"] === picked.id)![
+        "handling"
+      ] as ReadonlyArray<string>
+    ).some((t) => t.includes("`leaf task status <page> <event-id> done`")),
   );
 
   const owes1 = `\`leaf task status ${p1} ${picked.id} done\``;

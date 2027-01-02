@@ -311,6 +311,9 @@ export const DeliveryReadResultSchema = Schema.Struct({
   cut_short: Schema.optional(Schema.String).annotateKey({
     description: "recovery command when a harness truncates long output",
   }),
+  handling: Schema.Record(Schema.String, Schema.String).annotateKey({
+    description: "the clauses that say how to answer, by the ids events name them with",
+  }),
   batches: Schema.Array(Schema.Record(Schema.String, Schema.Unknown)).annotateKey({
     description: "per-page delivery batches as they now stand",
   }),

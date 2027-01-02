@@ -765,7 +765,6 @@ describe.concurrent("integration/codex-adapter", () => {
           for (const batch of payload.batches) {
             assert.deepStrictEqual(Object.keys(batch).sort(), [
               "events",
-              "handling",
               "page",
               "threads",
             ]);

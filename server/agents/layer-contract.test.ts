@@ -599,7 +599,6 @@ describe("Layer contract, docs parity, handling clauses & delivery routes", () =
           const [deliveredThread] = waitedBatch["threads"] as ReadonlyArray<
             Record<string, unknown>
           >;
-          const batchHandling = waitedBatch["handling"] as Record<string, string>;
           expect(
             Object.keys(record)
               .filter((k) => !(k in deliveredEvent!))
@@ -612,7 +611,7 @@ describe("Layer contract, docs parity, handling clauses & delivery routes", () =
           );
           expect(applying.map((c) => c.text)).toEqual(
             (deliveredEvent!["handling"] as ReadonlyArray<string>).map(
-              (ref) => batchHandling[ref],
+              (ref) => waitedDelivery.handling[ref],
             ),
           );
           expect(applying).toEqual(told["comment"]);
@@ -631,21 +630,25 @@ describe("Layer contract, docs parity, handling clauses & delivery routes", () =
             );
             expect(pointedDeliveryId(pointer)).toBe(queued.id);
 
-            const queuedPayload = {
-              id: queued.id,
-              batches: queued.batches.map((b) => ({ ...b })),
-            };
+            const shown = presented(queued);
             expect([
-              presented(queuedPayload).ack,
-              presented(queuedPayload).acknowledge,
-              presented(queuedPayload).batches,
-            ]).toEqual(["confirmed", null, queued.batches]);
+              shown.ack,
+              shown.acknowledge,
+              shown.handling,
+              shown.batches,
+            ]).toEqual([
+              "confirmed",
+              null,
+              waitedDelivery.handling,
+              waitedDelivery.batches,
+            ]);
 
             const readNoAck = yield* delivery.cmdDeliveryRead(queued.id, {
               noAck: true,
             });
-            expect([readNoAck.batches, readNoAck.ack]).toEqual([
-              queued.batches,
+            expect([readNoAck.handling, readNoAck.batches, readNoAck.ack]).toEqual([
+              shown.handling,
+              shown.batches,
               "required",
             ]);
             expect(readNoAck.acknowledge).toContain(`leaf delivery ack ${queued.id}`);
@@ -688,9 +691,9 @@ describe("Layer contract, docs parity, handling clauses & delivery routes", () =
             const hookedBatch = (
               hookedDelivery["batches"] as ReadonlyArray<Record<string, unknown>>
             )[0]!;
-            expect([hookedBatch["threads"], hookedBatch["handling"]]).toEqual([
+            expect([hookedBatch["threads"], hookedDelivery["handling"]]).toEqual([
               waitedBatch["threads"],
-              waitedBatch["handling"],
+              waitedDelivery.handling,
             ]);
 
             yield* delivery.cmdDeliveryAck(String(waitedDelivery["id"]));

@@ -49,7 +49,9 @@
    cards, shows the passage a narrow one hid, or the thread reopens. Where the user is in
    the primary then, it stays there until they ask for it on the page. The exception is a
    thread whose words a revision cut: once a reply gives it words on the page, it goes
-   beside them and takes the user along, unless they are writing. A card that can no longer stand its thread, as on a window narrowing
+   beside them and takes the user along, unless they are writing. Until that reply, a card
+   open on such a thread stays by the element it stood by, if the revision kept it
+   (`cardStandsBy`). A card that can no longer stand its thread, as on a window narrowing
    past cards, leaves it to the primary, and a user in it goes along
    (features/thread-routes.js, passive moves). The primary's `open(key, request)` draws
    the thread the reading puts in it.
@@ -176,6 +178,8 @@ export type MarginCard = {
     },
   ) => ThreadCardOpen;
   stands: (get: AtomRead, key: string) => boolean;
+  // The element the card open on the thread `key` names stands by, or null.
+  standsBy: (get: AtomRead, key: string) => Element | null;
   // The thread a margin entry stands for, the one its card shows first, or null.
   standsFor: (node: Element) => string | null;
   openMark: (get: AtomRead) => string | null;
@@ -345,6 +349,10 @@ export const supplyCard = (supplied: MarginCard) => {
  *  expanded, read through `get` (`MarginCard`, `openMark`). */
 export const openMarkOutlet = (get: AtomRead) =>
   get(marginCard.atom)?.openMark(get) ?? null;
+/** The element the margin's card open on the thread `key` names stands by, or null, read
+ *  through `get` (`MarginCard`, `standsBy`). */
+export const cardStandsBy = (get: AtomRead, key: string) =>
+  get(marginCard.atom)?.standsBy(get, key) ?? null;
 /** Travel reports the intent of a navigation as its route starts, and null as the latest
  *  one's ends. */
 export const reportTravel = (intent: UserIntent | null, thread: string | null = null) =>

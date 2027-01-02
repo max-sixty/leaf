@@ -55,6 +55,7 @@ import { draftedThreads, threadStateAtom } from "../records/thread/state.js";
 import {
   readingOrder,
   readingPlace,
+  resolvedElement,
   targetElement,
   targetSegments,
   targetSurface,
@@ -116,6 +117,7 @@ import type {
 } from "./margin-model.js";
 import type { ContributionOffer, ContributionSource } from "./contributions.js";
 import type { Anchor, Workflow } from "../../types/domain.js";
+import { cardStandsBy } from "../records/thread/destination.js";
 import type { ThreadRecord } from "../records/thread/workflow.js";
 import {
   placedThread,
@@ -678,14 +680,14 @@ export function createAnnotationInventory({
       target: Element;
       point: Element | null;
       passage: readonly [Segment, ...Segment[]] | null;
-      anchor: Anchor;
+      anchor: Pick<Anchor, "part" | "quote">;
     };
     const standing: Standing[] = [];
     const quotedIn = new Map<Element, (readonly [Segment, ...Segment[]])[]>();
     const stand = (
       subject: StandingSubject,
       placement: Placement | null | undefined,
-      anchor: Anchor,
+      anchor: Standing["anchor"],
     ) => {
       const target = placement?.place;
       if (!target) return;
@@ -696,8 +698,24 @@ export function createAnnotationInventory({
       if (passage) quotedIn.set(target, [...(quotedIn.get(target) ?? []), passage]);
       standing.push({ ...subject, placement, target, point, passage, anchor });
     };
-    // Where placement puts each, as it stands now, which the collection follows.
+    // Where placement puts each, as it stands now, which the collection follows. A thread
+    // whose words a revision cut has no place, so while its card is open it keeps its row
+    // at the element the card stands by. That says where the card is, not what the thread
+    // is about, so nothing marks the element (margin-projection.js, `trace`).
     for (const thread of reading.threads.collection.threads) {
+      const held =
+        !thread.anchor && thread.root.anchor ? cardStandsBy(get, thread.id) : null;
+      if (held?.isConnected && !thread.resolved) {
+        const placement = {
+          ...resolvedElement({ element: held }),
+          messageTarget: null,
+          point: null,
+          pointRow: null,
+          pointWords: null,
+        };
+        stand({ thread }, placement, {});
+        continue;
+      }
       if (
         !thread.anchor ||
         reading.seated.has(thread.id) ||

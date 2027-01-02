@@ -950,6 +950,34 @@ test("an answer comes back beside the words its reply quotes, unless the user is
   }
 });
 
+test("an open card stays where it stood as a revision cuts its words, and marks nothing", async ({
+  browser,
+  serve,
+}) => {
+  const said = "The ferry leaves at nine on weekdays.";
+  const sailings = (words: string) =>
+    leafPage(
+      "sailings",
+      `<h1>Sailings</h1><p>Boats follow the tide.</p><p>${words}</p><p>Dogs ride free.</p>`,
+    );
+  const served = await serve(sailings(said), {
+    events: [userComment("Is that right?", { element: null, quote: said })],
+  });
+  const page = await openNewPage(browser, served.baseUrl);
+  await resized(page, 1440, 844);
+  await page.keyboard.press("t");
+  await cardAtRest(page);
+  const card = page.locator(".lf-margin-preview");
+  const before = (await card.boundingBox())!;
+
+  await served.publish(2, sailings("Parking is behind the chapel."), "Parking");
+  await waitForRevision(page, 2);
+  await expect(card.locator(".lf-quote-label")).toContainText("Not on the page now");
+  await rendered(page);
+  expectNear((await card.boundingBox())!.y, before.y, 2);
+  await expect(page.locator("[data-lf-traced], [data-lf-mark]")).toHaveCount(0);
+});
+
 test("a card in use survives a bound file edit detaching its anchor", async ({
   browser,
   isolatedSession,

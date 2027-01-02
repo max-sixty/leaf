@@ -998,8 +998,13 @@ export class MarginOverlay extends Context.Service<
           changeItem && !disclosedChange(changeItem)
             ? annotationInventory.changeFor(changeItem)
             : null;
+        // A card held where its thread's words were cut stands by words the thread isn't
+        // about (features/annotation-inventory.js, `collect`).
+        const cut =
+          entry && threadReading(entry)?.items.every(({ thread }) => !thread.anchor);
         const marked = !(
           changeItem ||
+          cut ||
           drawingOnly ||
           currentLocationShown ||
           pointedShown
@@ -1981,6 +1986,10 @@ export class MarginOverlay extends Context.Service<
         focusTarget: card.focusTarget,
         accompanied: accompaniedThreadHere,
         stands: standsCard,
+        standsBy: (get: AtomRead, key: string) => {
+          const by = card.placeFor(get) === key ? get(card.placedBy) : null;
+          return by?.threadKey === key ? by.target : null;
+        },
         standsFor: entryThread,
         openMark: (get: AtomRead) => {
           const shown = card.selection(get);

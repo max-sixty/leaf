@@ -538,10 +538,9 @@ svg[data-lf-symbol="activity"] {
    compositor does by itself: animating a shape inside the SVG, or a box that wears a
    mask, redraws the page on the thread that takes the user's keys. It changes in steps,
    since each change is a frame to composite, and all the halos change together
-   (host/halo-time.js). It brightens and never grows: a mark that swelled past the
-   finished ones beside it read as the larger thing (the maintainer's ruling). At its
-   faintest it still tells work from an idle mark, and at its strongest its square stays
-   paler than a dot. */
+   (host/halo-time.js). It brightens and never grows (browser/AGENTS.md, "A mark of work in
+   progress is clear at a glance"). At its faintest it still tells work from an idle mark,
+   and at its strongest its square stays paler than a dot. */
 svg[data-lf-symbol="activity"],
 .lf-stop-halo {
   opacity: 0.8;

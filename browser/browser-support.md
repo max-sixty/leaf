@@ -548,10 +548,11 @@ Firefox, the rule can go.
 
 Firefox doesn't draw a skipped box that a script scrolls into until the next rendering
 update, so a landing computed from its estimated size shows another stretch of a long
-text. Leaf's travel to an anchor draws the box it lands in for the jump
-(`features/anchor-travel.ts`, `drawForLanding`). The first row of a run still moves in
-Firefox and WebKit even then, when the run above it is drawn at another height than its
-estimate; Leaf sizes a text document's runs to their lines, which keeps the two close.
+text. Leaf's travel to an anchor, and its return to a place the user read, draw the box
+they land in for the jump (`readings/landing-scroll.ts`, `drawForLanding`). The first row
+of a run still moves in Firefox and WebKit even then, when the run above it is drawn at
+another height than its estimate; Leaf sizes a text document's runs to their lines, which
+keeps the two close.
 
 Recheck: on a page of 200 undrawn runs of 20 wrapped rows, scroll a row to 150px below
 the window's top and read its place over the next frames; the gap closes once it stays

@@ -78,6 +78,7 @@ import { contentsRects, DRAWING, draws } from "../shared/shown-box.js";
 import { under, upFrom } from "../lib/composed-tree.js";
 import {
   builtIn,
+  drawn,
   eachRenderedElement,
   isText,
   renderedOrder,
@@ -131,7 +132,7 @@ import {
   readingLine,
   scrolledSinceFocus,
 } from "./user-place.js";
-import { scrollIntoView } from "./landing-scroll.js";
+import { drawForLanding, scrollIntoView } from "./landing-scroll.js";
 import { sameControl } from "./control-name.js";
 import { subjectOf } from "./off-flow.js";
 import { scrollChainOf, scrollersOf } from "./scroll-containers.js";
@@ -1020,6 +1021,8 @@ export function restorePlace(
     const passage = passageOf(view, body);
     const mark = passage ?? sectionOf(view);
     const fits = rawOffsetFits(view, box);
+    const holder = mark && (isText(mark.node) ? renderedParent(mark.node) : mark.node);
+    if (holder && !drawn(holder)) drawForLanding(holder);
     // A section containing the scroller can't align its contents by its own box.
     if (mark && (passage || !under(box, mark.node)))
       moveScrollerBy(

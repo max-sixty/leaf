@@ -1573,6 +1573,20 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
         await waitUntilReady(page);
         await scrollSettled(page);
         await expect(line).toBeInViewport();
+        // A step Back leaves a box that scrolls on its own where it stands.
+        if (kind === "text document") return;
+        await page.evaluate(() =>
+          document.querySelector<HTMLElement>('a[href="#top"]')!.click(),
+        );
+        await expect(page.locator("#top")).toBeInViewport();
+        await waitNavIdle(page);
+        await served.publish(3, plan(60, evidence), "moved again");
+        await waitForRevision(page, 3);
+        await waitUntilReady(page);
+        await page.goBack();
+        await waitNavIdle(page);
+        await scrollSettled(page);
+        await expect(line).toBeInViewport();
       },
     );
 

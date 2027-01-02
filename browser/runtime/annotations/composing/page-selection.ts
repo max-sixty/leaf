@@ -76,6 +76,7 @@ import {
   pageSelection,
   type Quoted,
   rememberPassage,
+  sameWords,
   selectedWords,
   selectionAnchor,
   snapSelection,
@@ -158,7 +159,7 @@ export const offeredWords: Atom.Atom<Quoted | null> = Atom.make(
       ? null
       : words;
   },
-).pipe(Atom.withEquality(sameAnchor));
+).pipe(Atom.withEquality(sameWords));
 /** Whether the panel's field offers words to a finger, which has no other way to comment
  *  on them. */
 export const offersToFinger = (get: AtomRead) =>
@@ -208,7 +209,7 @@ const retireBarePassage = (get: AtomRead, comment: Comment) => {
 export function raiseSelection(comment: Comment) {
   const at = boxAnchor(readAtom);
   const words = selectedWords(readAtom);
-  const beside = words !== null && sameAnchor(words, at);
+  const beside = words !== null && sameWords(words, at);
   const holdsUser = boxHoldsUser(readAtom);
   const offers = coarsePointer.matches || HOME === "panel";
   if (beside || (words && offers)) return;

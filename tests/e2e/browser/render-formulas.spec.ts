@@ -84,6 +84,38 @@ test(
   },
 );
 
+test(
+  "a comment on one term of a formula names the term",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(FORMULAS);
+    await openPage(page, served.url);
+    const field = page.getByLabel(/^Comment on “/);
+    const term = (name: string) =>
+      page.locator("#cost math").getByText(name, { exact: true }).first();
+    const highlight = async (name: string) => {
+      const box = await term(name).boundingBox();
+      if (!box) throw new Error(`no term ${name}`);
+      const y = box.y + box.height / 2;
+      await select(page, [box.x + 0.5, y], [box.x + box.width + 0.5, y]);
+      await expect(field).toBeVisible();
+    };
+
+    // The term asked about is the last one selected, though both quote one formula.
+    await highlight("c");
+    await highlight("h");
+    await page.keyboard.press("c");
+    await expect(field).toBeFocused();
+    await page.keyboard.type("What is this?");
+    await page.keyboard.press("Enter");
+    const asked = async () =>
+      (await served.readEvents()).find((event) => event.kind === "comment");
+    await expect.poll(asked).toMatchObject({
+      anchor: { element: "cost", quote: "c(x) = h x + c_0", shown: { excerpt: "h" } },
+    });
+  },
+);
+
 test("travel reaches a comment on a formula alone", async ({ page, serve }) => {
   const served = await serve(
     leafPage(

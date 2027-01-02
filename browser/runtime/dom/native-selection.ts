@@ -13,6 +13,7 @@ import {
   isElement,
   isText,
 } from "../shared/shadow-tree.js";
+import { isShadowRoot } from "../shared/shadow-host.js";
 
 export function composedRanges(
   selection: Selection,
@@ -181,6 +182,27 @@ function drawnRange(sel: Selection) {
     if (!roots.length) return range;
     for (const root of roots) shadowRoots.add(root);
   }
+}
+/** The words selected inside one shadow tree whose ends `pageRange` moves out to the
+ *  host's edges, such as a term of a typeset formula, or "" where the selection holds all
+ *  the tree's words or stands anywhere else. */
+export function wordsInTree(sel: Selection) {
+  const range = drawnRange(sel);
+  const root = range?.startContainer.getRootNode();
+  if (
+    !range ||
+    !isShadowRoot(root) ||
+    root !== range.endContainer.getRootNode() ||
+    declaredRoot(root.host)
+  )
+    return "";
+  const words = document.createRange();
+  words.selectNodeContents(root);
+  const all = words.toString().trim();
+  words.setStart(range.startContainer, range.startOffset);
+  words.setEnd(range.endContainer, range.endOffset);
+  const some = words.toString().trim();
+  return some === all ? "" : some;
 }
 // The selection's anchor and focus where the page draws them (`drawnRange`), or null,
 // for code that holds the user's selection across a change to the page or hands it back

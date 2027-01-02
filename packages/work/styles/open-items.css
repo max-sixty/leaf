@@ -41,6 +41,7 @@ lf-open-items {
 }
 
 .lf-oi-filters {
+  row-gap: var(--lf-sp-1);
   margin-block-end: var(--lf-sp-2);
 }
 
@@ -48,6 +49,8 @@ lf-open-items .lf-oi-filter {
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  /* A target tall under a finger, so wrapped rows need no room between them for a reach. */
+  min-block-size: var(--lf-target-min);
   padding-inline-start: var(--lf-sp-2);
   padding-inline-end: var(--lf-sp-2);
 }
@@ -435,6 +438,11 @@ lf-open-items .lf-oi-take {
 }
 
 @container (width < 34rem) {
+  /* Each section's title shows the symbol, and the names alone fit two rows of a phone. */
+  .lf-oi-filter > .lf-oi-mark {
+    display: none;
+  }
+
   .lf-oi-row,
   lf-open-item,
   lf-open-items .lf-oi-row-btn {

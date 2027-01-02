@@ -23,21 +23,21 @@ import {
   ViewPlugin,
   WidgetType,
 } from "/vendor/codemirror.esm.js";
-import { hangColumns } from "../../lib/syntax-tokens.js";
+import { hangColumns } from "../../shared/code-hang.js";
 import {
   formulaElement,
   formulasReady,
   hasFormulaClass,
   loadFormulas,
 } from "../../shared/formulas.js";
-import { opensElsewhere } from "../../base/links.js";
 import { isBlockPlacement, renderInlineMarkdown } from "../../shared/markdown.js";
-import { isCanonicalMediaUrl, scopedMediaUrl } from "../../records/media.js";
 import {
+  arrived,
   codeRows,
   container,
   eachLine,
   indentation,
+  options,
   type Placement,
   type Reading,
   reading,
@@ -139,6 +139,7 @@ class DrawnCells extends WidgetType {
     return other.cells === this.cells && other.faces === this.faces;
   }
   toDOM(view: EditorView) {
+    const { leaves, picture } = view.state.facet(options);
     const row = document.createElement("span");
     row.className = "lf-md-drawn-cells";
     row.setAttribute("aria-hidden", "true");
@@ -147,10 +148,10 @@ class DrawnCells extends WidgetType {
       const drawn = document.createElement("template");
       drawn.innerHTML = renderInlineMarkdown(source);
       for (const link of drawn.content.querySelectorAll("a"))
-        if (opensElsewhere(link.href)) link.part.add("lf-external-mark");
+        if (leaves(link.href)) link.part.add("lf-external-mark");
       for (const image of drawn.content.querySelectorAll("img"))
         image.replaceWith(
-          new Picture(image.getAttribute("src") ?? "", image.alt).toDOM(view),
+          new Picture(picture(image.getAttribute("src") ?? ""), image.alt).toDOM(view),
         );
       const cell = document.createElement("span");
       cell.className = faces[column] ?? "";
@@ -231,15 +232,14 @@ const INLINE: Readonly<Partial<Record<string, Decoration>>> = {
 
 // A picture's syntax, while the caret is away, is the picture the message shows for it,
 // from the source the parser resolved, a reference's included, at the address the
-// renderer gives page media (records/page-markdown.js, `pageLinks`). A press on it puts the
-// caret in its source.
+// editor's owner gives it (`options`). A press on it puts the caret in its source.
 class Picture extends WidgetType {
   declare src: string;
   declare alt: string;
 
   constructor(src: string, alt: string) {
     super();
-    this.src = isCanonicalMediaUrl(src) ? scopedMediaUrl(src) : src;
+    this.src = src;
     this.alt = alt;
   }
   eq(other: Picture) {
@@ -361,6 +361,7 @@ const isDisplayFormula = (token: Placement["token"]) =>
 
 // The draft's decorations, and the boxes its quotes and list items stand in.
 function decorate(state: EditorState, { placed, items }: Reading) {
+  const { leaves, picture } = state.facet(options);
   const out: Range<Decoration>[] = [];
   const blocks: Range<Decoration>[] = [];
   const runs: Range<Decoration>[] = [];
@@ -505,7 +506,7 @@ function decorate(state: EditorState, { placed, items }: Reading) {
       else if (token.type === "link_open" && typeof token.lfSource?.url === "string") {
         if (
           !reveals(state, words[1], words[1]) &&
-          opensElsewhere(token.lfSource.url) &&
+          leaves(token.lfSource.url) &&
           linkHasWords(placedIndex, words[1])
         ) {
           const last = Math.max(words[0], state.doc.lineAt(words[1]).from);
@@ -527,7 +528,7 @@ function decorate(state: EditorState, { placed, items }: Reading) {
       // stays drawn after it, so reaching the source adds its line and takes no
       // picture away from the page.
       if (said !== "" || state.doc.sliceString(from, to).includes("\n")) continue;
-      const widget = new Picture(String(token.attrGet("src")), token.content);
+      const widget = new Picture(picture(String(token.attrGet("src"))), token.content);
       // In a table's cell it stands before the position after its source, so it
       // stays in that cell when the next one starts there, since anything outside
       // every cell stands in the grid as a cell of its own.
@@ -615,7 +616,6 @@ function decorate(state: EditorState, { placed, items }: Reading) {
           Decoration.line({
             class: `lf-md-code-block${ends}`,
             attributes: {
-              "data-lf-pre-line": "",
               style: `--lf-code-hang: ${hangColumns(kept ?? "", state.tabSize)}`,
             },
           }).range(each.from),
@@ -987,7 +987,9 @@ export const livePreview = StateField.define<Drawn>({
       !held ||
       button === false ||
       tr.effects.some((effect) => effect.is(formulasLoaded)) ||
-      tr.docChanged
+      tr.docChanged ||
+      tr.state.facet(options) !== tr.startState.facet(options) ||
+      tr.state.field(arrived, false) !== tr.startState.field(arrived, false)
     )
       return { ...decorate(tr.state, tr.state.field(reading)), pressed };
     return pressed === drawn.pressed ? drawn : { ...drawn, pressed };

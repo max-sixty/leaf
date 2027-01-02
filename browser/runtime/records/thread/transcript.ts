@@ -573,16 +573,16 @@ export class MessageAct extends Command.Service<MessageAct>()("ThreadMessage.act
 }) {}
 const messageActLayer = MessageAct.toLayer(
   Effect.gen(function* () {
-    const { commands } = yield* ThreadActions;
+    const { threadActions, showTask } = yield* ThreadActions;
     const errors = yield* Errors;
     return ({ act }) =>
       Effect.sync(() => {
         switch (act._tag) {
           case "ShowTask":
-            void commands.showTask(act.task);
+            void showTask(act.task);
             return;
           case "PickReaction":
-            void commands.reaction.actions.setReaction(
+            void threadActions.setReaction(
               act.thread,
               act.message,
               act.emoji,
@@ -780,7 +780,7 @@ class Rewriting extends Command.Service<Rewriting>()("ThreadMessage.rewriting", 
 const rewritingLayer = Rewriting.toLayer(
   Effect.gen(function* () {
     const registry = yield* AtomRegistry.AtomRegistry;
-    const { commands } = yield* ThreadActions;
+    const { threadActions } = yield* ThreadActions;
     const notifications = yield* Notifications;
     return ({ act, value, id, thread, said, base, walked, drawing, previous }) =>
       Effect.gen(function* () {
@@ -810,7 +810,7 @@ const rewritingLayer = Rewriting.toLayer(
           void sendRewrite(
             ending,
             base,
-            (text, options) => commands.reply.actions.edit(thread, id, text, options),
+            (text, options) => threadActions.edit(thread, id, text, options),
             notifications,
           );
         else if (act === "keep") keepRewrite(ending, notifications);

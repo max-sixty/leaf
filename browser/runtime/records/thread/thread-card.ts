@@ -94,7 +94,6 @@ import {
   threadPassage,
 } from "./messages.js";
 import { drawingLink } from "./message-links.js";
-import { changeResolution } from "./folding.js";
 import { answeredInWords } from "../questions/model.js";
 import {
   threadLeading,
@@ -116,7 +115,6 @@ import type { Immutable } from "../../base/snapshot.js";
 import type { Said } from "../../base/voice.js";
 import type { Workflow } from "../../../types/domain.js";
 import type { readThreadRecords } from "../../state/thread/model.js";
-import type { ThreadActs } from "./actions.js";
 
 export type ThreadRecord = Immutable<ReturnType<typeof readThreadRecords>[number]>;
 type MessageReading = ReturnType<typeof messageReading>;
@@ -467,16 +465,6 @@ export const threadReadingAtom = Atom.family((key: string) =>
     return record ? threadReading(record, get(agentAtom)) : null;
   }).pipe(Atom.keepAlive, Atom.withEquality(Equal.equals)),
 );
-
-export type ThreadCommands = {
-  reply: { actions: Pick<ThreadActs, "reply" | "edit"> };
-  reaction: { actions: Pick<ThreadActs, "setReaction"> };
-  resolution: Omit<
-    Parameters<typeof changeResolution>[0],
-    "parent" | "key" | "resolved" | "prepareLanding" | "notifications" | "read"
-  >;
-  showTask: (task: string) => unknown;
-};
 
 // The resolution as the view draws it: Reopen on a resolved thread, naming who resolved
 // it, and Resolve on an open one.

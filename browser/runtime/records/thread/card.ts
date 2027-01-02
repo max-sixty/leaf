@@ -57,12 +57,7 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import {
-  type AtomRead,
-  invalidate,
-  invalidation,
-  readAtom,
-} from "../../base/state-atom.js";
+import { invalidate, invalidation, readAtom } from "../../base/state-atom.js";
 import { randomId } from "../../base/ids.js";
 import { sameFields } from "../../base/snapshot.js";
 import {
@@ -98,7 +93,6 @@ import {
   resolutionProps,
   threadReadingAtom,
   threadRecordAtom,
-  type ThreadCommands,
   type ThreadReading,
 } from "./thread-card.js";
 import { ThreadCardView, type HeadLine, type ThreadCardEvent } from "./thread-view.js";
@@ -773,9 +767,10 @@ export class AlreadyResolved extends Command.Service<AlreadyResolved>()(
 function pressResolution(
   { id, reopen, surface }: Readonly<{ id: string; reopen: boolean; surface: string }>,
   { node, landing }: { node: HTMLElement | null; landing: Landing | null },
-  commands: ThreadCommands["resolution"],
-  notifications: Context.Service.Shape<typeof Notifications>,
-  read: AtomRead,
+  services: Pick<
+    Parameters<typeof changeResolution>[0],
+    "actions" | "undo" | "notifications" | "scope" | "read"
+  >,
 ) {
   showHeld(id);
   const floats = surface === FLOATING;
@@ -812,9 +807,7 @@ function pressResolution(
     key: id,
     resolved: reopen,
     prepareLanding: () => landing ?? ownLanding(),
-    notifications,
-    read,
-    ...commands,
+    ...services,
   });
 }
 /** A press of the resolution drawn for the thread `id` on the surface
@@ -842,7 +835,7 @@ export class ResolutionPress extends Command.Service<ResolutionPress>()(
 export const threadResolution = Layer.mergeAll(
   ResolutionPress.toLayer(
     Effect.gen(function* () {
-      const { commands } = yield* ThreadActions;
+      const { threadActions: actions, resolution } = yield* ThreadActions;
       const notifications = yield* Notifications;
       const registry = yield* AtomRegistry.AtomRegistry;
       return (press) =>
@@ -857,9 +850,12 @@ export const threadResolution = Layer.mergeAll(
               node: yield* cardNode,
               landing: null,
             },
-            commands.resolution,
-            notifications,
-            (atom) => registry.get(atom),
+            {
+              actions,
+              ...resolution,
+              notifications,
+              read: (atom) => registry.get(atom),
+            },
           );
         });
     }),

@@ -49,22 +49,10 @@ const serve = (threads) =>
   );
 
 // What a view of a thread asks of the page, as the runtime hands it.
-const surfaceView = {
-  composition: {
-    outlet: () => null,
-    open: () => {},
-  },
-  reply: {},
-  reaction: {},
-  placedAt: () => null,
-  invalidate() {},
-  reveal() {},
-};
-
 // A page widget `id` whose view draws an outlet for the threads about it
 // (`ThreadCards`), mounted on the page once it offers that outlet.
 const seatOn = async (id) => {
-  const seat = await mountSeat(id, surfaceView);
+  const seat = await mountSeat(id);
   await turns();
   return seat;
 };

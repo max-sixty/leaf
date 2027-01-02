@@ -16,8 +16,8 @@ import { threadCollectionAtom, threadNamed, threadStateAtom } from "./state.js";
 import type { AtomRead } from "../../base/state-atom.js";
 import type { PendingCommand } from "../../../types/domain.js";
 import type { Post } from "../pending/dispatch.js";
+import type { changeResolution } from "./folding.js";
 import type { OpenPrimary, OpenThread } from "./destination.js";
-import type { ThreadCommands } from "./thread-card.js";
 import type { WidgetIdentity } from "../../state/widget-output.js";
 import { AnchorTravel, Sending, Undo } from "../app-services.js";
 
@@ -96,8 +96,6 @@ export const makeThreadActs = Effect.gen(function* () {
     resolved: boolean,
     { attempt }: { attempt?: string } = {},
   ) => {
-    if (typeof resolved !== "boolean")
-      throw new TypeError("A resolution needs its desired state");
     const thread = threadNamed(key, registry.get(threadStateAtom));
     if (!thread || Boolean(thread.resolved) === resolved) return null;
     return post({
@@ -125,8 +123,6 @@ export const makeThreadActs = Effect.gen(function* () {
     emoji: string,
     active: boolean,
   ) => {
-    if (typeof active !== "boolean")
-      throw new TypeError("A reaction needs its desired state");
     const thread = threadNamed(key, registry.get(threadStateAtom));
     const message = thread?.msgs.find((item) => item.id === messageKey);
     const choice =
@@ -176,8 +172,8 @@ export const makeThreadActs = Effect.gen(function* () {
 export type ThreadActs = Effect.Success<typeof makeThreadActs>;
 
 /** The page's thread acts, which the application provides (`application.ts`): the
- *  commands above (`threadActions`), what widgets start threads by, and the acts a
- *  thread's card takes (`commands`). */
+ *  commands above (`threadActions`), and what starts threads and shows what a message
+ *  names. */
 export class ThreadActions extends Context.Service<
   ThreadActions,
   Readonly<{
@@ -204,6 +200,10 @@ export class ThreadActions extends Context.Service<
      *  generation of the widget's draft it is sent from; null where none holds that. */
     startThread: (caller: WidgetIdentity, command: CreateComment) => ReturnType<Post>;
     threadActions: ThreadActs;
-    commands: ThreadCommands;
+    /** Open Tasks at the row of `task`. */
+    showTask: (task: string) => unknown;
+    /** What a resolution needs of the page, which outlives the view that began it: the
+     *  way to take it back, and the scope its answer is heard in (folding.ts). */
+    resolution: Pick<Parameters<typeof changeResolution>[0], "undo" | "scope">;
   }>
 >()("leaf/ThreadActions") {}

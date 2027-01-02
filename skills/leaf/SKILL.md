@@ -291,6 +291,7 @@ while its full text is still in context—memories and compaction summaries drop
   cascade layers, framed boxes, modals/popovers, or page-level transforms/filters.
 - `references/page-behavior.md`: before adding scripts, non-CSS files under `page/`,
   `page/registry.json`, or external-origin assets.
+- `references/slides.md`: for a talk or slides, before writing them.
 - `references/live-samples.md`: before embedding a live Leaf page inside a page or thread.
 
 ### Continue after input

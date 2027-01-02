@@ -16,6 +16,13 @@ again").
 The owner is what keeps the session alive: a process, or something that outlives one,
 such as a background job's record, a Claude Code terminal's saved conversation, a desktop
 chat, or a T3 Code thread (`ownerLives`).
+A Codex terminal's thread runs in a background process that Codex replaces as it updates.
+Codex holds a lock on a thread while any process has it loaded, and that lock is the
+owner. Codex unloads a thread a minute after both its last window has closed and its
+turn has ended, and until then it takes input. It tells each connected client when it
+has, and the session's adapter then ends the session. A process being replaced drops its
+clients without a word, so a lock let go of with no such word counts as held for 30
+seconds more (`RESTART_GRACE`).
 A conversation of Antigravity's desktop app lives until it is archived or deleted. Its
 owner names the process that last ran it, and the app opening again changes that process
 and keeps the generation, so the conversation goes on holding its pages.
@@ -26,9 +33,10 @@ owner outlives the process only has its turn closed, and it goes on holding its 
 Claude Code terminal's session does so only while it has pages to hold, and its owner then
 names no process until something runs the conversation again.
 Codex's word that a session ended can reach Leaf seconds late, after the user has
-resumed that session, so it ends nothing once a later turn has opened. In a session
-whose host starts the turns through Codex's App Server, that word does nothing, and the
-host or Codex's Stop hook closes each turn.
+resumed that session, so it ends nothing once a later turn has opened. Codex also gives
+it for every terminal thread as that background process restarts, so it does nothing to a
+session that such a thread owns. Nor does it in a session whose host starts the turns
+through Codex's App Server, where the host or Codex's Stop hook closes each turn.
 
 A turn is opened by a prompt, a claim that starts a generation, a host that drives App
 Server, or a hook or Codex transcript that names a new turn, and takes the harness's own
@@ -207,7 +215,10 @@ updates that the session holding the page before took and left unanswered.
   machine's Codex keeps the session's transcript, since `codex queue` reaches no other
   session. Codex Cloud keeps it elsewhere and runs no hook, so there the agent runs `leaf
   wait` in its turn, and input that arrives after the turn waits for the user's next
-  message.
+  message. In a terminal, Codex starts no queued message from the user's interrupt until
+  they write there. Until then the adapter queues nothing and the page reads the session
+  as `away`, which asks the user to write there, and their prompt's hook hands over what
+  waits.
 - **A host that drives App Server**, as the website's container does, starts each turn
   itself (`worker/server/agent.ts`).
 - **`leaf wait`**, run by the model on any harness. It prints each delivery, and
@@ -242,9 +253,13 @@ turn, it does so as well for new input that needs an answer, for each unanswered
 that the agent doesn't have in hand, and for each of the agent's own tasks that is
 waiting or stalled. On leaf.page, where nothing the agent does outlasts its turn
 (`endsWithTurn`), it does so for an unanswered update in hand too. Once Stop has kept a
-turn going, it does so again in that turn only for new input that needs an answer. Where a watch does follow, the turn ends on the
-answer it wrote, and the watch opens another turn for what it left. That answer is then
-the turn's last message, which is all that Claude Code's focus view shows.
+turn going, it does so again in that turn only for new input that needs an answer.
+Where a watch does follow, the turn ends on the answer it wrote, and the watch opens
+another turn for what it left. That answer is then the turn's last message, which is all
+that Claude Code's focus view shows. Codex's terminal prints whatever Stop hands the turn
+over the answer, so there Stop hands a pointer, and only for one the turn was given and
+never read or for input that no adapter would carry. The adapter opens another turn for
+the rest.
 
 **A reminder comes once.** It names the item and what the agent can do about it, and
 isn't given again until the item moves: a new delivery of it, a change of its status, or
@@ -316,8 +331,7 @@ conversation keeps its model. Leaf starts it in the conversation's own folder (`
 in the session's record), the only one Claude Code finds it from, and in the permission
 mode its transcript last had. Where that folder has gone, Leaf starts nothing and the
 page reads the session as `away`. Nobody is there to approve anything, so Leaf allows the
-commands the Leaf skill's `allowed-tools` lists, less `leaf page init`
-(`harnesses/skill-tools.ts`), and asks the agent to say on the page what was refused.
+commands that a comment may have Claude run (`harnesses/skill-tools.ts`), and asks the agent to say on the page what was refused.
 
 One process owns a conversation's turn. While a printed run is at its turn, the hooks of
 a terminal that opens the conversation do nothing, so it takes none of the run's

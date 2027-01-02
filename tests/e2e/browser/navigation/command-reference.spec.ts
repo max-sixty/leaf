@@ -55,7 +55,24 @@ interface ReferenceWindow extends Window {
   __nextCommandFirstKey?: Element | null;
   cancelled?: number;
   pushed?: boolean;
-  __taken?: [string, boolean][];
+  __pressed?: KeyboardEvent[];
+}
+
+/** Each key pressed from here on, and whether the browser was kept from it. A browser
+ *  starts its scroll some frames after the key, so that is what says none will follow. */
+async function pressesTaken(page: Page) {
+  await page.evaluate(() => {
+    const pressed: KeyboardEvent[] = ((window as ReferenceWindow).__pressed = []);
+    window.addEventListener("keydown", (event) => pressed.push(event), {
+      capture: true,
+    });
+  });
+  return () =>
+    page.evaluate(() =>
+      (window as ReferenceWindow).__pressed!.map(
+        ({ key, defaultPrevented }): [string, boolean] => [key, defaultPrevented],
+      ),
+    );
 }
 
 async function recordingControl(page: Page): Promise<void> {
@@ -160,31 +177,49 @@ for (const [name, open] of [
       await open(page);
       const dialog = page.getByRole("dialog", { name, exact: true });
       await expect(dialog).toBeVisible();
-      // The browser starts its scroll some frames after the key, so what says that none
-      // will follow is that the key was taken from it.
-      await page.evaluate(() => {
-        const taken: [string, boolean][] = [];
-        (window as ReferenceWindow).__taken = taken;
-        window.addEventListener(
-          "keydown",
-          (event) => setTimeout(() => taken.push([event.key, event.defaultPrevented])),
-          { capture: true },
-        );
-      });
+      const taken = await pressesTaken(page);
       await page.keyboard.press("PageDown");
       await dialog.getByRole("button", { name: `Close ${name}` }).focus();
-      await page.keyboard.press("PageDown");
-      await page.keyboard.press("End");
-      await expect
-        .poll(() => page.evaluate(() => (window as ReferenceWindow).__taken))
-        .toEqual([
-          ["PageDown", true],
-          ["PageDown", true],
-          ["End", true],
-        ]);
+      for (const key of ["PageDown", "End", "Control+End"])
+        await page.keyboard.press(key);
+      expect(await taken()).toEqual([
+        ["PageDown", true],
+        ["PageDown", true],
+        ["End", true],
+        ["Control", false],
+        ["End", true],
+      ]);
       expect(await page.evaluate(() => scrollY)).toBe(0);
     },
   );
+
+test(
+  "on a Mac, End in the search and a modified arrow leave the page behind still",
+  { tag: ["@webkit", "@firefox"] },
+  async ({ page, serve }) => {
+    await page.addInitScript(() =>
+      Object.defineProperty(navigator, "platform", { get: () => "MacIntel" }),
+    );
+    const served = await serve(LONG_PAGE);
+    await openPage(page, served.url);
+    await page.keyboard.press("?");
+    await expect(page.getByRole("combobox", { name: "Search commands" })).toBeFocused();
+    const taken = await pressesTaken(page);
+    // Shift selects in the field there, as ⌘ moves its caret.
+    for (const key of ["End", "Shift+End", "Meta+ArrowDown"])
+      await page.keyboard.press(key);
+    await page.getByRole("button", { name: "Close Keyboard shortcuts" }).focus();
+    for (const key of ["Meta+ArrowDown", "Alt+ArrowDown"])
+      await page.keyboard.press(key);
+    expect((await taken()).filter(([key]) => /^(End|Arrow)/.test(key))).toEqual([
+      ["End", true],
+      ["End", false],
+      ["ArrowDown", false],
+      ["ArrowDown", true],
+      ["ArrowDown", true],
+    ]);
+  },
+);
 
 test("the reference keeps its complete keyboard layer", async ({ page, serve }) => {
   const served = await serve(CONTROL_LABEL_PAGE);

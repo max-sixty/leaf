@@ -25,9 +25,9 @@ import { contents, registered } from "../../lib/effect-helpers.js";
 import { composingKey } from "../../lib/keys.js";
 import { scrollMoves, userScrollsDown } from "../../shared/scroll-range.js";
 import { isHTML, nativeLayerKind, renderedParent } from "../../shared/shadow-tree.js";
-import { MODIFIER_KEYS, SCROLL_KEYS, scrollsUp } from "../control-selectors.js";
+import { MODIFIER_KEYS, scrollsUp } from "../control-selectors.js";
 import { onLocationChange } from "../focus.js";
-import { controlNavigationKeys, deepFocus, typesText } from "../focus-targets.js";
+import { deepFocus } from "../focus-targets.js";
 import {
   QuickShortcuts,
   bindingEnabledFor,
@@ -41,21 +41,16 @@ import { KEY_SCOPE, scopesAround } from "./key-location.js";
 import { KeyAddress, KeyBinding, KeyTyped, spokenFor } from "./key-reading.js";
 import { AskKey, sayRan } from "./key-scopes.js";
 import { Keyboard, keyReading } from "./shown-keys.js";
-import { nativeActivationKeys } from "./text-entry.js";
+import { leavesScroll } from "./text-entry.js";
 
 // Whether the browser, left a key that nothing took, would scroll the page behind the
-// modal of Leaf's the user is in: no box from focus out to the modal has room to go that
-// way. A box's `overscroll-behavior` doesn't stop a key's scroll there in WebKit. A field
-// keeps the keys that move its caret, but a one-line one leaves the browser PageUp and
-// PageDown.
-const scrollsBehind = ({ key, shift, ctrl, meta, alt }: Html.KeyPayload) => {
-  if (ctrl || meta || alt || !SCROLL_KEYS.has(key)) return false;
+// modal of Leaf's the user is in: the control they are on leaves it the key
+// (`leavesScroll`), and no box from focus out to the modal has room to go that way. A
+// box's `overscroll-behavior` doesn't stop a key's scroll there in WebKit.
+const scrollsBehind = (press: Html.KeyPayload) => {
   const focus = deepFocus();
-  if (typesText(focus) && !(isHTML(focus, "input") && key.startsWith("Page")))
-    return false;
-  if ([...controlNavigationKeys(focus), ...nativeActivationKeys(focus)].includes(key))
-    return false;
-  const top = scrollsUp(key, shift) ? -Infinity : Infinity;
+  if (!leavesScroll(focus, press)) return false;
+  const top = scrollsUp(press.key, press.shift) ? -Infinity : Infinity;
   for (let at: Element | null = focus; at; at = renderedParent(at)) {
     if (nativeLayerKind(at) === "modal") return at.hasAttribute(KEY_SCOPE);
     if (userScrollsDown(at) && scrollMoves(at, { top })) return false;

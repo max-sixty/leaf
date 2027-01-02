@@ -510,7 +510,7 @@
           "when": {
             "required": ["sent"]
           },
-          "text": "Saved quietly (`sent: false`) without asking for a reply: read it as context beside what else the user says (if they edited it again after writing, their words refer to the state before). It answers no question, so leave one it is on open, as they left it, until they send their answer."
+          "text": "Saved quietly (`sent: false`) without asking for a reply: read it as context beside what else the user says (if they edited it again after writing, their words refer to the state before)."
         },
         {
           "when": {

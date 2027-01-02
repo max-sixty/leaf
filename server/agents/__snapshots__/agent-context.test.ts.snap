@@ -4,7 +4,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
 {
   "budget_summary": {
     "delivery_clauses_distinct_count": 38,
-    "delivery_clauses_distinct_total_chars": 11751,
+    "delivery_clauses_distinct_total_chars": 11652,
     "delivery_framing_chars": {
       "cut_short": 171,
       "inline_opening": 79,
@@ -366,7 +366,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "applies_to": [
         "handling.action",
       ],
-      "chars": 286,
+      "chars": 187,
       "opening": "Saved quietly (\`sent: false\`) without asking for a",
       "when": [
         {

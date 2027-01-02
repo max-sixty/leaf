@@ -31,7 +31,10 @@ its name, and a press there records it without running your code. An element who
 can be several takes `multiple`, which stops that.
 
 **What a press says.** Give `RecordAction` a `summary`, such as `"asked the school about
-lunch"`, by which Undo names it. For an answer, give its words, as the picked
+lunch"`, by which Undo names it. Leave it out of an act that only records a form's
+fields, which goes by the fields it changed where the widget says what holds them, with
+`declare(node, { lfFields })` from `/runtime/leaf.js`: a function giving a `Map` of each
+field's `controls`, and the value it has at its `start`, by name. For an answer, give its words, as the picked
 names, which Questions shows after "Answered:".
 
 To react when Leaf refuses an action, issue it with `.withAdmission(…)` in place of
@@ -79,7 +82,7 @@ const view = (h) =>
 ```
 
 To read a verb's draft reactively in a component, add `Draft` from `/runtime/leaf.js`
-under `reads` with `select: (_model, props) => ({ id: props.id ?? "", verb: "answer" })`.
+under `reads` with `select: (_model, props) => ({ id: props.id, verb: "answer" })`.
 `Draft.set({ id, verb, unit }, value)` saves words (or `{ text, payload }`, or `null` to
 clear), and `Draft.discard({ id, verb, unit })` discards them so Undo reverses it. A
 field behind a button starts open when its draft holds words: read `Draft` in a wrapper

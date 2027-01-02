@@ -726,7 +726,7 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
     const token = yield* pageServices.hostKey;
     const runtimeInfo = yield* servingLeaf;
 
-    const { spawnObserved } = yield* makeObservedSpawner(
+    const spawnObserved = yield* makeObservedSpawner(
       yield* ChildProcessSpawner.ChildProcessSpawner,
     );
     const pressDeps = yield* Effect.context<

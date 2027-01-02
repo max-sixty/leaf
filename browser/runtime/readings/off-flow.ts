@@ -225,14 +225,6 @@ export const floatingBox = (node: Element) => floatingHolder(node)?.box() ?? nul
 // What in the page that surface is about, or null where it is about nothing drawn there.
 export const subjectOf = (node: Element) => floatingHolder(node)?.subject() ?? null;
 
-// What in the page the surfaces standing over it are about, as an open thread's card is
-// about its words, whether or not the user is on the card.
-export const openSubjects = () =>
-  [...surfaces.values()].flatMap(({ floats, subject }) => {
-    const about = floats() ? subject() : null;
-    return about ? [about] : [];
-  });
-
 // The placement about to stand the surface floating over the page that holds `node`, or
 // null where it stands.
 export const floatingLanding = (node: Element) =>

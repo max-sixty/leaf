@@ -58,7 +58,7 @@ import {
   keysStartAt,
   onLocationChange,
 } from "../dom/focus.js";
-import { elementsAt, landingBand, seenRect } from "../dom/geometry.js";
+import { seenRect } from "../dom/geometry.js";
 import { inputCount, onUserInput } from "../dom/user-inputs.js";
 import {
   SCROLL_SLACK,
@@ -82,7 +82,7 @@ import {
 } from "../lib/frame-pass.js";
 import { scrollLimit } from "../shared/scroll-range.js";
 import { isWithin } from "../lib/composed-tree.js";
-import { builtIn, closedOver, renderedParent } from "../shared/shadow-tree.js";
+import { builtIn } from "../shared/shadow-tree.js";
 import {
   anchoringIsReady,
   fragmentAddress,
@@ -99,7 +99,7 @@ import {
   inPage,
   pageDocument,
 } from "../readings/passages.js";
-import { bringBackSurfaceOf, openSubjects } from "../readings/off-flow.js";
+import { bringBackSurfaceOf, subjectOf } from "../readings/off-flow.js";
 import { deferredArrival } from "../readings/presentation.js";
 import {
   capturePlace,
@@ -110,6 +110,7 @@ import {
   passageUndrawn,
   placeNode,
   placeOffset,
+  pointedPassage,
   rawOffsetFits,
   readingBlock,
   restorePlace,
@@ -135,12 +136,11 @@ import type {
   RegionShift,
 } from "../readings/reading-regions.js";
 import { inputScroller } from "../readings/scroll-containers.js";
-import { focusPlace, underPointer } from "../readings/user-place.js";
+import { focusPlace, recentPlaceInput, underPointer } from "../readings/user-place.js";
 import { fieldFor, keepTyped, restoreCarry } from "../records/form-preservation.js";
 import type { CarryRecord, TypedWords } from "../records/form-preservation.js";
 import { keepOnPage } from "../records/draft-resume.js";
-import { questionAt, questionIn } from "../records/current-target.js";
-import { questionSource } from "../records/work/place.js";
+import { questionAt } from "../records/current-target.js";
 import { resolveDocumentArrival } from "../records/document-arrival.js";
 import type { NavigationKind } from "../records/document-arrival.js";
 import {
@@ -405,93 +405,47 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
     });
   }
 
-  // What the user is at as a revision arrives, which may settle a question they answered:
-  // that question's widget where it stands at the window's top, by its id; whether their
-  // pointer rests where they last pressed, as on Send; and what in such a question an open
-  // card is about.
-  function captureAnswering() {
-    const answered = (at: Node | null | undefined) => {
-      const question = questionAt(get, at);
-      const widget = question?.answered ? questionSource(question) : null;
-      const held =
-        at && widget && !widget.hasAttribute("settled") && isWithin(at, widget);
-      return held ? widget : null;
-    };
-    const band = landingBand(pageScroller);
-    const { left, right } = pageDocument().getBoundingClientRect();
-    const [at] = band ? elementsAt((left + right) / 2, band.top + 1) : [];
+  // The view a revision restores, with the passage the user is at, and whether what they
+  // are at is the control they last pressed, as where their pointer still rests on Send.
+  function captureThroughRevision() {
+    const view = captureView();
     const pressed = get(keysStartAt);
-    const control = underPointer();
+    const control = recentPlaceInput() === "focus" ? pressed : underPointer();
     return {
-      top: answered(at)?.id ?? null,
-      resting: Boolean(control && pressed && isWithin(pressed, control)),
-      card: openSubjects().find((about) => answered(holderOf(about))) ?? null,
+      ...view,
+      pointed: pointedPassage(view.page),
+      onPressed: Boolean(
+        control && pressed && isWithin(pressed, control) && !subjectOf(pressed),
+      ),
     };
   }
-  type Answering = ReturnType<typeof captureAnswering>;
 
-  const holderOf = (about: Range | Element | null) =>
-    about instanceof Range ? renderedParent(about.startContainer) : about;
-
-  // Whether `words` are in a question settled once the user answered it. What came of the
-  // answer stands right under its fold, where opening it would push that out of sight.
-  const inSettledAnswer = (words: Element | null | undefined) =>
-    Boolean(words?.closest("[settled]") && questionIn(get, words)?.answered);
-
-  // Opens an answer that a revision has just settled, for what an open card is about,
-  // before the card is placed again.
-  function openCarded({ card }: Answering, currentIntent: UserIntent) {
-    const words = holderOf(card);
-    if (words && closedOver(words) && inSettledAnswer(words))
-      reveal(words, currentIntent);
-  }
-
-  // A revision can fold the passage the user points at, as a review's next round folds the
-  // one before it, or the line at the window's top. One of them opens where they are, and
-  // what they weren't reading stays folded. An answer of theirs that settles opens only for
-  // what they are plainly at: the words under a pointer that has left what they pressed, or
-  // those an open card is about (`openCarded`).
+  // A revision can fold the passage the user is at, as a review's next round folds the one
+  // before it. It opens where they are, with the control they were on, unless that is the
+  // control they last pressed, in a question that has now ended: they are waiting for its
+  // outcome, which its fold names. The line at the window's top says only where the page
+  // stands, so it opens nothing: a round of work that is over would open again in front of
+  // them.
   async function restoreThroughRevision(
-    {
-      pointed,
-      answering,
-      ...view
-    }: CapturedView & { pointed: ReadingPlace | null; answering: Answering },
+    { pointed, onPressed, ...view }: ReturnType<typeof captureThroughRevision>,
     currentIntent: UserIntent,
+    restoreFocus: () => void,
   ) {
-    if (pointed && inSettledAnswer(holderOf(answering.card)))
-      return restoreOnceDrawn({ ...view, page: pointed }, currentIntent);
-    const foldedAt = (page: ReadingPlace | null, opensAnswer: boolean) => {
-      const folded = page && foldedPassage(page);
-      return folded && (opensAnswer || !inSettledAnswer(folded.words))
-        ? { page, folded }
-        : null;
-    };
-    // The line an answer folds to takes the window's top where the answer stood there.
-    const settled =
-      answering.top &&
-      elementById(answering.top, pageDocument())?.hasAttribute("settled");
-    const read =
-      foldedAt(pointed, !answering.resting) ??
-      (settled ? null : foldedAt(view.page, false));
-    if (!read) {
-      const { page } = view;
-      if (!settled || !page || (!passageUndrawn(page) && hasLandmark(page)))
-        return restoreView(view, currentIntent);
-      const { y, scroller, width, revision } = page;
-      const at = { y, scroller, width, revision };
-      const line = { ...at, element: answering.top!, elementTop: 0 };
-      return restoreView({ ...view, page: line }, currentIntent);
-    }
-    const { page, folded } = read;
-    const reading = { ...view, page };
+    const folded = pointed && foldedPassage(pointed);
+    const ended = () =>
+      questionAt(get, folded!.widget ?? folded!.words)?.state === "ended";
+    if (!folded || (onPressed && ended())) return restoreView(view, currentIntent);
+    const reading = { ...view, page: pointed };
     const shown = folded.words && reveal(folded.words, currentIntent);
+    currentIntent.handoff(restoreFocus);
     restoreView(reading, currentIntent);
     // A widget draws what opens in it, such as a tab's view, after the reveal returns.
     if (folded.widget) await revealAnchor(folded.widget, folded.anchor, currentIntent);
     else if (shown?.pending) await shown.ready;
     else return;
-    if (currentIntent()) restoreOnceDrawn(reading, currentIntent);
+    if (!currentIntent()) return;
+    currentIntent.handoff(restoreFocus);
+    restoreOnceDrawn(reading, currentIntent);
   }
 
   // An arrival's view can name words the page's own script has yet to draw, as one that
@@ -1419,8 +1373,7 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
   return {
     departing,
     captureView,
-    captureAnswering,
-    openCarded,
+    captureThroughRevision,
     restoreThroughRevision,
     releaseHolds: () => holds.clear(),
     captureEditingContinuity,

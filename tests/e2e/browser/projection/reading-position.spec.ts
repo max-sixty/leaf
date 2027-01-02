@@ -6,7 +6,6 @@ import type { Page, Route } from "playwright/test";
 import type * as Landing from "../../../in_page/landing.ts";
 import type * as ProjectionReadingPosition from "../../../in_page/projection_reading_position.ts";
 import {
-  anchoredComment,
   dispatchTouch,
   openDevtools,
   panelField,
@@ -17,7 +16,6 @@ import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { regionsSideBySide } from "../../harness/pages.ts";
 import { leafPage, type ServeFixture } from "../../harness/serve.ts";
-import { consumeBrowserErrors } from "../../harness/watches.ts";
 import { SERVED_TIMEOUT_MS } from "../../harness/session.ts";
 import {
   holdRoutes,
@@ -1100,6 +1098,222 @@ test(
   },
 );
 
+const SUBJECTS = ["berth", "meal", "deck"];
+const threeQuestions = (settled = "") =>
+  review(
+    SUBJECTS.map(
+      (subject) =>
+        `<lf-group id="ask-${subject}"><h2>Which ${subject}?</h2>` +
+        `<lf-options id="${subject}"${settled}>${[1, 2, 3, 4]
+          .map(
+            (at) =>
+              `<lf-option id="${subject}-${at}" label="${subject} ${at}">` +
+              `<strong>${subject} ${at}</strong><p>What ${subject} ${at} costs.</p>` +
+              `<p>Who ${subject} ${at} suits.</p></lf-option>`,
+          )
+          .join("")}</lf-options></lf-group>`,
+    ).join("") + '<div style="height: 1400px"></div>',
+  );
+
+for (const { name, answers, reads } of [
+  { name: "left on the pick", answers: true, reads: false },
+  { name: "moved on to another option", answers: true, reads: true },
+  { name: "on an option, unanswered", answers: false, reads: true },
+])
+  test(
+    `a version that settles a question ${reads ? "keeps what the pointer rests on open" : "folds it"} (${name})`,
+    { tag: ["@firefox", "@webkit"] },
+    async ({ page, serve }) => {
+      const served = await serve(threeQuestions());
+      await openPage(page, served.baseUrl);
+      await resized(page, 1000, 800);
+      if (answers)
+        await sending(page, "the meal", () => page.locator("#meal-2 strong").click());
+      const read = page.locator("#meal-3 p").first();
+      if (reads) await read.hover();
+      const before = (await read.boundingBox())!.y;
+      await served.publish(2, threeQuestions(" settled"), "settle the three questions");
+      await waitForRevision(page, 2);
+      await rendered(page);
+      const row = page.locator("#meal .lf-settled");
+      await expect(row).toHaveAttribute("aria-expanded", String(reads));
+      await expect(page.locator('.lf-settled[aria-expanded="true"]')).toHaveCount(
+        Number(reads),
+      );
+      if (reads)
+        await expect
+          .poll(async () => Math.abs((await read.boundingBox())!.y - before))
+          .toBeLessThanOrEqual(4);
+      else await expect(row).toHaveText("Settled: meal 2");
+    },
+  );
+
+const roundOf = (at: number) =>
+  `<h2>Round ${at}</h2>` +
+  Array.from(
+    { length: 20 },
+    (_, i) =>
+      `<p id="r${at}-${i}">Round ${at}, point ${i}: what ` +
+      `<a id="r${at}-${i}-source" href="#t">each side</a> asks.</p>`,
+  ).join("");
+const roundFold = (at: number, open = "") =>
+  `<details id="round-${at}"${open}><summary>Round ${at}</summary>${roundOf(at)}</details>`;
+const roundsEnd = '<div style="height: 900px"></div>';
+
+test(
+  "a round of work folded once it is over stays folded, and the page lands at its fold",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(review(`${roundOf(1)}${roundsEnd}`));
+    await openPage(page, served.baseUrl);
+    await resized(page, 1000, 800);
+    for (const at of [1, 2]) {
+      // The window's top cuts one of the round's lines as the next round folds it.
+      await page.mouse.move(4, 400);
+      const top = (await page.locator(`#r${at}-8`).boundingBox())!.y;
+      await page.mouse.wheel(0, top + 10);
+      await expect
+        .poll(async () => (await page.locator(`#r${at}-8`).boundingBox())!.y)
+        .toBeLessThan(0);
+      await scrollSettled(page);
+      await served.publish(
+        at + 1,
+        review(
+          `${roundOf(at + 1)}${Array.from({ length: at }, (_, i) => roundFold(at - i)).join("")}${roundsEnd}`,
+        ),
+        `open round ${at + 1}`,
+      );
+      await waitForRevision(page, at + 1);
+      await rendered(page);
+      await expect(page.locator("details")).toHaveCount(at);
+      await expect(page.locator("details[open]")).toHaveCount(0);
+      // The fold stands at the window's top, within a line of where the words stood.
+      const landed = (await page.locator(`#round-${at}`).boundingBox())!.y;
+      expect(Math.abs(landed)).toBeLessThanOrEqual(40);
+    }
+    await page.reload();
+    await waitUntilReady(page);
+    await expect(page.locator("details")).toHaveCount(2);
+    await expect(page.locator("details[open]")).toHaveCount(0);
+  },
+);
+
+test(
+  "a diff folded away from someone scrolled into it leaves the page at its fold",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(review(`${reviewedDiff()}${roundsEnd}`));
+    await openPage(page, served.baseUrl);
+    await resized(page, 1000, 800);
+    await page.mouse.move(4, 400);
+    const line = page.getByText("line_30 = 30").first();
+    await page.mouse.wheel(0, (await line.boundingBox())!.y + 5);
+    await expect.poll(async () => (await line.boundingBox())!.y).toBeLessThan(0);
+    await scrollSettled(page);
+    await served.publish(
+      2,
+      review(`${roundTwo}${FIRST_REVIEW}${reviewedDiff()}</details>${roundsEnd}`),
+      "open on the second round",
+    );
+    await waitForRevision(page, 2);
+    await rendered(page);
+    const fold = page.locator("#first");
+    await expect(fold).not.toHaveAttribute("open");
+    await expect
+      .poll(async () => Math.abs((await fold.boundingBox())!.y))
+      .toBeLessThanOrEqual(40);
+  },
+);
+
+for (const { name, was } of [
+  { name: "put in a closed section", was: roundOf(1) },
+  { name: "closed where it stands", was: roundFold(1, " open") },
+])
+  test(
+    `a round ${name} opens for someone with focus on a link in it`,
+    { tag: ["@firefox", "@webkit"] },
+    async ({ page, serve }) => {
+      const served = await serve(review(`${was}${roundsEnd}`));
+      await openPage(page, served.baseUrl);
+      await resized(page, 1000, 800);
+      const link = page.locator("#r1-12-source");
+      await link.focus();
+      await scrollSettled(page);
+      const before = (await link.boundingBox())!.y;
+      await served.publish(
+        2,
+        review(`${roundOf(2)}${roundFold(1)}${roundsEnd}`),
+        "open round 2",
+      );
+      await waitForRevision(page, 2);
+      await expect(link).toBeVisible();
+      await expect(link).toBeFocused();
+      await expect
+        .poll(async () => Math.abs((await link.boundingBox())!.y - before))
+        .toBeLessThanOrEqual(4);
+    },
+  );
+
+test(
+  "a round stays folded for someone who pressed a button in it and scrolled on",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const before = `<h2>Section A</h2>${Array.from({ length: 30 }, (_, i) => `<p id="a-${i}">Section A, line ${i} of what it says.</p>`).join("")}`;
+    const round =
+      '<h2>Round 2</h2><button id="press" type="button">Show costs</button><p>What round 2 asks.</p>';
+    const served = await serve(review(`${before}${round}${roundsEnd}`));
+    await openPage(page, served.baseUrl);
+    await resized(page, 1000, 800);
+    const button = page.locator("#press");
+    await button.scrollIntoViewIfNeeded();
+    await page.mouse.move(4, 400);
+    await page.mouse.wheel(0, (await button.boundingBox())!.y - 300);
+    await expect.poll(async () => (await button.boundingBox())!.y).toBeLessThan(310);
+    await scrollSettled(page);
+    await button.click();
+    await page.mouse.wheel(0, -250);
+    await expect.poll(async () => (await button.boundingBox())!.y).toBeGreaterThan(540);
+    await scrollSettled(page);
+    const read = page.locator("#a-25");
+    const stood = (await read.boundingBox())!.y;
+    await served.publish(
+      2,
+      review(
+        `${before}<details id="round-2"><summary>Round 2</summary>${round}</details>${roundsEnd}`,
+      ),
+      "fold round 2",
+    );
+    await waitForRevision(page, 2);
+    await rendered(page);
+    await expect(page.locator("#round-2")).not.toHaveAttribute("open");
+    expect(Math.abs((await read.boundingBox())!.y - stood)).toBeLessThanOrEqual(1);
+  },
+);
+
+test(
+  "a version that closes a section over selected words waits for the selection to end",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(review(`${roundFold(1, " open")}${roundsEnd}`));
+    await openPage(page, served.baseUrl);
+    await page.locator("#r1-3").evaluate((at) => getSelection()!.selectAllChildren(at));
+    const words = () => page.evaluate(() => String(getSelection()));
+    const selected = await words();
+    await served.publish(
+      2,
+      review(`<p id="news">Round 1 is over.</p>${roundFold(1)}${roundsEnd}`),
+      "close round 1",
+    );
+    await told(page);
+    await rendered(page);
+    expect(await words()).toBe(selected);
+    await expect(page.locator("#news")).toHaveCount(0);
+    await page.evaluate(() => getSelection()!.removeAllRanges());
+    await waitForRevision(page, 2);
+    await expect(page.locator("#round-1")).not.toHaveAttribute("open");
+  },
+);
+
 const between = Array.from(
   { length: 8 },
   (_, i) => `<p>Added ${i}: what the second round found in the part above.</p>`,
@@ -1939,7 +2153,7 @@ const settling = (tag: "lf-options" | "lf-playground", settled = "") => {
 };
 
 for (const tag of ["lf-options", "lf-playground"] as const)
-  for (const at of ["the press", "another option", "an open card"] as const) {
+  for (const at of ["the press", "another option"] as const) {
     const stays =
       at === "the press" ? "folds it, with its result in view" : "leaves it open";
     test(
@@ -1948,8 +2162,6 @@ for (const tag of ["lf-options", "lf-playground"] as const)
       async ({ page, serve }) => {
         const served = await serve(settling(tag));
         const words = "groups, setting 2 of 9.";
-        if (at === "an open card")
-          await served.appendEvent(anchoredComment("o-groups", words));
         await openPage(page, served.baseUrl);
         if (tag === "lf-playground") await page.getByLabel("rows").check();
         // The first design's words stand at the window's top.
@@ -1966,20 +2178,18 @@ for (const tag of ["lf-options", "lf-playground"] as const)
         const press = page.locator(
           tag === "lf-options" ? "#o-sections strong" : "#build",
         );
+        // They press it with the design they picked in view above it.
+        await press.evaluate((control) =>
+          control.scrollIntoView({ block: "center", behavior: "instant" }),
+        );
         await sending(page, "the answer", () => press.click());
 
         const read = page.getByText(words, { exact: true }).first();
-        const card = page.locator(".lf-margin-preview");
         if (at !== "the press") await atTop();
         if (at === "another option") {
           // A press on the page's ground leaves focus on no control.
           await page.mouse.click(4, 500);
           await read.hover();
-        }
-        if (at === "an open card") {
-          await page.locator(".lf-margin-marker").last().click();
-          await expect(card).toBeVisible();
-          await page.mouse.move(4, 500);
         }
         await scrollSettled(page);
         const before = at === "the press" ? 0 : (await read.boundingBox())!.y;
@@ -1998,12 +2208,6 @@ for (const tag of ["lf-options", "lf-playground"] as const)
         await expect
           .poll(async () => Math.abs((await read.boundingBox())!.y - before))
           .toBeLessThanOrEqual(2);
-        if (at === "an open card") {
-          await expect(card).toBeVisible();
-          // The fold draws before it opens, all in one task, so the thread passes through
-          // the panel and back unpainted.
-          await consumeBrowserErrors(page, { code: "unchanged-write" });
-        }
       },
     );
   }

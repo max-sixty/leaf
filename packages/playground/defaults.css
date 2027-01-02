@@ -1064,6 +1064,11 @@ lf-playground[controls="rail"] {
     :where(textarea) {
       inline-size: 100%;
     }
+    :where(:scope > :not(footer)) {
+      --lf-bottom: calc(
+        var(--lf-playground-foot-height, 0px) + var(--lf-playground-foot, 0px)
+      );
+    }
     :where(footer) {
       flex: none;
       position: sticky;
@@ -1105,6 +1110,7 @@ lf-playground[controls="rail"] {
       grid-template-rows: minmax(max(12rem, 50dvh), 1fr);
       min-block-size: 0;
       margin-block: 0;
+      scrollbar-gutter: auto;
 
       & > form:first-of-type {
         position: static;

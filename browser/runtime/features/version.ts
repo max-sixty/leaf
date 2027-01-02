@@ -108,7 +108,6 @@ import { foldedWidgetsAtom } from "../state/widget-reading.js";
 import { DocumentLayout } from "../readings/content-layout.js";
 import { elementById, leafSurface, pageDocument } from "../readings/passages.js";
 import { sameControl } from "../readings/control-name.js";
-import { pointedPassage } from "../readings/reading-place.js";
 import { recentPlaceInput, underPointer } from "../readings/user-place.js";
 import {
   captureCarry,
@@ -969,10 +968,7 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
         ): Install {
           latestAsked.set(false);
           const currentIntent = retainUserIntent();
-          const captured = continuity.captureView();
-          const answering = continuity.captureAnswering();
-          const pointed = pointedPassage(captured.page, answering.card);
-          const view = { ...captured, pointed, answering };
+          const view = continuity.captureThroughRevision();
           const editingContinuity = continuity.captureEditingContinuity();
           const live = pageDocument();
           const outgoing = shown();
@@ -1063,7 +1059,6 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
                 yield* firstReading((get) =>
                   get(pageSourceDrawn.atom) === plan.nodes ? true : null,
                 );
-                continuity.openCarded(view.answering, currentIntent);
                 placement.placeAgain();
               }).pipe(Effect.ensuring(Effect.sync(release)));
               restoreSelection();
@@ -1077,7 +1072,11 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
                 documentLayout.settle();
                 host.refreshLayout();
                 if (currentIntent()) {
-                  await continuity.restoreThroughRevision(view, currentIntent);
+                  await continuity.restoreThroughRevision(
+                    view,
+                    currentIntent,
+                    restoreFocus,
+                  );
                   restoreCarryScroll();
                   const control = underPointer();
                   unseen =

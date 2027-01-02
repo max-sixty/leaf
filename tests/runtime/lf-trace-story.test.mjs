@@ -556,20 +556,21 @@ test("each stream runs on its own clock and keeps its own place", () => {
 
 test("the image names the input it shows, only while it shows one", () =>
   drawnStory((s) => {
+    const named = () => /(?:next: |after )?Click/.exec(s.says("caption"))?.[0] ?? "";
     const at = (/** @type {number} */ time, /** @type {string} */ picture) => {
       s.send("SeekedTimeline", { time });
       s.send("DecodedPicture", { id: picture, viewed: true });
-      return s.says("input-badge");
+      return named();
     };
     // The call starts at 0.100 s, is about to send its input at 0.200 s and ends at
     // 0.300 s, and its images come 10 ms after each.
     assert.equal(at(150, "i1"), "");
     s.send("PickedMark", { lane: "input", id: "click", time: 200 });
     s.send("DecodedPicture", { id: "i2", viewed: true });
-    assert.equal(s.says("input-badge"), "next: Click");
+    assert.equal(named(), "next: Click");
     assert.equal(s.drawn("input-point").length, 1);
     s.send("PressedPlay");
-    assert.equal(s.says("input-badge"), "Click");
+    assert.equal(named(), "Click");
     s.send("Paused");
     assert.equal(at(400, "i3"), "after Click");
     assert.equal(at(800, "i3"), "");
@@ -583,7 +584,7 @@ test("an image away from the playhead says when it was taken", () =>
     s.send("DecodedPicture", { id: "i3", viewed: true });
     assert.equal(s.says("caption"), "Image from 0.310 s");
     s.send("SeekedTimeline", { time: 310 });
-    assert.equal(s.says("caption"), "");
+    assert.equal(s.says("caption"), "after Click");
     s.send("PressedEnd", { end: "last" });
     s.send("DecodedPicture", { id: "i5", viewed: false });
     assert.equal(s.says("missing-image"), "Image couldn’t be loaded");

@@ -1020,25 +1020,22 @@ function drawImage({ h, model, reading, stand, readonly, origin }: Drawing) {
       .attr("aria-busy", waits(model, pending) ? "true" : undefined)
       .children(
         withKeys(h, { title: "In a captured image", rows }, (keys) =>
-          keys.scope(viewport).children(
-            canvas,
-            displayed
-              ? null
-              : h.p
-                  .class("lf-trace-missing-image")
-                  .children(
-                    pending
-                      ? "Loading image…"
-                      : model.shown
-                        ? "Image couldn’t be loaded"
-                        : "No image yet.",
-                  ),
-            sent &&
-              h.span
-                .class("lf-tag lf-trace-input-badge")
-                .attr("data-lf-tone", "accent")
-                .children(when + inputName(sent.input)),
-          ),
+          keys
+            .scope(viewport)
+            .children(
+              canvas,
+              displayed
+                ? null
+                : h.p
+                    .class("lf-trace-missing-image")
+                    .children(
+                      pending
+                        ? "Loading image…"
+                        : model.shown
+                          ? "Image couldn’t be loaded"
+                          : "No image yet.",
+                    ),
+            ),
         ),
       ),
     size &&
@@ -1047,14 +1044,20 @@ function drawImage({ h, model, reading, stand, readonly, origin }: Drawing) {
         .class("lf-trace-caption")
         .onMount(TitleWhereCut({}))
         .children(
-          displayed &&
-            joined([
-              Math.abs(time - displayed.time) >= 0.5 &&
-                `Image from ${clock(displayed.time)}`,
-              reading.pageName(displayed.pageId),
-              displayed.kind === "frame" && "Captured frame",
-              point && displayed.time > point.time && "First capture after this point",
-            ]),
+          joined([
+            sent && when + inputName(sent.input),
+            ...(displayed
+              ? [
+                  Math.abs(time - displayed.time) >= 0.5 &&
+                    `Image from ${clock(displayed.time)}`,
+                  reading.pageName(displayed.pageId),
+                  displayed.kind === "frame" && "Captured frame",
+                  point &&
+                    displayed.time > point.time &&
+                    "First capture after this point",
+                ]
+              : []),
+          ]),
         ),
   ];
 }

@@ -1403,10 +1403,26 @@ lf-flat-hunt .off svg {
   lf-flat-hunt {
     display: block;
     position: relative;
+    --sheet: 184px;
+
+    &:has(> .side[data-sheet="half"]) {
+      --sheet: 56dvh;
+    }
+    &:has(> .side[data-sheet="full"]) {
+      --sheet: calc(100dvh - 142px);
+    }
+    /* The limits' own controls push the sheet down, so that it never covers a slider. */
+    &:has(> .rulers.tuning ~ .side[data-sheet="full"]) {
+      --sheet: calc(100dvh - 222px);
+    }
   }
   lf-flat-hunt > .map {
     position: absolute;
     inset: 0;
+  }
+  /* A comment's mark on either stays under the sheet. */
+  lf-flat-hunt > :is(.map, .rulers) {
+    --lf-bottom: var(--sheet);
   }
   .map .zoom {
     display: none;
@@ -1490,17 +1506,6 @@ lf-flat-hunt .off svg {
     grid-template-rows: 22px minmax(0, 1fr) auto;
     height: var(--sheet);
     transition: height 0.24s cubic-bezier(0.22, 1, 0.36, 1);
-    --sheet: 184px;
-  }
-  .side[data-sheet="half"] {
-    --sheet: 56dvh;
-  }
-  .side[data-sheet="full"] {
-    --sheet: calc(100dvh - 142px);
-  }
-  /* The limits' own controls push the sheet down, so that it never covers a slider. */
-  .rulers.tuning ~ .side[data-sheet="full"] {
-    --sheet: calc(100dvh - 222px);
   }
   .side[data-dragging] {
     height: calc(100dvh - var(--drag));
@@ -1623,6 +1628,9 @@ lf-flat-hunt .off svg {
 @media (width <= 56.25rem) and (height < 30rem) and (orientation: landscape) {
   body {
     overflow: visible;
+  }
+  lf-flat-hunt > :is(.map, .rulers) {
+    --lf-bottom: 0px;
   }
   lf-flat-hunt {
     height: auto;

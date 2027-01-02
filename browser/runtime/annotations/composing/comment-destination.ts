@@ -401,8 +401,23 @@ const hearPastes = (openBox: () => unknown, signal: AbortSignal) => {
   };
   // A picture of the page's own, dragged, is a file to Chromium too, and no new one.
   let own = false;
-  document.addEventListener("dragstart", () => (own = true), { signal });
-  document.addEventListener("dragend", () => (own = false), { signal });
+  const capture = { capture: true, signal };
+  window.addEventListener("dragstart", () => (own = true), capture);
+  window.addEventListener("dragend", () => (own = false), capture);
+  // Put last on the window again as each event begins, so the page's own code, whenever it
+  // began listening, has gone first.
+  const hearLast = <K extends "paste" | "dragover" | "drop">(
+    type: K,
+    heard: (event: WindowEventMap[K]) => void,
+  ) =>
+    window.addEventListener(
+      type,
+      () => {
+        window.removeEventListener(type, heard);
+        window.addEventListener(type, heard, { signal });
+      },
+      capture,
+    );
   const givePaste = (event: ClipboardEvent) => {
     const data = event.clipboardData;
     void give(event, {
@@ -412,30 +427,18 @@ const hearPastes = (openBox: () => unknown, signal: AbortSignal) => {
       plain: data?.getData("text/plain") || data?.getData("text/uri-list") || "",
     });
   };
-  document.addEventListener(
-    "paste",
-    (event) => {
-      if (left(event, eventSource(event))) givePaste(event);
-    },
-    { signal },
-  );
-  document.addEventListener(
-    "drop",
-    (event) => {
-      const files = [...(event.dataTransfer?.files ?? [])];
-      if (!own && left(event, eventSource(event)))
-        void give(event, { dropped: true, files, html: "", plain: "" });
-    },
-    { signal },
-  );
+  hearLast("paste", (event) => {
+    if (left(event, eventSource(event))) givePaste(event);
+  });
+  hearLast("drop", (event) => {
+    const files = [...(event.dataTransfer?.files ?? [])];
+    if (!own && left(event, eventSource(event)))
+      void give(event, { dropped: true, files, html: "", plain: "" });
+  });
   // A browser drops a file only where `dragover` is cancelled, and otherwise opens it.
-  document.addEventListener(
-    "dragover",
-    (event) => {
-      if (!own && event.dataTransfer?.types.includes("Files")) event.preventDefault();
-    },
-    { signal },
-  );
+  hearLast("dragover", (event) => {
+    if (!own && event.dataTransfer?.types.includes("Files")) event.preventDefault();
+  });
 };
 
 /** What every page keeps for as long as the document's root stands: the last box's editing

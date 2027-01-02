@@ -126,3 +126,43 @@ test(
     });
   },
 );
+
+test(
+  "Leaf leaves what the page's own code takes",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    await openPage(page, (await serve(LONG_PAGE)).url);
+    const field = panelField(page);
+    const held = { files: [PICTURE] };
+
+    for (const on of ["document", "window"] as const)
+      await test.step(`a listener of the page's on the ${on} goes first`, async () => {
+        // Listening long after Leaf began to, each claims what it hears.
+        const heard = await page.evaluateHandle((where) => {
+          const types: string[] = [];
+          const off = new AbortController();
+          for (const type of ["paste", "drop"])
+            (where === "window" ? window : document).addEventListener(
+              type,
+              (event) => {
+                types.push(event.defaultPrevented ? `${type} taken` : type);
+                event.preventDefault();
+              },
+              { signal: off.signal },
+            );
+          return { types, off };
+        }, on);
+        await paste(page, held);
+        await drop(page, "#p0", held);
+        // Each is heard once, before Leaf, which opens no box.
+        expect(await heard.evaluate(({ types }) => types)).toEqual(["paste", "drop"]);
+        await expect(field).not.toBeFocused();
+        await heard.evaluate(({ off }) => off.abort());
+      });
+
+    // What Leaf does take, after all of these, is the first picture in the box.
+    await paste(page, held);
+    await expect(field).toBeFocused();
+    await expect(page.getByRole("button", { name: "Remove image" })).toHaveCount(1);
+  },
+);

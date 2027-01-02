@@ -288,17 +288,11 @@ export const readingChoices = <O extends Offer>(entry: MarginRow<O>) => entry.ch
  *  widget's `<ThreadMark />`, which stay in `entry.choices` for thread lookup and Page Map). */
 export const railChoices = <O extends Offer>(entry: MarginRow<O>) =>
   entry.choices.filter((choice) => markedOutletOf(choice) === null);
-// Status-only margin kinds (`Question`, `Queued`, `Delivered`, `Stale`, `Working`):
+// Status-only margin kinds (`Queued`, `Delivered`, `Stale`, `Working`):
 // drawn in the open desktop right rail and omitted when a row would fall back to
 // pinning over content off-rail (phone, narrow panes, workspaces, wide cards).
-const STATUS_KINDS = new Set<Kind>([
-  "question",
-  "sent",
-  "delivery",
-  "waiting",
-  "activity",
-]);
-/** Whether `entry` carries only status/attention readings that draw in the open desktop
+const STATUS_KINDS = new Set<Kind>(["sent", "delivery", "waiting", "activity"]);
+/** Whether `entry` carries only status readings that draw in the open desktop
  *  rail and stay omitted off-rail (`place === "pin"`). Contributed controls, threads,
  *  drafts, changes, and contributed readings still pin off-rail. */
 export function railOnlyRow<O extends Offer>(entry: MarginRow<O>): boolean {
@@ -359,29 +353,10 @@ export const optionsOffered = <O extends Offer>(
   primary: Control<O> | null,
 ) => secondaryCount(entry, primary) > RESTING_MARGIN_ENTRY_BUDGET - 1;
 
-// The words a reading's control shows: its kind's word, plural for several items, or
-// the one item's own label where it has one (an item's question). Accessible names keep
-// the kind's word and say the subject beside it.
+// The words a reading's control shows: its kind's word, plural for several items.
 export function readingLabel(choice: ReadingChoice | null | undefined) {
   const face = readingFace(choice);
-  const items = choice?.items ?? [];
-  if (items.length > 1) return pluralKind(face);
-  return items[0]?.label || face.label;
-}
-
-export function markerFace<O extends Offer>(entry: MarginRow<O>) {
-  const kinds = kindsIn(entry, { markerOnly: true });
-  const choice = primaryReading(entry);
-  const face = readingFace(choice);
-  const faceCount = choice?.items.length ?? 0;
-  return {
-    kinds,
-    face,
-    label: readingLabel(choice),
-    // The badge describes this margin entry's result. Other readings live behind `…`
-    // and must not make a thread margin entry appear to open more threadList than it does.
-    count: faceCount,
-  };
+  return (choice?.items.length ?? 0) > 1 ? pluralKind(face) : face.label;
 }
 
 /** The face an item wears in the margin and the Page Map: its own where it has one, as a
@@ -510,7 +485,7 @@ export const spokenContext = (choice: ReadingChoice | null | undefined) => {
     : null;
 };
 
-function kindsIn(
+export function kindsIn(
   entry: MarginGroup,
   { markerOnly = false }: { markerOnly?: boolean } = {},
 ) {
@@ -678,10 +653,10 @@ export function marginRow<O extends Offer>(
   group: MarginGroup<O>,
 ): Readonly<MarginRow<O>> {
   const represented = group.items.some(
-    (item) => item.marker === false && item.kind === "question",
+    (item) => item.owner && item.kind === "question",
   );
   let items = group.items
-    .filter((item) => !represented || item.marker === false || item.kind !== "question")
+    .filter((item) => !represented || item.owner || item.kind !== "question")
     .sort(
       (left, right) =>
         KINDS[left.kind].priority - KINDS[right.kind].priority ||

@@ -19,12 +19,14 @@ import {
   Schema,
   UiAtom,
   type Html,
+  type HtmlSubscription,
 } from "/vendor/effect-ui.js";
 import { preference } from "../../state/storage.js";
 import { coarsePointer } from "../../base/pointer.js";
 import { eventInvalidation, readAtom, type AtomRead } from "../../base/state-atom.js";
 import { MAC } from "../../lib/keys.js";
 import { rowArrows } from "../../shared/keys.js";
+import { latinKey } from "../../shared/latin-key.js";
 import { documentHoldsKeysAtom, focusDestination, focused } from "../focus.js";
 
 // How a key is spelled, in one column. The line said "esc" where the overlay said "Esc"
@@ -214,9 +216,22 @@ export const pressesOf = (binding: string) => {
     ? [{ key, shift, ...modifiers }]
     : [{ key, ...modifiers }];
 };
+/** `press` as a keyboard that types Latin letters would make it (shared/latin-key.js). */
+export const latinPress = <P extends Html.KeyPayload>(press: P): P => ({
+  ...press,
+  key: latinKey(press, press.shift),
+});
+/** Reads a press against `rows`, by the character it typed and then, where no row binds
+ *  that, by its key (`latinPress`), so a page may still bind a letter of its own script.
+ *  Every binding, a widget's included, is matched here. */
+export const matching = <Msg>(rows: readonly HtmlKeyboard.Shortcut<Msg>[]) => {
+  const table = HtmlKeyboard.shortcuts(rows);
+  return (press: Html.KeyPayload | HtmlSubscription.GlobalPayload<Html.KeyPayload>) =>
+    table(press) ?? table(latinPress(press));
+};
 /** Whether `press` makes `binding`, wherever it was typed and however often it repeats. */
 export const answers = (binding: string, press: Html.KeyPayload) =>
-  HtmlKeyboard.shortcuts(
+  matching(
     pressesOf(binding).map((row) => ({
       ...row,
       message: true,

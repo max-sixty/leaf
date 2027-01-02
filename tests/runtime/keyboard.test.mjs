@@ -128,6 +128,46 @@ test("a key Leaf takes is prevented, and a native row's key keeps the browser's 
   assert.equal(ran(), "page.fold page.fold page.leave page.leave");
 });
 
+test("a key runs its command on a keyboard of another script, and by its character on a Latin one", async (t) => {
+  const ran = await drawn(t, () => [
+    row("key.c", ["c"]),
+    row("key.m", ["m"]),
+    row("key.help", ["?"]),
+    row("key.search", ["/"]),
+    row("key.two", ["2"]),
+    row("key.save", ["Mod+s"]),
+    row("key.own", ["я"]),
+    row("key.z", ["z"]),
+  ]);
+  /** @param {string} key @param {string} code @param {object} [held] */
+  const press = async (key, code, held) => {
+    const before = ran() ?? "";
+    handKey(new KeyboardEvent("keydown", { key, code, ...held }));
+    await settled();
+    return (ran() ?? "").slice(before.length).trim().replace("key.", "");
+  };
+  // Arabic, Hebrew, Russian and Greek, whose C key each types a letter of its own.
+  for (const key of ["ؤ", "ב", "с", "ψ"]) assert.equal(await press(key, "KeyC"), "c");
+  assert.equal(await press("؟", "Slash", { shiftKey: true }), "help");
+  assert.equal(await press("ы", "KeyS", { ctrlKey: true }), "save");
+  // A number is the digit it names: Thai has ๑ on the key a US keyboard marks 2.
+  for (const key of ["٢", "۲", "２"]) assert.equal(await press(key, "Digit2"), "two");
+  assert.equal(await press("๑", "Digit2", { shiftKey: true }), "");
+  // Dvorak and AZERTY: what the key types, not where it stands.
+  assert.equal(await press("c", "KeyI"), "c");
+  assert.equal(await press("j", "KeyC"), "");
+  assert.equal(await press(",", "KeyM"), "");
+  assert.equal(await press("?", "KeyM", { shiftKey: true }), "help");
+  assert.equal(await press("é", "Digit2"), "");
+  // Hebrew types / with the key marked Q.
+  assert.equal(await press("/", "KeyQ"), "search");
+  // A page's own binding in its own script comes before the key's Latin letter.
+  assert.equal(await press("я", "KeyZ"), "own");
+  // A letter an input method is composing with stays its text.
+  assert.equal(await press("ㅊ", "KeyC", { isComposing: true }), "");
+  assert.equal(await press("ㅊ", "KeyC"), "c");
+});
+
 test("a command asked for with no key reaches its owner, each time it is asked", async (t) => {
   const ran = await drawn(t, () => [row("page.fold", ["."], { touch: "Fold" })]);
   askKey({ scope: "page", command: "page.fold" });

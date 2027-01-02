@@ -63,7 +63,7 @@ const leave = async (page: Page) => {
 
 test(
   "a paste on the page is the paste its comment box would take",
-  { tag: "@webkit" },
+  { tag: ["@firefox", "@webkit"] },
   async ({ page, serve }) => {
     await openPage(page, (await serve(LONG_PAGE)).url);
     const field = panelField(page);

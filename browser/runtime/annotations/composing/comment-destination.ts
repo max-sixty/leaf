@@ -38,6 +38,7 @@ import { eventSource } from "../../base/pointer.js";
 import { type AtomRead, readAtom, until, weakFamily } from "../../base/state-atom.js";
 import { REPLY_HINT } from "../../base/voice.js";
 import { focused, shownFocus } from "../../dom/focus.js";
+import { TEXT_FIELD } from "../../dom/control-selectors.js";
 import { takesWords } from "../../dom/focus-targets.js";
 import { GO_TO_OPEN, runsIf, type KeyScope } from "../../dom/keyboard/key-reading.js";
 import { reportedKeys } from "../../dom/keyboard/key-scopes.js";
@@ -45,6 +46,7 @@ import { nativeLayers } from "../../dom/layer-stack.js";
 import { inputCount } from "../../dom/user-inputs.js";
 import { cancelRender, nextRender } from "../../lib/frame-pass.js";
 import { under } from "../../lib/composed-tree.js";
+import { isElement } from "../../shared/shadow-tree.js";
 import { kindWord } from "../../readings/addressable-names.js";
 import { anchoringIsReady } from "../../readings/anchor-resolution.js";
 import { elementById } from "../../readings/passages.js";
@@ -432,9 +434,22 @@ const hearPastes = (get: AtomRead, openBox: () => unknown, signal: AbortSignal) 
       plain: data?.getData("text/plain") || data?.getData("text/uri-list") || "",
     });
   };
+  // A paste is made where the user is. Firefox gives it to the words the selection last
+  // stood in, though the user has left them, and a field of Leaf's they left, which may no
+  // longer show, would take it.
   hearLast("paste", (event) => {
-    if (left(event, eventSource(event))) givePaste(event);
+    if (left(event, focused(get))) givePaste(event);
   });
+  window.addEventListener(
+    "paste",
+    (event) => {
+      const at = eventSource(event);
+      if (!isElement(at) || !at.matches(TEXT_FIELD) || focused(get) === at) return;
+      event.stopPropagation();
+      if (opens()) givePaste(event);
+    },
+    capture,
+  );
   hearLast("drop", (event) => {
     const files = [...(event.dataTransfer?.files ?? [])];
     if (!own && left(event, eventSource(event)))

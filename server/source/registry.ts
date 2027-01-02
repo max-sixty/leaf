@@ -494,6 +494,7 @@ export const GUARANTEES = {
   shows: "the user sees what the agent wrote",
   readAsWritten: "the user's recorded decisions are read as they were written",
   captured: "each revision draws every file it names, the same wherever it is shown",
+  runs: "the user keeps a working page until the agent saves one whose code loads",
   confined: "no file from outside the page enters a revision or its export",
 } as const;
 
@@ -581,6 +582,18 @@ const CAPTURE_FINDING_TEMPLATES = {
   "module-missing": capture(
     () =>
       "neither the package nor Leaf's public modules have this file. To import another package's module, name it from the root, as in `/widgets/<tag>.js`",
+  ),
+  "import-unserved": capture(
+    () =>
+      "the page serves no module by this name. Its code imports its own files under page/, a public module such as /runtime/leaf.js, a module under /widgets/ of a package the page selects, or an http(s) URL",
+    GUARANTEES.runs,
+  ),
+  "import-name": capture(
+    (v: { readonly name: string }) =>
+      v.name === "default"
+        ? "has no default export; a widget's module exports its component with `export default`"
+        : `exports no \`${v.name}\``,
+    GUARANTEES.runs,
   ),
   "module-type": capture((v: { readonly specifier?: string }) =>
     v.specifier !== undefined && /\.[cm]?tsx?$/i.test(v.specifier)

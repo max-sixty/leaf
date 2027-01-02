@@ -12,7 +12,11 @@ import {
   registryFinding,
   type RegistryFindingValues,
 } from "./registry";
-import { extractJsImports } from "./scripts";
+import {
+  extractJsImports,
+  type ParseProgramResult,
+  parseProgramResult,
+} from "./scripts";
 
 export const CAPTURED_KEEPS = GUARANTEES.captured;
 
@@ -262,7 +266,8 @@ export const resolveDependency = (
   return Result.succeed(resolved);
 };
 
-/** Resolve every local literal import in an authored JavaScript file or inline script. */
+/** Resolve every local literal import in an authored JavaScript file or inline script,
+ *  which comes back as read, where it is UTF-8. */
 export const authoredImports = (
   data: Uint8Array,
   path: string,
@@ -270,6 +275,7 @@ export const authoredImports = (
 ): {
   readonly imports: ReadonlyArray<string>;
   readonly findings: ReadonlyArray<StructuredFinding>;
+  readonly script?: { readonly source: string; readonly parsed: ParseProgramResult };
 } => {
   const decoded = decodeUtf8Strict(data);
   if (Result.isFailure(decoded)) {
@@ -278,9 +284,11 @@ export const authoredImports = (
       findings: [captureFinding("script-not-utf8", { file: path })],
     };
   }
+  const source = decoded.success;
+  const parsed = parseProgramResult(source);
   const findings: Array<StructuredFinding> = [];
   const imports: Array<string> = [];
-  for (const specifier of extractJsImports(decoded.success)) {
+  for (const specifier of extractJsImports(source, parsed)) {
     const resolved = resolveDependency(specifier, path, publicModules, {
       module: true,
     });
@@ -292,5 +300,5 @@ export const authoredImports = (
       imports.push(resolved.success);
     }
   }
-  return { imports, findings };
+  return { imports, findings, script: { source, parsed } };
 };

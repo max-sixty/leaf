@@ -259,7 +259,13 @@ describe("source/revisions — capture, delivery rebasing, and cold reads", () =
         const pathService = yield* Path.Path;
         const p = yield* makeTestPage({
           prefix: "leaf-revisions-",
-          files: { "page/data.json": '{"value": 1}', "page/notes.txt": "notes" },
+          files: {
+            "page/data.json": '{"value": 1}',
+            "page/notes.txt": "notes",
+            "page/empty.js": "export {};",
+            // Nothing loads it, so it may be in any dialect.
+            "page/source.js": 'import React from "react";\nexport default <b />;',
+          },
         });
         const outside = pathService.join(p.root, "outside.js");
         yield* fs.writeFileString(outside, "export const value = 1;");
@@ -286,6 +292,12 @@ describe("source/revisions — capture, delivery rebasing, and cold reads", () =
             ['import "./notes.txt";', "module-type"],
             ['document.title = "é";', "script-not-utf8"],
             ['import "/runtime/\\x65vents.js";', "module-outside-page"],
+            ["const = 1;", "js-syntax"],
+            ["return 1;", "js-syntax"],
+            ['import "lodash";', "import-unserved"],
+            ['import "/widgets/lf-none.js";', "import-unserved"],
+            ['import { noSuchName } from "/runtime/leaf.js";', "import-name"],
+            ['export { value } from "./empty.js";', "import-name"],
             ['import "./escape.js";', "dependency-symlink"],
             ["export {};", "dependency-symlink"],
           ] as const) {
@@ -487,6 +499,7 @@ describe("source/revisions — capture, delivery rebasing, and cold reads", () =
               ["dependency-outside-page", "/page/style.css", "../../private.svg"],
               ["dependency-symlink", "/page/escape.js", null],
               ["dependency-unreadable", "/page/missing.js", null],
+              ["import-unserved", "/page/app.js", "lodash"],
               ["module-outside-page", "/page/app.js", "../../outside.js"],
               ["module-outside-page", "/page/unnamed.js", "/runtime/events.js"],
             ],

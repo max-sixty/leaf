@@ -819,7 +819,7 @@ describe("delivery contracts — attention & eligibility rules", () => {
           });
           yield* fs.writeFileString(
             pathService.join(p.pageDir, "page", "widgets", "lf-archive.js"),
-            "export function upgrade() {}\n",
+            "export default null;\n",
           );
           yield* fs.writeFileString(
             pathService.join(p.pageDir, "page", "registry.json"),
@@ -924,7 +924,7 @@ describe("delivery contracts — attention & eligibility rules", () => {
         });
         yield* fs.writeFileString(
           pathService.join(p.pageDir, "page", "widgets", "lf-booking.js"),
-          "export function upgrade() {}\n",
+          "export default null;\n",
         );
         const slot = { properties: { slot: { type: "string" } }, required: ["slot"] };
         yield* fs.writeFileString(

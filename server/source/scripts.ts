@@ -30,7 +30,8 @@ interface JsParseError {
   readonly message: string;
 }
 
-type ParseProgramResult =
+/** A parsed script, or where its syntax error stands. */
+export type ParseProgramResult =
   | { readonly program: AstNode; readonly error?: undefined }
   | { readonly program?: undefined; readonly error: JsParseError };
 
@@ -61,7 +62,6 @@ export const parseProgramResult = (source: string): ParseProgramResult => {
     ecmaVersion: "latest",
     sourceType: "module",
     allowHashBang: true,
-    allowReturnOutsideFunction: true,
   };
   let moduleError: unknown;
   try {
@@ -103,8 +103,8 @@ export const astChildren = (node: AstNode): Array<readonly [string, AstNode]> =>
  */
 export const extractJsImportSpans = (
   source: string,
+  { program }: ParseProgramResult = parseProgramResult(source),
 ): ReadonlyArray<readonly [start: number, end: number]> => {
-  const { program } = parseProgramResult(source);
   if (program === undefined) return [];
 
   const found: Array<readonly [number, number]> = [];
@@ -138,9 +138,12 @@ export const extractJsImportSpans = (
  * names, other schemes (such as `node:`), and escaped or computed specifiers
  * to the browser.
  */
-export const extractJsImports = (source: string): ReadonlyArray<string> => {
+export const extractJsImports = (
+  source: string,
+  parsed = parseProgramResult(source),
+): ReadonlyArray<string> => {
   const found: Array<string> = [];
-  for (const [start, end] of extractJsImportSpans(source)) {
+  for (const [start, end] of extractJsImportSpans(source, parsed)) {
     let specifier = source.slice(start + 1, end - 1);
     const absolute = URL.parse(specifier);
     if (

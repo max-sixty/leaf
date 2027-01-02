@@ -63,6 +63,7 @@ import {
   servedModules,
 } from "./layer";
 import { layerServedPaths, readModuleJs, readPublicModules } from "./layer-sheets";
+import { moduleFaults, type ReadScript } from "./module-links";
 import { type SourceReading, createSourceReading } from "./reading";
 import { formatFindingsMessage, isElementName } from "./registry";
 import {
@@ -350,7 +351,8 @@ const resourceDependencies = (
   data: Uint8Array,
   mime: string,
   publicModules: ReadonlySet<string>,
-  refused?: Array<StructuredFinding>,
+  refused: Array<StructuredFinding>,
+  scripts: Map<string, ReadScript>,
 ): ReadonlyArray<string> => {
   const problems: Array<StructuredFinding> = [];
   const edges: Array<string> = [];
@@ -359,6 +361,8 @@ const resourceDependencies = (
     const result = authoredImports(data, logicalPath, publicModules);
     problems.push(...result.findings);
     edges.push(...result.imports);
+    if (result.script !== undefined)
+      scripts.set(logicalPath, { file: logicalPath, line: 1, ...result.script });
   } else if (mime === "text/css" && logicalPath.startsWith("/page/")) {
     const decoded = decodeUtf8Strict(data);
     if (Result.isFailure(decoded)) {
@@ -379,7 +383,7 @@ const resourceDependencies = (
     }
   }
 
-  refused?.push(...problems);
+  refused.push(...problems);
   return [...new Set(edges)];
 };
 
@@ -526,6 +530,7 @@ const scriptModules = (
   document: SourceDocument,
   publicModules: ReadonlySet<string>,
   refused: Array<StructuredFinding>,
+  inline: Array<ReadScript>,
 ): Array<string> => {
   const named: Array<string> = [];
   for (const script of document.inlineScripts) {
@@ -537,6 +542,8 @@ const scriptModules = (
       );
       refused.push(...result.findings);
       named.push(...result.imports);
+      if (result.script !== undefined)
+        inline.push({ file: "/index.html", line: script.line, ...result.script });
     }
   }
   for (const script of document.externalScripts) {
@@ -578,6 +585,9 @@ export const captureCandidateArtifact = Effect.fn("revisions.captureCandidateArt
     const resources = new Map<string, CapturedResource>();
     const visited = new Set<string>();
     const refused: Array<StructuredFinding> = [];
+    const held = new Map<string, ReadScript>();
+    const inline: Array<ReadScript> = [];
+    const scripts: Array<string> = [];
 
     const captureGraph = Effect.fnUntraced(function* (startPath: string) {
       const pending: Array<string> = [startPath];
@@ -603,6 +613,7 @@ export const captureCandidateArtifact = Effect.fn("revisions.captureCandidateArt
           captured.success.mime,
           publicModules,
           refused,
+          held,
         );
         for (let i = edges.length - 1; i >= 0; i--) {
           pending.push(edges[i]!);
@@ -610,14 +621,12 @@ export const captureCandidateArtifact = Effect.fn("revisions.captureCandidateArt
       }
     });
 
-    const modules = registry.$modules;
-    if (Predicate.isObject(modules)) {
-      for (const modPath of Object.values(modules)) {
-        if (typeof modPath === "string" && modPath.startsWith("page/")) {
-          yield* captureGraph(`/${modPath}`);
-        }
-      }
-    }
+    const modules = Predicate.isObject(registry.$modules) ? registry.$modules : {};
+    const widgets = Object.values(modules)
+      .filter(Predicate.isString)
+      .filter((path) => path.startsWith("page/"))
+      .map((path) => `/${path}`);
+    for (const widget of widgets) yield* captureGraph(widget);
 
     const entries: Array<string> = [];
     const documents: Array<SourceDocument> = [document];
@@ -626,7 +635,7 @@ export const captureCandidateArtifact = Effect.fn("revisions.captureCandidateArt
       for (const sample of authored.samples) {
         documents.push(sample.document);
       }
-      entries.push(...scriptModules(authored, publicModules, refused));
+      scripts.push(...scriptModules(authored, publicModules, refused, inline));
       for (const link of linksWithRel(authored.links, "stylesheet")) {
         const resolved = resolveDependency(
           link.attrs.href ?? "",
@@ -668,12 +677,24 @@ export const captureCandidateArtifact = Effect.fn("revisions.captureCandidateArt
 
     entries.push(...analyzeDeliveredSheets(document, publicModules, refused));
 
-    for (const entry of entries) {
+    for (const entry of [...scripts, ...entries]) {
       yield* captureGraph(entry);
     }
     for (const pageFile of yield* listPageFiles(pageDir)) {
       yield* captureGraph(pageFile);
     }
+    refused.push(
+      ...(yield* moduleFaults({
+        inline,
+        scripts,
+        widgets,
+        held,
+        publicModules,
+        servesWidget: (path) =>
+          layerPaths.has(path) ||
+          Object.hasOwn(modules, path.slice("/widgets/".length, -".js".length)),
+      })),
+    );
 
     if (refused.length > 0) {
       const unique = dedupFindings(refused);

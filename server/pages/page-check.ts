@@ -422,13 +422,14 @@ const prepareStaticCheck = Effect.fn("pageCheck.prepareStaticCheck")(function* (
 
   const events = yield* readEvents(canonicalDir);
   const result = yield* checkSource(canonicalDir, events);
-  const errorFiles = new Set(
-    result.errors.map((e) => `${e.code}\0${String(e.values["file"] ?? "")}`),
-  );
+  // A capture names a page's file by its address, and the linter by its place on disk.
+  const fileFault = ({ code, values }: Pick<SourceFinding, "code" | "values">) =>
+    `${code}\0${String(values["file"] ?? "").replace(canonicalDir, "")}`;
+  const errorFiles = new Set(result.errors.map(fileFault));
   const linted =
     result.registry !== null
       ? (yield* cmdLintPagePackages(canonicalDir)).findings.filter(
-          (f) => !errorFiles.has(`${f.code}\0${String(f.values["file"] ?? "")}`),
+          (f) => !errorFiles.has(fileFault(f)),
         )
       : [];
   const badDrafts = yield* unreadableDrafts(canonicalDir);

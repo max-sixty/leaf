@@ -933,11 +933,12 @@ test("Tasks status words name Stopped, On it, Waiting on reason, and Done, and m
   const serveThreadsAndQuestions = (
     /** @type {any[]} */ msgs,
     /** @type {any[]} */ questions,
+    thread = servedThread(msgs),
   ) => {
     const state = servedState({ taken: ++taken });
     const view = state.browser.views[1];
     view.questions = questions;
-    view.thread = { threads: [servedThread(msgs)] };
+    view.thread = { threads: [thread] };
     view.work_lists.questions = questions
       .filter(({ next_actor }) => next_actor)
       .map((record) => servedWorkListRow(record, { kind: "question", owner: "user" }));
@@ -1001,4 +1002,20 @@ test("Tasks status words name Stopped, On it, Waiting on reason, and Done, and m
   panelStore().pushRoute({ view: "work-list" });
   assert.equal(readQ().lines.length, 0);
   assert.equal(readQ().done?.count, 1);
+
+  // A question a widget asks in a reply goes by its thread's title too, and its message
+  // says what it asks.
+  const asks = "Target main, where the fix landed on Tuesday, or the release branch?";
+  const picks = {
+    ...msgQ("m-reask", asks),
+    id: "widget:target",
+    source: { kind: "widget", id: "target", tag: "lf-options" },
+  };
+  const titled = { ...servedThread([q1, q2]), title: "Target branch" };
+  serveThreadsAndQuestions([q1, q2], [picks], titled);
+  panelStore().closeRoutes();
+  panelStore().pushRoute({ view: "work-list" });
+  assert.equal(readQ().lines[0].name.name, "Target branch");
+  assert.equal(readQ().lines[0].message?.messageKey, "m-reask");
+  assert.deepEqual(readQ().lines[0].said, [asks]);
 });

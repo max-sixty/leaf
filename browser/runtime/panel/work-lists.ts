@@ -360,10 +360,7 @@ export const createWorkLists = Effect.gen(function* () {
   };
   const nameOf = (get: AtomRead, item: CurrentWorkListItem) => {
     const { thread, message } = askedIn(get, item);
-    const title =
-      message && asksQuestion(item) && answeredInWords(item.record)
-        ? threadName(thread!)
-        : workListTitleWith(get, item.record);
+    const title = message ? threadName(thread!) : workListTitleWith(get, item.record);
     // The thread's own name, a title on its way said so, else the item's words.
     return thread && inlineText(title) === inlineText(threadName(thread))
       ? threadHeadingWords(get, thread)

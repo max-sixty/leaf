@@ -363,7 +363,7 @@
     // its editor view updates.
     (what, node) => what === "children" && is(node, "lf-file-editor div.cm-scroller"),
     // rrweb's replayer sizes its frame again, and marks each press on its pointer, by the
-    // value they may already hold (build/entries/rrweb/replay.ts).
+    // value they may already hold (build/entries/rrweb/player.ts).
     (_what, node) =>
       is(node, ".replayer-wrapper > iframe, .replayer-wrapper > .replayer-mouse"),
     // Trees restores native row focus after closing search, restating the focus

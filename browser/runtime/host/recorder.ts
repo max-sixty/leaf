@@ -13,12 +13,14 @@
    So a recording starts at the last picture before the half minute, and holds more than
    that, commonly up to a minute. All of it plays, so the user can see what they pass on.
 
-   It runs only on a page the user's own Leaf serves, in the window itself: a published
-   page, an exported one and a sample in a frame keep no recording. The recording stays in
-   this tab's memory, goes with the page, and leaves it only as the user downloads it. It
-   has no secret in it (`heldSecret`): rrweb masks each such field as it reads it, and its
-   keys go down as dots. About this page names the session and its folder, which its
-   diagnostics leave out, so neither it nor the window that plays the recording is in it.
+   It runs only on a page the user's own Leaf serves: a published page, an exported one
+   and a live sample keep no recording. A page that Fleet or Inbox shows keeps its own,
+   since the page around it has another origin and can't see into its frame. The recording
+   stays in this tab's memory, goes with the page, and leaves it only as the user downloads
+   it. It has no secret in it (`heldSecret`): rrweb masks each such field as it reads it,
+   and its keys go down as dots. About this page names the session and its folder, which
+   its diagnostics leave out, so neither it nor the window that plays the recording is in
+   it.
 
    rrweb doesn't see some of what Leaf draws, so this tells it, as attributes the player
    reads (`build/entries/rrweb/player.ts`): which popovers are open, and what stands in a
@@ -27,7 +29,9 @@
 import { AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
 import type { eventWithTime } from "/vendor/rrweb-record.esm.js";
 import { closedStage } from "../base/closed-stages.js";
+import { inSample } from "../base/sample-port.js";
 import { createStateAtom, until } from "../base/state-atom.js";
+import { MODIFIER_KEYS } from "../dom/control-selectors.js";
 import { spell } from "../dom/keyboard/bindings.js";
 import { nativeLayers, watchLayerChanges } from "../dom/layer-stack.js";
 import { handsBusy, hearInputs, heldSecret } from "../dom/user-inputs.js";
@@ -45,24 +49,24 @@ const recorder = createStateAtom<(() => Recording) | null>(null);
 export const recorderAtom = recorder.atom;
 
 const key = SHARE_ROOT && new URL(SHARE_ROOT).searchParams.get("t");
-/** A copy of `recording` to pass on. The page's address holds the key to every page on the
- *  user's machine, and it isn't in the copy. */
+/** A copy of `recording` to pass on, without the key to every page on the user's machine,
+ *  which the page's address holds, or the machine's name. */
 export const copyOf = (recording: Recording): eventWithTime[] => {
-  const text = JSON.stringify(recording);
+  const text = JSON.stringify(recording).replaceAll(location.origin, "");
   return JSON.parse(key ? text.replaceAll(key, "") : text);
 };
 
-const MODIFIERS = ["Control", "Alt", "Shift", "Meta"];
 // A key as the strip says it: a letter's Shift shows in its capital, and a modifier held
 // alone says nothing until the key it goes with.
 const spelled = (event: KeyboardEvent) => {
   const { key, altKey, shiftKey } = event;
-  if (MODIFIERS.includes(key)) return null;
+  if (MODIFIER_KEYS.includes(key)) return null;
   if (heldSecret(event.composedPath()[0])) return "•";
+  const mod = event.ctrlKey || event.metaKey;
   const held = [
-    (event.ctrlKey || event.metaKey) && "Mod",
+    mod && "Mod",
     altKey && "Alt",
-    shiftKey && key.length > 1 && "Shift",
+    shiftKey && (mod || altKey || key.length > 1) && "Shift",
   ].filter(Boolean);
   return held.length || key.length > 1 ? spell([...held, key].join("+")) : key;
 };
@@ -71,13 +75,7 @@ export const recorderLayer = Layer.effectDiscard(
   Effect.gen(function* () {
     const { pageRoot, interactionLog, delivery, runtimeResource } =
       yield* DocumentConfig;
-    if (
-      pageRoot === null ||
-      !interactionLog ||
-      delivery.release ||
-      window !== window.top
-    )
-      return;
+    if (pageRoot === null || !interactionLog || delivery.release || inSample) return;
     const registry = yield* AtomRegistry.AtomRegistry;
     // The address is computed, so no export embeds the bundle.
     const address = runtimeResource("/vendor/rrweb-record.esm.js");
@@ -99,8 +97,10 @@ export const recorderLayer = Layer.effectDiscard(
           if (event.type === EventType.Meta) kept.push([]);
           kept.at(-1)?.push(event);
         };
-        // A picture takes several events, and plays as one.
-        const pictured = () => {
+        // A picture takes several events, and plays as one. rrweb says what styles its
+        // shadow roots in a task after the rest.
+        const pictured = async () => {
+          await new Promise((resolve) => setTimeout(resolve));
           const at = Date.now();
           for (const event of kept.at(-1)!) event.timestamp = at;
         };
@@ -179,13 +179,13 @@ export const recorderLayer = Layer.effectDiscard(
           maskTextFn: () => "",
           slimDOMOptions: { script: true, comment: true },
         });
-        pictured();
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
             recorder.set(null);
             stop?.();
           }),
         );
+        yield* Effect.promise(pictured);
 
         const signal = yield* Effect.abortSignal;
         const mark = (row: "keys" | "leaf", label: string | null) => {
@@ -201,7 +201,8 @@ export const recorderLayer = Layer.effectDiscard(
             mark("leaf", `Revision ${revision}`),
           ),
           registry.subscribe(errorsAtom, ([error]) => {
-            if (error && error.id !== newest) mark("leaf", error.message);
+            // Its words can name files and addresses.
+            if (error && error.id !== newest) mark("leaf", "Error");
             newest = error?.id;
           }),
         ])
@@ -232,7 +233,7 @@ export const recorderLayer = Layer.effectDiscard(
           if (last.at(-1)!.timestamp === last[0]!.timestamp) return;
           await until((get) => !handsBusy(get) || null);
           record.takeFullSnapshot(true);
-          pictured();
+          await pictured();
           kept = since(Date.now() - WINDOW_MS);
         };
         return yield* Effect.sleep(WINDOW_MS).pipe(

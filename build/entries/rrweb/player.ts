@@ -205,9 +205,8 @@ export async function openPlayer(box: HTMLElement, events: eventWithTime[]) {
     const { attributes, ranges } = (event as { data: Cast }).data;
     // rrweb doesn't open a popover, so each opens and closes as the recorder said.
     for (const { id, attributes: now } of attributes ?? []) {
-      const node = POPOVER_OPEN in now && replayer.getMirror().getNode(id);
-      if (!node) continue;
-      const popover = node as HTMLElement;
+      const popover = replayer.getMirror().getNode(id) as HTMLElement | null;
+      if (!(POPOVER_OPEN in now) || !popover?.isConnected) continue;
       // Nothing else closes it.
       popover.popover = "manual";
       popover.togglePopover(now[POPOVER_OPEN] !== null);

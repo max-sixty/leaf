@@ -13,15 +13,19 @@ import {
   Command,
   Effect,
   Html,
+  HtmlFiles,
   Mount,
   Schema,
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
+import { readAtom } from "../../base/state-atom.js";
+import { asDataUrl } from "../../host/page-image.js";
 import { copyOf } from "../../host/recorder.js";
 import { buttonAttributes } from "../../lib/controls.js";
 import { objectRef } from "../../lib/effect-helpers.js";
 import { runtimeResource } from "../../state/context.js";
+import { authoredTitleAtom } from "../../state/page-source.js";
 import { recordingAtom, ViewEvents } from "./dialog.js";
 
 // The address is computed, so no export embeds the bundle.
@@ -29,8 +33,6 @@ const PLAYER = runtimeResource("/vendor/rrweb-replay.esm.js");
 const player = (): Promise<typeof import("/vendor/rrweb-replay.esm.js")> =>
   import(PLAYER);
 
-const dataUrl = (type: string, bytes: Uint8Array) =>
-  `data:${type};base64,${bytes.toBase64()}`;
 const fetched = async (url: string) => {
   const answer = await window.fetch(url);
   if (!answer.ok) throw new Error(`${url} answered ${answer.status}`);
@@ -50,44 +52,58 @@ const CSS_URL = /url\(\s*(["']?)(?!data:|#)([^"')]+)\1\s*\)/g;
 /** The recording with the files it names in it. */
 async function selfContained(events: eventWithTime[]) {
   const { STATES } = await player();
-  // The player's frame has no custom states, and the recorder wrote them as an attribute.
-  const readingStates = (css: string) =>
-    css.replace(/:state\(([\w-]+)\)/g, (_, state) => `[${STATES}~="${state}"]`);
   const files = new Map<string, Promise<string>>();
-  // The file as a data URL, or its address where it has gone or is another server's.
+  // The file as a data URL, or its address where it has gone, is another server's or
+  // isn't media, as an empty address is this page's own.
   const file = (address: string, base = document.baseURI) => {
-    const { href, origin } = new URL(address, base);
-    if (origin !== location.origin) return href;
+    const url = URL.parse(address, base);
+    if (url?.origin !== location.origin) return url?.href ?? address;
     const read = async () => {
-      const blob = await (await fetched(href)).blob();
-      return dataUrl(blob.type, await blob.bytes());
+      const blob = await (await fetched(url.href)).blob();
+      return /^(image|font|audio|video)\//.test(blob.type) ? asDataUrl(blob) : address;
     };
-    if (!files.has(href))
+    if (!files.has(url.href))
       files.set(
-        href,
-        read().catch(() => href),
+        url.href,
+        read().catch(() => address),
       );
-    return files.get(href)!;
+    return files.get(url.href)!;
   };
-  const sheets = new Map<string, Promise<string>>();
+  const inlined = async (css: string, base?: string) => {
+    const urls = await Promise.all(
+      [...css.matchAll(CSS_URL)].map(([, , url]) => file(url!, base)),
+    );
+    return (
+      css
+        .replace(CSS_URL, () => `url("${urls.shift()}")`)
+        // The player's frame has no custom states, and the recorder wrote them as an
+        // attribute.
+        .replace(/:state\(([\w-]+)\)/g, (_, state) => `[${STATES}~="${state}"]`)
+    );
+  };
+  const sheets = new Map<string, Promise<string | null>>();
   const sheet = (href: string) => {
-    const read = async () => {
-      const css = await (await fetched(href)).text();
-      const parts = [...css.matchAll(CSS_URL)].map(([, , url]) => file(url!, href));
-      const urls = await Promise.all(parts);
-      return readingStates(css.replace(CSS_URL, () => `url("${urls.shift()}")`));
-    };
-    if (!sheets.has(href)) sheets.set(href, read());
+    const read = async () => inlined(await (await fetched(href)).text(), href);
+    if (!sheets.has(href))
+      sheets.set(
+        href,
+        read().catch(() => null),
+      );
     return sheets.get(href)!;
   };
   const fill = async ({ attributes = {}, childNodes = [] }: Node): Promise<void> => {
     const { rel, href, src } = attributes;
-    if (rel === "stylesheet" && typeof href === "string") {
-      attributes["_cssText"] = await sheet(href);
+    for (const css of ["style", "_cssText"])
+      if (typeof attributes[css] === "string")
+        attributes[css] = await inlined(attributes[css]);
+    const linked =
+      rel === "stylesheet" && typeof href === "string" && (await sheet(href));
+    if (linked) {
+      attributes["_cssText"] = linked;
       delete attributes["rel"];
       delete attributes["href"];
     }
-    if (typeof src === "string" && !src.startsWith("data:")) {
+    if (typeof src === "string") {
       attributes["src"] = await file(src);
       delete attributes["srcset"];
     }
@@ -98,7 +114,7 @@ async function selfContained(events: eventWithTime[]) {
     for (const node of [data.node ?? [], added, data.attributes ?? []].flat())
       await fill(node);
     for (const own of (data.styles ?? []).flatMap(({ rules }) => rules))
-      own.rule = readingStates(own.rule);
+      own.rule = await inlined(own.rule);
   }
   return events;
 }
@@ -113,12 +129,12 @@ const POLICY =
   "default-src 'none'; script-src 'unsafe-inline' data:; style-src 'unsafe-inline'; " +
   "img-src data:; font-src data:; media-src data:";
 const fileOf = async (events: readonly eventWithTime[]) => {
-  const module = await (await fetched(PLAYER)).bytes();
+  const module = await asDataUrl(await (await fetched(PLAYER)).blob());
   const title = document.createElement("title");
-  title.textContent = `${document.title}, ${new Date().toLocaleString()}`;
+  title.textContent = `${readAtom(authoredTitleAtom)}, ${new Date().toLocaleString()}`;
   // Inside a script element only a `<` can end it.
   const recording = JSON.stringify(events).replaceAll("<", "\\u003c");
-  return `<!doctype html>
+  const html = `<!doctype html>
 <html lang="en">
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="${POLICY}">
@@ -131,12 +147,14 @@ body { box-sizing: border-box; height: 100vh; margin: 0; padding: 16px; }
 <main><small>${title.innerHTML}</small></main>
 <script type="application/json" id="recording">${recording}</script>
 <script type="module">
-import { openPlayer } from "${dataUrl("text/javascript", module)}";
+import { openPlayer } from "${module}";
 const events = JSON.parse(document.getElementById("recording").textContent);
 // Firefox goes on loading a page whose frame is written to before it has loaded.
 addEventListener("load", () => openPlayer(document.querySelector("main"), events));
 </script>
 `;
+  const stamp = new Date().toISOString().slice(0, 19).replaceAll(":", "-");
+  return new window.File([html], `leaf-playback-${stamp}.html`, { type: "text/html" });
 };
 
 const Message = UiSchema.TaggedEnum({
@@ -161,21 +179,12 @@ const Play = Mount.make(
     ),
 );
 
-async function save(events: readonly eventWithTime[]) {
-  const link = document.createElement("a");
-  const blob = new window.Blob([await fileOf(events)], { type: "text/html" });
-  link.href = URL.createObjectURL(blob);
-  const stamp = new Date().toISOString().slice(0, 19).replaceAll(":", "-");
-  link.download = `leaf-playback-${stamp}.html`;
-  link.click();
-  // The browser reads the address as the press is made, and holds the file from then.
-  setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
-}
 const Download = Command.make(
   "PagePlayback.download",
   { args: { events: EventsSchema } },
   ({ events }) =>
-    Effect.tryPromise(() => save(events)).pipe(
+    Effect.tryPromise(() => fileOf(events)).pipe(
+      Effect.flatMap(HtmlFiles.download),
       Effect.match({
         onSuccess: () => Message.Downloaded({ saved: true }),
         onFailure: () => Message.Downloaded({ saved: false }),

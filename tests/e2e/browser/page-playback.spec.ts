@@ -44,8 +44,8 @@ async function download(page: Page, testInfo: TestInfo) {
   ]);
   const file = testInfo.outputPath("playback.html");
   await saved.saveAs(file);
-  // WebKit says the one each time anything acts in a frame that may run no script, and
-  // Firefox the other of the empty document each picture is drawn in.
+  // Chromium and WebKit say the one as a picture is drawn in a frame that may run no
+  // script, and Firefox the other of the empty document each picture is drawn in.
   drainBrowserErrors(page, "Blocked script execution", "This page is in Quirks Mode");
   return file;
 }
@@ -132,7 +132,7 @@ test(
           '<input id="token" type="password" aria-label="Token" value="written-in">' +
           '<textarea id="code" autocomplete="one-time-code" aria-label="Code">sent-in</textarea>' +
           '<input id="card" autocomplete="cc-number" aria-label="Card">' +
-          '<p id="link">The link</p>',
+          '<p id="link">The link</p><img alt="Not chosen yet" src="">',
       ),
     );
     await openPage(page, served.baseUrl);
@@ -148,17 +148,22 @@ test(
     });
     await token.press("End");
     await token.pressSequentially("plugh");
-    const key = new URL(served.baseUrl).searchParams.get("t")!;
+    const { origin, searchParams } = new URL(served.baseUrl);
     // As About this page shows it.
     await page.locator("#link").evaluate((words, link) => {
       words.textContent = link;
     }, served.baseUrl);
 
     await openPlayback(page);
-    const file = fs.readFileSync(await download(page, testInfo), "utf8");
+    const file = fs
+      .readFileSync(await download(page, testInfo), "utf8")
+      .replace(/base64,([\w+/=]+)/g, (_, bytes) =>
+        Buffer.from(bytes, "base64").toString("latin1"),
+      );
     expect(file).toContain("plainwords");
-    for (const secret of ["hunter2", "plugh", "41111111", "written-in", "sent-in", key])
-      expect(file).not.toContain(secret);
+    const typed = ["hunter2", "plugh", "41111111", "written-in", "sent-in"];
+    for (const secret of [...typed, searchParams.get("t")!, origin])
+      expect(file.includes(secret), secret).toBe(false);
   },
 );
 

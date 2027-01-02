@@ -354,7 +354,9 @@ test("a failed widget's saved draft can be copied", async ({ page, serve }) => {
   const error = page.locator("#notes .lf-error");
   await expect(error).toBeVisible();
   await consumeBrowserErrors(page, '<lf-draft id="notes"> failed:');
-  await expect(error.locator(".lf-error-head")).toHaveText("<lf-draft> failed");
+  await expect(error.locator(".lf-error-head")).toHaveText(
+    "This part of the page stopped working",
+  );
   await expect(error.locator(".lf-error-draft-label")).toHaveText("Your draft");
   await expect(error.locator("pre.lf-unsent")).toHaveText(saved);
   await error.getByRole("button", { name: "Copy draft", exact: true }).click();

@@ -13,7 +13,7 @@ import {
   RUNTIME_PROJECTED_ATTRIBUTE,
   sidewaysBlock,
 } from "../base/page-paint.js";
-import { marks as KERNEL_MARKS } from "../state/kernel-facts.js";
+import { marks as KERNEL_MARKS, SILENT } from "../state/kernel-facts.js";
 import { authoredInert, holdsFor, isReadonlySample } from "../shared/declared-fact.js";
 import { openingTitle } from "../lib/element-title.js";
 import { titleWords } from "../shared/element-title.js";
@@ -86,6 +86,7 @@ const MARKABLE = {
   tagOf: (node: MarkableElement) => node.tag,
   attrsOf: (node: MarkableElement) => node.attrs,
   childrenOf: (node: MarkableElement) => node.children,
+  silent: SILENT,
 };
 
 /** Accessible name for a `reading-role` element: its `label` attribute, falling back to

@@ -26,6 +26,7 @@ import { PageNotReadyError, type ProbeTimeoutError } from "./readiness";
 import {
   type ArrangementChange,
   finishAtTop,
+  inOtherScheme,
   settleAt,
   SWEEP_WIDTHS,
 } from "./readings";
@@ -38,10 +39,6 @@ const WIDEST_MIN_HEIGHT = Math.round(
 );
 const MOST_SCREENS = 8;
 const MOST_ARRANGEMENT_SCREENS = 3;
-const OTHER_SCHEME: Readonly<Record<"light" | "dark", "light" | "dark">> = {
-  light: "dark",
-  dark: "light",
-};
 
 interface SavedScreen {
   readonly file: string;
@@ -100,7 +97,6 @@ interface ScreenBrowserGlobal {
     querySelector(selector: string): ScreenDomElement | null;
     querySelectorAll(selector: string): Iterable<ScreenDomElement>;
   };
-  getComputedStyle(element: ScreenDomElement): { readonly colorScheme: string };
 }
 
 const currentQuestionFn = (): {
@@ -135,11 +131,6 @@ const scrollHeightFn = (): number =>
 
 const scrollToTopFn = (top: number): void => {
   (globalThis as unknown as ScreenBrowserGlobal).window.scrollTo(0, top);
-};
-
-const colorSchemesFn = (): ReadonlyArray<string> => {
-  const g = globalThis as unknown as ScreenBrowserGlobal;
-  return g.getComputedStyle(g.document.documentElement).colorScheme.split(/\s+/);
 };
 
 /** Resolve the state-home directory of `kind` files for one page or package. */
@@ -412,7 +403,6 @@ export const saveScreens = (
   Effect.gen(function* () {
     const pathService = yield* Path.Path;
     const finalDir = yield* screensDir(pageDir);
-    const other = OTHER_SCHEME[scheme];
     const open = options?.hooks?.open ?? openScreenPage;
     const walkQuestions = options?.hooks?.questions ?? questionsInTurn;
     const known = options?.known ?? [];
@@ -420,10 +410,6 @@ export const saveScreens = (
 
     const saved = yield* withFreshScreens(finalDir, (into) =>
       Effect.gen(function* () {
-        const otherLabel =
-          `desktop, preferring the ${other} scheme;` +
-          ` every other screen prefers ${scheme}`;
-
         const desktopPass = Effect.gen(function* () {
           const shots: Array<SavedScreen> = [];
           let otherShot: SavedScreen | undefined;
@@ -441,20 +427,21 @@ export const saveScreens = (
                   liveOrigins,
                 },
               );
-              const schemes = yield* tryPlaywright(() => page.evaluate(colorSchemesFn));
-              const schemeSet = new Set(schemes);
-
-              if (schemeSet.has("light") && schemeSet.has("dark")) {
-                yield* tryPlaywright(() => page.emulateMedia({ colorScheme: other }));
-                yield* rendered(page);
-                yield* finishAtTop(page);
-                const shot = pathService.join(into, `${other}-${desktop.width}px.png`);
-                yield* tryPlaywright(() => page.screenshot({ path: shot }));
-                otherShot = { file: shot, label: otherLabel };
-                yield* tryPlaywright(() => page.emulateMedia({ colorScheme: scheme }));
-                yield* rendered(page);
-                yield* finishAtTop(page);
-              }
+              otherShot = yield* inOtherScheme(page, scheme, (other) =>
+                Effect.gen(function* () {
+                  const shot = pathService.join(
+                    into,
+                    `${other}-${desktop.width}px.png`,
+                  );
+                  yield* tryPlaywright(() => page.screenshot({ path: shot }));
+                  return {
+                    file: shot,
+                    label:
+                      `desktop, preferring the ${other} scheme;` +
+                      ` every other screen prefers ${scheme}`,
+                  };
+                }),
+              );
 
               shots.push(...(yield* downThePage(page, into, "desktop")));
               const afterDesktop = shots.length;

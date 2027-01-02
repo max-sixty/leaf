@@ -12,7 +12,6 @@ import { fileURLToPath } from "node:url";
 import {
   isFunctionNode,
   isSimpleBlockNode,
-  isTokenNode,
   isWhitespaceNode,
   parseCommaSeparatedListOfComponentValues,
 } from "@csstools/css-parser-algorithms";

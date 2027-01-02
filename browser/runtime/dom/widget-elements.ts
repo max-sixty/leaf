@@ -463,7 +463,8 @@ function selectionFocus() {
   const sel = getSelection();
   if (!holdsRange(sel)) return null;
   const range = pageRange(sel);
-  if (range.collapsed) return null;
+  // A double-click between a word and an icon selects the space there, which shows nothing.
+  if (!range.toString().trim()) return null;
   return selectionBackward(sel, range) ? range.startContainer : range.endContainer;
 }
 

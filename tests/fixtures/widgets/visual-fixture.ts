@@ -1,8 +1,8 @@
 /* A visual stating its parts (`lfParts`), drawn together or revealed in stages.
  * Served as `widgets/<tag>.js` under each tag a test declares it for. A `staged`
  * element draws `inner` only once its `reveal` asks, as an animation or stepper draws
- * it; `outer-part` names the outer part's id, which a test makes invalid to draw the
- * package error. It keeps the parts it states as its own `parts`, which a test edits
+ * it; `outer-part` names the outer part's id, which a test makes the inner part's too.
+ * It keeps the parts it states as its own `parts`, which a test edits
  * (tests/in_page/render_reactions.ts). */
 import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
 import {

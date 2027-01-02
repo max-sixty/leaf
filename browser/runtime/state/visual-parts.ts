@@ -8,8 +8,11 @@
  * and a rendered hit resolves to the nearest part it names. `surface` is the native
  * element whose paint Leaf should follow; it defaults to the semantic element, while a
  * package may name one descendant to exclude decorative paint from a compound part.
- * Invalid inventories throw at the read that consumes them; live readers do not
- * replace a package error with an empty inventory.
+ * An inventory is often drawn from data, which can come to name two rows alike long after
+ * its author tried it, and the readers here serve the whole page, as it starts and in
+ * Select mode. So a part that can't be read costs itself alone: an id that two parts
+ * share names neither, as a key two rows share names neither row, and a comment there is
+ * on the picture. A reading tells the agent of what it left out, once.
  *
  * Leaf puts the user on a part's element as it travels to the part or hands them back
  * from a comment on it. A visual whose parts are no places to stand, as the marks round
@@ -54,6 +57,7 @@
  * reading here gives only the parts it admits, so nothing anchors to another. */
 
 import { describeFailure } from "../lib/exception.js";
+import { reportFailure } from "../lib/failure.js";
 import { labelWords } from "../lib/text-format.js";
 import { isWithin, upFrom } from "../lib/composed-tree.js";
 import { answersShows } from "../base/ui-marks.js";
@@ -124,73 +128,109 @@ export function revealVisualPart(source: Element, id: string) {
  * be in, and the picture is then one target. */
 export function visualPartProblems(source: Element) {
   if (!prefixesOf(source)) return [];
-  let inventory: VisualPart[];
-  try {
-    inventory = inventoryOf(source);
-  } catch (error) {
-    return [describeFailure(error)];
-  }
-  const outside = inventory
+  const { parts, problems } = inventoryOf(source);
+  const outside = parts
     .map(({ id }) => id)
     .filter((id) => !admitsVisualPart(source, id));
-  return outside.length ? [{ kind: "unadmitted-parts", parts: outside }] : [];
+  return [
+    ...problems.slice(0, 1),
+    ...(outside.length ? [{ kind: "unadmitted-parts", parts: outside }] : []),
+  ];
 }
 
+type ReadPart = VisualPart & { surface: Element };
 // One record as Leaf reads it, its label in the words a label reads and its surface
-// named, or a TypeError saying which rule it breaks.
-function checkedPart(source: Element, part: VisualPart, number: string | number) {
-  const id = part.id;
-  const element = part.element;
-  const label = labelWords(part.label);
-  const surface = part.surface ?? element;
+// named, or what is wrong with it. One with no label is called by its id, as a part that
+// has gone is.
+function readPart(
+  source: Element,
+  part: VisualPart,
+  number: string | number,
+): { part?: ReadPart; problem?: string } {
+  const { id, element } = part;
   if (typeof id !== "string" || !id || /\s/.test(id))
-    throw new TypeError(`Visual part ${number} has no single-token id`);
+    return { problem: `Visual part ${number} has no single-token id` };
   if (!(element instanceof Element) || element === source || !isWithin(element, source))
-    throw new TypeError(`Visual part ${id} has no descendant Element`);
-  if (!label) throw new TypeError(`Visual part ${id} has no label`);
+    return { problem: `Visual part ${id} has no descendant Element` };
+  const surface = part.surface ?? element;
   if (!(surface instanceof Element) || !isWithin(surface, element))
-    throw new TypeError(`Visual part ${id} has no descendant Element surface`);
-  return { id, element, label, surface };
+    return { problem: `Visual part ${id} has no descendant Element surface` };
+  const label = labelWords(part.label);
+  return {
+    part: { id, element, label: label || id, surface },
+    ...(!label && { problem: `Visual part ${id} has no label` }),
+  };
 }
 
-/** The source's inventory, each record checked: what its `lfParts` reads, or the parts
- * it marks. */
+/** The source's inventory, as its `lfParts` reads it or as it marks its parts, and what is
+ * wrong with the rest. */
 function inventoryOf(source: Element) {
-  const read = partsOf(source)?.read ?? (() => markedParts(source));
-  const seenIds = new Set();
+  const problems: string[] = [];
+  let given: VisualPart[] = [];
+  try {
+    given = [...(partsOf(source)?.read?.() ?? markedParts(source))];
+  } catch (error) {
+    problems.push(describeFailure(error));
+  }
+  const byId = new Map<string, ReadPart | undefined>();
   const seenElements = new Set();
   const seenSurfaces = new Set();
-  return [...read()].map((given, index) => {
-    const part = checkedPart(source, given, index + 1);
+  given.forEach((record, index) => {
+    const { part, problem } = readPart(source, record, index + 1);
+    if (problem) problems.push(problem);
+    if (!part) return;
     const { id, element, surface } = part;
-    if (seenIds.has(id)) throw new TypeError(`A visual source names part ${id} twice`);
-    if (seenElements.has(element))
-      throw new TypeError("A visual source names one element as two parts");
-    if (seenSurfaces.has(surface))
-      throw new TypeError("A visual source names one surface for two parts");
-    seenIds.add(id);
+    if (byId.has(id)) {
+      problems.push(`A visual source names part ${id} twice`);
+      byId.set(id, undefined);
+    } else if (seenElements.has(element))
+      problems.push("A visual source names one element as two parts");
+    else if (seenSurfaces.has(surface))
+      problems.push("A visual source names one surface for two parts");
+    else byId.set(id, part);
     seenElements.add(element);
     seenSurfaces.add(surface);
-    return part;
   });
+  return { parts: [...byId.values()].filter((part) => part !== undefined), problems };
 }
+
+// What the agent was last told is wrong with each source.
+const told = new WeakMap<Element, string>();
+const tell = (source: Element, problem: string | undefined) => {
+  if (problem === undefined || told.get(source) === problem) return;
+  told.set(source, problem);
+  // A reading runs inside others, such as an atom's.
+  queueMicrotask(() => reportFailure(source, new TypeError(problem)));
+};
+const readInventory = (source: Element) => {
+  const { parts, problems } = inventoryOf(source);
+  tell(source, problems[0]);
+  return parts;
+};
 
 /** The admitted parts in the inventory's order, which is also the order of the visual's
  * targets. */
 export const visualParts = (source: Element) =>
   prefixesOf(source)
-    ? inventoryOf(source).filter((part) => admitsVisualPart(source, part.id))
+    ? readInventory(source).filter((part) => admitsVisualPart(source, part.id))
     : [];
+
+// The one part a source's `find` or `at` answers with.
+const readAnswer = (source: Element, given: VisualPart, number: string) => {
+  const { part, problem } = readPart(source, given, number);
+  if (problem) tell(source, problem);
+  return part && admitsVisualPart(source, part.id) ? part : null;
+};
 
 export function visualPart(source: Element, id: string) {
   if (!admitsVisualPart(source, id)) return null;
   const find = partsOf(source)?.find;
-  if (!find) return inventoryOf(source).find((part) => part.id === id) ?? null;
+  if (!find) return readInventory(source).find((part) => part.id === id) ?? null;
   const found = find(id);
-  if (!found) return null;
-  const part = checkedPart(source, found, id);
-  if (part.id !== id) throw new TypeError(`A visual source found ${part.id} for ${id}`);
-  return part;
+  const part = found ? readAnswer(source, found, id) : null;
+  if (!part || part.id === id) return part;
+  tell(source, `A visual source found ${part.id} for ${id}`);
+  return null;
 }
 
 export const visualPartLabel = (source: Element | null, id: string) => {
@@ -234,7 +274,5 @@ export const focusedVisualPart = (source: Element) => namedAt(source, source);
 
 function namedAt(source: Element, node: Element) {
   const named = partsOf(source)?.at?.(node);
-  if (!named) return null;
-  const part = checkedPart(source, named, "at the hit");
-  return admitsVisualPart(source, part.id) ? part : null;
+  return named ? readAnswer(source, named, "at the hit") : null;
 }

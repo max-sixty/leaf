@@ -30,6 +30,7 @@ import {
   renderAim,
   SELECT_HINT,
 } from "./helpers.ts";
+import { consumeBrowserErrors } from "../../harness/watches.ts";
 import { widgetFiles } from "../../harness/widget-fixture.ts";
 
 test.use({ watchShifts: false });
@@ -334,6 +335,33 @@ test("a visual part replays its comment and takes a new one from a click", async
   await expect(page.locator('[data-lf-mark~="pending"]')).toHaveId("html-surface");
   await expect(page.locator("#html")).toHaveAttribute(PROJECTED, "");
 });
+
+test(
+  "two parts of a picture named alike leave the page and the other parts working",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await openVisual(page, serve, undefined, ' outer-part="inner"');
+    // A comment on either of the two is on the picture, rather than on the wrong one.
+    for (const [at, anchor] of [
+      ["#html-surface", { element: "visual", part: "html" }],
+      ["#inner path", { element: "visual" }],
+    ] as const) {
+      await altClick(page.locator(at));
+      await expect(page.locator(DRAFT)).toBeVisible();
+      await page.keyboard.type("Which store is this?");
+      await sending(page, "the comment", () =>
+        page.keyboard.press("ControlOrMeta+Enter"),
+      );
+      expect((await lastComment(served)).anchor).toMatchObject(anchor);
+      await page.keyboard.press("Escape");
+    }
+    expect((await lastComment(served)).anchor).not.toHaveProperty("part");
+    await consumeBrowserErrors(
+      page,
+      '<lf-test-visual id="visual"> failed: A visual source names part inner twice',
+    );
+  },
+);
 
 test("a press on a mark over a picture takes the part under the mark", async ({
   page,

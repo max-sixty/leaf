@@ -677,7 +677,7 @@ test("first-draw widgets show recorded answers, take immediate presses, and fire
   }
 });
 
-test("visual comment controls wait for all charts and report invalid visual part ids", async ({
+test("visual comment controls wait for all charts, and a page that fails as it starts still tells its news", async ({
   browser,
   serve,
 }) => {
@@ -703,11 +703,11 @@ test("visual comment controls wait for all charts and report invalid visual part
     expect(insertions.every(Boolean)).toBe(true);
   });
 
-  await test.step("invalid visual part ids report package error without presenting", async () => {
+  await test.step("a fault in Leaf reports itself without presenting", async () => {
     const served = await serve(
       leafPage(
         "registered visual parts",
-        '<h1 id="title">Registered visual parts</h1><lf-test-visual id="visual" outer-part="two words"></lf-test-visual>',
+        '<h1 id="title">Registered visual parts</h1><lf-test-visual id="visual"></lf-test-visual>',
       ),
       {
         files: {
@@ -731,6 +731,14 @@ test("visual comment controls wait for all charts and report invalid visual part
       },
     );
     const page = await browser.newPage();
+    // Leaf asks this of each part as the page first presents, past the runtime's start.
+    await page.addInitScript(() => {
+      const closest = Element.prototype.closest;
+      Element.prototype.closest = function (this: Element, selector: string) {
+        if (this.id === "outer") throw new Error("no closest here");
+        return closest.call(this, selector);
+      } as typeof closest;
+    });
     await Promise.all([
       page.waitForEvent("console", (msg) =>
         msg.text().includes("page failed to start"),
@@ -748,7 +756,7 @@ test("visual comment controls wait for all charts and report invalid visual part
     await expect(page.locator(".lf-live")).toContainText("The agent's note");
     await expect(panelField(page)).toHaveAttribute("placeholder", /reload/);
     await expect(page.locator("body")).not.toHaveAttribute("data-lf-presented", "1");
-    await consumeBrowserErrors(page, "Visual part 1 has no single-token id");
+    await consumeBrowserErrors(page, "no closest here");
   });
 });
 

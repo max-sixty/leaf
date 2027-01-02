@@ -133,18 +133,29 @@ test("travel settles a visible part before a pending replacement can retire it",
   assert.equal(shown, "one", "the requested destination remains the drawn part");
 });
 
-test("a package inventory rejects bad ids instead of recovering or rewriting them", () => {
+test("a part with a bad id is left out as it stands, and the parts beside it stay", () => {
   document.body.innerHTML = "<main></main>";
   const source = document.createElement("lf-film");
   let id = "frame:one";
   const element = document.createElement("span");
-  source.append(element);
+  const beside = document.createElement("span");
+  source.append(element, beside);
   document.querySelector("main").append(source);
-  source.lfParts = { read: () => [{ id, element, label: "a frame" }] };
+  source.lfParts = {
+    read: () => [
+      { id, element, label: "a frame" },
+      { id: "frame:beside", element: beside, label: "" },
+    ],
+  };
+  const ids = () => visualParts(source).map((part) => part.id);
 
-  assert.equal(visualParts(source)[0].id, id);
-  for (id of [" frame:one", "frame:one ", "frame:two parts", "", 7, null])
-    assert.throws(() => visualParts(source), /has no single-token id/);
+  assert.deepEqual(ids(), [id, "frame:beside"]);
+  // A part no words name goes by its id.
+  assert.equal(visualPartLabel(source, "frame:beside"), "frame:beside");
+  for (id of [" frame:one", "frame:one ", "frame:two parts", "", 7, null]) {
+    assert.deepEqual(ids(), ["frame:beside"]);
+    assert.match(String(visualPartProblems(source)[0]), /has no single-token id/);
+  }
 });
 
 test("a fragment names a widget's key, and the URL built for one reads back as it", () => {

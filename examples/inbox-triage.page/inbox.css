@@ -652,6 +652,10 @@ lf-triage .reply label {
 lf-triage .reply label:not(.text):is(:hover, :focus-within) {
   background: var(--hover);
 }
+lf-triage .reply label:not(.text):focus-within {
+  outline: var(--lf-focus-ring);
+  outline-offset: -2px;
+}
 lf-triage .whom label {
   box-sizing: border-box;
   flex: 1 0 calc(100% - 2 * (var(--edge) - 8px));

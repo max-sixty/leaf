@@ -76,6 +76,8 @@ const Msg = UiSchema.TaggedEnum({
   Arrived: { open: Id },
   Opened: { mail: Schema.String, how: Schema.Literals(["press", "step", "reveal"]) },
   Stepped: { by: Schema.Number },
+  /** The window took a phone's width, or left it. */
+  Resized: {},
   Left: {},
   Searched: { words: Schema.String },
   Set: { to: Schema.String },
@@ -126,7 +128,8 @@ const focus = command("focus", { at: Schema.String }, (root, { at }) =>
 const chooseDay = command("chooseDay", {}, (root) => {
   root.querySelector(".put-off > button")?.click();
 });
-const onPhone = () => matchMedia("(width < 52rem)").matches;
+const PHONE = matchMedia("(width < 52rem)");
+const onPhone = () => PHONE.matches;
 /** Where the page stood at the last press in the list, whether that was on a link, and
  *  the emails opened since. */
 const listLeft = new WeakMap();
@@ -292,7 +295,10 @@ const Follow = Mount.makeStream("Triage.follow", {}, (root) => {
     Stream.fromEffect(
       Effect.map(views.opening(), (view) => Msg.Arrived({ open: view?.id ?? null })),
     ),
-    Stream.map(views.reveals, ({ id }) => Msg.Opened({ mail: id, how: "reveal" })),
+    Stream.merge(
+      Stream.map(views.reveals, ({ id }) => Msg.Opened({ mail: id, how: "reveal" })),
+      Stream.as(Stream.fromEventListener(PHONE, "change"), Msg.Resized()),
+    ),
   );
 });
 
@@ -492,6 +498,8 @@ const Triage = Html.component({
         const next = listed[listed.indexOf(open) + by];
         return next ? turn($, next.id, "step") : $.model;
       },
+      // The email they had beside the list stays in sight where there's room for one.
+      Resized: ($) => $.evolve({ reading: true }),
       Left: ($) =>
         $.evolve({ reading: false }).run(list({ mail: now($).open?.id ?? null })),
       Searched: ($, { words }) => $.evolve({ search: words }),

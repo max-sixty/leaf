@@ -309,11 +309,12 @@ export function read({ attrs, children, state }, seen, work) {
   );
   /** The address somebody means by `one`, a name or part of one. */
   const knownBy = (one) => {
-    const words = one.toLowerCase().split(/\s+/);
+    const name = nameOf(one);
+    const words = name.toLowerCase().split(/\s+/);
     const match = (each) =>
       each.includes("<") &&
       words.every((word) => ` ${nameOf(each).toLowerCase()}`.includes(` ${word}`));
-    const whole = (each) => match(each) && nameOf(each).length === one.length;
+    const whole = (each) => match(each) && nameOf(each).length === name.length;
     return one.includes("@") ? one : (named.find(whole) ?? named.find(match) ?? one);
   };
   const grouped = (name, key) =>
@@ -359,7 +360,11 @@ export function read({ attrs, children, state }, seen, work) {
     /** A list of addresses by name alone, where the name leads back to the address. */
     named: (list) =>
       people(list)
-        .map((one) => (knownBy(nameOf(one)) === one ? nameOf(one) : one))
+        .map((one) => {
+          // A comma in a name would part it in two.
+          const name = nameOf(one).replace(/^.*,.*$/, '"$&"');
+          return knownBy(name) === one ? name : one;
+        })
         .join(", "),
     /** The emails, the earlier ones and the events that say every word of `words`. An email
      *  comes with the line that says the most of them, from a little before the first, and

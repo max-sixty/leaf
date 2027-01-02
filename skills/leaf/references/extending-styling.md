@@ -63,8 +63,9 @@ components, state, data, and keyboard commands.
   a box that holds a sticky header, use `overflow: clip`, since `hidden` stops the
   header from sticking.
 
-  Where a box sticks at the foot, set `--lf-bottom` to its height on the content above
-  it, which keeps comment marks from drawing over the box.
+  Where a box sticks or is fixed at the foot, as a phone's sheet is, set `--lf-bottom`
+  to its height on the content it stands over, which keeps comment marks from drawing
+  over the box.
 
 - **Folded content** that find-in-page should reach is `hidden="until-found"`, opened on
   `beforematch`.

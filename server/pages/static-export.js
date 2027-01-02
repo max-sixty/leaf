@@ -44,7 +44,8 @@
 
    An age (`lf-age`, browser/runtime/age.js) can't tick in a file that runs no script,
    so the file says when instead: the time its author wrote in it, else its clock time,
-   which names its zone. The age the element drew is left out.
+   which names its zone. A date says nothing more, since its author writes it in the age
+   or beside it. The age the element drew is left out.
 
    `:state()` holds only for a custom element a script defined (such as `leaf-text`), and
    none runs in the file. So each element matching any `:state()` named in the file's CSS
@@ -235,7 +236,8 @@
 
   async function staticDocument() {
     // The page's runtime modules, by the names the export's import map gives them.
-    const { clockTime } = await import("leaf:/runtime/lib/clock-time.js");
+    const { clockTime, isCalendarDate } =
+      await import("leaf:/runtime/shared/clock-time.js");
     const { shutControls } = await import("leaf:/runtime/shared/copied-controls.js");
     // The name of the page file behind each embedded URL, from the document's own table,
     // which leaves out scripts and stylesheets.
@@ -256,8 +258,9 @@
     );
     for (const tree of shown) {
       for (const age of tree.querySelectorAll("lf-age")) {
-        if (!age.textContent.trim())
-          age.textContent = clockTime(age.getAttribute("datetime"));
+        const when = age.getAttribute("datetime");
+        if (!age.textContent.trim() && !isCalendarDate(when))
+          age.textContent = clockTime(when);
       }
       for (const node of tree.querySelectorAll(
         "script, noscript, link[rel~=modulepreload]",

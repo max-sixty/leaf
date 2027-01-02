@@ -12,13 +12,7 @@ import {
   Stream,
 } from "effect";
 import { parseRfc3339Utc } from "../platform/rfc3339";
-import {
-  initialTailState,
-  parseJsonlObjects,
-  readRange,
-  readTail,
-  type TailState,
-} from "../records/events";
+import { readBack, readTail, type TailState } from "../records/events";
 import { isAbsentError } from "../storage/files";
 
 const decodeMeta = Schema.decodeUnknownOption(
@@ -94,53 +88,6 @@ const foldTurns = (turns: CodexTurns, events: ReadonlyArray<TurnEvent>): CodexTu
   return { sessionId: turns.sessionId, started, turn, openedAt, closedAt, cut };
 };
 
-const BLOCK_BYTES = 256 * 1024;
-
-/** Read back from the end until the latest turn's start, and `sought`'s, are read. */
-const readBack = Effect.fnUntraced(function* (
-  file: FileSystem.File,
-  sought: string | null,
-): Effect.fn.Return<
-  { readonly tail: TailState; readonly events: ReadonlyArray<TurnEvent> },
-  PlatformError.PlatformError
-> {
-  const { ino, size } = yield* file.stat;
-  let tail: TailState = {
-    ...initialTailState(),
-    inode: Option.getOrElse(ino, () => 0n),
-  };
-  let events: ReadonlyArray<TurnEvent> = [];
-  let position = Number(size);
-  let lineEnd: Uint8Array = new Uint8Array(0);
-  while (
-    position > 0 &&
-    !events.some(({ starts, turn }) => starts && (sought === null || turn === sought))
-  ) {
-    const start = Math.max(0, position - BLOCK_BYTES);
-    let block = Buffer.concat([
-      yield* readRange(file, start, position - start),
-      lineEnd,
-    ]);
-    position = start;
-    if (tail.offset === 0) {
-      block = block.subarray(0, block.lastIndexOf("\n") + 1);
-      if (block.length === 0) continue;
-      tail = {
-        ...tail,
-        offset: start + block.length,
-        lastLine: new Uint8Array(block.subarray(-1024)),
-      };
-    }
-    const whole = start === 0 ? 0 : block.indexOf("\n") + 1 || block.length;
-    lineEnd = block.subarray(0, whole);
-    const records = parseJsonlObjects(block.subarray(whole), {
-      prefilter: /"event_msg"/,
-    });
-    events = [...turnEvents(records.map(({ record }) => record)), ...events];
-  }
-  return { tail, events };
-});
-
 /** A reader that keeps what it has read of each transcript for as long as it lives. */
 export const makeCodexTranscripts = (fs: FileSystem.FileSystem) => {
   const readings = new Map<
@@ -181,8 +128,15 @@ export const makeCodexTranscripts = (fs: FileSystem.FileSystem) => {
         .pipe(Stream.decodeText(), Stream.splitLines, Stream.runHead);
       const meta = Option.flatMap(first, decodeMeta);
       if (Option.isNone(meta)) return undefined;
-      const { events, tail } = yield* Effect.scoped(
-        Effect.flatMap(fs.open(path, { flag: "r" }), (file) => readBack(file, sought)),
+      // Back to the latest turn's start, or to `sought`'s.
+      const { records, state } = yield* Effect.scoped(
+        Effect.flatMap(fs.open(path, { flag: "r" }), (file) =>
+          readBack(file, /"event_msg"/, (record) =>
+            turnEvents([record]).some(
+              ({ starts, turn }) => starts && (sought === null || turn === sought),
+            ),
+          ),
+        ),
       );
       const turns = foldTurns(
         {
@@ -193,9 +147,9 @@ export const makeCodexTranscripts = (fs: FileSystem.FileSystem) => {
           closedAt: null,
           cut: false,
         },
-        events,
+        turnEvents(records),
       );
-      readings.set(path, { tail, turns, sought });
+      readings.set(path, { tail: state, turns, sought });
       return turns;
     },
     Effect.catchIf(isAbsentError, () => Effect.undefined),

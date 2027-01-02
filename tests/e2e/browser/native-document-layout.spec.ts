@@ -657,7 +657,7 @@ test("the check reports no sideways scroll where the page hides it", async ({
     const page = await openPage(await browser.newPage(), served.url);
     expect((await rootOverflow(page)) > 0).toBe(past);
     const boxes = await evaluateProbe<Array<{ code: string }>>(page, "misplacedBoxes");
-    expect(boxes.some((box) => box.code === "clipped-out")).toBe(!past);
+    expect(boxes.some((box) => box.code === "hidden-at-first")).toBe(!past);
   }
 });
 

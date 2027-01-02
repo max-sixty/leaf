@@ -30,6 +30,7 @@ const listing = (
     reason: null,
     intervention: null,
     detail: "",
+    doing: null,
     counts: { running: 0, waiting: 0, stalled: 0, undelivered: 0 },
     ts: null,
     next_transition_at: null,

@@ -174,6 +174,7 @@ test("atlas send-and-pause is one thread fold across reply, resolution, and undo
         "reply",
         served.pageDir,
         rootId,
+        "--done",
         "--text",
         "The hunk is **complete**; see [the run](https://example.com/run) and park.",
       ],

@@ -208,7 +208,6 @@ export { scopedMediaUrl } from "./records/media.js";
 // as a probe of a reload's new document can make while its widgets load, finds none.
 export const pendingRestoration = () =>
   captureDocumentBoundary(document) && service(History).pendingRestoration();
-export const reloadAt = (url: URL) => service(History).reloadAt(url);
 // What the tab keeps of a page as it leaves: its entry's checkpoint and its saved view.
 export type { EntryRecord } from "./records/history.js";
 export type { CapturedView } from "./records/history.js";

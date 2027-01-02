@@ -2,6 +2,8 @@
  * State drivers for gallery widgets, tabs, drawers, drawings, screenshots, images,
  * drafts, playgrounds, traces, motion, timelines, charts, options, board, and contents.
  */
+import fs from "node:fs";
+import path from "node:path";
 import type * as Playwright from "playwright-core";
 import {
   goToThreads,
@@ -12,6 +14,7 @@ import {
 } from "../browser.ts";
 import type { DriveContext } from "../visits.ts";
 import {
+  asAgent,
   assertPresent,
   dialDepth,
   keyboardModality,
@@ -250,6 +253,22 @@ export async function optionPicked(
   await option.scrollIntoViewIfNeeded();
   await option.click();
   await ctx.expect(option).toHaveAttribute("selected", "");
+}
+
+/** A version takes out the option the user picked. */
+export async function optionRemoved(
+  page: Playwright.Page,
+  ctx: DriveContext,
+): Promise<void> {
+  await optionPicked(page, ctx);
+  const served = ctx.requireServed();
+  const source = path.join(served.directory, "index.html");
+  const html = fs.readFileSync(source, "utf8");
+  const option = /<lf-option id="plan-hand-over"[\s\S]*?<\/lf-option\s*>/;
+  fs.writeFileSync(source, html.replace(option, ""), "utf8");
+  await asAgent(ctx, "page", "publish", ["--text", "Withdrew an option"]);
+  await waitUntilReady(page, await served.client.state());
+  await ctx.expect(page.locator("#plan-hand-over")).toHaveCount(0);
 }
 
 export async function optionAnswered(

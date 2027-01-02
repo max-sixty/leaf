@@ -251,7 +251,7 @@ test(
 );
 
 test(
-  "a scene's choice stays under the press as the preview takes another width",
+  "a view's choice stays under the press as the preview takes another width",
   { tag: ["@firefox", "@webkit"] },
   async ({ page, serve }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -268,5 +268,42 @@ test(
     await scrollSettled(page);
     // WebKit scrolls by whole pixels.
     expect(Math.abs((await topOf(phone)) - top)).toBeLessThanOrEqual(1);
+  },
+);
+
+test(
+  "a rail's settings stay under the press at the page's end as the preview grows",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "rail",
+        `<h1>Rail</h1><lf-playground id="rail" label="How long?" controls="rail" data-width="available">
+<form><fieldset>${Array.from({ length: 14 }, (_, n) => `<label>Setting ${n} <input name="s${n}"></label>`).join("")}</fieldset>
+<footer><label id="long"><input type="checkbox" name="long"> Long</label><button>Use this</button></footer></form>
+<div id="preview">The preview.</div></lf-playground>`,
+        {
+          head:
+            "<style>#preview { block-size: 1200px }" +
+            " #rail:has([name=long]:checked) #preview { block-size: 1400px }</style>",
+        },
+      ),
+      { packages: ["playground"] },
+    );
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await openPage(page, served.url);
+    await page.evaluate(() => {
+      scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" });
+    });
+    await scrollSettled(page);
+    const long = page.locator("#long");
+    for (const turn of ["longer", "shorter"])
+      await test.step(turn, async () => {
+        const top = await topOf(long);
+        await long.click();
+        await rendered(page);
+        await scrollSettled(page);
+        expect(await topOf(long)).toBe(top);
+      });
   },
 );

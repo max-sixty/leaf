@@ -108,7 +108,8 @@ nudges, and `server/agents/agent-context.md` every path into an agent's context.
 | **Ack** | The confirmation that a whole delivery reached the agent's context | `ack`, `cursor`, `unacknowledged`, `leaf delivery ack`, `--no-ack` |
 | **Transport** | A route that hands a delivery into a turn: a hook, a watch, `leaf wait`, Codex's adapter or a host | |
 | **Adapter** | The detached process that carries updates into one Codex session's later turns | `agents/codex-adapter.ts`, `leaf codex run` |
-| **Follower** | The process that follows a session's held pages for its hooks module | `cmdPages`, `leaf hook --pages` |
+| **Follower** | What follows a session's held pages for its hooks module | `cmdPages`, `leaf hook --pages` |
+| **Session's process** | The one process that serves a session's pages and runs its follower and watch (`server/pages/session-process.ts`) | `leaf server _session` |
 | **Wake** | A line that starts a session's next turn between turns | `agents/wake.ts` |
 | **Reminder** | A wake about what the ended turn left owed | |
 | **Nudge** | A message through the harness that wakes a session no watch follows | `input_wakes` |

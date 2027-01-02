@@ -158,14 +158,15 @@ user.
 While a turn runs, the harness's hooks hand new input into it between its steps, on
 Claude Code and Codex at the next tool boundary (`hook-transport.ts`). Between turns,
 something has to notice the input and open a turn for it. A session has at most one
-watcher, which covers all its pages and runs apart from their servers. Whatever carries
-the input hands over the same delivery
+watcher, which covers all its pages. Whatever carries the input hands over the same
+delivery
 (`../../skills/leaf/references/conversation-loop.md`, "Delivered event batches"),
 holding what `deliverable` (`delivery.ts`) says the session may take. That includes
 updates that the session holding the page before took and left unanswered.
 
 - **Claude Code**: a background hook (`hooks/scripts/background-watch.ts`) that each
-  prompt and each Stop starts, which wakes the session by exiting 2. A watch started by
+  prompt and each Stop starts, which has the session's process watch and wakes the
+  session by exiting 2 ("One process for each session"). A watch started by
   a prompt waits while that prompt's turn runs. If the user interrupts the turn, the
   watch goes on and wakes the session for new input, and never for what the turn took and
   left, which waits for the user ("Nudging a session with no watcher"). It is a hook because Claude Code
@@ -350,6 +351,29 @@ themselves and take none.
 
 ## Lifetime
 
+### One process for each session
+
+The servers of a session's pages run in one process (`pages/session-process.ts`), since
+Leaf's own code is most of what a process holds. It also runs Claude Code's and Pi's
+pages follower and watch between turns. The harness starts a small program for each of
+those (`hooks/scripts/session-client.ts`), which holds a request open on the process and
+passes on what it prints. Ending that program ends the follower or watch, and leaves the
+pages served.
+
+There is one such process for each session and copy of Leaf, and it holds the session's
+`process.<copy>` lease, which gives its address. A page goes to the process of the
+session that holds it as its server starts, and stays there if another session claims it.
+A page that no session holds has a process of its own, as do `leaf server run` and a
+developer preview. Codex's adapter runs apart, since it starts the servers again when
+their process dies.
+
+The process ends once it serves no page and runs no follower or watch. Where it dies, the
+pages it served go down together. The program that stands for the watch starts it again,
+and the watch then revives each page. One page's server can stop, fail to start or move
+to another copy of Leaf without the others.
+
+### A page's server
+
 `service.json` records whether a page should be served and for how long. `leaf server
 start --lifetime` changes how long without restarting a running server
 (`../../skills/leaf/references/serving-pages.md`, "Page lifetime"). A `session` server
@@ -388,10 +412,11 @@ for the session its environment names.
 running session to it at `/reload-plugins`, or when a new process of the session starts.
 Codex, Pi and Antigravity replace their one copy in place, so the next hook runs it.
 
-A page server, the Codex adapter and Pi's watch outlive the hooks that start them. None
+The session's process and the Codex adapter outlive the hooks that start them. Neither
 checks for an update or starts its own successor: each loads its whole copy as it starts
-(`storage/loaded-copy.ts`) and goes on running it, as does Pi's pages follower until the
-page protocol moves. So between an update and the session's next prompt, the page still
+(`storage/loaded-copy.ts`) and goes on running it. The session's process takes no new page,
+follower or watch once its copy has changed on disk, so whoever asks starts the next one,
+and the old process ends with its last page. So between an update and the session's next prompt, the page still
 serves, still takes input and still wakes the session, all under the old copy. That
 prompt's hook runs the new one and has the session's servers and adapter replaced by the
 new copy's while the turn runs (`reconnect.ts`), as does the first hook of any kind to
@@ -487,7 +512,7 @@ first, the adapter retires as soon as no live claims remain, rechecking once aft
 releasing `.wait` so a concurrent start cannot miss a retiring adapter.
 
 Long-lived process leases (`server.lock`, `viewer.lock`, `.wait`, `waiter.lock`, `.fork-lane`,
-`bridge/<key>.lock`) stay outside the short data locks below: a server or adapter holds
+`.process.<copy>`, `bridge/<key>.lock`) stay outside the short data locks below: a server or adapter holds
 its own lease while running page transactions, and nothing acquires a process lease while
 holding a data lock. Short data locks are taken in this order, and nothing is taken under
 the leaves:
@@ -499,10 +524,14 @@ the leaves:
    directory lock (`{ directory: true }`), taken for short `service.json`
    compare-and-write steps and for fresh initialization before `events.jsonl` exists.
 
-Page claims are written and removed atomically without a global claims lock.
+Page claims are written and removed atomically without a global claims lock. A start of a
+session's process takes `.process.<copy>.lock` while it reads who holds the lease and
+takes it, and no other lock under it.
 
 Cross-process lifecycle waits use finite budgets rather than waiting indefinitely:
 stopping or replacing a server waits up to 10 s (`SERVER_STOP_TIMEOUT`) for
 `server.lock` and refuses with the lock path and an `lsof` hint; detached child startup
 answer waits and sandbox bridge address discovery default to 30 s
-(`LIFECYCLE_WAIT_TIMEOUT`, or a shorter caller deadline).
+(`LIFECYCLE_WAIT_TIMEOUT`, or a shorter caller deadline). The program that stands for a
+follower or watch holds nobody up, so it waits until the session's process answers or
+ends.

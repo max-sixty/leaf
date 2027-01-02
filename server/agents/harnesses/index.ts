@@ -117,9 +117,6 @@ export const fitsHookContext = (harnessName: HarnessName, context: string): bool
   return limit === null || utf8Encoder.encode(context).byteLength <= limit;
 };
 
-export const updatesInPlace = (harnessName: HarnessName): boolean =>
-  SPECS_BY_NAME[harnessName].updatesInPlace;
-
 export interface HarnessesService {
   readonly spec: (name: string) => HarnessSpec | undefined;
   readonly specFor: (name: HarnessName) => HarnessSpec;

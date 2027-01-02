@@ -14,7 +14,7 @@ const rawArgs = process.argv.slice(2);
 const main = async () => {
   if (handleFastMainFlags(rawArgs)) return;
   // A command ends before the code that Bun would optimize pays for its compiling.
-  if (rawArgs[1] !== "_serve") Bun.unsafe.setJITPolicy(8);
+  if (rawArgs[1] !== "_serve" && rawArgs[1] !== "_session") Bun.unsafe.setJITPolicy(8);
 
   const first = rawArgs[0];
 

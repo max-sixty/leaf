@@ -64,7 +64,6 @@ export const CLAUDE_CODE_SPEC: HarnessSpec = {
     "CLAUDE_CODE_HOST_SESSION_ID",
   ],
   deliveryAck: "transcript",
-  updatesInPlace: false,
   adapter: false,
   stopContinues: false,
   hookContextBytes: 9_990,

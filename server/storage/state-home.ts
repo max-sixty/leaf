@@ -88,6 +88,8 @@ export interface StateHomeService {
   readonly sessionLockPath: (sessionId: string) => string;
   readonly sessionLeasePath: (sessionId: string, kind: SessionLeaseKind) => string;
   readonly sessionCodexLogPath: (sessionId: string) => string;
+  /** The lease of the process that the copy of Leaf at `root` runs for the session. */
+  readonly sessionProcessPath: (sessionId: string, root: string) => string;
   readonly sessionCompletionsLockPath: (sessionId: string) => string;
   readonly completionPath: (sessionId: string, completionId: string) => string;
   /** The session's links to the pages it holds (`agents/claims.ts`). */
@@ -159,6 +161,8 @@ export class StateHome extends Context.Service<StateHome, StateHomeService>()(
         sessionLockPath: (sessionId) => sessionFile(sessionId, "delivery.lock"),
         sessionLeasePath: (sessionId, kind) => sessionFile(sessionId, kind),
         sessionCodexLogPath: (sessionId) => sessionFile(sessionId, "codex.log"),
+        sessionProcessPath: (sessionId, root) =>
+          sessionFile(sessionId, `process.${sha256Hex(root).slice(0, 12)}`),
         sessionCompletionsLockPath: (sessionId) =>
           sessionFile(sessionId, "completions.lock"),
         completionPath: (sessionId, completionId) =>

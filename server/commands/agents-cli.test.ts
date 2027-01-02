@@ -15,6 +15,7 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { queuedAgentLines } from "../agents/agent-queue";
 import { killServerProcs, makeRealLiveLayer } from "../agents/journeys-test-helpers";
 import { hook, hookContext } from "../agents/test-helpers";
+import { Hooks } from "../agents/hooks";
 import { Sessions } from "../agents/sessions";
 import { type EventRecord, readEvents } from "../records/events";
 import { readObservations } from "../records/observations";
@@ -107,6 +108,25 @@ const claudeHook = (
   hook("claude-code", event, session, payload).pipe(
     Effect.provide(Layer.fresh(makeRealLiveLayer(env))),
   );
+
+/** What the watch a Stop starts prints for the agent, run in this process. */
+const watchHook = (env: Record<string, string | undefined>, session: string) => {
+  const out: Array<string> = [];
+  return Hooks.use((hooks) =>
+    hooks.dispatchHook(
+      "claude-code",
+      { hook_event_name: "Stop", session_id: session },
+      {
+        ifClaimed: true,
+        watch: true,
+        emitStdout: (line) => Effect.sync(() => void out.push(line)),
+      },
+    ),
+  ).pipe(
+    Effect.map(() => out.join("\n")),
+    Effect.provide(Layer.fresh(makeRealLiveLayer(env))),
+  );
+};
 
 /** What a prompt's hook prints for the agent. */
 const promptHook = (env: Record<string, string | undefined>, session: string) =>
@@ -561,14 +581,6 @@ withAgentsCli(SUITE, (it) => {
         );
         assert.strictEqual(hookPre.exitCode, 0, hookPre.stderr);
 
-        const badHook = yield* runMainCliWithStdin(
-          ["hook", "--harness", "claude-code", "--watch", "--pages"],
-          "{}",
-          { env: baseEnv },
-        );
-        assert.strictEqual(badHook.exitCode, 1);
-        assert.include(badHook.stderr, "mutually exclusive");
-
         const repoRoot = yield* canonicalPath(process.cwd());
         const sessSet = yield* runMainCli(["session", "set", "--worktree", repoRoot], {
           env: baseEnv,
@@ -644,14 +656,6 @@ withAgentsCli(SUITE, (it) => {
           CLAUDE_CODE_SESSION_ID: undefined,
           CLAUDE_PID: undefined,
         };
-
-        // Unknown flag on `hook --watch` exits 1 (NEVER 2!).
-        const bogusWatchFlag = yield* runMainCliWithStdin(
-          ["hook", "--harness", "claude-code", "--watch", "--bogus-flag"],
-          "{}",
-          { env: baseEnv },
-        );
-        assert.strictEqual(bogusWatchFlag.exitCode, 1);
 
         // `task create` with unknown subject refuses with `unknown-subject`.
         const badTaskSubj = yield* runMainCli(
@@ -1260,17 +1264,11 @@ withAgentsCli(SUITE, (it) => {
 
         const refusals = readObservations(page, { types: ["leaf_command"] }).pipe(
           Effect.map(
-            (seen) => seen.filter((o) => o["command"] === "server _serve").length,
+            (seen) => seen.filter((o) => o["command"] === "server _session").length,
           ),
         );
         const refusedBefore = yield* refusals;
-        yield* Effect.forkChild(
-          runMainCliWithStdin(
-            ["hook", "--harness", "claude-code", "--watch"],
-            JSON.stringify({ session_id: "blocked", hook_event_name: "Stop" }),
-            { env },
-          ),
-        );
+        yield* Effect.forkChild(watchHook(env, "blocked"));
         while ((yield* refusals) === refusedBefore) {
           yield* Effect.sleep(Duration.millis(50));
         }
@@ -2001,12 +1999,7 @@ withAgentsCli(SUITE, (it) => {
     Effect.gen(function* () {
       const { env, hook, page } = yield* heldPage("cli-watch");
       yield* hook("Stop");
-      const woke = yield* runMainCliWithStdin(
-        ["hook", "--harness", "claude-code", "--if-claimed", "--watch"],
-        JSON.stringify({ hook_event_name: "Stop", session_id: "cli-watch" }),
-        { env },
-      );
-      assert.include(woke.stdout + woke.stderr, "Is the kettle on?");
+      assert.include(yield* watchHook(env, "cli-watch"), "Is the kettle on?");
       const noted = yield* readObservations(page, { types: ["watch"] });
       assert.deepStrictEqual(
         noted.map(({ ended, session }) => [ended, session]),
@@ -2961,7 +2954,6 @@ withAgentsCli(SUITE, (it) => {
           [["hook"], 1],
           [["hook", "--harness"], 1],
           [["hook", "--harness", "codex", "--bogus"], 1],
-          [["hook", "--harness", "codex", "--watch", "--pages"], 1],
           [["session-end", "now"], 2],
         ] as const) {
           const res = yield* runMainCliWithStdin(argv, "{}", { env });
@@ -2971,7 +2963,7 @@ withAgentsCli(SUITE, (it) => {
         }
 
         const reordered = yield* runMainCliWithStdin(
-          ["hook", "--watch", "--harness=codex"],
+          ["hook", "--if-claimed", "--harness=codex"],
           "{}",
           { env },
         );

@@ -608,14 +608,15 @@ export const cmdRelease = Effect.fn("hosting.cmdRelease")(function* (
   return result;
 });
 
-export interface ManagedServerOptions {
-  readonly host: string;
-  readonly bind: string;
-  readonly port?: number | undefined;
-  readonly lifetime: ServiceLifetime;
+export const ManagedServerOptionsSchema = Schema.Struct({
+  host: Schema.String,
+  bind: Schema.String,
+  port: Schema.optionalKey(Schema.Int),
+  lifetime: Schema.Literals(["session", "persistent"]),
   /** The server id this start replaces; a page stopped or served anew since is left alone. */
-  readonly replaces?: string | undefined;
-}
+  replaces: Schema.optionalKey(Schema.String),
+});
+export type ManagedServerOptions = typeof ManagedServerOptionsSchema.Type;
 
 export interface ManagedServerHandle extends PageServerHandle {
   /** Wait until `service.json` stop/replacement, orphan timeout, or shutdown ends the server. */
@@ -963,7 +964,8 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
 );
 
 /**
- * Spawn a detached managed `PageServer` (`leaf server _serve`).
+ * Serve `pageDir` from the process of the session that holds it (`session-process.ts`),
+ * or from one of its own where no session does.
  */
 const spawnDetachedServer = Effect.fn("hosting.spawnDetachedServer")(function* (
   pageDir: string,
@@ -972,14 +974,18 @@ const spawnDetachedServer = Effect.fn("hosting.spawnDetachedServer")(function* (
 ): Effect.fn.Return<
   string | undefined,
   RefusedError | StillStartingError | PlatformError.PlatformError,
-  ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem | Path.Path
+  | ChildProcessSpawner.ChildProcessSpawner
+  | Claims
+  | FileSystem.FileSystem
+  | Path.Path
 > {
   const pathService = yield* Path.Path;
   const canonicalDir = yield* canonicalPath(pageDir);
   const rootDir = yield* pluginRoot();
+  const holder = yield* (yield* Claims).holder(canonicalDir);
   const spec = leafServerSpawnSpec(rootDir, pathService, [
     "server",
-    "_serve",
+    ...(holder === null ? ["_serve"] : ["_session", holder.claim.id]),
     canonicalDir,
     JSON.stringify(service),
   ]);
@@ -1309,6 +1315,7 @@ export const movePageServer = Effect.fn("hosting.movePageServer")(function* (
   | FileSystem.FileSystem
   | Path.Path
   | PageServices
+  | Claims
   | ChildProcessSpawner.ChildProcessSpawner
 > {
   const pageServices = yield* PageServices;

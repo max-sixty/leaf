@@ -172,6 +172,10 @@ export const startDetached = <A>(
     );
   }).pipe(Effect.scoped);
 
+/** What a process that could not start tells whoever started it. */
+export const startupError = (error: unknown) =>
+  Effect.map(sandboxRefusal(error), (sandboxed) => sandboxed ?? errorMessage(error));
+
 /**
  * Child-side counterpart of `startDetached`.
  *
@@ -207,11 +211,8 @@ export const withAnswering = <A, E, R>(
         Effect.suspend(() => {
           if (answered) return Effect.void;
           answered = true;
-          const squashed = Cause.squash(cause);
-          return sandboxRefusal(squashed).pipe(
-            Effect.flatMap((sandboxed) =>
-              tell({ error: sandboxed ?? errorMessage(squashed) }),
-            ),
+          return Effect.flatMap(startupError(Cause.squash(cause)), (error) =>
+            tell({ error }),
           );
         }),
       ),

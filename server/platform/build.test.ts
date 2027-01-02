@@ -7,6 +7,7 @@ import { DateTime, Effect } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ServingRuntime } from "../serving/runtime";
 import { compiledFolder } from "./compiled";
+import { copyInto } from "./launcher-test-helpers";
 
 const checkout = path.resolve(import.meta.dirname, "../..");
 const homes: Array<string> = [];
@@ -15,30 +16,6 @@ afterEach(() => {
   vi.unstubAllEnvs();
   for (const home of homes.splice(0)) fs.rmSync(home, { recursive: true, force: true });
 });
-
-const copyInto = (root: string) => {
-  const parts = [
-    ".codex-plugin",
-    "bin",
-    "browser",
-    "hooks",
-    "packages",
-    "server",
-    "skills",
-  ];
-  for (const part of parts) {
-    fs.cpSync(path.join(checkout, part), path.join(root, part), { recursive: true });
-  }
-  // A pull request's CI has bundled the checkout in place (`ci.yaml`), and a harness
-  // installs what is committed.
-  const platform = path.join(root, "server/platform");
-  if (fs.existsSync(path.join(platform, "start.js.jsc"))) {
-    fs.rmSync(path.join(platform, "start.js.jsc"));
-    const args = ["show", "HEAD:server/platform/start.js"];
-    const { stdout } = spawnSync("git", args, { cwd: checkout });
-    fs.writeFileSync(path.join(platform, "start.js"), stdout);
-  }
-};
 
 /** A copy of Leaf at `place`, by default where Codex installs it. */
 const install = (place = "plugins/cache/leaf/leaf/local") => {
@@ -271,7 +248,6 @@ describe("an installed copy", () => {
   it.each([
     [["hook", "--harness", "codex"]],
     [["hook", "--harness", "claude-code", "--if-claimed"]],
-    [["hook", "--harness", "claude-code", "--watch"]],
     [["session-end"]],
     [["page", "check", "page", "--render"]],
     [["thread", "reply", "page", "--for", "c1", "--text", "export"]],

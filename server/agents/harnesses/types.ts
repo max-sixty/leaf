@@ -38,7 +38,8 @@ export const ANSWER_INSTRUCTION =
   "words with `--text` and says whose turn it leaves with `--done`, `--question` or " +
   '`--task "<what you owe>"`.';
 
-export type HookHarnessName = "claude-code" | "codex" | "pi" | "antigravity";
+export const HOOK_HARNESS_NAMES = ["claude-code", "codex", "pi", "antigravity"] as const;
+export type HookHarnessName = (typeof HOOK_HARNESS_NAMES)[number];
 
 export type EnvironmentHarnessName = HookHarnessName | "t3-code";
 
@@ -65,7 +66,7 @@ const HookBasisSchema = Schema.StructWithRest(
  * `leaf session-end`). Validates known canonical, Antigravity camelCase, and
  * `--fork` fields while preserving harness-specific extra properties.
  */
-const HookPayloadSchema = Schema.StructWithRest(
+export const HookPayloadSchema = Schema.StructWithRest(
   Schema.Struct({
     // Canonical hook fields
     session_id: Schema.optional(Schema.NullOr(Schema.String)),
@@ -117,7 +118,6 @@ export interface HarnessSpec {
   readonly sessionVariables: ReadonlyArray<string>;
   readonly identityVariables: ReadonlyArray<string>;
   readonly deliveryAck: DeliveryAckMode;
-  readonly updatesInPlace: boolean;
   readonly adapter: boolean;
   readonly stopContinues: boolean;
   /** Set where nothing the agent does outlasts its turn, so the turn is its last chance to

@@ -3071,7 +3071,7 @@ flowchart TD
                   <pre><code class="language-json">{"author": "user", "kind": "action", "revision": 1, "widget": "ship", "verb": "choose",
  "detail": {"value": [], "words": ["After the canary is healthy"]},
  "summary": "After the canary is healthy", "attempt": "1f82bf7ba6828718a418aa6076e29c63",
- "id": "f541943a", "ts": "2026-09-23T22:09:53-07:00",
+ "id": "a418aa6076e29c63", "ts": "2026-09-23T22:09:53-07:00",
  "meaning": {"scope": "page",
    "unit": "ship",
    "depends": ["ship"],
@@ -3094,7 +3094,7 @@ flowchart TD
 {"author": "user", "kind": "action", "revision": 1, "widget": "ship", "verb": "choose",
  "detail": {"value": ["ship-later"]},
  "summary": "Later", "attempt": "26e7a30143df35cda03ec8b7b164f2b6",
- "id": "0450d79c", "ts": "2026-09-23T22:09:54-07:00",
+ "id": "a03ec8b7b164f2b6", "ts": "2026-09-23T22:09:54-07:00",
  "meaning": {"scope": "page",
    "unit": "ship",
    "depends": ["ship", "ship-later"],
@@ -3115,10 +3115,10 @@ flowchart TD
  "facts": {"excerpts": {"ship-later": "Later Next week, after the load test."},
    "names": {"ship-later": "Later"}},
  "seq": 3}
-{"author": "user", "kind": "undo", "attempt": "abec07d894a0444733756c659d4edafe", "undoes": "0450d79c",
- "id": "6d9e1f06", "ts": "2026-09-23T22:09:54-07:00", "attention": true, "seq": 4}
-{"author": "user", "kind": "undo", "attempt": "5a3b1fb07f32ba1933b472b288a03e36", "undoes": "f541943a",
- "id": "935db19d", "ts": "2026-09-23T22:09:55-07:00", "attention": true, "seq": 5}</code></pre>
+{"author": "user", "kind": "undo", "attempt": "abec07d894a0444733756c659d4edafe", "undoes": "a03ec8b7b164f2b6",
+ "id": "33756c659d4edafe", "ts": "2026-09-23T22:09:54-07:00", "attention": true, "seq": 4}
+{"author": "user", "kind": "undo", "attempt": "5a3b1fb07f32ba1933b472b288a03e36", "undoes": "a418aa6076e29c63",
+ "id": "33b472b288a03e36", "ts": "2026-09-23T22:09:55-07:00", "attention": true, "seq": 5}</code></pre>
                   <lf-note at="1"
                     >The browser sent <code>kind</code>, <code>revision</code>,
                     <code>widget</code>, <code>verb</code>, <code>detail</code>,
@@ -3145,8 +3145,9 @@ flowchart TD
                     later changes nothing the user chose.</lf-note
                   >
                   <lf-note at="4"
-                    >Leaf generates the eight-hex <code>id</code>; <code>seq</code> is
-                    the record's line in the log.</lf-note
+                    >The <code>id</code> is the last 16 characters of
+                    <code>attempt</code>, and <code>seq</code> is the record's line in
+                    the log.</lf-note
                   >
                   <lf-note at="20"
                     >The widget said this action answers its question, so it completes

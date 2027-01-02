@@ -366,7 +366,7 @@
           "when": {
             "required": ["drawing"]
           },
-          "text": "The user drew on the page. `drawing.excerpt` (when present) is the page text inside the ink's bounding box; `drawing.strokes` are coordinates in the target (or `drawing.frame`), sized by `drawing.box` (CSS px for HTML, user units for SVG, intrinsic px for images, canvas, or video). Run `leaf page render-drawing <page> <message>` (passing the comment's `id`) to get a PNG of the revision with the ink overlaid. Answer like any comment; `text`, if any, explains the mark."
+          "text": "The user drew on the page. `drawing.excerpt` (when present) is the page text inside the ink's bounding box; `anchor.shown.label` (when present) names the picture, part or item under it, by its own name or else its caption or the heading over it; `drawing.strokes` are coordinates in the target (or `drawing.frame`), sized by `drawing.box` (CSS px for HTML, user units for SVG, intrinsic px for images, canvas, or video). Run `leaf page render-drawing <page> <message>` (passing the comment's `id`) to get a PNG of the revision with the ink overlaid. Answer like any comment; `text`, if any, explains the mark."
         },
         {
           "when": {

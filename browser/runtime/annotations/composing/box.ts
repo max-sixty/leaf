@@ -55,6 +55,9 @@ import {
 import { scrollToElement } from "../../features/anchor-travel.js";
 import { registered } from "../../lib/effect-helpers.js";
 import { upFrom } from "../../lib/composed-tree.js";
+import { isWidgetTag } from "../../base/ui-marks.js";
+import { queryAllUnder } from "../../dom/shadow.js";
+import { DRAWING } from "../../shared/shown-box.js";
 import { closestAcross } from "../../shared/shadow-tree.js";
 import { counted } from "../../lib/text-format.js";
 import {
@@ -68,7 +71,7 @@ import {
 import { scrollIntoView } from "../../readings/landing-scroll.js";
 import { bringBackSurfaceOf } from "../../readings/off-flow.js";
 import { passageStart, rangeOf } from "../../readings/passage-geometry.js";
-import { elementById } from "../../readings/passages.js";
+import { elementById, textNodesUnder } from "../../readings/passages.js";
 import { commitPoint, livePoint } from "../../readings/anchor-line.js";
 import { deriveEventId } from "../../shared/event-id.js";
 import {
@@ -113,6 +116,7 @@ import type { ThreadActions } from "../../records/thread/actions.js";
 import type { SendFrame } from "../../records/thread/destination.js";
 import type { OpenMethod } from "../../records/field-options.js";
 import { landSent } from "../../records/thread/landing.js";
+import { pictureName } from "../../records/thread/placement.js";
 import {
   anchoredCommentBoxOutlet,
   type CardsOffer,
@@ -125,6 +129,7 @@ import { Errors } from "../../transport/errors.js";
 import type { Anchor, DraftDrawing } from "../../../types/domain.js";
 import { visualActionAnchor } from "../visual-actions.js";
 import { pageSelection, type Quoted, sameWords, selectedWords } from "./capture.js";
+import { resolveDrawingFrame } from "./drawing-geometry.js";
 import { sentDrawing } from "./drawing-record.js";
 import { Notifications } from "../../transport/notifications.js";
 
@@ -471,8 +476,25 @@ type Target = {
   anchor: Anchor;
   revision?: number;
   element?: Element | null;
+  picture?: Element | null;
   point?: Element | null;
 };
+
+// The name of the picture a comment is about: `picture`, where the user pressed or drew
+// on one in the anchor's element, or else the element itself where the page has no words
+// for it, by the one picture it holds if it holds one.
+function pictured(get: AtomRead, anchor: Anchor, picture: Element | null) {
+  const element = anchor.quote || anchor.item || anchor.part ? null : elementOf(anchor);
+  if (!element) return "";
+  const drawn = (at: Element) => at.matches(DRAWING) || isWidgetTag(at);
+  const says =
+    !drawn(element) &&
+    textNodesUnder(element, "says", drawn, "prose", { upTo: 1 }).length > 0;
+  if (picture) return pictureName(get, picture, says ? element : null);
+  if (says || anchor.name) return "";
+  const pictures = queryAllUnder(element, DRAWING);
+  return pictureName(get, pictures.length === 1 ? pictures[0]! : element);
+}
 
 const save = (draft: Draft, change: Partial<Draft> = {}) => {
   const { text, ...fields } = { ...draft, ...change };
@@ -601,26 +623,31 @@ const make = Effect.gen(function* () {
   );
 
   // ---------- opening ----------
-  /** `anchor` with what the user sees there now (`withShown`). */
-  const shown = (anchor: Anchor) => withShown(get, anchor);
+  /** `anchor` with what the user sees there now (`withShown`), `picture` being the one in
+   *  its element they pressed or drew on. */
+  const shown = (anchor: Anchor, picture: Element | null = null) =>
+    withShown(get, anchor, pictured(get, anchor, picture));
   /** Opens the box on the draft of the anchor `to`, whatever gesture asked, leaving the words
    *  of a box open elsewhere with their passage. A pointing gesture gives the row inside the
    *  target it landed on (`point`), or null; a route that names none leaves the box where
    *  it stands on this anchor, and one that takes no focus leaves the user on their way
    *  there. `drawing` is a change to the draft, which its history holds. A kept draft keeps
-   *  the words its place showed when it was begun. */
+   *  the words its place showed when it was begun, and a first drawing on one names the
+   *  picture it is on. `picture` is as `shown` takes it. */
   const open = (
     to: Anchor | null,
     {
       captured = false,
       drawing,
       focus: takes = true,
+      picture = null,
       point,
       revision = get(applicationState.atom).document.revision,
     }: {
       captured?: boolean;
       drawing?: DraftDrawing;
       focus?: boolean;
+      picture?: Element | null;
       point?: Element | null;
       revision?: number | null;
     } = {},
@@ -628,8 +655,14 @@ const make = Effect.gen(function* () {
     const draft = anchoredCommentBoxCtx(to);
     const kept = keptDraft(get, draft);
     const begun = kept?.text || kept?.drawing ? kept.anchor : null;
+    const target = drawing?.frame && elementOf(to);
+    const pressed = target ? resolveDrawingFrame(target, drawing.frame) : picture;
+    const keeps = begun && (begun.shown || !drawing);
     const anchor =
-      to && (begun ? { ...to, ...(begun.shown && { shown: begun.shown }) } : shown(to));
+      to &&
+      (keeps
+        ? { ...to, ...(begun.shown && { shown: begun.shown }) }
+        : shown(to, pressed));
     const at = get(box.atom);
     const same = at.on && at.on.draft === draft ? at : null;
     const about = isPageModeActive(get, "design") ? ("design" as const) : null;
@@ -679,10 +712,19 @@ const make = Effect.gen(function* () {
    *  the user in its field. Any visible part of the subject is enough, since the box owns
    *  its attachment; one wholly out of view, as from a stale location, is traveled to
    *  first. */
-  const commentOn = ({ anchor, revision, element = null, point = null }: Target) => {
+  const commentOn = ({
+    anchor,
+    revision,
+    element = null,
+    picture = null,
+    point = null,
+  }: Target) => {
     if (element && !seenRect(element, new Map())) scrollToElement(element);
     clearSelection(getSelection());
-    open(anchor, revision ? { revision, point: element } : { point });
+    open(anchor, {
+      picture,
+      ...(revision ? { revision, point: element } : { point }),
+    });
   };
   /** Takes the user into the open box's field, brought back into view. */
   const enter = () => {
@@ -774,7 +816,9 @@ const make = Effect.gen(function* () {
     const draft = draftAt(ctx);
     if (!draft) return;
     const { drawing: before } = draft;
-    writeDrawing(ctx, draft, drawing);
+    // The first drawing on a draft of words alone brings its picture's name.
+    const at = draft.anchor?.shown ? draft.anchor : anchor;
+    writeDrawing(ctx, { ...draft, anchor: at }, drawing);
     if (isOn(ctx) && !alike(before, drawing))
       sessions.record(
         ctx,

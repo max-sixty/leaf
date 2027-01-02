@@ -115,6 +115,8 @@ export type AimTarget = {
   /** The revision the anchor names it in, where that isn't the one shown. */
   revision?: number;
   surface?: Element | null;
+  /** The picture the mark it names is, or is a shape of. */
+  picture?: Element | null;
   controlElement?: Element;
   controlFaces?: Element[];
   capture?: () => AimTarget;
@@ -245,12 +247,13 @@ export function itemLabel(get: AtomRead, anchor: Anchor | null | undefined) {
   return first && last ? `${first} – ${last}` : last;
 }
 
-/** `anchor` with what only the page can tell the agent about the item or part it names,
- *  read as the user presses it, since the page may draw others before the agent reads the
- *  comment: the name the page draws there, and an item's words. They leave out hidden
- *  words, those the user may be typing, and what a widget inside draws, which can be a
- *  draft the user hasn't sent. An anchor that has them keeps them. */
-export function withShown(get: AtomRead, anchor: Anchor): Anchor {
+/** `anchor` with what only the page can tell the agent about the item, part or picture it
+ *  is on, read as the user presses it, since the page may draw others before the agent
+ *  reads the comment: the name the page gives it, which for a picture is the caller's
+ *  `picture`, and an item's words. They leave out hidden words, those the user may be
+ *  typing, and what a widget inside draws, which can be a draft the user hasn't sent. An
+ *  anchor that has them keeps them. */
+export function withShown(get: AtomRead, anchor: Anchor, picture = ""): Anchor {
   const { item: datum, part, quote } = anchor;
   const widget = elementOf(anchor);
   const at = datum && !quote ? resolveAnchor(anchor) : null;
@@ -262,7 +265,7 @@ export function withShown(get: AtomRead, anchor: Anchor): Anchor {
         })
       : [];
   const label = excerptWords(
-    part ? visualPartLabel(widget, part) : itemLabel(get, anchor),
+    part ? visualPartLabel(widget, part) : itemLabel(get, anchor) || picture,
     SHOWN_WORDS,
   );
   const says = holdsEditedValue(said) ? "" : excerptWords(quoteFrom(said), SHOWN_WORDS);
@@ -1045,13 +1048,15 @@ export function aimTargetAt(
         ...target,
         capture() {
           const name = markName(mark, addressable);
+          const picture = closestAcross(mark, DRAWING);
           return name
             ? {
                 ...target,
+                picture,
                 anchor: { ...target.anchor, name },
                 label: `${name} · ${target.label}`,
               }
-            : target;
+            : { ...target, picture };
         },
       }
     : target;
@@ -1081,9 +1086,12 @@ function markName(mark: Element, owner: Element) {
   const said = markSays(mark);
   const like = queryAllUnder(owner, mark.localName);
   if (!like.some((other) => other !== mark && markSays(other) === said)) return said;
-  const place = `${mark.localName} ${like.indexOf(mark) + 1} of ${like.length}`;
-  return said ? `${said} · ${place}` : place;
+  return [said, placeAmong(mark, like)].filter(Boolean).join(" · ");
 }
+
+/** What tells `mark` from the others of its tag, `like`: its place among them. */
+export const placeAmong = (mark: Element, like: readonly Element[]) =>
+  `${mark.localName} ${like.indexOf(mark) + 1} of ${like.length}`;
 
 const partTarget = (
   visual: NonNullable<ReturnType<typeof visualOwner>>,

@@ -7,12 +7,18 @@
 import { drawnFrom, generatedOver } from "../../base/ui-marks.js";
 import {
   addressableLabel,
+  addressableLabelWith,
+  ownName,
   titlingHeading,
   kindWord,
   ownNamingWith,
 } from "../../readings/addressable-names.js";
 import { inlineText } from "../../lib/inline.js";
-import { resolveAnchor, elementOf } from "../../readings/anchor-resolution.js";
+import {
+  elementOf,
+  placeAmong,
+  resolveAnchor,
+} from "../../readings/anchor-resolution.js";
 import {
   authoredScope,
   documentOutline,
@@ -33,6 +39,7 @@ import { readPageSourceIndex } from "../../state/widget-output.js";
 import type { SourceElement } from "../../state/page-source.js";
 import { readAtom, type AtomRead } from "../../base/state-atom.js";
 import { readingRegionFor } from "../../readings/reading-regions.js";
+import { queryAllUnder } from "../../dom/shadow.js";
 import { under, upFrom } from "../../lib/composed-tree.js";
 import { builtIn, composedParentNode } from "../../shared/shadow-tree.js";
 import { focusElement, type FocusDestination } from "../../dom/focus-targets.js";
@@ -534,6 +541,32 @@ const namesWhatItHolds = (container: Element, scope: Element) =>
   container.localName !== "slot" &&
   !(container.localName === "main" && container.parentElement === scope) &&
   !generatedOver(container, scope);
+
+/** What `picture` is called: its own name, else that of the part it stands in
+ *  (`partOver`), as a figure's caption or the heading over it, with its place among that
+ *  part's others of its tag. The <h1> a document opens with titles the page, which can
+ *  name another picture, so it names none. Where `beside`, an element holding it, has
+ *  words, they say more of it than a part around them does, and it goes unnamed. */
+export function pictureName(
+  get: AtomRead,
+  picture: Element,
+  beside: Element | null = null,
+): string {
+  const own = ownName(picture);
+  if (own) return own;
+  const part = partOver(get, picture);
+  if (beside && !(part && under(part, beside))) return "";
+  const headsPart = part?.matches(HEADING);
+  const titlesPage = part?.matches("h1") && outlineOf(picture).headings[0] === part;
+  const held = (headsPart ? headed(part!) : part) ?? authoredScope(picture);
+  const like = queryAllUnder(held, picture.localName).filter((at) => !leafSurface(at));
+  return [
+    !titlesPage && inlineText(addressableLabelWith(get, part)),
+    like.length > 1 && placeAmong(picture, like),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
 
 // Every part of the page a node stands in, outermost first: the part over it
 // (`partOver`), then the heading of a higher rank over each heading (the outline's

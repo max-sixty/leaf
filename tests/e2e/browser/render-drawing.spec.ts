@@ -2137,6 +2137,67 @@ test("an Alt-drag draws on the item it began on, with no mode to leave", async (
   });
 });
 
+test("a comment on a picture says which picture it is on", async ({ page, serve }) => {
+  const picture = (attributes = "") =>
+    `<svg ${attributes} viewBox="0 0 300 90" width="300" height="90">` +
+    '<rect width="300" height="90" fill="teal" /><text x="4" y="86">0 10</text></svg>';
+  const served = await openServed(
+    page,
+    serve,
+    leafPage(
+      "Figure 1 fits best",
+      `<h1 id="title">Figure 1 fits best</h1>${picture('id="bare"')}` +
+        `<section id="results"><h2>Results</h2>` +
+        `<figure class="alt">${picture('role="img" aria-label="Residuals"')}</figure>` +
+        `<figure class="caption">${picture()}<figcaption>Rentals</figcaption></figure></section>` +
+        `<h2 id="wind">Wind</h2><p id="heading">${picture()}</p>` +
+        `<p id="words">Each mark is a day. ${picture()}</p>`,
+    ),
+  );
+  const ring = async (on: Locator) => {
+    await page.keyboard.down("Alt");
+    await strokeOver(page, on);
+    await page.keyboard.up("Alt");
+    await expect(page.locator(FIELD)).toBeFocused();
+  };
+  const sent = async () => {
+    await page.keyboard.type("What is this point?");
+    await sendDrawing(page, "the comment");
+    await page.keyboard.press("Escape");
+    return (await lastEvent(served))["anchor"];
+  };
+  const named = (element: string, label: string) => ({ element, shown: { label } });
+
+  for (const [at, anchor] of [
+    // The page's title names another figure, so it isn't this one's name.
+    ["#bare", named("bare", "svg 1 of 5")],
+    [".alt svg", named("results", "Residuals")],
+    [".caption svg", named("results", "Rentals")],
+    ["#heading svg", named("heading", "Wind · svg 4 of 5")],
+    // The words beside a picture say more of it than the heading over them both.
+    ["#words svg", { element: "words" }],
+  ] as const) {
+    await ring(page.locator(at));
+    expect(await sent(), at).toEqual(anchor);
+  }
+
+  await test.step("a press names it as a stroke does", async () => {
+    const caption = page.locator(".caption svg");
+    await caption.click({ modifiers: ["Alt"] });
+    await expect(page.locator(FIELD)).toBeFocused();
+    expect(await sent()).toMatchObject(named("results", "Rentals"));
+  });
+
+  await test.step("a stroke names it on a draft that began as words", async () => {
+    await page.locator("#results h2").click({ modifiers: ["Alt"] });
+    await expect(page.locator(FIELD)).toBeFocused();
+    await page.keyboard.type("And ");
+    await page.keyboard.press("Escape");
+    await ring(page.locator(".alt svg"));
+    expect(await sent()).toEqual(named("results", "Residuals"));
+  });
+});
+
 test("a draw press uses the exact target under its start", async ({ page, serve }) => {
   const served = await openServed(page, serve, MAP_CHOICE_PAGE);
   const trail = page.locator("#map-trail");

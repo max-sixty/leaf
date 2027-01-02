@@ -25,7 +25,7 @@ import {
 import { jsonlLine } from "../platform/command-result";
 import { FileLock } from "../platform/file-lock";
 import { accountHomeDir, appendFdAtomic, fstatFd } from "../platform/fs-ops";
-import { RefusedError, localNowIso } from "../platform/refusals";
+import { localNowIso } from "../platform/refusals";
 import { parseRfc3339Micros } from "../platform/rfc3339";
 import { randomHex } from "../platform/util";
 import { readMachineSettings, settingsPath } from "../source/layer";
@@ -70,6 +70,14 @@ type Row = Readonly<Record<string, unknown>>;
  */
 export type ObservationInstant = bigint;
 
+export class InvalidObservationTimeError extends Schema.TaggedError<
+  InvalidObservationTimeError,
+  { readonly brand: unique symbol }
+>()("InvalidObservationTimeError", {
+  value: Schema.String,
+  message: Schema.String,
+}) {}
+
 export interface ReadObservationsOptions {
   readonly tab?: string | undefined;
   readonly since?: ObservationInstant | undefined;
@@ -77,19 +85,21 @@ export interface ReadObservationsOptions {
   readonly types?: ReadonlyArray<string> | undefined;
 }
 
-const invalidTime = (value: string): RefusedError =>
-  new RefusedError({
-    reason: `'${value}' is not an RFC 3339 time with its timezone offset`,
+const invalidTimeError = (value: string): InvalidObservationTimeError =>
+  new InvalidObservationTimeError({
+    value,
+    message: `'${value}' is not an RFC 3339 time with its timezone offset`,
   });
 
 /**
- * Parse a timestamp in Leaf's RFC 3339 date-time format (`observation_time`), refusing
- * one that is invalid or lacks a timezone offset.
+ * Parse a timestamp in Leaf's RFC 3339 date-time format (`observation_time`),
+ * failing with `InvalidObservationTimeError` if missing a timezone offset or
+ * invalid.
  */
 export const observationTime = (
   value: string,
-): Effect.Effect<ObservationInstant, RefusedError> =>
-  Effect.fromOption(parseRfc3339Micros(value), () => invalidTime(value));
+): Effect.Effect<ObservationInstant, InvalidObservationTimeError> =>
+  Effect.fromOption(parseRfc3339Micros(value), () => invalidTimeError(value));
 
 const buildTypePattern = (types: ReadonlyArray<string>): RegExp | undefined => {
   if (types.length === 0) return undefined;
@@ -122,7 +132,7 @@ const filterAndOrderObservations = Effect.fnUntraced(function* (
   rows: ReadonlyArray<Row>,
   want: ReadonlySet<string>,
   options: ReadObservationsOptions,
-): Effect.fn.Return<ReadonlyArray<ObservationRecord>, RefusedError> {
+): Effect.fn.Return<ReadonlyArray<ObservationRecord>, InvalidObservationTimeError> {
   const seenClient = new Map<unknown, Set<unknown>>();
   const dated: Array<{
     readonly stamp: ObservationInstant;
@@ -136,7 +146,7 @@ const filterAndOrderObservations = Effect.fnUntraced(function* (
     }
     const stamp = yield* Predicate.isString(row.ts)
       ? observationTime(row.ts)
-      : Effect.fail(invalidTime(String(row.ts)));
+      : Effect.fail(invalidTimeError(String(row.ts)));
     if (options.until !== undefined && stamp >= options.until) {
       continue;
     }
@@ -242,7 +252,7 @@ export const readObservations = Effect.fn("observations.readObservations")(funct
   options: ReadObservationsOptions = {},
 ): Effect.fn.Return<
   ReadonlyArray<ObservationRecord>,
-  RefusedError | PlatformError.PlatformError,
+  InvalidObservationTimeError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
   const fs = yield* FileSystem.FileSystem;

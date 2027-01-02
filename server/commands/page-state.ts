@@ -80,7 +80,7 @@ import {
   threadNames,
   threadWidgets,
 } from "../records/threads";
-import { type StoredData, dataErrors, readData } from "../source/data";
+import { type StoredData, dataErrors, dataRefused, readData } from "../source/data";
 import { type GrantedFileEntry, grantedFiles } from "../source/file-bindings";
 import type { LfElementRecord } from "../source/html";
 import { type LayerRecord, requireLayerRecord } from "../source/layer";
@@ -900,6 +900,10 @@ const projectWholePage = Effect.fn("pageState.projectWholePage")(function* (
           registry: ctx.activeLoaded.reading.registry,
         }
       : null,
+  ).pipe(
+    Effect.mapError((err) =>
+      err._tag === "DataContractError" ? dataRefused(err) : err,
+    ),
   );
 
   return {

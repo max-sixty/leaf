@@ -40,7 +40,6 @@ import {
   sending,
   told,
   waitForRevision,
-  wordPoint,
 } from "../../harness/waits.ts";
 import { widgetFixture } from "../../harness/widget-fixture.ts";
 import { INLINE_PAGE } from "./helpers.ts";
@@ -534,45 +533,6 @@ for (const [label, replyParagraphs] of [
     await expect(reply).toBeVisible();
   });
 }
-
-test("a press on marked words opens their thread in a box that only takes focus", async ({
-  page,
-  serve,
-}) => {
-  const html = leafPage(
-    "stops",
-    `<h1 id="t">Stops</h1>
-<lf-code id="code"><pre><code class="language-python">
-limit = 1
-# the marked code
-</code></pre></lf-code>
-<div id="box" tabindex="0" style="height: 5rem; overflow: auto">
-<p>Here are the marked words.</p><p style="height: 20rem">More.</p></div>
-<div id="press" role="button" tabindex="0">Here is the marked label.</div>`,
-  );
-  const comments = [
-    ["code", "the marked code"],
-    ["box", "the marked words"],
-    ["press", "the marked label"],
-  ] as const;
-  const events = comments.map(([element, quote], at) =>
-    userComment(`About the ${element}.`, { element, quote }, { id: `b000000${at}` }),
-  );
-  await openPage(page, (await serve(html, { events })).url);
-  const open = page.locator(".lf-margin-preview .lf-page-thread:focus-within");
-  const pressWords = async (words: string) => {
-    const { x, y } = await wordPoint(page.locator("body"), words);
-    await page.mouse.click(x, y);
-    await rendered(page);
-  };
-  // The button keeps its press. The threads opened after it show that one opens by then.
-  await pressWords("marked label");
-  expect(await open.count()).toBe(0);
-  await pressWords("marked code");
-  await expect(open).toContainText("About the code.");
-  await pressWords("marked words");
-  await expect(open).toContainText("About the box.");
-});
 
 test("the page marks the comment the user is located in", async ({ page, serve }) => {
   const served = await serve(INLINE_PAGE);

@@ -61,8 +61,8 @@ import {
 import { type WorkState, answerCommand } from "./activity";
 import {
   type CheckFinding,
-  type CheckFindingCode,
   type CheckFindingValues,
+  CheckRejectedError,
   conflictToCheckFinding,
   findingToJson,
   makeCheckFinding,
@@ -273,26 +273,37 @@ const uncapturedSampleErrors = Effect.fn("sourceChecks.uncapturedSampleErrors")(
   },
 );
 
-const fixtureRefused = <K extends CheckFindingCode>(
+type FixtureCode =
+  | "sample-history"
+  | "fixture-ts"
+  | "fixture-id-repeated"
+  | "fixture-media"
+  | "fixture-markup"
+  | "fixture-event"
+  | "fixture-refused";
+
+const fixtureRefused = <K extends FixtureCode>(
   code: K,
   values: CheckFindingValues<K>,
   nested?: ReadonlyArray<CheckFinding>,
-): RefusedError => {
-  const finding = makeCheckFinding(
-    code,
-    "",
-    {
-      ...values,
-      ...(nested !== undefined
-        ? {
-            findings: nested.map((f) => findingToJson(f, { text: false })),
-          }
-        : {}),
-    } as CheckFindingValues<K>,
-    nested !== undefined ? { nested } : undefined,
-  );
-  return new RefusedError({ reason: finding.text, findings: [finding] });
-};
+): CheckRejectedError =>
+  new CheckRejectedError({
+    findings: [
+      makeCheckFinding(
+        code,
+        "",
+        {
+          ...values,
+          ...(nested !== undefined
+            ? {
+                findings: nested.map((f) => findingToJson(f, { text: false })),
+              }
+            : {}),
+        } as CheckFindingValues<K>,
+        nested !== undefined ? { nested } : undefined,
+      ),
+    ],
+  });
 
 const fixtureAnchor = (
   anchor: Readonly<Record<string, unknown>>,
@@ -369,7 +380,7 @@ export const initialSampleEvents = Effect.fn("sourceChecks.initialSampleEvents")
     readonly supplied: ReadonlySet<string>;
   }): Effect.fn.Return<
     SampleEventsResult,
-    RefusedError | PlatformError.PlatformError,
+    CheckRejectedError | PlatformError.PlatformError,
     FileSystem.FileSystem | Path.Path
   > {
     const { pageDir, parent, parentEvents, holder, template, registry, supplied } =
@@ -392,10 +403,7 @@ export const initialSampleEvents = Effect.fn("sourceChecks.initialSampleEvents")
         for (const f of found) conflicts.push(conflictToCheckFinding(f));
       }
       if (conflicts.length > 0) {
-        return yield* new RefusedError({
-          reason: conflicts.map((f) => f.text).join("; "),
-          findings: conflicts,
-        });
+        return yield* new CheckRejectedError({ findings: conflicts });
       }
       return { events: copied, notes: [] };
     }
@@ -716,9 +724,9 @@ const sampleErrors = Effect.fn("sourceChecks.sampleErrors")(function* (params: {
           for (const note of res.success.notes) {
             errors.push(withCheckSamples(note, samples));
           }
-        } else if (res.failure._tag === "RefusedError") {
-          for (const finding of refusedErrorToFindings(res.failure, "fixture-event")) {
-            errors.push(withCheckSamples(finding, samples));
+        } else if (res.failure._tag === "CheckRejectedError") {
+          for (const f of res.failure.findings) {
+            errors.push(withCheckSamples(f, samples));
           }
         } else {
           return yield* res.failure;

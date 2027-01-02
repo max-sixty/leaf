@@ -21,7 +21,11 @@ import {
   Scope,
   Stream,
 } from "effect";
-import type { ServedActivity, ServedCompactActivity } from "../records/served-readings";
+import type {
+  OfferSchema,
+  ServedActivity,
+  ServedCompactActivity,
+} from "../records/served-readings";
 import { isNews } from "../../browser/runtime/shared/thread-readings";
 import { askedAs, offerOf } from "../records/choices";
 import { viewedAt } from "../records/reader";
@@ -42,22 +46,53 @@ import {
   unleasedPageFingerprintMeta,
 } from "./page-inputs";
 import type { PageSourceError } from "./page-source";
-import type { ServedPageListing, ServedThread, ServedView } from "./served-state";
+import type { ServedThread, ServedView } from "./served-state";
 import { WakeNotifier } from "./services";
 
 const textEncoder = new TextEncoder();
 const PRESENCE_CACHE_MS = Duration.toMillis(PRESENCE_CACHE_TTL);
 const IDLE_LOOK_MS = Duration.toMillis(IDLE_LOOK_INTERVAL);
 
+export type CompactActivity = ServedCompactActivity;
+
+export interface PageListingQuestionRow {
+  readonly id: string;
+  readonly kind: string;
+  readonly title: string | null;
+  readonly target: string | null;
+  readonly thread: string | null;
+  readonly offer: typeof OfferSchema.Type | null;
+}
+
+export interface PageListingUnreadThread {
+  readonly id: string;
+  readonly title: string | null;
+  readonly last_unread: string;
+}
+
 export interface ReadListingResult {
-  readonly listing: ServedPageListing;
+  readonly listing: PageListingPayload;
   readonly reading?: string | undefined;
   readonly claim?: ResolvedClaim | null | undefined;
   readonly live?: LiveFacts | undefined;
 }
 
+export interface PageListingPayload {
+  readonly title: string;
+  readonly claim_session: string | null;
+  readonly session_name: string | null;
+  readonly session_cwd: string | null;
+  readonly turn: string | null;
+  readonly agent: string;
+  readonly opened: boolean;
+  readonly activity: CompactActivity;
+  readonly questions: ReadonlyArray<PageListingQuestionRow>;
+  readonly threads: { readonly open: number; readonly unread: number };
+  readonly unread_threads: ReadonlyArray<PageListingUnreadThread>;
+}
+
 /** Compact activity subset published to `page-listings/*.json`. */
-export const compactActivity = (activity: ServedActivity): ServedCompactActivity => {
+export const compactActivity = (activity: ServedActivity): CompactActivity => {
   const { detail_source: _detailSource, answers: _answers, ...compact } = activity;
   return compact;
 };
@@ -66,7 +101,7 @@ export const compactActivity = (activity: ServedActivity): ServedCompactActivity
 export const questionRows = (
   view: ServedView,
   work: WorkReading,
-): ServedPageListing["questions"] => {
+): ReadonlyArray<PageListingQuestionRow> => {
   const records = new Map<
     string,
     {
@@ -84,7 +119,7 @@ export const questionRows = (
 
   const asked = new Map(work.questions.all.map((item) => [item.id, item]));
 
-  const out: Array<ServedPageListing["questions"][number]> = [];
+  const out: Array<PageListingQuestionRow> = [];
   for (const row of view.work_lists.questions) {
     const rec = records.get(row.id);
     if (rec === undefined) continue;
@@ -108,7 +143,7 @@ export const questionRows = (
 /** Open unread thread headers. */
 export const unreadThreadHeaders = (
   threads: ReadonlyArray<ServedThread>,
-): ServedPageListing["unread_threads"] =>
+): ReadonlyArray<PageListingUnreadThread> =>
   threads.filter(isNews).map((thread) => ({
     id: thread.id,
     title:
@@ -187,7 +222,7 @@ export const startListingPublisher = Effect.fn(
   let lastLive: LiveFacts | null = null;
   let liveUntilMs = 0;
   let transitionMs: number | null = null;
-  let lastListing: ServedPageListing | null = null;
+  let lastListing: PageListingPayload | null = null;
   let titledFor: readonly [string, string] | null = null;
 
   const runRefresh = (fileChanged: boolean): Effect.Effect<void, PageSourceError> =>

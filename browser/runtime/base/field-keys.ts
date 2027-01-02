@@ -10,9 +10,7 @@
  *   dom/keyboard/keyboard.js);
  * - in capture, a key that lets go of a control out of sight, and a key aimed at the
  *   page while a surface standing over it claims every key, as Go-to does
- *   (panel/page-keys/controller.js);
- * - `c` pressed in a frame of the page's own, at the frame's window
- *   (dom/keyboard/framed-comment.js).
+ *   (panel/page-keys/controller.js).
  *
  * A key Leaf runs at any of these stops there, so none of the page's listeners in bubble
  * hears it, whatever that listener asks of the key; one in capture still may

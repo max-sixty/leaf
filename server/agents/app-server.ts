@@ -392,10 +392,11 @@ export const privateAppServer = Effect.fn("appServer.privateAppServer")(function
   let outputTail = "";
   const drain = (stream: Stream.Stream<Uint8Array, PlatformError.PlatformError>) =>
     stream.pipe(
-      Stream.decodeText(),
       Stream.runForEach((chunk) =>
         Effect.sync(() => {
-          outputTail = (outputTail + chunk).slice(-APP_SERVER_LOG_TAIL_CHARS);
+          outputTail = (outputTail + new TextDecoder().decode(chunk)).slice(
+            -APP_SERVER_LOG_TAIL_CHARS,
+          );
         }),
       ),
       Effect.ignore,

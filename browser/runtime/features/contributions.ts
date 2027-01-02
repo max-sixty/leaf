@@ -32,13 +32,14 @@ type ActivationContext = ActivationRequest & { entry: OwnedEntry };
 type Activate = (activation: string, context: ActivationContext) => unknown;
 export type ContributionOffer = ContributionModel & {
   source: () => ContributionSource;
-  // The key scope of the question the contribution's target asks, where it asks one
+  // The key scope of the question the contribution's source asks, where it asks one
   // (`askedBy`), which every control drawn for it carries among its key scopes.
   question: string | null;
 };
 export type ContributionSource = {
   key: string;
-  target: Element;
+  target: () => Element | null;
+  source: () => Element | null;
   read: () => ReadingOptions;
   activate: Activate | undefined;
   reading: ContributionReading;
@@ -64,18 +65,18 @@ type ContributionRegistration = {
   unregister: () => void;
 };
 const text = (value: unknown) => String(value ?? "").trim();
-// The question a contribution's target asks, where it is a widget that declares it asks
+// The question a contribution's source asks, where it is a widget that declares it asks
 // (`question`): the scope of that widget's question, `widget:<id>`.
-const askedBy = (target: Element) =>
-  target.id && declarationFor(target)?.question
-    ? questionScope(`widget:${target.id}`)
+const askedBy = (source: Element | null) =>
+  source?.id && declarationFor(source)?.question
+    ? questionScope(`widget:${source.id}`)
     : null;
 function readPublication(
   offered: {
     key: string;
     read: () => ReadingOptions;
     activate: Activate | undefined;
-    target: Element;
+    source: () => Element | null;
   },
   source: () => ContributionSource,
 ) {
@@ -91,7 +92,7 @@ function readPublication(
     key: offered.key,
     reading: Object.freeze({ ...fields, hasReadings: readings.length > 0 }),
     source,
-    question: askedBy(offered.target),
+    question: askedBy(offered.source()),
   });
   return { reading, readingActions, model };
 }
@@ -111,22 +112,31 @@ const changed = () => invalidateKeys([CONTRIBUTIONS]);
 
 export const contributionEntries = () => contributions.values();
 
+type ContributionTarget = Element | null | (() => Element | null);
 export function registerContribution({
   key,
   target,
+  source = target,
   read,
   activate,
 }: {
   key: string;
-  target: Element;
+  target: ContributionTarget;
+  source?: ContributionTarget;
   read: () => ReadingOptions;
   activate?: Activate;
 }): ContributionRegistration {
   const owner = text(key);
   if (!owner) throw new TypeError("A contribution needs a key");
+  // A target is an element or a function returning the one that anchors the action
+  // now. Consumers call it each time they read the contributions, which they read again
+  // only on a change to them, so a function whose answer moves publishes it (`update`).
+  const targetOf = typeof target === "function" ? target : () => target;
+  const sourceOf =
+    source === target ? targetOf : typeof source === "function" ? source : () => source;
   const sourceCapability = () => offered;
   const publication = readPublication(
-    { key: owner, read, activate, target },
+    { key: owner, read, activate, source: sourceOf },
     sourceCapability,
   );
 
@@ -184,7 +194,8 @@ export function registerContribution({
   });
   const offered: ContributionSource = {
     key: owner,
-    target,
+    target: targetOf,
+    source: sourceOf,
     read,
     activate,
     ...publication,

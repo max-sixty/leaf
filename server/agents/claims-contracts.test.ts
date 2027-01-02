@@ -860,8 +860,7 @@ describe("agents/claims contracts", () => {
 
       for (const source of ["live", "archived", "wrong-chat", "ended-cli"] as const) {
         const subHome = p.join(codexHome, `src-${source}`);
-        // The brackets are ones a glob would read as a pattern.
-        const sid = `discover-${source}[1]`;
+        const sid = `discover-${source}`;
         const page = yield* makePage(dir, `d-${source}`);
         const folder =
           source === "archived" ? "archived_sessions" : "sessions/2026/12/03";

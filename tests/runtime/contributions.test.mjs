@@ -50,7 +50,7 @@ test("a contribution owns current focus across its controls' shadow roots", asyn
     }),
     activate: () => {},
   });
-  const offered = [...contributionEntries()].find((item) => item.target === owner);
+  const offered = [...contributionEntries()].find((item) => item.target() === owner);
   const letGo = await stand("map", control, offered, "inspect");
   try {
     inner.focus();
@@ -86,7 +86,7 @@ test("two focuses asked in one script land where the later one asks", async () =
     }),
     activate() {},
   });
-  const offered = [...contributionEntries()].find((item) => item.target === owner);
+  const offered = [...contributionEntries()].find((item) => item.target() === owner);
   const letGoFirst = await stand("margin", first, offered, "first");
   const letGoSecond = await stand("margin", second, offered, "second");
   try {
@@ -180,7 +180,9 @@ test("a chosen contribution offer retains its exact reading across a later updat
     activate() {},
   });
   try {
-    const source = [...contributionEntries()].find((source) => source.target === owner);
+    const source = [...contributionEntries()].find(
+      (source) => source.target() === owner,
+    );
     const chosen = source.model;
     label = "After the update";
     registration.update();

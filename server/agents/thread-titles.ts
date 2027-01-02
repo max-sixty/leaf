@@ -25,12 +25,16 @@ import { type EventRecord, readEvents, readPageLog } from "../records/events";
 import { threadElement } from "../records/facts";
 import { noteObservation } from "../records/observations";
 import { type FoldedThread, spokenMessages } from "../records/threads";
-import { withPageTransaction } from "../records/transaction";
+import {
+  type PageTransactionHandle,
+  withPageTransaction,
+} from "../records/transaction";
 import { collapse } from "../source/passages";
 import { RevisionCache } from "../source/revisions";
 import { canonicalPath } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import { Claims } from "./claims";
+import type { DeliveryWriteError } from "./delivery";
 import { Harnesses, type HarnessInstance } from "./harnesses/index";
 import {
   Inference,
@@ -181,10 +185,22 @@ type TitleRecordSink = (
 ) => Effect.Effect<void>;
 
 export interface ThreadTitlesService {
+  readonly nameUntitled: (
+    txn: PageTransactionHandle,
+    threadId: string,
+    title: string,
+    identity: Readonly<{ readonly agent: string; readonly session?: string }>,
+  ) => Effect.Effect<EventRecord | null, DeliveryWriteError>;
   readonly titleRequest: (
     pageDir: string,
     messageId: string,
   ) => Effect.Effect<readonly [string, string] | null>;
+  readonly writeTitle: (
+    pageDir: string,
+    threadId: string,
+    title: string,
+    sessionId: string,
+  ) => Effect.Effect<boolean, DeliveryWriteError>;
   readonly runTitleTask: (
     generate: TitleGenerate,
     pageDir: string,
@@ -243,6 +259,20 @@ export class ThreadTitles extends Context.Service<ThreadTitles, ThreadTitlesServ
 
       const inFlight = yield* Ref.make<ReadonlySet<string>>(new Set());
 
+      const nameUntitled: ThreadTitlesService["nameUntitled"] = Effect.fn(
+        "ThreadTitles.nameUntitled",
+      )(function* (txn, threadId, title, identity) {
+        const reading = yield* presence
+          .readWork(txn.pageDir, txn.events)
+          .pipe(Effect.orElseSucceed(() => undefined));
+        const thread = reading?.work.durable.threads.get(threadId);
+        if (thread === undefined || thread.title !== null) return null;
+        const appended = yield* txn.appendAdmitted(
+          titleEvent(threadId, title, identity),
+        );
+        return appended.record;
+      }, withFsPathLock);
+
       const titleRequest: ThreadTitlesService["titleRequest"] = Effect.fn(
         "ThreadTitles.titleRequest",
       )(
@@ -265,34 +295,52 @@ export class ThreadTitles extends Context.Service<ThreadTitles, ThreadTitlesServ
         withFsPathLock,
       );
 
-      /** Title an untitled thread, with its own words in place of a `null` title. */
-      const writeTitle = Effect.fn("ThreadTitles.writeTitle")(function* (
-        pageDir: string,
-        threadId: string,
-        title: string | null,
-        sessionId: string,
-      ) {
+      const writeTitle: ThreadTitlesService["writeTitle"] = Effect.fn(
+        "ThreadTitles.writeTitle",
+      )(function* (pageDir, threadId, title, sessionId) {
         yield* presence.readAhead(pageDir);
         return yield* withPageTransaction(pageDir, {}, (txn) =>
           Effect.gen(function* () {
             const holder = yield* claims.holder(txn.pageDir);
             if (holder === null || holder.claim.id !== sessionId) return false;
-            const { work } = yield* presence.readWork(txn.pageDir, txn.events);
-            const thread = work.durable.threads.get(threadId);
-            if (thread === undefined || thread.title !== null) return false;
-            if (title === null && thread.resolved !== null) return false;
-            const words = title === null ? fallbackTitle(thread) : collapse(title);
-            if (words === null) return false;
-            yield* txn.appendAdmitted(
-              titleEvent(threadId, words, {
-                agent: holder.claim.agent,
-                session: holder.claim.id,
-              }),
-            );
-            return true;
+            const written = yield* nameUntitled(txn, threadId, collapse(title), {
+              agent: holder.claim.agent,
+              session: holder.claim.id,
+            });
+            return written !== null;
           }),
         );
       }, withFsPathLock);
+
+      const safeFallback = Effect.fnUntraced(
+        function* (pageDir: string, threadId: string, sessionId: string) {
+          yield* withPageTransaction(pageDir, {}, (txn) =>
+            Effect.gen(function* () {
+              const holder = yield* claims.holder(txn.pageDir);
+              if (holder === null || holder.claim.id !== sessionId) return;
+              const { work } = yield* presence.readWork(txn.pageDir, txn.events);
+              const thread = work.durable.threads.get(threadId);
+              if (
+                thread === undefined ||
+                thread.resolved !== null ||
+                thread.title !== null
+              ) {
+                return;
+              }
+              const fallback = fallbackTitle(thread);
+              if (fallback === null) return;
+              yield* txn.appendAdmitted(
+                titleEvent(threadId, fallback, {
+                  agent: holder.claim.agent,
+                  session: holder.claim.id,
+                }),
+              );
+            }),
+          );
+        },
+        (eff) => Effect.ignore(eff),
+        withFsPathLock,
+      );
 
       const runTitleTask: ThreadTitlesService["runTitleTask"] = Effect.fn(
         "ThreadTitles.runTitleTask",
@@ -376,7 +424,7 @@ export class ThreadTitles extends Context.Service<ThreadTitles, ThreadTitlesServ
           ),
           Effect.catch((error) =>
             Effect.gen(function* () {
-              yield* Effect.ignore(writeTitle(canonical, threadId, null, sessionId));
+              yield* safeFallback(canonical, threadId, sessionId);
               yield* record("thread_title_failed", {
                 thread: threadId,
                 error: error._tag,
@@ -489,7 +537,9 @@ export class ThreadTitles extends Context.Service<ThreadTitles, ThreadTitlesServ
         }, withFsPathLock);
 
       return ThreadTitles.of({
+        nameUntitled,
         titleRequest,
+        writeTitle,
         runTitleTask,
         nameAdmittedThread,
         namePageMessage,

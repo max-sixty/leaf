@@ -1,13 +1,16 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem, Path, PlatformError } from "effect";
-import { RefusedError } from "../platform/refusals";
 import {
   EVENTS_FILE,
   OBSERVATIONS_ARCHIVE_DIR,
   OBSERVATIONS_FILE,
 } from "../storage/files";
-import { observationTime, readObservations } from "./observations";
+import {
+  InvalidObservationTimeError,
+  observationTime,
+  readObservations,
+} from "./observations";
 
 const encoder = new TextEncoder();
 
@@ -35,7 +38,7 @@ const clientRow = (
 
 describe("records/observations", () => {
   it.effect(
-    "orders RFC 3339 times by the microsecond and refuses one with no offset",
+    "wraps strict RFC 3339 microsecond parsing in InvalidObservationTimeError",
     () =>
       Effect.gen(function* () {
         const utc = yield* observationTime("2026-10-09T06:08:43.123001Z");
@@ -43,7 +46,7 @@ describe("records/observations", () => {
         assert.strictEqual(utc, pdt);
 
         const err = yield* Effect.flip(observationTime("2026-10-09T06:08:42"));
-        assert.instanceOf(err, RefusedError);
+        assert.instanceOf(err, InvalidObservationTimeError);
         assert.include(err.message, "timezone offset");
       }),
   );

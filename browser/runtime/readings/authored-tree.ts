@@ -78,7 +78,6 @@ import {
   withMarks,
 } from "./declared-marks.js";
 import { dressEach } from "./code-highlighting.js";
-import { hearFrames } from "../dom/keyboard/framed-comment.js";
 import { hearLayers } from "../dom/layer-stack.js";
 import { isFormula } from "../lib/formulas.js";
 import {
@@ -482,13 +481,6 @@ const attachDeclared = (host: Element, spec: Omit<DeclaredShadowSpec, "markup">)
   return root;
 };
 
-/** Hears what the page does in a declared root that stays in its tree: the layers it opens
- *  there, and its frames as they load. */
-const hearRoot = (root: ShadowRoot) => {
-  const stops = [hearLayers(root), hearFrames(root)];
-  return () => stops.forEach((stop) => stop());
-};
-
 /** Attaches a declared shadow root (`<template shadowrootmode>`) directly to its host
  *  element and updates it on revision changes without leaving a stray `<template>` in
  *  the light tree. The root is open whatever mode the markup names, so Leaf reads focus
@@ -507,7 +499,8 @@ const DeclaredShadow = Mount.make(
   },
   (host: Element, args, changes) => {
     const root = host.shadowRoot ?? attachDeclared(host, args);
-    const listening = root ? hearRoot(root) : () => {};
+    // The layers the page opens in it, which stay in its tree, are heard there.
+    const listening = root ? hearLayers(root) : () => {};
     return Stream.runForEach(changes, ({ markup }) =>
       Effect.sync(() => root?.setHTMLUnsafe(markup)),
     ).pipe(Effect.ensuring(Effect.sync(listening)), Effect.as(Component.noop));
@@ -536,7 +529,7 @@ const OpaqueMount = Mount.make(
         if (!root) return;
         // Its content rather than its markup, which leaves out the roots declared in it.
         root.append(template.content);
-        listening = hearRoot(root);
+        listening = hearLayers(root);
       },
     ).pipe(Effect.ensuring(Effect.sync(() => listening())));
   },

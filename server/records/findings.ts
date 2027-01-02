@@ -6,11 +6,12 @@
  * `registry-*`) live in `server/source/registry.ts` and share the same
  * `StructuredFinding` contract (`server/platform/refusals.ts`).
  */
-import { Predicate } from "effect";
+import { Predicate, Schema } from "effect";
 import { shellJoin } from "../platform/util";
 import {
   RefusedError,
   type StructuredFinding,
+  StructuredFindingSchema,
   elementAt,
   findingToJson,
   formatFindingText,
@@ -18,7 +19,11 @@ import {
   formatSamplePrefix,
 } from "../platform/refusals";
 import type { DataBindingConflict, DataBindingConflictSite } from "../source/data";
-import { GUARANTEES as REGISTRY_GUARANTEES, admittedParts } from "../source/registry";
+import {
+  GUARANTEES as REGISTRY_GUARANTEES,
+  admittedParts,
+  formatFindingsMessage,
+} from "../source/registry";
 
 export { elementAt, findingToJson, type StructuredFinding as CheckFinding };
 
@@ -245,6 +250,10 @@ const ADMISSION_TEMPLATES = {
     keeps: GUARANTEES.asSeen,
     person: "Changed elsewhere",
     say: (_at, v) => `${String(v["widget"])} has a newer action this one hadn't read`,
+  },
+  "draft-file": {
+    keeps: GUARANTEES.asSeen,
+    say: (_at, v) => String(v["reason"]),
   },
   "left-out-widget": {
     keeps: GUARANTEES.asSeen,
@@ -911,6 +920,10 @@ const CHECK_TEMPLATES = {
     ) =>
       `Leaf's reading of the data #${v.element} draws doesn't find ${formatQuoted(v.quote)}, which open thread ${v.thread} quotes; if a change rewrote or cut those words, place the thread with a reply in it: ${PLACEMENTS}`,
   ),
+  "draft-apart": defineTemplate(
+    (_at, v: { readonly element: string; readonly path: string }) =>
+      `a save of #${v.element} can't be written to ${v.path}, which holds other words or can't be read; give both the same words and bind it again`,
+  ),
   "covered-rewrite": defineTemplate(
     (
       _at,
@@ -1038,3 +1051,14 @@ export const withCheckSamples = (
     text: formatFindingText(said, finding.keeps),
   };
 };
+
+export class CheckRejectedError extends Schema.TaggedError<
+  CheckRejectedError,
+  { readonly brand: unique symbol }
+>()("CheckRejectedError", {
+  findings: Schema.Array(StructuredFindingSchema),
+}) {
+  override get message(): string {
+    return formatFindingsMessage(this.findings);
+  }
+}

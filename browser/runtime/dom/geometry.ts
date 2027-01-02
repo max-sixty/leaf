@@ -1001,14 +1001,9 @@ function drawnFrame(part: Element): Element | null {
 // the drawing's edge. An element with no shown part has none. A level or upright line's
 // box has no height or no width, and is a pixel there, since a clip leaves nothing of a
 // box without area (`clippedRect`).
-export const shownExtent = (el: Element) => extentOf(shownParts(el));
-// Where an element stands though it draws nothing, as a suggestion does once a decision
-// takes its words away. One that generates no box stands nowhere.
-export const emptyExtent = (el: Element) =>
-  extentOf(el.getClientRects().length ? [el] : []);
-const extentOf = (parts: readonly Element[]) =>
+export const shownExtent = (el: Element) =>
   union(
-    parts.map((part) => {
+    shownParts(el).map((part) => {
       const { x, y, width, height } = part.getBoundingClientRect();
       return new DOMRect(x, y, Math.max(width, 1), Math.max(height, 1));
     }),

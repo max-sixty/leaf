@@ -1,11 +1,12 @@
 /* What tests/e2e/browser/chrome-contracts.spec.ts does inside the page. */
-import { stand } from "../../dev/in_page/contributions.js";
+import { type Reading, stand } from "../../dev/in_page/contributions.js";
 import { renderingSettled } from "./widget_preparation.js";
 import {
   annotationSheet,
   chromeSheet,
   marksSheet,
   notice,
+  registerContribution,
 } from "/runtime/check-api.js";
 import { inlineText } from "/runtime/lib/inline.js";
 import { nameOf, readAtom, mountShadowRoot, shownWindow } from "/runtime/leaf.js";
@@ -73,10 +74,28 @@ export function offerActions(labels: Record<string, string>): void {
     stand(id, id, { entries: [{ key: "action", symbol: "dot", label }] });
 }
 
-/** Offer an action labeled `label` on the element `id` names, taking it off the one it
- *  stood on before. */
-export function offerMoving(label: string, id: string): void {
-  stand("moving", id, { entries: [{ key: "action", symbol: "dot", label }] });
+let moveOffer: (() => void) | null = null;
+
+/** Offer an action labeled `label` on the element `from`, which `move` moves to the
+ *  element `to` by the contribution's update, its target being where it stands now. */
+export function offerMoving(label: string, from: string, to: string): void {
+  let at = from;
+  const moving = registerContribution({
+    key: "moving",
+    target: () => document.getElementById(at),
+    read: (): Reading => ({ entries: [{ key: "action", symbol: "dot", label }] }),
+    activate: () => {},
+  });
+  moveOffer = () => {
+    at = to;
+    moving.update();
+  };
+}
+
+/** Move the action `offerMoving` stood. */
+export function move(): void {
+  if (!moveOffer) throw new Error("no action is offered to move");
+  moveOffer();
 }
 
 let settledAtClick: boolean | null = null;

@@ -27,7 +27,7 @@ const byQuery = (selector: string, scope: ParentNode = document) => {
 /** Stand controls named "<label>" on `target`, under the key `key`, whose one entry
  *  shares the key. */
 const offer = (key: string, target: Element, label: string) =>
-  standAt(key, target, { entries: [{ key, glyph: "!", label }] });
+  standAt(key, { target }, { entries: [{ key, glyph: "!", label }] });
 
 /** The row the controls of `registration`'s entry `key` stand in. */
 const rowOf = (registration: Registration | null, key: string) => {

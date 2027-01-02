@@ -79,7 +79,6 @@ import { chosenMarkLayer } from "./dom/chosen-mark.js";
 import { pressLayer } from "./dom/press.js";
 import { placeInputLayer, recentPlaceInput } from "./readings/user-place.js";
 import { Keys, searchFieldsLayer } from "./dom/keyboard/keyboard.js";
-import { documentFramesLayer } from "./dom/keyboard/framed-comment.js";
 import { hearDocumentLayers } from "./dom/layer-stack.js";
 import { fieldCaretsLayer } from "./dom/focus-targets.js";
 import { UserInputs, userInputsLayer } from "./dom/user-inputs.js";
@@ -716,7 +715,6 @@ const rootLayers = (port: MessagePort | undefined) =>
     chromeCommands,
     pageInputsLayer,
     capturedKeys,
-    documentFramesLayer,
     hostedSampleLayer(port),
     inspectorLayer,
   );

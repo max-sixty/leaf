@@ -7,7 +7,7 @@ import { Workspace } from "../agents/test-helpers";
 import { cmdInit } from "../pages/vendoring";
 import { readObservations } from "../records/observations";
 import { canonicalPath } from "../storage/files";
-import type { ServedPageListing } from "./served-state";
+import type { PageListingPayload } from "./listing-publisher";
 import { servingWorkspaceLayer } from "./serving-test-helpers";
 import { surroundingsNoter } from "./surroundings";
 
@@ -16,7 +16,7 @@ const LIVE_SINCE = "2026-05-01T10:00:00.000Z";
 const listing = (
   cwd: string,
   step: "working" | "awaiting_user" | null,
-): ServedPageListing => ({
+): PageListingPayload => ({
   title: "Page",
   claim_session: "s1",
   session_name: null,

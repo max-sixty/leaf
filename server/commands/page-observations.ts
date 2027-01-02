@@ -71,7 +71,13 @@ export const pageObservationsCommand = linesCommand(
         until: stop,
         types,
       });
-    }).pipe(Effect.map(Stream.fromIterable), Stream.unwrap),
+    }).pipe(
+      Effect.catchTag("InvalidObservationTimeError", (err) =>
+        Effect.fail(new RefusedError({ reason: err.message })),
+      ),
+      Effect.map(Stream.fromIterable),
+      Stream.unwrap,
+    ),
 ).pipe(
   printsItself,
   Command.withShortDescription(

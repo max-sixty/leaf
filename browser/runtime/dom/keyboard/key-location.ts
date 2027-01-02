@@ -48,7 +48,7 @@
    tab list's own navigation and activation keys take precedence. */
 import { Atom, Equal, UiAtom } from "/vendor/effect-ui.js";
 import { invalidate, invalidation, type AtomRead } from "../../base/state-atom.js";
-import { focused, keyControl, pressedAt } from "../focus.js";
+import { focused, pressedAt } from "../focus.js";
 import { takesLetters, controlNavigationKeys } from "../focus-targets.js";
 import { isHint, nativeLayers } from "../layer-stack.js";
 import { selectedPanel } from "../../shared/controls.js";
@@ -166,7 +166,7 @@ function locationAt(
     .map(({ root, kind }) => layerOf(root, kind));
   return {
     on: here,
-    control: controlOf(keyControl(get)),
+    control: controlOf(control),
     around: [...apart, ...around],
   };
 }

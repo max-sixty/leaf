@@ -6,7 +6,7 @@
  * runs reports nothing on those packages and `page/widgets/`.
  */
 import path from "node:path";
-import { lintPagePackages } from "../../../../../server/pages/packages.ts";
+import { cmdLintPagePackages } from "../../../../../server/pages/packages.ts";
 import { runPromptfooEffect } from "../promptfoo.ts";
 import { checkReading } from "./draw-failures.ts";
 import {
@@ -36,7 +36,7 @@ export default async (_output: string, context: GraderContext): Promise<Grade> =
   const errors = (plain?.findings ?? [])
     .filter(({ severity }) => severity === "error")
     .map(said);
-  const findings = await runPromptfooEffect(lintPagePackages(page));
+  const { findings } = await runPromptfooEffect(cmdLintPagePackages(page));
   const problems = [
     ...(plain === null || plain.status === 0
       ? []

@@ -789,11 +789,14 @@ export function createAnnotationInventory({
       });
     }
 
-    const contributed = new Set(
-      [...contributionEntries()]
-        .map(({ target }) => target)
-        .filter((target) => target.isConnected && !inChrome(target)),
-    );
+    const contributedTarget = new Map<Element, Element>();
+    for (const offered of contributionEntries()) {
+      const node = offered.target();
+      if (!node?.isConnected || inChrome(node)) continue;
+      const source = offered.source();
+      if (source) contributedTarget.set(source, node);
+      if (!contributedTarget.has(node)) contributedTarget.set(node, node);
+    }
     const { projection } = reading;
     const activityAlreadyShown = new Set();
     const acknowledged = new Set();
@@ -804,7 +807,7 @@ export function createAnnotationInventory({
         ? reading.work.byId.get(`widget:${entry.unit}`)
         : null;
       const target =
-        (widgetTarget && contributed.has(widgetTarget) ? widgetTarget : null) ??
+        (widgetTarget ? contributedTarget.get(widgetTarget) : null) ??
         (question ? questionPlace(question, reading.work, null, get).node : null) ??
         widgetTarget;
       if (!target) continue;
@@ -942,7 +945,9 @@ export function createAnnotationInventory({
       )
         continue;
       if (activityAlreadyShown.has(`widget:${subject.id}`)) continue;
-      const target = byId(subject.id);
+      const subjectTarget = byId(subject.id);
+      const target =
+        (subjectTarget ? contributedTarget.get(subjectTarget) : null) ?? subjectTarget;
       // The start on it, standing or stopped.
       const lineText = task.start?.text ?? null;
       const title = task.prompt.text ?? "";
@@ -972,8 +977,8 @@ export function createAnnotationInventory({
     }
 
     for (const offered of contributionEntries()) {
-      const { target } = offered;
-      if (!target.isConnected || inChrome(target)) continue;
+      const target = offered.target();
+      if (!target?.isConnected || inChrome(target)) continue;
       const group = groupFor(collecting, target);
       if (group.offers.some((candidate) => candidate.key === offered.key))
         throw new TypeError(

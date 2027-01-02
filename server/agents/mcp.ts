@@ -100,17 +100,25 @@ const exitStatusToCode = (status: ChildProcessSpawner.ExitStatus): number =>
 const collectStream = (
   stream: Stream.Stream<Uint8Array, PlatformError.PlatformError>,
 ) => {
-  let text = "";
+  const chunks: Array<Uint8Array> = [];
   const drain = stream.pipe(
-    Stream.decodeText(),
     Stream.runForEach((chunk) =>
       Effect.sync(() => {
-        text += chunk;
+        chunks.push(chunk);
       }),
     ),
     Effect.ignore,
   );
-  return { drain, read: () => text };
+  const read = (): string => {
+    const decoder = new TextDecoder("utf-8");
+    let text = "";
+    for (const chunk of chunks) {
+      text += decoder.decode(chunk, { stream: true });
+    }
+    text += decoder.decode();
+    return text;
+  };
+  return { drain, read };
 };
 
 /** Registration layer adding the `run` tool to `McpServer`. */

@@ -541,7 +541,6 @@ export class HookTransport extends Context.Service<
           trailing: ReadonlyArray<string>,
           expected: SessionLifecycle,
           remaining: Effect.Effect<Duration.Duration>,
-          printed: boolean,
         ) {
           const spec = harnesses.specFor(harness.name);
           const candidate = [inlineContext(payload), ...trailing].join("\n");
@@ -550,9 +549,7 @@ export class HookTransport extends Context.Service<
           let reason: string | undefined;
           let omitted: Array<string> = [];
 
-          if (printed) {
-            reason = "printed";
-          } else if (!fitsHookContext(harness.name, candidate)) {
+          if (!fitsHookContext(harness.name, candidate)) {
             reason = "context_limit";
           } else if (Duration.isZero(yield* remaining)) {
             reason = "deadline";
@@ -673,7 +670,7 @@ export class HookTransport extends Context.Service<
 
         const spec = harnesses.specFor(harness.name);
         let through: Readonly<Record<string, number>> = {};
-        if (expected !== null && (boundary || prompted || spec.adapter)) {
+        if (expected !== null && (boundary || prompted || (repeated && spec.adapter))) {
           const tId = turnIdOf(expected);
           const tOpen = turnOpenedOf(expected);
           if (tId !== null && tOpen !== null) {
@@ -682,20 +679,11 @@ export class HookTransport extends Context.Service<
           }
         }
 
-        // Codex prints all that Stop hands the turn, over the answer the user is reading.
-        // So where its adapter watches the page, that starts the next turn with what came
-        // meanwhile, and Stop hands over anything else as a pointer: one the turn never
-        // read, and input that no adapter would carry.
-        const printed =
-          event === "Stop" &&
-          plans.some((plan) => harnesses.specFor(plan.harness.name).adapter);
         const batches: Array<DeliveryBatch> = [];
         for (const plan of plans) {
           if (plan.batch === null || watches) continue;
           const cut = through[plan.page] ?? 0;
-          const pointed = plan.pending.some((item) => item.seq <= cut);
-          if (pointed ? event !== "Stop" || repeated : printed && plan.watched)
-            continue;
+          if (plan.pending.some((item) => item.seq <= cut)) continue;
           batches.push(plan.batch);
         }
 
@@ -739,7 +727,6 @@ export class HookTransport extends Context.Service<
             attention,
             expected,
             remaining,
-            printed,
           );
         } else if (attention.length > 0) {
           message = attention.join("\n");

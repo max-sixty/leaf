@@ -102,7 +102,7 @@ const ARMED_CURSORS: Readonly<Record<string, readonly [string, string, string]>>
   "words in an item": ["auto", "pointer", "pointer"],
   "beside the column": ["auto", "auto", "auto"],
   "words in a marked item": ["auto", "pointer", "pointer"],
-  "a tab stop in a marked item": ["pointer", "pointer", "pointer"],
+  "a tab stop in a marked item": ["auto", "pointer", "pointer"],
   "a marked passage": ["pointer", "pointer", "pointer"],
   "a link in an item": ["pointer", "pointer", "pointer"],
   "an item that states its own cursor": ["help", "pointer", "pointer"],

@@ -85,27 +85,31 @@ let firstInspected: ReturnType<typeof inspected> = null;
 const standInspector = (changes: Partial<Inspection>) => {
   inspection = { ...inspection, ...changes };
   const { behavior, state, expanded, popup, pressed, disabled } = inspection;
-  inspector = standAt("fixture", byId("how-cap"), {
-    entries: [
-      {
-        key: "inspect",
-        symbol: "inbox",
-        label: "Inspect source",
-        context: "Patch ready",
-        behavior,
-        tone: "negative",
-        rank: "reading",
-        state,
-        disabled,
-        pressed,
-        relation:
-          behavior === "disclosure"
-            ? { kind: "element", id: "how-cap", expanded, popup }
-            : null,
-        activation: "inspect-source",
-      },
-    ],
-  });
+  inspector = standAt(
+    "fixture",
+    { target: byId("how-cap") },
+    {
+      entries: [
+        {
+          key: "inspect",
+          symbol: "inbox",
+          label: "Inspect source",
+          context: "Patch ready",
+          behavior,
+          tone: "negative",
+          rank: "reading",
+          state,
+          disabled,
+          pressed,
+          relation:
+            behavior === "disclosure"
+              ? { kind: "element", id: "how-cap", expanded, popup }
+              : null,
+          activation: "inspect-source",
+        },
+      ],
+    },
+  );
 };
 
 /** On `#how-cap`, an engaged, pressed disclosure of the reading rank, whose activation
@@ -160,7 +164,7 @@ export async function offerOpaqueKeys(): Promise<{ first: boolean; second: boole
   ] as const)
     opaque.set(
       owner,
-      standAt(owner, target, { entries: [{ key, symbol: "dot", label }] }),
+      standAt(owner, { target }, { entries: [{ key, symbol: "dot", label }] }),
     );
   // The margin draws a registration on its presentation pass, at the task's end.
   await new Promise((resolve) => setTimeout(resolve));
@@ -174,26 +178,30 @@ export async function offerOpaqueKeys(): Promise<{ first: boolean; second: boole
 export function offerKeyedRelations(): void {
   opaque.set(
     "relations",
-    standAt("relations", byId("how-cap"), {
-      entries: [
-        {
-          key: "open-colon",
-          symbol: "more",
-          label: "Open colon",
-          behavior: "disclosure",
-          relation: { kind: "entries", keys: ["a:b"], expanded: false },
-        },
-        { key: "a:b", symbol: "dot", label: "Colon target" },
-        {
-          key: "open-slash",
-          symbol: "more",
-          label: "Open slash",
-          behavior: "disclosure",
-          relation: { kind: "entries", keys: ["a/b"], expanded: false },
-        },
-        { key: "a/b", symbol: "dot", label: "Slash target" },
-      ],
-    }),
+    standAt(
+      "relations",
+      { target: byId("how-cap") },
+      {
+        entries: [
+          {
+            key: "open-colon",
+            symbol: "more",
+            label: "Open colon",
+            behavior: "disclosure",
+            relation: { kind: "entries", keys: ["a:b"], expanded: false },
+          },
+          { key: "a:b", symbol: "dot", label: "Colon target" },
+          {
+            key: "open-slash",
+            symbol: "more",
+            label: "Open slash",
+            behavior: "disclosure",
+            relation: { kind: "entries", keys: ["a/b"], expanded: false },
+          },
+          { key: "a/b", symbol: "dot", label: "Slash target" },
+        ],
+      },
+    ),
   );
 }
 
@@ -215,7 +223,7 @@ export function offerProbe(): void {
   applied.length = 0;
   standAt(
     "probe",
-    byId("target"),
+    { target: byId("target") },
     {
       entries: [
         {
@@ -263,44 +271,49 @@ export function appliedPresses(): Applied[] {
 }
 
 let swapped = false;
+let movingTo = 14;
 let reordered: Registration | null = null;
 
-const standMoving = (id: string) =>
-  stand("moving-group", id, {
-    entries: [{ key: "action", symbol: "dot", label: "Moving action" }],
-  });
-
 const standReordered = () => {
-  reordered = standAt("keyed-12", byId("keyed-12"), {
-    entries: [
-      {
-        key: "keep",
-        symbol: "dot",
-        label: "Action 12",
-        rank: swapped ? "secondary" : "primary",
-      },
-      {
-        key: "peer",
-        symbol: "dot",
-        label: "Action 12 peer",
-        rank: swapped ? "primary" : "secondary",
-      },
-    ],
-  });
+  reordered = standAt(
+    "keyed-12",
+    { target: byId("keyed-12") },
+    {
+      entries: [
+        {
+          key: "keep",
+          symbol: "dot",
+          label: "Action 12",
+          rank: swapped ? "secondary" : "primary",
+        },
+        {
+          key: "peer",
+          symbol: "dot",
+          label: "Action 12 peer",
+          rank: swapped ? "primary" : "secondary",
+        },
+      ],
+    },
+  );
 };
 
 /** On `#keyed-1` to `#keyed-13`, an action each, named for its number, but the
  *  twelfth, which stands last and holds a peer ranked below it; and "Moving action" on
- *  `#keyed-14`, which `reorderKeyed` moves. */
+ *  `#keyed-14`, whose target `reorderKeyed` moves. */
 export function offerKeyed(): void {
   swapped = false;
+  movingTo = 14;
   for (let index = 1; index <= 13; index += 1)
     if (index !== 12)
       stand(`keyed-${index}`, `keyed-${index}`, {
         entries: [{ key: "action", symbol: "dot", label: `Action ${index}` }],
       });
   standReordered();
-  standMoving("keyed-14");
+  standAt(
+    "moving-group",
+    { target: () => document.getElementById(`keyed-${movingTo}`) },
+    { entries: [{ key: "action", symbol: "dot", label: "Moving action" }] },
+  );
 }
 
 /** In one change, move "Moving action" to `#keyed-0` and swap the twelfth action's
@@ -317,7 +330,7 @@ export async function reorderKeyed(control: Element): Promise<{
   query: string | undefined;
   scroll: number | undefined;
 }> {
-  standMoving("keyed-0");
+  movingTo = 0;
   swapped = true;
   standReordered();
   await new Promise((resolve) => requestAnimationFrame(resolve));
@@ -354,7 +367,7 @@ let deferred: (() => void) | null = null;
 const standDisclosure = (later: boolean): unknown =>
   standAt(
     "disclosure",
-    byId("target"),
+    { target: byId("target") },
     {
       entries: [
         {

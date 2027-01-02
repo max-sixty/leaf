@@ -15,7 +15,7 @@ export const readTrace = Effect.fn("trace.read")(function* (pageDir: string) {
     types: ["on_screen", "activity", "server_exit"],
   }).pipe(
     // Leaf alone writes the trace, each row with its time.
-    Effect.catchTag("RefusedError", Effect.die),
+    Effect.catchTag("InvalidObservationTimeError", Effect.die),
   );
   return rows.flatMap((row) => Option.toArray(decodeRow(row)));
 });

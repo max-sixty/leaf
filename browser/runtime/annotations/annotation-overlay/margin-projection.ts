@@ -223,7 +223,6 @@ import type {
 import { contributionItemKey } from "../../base/contribution-model.js";
 import { sameFields } from "../../base/snapshot.js";
 import type { Change } from "../../features/version-comparison.js";
-import type { RowAnswers } from "./margin-placement.js";
 import type { ContributionKind } from "../../base/contribution-model.js";
 import type { UserIntent } from "../../dom/user-intent.js";
 
@@ -491,13 +490,6 @@ export class MarginOverlay extends Context.Service<
         return rowOf(node)?.target ?? null;
       }
 
-      // What the row's press answers (`inSeatingOrder`): a question still asked, or a
-      // settled one, whose answer it can undo.
-      const answersOf = ({ offers, items }: Entry): RowAnswers => {
-        if (!offers.some(({ question }) => question !== null)) return null;
-        return items.some(({ kind }) => kind === "question") ? "waiting" : "settled";
-      };
-
       // Every row lives in the chrome's margin layer, whatever it holds, and the layout owns
       // where: which lane, in which posture, at what offset (margin-layout.js). The row states
       // its target and its place among the others, and whether and how it can fold, read as
@@ -534,7 +526,6 @@ export class MarginOverlay extends Context.Service<
               }).optionsOpen,
           },
           held,
-          answers: answersOf(row.entry),
         };
       }
 

@@ -3,6 +3,7 @@ import type { ElementHandle, Locator, Page } from "playwright/test";
 import type * as MarginEntries from "../../../in_page/margin_entries.ts";
 import type * as MarginRefresh from "../../../in_page/margin_refresh.ts";
 import {
+  blurActive,
   center,
   commentOn,
   marginControl,
@@ -83,6 +84,9 @@ const HELD_ROWS = leafPage(
 
 const MESSAGE_SUGGESTION =
   'Read <lf-suggestion id="sug-m"><lf-old>hourly</lf-old><lf-new>daily</lf-new></lf-suggestion> instead.';
+const IN_THREAD =
+  '.lf-fp-view [data-lf-margin-for="sug-m"] [data-lf-margin-entry-key="go"]';
+
 const WEEKS = `{
   ariaLabel: "Sessions by week, rising from 4,100 to 9,300",
   x: {label: "week"}, y: {label: "sessions"},
@@ -539,6 +543,95 @@ test.describe("margin entry faces, labeling, retention, and tracing", () => {
       ).toBe(true);
       await page.mouse.up();
       expect(await contributions.call("presses", page, "inline-kept")).toEqual(["a"]);
+
+      await marginEntries.call("retargetInline", page);
+      await expect(actionA).toHaveCount(1);
+      expect(
+        await actionA.evaluate((n) => n === (window as EntriesWindow).lfInlineA),
+      ).toBe(true);
+      await expect(actionA).toBeFocused();
+    });
+  });
+
+  test("contributed controls moving between page and thread keep, hand off, and release focus", async ({
+    page,
+    serve,
+  }) => {
+    const served = await serve(SUGGESTION_PAGE);
+    await openPage(page, served.url);
+    await openMessageWidget(page, served);
+    await marginEntries.call("offerMovers", page);
+    await marginsLaidOut(page);
+
+    const onPage = rowFor(page, "h").locator('[data-lf-margin-entry-key="go"]');
+    const inThread = page.locator(IN_THREAD);
+    const elsewhere = rowFor(page, "insert").locator('[data-lf-margin-entry-key="go"]');
+    const carried = rowFor(page, "carried").locator('[data-lf-margin-entry-key="go"]');
+    const question = /question:widget:sug-m/;
+
+    await test.step("user handed to thread and gone is left where they went", async () => {
+      await marginEntries.call("moveMover", page, "page");
+      await onPage.focus();
+      await marginEntries.call("moveMover", page, "thread");
+      await expect(inThread).toBeFocused();
+      await blurActive(page);
+      await marginEntries.call("keepStaying", page, ["stay", "more"]);
+      await expect(
+        rowFor(page, "h").locator('[data-lf-margin-entry-key="more"]'),
+      ).toHaveCount(1);
+      expect(await page.evaluate(() => document.activeElement === document.body)).toBe(
+        true,
+      );
+    });
+
+    await test.step("focus asked as target moves lands where it asks", async () => {
+      await marginEntries.call("moveMover", page, "page");
+      await marginEntries.call("offerNext", page);
+      await marginsLaidOut(page);
+      await onPage.focus();
+      await expect(onPage).toBeFocused();
+      await marginEntries.call("moveMover", page, "thread", "next");
+      await expect(
+        page.locator(
+          '.lf-fp-view [data-lf-margin-for="sug-m"] [data-lf-margin-entry-key="next"]',
+        ),
+      ).toBeFocused();
+      await marginEntries.call("moveMover", page, "page", "go");
+      await expect(onPage).toBeFocused();
+    });
+
+    await test.step("user follows target between page, elsewhere, carried, and thread", async () => {
+      await marginEntries.call("offerMovers", page);
+      await marginsLaidOut(page);
+      await onPage.focus();
+      await expect(onPage).toBeFocused();
+      await expect(onPage).toHaveAttribute("data-lf-key-scope", question);
+      let presses = 0;
+      const moves: readonly [() => Promise<void>, Locator][] = [
+        [() => marginEntries.call("moveMover", page, "thread"), inThread],
+        [() => marginEntries.call("moveMover", page, "page"), onPage],
+        [() => marginEntries.call("moveMover", page, "elsewhere"), elsewhere],
+        [() => marginEntries.call("moveMover", page, "carried"), carried],
+        [() => marginEntries.call("carry", page, true), inThread],
+        [() => marginEntries.call("carry", page, false), carried],
+      ];
+      for (const [move, control] of moves) {
+        await move();
+        await expect(control).toHaveCount(1);
+        await expect(control).toBeFocused();
+        await expect(control).toHaveAttribute("data-lf-key-scope", question);
+        await page.keyboard.press("Enter");
+        presses += 1;
+        await marginEntries.waitFor("moverPressed", page, [presses]);
+        expect(await contributions.call("presses", page, "mover")).toEqual(
+          Array(presses).fill("go"),
+        );
+      }
+      await page.keyboard.press("1");
+      await expect(page.locator(".lf-fp-view lf-suggestion#sug-m")).toHaveAttribute(
+        "data-lf-state",
+        "accept",
+      );
     });
   });
 

@@ -146,22 +146,42 @@ export const makeCodexRuntime = (deps: CodexDeps) =>
       HARNESS_CACHE_TTL,
     );
 
-    /** The newest rollout Codex keeps for the session, under `sessions/<year>/<month>/<day>`. */
     const findNativeTranscript = (
       sessionId: string,
     ): Effect.Effect<string | undefined> =>
       Effect.gen(function* () {
-        const root = pathService.join(yield* codexHomeDir, "sessions");
-        const rollouts = new Bun.Glob("*/*/*/rollout*.jsonl");
-        const found = yield* Effect.tryPromise(() =>
-          Array.fromAsync(rollouts.scan({ cwd: root, followSymlinks: true })),
-        );
-        const newest = found
-          .filter((file) => file.endsWith(`-${sessionId}.jsonl`))
-          .sort()
-          .at(-1);
-        return newest === undefined ? undefined : pathService.join(root, newest);
-      }).pipe(Effect.orElseSucceed(() => undefined));
+        const sessionsRoot = pathService.join(yield* codexHomeDir, "sessions");
+        const suffix = `-${sessionId}.jsonl`;
+        let newest: string | undefined;
+        const years = yield* fs
+          .readDirectory(sessionsRoot)
+          .pipe(Effect.orElseSucceed(() => [] as Array<string>));
+        for (const year of years) {
+          const months = yield* fs
+            .readDirectory(pathService.join(sessionsRoot, year))
+            .pipe(Effect.orElseSucceed(() => [] as Array<string>));
+          for (const month of months) {
+            const days = yield* fs
+              .readDirectory(pathService.join(sessionsRoot, year, month))
+              .pipe(Effect.orElseSucceed(() => [] as Array<string>));
+            for (const day of days) {
+              const dayDir = pathService.join(sessionsRoot, year, month, day);
+              const files = yield* fs
+                .readDirectory(dayDir)
+                .pipe(Effect.orElseSucceed(() => [] as Array<string>));
+              for (const file of files) {
+                if (file.startsWith("rollout") && file.endsWith(suffix)) {
+                  const full = pathService.join(dayDir, file);
+                  if (newest === undefined || full > newest) {
+                    newest = full;
+                  }
+                }
+              }
+            }
+          }
+        }
+        return newest;
+      });
 
     const chatExists = (session: SessionLifecycle | null): Effect.Effect<boolean> =>
       savedTranscript(fs, session).pipe(Effect.map((saved) => saved !== undefined));

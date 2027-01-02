@@ -16,6 +16,7 @@ import type { ChildProcessSpawner } from "effect/process";
 import { type RefusedError, type StructuredFinding } from "../platform/refusals";
 import { getOrInsert } from "../platform/util";
 import { type EventMap, type EventRecord, type ServedAnchor } from "../records/events";
+import { draftsApart } from "../records/draft-files";
 import { makeCheckFinding } from "../records/findings";
 import { unpointableBlocks } from "../records/markup-checks";
 import { type PageReading, pageReading } from "../records/projection";
@@ -26,6 +27,7 @@ import {
   pickedMembers,
   threadNames,
 } from "../records/threads";
+import { pageWork } from "../records/workflows";
 import { PageServices } from "../serving/service-record";
 import { drawnReadings, readData } from "../source/data";
 import type { SourceDocument } from "../source/html";
@@ -372,11 +374,13 @@ export const revisionWarnings = Effect.fn("warnings.revisionWarnings")(function*
       : []),
     ...(yield* droppedQuotes(pageDir, events, checked)),
   ].filter((finding) => finding.values["thread"] !== settled);
-  if (!fresh) return threads;
   const log = activation === null ? events : [...events, activation];
+  const work = pageWork(log, checked.reading, checked.revision.candidate);
+  const standing = [...threads, ...(yield* draftsApart(pageDir, events, work))];
+  if (!fresh) return standing;
   const page = pageReading(checked.reading, log, checked.revision.candidate);
   return [
-    ...threads,
+    ...standing,
     ...(yield* coveredRewrites(pageDir, log, after, page)),
     ...(yield* unplacedDecisions(pageDir, log, after, page)),
     ...(yield* sourceWarnings(pageDir, checked)),

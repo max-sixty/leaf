@@ -37,7 +37,7 @@ export const SourceFindingSchema = Schema.Struct({
 }).annotate({ identifier: "SourceFinding" });
 export type SourceFinding = typeof SourceFindingSchema.Type;
 
-const StructuredFindingSchema = Schema.Struct({
+export const StructuredFindingSchema = Schema.Struct({
   code: Schema.String,
   severity: Schema.Literals(["error", "warning"]),
   refuses: Schema.Boolean,

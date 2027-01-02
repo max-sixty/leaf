@@ -199,6 +199,8 @@ const GROUPS = {
 };
 /** How many lines a day has in the week. */
 const FIT = 4;
+/** Who of these lists is named with no address. */
+const placeless = (lists) => lists.flatMap(people).filter((one) => !one.includes("@"));
 const plural = (count, one) => `${count} ${one}${count === 1 ? "" : "s"}`;
 const formatted = (options) => (day) =>
   new Intl.DateTimeFormat("en-US", { ...options, timeZone: "UTC" }).format(
@@ -318,7 +320,8 @@ const Triage = Html.component({
         (mail) => mail !== open && !/back|done/.test(mail.group),
       );
       const at = listed.indexOf(open);
-      const next = left.find((mail) => listed.indexOf(mail) > at) ?? left[0] ?? open;
+      const next =
+        left.find((mail) => listed.indexOf(mail) > at) ?? left.at(-1) ?? open;
       return $.evolve({
         open: next.id,
         did: doing($, verb, [unit]),
@@ -365,10 +368,11 @@ const Triage = Html.component({
         const head = {
           ...open.head,
           // Back at the kind the agent drafted, its own addresses stand again.
-          ...(kind && open.reply?.head.kind === kind
+          // So do they where another draft is taken out from over it.
+          ...(open.reply?.head.kind &&
+          (kind ? open.reply.head.kind === kind : !open.drafted)
             ? open.reply.head
-            : headed(kind, to, open.subject, me)),
-          kind,
+            : { ...headed(kind, to, open.subject, me), kind }),
           on: to.id ?? "",
         };
         const same =
@@ -402,7 +406,7 @@ const Triage = Html.component({
         const { to, words } = filled($.model, open, page.known);
         const wordless =
           !open.drafted && open.letter !== "forward" && !words?.[open.letter];
-        const nowhere = !to || people(to).some((one) => !one.includes("@"));
+        const nowhere = !to || placeless([to]).length > 0;
         if (nowhere || wordless)
           return $.run(
             focus({ at: `#${open.id} [name="${nowhere ? "to" : "text"}"]` }),
@@ -413,7 +417,7 @@ const Triage = Html.component({
         return after($, page, verb, open.id, ...typed, file(verb, open));
       }),
       Archived: ($) => {
-        const { nothing } = now($).groups;
+        const nothing = now($).groups.nothing.filter(({ writing }) => !writing);
         if (!live($.props) || !nothing.length) return $.model;
         return $.evolve({
           did: doing(
@@ -586,9 +590,7 @@ const Triage = Html.component({
             ({ on: when, what }) => `${when[10] ? clock(when) : ""} ${what}`,
           ),
           ...mails
-            .filter(
-              ({ mail: { back, due } }) => !back && due?.[10] && due.startsWith(day),
-            )
+            .filter(({ mail: { due } }) => due?.[10] && due.startsWith(day))
             .map(({ mail }) => `By ${clock(mail.due)} ${mail.subject}`),
         ];
         const some = lines.length > FIT ? FIT - 1 : FIT;
@@ -611,11 +613,16 @@ const Triage = Html.component({
       }),
     );
     const when = ({ back, due, group, sent, archived, answered }) => {
-      if (answered && !sent) return "Answered";
-      if (group === "done") return archived ? "Archived" : "Sending";
-      if (sent) return "Sending";
-      if (!due || group === "nothing") return null;
-      return `By ${!due.startsWith(today) ? dayOf(due) : due[10] ? clock(due) : "tonight"}`;
+      if (archived) return "Archived";
+      const state = sent ? "Sending" : answered && "Picked";
+      if (!due || state === "Picked" || group === "nothing" || group === "done")
+        return state || null;
+      const late = !due.startsWith(today)
+        ? dayOf(due)
+        : due[10]
+          ? clock(due)
+          : "tonight";
+      return sent ? `Sending, by ${late}` : `By ${late}`;
     };
     const came = ({ back, newest: { date } }) =>
       back
@@ -646,7 +653,7 @@ const Triage = Html.component({
           h.span
             .class("line")
             .children(
-              when(mail) && h.b.children(when(mail)),
+              when(mail) && h.b.children(`${when(mail)} ·`),
               why ??
                 [mail.back && reason(mail), mail.todo, line(mail.gist)]
                   .filter(Boolean)
@@ -709,14 +716,15 @@ const Triage = Html.component({
     const DID = {
       archive: "Archived",
       set: "Put off",
-      reply: "Discarded the reply to",
+      reply: "Discarded a draft to",
     };
     const told = ({ verb, units }) => {
       const mail = page.mails.find(({ id }) => id === units[0].split(".")[0]);
       if (units.length > 1) return `Archived ${units.length} emails`;
-      return verb === "send"
-        ? `Sending to ${names(mail?.head.to)}`
-        : `${DID[verb]} ${mail?.from.replace(/^To /, "")}`;
+      if (verb === "send") return `Sending to ${names(mail?.head.to)}`;
+      const until = verb === "set" && mail?.back;
+      const rest = until ? ` until ${until === today ? "later" : dayOf(until)}` : "";
+      return `${DID[verb]} ${mail?.from.replace(/^To /, "")}${rest}`;
     };
     const hand = box(
       "div",
@@ -863,6 +871,16 @@ const Triage = Html.component({
                 button("commit", "Send", Msg.Filed({ verb: "send" }), "send"),
                 button("word", "Discard", Msg.Wrote({ kind: "" })),
               ]),
+          mail.answered &&
+            mail.drafted &&
+            !mail.sent &&
+            box("p", "lacks", "The answer isn’t in it yet"),
+          placeless([mail.head.to, mail.head.cc]).length > 0 &&
+            box(
+              "p",
+              "placeless",
+              `No address for ${placeless([mail.head.to, mail.head.cc]).join(", ")}`,
+            ),
           mail.chase.day &&
             box(
               "p",

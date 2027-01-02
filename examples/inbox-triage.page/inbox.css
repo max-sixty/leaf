@@ -517,6 +517,10 @@ lf-triage .reply:last-child {
 lf-triage .sent footer .undo {
   margin-inline-start: auto;
 }
+lf-triage :is(.lacks, .placeless) {
+  color: var(--new-ink);
+  font-size: 13px;
+}
 #mail .chase {
   margin-inline-start: auto;
   color: var(--soft);

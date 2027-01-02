@@ -216,9 +216,9 @@ export function read({ attrs, children, state }, seen, questions) {
         ? "back"
         : settled
           ? "done"
-          : when.day === "never" && !writing
+          : when.day === "never"
             ? "nothing"
-            : !todo && writing
+            : !todo && writing && reply?.head.kind
               ? "ready"
               : "needs";
     return {
@@ -306,7 +306,7 @@ export function read({ attrs, children, state }, seen, questions) {
       const mails = every.flatMap((mail) => {
         if (mail.back === day) return [{ mail, why: reason(mail) }];
         if (mail.group === "done") return [];
-        const due = !mail.back && mail.group !== "nothing" && mail.due?.startsWith(day);
+        const due = mail.group !== "nothing" && mail.due?.startsWith(day);
         return due || about.includes(mail.id) ? [{ mail }] : [];
       });
       return { events: held, mails };
@@ -325,8 +325,10 @@ export function read({ attrs, children, state }, seen, questions) {
           mail,
           said: [
             mail.subject,
-            ...mail.messages.map(({ from, to, cc }) => [from, to, cc].join(" ")),
             ...all(mail.node, ({ tag }) => /^(p|td|pre)$/.test(tag)).map(line),
+            ...mail.messages.flatMap(({ from, to, cc }) =>
+              [from, to, cc].map((list) => people(list).map(nameOf).join(", ")),
+            ),
           ],
         }))
         .filter(({ said }) => wanted && says(said.join(" ")) === wanted.length)

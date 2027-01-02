@@ -8,7 +8,8 @@
  * synchronous canonical path builders.
  */
 import { Context, Effect, FileSystem, Layer, Path, type PlatformError } from "effect";
-import { homeDir } from "../platform/fs-ops";
+import { homeDir, systemErrorMessage } from "../platform/fs-ops";
+import { RefusedError } from "../platform/refusals";
 import {
   sessionClaimsIn,
   sessionFilesIn,
@@ -102,7 +103,7 @@ export class StateHome extends Context.Service<StateHome, StateHomeService>()(
 ) {
   static readonly layer: Layer.Layer<
     StateHome,
-    PlatformError.PlatformError,
+    PlatformError.PlatformError | RefusedError,
     FileSystem.FileSystem | Path.Path
   > = Layer.effect(
     StateHome,
@@ -118,6 +119,13 @@ export class StateHome extends Context.Service<StateHome, StateHomeService>()(
             fs
               .makeDirectory(root, { recursive: true, mode: 0o700 })
               .pipe(Effect.andThen(holdMode(root, 0o700))),
+        ),
+        Effect.mapError(
+          (cause) =>
+            new RefusedError({
+              reason: `Leaf can't make or write its folder, ${root}: ${systemErrorMessage(cause)}`,
+              cause,
+            }),
         ),
       );
 

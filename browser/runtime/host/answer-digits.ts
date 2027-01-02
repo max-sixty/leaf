@@ -8,13 +8,21 @@
 
    The digits are those the answers have as they now stand, whatever they were before a
    revision, so they read the same down the page, in another window and after a reload.
-   For a moment after a revision moves them (`MOMENT`), a press gives the answer its digit
-   stood beside before, since the user pressed what they had seen. */
+   Two things keep a digit from giving an answer the user didn't mean:
+   - For a moment after a revision moves the digits (`MOMENT`), a press gives the answer
+     its digit stood beside before, since the user pressed what they had seen.
+   - A digit whose answer stands out of the user's sight brings it into view and gives
+     nothing. The next press, made with the answer in front of them, gives it. An answer
+     that takes the user somewhere (`travels`), as to a field, shows itself. */
 import { Command, Effect, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+import { placeBox, seenRect } from "../dom/geometry.js";
 import { KeyRow } from "../dom/keyboard/key-reading.js";
 import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 import { answerDigits } from "../lib/keys.js";
+import { fitsWhole, scrollIntoView } from "../readings/landing-scroll.js";
+import { pageQueryAll } from "../readings/passages.js";
 import { questionScope } from "../state/work/source.js";
+import { Announce } from "./leaf-services.js";
 
 const Answers = Schema.Array(
   Schema.Struct({ ...KeyRow.fields, aside: Schema.optional(Schema.Boolean) }),
@@ -40,6 +48,8 @@ const DigitsMessage = UiSchema.TaggedEnum({
   Changed: {},
   Settled: {},
   Keyed: Pressed,
+  Saw: Pressed,
+  Showed: { command: Schema.String },
 });
 const DigitsEvents = UiSchema.TaggedEnum({ Pressed });
 
@@ -51,6 +61,37 @@ const Settle = Command.make(
   "AnswerDigits.settle",
   { args: {}, mode: "switch" },
   () => Effect.as(Effect.sleep(MOMENT), DigitsMessage.Settled()),
+);
+
+const hasBox = (element: Element) => {
+  const { width, height } = placeBox(element);
+  return width > 0 && height > 0;
+};
+// Whether the user sees the answer: the face of its digit or the control that gives it,
+// else the widget. Where they don't, its widget comes into view, or as much of it round
+// the answer as the window holds. One drawn nowhere has nothing to show.
+const Look = Command.make(
+  "AnswerDigits.look",
+  { args: { ...Pressed, id: Schema.String } },
+  ({ command, binding, id }) =>
+    Effect.sync(() => {
+      const named = CSS.escape(command);
+      const drawn = pageQueryAll(`#${CSS.escape(id)}`).flatMap((widget) => {
+        const answer = [
+          ...widget.querySelectorAll(
+            `[data-lf-key-for="${named}"], [data-lf-command="${named}"]`,
+          ),
+          widget,
+        ].find(hasBox);
+        return answer ? [{ widget, answer }] : [];
+      });
+      const [first] = drawn;
+      if (!first || drawn.some(({ answer }) => seenRect(answer, new Map())))
+        return DigitsMessage.Saw({ command, binding });
+      if (fitsWhole(first.widget)) scrollIntoView(first.widget, { block: "nearest" });
+      else scrollIntoView(first.answer, { block: "center" });
+      return DigitsMessage.Showed({ command });
+    }),
 );
 
 /** Gives the answers of the widget `id`, as the drawing named `of` draws them, their
@@ -87,13 +128,26 @@ export const AnswerDigits = Html.component({
     Settled: ($) => $.evolve({ before: null }),
     Keyed: ($, { command: now, binding }) => {
       const { before } = $.model;
-      // A command picked by its name has no digit to have moved.
+      // A command picked by its name has no digit to have moved, or to be out of sight.
       if (binding === null) return $.emit(DigitsEvents.Pressed({ command: now, binding }));
       const command = (before && answerAt(before, binding)) ?? now;
       const answer = $.props.answers.find((each) => each.command === command);
       if (answer?.does !== "runs") return $.model;
-      const given = $.emit(DigitsEvents.Pressed({ command, binding }));
-      return before ? given : given.evolve({ before: {} }).run(Settle.make());
+      return answer.travels
+        ? $.emit(DigitsEvents.Pressed({ command, binding }))
+        : $.run(Look.make({ command, binding, id: $.props.id }));
+    },
+    Saw: ($, pressed) => {
+      const given = $.emit(DigitsEvents.Pressed(pressed));
+      return $.model.before ? given : given.evolve({ before: {} }).run(Settle.make());
+    },
+    Showed: ($, { command }) => {
+      const title = $.props.answers.find((each) => each.command === command)?.title;
+      // The next press is made from the digits now in view.
+      const shown = $.evolve({ before: null });
+      return title === undefined
+        ? shown
+        : shown.run(Announce.make({ words: `Not chosen yet: ${title}` }));
     },
   },
   view: (h, { digits }) => {

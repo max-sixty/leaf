@@ -477,6 +477,7 @@ const groupKeys = (
               title: ELSE,
               description: joinInline(ownWords(props).map(ownName), ", "),
               when: choosing,
+              travels: true,
               message: OptionsMessage.ReachedField(),
             },
           ]

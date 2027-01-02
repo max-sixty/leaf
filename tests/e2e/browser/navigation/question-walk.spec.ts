@@ -985,6 +985,27 @@ test("a question's digits read in order down it once a revision adds an option",
   await expect(page.locator("#upgrade")).toHaveAttribute("selected", "");
 });
 
+test("a digit whose option is out of sight shows it first, and the next press picks it", async ({
+  page,
+  serve,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openPage(page, (await serve(whichFix(["hold", "upgrade"], 40))).baseUrl);
+  await page.keyboard.press("q");
+  await expect(page.locator("#ask")).toBeFocused();
+  const option = page.locator("#upgrade");
+  await expect(option).not.toBeInViewport();
+
+  await page.keyboard.press("2");
+  await expect(option).toBeInViewport({ ratio: 1 });
+  await expect(page.locator("#ask")).toBeFocused();
+  await roundTrip(page);
+  await expect(page.locator("#fix [selected]")).toHaveCount(0);
+
+  await page.keyboard.press("2");
+  await expect(option).toHaveAttribute("selected", "");
+});
+
 test("digits leave a question the user scrolled away from", async ({ page, serve }) => {
   const served = await serve(
     leafPage(

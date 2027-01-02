@@ -15,6 +15,7 @@ import { leafPage } from "../harness/serve.ts";
 import {
   compareWith,
   openPage,
+  rendered,
   select,
   sending,
   told,
@@ -284,6 +285,17 @@ test("a question settled over half-typed words stands open on them", async ({
 
   await row.click();
   await expect(field).toBeHidden();
+  // The words going on in another tab leave the group as the user folded it.
+  const other = await openPage(await page.context().newPage(), served.baseUrl);
+  await other.locator("#cards leaf-text").click();
+  await other.keyboard.press("End");
+  await other.keyboard.type("w");
+  await expect(field).toHaveJSProperty("value", "Half an answ");
+  await rendered(page);
+  expect(await row.getAttribute("aria-expanded")).toBe("false");
+  await other.close();
+  await page.bringToFront();
+
   await page.keyboard.press("g");
   await page.keyboard.press("i");
   await expect(field).toBeFocused();
@@ -292,7 +304,7 @@ test("a question settled over half-typed words stands open on them", async ({
   await page.reload();
   await waitUntilReady(page);
   await expect(field).toBeVisible();
-  await expect(field).toHaveJSProperty("value", "Half an ans");
+  await expect(field).toHaveJSProperty("value", "Half an answ");
   await expect(page.locator("#done .lf-settled")).toHaveAttribute(
     "aria-expanded",
     "false",

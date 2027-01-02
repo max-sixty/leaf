@@ -646,7 +646,6 @@ export const Options = Html.component({
     unsent: {
       provider: Draft,
       select: (_model, props) => fieldOf(groupConfig(props)),
-      onChange: (kept) => (kept?.text.trim() ? OptionsMessage.Revealed() : undefined),
     },
     leaf: {
       provider: Leaf,

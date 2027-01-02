@@ -1204,7 +1204,7 @@ test(
 <figure id="fig-1400" data-width="available">
   <div class="lf-scroll">${drawing("svg-1400", 1400)}</div>
 </figure>
-<figure id="fig-vb-880" data-width="available">
+<figure id="fig-vb-880" data-width="available" style="margin-block: 2rem">
   <div class="lf-scroll"><svg id="svg-vb-880" class="lf-drawing" viewBox="0 0 880 282" role="img" aria-label="viewBox-only drawing"><rect class="box" x="1" y="1" width="878" height="280" rx="6"/></svg></div>
   <figcaption id="cap-vb-880">viewBox-only drawing aligns with prose at its coordinate width.</figcaption>
 </figure>
@@ -1328,5 +1328,6 @@ test(
         expect(await rootOverflow(page)).toBe(0);
       });
     }
+    await expect(page.locator("#fig-vb-880")).toHaveCSS("margin-block-start", "32px");
   },
 );

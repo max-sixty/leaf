@@ -91,10 +91,6 @@ lf-table > table > caption {
       z-index: 2;
       background: var(--lf-surface);
     }
-    /* A row the keys land on stops clear of the header. */
-    lf-table > table > tbody > tr {
-      scroll-margin-block-start: calc(var(--lf-table-top) + 4rem);
-    }
   }
 }
 

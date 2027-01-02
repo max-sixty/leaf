@@ -524,12 +524,12 @@ html[data-lf-layout] {
  * sticks at the `--lf-top` it inherits; what it stands over takes that value plus its
  * height, which the header's holder passes on under a second name, since a custom
  * property cannot read itself. The stacked value goes on a box that does not itself
- * scroll, since a box that scrolls is read where it stands. A landing clears the
- * headers over a whole scroller through its `scroll-padding` and one over part of it
- * through the `scroll-margin` every box reads from the slot (surfaces.css), and the
- * runtime's reading of what is on
- * screen takes the value at each element (dom/geometry.js, `headerInset`). Registered so
- * that reading is a length. */
+ * scroll, since a box that scrolls is read where it stands. The browser's own scroll to
+ * a target clears the headers over a whole scroller through its `scroll-padding` and one
+ * over part of it through the `scroll-margin` every box reads from the slot
+ * (element-marks.css), and the runtime's reading of what is on screen takes the value at
+ * each element (dom/geometry.js, `headerInset`). Leaf's landings need no declaration
+ * (`pastKept`). Registered so that the reading is a length. */
 @property --lf-top {
   syntax: "<length>";
   inherits: true;

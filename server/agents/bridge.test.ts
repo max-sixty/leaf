@@ -495,6 +495,19 @@ await Effect.runPromise(
     }),
   );
 
+  it.effect("a bridged command says why the state home can't be made", () =>
+    Effect.gen(function* () {
+      const { at, env, fs } = yield* Workspace;
+      const file = at("a-file");
+      yield* fs.writeFileString(file, "");
+      const ran = yield* runMainProcess(["_bridge-run", "--version"], {
+        env: { ...env, XDG_STATE_HOME: file },
+      });
+      assert.strictEqual(ran.exitCode, 1);
+      assert.include(ran.stderr, `${file}/leaf`);
+    }),
+  );
+
   it.effect("a bridged command fails at once where no bridge holds the lease", () =>
     Effect.gen(function* () {
       const { env, fs } = yield* Workspace;

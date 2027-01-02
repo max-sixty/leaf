@@ -40,16 +40,20 @@ const main = async () => {
   } else if (first === "_bridge-run" || first === "_bridge-serve") {
     const [
       { BunServices },
-      { Cause, Effect, Layer, References },
+      { Cause, Effect, References },
       { runBridgeClient, runBridgeServe },
       { LiveBridgeLayer },
+      { writeFdLineQuiet },
       { runMain },
+      { sandboxRefusal },
     ] = await Promise.all([
       import("@effect/platform-bun"),
       import("effect"),
       import("./agents/bridge"),
       import("./agents/live-layer"),
+      import("./platform/fs-ops"),
       import("./platform/run-main"),
+      import("./platform/sandbox"),
     ]);
 
     const args = rawArgs.slice(1);
@@ -59,11 +63,21 @@ const main = async () => {
         const exitCode = yield* runBridgeClient(args);
         if (exitCode !== 0) process.exitCode = exitCode;
       }).pipe(
+        // Ahead of the report, since making the state home can fail too.
+        Effect.provide(LiveBridgeLayer),
         Effect.tapCause((cause) =>
-          Cause.hasInterruptsOnly(cause) ? Effect.void : Effect.logError(cause),
+          Cause.hasInterruptsOnly(cause)
+            ? Effect.void
+            : sandboxRefusal(Cause.squash(cause)).pipe(
+                Effect.flatMap((refusal) =>
+                  refusal === undefined
+                    ? Effect.logError(cause)
+                    : writeFdLineQuiet(2, `leaf: ${refusal}`),
+                ),
+              ),
         ),
         Effect.provideService(References.LogToStderr, true),
-        Effect.provide(LiveBridgeLayer.pipe(Layer.provideMerge(BunServices.layer))),
+        Effect.provide(BunServices.layer),
       ),
       { disableErrorReporting: true },
     );

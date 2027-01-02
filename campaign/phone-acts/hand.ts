@@ -3,7 +3,13 @@
  *  window just before it, and keeps a picture with the place it lands marked. */
 import fs from "node:fs";
 import path from "node:path";
-import type { Browser, CDPSession, Frame, Locator, Page } from "playwright/test";
+import type {
+  Browser,
+  CDPSession,
+  Frame,
+  Locator,
+  Page,
+} from "playwright/test";
 import { OVERLAID_KEYBOARD } from "../../tests/e2e/browser/on-screen-keyboard.ts";
 import { waitUntilReady } from "../../tests/e2e/harness/waits.ts";
 import type { ServedPage } from "../../tests/e2e/harness/serve.ts";
@@ -101,7 +107,8 @@ export class Hand {
         .evaluate(() => {
           if (window.top !== window && !document.hasFocus()) return false;
           let at: Element | null = document.activeElement;
-          while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement;
+          while (at?.shadowRoot?.activeElement)
+            at = at.shadowRoot.activeElement;
           return Boolean(
             at?.matches(
               'leaf-text, textarea, [contenteditable]:not([contenteditable="false"]), input:not([type]), input:is([type=text], [type=search], [type=number], [type=email], [type=url])',
@@ -127,7 +134,7 @@ export class Hand {
     const read = await frame.evaluate(
       ({ points, parts }) => {
         const across = (from: Element | null, selector: string) => {
-          for (let at = from; at; ) {
+          for (let at = from; at;) {
             const found = at.closest(selector);
             if (found) return found;
             const root = at.getRootNode();
@@ -163,12 +170,13 @@ export class Hand {
     const inner = new Map<number, { i: number; at: [number, number] }[]>();
     read.forEach((r, i) => {
       if (r.top === "frame")
-        inner.set(r.index, [...(inner.get(r.index) ?? []), { i, at: [r.x, r.y] }]);
+        inner.set(r.index, [
+          ...(inner.get(r.index) ?? []),
+          { i, at: [r.x, r.y] },
+        ]);
     });
     const tops = read.map((r) => (r.top === "frame" ? "page" : r.top)) as (
-      | "leaf"
-      | "page"
-      | "none"
+      "leaf" | "page" | "none"
     )[];
     for (const [index, held] of inner) {
       const handle = await frame.locator("iframe").nth(index).elementHandle();
@@ -191,7 +199,10 @@ export class Hand {
     const [across, down] = [26, 40];
     for (let i = 0; i < across; i += 1)
       for (let j = 0; j < down; j += 1)
-        points.push([((i + 0.5) * width) / across, ((j + 0.5) * height) / down]);
+        points.push([
+          ((i + 0.5) * width) / across,
+          ((j + 0.5) * height) / down,
+        ]);
     const tops = await this.#tops(this.page.mainFrame(), points);
     const leaf =
       tops.filter((top, i) => top === "leaf" && points[i]![1] < shown).length /
@@ -224,7 +235,10 @@ export class Hand {
   }
 
   /** How far from `at` a press still lands in the same control. */
-  async #hit(target: Target, at: readonly [number, number]): Promise<[number, number]> {
+  async #hit(
+    target: Target,
+    at: readonly [number, number],
+  ): Promise<[number, number]> {
     if (!("boundingBox" in target)) return [0, 0];
     const box = (await target.boundingBox())!;
     return target.evaluate(
@@ -237,10 +251,8 @@ export class Hand {
           let top = document.elementFromPoint(px, py);
           while (top) {
             if (control.contains(top) || top === control) return true;
-            const inner: Element | null | undefined = top.shadowRoot?.elementFromPoint(
-              px,
-              py,
-            );
+            const inner: Element | null | undefined =
+              top.shadowRoot?.elementFromPoint(px, py);
             if (inner && inner !== top) top = inner;
             else return false;
           }
@@ -299,7 +311,14 @@ export class Hand {
       this.dir,
       `${this.device}-${String(this.steps.length).padStart(2, "0")}.png`,
     );
-    const step: Step = { kind, what, ...(await this.look()), ...words, ...more, picture };
+    const step: Step = {
+      kind,
+      what,
+      ...(await this.look()),
+      ...words,
+      ...more,
+      picture,
+    };
     await this.page.screenshot({ path: picture, animations: "allow" });
     this.steps.push(step);
     return step;
@@ -308,7 +327,9 @@ export class Hand {
   /** Press `target`, scrolling to it first where it's out of sight or out of reach. */
   async press(what: string, target: Target, words: Words = {}) {
     await this.#aim("press", what, target, words, (x, y) =>
-      this.phone ? this.page.touchscreen.tap(x, y) : this.page.mouse.click(x, y),
+      this.phone
+        ? this.page.touchscreen.tap(x, y)
+        : this.page.mouse.click(x, y),
     );
   }
   async altPress(what: string, target: Target, words: Words = {}) {
@@ -353,7 +374,10 @@ export class Hand {
         touchPoints: [{ x, y }],
       });
       await this.page.waitForTimeout(700);
-      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await cdp.send("Input.dispatchTouchEvent", {
+        type: "touchEnd",
+        touchPoints: [],
+      });
     });
   }
   async #aim(
@@ -398,10 +422,8 @@ export class Hand {
           if (node.contains(top) || top.contains(node)) return true;
           const root = node.getRootNode();
           if (root instanceof ShadowRoot && top === root.host) return true;
-          const inner: Element | null | undefined = top.shadowRoot?.elementFromPoint(
-            own.left + dx!,
-            own.top + dy!,
-          );
+          const inner: Element | null | undefined =
+            top.shadowRoot?.elementFromPoint(own.left + dx!, own.top + dy!);
           if (!inner || inner === top) return false;
           top = inner;
         }
@@ -432,9 +454,14 @@ export class Hand {
             at !== document.body)
         ) {
           const root = at === document.documentElement;
-          const port = root ? { top: 0, height: innerHeight } : at.getBoundingClientRect();
+          const port = root
+            ? { top: 0, height: innerHeight }
+            : at.getBoundingClientRect();
           const foot = Math.min(port.top + port.height, shown);
-          const want = box.top + Math.min(box.height, 60) / 2 - (port.top + foot) / 2 * 0.8;
+          const want =
+            box.top +
+            Math.min(box.height, 60) / 2 -
+            ((port.top + foot) / 2) * 0.8;
           const room = at.scrollHeight - at.clientHeight - at.scrollTop;
           const by = Math.max(-at.scrollTop, Math.min(room, want));
           at.setAttribute("data-phone-acts-scroll", "");
@@ -444,13 +471,20 @@ export class Hand {
       return { by: 0, height: innerHeight };
     }, shown);
     if (Math.abs(need.by) >= 2) {
-      const turns = Math.max(1, Math.ceil(Math.abs(need.by) / (need.height * REACH)));
-      await this.#step("scroll", `to ${what}`, {}, { px: Math.round(need.by), turns });
+      const turns = Math.max(
+        1,
+        Math.ceil(Math.abs(need.by) / (need.height * REACH)),
+      );
+      await this.#step(
+        "scroll",
+        `to ${what}`,
+        {},
+        { px: Math.round(need.by), turns },
+      );
     }
     await target.evaluate((_node, by) => {
       const at = document.querySelector("[data-phone-acts-scroll]");
-      const scroller =
-        at ?? (document.scrollingElement as Element);
+      const scroller = at ?? (document.scrollingElement as Element);
       scroller.scrollBy({ top: by, behavior: "instant" });
       at?.removeAttribute("data-phone-acts-scroll");
     }, need.by);
@@ -468,7 +502,9 @@ export class Hand {
         const over = at.scrollWidth - at.clientWidth;
         if (over > most.over) {
           most = { over, width: at.clientWidth };
-          document.querySelectorAll("[data-phone-acts-across]").forEach((n) => n.removeAttribute("data-phone-acts-across"));
+          document
+            .querySelectorAll("[data-phone-acts-across]")
+            .forEach((n) => n.removeAttribute("data-phone-acts-across"));
           at.setAttribute("data-phone-acts-across", "");
           (window as unknown as { __across: Element }).__across = at;
         }
@@ -477,10 +513,20 @@ export class Hand {
     });
     if (box.over < 2) return;
     const turns = Math.ceil(box.over / (box.width * REACH));
-    await this.#step("scroll", `sideways over ${what}`, {}, { px: box.over, turns });
-    await target.first().evaluate(() =>
-      (window as unknown as { __across: Element }).__across.scrollBy({ left: 1e5, behavior: "instant" }),
+    await this.#step(
+      "scroll",
+      `sideways over ${what}`,
+      {},
+      { px: box.over, turns },
     );
+    await target
+      .first()
+      .evaluate(() =>
+        (window as unknown as { __across: Element }).__across.scrollBy({
+          left: 1e5,
+          behavior: "instant",
+        }),
+      );
     await this.settle(350);
   }
   /** Read down `target` to its foot, from its top at the window's top. */
@@ -500,15 +546,21 @@ export class Hand {
       )) {
         if (!/(auto|scroll)/.test(getComputedStyle(at).overflowY)) continue;
         const over = at.scrollHeight - at.clientHeight;
-        if (at.clientHeight > 60 && over > most.over) most = { over, height: at.clientHeight };
+        if (at.clientHeight > 60 && over > most.over)
+          most = { over, height: at.clientHeight };
       }
       return most;
     });
     if (box.over > 2)
-      await this.#step("scroll", what, {}, {
-        px: box.over,
-        turns: Math.ceil(box.over / (box.height * REACH)),
-      });
+      await this.#step(
+        "scroll",
+        what,
+        {},
+        {
+          px: box.over,
+          turns: Math.ceil(box.over / (box.height * REACH)),
+        },
+      );
   }
   /** Scroll the page by a distance, as someone reading on does. */
   async scroll(what: string, px: number, over?: readonly [number, number]) {
@@ -529,11 +581,17 @@ export class Hand {
           });
           await this.page.waitForTimeout(16);
         }
-        await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+        await cdp.send("Input.dispatchTouchEvent", {
+          type: "touchEnd",
+          touchPoints: [],
+        });
         await this.page.waitForTimeout(500);
         px -= (await this.page.evaluate(() => scrollY)) - was;
       }
-      await this.page.evaluate((px) => scrollBy({ top: px, behavior: "instant" }), px);
+      await this.page.evaluate(
+        (px) => scrollBy({ top: px, behavior: "instant" }),
+        px,
+      );
     } else {
       await this.page.mouse.move(x, y);
       await this.page.mouse.wheel(0, px);
@@ -550,7 +608,11 @@ export class Hand {
     await this.#step("drag", what, words, { at: [from[0], from[1]] });
     if (this.phone && this.engine === "chromium") {
       const cdp = await this.cdp();
-      const send = (type: "touchStart" | "touchMove" | "touchEnd", x?: number, y?: number) =>
+      const send = (
+        type: "touchStart" | "touchMove" | "touchEnd",
+        x?: number,
+        y?: number,
+      ) =>
         cdp.send("Input.dispatchTouchEvent", {
           type,
           touchPoints: x === undefined ? [] : [{ x, y: y! }],
@@ -592,11 +654,19 @@ export class Hand {
         async (points) => {
           const on = document.elementFromPoint(...points[0]!)!;
           for (const [i, [x, y]] of points.entries()) {
-            const type = i === 0 ? "down" : i === points.length - 1 ? "up" : "move";
+            const type =
+              i === 0 ? "down" : i === points.length - 1 ? "up" : "move";
             on.dispatchEvent(
               new PointerEvent(`pointer${type}`, {
-                bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y,
-                pointerType: "touch", isPrimary: true, pointerId: 11, buttons: type === "up" ? 0 : 1,
+                bubbles: true,
+                cancelable: true,
+                composed: true,
+                clientX: x,
+                clientY: y,
+                pointerType: "touch",
+                isPrimary: true,
+                pointerId: 11,
+                buttons: type === "up" ? 0 : 1,
               }),
             );
             await new Promise((done) => setTimeout(done, 20));
@@ -614,7 +684,10 @@ export class Hand {
         });
         await this.page.waitForTimeout(20);
       }
-      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await cdp.send("Input.dispatchTouchEvent", {
+        type: "touchEnd",
+        touchPoints: [],
+      });
     } else {
       await this.page.mouse.move(...at(0));
       await this.page.mouse.down();
@@ -627,7 +700,10 @@ export class Hand {
   /** Select `words` in `inside`: a drag of the mouse, or on a phone a hold on the first
    *  word and, for more than one, a drag of the handle that the phone draws there. */
   async select(inside: string | Locator, words: string, frame?: Frame) {
-    const held = typeof inside === "string" ? (frame ?? this.page).locator(inside) : inside;
+    const held =
+      typeof inside === "string"
+        ? (frame ?? this.page).locator(inside)
+        : inside;
     const ends = () =>
       held.first().evaluate((node, words) => {
         const text = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
@@ -653,7 +729,10 @@ export class Hand {
         const last = rects.at(-1)!;
         const own = node.getBoundingClientRect();
         return {
-          from: [first.left + 1 - own.left, first.top + first.height / 2 - own.top],
+          from: [
+            first.left + 1 - own.left,
+            first.top + first.height / 2 - own.top,
+          ],
           to: [last.right - 1 - own.left, last.top + last.height / 2 - own.top],
           height: first.height,
         };
@@ -669,10 +748,15 @@ export class Hand {
     const from: [number, number] = [box.x + at.from[0]!, box.y + at.from[1]!];
     const to: [number, number] = [box.x + at.to[0]!, box.y + at.to[1]!];
     if (!this.phone) return this.drag(`across “${words}”`, from, to);
-    await this.#step("hold", `the first word of “${words}”`, {}, {
-      at: [from[0] + 8, from[1]],
-      seen: true,
-    });
+    await this.#step(
+      "hold",
+      `the first word of “${words}”`,
+      {},
+      {
+        at: [from[0] + 8, from[1]],
+        seen: true,
+      },
+    );
     const pick = (only: string) =>
       held.first().evaluate((node, words) => {
         const text = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
@@ -719,10 +803,15 @@ export class Hand {
     await fire("pointercancel");
     await this.settle();
     if (words.includes(" ")) {
-      await this.#step("drag", `the handle to the end of “${words}”`, {}, {
-        at: to,
-        seen: true,
-      });
+      await this.#step(
+        "drag",
+        `the handle to the end of “${words}”`,
+        {},
+        {
+          at: to,
+          seen: true,
+        },
+      );
       await pick(words);
       await this.settle();
     }
@@ -736,7 +825,9 @@ export class Hand {
     await this.#step("key", key, words);
     if (send) {
       for (const one of key.split(" "))
-        await this.page.keyboard.press(/^[A-Z]$/.test(one) ? `Shift+${one}` : one);
+        await this.page.keyboard.press(
+          /^[A-Z]$/.test(one) ? `Shift+${one}` : one,
+        );
       await this.settle();
     }
   }
@@ -761,10 +852,14 @@ export async function openHand(
   served: ServedPage,
   dir: string,
   at = "",
+  /** A proposal to try the act on (`proposed/<name>.js`). */
+  proposed = process.env.PROPOSED,
 ): Promise<Hand> {
   const phone = device === "phone";
   const context = await browser.newContext({
-    viewport: phone ? { width: 390, height: 844 } : { width: 1440, height: 900 },
+    viewport: phone
+      ? { width: 390, height: 844 }
+      : { width: 1440, height: 900 },
     deviceScaleFactor: phone ? 2 : 1,
     hasTouch: phone,
     isMobile: phone,
@@ -772,6 +867,10 @@ export async function openHand(
   });
   await context.addInitScript({ path: "dev/scripts/person.js" });
   if (phone) await context.addInitScript(OVERLAID_KEYBOARD);
+  if (proposed)
+    await context.addInitScript({
+      path: `campaign/phone-acts/proposed/${proposed}.js`,
+    });
   const page = await context.newPage();
   await page.goto(served.baseUrl + at, { waitUntil: "load" });
   await waitUntilReady(page).catch(() => {});

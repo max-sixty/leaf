@@ -22,10 +22,17 @@ import { type Device, type Hand, openHand, type Step } from "./hand.ts";
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
-  options: { browser: { type: "string", default: "chromium" }, device: { type: "string" }, jobs: { type: "string", default: "4" } },
+  options: {
+    browser: { type: "string", default: "chromium" },
+    device: { type: "string" },
+    jobs: { type: "string", default: "4" },
+  },
 });
 const engine = values.browser as "chromium" | "webkit";
-const out = path.resolve(".tmp/phone-acts", engine);
+const out = path.resolve(
+  ".tmp/phone-acts",
+  process.env.PROPOSED ? `proposed-${process.env.PROPOSED}` : engine,
+);
 fs.mkdirSync(out, { recursive: true });
 const file = path.join(out, "results.json");
 export interface Result {
@@ -81,11 +88,18 @@ async function one(act: Act, device: Device) {
     const cannot = await act[device](hand);
     if (typeof cannot === "string") result.cannot = cannot;
     await hand.end();
-    fs.writeFileSync(path.join(dir, `${device}-controls.txt`), await controls(hand.page));
+    fs.writeFileSync(
+      path.join(dir, `${device}-controls.txt`),
+      await controls(hand.page),
+    );
   } catch (error) {
     result.failed = String((error as Error).message).slice(0, 700);
     await hand?.end("failed here").catch(() => {});
-    if (hand) fs.writeFileSync(path.join(dir, `${device}-controls.txt`), await controls(hand.page));
+    if (hand)
+      fs.writeFileSync(
+        path.join(dir, `${device}-controls.txt`),
+        await controls(hand.page),
+      );
   }
   if (hand) {
     result.steps = hand.steps;
@@ -114,11 +128,12 @@ async function one(act: Act, device: Device) {
   );
 }
 
-const jobs = ACTS.filter(({ id }) => !positionals.length || positionals.includes(id)).flatMap(
-  (act) =>
-    (["desk", "phone"] as const)
-      .filter((device) => !values.device || values.device === device)
-      .map((device) => () => one(act, device)),
+const jobs = ACTS.filter(
+  ({ id }) => !positionals.length || positionals.includes(id),
+).flatMap((act) =>
+  (["desk", "phone"] as const)
+    .filter((device) => !values.device || values.device === device)
+    .map((device) => () => one(act, device)),
 );
 try {
   const hands = Array.from({ length: Number(values.jobs) }, async () => {

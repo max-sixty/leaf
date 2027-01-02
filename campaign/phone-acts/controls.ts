@@ -19,9 +19,15 @@ export async function controls(page: Page): Promise<string> {
                 continue;
               const r = node.getBoundingClientRect();
               if (!r.width || r.bottom < 0 || r.top > innerHeight) continue;
-              if (!node.checkVisibility({ opacityProperty: true, visibilityProperty: true }))
+              if (
+                !node.checkVisibility({
+                  opacityProperty: true,
+                  visibilityProperty: true,
+                })
+              )
                 continue;
-              const said = node.getAttribute("aria-label") ?? node.textContent ?? "";
+              const said =
+                node.getAttribute("aria-label") ?? node.textContent ?? "";
               out.push(
                 `${node.tagName.toLowerCase()}${node.id ? "#" + node.id : ""}.${[...node.classList].join(".")} “${said.replace(/\s+/g, " ").trim().slice(0, 50)}” ${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}×${Math.round(r.height)}`,
               );

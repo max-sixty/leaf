@@ -701,9 +701,8 @@ leaf package check packages/signoff --render</code></pre>
               initial pick, it is <code>null</code> for one choice and
               <code>[]</code> for several. Until <code>action</code> is set too, the
               user hasn’t answered, whatever <code>value</code> holds. For a move,
-              <code>value</code> maps each list’s id to its elements’ ids in order. A
-              verb with no <code>record</code> has a <code>detail</code> instead of a
-              <code>value</code>.
+              <code>value</code> maps each list’s id to its elements’ ids in order. For
+              a verb with no <code>record</code>, read its <code>detail</code> instead.
             </p>
             <p id="record-elements">
               Elements inside a widget have a tag too. Declare it with
@@ -729,9 +728,9 @@ leaf package check packages/signoff --render</code></pre>
             </p>
             <p id="record-empty">
               Any use of the verb that <code>question</code> names answers the question.
-              Where picking or moving nothing is a valid answer, draw a button that
-              records an empty list. To let the user take an answer back to nothing,
-              record <code>{ value: null }</code>, and the question asks again, with
+              Where picking nothing is a valid answer, draw a button that records an
+              empty list. To let the user take an answer back to nothing, record
+              <code>{ value: null }</code>, and the question asks again, with
               <code>action</code> set and <code>value</code> <code>null</code>.
             </p>
             <p id="record-done">
@@ -897,9 +896,10 @@ h3 {
               A page can select your theme after <code>reading</code>, Leaf’s own, and
               then yours needs only what it changes. Selected alone, yours starts from
               the browser’s defaults, so it also needs
-              <code>color-scheme: light dark</code> and the <code>body</code>’s color
-              and font. <code>theme.css</code> styles what the page’s author wrote. To
-              change how a widget looks, use <code>overrides.css</code> (<a
+              <code>color-scheme: light dark</code> and the <code>body</code>’s
+              background, color and font. <code>theme.css</code> styles what the page’s
+              author wrote. To change how a widget looks, use
+              <code>overrides.css</code> (<a
                 href="#styles-stylesheet-roles"
                 >Stylesheets</a
               >).
@@ -2242,7 +2242,7 @@ export default Map satisfies WidgetComponent;</code></pre>
                 <tr id="width-column">
                   <th scope="row"><code>column</code></th>
                   <td>720px text measure, aligned to the prose start edge</td>
-                  <td><code>lf-options</code>, prose, code</td>
+                  <td><code>lf-options</code>, prose</td>
                 </tr>
                 <tr id="width-wide">
                   <th scope="row"><code>wide</code></th>
@@ -2251,15 +2251,7 @@ export default Map satisfies WidgetComponent;</code></pre>
                 </tr>
                 <tr id="width-available">
                   <th scope="row"><code>available</code></th>
-                  <td>
-                    Window width minus outer margins
-                    <lf-gloss class="note-cue"
-                      >Asymmetric<span popover
-                        >If the left and right margins differ, extends farther into the
-                        wider margin.</span
-                      ></lf-gloss
-                    >
-                  </td>
+                  <td>Window width minus outer margins</td>
                   <td><code>lf-board</code>, <code>lf-diagram</code></td>
                 </tr>
               </tbody>
@@ -2781,8 +2773,8 @@ export default Map satisfies WidgetComponent;</code></pre>
             <p id="page-tabs-what">
               An <code>lf-tabs</code> at the top of a page creates tabs like the ones on
               this page. A strip whose names fit on one line stays at the window's top
-              while the page scrolls. One tab's content is visible at a time. All tabs
-              share the page's Layout, threads, and version history.
+              while the page scrolls. All tabs share the page's Layout, threads, and
+              version history.
             </p>
             <p id="page-parts">
               Each tab can instead have its own Layout, such as a workspace in one and a

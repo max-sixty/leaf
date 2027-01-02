@@ -270,7 +270,8 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
           "they said there. A limit they set in it still holds, such as to change nothing " +
           "yet: an answer on a page settles its question and doesn't lift the limit. " +
           "Before work that an answer seems to ask for, read the user's own messages in " +
-          `that conversation (${transcript ?? `session ${cleared}`}).`
+          `that conversation (${transcript ?? `session ${cleared}`}), and where it opens ` +
+          "with this note too, in the one named there."
         );
       }, provide);
 

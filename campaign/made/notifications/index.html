@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Email defaults</title>
+<meta name="description" content="Choose which project tool emails go at once, bundled or off by default, and see the effect on one person's week.">
+<link rel="stylesheet" href="/page/styles.css">
+<script type="module" src="/page/inbox.js"></script>
+</head>
+<body>
+<main>
+  <h1>Which emails should the project tool send by default?</h1>
+  <p class="lede">Pick for each kind and watch one person’s week of email change. A kind you haven’t picked is shown as sent at once.</p>
+  <lf-playground id="email-defaults" label="Which emails should the project tool send by default?">
+    <div id="tally" role="status"><p id="total"></p><p id="intime"></p><a id="to-inbox" href="#inbox">See the inbox</a></div>
+    <div id="settings">
+      <form>
+        <div class="presets">
+          <button type="button" class="preset" id="preset-direct" commandfor="email-defaults" command="--set" value="mentions=once&amp;assignments=once&amp;comments=bundle&amp;due=bundle&amp;status=off&amp;summary=once"><b class="lf-recommended">Requests at once</b><small>Mentions and assignments ask Noor to act. The weekly summary covers status.</small></button>
+          <button type="button" class="preset" id="preset-bundled" commandfor="email-defaults" command="--set" value="mentions=bundle&amp;assignments=bundle&amp;comments=bundle&amp;due=bundle&amp;status=bundle&amp;summary=bundle"><b>Everything bundled</b><small>Fewest emails with nothing turned off. Requests can arrive too late.</small></button>
+        </div>
+        <div class="row" id="row-mentions" role="radiogroup" aria-labelledby="name-mentions">
+          <div><span class="name" id="name-mentions">Mentions</span><p id="effect-mentions"></p></div>
+          <div class="seg"><label id="mentions-once" class="a"><input type="radio" name="mentions" value="once" required aria-describedby="effect-mentions"> At once</label><label id="mentions-bundle" class="b"><input type="radio" name="mentions" value="bundle" required aria-describedby="effect-mentions"> Bundled</label><label id="mentions-off" class="o"><input type="radio" name="mentions" value="off" required aria-describedby="effect-mentions"> Off</label></div>
+        </div>
+        <div class="row" id="row-assignments" role="radiogroup" aria-labelledby="name-assignments">
+          <div><span class="name" id="name-assignments">Assignments</span><p id="effect-assignments"></p></div>
+          <div class="seg"><label id="assignments-once" class="a"><input type="radio" name="assignments" value="once" required aria-describedby="effect-assignments"> At once</label><label id="assignments-bundle" class="b"><input type="radio" name="assignments" value="bundle" required aria-describedby="effect-assignments"> Bundled</label><label id="assignments-off" class="o"><input type="radio" name="assignments" value="off" required aria-describedby="effect-assignments"> Off</label></div>
+        </div>
+        <div class="row" id="row-comments" role="radiogroup" aria-labelledby="name-comments">
+          <div><span class="name" id="name-comments">Comments on things you follow</span><p id="effect-comments"></p></div>
+          <div class="seg"><label id="comments-once" class="a"><input type="radio" name="comments" value="once" required aria-describedby="effect-comments"> At once</label><label id="comments-bundle" class="b"><input type="radio" name="comments" value="bundle" required aria-describedby="effect-comments"> Bundled</label><label id="comments-off" class="o"><input type="radio" name="comments" value="off" required aria-describedby="effect-comments"> Off</label></div>
+        </div>
+        <div class="row" id="row-due" role="radiogroup" aria-labelledby="name-due">
+          <div><span class="name" id="name-due">Due dates</span><p id="effect-due"></p></div>
+          <div class="seg"><label id="due-once" class="a"><input type="radio" name="due" value="once" required aria-describedby="effect-due"> At once</label><label id="due-bundle" class="b"><input type="radio" name="due" value="bundle" required aria-describedby="effect-due"> Bundled</label><label id="due-off" class="o"><input type="radio" name="due" value="off" required aria-describedby="effect-due"> Off</label></div>
+        </div>
+        <div class="row" id="row-status" role="radiogroup" aria-labelledby="name-status">
+          <div><span class="name" id="name-status">Status changes</span><p id="effect-status"></p></div>
+          <div class="seg"><label id="status-once" class="a"><input type="radio" name="status" value="once" required aria-describedby="effect-status"> At once</label><label id="status-bundle" class="b"><input type="radio" name="status" value="bundle" required aria-describedby="effect-status"> Bundled</label><label id="status-off" class="o"><input type="radio" name="status" value="off" required aria-describedby="effect-status"> Off</label></div>
+        </div>
+        <div class="row" id="row-summary" role="radiogroup" aria-labelledby="name-summary">
+          <div><span class="name" id="name-summary">Weekly summary</span><p id="effect-summary"></p></div>
+          <div class="seg"><label id="summary-once" class="a"><input type="radio" name="summary" value="once" required aria-describedby="effect-summary"> At once</label><label id="summary-bundle" class="b"><input type="radio" name="summary" value="bundle" required aria-describedby="effect-summary"> Bundled</label><label id="summary-off" class="o"><input type="radio" name="summary" value="off" required aria-describedby="effect-summary"> Off</label></div>
+        </div>
+        <div class="row" id="row-rhythm" role="radiogroup" aria-labelledby="name-rhythm">
+          <div><span class="name" id="name-rhythm">When bundles go out</span><p>Weekdays only</p></div>
+          <div class="seg"><label id="rhythm-daily"><input type="radio" name="rhythm" value="daily" checked> 8:30</label><label id="rhythm-twice"><input type="radio" name="rhythm" value="twice"> 8:30 and 15:00</label></div>
+        </div>
+        <div class="code"><label for="code-place">Where is the tool’s code? I need it to build this.</label><input id="code-place" name="code" type="text" placeholder="Folder or repository link (you can send it later)" autocomplete="off"></div>
+        <div class="send"><button class="go" id="send-defaults">Build these defaults</button><button type="reset" id="reset-defaults">Reset</button><span id="left"></span></div>
+      </form>
+    </div>
+    <section id="inbox" aria-labelledby="inbox-name">
+      <header><h2 id="inbox-name">Noor Haddad’s inbox</h2><p>An invented person, running a library reopening with five colleagues. Only the tool’s emails are shown.</p></header>
+      <div id="mail-box" data-scrollable="start" tabindex="0" role="region" aria-label="Noor’s week of email"><div id="mail-list"></div></div>
+    </section>
+  </lf-playground>
+  <section id="rules">
+    <h2>What I’ve assumed</h2>
+    <ul>
+      <li id="rule-data">I made up this week, including which messages are urgent. Trust it for how the choices trade off, not for how many emails your users get.</li>
+      <li id="rule-one">All bundled kinds share one email. If nothing is waiting, no bundle is sent.</li>
+      <li id="rule-mention">A comment that mentions you counts as a mention only, so it never sends two emails.</li>
+      <li id="rule-due">Due date reminders are created at 8:00, so the 8:30 bundle delays them by half an hour.</li>
+      <li id="rule-summary">The weekly summary is made on Monday at 8:00. “At once” sends it as its own email, and “Bundled” puts it in Monday’s bundle.</li>
+      <li id="rule-keep">These are defaults. Anyone who has already changed their own settings keeps them.</li>
+    </ul>
+  </section>
+</main>
+</body>
+</html>

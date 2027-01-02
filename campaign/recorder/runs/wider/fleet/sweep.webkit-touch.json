@@ -1,0 +1,7115 @@
+[
+ {
+  "what": "a row",
+  "act": "hold",
+  "faults": 0,
+  "ended": "iframe Docs sweep",
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:5>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:2>button.lf-row:1",
+   "name": "Docs sweep Rewording the install page",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Docs sweep",
+   "box": [
+    6,
+    417.6875,
+    263,
+    52.96875
+   ]
+  },
+  "style": "hold",
+  "route": "touch",
+  "aimed": {
+   "control": "Docs sweep Rewording the install page",
+   "row": "Docs sweep",
+   "key": "0009000900090009000900090009000900090009000900090009000900090009",
+   "in": null
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 6844,
+   "control": "Docs sweep Rewording the install page",
+   "row": "Docs sweep",
+   "key": "0009000900090009000900090009000900090009000900090009000900090009",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 6908,
+    "control": "Docs sweep Rewording the install page",
+    "row": "Docs sweep",
+    "key": "0009000900090009000900090009000900090009000900090009000900090009",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-ribbon:1>button.lf-btn:2",
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:1>iframe.lf-fleet-frame:2"
+  ],
+  "found": [
+   {
+    "kind": "aim-gone",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     91,
+     93
+    ],
+    "from": 434,
+    "until": null,
+    "name": "Docs sweep Rewording the install page",
+    "why": {},
+    "says": "the control went as it was used"
+   },
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     91,
+     93
+    ],
+    "from": 434,
+    "until": null,
+    "to": "Docs sweep",
+    "had": "Ship the importer release",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 1009,
+  "point": [
+   96,
+   444.171875
+  ],
+  "marks": [
+   [
+    64,
+    "go"
+   ],
+   [
+    155,
+    "down"
+   ],
+   [
+    157,
+    "up"
+   ]
+  ],
+  "frames": 25,
+  "watched": 515,
+  "worst": 17,
+  "hit": [
+   [
+    498,
+    "none"
+   ]
+  ]
+ },
+ {
+  "what": "a row",
+  "act": "agent",
+  "faults": 0,
+  "ended": "iframe Docs sweep",
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:5>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:2>button.lf-row:1",
+   "name": "Docs sweep Rewording the install page",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Docs sweep",
+   "box": [
+    6,
+    417.6875,
+    263,
+    52.96875
+   ]
+  },
+  "style": "hold",
+  "route": "touch",
+  "aimed": {
+   "control": "Docs sweep Rewording the install page",
+   "row": "Docs sweep",
+   "key": "0009000900090009000900090009000900090009000900090009000900090009",
+   "in": null
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 9684,
+   "control": "Docs sweep Rewording the install page",
+   "row": "Docs sweep",
+   "key": "0009000900090009000900090009000900090009000900090009000900090009",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 9787,
+    "control": "Docs sweep Rewording the install page",
+    "row": "Docs sweep",
+    "key": "0009000900090009000900090009000900090009000900090009000900090009",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-ribbon:1>button.lf-btn:2",
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:1>iframe.lf-fleet-frame:2"
+  ],
+  "found": [
+   {
+    "kind": "aim-gone",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     2260,
+     2265
+    ],
+    "from": 2967,
+    "until": null,
+    "name": "Docs sweep Rewording the install page",
+    "why": {},
+    "says": "the control went as it was used"
+   },
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     2260,
+     2265
+    ],
+    "from": 2967,
+    "until": null,
+    "to": "Docs sweep",
+    "had": "Ship the importer release",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 3550,
+  "point": [
+   96,
+   444.171875
+  ],
+  "marks": [
+   [
+    66,
+    "go"
+   ],
+   [
+    2326,
+    "down"
+   ],
+   [
+    2331,
+    "up"
+   ]
+  ],
+  "frames": 70,
+  "watched": 515,
+  "worst": 26,
+  "hit": [
+   [
+    3033,
+    "none"
+   ]
+  ]
+ },
+ {
+  "what": "a row under a session",
+  "act": "hold",
+  "faults": 0,
+  "ended": "iframe Importer schema",
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:3>button.lf-row:1",
+   "name": "Importer schema",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Importer schema",
+   "box": [
+    32,
+    236.96875,
+    237,
+    44
+   ]
+  },
+  "style": "hold",
+  "route": "touch",
+  "aimed": {
+   "control": "Importer schema",
+   "row": "Importer schema",
+   "key": "0002000200020002000200020002000200020002000200020002000200020002",
+   "in": null
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 6442,
+   "control": "Importer schema",
+   "row": "Importer schema",
+   "key": "0002000200020002000200020002000200020002000200020002000200020002",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 6517,
+    "control": "Importer schema",
+    "row": "Importer schema",
+    "key": "0002000200020002000200020002000200020002000200020002000200020002",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-ribbon:1>button.lf-btn:2",
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:1>iframe.lf-fleet-frame:2"
+  ],
+  "found": [
+   {
+    "kind": "aim-gone",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     92,
+     94
+    ],
+    "from": 816,
+    "until": null,
+    "name": "Importer schema",
+    "why": {},
+    "says": "the control went as it was used"
+   },
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     92,
+     94
+    ],
+    "from": 816,
+    "until": null,
+    "to": "Importer schema",
+    "had": "Ship the importer release",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 1292,
+  "point": [
+   122,
+   258.96875
+  ],
+  "marks": [
+   [
+    66,
+    "go"
+   ],
+   [
+    158,
+    "down"
+   ],
+   [
+    160,
+    "up"
+   ]
+  ],
+  "frames": 30,
+  "watched": 515,
+  "worst": 26,
+  "hit": [
+   [
+    882,
+    "none"
+   ]
+  ]
+ },
+ {
+  "what": "a row under a session",
+  "act": "agent",
+  "faults": 0,
+  "ended": "iframe Importer schema",
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:3>button.lf-row:1",
+   "name": "Importer schema",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Importer schema",
+   "box": [
+    32,
+    236.96875,
+    237,
+    44
+   ]
+  },
+  "style": "hold",
+  "route": "touch",
+  "aimed": {
+   "control": "Importer schema",
+   "row": "Importer schema",
+   "key": "0002000200020002000200020002000200020002000200020002000200020002",
+   "in": null
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 9262,
+   "control": "Importer schema",
+   "row": "Importer schema",
+   "key": "0002000200020002000200020002000200020002000200020002000200020002",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 9408,
+    "control": "Importer schema",
+    "row": "Importer schema",
+    "key": "0002000200020002000200020002000200020002000200020002000200020002",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-ribbon:1>button.lf-btn:2",
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:1>iframe.lf-fleet-frame:2"
+  ],
+  "found": [
+   {
+    "kind": "aim-gone",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1676,
+     1679
+    ],
+    "from": 2635,
+    "until": null,
+    "name": "Importer schema",
+    "why": {},
+    "says": "the control went as it was used"
+   },
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1676,
+     1679
+    ],
+    "from": 2635,
+    "until": null,
+    "to": "Importer schema",
+    "had": "Ship the importer release",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 3326,
+  "point": [
+   122,
+   258.96875
+  ],
+  "marks": [
+   [
+    79,
+    "go"
+   ],
+   [
+    1755,
+    "down"
+   ],
+   [
+    1758,
+    "up"
+   ]
+  ],
+  "frames": 67,
+  "watched": 515,
+  "worst": 48,
+  "hit": [
+   [
+    2714,
+    "none"
+   ]
+  ]
+ },
+ {
+  "what": "the shown page's row",
+  "act": "hold",
+  "faults": 0,
+  "ended": "iframe Ship the importer release",
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:2>button.lf-row:1",
+   "name": "Ship the importer release 1",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Ship the importer release",
+   "box": [
+    32,
+    191.96875,
+    237,
+    44
+   ]
+  },
+  "style": "hold",
+  "route": "touch",
+  "aimed": {
+   "control": "Ship the importer release 1",
+   "row": "Ship the importer release",
+   "key": "a2749696a7edd8e0bc5e5213e6fc5c959ba96ee0965dce90789df16b5382b36d",
+   "in": null
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 13175,
+   "control": "Ship the importer release 1",
+   "row": "Ship the importer release",
+   "key": "a2749696a7edd8e0bc5e5213e6fc5c959ba96ee0965dce90789df16b5382b36d",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 13311,
+    "control": "Ship the importer release 1",
+    "row": "Ship the importer release",
+    "key": "a2749696a7edd8e0bc5e5213e6fc5c959ba96ee0965dce90789df16b5382b36d",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-ribbon:1>button.lf-btn:2",
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:1>iframe.lf-fleet-frame:1"
+  ],
+  "found": [
+   {
+    "kind": "aim-gone",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     109,
+     135
+    ],
+    "from": 679,
+    "until": null,
+    "name": "Ship the importer release 1",
+    "why": {},
+    "says": "the control went as it was used"
+   },
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     109,
+     135
+    ],
+    "from": 679,
+    "until": null,
+    "to": "Ship the importer release",
+    "had": "Ship the importer release",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 1500,
+  "point": [
+   122,
+   213.96875
+  ],
+  "marks": [
+   [
+    69,
+    "go"
+   ],
+   [
+    178,
+    "down"
+   ],
+   [
+    204,
+    "up"
+   ]
+  ],
+  "frames": 27,
+  "watched": 514,
+  "worst": 154,
+  "hit": [
+   [
+    748,
+    "none"
+   ]
+  ]
+ },
+ {
+  "what": "the shown page's row",
+  "act": "agent",
+  "faults": 0,
+  "ended": "iframe Ship the importer release",
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:2>button.lf-row:1",
+   "name": "Ship the importer release 1",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Ship the importer release",
+   "box": [
+    32,
+    191.96875,
+    237,
+    44
+   ]
+  },
+  "style": "hold",
+  "route": "touch",
+  "aimed": {
+   "control": "Ship the importer release 1",
+   "row": "Ship the importer release",
+   "key": "a2749696a7edd8e0bc5e5213e6fc5c959ba96ee0965dce90789df16b5382b36d",
+   "in": null
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 9252,
+   "control": "Ship the importer release 1",
+   "row": "Ship the importer release",
+   "key": "a2749696a7edd8e0bc5e5213e6fc5c959ba96ee0965dce90789df16b5382b36d",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 9443,
+    "control": "Ship the importer release 1",
+    "row": "Ship the importer release",
+    "key": "a2749696a7edd8e0bc5e5213e6fc5c959ba96ee0965dce90789df16b5382b36d",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-ribbon:1>button.lf-btn:2",
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:1>iframe.lf-fleet-frame:1"
+  ],
+  "found": [
+   {
+    "kind": "aim-gone",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1892,
+     1902
+    ],
+    "from": 2839,
+    "until": null,
+    "name": "Ship the importer release 1",
+    "why": {},
+    "says": "the control went as it was used"
+   },
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1892,
+     1902
+    ],
+    "from": 2839,
+    "until": null,
+    "to": "Ship the importer release",
+    "had": "Ship the importer release",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 3785,
+  "point": [
+   122,
+   213.96875
+  ],
+  "marks": [
+   [
+    83,
+    "go"
+   ],
+   [
+    1975,
+    "down"
+   ],
+   [
+    1985,
+    "up"
+   ]
+  ],
+  "frames": 53,
+  "watched": 514,
+  "worst": 117,
+  "hit": [
+   [
+    2922,
+    "none"
+   ]
+  ]
+ },
+ {
+  "what": "a row's ···",
+  "act": "hold",
+  "faults": 0,
+  "ended": "button Details and actions for Docs sweep",
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:5>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:2>span.lf-fleet-more-slot:1>button.lf-symbol-action:1",
+   "name": "Details and actions for Docs sweep",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": false,
+   "opens": true,
+   "row": "Docs sweep",
+   "box": [
+    225,
+    421.171875,
+    44,
+    44
+   ]
+  },
+  "style": "hold",
+  "route": "touch",
+  "aimed": {
+   "control": "Details and actions for Docs sweep",
+   "row": "Docs sweep",
+   "key": "0009000900090009000900090009000900090009000900090009000900090009",
+   "in": null
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 12341,
+   "control": "Details and actions for Docs sweep",
+   "row": "Docs sweep",
+   "key": "0009000900090009000900090009000900090009000900090009000900090009",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 12480,
+    "control": "Details and actions for Docs sweep",
+    "row": "Docs sweep",
+    "key": "0009000900090009000900090009000900090009000900090009000900090009",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-ribbon:1>button.lf-btn:2",
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:5>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:2>span.lf-fleet-more-slot:1>button.lf-symbol-action:1"
+  ],
+  "found": [],
+  "ms": 3454,
+  "point": [
+   247,
+   443.171875
+  ],
+  "marks": [
+   [
+    86,
+    "go"
+   ],
+   [
+    202,
+    "down"
+   ],
+   [
+    205,
+    "up"
+   ]
+  ],
+  "frames": 32,
+  "watched": 515,
+  "worst": 133,
+  "hit": [
+   [
+    777,
+    "target"
+   ]
+  ]
+ },
+ {
+  "what": "a row's ···",
+  "act": "agent",
+  "faults": 0,
+  "ended": "button Details and actions for Docs sweep",
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:5>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:2>span.lf-fleet-more-slot:1>button.lf-symbol-action:1",
+   "name": "Details and actions for Docs sweep",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": false,
+   "opens": true,
+   "row": "Docs sweep",
+   "box": [
+    225,
+    421.171875,
+    44,
+    44
+   ]
+  },
+  "style": "hold",
+  "route": "touch",
+  "aimed": {
+   "control": "Details and actions for Docs sweep",
+   "row": "Docs sweep",
+   "key": "0009000900090009000900090009000900090009000900090009000900090009",
+   "in": null
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 11805,
+   "control": "Details and actions for Docs sweep",
+   "row": "Docs sweep",
+   "key": "0009000900090009000900090009000900090009000900090009000900090009",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 11887,
+    "control": "Details and actions for Docs sweep",
+    "row": "Docs sweep",
+    "key": "0009000900090009000900090009000900090009000900090009000900090009",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-ribbon:1>button.lf-btn:2",
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:5>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:2>span.lf-fleet-more-slot:1>button.lf-symbol-action:1"
+  ],
+  "found": [
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1526,
+     1529
+    ],
+    "from": 2067,
+    "until": 2731,
+    "for": 664,
+    "was": [
+     0.45
+    ],
+    "became": [
+     0.4
+    ],
+    "count": 1,
+    "where": [
+     "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l_-pop-0009000900090009000900090009000900090009000900090009000900090009>div.lf-fleet-pop-head:1>div.lf-fleet-pop-status:3>span.lf-fleet-mark:1>svg.lf-fleet-halo:1"
+    ],
+    "names": [],
+    "box": [
+     13,
+     514.5,
+     20.5,
+     20.5
+    ],
+    "says": "faded and came back"
+   }
+  ],
+  "ms": 4171,
+  "point": [
+   247,
+   443.171875
+  ],
+  "marks": [
+   [
+    163,
+    "go"
+   ],
+   [
+    1689,
+    "down"
+   ],
+   [
+    1692,
+    "up"
+   ]
+  ],
+  "frames": 80,
+  "watched": 515,
+  "worst": 112,
+  "hit": [
+   [
+    2058,
+    "target"
+   ]
+  ]
+ },
+ {
+  "what": "a finished row's ×",
+  "act": "hold",
+  "faults": 0,
+  "ended": "button End Spare 1",
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:3>button.lf-symbol-action:2",
+   "name": "End Spare 1",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": false,
+   "opens": false,
+   "row": "Spare 1",
+   "box": [
+    181,
+    417.53125,
+    44,
+    52.96875
+   ]
+  },
+  "style": "hold",
+  "route": "touch",
+  "aimed": {
+   "control": "End Spare 1",
+   "row": "Spare 1",
+   "key": "003d003d003d003d003d003d003d003d003d003d003d003d003d003d003d003d",
+   "in": null
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 11569,
+   "control": "End Spare 1",
+   "row": "Spare 1",
+   "key": "003d003d003d003d003d003d003d003d003d003d003d003d003d003d003d003d",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 11847,
+    "control": "End Spare 1",
+    "row": "Spare 1",
+    "key": "003d003d003d003d003d003d003d003d003d003d003d003d003d003d003d003d",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-ribbon:1>button.lf-btn:2",
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:3>button.lf-symbol-action:2"
+  ],
+  "found": [
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     143,
+     176
+    ],
+    "from": 741,
+    "until": 1367,
+    "for": 626,
+    "was": [
+     0.4
+    ],
+    "became": [
+     0.45
+    ],
+    "count": 8,
+    "where": [
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1>div.lf-fleet-row-main:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1",
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>button.lf-row:1>div.lf-fleet-row-main:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1",
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:3>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:2>button.lf-row:1>div.lf-fleet-row-main:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1",
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:3>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>button.lf-row:1>div.lf-fleet-row-main:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1"
+    ],
+    "names": [],
+    "box": [
+     10.5,
+     -760,
+     16.5,
+     16.5
+    ],
+    "says": "faded and came back"
+   }
+  ],
+  "ms": 2957,
+  "point": [
+   203,
+   444.015625
+  ],
+  "marks": [
+   [
+    136,
+    "go"
+   ],
+   [
+    279,
+    "down"
+   ],
+   [
+    312,
+    "up"
+   ]
+  ],
+  "frames": 11,
+  "watched": 514,
+  "worst": 195,
+  "hit": [
+   [
+    877,
+    "target"
+   ]
+  ]
+ },
+ {
+  "what": "a finished row's ×",
+  "act": "agent",
+  "faults": 0,
+  "ended": "button End Spare 2",
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:4>button.lf-symbol-action:2",
+   "name": "End Spare 2",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": false,
+   "opens": false,
+   "row": "Spare 2",
+   "box": [
+    181,
+    417.5,
+    44,
+    52.96875
+   ]
+  },
+  "style": "hold",
+  "route": "touch",
+  "aimed": {
+   "control": "End Spare 2",
+   "row": "Spare 2",
+   "key": "003e003e003e003e003e003e003e003e003e003e003e003e003e003e003e003e",
+   "in": null
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 13918,
+   "control": "End Spare 2",
+   "row": "Spare 2",
+   "key": "003e003e003e003e003e003e003e003e003e003e003e003e003e003e003e003e",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 14087,
+    "control": "End Spare 2",
+    "row": "Spare 2",
+    "key": "003e003e003e003e003e003e003e003e003e003e003e003e003e003e003e003e",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-ribbon:1>button.lf-btn:2",
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:4>button.lf-symbol-action:2"
+  ],
+  "found": [],
+  "ms": 4737,
+  "point": [
+   203,
+   443.984375
+  ],
+  "marks": [
+   [
+    97,
+    "go"
+   ],
+   [
+    2520,
+    "down"
+   ],
+   [
+    2532,
+    "up"
+   ]
+  ],
+  "frames": 71,
+  "watched": 514,
+  "worst": 198,
+  "hit": [
+   [
+    3050,
+    "target"
+   ]
+  ]
+ },
+ {
+  "what": "the Summary's row",
+  "act": "hold",
+  "faults": 0,
+  "ended": "section Summary",
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-row-shell:1",
+   "name": "Summary 4",
+   "setting": "",
+   "tag": "div",
+   "type": "",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": null,
+   "box": [
+    6,
+    44,
+    263,
+    44
+   ]
+  },
+  "style": "hold",
+  "route": "touch",
+  "aimed": {
+   "control": "Summary 4",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 9574,
+   "control": "Summary 4",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 9783,
+    "control": "Summary 4",
+    "row": null,
+    "key": null,
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-ribbon:1>button.lf-btn:2",
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:2>section.lf-fleet-summary:1"
+  ],
+  "found": [
+   {
+    "kind": "aim-gone",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     133,
+     171
+    ],
+    "from": 1875,
+    "until": null,
+    "name": "Summary 4",
+    "why": {},
+    "says": "the control went as it was used"
+   },
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     133,
+     171
+    ],
+    "from": 1875,
+    "until": null,
+    "to": "Summary",
+    "had": "Ship the importer release",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 2626,
+  "point": [
+   96,
+   66
+  ],
+  "marks": [
+   [
+    72,
+    "go"
+   ],
+   [
+    205,
+    "down"
+   ],
+   [
+    243,
+    "up"
+   ]
+  ],
+  "frames": 21,
+  "watched": 582,
+  "worst": 70,
+  "hit": [
+   [
+    1947,
+    "none"
+   ]
+  ]
+ },
+ {
+  "what": "the Summary's row",
+  "act": "agent",
+  "faults": 0,
+  "ended": "section Summary",
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-row-shell:1",
+   "name": "Summary 4",
+   "setting": "",
+   "tag": "div",
+   "type": "",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": null,
+   "box": [
+    6,
+    44,
+    263,
+    44
+   ]
+  },
+  "style": "hold",
+  "route": "touch",
+  "aimed": {
+   "control": "Summary 4",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 11830,
+   "control": "Summary 4",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 11909,
+    "control": "Summary 4",
+    "row": null,
+    "key": null,
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-ribbon:1>button.lf-btn:2",
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:2>section.lf-fleet-summary:1"
+  ],
+  "found": [
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "pointing",
+    "press": [
+     1957,
+     1961
+    ],
+    "from": 85,
+    "until": 341,
+    "for": 256,
+    "was": [
+     0.45
+    ],
+    "became": [
+     0.5
+    ],
+    "count": 8,
+    "where": [
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1>div.lf-fleet-row-main:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1",
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>button.lf-row:1>div.lf-fleet-row-main:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1",
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:3>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:2>button.lf-row:1>div.lf-fleet-row-main:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1",
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:3>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>button.lf-row:1>div.lf-fleet-row-main:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1"
+    ],
+    "names": [],
+    "box": [
+     9,
+     144,
+     20.5,
+     20.5
+    ],
+    "says": "faded and came back"
+   },
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "pointing",
+    "press": [
+     1957,
+     1961
+    ],
+    "from": 341,
+    "until": 1691,
+    "for": 1350,
+    "was": [
+     0.5
+    ],
+    "became": [
+     0.45
+    ],
+    "count": 8,
+    "where": [
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1>div.lf-fleet-row-main:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1",
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>button.lf-row:1>div.lf-fleet-row-main:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1",
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:3>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:2>button.lf-row:1>div.lf-fleet-row-main:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1",
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:3>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>button.lf-row:1>div.lf-fleet-row-main:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1"
+    ],
+    "names": [],
+    "box": [
+     9,
+     144,
+     20.5,
+     20.5
+    ],
+    "says": "faded and came back"
+   },
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "pointing",
+    "press": [
+     1957,
+     1961
+    ],
+    "from": 621,
+    "until": 1564,
+    "for": 943,
+    "was": [
+     0.45
+    ],
+    "became": [
+     0.4
+    ],
+    "count": 8,
+    "where": [
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1>div.lf-fleet-row-main:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1",
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>button.lf-row:1>div.lf-fleet-row-main:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1",
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:3>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:2>button.lf-row:1>div.lf-fleet-row-main:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1",
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:3>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>button.lf-row:1>div.lf-fleet-row-main:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1"
+    ],
+    "names": [],
+    "box": [
+     9,
+     144,
+     20.5,
+     20.5
+    ],
+    "says": "faded and came back"
+   },
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "pointing",
+    "press": [
+     1957,
+     1961
+    ],
+    "from": 1691,
+    "until": 1937,
+    "for": 246,
+    "was": [
+     0.45
+    ],
+    "became": [
+     0.5
+    ],
+    "count": 8,
+    "where": [
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1>div.lf-fleet-row-main:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1",
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>button.lf-row:1>div.lf-fleet-row-main:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1",
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:3>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:2>button.lf-row:1>div.lf-fleet-row-main:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1",
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:3>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>button.lf-row:1>div.lf-fleet-row-main:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1"
+    ],
+    "names": [],
+    "box": [
+     9,
+     144,
+     20.5,
+     20.5
+    ],
+    "says": "faded and came back"
+   },
+   {
+    "kind": "aim-gone",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1957,
+     1961
+    ],
+    "from": 3791,
+    "until": null,
+    "name": "Summary 4",
+    "why": {},
+    "says": "the control went as it was used"
+   },
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1957,
+     1961
+    ],
+    "from": 3791,
+    "until": null,
+    "to": "Summary",
+    "had": "Ship the importer release",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 4337,
+  "point": [
+   96,
+   66
+  ],
+  "marks": [
+   [
+    71,
+    "go"
+   ],
+   [
+    2028,
+    "down"
+   ],
+   [
+    2032,
+    "up"
+   ]
+  ],
+  "frames": 46,
+  "watched": 582,
+  "worst": 43,
+  "hit": [
+   [
+    3862,
+    "none"
+   ]
+  ]
+ },
+ {
+  "what": "Find",
+  "act": "hold",
+  "faults": 1,
+  "ended": "input Find a page",
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-rail-head:1>div.lf-fleet-tools:2>button.lf-symbol-action:1",
+   "name": "Find a page",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": false,
+   "opens": false,
+   "row": null,
+   "box": [
+    137,
+    7.5,
+    44,
+    28
+   ]
+  },
+  "style": "hold",
+  "route": "touch",
+  "aimed": {
+   "control": "Find a page",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 9155,
+   "control": "Find a page",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 9283,
+    "control": "Find a page",
+    "row": null,
+    "key": null,
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-ribbon:1>button.lf-btn:2",
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-rail-head:1>div.lf-fleet-search-wrap:1>div.lf-search-field:1>input.lf-search-input:1"
+  ],
+  "found": [
+   {
+    "kind": "aim-moves",
+    "sure": true,
+    "phase": "after",
+    "press": [
+     105,
+     117
+    ],
+    "from": 665,
+    "until": null,
+    "by": [
+     88,
+     0
+    ],
+    "others": 0,
+    "most": 0,
+    "why": {},
+    "box": [
+     225,
+     7.5,
+     44,
+     28
+    ],
+    "says": "what the user is aiming at moved"
+   },
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     105,
+     117
+    ],
+    "from": 665,
+    "until": null,
+    "to": "Find a page",
+    "had": "Ship the importer release",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 1731,
+  "point": [
+   159,
+   21.5
+  ],
+  "marks": [
+   [
+    66,
+    "go"
+   ],
+   [
+    171,
+    "down"
+   ],
+   [
+    183,
+    "up"
+   ]
+  ],
+  "frames": 29,
+  "watched": 518,
+  "worst": 43,
+  "hit": [
+   [
+    731,
+    "control Find a page"
+   ]
+  ]
+ },
+ {
+  "what": "Find",
+  "act": "agent",
+  "faults": 0,
+  "ended": "input Find a page",
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-rail-head:1>div.lf-fleet-tools:2>button.lf-symbol-action:1",
+   "name": "Find a page",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": false,
+   "opens": false,
+   "row": null,
+   "box": [
+    137,
+    7.5,
+    44,
+    28
+   ]
+  },
+  "style": "hold",
+  "route": "touch",
+  "aimed": {
+   "control": "Find a page",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 12351,
+   "control": "Find a page",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 12573,
+    "control": "Find a page",
+    "row": null,
+    "key": null,
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-ribbon:1>button.lf-btn:2",
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-rail-head:1>div.lf-fleet-search-wrap:1>div.lf-search-field:1>input.lf-search-input:1"
+  ],
+  "found": [
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "pointing",
+    "press": [
+     2053,
+     2067
+    ],
+    "from": 189,
+    "until": 940,
+    "for": 751,
+    "was": [
+     0.45
+    ],
+    "became": [
+     0.4
+    ],
+    "count": 8,
+    "where": [
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1>div.lf-fleet-row-main:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1",
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>button.lf-row:1>div.lf-fleet-row-main:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1",
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:3>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:2>button.lf-row:1>div.lf-fleet-row-main:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1",
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:3>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>button.lf-row:1>div.lf-fleet-row-main:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1"
+    ],
+    "names": [],
+    "box": [
+     8,
+     143.5,
+     21.5,
+     21.5
+    ],
+    "says": "faded and came back"
+   },
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "pointing",
+    "press": [
+     2053,
+     2067
+    ],
+    "from": 421,
+    "until": 766,
+    "for": 345,
+    "was": [
+     0.4
+    ],
+    "became": [
+     0.35
+    ],
+    "count": 3,
+    "where": [
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:5>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:2>button.lf-row:1>div.lf-fleet-row-main:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1",
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:5>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:3>button.lf-row:1>div.lf-fleet-row-main:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1",
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:5>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:4>button.lf-row:1>div.lf-fleet-row-main:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1"
+    ],
+    "names": [],
+    "box": [
+     8,
+     1010,
+     21.5,
+     21.5
+    ],
+    "says": "faded and came back"
+   },
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "pointing",
+    "press": [
+     2053,
+     2067
+    ],
+    "from": 513,
+    "until": 766,
+    "for": 253,
+    "was": [
+     0.4
+    ],
+    "became": [
+     0.35
+    ],
+    "count": 5,
+    "where": [
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1>div.lf-fleet-row-main:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1",
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>button.lf-row:1>div.lf-fleet-row-main:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1",
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:3>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:2>button.lf-row:1>div.lf-fleet-row-main:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1",
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:3>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>button.lf-row:1>div.lf-fleet-row-main:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1"
+    ],
+    "names": [],
+    "box": [
+     8,
+     143.5,
+     21.5,
+     21.5
+    ],
+    "says": "faded and came back"
+   },
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     2053,
+     2067
+    ],
+    "from": 2067,
+    "until": null,
+    "to": "Find a page",
+    "had": "Ship the importer release",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 5199,
+  "point": [
+   159,
+   21.5
+  ],
+  "marks": [
+   [
+    96,
+    "go"
+   ],
+   [
+    2149,
+    "down"
+   ],
+   [
+    2163,
+    "up"
+   ]
+  ],
+  "frames": 52,
+  "watched": 514,
+  "worst": 68
+ },
+ {
+  "what": "New session",
+  "act": "hold",
+  "faults": 0,
+  "ended": "leaf-text Prompt",
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-rail-head:1>div.lf-fleet-tools:2>button.lf-symbol-action:2",
+   "name": "New session",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": false,
+   "opens": true,
+   "row": null,
+   "box": [
+    181,
+    7.5,
+    44,
+    28
+   ]
+  },
+  "style": "hold",
+  "route": "touch",
+  "aimed": {
+   "control": "New session",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 9891,
+   "control": "New session",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 9971,
+    "control": "New session",
+    "row": null,
+    "key": null,
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-ribbon:1>button.lf-btn:2",
+   "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l__1b_ScopeKeys_2j_keys_1m_In_w_Fleet_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_ReadingRegions_2j__2l__1b_ScopeKeys_2j_keys_1m_In_w_New_w_session_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_FleetLaunchBox_2j_launch_2l__1b_WidgetField_2j_prompt_2l_-words"
+  ],
+  "found": [],
+  "ms": 2102,
+  "point": [
+   203,
+   21.5
+  ],
+  "marks": [
+   [
+    70,
+    "go"
+   ],
+   [
+    196,
+    "down"
+   ],
+   [
+    199,
+    "up"
+   ]
+  ],
+  "frames": 27,
+  "watched": 521,
+  "worst": 139,
+  "hit": [
+   [
+    902,
+    "float #fleet>div.lf-fleet-shell:1>dialog.lf-fleet-composer:1"
+   ]
+  ]
+ },
+ {
+  "what": "New session",
+  "act": "agent",
+  "faults": 0,
+  "ended": "leaf-text Prompt",
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-rail-head:1>div.lf-fleet-tools:2>button.lf-symbol-action:2",
+   "name": "New session",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": false,
+   "opens": true,
+   "row": null,
+   "box": [
+    181,
+    7.5,
+    44,
+    28
+   ]
+  },
+  "style": "hold",
+  "route": "touch",
+  "aimed": {
+   "control": "New session",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 10613,
+   "control": "New session",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 10733,
+    "control": "New session",
+    "row": null,
+    "key": null,
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-ribbon:1>button.lf-btn:2",
+   "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l__1b_ScopeKeys_2j_keys_1m_In_w_Fleet_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_ReadingRegions_2j__2l__1b_ScopeKeys_2j_keys_1m_In_w_New_w_session_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_FleetLaunchBox_2j_launch_2l__1b_WidgetField_2j_prompt_2l_-words"
+  ],
+  "found": [],
+  "ms": 4089,
+  "point": [
+   203,
+   21.5
+  ],
+  "marks": [
+   [
+    73,
+    "go"
+   ],
+   [
+    2342,
+    "down"
+   ],
+   [
+    2351,
+    "up"
+   ]
+  ],
+  "frames": 48,
+  "watched": 521,
+  "worst": 100,
+  "hit": [
+   [
+    3261,
+    "float #fleet>div.lf-fleet-shell:1>dialog.lf-fleet-composer:1"
+   ]
+  ]
+ },
+ {
+  "what": "Sidebar options",
+  "act": "hold",
+  "faults": 0,
+  "ended": "button ",
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-rail-head:1>div.lf-fleet-tools:2>div.lf-options-menu:1>button.lf-symbol-action:1",
+   "name": "Sidebar options",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": false,
+   "opens": true,
+   "row": null,
+   "box": [
+    225,
+    7.5,
+    44,
+    28
+   ]
+  },
+  "style": "hold",
+  "route": "touch",
+  "aimed": {
+   "control": "Sidebar options",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 9208,
+   "control": "Sidebar options",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 9294,
+    "control": "Sidebar options",
+    "row": null,
+    "key": null,
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-ribbon:1>button.lf-btn:2",
+   "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l_-options-Sidebar_w_options>div.lf-radio-group:1>button.lf-btn:2"
+  ],
+  "found": [],
+  "ms": 1037,
+  "point": [
+   247,
+   21.5
+  ],
+  "marks": [
+   [
+    80,
+    "go"
+   ],
+   [
+    181,
+    "down"
+   ],
+   [
+    183,
+    "up"
+   ]
+  ],
+  "frames": 19,
+  "watched": 514,
+  "worst": 42,
+  "hit": [
+   [
+    481,
+    "target"
+   ]
+  ]
+ },
+ {
+  "what": "Sidebar options",
+  "act": "agent",
+  "faults": 0,
+  "ended": "button ",
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-rail-head:1>div.lf-fleet-tools:2>div.lf-options-menu:1>button.lf-symbol-action:1",
+   "name": "Sidebar options",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": false,
+   "opens": true,
+   "row": null,
+   "box": [
+    225,
+    7.5,
+    44,
+    28
+   ]
+  },
+  "style": "hold",
+  "route": "touch",
+  "aimed": {
+   "control": "Sidebar options",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 7398,
+   "control": "Sidebar options",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 7487,
+    "control": "Sidebar options",
+    "row": null,
+    "key": null,
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-ribbon:1>button.lf-btn:2",
+   "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l_-options-Sidebar_w_options>div.lf-radio-group:1>button.lf-btn:2"
+  ],
+  "found": [],
+  "ms": 2262,
+  "point": [
+   247,
+   21.5
+  ],
+  "marks": [
+   [
+    86,
+    "go"
+   ],
+   [
+    1393,
+    "down"
+   ],
+   [
+    1399,
+    "up"
+   ]
+  ],
+  "frames": 63,
+  "watched": 514,
+  "worst": 39,
+  "hit": [
+   [
+    1693,
+    "target"
+   ]
+  ]
+ },
+ {
+  "what": "Group by Repo",
+  "act": "hold",
+  "faults": 0,
+  "ended": "button ",
+  "ctl": {
+   "key": "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l_-options-Sidebar_w_options>div.lf-radio-group:1>button.lf-btn:2",
+   "name": "Goal",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": null,
+   "box": [
+    131.234375,
+    71.171875,
+    60.546875,
+    34
+   ]
+  },
+  "style": "hold",
+  "route": "touch",
+  "aimed": {
+   "control": "Goal",
+   "row": null,
+   "key": null,
+   "in": "menu"
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 6396,
+   "control": "Goal",
+   "row": null,
+   "key": null,
+   "in": "menu"
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 6417,
+    "control": "Goal",
+    "row": null,
+    "key": null,
+    "in": "menu"
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l_-options-Sidebar_w_options>div.lf-radio-group:1>button.lf-btn:2",
+   "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l_-options-Sidebar_w_options>div.lf-radio-group:1>button.lf-btn:2"
+  ],
+  "found": [],
+  "ms": 633,
+  "point": [
+   161.5078125,
+   88.171875
+  ],
+  "marks": [
+   [
+    64,
+    "go"
+   ],
+   [
+    171,
+    "down"
+   ],
+   [
+    179,
+    "up"
+   ]
+  ],
+  "frames": 28,
+  "watched": 514,
+  "worst": 22,
+  "hit": [
+   [
+    253,
+    "target"
+   ]
+  ]
+ },
+ {
+  "what": "Group by Repo",
+  "act": "agent",
+  "faults": 0,
+  "ended": "button ",
+  "ctl": {
+   "key": "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l_-options-Sidebar_w_options>div.lf-radio-group:1>button.lf-btn:2",
+   "name": "Goal",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": null,
+   "box": [
+    131.234375,
+    71.171875,
+    60.546875,
+    34
+   ]
+  },
+  "style": "hold",
+  "route": "touch",
+  "aimed": {
+   "control": "Goal",
+   "row": null,
+   "key": null,
+   "in": "menu"
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 7773,
+   "control": "Goal",
+   "row": null,
+   "key": null,
+   "in": "menu"
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 7786,
+    "control": "Goal",
+    "row": null,
+    "key": null,
+    "in": "menu"
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l_-options-Sidebar_w_options>div.lf-radio-group:1>button.lf-btn:2",
+   "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l_-options-Sidebar_w_options>div.lf-radio-group:1>button.lf-btn:2"
+  ],
+  "found": [],
+  "ms": 1932,
+  "point": [
+   161.5078125,
+   88.171875
+  ],
+  "marks": [
+   [
+    77,
+    "go"
+   ],
+   [
+    1347,
+    "down"
+   ],
+   [
+    1351,
+    "up"
+   ]
+  ],
+  "frames": 48,
+  "watched": 514,
+  "worst": 27,
+  "hit": [
+   [
+    1499,
+    "target"
+   ]
+  ]
+ },
+ {
+  "what": "Hide sidebar",
+  "act": "hold",
+  "faults": 0,
+  "ended": "nothing",
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-rail-head:1>button.lf-symbol-action:1",
+   "name": "Close sidebar",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": false,
+   "opens": false,
+   "row": null,
+   "box": [
+    50,
+    7.5,
+    44,
+    28
+   ]
+  },
+  "style": "hold",
+  "route": "touch",
+  "aimed": {
+   "control": "Close sidebar",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 6056,
+   "control": "Close sidebar",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 6111,
+    "control": "Close sidebar",
+    "row": null,
+    "key": null,
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-ribbon:1>button.lf-btn:2",
+   "body"
+  ],
+  "found": [
+   {
+    "kind": "aim-gone",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     101,
+     107
+    ],
+    "from": 270,
+    "until": null,
+    "name": "Close sidebar",
+    "why": {},
+    "says": "the control went as it was used"
+   },
+   {
+    "kind": "focus-lost",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     101,
+     107
+    ],
+    "from": 270,
+    "until": null,
+    "had": "Ship the importer release",
+    "says": "focus went to nothing"
+   }
+  ],
+  "ms": 906,
+  "point": [
+   72,
+   21.5
+  ],
+  "marks": [
+   [
+    61,
+    "go"
+   ],
+   [
+    162,
+    "down"
+   ],
+   [
+    168,
+    "up"
+   ]
+  ],
+  "frames": 29,
+  "watched": 514,
+  "worst": 92,
+  "hit": [
+   [
+    331,
+    "control Ship the importer release"
+   ]
+  ]
+ },
+ {
+  "what": "Hide sidebar",
+  "act": "agent",
+  "faults": 0,
+  "ended": "nothing",
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-rail-head:1>button.lf-symbol-action:1",
+   "name": "Close sidebar",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": false,
+   "opens": false,
+   "row": null,
+   "box": [
+    50,
+    7.5,
+    44,
+    28
+   ]
+  },
+  "style": "hold",
+  "route": "touch",
+  "aimed": {
+   "control": "Close sidebar",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 7338,
+   "control": "Close sidebar",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 7405,
+    "control": "Close sidebar",
+    "row": null,
+    "key": null,
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-ribbon:1>button.lf-btn:2",
+   "body"
+  ],
+  "found": [
+   {
+    "kind": "aim-gone",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1399,
+     1403
+    ],
+    "from": 1591,
+    "until": null,
+    "name": "Close sidebar",
+    "why": {},
+    "says": "the control went as it was used"
+   },
+   {
+    "kind": "focus-lost",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1399,
+     1403
+    ],
+    "from": 1591,
+    "until": null,
+    "had": "Ship the importer release",
+    "says": "focus went to nothing"
+   }
+  ],
+  "ms": 2279,
+  "point": [
+   72,
+   21.5
+  ],
+  "marks": [
+   [
+    67,
+    "go"
+   ],
+   [
+    1466,
+    "down"
+   ],
+   [
+    1470,
+    "up"
+   ]
+  ],
+  "frames": 64,
+  "watched": 514,
+  "worst": 143,
+  "hit": [
+   [
+    1658,
+    "control Ship the importer release"
+   ]
+  ]
+ },
+ {
+  "what": "folding Quiet",
+  "act": "hold",
+  "faults": 0,
+  "ended": "button ",
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:7>div.lf-rows-head:1>button.lf-row:1",
+   "name": "Quiet 6",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": true,
+   "row": "Quiet",
+   "box": [
+    0,
+    753.28125,
+    275,
+    44
+   ]
+  },
+  "style": "hold",
+  "route": "touch",
+  "aimed": {
+   "control": "Quiet 6",
+   "row": "Quiet",
+   "key": "band:quiet",
+   "in": null
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 5899,
+   "control": "Quiet 6",
+   "row": "Quiet",
+   "key": "band:quiet",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 5962,
+    "control": "Quiet 6",
+    "row": "Quiet",
+    "key": "band:quiet",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-ribbon:1>button.lf-btn:2",
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:7>div.lf-rows-head:1>button.lf-row:1"
+  ],
+  "found": [],
+  "ms": 895,
+  "point": [
+   90,
+   775.28125
+  ],
+  "marks": [
+   [
+    64,
+    "go"
+   ],
+   [
+    158,
+    "down"
+   ],
+   [
+    162,
+    "up"
+   ]
+  ],
+  "frames": 21,
+  "watched": 604,
+  "worst": 17,
+  "hit": [
+   [
+    475,
+    "target"
+   ]
+  ]
+ },
+ {
+  "what": "folding Quiet",
+  "act": "agent",
+  "faults": 0,
+  "ended": "button ",
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:7>div.lf-rows-head:1>button.lf-row:1",
+   "name": "Quiet 6",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": true,
+   "row": "Quiet",
+   "box": [
+    0,
+    753.28125,
+    275,
+    44
+   ]
+  },
+  "style": "hold",
+  "route": "touch",
+  "aimed": {
+   "control": "Quiet 6",
+   "row": "Quiet",
+   "key": "band:quiet",
+   "in": null
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 7467,
+   "control": "Quiet 6",
+   "row": "Quiet",
+   "key": "band:quiet",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 7564,
+    "control": "Quiet 6",
+    "row": "Quiet",
+    "key": "band:quiet",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-ribbon:1>button.lf-btn:2",
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:7>div.lf-rows-head:1>button.lf-row:1"
+  ],
+  "found": [],
+  "ms": 2462,
+  "point": [
+   90,
+   775.28125
+  ],
+  "marks": [
+   [
+    65,
+    "go"
+   ],
+   [
+    1383,
+    "down"
+   ],
+   [
+    1385,
+    "up"
+   ]
+  ],
+  "frames": 56,
+  "watched": 604,
+  "worst": 29,
+  "hit": [
+   [
+    2016,
+    "target"
+   ]
+  ]
+ },
+ {
+  "what": "folding Finished",
+  "act": "hold",
+  "faults": 1,
+  "ended": "button ",
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-rows-head:1>button.lf-row:1",
+   "name": "Finished 10",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": true,
+   "row": "Finished",
+   "box": [
+    0,
+    421.59375,
+    275,
+    44
+   ]
+  },
+  "style": "hold",
+  "route": "touch",
+  "aimed": {
+   "control": "Finished 10",
+   "row": "Finished",
+   "key": "band:finished",
+   "in": null
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 6004,
+   "control": "Finished 10",
+   "row": "Finished",
+   "key": "band:finished",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 6070,
+    "control": "Finished 10",
+    "row": "Finished",
+    "key": "band:finished",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-ribbon:1>button.lf-btn:2",
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-rows-head:1>button.lf-row:1"
+  ],
+  "found": [
+   {
+    "kind": "aim-moves",
+    "sure": true,
+    "phase": "after",
+    "press": [
+     91,
+     93
+    ],
+    "from": 406,
+    "until": null,
+    "by": [
+     0,
+     284
+    ],
+    "others": 24,
+    "most": 284,
+    "why": {},
+    "box": [
+     0,
+     705.5,
+     275,
+     44
+    ],
+    "says": "what the user is aiming at moved"
+   }
+  ],
+  "ms": 963,
+  "point": [
+   90,
+   443.59375
+  ],
+  "marks": [
+   [
+    70,
+    "go"
+   ],
+   [
+    161,
+    "down"
+   ],
+   [
+    163,
+    "up"
+   ]
+  ],
+  "frames": 24,
+  "watched": 514,
+  "worst": 36,
+  "hit": [
+   [
+    476,
+    "none"
+   ]
+  ]
+ },
+ {
+  "what": "folding Finished",
+  "act": "agent",
+  "faults": 1,
+  "ended": "button ",
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-rows-head:1>button.lf-row:1",
+   "name": "Finished 10",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": true,
+   "row": "Finished",
+   "box": [
+    0,
+    421.59375,
+    275,
+    44
+   ]
+  },
+  "style": "hold",
+  "route": "touch",
+  "aimed": {
+   "control": "Finished 10",
+   "row": "Finished",
+   "key": "band:finished",
+   "in": null
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 7455,
+   "control": "Finished 10",
+   "row": "Finished",
+   "key": "band:finished",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 7534,
+    "control": "Finished 10",
+    "row": "Finished",
+    "key": "band:finished",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-ribbon:1>button.lf-btn:2",
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-rows-head:1>button.lf-row:1"
+  ],
+  "found": [
+   {
+    "kind": "aim-moves",
+    "sure": true,
+    "phase": "after",
+    "press": [
+     1673,
+     1676
+    ],
+    "from": 2022,
+    "until": null,
+    "by": [
+     0,
+     284
+    ],
+    "others": 24,
+    "most": 284,
+    "why": {},
+    "box": [
+     0,
+     705.5,
+     275,
+     44
+    ],
+    "says": "what the user is aiming at moved"
+   }
+  ],
+  "ms": 2485,
+  "point": [
+   90,
+   443.59375
+  ],
+  "marks": [
+   [
+    64,
+    "go"
+   ],
+   [
+    1737,
+    "down"
+   ],
+   [
+    1740,
+    "up"
+   ]
+  ],
+  "frames": 52,
+  "watched": 514,
+  "worst": 42,
+  "hit": [
+   [
+    2086,
+    "none"
+   ]
+  ]
+ },
+ {
+  "what": "Ask for a page",
+  "act": "hold",
+  "faults": 0,
+  "ended": "div ",
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:8>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:3>button.lf-inline-action:1",
+   "name": "Ask for a page",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Loose 3",
+   "box": [
+    169.453125,
+    540.1875,
+    93.546875,
+    24
+   ]
+  },
+  "style": "hold",
+  "route": "touch",
+  "aimed": {
+   "control": "Ask for a page",
+   "row": "Loose 3",
+   "key": "claude-code:loose-Loose3",
+   "in": null
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 6976,
+   "control": "Ask for a page",
+   "row": "Loose 3",
+   "key": "claude-code:loose-Loose3",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 7007,
+    "control": "Ask for a page",
+    "row": "Loose 3",
+    "key": "claude-code:loose-Loose3",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:8>div.lf-rows-head:1>button.lf-row:1",
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:8>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:3"
+  ],
+  "found": [
+   {
+    "kind": "aim-gone",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     89,
+     94
+    ],
+    "from": 469,
+    "until": null,
+    "name": "Ask for a page",
+    "why": {},
+    "says": "the control went as it was used"
+   },
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     89,
+     94
+    ],
+    "from": 469,
+    "until": null,
+    "to": "Loose 3 Page requested",
+    "had": "Sessions without a page 8",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 1005,
+  "point": [
+   216.2265625,
+   552.1875
+  ],
+  "marks": [
+   [
+    88,
+    "go"
+   ],
+   [
+    177,
+    "down"
+   ],
+   [
+    182,
+    "up"
+   ]
+  ],
+  "frames": 20,
+  "watched": 538,
+  "worst": 47,
+  "hit": [
+   [
+    40,
+    "none"
+   ]
+  ]
+ },
+ {
+  "what": "Ask for a page",
+  "act": "agent",
+  "faults": 0,
+  "ended": "div ",
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:8>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:4>button.lf-inline-action:1",
+   "name": "Ask for a page",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Loose 4",
+   "box": [
+    169.453125,
+    594.15625,
+    93.546875,
+    24
+   ]
+  },
+  "style": "hold",
+  "route": "touch",
+  "aimed": {
+   "control": "Ask for a page",
+   "row": "Loose 4",
+   "key": "codex:loose-Loose4",
+   "in": null
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 8258,
+   "control": "Ask for a page",
+   "row": "Loose 4",
+   "key": "codex:loose-Loose4",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 8305,
+    "control": "Ask for a page",
+    "row": "Loose 4",
+    "key": "codex:loose-Loose4",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:8>div.lf-rows-head:1>button.lf-row:1",
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:8>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:4"
+  ],
+  "found": [
+   {
+    "kind": "aim-gone",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1181,
+     1184
+    ],
+    "from": 1462,
+    "until": null,
+    "name": "Ask for a page",
+    "why": {},
+    "says": "the control went as it was used"
+   },
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1181,
+     1184
+    ],
+    "from": 1462,
+    "until": null,
+    "to": "Loose 4 Page requested",
+    "had": "Sessions without a page 8",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 2065,
+  "point": [
+   216.2265625,
+   606.15625
+  ],
+  "marks": [
+   [
+    66,
+    "go"
+   ],
+   [
+    1247,
+    "down"
+   ],
+   [
+    1250,
+    "up"
+   ]
+  ],
+  "frames": 46,
+  "watched": 537,
+  "worst": 26,
+  "hit": [
+   [
+    1528,
+    "none"
+   ]
+  ]
+ },
+ {
+  "what": "a question in a row's menu",
+  "act": "hold",
+  "faults": 0,
+  "ended": "iframe Count the winter visitors",
+  "ctl": {
+   "key": "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l_-pop-0006000600060006000600060006000600060006000600060006000600060006>div.lf-fleet-pop-body:2>div.lf-fleet-pop-section:1>button.lf-row:1",
+   "name": "↳ Count by hour or by day? Answer",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": true,
+   "row": "Count the winter visitors",
+   "box": [
+    10,
+    430.625,
+    296,
+    44
+   ]
+  },
+  "style": "hold",
+  "route": "touch",
+  "aimed": {
+   "control": "↳ Count by hour or by day? Answer",
+   "row": "Count the winter visitors",
+   "key": "0006000600060006000600060006000600060006000600060006000600060006",
+   "in": "menu"
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 7324,
+   "control": "↳ Count by hour or by day? Answer",
+   "row": "Count the winter visitors",
+   "key": "0006000600060006000600060006000600060006000600060006000600060006",
+   "in": "menu"
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 7413,
+    "control": "↳ Count by hour or by day? Answer",
+    "row": "Count the winter visitors",
+    "key": "0006000600060006000600060006000600060006000600060006000600060006",
+    "in": "menu"
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:4>span.lf-fleet-more-slot:1>button.lf-symbol-action:1",
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:1>iframe.lf-fleet-frame:2"
+  ],
+  "found": [
+   {
+    "kind": "aim-gone",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     128,
+     140
+    ],
+    "from": 557,
+    "until": null,
+    "name": "↳ Count by hour or by day? Answer",
+    "why": {},
+    "says": "the control went as it was used"
+   },
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     128,
+     140
+    ],
+    "from": 557,
+    "until": null,
+    "to": "Count the winter visitors",
+    "had": "Details and actions for Count the winter visitors",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 1033,
+  "point": [
+   100,
+   452.625
+  ],
+  "marks": [
+   [
+    69,
+    "go"
+   ],
+   [
+    197,
+    "down"
+   ],
+   [
+    209,
+    "up"
+   ]
+  ],
+  "frames": 25,
+  "watched": 516,
+  "worst": 39,
+  "hit": [
+   [
+    626,
+    "none"
+   ]
+  ]
+ },
+ {
+  "what": "a question in a row's menu",
+  "act": "agent",
+  "faults": 0,
+  "ended": "iframe Count the winter visitors",
+  "ctl": {
+   "key": "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l_-pop-0006000600060006000600060006000600060006000600060006000600060006>div.lf-fleet-pop-body:2>div.lf-fleet-pop-section:1>button.lf-row:1",
+   "name": "↳ Count by hour or by day? Answer",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": true,
+   "row": "Count the winter visitors",
+   "box": [
+    10,
+    430.625,
+    296,
+    44
+   ]
+  },
+  "style": "hold",
+  "route": "touch",
+  "aimed": {
+   "control": "↳ Count by hour or by day? Answer",
+   "row": "Count the winter visitors",
+   "key": "0006000600060006000600060006000600060006000600060006000600060006",
+   "in": "menu"
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 7418,
+   "control": "↳ Count by hour or by day? Answer",
+   "row": "Count the winter visitors",
+   "key": "0006000600060006000600060006000600060006000600060006000600060006",
+   "in": "menu"
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 7495,
+    "control": "↳ Count by hour or by day? Answer",
+    "row": "Count the winter visitors",
+    "key": "0006000600060006000600060006000600060006000600060006000600060006",
+    "in": "menu"
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:2>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:4>span.lf-fleet-more-slot:1>button.lf-symbol-action:1",
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:1>iframe.lf-fleet-frame:2"
+  ],
+  "found": [
+   {
+    "kind": "aim-gone",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1164,
+     1175
+    ],
+    "from": 1545,
+    "until": null,
+    "name": "↳ Count by hour or by day? Answer",
+    "why": {},
+    "says": "the control went as it was used"
+   },
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1164,
+     1175
+    ],
+    "from": 1545,
+    "until": null,
+    "to": "Count the winter visitors",
+    "had": "Details and actions for Count the winter visitors",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 1993,
+  "point": [
+   100,
+   452.625
+  ],
+  "marks": [
+   [
+    67,
+    "go"
+   ],
+   [
+    1231,
+    "down"
+   ],
+   [
+    1242,
+    "up"
+   ]
+  ],
+  "frames": 51,
+  "watched": 516,
+  "worst": 17,
+  "hit": [
+   [
+    1612,
+    "none"
+   ]
+  ]
+ },
+ {
+  "what": "Open tab in a row's menu",
+  "act": "hold",
+  "faults": 0,
+  "ended": "a ",
+  "ctl": {
+   "key": "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l_-pop-0009000900090009000900090009000900090009000900090009000900090009>div.lf-fleet-pop-foot:2>a.lf-fleet-pop-link:1",
+   "name": "Open tab",
+   "setting": "",
+   "tag": "a",
+   "type": "",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Docs sweep",
+   "box": [
+    250.109375,
+    553.328125,
+    49.890625,
+    16.671875
+   ]
+  },
+  "style": "hold",
+  "route": "touch",
+  "aimed": {
+   "control": null,
+   "row": "Docs sweep",
+   "key": "0009000900090009000900090009000900090009000900090009000900090009",
+   "in": "menu"
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 6626,
+   "control": null,
+   "row": "Docs sweep",
+   "key": "0009000900090009000900090009000900090009000900090009000900090009",
+   "in": "menu"
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 6686,
+    "control": null,
+    "row": "Docs sweep",
+    "key": "0009000900090009000900090009000900090009000900090009000900090009",
+    "in": "menu"
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:5>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:2>span.lf-fleet-more-slot:1>button.lf-symbol-action:1",
+   "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l_-pop-0009000900090009000900090009000900090009000900090009000900090009>div.lf-fleet-pop-foot:2>a.lf-fleet-pop-link:1"
+  ],
+  "found": [],
+  "ms": 698,
+  "point": [
+   275.0546875,
+   561.6640625
+  ],
+  "marks": [
+   [
+    65,
+    "go"
+   ],
+   [
+    167,
+    "down"
+   ],
+   [
+    176,
+    "up"
+   ]
+  ],
+  "frames": 25,
+  "watched": 515,
+  "worst": 72,
+  "hit": [
+   [
+    291,
+    "float #_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l_-pop-0009000900090009000900090009000900090009000900090009000900090009"
+   ]
+  ]
+ },
+ {
+  "what": "Open tab in a row's menu",
+  "act": "agent",
+  "faults": 0,
+  "ended": "a ",
+  "ctl": {
+   "key": "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l_-pop-0009000900090009000900090009000900090009000900090009000900090009>div.lf-fleet-pop-foot:2>a.lf-fleet-pop-link:1",
+   "name": "Open tab",
+   "setting": "",
+   "tag": "a",
+   "type": "",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Docs sweep",
+   "box": [
+    250.109375,
+    553.328125,
+    49.890625,
+    16.671875
+   ]
+  },
+  "style": "hold",
+  "route": "touch",
+  "aimed": {
+   "control": null,
+   "row": "Docs sweep",
+   "key": "0009000900090009000900090009000900090009000900090009000900090009",
+   "in": "menu"
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 7792,
+   "control": null,
+   "row": "Docs sweep",
+   "key": "0009000900090009000900090009000900090009000900090009000900090009",
+   "in": "menu"
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 7883,
+    "control": null,
+    "row": "Docs sweep",
+    "key": "0009000900090009000900090009000900090009000900090009000900090009",
+    "in": "menu"
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:5>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:2>span.lf-fleet-more-slot:1>button.lf-symbol-action:1",
+   "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l_-pop-0009000900090009000900090009000900090009000900090009000900090009>div.lf-fleet-pop-foot:2>a.lf-fleet-pop-link:1"
+  ],
+  "found": [],
+  "ms": 2183,
+  "point": [
+   275.0546875,
+   561.6640625
+  ],
+  "marks": [
+   [
+    71,
+    "go"
+   ],
+   [
+    1559,
+    "down"
+   ],
+   [
+    1590,
+    "up"
+   ]
+  ],
+  "frames": 55,
+  "watched": 515,
+  "worst": 88,
+  "hit": [
+   [
+    1715,
+    "float #_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l_-pop-0009000900090009000900090009000900090009000900090009000900090009"
+   ]
+  ]
+ },
+ {
+  "what": "a question's choice",
+  "act": "hold",
+  "faults": 0,
+  "ended": "button ",
+  "ctl": {
+   "key": "section.lf-fleet-summary:1>div.lf-fleet-goals:1>div:1>div:1>section.lf-fleet-goal:1>ul:1>li.lf-fleet-asks:1>div.lf-fleet-choices:1>button.lf-answer:2",
+   "name": "Hold it until the count is quick",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Ship it today, with the slow count?",
+   "box": [
+    32,
+    248.921875,
+    219.515625,
+    33.984375
+   ]
+  },
+  "style": "hold",
+  "route": "touch",
+  "aimed": {
+   "control": "Hold it until the count is quick",
+   "row": "Ship it today, with the slow count?",
+   "key": "a2749696a7edd8e0bc5e5213e6fc5c959ba96ee0965dce90789df16b5382b36d:widget:ship",
+   "in": null
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 4577,
+   "control": "Hold it until the count is quick",
+   "row": "Ship it today, with the slow count?",
+   "key": "a2749696a7edd8e0bc5e5213e6fc5c959ba96ee0965dce90789df16b5382b36d:widget:ship",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 4650,
+    "control": "Hold it until the count is quick",
+    "row": "Ship it today, with the slow count?",
+    "key": "a2749696a7edd8e0bc5e5213e6fc5c959ba96ee0965dce90789df16b5382b36d:widget:ship",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet",
+   "section.lf-fleet-summary:1>div.lf-fleet-goals:1>div:1>div:1>section.lf-fleet-goal:1>ul:1>li.lf-fleet-asks:1>div.lf-fleet-choices:1>button.lf-answer:2"
+  ],
+  "found": [],
+  "ms": 1028,
+  "point": [
+   122,
+   265.9140625
+  ],
+  "marks": [
+   [
+    62,
+    "go"
+   ],
+   [
+    208,
+    "down"
+   ],
+   [
+    215,
+    "up"
+   ]
+  ],
+  "frames": 31,
+  "watched": 586,
+  "worst": 23,
+  "hit": [
+   [
+    445,
+    "target"
+   ]
+  ]
+ },
+ {
+  "what": "a question's choice",
+  "act": "agent",
+  "faults": 0,
+  "ended": "button ",
+  "ctl": {
+   "key": "section.lf-fleet-summary:1>div.lf-fleet-goals:1>div:1>div:1>section.lf-fleet-goal:1>ul:1>li.lf-fleet-asks:1>div.lf-fleet-choices:1>button.lf-answer:2",
+   "name": "The barn",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Which box should it watch first?",
+   "box": [
+    197.546875,
+    204.9375,
+    83.75,
+    33.984375
+   ]
+  },
+  "style": "hold",
+  "route": "touch",
+  "aimed": {
+   "control": "The barn",
+   "row": "Which box should it watch first?",
+   "key": "c7d55e3705e3c501066ce115cca267931191968c2aea1159b79ee60e18c5a809:widget:box",
+   "in": null
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 5749,
+   "control": "The barn",
+   "row": "Which box should it watch first?",
+   "key": "c7d55e3705e3c501066ce115cca267931191968c2aea1159b79ee60e18c5a809:widget:box",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 5861,
+    "control": "The barn",
+    "row": "Which box should it watch first?",
+    "key": "c7d55e3705e3c501066ce115cca267931191968c2aea1159b79ee60e18c5a809:widget:box",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet",
+   "section.lf-fleet-summary:1>div.lf-fleet-goals:1>div:1>div:1>section.lf-fleet-goal:1>ul:1>li.lf-fleet-asks:1>div.lf-fleet-choices:1>button.lf-answer:2"
+  ],
+  "found": [],
+  "ms": 2429,
+  "point": [
+   239.421875,
+   221.9296875
+  ],
+  "marks": [
+   [
+    62,
+    "go"
+   ],
+   [
+    1579,
+    "down"
+   ],
+   [
+    1585,
+    "up"
+   ]
+  ],
+  "frames": 109,
+  "watched": 576,
+  "worst": 16,
+  "hit": [
+   [
+    1859,
+    "target"
+   ]
+  ]
+ },
+ {
+  "what": "a question's name",
+  "act": "hold",
+  "faults": 0,
+  "ended": "iframe Count the winter visitors",
+  "ctl": {
+   "key": "div.lf-fleet-stage:2>section.lf-fleet-summary:1>div.lf-fleet-goals:1>div:1>div:1>section.lf-fleet-goal:2>ul:1>li.lf-fleet-asks:1>button.lf-inline-action:2",
+   "name": "Count by hour or by day?",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Count by hour or by day?",
+   "box": [
+    32,
+    355.5625,
+    166.921875,
+    20.296875
+   ]
+  },
+  "style": "hold",
+  "route": "touch",
+  "aimed": {
+   "control": "Count by hour or by day?",
+   "row": "Count by hour or by day?",
+   "key": "0006000600060006000600060006000600060006000600060006000600060006:w:5-0-24",
+   "in": null
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 4641,
+   "control": "Count by hour or by day?",
+   "row": "Count by hour or by day?",
+   "key": "0006000600060006000600060006000600060006000600060006000600060006:w:5-0-24",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 4720,
+    "control": "Count by hour or by day?",
+    "row": "Count by hour or by day?",
+    "key": "0006000600060006000600060006000600060006000600060006000600060006:w:5-0-24",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet",
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:1>iframe.lf-fleet-frame:1"
+  ],
+  "found": [
+   {
+    "kind": "aim-gone",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     139,
+     145
+    ],
+    "from": 489,
+    "until": null,
+    "name": "Count by hour or by day?",
+    "why": {},
+    "says": "the control went as it was used"
+   },
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     139,
+     145
+    ],
+    "from": 489,
+    "until": null,
+    "to": "Count the winter visitors",
+    "had": "2 Summary 2 Keep squirrels off the feeders1 Eleven of 14 pol",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 1005,
+  "point": [
+   115.4609375,
+   365.7109375
+  ],
+  "marks": [
+   [
+    66,
+    "go"
+   ],
+   [
+    205,
+    "down"
+   ],
+   [
+    211,
+    "up"
+   ]
+  ],
+  "frames": 29,
+  "watched": 544,
+  "worst": 12,
+  "hit": [
+   [
+    555,
+    "none"
+   ]
+  ]
+ },
+ {
+  "what": "a question's name",
+  "act": "agent",
+  "faults": 0,
+  "ended": "iframe Count the winter visitors",
+  "ctl": {
+   "key": "div.lf-fleet-stage:2>section.lf-fleet-summary:1>div.lf-fleet-goals:1>div:1>div:1>section.lf-fleet-goal:2>ul:1>li.lf-fleet-asks:1>button.lf-inline-action:2",
+   "name": "Count by hour or by day?",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Count by hour or by day?",
+   "box": [
+    32,
+    355.5625,
+    166.921875,
+    20.296875
+   ]
+  },
+  "style": "hold",
+  "route": "touch",
+  "aimed": {
+   "control": "Count by hour or by day?",
+   "row": "Count by hour or by day?",
+   "key": "0006000600060006000600060006000600060006000600060006000600060006:w:5-0-24",
+   "in": null
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 5373,
+   "control": "Count by hour or by day?",
+   "row": "Count by hour or by day?",
+   "key": "0006000600060006000600060006000600060006000600060006000600060006:w:5-0-24",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 5518,
+    "control": "Count by hour or by day?",
+    "row": "Count by hour or by day?",
+    "key": "0006000600060006000600060006000600060006000600060006000600060006:w:5-0-24",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet",
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:1>iframe.lf-fleet-frame:1"
+  ],
+  "found": [
+   {
+    "kind": "aim-gone",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1050,
+     1055
+    ],
+    "from": 1425,
+    "until": null,
+    "name": "Count by hour or by day?",
+    "why": {},
+    "says": "the control went as it was used"
+   },
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1050,
+     1055
+    ],
+    "from": 1425,
+    "until": null,
+    "to": "Count the winter visitors",
+    "had": "2 Summary 2 Keep squirrels off the feeders1 Eleven of 14 pol",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 1911,
+  "point": [
+   115.4609375,
+   365.7109375
+  ],
+  "marks": [
+   [
+    62,
+    "go"
+   ],
+   [
+    1112,
+    "down"
+   ],
+   [
+    1117,
+    "up"
+   ]
+  ],
+  "frames": 72,
+  "watched": 544,
+  "worst": 15,
+  "hit": [
+   [
+    1487,
+    "none"
+   ]
+  ]
+ },
+ {
+  "what": "a page's name over its question",
+  "act": "hold",
+  "faults": 0,
+  "ended": "iframe Count the winter visitors",
+  "ctl": {
+   "key": "div.lf-fleet-stage:2>section.lf-fleet-summary:1>div.lf-fleet-goals:1>div:1>div:1>section.lf-fleet-goal:2>ul:1>li.lf-fleet-asks:1>button.lf-inline-action:1",
+   "name": "Count the winter visitors",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Count by hour or by day?",
+   "box": [
+    32,
+    338.890625,
+    132.359375,
+    16.671875
+   ]
+  },
+  "style": "hold",
+  "route": "touch",
+  "aimed": {
+   "control": "Count by hour or by day?",
+   "row": "Count by hour or by day?",
+   "key": "0006000600060006000600060006000600060006000600060006000600060006:w:5-0-24",
+   "in": null
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 4427,
+   "control": "Count by hour or by day?",
+   "row": "Count by hour or by day?",
+   "key": "0006000600060006000600060006000600060006000600060006000600060006:w:5-0-24",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 4500,
+    "control": "Count by hour or by day?",
+    "row": "Count by hour or by day?",
+    "key": "0006000600060006000600060006000600060006000600060006000600060006:w:5-0-24",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet",
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:1>iframe.lf-fleet-frame:1"
+  ],
+  "found": [
+   {
+    "kind": "aim-gone",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     140,
+     146
+    ],
+    "from": 468,
+    "until": null,
+    "name": "Count the winter visitors",
+    "why": {},
+    "says": "the control went as it was used"
+   },
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     140,
+     146
+    ],
+    "from": 468,
+    "until": null,
+    "to": "Count the winter visitors",
+    "had": "2 Summary 2 Keep squirrels off the feeders1 Eleven of 14 pol",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 953,
+  "point": [
+   98.1796875,
+   347.2265625
+  ],
+  "marks": [
+   [
+    62,
+    "go"
+   ],
+   [
+    202,
+    "down"
+   ],
+   [
+    208,
+    "up"
+   ]
+  ],
+  "frames": 28,
+  "watched": 544,
+  "worst": 23,
+  "hit": [
+   [
+    530,
+    "none"
+   ]
+  ]
+ },
+ {
+  "what": "a page's name over its question",
+  "act": "agent",
+  "faults": 0,
+  "ended": "iframe Count the winter visitors",
+  "ctl": {
+   "key": "div.lf-fleet-stage:2>section.lf-fleet-summary:1>div.lf-fleet-goals:1>div:1>div:1>section.lf-fleet-goal:2>ul:1>li.lf-fleet-asks:1>button.lf-inline-action:1",
+   "name": "Count the winter visitors",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Count by hour or by day?",
+   "box": [
+    32,
+    338.890625,
+    132.359375,
+    16.671875
+   ]
+  },
+  "style": "hold",
+  "route": "touch",
+  "aimed": {
+   "control": "Count by hour or by day?",
+   "row": "Count by hour or by day?",
+   "key": "0006000600060006000600060006000600060006000600060006000600060006:w:5-0-24",
+   "in": null
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 5964,
+   "control": "Count by hour or by day?",
+   "row": "Count by hour or by day?",
+   "key": "0006000600060006000600060006000600060006000600060006000600060006:w:5-0-24",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 6059,
+    "control": "Count by hour or by day?",
+    "row": "Count by hour or by day?",
+    "key": "0006000600060006000600060006000600060006000600060006000600060006:w:5-0-24",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet",
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:1>iframe.lf-fleet-frame:1"
+  ],
+  "found": [
+   {
+    "kind": "aim-gone",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1516,
+     1523
+    ],
+    "from": 1903,
+    "until": null,
+    "name": "Count the winter visitors",
+    "why": {},
+    "says": "the control went as it was used"
+   },
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1516,
+     1523
+    ],
+    "from": 1903,
+    "until": null,
+    "to": "Count the winter visitors",
+    "had": "2 Summary 2 Keep squirrels off the feeders1 Eleven of 14 pol",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 2404,
+  "point": [
+   98.1796875,
+   347.2265625
+  ],
+  "marks": [
+   [
+    68,
+    "go"
+   ],
+   [
+    1584,
+    "down"
+   ],
+   [
+    1591,
+    "up"
+   ]
+  ],
+  "frames": 95,
+  "watched": 544,
+  "worst": 19,
+  "hit": [
+   [
+    1971,
+    "none"
+   ]
+  ]
+ },
+ {
+  "what": "Summary options",
+  "act": "hold",
+  "faults": 0,
+  "ended": "button ",
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:2>section.lf-fleet-summary:1>header.lf-fleet-summary-head:1>div.lf-options-menu:1>button.lf-symbol-action:1",
+   "name": "Summary options",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": false,
+   "opens": true,
+   "row": null,
+   "box": [
+    340,
+    51.5,
+    44,
+    28
+   ]
+  },
+  "style": "hold",
+  "route": "touch",
+  "aimed": {
+   "control": "Summary options",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 5486,
+   "control": "Summary options",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 5593,
+    "control": "Summary options",
+    "row": null,
+    "key": null,
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet",
+   "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l__1b_ScopeKeys_2j_keys_1m_In_w_Fleet_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_ReadingRegions_2j__2l__1b_FleetSummary_2j_summary_2l_-options-Summary_w_options>div.lf-radio-group:1>button.lf-btn:1"
+  ],
+  "found": [],
+  "ms": 1365,
+  "point": [
+   362,
+   65.5
+  ],
+  "marks": [
+   [
+    67,
+    "go"
+   ],
+   [
+    251,
+    "down"
+   ],
+   [
+    258,
+    "up"
+   ]
+  ],
+  "frames": 26,
+  "watched": 543,
+  "worst": 27,
+  "hit": [
+   [
+    715,
+    "target"
+   ]
+  ]
+ },
+ {
+  "what": "Summary options",
+  "act": "agent",
+  "faults": 0,
+  "ended": "button ",
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:2>section.lf-fleet-summary:1>header.lf-fleet-summary-head:1>div.lf-options-menu:1>button.lf-symbol-action:1",
+   "name": "Summary options",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": false,
+   "opens": true,
+   "row": null,
+   "box": [
+    340,
+    51.5,
+    44,
+    28
+   ]
+  },
+  "style": "hold",
+  "route": "touch",
+  "aimed": {
+   "control": "Summary options",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 6787,
+   "control": "Summary options",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 6871,
+    "control": "Summary options",
+    "row": null,
+    "key": null,
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet",
+   "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l__1b_ScopeKeys_2j_keys_1m_In_w_Fleet_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_ReadingRegions_2j__2l__1b_FleetSummary_2j_summary_2l_-options-Summary_w_options>div.lf-radio-group:1>button.lf-btn:1"
+  ],
+  "found": [],
+  "ms": 2256,
+  "point": [
+   362,
+   65.5
+  ],
+  "marks": [
+   [
+    62,
+    "go"
+   ],
+   [
+    1353,
+    "down"
+   ],
+   [
+    1361,
+    "up"
+   ]
+  ],
+  "frames": 85,
+  "watched": 543,
+  "worst": 103,
+  "hit": [
+   [
+    1515,
+    "target"
+   ]
+  ]
+ },
+ {
+  "what": "Show Chat",
+  "act": "hold",
+  "faults": 0,
+  "ended": "button ",
+  "ctl": {
+   "key": "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l__1b_ScopeKeys_2j_keys_1m_In_w_Fleet_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_ReadingRegions_2j__2l__1b_FleetSummary_2j_summary_2l_-options-Summary_w_options>div.lf-radio-group:1>button.lf-btn:2",
+   "name": "Chat",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": null,
+   "box": [
+    312.59375,
+    115.171875,
+    61.40625,
+    34
+   ]
+  },
+  "style": "hold",
+  "route": "touch",
+  "aimed": {
+   "control": "Chat",
+   "row": null,
+   "key": null,
+   "in": "menu"
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 6027,
+   "control": "Chat",
+   "row": null,
+   "key": null,
+   "in": "menu"
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 6049,
+    "control": "Chat",
+    "row": null,
+    "key": null,
+    "in": "menu"
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l__1b_ScopeKeys_2j_keys_1m_In_w_Fleet_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_ReadingRegions_2j__2l__1b_FleetSummary_2j_summary_2l_-options-Summary_w_options>div.lf-radio-group:1>button.lf-btn:1",
+   "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l__1b_ScopeKeys_2j_keys_1m_In_w_Fleet_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_ReadingRegions_2j__2l__1b_FleetSummary_2j_summary_2l_-options-Summary_w_options>div.lf-radio-group:1>button.lf-btn:2"
+  ],
+  "found": [],
+  "ms": 706,
+  "point": [
+   343.296875,
+   132.171875
+  ],
+  "marks": [
+   [
+    62,
+    "go"
+   ],
+   [
+    154,
+    "down"
+   ],
+   [
+    157,
+    "up"
+   ]
+  ],
+  "frames": 28,
+  "watched": 543,
+  "worst": 26,
+  "hit": [
+   [
+    289,
+    "target"
+   ]
+  ]
+ },
+ {
+  "what": "Show Chat",
+  "act": "agent",
+  "faults": 0,
+  "ended": "button ",
+  "ctl": {
+   "key": "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l__1b_ScopeKeys_2j_keys_1m_In_w_Fleet_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_ReadingRegions_2j__2l__1b_FleetSummary_2j_summary_2l_-options-Summary_w_options>div.lf-radio-group:1>button.lf-btn:2",
+   "name": "Chat",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": null,
+   "box": [
+    312.59375,
+    115.171875,
+    61.40625,
+    34
+   ]
+  },
+  "style": "hold",
+  "route": "touch",
+  "aimed": {
+   "control": "Chat",
+   "row": null,
+   "key": null,
+   "in": "menu"
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 7634,
+   "control": "Chat",
+   "row": null,
+   "key": null,
+   "in": "menu"
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 7669,
+    "control": "Chat",
+    "row": null,
+    "key": null,
+    "in": "menu"
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l__1b_ScopeKeys_2j_keys_1m_In_w_Fleet_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_ReadingRegions_2j__2l__1b_FleetSummary_2j_summary_2l_-options-Summary_w_options>div.lf-radio-group:1>button.lf-btn:1",
+   "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l__1b_ScopeKeys_2j_keys_1m_In_w_Fleet_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_ReadingRegions_2j__2l__1b_FleetSummary_2j_summary_2l_-options-Summary_w_options>div.lf-radio-group:1>button.lf-btn:2"
+  ],
+  "found": [],
+  "ms": 1918,
+  "point": [
+   343.296875,
+   132.171875
+  ],
+  "marks": [
+   [
+    76,
+    "go"
+   ],
+   [
+    1314,
+    "down"
+   ],
+   [
+    1319,
+    "up"
+   ]
+  ],
+  "frames": 86,
+  "watched": 543,
+  "worst": 38,
+  "hit": [
+   [
+    1455,
+    "target"
+   ]
+  ]
+ },
+ {
+  "what": "a thread's row",
+  "act": "hold",
+  "faults": 0,
+  "ended": "div Thread, did anything get merged without a review?",
+  "ctl": {
+   "key": "div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:2>section.lf-fleet-summary:1>div.lf-fleet-chat:2>nav.lf-fleet-threads:1>div.lf-rows:1>div.lf-fleet-open:2>button.lf-row:1",
+   "name": "did anything get merged without a review? One was: the new c",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "did anything get merged without a review?",
+   "box": [
+    0,
+    154.640625,
+    390,
+    65.640625
+   ]
+  },
+  "style": "hold",
+  "route": "touch",
+  "aimed": {
+   "control": "did anything get merged without a review? One was: the new c",
+   "row": "did anything get merged without a review?",
+   "key": "988-06de9f76604a",
+   "in": null
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 5981,
+   "control": "did anything get merged without a review? One was: the new c",
+   "row": "did anything get merged without a review?",
+   "key": "988-06de9f76604a",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 6012,
+    "control": "did anything get merged without a review? One was: the new c",
+    "row": "did anything get merged without a review?",
+    "key": "988-06de9f76604a",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:2>section.lf-fleet-summary:1>header.lf-fleet-summary-head:1>div.lf-options-menu:1>button.lf-symbol-action:1",
+   "div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:2>section.lf-fleet-summary:1>div.lf-fleet-chat:2>div.lf-fleet-log:1>div:1>div:1>div.lf-page-thread:1"
+  ],
+  "found": [
+   {
+    "kind": "aim-gone",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     96,
+     99
+    ],
+    "from": 429,
+    "until": null,
+    "name": "did anything get merged without a review? One was: the new c",
+    "why": {},
+    "says": "the control went as it was used"
+   },
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     96,
+     99
+    ],
+    "from": 429,
+    "until": null,
+    "to": "Thread, did anything get merged without a review?",
+    "had": "Summary options",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 965,
+  "point": [
+   90,
+   187.4609375
+  ],
+  "marks": [
+   [
+    63,
+    "go"
+   ],
+   [
+    159,
+    "down"
+   ],
+   [
+    162,
+    "up"
+   ]
+  ],
+  "frames": 28,
+  "watched": 578,
+  "worst": 104,
+  "hit": [
+   [
+    492,
+    "none"
+   ]
+  ]
+ },
+ {
+  "what": "a thread's row",
+  "act": "agent",
+  "faults": 0,
+  "ended": "div Thread, did anything get merged without a review?",
+  "ctl": {
+   "key": "div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:2>section.lf-fleet-summary:1>div.lf-fleet-chat:2>nav.lf-fleet-threads:1>div.lf-rows:1>div.lf-fleet-open:2>button.lf-row:1",
+   "name": "did anything get merged without a review? One was: the new c",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "did anything get merged without a review?",
+   "box": [
+    0,
+    154.640625,
+    390,
+    65.640625
+   ]
+  },
+  "style": "hold",
+  "route": "touch",
+  "aimed": {
+   "control": "did anything get merged without a review? One was: the new c",
+   "row": "did anything get merged without a review?",
+   "key": "988-06de9f76604a",
+   "in": null
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 7316,
+   "control": "did anything get merged without a review? One was: the new c",
+   "row": "did anything get merged without a review?",
+   "key": "988-06de9f76604a",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 7389,
+    "control": "did anything get merged without a review? One was: the new c",
+    "row": "did anything get merged without a review?",
+    "key": "988-06de9f76604a",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:2>section.lf-fleet-summary:1>header.lf-fleet-summary-head:1>div.lf-options-menu:1>button.lf-symbol-action:1",
+   "div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:2>section.lf-fleet-summary:1>div.lf-fleet-chat:2>div.lf-fleet-log:1>div:1>div:1>div.lf-page-thread:1"
+  ],
+  "found": [
+   {
+    "kind": "aim-gone",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1303,
+     1308
+    ],
+    "from": 1690,
+    "until": null,
+    "name": "did anything get merged without a review? One was: the new c",
+    "why": {},
+    "says": "the control went as it was used"
+   },
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1303,
+     1308
+    ],
+    "from": 1690,
+    "until": null,
+    "to": "Thread, did anything get merged without a review?",
+    "had": "Summary options",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 2244,
+  "point": [
+   90,
+   187.4609375
+  ],
+  "marks": [
+   [
+    63,
+    "go"
+   ],
+   [
+    1366,
+    "down"
+   ],
+   [
+    1371,
+    "up"
+   ]
+  ],
+  "frames": 88,
+  "watched": 578,
+  "worst": 77,
+  "hit": [
+   [
+    1753,
+    "none"
+   ]
+  ]
+ },
+ {
+  "what": "the Resolved fold",
+  "act": "hold",
+  "faults": 0,
+  "ended": "button ",
+  "ctl": {
+   "key": "div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:2>section.lf-fleet-summary:1>div.lf-fleet-chat:2>nav.lf-fleet-threads:1>div.lf-rows:1>div.lf-rows-head:4>button.lf-row:1",
+   "name": "Resolved 1",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": true,
+   "row": "Resolved",
+   "box": [
+    0,
+    289.921875,
+    390,
+    44
+   ]
+  },
+  "style": "hold",
+  "route": "touch",
+  "aimed": {
+   "control": "Resolved 1",
+   "row": "Resolved",
+   "key": "band:resolved",
+   "in": null
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 6001,
+   "control": "Resolved 1",
+   "row": "Resolved",
+   "key": "band:resolved",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 6041,
+    "control": "Resolved 1",
+    "row": "Resolved",
+    "key": "band:resolved",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:2>section.lf-fleet-summary:1>header.lf-fleet-summary-head:1>div.lf-options-menu:1>button.lf-symbol-action:1",
+   "div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:2>section.lf-fleet-summary:1>div.lf-fleet-chat:2>nav.lf-fleet-threads:1>div.lf-rows:1>div.lf-rows-head:4>button.lf-row:1"
+  ],
+  "found": [],
+  "ms": 681,
+  "point": [
+   90,
+   311.921875
+  ],
+  "marks": [
+   [
+    67,
+    "go"
+   ],
+   [
+    168,
+    "down"
+   ],
+   [
+    175,
+    "up"
+   ]
+  ],
+  "frames": 31,
+  "watched": 543,
+  "worst": 17,
+  "hit": [
+   [
+    247,
+    "target"
+   ]
+  ]
+ },
+ {
+  "what": "the Resolved fold",
+  "act": "agent",
+  "faults": 0,
+  "ended": "button ",
+  "ctl": {
+   "key": "div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:2>section.lf-fleet-summary:1>div.lf-fleet-chat:2>nav.lf-fleet-threads:1>div.lf-rows:1>div.lf-rows-head:4>button.lf-row:1",
+   "name": "Resolved 1",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": true,
+   "row": "Resolved",
+   "box": [
+    0,
+    289.921875,
+    390,
+    44
+   ]
+  },
+  "style": "hold",
+  "route": "touch",
+  "aimed": {
+   "control": "Resolved 1",
+   "row": "Resolved",
+   "key": "band:resolved",
+   "in": null
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 7118,
+   "control": "Resolved 1",
+   "row": "Resolved",
+   "key": "band:resolved",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 7143,
+    "control": "Resolved 1",
+    "row": "Resolved",
+    "key": "band:resolved",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:2>section.lf-fleet-summary:1>header.lf-fleet-summary-head:1>div.lf-options-menu:1>button.lf-symbol-action:1",
+   "div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:2>section.lf-fleet-summary:1>div.lf-fleet-chat:2>nav.lf-fleet-threads:1>div.lf-rows:1>div.lf-rows-head:4>button.lf-row:1"
+  ],
+  "found": [],
+  "ms": 1690,
+  "point": [
+   90,
+   311.921875
+  ],
+  "marks": [
+   [
+    65,
+    "go"
+   ],
+   [
+    1236,
+    "down"
+   ],
+   [
+    1239,
+    "up"
+   ]
+  ],
+  "frames": 87,
+  "watched": 543,
+  "worst": 18,
+  "hit": [
+   [
+    1297,
+    "target"
+   ]
+  ]
+ },
+ {
+  "what": "Back to your threads",
+  "act": "hold",
+  "faults": 0,
+  "ended": "button ",
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:2>section.lf-fleet-summary:1>div.lf-fleet-chat:2>header.lf-fleet-chat-bar:1>button.lf-btn:1",
+   "name": "Back to your threads",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": null,
+   "box": [
+    6,
+    94.65625,
+    44,
+    29.6875
+   ]
+  },
+  "style": "hold",
+  "route": "touch",
+  "aimed": {
+   "control": "Back to your threads",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 7594,
+   "control": "Back to your threads",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 7639,
+    "control": "Back to your threads",
+    "row": null,
+    "key": null,
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:2>section.lf-fleet-summary:1>div.lf-fleet-chat:2>div.lf-fleet-log:1>div:1>div:1>div.lf-page-thread:1",
+   "div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:2>section.lf-fleet-summary:1>div.lf-fleet-chat:2>nav.lf-fleet-threads:1>div.lf-rows:1>div.lf-fleet-open:3>button.lf-row:1"
+  ],
+  "found": [
+   {
+    "kind": "aim-gone",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     95,
+     99
+    ],
+    "from": 552,
+    "until": null,
+    "name": "Back to your threads",
+    "why": {},
+    "says": "the control went as it was used"
+   },
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     95,
+     99
+    ],
+    "from": 552,
+    "until": null,
+    "to": "why is the count so slow? So far 23 minutes.",
+    "had": "Thread, why is the count so slow?",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 1172,
+  "point": [
+   28,
+   109.5
+  ],
+  "marks": [
+   [
+    73,
+    "go"
+   ],
+   [
+    168,
+    "down"
+   ],
+   [
+    172,
+    "up"
+   ]
+  ],
+  "frames": 24,
+  "watched": 876,
+  "worst": 25,
+  "hit": [
+   [
+    424,
+    "target"
+   ],
+   [
+    625,
+    "control which bracket fits the thick poles? The 60 mm one. Shall I o"
+   ]
+  ]
+ },
+ {
+  "what": "Back to your threads",
+  "act": "agent",
+  "faults": 0,
+  "ended": "button ",
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:2>section.lf-fleet-summary:1>div.lf-fleet-chat:2>header.lf-fleet-chat-bar:1>button.lf-btn:1",
+   "name": "Back to your threads",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": null,
+   "box": [
+    6,
+    94.65625,
+    44,
+    29.6875
+   ]
+  },
+  "style": "hold",
+  "route": "touch",
+  "aimed": {
+   "control": "Back to your threads",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 7775,
+   "control": "Back to your threads",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 7808,
+    "control": "Back to your threads",
+    "row": null,
+    "key": null,
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:2>section.lf-fleet-summary:1>div.lf-fleet-chat:2>div.lf-fleet-log:1>div:1>div:1>div.lf-page-thread:1",
+   "div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:2>section.lf-fleet-summary:1>div.lf-fleet-chat:2>nav.lf-fleet-threads:1>div.lf-rows:1>div.lf-fleet-open:3>button.lf-row:1"
+  ],
+  "found": [
+   {
+    "kind": "aim-gone",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1007,
+     1010
+    ],
+    "from": 1474,
+    "until": null,
+    "name": "Back to your threads",
+    "why": {},
+    "says": "the control went as it was used"
+   },
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1007,
+     1010
+    ],
+    "from": 1474,
+    "until": null,
+    "to": "why is the count so slow? So far 24 minutes.",
+    "had": "Thread, why is the count so slow?",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 2103,
+  "point": [
+   28,
+   109.5
+  ],
+  "marks": [
+   [
+    62,
+    "go"
+   ],
+   [
+    1069,
+    "down"
+   ],
+   [
+    1072,
+    "up"
+   ]
+  ],
+  "frames": 63,
+  "watched": 888,
+  "worst": 58,
+  "hit": [
+   [
+    1242,
+    "target"
+   ],
+   [
+    1536,
+    "control which bracket fits the thick poles? The 60 mm one. Shall I o"
+   ]
+  ]
+ },
+ {
+  "what": "a thread's Send",
+  "act": "hold",
+  "faults": 0,
+  "ended": "leaf-text Reply",
+  "ctl": {
+   "key": "div:1>div.lf-page-thread:1>div.lf-thread-view:1>div.lf-thread-reply-box:2>div.lf-thread-reply:1>div.lf-compose-seat:1>leaf-composition-field:1>div.lf-compose-field:2>button.lf-symbol-action:1",
+   "name": "Send",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": false,
+   "opens": false,
+   "row": null,
+   "box": [
+    339,
+    799,
+    44,
+    28
+   ]
+  },
+  "style": "hold",
+  "route": "touch",
+  "aimed": {
+   "control": "Send",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 8819,
+   "control": "Send",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 8835,
+    "control": "Send",
+    "row": null,
+    "key": null,
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "div:1>div.lf-page-thread:1>div.lf-thread-view:1>div.lf-thread-reply-box:2>div.lf-thread-reply:1>div.lf-compose-seat:1>leaf-composition-field:1>div.lf-compose-field:2>leaf-text:1",
+   "div:1>div.lf-page-thread:1>div.lf-thread-view:1>div.lf-thread-reply-box:2>div.lf-thread-reply:1>div.lf-compose-seat:1>leaf-composition-field:1>div.lf-compose-field:2>leaf-text:1"
+  ],
+  "found": [
+   {
+    "kind": "others-move",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     101,
+     107
+    ],
+    "from": 258,
+    "until": null,
+    "count": 14,
+    "most": 1568,
+    "mates": 0,
+    "names": [
+     "Add reaction",
+     "Copy link to message"
+    ],
+    "below": false,
+    "why": {},
+    "box": [
+     284,
+     160,
+     44,
+     28
+    ],
+    "says": "other controls moved"
+   }
+  ],
+  "ms": 1961,
+  "point": [
+   361,
+   813
+  ],
+  "marks": [
+   [
+    62,
+    "go"
+   ],
+   [
+    163,
+    "down"
+   ],
+   [
+    169,
+    "up"
+   ]
+  ],
+  "frames": 62,
+  "watched": 895,
+  "worst": 52,
+  "hit": [
+   [
+    320,
+    "target"
+   ]
+  ]
+ },
+ {
+  "what": "a thread's Send",
+  "act": "agent",
+  "faults": 0,
+  "ended": "leaf-text Reply",
+  "ctl": {
+   "key": "div:1>div.lf-page-thread:1>div.lf-thread-view:1>div.lf-thread-reply-box:2>div.lf-thread-reply:1>div.lf-compose-seat:1>leaf-composition-field:1>div.lf-compose-field:2>button.lf-symbol-action:1",
+   "name": "Send",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": false,
+   "opens": false,
+   "row": null,
+   "box": [
+    339,
+    799,
+    44,
+    28
+   ]
+  },
+  "style": "hold",
+  "route": "touch",
+  "aimed": {
+   "control": "Send",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 10033,
+   "control": "Send",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 10050,
+    "control": "Send",
+    "row": null,
+    "key": null,
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "div:1>div.lf-page-thread:1>div.lf-thread-view:1>div.lf-thread-reply-box:2>div.lf-thread-reply:1>div.lf-compose-seat:1>leaf-composition-field:1>div.lf-compose-field:2>leaf-text:1",
+   "div:1>div.lf-page-thread:1>div.lf-thread-view:1>div.lf-thread-reply-box:2>div.lf-thread-reply:1>div.lf-compose-seat:1>leaf-composition-field:1>div.lf-compose-field:2>leaf-text:1"
+  ],
+  "found": [
+   {
+    "kind": "others-move",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1369,
+     1375
+    ],
+    "from": 1575,
+    "until": null,
+    "count": 12,
+    "most": 160,
+    "mates": 0,
+    "names": [
+     "Add reaction",
+     "Copy link to message",
+     "Edit message"
+    ],
+    "below": false,
+    "why": {},
+    "box": [
+     284,
+     160,
+     44,
+     28
+    ],
+    "says": "other controls moved"
+   }
+  ],
+  "ms": 3058,
+  "point": [
+   361,
+   813
+  ],
+  "marks": [
+   [
+    65,
+    "go"
+   ],
+   [
+    1434,
+    "down"
+   ],
+   [
+    1440,
+    "up"
+   ]
+  ],
+  "frames": 100,
+  "watched": 868,
+  "worst": 59,
+  "hit": [
+   [
+    1640,
+    "target"
+   ]
+  ]
+ },
+ {
+  "what": "Resolve",
+  "act": "hold",
+  "faults": 0,
+  "ended": "button ",
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:2>section.lf-fleet-summary:1>div.lf-fleet-chat:2>header.lf-fleet-chat-bar:1>button.lf-symbol-action:2",
+   "name": "Resolve",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": false,
+   "opens": false,
+   "row": null,
+   "box": [
+    340,
+    95.5,
+    44,
+    28
+   ]
+  },
+  "style": "hold",
+  "route": "touch",
+  "aimed": {
+   "control": "Resolve",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 8405,
+   "control": "Resolve",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 8455,
+    "control": "Resolve",
+    "row": null,
+    "key": null,
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:2>section.lf-fleet-summary:1>div.lf-fleet-chat:2>div.lf-fleet-log:1>div:1>div:1>div.lf-page-thread:1",
+   "div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:2>section.lf-fleet-summary:1>div.lf-fleet-chat:2>nav.lf-fleet-threads:1>div.lf-rows:1>div.lf-fleet-open:3>button.lf-row:1"
+  ],
+  "found": [
+   {
+    "kind": "aim-gone",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     92,
+     96
+    ],
+    "from": 652,
+    "until": null,
+    "name": "Resolve",
+    "why": {},
+    "says": "the control went as it was used"
+   },
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     92,
+     96
+    ],
+    "from": 652,
+    "until": null,
+    "to": "why is the count so slow? Another minute.",
+    "had": "Thread, why is the count so slow?",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 1116,
+  "point": [
+   362,
+   109.5
+  ],
+  "marks": [
+   [
+    70,
+    "go"
+   ],
+   [
+    162,
+    "down"
+   ],
+   [
+    166,
+    "up"
+   ]
+  ],
+  "frames": 26,
+  "watched": 883,
+  "worst": 66,
+  "hit": [
+   [
+    552,
+    "target"
+   ],
+   [
+    722,
+    "control which bracket fits the thick poles? The 60 mm one. Shall I o"
+   ]
+  ]
+ },
+ {
+  "what": "Resolve",
+  "act": "agent",
+  "faults": 0,
+  "ended": "button ",
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:2>section.lf-fleet-summary:1>div.lf-fleet-chat:2>header.lf-fleet-chat-bar:1>button.lf-symbol-action:2",
+   "name": "Resolve",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": false,
+   "opens": false,
+   "row": null,
+   "box": [
+    340,
+    95.5,
+    44,
+    28
+   ]
+  },
+  "style": "hold",
+  "route": "touch",
+  "aimed": {
+   "control": "Resolve",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 8663,
+   "control": "Resolve",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 8715,
+    "control": "Resolve",
+    "row": null,
+    "key": null,
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:2>section.lf-fleet-summary:1>div.lf-fleet-chat:2>div.lf-fleet-log:1>div:1>div:1>div.lf-page-thread:1",
+   "div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:2>section.lf-fleet-summary:1>div.lf-fleet-chat:2>nav.lf-fleet-threads:1>div.lf-rows:1>div.lf-fleet-open:3>button.lf-row:1"
+  ],
+  "found": [
+   {
+    "kind": "aim-gone",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1109,
+     1114
+    ],
+    "from": 1969,
+    "until": null,
+    "name": "Resolve",
+    "why": {},
+    "says": "the control went as it was used"
+   },
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1109,
+     1114
+    ],
+    "from": 1969,
+    "until": null,
+    "to": "why is the count so slow? So far 26 minutes.",
+    "had": "Thread, why is the count so slow?",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 2230,
+  "point": [
+   362,
+   109.5
+  ],
+  "marks": [
+   [
+    62,
+    "go"
+   ],
+   [
+    1171,
+    "down"
+   ],
+   [
+    1176,
+    "up"
+   ]
+  ],
+  "frames": 63,
+  "watched": 905,
+  "worst": 82,
+  "hit": [
+   [
+    1492,
+    "target"
+   ],
+   [
+    2031,
+    "control which bracket fits the thick poles? The 60 mm one. Shall I o"
+   ]
+  ]
+ },
+ {
+  "what": "New session's Options",
+  "act": "hold",
+  "faults": 0,
+  "ended": "leaf-text Prompt",
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>dialog.lf-fleet-composer:1>div:1>div.lf-compose-seat:1>leaf-composition-field:1>div.lf-compose-field:1>button.lf-symbol-action:1",
+   "name": "Options",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": false,
+   "opens": true,
+   "row": null,
+   "box": [
+    289,
+    49.5,
+    44,
+    28
+   ]
+  },
+  "style": "hold",
+  "route": "touch",
+  "aimed": {
+   "control": "Options",
+   "row": null,
+   "key": null,
+   "in": "dialog"
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 7106,
+   "control": "Options",
+   "row": null,
+   "key": null,
+   "in": "dialog"
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 7149,
+    "control": "Options",
+    "row": null,
+    "key": null,
+    "in": "dialog"
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l__1b_ScopeKeys_2j_keys_1m_In_w_Fleet_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_ReadingRegions_2j__2l__1b_ScopeKeys_2j_keys_1m_In_w_New_w_session_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_FleetLaunchBox_2j_launch_2l__1b_WidgetField_2j_prompt_2l_-words",
+   "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l__1b_ScopeKeys_2j_keys_1m_In_w_Fleet_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_ReadingRegions_2j__2l__1b_ScopeKeys_2j_keys_1m_In_w_New_w_session_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_FleetLaunchBox_2j_launch_2l__1b_WidgetField_2j_prompt_2l_-words"
+  ],
+  "found": [],
+  "ms": 750,
+  "point": [
+   311,
+   63.5
+  ],
+  "marks": [
+   [
+    69,
+    "go"
+   ],
+   [
+    186,
+    "down"
+   ],
+   [
+    197,
+    "up"
+   ]
+  ],
+  "frames": 26,
+  "watched": 500,
+  "worst": 27,
+  "hit": [
+   [
+    327,
+    "target"
+   ]
+  ]
+ },
+ {
+  "what": "New session's Options",
+  "act": "agent",
+  "faults": 0,
+  "ended": "leaf-text Prompt",
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>dialog.lf-fleet-composer:1>div:1>div.lf-compose-seat:1>leaf-composition-field:1>div.lf-compose-field:1>button.lf-symbol-action:1",
+   "name": "Options",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": false,
+   "opens": true,
+   "row": null,
+   "box": [
+    289,
+    49.5,
+    44,
+    28
+   ]
+  },
+  "style": "hold",
+  "route": "touch",
+  "aimed": {
+   "control": "Options",
+   "row": null,
+   "key": null,
+   "in": "dialog"
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 8221,
+   "control": "Options",
+   "row": null,
+   "key": null,
+   "in": "dialog"
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 8250,
+    "control": "Options",
+    "row": null,
+    "key": null,
+    "in": "dialog"
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l__1b_ScopeKeys_2j_keys_1m_In_w_Fleet_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_ReadingRegions_2j__2l__1b_ScopeKeys_2j_keys_1m_In_w_New_w_session_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_FleetLaunchBox_2j_launch_2l__1b_WidgetField_2j_prompt_2l_-words",
+   "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l__1b_ScopeKeys_2j_keys_1m_In_w_Fleet_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_ReadingRegions_2j__2l__1b_ScopeKeys_2j_keys_1m_In_w_New_w_session_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_FleetLaunchBox_2j_launch_2l__1b_WidgetField_2j_prompt_2l_-words"
+  ],
+  "found": [],
+  "ms": 1718,
+  "point": [
+   311,
+   63.5
+  ],
+  "marks": [
+   [
+    63,
+    "go"
+   ],
+   [
+    1147,
+    "down"
+   ],
+   [
+    1154,
+    "up"
+   ]
+  ],
+  "frames": 57,
+  "watched": 500,
+  "worst": 24,
+  "hit": [
+   [
+    1350,
+    "target"
+   ]
+  ]
+ },
+ {
+  "what": "a harness",
+  "act": "hold",
+  "faults": 0,
+  "ended": "leaf-text Prompt",
+  "ctl": {
+   "key": "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l__1b_ScopeKeys_2j_keys_1m_In_w_Fleet_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_ReadingRegions_2j__2l__1b_ScopeKeys_2j_keys_1m_In_w_New_w_session_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_FleetLaunchBox_2j_launch_2l__1b_WidgetField_2j_prompt_2l_-options>div.lf-fleet-launch-options:1>div.lf-radio-group:1>button.lf-btn:2",
+   "name": "Codex",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": null,
+   "box": [
+    140.390625,
+    123,
+    73.109375,
+    34
+   ]
+  },
+  "style": "hold",
+  "route": "touch",
+  "aimed": {
+   "control": "Codex",
+   "row": null,
+   "key": null,
+   "in": "menu"
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 7931,
+   "control": "Codex",
+   "row": null,
+   "key": null,
+   "in": "menu"
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 8013,
+    "control": "Codex",
+    "row": null,
+    "key": null,
+    "in": "menu"
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l__1b_ScopeKeys_2j_keys_1m_In_w_Fleet_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_ReadingRegions_2j__2l__1b_ScopeKeys_2j_keys_1m_In_w_New_w_session_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_FleetLaunchBox_2j_launch_2l__1b_WidgetField_2j_prompt_2l_-words",
+   "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l__1b_ScopeKeys_2j_keys_1m_In_w_Fleet_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_ReadingRegions_2j__2l__1b_ScopeKeys_2j_keys_1m_In_w_New_w_session_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_FleetLaunchBox_2j_launch_2l__1b_WidgetField_2j_prompt_2l_-words"
+  ],
+  "found": [],
+  "ms": 1085,
+  "point": [
+   176.9453125,
+   140
+  ],
+  "marks": [
+   [
+    79,
+    "go"
+   ],
+   [
+    184,
+    "down"
+   ],
+   [
+    211,
+    "up"
+   ]
+  ],
+  "frames": 19,
+  "watched": 500,
+  "worst": 18,
+  "hit": [
+   [
+    302,
+    "target"
+   ]
+  ]
+ },
+ {
+  "what": "a harness",
+  "act": "agent",
+  "faults": 0,
+  "ended": "leaf-text Prompt",
+  "ctl": {
+   "key": "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l__1b_ScopeKeys_2j_keys_1m_In_w_Fleet_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_ReadingRegions_2j__2l__1b_ScopeKeys_2j_keys_1m_In_w_New_w_session_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_FleetLaunchBox_2j_launch_2l__1b_WidgetField_2j_prompt_2l_-options>div.lf-fleet-launch-options:1>div.lf-radio-group:1>button.lf-btn:2",
+   "name": "Codex",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": null,
+   "box": [
+    140.390625,
+    146,
+    73.109375,
+    34
+   ]
+  },
+  "style": "hold",
+  "route": "touch",
+  "aimed": {
+   "control": "Codex",
+   "row": null,
+   "key": null,
+   "in": "menu"
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 9005,
+   "control": "Codex",
+   "row": null,
+   "key": null,
+   "in": "menu"
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 9074,
+    "control": "Codex",
+    "row": null,
+    "key": null,
+    "in": "menu"
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l__1b_ScopeKeys_2j_keys_1m_In_w_Fleet_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_ReadingRegions_2j__2l__1b_ScopeKeys_2j_keys_1m_In_w_New_w_session_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_FleetLaunchBox_2j_launch_2l__1b_WidgetField_2j_prompt_2l_-words",
+   "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l__1b_ScopeKeys_2j_keys_1m_In_w_Fleet_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_ReadingRegions_2j__2l__1b_ScopeKeys_2j_keys_1m_In_w_New_w_session_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_FleetLaunchBox_2j_launch_2l__1b_WidgetField_2j_prompt_2l_-words"
+  ],
+  "found": [],
+  "ms": 2108,
+  "point": [
+   176.9453125,
+   163
+  ],
+  "marks": [
+   [
+    76,
+    "go"
+   ],
+   [
+    1437,
+    "down"
+   ],
+   [
+    1457,
+    "up"
+   ]
+  ],
+  "frames": 49,
+  "watched": 500,
+  "worst": 37,
+  "hit": [
+   [
+    1632,
+    "target"
+   ]
+  ]
+ },
+ {
+  "what": "New session's Send",
+  "act": "hold",
+  "faults": 0,
+  "ended": "button New session",
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>dialog.lf-fleet-composer:1>div:1>div.lf-compose-seat:1>leaf-composition-field:1>div.lf-compose-field:1>button.lf-symbol-action:1",
+   "name": "Start session",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": false,
+   "opens": false,
+   "row": null,
+   "box": [
+    333,
+    95.875,
+    44,
+    28
+   ]
+  },
+  "style": "hold",
+  "route": "touch",
+  "aimed": {
+   "control": "Start session",
+   "row": null,
+   "key": null,
+   "in": "dialog"
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 7139,
+   "control": "Start session",
+   "row": null,
+   "key": null,
+   "in": "dialog"
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 7181,
+    "control": "Start session",
+    "row": null,
+    "key": null,
+    "in": "dialog"
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l__1b_ScopeKeys_2j_keys_1m_In_w_Fleet_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_ReadingRegions_2j__2l__1b_ScopeKeys_2j_keys_1m_In_w_New_w_session_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_FleetLaunchBox_2j_launch_2l__1b_WidgetField_2j_prompt_2l_-words",
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-rail-head:1>div.lf-fleet-tools:2>button.lf-symbol-action:2"
+  ],
+  "found": [
+   {
+    "kind": "aim-gone",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     101,
+     112
+    ],
+    "from": 599,
+    "until": null,
+    "name": "Start session",
+    "why": {},
+    "says": "the control went as it was used"
+   },
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     101,
+     112
+    ],
+    "from": 599,
+    "until": null,
+    "to": "New session",
+    "had": "Prompt",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 1946,
+  "point": [
+   355,
+   109.875
+  ],
+  "marks": [
+   [
+    68,
+    "go"
+   ],
+   [
+    169,
+    "down"
+   ],
+   [
+    180,
+    "up"
+   ]
+  ],
+  "frames": 54,
+  "watched": 500,
+  "worst": 24,
+  "hit": [
+   [
+    667,
+    "none"
+   ]
+  ]
+ },
+ {
+  "what": "New session's Send",
+  "act": "agent",
+  "faults": 0,
+  "ended": "button New session",
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>dialog.lf-fleet-composer:1>div:1>div.lf-compose-seat:1>leaf-composition-field:1>div.lf-compose-field:1>button.lf-symbol-action:2",
+   "name": "Start session",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": false,
+   "opens": false,
+   "row": null,
+   "box": [
+    333,
+    49.5,
+    44,
+    28
+   ]
+  },
+  "style": "hold",
+  "route": "touch",
+  "aimed": {
+   "control": "Start session",
+   "row": null,
+   "key": null,
+   "in": "dialog"
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 8741,
+   "control": "Start session",
+   "row": null,
+   "key": null,
+   "in": "dialog"
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 8775,
+    "control": "Start session",
+    "row": null,
+    "key": null,
+    "in": "dialog"
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_2_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_fleet_1m_fleet_1m__3i_2_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_fleet_1m_0_2l__1b__2j_widget_2l__1b_lf_19_fleet_2j__2l__1b_ScopeKeys_2j_keys_1m_In_w_Fleet_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_ReadingRegions_2j__2l__1b_ScopeKeys_2j_keys_1m_In_w_New_w_session_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_FleetLaunchBox_2j_launch_2l__1b_WidgetField_2j_prompt_2l_-words",
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-rail-head:1>div.lf-fleet-tools:2>button.lf-symbol-action:2"
+  ],
+  "found": [
+   {
+    "kind": "aim-gone",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1092,
+     1101
+    ],
+    "from": 1447,
+    "until": null,
+    "name": "Start session",
+    "why": {},
+    "says": "the control went as it was used"
+   },
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1092,
+     1101
+    ],
+    "from": 1447,
+    "until": null,
+    "to": "New session",
+    "had": "Prompt",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 2709,
+  "point": [
+   355,
+   63.5
+  ],
+  "marks": [
+   [
+    62,
+    "go"
+   ],
+   [
+    1154,
+    "down"
+   ],
+   [
+    1163,
+    "up"
+   ]
+  ],
+  "frames": 96,
+  "watched": 510,
+  "worst": 14,
+  "hit": [
+   [
+    1509,
+    "none"
+   ]
+  ]
+ },
+ {
+  "what": "the bar's page name",
+  "act": "hold",
+  "faults": 0,
+  "ended": "button ",
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-ribbon:1>button.lf-btn:2",
+   "name": "Fit the squirrel baffles",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": true,
+   "row": null,
+   "box": [
+    50,
+    4.5,
+    193.109375,
+    33.984375
+   ]
+  },
+  "style": "hold",
+  "route": "touch",
+  "aimed": {
+   "control": "Fit the squirrel baffles",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 4726,
+   "control": "Fit the squirrel baffles",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 4776,
+    "control": "Fit the squirrel baffles",
+    "row": null,
+    "key": null,
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet",
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-ribbon:1>button.lf-btn:2"
+  ],
+  "found": [],
+  "ms": 1033,
+  "point": [
+   140,
+   21.4921875
+  ],
+  "marks": [
+   [
+    62,
+    "go"
+   ],
+   [
+    190,
+    "down"
+   ],
+   [
+    197,
+    "up"
+   ]
+  ],
+  "frames": 28,
+  "watched": 502,
+  "worst": 13,
+  "hit": [
+   [
+    518,
+    "control Find a page"
+   ]
+  ]
+ },
+ {
+  "what": "the bar's page name",
+  "act": "agent",
+  "faults": 0,
+  "ended": "button ",
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-ribbon:1>button.lf-btn:2",
+   "name": "Fit the squirrel baffles",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": true,
+   "row": null,
+   "box": [
+    50,
+    4.5,
+    193.109375,
+    33.984375
+   ]
+  },
+  "style": "hold",
+  "route": "touch",
+  "aimed": {
+   "control": "Fit the squirrel baffles",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 6037,
+   "control": "Fit the squirrel baffles",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 6079,
+    "control": "Fit the squirrel baffles",
+    "row": null,
+    "key": null,
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet",
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-ribbon:1>button.lf-btn:2"
+  ],
+  "found": [
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1841,
+     1846
+    ],
+    "from": 2343,
+    "until": 2576,
+    "for": 233,
+    "was": [
+     0.4
+    ],
+    "became": [
+     0.35
+    ],
+    "count": 8,
+    "where": [
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:4>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:2>button.lf-row:1>div.lf-fleet-row-main:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1",
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:4>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:5>button.lf-row:1>div.lf-fleet-row-main:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1",
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:5>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:2>button.lf-row:1>div.lf-fleet-row-main:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1",
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:5>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:3>button.lf-row:1>div.lf-fleet-row-main:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1"
+    ],
+    "names": [],
+    "box": [
+     9,
+     511.5,
+     20.5,
+     20.5
+    ],
+    "says": "faded and came back"
+   }
+  ],
+  "ms": 3273,
+  "point": [
+   140,
+   21.4921875
+  ],
+  "marks": [
+   [
+    67,
+    "go"
+   ],
+   [
+    1908,
+    "down"
+   ],
+   [
+    1913,
+    "up"
+   ]
+  ],
+  "frames": 144,
+  "watched": 502,
+  "worst": 25,
+  "hit": [
+   [
+    2179,
+    "control Find a page"
+   ]
+  ]
+ },
+ {
+  "what": "Next page",
+  "act": "hold",
+  "faults": 0,
+  "ended": "iframe Seed order for spring",
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-ribbon:1>div.lf-fleet-nav-pair:1>button.lf-symbol-action:2",
+   "name": "Next page",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": false,
+   "opens": false,
+   "row": null,
+   "box": [
+    340,
+    7.5,
+    44,
+    28
+   ]
+  },
+  "style": "hold",
+  "route": "touch",
+  "aimed": {
+   "control": "Next page",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 4419,
+   "control": "Next page",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 4460,
+    "control": "Next page",
+    "row": null,
+    "key": null,
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet",
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:1>iframe.lf-fleet-frame:2"
+  ],
+  "found": [
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     135,
+     141
+    ],
+    "from": 633,
+    "until": null,
+    "to": "Seed order for spring",
+    "had": "4 Fit the squirrel baffles 2",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 1289,
+  "point": [
+   362,
+   21.5
+  ],
+  "marks": [
+   [
+    63,
+    "go"
+   ],
+   [
+    198,
+    "down"
+   ],
+   [
+    204,
+    "up"
+   ]
+  ],
+  "frames": 26,
+  "watched": 503,
+  "worst": 10,
+  "hit": [
+   [
+    696,
+    "target"
+   ]
+  ]
+ },
+ {
+  "what": "Next page",
+  "act": "agent",
+  "faults": 0,
+  "ended": "iframe Seed order for spring",
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-ribbon:1>div.lf-fleet-nav-pair:1>button.lf-symbol-action:2",
+   "name": "Next page",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": false,
+   "opens": false,
+   "row": null,
+   "box": [
+    340,
+    7.5,
+    44,
+    28
+   ]
+  },
+  "style": "hold",
+  "route": "touch",
+  "aimed": {
+   "control": "Next page",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 5341,
+   "control": "Next page",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 5375,
+    "control": "Next page",
+    "row": null,
+    "key": null,
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet",
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:1>iframe.lf-fleet-frame:2"
+  ],
+  "found": [
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1020,
+     1024
+    ],
+    "from": 1340,
+    "until": null,
+    "to": "Seed order for spring",
+    "had": "4 Fit the squirrel baffles 2",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 1925,
+  "point": [
+   362,
+   21.5
+  ],
+  "marks": [
+   [
+    63,
+    "go"
+   ],
+   [
+    1083,
+    "down"
+   ],
+   [
+    1087,
+    "up"
+   ]
+  ],
+  "frames": 77,
+  "watched": 503,
+  "worst": 15,
+  "hit": [
+   [
+    1403,
+    "target"
+   ]
+  ]
+ }
+]

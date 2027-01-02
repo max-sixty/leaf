@@ -1,0 +1,275 @@
+[
+ {
+  "what": "the Summary's row",
+  "act": "hold",
+  "faults": 0,
+  "ended": "section Summary",
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-row-shell:1>button.lf-row:1",
+   "name": "Summary 4",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": null,
+   "box": [
+    6,
+    44,
+    263,
+    32.296875
+   ]
+  },
+  "style": "hold",
+  "route": "keys",
+  "aimed": {
+   "control": "Summary 4",
+   "row": null
+  },
+  "down": null,
+  "clicks": [
+   {
+    "type": "click",
+    "t": 6563,
+    "control": "Summary 4",
+    "row": null,
+    "key": null,
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-row-shell:1>button.lf-row:1",
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:2>section.lf-fleet-summary:1"
+  ],
+  "found": [
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "held",
+    "press": [
+     116,
+     1333
+    ],
+    "from": 794,
+    "until": null,
+    "to": "Summary",
+    "had": "Summary 4",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 2399,
+  "point": null,
+  "marks": [
+   [
+    119,
+    "go"
+   ],
+   [
+    235,
+    "down"
+   ],
+   [
+    1452,
+    "up"
+   ]
+  ],
+  "frames": 27,
+  "watched": 586,
+  "worst": 23.3
+ },
+ {
+  "what": "the Summary's row",
+  "act": "agent",
+  "faults": 0,
+  "ended": "section Summary",
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-row-shell:1>button.lf-row:1",
+   "name": "Summary 4",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": null,
+   "box": [
+    6,
+    44,
+    263,
+    32.296875
+   ]
+  },
+  "style": "hold",
+  "route": "keys",
+  "aimed": {
+   "control": "Summary 4",
+   "row": null
+  },
+  "down": null,
+  "clicks": [
+   {
+    "type": "click",
+    "t": 6190,
+    "control": "Summary 4",
+    "row": null,
+    "key": null,
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-row-shell:1>button.lf-row:1",
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:2>section.lf-fleet-summary:1"
+  ],
+  "found": [
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "held",
+    "press": [
+     96,
+     4011
+    ],
+    "from": 610,
+    "until": null,
+    "to": "Summary",
+    "had": "Summary 4",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 4836,
+  "point": null,
+  "marks": [
+   [
+    113,
+    "go"
+   ],
+   [
+    209,
+    "down"
+   ],
+   [
+    4124,
+    "up"
+   ]
+  ],
+  "frames": 100,
+  "watched": 586,
+  "worst": 63.8
+ },
+ {
+  "what": "the Summary's row",
+  "act": "twice",
+  "faults": 0,
+  "ended": "section Summary",
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-row-shell:1>button.lf-row:1",
+   "name": "Summary 4",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": null,
+   "box": [
+    6,
+    44,
+    263,
+    32.296875
+   ]
+  },
+  "style": "twice",
+  "route": "keys",
+  "aimed": {
+   "control": "Summary 4",
+   "row": null
+  },
+  "down": null,
+  "clicks": [
+   {
+    "type": "click",
+    "t": 5435,
+    "control": "Summary 4",
+    "row": null,
+    "key": null,
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-row-shell:1>button.lf-row:1",
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:2>section.lf-fleet-summary:1"
+  ],
+  "found": [
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     90,
+     679
+    ],
+    "from": 917,
+    "until": null,
+    "to": "Summary",
+    "had": "Summary 4",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 2486,
+  "point": null,
+  "marks": [
+   [
+    81,
+    "go"
+   ],
+   [
+    171,
+    "down"
+   ],
+   [
+    760,
+    "up"
+   ]
+  ],
+  "frames": 22,
+  "watched": 586,
+  "worst": 23.6
+ }
+]

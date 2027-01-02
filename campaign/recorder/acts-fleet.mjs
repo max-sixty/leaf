@@ -339,13 +339,17 @@ const ACTS = [
     await list(page, [...base, fresh]); await wait(page, 200);
     const count = () => rig.events().filter((e) => JSON.stringify(e).includes('"launch"')).length;
     const n = count();
-    await page.keyboard.press("Enter"); await wait(page, 60); await page.keyboard.press("Enter").catch(() => {});
+    // On a phone Enter starts a line, so the finger taps the button, twice.
+    if (phone) {
+      const at = await d.getByRole("button", { name: /^(Send|Launch|Start)/ }).first().boundingBox();
+      for (const _ of [1, 2]) await page.touchscreen.tap(at.x + at.width / 2, at.y + at.height / 2);
+    } else { await page.keyboard.press("Enter"); await wait(page, 60); await page.keyboard.press("Enter").catch(() => {}); }
     await wait(page, 2500); const s = await snap(page);
     await page.screenshot({ path: `${out}/launched.jpg`, type: "jpeg", quality: 70 });
     return { ok: count() === n + 1, pics, launches: count() - n, left: await f.evaluate((e) => e.value).catch(() => null), ...s };
   }],
   ["New session: Escape, then open again", async (page) => {
-    await composer(page); await type(page, "kept words"); await page.keyboard.press("Escape"); await wait(page); const a = await snap(page);
+    const box = await composer(page); await box.evaluate((e) => (e.value = "")); await type(page, "kept words"); await page.keyboard.press("Escape"); await wait(page); const a = await snap(page);
     if (phone) await press(page.getByRole("button", { name: "New session" })); else await composer(page);
     await wait(page); const b = await snap(page);
     return { ok: b.words === "kept words" && /New session/.test(a.at), closedOn: a.at, words: b.words };

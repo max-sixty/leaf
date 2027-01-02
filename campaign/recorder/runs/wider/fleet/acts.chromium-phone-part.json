@@ -1,0 +1,25 @@
+[
+ {
+  "what": "New session: a picture, a session starts, Send",
+  "ok": true,
+  "pics": 1,
+  "launches": 1,
+  "left": null,
+  "at": "button|New session|lf-ui-face",
+  "inner": null,
+  "words": "",
+  "shown": "Ship the importer release",
+  "frame": "Ship the importer release",
+  "open": [],
+  "sel": "",
+  "thread": null,
+  "picture": "42.jpg"
+ },
+ {
+  "what": "New session: Escape, then open again",
+  "ok": true,
+  "closedOn": "button|New session|lf-ui-face",
+  "words": "kept words",
+  "picture": "43.jpg"
+ }
+]

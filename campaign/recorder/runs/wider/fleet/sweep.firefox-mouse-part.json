@@ -1,0 +1,1009 @@
+[
+ {
+  "what": "a thread's Send",
+  "act": "hold",
+  "faults": 0,
+  "ended": "leaf-text Reply",
+  "ctl": {
+   "key": "div:1>div.lf-page-thread:1>div.lf-thread-view:1>div.lf-thread-reply-box:2>div.lf-thread-reply:1>div.lf-compose-seat:1>leaf-composition-field:1>div.lf-compose-field:2>button.lf-symbol-action:1",
+   "name": "Send",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": false,
+   "opens": false,
+   "row": null,
+   "box": [
+    1400,
+    859,
+    28,
+    24
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "aimed": {
+   "control": "Send",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 15109,
+   "control": "Send",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 15875,
+    "control": "Send",
+    "row": null,
+    "key": null,
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "div:1>div.lf-page-thread:1>div.lf-thread-view:1>div.lf-thread-reply-box:2>div.lf-thread-reply:1>div.lf-compose-seat:1>leaf-composition-field:1>div.lf-compose-field:2>leaf-text:1",
+   "div:1>div.lf-page-thread:1>div.lf-thread-view:1>div.lf-thread-reply-box:2>div.lf-thread-reply:1>div.lf-compose-seat:1>leaf-composition-field:1>div.lf-compose-field:2>leaf-text:1"
+  ],
+  "found": [
+   {
+    "kind": "aim-gone",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1022,
+     1781
+    ],
+    "from": 2067,
+    "until": null,
+    "name": "Send",
+    "why": {},
+    "says": "the control went as it was used"
+   }
+  ],
+  "ms": 3755,
+  "point": [
+   1414,
+   871
+  ],
+  "marks": [
+   [
+    112,
+    "go"
+   ],
+   [
+    1134,
+    "down"
+   ],
+   [
+    1893,
+    "up"
+   ]
+  ],
+  "frames": 38,
+  "watched": 658,
+  "worst": 129,
+  "hit": [
+   [
+    180,
+    "target"
+   ],
+   [
+    2179,
+    "control Dictate"
+   ]
+  ]
+ },
+ {
+  "what": "a thread's Send",
+  "act": "agent",
+  "faults": 0,
+  "ended": "leaf-text Reply",
+  "ctl": {
+   "key": "div:1>div.lf-page-thread:1>div.lf-thread-view:1>div.lf-thread-reply-box:2>div.lf-thread-reply:1>div.lf-compose-seat:1>leaf-composition-field:1>div.lf-compose-field:2>button.lf-symbol-action:1",
+   "name": "Send",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": false,
+   "opens": false,
+   "row": null,
+   "box": [
+    1400,
+    859,
+    28,
+    24
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "aimed": {
+   "control": "Send",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 14214,
+   "control": "Send",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 17839,
+    "control": "Send",
+    "row": null,
+    "key": null,
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "div:1>div.lf-page-thread:1>div.lf-thread-view:1>div.lf-thread-reply-box:2>div.lf-thread-reply:1>div.lf-compose-seat:1>leaf-composition-field:1>div.lf-compose-field:2>leaf-text:1",
+   "div:1>div.lf-page-thread:1>div.lf-thread-view:1>div.lf-thread-reply-box:2>div.lf-thread-reply:1>div.lf-compose-seat:1>leaf-composition-field:1>div.lf-compose-field:2>leaf-text:1"
+  ],
+  "found": [
+   {
+    "kind": "aim-gone",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     953,
+     4575
+    ],
+    "from": 4963,
+    "until": null,
+    "name": "Send",
+    "why": {},
+    "says": "the control went as it was used"
+   }
+  ],
+  "ms": 6482,
+  "point": [
+   1414,
+   871
+  ],
+  "marks": [
+   [
+    76,
+    "go"
+   ],
+   [
+    1029,
+    "down"
+   ],
+   [
+    4651,
+    "up"
+   ]
+  ],
+  "frames": 78,
+  "watched": 679,
+  "worst": 109,
+  "hit": [
+   [
+    137,
+    "target"
+   ],
+   [
+    5039,
+    "control Dictate"
+   ]
+  ]
+ },
+ {
+  "what": "a thread's Send",
+  "act": "off",
+  "faults": 0,
+  "ended": "leaf-text Reply",
+  "ctl": {
+   "key": "div:1>div.lf-page-thread:1>div.lf-thread-view:1>div.lf-thread-reply-box:2>div.lf-thread-reply:1>div.lf-compose-seat:1>leaf-composition-field:1>div.lf-compose-field:2>button.lf-symbol-action:1",
+   "name": "Send",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": false,
+   "opens": false,
+   "row": null,
+   "box": [
+    1400,
+    859,
+    28,
+    24
+   ]
+  },
+  "style": "off",
+  "route": "mouse",
+  "aimed": {
+   "control": "Send",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 13006,
+   "control": "Send",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 14146,
+    "control": null,
+    "row": null,
+    "key": null,
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "div:1>div.lf-page-thread:1>div.lf-thread-view:1>div.lf-thread-reply-box:2>div.lf-thread-reply:1>div.lf-compose-seat:1>leaf-composition-field:1>div.lf-compose-field:2>leaf-text:1",
+   "div:1>div.lf-page-thread:1>div.lf-thread-view:1>div.lf-thread-reply-box:2>div.lf-thread-reply:1>div.lf-compose-seat:1>leaf-composition-field:1>div.lf-compose-field:2>leaf-text:1"
+  ],
+  "found": [],
+  "ms": 3375,
+  "point": [
+   1414,
+   871
+  ],
+  "marks": [
+   [
+    103,
+    "go"
+   ],
+   [
+    1088,
+    "down"
+   ],
+   [
+    2218,
+    "up"
+   ]
+  ],
+  "frames": 44,
+  "watched": 675,
+  "worst": 122,
+  "hit": [
+   [
+    216,
+    "target"
+   ],
+   [
+    1844,
+    "none"
+   ],
+   [
+    1898,
+    "control Copy as Markdown"
+   ],
+   [
+    1945,
+    "none"
+   ]
+  ]
+ },
+ {
+  "what": "a thread's Send",
+  "act": "twice",
+  "faults": 0,
+  "ended": "leaf-text Reply",
+  "ctl": {
+   "key": "div:1>div.lf-page-thread:1>div.lf-thread-view:1>div.lf-thread-reply-box:2>div.lf-thread-reply:1>div.lf-compose-seat:1>leaf-composition-field:1>div.lf-compose-field:2>button.lf-symbol-action:1",
+   "name": "Send",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": false,
+   "opens": false,
+   "row": null,
+   "box": [
+    1400,
+    859,
+    28,
+    24
+   ]
+  },
+  "style": "twice",
+  "route": "mouse",
+  "aimed": {
+   "control": "Send",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 13487,
+   "control": "Send",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 13598,
+    "control": "Send",
+    "row": null,
+    "key": null,
+    "in": null
+   },
+   {
+    "type": "click",
+    "t": 14091,
+    "control": "Dictate",
+    "row": null,
+    "key": null,
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "div:1>div.lf-page-thread:1>div.lf-thread-view:1>div.lf-thread-reply-box:2>div.lf-thread-reply:1>div.lf-compose-seat:1>leaf-composition-field:1>div.lf-compose-field:2>leaf-text:1",
+   "div:1>div.lf-page-thread:1>div.lf-thread-view:1>div.lf-thread-reply-box:2>div.lf-thread-reply:1>div.lf-compose-seat:1>leaf-composition-field:1>div.lf-compose-field:2>leaf-text:1"
+  ],
+  "found": [
+   {
+    "kind": "aim-gone",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     946,
+     1047
+    ],
+    "from": 1343,
+    "until": null,
+    "name": "Send",
+    "why": {},
+    "says": "the control went as it was used"
+   }
+  ],
+  "ms": 3287,
+  "point": [
+   1414,
+   871
+  ],
+  "marks": [
+   [
+    132,
+    "go"
+   ],
+   [
+    1078,
+    "down"
+   ],
+   [
+    1179,
+    "up"
+   ]
+  ],
+  "frames": 35,
+  "watched": 686,
+  "worst": 80,
+  "hit": [
+   [
+    186,
+    "target"
+   ],
+   [
+    1475,
+    "control Dictate"
+   ]
+  ]
+ },
+ {
+  "what": "Resolve",
+  "act": "hold",
+  "faults": 0,
+  "ended": "button ",
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:2>section.lf-fleet-summary:1>div.lf-fleet-chat:2>header.lf-fleet-chat-bar:1>button.lf-symbol-action:2",
+   "name": "Resolve",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": false,
+   "opens": false,
+   "row": null,
+   "box": [
+    1406,
+    49.5,
+    28,
+    28
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "aimed": {
+   "control": "Resolve",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 13875,
+   "control": "Resolve",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 14772,
+    "control": "Resolve",
+    "row": null,
+    "key": null,
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "div:1>div.lf-page-thread:1>div.lf-thread-view:1>div.lf-thread-reply-box:2>div.lf-thread-reply:1>div.lf-compose-seat:1>leaf-composition-field:1>div.lf-compose-field:2>leaf-text:1",
+   "div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:2>section.lf-fleet-summary:1>div.lf-fleet-chat:2>nav.lf-fleet-threads:1>div.lf-rows:1>div.lf-fleet-open:3>button.lf-row:1"
+  ],
+  "found": [
+   {
+    "kind": "aim-gone",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1075,
+     1971
+    ],
+    "from": 3192,
+    "until": null,
+    "name": "Resolve",
+    "why": {},
+    "says": "the control went as it was used"
+   },
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1075,
+     1971
+    ],
+    "from": 3192,
+    "until": null,
+    "to": "why is the count so slow? Another minute.",
+    "had": "Reply",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 3941,
+  "point": [
+   1420,
+   63.5
+  ],
+  "marks": [
+   [
+    88,
+    "go"
+   ],
+   [
+    1163,
+    "down"
+   ],
+   [
+    2059,
+    "up"
+   ]
+  ],
+  "frames": 38,
+  "watched": 704,
+  "worst": 105,
+  "hit": [
+   [
+    230,
+    "target"
+   ],
+   [
+    3280,
+    "control which bracket fits the thick poles? The 60 mm one. Shall I o"
+   ]
+  ]
+ },
+ {
+  "what": "Resolve",
+  "act": "agent",
+  "faults": 0,
+  "ended": "button ",
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:2>section.lf-fleet-summary:1>div.lf-fleet-chat:2>header.lf-fleet-chat-bar:1>button.lf-symbol-action:2",
+   "name": "Resolve",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": false,
+   "opens": false,
+   "row": null,
+   "box": [
+    1406,
+    49.5,
+    28,
+    28
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "aimed": {
+   "control": "Resolve",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 15445,
+   "control": "Resolve",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 19283,
+    "control": "Resolve",
+    "row": null,
+    "key": null,
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "div:1>div.lf-page-thread:1>div.lf-thread-view:1>div.lf-thread-reply-box:2>div.lf-thread-reply:1>div.lf-compose-seat:1>leaf-composition-field:1>div.lf-compose-field:2>leaf-text:1",
+   "div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:2>section.lf-fleet-summary:1>div.lf-fleet-chat:2>nav.lf-fleet-threads:1>div.lf-rows:1>div.lf-fleet-open:3>button.lf-row:1"
+  ],
+  "found": [
+   {
+    "kind": "aim-gone",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1064,
+     4900
+    ],
+    "from": 5749,
+    "until": null,
+    "name": "Resolve",
+    "why": {},
+    "says": "the control went as it was used"
+   },
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1064,
+     4900
+    ],
+    "from": 5749,
+    "until": null,
+    "to": "why is the count so slow? So far 2 minutes.",
+    "had": "Reply",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 6698,
+  "point": [
+   1420,
+   63.5
+  ],
+  "marks": [
+   [
+    103,
+    "go"
+   ],
+   [
+    1167,
+    "down"
+   ],
+   [
+    5003,
+    "up"
+   ]
+  ],
+  "frames": 69,
+  "watched": 726,
+  "worst": 123,
+  "hit": [
+   [
+    231,
+    "target"
+   ],
+   [
+    5852,
+    "control which bracket fits the thick poles? The 60 mm one. Shall I o"
+   ]
+  ]
+ },
+ {
+  "what": "Resolve",
+  "act": "off",
+  "faults": 0,
+  "ended": "button Resolve",
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:2>section.lf-fleet-summary:1>div.lf-fleet-chat:2>header.lf-fleet-chat-bar:1>button.lf-symbol-action:2",
+   "name": "Resolve",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": false,
+   "opens": false,
+   "row": null,
+   "box": [
+    1406,
+    49.5,
+    28,
+    28
+   ]
+  },
+  "style": "off",
+  "route": "mouse",
+  "aimed": {
+   "control": "Resolve",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 14003,
+   "control": "Resolve",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 15360,
+    "control": null,
+    "row": null,
+    "key": null,
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "div:1>div.lf-page-thread:1>div.lf-thread-view:1>div.lf-thread-reply-box:2>div.lf-thread-reply:1>div.lf-compose-seat:1>leaf-composition-field:1>div.lf-compose-field:2>leaf-text:1",
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:2>section.lf-fleet-summary:1>div.lf-fleet-chat:2>header.lf-fleet-chat-bar:1>button.lf-symbol-action:2"
+  ],
+  "found": [
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "held",
+    "press": [
+     1133,
+     2488
+    ],
+    "from": 2180,
+    "until": 2250,
+    "for": 70,
+    "was": [
+     1
+    ],
+    "became": [
+     0.85
+    ],
+    "count": 3,
+    "where": [
+     "#lf-reactions-lf-msg-s-4-trigger",
+     "div.lf-page-thread:1>div.lf-thread-view:1>div.lf-thread-content:1>div.lf-thread-transcript:2>div.lf-msg:4>div.lf-msg-head:1>span.lf-msg-control-room:2>span.lf-msg-controls:1>button.lf-symbol-action:2",
+     "div.lf-page-thread:1>div.lf-thread-view:1>div.lf-thread-content:1>div.lf-thread-transcript:2>div.lf-msg:4>div.lf-msg-head:1>span.lf-msg-control-room:2>span.lf-msg-controls:1>button.lf-symbol-action:3"
+    ],
+    "names": [
+     "Add reaction",
+     "Copy link to message",
+     "Copy as Markdown"
+    ],
+    "box": [
+     1335,
+     62,
+     28,
+     28
+    ],
+    "says": "faded and came back"
+   }
+  ],
+  "ms": 3653,
+  "point": [
+   1420,
+   63.5
+  ],
+  "marks": [
+   [
+    122,
+    "go"
+   ],
+   [
+    1255,
+    "down"
+   ],
+   [
+    2610,
+    "up"
+   ]
+  ],
+  "frames": 49,
+  "watched": 724,
+  "worst": 101,
+  "hit": [
+   [
+    311,
+    "target"
+   ],
+   [
+    2256,
+    "none"
+   ]
+  ]
+ },
+ {
+  "what": "Resolve",
+  "act": "twice",
+  "faults": 1,
+  "ended": "button ",
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:2>section.lf-fleet-summary:1>div.lf-fleet-chat:2>header.lf-fleet-chat-bar:1>button.lf-symbol-action:2",
+   "name": "Resolve",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": false,
+   "opens": false,
+   "row": null,
+   "box": [
+    1406,
+    49.5,
+    28,
+    28
+   ]
+  },
+  "style": "twice",
+  "route": "mouse",
+  "aimed": {
+   "control": "Resolve",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 13380,
+   "control": "Resolve",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 13607,
+    "control": "Resolve",
+    "row": null,
+    "key": null,
+    "in": null
+   },
+   {
+    "type": "click",
+    "t": 13956,
+    "control": "Reopen",
+    "row": null,
+    "key": null,
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "div:1>div.lf-page-thread:1>div.lf-thread-view:1>div.lf-thread-reply-box:2>div.lf-thread-reply:1>div.lf-compose-seat:1>leaf-composition-field:1>div.lf-compose-field:2>leaf-text:1",
+   "div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:2>section.lf-fleet-summary:1>div.lf-fleet-chat:2>nav.lf-fleet-threads:1>div.lf-rows:1>div.lf-fleet-open:3>button.lf-row:1"
+  ],
+  "found": [
+   {
+    "kind": "words",
+    "sure": true,
+    "phase": "after",
+    "press": [
+     1022,
+     1244
+    ],
+    "from": 1459,
+    "until": 1762,
+    "for": 303,
+    "was": [
+     "Reply…"
+    ],
+    "became": [
+     "Reply to reopen…"
+    ],
+    "count": 1,
+    "where": [
+     "div.lf-thread-view:1>div.lf-thread-reply-box:2>div.lf-thread-reply:1>div.lf-compose-seat:1>leaf-composition-field:1>div.lf-compose-field:2>leaf-text:1>span.lf-compose-placeholder:1>span.lf-compose-placeholder-words:2"
+    ],
+    "names": [],
+    "box": [
+     1078,
+     860.5,
+     48,
+     21
+    ],
+    "says": "words or a part changed and changed back"
+   },
+   {
+    "kind": "aim-gone",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1022,
+     1244
+    ],
+    "from": 2209,
+    "until": null,
+    "name": "Resolve",
+    "why": {},
+    "says": "the control went as it was used"
+   },
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1022,
+     1244
+    ],
+    "from": 2209,
+    "until": null,
+    "to": "why is the count so slow? Another minute.",
+    "had": "Reply",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 3162,
+  "point": [
+   1420,
+   63.5
+  ],
+  "marks": [
+   [
+    100,
+    "go"
+   ],
+   [
+    1122,
+    "down"
+   ],
+   [
+    1344,
+    "up"
+   ]
+  ],
+  "frames": 32,
+  "watched": 746,
+  "worst": 73,
+  "hit": [
+   [
+    179,
+    "target"
+   ],
+   [
+    2309,
+    "control which bracket fits the thick poles? The 60 mm one. Shall I o"
+   ]
+  ]
+ }
+]

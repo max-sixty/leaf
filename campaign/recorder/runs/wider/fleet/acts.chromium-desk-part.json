@@ -1,37 +1,9 @@
 [
  {
-  "what": "reading up a long thread: its answer arrives",
-  "ok": true,
-  "was": [
-   101,
-   1992
-  ],
-  "became": [
-   101,
-   2510
-  ],
-  "picture": "18.jpg"
- },
- {
   "what": "words selected in the reply box: its answer arrives",
   "ok": true,
   "words": "keep these !",
   "picture": "19.jpg"
- },
- {
-  "what": "words selected in a message: its answer arrives",
-  "ok": true,
-  "was": "Took 3 min",
-  "became": "Took 3 min",
-  "picture": "20.jpg"
- },
- {
-  "what": "words selected in the framed page: a sentence above changes",
-  "ok": true,
-  "was": "Release note 3",
-  "became": "Release note 3",
-  "lede": "The count takes 5 hours.",
-  "picture": "21.jpg"
  },
  {
   "what": "an option pressed in the framed page: a sentence above changes",
@@ -41,68 +13,54 @@
   "now": [
    "ship-1"
   ],
-  "lede": "The count takes 6 hours.",
+  "lede": "The count takes 2 hours.",
   "picture": "23.jpg"
  },
  {
   "what": "an option pressed in the framed page: a paragraph is added above",
-  "error": "TypeError: null is not an object (evaluating 'b.x')"
+  "ok": true,
+  "moved": 0,
+  "stood": [],
+  "now": [
+   "box-1"
+  ],
+  "lede": "Two boxes, 3 cameras.",
+  "picture": "24.jpg"
+ },
+ {
+  "what": "j, j, j as the order is given again between",
+  "ok": true,
+  "seen": [
+   "Seed order for spring",
+   "Count the winter visitors",
+   "Importer schema"
+  ],
+  "stood": [
+   "Seed order for spring",
+   "Count the winter visitors",
+   "Importer schema"
+  ],
+  "picture": "25.jpg"
  },
  {
   "what": "on a row by key: the session closes one of two pages",
   "ok": false,
   "then": "nothing",
-  "down": "button|Migrate the photo store|lf-ui-face",
+  "down": "button|Seed order for spring|lf-ui-face",
+  "opened": "Seed order for spring",
   "picture": "30.jpg"
  },
  {
-  "what": "search, then Enter as a match starts",
+  "what": "Back and Forward as sessions start",
   "ok": true,
-  "listed": [
-   "photos.w9",
-   "Migrate the photo store",
-   "Photo store: index",
-   "Thumbnail cache",
-   "Heron webcam"
+  "back": [
+   "Ship the importer release",
+   "iframe|Ship the importer release|lf-fleet-frame"
   ],
-  "shown": "Migrate the photo store",
-  "at": "iframe|Migrate the photo store|lf-fleet-frame",
-  "picture": "32.jpg"
- },
- {
-  "what": "search, down to a result, as a match starts",
-  "ok": true,
-  "was": "button|photos.w9|lf-ui-face",
-  "became": "button|photos.w9|lf-ui-face",
-  "shown": "Migrate the photo store",
-  "picture": "33.jpg"
- },
- {
-  "what": "New session's options open: the models change",
-  "ok": true,
-  "radio": "true",
-  "visible": true,
-  "moved": [
-   -102,
-   38,
-   0
+  "forward": [
+   "Docs sweep",
+   "iframe|Docs sweep|lf-fleet-frame"
   ],
-  "offers": [
-   "Usual model",
-   "Astra 2, which thinks longer",
-   "Astra"
-  ],
-  "at": "leaf-text|Prompt|",
-  "inner": null,
-  "words": "count the nests",
-  "shown": "Nest box camera",
-  "frame": "Nest box camera",
-  "open": [
-   "New session",
-   ""
-  ],
-  "sel": "",
-  "thread": null,
-  "picture": "41.jpg"
+  "picture": "39.jpg"
  }
 ]

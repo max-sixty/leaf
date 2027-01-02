@@ -1,0 +1,953 @@
+[
+ {
+  "what": "a thread's Send",
+  "act": "hold",
+  "faults": 0,
+  "ended": "leaf-text Reply",
+  "ctl": {
+   "key": "div:1>div.lf-page-thread:1>div.lf-thread-view:1>div.lf-thread-reply-box:2>div.lf-thread-reply:1>div.lf-compose-seat:1>leaf-composition-field:1>div.lf-compose-field:2>button.lf-symbol-action:1",
+   "name": "Send",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": false,
+   "opens": false,
+   "row": null,
+   "box": [
+    1400,
+    859,
+    28,
+    24
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "aimed": {
+   "control": "Send",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 14463,
+   "control": "Send",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 15190,
+    "control": "Send",
+    "row": null,
+    "key": null,
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "div:1>div.lf-page-thread:1>div.lf-thread-view:1>div.lf-thread-reply-box:2>div.lf-thread-reply:1>div.lf-compose-seat:1>leaf-composition-field:1>div.lf-compose-field:2>leaf-text:1",
+   "div:1>div.lf-page-thread:1>div.lf-thread-view:1>div.lf-thread-reply-box:2>div.lf-thread-reply:1>div.lf-compose-seat:1>leaf-composition-field:1>div.lf-compose-field:2>leaf-text:1"
+  ],
+  "found": [
+   {
+    "kind": "others-move",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1001,
+     1725
+    ],
+    "from": 2142,
+    "until": null,
+    "count": 1,
+    "most": 77,
+    "mates": 0,
+    "names": [
+     "Still to do, Open Tasks"
+    ],
+    "below": false,
+    "why": {},
+    "box": [
+     1180,
+     607.5,
+     50.5,
+     16.5
+    ],
+    "says": "other controls moved"
+   }
+  ],
+  "ms": 3477,
+  "point": [
+   1414,
+   871
+  ],
+  "marks": [
+   [
+    104,
+    "go"
+   ],
+   [
+    1105,
+    "down"
+   ],
+   [
+    1829,
+    "up"
+   ]
+  ],
+  "frames": 64,
+  "watched": 654,
+  "worst": 74,
+  "hit": [
+   [
+    166,
+    "target"
+   ]
+  ]
+ },
+ {
+  "what": "a thread's Send",
+  "act": "agent",
+  "faults": 0,
+  "ended": "leaf-text Reply",
+  "ctl": {
+   "key": "div:1>div.lf-page-thread:1>div.lf-thread-view:1>div.lf-thread-reply-box:2>div.lf-thread-reply:1>div.lf-compose-seat:1>leaf-composition-field:1>div.lf-compose-field:2>button.lf-symbol-action:1",
+   "name": "Send",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": false,
+   "opens": false,
+   "row": null,
+   "box": [
+    1400,
+    859,
+    28,
+    24
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "aimed": {
+   "control": "Send",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 14093,
+   "control": "Send",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 17801,
+    "control": "Send",
+    "row": null,
+    "key": null,
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "div:1>div.lf-page-thread:1>div.lf-thread-view:1>div.lf-thread-reply-box:2>div.lf-thread-reply:1>div.lf-compose-seat:1>leaf-composition-field:1>div.lf-compose-field:2>leaf-text:1",
+   "div:1>div.lf-page-thread:1>div.lf-thread-view:1>div.lf-thread-reply-box:2>div.lf-thread-reply:1>div.lf-compose-seat:1>leaf-composition-field:1>div.lf-compose-field:2>leaf-text:1"
+  ],
+  "found": [
+   {
+    "kind": "others-move",
+    "sure": false,
+    "phase": "held",
+    "press": [
+     1261,
+     4954
+    ],
+    "from": 3591,
+    "until": null,
+    "count": 1,
+    "most": 154,
+    "mates": 0,
+    "names": [
+     "Still to do, Open Tasks"
+    ],
+    "below": false,
+    "why": {},
+    "box": [
+     1180,
+     453.5,
+     50.5,
+     16.5
+    ],
+    "says": "other controls moved"
+   }
+  ],
+  "ms": 6915,
+  "point": [
+   1414,
+   871
+  ],
+  "marks": [
+   [
+    112,
+    "go"
+   ],
+   [
+    1373,
+    "down"
+   ],
+   [
+    5066,
+    "up"
+   ]
+  ],
+  "frames": 78,
+  "watched": 675,
+  "worst": 85,
+  "hit": [
+   [
+    186,
+    "target"
+   ]
+  ]
+ },
+ {
+  "what": "a thread's Send",
+  "act": "off",
+  "faults": 0,
+  "ended": "leaf-text Reply",
+  "ctl": {
+   "key": "div:1>div.lf-page-thread:1>div.lf-thread-view:1>div.lf-thread-reply-box:2>div.lf-thread-reply:1>div.lf-compose-seat:1>leaf-composition-field:1>div.lf-compose-field:2>button.lf-symbol-action:1",
+   "name": "Send",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": false,
+   "opens": false,
+   "row": null,
+   "box": [
+    1400,
+    859,
+    28,
+    24
+   ]
+  },
+  "style": "off",
+  "route": "mouse",
+  "aimed": {
+   "control": "Send",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 14213,
+   "control": "Send",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 15459,
+    "control": null,
+    "row": null,
+    "key": null,
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "div:1>div.lf-page-thread:1>div.lf-thread-view:1>div.lf-thread-reply-box:2>div.lf-thread-reply:1>div.lf-compose-seat:1>leaf-composition-field:1>div.lf-compose-field:2>leaf-text:1",
+   "div:1>div.lf-page-thread:1>div.lf-thread-view:1>div.lf-thread-reply-box:2>div.lf-thread-reply:1>div.lf-compose-seat:1>leaf-composition-field:1>div.lf-compose-field:2>leaf-text:1"
+  ],
+  "found": [],
+  "ms": 3699,
+  "point": [
+   1414,
+   871
+  ],
+  "marks": [
+   [
+    129,
+    "go"
+   ],
+   [
+    1157,
+    "down"
+   ],
+   [
+    2377,
+    "up"
+   ]
+  ],
+  "frames": 92,
+  "watched": 673,
+  "worst": 89,
+  "hit": [
+   [
+    186,
+    "target"
+   ],
+   [
+    2061,
+    "control Copy as Markdown"
+   ],
+   [
+    2223,
+    "none"
+   ]
+  ]
+ },
+ {
+  "what": "a thread's Send",
+  "act": "twice",
+  "faults": 0,
+  "ended": "leaf-text Reply",
+  "ctl": {
+   "key": "div:1>div.lf-page-thread:1>div.lf-thread-view:1>div.lf-thread-reply-box:2>div.lf-thread-reply:1>div.lf-compose-seat:1>leaf-composition-field:1>div.lf-compose-field:2>button.lf-symbol-action:1",
+   "name": "Send",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": false,
+   "opens": false,
+   "row": null,
+   "box": [
+    1400,
+    859,
+    28,
+    24
+   ]
+  },
+  "style": "twice",
+  "route": "mouse",
+  "aimed": {
+   "control": "Send",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 12775,
+   "control": "Send",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 12852,
+    "control": "Send",
+    "row": null,
+    "key": null,
+    "in": null
+   },
+   {
+    "type": "click",
+    "t": 13524,
+    "control": "Send",
+    "row": null,
+    "key": null,
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "div:1>div.lf-page-thread:1>div.lf-thread-view:1>div.lf-thread-reply-box:2>div.lf-thread-reply:1>div.lf-compose-seat:1>leaf-composition-field:1>div.lf-compose-field:2>leaf-text:1",
+   "div:1>div.lf-page-thread:1>div.lf-thread-view:1>div.lf-thread-reply-box:2>div.lf-thread-reply:1>div.lf-compose-seat:1>leaf-composition-field:1>div.lf-compose-field:2>leaf-text:1"
+  ],
+  "found": [
+   {
+    "kind": "paint",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1165,
+     1237
+    ],
+    "from": 2521,
+    "until": 2950,
+    "for": 429,
+    "was": [
+     "rgb(47, 84, 128)|rgba(0, 0, 0, 0)|rgb(47, 84, 128)|none|none||"
+    ],
+    "became": [
+     "rgb(180, 116, 26)|rgba(0, 0, 0, 0)|rgb(180, 116, 26)|none|none||"
+    ],
+    "count": 1,
+    "where": [
+     "#fleet-icon>span.lf-chrome:1>button.lf-symbol-action:1>svg.lf-action-symbol:1"
+    ],
+    "names": [],
+    "box": [
+     12.5,
+     12.5,
+     19,
+     19
+    ],
+    "says": "another control's look changed and changed back"
+   },
+   {
+    "kind": "others-move",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1165,
+     1237
+    ],
+    "from": 2114,
+    "until": null,
+    "count": 1,
+    "most": 77,
+    "mates": 0,
+    "names": [
+     "Still to do, Open Tasks"
+    ],
+    "below": false,
+    "why": {},
+    "box": [
+     1172.5,
+     376.5,
+     50.5,
+     16.5
+    ],
+    "says": "other controls moved"
+   }
+  ],
+  "ms": 3739,
+  "point": [
+   1414,
+   871
+  ],
+  "marks": [
+   [
+    120,
+    "go"
+   ],
+   [
+    1285,
+    "down"
+   ],
+   [
+    1357,
+    "up"
+   ]
+  ],
+  "frames": 44,
+  "watched": 684,
+  "worst": 112,
+  "hit": [
+   [
+    184,
+    "target"
+   ]
+  ]
+ },
+ {
+  "what": "Resolve",
+  "act": "hold",
+  "faults": 0,
+  "ended": "button ",
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:2>section.lf-fleet-summary:1>div.lf-fleet-chat:2>header.lf-fleet-chat-bar:1>button.lf-symbol-action:2",
+   "name": "Resolve",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": false,
+   "opens": false,
+   "row": null,
+   "box": [
+    1406,
+    49.5,
+    28,
+    28
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "aimed": {
+   "control": "Resolve",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 13060,
+   "control": "Resolve",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 14049,
+    "control": "Resolve",
+    "row": null,
+    "key": null,
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "div:1>div.lf-page-thread:1>div.lf-thread-view:1>div.lf-thread-reply-box:2>div.lf-thread-reply:1>div.lf-compose-seat:1>leaf-composition-field:1>div.lf-compose-field:2>leaf-text:1",
+   "div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:2>section.lf-fleet-summary:1>div.lf-fleet-chat:2>nav.lf-fleet-threads:1>div.lf-rows:1>div.lf-fleet-open:3>button.lf-row:1"
+  ],
+  "found": [
+   {
+    "kind": "aim-gone",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1160,
+     2142
+    ],
+    "from": 3514,
+    "until": null,
+    "name": "Resolve",
+    "why": {},
+    "says": "the control went as it was used"
+   },
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1160,
+     2142
+    ],
+    "from": 3514,
+    "until": null,
+    "to": "why is the count so slow? Another minute.",
+    "had": "Reply",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 4373,
+  "point": [
+   1420,
+   63.5
+  ],
+  "marks": [
+   [
+    93,
+    "go"
+   ],
+   [
+    1253,
+    "down"
+   ],
+   [
+    2235,
+    "up"
+   ]
+  ],
+  "frames": 39,
+  "watched": 700,
+  "worst": 223,
+  "hit": [
+   [
+    120,
+    "target"
+   ],
+   [
+    3607,
+    "control which bracket fits the thick poles? The 60 mm one. Shall I o"
+   ]
+  ]
+ },
+ {
+  "what": "Resolve",
+  "act": "agent",
+  "faults": 0,
+  "ended": "button ",
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:2>section.lf-fleet-summary:1>div.lf-fleet-chat:2>header.lf-fleet-chat-bar:1>button.lf-symbol-action:2",
+   "name": "Resolve",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": false,
+   "opens": false,
+   "row": null,
+   "box": [
+    1406,
+    49.5,
+    28,
+    28
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "aimed": {
+   "control": "Resolve",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 13857,
+   "control": "Resolve",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 17776,
+    "control": "Resolve",
+    "row": null,
+    "key": null,
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "div:1>div.lf-page-thread:1>div.lf-thread-view:1>div.lf-thread-reply-box:2>div.lf-thread-reply:1>div.lf-compose-seat:1>leaf-composition-field:1>div.lf-compose-field:2>leaf-text:1",
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:2>section.lf-fleet-summary:1>div.lf-fleet-chat:2>header.lf-fleet-chat-bar:1>button.lf-symbol-action:2"
+  ],
+  "found": [
+   {
+    "kind": "others-move",
+    "sure": false,
+    "phase": "held",
+    "press": [
+     1268,
+     5177
+    ],
+    "from": 3706,
+    "until": null,
+    "count": 1,
+    "most": 77,
+    "mates": 0,
+    "names": [
+     ""
+    ],
+    "below": false,
+    "why": {},
+    "box": [
+     1175,
+     145.5,
+     50.5,
+     16.5
+    ],
+    "says": "other controls moved"
+   }
+  ],
+  "ms": 8620,
+  "point": [
+   1420,
+   63.5
+  ],
+  "marks": [
+   [
+    72,
+    "go"
+   ],
+   [
+    1340,
+    "down"
+   ],
+   [
+    5249,
+    "up"
+   ]
+  ],
+  "frames": 92,
+  "watched": 715,
+  "worst": 182,
+  "hit": [
+   [
+    251,
+    "target"
+   ]
+  ]
+ },
+ {
+  "what": "Resolve",
+  "act": "off",
+  "faults": 0,
+  "ended": "button Resolve",
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:2>section.lf-fleet-summary:1>div.lf-fleet-chat:2>header.lf-fleet-chat-bar:1>button.lf-symbol-action:2",
+   "name": "Resolve",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": false,
+   "opens": false,
+   "row": null,
+   "box": [
+    1406,
+    49.5,
+    28,
+    28
+   ]
+  },
+  "style": "off",
+  "route": "mouse",
+  "aimed": {
+   "control": "Resolve",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 12674,
+   "control": "Resolve",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 14089,
+    "control": null,
+    "row": null,
+    "key": null,
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "div:1>div.lf-page-thread:1>div.lf-thread-view:1>div.lf-thread-reply-box:2>div.lf-thread-reply:1>div.lf-compose-seat:1>leaf-composition-field:1>div.lf-compose-field:2>leaf-text:1",
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:2>section.lf-fleet-summary:1>div.lf-fleet-chat:2>header.lf-fleet-chat-bar:1>button.lf-symbol-action:2"
+  ],
+  "found": [],
+  "ms": 3957,
+  "point": [
+   1420,
+   63.5
+  ],
+  "marks": [
+   [
+    133,
+    "go"
+   ],
+   [
+    1387,
+    "down"
+   ],
+   [
+    2775,
+    "up"
+   ]
+  ],
+  "frames": 67,
+  "watched": 722,
+  "worst": 253,
+  "hit": [
+   [
+    263,
+    "target"
+   ],
+   [
+    2484,
+    "none"
+   ]
+  ]
+ },
+ {
+  "what": "Resolve",
+  "act": "twice",
+  "faults": 0,
+  "ended": "button Resolve",
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:2>section.lf-fleet-summary:1>div.lf-fleet-chat:2>header.lf-fleet-chat-bar:1>button.lf-symbol-action:2",
+   "name": "Resolve",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": false,
+   "opens": false,
+   "row": null,
+   "box": [
+    1406,
+    49.5,
+    28,
+    28
+   ]
+  },
+  "style": "twice",
+  "route": "mouse",
+  "aimed": {
+   "control": "Resolve",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "down": {
+   "type": "pointerdown",
+   "t": 11652,
+   "control": "Resolve",
+   "row": null,
+   "key": null,
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 12268,
+    "control": "Resolve",
+    "row": null,
+    "key": null,
+    "in": null
+   },
+   {
+    "type": "click",
+    "t": 13431,
+    "control": "Reopen",
+    "row": null,
+    "key": null,
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "div:1>div.lf-page-thread:1>div.lf-thread-view:1>div.lf-thread-reply-box:2>div.lf-thread-reply:1>div.lf-compose-seat:1>leaf-composition-field:1>div.lf-compose-field:2>leaf-text:1",
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:2>section.lf-fleet-summary:1>div.lf-fleet-chat:2>header.lf-fleet-chat-bar:1>button.lf-symbol-action:2"
+  ],
+  "found": [],
+  "ms": 5067,
+  "point": [
+   1420,
+   63.5
+  ],
+  "marks": [
+   [
+    92,
+    "go"
+   ],
+   [
+    1331,
+    "down"
+   ],
+   [
+    1943,
+    "up"
+   ]
+  ],
+  "frames": 42,
+  "watched": 735,
+  "worst": 106,
+  "hit": [
+   [
+    164,
+    "target"
+   ]
+  ]
+ }
+]

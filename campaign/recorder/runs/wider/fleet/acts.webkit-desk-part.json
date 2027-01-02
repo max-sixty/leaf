@@ -1,0 +1,66 @@
+[
+ {
+  "what": "words selected in the reply box: its answer arrives",
+  "ok": true,
+  "words": "keep these !",
+  "picture": "19.jpg"
+ },
+ {
+  "what": "an option pressed in the framed page: a sentence above changes",
+  "ok": true,
+  "moved": 0,
+  "stood": [],
+  "now": [
+   "ship-1"
+  ],
+  "lede": "The count takes 2 hours.",
+  "picture": "23.jpg"
+ },
+ {
+  "what": "an option pressed in the framed page: a paragraph is added above",
+  "ok": true,
+  "moved": 0,
+  "stood": [],
+  "now": [
+   "box-1"
+  ],
+  "lede": "Two boxes, 3 cameras.",
+  "picture": "24.jpg"
+ },
+ {
+  "what": "j, j, j as the order is given again between",
+  "ok": true,
+  "seen": [
+   "Seed order for spring",
+   "Count the winter visitors",
+   "Importer schema"
+  ],
+  "stood": [
+   "Seed order for spring",
+   "Count the winter visitors",
+   "Importer schema"
+  ],
+  "picture": "25.jpg"
+ },
+ {
+  "what": "on a row by key: the session closes one of two pages",
+  "ok": false,
+  "then": "nothing",
+  "down": "button|Seed order for spring|lf-ui-face",
+  "opened": "Seed order for spring",
+  "picture": "30.jpg"
+ },
+ {
+  "what": "Back and Forward as sessions start",
+  "ok": true,
+  "back": [
+   "Ship the importer release",
+   "iframe|Ship the importer release|lf-fleet-frame"
+  ],
+  "forward": [
+   "Docs sweep",
+   "iframe|Docs sweep|lf-fleet-frame"
+  ],
+  "picture": "39.jpg"
+ }
+]

@@ -376,8 +376,8 @@ export const shownFocus = (get: AtomRead) => get(shownFocusAtom);
 export const ShownFocus = UiAtom.share(shownFocusAtom, { name: "leaf/ShownFocus" });
 export const visibleFocus = () => shownFocus(readAtom);
 
-/** The document in `node`, a frame Leaf hears keys in (panel/page-keys/controller.ts), or
- *  null. The browser keeps the document of another site's frame, or of a sandboxed one,
+/** The document in `node`, a frame Leaf can hear in (dom/keyboard/framed-comment.ts),
+ *  or null. The browser keeps the document of another site's frame, or of a sandboxed one,
  *  to itself, and the keys pressed there with it. The frame's attributes are asked first,
  *  since WebKit logs an error to the console at each reading it refuses. */
 export const frameDocument = (node: Element | null) => {
@@ -403,12 +403,9 @@ export const keyControl = (get: AtomRead) => {
 const inFrame = createStateAtom(false);
 export const inFrameAtom = inFrame.atom;
 
-/** Whether Leaf hears the user's keys: this document holds focus, and so does no frame
- *  inside it but one whose keys reach Leaf (`frameDocument`). */
-export const documentHoldsKeys = () => {
-  const at = deepFocus();
-  return document.hasFocus() && (!isHTML(at, "iframe") || frameDocument(at) !== null);
-};
+/** Whether keys reach this document: it holds focus, and no frame inside it does. */
+export const documentHoldsKeys = () =>
+  document.hasFocus() && deepFocus()?.localName !== "iframe";
 export const documentHoldsKeysAtom = Atom.make((get) => {
   get(focusMoved);
   return documentHoldsKeys();
@@ -523,7 +520,7 @@ export function inputInFrame(frame: HTMLIFrameElement, type: string) {
   if (type === "keydown") latestInput.set("key");
   else if (type === "pointerdown" || type === "touchstart")
     latestInput.set(pressOn([frame]));
-  else if (type === "focusin") invalidate(focusMoved);
+  if (type === "keydown" || type === "focus") invalidate(focusMoved);
   look(readAtom);
 }
 

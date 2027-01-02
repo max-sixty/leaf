@@ -1055,64 +1055,90 @@ test("a live sample holding the keys names its own target and leaves the outer p
 });
 
 test(
-  "Leaf's keys work in a frame of the page's own, and leave the frame the keys it uses",
+  "c in a frame of the page's own comments on that frame, which keeps every other key",
   { tag: ["@firefox", "@webkit"] },
   async ({ page, serve }) => {
     const mockup = (id: string, script = "") =>
       `<iframe id="${id}" title="${id}" srcdoc="<h1>Welcome</h1><input><button>Sign in</button>${script}"></iframe>`;
     const html = leafPage(
-      "Two sign-in screens",
-      "<h1>Two sign-in screens</h1>" +
-        mockup("plain") +
+      "Sign-in screens",
+      "<h1>Sign-in screens</h1>" +
+        mockup("first") +
+        mockup("second") +
         mockup(
           "own-keys",
           "<script>addEventListener('keydown', (e) => e.key === 'c' && e.preventDefault())</script>",
         ) +
-        '<p style="height: 300vh">Notes</p>',
+        `<div id="shade"><template shadowrootmode="open">${mockup("shaded")}</template></div>` +
+        '<p id="notes" style="height: 300vh">Notes</p>',
     );
     const served = await serve(html);
     await openPage(page, served.url);
-    const plain = page.frameLocator("#plain");
-    const box = page.locator("#lf-comment-field");
+    const first = page.frameLocator("#first");
+    const box = page.locator("leaf-text:focus");
+    const comment = async (text: string) => {
+      await page.keyboard.press("c");
+      await expect(box).toHaveCount(1);
+      await page.keyboard.type(text);
+      await expect(box).toHaveJSProperty("value", text);
+      await sending(page, text, () => page.keyboard.press("Enter"));
+      const sent = (await served.readEvents()).filter(({ kind }) => kind === "comment");
+      expect(sent.at(-1)).toMatchObject({ text });
+      return sent.at(-1)!.anchor?.element;
+    };
 
-    await test.step("a field and a button in the frame keep their keys", async () => {
-      await plain.locator("input").click();
+    await test.step("a field, a button and the frame's own code keep their keys", async () => {
+      await first.locator("input").click();
       await page.keyboard.type("c");
-      await expect(plain.locator("input")).toHaveValue("c");
-      await plain.locator("button").evaluate((button) => {
+      await expect(first.locator("input")).toHaveValue("c");
+      await first.locator("button").evaluate((button) => {
+        const { body } = button.ownerDocument;
         button.addEventListener("click", () => button.append("!"));
+        body.addEventListener("keydown", ({ key }) => {
+          if (key === "d") body.dataset.key = key;
+        });
       });
-      await plain.locator("button").focus();
+      await first.locator("button").focus();
       await page.keyboard.press("Enter");
-      await expect(plain.locator("button")).toHaveText("Sign in!");
-    });
-
-    await test.step("a key the frame prevents is the frame's", async () => {
+      await expect(first.locator("button")).toHaveText("Sign in!");
+      const from = await page.evaluate(() => scrollY);
+      await page.keyboard.press("d");
+      await expect(first.locator("body")).toHaveAttribute("data-key", "d");
+      await rendered(page);
+      expect(await page.evaluate(() => scrollY)).toBe(from);
       await page.frameLocator("#own-keys").locator("h1").click();
       await page.keyboard.press("c");
       await expect(page.locator("#own-keys")).toBeFocused();
     });
 
-    await test.step("a key once the frame is out of sight acts on what is in view", async () => {
-      await plain.locator("h1").click();
-      await page.evaluate(() => scrollTo({ top: innerHeight, behavior: "instant" }));
-      await rendered(page);
-      const from = await page.evaluate(() => scrollY);
-      await page.keyboard.press("d");
-      await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(from);
-      await scrollSettled(page);
+    await test.step("a comment goes to the frame pressed last", async () => {
+      await first.locator("h1").click();
+      await page.frameLocator("#second").locator("h1").click();
+      expect(await comment("The second one")).toBe("second");
+      await page.frameLocator("#second").locator("input").click();
+      await first.locator("button").click();
+      expect(await comment("The first one")).toBe("first");
     });
 
-    await test.step("words typed after c go into a comment on the frame", async () => {
-      await plain.locator("button").click();
-      await page.keyboard.press("c");
-      await expect(box).toBeFocused();
-      await page.keyboard.type("Make this blue");
-      await expect(box).toHaveJSProperty("value", "Make this blue");
-      await sending(page, "the comment", () => page.keyboard.press("Enter"));
-      expect(
-        (await served.readEvents()).filter(({ kind }) => kind === "comment"),
-      ).toMatchObject([{ text: "Make this blue", anchor: { element: "plain" } }]);
+    await test.step("a frame in a declared shadow root is heard too", async () => {
+      await first.locator("h1").click();
+      await page
+        .locator("#shade")
+        .locator("iframe")
+        .contentFrame()
+        .locator("h1")
+        .click();
+      expect(await comment("The shaded one")).toBe("shaded");
+    });
+
+    await test.step("once the frame is out of sight, c comments on what is in view", async () => {
+      await first.locator("h1").click();
+      const notes = (await page.locator("#notes").boundingBox())!;
+      await page.mouse.move(notes.x + 10, notes.y + 10);
+      await page.mouse.wheel(0, 1200);
+      await expect(page.locator("#first")).not.toBeInViewport();
+      await scrollSettled(page);
+      expect(await comment("What I read now")).not.toBe("first");
     });
   },
 );

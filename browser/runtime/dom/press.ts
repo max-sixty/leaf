@@ -133,15 +133,20 @@ export const pressHolds = (event: PointerEvent) =>
 // GTK's drag threshold, the widest of the desktop platforms', so an unsteady hand still
 // presses.
 const DRAG_THRESHOLD = 8;
-/** Whether the mouse's or pen's press under way stands far enough from its start, at
- *  `event`, to be a drag. The browser itself judges how far a finger's tap may slide. */
-export const pressDragged = ({ clientX, clientY }: MouseEvent) => {
+export type PressPoint = Pick<PointerEvent, "clientX" | "clientY" | "pointerType">;
+/** Whether a mouse's or pen's press that began at `start` stands far enough from it, at
+ *  the second point, to be a drag. The browser itself judges how far a finger's tap may
+ *  slide. */
+export const draggedFrom = (
+  start: PressPoint,
+  { clientX, clientY }: Pick<MouseEvent, "clientX" | "clientY">,
+) =>
+  start.pointerType !== "touch" &&
+  Math.hypot(clientX - start.clientX, clientY - start.clientY) > DRAG_THRESHOLD;
+/** Whether the press under way is a drag at `event`. */
+export const pressDragged = (event: MouseEvent) => {
   const start = pressing()?.start;
-  return (
-    start !== undefined &&
-    start.pointerType !== "touch" &&
-    Math.hypot(clientX - start.clientX, clientY - start.clientY) > DRAG_THRESHOLD
-  );
+  return start !== undefined && draggedFrom(start, event);
 };
 // Takes the click of a press that does nothing (annotations/composing/pointer-claim.js),
 // so it activates nothing under the pointer and its release puts no surface away.

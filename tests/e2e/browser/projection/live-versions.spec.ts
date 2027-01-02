@@ -25,6 +25,7 @@ import {
   compareWith,
   expectPanelSays,
   holdMatching,
+  holdRoutes,
   openPage,
   panelControl,
   panelVersions,
@@ -381,6 +382,49 @@ test(
     expect(
       await page.evaluate(() => (window as LiveProbeWindow).drawnAtFirstFrame),
     ).toBe(true);
+  },
+);
+
+test(
+  "a press made while Leaf reloads the page works what the user saw there",
+  { tag: "@webkit" },
+  async ({ page, serve }) => {
+    const option = (id: string) =>
+      `<lf-option id="${id}" label="${id}">${id}</lf-option>`;
+    const asking = (script: string, ...ids: string[]) =>
+      executableRevision(
+        leafPage(
+          "Where notes live",
+          `<main><h1 id="top">Where notes live</h1><lf-group id="where-q"><h2>Where?</h2>` +
+            `<lf-options id="where">${ids.map(option).join("")}</lf-options></lf-group></main>`,
+        ),
+        script,
+      );
+    const served = await serve(asking("one", "plan", "beside"));
+    await openPage(page, served.baseUrl);
+    const picks = async () =>
+      (await served.readEvents()).flatMap((event) =>
+        event.kind === "action" ? [event.detail] : [],
+      );
+    const pressAsItReloads = async (id: string, next: string) => {
+      const box = (await page.locator(`#${id}`).boundingBox())!;
+      await holdRoutes(page, "**/leaf.js", async (held) => {
+        await reviseSource(served, next);
+        await held;
+        await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      });
+      await waitUntilReady(page);
+    };
+
+    // The new revision puts another option where the one they press stood.
+    await pressAsItReloads("plan", asking("two", "home", "plan", "beside"));
+    await expect(page.locator("#where > [selected]")).toHaveId("plan");
+    expect(await picks()).toEqual([{ value: ["plan"] }]);
+
+    // It drops the one they press, so nothing stands for it.
+    await pressAsItReloads("beside", asking("three", "home", "plan", "folder"));
+    await expect(page.locator("#where > [selected]")).toHaveId("plan");
+    expect(await picks()).toEqual([{ value: ["plan"] }]);
   },
 );
 

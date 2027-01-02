@@ -14,6 +14,9 @@ declare global {
     changed: boolean;
   }
 
+  /** A press or release, with what it met. */
+  type EarlyPress = Readonly<{ event: PointerEvent; on: Node }>;
+
   interface Window {
     /** Runs a fault report while this document is the one the browser keeps (prepaint.js). */
     lfDocumentLifetime: { whenActive(fault: string, report: () => void): void };
@@ -31,6 +34,9 @@ declare global {
       /** Keeps `checkpoint` as the current entry's, for the document arriving there. */
       keep(checkpoint: object): void;
     };
+    /** The presses and releases a document Leaf reloaded has heard, ending its hearing
+     *  (prepaint.js, records/reload-press.js). */
+    lfEarlyPresses?: () => readonly EarlyPress[];
     /** Parses started by `prepaint.js` for immutable sheets and `/registry.json`
      *  (`stylesheets.js`, `records/widget-loader.js`). */
     lfPreloadReads?: ReadonlyArray<readonly [string, Promise<string>]>;

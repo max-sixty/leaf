@@ -53,7 +53,8 @@ import { shutFileLinks } from "./shared/copied-controls.js";
 import { retainUserIntent, type UserIntent } from "./dom/user-intent.js";
 import { readerLayer } from "./panel/reader.js";
 import { readNavigationKind } from "./records/document-arrival.js";
-import { History } from "./records/history.js";
+import { arrivedWindow, History } from "./records/history.js";
+import { deliverEarlyPress } from "./records/reload-press.js";
 import { runHeadScripts } from "./records/leaf-root.js";
 import { watchMediaImages } from "./records/media.js";
 import { watchNativeContent } from "./records/native-content.js";
@@ -300,7 +301,14 @@ export const pageStartup = ({ scripts, bootIntent }: PageStartupOptions) =>
         refuseBareText();
         markPageUpgraded();
         raiseSelection(comment);
-        return { arrival, landFragment, landArrival, restoration, arriving };
+        return {
+          arrival,
+          landFragment,
+          landArrival,
+          restoration,
+          arriving,
+          navigationKind,
+        };
       });
 
       const present = ({
@@ -309,6 +317,7 @@ export const pageStartup = ({ scripts, bootIntent }: PageStartupOptions) =>
         landArrival,
         restoration,
         arriving,
+        navigationKind,
       }: Effect.Success<typeof start>) =>
         Effect.gen(function* () {
           yield* Effect.promise(() => whenApplicationPresented());
@@ -333,6 +342,9 @@ export const pageStartup = ({ scripts, bootIntent }: PageStartupOptions) =>
           margin.flushLayout();
           landFragment();
           yield* Effect.promise(() => deferredArrival(arriving(landArrival)));
+          deliverEarlyPress(arrivedWindow(navigationKind), (thread) =>
+            threadDestinations.threadFocusTarget(thread, { part: "thread" }),
+          );
           if (arrival.showsUpdatedNotice(read(runtimeAtoms.revision)))
             notifications.notice("Page updated", {
               background: true,

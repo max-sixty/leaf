@@ -303,7 +303,10 @@
     try {
       const kept = sessionStorage.getItem(CHECKPOINT + at);
       sessionStorage.removeItem(CHECKPOINT + at);
-      return JSON.parse(kept || "null") as { controls?: Carried[] | undefined } | null;
+      return JSON.parse(kept || "null") as {
+        controls?: Carried[] | undefined;
+        window?: unknown;
+      } | null;
     } catch {
       // What the tab can't keep or read is no checkpoint.
       return null;
@@ -319,8 +322,22 @@
   const arrivedAt = window.navigation?.currentEntry?.key;
   const checkpoint = arrivedAt ? take(arrivedAt) : null;
   if (checkpoint) {
-    const { controls: _, ...record } = checkpoint;
+    const { controls: _, window: __, ...record } = checkpoint;
     window.navigation.updateCurrentEntry({ state: record });
+  }
+  // Where Leaf reloaded the page, each press and release until the page can work them
+  // (records/reload-press.js). Its path goes with its dispatch, so what it met is read now.
+  if (checkpoint?.window) {
+    const presses: EarlyPress[] = [];
+    const keepPress = (event: PointerEvent) =>
+      presses.push({ event, on: event.composedPath()[0] as Node });
+    for (const type of ["pointerdown", "pointerup"] as const)
+      window.addEventListener(type, keepPress, true);
+    window.lfEarlyPresses = () => {
+      for (const type of ["pointerdown", "pointerup"] as const)
+        window.removeEventListener(type, keepPress, true);
+      return presses;
+    };
   }
   const passOn = () => {
     if (checkpoint)

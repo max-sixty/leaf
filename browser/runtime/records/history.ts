@@ -47,7 +47,8 @@
  * again (thread/address.js). Leaving the document, it also holds the values typed into
  * the page's authored controls and their disclosures (records/form-preservation.js, `pageState`),
  * with the words typed into a field no id names, which the arrival moves to the page's
- * draft. It holds no copy of the thread the URL names: a part of
+ * draft. Where Leaf reloads the page, it holds what the window showed, for a press made
+ * meanwhile (reload-press.js). It holds no copy of the thread the URL names: a part of
  * the open view names that view's thread as `null`. Until the reader a thread opens in
  * is the tab's setting, it also holds which reader the open view was, which the URL's
  * claim passes on. Where what focus was on is gone, the user comes back to the reading
@@ -206,6 +207,7 @@ import {
 import { targetSegments } from "../readings/resolved-target.js";
 import { pageWords } from "../readings/passages.js";
 import { focusByKey, focusKey } from "./form-preservation.js";
+import { leaveWindow, type LeftWindow } from "./reload-press.js";
 import { draftFocus } from "./draft-editors.js";
 import { nextFrame, nextRender } from "../lib/frame-pass.js";
 import { registered } from "../lib/effect-helpers.js";
@@ -252,6 +254,7 @@ export type EntryRecord = CapturedView & {
   // Whether the `<details>` the entry's fragment names stood closed.
   folded: boolean;
   controls?: readonly (CarryRecord | TypedWords)[] | null;
+  window?: LeftWindow;
 };
 type TraversalHandler = () => void | boolean | Promise<void | boolean>;
 export type ThreadClaim = (
@@ -361,6 +364,12 @@ export const arrivedControls = (navigation: NavigationKind) =>
   isRestoredNavigation(navigation)
     ? ((window.lfCheckpoint.arrived as EntryRecord | null)?.controls ?? null)
     : null;
+
+/** What the document Leaf reloaded into this one showed as it left. */
+export const arrivedWindow = (navigation: NavigationKind) =>
+  navigation === "reload"
+    ? (window.lfCheckpoint.arrived as EntryRecord | null)?.window
+    : undefined;
 
 export type Restoration = {
   record: EntryRecord | null;
@@ -929,7 +938,12 @@ export class History extends Context.Service<History, HistoryService>()(
           addEventListener("focus", readShown, { signal: scopeSignal });
           const keep = () => {
             const checkpoint = heldCheckpoint ?? readCheckpoint();
-            if (checkpoint) window.lfCheckpoint.keep(checkpoint);
+            if (!checkpoint) return;
+            window.lfCheckpoint.keep(
+              serverClient.leafReloads()
+                ? { ...checkpoint, window: leaveWindow() }
+                : checkpoint,
+            );
           };
           addEventListener("pagehide", keep, { signal: scopeSignal });
           document.addEventListener(

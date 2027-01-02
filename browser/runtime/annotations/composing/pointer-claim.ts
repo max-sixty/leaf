@@ -191,8 +191,10 @@ export const pointerClaimLayer = Layer.effect(
     let current: { claim: Claim | null; pointer: boolean; done: boolean } | null = null;
     // Whether the press before it was taken.
     let lastClaimed = false;
-    // What the first press of a double or triple click fell on.
-    let first: Element | string | null = null;
+    // What the first press of a double or triple click fell on. Held weakly, since a
+    // revision may take it away before the next press.
+    let first: WeakRef<Element> | string | null = null;
+    const firstPlace = () => (first instanceof WeakRef ? (first.deref() ?? null) : first);
     let finger = false;
     let tapped: MouseEvent | null = null;
     // Whether a press is a later one of a double click. A finger's is told by its click
@@ -280,7 +282,8 @@ export const pointerClaimLayer = Layer.effect(
       if (!claim && pressing()?.clickClaimed) return;
       const on = placeOf(event);
       const again = later(event);
-      if (event.type === "mousedown" && !again) first = on;
+      if (event.type === "mousedown" && !again)
+        first = on instanceof Element ? new WeakRef(on) : on;
       // Design mode leaves a press on words to the browser, and Safari gives a link the
       // click of a tap on the words beside it.
       if (!claim && !standing && event.type === "click" && isDesignModeActive())
@@ -289,7 +292,7 @@ export const pointerClaimLayer = Layer.effect(
         press &&
         !claim &&
         again &&
-        (lastClaimed || !samePlace(first, on) || toggles(on)) &&
+        (lastClaimed || !samePlace(firstPlace(), on) || toggles(on)) &&
         (begins || event.type === "mousedown")
       ) {
         claim = press.claim = SPENT;

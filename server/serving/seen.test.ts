@@ -64,7 +64,6 @@ const readServed = Effect.fnUntraced(function* (
   const html = yield* fs.readFileString(pathService.join(pageDir, "index.html"));
   const rev = latestRevision(yield* readEvents(pageDir))!;
   const snapshot = yield* capturePageSnapshot(pageDir, parseSourceDocument(html), rev, {
-    url: "/",
     process: false,
     publication,
   });

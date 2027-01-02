@@ -1641,6 +1641,8 @@ describe("hooks contracts: inline/pointer delivery, transfer races, transcript a
               since: DateTime.formatIso(yield* DateTime.now),
             };
             yield* Sessions.use((s) => s.closeTurn("s-srv", { cut: true }));
+            // The page's own error isn't the user's next message.
+            yield* txnAppend(page, { kind: "error", author: "page", text: "it threw" });
             const leaseScope = yield* Scope.make();
             yield* leases
               .takeLease(home.sessionLeasePath("s-srv", "wait"))
@@ -1669,6 +1671,12 @@ describe("hooks contracts: inline/pointer delivery, transfer races, transcript a
             yield* say(page, "and the docs?");
             yield* wake.wakeInterrupted(page, { listening: false, live_turn: srvLive });
             assert.lengthOf(nudged, 2);
+            // What they write after a stop answers it, as what came before can't.
+            assert.include(
+              nudged[1],
+              "The user acted on the page after you were stopped, and that counts as " +
+                "their next message here",
+            );
           }).pipe(
             inSession(stateHome, {
               session: "s-srv",
@@ -1768,16 +1776,24 @@ describe("hooks contracts: inline/pointer delivery, transfer races, transcript a
           yield* Effect.gen(function* () {
             const delivery = yield* Delivery;
             const page = yield* initPage(at("partial"));
-            const dropped = yield* say(page, "which ships first?");
-            assert.include(
-              yield* cc("UserPromptSubmit", "s-part", {}, { dropped: true }),
-              dropped.id,
-            );
+            const asked = yield* say(page, "which ships first?");
             yield* cc("UserPromptSubmit", "s-part");
+            yield* cc("PostToolBatch", "s-part");
+            // A take-back owes no answer, so no reminder names one that Claude never saw.
+            const dropped = yield* txnAppend(page, {
+              kind: "undo",
+              author: "user",
+              undoes: asked.id,
+            });
+            yield* cc("PostToolBatch", "s-part", {}, { dropped: true });
             const later = yield* say(page, "one more");
             assert.include(yield* cc("PostToolBatch", "s-part"), later.id);
             yield* cc("PostToolBatch", "s-part");
             assert.isBelow(yield* ackThrough(page), dropped.seq);
+            // Nor does reading a later delivery by its name pass it.
+            yield* say(page, "x".repeat(CLAUDE_CODE_SPEC.hookContextBytes!));
+            const pointed = pointedDeliveryId(yield* ccCtx("PostToolBatch", "s-part"));
+            yield* delivery.cmdDeliveryRead(pointed!);
             yield* cc("Stop", "s-part");
             const deliv = yield* withPageTransaction(page, {}, (txn) =>
               delivery.deliverable(txn),

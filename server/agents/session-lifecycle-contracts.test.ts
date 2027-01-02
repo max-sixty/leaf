@@ -427,9 +427,11 @@ describe("agents/session-lifecycle contracts", () => {
     function* ({ dir, st, p }) {
       const codexHome = p.join(dir, "codex");
 
-      // 1 & 2. Desktop Codex unload keeps chat page; terminal daemon (`--listen unix://`) ends it.
+      // 1 & 2. Codex ends each session as its background process restarts, so a desktop
+      // chat and a terminal's loaded thread keep their page; an unsaved thread's ends.
       for (const [label, argv, keeps] of [
-        ["terminals", ["codex", "app-server", "--listen", "unix://"], false],
+        ["unsaved", ["codex", "app-server", "--listen", "unix://"], false],
+        ["terminals", ["codex", "app-server", "--listen", "unix://"], true],
         ["desktop", ["codex", "app-server", "--analytics-default-enabled"], true],
       ] as const) {
         const sid = `quit-${label}`;
@@ -443,6 +445,11 @@ describe("agents/session-lifecycle contracts", () => {
         yield* inEnv(
           { XDG_STATE_HOME: st, CODEX_HOME: codexHome },
           function* () {
+            if (label === "terminals") {
+              const locks = p.join(codexHome, "thread-writer-locks");
+              yield* (yield* FileSystem.FileSystem).makeDirectory(locks);
+              yield* (yield* FileLock).acquire(p.join(locks, `${sid}.lock`));
+            }
             const c = yield* Claims;
             const h: HarnessInstance = { name: "codex", session: sid, agent: "Codex" };
             const claim = yield* c.publish(page, yield* c.prepare(h, page, dir));
@@ -453,7 +460,7 @@ describe("agents/session-lifecycle contracts", () => {
             if (keeps) {
               assert.strictEqual(after!.claim.acquisition, claim.acquisition);
               assert.strictEqual(after!.session!.generation, before!.generation);
-              assert.isTrue(isTurnClosed(after!.session));
+              assert.strictEqual(isTurnClosed(after!.session), label === "desktop");
             }
           },
           { proc },

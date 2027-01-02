@@ -13,7 +13,7 @@ import {
   Schema,
   UiAtom,
   UiSchema,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { TestHost } from "effect/ui/testing";
 import { HtmlPlay, TestGlobalEvents } from "effect/ui/html/testing";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";

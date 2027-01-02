@@ -19,11 +19,13 @@
  * the Markdown source the box shows. Escape saves changed words, as a press away does,
  * so a stray back swipe sends a turn as a stray tap does (Max's decision). The tick over
  * an iPhone's keyboard is a press away too. Both save words the user typed on this visit
- * (`wrote`). A press away also saves words kept from an earlier one while the open editor
- * is in the window and the agent hasn't changed the draft since they were typed. Otherwise
- * they stay in the open editor, for Save to send, as the words of a refused save do, so
- * that a press on the refusal doesn't send them again. Words an undo took back wait for
- * Resume writing, and Edit opens on what the draft shows. Saving changed
+ * (`wrote`). Of words kept from an earlier one, a press away saves those in the window
+ * where the draft hasn't changed since they were typed, by the agent or another window,
+ * and Escape those that clash with no such change (`joined`). Otherwise, and after a
+ * refused save, a press away leaves the editor open and Escape closes it, keeping the
+ * words for Edit and Resume writing. Words an undo took back wait for Resume writing, and
+ * Edit opens on what the draft shows; once resumed they are kept words too, so Escape or a
+ * press away saves them again, which ⌘Z takes back. Saving changed
  * words shows a brief green Save symbol (`SAVED_MS`) in the corner — alone when the toolbar
  * is hidden, and inside `.lf-draft-tools` beside Edit and Copy while the toolbar shows
  * (Max's decision). ⌘Z takes a discard back (records/undo.js). An
@@ -84,7 +86,7 @@ import {
 } from "/runtime/leaf.js";
 import type { LfDraft } from "../registry.js";
 import { listenEvents, registered } from "/runtime/lib/effect-helpers.js";
-import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
+import { buttonView, controlAttributes } from "/runtime/lib/controls.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
 import {
   CODE_BLOCK_KEYS,
@@ -229,8 +231,8 @@ const DraftMessage = UiSchema.TaggedEnum({
   PressedFrame: {},
   // The draft's saved words are others than it drew.
   ChangedWords: {},
-  // Leaving the draft while it edits: a press away from it, or Escape where the user
-  // typed nothing.
+  // Leaving the draft while it edits: a press away from it, or Escape where it
+  // doesn't save.
   PressedAway: {},
   PressedEscape: {},
   // The words the save sends and the generation of the draft they come from
@@ -903,14 +905,24 @@ const live = (
     : editing && (tool === "cancel" || available);
 const WRITE_KEY = "draft.write";
 const PROMPT = "Write here…";
+// Whether Escape saves the open editor's words, or else closes it (the header).
+const savesOnEscape = (
+  { editing, failed, text, wrote, began }: typeof DraftModel.Type,
+  saved: string,
+  available: boolean,
+) => {
+  if (!editing || !available || failed || text === null || text === saved) return false;
+  if (text === wrote || began.over === saved) return true;
+  const save = joined(began.over, text, saved);
+  return save.text !== saved && !save.unmerged.length;
+};
 const draftKeys = (
   model: {
     editing: boolean;
     submitted: string | null;
     failed: boolean;
-    text: string | null;
-    wrote: string | null;
   },
+  escapeSaves: boolean,
   available: boolean,
   writes: boolean,
 ): RenderedKeys<DraftMsg> => ({
@@ -930,12 +942,12 @@ const draftKeys = (
       : []),
     {
       id: "draft.save",
-      keys: ["Mod+s", "Mod+Enter", ...(model.text === model.wrote ? ["Escape"] : [])],
+      keys: ["Mod+s", "Mod+Enter", ...(escapeSaves ? ["Escape"] : [])],
       title: model.failed ? "Retry" : "Save",
       when: live("save", model, available),
       message: DraftMessage.PressedTool({ tool: "save" }),
     },
-    ...(model.text === model.wrote
+    ...(escapeSaves
       ? []
       : [
           {
@@ -1146,8 +1158,17 @@ export const Draft = Html.component({
       const id = $.props.id ?? "";
       return $.run(SaveEdit.make({ id, fresh, began, kept: text !== wrote }));
     },
-    // The user is in the draft, whose key this is. Its unsent words stay for Edit.
-    PressedEscape: ($) => ($.model.editing ? closeEditor($, true) : $),
+    // The user is in the draft, whose key this is. Its unsent words stay for Edit, unless
+    // a save of them would change nothing.
+    PressedEscape: ($) => {
+      if (!$.model.editing) return $;
+      const closed = closeEditor($, true);
+      const { id = "", draft } = $.props;
+      const { saved } = readingOf($.props.state);
+      return draft && joined($.model.began.over, draft.text, saved).text === saved
+        ? closed.run(LeafDraft.set({ id, verb: "edit" }, null))
+        : closed;
+    },
     TypedInEditor: ($, { text }) =>
       $.model.editing && text !== $.model.text
         ? $.evolve({
@@ -1224,7 +1245,8 @@ export const Draft = Html.component({
     const asked = h.props.attrs.placeholder;
     const placeholder = asked ?? PROMPT;
     const voice = asked === undefined ? "leaf" : undefined;
-    return withKeys(h, draftKeys(model, available, writes), (keys) =>
+    const escapeSaves = savesOnEscape(model, saved, available);
+    return withKeys(h, draftKeys(model, escapeSaves, available, writes), (keys) =>
       withKeys(h, copyKeys(!editing && !writes), (copying) =>
         renderHost(h, (root) =>
           // A save in flight is the draft's own business, which it says on its element
@@ -1262,7 +1284,7 @@ export const Draft = Html.component({
               editing && opened !== null
                 ? TextField(h)
                     .ref(EditorRef)
-                    .attrs(offerAttributes("leaf-text", "lf-draft-edit"))
+                    .attrs(controlAttributes("leaf-text", "lf-draft-edit"))
                     .attr("data-lf-focus-face", "control")
                     .attr("data-lf-runtime", "")
                     .attr("body", "")
@@ -1285,23 +1307,23 @@ export const Draft = Html.component({
               // Stands before the lone corner chip so `.lf-draft-tools:focus-within + .lf-draft-saved`
               // keeps the two mutually exclusive without `:has()` reading focus.
               h.div
-                .attrs(offerAttributes("div", "lf-draft-tools lf-mark-bar"))
+                .attrs(controlAttributes("div", "lf-draft-tools lf-mark-bar"))
                 .attr("data-lf-runtime", "")
                 .attr("data-lf-joined", "")
                 .attr("data-lf-typing", typing ? "" : undefined)
                 .children(
                   confirming
                     ? h.span
-                        .attrs(offerAttributes("span", "lf-draft-saved"))
+                        .attrs(controlAttributes("span", "lf-draft-saved"))
                         .children(symbolSvg(h, "save", "lf-action-symbol"))
                     : null,
                   h.span
-                    .attrs(offerAttributes("span", "lf-draft-status"))
+                    .attrs(controlAttributes("span", "lf-draft-status"))
                     .attr("role", "status")
                     .attr("hidden", failed ? undefined : "")
                     .children(failed ? "Not saved; edit kept" : ""),
                   TOOLS.map(([key, action]) =>
-                    actionPress(
+                    buttonView(
                       h,
                       "mark",
                       "",
@@ -1349,7 +1371,7 @@ export const Draft = Html.component({
                 ),
               // Its own element, so its fade-out never shows Edit and Copy.
               h.span
-                .attrs(offerAttributes("span", "lf-draft-saved lf-mark-bar"))
+                .attrs(controlAttributes("span", "lf-draft-saved lf-mark-bar"))
                 .attr("data-lf-runtime", "")
                 .attr("data-lf-draft-shown", confirming ? "" : undefined)
                 .children(symbolSvg(h, "save", "lf-action-symbol")),

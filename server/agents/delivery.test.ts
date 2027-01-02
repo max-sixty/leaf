@@ -1,13 +1,10 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem, Path } from "effect";
+import { cmdTaskStatus } from "../commands/task";
+import { collectFindings } from "../platform/command-result";
 import { withActivatedPage } from "../records/activation";
-import {
-  acknowledged,
-  type EventRecord,
-  readEvents,
-  readPageLog,
-} from "../records/events";
+import { type EventRecord, readEvents, readPageLog } from "../records/events";
 import { withPageTransaction } from "../records/transaction";
 import { canonicalPath, EVENTS_FILE, KERNEL_PROTOCOL } from "../storage/files";
 import { Claims } from "./claims";
@@ -485,7 +482,7 @@ describe("agents/delivery", () => {
               }),
             ],
             ["page/registry.json", JSON.stringify({ "lf-ledger": ledger })],
-            ["page/widgets/lf-ledger.js", "export function upgrade() {}\n"],
+            ["page/widgets/lf-ledger.js", "export default null;\n"],
             [
               "index.html",
               '<!doctype html><html lang="en"><head><title>Rows</title></head><body>' +
@@ -659,7 +656,7 @@ const makeLedger = Effect.fnUntraced(function* (tasks = false) {
     "layer.json",
     JSON.stringify({
       format: `leaf-layer/${KERNEL_PROTOCOL}`,
-      packages: ["default"],
+      packages: ["default", "playground"],
     }),
   );
   const { pick, lock } = LEDGER.verbs;
@@ -672,7 +669,7 @@ const makeLedger = Effect.fnUntraced(function* (tasks = false) {
       },
     }),
   );
-  yield* put("page/widgets/lf-ledger.js", "export function upgrade() {}\n");
+  yield* put("page/widgets/lf-ledger.js", "export default null;\n");
   const harness = (yield* (yield* Harnesses).fromEnv)!;
   yield* claims.publish(pageDir, yield* claims.prepare(harness, pageDir, dir));
   yield* sessions.promptTurn(harness.session, "turn-1");
@@ -787,18 +784,20 @@ describe("what the user changed beside an open question", () => {
       ),
     );
 
-  it.live("brings a late reading the Done that sent a tick, once", () =>
-    onLedger((p) =>
-      Effect.gen(function* () {
-        const { cmdDeliveryRead } = yield* Delivery;
-        const asked = yield* p.comment;
-        const { id } = yield* p.frozen;
-        yield* p.tick;
-        const done = yield* p.done;
-        assert.deepStrictEqual(idsRead(yield* cmdDeliveryRead(id)), [asked, done]);
-        assert.deepStrictEqual(yield* p.deliverable, []);
-      }),
-    ),
+  it.live(
+    "shows a late reading the Done that sent a tick, and still hands it over",
+    () =>
+      onLedger((p) =>
+        Effect.gen(function* () {
+          const { cmdDeliveryRead } = yield* Delivery;
+          const asked = yield* p.comment;
+          const { id } = yield* p.frozen;
+          yield* p.tick;
+          const done = yield* p.done;
+          assert.deepStrictEqual(idsRead(yield* cmdDeliveryRead(id)), [asked, done]);
+          assert.deepStrictEqual(yield* p.heard, [done]);
+        }),
+      ),
   );
 
   it.live("brings a tick, as not sent, whose Done was taken back unread", () =>
@@ -818,6 +817,69 @@ describe("what the user changed beside an open question", () => {
         );
       }),
     ),
+  );
+
+  const beside =
+    `<lf-board id="plan"><lf-column id="order" label="Order">` +
+    `<lf-card id="importer">Importer</lf-card><lf-card id="search">Search</lf-card>` +
+    `<lf-card id="export">Export</lf-card></lf-column></lf-board>` +
+    `<lf-draft id="note"><pre>Ships on Friday.</pre></lf-draft>` +
+    `<lf-group id="size" label="What size?"><lf-playground id="look"><form>` +
+    `<label id="wide">Size <input type="range" name="size"></label>` +
+    `<button>Use it</button></form></lf-playground></lf-group>`;
+  const onPlan = (
+    p: Ledger,
+    widget: string,
+    verb: string,
+    detail: Record<string, unknown>,
+  ) => p.post({ kind: "action", revision: 2, widget, verb, detail });
+  /** What a command told the agent, by the finding it printed. */
+  const told = <A, E, R>(run: Effect.Effect<A, E, R>) =>
+    collectFindings(run).pipe(
+      Effect.map(({ findings }) =>
+        findings.flatMap(({ code, text }) =>
+          code === "changed-meanwhile" ? [text] : [],
+        ),
+      ),
+    );
+
+  it.live(
+    "tells the agent, as it acts on an answer and finishes it, what changed",
+    () =>
+      onLedger((p) =>
+        Effect.gen(function* () {
+          yield* p.stamp(choice(), beside);
+          const answer = yield* p.done;
+          assert.deepStrictEqual(yield* p.heard, [answer]);
+          const status = (state: "running" | "done") =>
+            told(cmdTaskStatus(p.pageDir, answer, state));
+          const move = (unit: string, rank: string) =>
+            onPlan(p, "plan", "move", { unit, value: "order", rank });
+          const write = (value: string) => onPlan(p, "note", "edit", { value });
+          const tune = (values: object) => onPlan(p, "look", "tune", { values });
+
+          yield* move("export", "01");
+          const [started] = yield* status("running");
+          assert.include(
+            started,
+            'the user made {"form":"move","unit":"Export","to":"Order"} on `plan`. ',
+          );
+          assert.include(started, `leaf page state ${p.pageDir} plan`);
+          assert.include(started, "`invalidated` asks it again");
+
+          // Told once, a change isn't told again.
+          assert.deepStrictEqual(yield* status("running"), []);
+
+          yield* write("Ships on Monday.");
+          yield* tune({ size: 4 });
+          const [finished] = yield* status("done");
+          assert.include(
+            finished,
+            'made {"form":"edit"} on `note`; made {"form":"verb","verb":"tune"} on `look`. ',
+          );
+          assert.deepStrictEqual(yield* p.deliverable, []);
+        }),
+      ),
   );
 
   it.live("reads on past acts on a widget the page no longer declares", () =>
@@ -855,24 +917,24 @@ describe("what the user changed beside an open question", () => {
         const { id } = yield* p.frozen;
         const deleted = yield* p.undo(asked);
         assert.deepStrictEqual(idsRead(yield* cmdDeliveryRead(id)), [deleted]);
-        const events = yield* readEvents(p.pageDir);
-        const last = events.find((event) => event.id === deleted)!;
-        assert.strictEqual(acknowledged(events), last.seq);
+        assert.deepStrictEqual(yield* p.heard, [deleted]);
       }),
     ),
   );
 
-  it.live("brings a late reading the pick that replaced the one it names", () =>
-    onLedger((p) =>
-      Effect.gen(function* () {
-        const { cmdDeliveryRead } = yield* Delivery;
-        yield* p.ledger("pick", "a");
-        const { id } = yield* p.frozen;
-        const second = yield* p.ledger("pick", "b");
-        assert.deepStrictEqual(idsRead(yield* cmdDeliveryRead(id)), [second]);
-        assert.deepStrictEqual(yield* p.deliverable, []);
-      }),
-    ),
+  it.live(
+    "shows a late reading the pick that replaced the one it names, and still hands it over",
+    () =>
+      onLedger((p) =>
+        Effect.gen(function* () {
+          const { cmdDeliveryRead } = yield* Delivery;
+          yield* p.ledger("pick", "a");
+          const { id } = yield* p.frozen;
+          const second = yield* p.ledger("pick", "b");
+          assert.deepStrictEqual(idsRead(yield* cmdDeliveryRead(id)), [second]);
+          assert.deepStrictEqual(yield* p.heard, [second]);
+        }),
+      ),
   );
 
   it.live(

@@ -45,6 +45,14 @@ depends on, hold questions that depend on an open answer, give independent propo
 own choices beside their cases (batch only clear-cut ones and say why), and allow
 multiple picks only when picks interact.
 
+You start on each answer as it arrives, while the user is still on the next question. So
+proposals are independent only where the work on each stands alone and can be taken back.
+Where it can't be taken back, such as payments to make, or one answer changes what to do
+about another, such as releases that ship in order, the user needs to settle all of their
+answers before you act on any. Ask for those as one question whose widget sends every
+answer with one press, such as a table with Done (`lf-table`) or a form, and keep each
+item's case beside its answer.
+
 Keep a question open until the user answers or withdraws it, or until it becomes moot
 (then explain why). Retire a widget by removing it or adding `settled` (the log preserves
 any prior answer). To ask an answered question again, follow the registry's `$invalidated`.

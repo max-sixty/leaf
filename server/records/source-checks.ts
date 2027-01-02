@@ -12,7 +12,12 @@ import {
   Predicate,
   Result,
 } from "effect";
-import { RefusedError, localNowIso, toStructuredFinding } from "../platform/refusals";
+import {
+  RefusedError,
+  type SourceFinding,
+  localNowIso,
+  toStructuredFinding,
+} from "../platform/refusals";
 import { isRfc3339 } from "../platform/rfc3339";
 import { NO_BODY, shellJoin } from "../platform/util";
 import {
@@ -41,6 +46,7 @@ import {
 } from "../source/registry";
 import {
   RevisionCache,
+  type CandidateArtifact,
   type RevisionArtifact,
   captureCandidateArtifact,
   latestRevision,
@@ -61,8 +67,8 @@ import {
 import { type WorkState, answerCommand } from "./activity";
 import {
   type CheckFinding,
+  type CheckFindingCode,
   type CheckFindingValues,
-  CheckRejectedError,
   conflictToCheckFinding,
   findingToJson,
   makeCheckFinding,
@@ -122,6 +128,9 @@ export interface SourceCheck {
   readonly errors: ReadonlyArray<CheckFinding>;
   /** What the check says that doesn't keep the source from going live. */
   readonly notes: ReadonlyArray<CheckFinding>;
+  /** Those notes that name what no browser can load on the live page. It is broken for
+   *  the user until the agent mends it, so each answer, task status and edit says so. */
+  readonly broken: ReadonlyArray<CheckFinding>;
   /** The names of the data sources the page has (`suppliedSources`). */
   readonly supplied: ReadonlySet<string>;
   readonly artifact: RevisionArtifact | null;
@@ -273,37 +282,26 @@ const uncapturedSampleErrors = Effect.fn("sourceChecks.uncapturedSampleErrors")(
   },
 );
 
-type FixtureCode =
-  | "sample-history"
-  | "fixture-ts"
-  | "fixture-id-repeated"
-  | "fixture-media"
-  | "fixture-markup"
-  | "fixture-event"
-  | "fixture-refused";
-
-const fixtureRefused = <K extends FixtureCode>(
+const fixtureRefused = <K extends CheckFindingCode>(
   code: K,
   values: CheckFindingValues<K>,
   nested?: ReadonlyArray<CheckFinding>,
-): CheckRejectedError =>
-  new CheckRejectedError({
-    findings: [
-      makeCheckFinding(
-        code,
-        "",
-        {
-          ...values,
-          ...(nested !== undefined
-            ? {
-                findings: nested.map((f) => findingToJson(f, { text: false })),
-              }
-            : {}),
-        } as CheckFindingValues<K>,
-        nested !== undefined ? { nested } : undefined,
-      ),
-    ],
-  });
+): RefusedError => {
+  const finding = makeCheckFinding(
+    code,
+    "",
+    {
+      ...values,
+      ...(nested !== undefined
+        ? {
+            findings: nested.map((f) => findingToJson(f, { text: false })),
+          }
+        : {}),
+    } as CheckFindingValues<K>,
+    nested !== undefined ? { nested } : undefined,
+  );
+  return new RefusedError({ reason: finding.text, findings: [finding] });
+};
 
 const fixtureAnchor = (
   anchor: Readonly<Record<string, unknown>>,
@@ -380,7 +378,7 @@ export const initialSampleEvents = Effect.fn("sourceChecks.initialSampleEvents")
     readonly supplied: ReadonlySet<string>;
   }): Effect.fn.Return<
     SampleEventsResult,
-    CheckRejectedError | PlatformError.PlatformError,
+    RefusedError | PlatformError.PlatformError,
     FileSystem.FileSystem | Path.Path
   > {
     const { pageDir, parent, parentEvents, holder, template, registry, supplied } =
@@ -403,7 +401,10 @@ export const initialSampleEvents = Effect.fn("sourceChecks.initialSampleEvents")
         for (const f of found) conflicts.push(conflictToCheckFinding(f));
       }
       if (conflicts.length > 0) {
-        return yield* new CheckRejectedError({ findings: conflicts });
+        return yield* new RefusedError({
+          reason: conflicts.map((f) => f.text).join("; "),
+          findings: conflicts,
+        });
       }
       return { events: copied, notes: [] };
     }
@@ -724,9 +725,9 @@ const sampleErrors = Effect.fn("sourceChecks.sampleErrors")(function* (params: {
           for (const note of res.success.notes) {
             errors.push(withCheckSamples(note, samples));
           }
-        } else if (res.failure._tag === "CheckRejectedError") {
-          for (const f of res.failure.findings) {
-            errors.push(withCheckSamples(f, samples));
+        } else if (res.failure._tag === "RefusedError") {
+          for (const finding of refusedErrorToFindings(res.failure, "fixture-event")) {
+            errors.push(withCheckSamples(finding, samples));
           }
         } else {
           return yield* res.failure;
@@ -936,6 +937,7 @@ export const checkSource = Effect.fn("sourceChecks.checkSource")(function* (
       registry: null,
       errors: [error],
       notes: [],
+      broken: [],
       supplied: new Set(),
       artifact: null,
       revision: FIRST_REVISION,
@@ -970,6 +972,7 @@ export const checkSource = Effect.fn("sourceChecks.checkSource")(function* (
         registry: null,
         errors: typed,
         notes: [],
+        broken: [],
         supplied: new Set(),
         artifact: null,
         revision: FIRST_REVISION,
@@ -998,7 +1001,7 @@ export const checkSource = Effect.fn("sourceChecks.checkSource")(function* (
     })),
   );
 
-  let artifact: RevisionArtifact | null = null;
+  let artifact: CandidateArtifact | null = null;
   if (pageCandidate !== null) {
     const captureResult = yield* Effect.result(
       captureCandidateArtifact(pageDir, document, pageCandidate),
@@ -1015,19 +1018,26 @@ export const checkSource = Effect.fn("sourceChecks.checkSource")(function* (
   }
 
   const rev = yield* transition(pageDir, events, artifact);
+  let broken: ReadonlyArray<CheckFinding> = [];
   const pathService = yield* Path.Path;
   if (pageCandidate !== null) {
     const { declarations, packages, registry: composed } = pageCandidate;
     const path = pathService.join(pageDir, "page", "registry.json");
-    // A change to the page is refused while it declares a name Leaf doesn't know. A
-    // revision that already stands, as on a page opened after Leaf was updated, goes on
-    // without it.
-    for (const finding of declarationFindings(declarations, composed, path))
-      allFindings.push(
-        toStructuredFinding(
-          rev.unchanged ? { ...finding, severity: "warning" } : finding,
-        ),
-      );
+    // What an update of Leaf can break on a page nobody has changed refuses a change to
+    // the page, and only warns on a revision that is already live: refusing that would
+    // keep no better page, and would hold back the agent's replies.
+    const weigh = (found: SourceFinding | CheckFinding): CheckFinding => {
+      const finding = toStructuredFinding(found);
+      return rev.unchanged
+        ? { ...finding, severity: "warning", refuses: false, text: finding.said }
+        : finding;
+    };
+    const faults = (artifact?.faults ?? []).map(weigh);
+    if (rev.unchanged) broken = faults;
+    allFindings.push(
+      ...declarationFindings(declarations, composed, path).map(weigh),
+      ...faults,
+    );
     allFindings.push(...(yield* packageAdvice(packages, composed)));
   }
   const errors = yield* addUnknownWidgetHints(allFindings.filter((f) => f.refuses));
@@ -1037,6 +1047,7 @@ export const checkSource = Effect.fn("sourceChecks.checkSource")(function* (
     registry,
     errors,
     notes: allFindings.filter((f) => !f.refuses),
+    broken,
     supplied,
     artifact,
     revision: rev,

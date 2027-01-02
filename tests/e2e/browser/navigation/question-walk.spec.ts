@@ -9,6 +9,7 @@ import type * as Revealing from "../../../in_page/revealing.ts";
 import type * as WidgetPreparation from "../../../in_page/widget_preparation.ts";
 import type * as WorkItems from "../../../in_page/work_items.ts";
 import {
+  commentOn,
   marginControl,
   openPanelThread,
   openQuestions,
@@ -32,7 +33,9 @@ import { leafPage, LONG_PAGE, runLeaf, type ServedPage } from "../../harness/ser
 import {
   compareWith,
   expectKeyFaces,
+  expectPanelSays,
   heldFrames,
+  nextControl,
   openPage,
   panelSettled,
   paneScrollBehavior,
@@ -1174,6 +1177,32 @@ test("keys pressed while the page moves act as if it had landed", async ({
   expect(await settledScrollY(page)).toBe(0);
 });
 
+test(
+  "q reaches the questions the user has commented on while the agent owes its replies",
+  { tag: ["@webkit", "@firefox"] },
+  async ({ page, serve }) => {
+    const served = await serve(BINDING_BADGE_PAGE, {
+      events: [commentOn("cards"), commentOn("rows")],
+    });
+    await openPage(page, served.url);
+    const answer = (id: string) =>
+      sending(page, `the pick on ${id}`, () => page.keyboard.press("1"));
+
+    await page.keyboard.press("q");
+    await expect(page.locator("#cards-decision")).toBeFocused();
+    await page.keyboard.press("q");
+    await expect(page.locator("#rows-decision")).toBeFocused();
+    await answer("rows");
+    await expect(page.locator("#r-now")).toHaveAttribute("selected", "");
+
+    await page.keyboard.press("q");
+    await expect(page.locator("#cards-decision")).toBeFocused();
+    await answer("cards");
+    await page.keyboard.press("q");
+    await expectPanelSays(page, "No questions");
+  },
+);
+
 test("q after repeated steps uses the current view", async ({ page, serve }) => {
   const asks = Array.from(
     { length: 80 },
@@ -1733,6 +1762,7 @@ test("an answer given from a thread leaves the Questions walk standing", async (
 });
 
 test("q leaves an enclosing section's thread card behind and comments on the question", async ({
+  browserName,
   page,
   serve,
 }) => {
@@ -1802,7 +1832,7 @@ test("q leaves an enclosing section's thread card behind and comments on the que
 
   await test.step("desktop non-question control in the section still accompanies and continues on c", async () => {
     await page.locator("h1").click();
-    await page.keyboard.press("Tab");
+    await page.keyboard.press(nextControl(browserName));
     await expect(page.locator("#calls-action")).toBeFocused();
     await expect(thread).toBeVisible();
     await page.keyboard.press("c");

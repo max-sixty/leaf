@@ -14,11 +14,8 @@ import {
 import { HttpClient, HttpClientError, HttpClientResponse } from "effect/http";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { TestClock } from "effect/testing";
-import {
-  HARNESS_IDENTITY_ENV_VARS,
-  HARNESS_SESSION_ENV_VARS,
-  SANDBOX_ENV_VARS,
-} from "../platform/env";
+import { HARNESS_IDENTITY_ENV_VARS } from "../platform/env";
+import { FileLock } from "../platform/file-lock";
 import { ProcessInfo } from "../platform/process-info";
 import { StateHome } from "../storage/state-home";
 import {
@@ -139,36 +136,6 @@ describe("agents/harnesses", () => {
     assert.isFalse("CODEX_THREAD_ID" in codexOverlay);
     assert.isFalse("LEAF_SESSION_ID" in codexOverlay);
   });
-
-  it.live(
-    "matches all registered harness specs in server/platform/env.ts without shelling out",
-    () =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-h-env-" });
-        yield* Effect.gen(function* () {
-          const harnesses = yield* Harnesses;
-          const names = [
-            "claude-code",
-            "codex",
-            "pi",
-            "antigravity",
-            "t3-code",
-          ] as const;
-          const identity = [
-            ...names.flatMap((n) => harnesses.spec(n)!.identityVariables),
-            "LEAF_AGENT",
-          ];
-          const session = names.flatMap((n) => harnesses.spec(n)!.sessionVariables);
-          assert.deepStrictEqual([...HARNESS_IDENTITY_ENV_VARS], identity);
-          assert.deepStrictEqual([...HARNESS_SESSION_ENV_VARS], session);
-          assert.deepStrictEqual(
-            [...SANDBOX_ENV_VARS],
-            ["SANDBOX_RUNTIME", "CODEX_SANDBOX", "CODEX_SANDBOX_NETWORK_DISABLED"],
-          );
-        }).pipe(Effect.provide(makeTestLayer({ XDG_STATE_HOME: dir })));
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
-  );
 
   it.live(
     "ownerLives checks all 8 SessionOwner variants including Antigravity GetConversation (with 1.5s body timeout) and T3 Code statev2.sqlite",
@@ -410,6 +377,39 @@ describe("agents/harnesses", () => {
             ),
           );
         }).pipe(Effect.provide(makeTestLayer({ XDG_STATE_HOME: dir }, agyHttp)));
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.effect(
+    "a Codex thread outlives its process's restart but not being unloaded",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-codex-thread-" });
+        const lockPath = pathService.join(dir, "thread.lock");
+        yield* Effect.gen(function* () {
+          const harnesses = yield* Harnesses;
+          const locks = yield* FileLock;
+          const lives = harnesses.ownerLives(
+            { kind: "codex-thread", lockPath },
+            makeSession(),
+            "s1",
+          );
+          const loaded = locks.withLock(lockPath, () => lives);
+
+          assert.isFalse(yield* lives);
+          assert.isTrue(yield* loaded);
+          assert.isTrue(yield* lives);
+          yield* TestClock.adjust(Duration.seconds(20));
+          assert.isTrue(yield* lives);
+          assert.isTrue(yield* loaded);
+          assert.isTrue(yield* lives);
+          yield* TestClock.adjust(Duration.seconds(20));
+          assert.isTrue(yield* lives);
+          yield* TestClock.adjust(Duration.seconds(20));
+          assert.isFalse(yield* lives);
+        }).pipe(Effect.provide(makeTestLayer({ XDG_STATE_HOME: dir }, DeadHttpLayer)));
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 

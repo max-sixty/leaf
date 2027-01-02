@@ -25,7 +25,7 @@ import {
   localNowIso,
   toSourceFinding,
 } from "../platform/refusals";
-import { readEnv } from "../platform/util";
+import { readEnv, shellJoin } from "../platform/util";
 import { prospectiveActivation } from "../records/activation";
 import { readEvents } from "../records/events";
 import { pageReading } from "../records/projection";
@@ -52,7 +52,7 @@ import {
   parseRegistryDeclarations,
   type RegistryObject,
 } from "../source/registry";
-import { grantedFiles } from "../source/file-bindings";
+import { NOT_TEXT, grantedFiles, namedBindings } from "../source/file-bindings";
 import {
   dataBindings,
   type DataSourceEntry,
@@ -77,7 +77,7 @@ import { captureCandidateArtifact } from "../source/revisions";
 import { MEDIA_DIR, SERVED_MEDIA_RE } from "../source/urls";
 import { DRAFTS_FILE, canonicalPath, expandHome, statIfExists } from "../storage/files";
 import {
-  cmdLintPagePackages,
+  lintPagePackages,
   cmdPackageCheck,
   TYPE_FINDINGS,
   type PackageCheckResult,
@@ -250,8 +250,8 @@ export const summarizeBrowserCheck = (
   };
   if (run.screens !== null) {
     const next = run.gates.includes("render check")
-      ? 'before handoff, follow page-checkpoints.md, "Pre-handoff review"'
-      : "look at them as the page's reader would before you serve the page";
+      ? 'follow page-checkpoints.md, "Full review"'
+      : "look at them as the page's reader would";
     json["screenshots"] = formatScreensJson(run.screens, pathService, next);
   }
   return {
@@ -422,13 +422,14 @@ const prepareStaticCheck = Effect.fn("pageCheck.prepareStaticCheck")(function* (
 
   const events = yield* readEvents(canonicalDir);
   const result = yield* checkSource(canonicalDir, events);
-  const errorFiles = new Set(
-    result.errors.map((e) => `${e.code}\0${String(e.values["file"] ?? "")}`),
-  );
+  // A capture names a page's file by its address, and the linter by its place on disk.
+  const fileFault = ({ code, values }: Pick<SourceFinding, "code" | "values">) =>
+    `${code}\0${String(values["file"] ?? "").replace(canonicalDir, "")}`;
+  const errorFiles = new Set(result.errors.map(fileFault));
   const linted =
     result.registry !== null
-      ? (yield* cmdLintPagePackages(canonicalDir)).findings.filter(
-          (f) => !errorFiles.has(`${f.code}\0${String(f.values["file"] ?? "")}`),
+      ? (yield* lintPagePackages(canonicalDir)).filter(
+          (f) => !errorFiles.has(fileFault(f)),
         )
       : [];
   const badDrafts = yield* unreadableDrafts(canonicalDir);
@@ -436,15 +437,21 @@ const prepareStaticCheck = Effect.fn("pageCheck.prepareStaticCheck")(function* (
     result.registry === null
       ? []
       : dataBindings(result.reading.document.lfElements, result.registry);
+  const files = yield* namedBindings(canonicalDir);
   const unsupplied = [...Map.groupBy(read, ({ source }) => source)].flatMap(
-    ([source, [first]]) =>
-      result.supplied.has(source)
-        ? []
-        : makeCheckFinding(
-            "no-data",
-            elementAt(first!.record.tag, first!.record.attrs.id ?? ""),
-            { line: first!.record.line, source },
-          ),
+    ([source, [first]]) => {
+      if (result.supplied.has(source)) return [];
+      const at = elementAt(first!.record.tag, first!.record.attrs.id ?? "");
+      const file = files.get(source);
+      if (file?.granted === true && !file.text) {
+        const again = shellJoin("leaf", "file", "bind", "PAGE", source, file.path);
+        return makeCheckFinding("unreadable-data", at, {
+          source,
+          error: `${NOT_TEXT} Once it is, \`${again}\` lets the page show it`,
+        });
+      }
+      return makeCheckFinding("no-data", at, { line: first!.record.line, source });
+    },
   );
   const activation = yield* prospectiveActivation(canonicalDir, events, result).pipe(
     Effect.orElseSucceed(() => null),
@@ -537,7 +544,6 @@ const checkPage = Effect.fn("pageCheck.checkPage")(function* (
       result.reading.document,
       result.revision.candidate,
       {
-        url: "/",
         artifact: result.artifact,
         log,
         files: yield* grantedFiles(canonicalDir),
@@ -790,6 +796,9 @@ export const cmdPackageCheckRender = Effect.fn("pageCheck.cmdPackageCheckRender"
     const ownTags = Result.isSuccess(parsedDecls)
       ? Object.keys(parsedDecls.success).filter((k) => isElementName(k))
       : [];
+    const ownContracts = Result.isSuccess(parsedDecls)
+      ? dataContractsOf(parsedDecls.success)
+      : {};
     const pages = buildExamplePages(composed.registry, ownTags);
     const shown = new Set<string>();
     for (const [, doc] of pages) {
@@ -806,6 +815,9 @@ export const cmdPackageCheckRender = Effect.fn("pageCheck.cmdPackageCheckRender"
         }> = [];
 
         const undrawn: Array<RenderFinding> = [];
+        // The package's widgets drawn with the example text of another package's
+        // contract, which can't know what form of text they read.
+        const madeUp = new Set<string>();
         const serveResult = yield* Effect.gen(function* () {
           if (pages.length === 0) return;
           const tmpPage = yield* fs.makeTempDirectoryScoped({
@@ -845,6 +857,12 @@ export const cmdPackageCheckRender = Effect.fn("pageCheck.cmdPackageCheckRender"
                   );
                 continue;
               }
+              if (
+                typeof value === "string" &&
+                ownTags.includes(tag) &&
+                !(contract in ownContracts)
+              )
+                madeUp.add(tag);
               const revision = valueRevision(value);
               const updated = yield* localNowIso;
               sources[binding.source] = { contract, revision, run: "", updated, value };
@@ -870,7 +888,6 @@ export const cmdPackageCheckRender = Effect.fn("pageCheck.cmdPackageCheckRender"
             }
             const artifact = yield* captureCandidateArtifact(tmpPage, doc, candidate);
             const snapshot = yield* capturePageSnapshot(tmpPage, doc, 1, {
-              url: "/",
               artifact,
               data: { version: dataVersion(sources), sources },
             });
@@ -941,7 +958,19 @@ export const cmdPackageCheckRender = Effect.fn("pageCheck.cmdPackageCheckRender"
           saveScreens: true,
         });
 
-        const allRaw: Array<RenderFinding> = [...quality.findings, ...undrawn];
+        const allRaw: Array<RenderFinding> = [
+          ...quality.findings.map((finding) => {
+            if (finding.code !== "unreadable-examples") return finding;
+            const error = String(finding.values?.["error"]);
+            const refused = [...madeUp]
+              .filter((tag) => error.includes(`<${tag} `) || error.includes(`<${tag}>`))
+              .map((tag) => elementAt(tag));
+            return refused.length === 0
+              ? finding
+              : { ...finding, values: { ...finding.values, made_up_text: refused } };
+          }),
+          ...undrawn,
+        ];
         for (const entry of quality.exampleOutputs) {
           const item = served[entry.index];
           if (item !== undefined) {

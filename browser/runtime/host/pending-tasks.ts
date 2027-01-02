@@ -1,7 +1,7 @@
 /* The page's wait for the drawing of an element Leaf's tree doesn't draw: a page's
    custom element, an iframe a live sample loads, or whatever else says with
    `pending-task` that its drawing is under way (lib/pending-task.ts). Such an element has
-   no component to hold a claim for it (presentation-claims.ts), so this module hears the
+   no component to hold the page for it, so this module hears the
    event at the document and reads what it needs off the element's place in the page. A
    widget's own work doesn't need it: its view holds the page with a busy `Tell`.
 
@@ -18,7 +18,7 @@
    element began before its latest shows nothing, since the element has moved on, and
    neither does one an element that is no custom element announced, whose children are
    its drawer's. The agent hears of each failure of an element still in the page. */
-import { Effect, Layer } from "/vendor/effect-ui.js";
+import { Effect, Layer } from "/vendor/effect.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { holdRendering } from "../base/rendering.js";
 import { watchOwner } from "../dom/arrivals.js";

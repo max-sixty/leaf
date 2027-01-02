@@ -2,95 +2,6 @@
 
 exports[`agents/agent-context > agent-context catalog matches snapshot across clauses, envelopes, framing, notices, remedies, wakes, and fork prompts 1`] = `
 {
-  "budget_summary": {
-    "delivery_clauses_distinct_count": 38,
-    "delivery_clauses_distinct_total_chars": 12143,
-    "delivery_framing_chars": {
-      "cut_short": 171,
-      "inline_opening": 79,
-      "pointer_context_many": 206,
-      "pointer_context_one": 205,
-      "pointer_xml": 76,
-      "wait_ack_bare": 163,
-      "wait_ack_claude": 156,
-      "wait_ack_codex": 329,
-    },
-    "fork_prompts_static_chars": {
-      "line_fork_idle": 998,
-      "line_fork_running": 1059,
-      "summary_fork": 2104,
-      "turn_end_check_static_without_page_text": 6237,
-    },
-    "lifecycle_notices_chars": {
-      "session_start_compact": 358,
-      "session_start_compact_with_instructions": 571,
-      "summary_fork_handed": 170,
-      "summary_fork_told": 281,
-      "turn_end_check_found_fixed": 256,
-      "turn_end_check_found_overtaken": 1150,
-      "turn_end_check_found_unfixed_current": 356,
-      "turn_end_check_found_unfixed_earlier": 381,
-      "turn_end_check_owed": 341,
-      "turn_end_check_owed_widget": 295,
-      "turn_end_check_told_again_widget": 443,
-      "turn_end_check_told_new_thread": 413,
-      "turn_end_check_unasked": 303,
-    },
-    "remedies_chars": {
-      "answer_instruction": 235,
-      "attention_opening": 21,
-      "due_promise": 336,
-      "nothing_listening_codex_listening": 172,
-      "nothing_listening_codex_unwatched": 118,
-      "owed_update": 96,
-      "running_list": 137,
-      "unpicked_antigravity": 108,
-      "unpicked_claude": 96,
-      "unpicked_codex_listening": 148,
-      "unpicked_codex_unwatched": 143,
-      "unpicked_embedded": 104,
-    },
-    "typical_delivery_envelope_bytes": {
-      "action_page_question": {
-        "events_bytes": 779,
-        "handling_bytes": 1484,
-        "threads_bytes": 2,
-        "total_bytes": 2675,
-      },
-      "comment_single": {
-        "events_bytes": 526,
-        "handling_bytes": 3366,
-        "threads_bytes": 454,
-        "total_bytes": 4763,
-      },
-      "reply_with_dead_progress_and_summary": {
-        "events_bytes": 495,
-        "handling_bytes": 3505,
-        "threads_bytes": 1033,
-        "total_bytes": 5529,
-      },
-      "resolve_only": {
-        "events_bytes": 287,
-        "handling_bytes": 259,
-        "threads_bytes": 456,
-        "total_bytes": 1381,
-      },
-    },
-    "typical_event_clause_chars": {
-      "action_in_thread": 3460,
-      "action_page_question": 1423,
-      "comment_untitled": 3300,
-      "edit_rewrite": 3495,
-      "reaction_on_reply": 3843,
-      "reply_titled": 3428,
-      "resolve": 246,
-    },
-    "wakes_chars": {
-      "wake_due_task": 336,
-      "wake_input": 93,
-      "wake_owed_update": 293,
-    },
-  },
   "delivery_clauses_index": {
     "c01": {
       "applies_to": [
@@ -366,7 +277,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "applies_to": [
         "handling.action",
       ],
-      "chars": 187,
+      "chars": 370,
       "opening": "Saved quietly (\`sent: false\`) without asking for a",
       "when": [
         {
@@ -435,12 +346,26 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
             {
               "not": {
                 "properties": {
-                  "verb": {
-                    "const": "decide",
+                  "meaning": {
+                    "properties": {
+                      "state": {
+                        "properties": {
+                          "origin": {
+                            "const": "lf-suggestion",
+                          },
+                        },
+                        "required": [
+                          "origin",
+                        ],
+                      },
+                    },
+                    "required": [
+                      "state",
+                    ],
                   },
                 },
                 "required": [
-                  "verb",
+                  "meaning",
                 ],
               },
             },
@@ -490,12 +415,26 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "when": [
         {
           "properties": {
-            "verb": {
-              "const": "decide",
+            "meaning": {
+              "properties": {
+                "state": {
+                  "properties": {
+                    "origin": {
+                      "const": "lf-suggestion",
+                    },
+                  },
+                  "required": [
+                    "origin",
+                  ],
+                },
+              },
+              "required": [
+                "state",
+              ],
             },
           },
           "required": [
-            "verb",
+            "meaning",
           ],
         },
       ],
@@ -626,7 +565,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "applies_to": [
         "answering.reply",
       ],
-      "chars": 1613,
+      "chars": 1801,
       "opening": "If an event asks for work, post a one-line progress note",
       "when": [
         "always",
@@ -636,7 +575,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "applies_to": [
         "answering.reply",
       ],
-      "chars": 1310,
+      "chars": 1356,
       "opening": "Leave decisions with the user. Praise, questions, or",
       "when": [
         "always",
@@ -737,7 +676,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "applies_to": [
         "answering.status",
       ],
-      "chars": 767,
+      "chars": 898,
       "opening": "This answers a page question and opens a task on you.",
       "when": [
         {
@@ -779,6 +718,32 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
         },
       ],
     },
+    "c39": {
+      "applies_to": [
+        "answering.status",
+      ],
+      "chars": 260,
+      "opening": "If their words leave this question open, answer any",
+      "when": [
+        {
+          "not": {
+            "required": [
+              "command",
+            ],
+          },
+          "properties": {
+            "detail": {
+              "required": [
+                "words",
+              ],
+            },
+          },
+          "required": [
+            "detail",
+          ],
+        },
+      ],
+    },
   },
   "delivery_framing": {
     "cut_short": "If your harness cut this output short, \`leaf page state <page>\` lists the answers you owe, and \`leaf page state <page> <message>\` prints one thread, 50 messages at a time.",
@@ -806,11 +771,13 @@ This message comes from Leaf, not the user. The user just wrote in a thread on a
 
 Every tool call is denied here, so don't call tools, and reply straight away without thinking it over.
 
-The conversation above ends where the session last sent it to the model. The whole thread, as Leaf delivers it; "events" are the user's messages, oldest first:
+The conversation above ends where the session last sent it to the model. It may leave out the user's latest request and a step the session has under way, such as writing a file. The whole thread, as Leaf delivers it; "events" are the user's messages, oldest first:
 
 <thread-json>
 
-The line stands in the thread as the agent's until the agent's answer replaces it. Write what the agent will do about the message, in a few of the user's words, as the agent would before starting ("Reading the reconnect traces"; "Recording your choice and making that change"). Leave the answer out of the line, even where the conversation above holds it.
+The agent hasn't seen the message yet. It sees it once any step it is on is over, and until then the work under way goes on as it was.
+
+The line stands in the thread as the agent's until the agent's answer replaces it, so it has to be true all that time. Write what the agent will do about the message once any step under way is over, in the future tense and a few of the user's words ("Will read the reconnect traces"; "Will record your choice and make that change"). That step may be the very work the message withdraws, changes or puts off, and will have run to its end by then. So say what the agent does next ("Will move on to the release notes"; "Will stop there"), rather than what it skips or puts first or second. Only a subagent's work can still be stopped ("Will stop the migration subagent"). Where the message points to something without naming it, such as "the second one", don't name it either, since the request it points to may be missing above. Leave out when, since Leaf shows the user what the message waits for. Leave the answer out of the line, even where the conversation above holds it.
 
 Reply with this JSON alone: {"line": "<the line>"}
 </leaf-line-fork>",
@@ -819,11 +786,13 @@ This message comes from Leaf, not the user. The user just wrote in a thread on a
 
 Every tool call is denied here, so don't call tools, and reply straight away without thinking it over.
 
-The session is running a tool now, which the conversation above doesn't show, and whose result you can't see: Bash command: "pytest". The whole thread, as Leaf delivers it; "events" are the user's messages, oldest first:
+When Leaf last looked, the session was running a tool call, which the conversation above doesn't show, and whose result you can't see: Bash command: "pytest". The whole thread, as Leaf delivers it; "events" are the user's messages, oldest first:
 
 <thread-json>
 
-The line stands in the thread as the agent's until the agent's answer replaces it. Write what the agent will do about the message, in a few of the user's words, as the agent would before starting ("Reading the reconnect traces"; "Recording your choice and making that change"). Leave the answer out of the line, even where the conversation above holds it.
+The agent hasn't seen the message yet. It sees it once any step it is on is over, and until then the work under way goes on as it was.
+
+The line stands in the thread as the agent's until the agent's answer replaces it, so it has to be true all that time. Write what the agent will do about the message once any step under way is over, in the future tense and a few of the user's words ("Will read the reconnect traces"; "Will record your choice and make that change"). That step may be the very work the message withdraws, changes or puts off, and will have run to its end by then. So say what the agent does next ("Will move on to the release notes"; "Will stop there"), rather than what it skips or puts first or second. Only a subagent's work can still be stopped ("Will stop the migration subagent"). Where the message points to something without naming it, such as "the second one", don't name it either, since the request it points to may be missing above. Leave out when, since Leaf shows the user what the message waits for. Leave the answer out of the line, even where the conversation above holds it.
 
 Reply with this JSON alone: {"line": "<the line>"}
 </leaf-line-fork>",
@@ -885,9 +854,7 @@ The backfill moves to Tuesdays.",
         "conversation-loop.md: Distinguish permission from user-only steps:": 671,
         "conversation-loop.md: Questions holds everything waiting on the user:": 609,
       },
-      "total_static_chars": 6237,
       "turn_end_check_md": 4374,
-      "writer_system": 6079,
     },
   },
   "lifecycle_notices": {
@@ -906,16 +873,18 @@ It rests on these words in this session's transcript (session s1):
 > The rollout reaches 12 hosts.
 Your guidance for it (threads.md):
 Keep every thread accurate from top to bottom so returning readers see where its subject
-stands—leave each of yours ending there, with no answer standing that you have since found
-wrong. Edit a message in place (\`leaf thread edit\`) when it was wrong when written, such
-as a miscount or misquoted result, or when facts or your advice change on a message that
+stands—leave each of yours ending there, with no answer standing that you have since
+found wrong. When you ask something new in one, retitle it too (\`leaf thread edit <page>
+<message> --title "…"\`), since lists show the new question under the thread's title.
+Edit a message in place (\`leaf thread edit\`) when it was wrong when written, such as a
+miscount or misquoted result, or when facts or your advice change on a message that
 still asks the user to pick. Leaf labels it \`edited\` and marks it unread while keeping
 history in the log. Reply instead for genuine progress after a message that was true at
 the time, or for a correction that changes something the user has already answered. Fold
 settled exchanges under a summary ("Summarize a long discussion").
 
 \`\`\`bash
-leaf thread edit <page> <message> --text "The rollout reached 11 hosts."
+leaf thread edit <page> <message> --quote "12 hosts" --text "11 hosts"
 \`\`\`
 Leaf changed nothing for this; act on it if it still holds.",
     "turn_end_check_found_unfixed_current": "Leaf's turn-end check read your last turn and found the page holding what no longer fits the work on <page>: The page says the rollout ships dark, but your turn shipped it behind a flag.

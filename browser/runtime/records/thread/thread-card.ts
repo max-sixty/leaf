@@ -58,16 +58,6 @@
    margin card takes it too, so one mechanism serves both, and that mechanism's rule at
    its end, under the user's request for one thread view (margin-card.js).
 
-   On a surface with its own scroller, once the card has fitted any pending answer against the transcript's settled height, a single new
-   last row (message or working face) unfolds from collapsed height (`unfoldBlock`,
-   dom/motion.js) when the scroller does not overflow (`scrollLimit <= 0.5`), New reply
-   is not waiting, the paint is not revealing held news, and reading is continuous
-   (`readingIsContinuous()`). When the scroller overflows or New reply is waiting, the
-   unfold is dropped and any reply-row shrink animation is cancelled so scroll position
-   moves one way. In-flow page seats (no `scroller`) draw arrivals and clear their reply
-   box at settled height immediately so scroll anchoring and window-foot send landings
-   hold the page still.
-
    Two jumps stand over that box, presses that take it to the messages' start or end
    (thread-view.js, `jump`), each shown by its container's rules while some of the messages stand
    past its edge (surfaces.css), as chat apps float one at a conversation's foot. A
@@ -79,8 +69,8 @@
    cut edge; over a bare chevron at the card's side, which looked unpolished to them;
    and over a column kept clear of words for the chevrons, which took its width from
    every message. */
-import { Atom, Equal } from "/vendor/effect-ui.js";
-import { waitsOnStep } from "../../shared/work-status.js";
+import { Atom, Equal } from "/vendor/effect.js";
+import { answeredInWords, waitsOnStep } from "../../shared/work-status.js";
 import { turns } from "../../state/thread/model.js";
 import { agentAtom } from "../../state/semantic-state.js";
 import { authoredTitleAtom } from "../../state/page-source.js";
@@ -94,15 +84,7 @@ import {
   threadPassage,
 } from "./messages.js";
 import { drawingLink } from "./message-links.js";
-import { changeResolution } from "./folding.js";
-import { answeredInWords } from "../questions/model.js";
-import {
-  threadLeading,
-  inHand,
-  ownTaskWord,
-  workflowWord,
-  hasWorkflowLine,
-} from "./workflow.js";
+import { threadLeading, inHand, ownTaskWord, workflowWord } from "./workflow.js";
 import { leafText } from "../../base/voice.js";
 import { type AtomRead } from "../../base/state-atom.js";
 import type { ResolutionProps } from "./thread-head.js";
@@ -116,13 +98,11 @@ import type { Immutable } from "../../base/snapshot.js";
 import type { Said } from "../../base/voice.js";
 import type { Workflow } from "../../../types/domain.js";
 import type { readThreadRecords } from "../../state/thread/model.js";
-import type { ThreadActs } from "./actions.js";
 
 export type ThreadRecord = Immutable<ReturnType<typeof readThreadRecords>[number]>;
 type MessageReading = ReturnType<typeof messageReading>;
 export type WorkingMessage = {
-  who: string;
-  position: number;
+  who: string | null | undefined;
   timestamp: string | null;
   words: string;
   feedback: {
@@ -139,7 +119,6 @@ export type ThreadReading = {
   resolved: boolean;
   leading: ReturnType<typeof threadLeading>;
   resolvedBy: string;
-  resolution: { kind: "resolve" | "reopen"; word: string; label: string };
   summaries: ThreadRecord["summaries"];
   messages: readonly MessageReading[];
   working: WorkingMessage | null;
@@ -210,11 +189,13 @@ export function quoteReading(get: AtomRead, thread: ThreadRecord) {
     // Whether the page leaves what the thread is about unmarked where the thread
     // stands, so a container beside that place doesn't show it: a status says why, the
     // thread stands in for something its widget hasn't drawn, as a diff line not yet
-    // loaded stands on its file, or the words only fell back to a place around them.
+    // loaded stands on its file, or the words only fell back to a place around them. A
+    // mark over a whole formula doesn't show the term the user selected of it.
     unmarked:
       Boolean(status) ||
+      Boolean(words && quoted?.shown?.excerpt) ||
       standsIn(thread.anchor, placement) ||
-      Boolean(words && !placement?.exact),
+      Boolean(words && placement?.status !== "exact"),
     // A surviving element can still be a destination after its quoted words
     // have gone (rewritten text, replaced data or a virtual item). Only a
     // resolved passage of those words can supply the quote's complete reading, which
@@ -241,150 +222,103 @@ export function quoteReading(get: AtomRead, thread: ThreadRecord) {
 // waits on the user. A message's work speaks before an own task's, and a proactive
 // progress message, which takes no request in hand, gives its own words.
 // `live` while the work runs, and not while it waits on a dialog in the agent's window.
-// Work whose turn ended or went stale without an answer says so beside its last line. It
-// stands where those words were said, at `position`, the original log position
-// (`facePlaces`): as the face of the step there, or as a face of its own (transcript.js).
+// Work whose turn ended or went stale without an answer says so beside its last line. A
+// resolved thread has no work in hand, and keeps a step nothing has ended.
 const STOPPED = new Set(["stopped", "quiet"]);
+const hasDetail = (workflow: Workflow): workflow is Workflow & { detail: string } =>
+  Boolean(workflow.detail);
 function workingMessage(
   thread: ThreadRecord,
   messages: readonly MessageReading[],
   agent: string,
 ): WorkingMessage | null {
-  if (thread.resolved) return null;
-  const pending = messages.filter((message) => message.progress);
-  const lastProgress = pending.at(-1);
-  const workflows = thread.workflows;
+  const workflows = thread.resolved ? [] : thread.workflows;
   const running = workflows.find(inHand);
-  const runningLine = running && hasWorkflowLine(running) ? running : null;
+  const line = (
+    words: string,
+    { who, ...said }: Partial<Omit<WorkingMessage, "words">>,
+  ): WorkingMessage | null =>
+    words
+      ? Object.freeze({
+          who:
+            who ||
+            messages.findLast((message) => message.author === "agent")?.by ||
+            "Agent",
+          timestamp: null,
+          words: words.trim().replace(/\.$/, ""),
+          feedback: null,
+          live: false,
+          condition: null,
+          ...said,
+        })
+      : null;
+  // A workflow's detail is the agent's own words on the input it names. Each line is
+  // dated by the moment its words were said, so the open thread dates On it here, once,
+  // and the words On it stands beside there carry no age (`workflow.datedWords`).
+  const workLine = (
+    work: Workflow & { detail: string },
+    said: Partial<WorkingMessage>,
+  ) =>
+    line(work.detail, {
+      who: work.agent,
+      timestamp: work.ts ?? null,
+      feedback: work.input
+        ? { input_id: work.input, reply_id: null, reply_kind: "work" }
+        : null,
+      ...said,
+    });
+  const progressLine = () => {
+    const step = messages.findLast((message) => message.progress);
+    return step
+      ? line(step.body.plainText, {
+          who: step.by || running?.agent,
+          timestamp: step.timestamp,
+          feedback: { reply_id: step.id, reply_kind: "progress" },
+          live: running?.reason === null,
+        })
+      : null;
+  };
+  if (running)
+    return hasDetail(running)
+      ? workLine(running, { live: running.reason === null })
+      : progressLine();
+  // The line of the start on a task the agent opened itself on the thread: one running,
+  // else one that stopped or went quiet, which keeps the line it last said. The user can
+  // have written it, so it says nothing of what they have seen of a reply.
+  const ownTasks = thread.resolved
+    ? []
+    : thread.tasks.filter((item) => item.source.kind === "task");
+  const ownRunning = ownTasks.find(inHand);
+  if (ownRunning)
+    return ownRunning.start?.text
+      ? line(ownRunning.start.text, {
+          timestamp: ownRunning.start.ts,
+          live: ownRunning.reason === null,
+        })
+      : progressLine();
   const stopped = workflows.find(
-    (workflow): workflow is Extract<Workflow, { detail: string }> =>
+    (workflow): workflow is Workflow & { detail: string } =>
       workflow.state === "stalled" &&
       workflow.reason !== null &&
       STOPPED.has(workflow.reason) &&
-      Boolean(workflow.detail),
+      hasDetail(workflow),
   );
-  // The line of the start on a task the agent opened itself on the thread: one running,
-  // else one that stopped or went quiet, which keeps the line it last said.
-  const ownTasks = thread.tasks.filter((item) => item.source.kind === "task");
-  const ownRunning = ownTasks.find(inHand);
-  const ownStart =
-    ownRunning?.start && ownRunning.start.text
-      ? { ...ownRunning.start, text: ownRunning.start.text }
-      : null;
-  const stoppedOwnTask =
-    ownTasks.find((item) => item.state === "stalled" && item.start?.text) ?? null;
-  const stoppedOwnStart =
-    stoppedOwnTask?.start && stoppedOwnTask.start.text
-      ? { ...stoppedOwnTask.start, text: stoppedOwnTask.start.text }
-      : null;
-  type Step = {
-    words: string;
-    position: number;
-    live: boolean;
-    condition: Said | null;
-    agent: string | null | undefined;
-  };
-  const progressStep: Step | null = lastProgress
-    ? {
-        words: lastProgress.body.plainText,
-        position: lastProgress.sequence,
-        live: running?.reason === null,
-        condition: null,
-        agent: running?.agent,
-      }
-    : null;
-  const step: Step | null = runningLine?.detail
-    ? {
-        words: runningLine.detail,
-        position: runningLine.detail_seq,
-        live: runningLine.reason === null,
-        condition: null,
-        agent: runningLine.agent,
-      }
-    : running
-      ? progressStep
-      : ownStart
-        ? {
-            words: ownStart.text,
-            position: ownStart.seq,
-            live: ownRunning?.reason === null,
-            condition: null,
-            agent: null,
-          }
-        : ownRunning
-          ? progressStep
-          : stopped
-            ? {
-                words: stopped.detail,
-                position: stopped.detail_seq,
-                live: false,
-                condition: workflowWord(stopped, agent),
-                agent: stopped.agent,
-              }
-            : stoppedOwnStart && stoppedOwnTask
-              ? {
-                  words: stoppedOwnStart.text,
-                  position: stoppedOwnStart.seq,
-                  live: false,
-                  condition: ownTaskWord(stoppedOwnTask, agent),
-                  agent: null,
-                }
-              : progressStep;
-  if (!step?.words) return null;
-  const { words, position, live, condition, agent: speaker } = step;
-  const agentMessage = messages.findLast((message) => message.author === "agent");
-  // A workflow's detail is explicit agent work text linked to its exact input. An own
-  // task's line can be user-authored, so it supplies no reply visibility evidence.
-  const work = runningLine?.detail
-    ? runningLine
-    : !running && !ownRunning
-      ? stopped
-      : null;
-  const progress =
-    !work && (running || (!ownStart && !stopped && !stoppedOwnTask))
-      ? pending.at(-1)
-      : null;
-  // Date the words being shown, rather than another message or the workflow's
-  // liveness condition: the agent's last word on the item, its start's moment where an
-  // own task's start is the line. So the open thread dates On it here, once, and the
-  // words On it stands beside there carry no age of their own (`workflow.datedWords`).
-  const timestamp =
-    work?.ts ?? progress?.timestamp ?? (!running && ownStart ? ownStart.ts : null);
-  const feedback: WorkingMessage["feedback"] = work?.input
-    ? {
-        input_id: work.input,
-        reply_id: null,
-        reply_kind: "work",
-      }
-    : progress
-      ? {
-          reply_id: progress.id,
-          reply_kind: "progress",
-        }
-      : null;
-  return Object.freeze({
-    who: work?.agent || progress?.by || speaker || agentMessage?.by || "Agent",
-    position,
-    timestamp,
-    words: words.trim().replace(/\.$/, ""),
-    feedback,
-    live,
-    condition,
-  });
+  if (stopped) return workLine(stopped, { condition: workflowWord(stopped, agent) });
+  const stoppedOwn = ownTasks.find(
+    (item) => item.state === "stalled" && item.start?.text,
+  );
+  return stoppedOwn?.start?.text
+    ? line(stoppedOwn.start.text, {
+        timestamp: stoppedOwn.start.ts,
+        condition: ownTaskWord(stoppedOwn, agent),
+      })
+    : progressLine();
 }
 
 // A thread as every surface draws it, from its record and `agent`, what the page calls its
 // agent.
 export function threadReading(thread: ThreadRecord, agent: string): ThreadReading {
   const resolved = Boolean(thread.resolved);
-  // A resolution in flight has already flipped `resolved`, because what the page can
-  // draw of a gesture stands in the turn that sends it. The control the user is left
-  // looking at is therefore the opposite one, live at once: a press sends the opposite
-  // resolution after the first, as the ledger orders them. A delivery status is not the
-  // result, so there is no "Resolving…" state to name.
-  const kind = resolved ? "reopen" : "resolve";
-  const word = resolved ? "Reopen" : "Resolve";
-  const label = resolved ? word : "Resolve thread";
   const leading = threadLeading(thread, agent);
   // An answer says what it leaves (a question, `--task`); its head says so while that
   // stands: a question the user still owes words to, or a task the agent opened itself
@@ -438,11 +372,6 @@ export function threadReading(thread: ThreadRecord, agent: string): ThreadReadin
     // reads where it never reads that name.
     resolvedBy:
       thread.resolved?.author === "agent" ? `Resolved by ${thread.resolved.agent}` : "",
-    resolution: Object.freeze({
-      kind,
-      word,
-      label,
-    }),
     summaries: Object.freeze(thread.summaries),
     messages: Object.freeze(messages),
     working: workingMessage(thread, messages, agent),
@@ -468,26 +397,17 @@ export const threadReadingAtom = Atom.family((key: string) =>
   }).pipe(Atom.keepAlive, Atom.withEquality(Equal.equals)),
 );
 
-export type ThreadCommands = {
-  reply: { actions: Pick<ThreadActs, "reply" | "edit"> };
-  reaction: { actions: Pick<ThreadActs, "setReaction"> };
-  resolution: Omit<
-    Parameters<typeof changeResolution>[0],
-    "parent" | "key" | "resolved" | "prepareLanding" | "notifications" | "read"
-  >;
-  showTask: (task: string) => unknown;
-};
-
 // The resolution as the view draws it: Reopen on a resolved thread, naming who resolved
-// it, and Resolve on an open one.
+// it, and Resolve on an open one. A resolution in flight has already flipped `resolved`,
+// so the control turns into the opposite one at once: a press sends the opposite
+// resolution after the first, as the ledger orders them, and no "Resolving…" stands
+// between them.
 export const resolutionProps = ({
-  resolution,
+  resolved,
   resolvedBy,
-}: Pick<ThreadReading, "resolution" | "resolvedBy">): ResolutionProps => {
-  const reopen = resolution.kind === "reopen";
-  return {
-    reopen,
-    label:
-      reopen && resolvedBy ? `${resolvedBy} · ${resolution.label}` : resolution.label,
-  };
-};
+}: Pick<ThreadReading, "resolved" | "resolvedBy">): ResolutionProps => ({
+  reopen: resolved,
+  label: resolved
+    ? [resolvedBy, "Reopen"].filter(Boolean).join(" · ")
+    : "Resolve thread",
+});

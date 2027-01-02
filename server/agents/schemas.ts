@@ -38,6 +38,11 @@ const SessionOwnerSchema = Schema.Union([
   }),
   Schema.Struct({ kind: Schema.Literal("app"), recordPath: Schema.NonEmptyString }),
   Schema.Struct({ kind: Schema.Literal("codex-chat") }),
+  // A thread in Codex's background process, which Codex replaces as it updates.
+  Schema.Struct({
+    kind: Schema.Literal("codex-thread"),
+    lockPath: Schema.NonEmptyString,
+  }),
   Schema.Struct({ kind: Schema.Literal("antigravity"), pid: Schema.Int }),
   Schema.Struct({ kind: Schema.Literal("t3-code"), stateDir: Schema.NonEmptyString }),
   Schema.Struct({ kind: Schema.Literal("app-server"), pid: Schema.Int }),
@@ -96,6 +101,11 @@ const SessionLifecycleSchema = Schema.Struct({
   providerNamedTurns: Schema.Boolean,
   owner: SessionOwnerSchema,
   turn: TurnStateSchema,
+  /** The turns that were cut short, whose starts ended with them. */
+  cutTurns: Schema.optionalKey(Schema.Array(Schema.String)),
+  /** Those of them that a subagent or fork was working past as the latest turn opened,
+   *  whose starts stand until the harness shows the session at rest. */
+  outlivedTurns: Schema.optionalKey(Schema.Array(Schema.String)),
   transcriptPath: Schema.optionalKey(Schema.String),
   /** The folder Claude Code runs the conversation in, whatever folder a command ran in. */
   folder: Schema.optionalKey(Schema.String),

@@ -42,14 +42,19 @@ import { retainUserIntent, type UserIntent } from "../../dom/user-intent.js";
 import { registered } from "../../lib/effect-helpers.js";
 import { cancelRender, nextRender } from "../../lib/frame-pass.js";
 import { plainPress } from "../../lib/keys.js";
-import { under } from "../../lib/composed-tree.js";
+import { isWithin } from "../../lib/composed-tree.js";
 import { closestAcross, isElement, renderedParent } from "../../shared/shadow-tree.js";
 import {
   anchoringIsReady,
   rangeHoldsWords,
   visualAt,
 } from "../../readings/anchor-resolution.js";
-import { leafSurface, pageWords } from "../../readings/passages.js";
+import {
+  leafSurface,
+  leftThePage,
+  pageSelection,
+  pageWords,
+} from "../../readings/passages.js";
 import {
   Atom,
   AtomRegistry,
@@ -57,7 +62,7 @@ import {
   Effect,
   Layer,
   Option,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { standingReactions } from "../margin-reactions.js";
 import {
   boxAnchor,
@@ -71,8 +76,6 @@ import {
 } from "./box.js";
 import {
   hasQuote,
-  leftThePage,
-  pageSelection,
   type Quoted,
   rememberPassage,
   sameWords,
@@ -197,7 +200,7 @@ const retireBarePassage = (get: AtomRead, comment: Comment) => {
   const passage = barePassage(get);
   if (!passage || (pageSelection() && !anchoringIsReady())) return;
   const box = boxElement(get);
-  if (box && under(userCaret()?.element ?? null, box)) return;
+  if (box && isWithin(userCaret()?.element ?? null, box)) return;
   if (!sameWords(selectedWords(get), passage)) comment.putAway();
 };
 /** The box, or the offer, for the words selected now, as a completed gesture leaves them.

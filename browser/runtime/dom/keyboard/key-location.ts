@@ -46,9 +46,9 @@
    drawer from activating shortcuts for a panel behind it. The scope stands right after
    the tab's enclosing `[role="tablist"]` (or the tab itself when none encloses it), so the
    tab list's own navigation and activation keys take precedence. */
-import { Atom, Equal, UiAtom } from "/vendor/effect-ui.js";
+import { Atom, Equal, UiAtom } from "/vendor/effect.js";
 import { invalidate, invalidation, type AtomRead } from "../../base/state-atom.js";
-import { focused, pressedAt } from "../focus.js";
+import { focused, keyControl, pressedAt } from "../focus.js";
 import { takesLetters, controlNavigationKeys } from "../focus-targets.js";
 import { isHint, nativeLayers } from "../layer-stack.js";
 import { selectedPanel } from "../../shared/controls.js";
@@ -166,7 +166,7 @@ function locationAt(
     .map(({ root, kind }) => layerOf(root, kind));
   return {
     on: here,
-    control: controlOf(control),
+    control: controlOf(keyControl(get)),
     around: [...apart, ...around],
   };
 }

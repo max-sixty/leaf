@@ -267,6 +267,8 @@ describe("platform/launcher (bin/leaf)", () => {
         ["hook --harness antigravity --if-claimed", false],
         ["hook --harness claude-code --if-claimed --watch", false],
         ["hook --harness claude-code --if-claimed --pages", false],
+        ["session-end", false],
+        ["session-end --ended-at 1766580000", false],
         // What the agent asked for.
         ["hook --harness claude-code --before-leaf", true],
         ["page check demo", true],
@@ -341,7 +343,6 @@ describe("platform/launcher (bin/leaf)", () => {
       for (const command of [
         "page events /tmp/demo --follow --after 3",
         "page inspect /tmp/demo --revision 1",
-        "page _lint-packages /tmp/demo",
         "page observations /tmp/demo --type event",
         "page reference /tmp/demo",
         "page list",

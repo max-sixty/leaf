@@ -4,8 +4,7 @@
  * A batch is admitted by the schema the local server admits it by
  * (`interactionBatch` in `server/records/interaction-batch.ts`), so both doors take
  * the same batches, and one that fails is refused whole. The record then holds what
- * `server/records/interaction-batch.schema.json` lists (`filterKept`),
- * as a page's own trace does on a user's machine. A sample's capability and document
+ * `filterKept` beside it keeps, as a page's own trace does on a user's machine. A sample's capability and document
  * identity are logged only as support handles, and the user agent is left to
  * Cloudflare's own record of the request.
  */

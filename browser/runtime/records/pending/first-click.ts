@@ -13,7 +13,7 @@
    Only recorded acts, ticks, radios and folds go back. A button's work, a tab, and a radio
    with nothing chosen before it whose choice only its widget holds stay as the first
    click left them. */
-import { Effect } from "/vendor/effect-ui.js";
+import { Effect } from "/vendor/effect.js";
 import { pressIsKeyboardActivation } from "../../base/pointer.js";
 import { TOGGLES } from "../../dom/control-selectors.js";
 import { groupOf, hearInputs } from "../../dom/user-inputs.js";

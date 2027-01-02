@@ -264,25 +264,15 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     width: 0;
     height: 0;
   }
-  /* Leaf's state is carried by the icon rather than an anonymous traffic light. The
-     mask is Leaf's mark, icon.svg, the one the tab wears. Shape is identity and color
-     is state, from the same registry-owned tones the tab icon wears, as its ink. A
-     forced palette's later rule fills the tab icon's tone probe (`.lf-dot`,
-     panel/page-status.js) in the system's text color, and forces the icon,
-     whose symbol is drawn in its ink, to it by itself. */
-  .lf-dot {
-    background: currentColor;
-  }
-  /* The hidden tab-icon tone probe (`.lf-dot`, panel/page-status.js) keeps the mask,
-     while the panel icon draws Leaf's anatomical mark directly (lib/symbols.ts) in
-     the tone its press carries (`data-lf-tone`). */
-  .lf-dot {
-    -webkit-mask: url("/icon.svg") center / contain no-repeat;
-    mask: url("/icon.svg") center / contain no-repeat;
+  /* Leaf's state is carried by the icon rather than an anonymous traffic light: shape is
+     identity and color is state. The panel icon wears its press's tone
+     (`data-lf-tone`), and the hidden `.lf-dot` wears the same one for the tab's icon,
+     which panel/page-status.ts paints in its color. */
+  .lf-dot,
+  svg[data-lf-symbol="leaf"] {
     color: var(--lf-muted);
   }
   svg[data-lf-symbol="leaf"] {
-    color: var(--lf-muted);
     overflow: visible;
     stroke: none;
     .lf-tone {
@@ -512,6 +502,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
+    animation: lf-media-ground var(--lf-motion-fold) var(--lf-motion-ease);
   }
   .lf-media-viewer::backdrop {
     background: transparent;
@@ -662,7 +653,11 @@ body:has(> .lf-chrome[data-lf-presses-mark])
      a failure notice stands in the stage. Once PhotoSwipe takes over, its backdrop
      alone dims the page. */
   .lf-media-viewer-stage[data-lf-preparing] {
-    background: color-mix(in srgb, var(--lf-paper) 80%, transparent);
+    background: color-mix(
+      in srgb,
+      var(--lf-paper) calc(0.8 * var(--lf-media-ground)),
+      transparent
+    );
   }
   .lf-media-viewer-status {
     max-width: 48ch;
@@ -710,7 +705,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
   }
   .lf-media-viewer .pswp {
     position: absolute;
-    --pswp-bg: var(--lf-paper);
+    --pswp-bg: color-mix(in srgb, var(--lf-paper) var(--lf-media-ground), transparent);
     --pswp-root-z-index: 0;
   }
   .lf-command-reference-preference {
@@ -1926,9 +1921,6 @@ body:has(> .lf-chrome[data-lf-presses-mark])
      focus ring needs nothing here: --lf-focus-ring is Highlight in a forced palette
      (base.css). */
   @media (forced-colors: active) {
-    .lf-dot {
-      background: CanvasText;
-    }
     .lf-binding-sequence > kbd[data-lf-sequence-step-state="pressed"] {
       border-color: Highlight;
       background: Highlight;
@@ -1937,5 +1929,18 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     &.lf-chrome :is([aria-pressed="true"], [aria-checked="true"], [aria-current]) {
       border-color: Highlight !important;
     }
+  }
+}
+/* How much of the image viewer's ground stands. One fade from the viewer's opening, which
+   the stage's ground and PhotoSwipe's both take, so the page dims once however long the
+   image takes to decode. */
+@property --lf-media-ground {
+  syntax: "<percentage>";
+  inherits: true;
+  initial-value: 100%;
+}
+@keyframes lf-media-ground {
+  from {
+    --lf-media-ground: 0%;
   }
 }

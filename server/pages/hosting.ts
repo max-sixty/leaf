@@ -99,6 +99,7 @@ import {
 } from "../storage/files";
 import type { LockedRecordError } from "../storage/records";
 import { StateHome, stateHomeRoot } from "../storage/state-home";
+import { keepStateHomeReadme } from "./state-home-readme";
 
 const SpawnAnswerSchema = Schema.Struct({
   url: Schema.optionalKey(Schema.NonEmptyString),
@@ -726,7 +727,7 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
     const token = yield* pageServices.hostKey;
     const runtimeInfo = yield* servingLeaf;
 
-    const { spawnObserved } = yield* makeObservedSpawner(
+    const spawnObserved = yield* makeObservedSpawner(
       yield* ChildProcessSpawner.ChildProcessSpawner,
     );
     const pressDeps = yield* Effect.context<
@@ -946,6 +947,7 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
       delivery.retireGoneDeliveries.pipe(Effect.asVoid, Effect.ignore),
       scope,
     );
+    yield* Effect.forkIn(keepStateHomeReadme.pipe(Effect.ignore), scope);
 
     // Starting leaves code that won't run again, which the engine otherwise keeps for as
     // long as the server runs. Deprecated in Bun, whose `gc` doesn't free it.

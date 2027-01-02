@@ -27,7 +27,7 @@ import {
   Option,
   Scheduler,
   UiAtom,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { sameAnchor } from "../../base/anchor-coordinate.js";
 import { syncScheduler, unhandledRunner } from "../../base/effect-runtime.js";
 import {
@@ -39,6 +39,7 @@ import {
   until,
 } from "../../base/state-atom.js";
 import { isLocationWithin, focusDestination, focused } from "../../dom/focus.js";
+import { keysLeft } from "../../readings/keys-left.js";
 import { blurToReading } from "../../readings/focus-return.js";
 import { drawn } from "../../dom/focus-targets.js";
 import { covered, outOfWindow, placeBox, seenRect } from "../../dom/geometry.js";
@@ -68,7 +69,7 @@ import {
 import { scrollIntoView } from "../../readings/landing-scroll.js";
 import { bringBackSurfaceOf } from "../../readings/off-flow.js";
 import { passageStart, rangeOf } from "../../readings/passage-geometry.js";
-import { elementById } from "../../readings/passages.js";
+import { elementById, pageSelection } from "../../readings/passages.js";
 import { commitPoint, livePoint } from "../../readings/anchor-line.js";
 import { deriveEventId } from "../../shared/event-id.js";
 import {
@@ -124,7 +125,7 @@ import { applicationState } from "../../state/semantic-state.js";
 import { Errors } from "../../transport/errors.js";
 import type { Anchor, DraftDrawing } from "../../../types/domain.js";
 import { visualActionAnchor } from "../visual-actions.js";
-import { pageSelection, type Quoted, sameWords, selectedWords } from "./capture.js";
+import { type Quoted, sameWords, selectedWords } from "./capture.js";
 import { sentDrawing } from "./drawing-record.js";
 import { Notifications } from "../../transport/notifications.js";
 
@@ -403,10 +404,10 @@ export const targetAt = (get: AtomRead, anchor: Anchor | null) => {
 /** The row inside `target` the gesture that opened the box pointed at, where it stands. */
 export const pointIn = (get: AtomRead, target: Element | null) =>
   livePoint(target, get(box.atom).on?.point ?? null);
-// An element response exits to its subject, or the declared proxy representing it where
-// the subject can't take focus, and never to a focus saved before the gesture: being on
-// an option comments on its question, and closing returns to the question itself. A
-// drawing's proxy is the fallback, not the parent, even for a user who pressed it, since
+// An element response exits to the control the user's keys were on inside its subject
+// (readings/keys-left.ts), such as the option they were at as they commented on its
+// question, else to the subject, or the declared proxy representing it where the subject
+// can't take focus. A drawing's proxy is the fallback, not the parent, even for a user who pressed it, since
 // it is a hidden stand-in for the drawing, which the user sees. A part of a drawing is
 // returned to as travel reaches it (`addressedFocus`). A quoted selection, and a subject
 // the page no longer holds, name no place.
@@ -414,7 +415,8 @@ const returnPlaces = (get: AtomRead, anchor: Anchor | null) => {
   if (!anchor || anchor.quote) return [];
   const drawing = anchor.part ? elementOf(anchor) : null;
   const part = drawing && anchor.part ? addressedFocus(drawing, anchor.part) : null;
-  return [part, targetAt(get, anchor), visualActionAnchor(anchor)];
+  const target = targetAt(get, anchor);
+  return [part, target && keysLeft(get, target), target, visualActionAnchor(anchor)];
 };
 // The words of the element a comment was pointed at, as the passage that finds them
 // again once a re-render has replaced the element (readings/anchor-line.js).
@@ -687,7 +689,9 @@ const make = Effect.gen(function* () {
    *  first. */
   const commentOn = ({ anchor, revision, element = null, point = null }: Target) => {
     if (element && !seenRect(element, new Map())) scrollToElement(element);
-    clearSelection(getSelection());
+    // The caret of a user already writing in the field stays: focus alone, already there,
+    // wouldn't put it back.
+    if (!get(inField)) clearSelection(getSelection());
     open(anchor, revision ? { revision, point: element } : { point });
   };
   /** Takes the user into the open box's field, brought back into view. */

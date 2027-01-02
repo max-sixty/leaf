@@ -59,8 +59,10 @@ they are in and the secondary controls named below.
 - **What the reader reads stays put through re-renders and revisions.** A field they
   type in or a control they are on stays put instead, and the words above it move. In a
   comment box or a thread's card, what the comment or thread is about (words, a widget
-  or a shape) stays put too. The browser's scroll anchoring keeps the place through a
-  re-render, so a draw keeps the nodes it doesn't change. Where anchoring can't,
+  or a shape) stays put too. Through a revision, so do words they have selected, unless the
+  page is at its top, where its title stays in view. The browser's scroll anchoring keeps
+  the place through a re-render, so a draw keeps the nodes it doesn't change. Where
+  anchoring can't,
   `runtime/readings/user-place.js` does through a re-render and
   `runtime/readings/reading-place.js` through a revision or a change of layout. Add no
   such scroll beyond `meetRow` (`packages/diff/widgets/lf-diff.ts`) and `restoreScrollTop`
@@ -106,8 +108,8 @@ they are in and the secondary controls named below.
   cue at rest where edits save themselves.
 - **The pressed control stays live** while its gesture travels, neither disabled nor
   shown as busy, and a second press does what the control then says, such as Undo. A
-  Send that waits for the user's own picture to upload has sent nothing yet, so it does
-  show as busy.
+  double click is one press. A Send that waits for the user's own picture to upload has
+  sent nothing yet, so it does show as busy.
 - **A panel, dialog or popover stays open over a press that changes a setting it
   shows**, such as Turn on inspector in About this page or Compare in Versions, and the
   control then shows the new state. It closes on a press that takes the user out of it:
@@ -208,7 +210,8 @@ tooltip alone.
   tweens the field, its box or a list it filters.
 - **The mark on a set's chosen one travels to the choice the user presses**, where the set
   opts in (`data-lf-one-mark`, experimental), as choosers, strips of tabs and Fleet's
-  list do. The press's own result draws at once, so the user doesn't wait on the mark. A
+  list do, and on a page's own segmented radios, also where the user presses a preset or
+  Reset that chooses for them. The press's own result draws at once, so the user doesn't wait on the mark. A
   choice that changes any other way, as by a stepping key, shows its mark in place.
 - An arriving message has its full height in its first frame, since the code that keeps
   the user's place measures it then (`runtime/dom/motion.js`).
@@ -223,8 +226,8 @@ tooltip alone.
 
 A region with a scroll of its own shows its bounds and its focus. At its ends it passes
 the wheel and touch on to the page, except in a modal or a region that is a task of its
-own, such as a workspace's pane. Zoom and pan take a deliberate control, so the wheel
-over a drawing goes on scrolling the page.
+own, such as a workspace's pane or the floating panel's open view. Zoom and pan take a
+deliberate control, so the wheel over a drawing goes on scrolling the page.
 
 ## Styles and layouts
 

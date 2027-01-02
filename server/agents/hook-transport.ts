@@ -39,6 +39,7 @@ import { RevisionCache } from "../source/revisions";
 import { isAbsentError } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import { queuedAgentLines } from "./agent-queue";
+import { changedFilesLine } from "./changed-files";
 import { Claims } from "./claims";
 import {
   Delivery,
@@ -89,6 +90,8 @@ export interface PagePlan {
   readonly preview: boolean;
   readonly unwritable: SourceFinding | null;
   readonly unready: SourceFinding | null;
+  /** When the page's active revision went live. */
+  readonly revised: string | null;
 }
 
 const taskItemIds = (task: OwnTaskRecord): ReadonlySet<string> => new Set([task.id]);
@@ -353,6 +356,7 @@ export class HookTransport extends Context.Service<
               preview,
               unwritable,
               unready,
+              revised: reading.active?.activatedAt ?? null,
             } satisfies PagePlan;
           }).pipe(
             Effect.map((plan) => ({ ok: true as const, plan })),
@@ -541,6 +545,7 @@ export class HookTransport extends Context.Service<
           trailing: ReadonlyArray<string>,
           expected: SessionLifecycle,
           remaining: Effect.Effect<Duration.Duration>,
+          printed: boolean,
         ) {
           const spec = harnesses.specFor(harness.name);
           const candidate = [inlineContext(payload), ...trailing].join("\n");
@@ -549,7 +554,9 @@ export class HookTransport extends Context.Service<
           let reason: string | undefined;
           let omitted: Array<string> = [];
 
-          if (!fitsHookContext(harness.name, candidate)) {
+          if (printed) {
+            reason = "printed";
+          } else if (!fitsHookContext(harness.name, candidate)) {
             reason = "context_limit";
           } else if (Duration.isZero(yield* remaining)) {
             reason = "deadline";
@@ -670,7 +677,7 @@ export class HookTransport extends Context.Service<
 
         const spec = harnesses.specFor(harness.name);
         let through: Readonly<Record<string, number>> = {};
-        if (expected !== null && (boundary || prompted || (repeated && spec.adapter))) {
+        if (expected !== null && (boundary || prompted || spec.adapter)) {
           const tId = turnIdOf(expected);
           const tOpen = turnOpenedOf(expected);
           if (tId !== null && tOpen !== null) {
@@ -679,11 +686,20 @@ export class HookTransport extends Context.Service<
           }
         }
 
+        // Codex prints all that Stop hands the turn, over the answer the user is reading.
+        // So where its adapter watches the page, that starts the next turn with what came
+        // meanwhile, and Stop hands over anything else as a pointer: one the turn never
+        // read, and input that no adapter would carry.
+        const printed =
+          event === "Stop" &&
+          plans.some((plan) => harnesses.specFor(plan.harness.name).adapter);
         const batches: Array<DeliveryBatch> = [];
         for (const plan of plans) {
           if (plan.batch === null || watches) continue;
           const cut = through[plan.page] ?? 0;
-          if (plan.pending.some((item) => item.seq <= cut)) continue;
+          const pointed = plan.pending.some((item) => item.seq <= cut);
+          if (pointed ? event !== "Stop" || repeated : printed && plan.watched)
+            continue;
           batches.push(plan.batch);
         }
 
@@ -697,6 +713,14 @@ export class HookTransport extends Context.Service<
           return true;
         }
 
+        const changed: Array<string> = [];
+        for (const plan of plans) {
+          const handed = prompted || batches.some(({ page }) => page === plan.page);
+          if (!handed || plan.revised === null) continue;
+          const line = yield* changedFilesLine(plan.page, plan.revised);
+          if (line !== null) changed.push(line);
+        }
+
         const reminding = boundary ? [] : plans;
         const reasons: Array<readonly [string, string | null]> = [
           ...options.unserved.map((f) => [f.text, null] as const),
@@ -707,15 +731,17 @@ export class HookTransport extends Context.Service<
         const protocols = [
           ...new Set(reasons.map(([, p]) => p).filter((p): p is string => p !== null)),
         ];
-        const attention: Array<string> =
-          reasons.length > 0
+        const attention: Array<string> = [
+          ...(reasons.length > 0
             ? [
                 ATTENTION_OPENING,
                 ...reasons.map(([line]) => `- ${line}`),
                 ...protocols.map((p) => `\n${p}`),
-                ...told,
               ]
-            : [...told];
+            : []),
+          ...told,
+          ...changed,
+        ];
 
         let message: string | null = null;
         if (batches.length > 0 && expected !== null) {
@@ -727,6 +753,7 @@ export class HookTransport extends Context.Service<
             attention,
             expected,
             remaining,
+            printed,
           );
         } else if (attention.length > 0) {
           message = attention.join("\n");

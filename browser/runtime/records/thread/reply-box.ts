@@ -5,7 +5,7 @@
    field reaches (`EditLast`) and where the box stood as a send went (`Sent`), which the
    surface lands once it draws the sent turn (reply-landing.js, `landSend`). The reply's
    lifecycle across surfaces and its engagement are replies.js's (the header). */
-import { offerAttributes } from "../../lib/controls.js";
+import { controlAttributes } from "../../lib/controls.js";
 import {
   Atom,
   Command,
@@ -18,7 +18,7 @@ import {
   Schema,
   UiAtom,
   UiSchema,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { activeDraftRecord, draftAtom, replyContext, saveDraft } from "../drafts.js";
 import { sendMessage } from "../draft-delivery.js";
 import { readSendFoot, SendFootSchema } from "./reply-landing.js";
@@ -105,7 +105,7 @@ class SendReply extends Command.Service<SendReply>()("ReplyBox.send", {
 }) {}
 const sendLayer = SendReply.toLayer(
   Effect.gen(function* () {
-    const { commands, keepsWriter } = yield* ThreadActions;
+    const { threadActions, keepsWriter } = yield* ThreadActions;
     const sessions = yield* EditorSessions;
     return ({ thread, raw, lands }) =>
       Effect.gen(function* () {
@@ -126,7 +126,7 @@ const sendLayer = SendReply.toLayer(
         const sent = sendMessage(
           ctx,
           () => activeDraftRecord(ctx)?.text === raw,
-          (attempt) => commands.reply.actions.reply(thread, raw, { attempt }),
+          (attempt) => threadActions.reply(thread, raw, { attempt }),
           back,
         );
         if (!sent) {
@@ -261,7 +261,7 @@ const ReplyBoxNoDeps = Html.component({
       ],
     };
     return h.div
-      .attrs(offerAttributes("div", "lf-thread-reply lf-comment-box"))
+      .attrs(controlAttributes("div", "lf-thread-reply lf-comment-box"))
       .ref(RowRef)
       .onMount(ShrinksAfterSend({}))
       .children(

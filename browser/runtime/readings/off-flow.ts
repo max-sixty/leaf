@@ -24,8 +24,9 @@
    - a shrink of the room the window shows a page in (`revealOnShrink`) that covers a
      focused text box the window showed, as an on-screen keyboard does whether it resizes
      the layout viewport or stands over its foot. Under a finger, whose shrink is a
-     keyboard's, the words the box is about (`subject`) come back with it, an element's
-     head clear of a box that stands over it (`room`). A shrink moves
+     keyboard's, the words the box is about (`subject`) come back with it and the rest of
+     their row or paragraph, an element's head clear of a box that stands over it
+     (`room`). A shrink moves
      only the window's foot, so it covers no box the user had scrolled out of the window,
      and such a box stays where the user left it. Safari can scroll the page to the box
      and away again as its keyboard rises, so the box comes back after each of its scrolls
@@ -58,7 +59,7 @@
    of it, so a page key such as `g` or `j` acts around a surface the user is still
    in, and one that lands in it or edits in it brings it back by doing so. What does not
    act there, a scroll or a turn arriving, leaves the surface where the page put it. */
-import { AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
+import { AtomRegistry, Effect, Layer } from "/vendor/effect.js";
 import { coarsePointer } from "../base/pointer.js";
 import type { AtomRead } from "../base/state-atom.js";
 import { watchScrolls } from "../dom/arrivals.js";
@@ -69,10 +70,11 @@ import { userCaret } from "../dom/native-selection.js";
 import { onUserInput } from "../dom/user-inputs.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
 import { windowHeight } from "../shared/scroll-range.js";
-import { under } from "../lib/composed-tree.js";
+import { isWithin } from "../lib/composed-tree.js";
 import { nativeLayerHolding } from "../shared/shadow-tree.js";
 import { moveScrollerBy } from "../dom/scrolling.js";
 import { alreadyShown, landTarget } from "./landing-scroll.js";
+import { pointInto } from "./anchor-line.js";
 import { carriersOf } from "./scroll-containers.js";
 import type { Box } from "../base/box.js";
 
@@ -128,6 +130,21 @@ function follow(
         moveScrollerBy(carrier, clear() - room());
         lands = true;
       }
+    // The rest of the row or paragraph the words stand in comes in with them, as far as
+    // the box over them leaves room. Words already in view move only where all of it fits.
+    const around =
+      about instanceof Range && pointInto(document.body, about.startContainer);
+    if (around) {
+      const shown = shownWindow({ item: around });
+      const spare = about.getBoundingClientRect().top - shown.top - room();
+      const below = around.getBoundingClientRect().bottom - shown.bottom;
+      const by = Math.min(spare, below);
+      const [carrier] = carriersOf(around);
+      if (carrier && by >= 1 && (lands || by === below)) {
+        moveScrollerBy(carrier, by);
+        lands = true;
+      }
+    }
     if (lands) return;
     if (caret && cutFrom(caret(), surface) === 0) return;
     // By itself where a popover holds it, whose own box can have no height, or where it
@@ -137,7 +154,7 @@ function follow(
     const bounds = surface.getBoundingClientRect();
     const beyond = box.bottom <= bounds.top || box.top >= bounds.bottom;
     const within =
-      beyond || (opened && opened !== surface && under(opened, surface))
+      beyond || (opened && opened !== surface && isWithin(opened, surface))
         ? node
         : surface;
     const cut = cutFrom(box, within);
@@ -191,14 +208,14 @@ onLocationChange((node, cause, left) => {
   if (!node || cause === "return" || cause === "press") return;
   for (const reading of surfaces.values()) {
     const { surface } = reading;
-    if (under(node, surface) && (cause === "step" || under(left, surface)))
+    if (isWithin(node, surface) && (cause === "step" || isWithin(left, surface)))
       follow(reading, node);
   }
 });
 
 const floatingHolder = (node: Element) =>
   [...surfaces.values()].find(
-    ({ surface, floats }) => floats() && under(node, surface),
+    ({ surface, floats }) => floats() && isWithin(node, surface),
   );
 
 // The box the user sees of the surface floating over the page that holds `node`, or
@@ -220,7 +237,7 @@ export const offFlow = (node: Element) => floatingBox(node) !== null;
 // node in flow needs nothing.
 export function bringBackSurfaceOf(node: Element, withSubject = false) {
   for (const reading of surfaces.values())
-    if (under(node, reading.surface)) follow(reading, node, { withSubject });
+    if (isWithin(node, reading.surface)) follow(reading, node, { withSubject });
 }
 
 // The caret in `box`, a text box in the page's flow, or null where the browser keeps it
@@ -229,7 +246,7 @@ function caretIn(box: Element) {
   if (box.matches("leaf-text"))
     return (box as HTMLElementTagNameMap["leaf-text"]).caret;
   const caret = userCaret();
-  return caret && under(caret.node, box) ? (caret.letter ?? caret.element) : null;
+  return caret && isWithin(caret.node, box) ? (caret.letter ?? caret.element) : null;
 }
 
 // `box` where the window can show all of it, or null.

@@ -87,33 +87,81 @@ async function openMessageEdit(browser: Browser, serve: ServeFixture) {
   };
 }
 
-test("the wheel over the panel's thread goes on to the page from its ends", async ({
-  page,
-  serve,
-}) => {
-  const served = await serve(LONG_PAGE);
-  const short = await appendComment(served, "Which job comes first?");
-  const long = await appendComment(served, "Every job, in order. ".repeat(200));
-  await openPage(page, served.url);
-  const view = page.locator(".lf-fp-view");
-  const tops = async () => [
-    await view.evaluate((node) => node.scrollTop),
-    await page.evaluate(() => window.scrollY),
-  ];
-  const wheelOver = async (thread: string) => {
-    await openPanelThread(page, thread);
+test(
+  "the wheel over the panel's open view leaves the page where it is",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(LONG_PAGE);
+    const short = await appendComment(served, "Which job comes first?");
+    const long = await appendComment(served, "Every job, in order. ".repeat(200));
+    await openPage(page, served.url);
+    const view = page.locator(".lf-fp-view");
+    const scrolled = () => page.evaluate(() => window.scrollY);
+    await page.evaluate(() => window.scrollTo(0, 400));
+    for (const thread of [short, long]) {
+      await openPanelThread(page, thread);
+      await panelSettled(page, true, "thread");
+      await scrollSettled(page);
+      const at = await scrolled();
+      // From the top, one turn reaches the long thread's end and the next go past it.
+      await view.evaluate((node) => node.scrollTo(0, 0));
+      for (const part of [".lf-fp-view", ".lf-fp-head", ".lf-fp-field"]) {
+        const box = (await page.locator(part).boundingBox())!;
+        await page.mouse.move(box.x + 80, box.y + box.height / 2);
+        for (const turn of [20_000, 300, 300, -20_000, -300, -300]) {
+          await page.mouse.wheel(0, turn);
+          await scrollSettled(page);
+        }
+        // A glide: small turns, each before the last has settled.
+        for (let turn = 0; turn < 60; turn += 1)
+          await page.mouse.wheel(0, turn < 30 ? 120 : -120);
+        await scrollSettled(page);
+        expect(await scrolled()).toBe(at);
+      }
+      // The page hears this wheel after those, and moves by it alone.
+      await page.mouse.move(20, 300);
+      await page.mouse.wheel(0, 100);
+      await expect.poll(scrolled).toBe(at + 100);
+    }
+    await openPanelThread(page, long);
     await panelSettled(page, true, "thread");
-    await scrollSettled(page);
     await view.evaluate((node) => node.scrollTo(0, 0));
     const box = (await view.boundingBox())!;
     await page.mouse.move(box.x + 80, box.y + 20);
     await page.mouse.wheel(0, 200);
-  };
-  await wheelOver(short);
-  await expect.poll(tops).toEqual([0, 200]);
-  await wheelOver(long);
-  await expect.poll(tops).toEqual([200, 200]);
-});
+    await expect.poll(() => view.evaluate((node) => node.scrollTop)).toBe(200);
+  },
+);
+
+test(
+  "a wheel with Shift held still scrolls a wide table in the panel's thread",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(LONG_PAGE);
+    const row = (cell: string) => `|${` ${cell} |`.repeat(40)}`;
+    const thread = await appendComment(
+      served,
+      [row("Job"), row("---"), row("seven")].join("\n"),
+    );
+    await openPage(page, served.url);
+    await openPanelThread(page, thread);
+    await panelSettled(page, true, "thread");
+    // macOS turns a mouse's wheel sideways itself, so a Mac's browser leaves this turn
+    // alone: the test reads whether Leaf did too.
+    await page.evaluate(() =>
+      window.addEventListener("wheel", (event) => {
+        document.documentElement.dataset["kept"] = String(event.defaultPrevented);
+      }),
+    );
+    const cell = (await page.locator(".lf-fp-view td").first().boundingBox())!;
+    await page.mouse.move(cell.x + 10, cell.y + 5);
+    await page.keyboard.down("Shift");
+    await page.mouse.wheel(0, -100);
+    await expect(page.locator("html")).toHaveAttribute("data-kept", "true");
+    await page.mouse.wheel(0, 100);
+    await expect(page.locator("html")).toHaveAttribute("data-kept", "false");
+  },
+);
 
 test("a finger's swipe past the end of the panel's thread leaves the page", async ({
   browser,

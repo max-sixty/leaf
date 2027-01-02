@@ -241,7 +241,8 @@ lf-tabs[data-lf-views] > lf-tab {
       container-type: inline-size;
       display: grid;
       grid-template-rows: auto minmax(0, 1fr);
-      /* The list sizes its column, so a page that hides the list gives up its room. */
+      /* The list gives its column a size, by containment so that it still fills a column
+       * the page sizes. A page that hides the list gives up its room. */
       grid-template-columns: auto minmax(0, 1fr);
       --lf-tab-list-size: clamp(min(12rem, 100cqi), 26cqi, 18rem);
       align-items: start;
@@ -265,7 +266,9 @@ lf-tabs[data-lf-views] > lf-tab {
       }
       & > .lf-tabstrip:not(:popover-open) {
         position: static;
-        inline-size: calc(var(--lf-tab-list-size) - 1px);
+        inline-size: auto;
+        contain: inline-size;
+        contain-intrinsic-inline-size: calc(var(--lf-tab-list-size) - 17px);
         block-size: auto;
         margin: 0;
         margin-inline-end: 1px;
@@ -342,7 +345,8 @@ lf-tabs[data-lf-views] > lf-tab {
         box-shadow: inset 1px 0 var(--lf-rule);
       }
       lf-tabs[list="side"][data-lf-views][inert]::before {
-        inline-size: var(--lf-tab-list-size);
+        contain: inline-size;
+        contain-intrinsic-inline-size: var(--lf-tab-list-size);
       }
       @container not style(--lf-full-height: 1) {
         lf-tabs[list="side"][data-lf-views] > .lf-tabstrip:not(:popover-open) {

@@ -42,7 +42,7 @@ import { Flag } from "effect/cli";
 import hooksJson from "../../../hooks/hooks.json";
 import { NUDGE_OPENING } from "../../../server/agents/harnesses/types.ts";
 import { parseRfc3339Micros } from "../../../server/platform/rfc3339.ts";
-import { shellQuote } from "../../../server/platform/util.ts";
+import { shellJoin } from "../../../server/platform/util.ts";
 import { parseJsonlObjects } from "../../../server/records/events.ts";
 import {
   type ObservationInstant,
@@ -140,7 +140,7 @@ const callLabel = (part: ContentPart): string => {
   if (typeof args["command"] === "string")
     return args["command"].replace(CD_PREFIX, "");
   if (part.name?.startsWith("mcp__leaf__") && Array.isArray(args["args"])) {
-    return ["leaf", ...args["args"].map(String)].map(shellQuote).join(" ");
+    return shellJoin("leaf", ...args["args"].map(String));
   }
   return part.name ?? "";
 };

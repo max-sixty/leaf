@@ -4,7 +4,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
 {
   "budget_summary": {
     "delivery_clauses_distinct_count": 38,
-    "delivery_clauses_distinct_total_chars": 11937,
+    "delivery_clauses_distinct_total_chars": 12390,
     "delivery_framing_chars": {
       "cut_short": 171,
       "inline_opening": 79,
@@ -19,7 +19,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "line_fork_idle": 1108,
       "line_fork_running": 1169,
       "summary_fork": 2104,
-      "turn_end_check_static_without_page_text": 6378,
+      "turn_end_check_static_without_page_text": 6401,
     },
     "lifecycle_notices_chars": {
       "session_start_compact": 358,
@@ -41,7 +41,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "attention_opening": 21,
       "due_promise": 336,
       "nothing_listening_codex_listening": 172,
-      "nothing_listening_codex_unwatched": 171,
+      "nothing_listening_codex_unwatched": 118,
       "owed_update": 96,
       "running_list": 137,
       "unpicked_antigravity": 108,
@@ -59,15 +59,15 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       },
       "comment_single": {
         "events_bytes": 526,
-        "handling_bytes": 3014,
+        "handling_bytes": 3490,
         "threads_bytes": 454,
-        "total_bytes": 4411,
+        "total_bytes": 4887,
       },
       "reply_with_dead_progress_and_summary": {
         "events_bytes": 495,
-        "handling_bytes": 3153,
+        "handling_bytes": 3629,
         "threads_bytes": 1033,
-        "total_bytes": 5177,
+        "total_bytes": 5653,
       },
       "resolve_only": {
         "events_bytes": 287,
@@ -77,12 +77,12 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       },
     },
     "typical_event_clause_chars": {
-      "action_in_thread": 3108,
+      "action_in_thread": 3584,
       "action_page_question": 1546,
-      "comment_untitled": 2948,
-      "edit_rewrite": 3143,
-      "reaction_on_reply": 3491,
-      "reply_titled": 3076,
+      "comment_untitled": 3424,
+      "edit_rewrite": 3619,
+      "reaction_on_reply": 3967,
+      "reply_titled": 3552,
       "resolve": 246,
     },
     "wakes_chars": {
@@ -288,7 +288,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "applies_to": [
         "handling.edit",
       ],
-      "chars": 218,
+      "chars": 213,
       "opening": "If any summary in \`threads[].summaries\` includes",
       "when": [
         {
@@ -435,12 +435,26 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
             {
               "not": {
                 "properties": {
-                  "verb": {
-                    "const": "decide",
+                  "meaning": {
+                    "properties": {
+                      "state": {
+                        "properties": {
+                          "origin": {
+                            "const": "lf-suggestion",
+                          },
+                        },
+                        "required": [
+                          "origin",
+                        ],
+                      },
+                    },
+                    "required": [
+                      "state",
+                    ],
                   },
                 },
                 "required": [
-                  "verb",
+                  "meaning",
                 ],
               },
             },
@@ -490,12 +504,26 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "when": [
         {
           "properties": {
-            "verb": {
-              "const": "decide",
+            "meaning": {
+              "properties": {
+                "state": {
+                  "properties": {
+                    "origin": {
+                      "const": "lf-suggestion",
+                    },
+                  },
+                  "required": [
+                    "origin",
+                  ],
+                },
+              },
+              "required": [
+                "state",
+              ],
             },
           },
           "required": [
-            "verb",
+            "meaning",
           ],
         },
       ],
@@ -549,7 +577,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "applies_to": [
         "handling.action",
       ],
-      "chars": 275,
+      "chars": 257,
       "opening": "Ask in a thread on the element if you need",
       "when": [
         {
@@ -626,7 +654,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "applies_to": [
         "answering.reply",
       ],
-      "chars": 1261,
+      "chars": 1737,
       "opening": "If an event asks for work, post a one-line progress note",
       "when": [
         "always",
@@ -885,8 +913,8 @@ The backfill moves to Tuesdays.",
         "conversation-loop.md: Distinguish permission from user-only steps:": 671,
         "conversation-loop.md: Questions holds everything waiting on the user:": 609,
       },
-      "total_static_chars": 6378,
-      "turn_end_check_md": 4515,
+      "total_static_chars": 6401,
+      "turn_end_check_md": 4538,
       "writer_system": 6079,
     },
   },
@@ -944,7 +972,7 @@ If it is still theirs to decide, ask it yourself (\`references/threads.md\`).",
     "attention_opening": "Leaf needs attention:",
     "due_promise": "<page>: Leaf sees no work of yours going on for 1 waiting task: t1 (Rebuild the banner). Set each with \`leaf task status <page> <id> ...\`: \`running --text "<what you are doing>"\` if you go on with it; \`on_hold --text "<what it waits on>"\` if it waits on anything else; \`later\` to defer it; or \`done|dropped --text "<detail>"\` to end it.",
     "nothing_listening_codex_listening": "<page>: the Codex page is still live. Keep this turn active and poll the existing shell session running \`leaf wait\`, alone or after \`leaf delivery ack\`, with \`write_stdin\`.",
-    "nothing_listening_codex_unwatched": "<page>: no delivery adapter. Start \`leaf page claim <page>\` so this turn can finish and later updates start new turns; or run \`leaf page close <page>\` if the page is done.",
+    "nothing_listening_codex_unwatched": "<page>: no delivery adapter. Start \`leaf page claim <page>\` so this turn can finish and later updates start new turns.",
     "owed_update": "<page>: 1 acknowledged user update with no answer (\`leaf thread reply /pages/plan:c1:5f2c9ab1\`).",
     "running_list": "<page>: the page shows 1 item you marked running as “On it” until you answer or end it: u1 (“A worker is checking the diff”, for 40 min).",
     "unpicked_antigravity": "<page>: 1 update you haven't picked up. Leaf's Antigravity hooks put them in your context at your next turn.",

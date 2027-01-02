@@ -1056,11 +1056,9 @@ describe("agents/stop-guard", () => {
 
             const cursor = acknowledged(yield* readEvents(pCx));
             yield* sessions.promptTurn(sid, "active");
-            const reason = (
-              JSON.parse(yield* hook("codex", "Stop", sid, { turn_id: "active" })) as {
-                reason: string;
-              }
-            ).reason;
+            const reason = hookContext(
+              yield* hook("codex", "UserPromptSubmit", sid, { turn_id: "active" }),
+            );
 
             let ref: string;
             if (history === "lost-pointer") {

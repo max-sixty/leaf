@@ -1131,6 +1131,17 @@ test("the reference walks, ranks and runs the commands that work where it opened
     await expect(place).toHaveCount(0);
   });
 
+  await test.step("a listener hears each key of a sequence, with its Shift", async () => {
+    await search.fill("g c");
+    await page.keyboard.press("ArrowDown");
+    await expect(reference.locator("[aria-live]")).toHaveText(/ · g then Shift\+c$/);
+    await expect(reference.locator(".lf-command-reference-meta")).toHaveText(/ · g C$/);
+    await expect(
+      commands.first().getByRole("group", { name: "g then Shift+c" }),
+    ).toHaveText("gC");
+    await search.fill("");
+  });
+
   await test.step("Enter runs the chosen command on the page", async () => {
     await search.fill("thread.previous");
     await page.keyboard.press("Enter");
@@ -1281,7 +1292,7 @@ test("the reference lists the options of the group the user is in and no other's
   // A keyless label row keeps its keycap.
   await expect(
     reference.locator('[role=option][data-lf-command="aim.comment"] kbd'),
-  ).toHaveText(/^(⌥|Alt) click$/);
+  ).toHaveText(/^(⌥|Alt\+)click$/);
   await page.keyboard.press("Escape");
 });
 

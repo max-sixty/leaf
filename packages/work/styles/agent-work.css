@@ -5,19 +5,11 @@ lf-agent-work {
 /* One status column lets a returning reader scan for movement and interruptions.
    At a narrow width each status and age stand above their task instead. */
 lf-agent-work .lf-agent-line {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: baseline;
-  column-gap: var(--lf-sp-3);
-  box-sizing: border-box;
-  inline-size: 100%;
-  padding: var(--lf-sp-2);
   font: var(--lf-font-ui);
-  text-align: start;
-  overflow-wrap: anywhere;
 }
 .lf-agent-status {
-  color: var(--lf-muted);
+  justify-items: start;
+  align-self: baseline;
   font: var(--lf-font-small);
   font-weight: 500;
 }
@@ -34,20 +26,8 @@ lf-agent-work .lf-agent-line {
 .lf-agent-line[data-lf-tone="failed"] .lf-agent-status {
   color: var(--lf-danger-ink);
 }
-.lf-agent-task {
-  grid-area: 2 / 1 / auto / -1;
-  min-inline-size: 0;
-}
 .lf-agent-title {
   display: block;
-}
-.lf-agent-meta {
-  display: inline-flex;
-  align-items: baseline;
-  gap: var(--lf-sp-2);
-  font: var(--lf-font-small);
-  color: var(--lf-muted);
-  font-variant-numeric: tabular-nums;
 }
 .lf-agent-answer {
   display: block;
@@ -63,10 +43,12 @@ lf-agent-work .lf-agent-line {
   margin-block-start: var(--lf-sp-2);
 }
 @container (width >= 25rem) {
-  lf-agent-work .lf-agent-line {
-    grid-template-columns: 7em minmax(0, 1fr) auto;
+  .lf-agent-status {
+    inline-size: 8em;
   }
+}
+@container (width < 25rem) {
   .lf-agent-task {
-    grid-area: auto;
+    grid-area: 2 / 1 / auto / -1;
   }
 }

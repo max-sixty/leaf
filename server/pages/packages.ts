@@ -23,7 +23,7 @@ import {
 import { readShipped } from "../platform/shipped-js";
 import { stripTypeScript } from "../platform/render-host";
 import { isShippedAssetPath, servedNames, tsToJsName } from "../platform/ts-names";
-import { readEnv, shellQuote } from "../platform/util";
+import { readEnv, shellJoin } from "../platform/util";
 import { findOnPath } from "../platform/which";
 import {
   joinErrors,
@@ -173,11 +173,6 @@ export const PackageCheckResultSchema = Schema.Struct({
   }),
 });
 export type PackageCheckResult = typeof PackageCheckResultSchema.Type;
-
-export const PageLintPackagesResultSchema = Schema.Struct({
-  findings: Schema.Array(SourceFindingSchema),
-});
-export type PageLintPackagesResult = typeof PageLintPackagesResultSchema.Type;
 
 interface ShippedBrowserFacts extends BrowserLintDefaults {
   readonly runtimeProperties: PropertySet;
@@ -761,7 +756,7 @@ const typeFindings = Effect.fnUntraced(function* (
         values: { file: typesPath },
         text:
           `${typesPath} isn't what registry.json generates, so the widgets can't be ` +
-          `checked against it; run \`leaf package types ${shellQuote(pkg.root)}\``,
+          `checked against it; run \`${shellJoin("leaf", "package", "types", pkg.root)}\``,
       },
     ] satisfies ReadonlyArray<SourceFinding>;
   }
@@ -905,16 +900,16 @@ export const cmdPackageCheck = Effect.fn("packages.cmdPackageCheck")(function* (
  * `page/widgets/*.{js,ts}` modules, leaving ordinary authored page scripts and
  * styles outside `widgets/` untouched.
  */
-export const cmdLintPagePackages = Effect.fn("packages.cmdLintPagePackages")(function* (
-  rawPageDir: string,
+export const lintPagePackages = Effect.fn("packages.lintPagePackages")(function* (
+  page: string,
 ): Effect.fn.Return<
-  PageLintPackagesResult,
+  ReadonlyArray<SourceFinding>,
   PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
-  const pageDir = yield* canonicalPath(expandHome(rawPageDir, pathService));
+  const pageDir = yield* canonicalPath(page);
   const findings: Array<SourceFinding> = [];
 
   const record = yield* readLayerRecord(pageDir).pipe(
@@ -985,7 +980,7 @@ export const cmdLintPagePackages = Effect.fn("packages.cmdLintPagePackages")(fun
     );
   }
 
-  return { findings };
+  return findings;
 });
 
 /**

@@ -22,6 +22,8 @@ live sample.
 - **When `$ARGUMENTS` asks for `--export`**: finish checks (`SKILL.md`, "Check and
   review"), export into the project's user-files location, and return the `file://` URL
   without starting a server or waiting. Exporting a live page does not end its session.
+- **Linked files**: a link to a bound file (`/files/ID`) needs the page's server, so a copy
+  locks it. Send the file beside the copy.
 - **Privacy**: exports strip all conversation records—threads, attachments, tasks, plan,
   and version notes—but keep everything in page markup and bound data, so remove private
   context before sharing.

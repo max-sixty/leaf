@@ -150,7 +150,7 @@ withWebsite("worker/server/live-shell revision binding", (it) => {
           ["page/nested/value.js", "export const value = 2;"],
           [
             "page/widgets/lf-options.js",
-            'import { value } from "../nested/value.js"; window.widget = value;',
+            'import { value } from "../nested/value.js"; export default value;',
           ],
           ["page/registry.json", JSON.stringify({ "lf-options": optionsEntry })],
           ["index.html", source.replace("<title>Decision Plan", "<title>Second")],
@@ -249,7 +249,7 @@ withWebsite("worker/server/live-shell revision binding", (it) => {
           );
           if (version === 2) {
             expect(yield* readOut(`${relative}/page/widgets/lf-options.js`)).toBe(
-              `import { value } from "${assetPrefix}/page/nested/value.js"; window.widget = value;`,
+              `import { value } from "${assetPrefix}/page/nested/value.js"; export default value;`,
             );
           }
         }

@@ -1672,10 +1672,6 @@
      does. The name reads over its note in weight and ink. */
   .lf-fp-version > .lf-fp-item {
     grid-row: 1;
-    align-items: baseline;
-  }
-  .lf-fp-version > .lf-fp-item > .lf-fp-end {
-    display: none;
   }
   .lf-fp-version > .lf-fp-item > .lf-fp-label {
     display: grid;

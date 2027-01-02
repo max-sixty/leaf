@@ -32,8 +32,13 @@ export const turnMessage = (turn: {
   readonly message?: string;
 }): string => (turn.kind === "edit" && turn.message ? turn.message : turn.id);
 
-/** The widget whose outlet holds a thread or pending comment: an element anchor naming
- *  that widget and carrying nothing else, unless the comment is `about` something else. */
+/** Whether an anchor is on the whole of its element, as none of the fields that narrow it
+ *  to a place inside says (server/records/events.md, "Anchors"). */
+export const namesWhole = (anchor: object) =>
+  !["quote", "item", "part", "name"].some((field) => Object.hasOwn(anchor, field));
+
+/** The widget whose outlet holds a thread or pending comment: an element anchor on the
+ *  whole of that widget (`namesWhole`), unless the comment is `about` something else. */
 export const outletOf = ({
   anchor,
   about,
@@ -41,9 +46,7 @@ export const outletOf = ({
   readonly anchor?: ServedAnchor | undefined;
   readonly about?: unknown;
 }): string | null =>
-  about || !anchor || Object.keys(anchor).length !== 1
-    ? null
-    : (anchor.element ?? null);
+  about || !anchor || !namesWhole(anchor) ? null : (anchor.element ?? null);
 
 /** The words an anchor quotes, as the user saw them: their `excerpt`, where the
  *  quote holds more than that (`shown`, server/records/events.md). */
@@ -53,6 +56,16 @@ export const quotedWords = (
     | null
     | undefined,
 ): string => (anchor?.quote && (anchor.shown?.excerpt ?? anchor.quote)) || "";
+
+/** The line that ends an anchor's `shown.excerpt` where the user pressed on a picture. */
+export const pressedPlace = (
+  [x, y]: readonly [number, number],
+  { width, height }: { readonly width: number; readonly height: number },
+  revision: number | null,
+) => `Pressed at (${x}, ${y}) of ${width} × ${height} on revision ${revision}`;
+/** An anchor's `shown.excerpt` without that line. */
+export const withoutPlace = (excerpt: string) =>
+  excerpt.replace(/(^|\n)Pressed at \(\d+, \d+\) of \d+ × \d+ on revision \d+$/, "");
 
 /** Whether a turn is the user's reaction on a message (a reply with an emoji), which
  *  stands as a chip on its target rather than as a conversation turn of its own. A

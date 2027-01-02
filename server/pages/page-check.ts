@@ -25,7 +25,7 @@ import {
   localNowIso,
   toSourceFinding,
 } from "../platform/refusals";
-import { readEnv } from "../platform/util";
+import { readEnv, shellJoin } from "../platform/util";
 import { prospectiveActivation } from "../records/activation";
 import { readEvents } from "../records/events";
 import { pageReading } from "../records/projection";
@@ -52,7 +52,7 @@ import {
   parseRegistryDeclarations,
   type RegistryObject,
 } from "../source/registry";
-import { grantedFiles } from "../source/file-bindings";
+import { NOT_TEXT, grantedFiles, namedBindings } from "../source/file-bindings";
 import {
   dataBindings,
   type DataSourceEntry,
@@ -436,15 +436,21 @@ const prepareStaticCheck = Effect.fn("pageCheck.prepareStaticCheck")(function* (
     result.registry === null
       ? []
       : dataBindings(result.reading.document.lfElements, result.registry);
+  const files = yield* namedBindings(canonicalDir);
   const unsupplied = [...Map.groupBy(read, ({ source }) => source)].flatMap(
-    ([source, [first]]) =>
-      result.supplied.has(source)
-        ? []
-        : makeCheckFinding(
-            "no-data",
-            elementAt(first!.record.tag, first!.record.attrs.id ?? ""),
-            { line: first!.record.line, source },
-          ),
+    ([source, [first]]) => {
+      if (result.supplied.has(source)) return [];
+      const at = elementAt(first!.record.tag, first!.record.attrs.id ?? "");
+      const file = files.get(source);
+      if (file?.granted === true && !file.text) {
+        const again = shellJoin("leaf", "file", "bind", "PAGE", source, file.path);
+        return makeCheckFinding("unreadable-data", at, {
+          source,
+          error: `${NOT_TEXT} Once it is, \`${again}\` lets the page show it`,
+        });
+      }
+      return makeCheckFinding("no-data", at, { line: first!.record.line, source });
+    },
   );
   const activation = yield* prospectiveActivation(canonicalDir, events, result).pipe(
     Effect.orElseSucceed(() => null),
@@ -789,6 +795,9 @@ export const cmdPackageCheckRender = Effect.fn("pageCheck.cmdPackageCheckRender"
     const ownTags = Result.isSuccess(parsedDecls)
       ? Object.keys(parsedDecls.success).filter((k) => isElementName(k))
       : [];
+    const ownContracts = Result.isSuccess(parsedDecls)
+      ? dataContractsOf(parsedDecls.success)
+      : {};
     const pages = buildExamplePages(composed.registry, ownTags);
     const shown = new Set<string>();
     for (const [, doc] of pages) {
@@ -805,6 +814,9 @@ export const cmdPackageCheckRender = Effect.fn("pageCheck.cmdPackageCheckRender"
         }> = [];
 
         const undrawn: Array<RenderFinding> = [];
+        // The package's widgets drawn with the example text of another package's
+        // contract, which can't know what form of text they read.
+        const madeUp = new Set<string>();
         const serveResult = yield* Effect.gen(function* () {
           if (pages.length === 0) return;
           const tmpPage = yield* fs.makeTempDirectoryScoped({
@@ -844,6 +856,12 @@ export const cmdPackageCheckRender = Effect.fn("pageCheck.cmdPackageCheckRender"
                   );
                 continue;
               }
+              if (
+                typeof value === "string" &&
+                ownTags.includes(tag) &&
+                !(contract in ownContracts)
+              )
+                madeUp.add(tag);
               const revision = valueRevision(value);
               const updated = yield* localNowIso;
               sources[binding.source] = { contract, revision, run: "", updated, value };
@@ -939,7 +957,19 @@ export const cmdPackageCheckRender = Effect.fn("pageCheck.cmdPackageCheckRender"
           saveScreens: true,
         });
 
-        const allRaw: Array<RenderFinding> = [...quality.findings, ...undrawn];
+        const allRaw: Array<RenderFinding> = [
+          ...quality.findings.map((finding) => {
+            if (finding.code !== "unreadable-examples") return finding;
+            const error = String(finding.values?.["error"]);
+            const refused = [...madeUp]
+              .filter((tag) => error.includes(`<${tag} `) || error.includes(`<${tag}>`))
+              .map((tag) => elementAt(tag));
+            return refused.length === 0
+              ? finding
+              : { ...finding, values: { ...finding.values, made_up_text: refused } };
+          }),
+          ...undrawn,
+        ];
         for (const entry of quality.exampleOutputs) {
           const item = served[entry.index];
           if (item !== undefined) {

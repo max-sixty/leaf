@@ -1041,7 +1041,7 @@ describe("tasks, goals, workflows, activity, and facts", () => {
     ]);
     expect(revisionLabels(revLog, [1, 2])).toEqual({
       1: "v1",
-      2: "Unpublished after v1",
+      2: "Edited since v1",
     });
 
     const groupReg: ComposedRegistry = {

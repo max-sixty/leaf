@@ -30,6 +30,7 @@ import {
 } from "../platform/file-lock";
 import { Leases, SERVER_LOCK, WAITER_LOCK } from "../platform/leases";
 import type { RefusedError, RecordCorruptError } from "../platform/refusals";
+import { parseRfc3339DateTime } from "../platform/rfc3339";
 import { providing } from "../platform/util";
 import {
   type PresenceReading,
@@ -65,14 +66,17 @@ import { Claims } from "./claims";
 import { Harnesses } from "./harnesses/index";
 import { type PageWorkReading, readPageWork } from "./page-ops";
 import type {
+  HeldCall,
   LiveTurn,
   NudgeBackoff,
   ResolvedClaim,
   SessionLifecycle,
+  SessionState,
 } from "./schemas";
 import {
   Sessions,
   isSessionLive,
+  isTurnCut,
   turnIdOf,
   unansweredWake,
   wakeOpening,
@@ -220,6 +224,7 @@ export const readPageListing = Effect.fn("presence.readPageListing")(function* (
 export interface LiveFacts {
   readonly listening: boolean;
   readonly unanswered_wake: string | null;
+  readonly held?: HeldCall | null;
   readonly session_alive: boolean | null;
   readonly live_turn: LiveTurn | null;
   readonly session_name: string | null;
@@ -240,6 +245,7 @@ export interface PagePresence extends Omit<PresenceReading, "live_turn">, Served
   readonly claim_session: string | null;
   readonly turn: string | null;
   readonly turn_closed: string | null;
+  readonly turn_cut: boolean;
   readonly turn_opened: string | null;
   readonly session_began: string | null;
   readonly claimed_at: string | null;
@@ -287,6 +293,25 @@ export const turnEnding = (session: SessionLifecycle | null | undefined): string
 const wakeFailed = (wake: NudgeBackoff | undefined, ending: string): boolean =>
   wake !== undefined && wake.ending === ending && wake.attempts > 0;
 
+/**
+ * The call an open dialog asks about. Claude Code dates a dialog as it opens, and only then
+ * runs the hook that says its call, so one said earlier belongs to a dialog that is over, or
+ * this dialog asks something else. Where two subagents ask at once it runs the hook for both
+ * and keeps the first's date for the second dialog, so neither is named (measured at
+ * 2.1.358).
+ */
+export const askedCall = (
+  live: LiveTurn | null,
+  state: SessionState | null | undefined,
+): HeldCall | null => {
+  if (live?.state !== "awaiting_user") return null;
+  const opened = parseRfc3339DateTime(live.since);
+  const [ask, another] = (state?.asks ?? []).filter(({ at }) =>
+    Option.exists(opened, (since) => DateTime.isGreaterThanOrEqualTo(at, since)),
+  );
+  return ask && !another ? { call: ask.call } : null;
+};
+
 /** Stable 8-hex fingerprint of the facts a page is served. */
 export const presenceFingerprint = (facts: ServedFacts): string =>
   sha256Hex(
@@ -297,6 +322,7 @@ export const presenceFingerprint = (facts: ServedFacts): string =>
       facts.live_turn,
       facts.session_name,
       facts.input_wakes,
+      facts.held,
     ]),
   ).slice(0, 8);
 
@@ -599,6 +625,7 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
           unanswered_wake: wake,
           session_alive: resolved !== null ? active !== null : null,
           live_turn: liveTurn,
+          held: askedCall(liveTurn, sessionState) ?? sessionState?.refused ?? null,
           session_name: sessionName,
           input_wakes: !failed && (inputWakes || opening),
           session_open: open,
@@ -660,6 +687,7 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
             claim_session: resolved?.claim.id ?? null,
             turn,
             turn_closed: turnClosed,
+            turn_cut: isTurnCut(session) || live.live_turn?.cut === true,
             turn_opened: turnOpened,
             session_began:
               session !== null ? DateTime.formatIso(session.beganAt) : null,

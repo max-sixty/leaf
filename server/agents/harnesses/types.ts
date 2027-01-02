@@ -77,6 +77,13 @@ const HookPayloadSchema = Schema.StructWithRest(
     source: Schema.optional(Schema.NullOr(Schema.String)),
     ended_at: Schema.optional(Schema.NullOr(Schema.Finite)),
     stop_hook_active: Schema.optional(Schema.NullOr(Schema.Boolean)),
+    // On a Stop: a request that failed or was refused ended the turn, not the agent
+    turn_cut: Schema.optional(Schema.Boolean),
+    // Claude Code's permission hooks
+    tool_name: Schema.optional(Schema.NullOr(Schema.String)),
+    tool_input: Schema.optional(
+      Schema.NullOr(Schema.Record(Schema.String, Schema.Unknown)),
+    ),
     prompt: Schema.optional(Schema.NullOr(Schema.String)),
     // Antigravity camelCase fields (normalized to canonical snake_case)
     hookEventName: Schema.optional(Schema.NullOr(Schema.String)),

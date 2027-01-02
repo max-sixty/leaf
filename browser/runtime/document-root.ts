@@ -458,31 +458,51 @@ const scriptsTitle = (waiting: number, written: string) => {
  *  says nothing. A script writing the page's current title again gives the head nothing
  *  new to draw, and Effect UI hands the document a head only when it changes
  *  (`effect/src/ui/internal/headRun.ts`, `Folding.run`), so the watch puts the count
- *  back itself. */
+ *  back itself. It also takes the count off while the page prints, when a browser writes
+ *  the title at the head of every sheet and names a saved PDF by it, and hears a title
+ *  written meanwhile once the page is back. */
 const TitleWrites = (waiting: number, title: string) =>
   Subscription.make("leaf/TitleWrites", [waiting, title], ([waiting, title]) =>
     Stream.callback<typeof DocumentMessage.Type>((queue) =>
       Effect.acquireRelease(
         Effect.sync(() => {
           const shown = tabTitle(waiting, title);
-          const watch = new MutationObserver(() => {
-            if (document.title === shown) return;
-            const written = scriptsTitle(waiting, labelWords(document.title));
+          let printing = false;
+          const hear = () => {
+            if (printing || document.title === shown) return;
+            const words = labelWords(document.title);
+            const written = words === title ? title : scriptsTitle(waiting, words);
             if (written === title) document.title = shown;
             else
               Queue.offerUnsafe(
                 queue,
                 DocumentMessage.TitleWritten({ title: written }),
               );
-          });
+          };
+          const watch = new MutationObserver(hear);
+          const listening = new AbortController();
+          const { signal } = listening;
+          const beforePrint = () => {
+            printing = true;
+            if (document.title !== title) document.title = title;
+          };
+          const afterPrint = () => {
+            printing = false;
+            hear();
+          };
+          addEventListener("beforeprint", beforePrint, { signal });
+          addEventListener("afterprint", afterPrint, { signal });
           watch.observe(document.head, {
             childList: true,
             characterData: true,
             subtree: true,
           });
-          return watch;
+          return () => {
+            watch.disconnect();
+            listening.abort();
+          };
         }),
-        (watch) => Effect.sync(() => watch.disconnect()),
+        (end) => Effect.sync(end),
       ),
     ),
   );

@@ -76,6 +76,8 @@ const { AnchorTravel, Undo, WritingResume } =
   await import("/runtime/records/app-services.js");
 const { commandDispatchLayer } = await import("/runtime/records/pending/dispatch.js");
 const { UndoKeys, undoLayer } = await import("/runtime/records/undo.js");
+const { markPagePresented } = await import("/runtime/readings/presentation.js");
+markPagePresented();
 const { Drafts, RESUME_WRITING, resumeWritingPlace, widgetDraft } =
   await import("/runtime/records/drafts.js");
 const { ResumeWritingKeys, writingResumeLayer } =

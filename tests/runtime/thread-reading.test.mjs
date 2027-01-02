@@ -1323,6 +1323,7 @@ const placesOf = async () => {
     moves: true,
     resolution: false,
     inside: false,
+    pressed: false,
     seen: false,
     folded: false,
     kept: [],
@@ -1516,14 +1517,16 @@ test("each surface's rule for what it holds", async () => {
     agent("reply", { seq: 3, parent: "opening", text: "Merged." }),
   ]);
   assert.equal(held("panel", owed, answered), false);
+  assert.equal(held("panel", owed, answered, { ...MOVES, pressed: true }), true);
   assert.equal(held("outlet", owed, answered), true);
   assert.equal(held("panel", asked, answered), true);
-  // A resolution: the margin shows it at once, a seat holds it from a reader in it
+  // A resolution: the margin shows one alone at once, a seat holds it from a reader in it
   // where its resolution control is in sight.
   const resolved = reading("Ready, and much longer now.", [], {
     resolved: { id: "close", author: "agent", seq: 5, ts: "2026-03-01T12:01:00Z" },
   });
   assert.equal(held("margin", edited, resolved), false);
+  assert.equal(held("margin", asked, resolved), true, "an edit came with it");
   assert.equal(
     held("outlet", edited, resolved, {
       ...MOVES,
@@ -1541,14 +1544,13 @@ test("a held working message says at once that its work ended", async () => {
   const { shownIn, reading, measured } = await placesOf();
   const step = (id, seq, text, changes = {}) =>
     agent(id, { seq, parent: "opening", text, progress: true, ...changes });
-  const running = (detail, detail_seq = null, input = "opening") => [
+  const running = (detail, input = "opening") => [
     servedWorkflow({
       input,
       thread: "opening",
       state: "running",
       reason: null,
       detail,
-      detail_seq,
     }),
   ];
   const asked = reading(
@@ -1556,7 +1558,7 @@ test("a held working message says at once that its work ended", async () => {
     [step("step", 3, "Checking it")],
     {},
     [],
-    running("Checking it", 3),
+    running("Checking it"),
   );
   const drawn = measured(EMPTY_PLACES, "outlet", asked);
   assert.equal(shownIn(drawn, "outlet")?.working?.live, true);
@@ -1576,7 +1578,7 @@ test("a held working message says at once that its work ended", async () => {
       [ended, done, step("next", 5, "Writing it up")],
       {},
       [],
-      running("Writing it up", 5),
+      running("Writing it up"),
     ),
   );
   assert.equal(next?.held, true);
@@ -1584,7 +1586,7 @@ test("a held working message says at once that its work ended", async () => {
   assert.equal(next?.working?.condition, null);
 
   const unsaid = holding(
-    reading("On to it.", [ended, done], {}, [], running(null, null, "second")),
+    reading("On to it.", [ended, done], {}, [], running(null, "second")),
   );
   assert.equal(
     unsaid?.working?.live,
@@ -1693,38 +1695,70 @@ test("news answers what the agent owes the thread or the user's last words", asy
   assert.equal(threadChange(before, reading([root], "More work")).answers, false);
 });
 
-test("a step its turn ended above the user's message is news a seat can hold", async () => {
+test("an answer stands apart from the changes that came with it", async () => {
+  const { reading, shownIn, measured } = await placesOf();
+  const { answerApart } = await import("/runtime/records/thread/deferred-updates.js");
+  const asked = agent("asked", {
+    seq: 3,
+    parent: "opening",
+    author: "user",
+    text: "When?",
+  });
+  const reply = agent("reply", { seq: 5, parent: "opening", text: "Thursday." });
+  const drawn = shownIn(
+    measured(EMPTY_PLACES, "margin", reading("Ready.", [asked])),
+    "margin",
+  );
+  const words = ({ messages }) => messages.map(({ body }) => body.plainText.trim());
+  const summaries = [
+    {
+      id: "fold",
+      author: "agent",
+      seq: 4,
+      ts: "2026-03-01T12:00:00Z",
+      text: "It is ready.",
+      covers: ["opening", "answer"],
+    },
+  ];
+  const both = answerApart(
+    drawn,
+    reading("Ready.", [asked, reply], { summaries }),
+    "Codex",
+  );
+  assert.deepEqual(words(both.shown), ["Ship it?", "Ready.", "When?", "Thursday."]);
+  assert.equal(both.change.answers, true);
+  assert.deepEqual(both.shown.summaries, []);
+  assert.equal(both.rest.news.summaries, 1, "the summary waits by itself");
+  assert.equal(both.rest.news.replies, 0);
+  assert.equal(answerApart(drawn, reading("Ready.", [asked, reply]), "Codex"), null);
+  const nod = agent("nod", { seq: 5, parent: "asked", emoji: "👍" });
+  const nodded = answerApart(
+    drawn,
+    reading("Ready.", [asked, nod], { summaries }),
+    "Codex",
+  );
+  assert.equal(nodded.change.news.replies, 1, "an emoji of the agent's is an answer");
+  assert.equal(
+    answerApart(drawn, reading("Ready.", [asked], { summaries }), "Codex"),
+    null,
+  );
+});
+
+test("a step ended by one the page never drew goes with the answer", async () => {
   const { threadChange } = await import("/runtime/records/thread/deferred-updates.js");
-  const root = {
-    id: "question",
-    key: "question",
-    author: "user",
-    body: "Question",
-  };
-  const step = { id: "step", key: "step", author: "agent", progress: true };
-  const turn = {
-    id: "followup",
-    key: "followup",
-    author: "user",
-    body: "And this?",
-  };
-  const later = { id: "later", key: "later", author: "agent", progress: true };
-  const working = { words: "Checking the title" };
-  const was = {
-    messages: [root, step, turn, later],
-    source: { msgs: [root, step, turn, later], tasks: [] },
-    summaries: [],
-    working,
-  };
-  // The step's turn ended: it leaves the presentation with nothing else changing.
-  const now = {
-    ...was,
-    messages: [root, turn, later],
-    source: { msgs: [root, { ...step, completed_by: null }, turn, later] },
-  };
-  const change = threadChange(was, now);
-  assert.deepEqual(change?.folds.messages, ["step"]);
-  assert.equal(change?.footFold, false);
+  const { reading } = await placesOf();
+  const step = (id, seq, changes = {}) =>
+    agent(id, { seq, parent: "answer", text: "Checking", progress: true, ...changes });
+  const change = threadChange(
+    reading("Ready.", [step("first", 3)]),
+    reading("Ready.", [
+      step("first", 3, { completed_by: "missed" }),
+      step("missed", 4, { completed_by: "reply" }),
+      agent("reply", { seq: 5, parent: "opening", text: "Done." }),
+    ]),
+  );
+  assert.deepEqual(change?.folds.messages, []);
+  assert.equal(change?.appendedAtEnd, true);
 });
 
 test("Copy gives an authored message's Markdown, its HTML included, after the public thread reading", async () => {

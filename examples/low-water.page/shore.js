@@ -744,11 +744,11 @@ export function letter(known, view, hold = null) {
 export function callingOff(known, view, to) {
   const { class: room, gear } = known.shore;
   const forClass = to.includes(room.to);
-  const { place, waves: most, pathLedge } = view.by;
+  const { place, waves: most } = view.by;
   const { waves } = view.weather;
   const why =
     view.why === "path"
-      ? ` Winter surf has scoured the path back (${feet(view.path ?? view.by.path)}${pathLedge?.until ? " through March" : ""}), so a foot of surge cuts the way back too soon.`
+      ? " Winter surf has scoured the path back, so a foot of surge cuts the way back too soon."
       : waves > most
         ? ` Waves of ${waves.toFixed(0)} ft are forecast, and we stop at ${most}.`
         : "";

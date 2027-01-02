@@ -25,7 +25,8 @@
      holds it in its own command before the draw it causes (thread.js, `showNews`,
      `resolving`, through `holdThreadView`), so a landing after that draw scrolls the
      view at the height it holds. A click in the view is judged once the draw it causes
-     commits (`judgePress`), and the caret entering a rewrite holds the view too.
+     commits (`judgePress`), and the caret entering a rewrite, or words selected in the
+     thread, holds the view too (`followCaret`).
    - Readings: the pointer near the fold mark's corner, a long draft, and a panel whose
      top edge is the fixed one.
 
@@ -42,6 +43,7 @@ import { Atom, AtomRegistry, Context, Effect, Layer } from "/vendor/effect.js";
 import { setScroll } from "../dom/arrivals.js";
 import { elementBorderFrame } from "../dom/element-axes.js";
 import { focused, onLocationChange } from "../dom/focus.js";
+import { selectionAtom, selectsIn } from "../dom/native-selection.js";
 import { afterPress, pressing } from "../dom/press.js";
 import {
   announceRoom,
@@ -132,7 +134,8 @@ const makePanelBox = Effect.gen(function* () {
   // The height the open view holds, a list's or a thread's, which it draws, for the view as
   // the user chose it when it was taken (`fitOf`), so a view the user changes fits what it
   // shows again; null where it fits what it holds, as each opening does at first. While the
-  // caret holds it (`writing`), in a rewrite or in a reply the view's growth would move, it
+  // user holds it (`writing`), by the caret in a rewrite or in a reply the view's growth
+  // would move or by words selected in the thread, it
   // holds again once a motion ends at the height the view stands at then.
   const held = createStateAtom<Held | null>(null, { registry });
   const heldNow = (get: AtomRead = read) => {
@@ -687,8 +690,11 @@ const makePanelBox = Effect.gen(function* () {
       const replying =
         read(boxFlippedAtom) &&
         Boolean(node && closestAcross(node, ".lf-fp-reply-outlet, .lf-new-reply"));
-      if ((rewriting || replying) === Boolean(heldNow(read)?.writing)) return;
-      if (rewriting || replying) {
+      // Someone with words selected in the thread is reading there, so what arrives goes
+      // on below the fold, behind New reply, and leaves the words where they stand.
+      const holds = rewriting || replying || selectsIn(view);
+      if (holds === Boolean(heldNow(read)?.writing)) return;
+      if (holds) {
         if (heldHeight() === null) hold(null, true);
         holdWriting();
       } else if (pressing()) afterPress(() => followCaret(focused(read)));
@@ -697,6 +703,9 @@ const makePanelBox = Effect.gen(function* () {
     const unhear = onLocationChange((node, cause) => {
       if (cause !== "drop") followCaret(node);
     });
+    const unselect = registry.subscribe(selectionAtom, () =>
+      followCaret(focused(read)),
+    );
 
     // A list takes its room as soon as it stands at what it fits: in the paint that
     // first draws it, or the frame after the draw that changes what it shows settles
@@ -762,6 +771,7 @@ const makePanelBox = Effect.gen(function* () {
     function release() {
       listening.abort();
       unhear();
+      unselect();
       uncover();
       unclip();
       unflip();

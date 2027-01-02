@@ -23,7 +23,7 @@ node campaign/recorder/sum.mjs /tmp/sweep --all
   no screenshot stops the page. It waits for the page to fall still rather than for a
   fixed time. It puts away what an act opened, or loads the page again where it can't.
 - `judge.mjs` says what is a fault. It has no browser in it and takes a record.
-- `runs/` holds each run's JSON.
+- `runs/` holds each run's JSON, and `runs/round-2/` that of the ten pages recorded after it.
 
 ## What it says
 

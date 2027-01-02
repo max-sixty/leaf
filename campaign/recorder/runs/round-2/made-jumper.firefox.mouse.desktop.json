@@ -1,0 +1,970 @@
+{
+ "page": "made-jumper.firefox.mouse.desktop",
+ "route": "mouse",
+ "engine": "firefox",
+ "size": {
+  "width": 1440,
+  "height": 900
+ },
+ "elements": 413,
+ "frames": 0,
+ "holds": true,
+ "controls": 46,
+ "acts": [
+  {
+   "key": "#preset-classic",
+   "name": "Classic bold Equal 6 cm stripes, sleeves match body",
+   "setting": "Quick recipes Hover to preview",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "",
+   "ms": 1266,
+   "frames": 73,
+   "watched": 190,
+   "read": 188,
+   "worst": 7,
+   "found": []
+  },
+  {
+   "key": "#preset-scraps",
+   "name": "Use every scrap Widths scaled to each ball, reversed sleeves",
+   "setting": "Quick recipes Hover to preview",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "",
+   "ms": 1383,
+   "frames": 67,
+   "watched": 191,
+   "read": 177,
+   "worst": 14,
+   "found": []
+  },
+  {
+   "key": "#preset-custom",
+   "name": "Accent bands Custom per-yarn widths, solid 1st-yarn ribbing",
+   "setting": "Quick recipes Hover to preview",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "",
+   "ms": 1340,
+   "frames": 72,
+   "watched": 191,
+   "read": 231,
+   "worst": 19,
+   "found": [
+    {
+     "kind": "others-move",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      323,
+      502
+     ],
+     "from": 69,
+     "until": null,
+     "count": 5,
+     "most": 75,
+     "mates": 0,
+     "names": [
+      "Grams available for yarn 1",
+      "Grams available for yarn 2",
+      "Grams available for yarn 3",
+      "Grams available for yarn 4",
+      "Grams available for yarn 5"
+     ],
+     "below": false,
+     "why": {},
+     "box": [
+      180.5,
+      320,
+      54.5,
+      28
+     ],
+     "says": "other controls moved",
+     "picture": "made-jumper.firefox.mouse.desktop-000-others-move.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#preset-solid-sleeves",
+   "name": "Solid sleeves Striped body with solid 1st-yarn sleeves",
+   "setting": "Quick recipes Hover to preview",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "",
+   "ms": 1301,
+   "frames": 71,
+   "watched": 193,
+   "read": 208,
+   "worst": 10,
+   "found": [
+    {
+     "kind": "others-move",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      335,
+      516
+     ],
+     "from": 64,
+     "until": null,
+     "count": 5,
+     "most": 75,
+     "mates": 0,
+     "names": [
+      "Grams available for yarn 1",
+      "Grams available for yarn 2",
+      "Grams available for yarn 3",
+      "Grams available for yarn 4",
+      "Grams available for yarn 5"
+     ],
+     "below": false,
+     "why": {},
+     "box": [
+      255.5,
+      320,
+      54.5,
+      28
+     ],
+     "says": "other controls moved",
+     "picture": "made-jumper.firefox.mouse.desktop-000-others-move.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#yarn-row-0>input.yarn-color-input:1",
+   "name": "Color for yarn 1",
+   "setting": "Your 5 yarns Top → bottom 565 g",
+   "tag": "input",
+   "type": "color",
+   "form": true,
+   "layout": "",
+   "kind": "",
+   "worded": false,
+   "opens": false,
+   "skip": "opens the browser's own picker",
+   "found": []
+  },
+  {
+   "key": "#yarn-row-0>input.yarn-name-input:2",
+   "name": "Name for yarn 1",
+   "setting": "Your 5 yarns Top → bottom 565 g",
+   "tag": "input",
+   "type": "text",
+   "kind": "",
+   "layout": "",
+   "ms": 2318,
+   "frames": 122,
+   "watched": 193,
+   "read": 230,
+   "worst": 12,
+   "found": []
+  },
+  {
+   "key": "#yarn-row-0>span.yarn-num-group:2>input.yarn-grams-input:1",
+   "name": "Grams available for yarn 1",
+   "setting": "Your 5 yarns Top → bottom 565 g",
+   "tag": "input",
+   "type": "number",
+   "kind": "",
+   "layout": "",
+   "ms": 2039,
+   "frames": 119,
+   "watched": 193,
+   "read": 184,
+   "worst": 9,
+   "found": []
+  },
+  {
+   "key": "#yarn-row-0>span.move-btns:4>button.move-btn:2",
+   "name": "Move Oaabtmeal down",
+   "setting": "Your 5 yarns Top → bottom 570 g",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "",
+   "ms": 1095,
+   "frames": 62,
+   "watched": 193,
+   "read": 103,
+   "worst": 8,
+   "found": [
+    {
+     "kind": "focus-elsewhere",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      209,
+      393
+     ],
+     "from": 461,
+     "until": null,
+     "to": "Move Oaabtmeal down",
+     "had": "Grams available for yarn 1",
+     "says": "focus went somewhere else",
+     "picture": "made-jumper.firefox.mouse.desktop-001-focus-elsewhere.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#yarn-row-1>input.yarn-color-input:1",
+   "name": "Color for yarn 2",
+   "setting": "Your 5 yarns Top → bottom 570 g",
+   "tag": "input",
+   "type": "color",
+   "form": true,
+   "layout": "",
+   "kind": "",
+   "worded": false,
+   "opens": false,
+   "skip": "opens the browser's own picker",
+   "found": []
+  },
+  {
+   "key": "#yarn-row-1>input.yarn-name-input:2",
+   "name": "Name for yarn 2",
+   "setting": "Your 5 yarns Top → bottom 570 g",
+   "tag": "input",
+   "type": "text",
+   "kind": "",
+   "layout": "",
+   "ms": 2102,
+   "frames": 121,
+   "watched": 193,
+   "read": 196,
+   "worst": 7,
+   "found": []
+  },
+  {
+   "key": "#yarn-row-1>span.yarn-num-group:2>input.yarn-grams-input:1",
+   "name": "Grams available for yarn 2",
+   "setting": "Your 5 yarns Top → bottom 570 g",
+   "tag": "input",
+   "type": "number",
+   "kind": "",
+   "layout": "",
+   "ms": 2033,
+   "frames": 119,
+   "watched": 193,
+   "read": 195,
+   "worst": 7,
+   "found": []
+  },
+  {
+   "key": "#yarn-row-1>span.move-btns:4>button.move-btn:1",
+   "name": "Move Oaababtmeal up",
+   "setting": "Your 5 yarns Top → bottom 575 g",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "",
+   "ms": 1159,
+   "frames": 63,
+   "watched": 193,
+   "read": 128,
+   "worst": 11,
+   "found": [
+    {
+     "kind": "focus-elsewhere",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      202,
+      392
+     ],
+     "from": 515,
+     "until": null,
+     "to": "Move Oaababtmeal down",
+     "had": "Grams available for yarn 2",
+     "says": "focus went somewhere else",
+     "picture": "made-jumper.firefox.mouse.desktop-001-focus-elsewhere.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#yarn-row-1>span.move-btns:4>button.move-btn:2",
+   "name": "Move Rust down",
+   "setting": "Your 5 yarns Top → bottom 575 g",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "",
+   "ms": 1153,
+   "frames": 65,
+   "watched": 193,
+   "read": 105,
+   "worst": 7,
+   "found": [
+    {
+     "kind": "focus-elsewhere",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      220,
+      401
+     ],
+     "from": 499,
+     "until": null,
+     "to": "Move Rust down",
+     "had": "Move Oaababtmeal down",
+     "says": "focus went somewhere else",
+     "picture": "made-jumper.firefox.mouse.desktop-001-focus-elsewhere.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#yarn-row-2>input.yarn-color-input:1",
+   "name": "Color for yarn 3",
+   "setting": "Your 5 yarns Top → bottom 575 g",
+   "tag": "input",
+   "type": "color",
+   "form": true,
+   "layout": "",
+   "kind": "",
+   "worded": false,
+   "opens": false,
+   "skip": "opens the browser's own picker",
+   "found": []
+  },
+  {
+   "key": "#yarn-row-2>input.yarn-name-input:2",
+   "name": "Name for yarn 3",
+   "setting": "Your 5 yarns Top → bottom 575 g",
+   "tag": "input",
+   "type": "text",
+   "kind": "",
+   "layout": "",
+   "ms": 2176,
+   "frames": 121,
+   "watched": 193,
+   "read": 225,
+   "worst": 11,
+   "found": []
+  },
+  {
+   "key": "#yarn-row-2>span.yarn-num-group:2>input.yarn-grams-input:1",
+   "name": "Grams available for yarn 3",
+   "setting": "Your 5 yarns Top → bottom 575 g",
+   "tag": "input",
+   "type": "number",
+   "kind": "",
+   "layout": "",
+   "ms": 2010,
+   "frames": 116,
+   "watched": 193,
+   "read": 200,
+   "worst": 9,
+   "found": []
+  },
+  {
+   "key": "#yarn-row-2>span.move-btns:4>button.move-btn:1",
+   "name": "Move Ruabst up",
+   "setting": "Your 5 yarns Top → bottom 580 g",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "",
+   "ms": 1085,
+   "frames": 62,
+   "watched": 193,
+   "read": 102,
+   "worst": 6,
+   "found": [
+    {
+     "kind": "focus-elsewhere",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      205,
+      386
+     ],
+     "from": 444,
+     "until": null,
+     "to": "Move Ruabst up",
+     "had": "Grams available for yarn 3",
+     "says": "focus went somewhere else",
+     "picture": "made-jumper.firefox.mouse.desktop-001-focus-elsewhere.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#yarn-row-2>span.move-btns:4>button.move-btn:2",
+   "name": "Move Forest down",
+   "setting": "Your 5 yarns Top → bottom 580 g",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "",
+   "ms": 1123,
+   "frames": 65,
+   "watched": 193,
+   "read": 124,
+   "worst": 7,
+   "found": [
+    {
+     "kind": "focus-elsewhere",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      201,
+      373
+     ],
+     "from": 438,
+     "until": null,
+     "to": "Move Forest down",
+     "had": "Move Ruabst up",
+     "says": "focus went somewhere else",
+     "picture": "made-jumper.firefox.mouse.desktop-001-focus-elsewhere.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#yarn-row-3>input.yarn-color-input:1",
+   "name": "Color for yarn 4",
+   "setting": "Your 5 yarns Top → bottom 580 g",
+   "tag": "input",
+   "type": "color",
+   "form": true,
+   "layout": "",
+   "kind": "",
+   "worded": false,
+   "opens": false,
+   "skip": "opens the browser's own picker",
+   "found": []
+  },
+  {
+   "key": "#yarn-row-3>input.yarn-name-input:2",
+   "name": "Name for yarn 4",
+   "setting": "Your 5 yarns Top → bottom 580 g",
+   "tag": "input",
+   "type": "text",
+   "kind": "",
+   "layout": "",
+   "ms": 2083,
+   "frames": 124,
+   "watched": 193,
+   "read": 195,
+   "worst": 6,
+   "found": []
+  },
+  {
+   "key": "#yarn-row-3>span.yarn-num-group:2>input.yarn-grams-input:1",
+   "name": "Grams available for yarn 4",
+   "setting": "Your 5 yarns Top → bottom 580 g",
+   "tag": "input",
+   "type": "number",
+   "kind": "",
+   "layout": "",
+   "ms": 1995,
+   "frames": 118,
+   "watched": 193,
+   "read": 193,
+   "worst": 7,
+   "found": []
+  },
+  {
+   "key": "#yarn-row-3>span.move-btns:4>button.move-btn:1",
+   "name": "Move Foabrest up",
+   "setting": "Your 5 yarns Top → bottom 585 g",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "",
+   "ms": 1093,
+   "frames": 62,
+   "watched": 193,
+   "read": 105,
+   "worst": 5,
+   "found": [
+    {
+     "kind": "focus-elsewhere",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      203,
+      394
+     ],
+     "from": 456,
+     "until": null,
+     "to": "Move Foabrest up",
+     "had": "Grams available for yarn 4",
+     "says": "focus went somewhere else",
+     "picture": "made-jumper.firefox.mouse.desktop-001-focus-elsewhere.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#yarn-row-3>span.move-btns:4>button.move-btn:2",
+   "name": "Move Indigo down",
+   "setting": "Your 5 yarns Top → bottom 585 g",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "",
+   "ms": 1075,
+   "frames": 62,
+   "watched": 195,
+   "read": 104,
+   "worst": 7,
+   "found": [
+    {
+     "kind": "focus-elsewhere",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      203,
+      374
+     ],
+     "from": 442,
+     "until": null,
+     "to": "Move Indigo up",
+     "had": "Move Foabrest up",
+     "says": "focus went somewhere else",
+     "picture": "made-jumper.firefox.mouse.desktop-001-focus-elsewhere.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#yarn-row-4>input.yarn-color-input:1",
+   "name": "Color for yarn 5",
+   "setting": "Your 5 yarns Top → bottom 585 g",
+   "tag": "input",
+   "type": "color",
+   "form": true,
+   "layout": "",
+   "kind": "",
+   "worded": false,
+   "opens": false,
+   "skip": "opens the browser's own picker",
+   "found": []
+  },
+  {
+   "key": "#yarn-row-4>input.yarn-name-input:2",
+   "name": "Name for yarn 5",
+   "setting": "Your 5 yarns Top → bottom 585 g",
+   "tag": "input",
+   "type": "text",
+   "kind": "",
+   "layout": "",
+   "ms": 2057,
+   "frames": 119,
+   "watched": 193,
+   "read": 185,
+   "worst": 6,
+   "found": []
+  },
+  {
+   "key": "#yarn-row-4>span.yarn-num-group:2>input.yarn-grams-input:1",
+   "name": "Grams available for yarn 5",
+   "setting": "Your 5 yarns Top → bottom 585 g",
+   "tag": "input",
+   "type": "number",
+   "kind": "",
+   "layout": "",
+   "ms": 1979,
+   "frames": 117,
+   "watched": 193,
+   "read": 186,
+   "worst": 7,
+   "found": []
+  },
+  {
+   "key": "#yarn-row-4>span.move-btns:4>button.move-btn:1",
+   "name": "Move Indabigo up",
+   "setting": "Your 5 yarns Top → bottom 590 g",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "",
+   "ms": 1077,
+   "frames": 62,
+   "watched": 195,
+   "read": 104,
+   "worst": 6,
+   "found": [
+    {
+     "kind": "focus-elsewhere",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      197,
+      380
+     ],
+     "from": 440,
+     "until": null,
+     "to": "Move Indabigo up",
+     "had": "Grams available for yarn 5",
+     "says": "focus went somewhere else",
+     "picture": "made-jumper.firefox.mouse.desktop-001-focus-elsewhere.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#mode-equal",
+   "name": "Equal",
+   "setting": "Stripe width",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "",
+   "ms": 1080,
+   "frames": 64,
+   "watched": 193,
+   "read": 104,
+   "worst": 7,
+   "found": []
+  },
+  {
+   "key": "#mode-proportional",
+   "name": "By stash",
+   "setting": "Stripe width",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "",
+   "ms": 1218,
+   "frames": 64,
+   "watched": 193,
+   "read": 121,
+   "worst": 10,
+   "found": []
+  },
+  {
+   "key": "#mode-custom",
+   "name": "Per color",
+   "setting": "Stripe width",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "",
+   "ms": 1164,
+   "frames": 66,
+   "watched": 191,
+   "read": 119,
+   "worst": 7,
+   "found": [
+    {
+     "kind": "others-move",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      203,
+      369
+     ],
+     "from": 438,
+     "until": null,
+     "count": 5,
+     "most": 75,
+     "mates": 0,
+     "names": [
+      "Grams available for yarn 1",
+      "Grams available for yarn 2",
+      "Grams available for yarn 3",
+      "Grams available for yarn 4",
+      "Grams available for yarn 5"
+     ],
+     "below": false,
+     "why": {},
+     "box": [
+      180.5,
+      320,
+      54.5,
+      28
+     ],
+     "says": "other controls moved",
+     "picture": "made-jumper.firefox.mouse.desktop-002-others-move.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#yarn-row-0>span.yarn-num-group:3>input.yarn-width-input:1",
+   "name": "Stripe width in cm for yarn 1",
+   "setting": "Your 5 yarns Top → bottom 590 g",
+   "tag": "input",
+   "type": "number",
+   "kind": "",
+   "layout": "",
+   "ms": 2027,
+   "frames": 118,
+   "watched": 191,
+   "read": 176,
+   "worst": 6,
+   "found": []
+  },
+  {
+   "key": "#yarn-row-1>span.yarn-num-group:3>input.yarn-width-input:1",
+   "name": "Stripe width in cm for yarn 2",
+   "setting": "Your 5 yarns Top → bottom 590 g",
+   "tag": "input",
+   "type": "number",
+   "kind": "",
+   "layout": "",
+   "ms": 2005,
+   "frames": 118,
+   "watched": 191,
+   "read": 201,
+   "worst": 17,
+   "found": []
+  },
+  {
+   "key": "#yarn-row-2>span.yarn-num-group:3>input.yarn-width-input:1",
+   "name": "Stripe width in cm for yarn 3",
+   "setting": "Your 5 yarns Top → bottom 590 g",
+   "tag": "input",
+   "type": "number",
+   "kind": "",
+   "layout": "",
+   "ms": 2013,
+   "frames": 116,
+   "watched": 191,
+   "read": 180,
+   "worst": 9,
+   "found": []
+  },
+  {
+   "key": "#yarn-row-3>span.yarn-num-group:3>input.yarn-width-input:1",
+   "name": "Stripe width in cm for yarn 4",
+   "setting": "Your 5 yarns Top → bottom 590 g",
+   "tag": "input",
+   "type": "number",
+   "kind": "",
+   "layout": "",
+   "ms": 2017,
+   "frames": 117,
+   "watched": 191,
+   "read": 174,
+   "worst": 6,
+   "found": []
+  },
+  {
+   "key": "#yarn-row-4>span.yarn-num-group:3>input.yarn-width-input:1",
+   "name": "Stripe width in cm for yarn 5",
+   "setting": "Your 5 yarns Top → bottom 590 g",
+   "tag": "input",
+   "type": "number",
+   "kind": "",
+   "layout": "",
+   "ms": 2070,
+   "frames": 119,
+   "watched": 191,
+   "read": 216,
+   "worst": 9,
+   "found": []
+  },
+  {
+   "key": "#stripe-width",
+   "name": "Average stripe 5 cm · 14 rows",
+   "setting": "Stripe width",
+   "tag": "input",
+   "type": "range",
+   "form": true,
+   "layout": "",
+   "kind": "",
+   "worded": false,
+   "opens": false,
+   "ms": 72,
+   "found": [
+    {
+     "kind": "out-of-reach",
+     "sure": true,
+     "says": "no part of the control can be reached",
+     "over": "#stripes-section",
+     "box": [
+      29,
+      505,
+      357.5,
+      20
+     ]
+    }
+   ]
+  },
+  {
+   "key": "#sleeves-match",
+   "name": "Match bodyStripes align across chest & arms",
+   "setting": "Sleeves",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "",
+   "ms": 1214,
+   "frames": 64,
+   "watched": 191,
+   "read": 153,
+   "worst": 15,
+   "found": []
+  },
+  {
+   "key": "#sleeves-offset",
+   "name": "OffsetStarts mid-sequence to balance yarn",
+   "setting": "Sleeves",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "",
+   "ms": 1172,
+   "frames": 67,
+   "watched": 191,
+   "read": 148,
+   "worst": 10,
+   "found": []
+  },
+  {
+   "key": "#sleeves-reverse",
+   "name": "Reverse orderRuns colors backwards down sleeves",
+   "setting": "Sleeves",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "",
+   "ms": 1199,
+   "frames": 66,
+   "watched": 193,
+   "read": 132,
+   "worst": 10,
+   "found": []
+  },
+  {
+   "key": "#sleeves-solid",
+   "name": "Solid (1st yarn)Plain sleeves in your top yarn",
+   "setting": "Sleeves",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "",
+   "ms": 1250,
+   "frames": 67,
+   "watched": 193,
+   "read": 127,
+   "worst": 7,
+   "found": []
+  },
+  {
+   "key": "#ribbing-continue",
+   "name": "Striped",
+   "setting": "",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "",
+   "ms": 1209,
+   "frames": 65,
+   "watched": 191,
+   "read": 141,
+   "worst": 18,
+   "found": []
+  },
+  {
+   "key": "#ribbing-solid",
+   "name": "1st yarn",
+   "setting": "",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "",
+   "ms": 1174,
+   "frames": 66,
+   "watched": 191,
+   "read": 134,
+   "worst": 11,
+   "found": []
+  },
+  {
+   "key": "#size-select",
+   "name": "Jumper size",
+   "setting": "",
+   "tag": "select",
+   "type": "select-one",
+   "kind": "",
+   "layout": "",
+   "ms": 2075,
+   "frames": 122,
+   "watched": 191,
+   "read": 175,
+   "worst": 7,
+   "found": []
+  },
+  {
+   "key": "#yarn-assumptions>summary:1",
+   "name": "How yarn usage is estimated",
+   "setting": "",
+   "tag": "summary",
+   "type": "",
+   "kind": "",
+   "layout": "",
+   "ms": 1724,
+   "frames": 103,
+   "watched": 191,
+   "read": 167,
+   "worst": 12,
+   "found": []
+  },
+  {
+   "key": "#reset-design",
+   "name": "Reset",
+   "setting": "",
+   "tag": "button",
+   "type": "reset",
+   "kind": "",
+   "layout": "",
+   "ms": 1133,
+   "frames": 65,
+   "watched": 193,
+   "read": 117,
+   "worst": 9,
+   "found": [
+    {
+     "kind": "others-move",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      203,
+      368
+     ],
+     "from": 428,
+     "until": null,
+     "count": 5,
+     "most": 75,
+     "mates": 0,
+     "names": [
+      "Grams available for yarn 1",
+      "Grams available for yarn 2",
+      "Grams available for yarn 3",
+      "Grams available for yarn 4",
+      "Grams available for yarn 5"
+     ],
+     "below": false,
+     "why": {},
+     "box": [
+      255.5,
+      163,
+      54.5,
+      28
+     ],
+     "says": "other controls moved",
+     "picture": "made-jumper.firefox.mouse.desktop-003-others-move.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#submit-design",
+   "name": "Send this version for a pattern",
+   "setting": "",
+   "tag": "button",
+   "type": "submit",
+   "kind": "submit",
+   "layout": "",
+   "ms": 1145,
+   "frames": 65,
+   "watched": 191,
+   "read": 223,
+   "worst": 9,
+   "found": []
+  }
+ ],
+ "seconds": 63.6,
+ "perControl": 1510
+}

@@ -1,0 +1,486 @@
+{
+ "page": "made-stage-lights.chromium.touch.phone",
+ "route": "touch",
+ "engine": "chromium",
+ "size": {
+  "width": 390,
+  "height": 844
+ },
+ "elements": 435,
+ "frames": 0,
+ "holds": true,
+ "controls": 25,
+ "acts": [
+  {
+   "key": "#show-dusk",
+   "name": "Dusk",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "",
+   "ms": 611,
+   "frames": 36,
+   "watched": 98,
+   "read": 43.2,
+   "worst": 2.5,
+   "found": []
+  },
+  {
+   "key": "#show-memory",
+   "name": "Memory",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "",
+   "ms": 610,
+   "frames": 36,
+   "watched": 98,
+   "read": 39.9,
+   "worst": 2.5,
+   "found": []
+  },
+  {
+   "key": "#play-cue",
+   "name": "Play cue",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "",
+   "ms": 1505,
+   "frames": 89,
+   "watched": 98,
+   "read": 142.5,
+   "worst": 4.3,
+   "found": [
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      17,
+      199
+     ],
+     "from": 223,
+     "until": 236,
+     "for": 13,
+     "was": [
+      "rgb(218, 204, 224)|rgba(0, 0, 0, 0)|rgb(218, 204, 224)|none|none||"
+     ],
+     "became": [
+      "rgb(255, 244, 235)|rgb(83, 66, 84)|rgb(255, 244, 235)|none|none||"
+     ],
+     "count": 1,
+     "where": [
+      "#show-dusk"
+     ],
+     "names": [
+      "Dusk"
+     ],
+     "box": [
+      235.5,
+      224,
+      50.5,
+      26
+     ],
+     "says": "another control's look changed and changed back",
+     "unseen": true,
+     "picture": "made-stage-lights.chromium.touch.phone-000-paint.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#rewind-cue",
+   "name": "Rewind to dusk",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "",
+   "ms": 654,
+   "frames": 38,
+   "watched": 98,
+   "read": 58.6,
+   "worst": 5.5,
+   "found": []
+  },
+  {
+   "key": "#scrub-cue",
+   "name": "Cue playback position",
+   "setting": "",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "",
+   "ms": 1023,
+   "frames": 61,
+   "watched": 98,
+   "read": 73.5,
+   "worst": 3.3,
+   "found": []
+  },
+  {
+   "key": "#dusk-window-color",
+   "name": "Window dusk color",
+   "setting": "",
+   "tag": "input",
+   "type": "color",
+   "form": true,
+   "layout": "",
+   "kind": "",
+   "worded": false,
+   "opens": false,
+   "skip": "opens the browser's own picker",
+   "found": []
+  },
+  {
+   "key": "#dusk-window-level",
+   "name": "Window dusk level",
+   "setting": "",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "",
+   "ms": 1094,
+   "frames": 63,
+   "watched": 99,
+   "read": 81.4,
+   "worst": 6.1,
+   "found": []
+  },
+  {
+   "key": "#memory-window-color",
+   "name": "Window memory color",
+   "setting": "",
+   "tag": "input",
+   "type": "color",
+   "form": true,
+   "layout": "",
+   "kind": "",
+   "worded": false,
+   "opens": false,
+   "skip": "opens the browser's own picker",
+   "found": []
+  },
+  {
+   "key": "#memory-window-level",
+   "name": "Window memory level",
+   "setting": "",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "",
+   "ms": 1059,
+   "frames": 63,
+   "watched": 99,
+   "read": 75.2,
+   "worst": 2.5,
+   "found": []
+  },
+  {
+   "key": "#dusk-pendant-color",
+   "name": "Pendant dusk color",
+   "setting": "",
+   "tag": "input",
+   "type": "color",
+   "form": true,
+   "layout": "",
+   "kind": "",
+   "worded": false,
+   "opens": false,
+   "skip": "opens the browser's own picker",
+   "found": []
+  },
+  {
+   "key": "#dusk-pendant-level",
+   "name": "Pendant dusk level",
+   "setting": "",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "",
+   "ms": 1077,
+   "frames": 64,
+   "watched": 99,
+   "read": 75.2,
+   "worst": 4.7,
+   "found": []
+  },
+  {
+   "key": "#memory-pendant-color",
+   "name": "Pendant memory color",
+   "setting": "",
+   "tag": "input",
+   "type": "color",
+   "form": true,
+   "layout": "",
+   "kind": "",
+   "worded": false,
+   "opens": false,
+   "skip": "opens the browser's own picker",
+   "found": []
+  },
+  {
+   "key": "#memory-pendant-level",
+   "name": "Pendant memory level",
+   "setting": "",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "",
+   "ms": 1075,
+   "frames": 64,
+   "watched": 99,
+   "read": 73.6,
+   "worst": 3.6,
+   "found": []
+  },
+  {
+   "key": "#dusk-counter-color",
+   "name": "Counter lamp dusk color",
+   "setting": "",
+   "tag": "input",
+   "type": "color",
+   "form": true,
+   "layout": "",
+   "kind": "",
+   "worded": false,
+   "opens": false,
+   "skip": "opens the browser's own picker",
+   "found": []
+  },
+  {
+   "key": "#dusk-counter-level",
+   "name": "Counter lamp dusk level",
+   "setting": "",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "",
+   "ms": 994,
+   "frames": 59,
+   "watched": 99,
+   "read": 63.7,
+   "worst": 1.4,
+   "found": [
+    {
+     "kind": "slider-off",
+     "sure": true,
+     "phase": "after",
+     "press": [
+      18,
+      616
+     ],
+     "from": 616,
+     "until": null,
+     "value": 0.47,
+     "pointer": 0.75,
+     "says": "the slider's thumb isn't under the pointer",
+     "picture": "made-stage-lights.chromium.touch.phone-001-slider-off.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#memory-counter-color",
+   "name": "Counter lamp memory color",
+   "setting": "",
+   "tag": "input",
+   "type": "color",
+   "form": true,
+   "layout": "",
+   "kind": "",
+   "worded": false,
+   "opens": false,
+   "skip": "opens the browser's own picker",
+   "found": []
+  },
+  {
+   "key": "#memory-counter-level",
+   "name": "Counter lamp memory level",
+   "setting": "",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "",
+   "ms": 1127,
+   "frames": 64,
+   "watched": 99,
+   "read": 80.3,
+   "worst": 4.1,
+   "found": []
+  },
+  {
+   "key": "#dusk-front-color",
+   "name": "Front wash dusk color",
+   "setting": "",
+   "tag": "input",
+   "type": "color",
+   "form": true,
+   "layout": "",
+   "kind": "",
+   "worded": false,
+   "opens": false,
+   "skip": "opens the browser's own picker",
+   "found": []
+  },
+  {
+   "key": "#dusk-front-level",
+   "name": "Front wash dusk level",
+   "setting": "",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "",
+   "ms": 1112,
+   "frames": 66,
+   "watched": 99,
+   "read": 74.1,
+   "worst": 3.5,
+   "found": []
+  },
+  {
+   "key": "#memory-front-color",
+   "name": "Front wash memory color",
+   "setting": "",
+   "tag": "input",
+   "type": "color",
+   "form": true,
+   "layout": "",
+   "kind": "",
+   "worded": false,
+   "opens": false,
+   "skip": "opens the browser's own picker",
+   "found": []
+  },
+  {
+   "key": "#memory-front-level",
+   "name": "Front wash memory level",
+   "setting": "",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "",
+   "ms": 994,
+   "frames": 59,
+   "watched": 99,
+   "read": 64.8,
+   "worst": 1.8,
+   "found": [
+    {
+     "kind": "slider-off",
+     "sure": true,
+     "phase": "after",
+     "press": [
+      18,
+      617
+     ],
+     "from": 617,
+     "until": null,
+     "value": 0.51,
+     "pointer": 0.25,
+     "says": "the slider's thumb isn't under the pointer",
+     "picture": "made-stage-lights.chromium.touch.phone-001-slider-off.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#duration",
+   "name": "Total duration",
+   "setting": "",
+   "tag": "input",
+   "type": "number",
+   "kind": "",
+   "layout": "",
+   "ms": 830,
+   "frames": 49,
+   "watched": 99,
+   "read": 56.4,
+   "worst": 2.7,
+   "found": []
+  },
+  {
+   "key": "#transition>fieldset.mode-setting:1>div.mode-options:1>label:1",
+   "name": "Together",
+   "setting": "Fade order",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "",
+   "ms": 579,
+   "frames": 35,
+   "watched": 99,
+   "read": 40,
+   "worst": 3.6,
+   "found": []
+  },
+  {
+   "key": "#transition>fieldset.mode-setting:1>div.mode-options:1>label:2",
+   "name": "One by one",
+   "setting": "Fade order",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "",
+   "ms": 603,
+   "frames": 35,
+   "watched": 99,
+   "read": 35.6,
+   "worst": 1.5,
+   "found": [
+    {
+     "kind": "others-move",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      18,
+      184
+     ],
+     "from": 246,
+     "until": null,
+     "count": 19,
+     "most": 16,
+     "mates": 0,
+     "names": [
+      "Play cue",
+      "Rewind to dusk",
+      "Cue playback position",
+      "Window dusk color",
+      "Window dusk level"
+     ],
+     "below": false,
+     "why": {
+      "scroll": "0,337 → 0,353",
+      "forms": "1181 → 1197"
+     },
+     "box": [
+      26,
+      121.5,
+      86,
+      34
+     ],
+     "says": "other controls moved",
+     "picture": "made-stage-lights.chromium.touch.phone-002-others-move.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#send-cue",
+   "name": "Send cue",
+   "setting": "",
+   "tag": "button",
+   "type": "submit",
+   "kind": "submit",
+   "layout": "",
+   "ms": 824,
+   "frames": 38,
+   "watched": 99,
+   "read": 43.1,
+   "worst": 2.7,
+   "found": []
+  }
+ ],
+ "seconds": 17.2,
+ "perControl": 928
+}

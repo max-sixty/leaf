@@ -146,6 +146,10 @@ export async function run(page) {
   const view = page.viewportSize();
   const address = page.url();
   const touch = ROUTE === "touch" ? await finger(page) : null;
+  // Firefox's print dialog opens even with no window, and stops the page until it closes.
+  const quietly = () => void (window.print = () => {});
+  await page.addInitScript(quietly);
+  await page.evaluate(quietly);
   await page.evaluate(install);
   const call = (name, ...args) => page.evaluate(([name, args]) => window.faults[name](...args), [name, args]);
   const report = { page: TAG, route: ROUTE, engine, size: view, elements: await call("elements"), frames: await call("frames"), holds: touch ? touch.holds : true, controls: 0, acts: [] };
@@ -369,10 +373,19 @@ export async function run(page) {
       return { rec, before, after, stood, took: Date.now() - started };
     };
     for (let playground = 0; await call("before", playground); playground++) {
+      let dated = null;
+      let last = null;
       for (let stops = 0; stops < LIMIT; stops++) {
         const { rec, after, stood, took } = await press("Tab", { arrives: true });
         const ctl = after.at;
-        if (!ctl) break;
+        if (!ctl) {
+          // WebKit's Tab can leave for the page's start with controls still to come, so the
+          // walk goes on once from where it was.
+          const again = last;
+          last = null;
+          if (again && (await call("resume", again, [...used]))) continue;
+          break;
+        }
         if (ctl.iframe) {
           // What a live sample holds is its own page's.
           report.acts.push({ key: ctl.key, tag: "iframe", skip: "a live sample's own page", found: [] });
@@ -381,7 +394,12 @@ export async function run(page) {
           playground++;
           continue;
         }
-        if (used.has(`tab ${ctl.key}`)) break;
+        if (used.has(`tab ${ctl.key}`)) {
+          // A date or time takes a Tab for each of its parts.
+          if (ctl.key === dated) continue;
+          break;
+        }
+        dated = /^(date|time|datetime-local|month|week)$/.test(ctl.type) ? ctl.key : null;
         used.add(`tab ${ctl.key}`);
         ctl.box = ctl.place;
         const found = judge(rec, ctl, { route: "keys", engine, before: {}, after: null }).filter((f) => f.kind !== "others-move" && f.kind !== "aim-moves");
@@ -412,7 +430,10 @@ export async function run(page) {
           on = lands;
         }
         // A press that took the control away leaves nowhere to Tab on from.
-        if ((await call("holds")) === "body") await call("resume", ctl.key, [...used]);
+        // A form sent unfinished takes focus back to a field the walk has passed.
+        last = on.key;
+        const holds = await call("holds");
+        if (holds === "body" || (ctl.kind === "submit" && holds !== ctl.key)) await call("resume", ctl.key, [...used]);
       }
     }
   }
@@ -432,6 +453,8 @@ export async function run(page) {
     if (during < 0.3 || (/fade|jiggle|paint/.test(f.kind) && then >= during)) Object.assign(f, { unseen: true, sure: false });
   }
   await desk.close();
+  // `probe` then waits for hover to catch up with the pointer, which WebKit's taps leave behind.
+  await page.mouse.move(view.width - 3, 3);
   writeFileSync(`${OUT}/${TAG}.json`, `${JSON.stringify(report, null, 1)}\n`);
   const all = report.acts.flatMap((a) => a.found);
   return { controls: report.controls, acts: report.acts.length, seconds: report.seconds, perControl: report.perControl, sure: all.filter((f) => f.sure).length, unsure: all.filter((f) => !f.sure).length, errors: report.acts.filter((a) => a.error).length };

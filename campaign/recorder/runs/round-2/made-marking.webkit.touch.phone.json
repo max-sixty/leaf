@@ -1,0 +1,446 @@
+{
+ "page": "made-marking.webkit.touch.phone",
+ "route": "touch",
+ "engine": "webkit",
+ "size": {
+  "width": 390,
+  "height": 844
+ },
+ "elements": 1037,
+ "frames": 0,
+ "holds": false,
+ "controls": 19,
+ "acts": [
+  {
+   "key": "#method-0",
+   "name": "0 13 pupils",
+   "setting": "Right method, wrong number marks out of 4, per calculation",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "",
+   "ms": 764,
+   "frames": 8,
+   "watched": 970,
+   "read": 61,
+   "worst": 33,
+   "found": []
+  },
+  {
+   "key": "#method-1",
+   "name": "1 3 pupils",
+   "setting": "Right method, wrong number marks out of 4, per calculation",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "",
+   "ms": 588,
+   "frames": 22,
+   "watched": 970,
+   "read": 93,
+   "worst": 11,
+   "found": []
+  },
+  {
+   "key": "#method-2",
+   "name": "2 0 pupils",
+   "setting": "Right method, wrong number marks out of 4, per calculation",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "",
+   "ms": 617,
+   "frames": 22,
+   "watched": 931,
+   "read": 112,
+   "worst": 14,
+   "found": [
+    {
+     "kind": "dims",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      4,
+      7
+     ],
+     "from": 213,
+     "until": null,
+     "count": 1,
+     "to": 0.5,
+     "names": [
+      "Use the current settings as “before”"
+     ],
+     "through": true,
+     "box": [
+      14,
+      1057.5,
+      259,
+      32.5
+     ],
+     "says": "settings dimmed",
+     "picture": "made-marking.webkit.touch.phone-000-dims.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#method-3",
+   "name": "3 6 pupils",
+   "setting": "Right method, wrong number marks out of 4, per calculation",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "",
+   "ms": 627,
+   "frames": 23,
+   "watched": 943,
+   "read": 126,
+   "worst": 18,
+   "found": []
+  },
+  {
+   "key": "#guess-none",
+   "name": "0 6 pupils",
+   "setting": "Wrong multiple-choice answer marks lost; a blank loses none",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "",
+   "ms": 432,
+   "frames": 25,
+   "watched": 942,
+   "read": 98,
+   "worst": 6,
+   "found": []
+  },
+  {
+   "key": "#guess-quarter",
+   "name": "−¼ 5 pupils",
+   "setting": "Wrong multiple-choice answer marks lost; a blank loses none",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "",
+   "ms": 624,
+   "frames": 22,
+   "watched": 954,
+   "read": 109,
+   "worst": 19,
+   "found": []
+  },
+  {
+   "key": "#guess-third",
+   "name": "−⅓ 7 pupils",
+   "setting": "Wrong multiple-choice answer marks lost; a blank loses none",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "",
+   "ms": 622,
+   "frames": 22,
+   "watched": 945,
+   "read": 106,
+   "worst": 13,
+   "found": []
+  },
+  {
+   "key": "#guess-half",
+   "name": "−½ 8 pupils",
+   "setting": "Wrong multiple-choice answer marks lost; a blank loses none",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "",
+   "ms": 657,
+   "frames": 23,
+   "watched": 949,
+   "read": 134,
+   "worst": 20,
+   "found": []
+  },
+  {
+   "key": "#guess-one",
+   "name": "−1 8 pupils",
+   "setting": "Wrong multiple-choice answer marks lost; a blank loses none",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "",
+   "ms": 644,
+   "frames": 22,
+   "watched": 953,
+   "read": 119,
+   "worst": 17,
+   "found": []
+  },
+  {
+   "key": "#boundary-d",
+   "name": "Lowest mark for a D",
+   "setting": "",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "",
+   "ms": 580,
+   "frames": 22,
+   "watched": 949,
+   "read": 109,
+   "worst": 19,
+   "found": []
+  },
+  {
+   "key": "#boundary-c",
+   "name": "Lowest mark for a C",
+   "setting": "",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "",
+   "ms": 402,
+   "frames": 24,
+   "watched": 949,
+   "read": 115,
+   "worst": 10,
+   "found": []
+  },
+  {
+   "key": "#boundary-b",
+   "name": "Lowest mark for a B",
+   "setting": "",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "",
+   "ms": 420,
+   "frames": 24,
+   "watched": 949,
+   "read": 98,
+   "worst": 8,
+   "found": []
+  },
+  {
+   "key": "#boundary-a",
+   "name": "Lowest mark for an A",
+   "setting": "",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "",
+   "ms": 405,
+   "frames": 24,
+   "watched": 949,
+   "read": 89,
+   "worst": 6,
+   "found": []
+  },
+  {
+   "key": "#pin",
+   "name": "Use the current settings as “before”",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "",
+   "ms": 731,
+   "frames": 21,
+   "watched": 951,
+   "read": 88,
+   "worst": 13,
+   "found": [
+    {
+     "kind": "focus-lost",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      7,
+      9
+     ],
+     "from": 232,
+     "until": null,
+     "had": "−1 8 pupils",
+     "says": "focus went to nothing",
+     "picture": "made-marking.webkit.touch.phone-001-focus-lost.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#unpin",
+   "name": "Compare with the first scheme again",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "",
+   "ms": 664,
+   "frames": 12,
+   "watched": 951,
+   "read": 60,
+   "worst": 15,
+   "found": [
+    {
+     "kind": "aim-gone",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      7,
+      9
+     ],
+     "from": 327,
+     "until": null,
+     "name": "Compare with the first scheme again",
+     "why": {
+      "forms": "1368,41 → 1620,41"
+     },
+     "says": "the control went as it was used",
+     "picture": "made-marking.webkit.touch.phone-002-aim-gone.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#sending>summary:1",
+   "name": "The words that go with the scheme when you send it",
+   "setting": "",
+   "tag": "summary",
+   "type": "",
+   "kind": "",
+   "layout": "",
+   "ms": 668,
+   "frames": 22,
+   "watched": 949,
+   "read": 92,
+   "worst": 11,
+   "found": [
+    {
+     "kind": "others-move",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      7,
+      9
+     ],
+     "from": 182,
+     "until": null,
+     "count": 2,
+     "most": 169,
+     "mates": 0,
+     "names": [
+      "One pupil’s marked paper"
+     ],
+     "below": true,
+     "why": {
+      "forms": "1620,41 → 1788,41"
+     },
+     "box": [
+      14,
+      662,
+      199.5,
+      20
+     ],
+     "says": "other controls moved",
+     "picture": "made-marking.webkit.touch.phone-003-others-move.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#pupil",
+   "name": "One pupil’s marked paper",
+   "setting": "",
+   "tag": "select",
+   "type": "select-one",
+   "kind": "",
+   "layout": "",
+   "ms": 909,
+   "frames": 41,
+   "watched": 963,
+   "read": 166,
+   "worst": 13,
+   "found": []
+  },
+  {
+   "key": "#bar>div.actions:1>button.quiet:1",
+   "name": "Reset",
+   "setting": "",
+   "tag": "button",
+   "type": "reset",
+   "kind": "",
+   "layout": "",
+   "ms": 650,
+   "frames": 24,
+   "watched": 948,
+   "read": 87,
+   "worst": 12,
+   "found": [
+    {
+     "kind": "others-move",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      24,
+      27
+     ],
+     "from": 251,
+     "until": null,
+     "count": 2,
+     "most": 332,
+     "mates": 0,
+     "names": [
+      "One pupil’s marked paper"
+     ],
+     "below": false,
+     "why": {
+      "forms": "1788,41 → 1455,41"
+     },
+     "box": [
+      14,
+      329.5,
+      199.5,
+      20
+     ],
+     "says": "other controls moved",
+     "picture": "made-marking.webkit.touch.phone-004-others-move.jpg"
+    },
+    {
+     "kind": "dims",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      24,
+      27
+     ],
+     "from": 251,
+     "until": null,
+     "count": 1,
+     "to": 0.5,
+     "names": [
+      "Use the current settings as “before”"
+     ],
+     "through": true,
+     "box": [
+      14,
+      -294.5,
+      259,
+      32.5
+     ],
+     "says": "settings dimmed",
+     "picture": "made-marking.webkit.touch.phone-005-dims.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#bar>div.actions:1>button.send:2",
+   "name": "Send this scheme",
+   "setting": "",
+   "tag": "button",
+   "type": "submit",
+   "kind": "submit",
+   "layout": "",
+   "ms": 628,
+   "frames": 13,
+   "watched": 914,
+   "read": 57,
+   "worst": 11,
+   "found": []
+  }
+ ],
+ "seconds": 13.2,
+ "perControl": 612
+}

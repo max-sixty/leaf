@@ -141,7 +141,10 @@ export const install = () => {
     const find = () => {
       const r = e.getBoundingClientRect();
       const ys = [0.5, 0.3, 0.7];
-      const xs = e.type === "range" ? [0.5] : [Math.min(0.5, 24 / r.width), 0.5, 0.25, 0.75, 0.1];
+      // Sliders that share one track, as a page's own range does, take a press on the thumb alone.
+      const along = (e.value - (e.min || 0)) / ((e.max || 100) - (e.min || 0));
+      const thumb = (9 + (r.width - 18) * (getComputedStyle(e).direction === "rtl" ? 1 - along : along)) / r.width;
+      const xs = e.type === "range" ? [0.5, thumb] : [Math.min(0.5, 24 / r.width), 0.5, 0.25, 0.75, 0.1];
       for (const fy of ys)
         for (const fx of xs) {
           const [x, y] = [r.left + r.width * fx, r.top + r.height * fy];

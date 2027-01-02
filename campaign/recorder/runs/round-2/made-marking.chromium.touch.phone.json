@@ -1,0 +1,535 @@
+{
+ "page": "made-marking.chromium.touch.phone",
+ "route": "touch",
+ "engine": "chromium",
+ "size": {
+  "width": 390,
+  "height": 844
+ },
+ "elements": 1037,
+ "frames": 0,
+ "holds": true,
+ "controls": 19,
+ "acts": [
+  {
+   "key": "#method-0",
+   "name": "0 13 pupils",
+   "setting": "Right method, wrong number marks out of 4, per calculation",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "",
+   "ms": 794,
+   "frames": 37,
+   "watched": 971,
+   "read": 169.4,
+   "worst": 12.8,
+   "found": []
+  },
+  {
+   "key": "#method-1",
+   "name": "1 3 pupils",
+   "setting": "Right method, wrong number marks out of 4, per calculation",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "",
+   "ms": 692,
+   "frames": 38,
+   "watched": 970,
+   "read": 163.3,
+   "worst": 11.2,
+   "found": []
+  },
+  {
+   "key": "#method-2",
+   "name": "2 0 pupils",
+   "setting": "Right method, wrong number marks out of 4, per calculation",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "",
+   "ms": 690,
+   "frames": 38,
+   "watched": 931,
+   "read": 182.7,
+   "worst": 11.2,
+   "found": [
+    {
+     "kind": "dims",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      19,
+      200
+     ],
+     "from": 290,
+     "until": null,
+     "count": 1,
+     "to": 0.5,
+     "names": [
+      "Use the current settings as “before”"
+     ],
+     "through": true,
+     "box": [
+      14,
+      1057.5,
+      259,
+      32.5
+     ],
+     "says": "settings dimmed",
+     "picture": "made-marking.chromium.touch.phone-000-dims.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#method-3",
+   "name": "3 6 pupils",
+   "setting": "Right method, wrong number marks out of 4, per calculation",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "",
+   "ms": 676,
+   "frames": 37,
+   "watched": 943,
+   "read": 158.6,
+   "worst": 9.7,
+   "found": []
+  },
+  {
+   "key": "#guess-none",
+   "name": "0 6 pupils",
+   "setting": "Wrong multiple-choice answer marks lost; a blank loses none",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "",
+   "ms": 611,
+   "frames": 36,
+   "watched": 942,
+   "read": 147,
+   "worst": 5.8,
+   "found": []
+  },
+  {
+   "key": "#guess-quarter",
+   "name": "−¼ 5 pupils",
+   "setting": "Wrong multiple-choice answer marks lost; a blank loses none",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "",
+   "ms": 689,
+   "frames": 37,
+   "watched": 954,
+   "read": 169.4,
+   "worst": 14.7,
+   "found": []
+  },
+  {
+   "key": "#guess-third",
+   "name": "−⅓ 7 pupils",
+   "setting": "Wrong multiple-choice answer marks lost; a blank loses none",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "",
+   "ms": 669,
+   "frames": 37,
+   "watched": 945,
+   "read": 169.6,
+   "worst": 11.4,
+   "found": []
+  },
+  {
+   "key": "#guess-half",
+   "name": "−½ 8 pupils",
+   "setting": "Wrong multiple-choice answer marks lost; a blank loses none",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "",
+   "ms": 683,
+   "frames": 37,
+   "watched": 949,
+   "read": 187.3,
+   "worst": 16.3,
+   "found": []
+  },
+  {
+   "key": "#guess-one",
+   "name": "−1 8 pupils",
+   "setting": "Wrong multiple-choice answer marks lost; a blank loses none",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "",
+   "ms": 681,
+   "frames": 37,
+   "watched": 953,
+   "read": 172.9,
+   "worst": 10.9,
+   "found": []
+  },
+  {
+   "key": "#boundary-d",
+   "name": "Lowest mark for a D",
+   "setting": "",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "",
+   "ms": 1339,
+   "frames": 64,
+   "watched": 958,
+   "read": 289.2,
+   "worst": 10.6,
+   "found": [
+    {
+     "kind": "slider-off",
+     "sure": true,
+     "phase": "after",
+     "press": [
+      17,
+      731
+     ],
+     "from": 731,
+     "until": null,
+     "value": 0.475,
+     "pointer": 0.75,
+     "says": "the slider's thumb isn't under the pointer",
+     "picture": "made-marking.chromium.touch.phone-001-slider-off.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#boundary-c",
+   "name": "Lowest mark for a C",
+   "setting": "",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "",
+   "ms": 1214,
+   "frames": 62,
+   "watched": 971,
+   "read": 282.2,
+   "worst": 10.9,
+   "found": []
+  },
+  {
+   "key": "#boundary-b",
+   "name": "Lowest mark for a B",
+   "setting": "",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "",
+   "ms": 1061,
+   "frames": 63,
+   "watched": 971,
+   "read": 278.4,
+   "worst": 8.5,
+   "found": [
+    {
+     "kind": "slider-off",
+     "sure": true,
+     "phase": "after",
+     "press": [
+      18,
+      653
+     ],
+     "from": 653,
+     "until": null,
+     "value": 0.65,
+     "pointer": 0.25,
+     "says": "the slider's thumb isn't under the pointer",
+     "picture": "made-marking.chromium.touch.phone-001-slider-off.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#boundary-a",
+   "name": "Lowest mark for an A",
+   "setting": "",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "",
+   "ms": 1167,
+   "frames": 63,
+   "watched": 988,
+   "read": 291.1,
+   "worst": 11.6,
+   "found": [
+    {
+     "kind": "words",
+     "sure": true,
+     "phase": "held",
+     "press": [
+      20,
+      751
+     ],
+     "from": 293,
+     "until": 415,
+     "for": 122,
+     "was": [
+      "18 pupils"
+     ],
+     "became": [
+      "17 pupils"
+     ],
+     "count": 1,
+     "where": [
+      "#method-1>i:1"
+     ],
+     "names": [
+      "Right method, wrong number marks out of 4, per calculation"
+     ],
+     "box": [
+      126,
+      158.5,
+      47.5,
+      14
+     ],
+     "says": "words or a part changed and changed back",
+     "picture": "made-marking.chromium.touch.phone-002-words.jpg",
+     "drew": [
+      7.04,
+      0
+     ]
+    },
+    {
+     "kind": "slider-off",
+     "sure": true,
+     "phase": "after",
+     "press": [
+      20,
+      751
+     ],
+     "from": 751,
+     "until": null,
+     "value": 0.675,
+     "pointer": 0.25,
+     "says": "the slider's thumb isn't under the pointer",
+     "picture": "made-marking.chromium.touch.phone-001-slider-off.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#pin",
+   "name": "Use the current settings as “before”",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "",
+   "ms": 914,
+   "frames": 39,
+   "watched": 990,
+   "read": 172.5,
+   "worst": 10.5,
+   "found": [
+    {
+     "kind": "focus-lost",
+     "sure": true,
+     "phase": "after",
+     "press": [
+      19,
+      201
+     ],
+     "from": 305,
+     "until": null,
+     "had": "−1 17 pupils",
+     "says": "focus went to nothing",
+     "picture": "made-marking.chromium.touch.phone-003-focus-lost.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#unpin",
+   "name": "Compare with the first scheme again",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "",
+   "ms": 655,
+   "frames": 37,
+   "watched": 990,
+   "read": 153.8,
+   "worst": 11.2,
+   "found": [
+    {
+     "kind": "aim-gone",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      19,
+      200
+     ],
+     "from": 287,
+     "until": null,
+     "name": "Compare with the first scheme again",
+     "why": {
+      "forms": "1368,33 → 2301,33"
+     },
+     "says": "the control went as it was used",
+     "picture": "made-marking.chromium.touch.phone-004-aim-gone.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#sending>summary:1",
+   "name": "The words that go with the scheme when you send it",
+   "setting": "",
+   "tag": "summary",
+   "type": "",
+   "kind": "",
+   "layout": "",
+   "ms": 827,
+   "frames": 36,
+   "watched": 988,
+   "read": 164.7,
+   "worst": 10.2,
+   "found": [
+    {
+     "kind": "others-move",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      18,
+      200
+     ],
+     "from": 267,
+     "until": null,
+     "count": 2,
+     "most": 209,
+     "mates": 0,
+     "names": [
+      "One pupil’s marked paper"
+     ],
+     "below": true,
+     "why": {
+      "forms": "2301,33 → 2510,33"
+     },
+     "box": [
+      14,
+      699.5,
+      199.5,
+      20
+     ],
+     "says": "other controls moved",
+     "picture": "made-marking.chromium.touch.phone-005-others-move.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#pupil",
+   "name": "One pupil’s marked paper",
+   "setting": "",
+   "tag": "select",
+   "type": "select-one",
+   "kind": "",
+   "layout": "",
+   "ms": 949,
+   "frames": 54,
+   "watched": 1002,
+   "read": 240.1,
+   "worst": 10.4,
+   "found": []
+  },
+  {
+   "key": "#bar>div.actions:1>button.quiet:1",
+   "name": "Reset",
+   "setting": "",
+   "tag": "button",
+   "type": "reset",
+   "kind": "",
+   "layout": "",
+   "ms": 690,
+   "frames": 37,
+   "watched": 987,
+   "read": 158.7,
+   "worst": 10.5,
+   "found": [
+    {
+     "kind": "aim-moves",
+     "sure": true,
+     "phase": "after",
+     "press": [
+      27,
+      201
+     ],
+     "from": 295,
+     "until": null,
+     "by": [
+      0,
+      -232
+     ],
+     "others": 0,
+     "most": 0,
+     "why": {
+      "scroll": "0,2032 → 0,1772",
+      "forms": "2510,33 → 1455,33"
+     },
+     "box": [
+      14,
+      -193.5,
+      62,
+      34
+     ],
+     "says": "what the user is aiming at moved",
+     "picture": "made-marking.chromium.touch.phone-006-aim-moves.jpg",
+     "drew": [
+      22.43,
+      22.43
+     ]
+    },
+    {
+     "kind": "dims",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      27,
+      201
+     ],
+     "from": 295,
+     "until": null,
+     "count": 1,
+     "to": 0.5,
+     "names": [
+      "Use the current settings as “before”"
+     ],
+     "through": true,
+     "box": [
+      14,
+      -714.5,
+      259,
+      32.5
+     ],
+     "says": "settings dimmed",
+     "picture": "made-marking.chromium.touch.phone-007-dims.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#bar>div.actions:1>button.send:2",
+   "name": "Send this scheme",
+   "setting": "",
+   "tag": "button",
+   "type": "submit",
+   "kind": "submit",
+   "layout": "",
+   "ms": 834,
+   "frames": 34,
+   "watched": 914,
+   "read": 144.3,
+   "worst": 9.6,
+   "found": []
+  }
+ ],
+ "seconds": 17.3,
+ "perControl": 833
+}

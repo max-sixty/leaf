@@ -1,0 +1,564 @@
+{
+ "page": "made-marking.firefox.mouse.desktop",
+ "route": "mouse",
+ "engine": "firefox",
+ "size": {
+  "width": 1440,
+  "height": 900
+ },
+ "elements": 1037,
+ "frames": 0,
+ "holds": true,
+ "controls": 19,
+ "acts": [
+  {
+   "key": "#method-0",
+   "name": "0 13 pupils",
+   "setting": "Right method, wrong number marks out of 4, per calculation",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "",
+   "ms": 1526,
+   "frames": 61,
+   "watched": 972,
+   "read": 221,
+   "worst": 29,
+   "found": []
+  },
+  {
+   "key": "#method-1",
+   "name": "1 3 pupils",
+   "setting": "Right method, wrong number marks out of 4, per calculation",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "",
+   "ms": 1342,
+   "frames": 63,
+   "watched": 971,
+   "read": 226,
+   "worst": 23,
+   "found": []
+  },
+  {
+   "key": "#method-2",
+   "name": "2 0 pupils",
+   "setting": "Right method, wrong number marks out of 4, per calculation",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "",
+   "ms": 1348,
+   "frames": 65,
+   "watched": 932,
+   "read": 244,
+   "worst": 17,
+   "found": [
+    {
+     "kind": "dims",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      239,
+      423
+     ],
+     "from": 573,
+     "until": null,
+     "count": 1,
+     "to": 0.5,
+     "names": [
+      "Use the current settings as “before”"
+     ],
+     "through": true,
+     "box": [
+      1033,
+      636,
+      267,
+      34.5
+     ],
+     "says": "settings dimmed",
+     "picture": "made-marking.firefox.mouse.desktop-000-dims.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#method-3",
+   "name": "3 6 pupils",
+   "setting": "Right method, wrong number marks out of 4, per calculation",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "",
+   "ms": 1243,
+   "frames": 60,
+   "watched": 944,
+   "read": 219,
+   "worst": 14,
+   "found": []
+  },
+  {
+   "key": "#guess-none",
+   "name": "0 6 pupils",
+   "setting": "Wrong multiple-choice answer marks lost; a blank loses none",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "",
+   "ms": 1115,
+   "frames": 67,
+   "watched": 943,
+   "read": 193,
+   "worst": 17,
+   "found": []
+  },
+  {
+   "key": "#guess-quarter",
+   "name": "−¼ 5 pupils",
+   "setting": "Wrong multiple-choice answer marks lost; a blank loses none",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "",
+   "ms": 1289,
+   "frames": 61,
+   "watched": 955,
+   "read": 207,
+   "worst": 13,
+   "found": []
+  },
+  {
+   "key": "#guess-third",
+   "name": "−⅓ 7 pupils",
+   "setting": "Wrong multiple-choice answer marks lost; a blank loses none",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "",
+   "ms": 1255,
+   "frames": 62,
+   "watched": 946,
+   "read": 188,
+   "worst": 10,
+   "found": []
+  },
+  {
+   "key": "#guess-half",
+   "name": "−½ 8 pupils",
+   "setting": "Wrong multiple-choice answer marks lost; a blank loses none",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "",
+   "ms": 1239,
+   "frames": 65,
+   "watched": 950,
+   "read": 204,
+   "worst": 12,
+   "found": []
+  },
+  {
+   "key": "#guess-one",
+   "name": "−1 8 pupils",
+   "setting": "Wrong multiple-choice answer marks lost; a blank loses none",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "",
+   "ms": 1246,
+   "frames": 65,
+   "watched": 954,
+   "read": 251,
+   "worst": 14,
+   "found": []
+  },
+  {
+   "key": "#boundary-d",
+   "name": "Lowest mark for a D",
+   "setting": "",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "",
+   "ms": 2392,
+   "frames": 128,
+   "watched": 959,
+   "read": 372,
+   "worst": 11,
+   "found": [
+    {
+     "kind": "slider-off",
+     "sure": true,
+     "phase": "after",
+     "press": [
+      895,
+      1694
+     ],
+     "from": 1694,
+     "until": null,
+     "value": 0.475,
+     "pointer": 0.75,
+     "says": "the slider's thumb isn't under the pointer",
+     "picture": "made-marking.firefox.mouse.desktop-001-slider-off.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#boundary-c",
+   "name": "Lowest mark for a C",
+   "setting": "",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "",
+   "ms": 2523,
+   "frames": 126,
+   "watched": 972,
+   "read": 369,
+   "worst": 20,
+   "found": []
+  },
+  {
+   "key": "#boundary-b",
+   "name": "Lowest mark for a B",
+   "setting": "",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "",
+   "ms": 2136,
+   "frames": 128,
+   "watched": 972,
+   "read": 361,
+   "worst": 17,
+   "found": [
+    {
+     "kind": "slider-off",
+     "sure": true,
+     "phase": "after",
+     "press": [
+      890,
+      1411
+     ],
+     "from": 1411,
+     "until": null,
+     "value": 0.65,
+     "pointer": 0.25,
+     "says": "the slider's thumb isn't under the pointer",
+     "picture": "made-marking.firefox.mouse.desktop-001-slider-off.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#boundary-a",
+   "name": "Lowest mark for an A",
+   "setting": "",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "",
+   "ms": 2391,
+   "frames": 127,
+   "watched": 989,
+   "read": 357,
+   "worst": 13,
+   "found": [
+    {
+     "kind": "words",
+     "sure": true,
+     "phase": "held",
+     "press": [
+      878,
+      1711
+     ],
+     "from": 1196,
+     "until": 1387,
+     "for": 191,
+     "was": [
+      "18 pupils"
+     ],
+     "became": [
+      "17 pupils"
+     ],
+     "count": 1,
+     "where": [
+      "#method-1>i:1"
+     ],
+     "names": [
+      "Right method, wrong number marks out of 4, per calculation"
+     ],
+     "box": [
+      303,
+      231.5,
+      51.5,
+      15
+     ],
+     "says": "words or a part changed and changed back",
+     "picture": "made-marking.firefox.mouse.desktop-002-words.jpg",
+     "drew": [
+      7.74,
+      3.53
+     ]
+    },
+    {
+     "kind": "slider-off",
+     "sure": true,
+     "phase": "after",
+     "press": [
+      878,
+      1711
+     ],
+     "from": 1711,
+     "until": null,
+     "value": 0.675,
+     "pointer": 0.25,
+     "says": "the slider's thumb isn't under the pointer",
+     "picture": "made-marking.firefox.mouse.desktop-001-slider-off.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#pin",
+   "name": "Use the current settings as “before”",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "",
+   "ms": 1249,
+   "frames": 56,
+   "watched": 991,
+   "read": 168,
+   "worst": 14,
+   "found": [
+    {
+     "kind": "aim-lost",
+     "sure": true,
+     "phase": "after",
+     "press": [
+      217,
+      395
+     ],
+     "from": 585,
+     "until": null,
+     "by": [
+      -281,
+      0
+     ],
+     "on": "control Compare with the first scheme again",
+     "others": 0,
+     "most": 0,
+     "why": {
+      "forms": "1185,31 → 838,31"
+     },
+     "box": [
+      752,
+      636,
+      267,
+      34.5
+     ],
+     "says": "the pointer is no longer on what it pressed",
+     "picture": "made-marking.firefox.mouse.desktop-003-aim-lost.jpg",
+     "drew": [
+      15.77,
+      15.77
+     ]
+    },
+    {
+     "kind": "focus-lost",
+     "sure": true,
+     "phase": "after",
+     "press": [
+      217,
+      395
+     ],
+     "from": 585,
+     "until": null,
+     "had": "Lowest mark for an A",
+     "says": "focus went to nothing",
+     "picture": "made-marking.firefox.mouse.desktop-004-focus-lost.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#unpin",
+   "name": "Compare with the first scheme again",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "",
+   "ms": 1355,
+   "frames": 61,
+   "watched": 991,
+   "read": 210,
+   "worst": 19,
+   "found": [
+    {
+     "kind": "aim-gone",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      235,
+      430
+     ],
+     "from": 562,
+     "until": null,
+     "name": "Compare with the first scheme again",
+     "why": {
+      "forms": "838,31 → 1185,31"
+     },
+     "says": "the control went as it was used",
+     "picture": "made-marking.firefox.mouse.desktop-005-aim-gone.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#sending>summary:1",
+   "name": "The words that go with the scheme when you send it",
+   "setting": "",
+   "tag": "summary",
+   "type": "",
+   "kind": "",
+   "layout": "",
+   "ms": 1806,
+   "frames": 99,
+   "watched": 989,
+   "read": 258,
+   "worst": 16,
+   "found": [
+    {
+     "kind": "others-move",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      888,
+      1073
+     ],
+     "from": 1100,
+     "until": null,
+     "count": 2,
+     "most": 108,
+     "mates": 0,
+     "names": [
+      "One pupil’s marked paper"
+     ],
+     "below": true,
+     "why": {
+      "forms": "1185,31 → 1292,31"
+     },
+     "box": [
+      140,
+      615,
+      199.5,
+      20
+     ],
+     "says": "other controls moved",
+     "picture": "made-marking.firefox.mouse.desktop-006-others-move.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#pupil",
+   "name": "One pupil’s marked paper",
+   "setting": "",
+   "tag": "select",
+   "type": "select-one",
+   "kind": "",
+   "layout": "",
+   "ms": 2133,
+   "frames": 120,
+   "watched": 1003,
+   "read": 341,
+   "worst": 10,
+   "found": []
+  },
+  {
+   "key": "#bar>div.actions:1>button.quiet:1",
+   "name": "Reset",
+   "setting": "",
+   "tag": "button",
+   "type": "reset",
+   "kind": "",
+   "layout": "",
+   "ms": 1268,
+   "frames": 61,
+   "watched": 988,
+   "read": 185,
+   "worst": 9,
+   "found": [
+    {
+     "kind": "others-move",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      236,
+      420
+     ],
+     "from": 537,
+     "until": null,
+     "count": 2,
+     "most": 387,
+     "mates": 0,
+     "names": [
+      "One pupil’s marked paper"
+     ],
+     "below": false,
+     "why": {
+      "forms": "1292,31 → 905,31"
+     },
+     "box": [
+      140,
+      227.5,
+      199.5,
+      20
+     ],
+     "says": "other controls moved",
+     "picture": "made-marking.firefox.mouse.desktop-007-others-move.jpg"
+    },
+    {
+     "kind": "dims",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      236,
+      420
+     ],
+     "from": 537,
+     "until": null,
+     "count": 1,
+     "to": 0.5,
+     "names": [
+      "Use the current settings as “before”"
+     ],
+     "through": true,
+     "box": [
+      1033,
+      -181.5,
+      267,
+      34.5
+     ],
+     "says": "settings dimmed",
+     "picture": "made-marking.firefox.mouse.desktop-008-dims.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#bar>div.actions:1>button.send:2",
+   "name": "Send this scheme",
+   "setting": "",
+   "tag": "button",
+   "type": "submit",
+   "kind": "submit",
+   "layout": "",
+   "ms": 1208,
+   "frames": 62,
+   "watched": 915,
+   "read": 197,
+   "worst": 19,
+   "found": []
+  }
+ ],
+ "seconds": 31.6,
+ "perControl": 1582
+}

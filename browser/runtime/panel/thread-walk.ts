@@ -9,9 +9,13 @@ import { Atom, AtomRegistry, Context, Effect, Layer } from "/vendor/effect.js";
 import type { AtomRead } from "../base/state-atom.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { byRenderedOrder } from "../shared/shadow-tree.js";
-import { closeDraft, standsAtDraft } from "../records/draft-editors.js";
+import {
+  closeDraft,
+  listedDraftsAtom,
+  standsAtDraft,
+} from "../records/draft-editors.js";
 import { holdsDraft } from "../records/comment-field.js";
-import { draftAnchor, draftsAtom, PAGE_DRAFT } from "../records/drafts.js";
+import { draftAnchor, PAGE_DRAFT } from "../records/drafts.js";
 import { NEXT_THREAD } from "../records/thread/folding.js";
 import { standingRepliesAtom } from "../records/thread/focus.js";
 import { threadName } from "../records/thread/messages.js";
@@ -72,7 +76,7 @@ export class ThreadWalk extends Context.Service<ThreadWalk, Walk<ThreadStop>>()(
       // Each mark says what the row in Threads does.
       const stopsAtom = Atom.make((get): readonly ThreadStop[] => {
         const state = get(threadStateAtom);
-        const listed = get(draftsAtom);
+        const listed = get(listedDraftsAtom);
         const replies = get(standingRepliesAtom);
         const drafted = draftedThreads(listed, state);
         const threads = state.collection.threads

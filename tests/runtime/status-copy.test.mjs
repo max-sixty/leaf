@@ -449,6 +449,14 @@ test("an unreachable page asks for what the user can do, without work lists", (t
   assert.equal(networked.summary, "Page offline — check your connection");
   assert.ok(networked.adds.startsWith("No answer from devbox."));
   assert.ok(networked.adds.includes("ask Claude to bring the page back"));
+  // With the tab itself off the network, an answer waits on the user's own connection.
+  t.mock.getter(navigator, "onLine", () => false);
+  const cutOff = (sending) =>
+    pageStatus(readAtom, state(READY), { reach: "unreachable" }, sending);
+  assert.equal(cutOff(false).summary, "You’re offline");
+  assert.equal(cutOff(false).asks, false);
+  assert.equal(cutOff(true).asks, true);
+  t.mock.restoreAll();
   const hosted = { ...state(GONE), publication: { agent: "Claude" } };
   const lost = "Lost the connection — reconnecting";
   assert.deepEqual(unreachable(hosted), {

@@ -17,7 +17,7 @@ import type {
   ServedSubject,
   ServedUpdateTaskSource,
 } from "./served-readings";
-import { type Actor, type WorkRecord, eventReference, isOpen } from "./work-status";
+import { type WorkRecord, isOpen } from "./work-status";
 import { threadNames } from "./threads";
 
 export type TaskSubject = ServedSubject;
@@ -137,34 +137,6 @@ export const lastStart = (
     }
   }
   return null;
-};
-
-export const updateTask = (
-  source: string,
-  subject: TaskSubject,
-  thread: string | null,
-  message: string | null,
-  options: {
-    readonly nextActor: Actor;
-    readonly answer?: EventRecord | null;
-    /** What the press that gave the work says, by which the user knows it. */
-    readonly summary?: string | undefined;
-  },
-): UpdateTaskRecord => {
-  const answer = options.answer ?? null;
-  const target = "id" in subject ? subject.id : null;
-  return {
-    id: source,
-    source: { kind: "update", id: source, subject },
-    thread,
-    message,
-    prompt: { text: options.summary ?? null, target },
-    answer: answer !== null ? { value: null, event: eventReference(answer) } : null,
-    end: null,
-    ...(answer !== null ? ended("done") : on(options.nextActor)),
-    delivered: answer !== null,
-    workflow: null,
-  };
 };
 
 export const answerAddress = (record: UpdateTaskRecord): AnswerAddress => {

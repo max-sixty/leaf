@@ -615,24 +615,22 @@ describe("commands/package (CLI end-to-end, resultCommand help, passthrough, sta
           "export const saved = localStorage.getItem('demo');\n",
         );
 
-        for (const command of ["check", "_lint-packages"]) {
-          const res = yield* runMainCli(["page", command, pageDir], { env });
-          assert.strictEqual(res.exitCode, 0, res.stdout + res.stderr);
-          const { findings } = JSON.parse(res.stdout) as {
-            findings: ReadonlyArray<{ code: string; text: string }>;
-          };
-          const codes = findings.map((f) => f.code);
-          assert.includeMembers(codes, [
-            "css-responsive-query",
-            "js-children-spread",
-            "js-widget-keyboard",
-          ]);
-          assert.notInclude(codes, "js-widget-state");
-          const keyFinding = findings.find((f) => f.code === "js-widget-keyboard");
-          assert.include(keyFinding!.text, "page/widgets/lf-local.ts:");
-        }
+        const res = yield* runMainCli(["page", "check", pageDir], { env });
+        assert.strictEqual(res.exitCode, 0, res.stdout + res.stderr);
+        const { findings } = JSON.parse(res.stdout) as {
+          findings: ReadonlyArray<{ code: string; text: string }>;
+        };
+        const codes = findings.map((f) => f.code);
+        assert.includeMembers(codes, [
+          "css-responsive-query",
+          "js-children-spread",
+          "js-widget-keyboard",
+        ]);
+        assert.notInclude(codes, "js-widget-state");
+        const keyFinding = findings.find((f) => f.code === "js-widget-keyboard");
+        assert.include(keyFinding!.text, "page/widgets/lf-local.ts:");
 
-        // Unstrippable TypeScript in `page/widgets/` surfaces once in both commands.
+        // Unstrippable TypeScript in `page/widgets/` surfaces once.
         yield* write(
           "demo-page/page/widgets/lf-local.ts",
           "enum Mode { Fast = 1 }\nexport default Mode.Fast;\n",
@@ -646,16 +644,6 @@ describe("commands/package (CLI end-to-end, resultCommand help, passthrough, sta
         ).findings.filter((f) => f.code === "js-syntax");
         assert.strictEqual(checkSyntax.length, 1);
         assert.include(checkSyntax[0]!.text, "lf-local.ts:1:");
-
-        const lintBad = yield* runMainCli(["page", "_lint-packages", pageDir], { env });
-        assert.strictEqual(lintBad.exitCode, 0, lintBad.stdout + lintBad.stderr);
-        const lintSyntax = (
-          JSON.parse(lintBad.stdout) as {
-            findings: ReadonlyArray<{ code: string; text: string }>;
-          }
-        ).findings.filter((f) => f.code === "js-syntax");
-        assert.strictEqual(lintSyntax.length, 1);
-        assert.include(lintSyntax[0]!.text, "lf-local.ts:1:");
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
     { tags: ["integration"] },
   );

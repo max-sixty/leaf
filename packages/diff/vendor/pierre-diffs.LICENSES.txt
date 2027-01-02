@@ -964,6 +964,8 @@ CONDITIONS OF ANY KIND, either express or implied. See the License for the
 specific language governing permissions and limitations under the License.
 
 ===== @shikijs/vscode-textmate 10.1.0 (MIT) =====
+Source: https://github.com/shikijs/vscode-textmate
+
 The MIT License (MIT)
 
 Copyright (c) Microsoft Corporation
@@ -987,6 +989,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ===== ccount 2.0.1 (MIT) =====
+Source: https://github.com/wooorm/ccount
+
 (The MIT License)
 
 Copyright (c) 2015 Titus Wormer <tituswormer@gmail.com>
@@ -1011,6 +1015,8 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ===== character-entities-html4 2.1.0 (MIT) =====
+Source: https://github.com/wooorm/character-entities-html4
+
 (The MIT License)
 
 Copyright (c) 2015 Titus Wormer <tituswormer@gmail.com>
@@ -1035,6 +1041,8 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ===== character-entities-legacy 3.0.0 (MIT) =====
+Source: https://github.com/wooorm/character-entities-legacy
+
 (The MIT License)
 
 Copyright (c) 2015 Titus Wormer <tituswormer@gmail.com>
@@ -1059,6 +1067,8 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ===== comma-separated-tokens 2.0.3 (MIT) =====
+Source: https://github.com/wooorm/comma-separated-tokens
+
 (The MIT License)
 
 Copyright (c) 2016 Titus Wormer <tituswormer@gmail.com>
@@ -1083,6 +1093,8 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ===== diff 10.0.1 (BSD-3-Clause) =====
+Source: https://github.com/kpdecker/jsdiff
+
 BSD 3-Clause License
 
 Copyright (c) 2009-2015, Kevin Decker <kpdecker@gmail.com>
@@ -1114,6 +1126,8 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ===== diff 9.0.0 (BSD-3-Clause) =====
+Source: https://github.com/kpdecker/jsdiff
+
 BSD 3-Clause License
 
 Copyright (c) 2009-2015, Kevin Decker <kpdecker@gmail.com>
@@ -1145,6 +1159,8 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ===== hast-util-to-html 9.0.5 (MIT) =====
+Source: https://github.com/syntax-tree/hast-util-to-html
+
 (The MIT License)
 
 Copyright (c) Titus Wormer <tituswormer@gmail.com>
@@ -1169,6 +1185,8 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ===== hast-util-whitespace 3.0.0 (MIT) =====
+Source: https://github.com/syntax-tree/hast-util-whitespace
+
 (The MIT License)
 
 Copyright (c) 2016 Titus Wormer <tituswormer@gmail.com>
@@ -1193,6 +1211,8 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ===== html-void-elements 3.0.0 (MIT) =====
+Source: https://github.com/wooorm/html-void-elements
+
 (The MIT License)
 
 Copyright (c) 2016 Titus Wormer <tituswormer@gmail.com>
@@ -1217,6 +1237,8 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ===== property-information 7.2.0 (MIT) =====
+Source: https://github.com/wooorm/property-information
+
 (The MIT License)
 
 Copyright (c) Titus Wormer <mailto:tituswormer@gmail.com>
@@ -1241,6 +1263,8 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ===== shiki 4.5.0 (MIT) =====
+Source: https://github.com/shikijs/shiki
+
 MIT License
 
 Copyright (c) 2021 Pine Wu
@@ -1265,6 +1289,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ===== space-separated-tokens 2.0.2 (MIT) =====
+Source: https://github.com/wooorm/space-separated-tokens
+
 (The MIT License)
 
 Copyright (c) 2016 Titus Wormer <tituswormer@gmail.com>
@@ -1289,6 +1315,8 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ===== stringify-entities 4.0.4 (MIT) =====
+Source: https://github.com/wooorm/stringify-entities
+
 (The MIT License)
 
 Copyright (c) 2015 Titus Wormer <mailto:tituswormer@gmail.com>
@@ -1313,6 +1341,8 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ===== zwitch 2.0.4 (MIT) =====
+Source: https://github.com/wooorm/zwitch
+
 (The MIT License)
 
 Copyright (c) 2016 Titus Wormer <tituswormer@gmail.com>

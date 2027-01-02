@@ -7,7 +7,7 @@
    (features/inline-contributions.js). The view draws the control's element
    (`contributionHostTag`), its face (`entryFace`) and every attribute it wears: the
    entry's identity, role, state and relations, and the receipt the surface shows on it
-   (`entryAttributes`, `receiptAttributes`), with the question its contribution's source
+   (`entryAttributes`, `receiptAttributes`), with the question its contribution's target
    asks among its key scopes. One Mount on each control keeps what a view can't draw:
    the control stands as that surface's control for its entry while it is drawn
    (`standContributionControl`), a margin or inline control answers presses and the
@@ -18,13 +18,9 @@
    seat's.
 
    Where the user goes when a contribution's controls change is one decision
-   (`owedPlace`), read as a control stops standing and by a surface about to put back a
-   user its draw dropped (`contributionTakesUserFrom`):
-   - A focus asked for an entry (`requestControlFocus`) outranks everything else.
-   - Else a user standing on an entry's control when its target moves, between the page
-     and a Thread or to another place on the page, follows the entry there: the control
-     that goes asks for the entry's focus, as a return, wherever its target now is.
-   - Else the surface puts a user its draw dropped back itself, as a margin row does.
+   (`contributionTakesUserFrom`), read by a surface about to put back a user its draw
+   dropped: a focus asked for an entry (`requestControlFocus`) outranks everything else;
+   else the surface puts the user back itself, as a margin row does.
    An asked focus is state, one for the page, so a later ask replaces an earlier one. It
    stands until a surface lands it, or until the user acts or focus moves elsewhere, and
    its reading (`askedFocus`) names the surfaces standing a control for its entry, so it
@@ -46,9 +42,7 @@ import { progressFace, workflowWord } from "../records/thread/workflow.js";
 import { runtimeAtoms } from "../state/context.js";
 import { inlineStyle, setAttrIfChanged } from "../shared/dom-diff.js";
 import { isLocationWithin, focusDestination, focused } from "../dom/focus.js";
-import { holdFocus } from "../dom/focus-holds.js";
 import { retainUserIntent, type UserIntent } from "../dom/user-intent.js";
-import { inChrome } from "../base/ui-marks.js";
 import {
   createStateAtom,
   followKeys,
@@ -112,7 +106,7 @@ export function contributionEntryRecord(control: Element) {
 }
 
 export function contributionEntrySource(control: Element) {
-  return standing(control)?.source() ?? null;
+  return standing(control)?.target ?? null;
 }
 
 // Agent workflow is projection state. One claim gets one shared arrival window so the
@@ -364,15 +358,13 @@ type Cause = Parameters<typeof focusDestination>[1];
  *  reveals the pin a hidden annotation layer hides, and `focusDestination` is every
  *  other surface's. */
 export type PlaceControl = (control: Element, cause: Cause) => unknown;
-// The surface and entry each control stood for, and where the entry's target stood as it
-// was drawn, kept after it goes, so a control that goes tells whether its user follows
-// the entry. Whether the control stands for the entry now is its surface's slot in
+// The surface and entry each control stood for, kept after it goes, so a control that
+// goes tells whose user it dropped. Whether the control stands for the entry now is its surface's slot in
 // `presented` (`standing`).
 type Stood = {
   surface: Surface;
   offered: ContributionSource;
   key: string;
-  at: ReturnType<typeof targetPlace>;
 };
 const stoodFor = new WeakMap<Element, Stood>();
 // The contribution `control` stands for an entry of, while its surface presents it.
@@ -383,17 +375,6 @@ function standing(control: Element) {
     ? stood.offered
     : null;
 }
-// Where an entry's target stands: its element, on the page or in a Thread. The same
-// element moved into a Thread stands somewhere else.
-const targetPlace = (offered: ContributionSource) => {
-  const target = offered.target();
-  return { target, inThread: inChrome(target) };
-};
-const targetMoved = ({ offered, at }: Stood) => {
-  const now = targetPlace(offered);
-  return now.target !== at.target || now.inThread !== at.inThread;
-};
-
 // The surfaces in the order a lookup with none named takes them (header).
 const SURFACES: readonly Surface[] = ["margin", "map", "inline"];
 
@@ -492,23 +473,13 @@ export function landAsked(
     asked.set(null);
 }
 
-/** Who places a user that a control standing for `stood`'s entry dropped (header): the
- *  focus asked for its contribution (`"request"`), which outranks the rest; else, where
- *  the entry's target has moved since the control was drawn, the control standing for
- *  the same entry where it is now (`"follow"`); else nobody here, and the control's
- *  surface puts its own user back. */
-function owedPlace(stood: Stood): "request" | "follow" | null {
-  if (pendingAsk()?.offered === stood.offered) return "request";
-  return targetMoved(stood) ? "follow" : null;
-}
-
 function trackContributionControl(
   offered: ContributionSource,
   surface: Surface,
   key: string,
   control: Element,
 ) {
-  stoodFor.set(control, { surface, offered, key, at: targetPlace(offered) });
+  stoodFor.set(control, { surface, offered, key });
   let surfaces = presented.get(offered);
   if (!surfaces) {
     surfaces = new Map();
@@ -525,8 +496,7 @@ function trackContributionControl(
 }
 
 // Takes `control` off what `surface` presents of `offered` under `key`, where it still
-// stands there. A user on it, or dropped from it (`holdFocus`, read and never restored),
-// who follows the entry is asked onto the entry's control wherever its target now is.
+// stands there.
 function untrackContributionControl(
   offered: ContributionSource,
   surface: Surface,
@@ -535,11 +505,8 @@ function untrackContributionControl(
 ) {
   const controls = presented.get(offered)?.get(surface);
   if (controls?.get(key) !== control) return;
-  const stood = stoodFor.get(control);
   controls.delete(key);
   restand(offered, key);
-  if (stood && owedPlace(stood) === "follow" && holdFocus(control))
-    requestControlFocus(offered, key, "return");
 }
 
 /** What a control's Mount takes a contribution's offer, entry or receipt as: the value
@@ -687,12 +654,11 @@ export function contributedControl<Msg>(
 }
 
 /** Whether the user the change dropped from `node`, a contributed control, is placed by
- *  its contribution: by a focus asked for it, which the control that went asks for a
- *  user who follows its entry (`owedPlace`). A surface that would put such a user on
+ *  its contribution, by a focus asked for it. A surface that would put such a user on
  *  something of its own leaves them to it. */
 export function contributionTakesUserFrom(node: Element | null) {
   const stood = node && stoodFor.get(node);
-  return Boolean(stood && owedPlace(stood) === "request");
+  return Boolean(stood && pendingAsk()?.offered === stood.offered);
 }
 
 export function contributionControl(

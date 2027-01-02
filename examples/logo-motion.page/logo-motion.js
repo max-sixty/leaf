@@ -2,7 +2,6 @@ import { cancelAnimation, nextAnimation } from "/runtime/lib/frame-pass.js";
 import {
   applyPose,
   buildLeafSvg,
-  FULL_ONLY_MOMENTS,
   MOMENTS,
   playGesture,
   toneForMoment,
@@ -229,14 +228,9 @@ function startProgress(durationMs, loop = false) {
   state.rafId = nextAnimation(tick);
 }
 
-function setCaptions(moment, config, baseLabel, propLabel) {
+function setCaptions(baseLabel, propLabel) {
   setText(document.getElementById("lm-base-side-caption"), baseLabel);
-  setText(
-    document.getElementById("lm-prop-side-caption"),
-    config.coverage !== "full" && FULL_ONLY_MOMENTS.has(moment)
-      ? "moves in “Every moment”"
-      : propLabel,
-  );
+  setText(document.getElementById("lm-prop-side-caption"), propLabel);
 }
 
 function primeStageAtRest(moment) {
@@ -249,8 +243,6 @@ function primeStageAtRest(moment) {
   for (const svg of state.base) applyPose(svg, moment, BASELINE_CONFIG);
   for (const svg of state.prop) applyPose(svg, moment, config);
   setCaptions(
-    moment,
-    config,
     playGesture(state.base[0], moment, BASELINE_CONFIG).label,
     playGesture(state.prop[0], moment, config).label,
   );
@@ -343,7 +335,7 @@ function triggerMoment(moment, { fromReel = false, advanceWalk = true } = {}) {
   state.propDur = propRes.duration / scene.speed;
   state.isLooping = Boolean(propRes.loop);
 
-  setCaptions(moment, config, baseRes.label, propRes.label);
+  setCaptions(baseRes.label, propRes.label);
 
   startProgress(state.propDur, state.isLooping);
   if (state.isLooping) syncLoopVisibility();

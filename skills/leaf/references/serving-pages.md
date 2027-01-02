@@ -22,6 +22,8 @@ live sample.
 - **When `$ARGUMENTS` asks for `--export`**: finish checks (`SKILL.md`, "Check and
   review"), export into the project's user-files location, and return the `file://` URL
   without starting a server or waiting. Exporting a live page does not end its session.
+- **Linked files**: a link to a bound file (`/files/ID`) needs the page's server, so a copy
+  locks it. Send the file beside the copy.
 - **Privacy**: exports strip all conversation records—threads, attachments, tasks, plan,
   and version notes—but keep everything in page markup and bound data, so remove private
   context before sharing.
@@ -29,10 +31,16 @@ live sample.
 ## For someone else
 
 Whoever holds a page's link can read every Leaf page this machine serves, with its
-questions, threads and unsent words, and act as the user. So when someone else will read a
-page or comment on it, give the user a copy to send as a file, even where they asked for a
-link. With it, write the line or two to send: what it is, what you need to know from its
-reader, and that they answer by replying to that message.
+questions, threads and unsent words, and act as the user. So when someone else will read
+a page or comment on it, give the user a file to send, even where they asked for a link,
+and with it the line or two to send, which says they can just reply in their own words.
+Someone who reads or comments gets a copy. For people who are to answer set questions,
+write a small HTML file. Until its script runs, it is plain text, with no box or button
+around an answer: the questions, and a line asking for the answers in a reply. Its
+script then gives them answers to tap and a button that writes the message they send
+back, with their name in it (“iPhone preview caveat”). The user still has a page of
+their own, to check the questions before they go out and see the answers you add as they
+come back.
 
 ## Address and authentication
 

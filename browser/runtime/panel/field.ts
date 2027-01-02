@@ -8,6 +8,7 @@
    page's box or leaves a reply for no view as a draw takes the reply away
    (`leavesReply`). */
 import { fieldEditor, inPanel, panelNodes, type PanelNodes } from "./panel-nodes.js";
+import { sizeObserver } from "../lib/frame-pass.js";
 import {
   isLocationWithin,
   focusDestination,
@@ -46,7 +47,7 @@ import {
   REPLY_HINT,
   voiceOf,
   voicedNodes,
-  type WordPart,
+  type Words,
   wordsText,
 } from "../base/voice.js";
 import { blurToReading } from "../readings/focus-return.js";
@@ -63,9 +64,10 @@ import {
   comparisonChangesAtom,
 } from "../features/version.js";
 import { actionName } from "../shared/symbols.js";
+import { quotedWords } from "../shared/thread-readings.js";
 import { counted, excerptWords } from "../lib/text-format.js";
 import { sectionsInView } from "../readings/reading-place.js";
-import type { Hint, HintView } from "../records/field-frame.js";
+import type { Hint } from "../records/field-frame.js";
 import type { BoxPress } from "./field-readings.js";
 import {
   atEnd,
@@ -114,7 +116,7 @@ import { NEXT_QUESTION, QUESTION_WALK } from "./question-walk.js";
 import { ThreadWalk } from "./thread-walk.js";
 import { goToWords } from "./page-keys/go-to-state.js";
 import { addressOf, pressesOf } from "./page-keys/touch-controls.js";
-import { statusNodes, type StatusWord } from "./panel-helpers.js";
+import { ledStatusNodes } from "./panel-helpers.js";
 import { LATEST_VERSION_COMMAND, threadByKey, threadTitle } from "./panel-routes.js";
 import { PageModes } from "../dom/page-modes.js";
 import { ThreadActions } from "../records/thread/actions.js";
@@ -443,41 +445,58 @@ export const createField = Effect.fnUntraced(function* (
   );
   const unsaidReady = (get: AtomRead) => (get(readyShownAtom) ? pageWaits(get) : null);
   // The agent's status where it asks the user to act (state/status-copy.ts, `asks`) and
-  // nothing in the panel has said it for `NOTICE_MS`, as while folded or under a draft. The
-  // wait lets a notice pass, and a lost connection come back. Leaf's menu says it too, and
-  // so does an open thread whose own word is how the status begins. Neither the thread nor
-  // the field's one line says whole a status that names a call (`namesCall`). An updated
-  // Leaf's server answers nothing this page reads, which the status takes for a page
-  // offline, so while the reload it needs is owed the peek offers that instead.
-  const openThreadSays = (summary: string, get: AtomRead) => {
+  // nothing in the panel has said it whole for `NOTICE_MS`, as while folded, under a draft,
+  // or in a field whose one line cuts it short. The wait lets a notice pass, and a lost
+  // connection come back. Leaf's menu says it too, and so does an open thread whose own
+  // word is all that Leaf says in the status. An updated Leaf's server answers nothing this
+  // page reads, which the status takes for a page offline, so while the reload it needs is
+  // owed the peek offers that instead.
+  const openThread = (get: AtomRead) => {
     const key = panel.top(get)?.thread;
-    const thread = key ? threadByKey(key, get(threadStateAtom)) : null;
-    const word = thread && threadLeading(thread, get(agentAtom))?.word;
-    return word ? summary.startsWith(wordsText(word)) : false;
+    return key ? threadByKey(key, get(threadStateAtom)) : null;
   };
-  const statusShownAtom = lasting((get) => {
-    const { asks, namesCall, summary } = panelStatus(get);
+  const openThreadSays = (said: Words | undefined, get: AtomRead) => {
+    const thread = openThread(get);
+    const word = thread && threadLeading(thread, get(agentAtom))?.word;
+    return Boolean(word && said && wordsText(said) === wordsText(word));
+  };
+  const statusAsks = (get: AtomRead) => {
+    const { asks, summaryParts } = panelStatus(get);
     return (
       asks &&
       !get(reloadOwedAtom) &&
       !panel.shows("menu", get) &&
-      (namesCall ||
-        (!openThreadSays(summary, get) &&
-          !(shows(get) && get(reading).says === "status" && pageWaits(get) === null)))
+      !openThreadSays(summaryParts[0], get)
     );
+  };
+  const fieldSaysStatus = (get: AtomRead) =>
+    shows(get) && get(reading).says === "status" && pageWaits(get) === null;
+  const statusUnsaidAtom = lasting((get) => statusAsks(get) && !fieldSaysStatus(get));
+  const statusInFieldAtom = lasting((get) => statusAsks(get) && fieldSaysStatus(get));
+  // Read from the words' box, which takes a new size as they start or stop being cut.
+  const statusCutAtom = Atom.make((get): boolean => {
+    const words =
+      get(statusInFieldAtom) &&
+      fieldEditor(PAGE_BOX)?.querySelector(".lf-compose-placeholder-words");
+    if (!words) return false;
+    const sized = sizeObserver(() =>
+      get.setSelf(words.scrollWidth > words.clientWidth),
+    );
+    sized.observe(words);
+    get.addFinalizer(() => sized.disconnect());
+    return false;
   });
   // What the user did that waits to send leads it at once, where the user can't see the
-  // page field's words and the open thread doesn't say so.
+  // page field's words and no message of the open thread says so.
   const unsaidStatus = (get: AtomRead) => {
-    const status = get(statusShownAtom) ? panelStatus(get).summaryParts : [];
+    const rest =
+      get(statusUnsaidAtom) || get(statusCutAtom) ? panelStatus(get).summaryParts : [];
     const unsent =
       get(unsentAtom) &&
       !(shows(get) && !panel.top(get)?.thread) &&
-      !openThreadSays(WAITING_TO_SEND.text, get)
-        ? separated([WAITING_TO_SEND], status.length > 0)
-        : [];
-    const words = [...unsent, ...status];
-    return words.length ? words : null;
+      !openThread(get)?.workflows.some((workflow) => workflow.unsent);
+    const lead = unsent ? separated([WAITING_TO_SEND], rest.length > 0) : [];
+    return lead.length || rest.length ? { lead, rest } : null;
   };
   // A staying error whenever the empty field isn't already showing it (panel.ts,
   // `peekProps`).
@@ -678,7 +697,9 @@ export const createField = Effect.fnUntraced(function* (
             ? pressReading(error.press, get)
             : null,
       },
-      selected: picked ? `“${excerptWords(picked.quote, 60)}”` : (held?.label ?? null),
+      selected: picked
+        ? `“${excerptWords(quotedWords(picked), 60)}”`
+        : (held?.label ?? null),
       notice: notice && {
         message: notice.message,
         press:
@@ -732,22 +753,6 @@ export const createField = Effect.fnUntraced(function* (
     return word ? hint(voicedNodes, word) : null;
   }
 
-  // The words a hint says, as its editor draws them from the hint's data (`fieldHint`,
-  // `replyTurn`): each drawing is one function for the panel's life, so a paint that
-  // gives equal data draws nothing.
-  const standingNodes: HintView<{
-    standing: readonly WordPart[];
-    rest: readonly StatusWord[];
-  }> = (h, { standing: lead, rest }) => [
-    lead.length
-      ? h.span
-          .key("standing")
-          .class("lf-fp-status-prefix")
-          .children(statusNodes(h, lead))
-      : null,
-    ...statusNodes(h, rest),
-  ];
-
   // A field's empty words (records/comment-field.js, `hint`), and the
   // marks on its editor of whose reading they are, so the face the theme gives that
   // reading changes in the same draw as the words (floating-panel.css). Words all one
@@ -768,13 +773,13 @@ export const createField = Effect.fnUntraced(function* (
   // reaches the native placeholder inside the editor's closed tree: the status, with
   // where the user stands drawn apart before it, so the ink a status that asks wears
   // stays the status's (floating-panel.css). The editor draws them from their data
-  // (`standingNodes`). Null, for no words, leaves the native placeholder.
+  // (`ledStatusNodes`). Null, for no words, leaves the native placeholder.
   function fieldHint({ says, words, lead }: FieldReading): Hint | null {
     if (!wordsText(words)) return null;
     const parts = [words].flat();
     const leadParts = says === "status" ? lead : [];
-    return hint(standingNodes, {
-      standing: leadParts,
+    return hint(ledStatusNodes, {
+      lead: leadParts,
       rest: parts.slice(leadParts.length),
     });
   }

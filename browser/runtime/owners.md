@@ -169,6 +169,7 @@ where a package answers with the browser's own call instead.
 | Whether a name and value stand as one non-empty CSS custom-property declaration                            | `lib/css-property.js` `declaresCustomProperty`                                            |
 | A number that names an object in a key built of strings, the same at every ask                             | `base/ids.js` `objectIds`                                                                 |
 | Which of this tab's gestures still wait for their POST's answer                                            | `state/semantic-state.js` `sendingAtom`                                                   |
+| Whether anything the user did here can't get through to the log now                                        | `state/semantic-state.js` `unsentAtom`                                                    |
 | What the floating panel's empty field says, for how long, and what its end offers                          | `panel/field-readings.js` `readField`                                                     |
 | Who says a word a seat shows about the work, and the face it says it in                                    | `base/voice.js` `agentText`, `leafText`, `voicedNodes`                                    |
 | Words as a label reads them, a count with its noun, and a label opening a sentence                         | `lib/text-format.js` `labelWords`, `counted`, `capitalized`                               |
@@ -189,6 +190,7 @@ where a package answers with the browser's own call instead.
 | Whose turn a thread is, where it stands and its leading record's word                                      | `records/thread/workflow.js` `threadLeading`                                              |
 | A thread's word, which Threads states as its status                                                        | `records/thread/workflow.js` `threadWord`                                                 |
 | What a thread's margin entry and Page Map row say of it: its line, turn and receipt                        | `features/margin-model.js` `threadMarks`                                                  |
+| The symbol and word an item wears in the margin and the Page Map                                           | `features/margin-model.js` `itemFace`                                                     |
 | A tooltip's face, place and waits, and the words a control's box cuts short                                | `shared/tooltip.js` `tooltip`, `placedTip`, `titleWhereCut`                               |
 | What a tooltip asks of the page: whether it may open, and the keys that press its control                  | `shared/tooltip.js` `TooltipReading`                                                      |
 | The place a link into the page names, and what the card it opens shows                                     | `annotations/place-preview.js` `linkedPlace`, `readPlace`                                 |
@@ -228,7 +230,7 @@ where a package answers with the browser's own call instead.
 | What names the part of the page or a message a node stands in, and where a heading's part ends             | `records/thread/placement.js` `partOver`, `headingAfter`                                  |
 | Which element a heading titles                                                                             | `readings/addressable-names.js` `titledElement`                                           |
 | A document's outline, and the last heading before a node in a container                                    | `readings/passages.js` `documentOutline`, `headingBefore`, `headed`                       |
-| Whether a framed page may notify its embedding host, and sending it a message                              | `base/embed-host.js` `embedParentOrigin`, `notifyParent`, `parentFocusAtom`               |
+| Whether a framed page may notify its host, sending it a message, and what the host asks of it              | `base/embed-host.js` `embedParentOrigin`, `notifyParent`, `parentFocusAtom`, `landingDue` |
 | The page's words as one walk: its reading, what changed, and a drain for the task that changed them        | `readings/passages.js` `PageWalk`                                                         |
 | The page's whole log and the server's reading of its turns, for a page view                                | `panel/page-views/page-history.js` `pageLogAtom`                                          |
 | Which of the page's passages have been on the user's screen, and in which wording                          | `panel/page-views/unseen-history.js` `unseenAtom`                                         |

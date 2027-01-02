@@ -88,10 +88,7 @@ listeners in bubble.
 ## Escape
 
 Escape closes one step of the current interaction and lands the user on that step's
-parent. Both depend on what is open now, never on the route that opened it, but for a user
-who went into Leaf's chrome from a widget that has keys: leaving the chrome lands them
-back in that widget while it is in view, so its keys go on
-(`readings/focus-return.ts`, `widgetLeft`). There is one
+parent. Both depend on what is open now, never on the route that opened it. There is one
 order of what closes next (`key-reading.ts`): what stands over the user, then the focused
 control's own step, then steps inside the surface the user is in, then the surface,
 then the surfaces open beside it and the page's own steps, in the order of `PLACES`.
@@ -115,11 +112,12 @@ press there is no last step, so back leaves the page.
 - A surface's own state, such as Threads' search, clears before the surface closes.
   Page-side selections, targets and margin rows coexist beside a view the floating
   panel opens, and focus decides which answers first.
-- An anchored comment box returns to its element, a find box to its panel, and a layer
-  opened from the floating panel's menu to the panel. A reply box returns to its thread,
-  or to the widget with keys that the user went straight to it from. One who was on a
-  question returns to its thread, where the question's keys still answer it. Send leaves
-  a box for its thread (`records/thread/landing.ts`).
+- An anchored comment box returns to its element, a reply box to its thread, a find box to its panel,
+  and a layer opened from the floating panel's menu to the panel. Send leaves a box for
+  its thread as Escape does (`records/thread/landing.ts`).
+- A view of the floating panel returns to the page: to the widget whose keys the user was
+  using as the view opened, while it is in view, so those keys go on
+  (`panel/panel-nav.ts`, `leavePanel`), else to where they read.
 - A selected destination, such as a thread, a question or a heading, steps back to the
   document through `blurToReading` (`readings/focus-return.ts`), landing beside it while it is in
   view, else on the visible block, not on the control that opened it, so Tab carries on

@@ -18,7 +18,7 @@ import { Atom, AtomRegistry, Effect, Equal } from "/vendor/effect-ui.js";
 import type { AtomRead } from "../base/state-atom.js";
 import { type Arrival, landingNode } from "../dom/arrival-plan.js";
 import { isLocationWithin, onLocationChange } from "../dom/focus.js";
-import { leaveChrome } from "../readings/focus-return.js";
+import { blurToReading } from "../readings/focus-return.js";
 import { focusElement, typesText } from "../dom/focus-targets.js";
 import {
   clippedPlace,
@@ -70,7 +70,8 @@ export const createPanelKeys = Effect.fnUntraced(function* (
   // with nothing open, the page's own foot of the ladder takes the user from the panel
   // back onto the page. Each step is a command of its own, so a press names the step it
   // was read for. Putting a view away returns a user in it to the page, where the view's
-  // thread or list took them from: let go before clearing the trail so `onLetGo` still
+  // thread or list took them from, or to the widget it interrupted (panel-nav.js,
+  // `leavePanel`): let go before clearing the trail so `onLetGo` still
   // reads the open thread's page place. A user on the page stays on what they hold, which
   // the page's own Escape lets go of next (page-keys/page.ts).
   function escape(get: AtomRead): Key | null {
@@ -80,14 +81,14 @@ export const createPanelKeys = Effect.fnUntraced(function* (
       run: () => unknown,
       keyOnly = false,
     ): Key => [{ command, title, keys: ["Escape"], does: "runs", keyOnly }, run];
-    const leaving = (run: () => unknown) => () => {
-      if (inPanel(read)) leaveChrome(read);
+    const leaving = (leave: () => void, run: () => unknown) => () => {
+      if (inPanel(read)) leave();
       run();
     };
     const top = panel.top(get);
     if (!top)
       return panel.row(get).overFold
-        ? step("panel.popover.close", "close comment field", leaving(panel.collapseRow))
+        ? step("panel.popover.close", "close comment field", leaving(blurToReading, panel.collapseRow))
         : null;
     // The field's search, the menu's or Threads', clears its words first; then, empty,
     // the menu's closes the menu and Threads' returns to Threads, as a find box returns
@@ -118,7 +119,7 @@ export const createPanelKeys = Effect.fnUntraced(function* (
     return step(
       "panel.view.close",
       `close ${nav.viewTitle(top, get)}`,
-      leaving(nav.closePanel),
+      leaving(nav.leavePanel, nav.closePanel),
       backToList,
     );
   }

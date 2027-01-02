@@ -108,25 +108,40 @@ test(
     await expect(probe).toBeFocused();
     await pressed("1");
     let count = 1;
-    const comesBack = (...keys: string[]) =>
+    const comesBack = (keys: string[], escapes = 1) =>
       test.step(keys.join(" "), async () => {
         for (const key of keys) await page.keyboard.press(key);
         await expect(probe).not.toBeFocused();
-        await page.keyboard.press("Escape");
+        for (let n = 0; n < escapes; n++) await page.keyboard.press("Escape");
         await expect(probe).toBeFocused();
         await pressed(`${++count}`);
       });
-    await comesBack("c");
-    await comesBack("?");
-    await comesBack("/");
-    await comesBack("g", "Shift+T");
-    // With a thread about the widget, `c` opens that thread's reply box.
+    await comesBack(["c"]);
+    await comesBack(["?"]);
+    await comesBack(["/"]);
+    await comesBack(["g", "Shift+T"]);
+
+    await test.step("Threads, from a button the widget has drawn anew", async () => {
+      await page.getByRole("button", { name: "Count", exact: true }).click();
+      await expect(probe.locator("output")).toHaveText(`${++count}`);
+      await pressed(`${++count}`);
+      await page.keyboard.press("g");
+      await page.keyboard.press("Shift+T");
+      await expect(page.locator(".lf-fp-view")).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(page.locator(".lf-fp-view")).toBeHidden();
+      await pressed(`${++count}`);
+    });
+
+    // With a thread about the widget, `c` opens that thread's reply box, which steps back
+    // to the thread first.
+    await probe.focus();
     await appendComment(served, "About the counter.", {
       anchor: { element: "probe" },
     });
     await expect(page.getByRole("button", { name: /^Thread, / })).toBeVisible();
-    await comesBack("c");
-    await comesBack("t");
+    await comesBack(["t"]);
+    await comesBack(["c"], 2);
   },
 );
 

@@ -220,7 +220,7 @@ const handedOver = (params: {
     const message =
       subject.kind === "thread"
         ? turnMessage(source)
-        : thread !== null && "id" in subject
+        : thread !== null
           ? (holdingMessage?.get(subject.id) ?? null)
           : null;
     const opened = updateTask(source.id, subject, thread, message);
@@ -461,7 +461,6 @@ export class WorkReading {
   private _threads: ReadonlyMap<string, FoldedThread> | undefined;
   private _thread: ThreadMarkupReading | undefined;
   private _memberships: ReadonlyMap<string, ReadonlyArray<string>> | undefined;
-  private _threadQuestions: ReadonlyArray<QuestionRecord> | undefined;
   private _questions: RecordCollection<QuestionRecord> | undefined;
   private _handover: Handoff | undefined;
   private _steps: ReadonlyMap<string, ReadonlyArray<string>> | undefined;
@@ -526,21 +525,17 @@ export class WorkReading {
     ));
   }
 
-  get threadQuestions(): ReadonlyArray<QuestionRecord> {
-    return (this._threadQuestions ??= threadQuestionReadings(
-      this.events,
-      this.registry,
-      this.threads,
-      this.thread,
-    ));
-  }
-
   get questions(): RecordCollection<QuestionRecord> {
     if (this._questions === undefined) {
       const records = [
         ...(this.page !== null ? pageQuestions(this.page, this.threads) : []),
-        ...this.threadQuestions,
-      ].map((record) => ({ ...record }));
+        ...threadQuestionReadings(
+          this.events,
+          this.registry,
+          this.threads,
+          this.thread,
+        ),
+      ];
       applyTaskGates(records, this.log.openOwnTasks);
       this._questions = collection(records);
     }

@@ -36,25 +36,8 @@ export interface CssLocation {
   readonly column: number;
 }
 
-export interface CssFinding {
-  readonly code: "css-syntax" | "css-dropped";
-  readonly severity: "error" | "warning";
-  readonly values: {
-    readonly sheet: string;
-    readonly row: number;
-    readonly column: number;
-    readonly message: string;
-  };
-  readonly text: string;
-}
-
-export interface CssCounts {
-  readonly bytes: number;
-  readonly rules: number;
-  readonly declarations: number;
-  readonly inline_styles: number;
-  readonly important: number;
-}
+export type CssFinding = ReturnType<typeof formatCssFinding>;
+export type CssCounts = ReturnType<typeof analyzeCss>["counts"];
 
 interface CssQualifiedRule {
   readonly type: "qualified-rule";
@@ -581,9 +564,9 @@ const formatCssFinding = (
   sheet: string,
   loc: CssLocation,
   message: string,
-): CssFinding => ({
+) => ({
   code,
-  severity: code === "css-syntax" ? "error" : "warning",
+  severity: code === "css-syntax" ? ("error" as const) : ("warning" as const),
   values: { sheet, row: loc.row, column: loc.column, message },
   text:
     code === "css-dropped"

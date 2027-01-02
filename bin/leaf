@@ -123,7 +123,7 @@ fi
 # No hook but the one before a `leaf` command makes the state home.
 case "$*" in
 "hook "*" --before-leaf") ;;
-"hook "*) [ -d "${XDG_STATE_HOME:-$HOME/.local/state}/leaf" ] || exit 0 ;;
+"hook "* | session-end*) [ -d "${XDG_STATE_HOME:-$HOME/.local/state}/leaf" ] || exit 0 ;;
 esac
 case "$*" in
 "hook "*" --pages" | "hook "*" --watch")

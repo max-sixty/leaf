@@ -489,7 +489,7 @@ describe("source/vocabulary runtime contracts", () => {
         yield* writePage(modDir, {
           files: {
             "page/registry.json": JSON.stringify({ "lf-local": stateful("lf-local") }),
-            "page/widgets/lf-local.js": "export function upgrade() {}\n",
+            "page/widgets/lf-local.js": "export default null;\n",
           },
         });
         const first = yield* withActivatedPage(modDir, ({ held, activeReading }) =>
@@ -544,18 +544,14 @@ describe("source/vocabulary runtime contracts", () => {
         // 2. Adding & editing page/widgets/lf-options.js updates candidate & sourceStamp.
         const stamp0 = yield* sourceStamp(reused);
         const optMod = "page/widgets/lf-options.js";
-        yield* writeFile(reused, optMod, "export function upgrade() {}\n");
+        yield* writeFile(reused, optMod, "export default null;\n");
         const stamp1 = yield* sourceStamp(reused);
         assert.notStrictEqual(stamp1, stamp0);
         assert.strictEqual(
           (yield* readPageCandidate(reused))!.registry[MODULES]["lf-options"],
           optMod,
         );
-        yield* writeFile(
-          reused,
-          optMod,
-          "export function upgrade() { return true; }\n",
-        );
+        yield* writeFile(reused, optMod, "export default true;\n");
         assert.notStrictEqual(yield* sourceStamp(reused), stamp1);
 
         // 3. Fresh unchanged activation reads zero layer CSS files; held skips checkSource.

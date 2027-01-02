@@ -4,8 +4,10 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Page } from "playwright/test";
 import { dispatchTouch, openDevtools, writeField } from "../harness/actions.ts";
+import { enterDesignMode, legendIds } from "../browser/aim/helpers.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import {
+  expectDesignMode,
   openPage,
   rendered,
   sending,
@@ -40,6 +42,20 @@ test("each filter counts what a press leaves, and a comment brings its filters b
   const served = await serve.authored("data-explorer", { log: false });
   await openPage(page, served.baseUrl);
   const { explorer, showing, value } = explorerOn(page);
+
+  await test.step("Design mode names the page's parts, and none of the charts' bars", async () => {
+    await enterDesignMode(page);
+    expect(await legendIds(page)).toEqual([
+      "explorer",
+      "explorer-top",
+      "explorer-lede",
+      "planets",
+      "explorer-about",
+      "explorer-numbers",
+    ]);
+    await page.keyboard.press("Escape");
+    await expectDesignMode(page, false);
+  });
 
   await test.step("a range set by keyboard starts from Earth's own bar", async () => {
     for (const [field, steps] of [

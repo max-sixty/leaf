@@ -318,16 +318,8 @@ export function applicationLayer({
           return delivery;
         },
         threadActions: acts,
-        commands: {
-          reply: { actions: acts },
-          reaction: { actions: acts },
-          resolution: {
-            actions: acts,
-            undo,
-            scope: yield* Effect.scope,
-          },
-          showTask,
-        },
+        showTask,
+        resolution: { undo, scope: yield* Effect.scope },
       });
       // The outlet the open box stands in, by the id its element wears.
       declareOutletSide((get) => get(commentOfferAtom)?.outlet ?? null);

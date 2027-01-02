@@ -39,7 +39,6 @@ import {
   inUi,
   inChrome,
   answersShows,
-  generatedOver,
   isWidgetTag,
   standInsFor,
   widgetDataOf,
@@ -487,17 +486,10 @@ export function designPressAt(target: Node | null) {
 
 export const ADDRESSABLE = '[id]:not(.lf-ui):not([id^="lf-"])';
 
-// An id a widget gave something it drew isn't the author's, and the next drawing may not
-// have it. A widget makes what it draws a durable coordinate by declaring it, as a datum
-// or a visual part. Nor is an id a renderer minted inside a declared visual.
+// Generated visual descendants are not authored addressables even when their renderer minted
+// ids. Only the registered visual-part route may turn them into durable coordinates.
 export function isAddressable(at: Element) {
-  if (
-    !at.matches(ADDRESSABLE) ||
-    inChrome(at) ||
-    inUi(at) ||
-    generatedOver(at, null) ||
-    settledAway(readAtom, at)
-  )
+  if (!at.matches(ADDRESSABLE) || inChrome(at) || inUi(at) || settledAway(readAtom, at))
     return false;
   const visual = declaredVisualSelector();
   return !(visual && at.parentElement && closestAcross(at.parentElement, visual));
@@ -725,7 +717,7 @@ export function anchorForPassage(
       ? anchorForDatum(last, { from: firstKey })
       : null;
   if (projected && !quote) return projected;
-  const addressable = addressableAt(holder);
+  const addressable = closestAcross(holder, ADDRESSABLE);
   const section = addressable && builtIn(addressable, "id");
   if (!quote) return section === null ? null : { element: section };
   // Other words on both sides of a part's edge stand in no one reading, and no copy of

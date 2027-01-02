@@ -180,6 +180,8 @@ const drawStatic = Effect.fn("exporting.drawStatic")(
       Effect.fail(new RefusedError({ reason: `The page didn't draw: ${err.message}` })),
     PlaywrightOpError: (err) =>
       Effect.fail(new RefusedError({ reason: `The page didn't draw: ${err.message}` })),
+    ProbeTimeoutError: (err) =>
+      Effect.fail(new RefusedError({ reason: `The page didn't draw: ${err.message}` })),
   }),
 );
 

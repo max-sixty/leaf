@@ -930,7 +930,7 @@ for (const [where, source, scrolls] of [
               const cs = gcs.call(window, a);
               chain.push(`${a.tagName}${a.className ? "." + String(a.className).split(" ")[0] : ""}{ct=${cs.containerType},w=${(a as HTMLElement).clientWidth},fh=${cs.getPropertyValue("--lf-full-height")}}`);
             }
-            const theme = [...document.querySelectorAll('link[rel="stylesheet"], style')].map((n) => { try { return `${n.tagName}:${(n as HTMLLinkElement).sheet ? (n as HTMLLinkElement).sheet!.cssRules.length : "nosheet"}`; } catch { return `${n.tagName}:x`; } }).join(",");
+            const theme = [...document.querySelectorAll('link[rel="stylesheet"], style')].map((n) => { try { return `${n.tagName}${(n as HTMLElement).dataset["probe"] ? "(" + (n as HTMLElement).dataset["probe"] + ")" : ""}:${(n as HTMLLinkElement).sheet ? (n as HTMLLinkElement).sheet!.cssRules.length : "nosheet"}`; } catch { return `${n.tagName}:x`; } }).join(",");
             log.push(`${at()} CHAIN main{display=${ms?.display},fh=${ms?.getPropertyValue("--lf-full-height")},bs=${ms?.blockSize}} ih=${innerHeight} iw=${innerWidth} sheets=${theme} :: ${chain.join(" < ")}`);
             log.push(`${at()} GCS body overflowY=${style.overflowY} full=${style.getPropertyValue("--lf-full-height")} role=${pane?.getAttribute("data-lf-reading-role")} connected=${el.isConnected} h=${(el as HTMLElement).clientHeight}/${el.scrollHeight} html=${[...document.documentElement.attributes].map((a) => a.name + "=" + a.value.slice(0, 20)).join(",")}`);
           }
@@ -952,6 +952,30 @@ for (const [where, source, scrolls] of [
                 log.push(`${at()} ADDED ${n.tagName}.${n.className}`);
           }
         }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-lf-scroll"] });
+        // PROBE (#13146): the life of every stylesheet link, to tell a late sheet from a replaced node.
+        let links = 0;
+        const sheetState = (n: HTMLLinkElement) => {
+          try { return n.sheet ? `rules=${n.sheet.cssRules.length}` : "nosheet"; } catch { return "x"; }
+        };
+        const tagLink = (n: HTMLLinkElement, how: string) => {
+          if (n.dataset["probe"]) return;
+          n.dataset["probe"] = `${how}#${++links}`;
+          log.push(`${at()} LINK+ ${n.dataset["probe"]} ${n.getAttribute("href")?.replace(/^.*\//, "")} media=${n.media} ${sheetState(n)} rs=${document.readyState}`);
+          for (const ended of ["load", "error"])
+            n.addEventListener(ended, () => log.push(`${at()} LINK-${ended} ${n.dataset["probe"]} ${sheetState(n)} connected=${n.isConnected}`), { once: true });
+        };
+        new MutationObserver((records) => {
+          for (const r of records) {
+            for (const n of r.addedNodes) if (n instanceof HTMLLinkElement && n.rel === "stylesheet") tagLink(n, document.readyState === "loading" ? "parsed" : "added");
+            for (const n of r.removedNodes) if (n instanceof HTMLLinkElement && n.rel === "stylesheet") log.push(`${at()} LINK- ${n.dataset["probe"]} ${sheetState(n)}`);
+          }
+        }).observe(document, { subtree: true, childList: true });
+        document.addEventListener("DOMContentLoaded", () => {
+          for (const n of document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')) tagLink(n, "dcl");
+          log.push(`${at()} DCL links=${[...document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')].map((n) => `${n.dataset["probe"]}:${sheetState(n)}`).join(",")}`);
+        });
+        const navEntry = () => performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
+        addEventListener("load", () => log.push(`${at()} LOAD nav=${navEntry()?.type}`));
       });
       await openPage(page, (await serveHeldOnReload(serve, source)).url);
       const line = page.locator("p", { hasText: "Line 30." });

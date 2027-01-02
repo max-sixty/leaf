@@ -789,6 +789,7 @@ export const mountDocument = <Provided = never>(
         Effect.gen(function* () {
           const registry = yield* AtomRegistry.AtomRegistry;
           const history = yield* History;
+          const serverClient = yield* ServerClient;
           return yield* mountRoot(
             LeafRoot,
             { ...props, waiting: registry.get(waitingAtom) },
@@ -800,7 +801,7 @@ export const mountDocument = <Provided = never>(
               // checkpoint is read first, while the words the user typed still stand.
               fallback: (_failure, h) => {
                 history.holdCheckpoint();
-                queueMicrotask(() => history.reloadAt(new URL(location.href)));
+                queueMicrotask(() => serverClient.reloadDocument());
                 return h.span;
               },
             },

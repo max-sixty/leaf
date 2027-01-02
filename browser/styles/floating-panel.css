@@ -151,9 +151,9 @@
     left: var(--lf-fp-left);
     width: var(--lf-fp-width);
   }
-  /* The card draws its own hairline and lift directly (`box-shadow` rather than `filter`
-     so `position: fixed` descendants such as the attachment shelf stay viewport-anchored).
-     It isolates the z-indexes of what it holds so glyphs raised over their press's disc
+  /* The card draws its own hairline, an outline, and its lift, a `box-shadow` rather than
+     a `filter` so that `position: fixed` descendants such as the attachment shelf stay
+     viewport-anchored. It isolates the z-indexes of what it holds so glyphs raised over their press's disc
      never stack over the Leaf menu.
 
      The panel looks the same whether or not the page has the keys (the maintainer's

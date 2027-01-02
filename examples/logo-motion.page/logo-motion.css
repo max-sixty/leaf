@@ -229,18 +229,16 @@
   display: grid;
   place-items: center;
   background: var(--lf-card);
-  box-shadow:
-    0 0 0 1px var(--lf-rule),
-    var(--lf-raise-1);
+  outline: 1px solid var(--lf-rule);
+  box-shadow: var(--lf-raise-1);
   transition:
     background-color 180ms ease,
-    box-shadow 180ms ease;
+    outline-color 180ms ease;
 }
 .lm-folded-tile[data-cleared="true"] {
   background: var(--lf-ok-tint);
-  box-shadow:
-    0 0 0 1px var(--lf-ok),
-    var(--lf-raise-1);
+  outline: 1px solid var(--lf-ok);
+  box-shadow: var(--lf-raise-1);
 }
 .lm-folded-tile .lm-svg {
   width: 19px;
@@ -310,9 +308,8 @@
   padding: 4px 10px 4px 12px;
   border-radius: 12px;
   background: var(--lf-card);
-  box-shadow:
-    0 0 0 1px var(--lf-rule),
-    var(--lf-raise-1);
+  outline: 1px solid var(--lf-rule);
+  box-shadow: var(--lf-raise-1);
   color: var(--lf-ink);
   font: var(--lf-font-small);
 }

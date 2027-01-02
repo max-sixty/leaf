@@ -321,14 +321,13 @@ lf-shot::before,
 .lf-shotcomparison,
 .lf-shotviewport,
 .lf-shotpixels {
+  box-sizing: content-box;
+  border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
-  box-shadow:
-    0 0 0 1px var(--lf-rule),
-    var(--lf-raise-1);
+  box-shadow: var(--lf-raise-1);
 }
 .lf-shotframe {
   inline-size: calc(var(--lf-shot-frame-width) + 2px);
-  border: 1px solid transparent;
 }
 @media screen {
   .lf-shotview[data-lf-shot-mode="pair"] .lf-shotframe {
@@ -468,35 +467,14 @@ lf-shot::before,
   user-select: none;
 }
 .lf-shotcomparison .lf-shotviewport {
+  border: 0;
+  border-radius: var(--lf-r-in);
   box-shadow: none;
 }
 /* The slider and the pixel view each wear the media frame's ring round the whole
-   picture, so each is the picture's size and stands in the room the canvas keeps round
-   it for that ring (`+ 2px`, above). The captures fill the slider: a window wears no
-   ring of its own there, and its frame keeps no room for one, since room inside the
-   ring would stand a strip of the slider's ground between the ring and the picture. */
+   picture, in the room the canvas keeps for that ring (`+ 2px`, above). The captures
+   fill the slider, so a window wears no ring of its own there. */
 @media screen {
-  .lf-shotcomparison,
-  .lf-shotpixels {
-    margin: 1px;
-  }
-  @media (forced-colors: active) {
-    .lf-shotcomparison,
-    .lf-shotviewport,
-    .lf-shotpixels {
-      border: 1px solid CanvasText;
-    }
-    .lf-shotcomparison,
-    .lf-shotpixels {
-      margin: 0;
-    }
-    .lf-shotviewport {
-      box-sizing: border-box;
-    }
-    .lf-shotcomparison .lf-shotviewport {
-      border: 0;
-    }
-  }
   /* Each window is its share of the slider, so a comment's brackets on one picture close
      on what shows of it. The picture inside keeps the slider's width, held at its own
      edge. The windows meet at the divider, where the other picture would cover a bracket
@@ -506,7 +484,6 @@ lf-shot::before,
   }
   .lf-shotcomparison .lf-shotframe {
     inline-size: auto;
-    border: 0;
   }
   .lf-shotcomparison .lf-shotviewport {
     display: flex;
@@ -775,6 +752,7 @@ lf-shot::before,
   .lf-shotimage,
   .lf-shotplane {
     display: block;
+    box-sizing: border-box;
     inline-size: 100%;
     block-size: auto;
     aspect-ratio: auto;

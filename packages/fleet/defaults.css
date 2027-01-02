@@ -951,18 +951,8 @@ lf-fleet {
     display: flex;
     flex-wrap: wrap;
     /* Clear of the mark on a picked choice's corner. */
-    --lf-fleet-mark: round(1.25em, 1px);
     gap: var(--lf-sp-3);
-    margin-block: calc(var(--lf-fleet-mark) / 2) var(--lf-sp-2);
-  }
-
-  /* Before the choice's words the mark would widen it and move the choices after it, so
-     it stands on the corner, as a picked option's does on its page. */
-  .lf-fleet-choices .lf-picked {
-    position: absolute;
-    inset-block-start: calc(var(--lf-fleet-mark) / -2);
-    inset-inline-start: calc(var(--lf-fleet-mark) / -2);
-    margin: 0;
+    margin-block: round(0.625em, 1px) var(--lf-sp-2);
   }
 
   @container lf-fleet-goals (width >= 40rem) {

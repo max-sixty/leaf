@@ -474,6 +474,48 @@ test("a copy's forms keep their words and say how to answer", async ({
   }
 });
 
+test(
+  "a copy's ages follow its reader's clock, and a static one says no date twice",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ browser, isolatedSession: session, serve }) => {
+    const DAY = 86_400_000;
+    const day = new Date().toISOString().slice(0, 10);
+    // Noon, so that no day ends while the test runs.
+    const now = Date.parse(`${day}T12:00:00Z`);
+    const served = await serve(
+      leafPage(
+        "Checklist",
+        `<h1>Checklist</h1><h2 id="beside">${day} <lf-age datetime="${day}"></lf-age></h2>` +
+          `<p id="inside"><lf-age datetime="${day}">${day}</lf-age></p>` +
+          `<p id="ran"><lf-age datetime="${new Date(now).toISOString()}"></lf-age></p>`,
+      ),
+    );
+    const copy = await exportPage(session, served.pageDir, "copy.html", {
+      runtime: true,
+    });
+    const context = await browser.newContext({ timezoneId: "UTC" });
+    const page = await context.newPage();
+    // Opened two days after it was saved, and left open for a day.
+    await page.clock.install({ time: now + 2 * DAY });
+    await page.goto(copy.docUrl, { waitUntil: "load" });
+    await waitUntilReady(page);
+    await expect(page.locator("#beside lf-age time")).toHaveText("2 days ago");
+    await expect(page.locator("#ran lf-age time")).toHaveText("2d ago");
+    await page.clock.fastForward(DAY);
+    await expect(page.locator("#beside lf-age time")).toHaveText("3 days ago");
+    await expect(page.locator("#ran lf-age time")).toHaveText("3d ago");
+
+    const { page: still } = await openStatic(
+      browser,
+      session,
+      served.pageDir,
+      "static.html",
+    );
+    await expect(still.locator("#beside")).toHaveText(day);
+    await expect(still.locator("#inside")).toHaveText(day);
+  },
+);
+
 test("a control that only a script answers is shut and says why in a copy", async ({
   browser,
   isolatedSession: session,

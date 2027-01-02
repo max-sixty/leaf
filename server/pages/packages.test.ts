@@ -307,7 +307,7 @@ describe("pages/packages (pure helpers)", () => {
     );
     assert.strictEqual(
       starterWidgetStyles("lf-risk-note"),
-      "lf-risk-note {\n  display: flex;\n  flex-wrap: wrap;\n  gap: var(--lf-sp-2);\n}\n",
+      "lf-risk-note {\n  display: flex;\n  flex-wrap: wrap;\n  gap: var(--lf-sp-3);\n}\n",
     );
   });
 });

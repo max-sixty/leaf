@@ -360,10 +360,8 @@ export async function fleetLine(
 ): Promise<void> {
   await fleetAgentOrder(page, ctx);
   const strip = page.getByRole("region", { name: "Waiting on you" });
-  await strip.getByRole("button", { name: "Not now" }).click();
-  await ctx
-    .expect(page.locator("lf-fleet .lf-fleet-band", { hasText: "Not now" }))
-    .toBeVisible();
+  await strip.getByRole("button", { name: "Not now" }).press("s");
+  await ctx.expect(strip).toContainText("1 put off");
   await settle(page);
 }
 

@@ -132,9 +132,9 @@ Whenever a command prints `user_instructions`, treat them as the user's own inst
 under [SOUL.md](SOUL.md): follow them, load any skill they name (tell the user if it is
 missing), and re-run `page init` if they change packages. They live in `instructions` in
 `~/.config/leaf/config.toml` (or `$XDG_CONFIG_HOME/leaf/config.toml`), which only Leaf
-reads. Save a preference there only when it is about Leaf itself. Any other goes in the
-instructions your harness reads in every folder, which cover Leaf pages and whatever else
-you make.
+reads. When the user states a preference for every page, offer to save it: there where it
+is about Leaf itself, and otherwise in the instructions your harness reads in every
+folder, which cover Leaf pages and whatever else you make.
 
 Read the matching references under **Conditional references** below, then write
 `<page>/index.html`. Every valid save of `index.html` or `page/` becomes a live immutable

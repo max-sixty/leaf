@@ -14,7 +14,8 @@
    of JSON values or a JSON value. */
 import kernel from "../kernel-registry.json" with { type: "json" };
 
-const { collapse, blocks, context, phrasing, closing, opening } = kernel.$passages;
+const { collapse, blocks, context, phrasing, silent, closing, opening } =
+  kernel.$passages;
 // How a page turns into text (as in server/source/passages.ts): a run of these
 // characters is one space, each of these tags is one block, and an anchor starts with
 // this much context on each side of its quote. Escaped, since a character class gives
@@ -28,6 +29,8 @@ export const COLLAPSE = new RegExp(`[${COLLAPSE_CHARS}]+`, "g");
 export const TEXT_BLOCK = blocks.join(",");
 // The elements a line of words runs through (`$passages.phrasing`).
 export const PHRASING = new Set(phrasing);
+// The elements whose text is none of the page's words (`$passages.why-silent`).
+export const SILENT = new Set(silent);
 export const CONTEXT = context;
 // The marks no shown space stands before (`CLOSING`) or after (`OPENING`) at an edge
 // (`$passages.why-closing-and-opening`).

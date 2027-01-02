@@ -159,6 +159,7 @@ import {
   clearSelection,
   drawnEnds,
   holdSelection,
+  holdsRange,
   nodeLength,
   pageRange,
   selectEnds,
@@ -515,7 +516,7 @@ export class History extends Context.Service<History, HistoryService>()(
         if (at instanceof HTMLElement && at.isContentEditable)
           return holdSelection([document.body]) ?? (() => {});
         const native = getSelection();
-        if (!native || native.isCollapsed || !native.rangeCount) return () => {};
+        if (!holdsRange(native) || native.isCollapsed) return () => {};
         const range = pageRange(native);
         if (range.collapsed) return () => {};
         const inPage = pageWords(range.startContainer);

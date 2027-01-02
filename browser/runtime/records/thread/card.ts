@@ -330,8 +330,8 @@ function floatingMoves(
   drawn: ShownThread,
   floating: Floating,
 ) {
-  const { news, changed, folds, appendedAtEnd, footFold } = change;
-  const last = drawn.messages.at(-1)?.id;
+  const { news, changed, appendedAtEnd } = change;
+  const last = drawn.messages.findLast(({ progress }) => !progress)?.id;
   const list = node.querySelector(".lf-thread-transcript");
   const follows = Boolean(
     list && list.scrollHeight > list.clientHeight + 0.5 && floating.standsAtEnd(),
@@ -339,12 +339,7 @@ function floatingMoves(
   const atEnd =
     (!news.appended || appendedAtEnd) &&
     !news.summaries &&
-    [...changed].every((key) => key === last && follows) &&
-    // A step ending at the thread's end changes only the thread's foot, and a reply takes
-    // the steps it ended with it wherever they stand.
-    (footFold ||
-      news.replies > 0 ||
-      (!folds.messages.length && !folds.summaries.length));
+    [...changed].every((key) => key === last && follows);
   return growthIsSeen(node) && (!atEnd || floating.endNewsMoves());
 }
 

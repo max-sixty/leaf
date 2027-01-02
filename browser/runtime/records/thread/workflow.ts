@@ -40,12 +40,6 @@ const widgetWorkflow = (
 ): workflow is Extract<Workflow, { subject: { kind: "widget" } }> =>
   workflow.subject.kind === "widget";
 
-/** The workflow's explicit line and the source position it was said at. */
-export const hasWorkflowLine = (
-  workflow: Workflow,
-): workflow is Extract<Workflow, { detail: string; detail_seq: number }> =>
-  workflow.detail !== null;
-
 // Each standing's word, said by whoever says it (reader-facing-words.md;
 // base/voice.js). Leaf speaks in the agent's voice where what the agent would say is
 // reliable: it started the update, or a progress message of its own stands after it,

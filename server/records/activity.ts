@@ -27,7 +27,6 @@ import type {
   ServedWorkListRow,
   ServedWorkReason,
   ServedWorkflow,
-  ServedWorkflowLine,
   ServedWorkflowState,
 } from "./served-readings";
 import {
@@ -394,7 +393,6 @@ const resolveWorkflowStatuses = (
       subject: rawSubject,
       revision: rawRevision,
       detail: rawDetail,
-      detail_seq: rawDetailSeq,
       ...rest
     } = raw;
     let state: ServedWorkflowState = "waiting";
@@ -402,10 +400,7 @@ const resolveWorkflowStatuses = (
     let takenIn = pickup === "opened";
     let handling = false;
     let ts = rest.ts;
-    let line: ServedWorkflowLine =
-      rawDetail !== null
-        ? { detail: rawDetail, detail_seq: rawDetailSeq }
-        : { detail: null, detail_seq: null };
+    let detail = rawDetail;
     let agent = rest.agent;
     let session = rest.session;
 
@@ -425,7 +420,7 @@ const resolveWorkflowStatuses = (
       }
     } else {
       if (start !== null) {
-        line = { detail: null, detail_seq: null };
+        detail = null;
         agent = null;
         session = null;
       }
@@ -454,7 +449,7 @@ const resolveWorkflowStatuses = (
 
     const common = {
       ...rest,
-      ...line,
+      detail,
       ts,
       agent,
       session,

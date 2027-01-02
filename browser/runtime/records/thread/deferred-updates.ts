@@ -46,8 +46,8 @@
    at the thread's end shows at once where that edge keeps still what the user is on,
    and waits otherwise (margin-card.js, `endNewsMoves`);
    everything else waits, but a resolution, which keeps the editor it interrupts
-   (`decide`). An answer is such an appended message, and takes the steps it ended with
-   it, which moves only what was said since they began. News that waits never keeps an
+   (`waits`). An answer is such an appended message, and takes the place of the work it
+   ended, at the thread's foot. News that waits never keeps an
    answer waiting: an answer shows wherever it would if it had come alone, and the
    summary, edit, reaction or resolution that came with it waits by itself
    (`answerApart`). A step itself is no reply: it is the
@@ -118,8 +118,8 @@
 
    Decisions. An idle open panel card shows appended messages (the user's decision,
    over a blanket hold), and the answer ending a step (the agent's first move is a
-   progress acknowledgement, so holding that end holds nearly every answer). Everything
-   above that step, the message the user is on and an active editor remain protected.
+   progress acknowledgement, so holding that end holds nearly every answer). The
+   message the user is on and an active editor remain protected.
    Rejected: filling the list, which makes the
    open card as tall as the panel and leaves later cards below the fold; and letting a
    list that cannot scroll push its contents down, which needs the shift watch to stop
@@ -249,16 +249,14 @@ export type ChangeReading = Pick<
 // resolution changes, which moves the thread's controls into or out of its head row;
 // `folds` the keys of the messages a summary that
 // comes or goes covers, and the ids of those that go, whose checkpoints a summary's
-// change redraws from their tops. A step a new message ends, as the agent's answer
-// ends the step before it, is that message's news, so the notice does not count it;
-// one its turn ended is a change the notice says nothing of, as the working message's
-// is. Where the step stood at the thread's foot (`footFold`) its end changes only that
-// foot, as the answer's arrival does. `answers` is true where the agent owed the
+// change redraws from their tops. A step that comes, changes or ends is the working
+// message's news (`news.working`), which the notice doesn't say. `answers` is true where
+// the agent owed the
 // thread an answer as drawn, to the user's words or their pick, or for work a reply
 // promised (its task has the reply's id, server/records/tasks.ts), where
 // progress alone is none, or where it replies to a thread whose last words are the
 // user's, as after a resolve that left it owing nothing, and everything new comes after
-// what was said, which stands as it was but for the steps that ended. The floating
+// what was said, which stands as it was. The floating
 // panel's view shows such news at once (`decide`). A message the log took back is no
 // news: it goes. Null where nothing differs.
 export function threadChange(was: ChangeReading, now: ChangeReading) {
@@ -280,14 +278,10 @@ export function threadChange(was: ChangeReading, now: ChangeReading) {
     appended: false,
   };
   const changed = new Set<string>();
-  const arrived = new Set<string>();
   for (const message of now.messages) {
+    if (message.progress) continue;
     const prior = drawn.get(message.id);
     const change = messageChange(prior, message);
-    if (!prior) arrived.add(message.id);
-    // A step joins the thread as its working message, not as a reply, so it is the
-    // working message's news (`news.working`), which the notice doesn't say.
-    if (change === "joined" && message.progress) continue;
     if (change === "joined") {
       if (message.author === "agent") news.replies += 1;
       else news.messages += 1;
@@ -311,29 +305,8 @@ export function threadChange(was: ChangeReading, now: ChangeReading) {
   const added = [...after].flatMap(([key, fold]) => (before.has(key) ? [] : [fold]));
   const gone = [...before].flatMap(([key, fold]) => (after.has(key) ? [] : [fold]));
   news.summaries = added.length || gone.length;
-  // An ended step leaves the presentation, but stays in the source reading, whatever
-  // ended it: a message, its turn (`null`), or a later step that has ended too, as where
-  // the page missed both. Taking back a message by Undo remains no news.
-  const visible = new Set(now.messages.map(({ id }) => id));
-  const retired = new Set(
-    now.source.msgs
-      .filter(({ id, completed_by }) => completed_by !== undefined && !visible.has(id))
-      .map(({ id }) => id),
-  );
-  const removed = was.messages.filter(({ id }) => retired.has(id));
-  // Ending only the step at the foot changes the same foot as an arriving answer. A
-  // step before a user's interjection also goes, so its old position participates in
-  // the ordinary reading hold.
-  const tail = was.messages.map(({ id }) => id).filter((id) => !arrived.has(id));
-  const footFold =
-    removed.length > 0 &&
-    !news.summaries &&
-    tail.slice(-removed.length).every((id) => retired.has(id));
   const folds = {
-    messages: [
-      ...removed.map(({ id }) => id),
-      ...[...added, ...gone].flatMap(({ covers }) => covers),
-    ],
+    messages: [...added, ...gone].flatMap(({ covers }) => covers),
     summaries: gone.map(({ id }) => id),
   };
   const counts: (keyof typeof news)[] = [
@@ -344,34 +317,30 @@ export function threadChange(was: ChangeReading, now: ChangeReading) {
     "reactions",
     "summaries",
   ];
-  if (!settled && !removed.length && counts.every((count) => !news[count])) return null;
-  const appendedAtEnd =
-    news.appended &&
-    was.messages
-      .filter(({ id }) => !retired.has(id))
-      .every((message, index) => now.messages[index]?.id === message.id);
-  const said = new Set(
-    was.messages.flatMap(({ id, progress }) => (progress ? [] : [id])),
-  );
+  if (!settled && counts.every((count) => !news[count])) return null;
+  const said = (reading: ChangeReading) =>
+    reading.messages.filter(({ progress }) => !progress);
+  const nowSaid = said(now);
+  const wasSaid = said(was);
+  // Whether what was said stands as it was, all that is new below it.
+  const below = wasSaid.every(({ id }, index) => nowSaid[index]?.id === id);
   const promised = (id: string) => was.source.msgs.some((message) => message.id === id);
   const ends = (id: string) =>
     !now.source.tasks.some((task) => task.id === id && task.next_actor === "agent");
   const answers =
-    ((news.replies > 0 &&
-      was.messages.findLast(({ progress }) => !progress)?.author === "user") ||
+    ((news.replies > 0 && wasSaid.at(-1)?.author === "user") ||
       was.source.tasks.some(
         ({ id, source, next_actor }) =>
           next_actor === "agent" &&
           (source.kind === "update" ||
             (promised(id) && (news.replies > 0 || ends(id)))),
       )) &&
-    said.isSubsetOf(visible) &&
-    (news.replies > 0 || !news.messages) &&
+    below &&
+    !news.messages &&
     !settled &&
     !changed.size &&
-    !news.summaries &&
-    (!news.appended || appendedAtEnd);
-  return { news, changed, folds, appendedAtEnd, footFold, answers };
+    !news.summaries;
+  return { news, changed, folds, appendedAtEnd: news.appended && below, answers };
 }
 
 // The thread `now` with what `was`, the thread as the seat drew it, did not show held
@@ -609,9 +578,6 @@ export const transcriptMessage = (transcript: Element, key: string) =>
 const transcriptSummary = (transcript: Element, id: string) =>
   transcript.querySelector(`:scope > [data-lf-summary-id="${CSS.escape(id)}"]`);
 
-const transcriptStep = (transcript: Element, key: string) =>
-  transcript.querySelector(`:scope > [data-lf-step="${CSS.escape(key)}"]`);
-
 /** The last visible node in `transcript` (skipping `.lf-awaited` and folded messages). */
 export const transcriptFoot = (transcript: Element) =>
   [...transcript.children].findLast(
@@ -623,12 +589,7 @@ export const transcriptFoot = (transcript: Element) =>
  *  coming or going over what is in sight. */
 export function transcriptChangeMoves(
   transcript: Element,
-  {
-    news,
-    changed,
-    folds,
-    footFold,
-  }: Pick<ThreadChange, "news" | "changed" | "folds" | "footFold">,
+  { news, changed, folds }: Pick<ThreadChange, "news" | "changed" | "folds">,
   { followed = null }: { followed?: Element | null } = {},
 ) {
   const clips: ClipCache = new Map();
@@ -641,16 +602,11 @@ export function transcriptChangeMoves(
   };
   return (
     [
-      ...[...changed].flatMap((key) => [
-        transcriptStep(transcript, key),
-        transcriptMessage(transcript, key),
-      ]),
+      ...[...changed].map((key) => transcriptMessage(transcript, key)),
       (news.appended || news.settled || news.working) && transcriptFoot(transcript),
     ].some((node) => node && node !== followed && afterIsSeen(node)) ||
     [
-      ...(footFold ? [] : folds.messages).map(
-        (key) => transcriptStep(transcript, key) ?? transcriptMessage(transcript, key),
-      ),
+      ...folds.messages.map((key) => transcriptMessage(transcript, key)),
       ...folds.summaries.map((id) => transcriptSummary(transcript, id)),
     ].some((node) => node && growthIsSeen(node, clips))
   );

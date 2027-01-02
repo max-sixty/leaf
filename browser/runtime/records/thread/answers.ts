@@ -73,7 +73,7 @@ const lastMessage = (model: ChangeReading) =>
 // None where the last is the user's turn.
 function startsKept(model: ChangeReading) {
   const said = model.messages.filter(({ progress }) => !progress);
-  if (model.working || model.messages.at(-1)?.progress) return said.slice(-1);
+  if (model.working) return said.slice(-1);
   return said.at(-1)?.author === "user" ? [] : said.slice(-2);
 }
 
@@ -96,11 +96,10 @@ export function threadAnswers({
 }) {
   let drawn: ChangeReading | null = null;
   let priorRows: readonly TranscriptRow[] = [];
-  let pendingUnfold: {
-    kind: "message" | "face";
-    key: string;
-    priorSize: number | null;
-  } | null = null;
+  let pendingUnfold:
+    | { kind: "message"; key: string; priorSize: number | null }
+    | { kind: "face"; priorSize: null }
+    | null = null;
   let unfold: Animation | null = null;
   // The message above what arrived since the box last stood at its size, and how far the
   // box scrolled before it (`fit`).
@@ -268,13 +267,11 @@ export function threadAnswers({
   // WebKit can lay the thread out halfway through a draw, once the rows it takes away are
   // gone and before those it adds are in, which pulls back a box standing near its end.
   // The box goes back where it stood, less the height that left above the last message,
-  // which scroll anchoring has already taken off. The end it stood at moves with it, so a
-  // box that stood at its end is still read as at its end (`fit`).
-  function restoreScrollTop(scroller: HTMLElement, stood: Measured) {
+  // which scroll anchoring has already taken off.
+  function restoreScrollTop(scroller: HTMLElement, { top, last, lastTop }: Measured) {
     if (readerScrolls(scroller)) return;
-    const least = stood.top + Math.min(0, (stood.last?.offsetTop ?? 0) - stood.lastTop);
-    if (scroller.scrollTop < least) setScroll(scroller, { top: least });
-    stood.limit += Math.min(0, scroller.scrollTop - stood.top);
+    const stood = top + Math.min(0, (last?.offsetTop ?? 0) - lastTop);
+    if (scroller.scrollTop < stood) setScroll(scroller, { top: stood });
   }
 
   function trackUnfold(rows: readonly TranscriptRow[], unfolds: boolean) {
@@ -299,7 +296,7 @@ export function threadAnswers({
             priorSize: facePriorSize,
           };
         else if (tail.kind === "face")
-          pendingUnfold = { kind: "face", key: tail.id, priorSize: null };
+          pendingUnfold = { kind: "face", priorSize: null };
         else pendingUnfold = null;
       } else pendingUnfold = null;
     }
@@ -314,9 +311,7 @@ export function threadAnswers({
     const arrived =
       pending.kind === "message"
         ? transcriptMessage(list, pending.key)
-        : list.querySelector<HTMLElement>(
-            `:scope > [data-lf-face="${CSS.escape(pending.key)}"]`,
-          );
+        : list.querySelector<HTMLElement>(":scope > .lf-thread-working");
     if (!arrived || !showsContents(arrived)) return;
     const played = unfoldBlock(
       arrived,

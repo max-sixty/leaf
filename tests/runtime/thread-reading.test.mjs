@@ -1543,14 +1543,13 @@ test("a held working message says at once that its work ended", async () => {
   const { shownIn, reading, measured } = await placesOf();
   const step = (id, seq, text, changes = {}) =>
     agent(id, { seq, parent: "opening", text, progress: true, ...changes });
-  const running = (detail, detail_seq = null, input = "opening") => [
+  const running = (detail, input = "opening") => [
     servedWorkflow({
       input,
       thread: "opening",
       state: "running",
       reason: null,
       detail,
-      detail_seq,
     }),
   ];
   const asked = reading(
@@ -1558,7 +1557,7 @@ test("a held working message says at once that its work ended", async () => {
     [step("step", 3, "Checking it")],
     {},
     [],
-    running("Checking it", 3),
+    running("Checking it"),
   );
   const drawn = measured(EMPTY_PLACES, "outlet", asked);
   assert.equal(shownIn(drawn, "outlet")?.working?.live, true);
@@ -1578,7 +1577,7 @@ test("a held working message says at once that its work ended", async () => {
       [ended, done, step("next", 5, "Writing it up")],
       {},
       [],
-      running("Writing it up", 5),
+      running("Writing it up"),
     ),
   );
   assert.equal(next?.held, true);
@@ -1586,7 +1585,7 @@ test("a held working message says at once that its work ended", async () => {
   assert.equal(next?.working?.condition, null);
 
   const unsaid = holding(
-    reading("On to it.", [ended, done], {}, [], running(null, null, "second")),
+    reading("On to it.", [ended, done], {}, [], running(null, "second")),
   );
   assert.equal(
     unsaid?.working?.live,
@@ -1750,43 +1749,8 @@ test("a step ended by one the page never drew goes with the answer", async () =>
       agent("reply", { seq: 5, parent: "opening", text: "Done." }),
     ]),
   );
-  assert.deepEqual(change?.folds.messages, ["first"]);
-  assert.equal(change?.footFold, true);
+  assert.deepEqual(change?.folds.messages, []);
   assert.equal(change?.appendedAtEnd, true);
-});
-
-test("a step its turn ended above the user's message is news a seat can hold", async () => {
-  const { threadChange } = await import("/runtime/records/thread/deferred-updates.js");
-  const root = {
-    id: "question",
-    key: "question",
-    author: "user",
-    body: "Question",
-  };
-  const step = { id: "step", key: "step", author: "agent", progress: true };
-  const turn = {
-    id: "followup",
-    key: "followup",
-    author: "user",
-    body: "And this?",
-  };
-  const later = { id: "later", key: "later", author: "agent", progress: true };
-  const working = { words: "Checking the title" };
-  const was = {
-    messages: [root, step, turn, later],
-    source: { msgs: [root, step, turn, later], tasks: [] },
-    summaries: [],
-    working,
-  };
-  // The step's turn ended: it leaves the presentation with nothing else changing.
-  const now = {
-    ...was,
-    messages: [root, turn, later],
-    source: { msgs: [root, { ...step, completed_by: null }, turn, later] },
-  };
-  const change = threadChange(was, now);
-  assert.deepEqual(change?.folds.messages, ["step"]);
-  assert.equal(change?.footFold, false);
 });
 
 test("Copy gives an authored message's Markdown, its HTML included, after the public thread reading", async () => {

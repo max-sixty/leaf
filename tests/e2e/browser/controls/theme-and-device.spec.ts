@@ -1551,3 +1551,53 @@ test("a drawing's status boxes hold text contrast while bare status marks stay s
     }
   }
 });
+
+test(
+  "a forced palette keeps the marks Leaf draws as fills",
+  { tag: "@firefox" },
+  async ({ page, serve }) => {
+    const question = (id: string) =>
+      `<lf-group id="${id}" label="Which ${id}?"><h2 id="${id}-h">Which ${id}?</h2><lf-options id="${id}-o"><lf-option id="${id}-a">Bear</lf-option><lf-option id="${id}-b">Otter</lf-option></lf-options></lf-group>`;
+    const served = await serve(
+      leafPage(
+        "Fills",
+        '<h1>Fills</h1><button id="own" style="background: var(--lf-ink); color: var(--lf-paper)">Own</button>' +
+          question("first") +
+          question("second"),
+      ),
+    );
+    await openPage(page, served.url);
+    await page.keyboard.press("q");
+    const pips = page.locator(".lf-fp-field .lf-stop");
+    await expect(pips).toHaveCount(2);
+    await page.emulateMedia({ forcedColors: "active", reducedMotion: "reduce" });
+    await rendered(page);
+
+    const drawn = (at: Locator, part?: string) =>
+      at.evaluate((el, pseudo) => {
+        const { backgroundColor, color, forcedColorAdjust } = getComputedStyle(
+          el,
+          pseudo,
+        );
+        return { fill: backgroundColor, ink: color, palette: forcedColorAdjust };
+      }, part);
+    const paper = (await drawn(page.locator("body"))).fill;
+    const bare = [paper, "rgba(0, 0, 0, 0)"];
+    for (const pip of await pips.all())
+      expect(bare, "each question's pip").not.toContain(
+        (await drawn(pip, "::before")).fill,
+      );
+    const widths = await pips.evaluateAll((all) =>
+      all.map((pip) => pip.getBoundingClientRect().width),
+    );
+    expect(widths[0], "the current one stands out").toBeGreaterThan(widths[1]! + 5);
+
+    // The browser paints the canvas behind words on a fill, so words in that color would go.
+    const count = await drawn(page.locator(".lf-fp-badge"));
+    expect(count.palette).toBe("none");
+    expect(bare).not.toContain(count.fill);
+    expect(count.ink).toBe(paper);
+    const own = await drawn(page.locator("#own"));
+    expect(own.ink, "a page's own button keeps its words").not.toBe(paper);
+  },
+);

@@ -1892,6 +1892,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     font: var(--lf-font-small);
     background: var(--lf-ok);
     color: var(--lf-paper);
+    forced-color-adjust: none;
   }
 
   @media screen and (width <= 52.5rem) {

@@ -971,6 +971,10 @@
     block-size: 10px;
     border-radius: var(--lf-r-s);
   }
+  /* A hollow stop is a shadow and the track a gradient, which a forced palette drops. */
+  .lf-fp-field :is(.lf-stop, .lf-stops-track)::before {
+    forced-color-adjust: none;
+  }
   /* The stop's fill fades apart from the stop, so its mark keeps its full strength. */
   .lf-fp-field .lf-stop:not([data-lf-current])::before {
     opacity: 0.4;

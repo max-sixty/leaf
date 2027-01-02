@@ -181,6 +181,7 @@ lf-code[inert][aria-busy] > pre {
 :is(.lf-code-line, .lf-code-elided)[data-lf-code-at]::before {
   background: var(--lf-accent);
   color: var(--lf-card);
+  forced-color-adjust: none;
   font-weight: 600;
 }
 /* A docked note is a small card (controls.css, `.lf-code-note`) placed here under the

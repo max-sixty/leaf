@@ -580,6 +580,7 @@ svg[data-lf-symbol="activity"],
   place-items: center;
   background: var(--lf-ink);
   color: var(--lf-paper);
+  forced-color-adjust: none;
   font: var(--lf-font-count);
 }
 .lf-badge-count[data-lf-turn="user"],

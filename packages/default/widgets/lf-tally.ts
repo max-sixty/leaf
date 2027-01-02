@@ -48,6 +48,11 @@ export type TallyReadingValue = Readonly<{
   awaitingAgent: number;
 }>;
 
+/** Whether a record of the page's own reading, which holds the agent's tasks too, is a
+ *  question, in a widget or in words, that wasn't withdrawn. */
+const asked = ({ source, outcome }: ReturnType<typeof readWork>["all"][number]) =>
+  (source.kind === "widget" || source.kind === "message") && outcome !== "dropped";
+
 /** The region a tally counts: the id its `for` names, in its scope; none for the page. */
 type TallyKey = Readonly<{ address: string; scope: string }>;
 
@@ -62,12 +67,10 @@ export const TallyReading = UiAtom.family(
         : undefined;
       const ready = page.phase === "ready" && (!address || Boolean(target));
       const regional = ready && target ? readWork(get, target) : null;
-      // The page's own reading also holds the agent's tasks, which are no questions.
-      const { onPage, inMessages } = page.liveWidgets;
       const count = address
         ? tally(regional?.all ?? [], regional?.user ?? [])
         : tally(
-            [...onPage, ...inMessages],
+            page.all.filter(asked),
             page.work.questions.flatMap((row) => row[0] ?? []),
           );
       return {

@@ -6,6 +6,7 @@ import type * as LeafCommands from "../../../in_page/leaf_commands.ts";
 import type * as NavigationQuestionsPanel from "../../../in_page/navigation_questions_panel.ts";
 import type * as Revealing from "../../../in_page/revealing.ts";
 import {
+  appendUserReply,
   openQuestions,
   reviseSource,
   saveSource,
@@ -1232,6 +1233,7 @@ test(
   { tag: ["@firefox", "@webkit"] },
   async ({ page, serve }) => {
     const thread = "d5000001";
+    const drinks = "d5000002";
     const served = await serve(leafPage("A tallied page", PAGE_TALLY("")), {
       events: [
         userComment("And dessert?", undefined, { id: thread }),
@@ -1245,17 +1247,31 @@ test(
           revision: 1,
           text: 'Which?\n\n<lf-options id="dessert"><lf-option id="dessert-a">Cake</lf-option><lf-option id="dessert-b">Fruit</lf-option></lf-options>',
         },
+        userComment("And drinks?", undefined, { id: drinks }),
+        {
+          id: `${drinks}-q`,
+          kind: "reply",
+          author: "agent",
+          agent: "Agent",
+          parent: drinks,
+          responds: drinks,
+          revision: 1,
+          text: "Tea or coffee?",
+          question: true,
+        },
       ],
     });
     await openPage(page, served.url);
     const count = page.locator("#left .lf-tally-count");
-    await expect(count).toHaveText("4 left to answer");
+    await expect(count).toHaveText("5 left to answer");
     for (const key of ["first", "second", "third"])
       await page.locator(`#${key}-a .lf-pick`).click();
-    await expect(count).toHaveText("1 left to answer");
+    await expect(count).toHaveText("2 left to answer");
+    await appendUserReply(served, `${drinks}-q`, "Tea");
+    await expect(count).toHaveText(/^1 left to answer/);
     await page.keyboard.press("q");
     await page.locator("#dessert-a .lf-pick").click();
-    await expect(count).toHaveText("All 4 answered");
+    await expect(count).toHaveText("All 5 answered");
   },
 );
 
@@ -1287,6 +1303,23 @@ test(
       });
       await expect(page.locator("#third-decision")).toBeFocused();
     }
+  },
+);
+
+test(
+  "a second press of a page tally while the first still travels is a second question",
+  { tag: "@webkit" },
+  async ({ page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "A tallied page",
+        "<style>lf-group { min-height: 120vh } p:has(lf-tally) { position: sticky; top: 0 }</style>" +
+          PAGE_TALLY(" next"),
+      ),
+    );
+    await openPage(page, served.url);
+    await nextButton(page).dblclick();
+    await expect(page.locator("#second-decision")).toBeFocused();
   },
 );
 

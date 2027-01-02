@@ -106,3 +106,45 @@ for (const fixture of nameCases.filter(
     assert.equal(painted["aria-label"] ?? "", fixture.name);
   });
 }
+
+test("available picture blocks paint --lf-media-width from markup without touching widgets or multi-item wrappers", () => {
+  const holder = document.createElement("div");
+  holder.innerHTML = `
+    <figure id="fig-svg-w" data-width="available"><div class="lf-scroll"><svg width="820" viewBox="0 0 1640 552"></svg></div><figcaption>Cap</figcaption></figure>
+    <figure id="fig-svg-vb" data-width="available"><div class="wrap"><svg viewBox="0,0,880,282"></svg></div></figure>
+    <figure id="fig-svg-pct" data-width="available"><svg width="100%" viewBox="0 0 820 276"></svg></figure>
+    <figure id="fig-svg-none" data-width="available"><svg></svg></figure>
+    <figure id="fig-pic" data-width="available"><a href="#x"><picture><source srcset="a.webp"><img width="820" src="a.png"></picture></a></figure>
+    <figure id="fig-img-no-w" data-width="available"><img src="a.png"></figure>
+    <figure id="fig-img-named" data-width="available"><img src="/media/0123456789abcdef.820x276.png"></figure>
+    <canvas id="bare-canvas" width="900" data-width="available"></canvas>
+    <canvas id="bare-canvas-no-w" data-width="available"></canvas>
+    <video id="bare-video" width="960" data-width="available"></video>
+    <figure id="fig-two" data-width="available"><svg width="400"></svg><svg width="400"></svg></figure>
+    <figure id="fig-text" data-width="available">Label <svg width="820"></svg></figure>
+    <figure id="fig-widget" data-width="available"><lf-diagram><pre>graph LR</pre></lf-diagram></figure>
+    <lf-custom id="custom-widget" data-width="available"><svg width="820"></svg></lf-custom>
+    <figure id="fig-wide" data-width="wide"><svg width="820"></svg></figure>
+  `;
+  const registry = { "lf-diagram": { space: "available" }, "lf-custom": {} };
+  const nodes = [...holder.children].map((element) => toNode(element, registry));
+  const painted = computeDeclaredMarks(nodes, registry, "page");
+  const styleOf = (id) =>
+    painted.get(nodes.find((n) => n.attrs.id === id))?.style ?? null;
+
+  assert.equal(styleOf("fig-svg-w"), "--lf-media-width: 820px;");
+  assert.equal(styleOf("fig-svg-vb"), "--lf-media-width: 880px;");
+  assert.equal(styleOf("fig-svg-pct"), null);
+  assert.equal(styleOf("fig-svg-none"), null);
+  assert.equal(styleOf("fig-pic"), "--lf-media-width: 820px;");
+  assert.equal(styleOf("fig-img-no-w"), null);
+  assert.equal(styleOf("fig-img-named"), "--lf-media-width: 820px;");
+  assert.equal(styleOf("bare-canvas"), "--lf-media-width: 900px;");
+  assert.equal(styleOf("bare-canvas-no-w"), null);
+  assert.equal(styleOf("bare-video"), "--lf-media-width: 960px;");
+  assert.equal(styleOf("fig-two"), null);
+  assert.equal(styleOf("fig-text"), null);
+  assert.equal(styleOf("fig-widget"), null);
+  assert.equal(styleOf("custom-widget"), null);
+  assert.equal(styleOf("fig-wide"), null);
+});

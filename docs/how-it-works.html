@@ -560,7 +560,7 @@
                   >
                 </th>
                 <td>The agent runs a <code>leaf</code> command</td>
-                <td>The sessions using it have ended</td>
+                <td>Every Claude Code that used it has closed</td>
               </tr>
               <tr id="process-mcp">
                 <th scope="row">
@@ -909,8 +909,9 @@
             <code>~/.config/leaf/config.toml</code> holds your settings.
           </li>
           <li id="machine-reads">
-            Leaf reads your agent’s session files, and changes none of the agent’s
-            files.
+            Leaf reads your agent’s session files, and changes none of them. After an
+            update, it deletes older copies of Leaf that Claude Code has replaced, and
+            keeps any that a session or process is still using.
           </li>
         </ul>
         <details id="files-more">
@@ -966,6 +967,17 @@
             With <code>full_trace = true</code> in <code>config.toml</code> the record
             also keeps the words you type, paste and select, except in password fields,
             and Leaf deletes nothing.
+          </p>
+          <p id="page-recording">
+            An open page also keeps at least the last half minute of what it drew and of
+            the keys you pressed, so that Playback, which About this page leads to, can
+            show you something odd again
+            <a
+              class="source"
+              href="https://github.com/max-sixty/leaf/blob/main/browser/runtime/host/recorder.ts"
+              >recorder.ts</a
+            >. It stays in the tab unless you press Download there. The file holds the
+            whole page and what you typed, except in password and card fields.
           </p>
           <p id="config-keys">
             Leaf reads <code>config.toml</code> and never writes it. The other settings

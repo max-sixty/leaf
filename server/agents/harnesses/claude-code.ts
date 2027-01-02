@@ -19,6 +19,8 @@ import type { ProcessInfo } from "../../platform/process-info";
 import { RefusedError } from "../../platform/refusals";
 import { readEnv } from "../../platform/util";
 import { canonicalPath, fileStamp } from "../../storage/files";
+import type { ServedDoing } from "../../records/served-readings";
+import { makeClaudeTranscripts } from "../claude-transcript";
 import {
   type LiveTurn,
   type PageClaim,
@@ -73,7 +75,7 @@ export const CLAUDE_CODE_SPEC: HarnessSpec = {
 };
 
 /** Extract the Claude Code `prompt_id` from a Leaf turn id (`prompt#N` -> `prompt`). */
-const claudeCodePrompt = (turn: string): string => {
+export const claudeCodePrompt = (turn: string): string => {
   const idx = turn.indexOf(PROMPT_TURN_MARK);
   return idx === -1 ? turn : turn.slice(0, idx);
 };
@@ -514,6 +516,18 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
         return { state: mapped, since: DateTime.formatIso(instant.value) };
       });
 
+    const readCalls = makeClaudeTranscripts(fs);
+    const doing = (
+      harness: HarnessInstance,
+      opened: DateTime.DateTime,
+    ): Effect.Effect<ServedDoing | null> =>
+      transcriptPath(harness.session).pipe(
+        Effect.flatMap((path) =>
+          path === undefined ? Effect.succeed(null) : readCalls(path, opened),
+        ),
+        Effect.orElseSucceed(() => null),
+      );
+
     const lastAnswer = (
       harness: HarnessInstance,
       opened: DateTime.Utc,
@@ -909,6 +923,7 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
       owner,
       sessionName,
       liveTurn,
+      doing,
       lastAnswer,
       watchesBetweenTurns,
       movedFrom,

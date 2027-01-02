@@ -20,7 +20,7 @@ import { fileURLToPath } from "node:url";
 import { build, type ChunkingContext, type OutputChunk, type Plugin } from "rolldown";
 import { parse, type AnyNode } from "acorn";
 
-import { FIRST_PAINT } from "../server/platform/runtime-entries.ts";
+import { FIRST_PAINT } from "../server/platform/document-entries.ts";
 import { isNode } from "./browser/shipped.ts";
 import { applyEdits, effectUiAdaptations } from "./vendor.ts";
 

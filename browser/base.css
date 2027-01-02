@@ -206,6 +206,10 @@
   syntax: "*";
   inherits: false;
 }
+@property --lf-band-between {
+  syntax: "*";
+  inherits: false;
+}
 @property --lf-band-room {
   syntax: "<length>";
   inherits: false;

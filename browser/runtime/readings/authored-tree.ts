@@ -75,6 +75,7 @@ import {
   computeDeclaredMarks,
   isOpaqueTag,
   type MarkableElement,
+  withMarks,
 } from "./declared-marks.js";
 import { dressEach } from "./code-highlighting.js";
 import { hearLayers } from "../dom/layer-stack.js";
@@ -541,9 +542,8 @@ export const mergeSourceAttrs = (
   overrideAttrs?: RenderOverrides["attrs"],
 ): Record<string, string> => {
   const merged: Record<string, string> = {
-    ...(node.marks ?? EMPTY_MARKS),
     ...(node.view && { [PAGE_PAINT_ATTRIBUTE.viewMember]: "" }),
-    ...node.attrs,
+    ...withMarks(node.attrs, node.marks ?? EMPTY_MARKS),
   };
   if (overrideAttrs) {
     for (const [name, value] of Object.entries(overrideAttrs)) {

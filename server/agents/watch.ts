@@ -60,6 +60,7 @@ import {
   Sessions,
   inputWakes,
   isTurnClosed,
+  isTurnCut,
   turnIdOf,
   wakeOpening,
 } from "./sessions";
@@ -85,9 +86,11 @@ export const laterTurnWakes = (
   liveTurn: LiveTurn | null,
 ): boolean => {
   if (lifecycle.turn.kind === "closed") {
+    // The next turn's watch takes over from this one, but an interrupt starts none.
     return (
+      (isTurnCut(lifecycle) && liveTurn?.state === "idle") ||
       nowEpochSeconds >
-      DateTime.toEpochMillis(lifecycle.turn.closedAt) / 1000 + SUCCESSOR_SECONDS
+        DateTime.toEpochMillis(lifecycle.turn.closedAt) / 1000 + SUCCESSOR_SECONDS
     );
   }
   if (liveTurn === null) {
@@ -356,14 +359,7 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
                     );
                     return {
                       kind: "deliver" as const,
-                      presented: presented(
-                        {
-                          id: recorded.id,
-                          batches: recorded.batches.map((b) => ({ ...b })),
-                        },
-                        ackMsg,
-                        { printed: true },
-                      ),
+                      presented: presented(recorded, ackMsg, { printed: true }),
                     };
                   }
                   return { kind: "idle" as const, lost: srv.lost };

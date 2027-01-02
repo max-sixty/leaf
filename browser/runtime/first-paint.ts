@@ -15,6 +15,7 @@ import {
   computeDeclaredMarks,
   isOpaqueTag,
   type MarkableElement,
+  withMarks,
 } from "./readings/declared-marks.js";
 import type { WidgetDeclaration } from "../types/contract.js";
 
@@ -75,8 +76,8 @@ const copyOf = (template: HTMLTemplateElement, declarations: Declarations) => {
   const nodes = readChildren(copy);
   for (const [node, marks] of computeDeclaredMarks(nodes, declarations)) {
     const element = drawn.get(node)!;
-    for (const [name, value] of Object.entries(marks))
-      if (!element.hasAttribute(name)) element.setAttribute(name, value);
+    for (const [name, value] of Object.entries(withMarks(node.attrs, marks)))
+      if (node.attrs[name] !== value) element.setAttribute(name, value);
     // As a widget stands while its module loads (host/widget-host.ts, the loading view):
     // inert, with one of its views open.
     if (declarations.$modules?.[node.tag]) {

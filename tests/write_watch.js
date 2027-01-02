@@ -362,6 +362,10 @@
     // CodeMirror's syncGutters reinserts the gutter beside unchanged content when
     // its editor view updates.
     (what, node) => what === "children" && is(node, "lf-file-editor div.cm-scroller"),
+    // rrweb's replayer sizes its frame again, and marks each press on its pointer, by the
+    // value they may already hold (build/entries/rrweb/player.ts).
+    (_what, node) =>
+      is(node, ".replayer-wrapper > iframe, .replayer-wrapper > .replayer-mouse"),
     // Trees restores native row focus after closing search, restating the focus
     // marker its row renderer already painted.
     (what, node) =>
@@ -400,7 +404,9 @@
   // the element will not take the focus. And the margin shows a withheld row for the
   // moment it takes to measure where the row would stand, which a row withheld as
   // `display: none` cannot answer, and withholds it again where that is outside what
-  // its pane shows (margin-layout.js, `layoutMarginRows`).
+  // its pane shows (margin-layout.js, `layoutMarginRows`). And a group of responses names
+  // the first picture that bears its id, which changes as the page finds the pictures of a
+  // draft its editor gives way to (annotations/visual-actions.ts, `seatElements`).
   const tokens = (value) => new Set([...(value ?? "").split(" "), "lf-withheld"]);
   const sameTokens = (a, b) => a.size === b.size && [...a].every((t) => b.has(t));
   // Native layer posture and focus eligibility are browser state, not reflected
@@ -505,7 +511,7 @@
     (record.oldValue === null &&
       ((record.attributeName === "tabindex" &&
         through.every((value) => value === "0")) ||
-        (record.attributeName === "data-lf-lent-reach-stop" &&
+        (["data-lf-lent-reach-stop", "aria-details"].includes(record.attributeName) &&
           through.every((value) => value === "")))) ||
     (record.attributeName === "class" &&
       record.target.matches(".lf-margin-cluster") &&

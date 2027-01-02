@@ -479,7 +479,12 @@
     --lf-surface: var(--lf-card);
     background: var(--lf-surface);
   }
-  .lf-diff-fold {
+  /* The query container for a narrow box (`.lf-diff-barred`, below) is the element, which
+     stands before its files are drawn. WebKit (27.2) first lays a newly inserted query
+     container out with nothing in it, so a container drawn with the files briefly took
+     their height off the page: a revision that redrew a long diff at the page's foot
+     clamped the scroll and lost the reader's place. */
+  :scope {
     container-type: inline-size;
   }
   /* A long patch draws only the rows near the window, since each line of the others would

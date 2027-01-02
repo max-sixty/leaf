@@ -450,20 +450,28 @@ const scriptsTitle = (waiting: number, written: string) => {
   return written.startsWith(count) ? written.slice(count.length) : written;
 };
 
-/** A title other than `shown`, the one the root draws, as the page's own script sets it
- *  by `document.title`. Keyed on the title shown, so the head's own write of a new one
- *  ends this watch rather than reaching it, and any other change in the head, as a
- *  revision replacing its authored nodes, leaves the title as it was and says nothing. */
-const TitleWrites = (shown: string) =>
-  Subscription.make("leaf/TitleWrites", [shown], ([shown]) =>
+/** A title the page's own script sets by `document.title` over `shown`, the one the root
+ *  draws from the authored `title` and the `waiting` count. Keyed on both, so the head's
+ *  own write of a new title ends this watch rather than reaching it, and any other change
+ *  in the head, as a revision replacing its authored nodes, leaves the title as it was and
+ *  says nothing. A script writing the page's current title again gives the head nothing
+ *  new to draw, and Effect UI hands the document a head only when it changes
+ *  (`effect/src/ui/internal/headRun.ts`, `Folding.run`), so the watch puts the count
+ *  back itself. */
+const TitleWrites = (waiting: number, title: string) =>
+  Subscription.make("leaf/TitleWrites", [waiting, title], ([waiting, title]) =>
     Stream.callback<typeof DocumentMessage.Type>((queue) =>
       Effect.acquireRelease(
         Effect.sync(() => {
+          const shown = tabTitle(waiting, title);
           const watch = new MutationObserver(() => {
-            if (document.title !== shown)
+            if (document.title === shown) return;
+            const written = scriptsTitle(waiting, labelWords(document.title));
+            if (written === title) document.title = shown;
+            else
               Queue.offerUnsafe(
                 queue,
-                DocumentMessage.TitleWritten({ title: labelWords(document.title) }),
+                DocumentMessage.TitleWritten({ title: written }),
               );
           });
           watch.observe(document.head, {
@@ -519,12 +527,8 @@ const LeafDocument = Html.component({
     Counted: ($, { waiting }) => $.evolve({ waiting }),
     // The page's own title from then on, with what waits on the user still counted in
     // front of it.
-    TitleWritten: ($, { title: written }) => {
-      const title = scriptsTitle($.model.waiting, written);
-      return title === $.model.authored.title
-        ? $.model
-        : $.run(AuthoredRootShare.set({ ...$.model.authored, title }));
-    },
+    TitleWritten: ($, { title }) =>
+      $.run(AuthoredRootShare.set({ ...$.model.authored, title })),
     Dressed: ($, { appearance }) =>
       $.model.sample
         ? $.evolve({ sample: { ...$.model.sample, appearance } })
@@ -537,7 +541,7 @@ const LeafDocument = Html.component({
     Heard: ($, { message }) => $.run(HearHost.make({ message })),
   },
   subscriptions: ({ model: { authored, waiting, sample } }) => [
-    TitleWrites(tabTitle(waiting, authored.title)),
+    TitleWrites(waiting, authored.title),
     hearDocumentLayers,
     KeepTypedInputs,
     SourceDrawn,
@@ -799,6 +803,7 @@ export const mountDocument = <Provided = never>(
         Effect.gen(function* () {
           const registry = yield* AtomRegistry.AtomRegistry;
           const history = yield* History;
+          const serverClient = yield* ServerClient;
           return yield* mountRoot(
             LeafRoot,
             { ...props, waiting: registry.get(waitingAtom) },
@@ -810,7 +815,7 @@ export const mountDocument = <Provided = never>(
               // checkpoint is read first, while the words the user typed still stand.
               fallback: (_failure, h) => {
                 history.holdCheckpoint();
-                queueMicrotask(() => history.reloadAt(new URL(location.href)));
+                queueMicrotask(() => serverClient.reloadDocument());
                 return h.span;
               },
             },

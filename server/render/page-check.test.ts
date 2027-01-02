@@ -288,7 +288,7 @@ describe("`leaf page check` in a real browser", () => {
         `<p id="${id}" style="inline-size: ${width}px; text-align: end">Words.</p>`;
       const cut = yield* check(
         htmlPage(
-          `${box("narrow", 300)}<div style="overflow: hidden">${box("cut", 600)}</div>`,
+          `${box("narrow", 300)}<div id="cut" style="overflow: hidden">${box("inner", 600)}</div>`,
         ),
       );
       const scrolled = yield* check(htmlPage(box("narrow", 300) + box("wide", 600)));
@@ -300,7 +300,10 @@ describe("`leaf page check` in a real browser", () => {
             /id=(narrow|cut|wide)/.exec(text)?.[1],
           ]),
         ),
-        [[["clipped-out", "warning", "cut"]], [["page-scrolls", "warning", "wide"]]],
+        [
+          [["hidden-at-first", "warning", "cut"]],
+          [["page-scrolls", "warning", "wide"]],
+        ],
       );
       assert.deepStrictEqual(scrolled.findings[0]!.widths, [390, 390]);
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),

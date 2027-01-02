@@ -66,6 +66,7 @@ import {
   seenRect,
   shownBox,
   shownWindow,
+  showsContents,
   stuckBox,
   drawsText,
 } from "../dom/geometry.js";
@@ -185,7 +186,8 @@ const focusedPlace = (reading: ReadingPlace | null | undefined) => {
   if (place.mark ? mark !== place.mark() : mark instanceof Element) return null;
   const node = placeHolder(mark);
   const { pointer, top: was } = place;
-  return node?.checkVisibility() &&
+  return node &&
+    showsContents(node) &&
     !stuckBox(node) &&
     (pointer ? rests(pointer) : on === focused(readAtom)) &&
     surfaceOf(node) === place.surface.deref() &&

@@ -535,14 +535,17 @@ describe("commands/page-inspect (model & CLI parity)", () => {
           readonly error: string;
           readonly findings: ReadonlyArray<{ readonly code: string }>;
         };
-        assert.include(noLayerJson.error, "has no layer.json; run `leaf page init ");
+        assert.include(
+          noLayerJson.error,
+          "has no layer.json this Leaf can read; run `leaf page init ",
+        );
         assert.strictEqual(noLayerJson.findings[0]?.code, "no-layer");
 
         // Newer protocol in layer.json is refused with structured newer-protocol finding.
         yield* fs.writeFileString(
           pathService.join(uninitDir, "layer.json"),
           JSON.stringify({
-            format: `leaf-layer/${kernelRegistry.$events.protocol + 5}`,
+            format: "leaf-layer/999.0",
             packages: [],
           }),
         );
@@ -552,7 +555,7 @@ describe("commands/page-inspect (model & CLI parity)", () => {
           readonly error: string;
           readonly findings: ReadonlyArray<{ readonly code: string }>;
         };
-        assert.include(newerJson.error, "initialized by a Leaf newer than this one");
+        assert.include(newerJson.error, "a newer Leaf wrote");
         assert.strictEqual(newerJson.findings[0]?.code, "newer-protocol");
 
         // Unavailable package in layer.json refuses with layer-unavailable finding and repair instructions.

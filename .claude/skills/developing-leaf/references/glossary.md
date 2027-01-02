@@ -85,7 +85,7 @@ questions and tasks, and the lists that show them are the work lists.
 | **Work status** | The status of a piece of work: its next actor, state, reason and outcome | `WorkStatus` |
 | **Next actor** | Whose turn it is: the user's, the agent's or nobody's | `next_actor`; “Your turn”, “Waiting on me”, “Waiting on Claude” |
 | **State** | `waiting`, `running`, `stalled`, `later`, `on_hold` or `ended`; a page that owes nothing reads `idle` | `state`; “On it”, “Still to do”, “Later”, “Stopped”, “Waiting on CI” |
-| **Reason** | What the state leaves out: `awaiting_user`, `delivery_failed`, `stopped`, `quiet` or `undelivered` | `reason`; “Waiting for you in Claude”, “Not answered”, “Stopped”, “Claude went quiet”, “Still queued for Claude” |
+| **Reason** | What the state leaves out: `awaiting_user`, `refused`, `delivery_failed`, `stopped`, `quiet` or `undelivered` | `reason`; “Waiting for you in Claude”, “Refused in Claude”, “Not answered”, “Stopped”, “Claude went quiet”, “Still queued for Claude” |
 | **Outcome** | How an ended item ended: `done`, `failed` or `dropped` | `outcome` |
 | **Intervention** | What the page asks the user to do for the agent's session | `activity.intervention` (`nudge`, `reclaim`); “Won't wake Claude — ask in Claude” |
 | **Start** | The agent's word that it has an item in hand | `start`, `started_by`, `task status … running`, `--running`; “On it” |
@@ -165,7 +165,7 @@ the events that activate and publish them.
 | **Page history** | Every passage of every revision, where a passage is a whole block of the page, numbered for as long as it lasts (`server/source/page-history.ts`) | `GET /api/history`, `historyAtom` |
 | **Version** | A revision the agent published with the next public number | `version`, `page publish`, `--version N`; “v4”, “Versions”, “v3 (last seen)” |
 | **Version note** | The agent's words publishing a version | `version_notes`, `page publish --text` |
-| **Unpublished** (source) | A revision the agent hasn't published as a version | `active.version: null`; “Unpublished”, “Unpublished after v1”, “Showing Unpublished” |
+| **Unpublished** (source) | A revision the agent hasn't published as a version | `active.version: null`; “Current”, “Current · edited since v1” and, on an older one, “Edited since v1” or “Unnumbered” |
 | **Last visit** | The newest unpublished revision the user saw before the live one | `last_visit`; “Your last visit”, “An earlier visit” |
 | **Ready** | A newer revision the live page holds while the user works, which Open latest takes | `latest.ready`; “v4 is ready”, or “A newer page is ready” for one with no number |
 | **Draft** (comment) | Words the user wrote in a comment box and hasn't sent, kept with what they are about | `drafts`; “Draft”, “Drafts” |
@@ -180,7 +180,7 @@ protocol.
 |---|---|---|
 | **Leaf version** | The commit a Leaf runs, or its install time | `layer.producer`, `leaf --version`; “Leaf version” |
 | **Runtime** | A digest of the browser files a Leaf ships | `Leaf-Runtime`, `data-lf-runtime-identity`; “Runtime” |
-| **Page protocol** | The number of the event log's schema | `$events.protocol`; “Protocol” |
+| **Page protocol** | The semantic version of what a page saves | `$events.protocol`; “Protocol” |
 | **Event sequence** | An event's place in the page's log | `seq`, `through_seq`, `page events --after` |
 | **Data version** | A digest of what the page's data sources hold | `data.version`, `Leaf-Data-Version` |
 | **Source revision** | A digest of one data source's value | `source_revision` |
@@ -284,6 +284,8 @@ page's own boxes.
 | **Wording** | What a passage said from one revision until it was next rewritten | `PassageLife.wordings` |
 | **Unseen** | The page view of what has never been on the user's screen, and what was rewritten after it had been. It says “on your screen”, never “read” | “Unseen”; `PageUnseen`, `panel/page-views/unseen.ts` |
 | **Mark** (in Unseen) | A passage, a table's row, or all that one closed box hides, as `new`, `changed` or `seen` | “Never on your screen”, “Rewritten since”, “On your screen for 4 min”; `Mark` in `unseen-history.ts` |
+| **Playback** | The page view that draws the last half minute again, over a **strip** of what the user and Leaf did, here and in the file it downloads | “Playback”; `PagePlayback`, `panel/page-views/playback.ts` |
+| **Recording** | What Playback plays: the last half minute of what the page drew, kept in its tab. In `packages/playwright`, a trace | `Recording`, `recorderAtom` in `host/recorder.ts` |
 | **Comment box** | The box where the user writes a comment, reply or rewrite, wherever it stands | |
 | **Comment field** | The editor in every comment box, with its frame, shelf and Send | `CommentField` |
 | **Panel's comment field** | The comment field in the panel's row, for a page comment or the open thread's reply | |

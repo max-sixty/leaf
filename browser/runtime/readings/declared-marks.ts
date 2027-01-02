@@ -80,6 +80,7 @@ type MarkSpec = {
 const NATIVE_FLOW_TAGS = new Set(["section", "article", "details", "figure"]);
 const NON_CONTENT_TAGS = new Set(["html", "body", "main"]);
 const IGNORED_PANE_SIBLINGS = new Set(["script", "style", "template"]);
+const PICTURE_TAGS = new Set(["img", "svg", "video", "canvas"]);
 
 const MARKABLE = {
   tagOf: (node: MarkableElement) => node.tag,
@@ -112,6 +113,25 @@ const mediaSize = (addresses: readonly string[]): [string, string] | null => {
     String(Math.max(...sizes.map(([width]) => width))),
     String(Math.max(...sizes.map(([, height]) => height))),
   ];
+};
+
+/** The width an `available` block's one picture is drawn at, as its markup states it:
+ *  the picture's `width` attribute, or where that is omitted an SVG's `viewBox` width or
+ *  the width in an image's address. A widget states its own (`--lf-natural-width`). */
+const pictureWidth = ({ tag, attrs, children }: MarkableElement): number => {
+  if (PICTURE_TAGS.has(tag)) {
+    if (Object.hasOwn(attrs, "width")) return Number(attrs.width);
+    if (tag === "svg") return Number(attrs.viewBox?.trim().split(/[\s,]+/)[2]);
+    return tag === "img" ? Number(mediaSize([attrs.src ?? ""])?.[0]) : NaN;
+  }
+  if (isElementName(tag)) return NaN;
+  const shown = children.filter((child) =>
+    typeof child === "string"
+      ? /\S/.test(child)
+      : child.tag !== "figcaption" && child.tag !== "source",
+  );
+  const [only] = shown;
+  return shown.length === 1 && typeof only === "object" ? pictureWidth(only) : NaN;
 };
 
 const ownMarks = (
@@ -172,8 +192,24 @@ const ownMarks = (
   ) {
     painted[KERNEL_MARKS.flow.attribute] = "";
   }
+  // Written into the element's style, since Safari 26 has no typed `attr()`.
+  if (surface === "page" && painted[KERNEL_MARKS.space.attribute] === "available") {
+    const width = pictureWidth(node);
+    if (width > 0) painted.style = `--lf-media-width: ${width}px;`;
+  }
   return painted;
 };
+
+/** An element's attributes as it is drawn: the author's own over Leaf's `marks`, but for
+ *  `style`, which holds both. */
+export const withMarks = (
+  attrs: Readonly<Record<string, string>>,
+  marks: Readonly<Record<string, string>>,
+): Record<string, string> => ({
+  ...marks,
+  ...attrs,
+  ...(marks.style && attrs.style && { style: `${marks.style} ${attrs.style}` }),
+});
 
 /** Compute declared registry marks (`$marks`, `data-lf-panes`, `data-lf-layout-box`,
  *  `data-lf-layout-shell`, and Layout scroll regions

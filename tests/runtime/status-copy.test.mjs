@@ -89,6 +89,19 @@ test("working says the agent's own sentence, dated only in the disclosure", () =
   ]);
 });
 
+test("a newer call says what the agent is doing in place of its line", () => {
+  const doing = { text: "Push the branch", since: minutesAgo(2) };
+  const work = {
+    ...WORKING,
+    detail: "drafting the entries",
+    ts: minutesAgo(30),
+    doing,
+  };
+  assert.deepEqual(said(work), ["Push the branch", "Push the branch (2m ago)"]);
+  const [waiting] = said({ ...work, ...TERMINAL });
+  assert.equal(waiting, "Waiting for you in Claude — Push the branch");
+});
+
 test("authored activity detail retains its exact source only in the words that show it", () => {
   const source = { event_id: "progress-1", item: "question-1" };
   const activity = {
@@ -188,6 +201,17 @@ test("work waiting in the agent's own session says where it is answered, and is 
   );
 });
 
+test("a call is named by its purpose and tool, or by its tool alone", () => {
+  const words = (call) =>
+    pageStatus(readAtom, state({ step: { ...TERMINAL.step, call } })).summary;
+  const waits = "Waiting for you in Claude to allow";
+  assert.equal(
+    words({ tool: "Bash", purpose: "Push it" }),
+    `${waits} “Push it” (Bash)`,
+  );
+  assert.equal(words({ tool: "Edit" }), `${waits} Edit`);
+});
+
 test("ready says the agent awaits, with input on its way counted after", () => {
   assert.equal(said({ ...READY, detail: "" })[0], "Claude awaits");
   assert.deepEqual(said({ ...READY, detail: "", counts: { undelivered: 1 } }), [
@@ -210,8 +234,8 @@ test("a quiet claim is dated by its last word, and a dropped one by the turn's e
     "Claude went quiet 20m ago: revising the plan. Answers and comments are saved.",
   ]);
   assert.deepEqual(said({ ...quiet, ts: minutesAgo(5), reason: "stopped" }), [
-    "Stopped 5m ago",
-    "Stopped 5m ago: revising the plan. Answers and comments are saved.",
+    "Stopped — ask Claude to go on",
+    "Stopped 5m ago. Answers and comments are saved. Claude’s own window may say why. Ask Claude to go on.",
   ]);
   assert.deepEqual(said({ ...QUIET, detail: "", ts: null }), [
     "Not heard from Claude yet",
@@ -369,6 +393,7 @@ test("an unreachable server reports itself in the blocked tone; a refused key an
     explanation:
       "Not up to date — reconnecting. What Leaf saved is kept, and shows once the page is back.",
     adds: "What Leaf saved is kept, and shows once the page is back.",
+    asks: false,
   });
   assert.deepEqual(pageStatus(readAtom, null, { reach: "refused" }), {
     kind: "refused",
@@ -400,7 +425,7 @@ test("an unreachable server reports itself in the blocked tone; a refused key an
 
 // A tab can't tell a session that ended while it was hidden from a dropped network, so
 // one sentence is true of both. A hosted copy has no session the user could start.
-test("an unreachable local page says how to get it back, without work lists", () => {
+test("an unreachable local page asks the user to get it back, without work lists", () => {
   const unreachable = (reading) =>
     pageStatus(readAtom, reading, { reach: "unreachable" });
   const adds = "If Claude has quit, start it first.";
@@ -409,6 +434,7 @@ test("an unreachable local page says how to get it back, without work lists", ()
     summary: "Page offline — ask Claude to bring it back",
     explanation: `Page offline — ask Claude to bring it back. ${adds}`,
     adds,
+    asks: true,
   };
   assert.deepEqual(unreachable(state(READY)), { ...offline, tone: "blocked" });
   assert.deepEqual(unreachable(state(GONE)), { ...offline, tone: "" });
@@ -420,6 +446,7 @@ test("an unreachable local page says how to get it back, without work lists", ()
     summary: lost,
     explanation: lost,
     adds: "",
+    asks: false,
   });
 });
 

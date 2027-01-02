@@ -985,6 +985,9 @@ const roundTwo = `<h2>What changed</h2>${Array.from(
 const review = (body: string) => leafPage("Review", `<h1 id="t">Review</h1>${body}`);
 const FIRST_REVIEW = "<details id='first'><summary>The first review</summary>";
 
+// Rows this far from the window are left undrawn until it comes near them.
+const TALL = '<div style="height: 2500px">What the second round found</div>';
+
 for (const { name, was, now, line, lowerEdge = false } of [
   {
     name: "prose put in a closed section",
@@ -1004,6 +1007,12 @@ for (const { name, was, now, line, lowerEdge = false } of [
     now: `${roundTwo}${FIRST_REVIEW}${reviewedDiff()}</details>`,
     line: "line_30 = 30",
     lowerEdge: true,
+  },
+  {
+    name: "a diff that opens a long way below the window",
+    was: reviewedDiff(),
+    now: `${TALL}${FIRST_REVIEW}${reviewedDiff()}</details>`,
+    line: "line_30 = 30",
   },
   {
     name: "a diff moved and folded to its files",
@@ -1154,6 +1163,34 @@ for (const { name, x, pointed } of [
       expect(Math.abs((await read.boundingBox())!.y - before)).toBeLessThanOrEqual(4);
     },
   );
+
+test(
+  "a revision that only pushes the pointed line away keeps what stands above it",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const intro = Array.from(
+      { length: 12 },
+      (_, i) => `<p id="intro-${i}">Introduction ${i}, which stays as it was.</p>`,
+    ).join("");
+    const served = await serve(review(`${intro}${reviewedDiff()}`));
+    await openPage(page, served.baseUrl);
+    await resized(page, 1000, 800);
+    await page.mouse.wheel(0, 200);
+    await page.waitForFunction(() => scrollY > 0);
+    await scrollSettled(page);
+    await page.mouse.move(300, 700);
+    const read = page.locator("#intro-6");
+    const before = (await read.boundingBox())!.y;
+    await served.publish(
+      2,
+      review(`${intro}${TALL}${reviewedDiff()}`),
+      "add a section",
+    );
+    await waitForRevision(page, 2);
+    await rendered(page);
+    expect(Math.abs((await read.boundingBox())!.y - before)).toBeLessThanOrEqual(4);
+  },
+);
 
 test("question repaints keep the scrolled Questions view reading across resize", async ({
   page,

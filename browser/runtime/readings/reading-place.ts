@@ -887,13 +887,13 @@ export function capturePlace(region: ReadingRegion | null = null): ReadingPlace 
   return view;
 }
 
-/** The passage the user points at, or that the surface they are on is about, as a place in
- *  the page. Null where neither names words. */
-export function pointedPassage(): ReadingPlace | null {
+/** The passage the user points at, or that the surface they are on is about, as a place
+ *  read where `page`, the place the page is at, was. Null where neither names words. */
+export function pointedPassage(page: ReadingPlace | null): ReadingPlace | null {
   const band = landingBand(pageScroller);
   const body = pageDocument();
   const column = band && columnIn(null, body);
-  if (!band || !column) return null;
+  if (!page || !band || !column) return null;
   const held = recentPlaceInput() === "focus" ? focusInSight() : null;
   const about = held && subjectOf(held);
   const point = about ? null : pointsInPage();
@@ -922,10 +922,10 @@ export function pointedPassage(): ReadingPlace | null {
       continue;
     return {
       ...quoted.anchor,
-      y: pageScroller.scrollTop,
-      scroller: scrollerIdentity(pageScroller),
-      width: pageScroller.clientWidth,
-      revision: readAtom(runtimeAtoms.revision),
+      y: page.y,
+      scroller: page.scroller,
+      width: page.width,
+      revision: page.revision,
       quoteTop: segmentsBox(segments).top - band.top,
     };
   }
@@ -945,12 +945,17 @@ export function foldedPassage(view: ReadingPlace) {
   return widget && { widget, anchor: { ...anchor, element: view.element ?? null } };
 }
 
-// The quote's words where the page draws every one of them, else none.
+// The quote's words where the page shows every one of them, else none. Words that a
+// `content-visibility: auto` box leaves undrawn until it comes near the window are shown:
+// they have a place to go to, which is what draws them.
 const drawnQuote = (view: ReadingPlace) => {
   const segments = targetSegments(
     view.quote ? resolveAnchor({ ...view, quote: view.quote }) : null,
   );
-  return segments.every(({ node }) => drawsText(renderedParent(node))) ? segments : [];
+  const shown = (holder: Element | null) =>
+    drawsText(holder) ||
+    holder?.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+  return segments.every(({ node }) => shown(renderedParent(node))) ? segments : [];
 };
 // Where a place's content stands now, `was` below the landing edge when it was read: the
 // drawing the edge cut, the passage's drawn words, or what stands for the line's block.

@@ -986,7 +986,8 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
         ): Install {
           latestAsked.set(false);
           const currentIntent = retainUserIntent();
-          const view = { ...continuity.captureView(), pointed: pointedPassage() };
+          const captured = continuity.captureView();
+          const view = { ...captured, pointed: pointedPassage(captured.page) };
           const editingContinuity = continuity.captureEditingContinuity();
           const live = pageDocument();
           const outgoing = shown();

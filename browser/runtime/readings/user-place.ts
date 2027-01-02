@@ -207,25 +207,26 @@ const scrollsAtFocus = createStateAtom(0);
 export const scrolledSinceFocus = (box: Element) =>
   browserScrolls(box) || chosenSince(box, readAtom(scrollsAtFocus.atom));
 // Where focus stood as the pointer last named a place by moving, pressing or wheeling
-// over it, or undefined once a key has named the one focus is on. A key at focus the user
-// has scrolled away from names nothing, so the column they last pointed at stays theirs
-// for the let-go it starts with (readings/reading-place.js, `readingBlock`).
-const pointed = createStateAtom<WeakRef<Element> | undefined>(undefined);
-/** Which input last named the place a reflow keeps still: focus, once it has moved since
- *  the pointer did. */
-export const recentPlaceInput = () => {
+// over it, with how many scrolls had been chosen as it last moved or pressed, or undefined
+// once a key has named the one focus is on. A key at focus the user has scrolled away from
+// names nothing, so the column they last pointed at stays theirs for the let-go it starts
+// with (readings/reading-place.js, `readingBlock`).
+type Pointed = { focus: WeakRef<Element>; scrolls: number };
+const pointed = createStateAtom<Pointed | undefined>(undefined);
+const pointing = () => {
   const over = readAtom(pointed.atom);
   const at = focused(readAtom);
-  return !over || (at !== over.deref() && at !== document.body) ? "focus" : "pointer";
+  return !over || (at !== over.focus.deref() && at !== document.body) ? null : over;
 };
-// How many scrolls had been chosen as the user last moved the pointer or pressed it.
-const scrollsAtPoint = createStateAtom(0);
+/** Which input last named the place a reflow keeps still: focus, once it has moved since
+ *  the pointer did. */
+export const recentPlaceInput = () => (pointing() ? "pointer" : "focus");
 /** Where the user points while that names their place: null once focus has named one, or
  *  once they have scrolled anything under a pointer that stayed where it was. */
-export const pointsInPage = () =>
-  recentPlaceInput() === "pointer" && !steeredSince(readAtom(scrollsAtPoint.atom))
-    ? pointerRestsAt()
-    : null;
+export const pointsInPage = () => {
+  const over = pointing();
+  return over && !steeredSince(over.scrolls) ? pointerRestsAt() : null;
+};
 /** Hears what names the user's place, and what they set on the page, for as long as the
  *  root stands. */
 export const placeInputLayer = Layer.effectDiscard(
@@ -239,8 +240,11 @@ export const placeInputLayer = Layer.effectDiscard(
       // WebKit sends a move where the pointer already stands as a scroll or a layout
       // passes under it. The window hears a move before `pointerAt` takes its position.
       if (event.type !== "pointermove" || event.clientX !== x || event.clientY !== y) {
-        pointed.set(new WeakRef(focused(read) ?? document.body));
-        if (event.type !== "wheel") scrollsAtPoint.set(scrollChoices());
+        const wheeled = event.type === "wheel" && read(pointed.atom);
+        pointed.set({
+          focus: new WeakRef(focused(read) ?? document.body),
+          scrolls: wheeled ? wheeled.scrolls : scrollChoices(),
+        });
       }
     };
     const capture = { capture: true, passive: true, signal };

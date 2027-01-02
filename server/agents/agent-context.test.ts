@@ -55,7 +55,6 @@ import {
   owedLine,
   toldAskLine,
   unaskedLine,
-  writerInstruction,
 } from "./turn-end-check";
 import { leftLine, Wake } from "./wake";
 import { waitAcknowledgement } from "./watch";
@@ -649,16 +648,6 @@ describe("agents/agent-context", () => {
           const turnEndMd = (yield* fs.readFileString(
             pathService.join(root, "server/agents/turn-end-check.md"),
           )).trim();
-          const writerInst = yield* writerInstruction(
-            { asks: [], findings: [] },
-            null,
-            {},
-          );
-          const writerSystem =
-            writerInst.do === "complete"
-              ? String(writerInst.request["system"] ?? "")
-              : "";
-
           const guidanceParagraphs: Record<string, number> = {};
           GUIDANCE.forEach(([name, openingStr], idx) => {
             guidanceParagraphs[`${name}: ${openingStr}`] = guidanceBlocks[idx]!.length;
@@ -708,7 +697,6 @@ describe("agents/agent-context", () => {
               turn_end_check_md: turnEndMd.length,
               guidance_paragraphs: guidanceParagraphs,
               answer_form: answerFormText.length,
-              writer_system: writerSystem.length,
             },
             turn_end_check_found_kinds: { ...FOUND },
             turn_end_check_answer_form: answerFormText,

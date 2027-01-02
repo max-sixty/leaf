@@ -157,7 +157,7 @@ test(
 test(
   "a numbered formula has its number at the block's right edge",
   { tag: ["@firefox", "@webkit"] },
-  async ({ page, serve }) => {
+  async ({ browser, serve }) => {
     const served = await serve(
       leafPage(
         "Numbered formulas",
@@ -168,7 +168,10 @@ test(
           display("wide", `${LONG} \\tag{3}`),
       ),
     );
-    await openPage(page, served.url);
+    const page = await openPage(
+      await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true }),
+      served.url,
+    );
     const gaps = await page.evaluate(() =>
       [...document.querySelectorAll("pre > code")].flatMap((block) => {
         block.scrollLeft = block.scrollWidth;
@@ -182,11 +185,13 @@ test(
     expect(gaps).toHaveLength(5);
     expect(Math.max(...gaps)).toBeLessThan(2);
 
-    // Copy stands over the end of a code block's first line, and clear of a number.
+    // A tap shows Copy over the end of a block's first line, clear of a number.
     const copy = page.locator(".lf-chrome .lf-code-copy");
-    for (const id of ["short", "wide"]) {
-      await page.locator(`#${id}`).hover();
-      const { x, width } = (await page.locator(`#${id} > code`).boundingBox())!;
+    for (const id of ["wide", "short"]) {
+      const code = page.locator(`#${id} > code`);
+      await code.tap();
+      await expect(copy, id).toBeVisible();
+      const { x, width } = (await code.boundingBox())!;
       await expect
         .poll(async () => (await copy.boundingBox())?.x, { message: id })
         .toBeGreaterThan(x + width);

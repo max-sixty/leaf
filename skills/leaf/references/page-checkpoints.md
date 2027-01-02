@@ -1,6 +1,6 @@
 # Page checkpoints and ending
 
-## Pre-handoff review
+## Full review
 
 `SKILL.md`, "Check and review", says when to review. Start with the browser check, which
 includes the markup check:

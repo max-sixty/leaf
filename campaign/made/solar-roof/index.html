@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Solar for your roof</title>
+<meta name="description" content="Place panels round the chimney, try a battery, and compare what the roof makes each month with what the house uses.">
+<link rel="stylesheet" href="/page/styles.css">
+</head>
+<body>
+<main>
+<header id="top">
+  <h1>Solar for your roof</h1>
+  <p id="verdict"></p>
+</header>
+
+<lf-playground id="solar" label="Which solar set-up should the request for quotes describe?">
+<form id="setup">
+  <input type="hidden" name="layout" id="layout" value="2-5 2-6 2-7 2-1 2-4 1-1 1-2 2-2 2-3 1-3">
+  <div class="stage">
+    <section id="roof-part" aria-labelledby="roof-title">
+      <div class="bar">
+        <h2 id="roof-title">Panels</h2>
+        <label class="count" for="panels"><output for="panels" id="panel-count">10</output>
+          <input type="range" id="panels" name="panels" min="0" max="12" value="10" aria-label="Number of panels"></label>
+        <fieldset class="seg" id="turn"><legend class="sr">Which way up</legend>
+          <label id="turn-portrait"><input type="radio" name="turn" value="portrait" checked><span>Upright</span></label>
+          <label id="turn-landscape"><input type="radio" name="turn" value="landscape"><span>Sideways</span></label>
+        </fieldset>
+        <button type="button" id="sunniest">Use the sunniest spots</button>
+      </div>
+      <p class="hint" id="roof-hint">Press a spot to add or remove a panel. Drag the chimney to where yours is. Numbers are kWh a year.</p>
+      <div id="roof-frame"><span id="side-left"></span>
+        <div id="roof"><div id="tiles"></div><div id="spots"></div><div id="chimney" aria-label="Chimney"></div><svg id="shade" aria-hidden="true"></svg></div>
+      <span id="side-right"></span></div>
+      <div class="bar view" id="shadow-view">
+        <label for="month">Chimney’s shadow in</label>
+        <select id="month" name="month" form="view"></select>
+        <span class="at"><label for="hour">at</label>
+        <input type="range" id="hour" name="hour" form="view" min="5" max="20" step="0.5" value="10">
+        <span id="hour-words"></span></span>
+      </div>
+      <p class="hint" id="shade-words"></p>
+    </section>
+
+    <section id="months-part" aria-labelledby="months-title">
+      <div class="bar">
+        <h2 id="months-title">Battery</h2>
+        <fieldset class="seg battery" id="battery"><legend class="sr">Battery size</legend>
+          <label id="battery-0"><input type="radio" name="battery" value="0" checked><span>None<small></small></span></label>
+          <label id="battery-5"><input type="radio" name="battery" value="5"><span>5 kWh<small></small></span></label>
+          <label id="battery-10"><input type="radio" name="battery" value="10"><span>10 kWh<small></small></span></label>
+          <label id="battery-15"><input type="radio" name="battery" value="15"><span>15 kWh<small></small></span></label>
+        </fieldset>
+      </div>
+      <h3 id="chart-title">What you’d make and use each month, kWh</h3>
+      <ul id="legend">
+        <li><i class="made"></i>Left bar: what you make</li>
+        <li><i class="direct"></i>Right bar: what you use, straight from the panels</li>
+        <li><i class="stored"></i>from the battery</li>
+        <li><i class="bought"></i>bought from the grid</li>
+      </ul>
+      <div id="chart" tabindex="0" role="group" aria-labelledby="chart-title" aria-describedby="readout"><div id="axis"></div><div id="bars"></div></div>
+      <p id="readout" aria-live="polite"></p>
+    </section>
+  </div>
+
+  <div class="facts">
+    <section id="home">
+      <h2>Your home</h2>
+      <p class="hint" id="guess-note">You haven’t told me these yet, so they start as my guesses. Correct them first: they move every figure.</p>
+      <label for="place">Nearest place for sunshine</label>
+      <select id="place" name="place"></select>
+      <label for="use">Electricity you use in a year, kWh</label>
+      <input type="number" id="use" name="use" min="200" max="60000" step="any" value="3500" required>
+      <fieldset class="picks" id="heating"><legend>Runs on electricity</legend>
+        <label id="heating-plain"><input type="radio" name="heating" value="plain" checked> No heating or cooling</label>
+        <label id="heating-heat"><input type="radio" name="heating" value="heat"> Heating</label>
+        <label id="heating-cool"><input type="radio" name="heating" value="cool"> Air conditioning</label>
+      </fieldset>
+      <fieldset class="picks" id="pattern"><legend>On weekdays you’re</legend>
+        <label id="pattern-out"><input type="radio" name="pattern" value="out" checked> Mostly out</label>
+        <label id="pattern-home"><input type="radio" name="pattern" value="home"> Mostly home</label>
+      </fieldset>
+      <details id="bills"><summary>Enter your monthly bills instead</summary>
+        <p class="hint">In kWh. A blank month keeps the grey estimate from your yearly figure.</p>
+        <div id="bill-grid"></div>
+      </details>
+      <details id="roof-facts"><summary>Roof and chimney<br><small id="roof-line"></small></summary>
+        <label for="width">Along the gutter, <span id="width-words"></span></label>
+        <input type="range" id="width" name="width" min="4" max="16" step="0.1" value="9">
+        <label for="slope">Gutter to ridge, up the slope, <span id="slope-words"></span></label>
+        <input type="range" id="slope" name="slope" min="2.5" max="9" step="0.1" value="5">
+        <label for="pitch">Steepness, <output for="pitch">35</output>°</label>
+        <input type="range" id="pitch" name="pitch" min="10" max="55" value="35">
+        <label for="facing">Facing <span id="facing-words"></span></label>
+        <input type="range" id="facing" name="facing" min="180" max="270" step="5" value="200">
+        <label for="chimney_x">Chimney from the left end, <span id="cx-words"></span></label>
+        <input type="range" id="chimney_x" name="chimney_x" min="0.4" max="15.6" step="0.1" value="6.2">
+        <label for="chimney_y">Chimney above the gutter, up the slope, <span id="cy-words"></span></label>
+        <input type="range" id="chimney_y" name="chimney_y" min="0.4" max="8.6" step="0.1" value="3.5">
+        <label for="chimney_tall">Chimney’s height above the roof, <span id="ct-words"></span></label>
+        <input type="range" id="chimney_tall" name="chimney_tall" min="0.3" max="3" step="0.1" value="1.2">
+      </details>
+      <label class="tick" for="checked"><input type="checkbox" id="checked" name="checked"> These are now our real figures, roof included</label>
+    </section>
+    <section id="send">
+      <h2>Your set-up</h2>
+      <p><output name="summary" id="summary"></output></p>
+      <label for="town">Your town <small>(optional, for installers)</small></label>
+      <input type="text" id="town" name="town" autocomplete="off">
+      <label for="notes">Anything else they should know <small>(optional)</small></label>
+      <textarea id="notes" name="notes" rows="2"></textarea>
+      <div class="bar"><button id="submit">Send this set-up</button><button type="reset" id="reset">Start over</button></div>
+      <p class="hint">I’ll then write the request for quotes on this page for you to edit, with the battery priced separately. Nothing goes to an installer until you send it.</p>
+    </section>
+  </div>
+</form>
+<form id="view"></form>
+</lf-playground>
+
+<details id="table-part"><summary>Every month in figures</summary>
+  <div class="lf-scroll"><table id="month-table"><thead><tr><th>Month</th><th>Make</th><th>Use</th><th>Straight from panels</th><th>From battery</th><th>Buy from grid</th><th>Send to grid</th></tr></thead><tbody id="rows"></tbody></table></div>
+  <p class="hint">All in kWh. Panels make a little more than you use, store and send: a battery loses about a tenth of what passes through it.</p>
+</details>
+<details id="method"><summary>How far to trust these figures</summary>
+  <ul>
+    <li id="m-sun"><strong>Sunshine is approximate.</strong> I couldn’t reach a solar database, so each place’s monthly sunshine is a typical figure from my general knowledge, not looked up. Allow about 10% either way in an average year, plus the difference between years. An installer’s survey should replace it.</li>
+    <li id="m-panel"><strong>Panels</strong> are assumed to be 440 W, 1.76 × 1.13 m, losing 16% to heat, wiring, dirt and the inverter. I’ve kept 30 cm clear round the roof’s edge and 10 cm round the chimney. Local rules may ask for more.</li>
+    <li id="m-shade"><strong>Shade</strong> counts only the chimney (80 × 50 cm), followed every half hour through the year. Part-shade is taken to cost a panel twice the area it covers. Trees, neighbours, vents and skylights aren’t counted, and neither is the knock-on if one shaded panel holds back others wired to it.</li>
+    <li id="m-use"><strong>When you use electricity</strong> is a typical daily pattern, not yours. It decides how much solar you use as it’s made, so the “buy from the grid” figures are rougher than the “make” ones.</li>
+    <li id="m-battery"><strong>Batteries</strong> are in usable kWh, charge only from the panels, and lose a tenth of what passes through them. Charging from cheap night-time electricity isn’t counted.</li>
+    <li id="m-money"><strong>Money isn’t here</strong> because I have neither your tariff nor a quote. To value a battery, take the kWh it saves you buying, times what you pay per kWh, less what you’d have been paid for sending that power out.</li>
+  </ul>
+</details>
+</main>
+<script type="module" src="/page/solar.js"></script>
+</body>
+</html>

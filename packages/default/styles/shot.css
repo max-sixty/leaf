@@ -21,6 +21,15 @@
   inherits: true;
   initial-value: 0px;
 }
+/* Where the slider's divider stands, registered so that a click which sends it to the
+ * other end sweeps it there, and the reader sees each difference as it passes.
+ * Experimental: change this freely, or take it out. Without it a click shows the other
+ * picture at once. */
+@property --lf-shot-position {
+  syntax: "<percentage>";
+  inherits: true;
+  initial-value: 50%;
+}
 lf-shot {
   display: flex;
   flex-direction: column;
@@ -43,6 +52,7 @@ lf-shot {
 /* What the screen's height gives a capture, and the size it was captured at, which Fit
    never draws it past. */
 lf-shot,
+lf-shot::before,
 .lf-shot-toolbar,
 .lf-shotstage {
   /* Its tallest control, the views or the Comment button. */
@@ -91,8 +101,40 @@ lf-shot {
     )
   );
 }
+/* The room the shot takes before its module draws it, from the greatest width and height
+   its captures' addresses state. Two cases only come near what the module draws: a shot
+   that opens on a `focus`, whose size no style can read, and captures of two widths, which
+   each stand at their own size. */
+@media screen {
+  lf-shot[data-lf-media-width]:not(.lf-shotview, :has(> .lf-error)) {
+    --lf-shot-width: calc(
+      attr(data-lf-media-width type(<number>), 0) / attr(density type(<number>), 1)
+    );
+    --lf-shot-height: calc(
+      attr(data-lf-media-height type(<number>), 0) / attr(density type(<number>), 1)
+    );
+    &::before {
+      content: "";
+      display: block;
+      --lf-shot-view: calc(var(--lf-shot-fit) / var(--lf-shot-ratio) + 2px);
+      --lf-shot-second: 0px;
+      block-size: calc(
+        var(--lf-shot-toolbar-height) + 2 * var(--lf-shot-frame-room) +
+          var(--lf-shot-view) + var(--lf-shot-second)
+      );
+    }
+    &:not([view])::before {
+      --lf-shot-fit: max(0px, var(--lf-shot-beside), var(--lf-shot-above));
+      --lf-shot-second: min(
+        var(--lf-shot-view) + 3 * var(--lf-shot-gap) + 2 * var(--lf-shot-label-height),
+        var(--lf-shot-stacked) * 99999
+      );
+    }
+  }
+}
 /* What each arrangement gives a capture's width, inside the 2px its frame's ring
    takes. */
+lf-shot::before,
 .lf-shot-toolbar,
 .lf-shotstage {
   --lf-shot-across: calc(100cqi - 2 * var(--lf-shot-frame-room));
@@ -197,6 +239,7 @@ lf-shot {
 /* The source blocks and controls fit one row down to this width, including
    touch targets. Reserve a second row only below that combined width. */
 @container lf-shot (width <= 30.25rem) {
+  lf-shot::before,
   .lf-shot-toolbar,
   .lf-shotstage {
     --lf-shot-toolbar-height: calc(
@@ -208,9 +251,6 @@ lf-shot {
     inline-size: 100%;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     grid-template-areas: "actions actions" "before after";
-    /* A stacked pair moves the words above its frames, without collapsing their
-       toolbar row, so one-line names leave the image viewport where it stood. */
-    grid-template-rows: auto minmax(var(--lf-shot-label-height), auto);
   }
   /* Where the views and tools cannot share a row, the tools take the next one, two
      reaches below, so no press lands on the row above. */
@@ -287,14 +327,13 @@ lf-shot {
 .lf-shotcomparison,
 .lf-shotviewport,
 .lf-shotpixels {
+  box-sizing: content-box;
+  border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
-  box-shadow:
-    0 0 0 1px var(--lf-rule),
-    var(--lf-raise-1);
+  box-shadow: var(--lf-raise-1);
 }
 .lf-shotframe {
   inline-size: calc(var(--lf-shot-frame-width) + 2px);
-  border: 1px solid transparent;
 }
 @media screen {
   .lf-shotview[data-lf-shot-mode="pair"] .lf-shotframe {
@@ -432,47 +471,30 @@ lf-shot {
   inline-size: var(--lf-shot-frame-width);
   aspect-ratio: var(--lf-shot-ratio);
   user-select: none;
+  transition: --lf-shot-position var(--lf-motion-fold) ease-out;
+}
+/* A drag or a key has the divider in hand, so it keeps up. */
+.lf-shotcomparison[data-lf-dragged] {
+  transition: none;
 }
 .lf-shotcomparison .lf-shotviewport {
+  border: 0;
+  border-radius: calc(var(--lf-r) - 1px);
   box-shadow: none;
 }
 /* The slider and the pixel view each wear the media frame's ring round the whole
-   picture, so each is the picture's size and stands in the room the canvas keeps round
-   it for that ring (`+ 2px`, above). The captures fill the slider: a window wears no
-   ring of its own there, and its frame keeps no room for one, since room inside the
-   ring would stand a strip of the slider's ground between the ring and the picture. */
+   picture, in the room the canvas keeps for that ring (`+ 2px`, above). The captures
+   fill the slider, so a window wears no ring of its own there. */
 @media screen {
-  .lf-shotcomparison,
-  .lf-shotpixels {
-    margin: 1px;
-  }
-  @media (forced-colors: active) {
-    .lf-shotcomparison,
-    .lf-shotviewport,
-    .lf-shotpixels {
-      border: 1px solid CanvasText;
-    }
-    .lf-shotcomparison,
-    .lf-shotpixels {
-      margin: 0;
-    }
-    .lf-shotviewport {
-      box-sizing: border-box;
-    }
-    .lf-shotcomparison .lf-shotviewport {
-      border: 0;
-    }
-  }
   /* Each window is its share of the slider, so a comment's brackets on one picture close
      on what shows of it. The picture inside keeps the slider's width, held at its own
      edge. The windows meet at the divider, where the other picture would cover a bracket
      that stood outside, so the brackets stand inside, over their own picture. */
   .lf-shotcomparison {
-    grid-template-columns: var(--lf-shot-position, 50%) minmax(0, 1fr);
+    grid-template-columns: var(--lf-shot-position) minmax(0, 1fr);
   }
   .lf-shotcomparison .lf-shotframe {
     inline-size: auto;
-    border: 0;
   }
   .lf-shotcomparison .lf-shotviewport {
     display: flex;
@@ -501,7 +523,7 @@ lf-shot {
 .lf-shot-divider-line {
   position: absolute;
   inset-block: 0;
-  inset-inline-start: var(--lf-shot-position, 50%);
+  inset-inline-start: var(--lf-shot-position);
   transform: translateX(-50%);
   inline-size: 10px;
   padding-inline: 4px;
@@ -516,7 +538,7 @@ lf-shot {
 }
 .lf-shot-divider-handle {
   position: absolute;
-  left: var(--slider-thumb-position, 50%);
+  inset-inline-start: var(--lf-shot-position);
   top: 50%;
   transform: translate(-50%, -50%);
   display: flex;
@@ -535,6 +557,9 @@ lf-shot {
   touch-action: pan-y;
   z-index: 3;
   --lf-ring-at: var(--lf-focus-ring-gap);
+}
+.lf-shotcomparison:dir(rtl) .lf-shot-divider-handle {
+  transform: translate(50%, -50%);
 }
 .lf-shotcomparison:where([data-lf-position="0"]) .lf-shot-divider-handle,
 .lf-shotcomparison:where([data-lf-position="100"]) .lf-shot-divider-handle {
@@ -617,6 +642,8 @@ lf-shot {
   inset: 0;
   mask: var(--lf-shot-pixels, linear-gradient(transparent, transparent)) 0 0 / 100% 100%
     no-repeat;
+  /* A press lands on the picture beneath, so a comment says where on it. */
+  pointer-events: none;
 }
 .lf-shot-pixel-mask,
 .lf-shot-key-swatch {
@@ -634,11 +661,6 @@ lf-shot {
       max(32px, var(--lf-target-min)) + 2 * var(--lf-shot-toolbar-pad)
     );
     --lf-shot-canvas-width: 100%;
-  }
-  /* Nothing here switches a name between the header and its frame, so a narrow header
-     holds no row for one. */
-  .lf-shot-toolbar {
-    grid-template-rows: auto;
   }
 }
 @media screen {
@@ -683,6 +705,7 @@ lf-shot {
     block-size: 100%;
     margin-block: 0;
     overflow: clip;
+    scrollbar-gutter: auto;
   }
 }
 /* A shot that holds its height scrolls its drawing down the stage at 100%, and the
@@ -741,6 +764,7 @@ lf-shot {
   .lf-shotimage,
   .lf-shotplane {
     display: block;
+    box-sizing: border-box;
     inline-size: 100%;
     block-size: auto;
     aspect-ratio: auto;

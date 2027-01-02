@@ -20,22 +20,28 @@ import {
   resolvedPassage,
   targetElement,
   passageGeometry,
+  targetSegments,
 } from "./resolved-target.js";
 import { overlaps } from "../shared/rect.js";
 import { DRAWING } from "../shared/shown-box.js";
+import { pressedPlace } from "../shared/thread-readings.js";
 import { holdRendering } from "../base/rendering.js";
+import { elementFrame } from "../dom/element-frame.js";
 import { clippedContents, showsContents } from "../dom/geometry.js";
 import { declaredRoot, queryAllUnder } from "../dom/shadow.js";
-import { under, upFrom } from "../lib/composed-tree.js";
+import { isWithin, upFrom } from "../lib/composed-tree.js";
 import { shadowHost } from "../shared/shadow-host.js";
 import {
   builtIn,
   closedOver,
   closestAcross,
+  labelledBy,
+  isElement,
   viewHolder,
 } from "../shared/shadow-tree.js";
 import {
   ADDRESS,
+  generatedOver,
   inUi,
   inChrome,
   answersShows,
@@ -84,12 +90,14 @@ import {
 import { rangeOf } from "./passage-geometry.js";
 import { AROUND, contextAround } from "./passage-search.js";
 import { SHOWN_WORDS } from "../state/kernel-facts.js";
+import { applicationState } from "../state/semantic-state.js";
+import { pointerAt } from "../base/pointer.js";
 import { registry, tagsDeclaring } from "../state/registry.js";
 import { authoredElement } from "./references.js";
 import { askWidget, type Shown, type TraveledWidget } from "./widget-reveals.js";
 import { drawingWidget } from "../base/widget-roots.js";
 import { PRESSABLE, reveal } from "../dom/widget-elements.js";
-import { PRESSES, WORKS } from "../dom/control-selectors.js";
+import { PRESSES, TEXT_BOX, WORKS } from "../dom/control-selectors.js";
 import {
   accessibleName,
   addressableLabel,
@@ -245,18 +253,81 @@ export function itemLabel(get: AtomRead, anchor: Anchor | null | undefined) {
   return first && last ? `${first} – ${last}` : last;
 }
 
+// The picture `node` is on, which an icon of Leaf's is not.
+const pictureAt = (node: Node | null) => {
+  const picture = visualAt(node, { unclaimed: false })?.element;
+  return picture && !inUi(picture) ? picture : null;
+};
+
+/** `anchor` with the name of the picture that a press or a stroke landed on at `hit`,
+ *  where nothing else there has one: the caption the user sees, then the picture's own
+ *  name where the caption is over several, else its own name alone. */
+export function withPicture(anchor: Anchor, hit: Node | null): Anchor {
+  if (anchor.quote || anchor.item || anchor.part || anchor.shown?.label) return anchor;
+  const picture = pictureAt(hit);
+  const element = elementOf(anchor);
+  // A shape its author gave an id and a name is already what the comment is on.
+  if (
+    !picture ||
+    (element !== picture && isWithin(element, picture) && calledBy(element!))
+  )
+    return anchor;
+  const figure = closestAcross(picture, "figure");
+  const words = figure?.querySelector("figcaption");
+  const caption = words ? excerptWords(wordsIn(words), LABEL_WORDS) : "";
+  const several =
+    new Set(
+      [...(figure?.querySelectorAll(DRAWING) ?? [])].flatMap(
+        (at) => pictureAt(at) ?? [],
+      ),
+    ).size > 1;
+  const own = (!caption || several) && excerptWords(calledBy(picture), LABEL_WORDS);
+  const label = [caption, own].filter(Boolean).join(" · ");
+  return label ? { ...anchor, shown: { ...anchor.shown, label } } : anchor;
+}
+
+/** `target` as a press at the pointer on the element `hit` takes it. A photo, a canvas
+ *  or a video holds things the page can't name, so what the anchor shows ends with which
+ *  of its pixels was pressed, and on which revision, since a later one may hold another
+ *  picture. Words an anchor quotes already say the place. */
+export function pressedAt(
+  get: AtomRead,
+  { anchor, ...rest }: AimTarget,
+  hit: Node | null,
+): AimTarget {
+  const target = { ...rest, anchor: withPicture(anchor, hit) };
+  if (
+    target.anchor.quote ||
+    !isElement(hit) ||
+    !hit.matches("img, canvas, video") ||
+    !isWithin(hit, target.element)
+  )
+    return target;
+  const frame = elementFrame(hit);
+  if (!frame) return target;
+  const { width, height } = frame;
+  const at = frame.matrix.inverse().transformPoint(pointerAt());
+  const [x, y] = [Math.floor(at.x), Math.floor(at.y)];
+  if (x < 0 || y < 0 || x >= width || y >= height) return target;
+  const { revision } = get(applicationState.atom).document;
+  const place = pressedPlace([x, y], frame, revision);
+  const shows = withShown(get, target.anchor);
+  const says = excerptWords(shows.shown?.excerpt, SHOWN_WORDS - place.length - 1);
+  const excerpt = says ? `${says}\n${place}` : place;
+  return { ...target, anchor: { ...shows, shown: { ...shows.shown, excerpt } } };
+}
+
 /** `anchor` with what only the page can tell the agent about the item or part it names,
  *  read as the user presses it, since the page may draw others before the agent reads the
  *  comment: the name the page draws there, and an item's words. They leave out hidden
  *  words, those the user may be typing, and what a widget inside draws, which can be a
  *  draft the user hasn't sent. An anchor that has them keeps them. */
 export function withShown(get: AtomRead, anchor: Anchor): Anchor {
-  if (anchor.shown) return anchor;
   const { item: datum, part, quote } = anchor;
   const widget = elementOf(anchor);
   const at = datum && !quote ? resolveAnchor(anchor) : null;
   const said =
-    at?.kind === "element" && at.exact
+    at?.kind === "element" && at.status === "exact"
       ? textNodesUnder(at.element, "says", isWidgetTag, "prose", {
           drawn: true,
           upTo: SHOWN_WORDS + 1,
@@ -267,7 +338,11 @@ export function withShown(get: AtomRead, anchor: Anchor): Anchor {
     SHOWN_WORDS,
   );
   const says = holdsEditedValue(said) ? "" : excerptWords(quoteFrom(said), SHOWN_WORDS);
-  const shown = { ...(label && { label }), ...(says && { excerpt: says }) };
+  const shown = {
+    ...(label && { label }),
+    ...(says && { excerpt: says }),
+    ...anchor.shown,
+  };
   return label || says ? { ...anchor, shown } : anchor;
 }
 
@@ -492,7 +567,7 @@ export function isAddressable(at: Element) {
   return !(visual && at.parentElement && closestAcross(at.parentElement, visual));
 }
 
-function addressableAt(node: Node | null): Element | null {
+export function addressableAt(node: Node | null): Element | null {
   let at = node instanceof Element ? node : node?.parentElement;
   for (; at; at = upFrom(at)) if (isAddressable(at)) return at;
   return null;
@@ -633,7 +708,7 @@ function wholePassage(segments: Segment[], datum: Element) {
   if (!first || !last) return null;
   const quote = quoteFrom(segments);
   let marked = closestAcross(first.node, PASSAGE);
-  while (marked && under(marked, datum)) {
+  while (marked && isWithin(marked, datum)) {
     const range = document.createRange();
     range.selectNodeContents(marked);
     const all = segmentsIn(range);
@@ -685,7 +760,7 @@ export function anchorForPassage(
     : node.nodeType === Node.ELEMENT_NODE
       ? node
       : upFrom(node);
-  while (holder && lastText && !under(lastText, holder)) holder = upFrom(holder);
+  while (holder && lastText && !isWithin(lastText, holder)) holder = upFrom(holder);
   // The neighbors come from the same indexed reading the search uses and stop at its
   // fences, so a selection's context holds none of the words a module draws beside it,
   // which the module may rewrite or rearrange.
@@ -736,8 +811,7 @@ export function anchorForPassage(
       : pageText();
   const base = projected || { element: section };
   const context = passageContext(reading, segments, units, (context) => {
-    const resolved = resolveAnchor({ ...base, quote, ...context });
-    return resolved?.exact && resolved.kind === "passage" ? resolved.segments : [];
+    return targetSegments(resolveAnchor({ ...base, quote, ...context }));
   });
   return { ...base, quote, ...context };
 }
@@ -785,7 +859,7 @@ function namedParts(owner: Element, name: string) {
   return [...controls].filter(
     (control) =>
       control !== owner &&
-      under(control, owner) &&
+      isWithin(control, owner) &&
       addressableAt(control) === owner &&
       controlName(control) === name,
   );
@@ -847,7 +921,7 @@ function controlPassages(face: Element, control: Element) {
     if (
       face === control
         ? closestAcross(word.node, WORKS) !== control
-        : under(word.node, control)
+        : isWithin(word.node, control)
     ) {
       finish();
       continue;
@@ -901,24 +975,24 @@ function designTargetAt(
   else if (
     control &&
     ((pressed instanceof HTMLLabelElement && pressed.control) ||
-      (visual && control.matches(PRESSES) && under(visual.element, control)))
+      (visual && control.matches(PRESSES) && isWithin(visual.element, control)))
   )
     at = control;
   const surface = leafSurface(at);
   const margin = closestAcross(at, ".lf-margin-entry, [data-lf-margin-for]");
   const marginTarget = marginTargetAt?.(at);
-  const standsFor = margin && (!surface || under(margin, surface)) && marginTarget;
+  const standsFor = margin && (!surface || isWithin(margin, surface)) && marginTarget;
   const authored = surface && closestAcross(at, '[id]:not([id^="lf-"])');
   const element =
     standsFor ||
     (surface
-      ? authored && under(authored, surface) && !leafOwn(authored) && authored
+      ? authored && isWithin(authored, surface) && !leafOwn(authored) && authored
       : addressableAt(at));
   if (!element) return null;
   const partElement =
     control &&
     control !== element &&
-    (marginTarget === element || under(control, element))
+    (marginTarget === element || isWithin(control, element))
       ? control
       : null;
   const part = partElement && controlName(partElement);
@@ -943,7 +1017,7 @@ function designTargetAt(
         .filter((face) => face !== partElement)
         .map((label) =>
           quoteFrom(
-            textNodesUnder(label).filter(({ node }) => !under(node, partElement)),
+            textNodesUnder(label).filter(({ node }) => !isWithin(node, partElement)),
           ),
         ),
     ]),
@@ -981,9 +1055,8 @@ function designTargetAt(
           // Hidden option words and repeated passages cannot establish an exact face.
           if (
             resolved?.kind === "passage" &&
-            resolved.exact &&
             attachment &&
-            resolved.segments.every(({ node }) => under(node, face)) &&
+            resolved.segments.every(({ node }) => isWithin(node, face)) &&
             overlaps(attachment, face.getBoundingClientRect()) &&
             visiblePassage(resolved.segments)
           ) {
@@ -1029,19 +1102,28 @@ export function aimTargetAt(
   if (datum) {
     const passage = closestAcross(node, PASSAGE);
     return (
-      (passage && under(passage, datum) && passageAimTarget(passage, datum)) ||
+      (passage && isWithin(passage, datum) && passageAimTarget(passage, datum)) ||
       datumAimTarget(datum)
     );
   }
   const addressable = addressableAt(node);
   if (!addressable) return null;
   const target = addressableAimTarget(addressable);
-  const mark = node instanceof Element && isMark(node, addressable) ? node : null;
-  return mark
+  if (!(node instanceof Element)) return target;
+  const drew = pressedIn(node, addressable);
+  if (drew)
+    return {
+      ...target,
+      capture() {
+        const label = markName(drew, addressable);
+        return { ...target, anchor: { ...target.anchor, shown: { label } } };
+      },
+    };
+  return isMark(node, addressable)
     ? {
         ...target,
         capture() {
-          const name = markName(mark, addressable);
+          const name = markName(node, addressable);
           return name
             ? {
                 ...target,
@@ -1054,6 +1136,20 @@ export function aimTargetAt(
     : target;
 }
 
+// The control, cell or words pressed in what a widget drew and declared no item or part
+// of. The comment takes what it says as `shown`, which a draft isn't keyed by, since the
+// widget can redraw it in other words.
+function pressedIn(node: Element, owner: Element) {
+  if (drawingWidget(node) !== owner || !generatedOver(node, owner)) return null;
+  const press = closestAcross(node, `${PRESSES}, td, th`);
+  const held = press && press !== owner && isWithin(press, owner);
+  const said = [...node.childNodes].some(
+    (child) => child instanceof Text && child.data.trim(),
+  );
+  const named = (at: Element | false | null) => (at && markSays(at) ? at : null);
+  return named(held && controlIdentity(press)) ?? named(said && node);
+}
+
 const isMark = (node: Element, owner: Element) => {
   if (node === owner || inUi(node)) return false;
   if (owner.matches("svg *") && accessibleName(owner)) return false;
@@ -1062,11 +1158,25 @@ const isMark = (node: Element, owner: Element) => {
   return node.matches("svg *") || !excerpt(node, { upTo: 1 }).text;
 };
 
+// Words the user can edit, and a select's whole list, name nothing.
+const UNSAID = `select, ${TEXT_BOX}, [contenteditable]:not([contenteditable="false"])`;
+const wordsIn = (element: Element) =>
+  closestAcross(element, UNSAID) || element.querySelector(UNSAID)
+    ? ""
+    : ((element as HTMLElement).innerText ?? element.textContent).trim();
+// What an element is named beside its words.
+const calledBy = (element: Element) =>
+  accessibleName(element) ||
+  labelledBy(element).map(wordsIn).join(" ") ||
+  (element.querySelector(":scope > title")?.textContent ?? "").trim() ||
+  // A widget that draws a picture can take its name as an `img` does.
+  (element.getAttribute("alt") ?? "");
 const markSays = (mark: Element) =>
   excerptWords(
-    accessibleName(mark) ||
+    calledBy(mark) ||
+      wordsIn(mark) ||
+      [...mark.querySelectorAll("img, svg")].map(calledBy).join(" ").trim() ||
       mark.getAttribute("title") ||
-      mark.textContent.trim() ||
       [...mark.attributes]
         .filter(({ name }) => /^data-(?!lf-)/.test(name))
         .map(({ value }) => value)
@@ -1077,7 +1187,13 @@ const markSays = (mark: Element) =>
 function markName(mark: Element, owner: Element) {
   const said = markSays(mark);
   const like = queryAllUnder(owner, mark.localName);
-  if (!like.some((other) => other !== mark && markSays(other) === said)) return said;
+  if (
+    !like.some(
+      (other) =>
+        !isWithin(other, mark) && !isWithin(mark, other) && markSays(other) === said,
+    )
+  )
+    return said;
   const place = `${mark.localName} ${like.indexOf(mark) + 1} of ${like.length}`;
   return said ? `${said} · ${place}` : place;
 }
@@ -1184,7 +1300,7 @@ function inSecondaryGeneratedView(part: Element, section: Element): boolean {
   const holder = view && viewHolder(view);
   return Boolean(
     holder?.hasAttribute("data-lf-gen") &&
-    under(holder, section) &&
+    isWithin(holder, section) &&
     holder.querySelector("[data-lf-view]") !== view,
   );
 }
@@ -1209,7 +1325,7 @@ const quotedDatum = (quote: string, section: Element, pass: ReadingPass) => {
   const open: Element[] = [];
   const closed: Element[] = [];
   for (const part of readingParts()) {
-    if (part === section || !under(part, section)) continue;
+    if (part === section || !isWithin(part, section)) continue;
     const copies = quoteCopies(pass.words(part), quote);
     if (!copies || inSecondaryGeneratedView(part, section)) continue;
     (closedOver(part) ? closed : open).push(...Array(copies).fill(part));
@@ -1265,7 +1381,6 @@ export function resolveAnchor(
     const outdatedOn = (element: Element | null) =>
       element && {
         ...resolvedElement({ element }),
-        exact: false,
         status: "outdated" as const,
       };
     if (
@@ -1298,7 +1413,6 @@ export function resolveAnchor(
       if (!virtual) return null;
       return {
         ...resolvedElement({ element: virtual }),
-        exact: false,
         status: "fallback",
       };
     }
@@ -1326,7 +1440,6 @@ export function resolveAnchor(
         return {
           ...resolvedElement({ element: datum }),
           datumElement: null,
-          exact: false,
           status: "fallback",
         };
     }
@@ -1344,7 +1457,6 @@ export function resolveAnchor(
       : {
           ...resolvedElement({ element: datum }),
           datumElement: datum,
-          exact: false,
           status: "fallback",
         };
   }
@@ -1373,7 +1485,6 @@ export function resolveAnchor(
             surface: wholeVisualSurface(section),
             label: visualPartLabel(section, anchor.part) ?? anchor.shown?.label ?? null,
           }),
-          exact: false,
           status: "fallback",
         }
       : null;
@@ -1389,7 +1500,7 @@ export function resolveAnchor(
     // A named part describes a control, region or picture, not a durable id. Without
     // captured words, only its owner is known. A later revision leaving one control
     // never promotes an earlier ambiguous gesture into an exact one.
-    return anchor.name ? { ...target, exact: false, status: "fallback" } : target;
+    return anchor.name ? { ...target, status: "fallback" } : target;
   }
 
   const section = elementOf(anchor);
@@ -1409,7 +1520,6 @@ export function resolveAnchor(
             element: section,
             surface: wholeVisualSurface(section),
           }),
-          exact: false,
           status: "fallback",
         })
       : null;

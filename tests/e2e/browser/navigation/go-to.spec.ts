@@ -52,6 +52,8 @@ import {
   CONTROL_LABEL_PAGE,
   expectWalkPosition,
   goToAddress,
+  heardList,
+  heardRoutes,
   ROUTE_CHIPS,
   withDeckKeys,
 } from "./helpers.ts";
@@ -119,34 +121,6 @@ const chipFor = (page: Page, target: string) =>
 async function armGoTo(page: Page): Promise<void> {
   await page.keyboard.press("g");
   await expect(page.locator(CHIPS).first()).toBeVisible();
-}
-
-/** Walk the armed map aloud, each hint once, returning `[routeLabel, code]` pairs in order
- *  without collapsing repeated announcements. */
-async function heardList(page: Page): Promise<readonly (readonly [string, string])[]> {
-  await rendered(page);
-  const live = page.locator(".lf-live");
-  await expect(live).toHaveText(/^Go to — \d+ visible target/);
-  const count = await page.locator(CHIPS).count();
-  const heard: string[] = [];
-  for (let i = 0; i < count; i += 1) {
-    await page.keyboard.press("Tab");
-    await expect(live).toHaveText(/^Hint \S+: /);
-    if (heard.length > 0) {
-      await expect(live).not.toHaveText(heard.at(-1)!);
-    }
-    heard.push((await live.textContent()) ?? "");
-  }
-  return heard.map((one) => {
-    const match = /^Hint (\S+): (.+?)\.? Enter.*$/.exec(one);
-    expect(match, `unexpected live text: ${one}`).not.toBeNull();
-    return [match![2]!, match![1]!] as const;
-  });
-}
-
-/** Walk the armed map aloud, each hint once, returning `{ routeLabel: code }`. */
-async function heardRoutes(page: Page): Promise<Record<string, string>> {
-  return Object.fromEntries(await heardList(page));
 }
 
 test("external link marks survive text redraw, unrelated revisions, and detached shadow-stage arrival", async ({
@@ -2442,7 +2416,7 @@ test("a destination replaces the view standing, and the Page Map opens over it",
   await panelSettled(page, false);
 });
 
-test("go to filters keep the margin's questions and threads, and an empty one holds news back", async ({
+test("go to filters keep the margin's entries and threads, and an empty one holds news back", async ({
   page,
   serve,
 }) => {
@@ -2456,6 +2430,7 @@ test("go to filters keep the margin's questions and threads, and an empty one ho
         text: "A visible thread.",
         anchor: { element: "opts-decision" },
       },
+      commentOn("p1"),
     ],
   });
   // Answered, so the question waits on the user again rather than on the agent.
@@ -2465,20 +2440,20 @@ test("go to filters keep the margin's questions and threads, and an empty one ho
   const live = page.locator(".lf-live");
   const shown = page.locator(`${CHIPS}:visible`);
 
-  await test.step("m keeps the question's entry, t the thread's mark, which its code opens", async () => {
+  await test.step("m keeps the margin's entry, t the thread's mark with it, which its code opens", async () => {
     await armGoTo(page);
-    const question = await addressCode(page, "Margin entry", "opts-decision");
+    const entry = await addressCode(page, "Margin entry", "p1");
     const thread = await addressCode(page, "Control", "lf-margin-preview");
     await page.keyboard.press("m");
-    expect(await addressCodes(page)).toEqual([question]);
+    expect(await addressCodes(page)).toEqual([entry]);
     await page.keyboard.press("Escape");
     await page.keyboard.press("t");
-    expect(await addressCodes(page)).toEqual([thread]);
+    expect((await addressCodes(page)).sort()).toEqual([entry, thread].sort());
     await page.keyboard.type(thread);
     await expect(page.locator(".lf-margin-thread")).toHaveCount(1);
     await page.keyboard.press("Escape");
-    await goToAddress(page, "Margin entry", "opts-decision");
-    await expect(page.locator("#opts-decision")).toBeFocused();
+    await goToAddress(page, "Margin entry", "p1");
+    await expect(page.locator(".lf-margin-thread")).toHaveCount(1);
     await page.keyboard.press("Escape");
   });
 

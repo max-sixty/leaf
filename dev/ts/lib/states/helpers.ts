@@ -95,7 +95,7 @@ export async function pasteScreenshot(
   await Promise.all([
     page.waitForResponse((response) => response.url().endsWith("/api/media")),
     field.evaluate(async (node) => {
-      const response = await fetch("/media/051bee487bfb5d13.png");
+      const response = await fetch("/media/051bee487bfb5d13.1800x746.png");
       const image = await response.blob();
       const transfer = new DataTransfer();
       transfer.items.add(new File([image], "pasted.png", { type: "image/png" }));

@@ -50,7 +50,7 @@ test("restaged shadow trees keep state, read as host, and foreign iframe hosts k
     {
       files: lateStageFiles({
         extraRegistry: { "lf-framed-stage": framedStage },
-        extraWidgets: { "lf-framed-stage.js": "export {};" },
+        extraWidgets: { "lf-framed-stage.js": "export default null;" },
       }),
     },
   );
@@ -1029,7 +1029,7 @@ test(
 
 test(
   "a drag across a shadow stage's edge quotes the words on both sides",
-  { tag: "@firefox" },
+  { tag: ["@firefox", "@webkit"] },
   async ({ page, serve }) => {
     const served = await serve(
       leafPage(

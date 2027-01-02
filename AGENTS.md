@@ -367,7 +367,8 @@ adds another branch or flag, ask first whether the approach is wrong.
 - Before writing user-visible text, or naming a concept, control, field, flag, event
   kind or identifier, look for its entry in
   `.claude/skills/developing-leaf/references/glossary.md`. Each is one line, with the
-  name to use.
+  name to use. For user-visible text, also read `reader-facing-words.md` beside it, which
+  says who speaks each string and how.
 - When you add a core feature or materially change one, update the feature gallery
   (`examples/AGENTS.md`). When a change affects what an agent can do, or how it does it,
   update `skills/leaf/SKILL.md` or the owning reference. Score an instruction change

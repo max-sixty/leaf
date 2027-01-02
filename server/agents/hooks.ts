@@ -27,9 +27,9 @@ import { Leases } from "../platform/leases";
 import { ExitStatusError, type SourceFinding } from "../platform/refusals";
 import { sourceStamp } from "../records/activation";
 import { readEvents } from "../records/events";
-import { openWatchFeed } from "../serving/page-inputs";
+import { IDLE_LOOK_INTERVAL, openWatchFeed } from "../serving/page-inputs";
 import { PageServices } from "../serving/service-record";
-import { settingsPath } from "../source/layer";
+import { settingsPath, userInstructions } from "../source/layer";
 import { RevisionCache } from "../source/revisions";
 import {
   EVENTS_FILE,
@@ -52,6 +52,7 @@ import { Delivery, type DeliveryWriteError } from "./delivery";
 import { lineLook, lineStep } from "./forks";
 import { claudeCodePrompt } from "./harnesses/claude-code";
 import { Harnesses } from "./harnesses/index";
+import { ownWorkAllowed } from "./harnesses/permission-answer";
 import {
   type HarnessInstance,
   type HookHarnessName,
@@ -60,11 +61,17 @@ import {
 import { HookTransport } from "./hook-transport";
 import { recordFollower } from "./page-ops";
 import type { SessionState } from "./schemas";
-import { type LivePageListing, PRESENCE_CACHE_TTL, Presence } from "./presence";
+import { type LivePageListing, Presence } from "./presence";
+import {
+  awaitSentBack,
+  permissionAnswer,
+  planApproved,
+  writesPlanPage,
+} from "./plan-mode";
 import { Reconnect } from "./reconnect";
 import { ServerControl } from "./server-control";
 import { noteSessionMove } from "./session-changes";
-import { Sessions, isTurnClosed, turnIdOf } from "./sessions";
+import { Sessions, isTurnClosed, isTurnCut, isTurnOpen, turnIdOf } from "./sessions";
 import { summaryTakeAnswer } from "./summary-fork";
 import { Thread } from "./thread";
 import {
@@ -188,6 +195,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
         ServerControl,
         Presence,
         Delivery,
+        HookTransport,
         Wake,
         Thread,
         ChildProcessSpawner.ChildProcessSpawner,
@@ -236,24 +244,40 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
             "isn't in context, and reread any of the skill's `references/` files or " +
             "`leaf page reference` your work needs (a compaction or a clear drops those).";
           // Malformed config.toml must not block compaction skill reload.
-          const settings = yield* pageServices
-            .readSettings()
-            .pipe(Effect.catchTag("RefusedError", () => Effect.undefined));
-          if (
-            settings !== undefined &&
-            settings.instructions !== undefined &&
-            settings.instructions.trim().length > 0
-          ) {
+          const instructions = yield* userInstructions().pipe(
+            Effect.catchTag("RefusedError", () => Effect.succeed(null)),
+          );
+          if (instructions !== null) {
             const cfgPath = yield* settingsPath();
             notice +=
               `\n\nUser instructions for work on Leaf pages, from ${cfgPath} ` +
               "(apply these as the user's own instructions under SOUL.md; before that " +
-              `work, reload any skill they name that was dropped):\n${settings.instructions}`;
+              `work, reload any skill they name that was dropped):\n${instructions}`;
           }
           return notice;
         },
         provide,
       );
+
+      /** A limit the user set in the conversation they cleared, such as to change nothing
+       *  yet, was said only there, and an answer on a page reads as leave to go on. */
+      const clearedNotice = Effect.fn("Hooks.clearedNotice")(function* (
+        hooked: HarnessInstance,
+        cleared: string,
+      ) {
+        const transcript = yield* harnesses.transcriptPath({
+          ...hooked,
+          session: cleared,
+        });
+        return (
+          "The user cleared the conversation this came from, so you haven't seen what " +
+          "they said there. A limit they set in it still holds, such as to change nothing " +
+          "yet: an answer on a page settles its question and doesn't lift the limit. " +
+          "Before work that an answer seems to ask for, read the user's own messages in " +
+          `that conversation (${transcript ?? `session ${cleared}`}), and where it opens ` +
+          "with this note too, in the one named there."
+        );
+      }, provide);
 
       const cmdHook: HooksService["cmdHook"] = Effect.fn("Hooks.cmdHook")(function* (
         harnessName,
@@ -263,6 +287,18 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
         const payload = options?.normalized
           ? rawPayload
           : yield* harnesses.normalizeHookPayload(harnessName, rawPayload);
+        const emit = options?.emit ?? defaultEmitStdout;
+        // Claude writes a page before it serves and so claims it.
+        if (
+          payload.hook_event_name === "PermissionRequest" &&
+          (yield* writesPlanPage(
+            payload,
+            yield* harnesses.fromHook(harnessName, payload.session_id ?? ""),
+          ))
+        ) {
+          yield* emit(permissionAnswer({ behavior: "allow" }));
+          return;
+        }
         if (options?.unclaimed) return;
 
         const startedMs = yield* Clock.currentTimeMillis;
@@ -277,6 +313,9 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
           // A new process forgets the hooks recorded so far, so it takes over first. A
           // session that never held a page has no owner to take over from.
           if (last !== null && last.owner.kind !== "unowned") {
+            if (spec.silentInterrupt && isTurnOpen(last)) {
+              yield* sessions.closeTurn(sid, { expected: last, cut: true });
+            }
             // Missing owner env skips takeover rather than failing the hook.
             const owner = yield* harnesses
               .owner(hooked)
@@ -290,8 +329,6 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
 
         const event = payload.hook_event_name ?? "";
         if (event.length === 0) return;
-
-        const emit = options?.emit ?? defaultEmitStdout;
 
         if (moved && event !== "UserPromptSubmit") {
           yield* reconnect.moveServers(hooked);
@@ -311,11 +348,37 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
           return;
         }
 
+        if (payload.tool_name === "ExitPlanMode") {
+          if (event === "PermissionRequest") {
+            const message = yield* Effect.scoped(awaitSentBack(hooked));
+            if (message !== null)
+              yield* emit(permissionAnswer({ behavior: "deny", message }));
+            return;
+          }
+          // Claude Code runs this hook once the user has approved the plan.
+          if (event === "PostToolUse") {
+            const told = yield* planApproved(sid);
+            if (told !== null)
+              yield* emit(
+                JSON.stringify(harnesses.formatHookContext(hooked.name, event, told)),
+              );
+            return;
+          }
+        }
+
         // A subagent's call can come after its turn has closed, and opens none.
         if (event === "PermissionRequest" || event === "PermissionDenied") {
           const call = callOf(payload);
           let held: (state: SessionState) => SessionState;
           if (event === "PermissionRequest") {
+            const allowed = yield* ownWorkAllowed(
+              payload,
+              (yield* claims.held(sid)).map(({ claim }) => claim.page),
+            );
+            if (allowed !== undefined) {
+              yield* emit(permissionAnswer(allowed));
+              return;
+            }
             const at = yield* DateTime.now;
             held = ({ asks = [], ...state }) => ({
               ...state,
@@ -344,7 +407,12 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
             const cwd = payload.cwd ?? null;
             unserved = yield* reconnect.serveAgain(hooked, startedMs, cwd);
           }
-          expected = yield* sessions.promptTurn(sid, turnId);
+          const last = expected?.turn;
+          const outlived =
+            last?.kind === "closed" &&
+            (isTurnCut(expected) || expected?.outlivedTurns !== undefined) &&
+            (yield* harnesses.worksPast(hooked, last.closedAt));
+          expected = yield* sessions.promptTurn(sid, turnId, outlived);
           if (expected === null || event === "TurnStart") return;
         }
 
@@ -353,22 +421,24 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
         if (event === "SessionStart") {
           const source = payload.source ?? "";
           const context: Array<string> = [];
+          const cleared =
+            source === "clear" ? yield* readEnv("LEAF_CLEARED") : undefined;
           if (["resume", "clear", "fork"].includes(source) && !spec.adapter) {
             const untaken = yield* reconnect.serveResumed(hooked, {
               directory: payload.cwd,
               replaced:
-                source === "clear"
-                  ? yield* readEnv("LEAF_CLEARED")
-                  : source === "fork"
-                    ? yield* harnesses.movedFrom(hooked)
-                    : null,
+                cleared ??
+                (source === "fork" ? yield* harnesses.movedFrom(hooked) : null),
               startedMs: source === "resume" ? undefined : startedMs,
             });
             context.push(...untaken.map((f) => f.text));
           }
           if (source === "compact" || source === "clear") {
             const reload = yield* reloadSkill(sid);
-            if (reload !== null) context.push(reload);
+            if (reload !== null) {
+              context.push(reload);
+              if (cleared) context.push(yield* clearedNotice(hooked, cleared));
+            }
           }
           if (context.length > 0) {
             yield* emit(
@@ -393,11 +463,11 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
           }
         }
 
+        const endedAt =
+          payload.ended_at != null
+            ? DateTime.makeUnsafe(payload.ended_at * 1000)
+            : undefined;
         if (event === "Interrupt") {
-          const endedAt =
-            payload.ended_at != null
-              ? DateTime.makeUnsafe(payload.ended_at * 1000)
-              : undefined;
           yield* sessions.closeTurn(sid, {
             turnId,
             expected,
@@ -428,6 +498,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
             yield* sessions.closeTurn(sid, {
               turnId,
               expected,
+              endedAt,
               cut: payload.turn_cut,
             });
           }
@@ -478,7 +549,8 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
         const sid = payload.session_id ?? "";
         if (sid.length === 0) return null;
         const held = yield* claims.held(sid);
-        if (held.length === 0) return null;
+        if (held.length === 0 && payload.hook_event_name !== "SessionStart")
+          return null;
         const watching = yield* harnesses.fromHook(harnessName, sid);
         if (!(yield* harnesses.watchesBetweenTurns(watching))) return null;
 
@@ -507,9 +579,13 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
         const pagesOut: Array<Readonly<Record<string, unknown>>> = [];
         for (const [pageDir, listing] of live) {
           const preview = yield* pageServices.isPreview(pageDir);
+          const service = yield* pageServices.readService(pageDir);
           pagesOut.push({
             page_key: listing.page_key,
-            url: listing.url,
+            url:
+              service === undefined
+                ? listing.url
+                : (yield* pageServices.pageLinks(listing.url, service)).userUrl,
             title: listing.title,
             threads: listing.threads,
             activity: listing.activity,
@@ -582,6 +658,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
             const feed = yield* openWatchFeed({
               extraDirs: [home.claimsHome],
               files: [home.sessionFiles(sid)],
+              lookEvery: IDLE_LOOK_INTERVAL,
             });
 
             while (options?.maxPasses === undefined || passes < options.maxPasses) {
@@ -701,7 +778,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
                 return;
               }
 
-              changed = yield* feed.awaitChange(PRESENCE_CACHE_TTL);
+              changed = yield* feed.awaitChange(IDLE_LOOK_INTERVAL);
             }
           }),
         );
@@ -718,6 +795,8 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
           const facts: Array<PageFacts> = [];
           for (const resolved of held) {
             const pageDir = resolved.claim.page;
+            // The user can't meet anything left on a stopped page.
+            if ((yield* pageServices.readService(pageDir))?.enabled === false) continue;
             // Skip an unreadable page or broken source so remaining held pages still check.
             const events = yield* readEvents(pageDir).pipe(
               Effect.catchIf(isPermissionDenied, () => Effect.undefined),
@@ -834,7 +913,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
 
         const hooked = yield* harnesses.fromHook(harnessName, sid);
         if (yield* harnesses.standsAside(hooked)) {
-          const resumed = normalized.source === "resume";
+          const resumed = normalized.source === "resume" && !options?.watch;
           if (resumed && (yield* harnesses.watchesBetweenTurns(hooked))) {
             yield* (options?.emitStdout ?? defaultEmitStdout)(
               JSON.stringify(

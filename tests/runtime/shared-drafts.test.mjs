@@ -120,7 +120,7 @@ effectTest("typing saves a draft about once a second", () =>
 );
 
 effectTest(
-  "a draft's end, a move and a page hidden wait for no gap between saves",
+  "a draft's end, a move, a widget's field cleared and a page hidden wait for no gap between saves",
   () =>
     Effect.gen(function* () {
       clearBrowserStorage();
@@ -169,6 +169,18 @@ effectTest(
       hold.release();
       yield* tab.advance(0);
       assert.equal(stored(PAGE_DRAFT), undefined);
+      yield* tab.settle();
+
+      // A widget's field cleared once its words are saved elsewhere, as a file editor's
+      // are in the file, leaves its words as they were, so a page opened meanwhile
+      // doesn't take the field up.
+      const file = widgetDraft("notes", "file", "a");
+      const fields = () => server.readDrafts().drafts[file]?.payload;
+      saveDraft(file, "", { here: { text: "Two and a half" } });
+      yield* tab.advance(0);
+      saveDraft(file, "", {});
+      yield* tab.advance(0);
+      assert.deepEqual(fields(), {});
       yield* tab.settle();
 
       saveDraft(PAGE_DRAFT, "A");
@@ -1165,7 +1177,7 @@ effectTest(
     }),
 );
 
-effectTest("words a replaced store never took return to their box unsent", () =>
+effectTest("a message a replaced store never took goes as the page opens again", () =>
   Effect.gen(function* () {
     clearBrowserStorage();
     const server = createPageServer({ html: LONG_HTML });
@@ -1184,11 +1196,11 @@ effectTest("words a replaced store never took return to their box unsent", () =>
 
     const reloaded = yield* openTab(server);
     yield* reloaded.settle();
-    assert.equal(reloaded.draft(PAGE_DRAFT)?.text, "Kept");
-    assert.equal(server.readDrafts().drafts[PAGE_DRAFT]?.text, "Kept");
+    assert.equal(reloaded.draft(PAGE_DRAFT), null);
+    assert.equal(server.readDrafts().drafts[PAGE_DRAFT], undefined);
     assert.deepEqual(
-      server.events.filter((e) => e.kind === "comment"),
-      [],
+      server.events.filter((e) => e.kind === "comment").map((e) => e.text),
+      ["Kept"],
     );
   }),
 );

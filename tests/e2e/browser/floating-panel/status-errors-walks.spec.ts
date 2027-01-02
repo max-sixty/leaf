@@ -1,11 +1,13 @@
-/** Floating-panel status words, feedback observations, errors list and clipboard copy,
- *  walk pips/track, and toggle notices. */
+/** Floating-panel status words, sheen isolation, feedback observations, errors list
+ *  and clipboard copy, walk pips/track, and toggle notices. */
 import fs from "node:fs";
 import path from "node:path";
-import type { Locator, Response } from "playwright/test";
+import type { Locator, Page, Response } from "playwright/test";
 import {
+  appendAgentReply,
   appendComment,
   boxOf,
+  EDITOR_ROOTS,
   openQuestions,
   openThreads,
   pressKeys,
@@ -17,7 +19,9 @@ import { tokenColor } from "../../harness/rings.ts";
 import { leafPage, LONG_PAGE, startWork } from "../../harness/serve.ts";
 import {
   expectNear,
+  expectNearArray,
   expectPanelSays,
+  holdRoutes,
   oneFrame,
   panelMenu,
   panelSettled,
@@ -26,10 +30,13 @@ import {
   rendered,
   sending,
   told,
+  waitUntilReady,
 } from "../../harness/waits.ts";
+import { reactionOn } from "../reactions/helpers.ts";
 import { expectPreviewWords } from "../startup/helpers.ts";
 import {
   claimPage,
+  type EditorRootsWindow,
   expectPlaceholder,
   expectRest,
   expectSays,
@@ -38,6 +45,7 @@ import {
   fromBody,
   inField,
   leafBtn,
+  openWithScript,
   QUESTION_PAGE,
   raisedErrors,
   renderFloatingPanel,
@@ -66,6 +74,54 @@ async function expectHandleStill(
     expect(await h.evaluate((n) => n === document.activeElement)).toBe(true);
   } finally {
     await h.dispose();
+  }
+}
+
+async function assertSheenMovesWordsOnly(
+  page: Page,
+  words: Locator,
+  ...stillLocators: readonly Locator[]
+): Promise<void> {
+  const anims = await field(page).evaluateHandle((host) =>
+    [
+      ...document.getAnimations(),
+      ...(window as EditorRootsWindow).editorRoots!.get(host)!.getAnimations(),
+    ].filter((a) => (a as CSSAnimation).animationName === "lf-sheen"),
+  );
+  try {
+    expect(
+      await anims.evaluate(
+        (l) => l.length > 0 && l.every((a) => a.playState === "running"),
+      ),
+    ).toBe(true);
+    const [wordsBox, boxes] = [
+      await boxOf(words),
+      await Promise.all(stillLocators.map(boxOf)),
+    ];
+    await anims.evaluate((l) =>
+      l.forEach((a) => {
+        a.pause();
+        a.currentTime = 0;
+      }),
+    );
+    const wordsZero = await page.screenshot({ clip: wordsBox });
+    const stillZero = await Promise.all(boxes.map((clip) => page.screenshot({ clip })));
+    await anims.evaluate((l) =>
+      l.forEach((a) => {
+        a.currentTime = 1000;
+      }),
+    );
+    expect(
+      Buffer.compare(await page.screenshot({ clip: wordsBox }), wordsZero),
+    ).not.toBe(0);
+    for (let i = 0; i < stillLocators.length; i += 1) {
+      expect(
+        Buffer.compare(await page.screenshot({ clip: boxes[i]! }), stillZero[i]!),
+      ).toBe(0);
+    }
+    await anims.evaluate((l) => l.forEach((a) => a.play()));
+  } finally {
+    await anims.dispose();
   }
 }
 
@@ -209,30 +265,134 @@ test("only the folded Leaf shows a status peek while the row keeps status and er
   await expect(peek.locator(".lf-preview-detail")).toHaveCount(0);
 });
 
-test("the agent's status keeps its quiet ink while it works, and gives way to the field's words", async ({
-  page,
+test("working status sheen animates words only and responds to media preferences", async ({
+  browser,
   serve,
 }) => {
-  const served = await serve(LONG_PAGE);
-  await claimPage(served);
-  await startWork(served, "Drafting the rollout");
-  await floating(page, served.url);
-  const status = /Drafting the rollout/;
-  const words = inField(page, ".lf-compose-placeholder-words");
-  for (const colorScheme of ["dark", "light"] as const) {
-    await page.emulateMedia({ colorScheme });
-    await expectPlaceholder(page, status);
-    await expect(words).toHaveCSS("color", await tokenColor(page, "--lf-muted"));
-  }
+  const withWorking = async (
+    html: string,
+    fn: (
+      page: Page,
+      words: Locator,
+      served: Awaited<ReturnType<typeof serve>>,
+    ) => Promise<void>,
+  ) => {
+    const served = await serve(html);
+    await claimPage(served);
+    await startWork(served, "Drafting the rollout");
+    const page = await openWithScript(browser, served.url, EDITOR_ROOTS);
+    await fn(page, inField(page, ".lf-compose-placeholder-words"), served);
+  };
 
-  await field(page).click();
-  await expectPlaceholder(page, /^Comment… ⏎/);
-  await page.keyboard.type("Could");
-  await pressKeys(page, "ControlOrMeta+a", "Backspace");
-  await page.mouse.click(5, 5);
-  await expectPlaceholder(page, status);
-  await writeHandoverAndTell(served, page);
-  await expect(field(page)).not.toHaveAttribute("placeholder", status);
+  await test.step("empty field sheen respects reduced motion, forced colors, color scheme, focus, and handoff", async () => {
+    await withWorking(LONG_PAGE, async (page, words, served) => {
+      const status = /Drafting the rollout/;
+      await expectPlaceholder(page, status);
+      const waitSheen = (want: boolean) =>
+        page.waitForFunction((w: boolean) => {
+          const el = document.querySelector(
+            ".lf-fp-field .lf-compose-placeholder-words",
+          );
+          return Boolean(el) && (getComputedStyle(el!).maskImage !== "none") === w;
+        }, want);
+
+      await waitSheen(true);
+      await assertSheenMovesWordsOnly(
+        page,
+        words,
+        inField(page, ".lf-compose-placeholder-enters"),
+        inField(page, ".lf-compose-placeholder > kbd"),
+      );
+
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await waitSheen(false);
+      expect(await words.evaluate((n) => getComputedStyle(n).color)).toBe(
+        await tokenColor(page, "--lf-muted"),
+      );
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      await waitSheen(true);
+
+      await page.emulateMedia({ forcedColors: "active" });
+      await page.reload();
+      await waitUntilReady(page);
+      await page.waitForFunction(() =>
+        document
+          .querySelector(".lf-fp-field .lf-compose-placeholder-words")
+          ?.getAnimations()
+          .some(
+            (a) =>
+              (a as CSSAnimation).animationName === "lf-sheen" &&
+              a.playState === "running",
+          ),
+      );
+      expect(await words.evaluate((n) => getComputedStyle(n).maskImage)).toBe("none");
+
+      await page.emulateMedia({ forcedColors: "none" });
+      await page.reload();
+      await waitUntilReady(page);
+      await waitSheen(true);
+
+      const handle = (await words.elementHandle())!;
+      try {
+        for (const [scheme, pale] of [
+          ["dark", true],
+          ["light", false],
+        ] as const) {
+          await page.emulateMedia({ colorScheme: scheme });
+          await page.waitForFunction(
+            ([n, p]: readonly [Element, boolean]) =>
+              Number(/\d+/.exec(getComputedStyle(n).color)![0]) > 128 === p,
+            [handle, pale] as const,
+          );
+          await waitSheen(true);
+        }
+      } finally {
+        await handle.dispose();
+      }
+
+      await field(page).click();
+      await expectPlaceholder(page, /^Comment… ⏎/);
+      await waitSheen(false);
+      await page.keyboard.type("Could");
+      await pressKeys(page, "ControlOrMeta+a", "Backspace");
+      await page.mouse.click(5, 5);
+      await expectPlaceholder(page, status);
+      await waitSheen(true);
+      await writeHandoverAndTell(served, page);
+      await expect(field(page)).not.toHaveAttribute("placeholder", status);
+      await waitSheen(false);
+    });
+  });
+
+  await test.step("working sheen leaves Next question and walk pips still", async () => {
+    await withWorking(QUESTION_PAGE, async (page, words) => {
+      const endPress = inField(page, ".lf-compose-press");
+      await expect(endPress.locator(".lf-compose-press-word")).toHaveText(
+        "Next question",
+      );
+      await page.waitForFunction(() => {
+        const h = document.querySelector(".lf-fp-field leaf-text");
+        return (
+          Boolean(h) &&
+          [
+            ...document.getAnimations(),
+            ...(window as EditorRootsWindow).editorRoots!.get(h!)!.getAnimations(),
+          ].some(
+            (a) =>
+              (a as CSSAnimation).animationName === "lf-sheen" &&
+              a.playState === "running",
+          )
+        );
+      });
+      await assertSheenMovesWordsOnly(page, words, endPress);
+
+      await fromBody(page, "q");
+      const stops = inField(page, ".lf-stops");
+      await expect(stops).toBeVisible();
+      await settled(page);
+      await assertSheenMovesWordsOnly(page, words, stops, endPress);
+    });
+  });
 });
 
 test("errors stand in the field until edited and wait in Errors", async ({
@@ -532,7 +692,7 @@ test("open thread Reply key stands where the page end press's key does, beside w
   });
 });
 
-test("releasing pointer on a pip whose slot shifted never opens its replacement", async ({
+test("a pip stays under the press on it as the walk loses a stop, and opens its own", async ({
   page,
   serve,
 }) => {
@@ -549,94 +709,137 @@ test("releasing pointer on a pip whose slot shifted never opens its replacement"
   await buttons.nth(1).hover({ position: { x: 4, y: 10 } });
   await page.mouse.down();
   await sending(page, "answer Day 1", () => pressKeys(page, "1"));
-  await expect(buttons).toHaveCount(2);
-  await page.mouse.up();
   await rendered(page);
-  await expect(page.locator(".lf-stop-press:hover")).toHaveAttribute(
-    "aria-label",
-    "2 of 2 · Day 3?",
-  );
-  await expect(page.locator("#g1")).toBeFocused();
-  await buttons.first().click();
+  await expect(buttons).toHaveCount(3);
+  await page.mouse.up();
   await expect(page.locator("#g2")).toBeFocused();
+  await expect(buttons).toHaveCount(2);
 });
 
-test("a finished stop's pip drops out from where it stood as the walk goes on", async ({
+// The strip as the user sees it: where each pip stands, how wide it is, and how long the
+// strip is, with its motions placed at `progress` of their way.
+const stripAt = (strip: Locator, progress?: number) =>
+  strip.evaluate((at, along) => {
+    for (const motion of at.getAnimations({ subtree: true })) {
+      motion.pause();
+      if (along !== undefined)
+        motion.currentTime = along * Number(motion.effect!.getTiming().duration);
+    }
+    const start = at.getBoundingClientRect().left;
+    return [...at.querySelectorAll(".lf-stop")]
+      .map((stop) => stop.getBoundingClientRect())
+      .flatMap(({ left, width }) => [left - start, width])
+      .concat(at.getBoundingClientRect().width);
+  }, progress);
+
+for (const { name, count, at, next } of [
+  { name: "the next stop", count: 4, at: 2, next: "Thread 2 of 3" },
+  { name: "the first stop, from the last", count: 3, at: 3, next: "Thread 1 of 2" },
+  { name: "a stop of a strip that spreads", count: 12, at: 5, next: "Thread 5 of 11" },
+  { name: "the end of the walk", count: 1, at: 1, next: null },
+])
+  test(
+    `a finished stop's pip drops out as the rest slide into its place, going on to ${name}`,
+    { tag: ["@firefox", "@webkit"] },
+    async ({ page, serve }) => {
+      const ids = Array.from({ length: count }, (_, i) => `p${i + 1}`);
+      const served = await serve(
+        leafPage(
+          "Finishing stops",
+          ids.map((id) => `<p id="${id}">Passage ${id}.</p>`).join(""),
+          { head: "<style>:root { --lf-motion-fold: 60s; }</style>" },
+        ),
+      );
+      for (const id of ids)
+        await appendComment(served, `About ${id}?`, { anchor: { element: id } });
+      await floating(page, served.url);
+      const strip = inField(page, ".lf-stops");
+      await fromBody(page, "t");
+      for (let i = 1; i < at; i++) await pressKeys(page, "t");
+      await expectPips(strip, `Thread ${at} of ${count}`);
+      const before = await stripAt(strip);
+
+      await sending(page, "the resolve", () => pressKeys(page, "r"));
+      await expect(strip.locator(".lf-stop-left")).toHaveCount(1);
+      if (next) await expectPips(strip, next);
+      // Every pip and the strip's end set out from where they stood.
+      expectNearArray(await stripAt(strip, 0), before, 0.5);
+      // They arrive where they rest, so nothing moves as the motion ends.
+      const pips = strip.locator(".lf-stop-press > .lf-stop");
+      const arrived = await stripAt(strip, 1);
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await expect(pips).toHaveCount(count - 1);
+      expectNearArray(await stripAt(strip), arrived, 0.5);
+    },
+  );
+
+test(
+  "a step taken while a finished stop's pip drops out goes on from where the strip stands",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const ids = ["one", "two", "three", "four"];
+    const served = await serve(
+      leafPage(
+        "Finishing stops",
+        ids.map((id) => `<p id="${id}">Passage ${id}.</p>`).join(""),
+        { head: "<style>:root { --lf-motion-fold: 60s; }</style>" },
+      ),
+    );
+    for (const id of ids)
+      await appendComment(served, `About ${id}?`, { anchor: { element: id } });
+    await floating(page, served.url);
+    const strip = inField(page, ".lf-stops");
+    await fromBody(page, "t");
+    await sending(page, "the resolve", () => pressKeys(page, "r"));
+    await expectPips(strip, "Thread 1 of 3");
+    const under = await stripAt(strip, 0.1);
+    await pressKeys(page, "t");
+    await expectPips(strip, "Thread 2 of 3");
+    expectNearArray(await stripAt(strip), under, 0.5);
+  },
+);
+
+test("a finished stop's pip is gone once it has dropped, and at once under reduced motion", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage("Finishing stops", '<p id="one">One.</p><p id="two">Two.</p>'),
+  );
+  for (const id of ["one", "two"])
+    await appendComment(served, `About ${id}?`, { anchor: { element: id } });
+  await floating(page, served.url);
+  const strip = inField(page, ".lf-stops");
+  await fromBody(page, "t");
+  await sending(page, "the resolve", () => pressKeys(page, "r"));
+  await expectPips(strip, "Thread 1 of 1");
+  await expect(strip.locator(".lf-stop-left")).toHaveCount(0);
+  await expect(page.locator(".lf-margin-preview")).toContainText("About two?");
+  await expectPanelSays(page, "Resolved “About one?”");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await sending(page, "the still resolve", () => pressKeys(page, "r"));
+  await expect(strip).toHaveCount(0);
+});
+
+test("the folded icon says nothing of a walk whose last stop is finished", async ({
   page,
   serve,
 }) => {
   const served = await serve(
     leafPage(
-      "Finishing stops",
-      ["one", "two", "three", "four"]
-        .map((id) => `<p id="${id}">Passage ${id}.</p>`)
-        .join(""),
+      "One question",
+      '<lf-group id="day" label="Which day?"><h3 id="which">Which day?</h3><lf-options id="days"><lf-option id="monday">Monday</lf-option><lf-option id="friday">Friday</lf-option></lf-options></lf-group>',
+      { head: "<style>:root { --lf-motion-fold: 60s; }</style>" },
     ),
   );
-  for (const id of ["one", "two", "three", "four"])
-    await appendComment(served, `About ${id}?`, { anchor: { element: id } });
   await floating(page, served.url);
-  const strip = inField(page, ".lf-stops");
-  const card = page.locator(".lf-margin-preview");
-  // Each draw of the strip as the user's stop is resolved: its length, its pips, `x` for
-  // one dropping out, and where that one starts from the strip's own start.
-  const resolving = async () => {
-    const seen = page.evaluate(
-      () =>
-        new Promise<{ length: number; pips: string; from: number }[]>((done) => {
-          const all: { length: number; pips: string; from: number }[] = [];
-          const read = () => {
-            const at = document.querySelector(".lf-fp-field .lf-stops")!;
-            const box = at.getBoundingClientRect();
-            const stops = [...at.querySelectorAll(".lf-stop")];
-            const mark = (stop: Element) =>
-              stop.closest(".lf-stop-left")
-                ? "x"
-                : stop.hasAttribute("data-lf-current")
-                  ? "[]"
-                  : "-";
-            const pips = stops.map(mark).join("");
-            const own = stops.find((stop) => mark(stop) === (all[0] ? "x" : "[]"));
-            all.push({
-              length: Math.round(box.width),
-              pips,
-              from: Math.round((own?.getBoundingClientRect().left ?? 0) - box.left),
-            });
-            if (all.some((one) => one.pips.includes("x")) && !pips.includes("x"))
-              done(all);
-            else requestAnimationFrame(read);
-          };
-          read();
-        }),
-    );
-    await sending(page, "the resolve", () => pressKeys(page, "r"));
-    const draws = await seen;
-    const dropping = draws.filter(({ pips }) => pips.includes("x"));
-    expect(dropping[0]!.from).toBe(draws[0]!.from);
-    // The strip closes up at once and holds its length while the pip drops out.
-    expect(new Set(dropping.map(({ length }) => length))).toEqual(
-      new Set([draws.at(-1)!.length]),
-    );
-    return [...new Set(draws.map(({ pips }) => pips))];
-  };
-  await fromBody(page, "t");
-  await pressKeys(page, "t");
-  await expectPips(strip, "Thread 2 of 4");
-  expect(await resolving()).toEqual(["-[]--", "-x[]-", "-[]-"]);
-  await expectPips(strip, "Thread 2 of 3");
-  await expect(card).toContainText("About three?");
-  await expectPanelSays(page, "Resolved “About two?”");
-
-  // From the last stop the walk comes round to the first.
-  await pressKeys(page, "t");
-  await expectPips(strip, "Thread 3 of 3");
-  expect(await resolving()).toEqual(["--[]", "[]-x", "[]-"]);
-  await expect(card).toContainText("About one?");
-
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await sending(page, "the still resolve", () => pressKeys(page, "r"));
-  await expectPips(strip, "Thread 1 of 1");
-  await expect(strip.locator(".lf-stop-left")).toHaveCount(0);
+  const peek = page.locator(".lf-fp-peek");
+  await fromBody(page, ".", "q");
+  await expect(peek).toHaveText("Question 1 of 1");
+  await sending(page, "the pick", () => pressKeys(page, "1"));
+  // Read once, since a wait would outlast the four seconds that any words here stand.
+  await expect(peek).not.toHaveText("Question 1 of 1");
+  expect(await peek.textContent()).toBe("");
 });
 
 test("the folded icon's status keeps its words while shown and reads the current ones next time", async ({
@@ -756,6 +959,110 @@ test("a status that asks the user to act shows wherever nothing else says it", a
     waits = false;
     await appendComment(served, "Or drop it?");
     await expect(peek).toHaveCount(0);
+  });
+});
+
+test("what the user did says it waits for as long as it can't get through", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(QUESTION_PAGE);
+  await page.clock.install();
+  await floating(page, served.url);
+  const peek = page.locator(".lf-fp-peek[data-lf-shown]");
+  await holdRoutes(page, "**/api/event", async (held) => {
+    await page.locator("#shim .lf-pick").click();
+    await held;
+    await expect(peek).toHaveCount(0);
+    await page.clock.runFor(2100);
+    await expectPlaceholder(page, /^Waiting to send · /);
+    await expect(peek).toHaveCount(0);
+
+    // Longer than any notice stands.
+    await page.clock.runFor(5000);
+    await expectPlaceholder(page, /^Waiting to send · /);
+    await fromBody(page, ".");
+    await expectRest(page, "mark");
+    await expect(peek).toHaveText("Waiting to send");
+  });
+  await expect
+    .poll(async () => (await served.readEvents()).map(({ kind }) => kind))
+    .toContain("action");
+  await expect(peek).toHaveCount(0);
+});
+
+test("a reply that waits to send says so once, and hides no status that asks", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(LONG_PAGE);
+  await served.claimForCodex();
+  await page.route("**/api/state*", async (route) => {
+    const { "leaf-state-key": _held, ...headers } = route.request().headers();
+    const response = await route.fetch({ headers });
+    const state = (await response.json()) as { activity: Record<string, unknown> };
+    state.activity["step"] = { kind: "awaiting_user", since: null };
+    await route.fulfill({ response, json: state });
+  });
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.clock.install();
+  await floating(page, served.url);
+  await appendComment(served, "Can we simplify the logging?");
+  const asks = "Waiting for you in Codex";
+  await expectPlaceholder(page, new RegExp(`^${asks}`));
+  const peek = page.locator(".lf-fp-peek[data-lf-shown]");
+  await fromBody(page, "t");
+  const thread = viewOf(page, "thread");
+  await expect(thread).toBeVisible();
+  await holdRoutes(page, "**/api/event", async (held) => {
+    await writeField(field(page), "Or drop it?");
+    await page.keyboard.press("Enter");
+    await held;
+    await page.clock.runFor(2100);
+    await expect(thread.getByText("Waiting to send", { exact: true })).toHaveCount(1);
+    await expect(peek).not.toContainText("Waiting to send");
+    await page.clock.runFor(4100);
+    await expect(peek).toHaveText(asks);
+
+    await pressKeys(page, "Escape");
+    await panelSettled(page, false);
+    await expectPlaceholder(page, new RegExp(`^Waiting to send · ${asks}`));
+    await page.clock.runFor(4100);
+    await expect(peek).toHaveText(asks);
+
+    await fromBody(page, ".");
+    await expectRest(page, "mark");
+    await expect(peek).toHaveText(`Waiting to send · ${asks}`);
+    // What only reports keeps the quiet ink beside what asks.
+    await expect(peek.locator(".lf-fp-status-prefix")).toHaveCSS(
+      "color",
+      await tokenColor(page, "--lf-muted"),
+    );
+  });
+  await expect(peek).toHaveText(asks);
+});
+
+test("a reaction waiting to send in an open thread is said over the row", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(LONG_PAGE);
+  const root = await appendComment(served, "Can we simplify the logging?");
+  const answer = await appendAgentReply(served, root, "Yes, by half.");
+  await page.clock.install();
+  await floating(page, served.url);
+  await fromBody(page, "t");
+  const at = viewOf(page, "thread").locator(`.lf-msg[data-lf-message="${answer.id}"]`);
+  await expect(at).toBeVisible();
+  await holdRoutes(page, "**/api/event", async (held) => {
+    await at.hover();
+    await at.locator(".lf-react-trigger").click();
+    await reactionOn(at.locator(".lf-react-palette"), "👍").click();
+    await held;
+    await page.clock.runFor(2100);
+    await expect(page.locator(".lf-fp-peek[data-lf-shown]")).toHaveText(
+      "Waiting to send",
+    );
   });
 });
 

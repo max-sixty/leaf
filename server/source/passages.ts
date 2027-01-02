@@ -9,10 +9,14 @@
 import { Predicate } from "effect";
 import { FAILSAFE_SCHEMA, load } from "js-yaml";
 import MarkdownIt from "markdown-it";
+import cjkFriendly from "markdown-it-cjk-friendly";
 import taskLists from "markdown-it-task-lists";
 import * as parse5 from "parse5";
 import kernelRegistry from "../../browser/runtime/kernel-registry.json";
-import { bodyIsData } from "../../browser/runtime/shared/declared-fact";
+import {
+  bodyIsData,
+  hasFormulaClass,
+} from "../../browser/runtime/shared/declared-fact";
 import { openingTitle } from "../../browser/runtime/lib/element-title";
 import { titleWords } from "../../browser/runtime/shared/element-title";
 import { createMarkdownDialect } from "../../browser/runtime/shared/markdown-dialect.ts";
@@ -25,6 +29,7 @@ import {
   type SourceDocument,
   VOID_TAGS,
   elementAttrs,
+  htmlElements,
   isHtmlElement,
   isHtmlText,
   preBody,
@@ -63,13 +68,7 @@ export const COLLAPSE_RE = new RegExp(
     .replace(/[\\\]^/-]/g, "\\$&")}]+`,
   "g",
 );
-const UNQUOTABLE: ReadonlySet<string> = new Set([
-  "script",
-  "style",
-  "head",
-  "textarea",
-  "noscript",
-]);
+const SILENT: ReadonlySet<string> = new Set(SPEC.silent);
 
 // A block shorter than a short sentence, such as a heading, a label or a table
 // cell holding a value, is scanned rather than read, so its words count apart.
@@ -94,6 +93,7 @@ const renderedWords = (markup: string, imageAlt = false): string => {
 
 const md = createMarkdownDialect({
   Parser: MarkdownIt,
+  cjkFriendly,
   taskLists,
   baseUrl: "https://page.invalid/",
   renderedWords,
@@ -101,6 +101,7 @@ const md = createMarkdownDialect({
 
 const fileMd = createMarkdownDialect({
   Parser: MarkdownIt,
+  cjkFriendly,
   taskLists,
   file: { FAILSAFE_SCHEMA, load },
   baseUrl: "https://page.invalid/",
@@ -110,6 +111,7 @@ const fileMd = createMarkdownDialect({
 const messageMd = (() => {
   const parser = createMarkdownDialect({
     Parser: MarkdownIt,
+    cjkFriendly,
     taskLists,
     html: true,
     baseUrl: "https://page.invalid/",
@@ -156,6 +158,40 @@ export const renderMarkdownBody = (source: string): string => md.render(source, 
 /** Render an agent message's Markdown with raw HTML kept. */
 export const messageMarkup = (text: string): string => messageMd.render(text, {});
 
+const formulaIn = (root: HtmlNode): boolean =>
+  htmlElements(root, { enterTemplates: true }).some(
+    (el) => el.tagName === "code" && hasFormulaClass(elementAttrs(el)["class"]),
+  );
+
+/** Whether Markdown `text` holds a formula, read as a body, a message or a file. */
+const markdownFormula = (text: string): boolean =>
+  // Only a code span, a fence or a tag makes one.
+  /[`~<]/.test(text) &&
+  [md, messageMd, fileMd].some((dialect) =>
+    formulaIn(parse5.parseFragment(dialect.render(text, {}))),
+  );
+
+const valueFormula = (value: unknown): boolean =>
+  Predicate.isString(value)
+    ? markdownFormula(value)
+    : (Predicate.isObject(value) || Array.isArray(value)) &&
+      Object.values(value).some(valueFormula);
+
+/** Whether `document` writes a formula in its markup or in a widget's body, or `state`
+ *  in any of its words. Only a widget knows whether it draws its words as Markdown, so
+ *  each counts as if it does. */
+export const writesFormula = (
+  document: SourceDocument,
+  registry: ComposedRegistry,
+  state: unknown,
+): boolean =>
+  formulaIn(document.tree) ||
+  htmlElements(document.tree, { enterTemplates: true }).some(
+    (el) =>
+      bodyIsData(entryFor(registry, el.tagName)) && markdownFormula(preBody(el) ?? ""),
+  ) ||
+  valueFormula(state);
+
 /** Parse block tokens in Leaf's Markdown dialect. */
 export const parseMarkdownTokens = (text: string, html = false) =>
   (html ? messageMd : md).parse(text, {});
@@ -166,6 +202,10 @@ export const parseInlineMarkdown = (text: string) =>
 /** The words a Markdown file's preview shows, collapsed. */
 const fileWords = (text: string): string =>
   collapse(renderedWords(fileMd.render(text, {})));
+
+/** The words a message shows, collapsed, with a picture as its alt text. */
+export const messageWords = (text: string): string =>
+  collapse(renderedWords(messageMarkup(text), true));
 
 /** Render an agent message's Markdown with raw HTML kept when it holds raw HTML, else `""`. */
 export const drawnMarkup = (text: string): string => {
@@ -402,7 +442,7 @@ export const pagePassages = (
     const silenced =
       Boolean(parent?.silenced) ||
       retiredBy !== undefined ||
-      UNQUOTABLE.has(tag) ||
+      SILENT.has(tag) ||
       (attrs.class ?? "").split(/\s+/).includes("lf-ui");
     if (parent !== undefined && !silenced && parentId !== undefined) {
       bearing.add(parentId);
@@ -549,6 +589,7 @@ const MARKUP = {
       );
     return "content" in node ? node.content : [];
   },
+  silent: SILENT,
 };
 
 /** Author-facing element name, matching `addressableName` in
@@ -664,7 +705,7 @@ export const countPageWords = (document: SourceDocument, registry: PageRegistryM
         prose: BLOCKS.has(tag) || Boolean(parent?.prose),
         silenced:
           Boolean(parent?.silenced) ||
-          UNQUOTABLE.has(tag) ||
+          SILENT.has(tag) ||
           (attrs.class ?? "").split(/\s+/).includes("lf-ui"),
         withheld:
           (Boolean(parent?.withheld) && !member) ||

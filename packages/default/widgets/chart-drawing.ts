@@ -19,7 +19,9 @@
  * name neither copy, as a passage quoted twice names neither (server/source/validation.md,
  * "Passages"), so a press on one takes the whole chart. A
  * pointer on a point's mark takes the point before a text, so a line's label within
- * the line's reach takes the line's point; the reach below a line along the x axis's
+ * the line's reach takes the line's point. Words printed at a bar's end take the bar
+ * (`labeledBar`): they are often its amount, and named by that a comment would move to
+ * whichever bar has the amount next. The reach below a line along the x axis's
  * box goes to the axis, since the box takes the pointer and the reach doesn't. Rules
  * and Plot's tick marks (`tickX`, `tickY`) say no words of their own and stay the
  * whole chart's. */
@@ -32,6 +34,7 @@ import {
   datumOf,
   datumPoint,
   drawnOf,
+  labeledBar,
   nearest,
   readPoints,
   runOf,
@@ -101,10 +104,11 @@ const ringRound = (mark: SVGCircleElement, point: Point) => {
   setAttrIfChanged(mark, "cy", String(point.y));
 };
 
-/* The body as a function of Plot and the width, which returns the chart's options. The
- * newline before the closing parenthesis ends a trailing line comment. */
+/* The body as a function of the values of the widget that `for` names, Plot and the
+ * width, which returns the chart's options. The newline before the closing parenthesis
+ * ends a trailing line comment. */
 export const compile = (source: string): Function =>
-  new Function("Plot", "width", `"use strict";\nreturn (\n${source}\n);`);
+  new Function("values", "Plot", "width", `"use strict";\nreturn (\n${source}\n);`);
 
 /* The options one drawing is made from, made afresh for each so that no mark Plot has
  * already rendered is handed to it a second time. */
@@ -389,12 +393,14 @@ export class ChartDrawing {
     return nearest(this.reading, at.x, at.y);
   }
 
-  // The point a pointer at `x`, `y` in the window, over `node`, is on: the datum whose
-  // box Plot drew as the node, or else `near`, where the pointer is within what Plot
+  // The point a pointer at `x`, `y` in the window, over `node`, is on: the bar the node's
+  // words label, the datum whose box Plot drew as the node, or else `near`, where the pointer is within what Plot
   // drew for it, a dot filled or not or an area through it, or within its reach round it
   // or along its line.
   pointAt(node: Element, x: number, y: number, near: Point | null) {
-    const boxed = boxPoint(this.reading, node);
+    const text = node.closest("text");
+    const boxed =
+      (text && labeledBar(this.reading, text)) ?? boxPoint(this.reading, node);
     if (boxed || !near) return boxed;
     const { around, along } = this.nodes;
     ringRound(around, near);

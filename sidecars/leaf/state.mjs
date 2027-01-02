@@ -60,19 +60,6 @@ export function writeAppEndpoint(env = process.env, { pid = process.ppid } = {})
   renameSync(staged, target);
 }
 
-function loopbackEmbedUrl(rawUrl) {
-  try {
-    const parsed = new URL(rawUrl);
-    if (parsed.protocol === "http:" && parsed.port) {
-      parsed.hostname = "127.0.0.1";
-      return parsed.toString();
-    }
-  } catch {
-    // Keep original URL if unparsable.
-  }
-  return rawUrl;
-}
-
 /**
  * Partition canonical `leaf page list` entries into live served pages belonging
  * to `conversationId` and other live served pages on this machine.
@@ -81,12 +68,12 @@ export function partitionPages(rawPages, conversationId = "") {
   const pages = [];
   const otherPages = [];
   for (const item of Array.isArray(rawPages) ? rawPages : []) {
-    if (!item || typeof item.url !== "string" || !item.url) continue;
+    if (!item || !item.user_url) continue;
     const entry = {
       page: String(item.page || ""),
       title: String(item.title || basename(String(item.page || ""))),
-      url: item.url,
-      embed_url: loopbackEmbedUrl(item.url),
+      url: item.user_url,
+      embed_url: item.local_url,
       questions: typeof item.questions === "number" ? item.questions : 0,
       threads: {
         open: Number(item.threads?.open) || 0,

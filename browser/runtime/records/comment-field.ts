@@ -31,15 +31,13 @@
    Return sends from a fine pointer's keyboard, where Shift+Return makes a line, which the
    box's hint and Send's tooltip say; Mod+Enter sends from every box. A press on Send is that Return pressed
    from the box, so it leaves the user where Return does: wherever the send hands them
-   on to, or else in the box, never on the control (`BackToWords`). While an input
+   on to, or else in the box, never on the control (`backFrom`). While an input
    method holds unfinished words, a press on Send takes the focus, which finishes them
    before the click sends them. A send key on a box holding nothing says so aloud.
 
    The user writes in a box while focus is in it, on its editor or a press in its corner
    such as Dictate, or while a dictation runs in it. The box's press at rest at the
-   field's end (`enters`) stands only while they don't, as its owner offers it: only
-   where a key of its would make it now, or where it acts the same from anywhere
-   (panel/field-readings.ts, `stands`). A box whose corner stays empty at rest (`cornerAtRest` false), as
+   field's end (`enters`) stands only while they don't. A box whose corner stays empty at rest (`cornerAtRest` false), as
    the floating panel's field is, shows Dictate or Send there only while the user writes,
    or while it holds words the user put there (`own`), so no Send arrives under a pointer
    resting where the corner stood empty.
@@ -74,11 +72,11 @@ import {
   Stream,
   UiAtom,
   UiSchema,
-} from "/vendor/effect-ui.js";
-import { Atom } from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
+import { Atom } from "/vendor/effect.js";
 import { capitalized, counted } from "../lib/text-format.js";
 import { keepsFocus, registered } from "../lib/effect-helpers.js";
-import { actionPress, selectableAttributes } from "../lib/controls.js";
+import { buttonView, selectableAttributes } from "../lib/controls.js";
 import { titleWhereCut } from "../shared/tooltip.js";
 import { closestAcross } from "../shared/shadow-tree.js";
 import { canvas2D } from "../lib/canvas.js";
@@ -87,15 +85,11 @@ import { ariaKeys, spell, submitBindings } from "../dom/keyboard/bindings.js";
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import { KeyRow } from "../dom/keyboard/key-reading.js";
 import type { KeyScope } from "../dom/keyboard/key-reading.js";
-import {
-  KeySequence,
-  keySequenceModel,
-  neutralSteps,
-} from "../dom/keyboard/key-sequence.js";
+import { KeySequence, neutralSteps } from "../dom/keyboard/key-sequence.js";
 import {
   AdvertisesKeys,
   ScopeBindings,
-  UnderFinger,
+  NamesByWord,
 } from "../dom/keyboard/shown-keys.js";
 import { chosenPress, OpenMethod, optionsPress, optionsRow } from "./field-options.js";
 import { focusDestination, focused, focusLost, lastPlace } from "../dom/focus.js";
@@ -270,12 +264,14 @@ export type ShelfDrawing = typeof ShelfDrawing.Type;
 
 /** The one press a box offers at rest at its field's end, such as Next question or a
  *  passing notice's Undo: its word, the keys that make it now, whether it is a quiet
- *  shortcut hint (duplicate mode exit `Close [esc]`), and an optional tone. */
+ *  shortcut hint (duplicate mode exit `Close [esc]`), an optional tone, and whether it is
+ *  the notice's (`notice`), which then stays while a pointer rests on it. */
 export const RestPressSchema = Schema.Struct({
   word: Schema.String,
   keys: Schema.Array(Schema.String),
   hint: Schema.optional(Schema.Boolean),
   tone: Schema.optional(Schema.Literals(["user", "thread"])),
+  notice: Schema.optional(Schema.Boolean),
 });
 type RestPress = typeof RestPressSchema.Type;
 
@@ -303,7 +299,8 @@ export const CommentFieldProps = Schema.Struct({
   hintLead: Schema.optional(Schema.NullOr(HintWordsSchema)),
   // Walk pips or track drawn in `slot="start"` ahead of the placeholder text.
   pips: Schema.optional(Schema.NullOr(WalkStopsSchema)),
-  // What entering the box says, beside its key or alone under a finger, or the one press
+  // What entering the box says, beside its key or alone where no letter enters it
+  // (`NamesByWord`), or the one press
   // it offers at rest at its field's end; null where no key enters it at rest.
   enters: Schema.optional(
     Schema.NullOr(Schema.Union([Schema.String, RestPressSchema])),
@@ -533,7 +530,6 @@ const atWordsEnd = (editor: InputField) => {
   const end = editor.value.length;
   focusDestination(editor, "move", { caret: [end, end] });
 };
-const ToWordsEnd = onEditor("CommentField.toWordsEnd", atWordsEnd);
 const ReturnToWords = onEditor("CommentField.returnToWords", (editor) =>
   focusDestination(editor, "return"),
 );
@@ -547,9 +543,9 @@ const RememberWriting = onEditor("CommentField.rememberWriting", (editor) =>
 // would fall elsewhere. It starts before its owner's send, which a component's update
 // issues after its own commands, so where the user stood at the press is where they
 // stand as it starts.
-const backFrom = <R>(
+const backFrom = (
   get: AtomRead,
-  editorOf: Effect.Effect<InputField | null, never, R>,
+  editorOf: Effect.Effect<InputField | null, never, Renderer.Refs>,
 ) =>
   Effect.gen(function* () {
     const from = focused(get);
@@ -562,9 +558,6 @@ const backFrom = <R>(
     if (editor && from !== editor && (stayed || focusLost(get)))
       focusDestination(editor, "return");
   });
-const BackToWords = Command.make("CommentField.backToWords", {}, () =>
-  backFrom(readAtom, ownEditor).pipe(Effect.as(Component.noop)),
-);
 // A change to the box's pictures is a step of its history, which ⌘Z takes back and ⌘⇧Z
 // redoes, whichever field the session's history stands in then.
 const RecordPictures = Command.make(
@@ -587,9 +580,9 @@ const RecordPictures = Command.make(
 // What the box asks of Leaf's services: passing the errors over it as the user comes
 // back to it, refusing a picture, saying a send found nothing, and the dictation and
 // uploads of its session (records/editor-sessions.js), which land pictures in whichever
-// box presents the session once their bytes are there. A send its owner seats outside
-// the box (`SeatedSend`) asks too for what the frame's Send does in its own editor
-// (`ToWordsEnd`, `BackToWords`), in the box presenting the session.
+// box presents the session once their bytes are there. Where a send puts the user in the
+// box (`words-end`, `back`), that is the box's own editor, or for a send its owner seats
+// outside the box (`SeatedSend`), the one presenting the session.
 const Act = Schema.Literals([
   "pass",
   "refuse",
@@ -618,37 +611,31 @@ const fieldServices = Layer.mergeAll(
       const notifications = yield* Notifications;
       const sessions = yield* EditorSessions;
       const registry = yield* AtomRegistry.AtomRegistry;
-      const presenting = (draft: string) => {
-        const editor = sessions.field(draft);
-        return editor?.isConnected ? editor : null;
-      };
+      const editorOf = (draft: string) =>
+        Effect.map(ownEditor, (own) => {
+          const editor = own ?? sessions.field(draft);
+          return editor?.isConnected ? editor : null;
+        });
       return ({ act, draft, words }) =>
         act === "dictate"
           ? // The box pressed presents the dictation, where two show one draft.
-            Effect.gen(function* () {
-              const refs = yield* Renderer.Refs;
-              const editor = Option.getOrUndefined(yield* refs.lookup(EditorRef));
-              yield* Effect.sync(() => sessions.dictate(draft, editor));
-            })
+            Effect.map(ownEditor, (own) => sessions.dictate(draft, own ?? undefined))
           : act === "back"
-            ? backFrom(
-                (atom) => registry.get(atom),
-                Effect.sync(() => presenting(draft)),
-              )
-            : Effect.sync(() => {
-                if (act === "pass") errors.passErrorsAt(draft);
-                else if (act === "refuse") errors.raiseError(words, { subject: draft });
-                else if (act === "say") notifications.announce(words);
-                else if (act === "keep-send" || act === "keep-alternate") {
-                  sessions.keepSend(draft, act === "keep-alternate");
-                  notifications.notice("Sending once the image is added", {
-                    stands: (get) => get(sessionAtom(draft)).send !== null,
-                  });
-                } else if (act === "words-end") {
-                  const editor = presenting(draft);
-                  if (editor) atWordsEnd(editor);
-                } else sessions.cancelDictation(draft);
-              });
+            ? backFrom((atom) => registry.get(atom), editorOf(draft))
+            : act === "words-end"
+              ? Effect.map(editorOf(draft), (editor) => editor && atWordsEnd(editor))
+              : Effect.sync(() => {
+                  if (act === "pass") errors.passErrorsAt(draft);
+                  else if (act === "refuse")
+                    errors.raiseError(words, { subject: draft });
+                  else if (act === "say") notifications.announce(words);
+                  else if (act === "keep-send" || act === "keep-alternate") {
+                    sessions.keepSend(draft, act === "keep-alternate");
+                    notifications.notice("Sending once the image is added", {
+                      stands: (get) => get(sessionAtom(draft)).send !== null,
+                    });
+                  } else sessions.cancelDictation(draft);
+                });
     }),
   ),
   Upload.toLayer(
@@ -914,17 +901,17 @@ const takesSend = (props: CommentFieldProps, reads: SendReads) =>
     holdsWith(props, shownDraft(props, reads.draft).raw));
 
 // A send: a covered box only lifts its cover and puts the caret at the words' end
-// (`toWordsEnd`); one held sends nothing; one whose picture is still uploading keeps the
+// (`words-end`); one held sends nothing; one whose picture is still uploading keeps the
 // press until the picture lands (`PutMedia`); and a send key on a box holding nothing says
 // the nothing out loud, since silence reads as a send that happened.
-const sending = <M, S, R, L, W>(
+const sending = <M, S, R, L>(
   $: Component.Step<M, S, FieldEvent, R, L>,
   props: CommentFieldProps,
   reads: SendReads,
   alternate: boolean,
-  toWordsEnd: Command.Command<Component.Noop, W>,
 ) => {
-  if (reads.error !== null) return $.run(acting("pass", props)).run(toWordsEnd);
+  if (reads.error !== null)
+    return $.run(acting("pass", props)).run(acting("words-end", props));
   if (props.busy) return $;
   const stopped = $.run(acting("stop-dictating", props));
   if (reads.session.uploading !== null)
@@ -1044,7 +1031,7 @@ const drawingItem = (h: H, { picture, context, detail }: ShelfDrawing) =>
     .key("drawing")
     .class("lf-compose-media-item lf-compose-drawing")
     .children(
-      actionPress(
+      buttonView(
         h,
         "picture",
         "lf-media-open lf-compose-media-open",
@@ -1083,7 +1070,7 @@ const drawingItem = (h: H, { picture, context, detail }: ShelfDrawing) =>
                 .children("Page preview unavailable"),
             ),
       ),
-      actionPress(
+      buttonView(
         h,
         "mark",
         "lf-compose-drawing-undo",
@@ -1095,7 +1082,7 @@ const drawingItem = (h: H, { picture, context, detail }: ShelfDrawing) =>
             .on("mousedown", () => undefined, keepsFocus)
             .on("click", FieldMessage.UndidStroke()),
       ),
-      actionPress(
+      buttonView(
         h,
         "mark",
         "",
@@ -1123,7 +1110,7 @@ const mediaItem = (
   arriving: boolean,
 ) => {
   const numbered = total > 1;
-  const open = actionPress(
+  const open = buttonView(
     h,
     "picture",
     sent ? "lf-media-open lf-message-media" : "lf-media-open lf-compose-media-open",
@@ -1140,7 +1127,7 @@ const mediaItem = (
         )
         .children(h.img.attr("src", url).attr("alt", "")),
   );
-  const remove = actionPress(
+  const remove = buttonView(
     h,
     "mark",
     "lf-compose-media-remove",
@@ -1239,7 +1226,7 @@ const CommentFieldNoDeps = Html.component({
       select: (model) => ({ scope: model.scope }),
     },
     advertises: AdvertisesKeys,
-    finger: UnderFinger,
+    byWord: NamesByWord,
     atStart: {
       provider: CaretsAtStart,
       select: (model) => model.scope,
@@ -1294,16 +1281,15 @@ const CommentFieldNoDeps = Html.component({
       });
     },
     PressedSend: ($, { alternate }) =>
-      sending($, $.props, $.reads, alternate, ToWordsEnd.make({})).run(
-        BackToWords.make({}),
-      ),
+      sending($, $.props, $.reads, alternate).run(acting("back", $.props)),
     PressedKey: ($, { command }) =>
       command === "text.send"
-        ? sending($, $.props, $.reads, false, ToWordsEnd.make({}))
+        ? sending($, $.props, $.reads, false)
         : $.emit(CommentFieldEvents.PressedKey({ command })),
     PressedLeave: ($) => $.run(Leave.make({})),
-    PressedEnter: ($) => $.run(ToWordsEnd.make({})),
-    PressedCover: ($) => $.run(acting("pass", $.props)).run(ToWordsEnd.make({})),
+    PressedEnter: ($) => $.run(acting("words-end", $.props)),
+    PressedCover: ($) =>
+      $.run(acting("pass", $.props)).run(acting("words-end", $.props)),
     // The frame asks for a dictation only of a microphone that would act.
     PressedDictate: ($) => $.run(acting("dictate", $.props)),
     PressedRest: ($) => $.emit(CommentFieldEvents.PressedRest()),
@@ -1346,7 +1332,7 @@ const CommentFieldNoDeps = Html.component({
   },
   view: (h, model) => {
     const props = h.props;
-    const { session, error, place, shortcuts, advertises, finger } = h.reads;
+    const { session, error, place, shortcuts, advertises, byWord } = h.reads;
     const { raw, paths } = shownDraft(props, h.reads.draft);
     const holds = holdsWith(props, raw);
     const { phase, status, failure } = session.dictation;
@@ -1367,17 +1353,12 @@ const CommentFieldNoDeps = Html.component({
           : press
             ? ""
             : place.hint;
-    // The field's owner offers only a press that stands (panel/field-readings.ts,
-    // `stands`); a hint shows only where keys are advertised.
-    const rest =
-      press && (!press.hint || advertises)
-        ? { ...press, keys: advertises ? press.keys : [] }
-        : null;
-    const pressText = rest ? [rest.word, ...rest.keys].join(" ") : "";
+    const rest = press && { ...press, keys: advertises ? press.keys : [] };
+    const pressText = rest ? [rest.word, ...rest.keys.map(spell)].join(" ") : "";
     const startPips = resting && props.pips ? props.pips : null;
     const carriesPips = props.pips !== undefined && !holds;
     const word = status || props.hint;
-    const entering = typeof offered === "string" && (suffix || finger) ? offered : "";
+    const entering = typeof offered === "string" && (suffix || byWord) ? offered : "";
     const keyed = [[word, entering].filter(Boolean).join(" · "), suffix]
       .filter(Boolean)
       .join(" ");
@@ -1417,7 +1398,7 @@ const CommentFieldNoDeps = Html.component({
       empty: !holds,
       keys: ariaKeys(bindings) ?? "",
       binding: bindings[0] ?? null,
-      line: sendKey === spell("Enter") ? spell("Shift+Enter") : "",
+      line: sendKey === spell("Enter") ? "Shift+Enter" : "",
       composing: model.composing,
       session: props.draft,
     };
@@ -1568,16 +1549,13 @@ const SeatedSendNoDeps = Html.component({
 }).make({
   init: () => null,
   update: {
-    Pressed: ($) =>
-      sending($, $.props, $.reads, false, acting("words-end", $.props)).run(
-        acting("back", $.props),
-      ),
+    Pressed: ($) => sending($, $.props, $.reads, false).run(acting("back", $.props)),
   },
   view: (h) => {
     const props = h.props;
     const label = capitalized(props.sends);
     const bindings = sendBindingsOf(props);
-    return actionPress(
+    return buttonView(
       h,
       "symbol",
       `${props.sendClass ?? ""} lf-compose-submit`.trim(),
@@ -1614,7 +1592,7 @@ export const StandsWhereTheUserIs = Mount.make(
       return Component.noop;
     }),
 );
-const restPress = (h: Html.H<Msg>, { word, keys, hint, tone }: RestPress) =>
+const restPress = (h: Html.H<Msg>, { word, keys, hint, tone, notice }: RestPress) =>
   h.span
     .key("rest")
     .attrs(selectableAttributes("button", "lf-compose-press", "inline"))
@@ -1623,13 +1601,13 @@ const restPress = (h: Html.H<Msg>, { word, keys, hint, tone }: RestPress) =>
     .attr("data-lf-control", hint ? undefined : "")
     .attr("data-lf-tone", !hint && tone ? tone : undefined)
     .attr("tabindex", "-1")
-    .attr(NOTICE_PRESS, "")
+    .attr(NOTICE_PRESS, notice ? "" : undefined)
     .on("mousedown", () => undefined, keepsFocus)
     .on("click", FieldMessage.PressedRest())
     .onMount(StandsWhereTheUserIs({}))
     .children(
       h.span.class("lf-compose-press-word").children(word),
-      keys.length ? KeySequence(h, keySequenceModel(neutralSteps(keys))) : null,
+      keys.length ? KeySequence(h, neutralSteps(keys)) : null,
     );
 
 const WidgetFieldProps = Schema.Struct({

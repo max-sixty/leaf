@@ -17,7 +17,13 @@ const inHarnessSession = Effect.gen(function* () {
 // Claude Code's module names this file (`hooks/claude-code.ts`, `noticeLeaf`) and
 // reads from its growth that the session ran `leaf` on a page, which these that Leaf
 // starts are not.
-const OWN_RUNS = new Set(["hook", "session-end", "server _serve", "page _read"]);
+const OWN_RUNS = new Set([
+  "hook",
+  "session-end",
+  "server _serve",
+  "server _session",
+  "page _read",
+]);
 const noteRan = (command: string) =>
   Effect.gen(function* () {
     const ran = yield* readEnv("LEAF_RAN");

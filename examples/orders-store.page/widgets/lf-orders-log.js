@@ -17,7 +17,7 @@ import {
   ComposeThread,
   PresentCopy,
 } from "/runtime/leaf.js";
-import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
+import { buttonView, controlAttributes } from "/runtime/lib/controls.js";
 import { counted } from "/runtime/lib/text-format.js";
 import { Delivered, SHARDS, clock, icon, lane, median, secs } from "../orders.js";
 
@@ -251,21 +251,23 @@ const Log = Html.component({
               ],
               client,
             ),
-            pick(
-              h,
-              "query",
-              "Query",
-              "All queries",
-              kinds.map((k) => [k, named(k)]),
-              query,
-            ),
-            pick(
-              h,
-              "shard",
-              "Shard",
-              "All shards",
-              SHARDS.map((s) => [s, s]),
-              shard,
+            h.span.class("sels").children(
+              pick(
+                h,
+                "query",
+                "Query",
+                "All queries",
+                kinds.map((k) => [k, named(k)]),
+                query,
+              ),
+              pick(
+                h,
+                "shard",
+                "Shard",
+                "All shards",
+                SHARDS.map((s) => [s, s]),
+                shard,
+              ),
             ),
             h.p.class("count").children(count),
           ),
@@ -490,9 +492,9 @@ function codeBlock(h, sql, params) {
     h.pre.children(highlight(h, sql)),
     // Copy stands at the statement's corner and copies it as written.
     h.div
-      .attrs(offerAttributes("div", "code-tools lf-mark-bar"))
+      .attrs(controlAttributes("div", "code-tools lf-mark-bar"))
       .children(
-        actionPress(h, "mark", undefined, "Copy code", { action: "copy" }, (press) =>
+        buttonView(h, "mark", undefined, "Copy code", { action: "copy" }, (press) =>
           press.onMount(PresentCopy({ value: sql, noun: "code" })),
         ),
       ),

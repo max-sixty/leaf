@@ -4,6 +4,9 @@
       "/vendor/snapdom.esm.js": [
         "../../build/entries/snapdom/entry.mjs"
       ],
+      "/vendor/effect.js": [
+        "../../build/entries/effect/entry.ts"
+      ],
       "/vendor/effect-ui.js": [
         "../../build/entries/effect-ui/entry.ts"
       ],
@@ -15,6 +18,12 @@
       ],
       "/vendor/photoswipe.esm.js": [
         "../../build/entries/photoswipe/entry.mjs"
+      ],
+      "/vendor/rrweb-record.esm.js": [
+        "../../build/entries/rrweb/record.ts"
+      ],
+      "/vendor/rrweb-replay.esm.js": [
+        "../../build/entries/rrweb/player.ts"
       ],
       "/vendor/pele.esm.js": [
         "../../build/entries/pele/entry.mjs"

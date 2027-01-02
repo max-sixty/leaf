@@ -721,13 +721,6 @@ lf-orders-shards.hover .now {
   line-height: 1.35;
   margin-bottom: 6px;
 }
-/* Where the note fills the panel, Leaf seats the question's marker at its top right
-   corner, so the heading leaves that corner clear. */
-@container shards (width < 47.5rem) {
-  .note h3 {
-    padding-inline-end: 3.25rem;
-  }
-}
 .note-text p {
   margin-bottom: 8px;
   max-width: 68ch;
@@ -848,6 +841,11 @@ lf-orders-log {
   margin-left: 5px;
   font-variant-numeric: tabular-nums;
 }
+.sels {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 10px 12px;
+}
 .sel select {
   height: 32px;
   padding: 0 28px 0 10px;
@@ -879,7 +877,7 @@ lf-orders-log {
   padding: 0 8px;
   border-radius: 6px;
 }
-/* The column heads stay in view down the log, and a row Leaf scrolls to lands below them. */
+/* The column heads stay in view down the log. */
 .lhead {
   position: sticky;
   top: var(--lf-top, 0px);
@@ -902,7 +900,6 @@ lf-orders-log {
 }
 .lrow.q {
   cursor: pointer;
-  scroll-margin-top: calc(var(--lf-top, 0px) + 34px);
 }
 .lrow.q.open {
   background-color: var(--inset);

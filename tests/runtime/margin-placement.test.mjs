@@ -85,6 +85,35 @@ test("a row that came earlier keeps its place and one that has just come moves",
   assert.deepEqual(Object.fromEntries(pushes), { first: 0, late: 46 });
 });
 
+test("a question's answers stand by their words, whatever came before them", () => {
+  const pushes = packRows(
+    [
+      { key: "comment", rect: rect(1079, 100), came: 1 },
+      { key: "lower", rect: rect(1079, 120), came: 2, answers: "waiting" },
+      { key: "upper", rect: rect(1079, 100), came: 3, answers: "waiting" },
+    ],
+    4,
+  );
+  assert.deepEqual(Object.fromEntries(pushes), { upper: 0, lower: 16, comment: 72 });
+});
+
+test("a settled change's Undo gives way to a pair still waiting, though the user holds it", () => {
+  const pushes = packRows(
+    [
+      { key: "undo", rect: rect(1079, 100), held: true, answers: "settled" },
+      { key: "older", rect: rect(1079, 95), answers: "settled" },
+      { key: "pair", rect: rect(1079, 104), answers: "waiting" },
+      { key: "comment", rect: rect(1079, 90) },
+    ],
+    4,
+  );
+  assert.equal(pushes.get("pair"), 0);
+  assert.deepEqual(
+    [...pushes].map(([key]) => key),
+    ["pair", "undo", "older", "comment"],
+  );
+});
+
 test("a held row is packed from where it stands, not from its home", () => {
   // Held where it was pushed to, `late` stays there, and `first` keeps its place too.
   const pushes = packRows(
@@ -198,8 +227,12 @@ test("a pin whose corner holds words takes the first clear spot down its target'
 
 test("with no clear seat, a pin stands over words but keeps off a control", () => {
   // The card's own words fill its corner, and the heading's the room above: the pin
-  // takes whichever covers less, the seat past the window's edge brought inside it.
-  assert.deepEqual(seatOf(pin({ cover: [heading, title] })).get("card").rect, edge);
+  // takes whichever covers less, and passes over the seat past the window's edge.
+  const crowded = { cover: [heading, title] };
+  assert.deepEqual(seatOf(pin(crowded)).get("card").rect, corner);
+  // A run of words' seat there is brought inside the window instead.
+  const run = { ...seatSet([outside, corner, above]), aside: [] };
+  assert.deepEqual(seatOf(pin({ ...crowded, seats: run })).get("card").rect, edge);
   const short = box(24, 60, 330, 96);
   assert.deepEqual(seatOf(pin({ cover: [short, title] })).get("card").rect, above);
   // A control at the corner, an option's mark beside a short title, slides the pin left
@@ -375,10 +408,10 @@ test("a folded pin stands only where its opened actions stay inside its bounds",
     folds,
     bounds: box(200, -Infinity, 386, Infinity),
   });
-  // Every seat covers words, so the toggle takes the one covering least of them whose
-  // opened actions stay inside the bounds.
+  // Every seat covers words, so the toggle takes the first whose opened actions stay
+  // inside the bounds, over those words.
   const seat = seatOf(input).get("card");
-  assert.deepEqual(seat, { rect: edge, folded: true });
+  assert.deepEqual(seat, { rect: corner, folded: true });
   assert.ok(seat.rect.right - folds.open >= 200, JSON.stringify(seat));
 });
 

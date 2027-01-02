@@ -1,7 +1,7 @@
 /**
  * Settled-page probe readings, responsive width sweep, fault-run aggregation,
- * arrangement breakpoint detection, shrunk-label advice, and preview-shift
- * advice.
+ * arrangement breakpoint detection, shrunk-label advice, SVG contrast advice, and
+ * preview-shift advice.
  */
 import { Clock, Duration, Effect, Predicate } from "effect";
 import type * as Playwright from "playwright-core";
@@ -139,6 +139,18 @@ interface SweepRun {
   finding: RenderFinding;
 }
 
+/** How many pixels a finding says something is out by, or 0 where it gives no size. */
+const pixelsOut = ({ values }: RenderFinding): number =>
+  Math.max(
+    0,
+    ...["past", "lost", "across", "down"]
+      .map((key) => values?.[key])
+      .filter((value) => typeof value === "number"),
+  );
+
+/** Group each fault into unbroken width runs. A run gives the largest size the fault
+ *  reached in it, which can be at either end: a page too wide for a phone is worst at its
+ *  narrowest, and a block placed from a wide column's start at its widest. */
 const aggregateSwept = <Sample>(
   readings: ReadonlyArray<readonly [number, Sample]>,
   extractFaults: (sample: Sample) => Map<string, RenderFinding>,
@@ -152,7 +164,8 @@ const aggregateSwept = <Sample>(
       const prev = latest.get(key);
       if (prev !== undefined && prev.step === step - 1) {
         prev.run.widths.push(width);
-        prev.run.finding = finding;
+        if (pixelsOut(finding) >= pixelsOut(prev.run.finding))
+          prev.run.finding = finding;
         latest.set(key, { step, run: prev.run });
       } else {
         const run: SweepRun = { widths: [width], finding };
@@ -353,47 +366,42 @@ export const sweep = (
     return { readings, slow: [] };
   });
 
+/** Run a probe that returns findings, and read them. */
+export const probeFindings = (page: Playwright.Page, probe: string) =>
+  Effect.map(
+    evaluateProbe<ReadonlyArray<Readonly<Record<string, unknown>>>>(page, probe),
+    (records) => records.map((record) => readProbeFinding(record)),
+  );
+
 const widgetFindingsOnPage = (context: PageReadingContext) =>
   Effect.gen(function* () {
     const { page } = context;
-    const invalidPaints = yield* evaluateProbe<
-      ReadonlyArray<Readonly<Record<string, unknown>>>
-    >(page, "invalidPaints");
-    const unreachable = yield* evaluateProbe<
-      ReadonlyArray<Readonly<Record<string, unknown>>>
-    >(page, "unreachableWords");
-    let relative: ReadonlyArray<Readonly<Record<string, unknown>>> = [];
+    const found = [
+      ...(yield* probeFindings(page, "invalidPaints")),
+      ...(yield* probeFindings(page, "unreachableWords")),
+    ];
     if (context.replayed) {
       yield* evaluateProbe(page, "replayStates");
       yield* waitForProbe(page, "replayDrawn");
-      relative = yield* evaluateProbe<ReadonlyArray<Readonly<Record<string, unknown>>>>(
-        page,
-        "relativeReplays",
-      );
+      found.push(...(yield* probeFindings(page, "relativeReplays")));
     }
     yield* oneFrame(page);
-    return [
-      ...invalidPaints.map((r) => readProbeFinding(r)),
-      ...unreachable.map((r) => readProbeFinding(r)),
-      ...relative.map((r) => readProbeFinding(r)),
-    ];
+    return found;
   });
 
 export const pageFindings = (context: PageReadingContext) =>
   Effect.gen(function* () {
     const { page } = context;
-    const unmarkable = yield* evaluateProbe<
-      ReadonlyArray<Readonly<Record<string, unknown>>>
-    >(page, "unmarkableElements");
+    const unmarkable = yield* probeFindings(page, "unmarkableElements");
     const widgets = yield* widgetFindingsOnPage(context);
-    const deadLabels = yield* evaluateProbe<
-      ReadonlyArray<Readonly<Record<string, unknown>>>
-    >(page, "deadLabels");
+    const deadLabels = yield* probeFindings(page, "deadLabels");
+    const defaultFont = yield* probeFindings(page, "defaultFont");
     return [
       ...context.errors,
       ...widgets,
-      ...unmarkable.map((r) => readProbeFinding(r)),
-      ...deadLabels.map((r) => readProbeFinding(r)),
+      ...unmarkable,
+      ...deadLabels,
+      ...defaultFont,
       ...context.unsettled,
     ];
   });
@@ -493,4 +501,69 @@ export const previewShiftAdvice = (
     return [...worstByBar.entries()].map(([barAt, shift]) =>
       makeFinding("preview-shift", { at: barAt, values: shift }),
     );
+  });
+
+const colorSchemesFn = (): ReadonlyArray<string> => {
+  const g = globalThis as unknown as {
+    readonly document: { readonly documentElement: unknown };
+    getComputedStyle(element: unknown): { readonly colorScheme: string };
+  };
+  return g.getComputedStyle(g.document.documentElement).colorScheme.split(/\s+/);
+};
+
+/**
+ * Run `read` in the opposite color scheme when the page declares both `light` and
+ * `dark`, then restore `scheme`. Returns `undefined` on a single-scheme page.
+ */
+export const inOtherScheme = <A, E, R>(
+  page: Playwright.Page,
+  scheme: "light" | "dark",
+  read: (other: "light" | "dark") => Effect.Effect<A, E, R>,
+) =>
+  Effect.gen(function* () {
+    const schemes = yield* tryPlaywright(() => page.evaluate(colorSchemesFn));
+    if (!schemes.includes("light") || !schemes.includes("dark")) return undefined;
+    const other: "light" | "dark" = scheme === "light" ? "dark" : "light";
+    yield* tryPlaywright(() => page.emulateMedia({ colorScheme: other }));
+    yield* rendered(page);
+    yield* finishAtTop(page);
+    const result = yield* read(other);
+    yield* tryPlaywright(() => page.emulateMedia({ colorScheme: scheme }));
+    yield* rendered(page);
+    yield* finishAtTop(page);
+    return result;
+  });
+
+interface ContrastReadingPayload {
+  readonly labelled: boolean;
+  readonly drawings: ReadonlyArray<
+    Readonly<Record<string, unknown>> & { readonly at: string }
+  >;
+}
+
+/**
+ * Advice naming each SVG drawing with labels below readable contrast, checked in the
+ * active color scheme and (when the page draws SVG labels and supports both schemes) in
+ * the alternate scheme as well.
+ */
+export const contrastAdvice = (page: Playwright.Page, scheme: "light" | "dark") =>
+  Effect.gen(function* () {
+    const toFindings = (
+      drawings: ContrastReadingPayload["drawings"],
+      inScheme: "light" | "dark",
+    ) =>
+      drawings.map(({ at, ...values }) =>
+        makeFinding("low-contrast", { at, values: { ...values, scheme: inScheme } }),
+      );
+    const first = yield* evaluateProbe<ContrastReadingPayload>(page, "lowContrastSvg");
+    const findings = toFindings(first.drawings, scheme);
+    if (first.labelled) {
+      const second = yield* inOtherScheme(page, scheme, (other) =>
+        evaluateProbe<ContrastReadingPayload>(page, "lowContrastSvg").pipe(
+          Effect.map((reading) => toFindings(reading.drawings, other)),
+        ),
+      );
+      if (second !== undefined) findings.push(...second);
+    }
+    return findings;
   });

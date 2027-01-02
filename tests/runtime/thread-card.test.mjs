@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "effect/ui/testing";
-import { Atom, Component, Effect, Exit, Scope } from "/vendor/effect-ui.js";
+import { Atom, Component, Effect, Exit, Scope } from "/vendor/effect.js";
 import {
   AlreadyResolved,
   CardSource,
@@ -39,12 +39,6 @@ const boot = useBoot();
 const { mountChrome } = boot;
 const { mountCard, serveThreads } = seatedThreads(boot);
 
-// The acts a card drawn alone takes (`ThreadActions`): none the cases below press.
-const cardCommands = {
-  reply: { actions: {} },
-  reaction: { actions: {} },
-  resolution: {},
-};
 // The user's comment `text` opening the thread `id` about the element `section` names.
 const opening = (id, section, text = "Why this?") => ({
   id,
@@ -65,7 +59,7 @@ test("a thread card keeps the user on its resolution control as the thread resol
   const [thread] = serveThreads("card-settle", [
     { messages: [opening("settle", "card-settle")] },
   ]);
-  const card = mountCard(thread.id, cardCommands);
+  const card = mountCard(thread.id);
   try {
     await turns();
     const button = card.host.querySelector(".lf-resolve");
@@ -102,7 +96,7 @@ test("a thread card names its thread by the opening of its name, not its whole f
     const [thread] = serveThreads("card-name", [
       { messages: [opening("named", "card-name", words)], ...fields },
     ]);
-    const card = mountCard(thread.id, cardCommands);
+    const card = mountCard(thread.id);
     try {
       await turns();
       const node = card.host.querySelector(".lf-page-thread");
@@ -127,7 +121,7 @@ test("a thread card's quote follows a renamed heading once placement places it a
   const [thread] = serveThreads("quoted-part", [
     { messages: [opening("renamed", "quoted-part")] },
   ]);
-  const card = mountCard(thread.id, cardCommands);
+  const card = mountCard(thread.id);
   const label = () => card.host.querySelector(".lf-quote-label")?.textContent ?? "";
   try {
     await turns();
@@ -153,7 +147,7 @@ test("a thread card's quote follows placement as the quoted words leave the page
       anchor: { element: "quoted-words", quote: "Alpha" },
     },
   ]);
-  const card = mountCard(thread.id, cardCommands);
+  const card = mountCard(thread.id);
   const status = () => card.host.querySelector(".lf-anchor-status")?.textContent ?? "";
   try {
     placeAgain();
@@ -204,7 +198,7 @@ test("a fold the user opens or closes stays as they left it, and a find or a rew
       ],
     },
   ]);
-  let card = mountCard(thread.id, cardCommands);
+  let card = mountCard(thread.id);
   const toggle = () => card.host.querySelector('[data-lf-summary-toggle="s1"]');
   const open = () => toggle().getAttribute("aria-expanded") === "true";
   const covered = () => card.host.querySelector('[data-lf-message="f2"]');
@@ -219,7 +213,7 @@ test("a fold the user opens or closes stays as they left it, and a find or a rew
     assert.equal(document.activeElement, toggle(), "the press lands on the toggle");
     // The thread's next card shows the fold as the user left it.
     card.end();
-    card = mountCard(thread.id, cardCommands);
+    card = mountCard(thread.id);
     await turns();
     assert.equal(open(), true);
     toggle().click();
@@ -243,14 +237,6 @@ test("a fold the user opens or closes stays as they left it, and a find or a rew
     document.body.replaceChildren();
   }
 });
-
-const previewCommands = {
-  reply: { actions: {} },
-  reaction: { actions: {} },
-  resolution: {},
-  openThread() {},
-  showTask() {},
-};
 
 // The opening a card records and the reading that puts its thread in the card, as the
 // thread's destinations do where a card can stand (records/thread/destination.js).
@@ -332,7 +318,7 @@ test("a rewrite's Save shares the message's head with Discard, and turns to Dele
   const [thread] = serveThreads("card-rewrite", [
     { messages: [opening("rewritten", "card-rewrite", "Original words")] },
   ]);
-  const card = mountCard(thread.id, cardCommands);
+  const card = mountCard(thread.id);
   try {
     await turns();
     void openRewriteAt(
@@ -382,7 +368,6 @@ test("a thread preview mounts with nothing shown and no keys before any conversa
     },
     inventoryAtom: inventoryAtom.atom,
     controlFor: () => null,
-    threadCommands: previewCommands,
     placedAt: () => undefined,
     openPageThread() {},
     openInPanel() {},
@@ -414,7 +399,6 @@ test("the card's selection tracks open, switch without transient null, canonical
     },
     inventoryAtom: inventoryAtom.atom,
     controlFor: () => control,
-    threadCommands: previewCommands,
     placedAt: () => undefined,
     openPageThread() {},
     openInPanel() {},
@@ -503,7 +487,6 @@ test("what the card shows follows it as it opens, hangs from another control and
     },
     inventoryAtom: inventoryAtom.atom,
     controlFor: (get) => get(controlAtom.atom),
-    threadCommands: previewCommands,
     placedAt: () => undefined,
     openPageThread() {},
     openInPanel() {},
@@ -561,7 +544,6 @@ test("a card opened again as the last one fades stands live once shown, beside i
     },
     inventoryAtom: inventoryAtom.atom,
     controlFor: (get) => get(controlAtom.atom),
-    threadCommands: previewCommands,
     placedAt: () => undefined,
     openPageThread() {},
     openInPanel() {},
@@ -1078,75 +1060,22 @@ test("ThreadMessage renders .lf-msg-leaves as plain text when unlinked and as a 
   assert.equal(host.querySelector(".lf-msg-edit"), null);
 });
 
-test("transcriptRows places a standing working face before later user turns and preserves older answer beside newer live work", () => {
-  const msg = (id, seq, extra = {}) => ({
-    id,
-    key: id,
-    sequence: seq,
-    author: "agent",
-    by: "agent",
-    timestamp: "2026-03-01T12:00:00Z",
-    progress: false,
-    body: { plainText: id },
-    ...extra,
-  });
-
-  // 1. A standing progress step before a later user turn hosts the single live working face
-  //    before the later user turn, with zero summary disclosures.
-  const rows = transcriptRows(
-    [
-      msg("u1", 1, { author: "user", by: "user" }),
-      msg("p2", 3, { progress: true, body: { plainText: "Newest step." } }),
-      msg("u2", 4, { author: "user", by: "user" }),
-    ],
-    [],
-    {
-      position: 3,
-      words: "Newest step",
-      condition: null,
-      who: "agent",
-      timestamp: null,
-      feedback: null,
-    },
-  );
-  const faces = rows.filter((r) => r.kind === "face");
-  assert.equal(faces.length, 1);
-  assert.equal(faces[0].words, "Newest step");
-  assert.ok(
-    rows.indexOf(faces[0]) <
-      rows.findIndex((r) => r.kind === "message" && r.message.id === "u2"),
-    "working face stands before later user turn",
-  );
-  assert.equal(rows.filter((r) => r.kind === "summary").length, 0);
-
-  // 2. Older answer to root stays a message while newer turn's live progress stays the single face.
-  const interleaved = transcriptRows(
-    [
-      msg("root", 1, { author: "user", by: "user" }),
-      msg("newer", 2, { author: "user", by: "user" }),
-      msg("p-new", 3, { progress: true, body: { plainText: "Working on newer." } }),
-      msg("ans-root", 4, { body: { plainText: "Answer to root." } }),
-    ],
-    [],
-    {
-      position: 3,
-      words: "Working on newer",
-      condition: null,
-      who: "agent",
-      timestamp: null,
-      feedback: null,
-    },
-  );
-  assert.ok(
-    interleaved.some((r) => r.kind === "message" && r.message.id === "ans-root"),
-  );
-  const liveFaces = interleaved.filter((r) => r.kind === "face");
-  assert.equal(liveFaces.length, 1);
-  assert.equal(liveFaces[0].words, "Working on newer");
-  assert.equal(
-    interleaved.some((r) => r.kind === "message" && r.message.id === "p-new"),
-    false,
-  );
+test("the working message stands below everything said, whatever step it speaks through", () => {
+  const said = (id, progress = false) => ({ id, progress });
+  const working = { words: "Checking the board" };
+  const kinds = (messages, work) =>
+    transcriptRows(messages, [], work).map((row) =>
+      row.kind === "message" ? row.message.id : row.kind,
+    );
+  const messages = [said("asked"), said("step", true), said("added")];
+  assert.deepEqual(kinds(messages, working), ["asked", "added", "face"]);
+  assert.deepEqual(kinds([...messages, said("next", true), said("answer")], working), [
+    "asked",
+    "added",
+    "answer",
+    "face",
+  ]);
+  assert.deepEqual(kinds([said("asked"), said("added")], null), ["asked", "added"]);
 });
 
 test("MessageKeys lists message.copy before message.link in the active message scope", async () => {

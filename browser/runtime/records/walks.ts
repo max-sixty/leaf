@@ -8,8 +8,10 @@
    while the user is in it (`pagePlace`); else what they let go of while they still see it
    (`parked`); else what the window shows. From a stop, or a seat that is a stop no
    longer (`seats`), the press steps to the next stop in the walk's order, round either
-   end, but returns first to a stop let go of. From anywhere else it arrives at the stop
-   at the user's place, else at the nearest one in its direction (`stepFrom`).
+   end, but a key returns first to a stop let go of. A pointer's press goes on from that
+   one, since it says Next, and a finger has only Close to leave a thread by. From
+   anywhere else it arrives at the stop at the user's place, else at the nearest one in
+   its direction (`stepFrom`).
 
    An act that puts away the stop the user is on, as Resolve does a thread, goes on to
    the walk's next stop as its key would (walk-position.ts, `Onward`), whichever walk
@@ -39,7 +41,7 @@ import {
   Layer,
   ListNavigation,
   Scheduler,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { syncScheduler } from "../base/effect-runtime.js";
 import { pressOf } from "../base/field-keys.js";
 import type { SavedPosition } from "../base/saved-position.js";
@@ -56,7 +58,7 @@ import { inChrome } from "../base/ui-marks.js";
 import { watchScrollEnds } from "../dom/arrivals.js";
 import { MODIFIER_KEYS } from "../dom/control-selectors.js";
 import { onLetGo } from "../dom/focus-layers.js";
-import { focused, keysStartAt, onLocationChange } from "../dom/focus.js";
+import { focused, keysStartAt, onLocationChange, pressLed } from "../dom/focus.js";
 import { seenAtRest } from "../dom/geometry.js";
 import { answers, type Step } from "../dom/keyboard/bindings.js";
 import { selectionAtom, userCaret } from "../dom/native-selection.js";
@@ -338,11 +340,11 @@ function holds(get: AtomRead) {
  *  they have left one, at the stop they are on the way to. */
 export function positionOf(walk: Walk, get: AtomRead): WalkPosition | null {
   const stops = get(walk.stops);
-  if (!stops.length) return null;
   const at = currentLocationOrigin(get);
   const under = get(flight.atom);
   const on = walk.on(get, at) ?? (under?.walk === walk ? under.key : null);
-  if (on === null && !walk.stands?.(get, at) && !holds(get)) return null;
+  if (stops.length && on === null && !walk.stands?.(get, at) && !holds(get))
+    return null;
   const labeled = stops.length <= CLICKABLE_PIPS_AT_MOST;
   return {
     target: stops.find((stop) => stop.key === on)?.key ?? null,
@@ -540,7 +542,7 @@ export class Walks extends Context.Service<Walks, WalksService>()("leaf/Walks") 
           const near = walk.near?.(at) ?? (at.kind === "at" ? on : null);
           const stop = stops.find(({ key }) => key === near) ?? null;
           const next =
-            (at.kind === "at" ? stop : null) ??
+            (at.kind === "at" && !pressLed() ? stop : null) ??
             neighbor(on) ??
             stepFrom(stops, at, dir, ({ place }) => place, stop);
           return next ? go(walk, next) : Promise.resolve(false);

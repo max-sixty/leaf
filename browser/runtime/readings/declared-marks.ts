@@ -1,15 +1,24 @@
-/* Registry-declared attribute marks (`$marks`) and structural layout marks computed
-   purely over `Source` trees for both page content and agent thread messages.
+/* What the runtime marks an authored element with before it draws it: the registry's
+   declared marks (`$marks`), the page's layout, what scrolls, a link that leaves the page
+   and a picture's size. Computed purely over a `Source` tree, for page content and agent
+   thread messages, and over the early copy of the page (`first-paint.ts`), which stands
+   where the drawn page will because both take every mark that decides layout from here.
 
    Also owns `isPagePaint`, identifying runtime- and registry-painted attributes that
-   are not authored markup, plus pure `isOpaqueTag` and `scrolls` helpers safe to import
-   without a DOM lib. */
-import { PAGE_PAINT_ATTRIBUTE, sidewaysBlock } from "../base/page-paint.js";
-import { marks as KERNEL_MARKS } from "../state/kernel-facts.js";
+   are not authored markup, plus the pure `isOpaqueTag`. Imports no vendor bundle, so the
+   early copy's code stays small. */
+import { opensElsewhere } from "../base/links.js";
+import {
+  PAGE_PAINT_ATTRIBUTE,
+  RUNTIME_PROJECTED_ATTRIBUTE,
+  sidewaysBlock,
+} from "../base/page-paint.js";
+import { marks as KERNEL_MARKS, SILENT } from "../state/kernel-facts.js";
 import { authoredInert, holdsFor, isReadonlySample } from "../shared/declared-fact.js";
 import { openingTitle } from "../lib/element-title.js";
 import { titleWords } from "../shared/element-title.js";
 import { layoutNames } from "../shared/layout-names.js";
+import { DRAWING_TAGS } from "../shared/shown-box.js";
 import { isViewElement } from "../lib/source-nodes.js";
 import { labelWords } from "../lib/text-format.js";
 import { isElementName } from "../state/registry-contract.js";
@@ -36,7 +45,7 @@ export const isOpaqueTag = (
 /** Whether an element is drawn as a scroll surface (`data-lf-scroll`): a sideways block
  *  (`pre`, non-presentation `table`), a non-verbatim `content: data` element, or a
  *  bounded scrollable block. */
-export const scrolls = (
+const scrolls = (
   node: Readonly<{
     tag: string;
     ns?: string | undefined;
@@ -54,6 +63,8 @@ export type MarkableElement = {
   readonly tag: string;
   readonly attrs: Readonly<Record<string, string>>;
   readonly children: readonly (MarkableElement | string)[];
+  readonly markup?: string | undefined;
+  readonly ns?: string | undefined;
   // One of its parent's declared views (`SourceElement`'s `view`).
   readonly view?: true | undefined;
 };
@@ -75,6 +86,7 @@ const MARKABLE = {
   tagOf: (node: MarkableElement) => node.tag,
   attrsOf: (node: MarkableElement) => node.attrs,
   childrenOf: (node: MarkableElement) => node.children,
+  silent: SILENT,
 };
 
 /** Accessible name for a `reading-role` element: its `label` attribute, falling back to
@@ -88,14 +100,30 @@ const roleAriaLabel = (node: MarkableElement, roleValue: string): string => {
   return heading ? labelWords(titleWords(MARKABLE, heading)) : "";
 };
 
+// The size of the page's own picture an element shows, which the picture's address states
+// (`<digest>.<width>x<height>.png`), so its room stands before it loads. A widget may name
+// several, and takes the greatest width and the greatest height among them.
+const MEDIA_SIZE = /^\/(?!\/)(?:.*\/)?media\/\w+\.(\d+)x(\d+)\.\w+$/;
+const mediaSize = (addresses: readonly string[]): [string, string] | null => {
+  const sizes = addresses.flatMap((address) => {
+    const found = MEDIA_SIZE.exec(address.split("?")[0]!);
+    return found ? [[Number(found[1]), Number(found[2])] as const] : [];
+  });
+  if (!sizes.length) return null;
+  return [
+    String(Math.max(...sizes.map(([width]) => width))),
+    String(Math.max(...sizes.map(([, height]) => height))),
+  ];
+};
+
 /** The width an `available` block's one picture is drawn at, as its markup states it:
- *  the picture's `width` attribute, or an SVG's `viewBox` width where `width` is
- *  omitted. A widget states its own (`--lf-natural-width`). */
+ *  the picture's `width` attribute, or where that is omitted an SVG's `viewBox` width or
+ *  the width in an image's address. A widget states its own (`--lf-natural-width`). */
 const pictureWidth = ({ tag, attrs, children }: MarkableElement): number => {
   if (PICTURE_TAGS.has(tag)) {
     if (Object.hasOwn(attrs, "width")) return Number(attrs.width);
-    if (tag !== "svg") return NaN;
-    return Number(attrs.viewBox?.trim().split(/[\s,]+/)[2]);
+    if (tag === "svg") return Number(attrs.viewBox?.trim().split(/[\s,]+/)[2]);
+    return tag === "img" ? Number(mediaSize([attrs.src ?? ""])?.[0]) : NaN;
   }
   if (isElementName(tag)) return NaN;
   const shown = children.filter((child) =>
@@ -146,6 +174,14 @@ const ownMarks = (
       }
     }
   }
+  const size = mediaSize(
+    tag === "img" ? [attrs.src ?? ""] : declaration ? Object.values(attrs) : [],
+  );
+  if (size)
+    [
+      painted[PAGE_PAINT_ATTRIBUTE.mediaWidth],
+      painted[PAGE_PAINT_ATTRIBUTE.mediaHeight],
+    ] = size;
   if (isReadonlySample(tag, attrs)) {
     painted[PAGE_PAINT_ATTRIBUTE.readonly] = "";
   }
@@ -164,6 +200,17 @@ const ownMarks = (
   }
   return painted;
 };
+
+/** An element's attributes as it is drawn: the author's own over Leaf's `marks`, but for
+ *  `style`, which holds both. */
+export const withMarks = (
+  attrs: Readonly<Record<string, string>>,
+  marks: Readonly<Record<string, string>>,
+): Record<string, string> => ({
+  ...marks,
+  ...attrs,
+  ...(marks.style && attrs.style && { style: `${marks.style} ${attrs.style}` }),
+});
 
 /** Compute declared registry marks (`$marks`, `data-lf-panes`, `data-lf-layout-box`,
  *  `data-lf-layout-shell`, and Layout scroll regions
@@ -267,5 +314,46 @@ export function computeDeclaredMarks(
       }
     }
   }
+  for (const [node, painted] of result) markLinkAndScroll(node, painted, result);
   return result;
 }
+
+/** Whether `node` shows words outside its drawings, as a link's external mark asks
+ *  (base/links.ts). */
+const showsWords = (node: MarkableElement | string): boolean =>
+  typeof node === "string"
+    ? /\S/.test(node)
+    : !DRAWING_TAGS.includes(node.tag) &&
+      (node.markup === undefined
+        ? node.children.some(showsWords)
+        : /\S/.test(node.markup.replace(/<[^>]*>/g, "")));
+
+// A link that leaves the page opens in a new tab where its author set no `target`, as a
+// Markdown link does (records/page-markdown.js, `pageLinks`), so the page and the thread
+// the reader followed it from stay open; the author's `target` outranks the mark
+// (`mergeSourceAttrs`). Only an HTML link takes the external mark, as `markExternalLink`:
+// an SVG `<a>` draws no `::after` mark, and one that shows no words takes none.
+const markLinkAndScroll = (
+  node: MarkableElement,
+  painted: Record<string, string>,
+  result: ReadonlyMap<MarkableElement, Record<string, string>>,
+) => {
+  if (
+    node.tag === "a" &&
+    Object.hasOwn(node.attrs, "href") &&
+    opensElsewhere(node.attrs.href!)
+  ) {
+    painted[RUNTIME_PROJECTED_ATTRIBUTE.target] = "_blank";
+    if (!node.ns && showsWords(node)) painted[PAGE_PAINT_ATTRIBUTE.external] = "";
+  }
+  if (painted[KERNEL_MARKS["reading-role"].attribute] === "pane") {
+    painted[PAGE_PAINT_ATTRIBUTE.scrollHost] = "body";
+    const body = node.children.find(
+      (child): child is MarkableElement =>
+        typeof child !== "string" && child.tag !== "header" && child.tag !== "footer",
+    );
+    const bodyMarks = body && result.get(body);
+    if (bodyMarks) bodyMarks[PAGE_PAINT_ATTRIBUTE.scrollSurface] = "body";
+  }
+  if (scrolls(node, painted)) painted[PAGE_PAINT_ATTRIBUTE.scrollSurface] ??= "";
+};

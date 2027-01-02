@@ -32,7 +32,8 @@
  * - `compacting`: a comment during `/compact` wakes the session once done;
  * - `edited`: edit an unanswered comment while `/compact` runs; one answer with
  *   the second name;
- * - `quit`: `/exit` closes the session cleanly.
+ * - `quit`: `/exit` ends Claude Code with Leaf's follower and watch, and the page is still
+ *   held and served.
  *
  * Between every step: no Stop hook continued a turn with input, no inline
  * delivery printed in the terminal, and Leaf wrote no notice (or empty wake
@@ -45,13 +46,13 @@ import { Effect } from "effect";
 import type * as Playwright from "playwright";
 import { INLINE_OPENING, inlineDelivery } from "../../../../server/agents/delivery.ts";
 import {
-  LIVE_STATUS_MAP,
+  liveState,
   readClaudeCodeRegistry,
 } from "../../../../server/agents/harnesses/claude-code.ts";
 import { NUDGE_OPENING } from "../../../../server/agents/harnesses/types.ts";
 import { ATTENTION_OPENING } from "../../../../server/agents/hook-transport.ts";
 import { isTurnOpen } from "../../../../server/agents/sessions.ts";
-import { shellQuote } from "../../../../server/platform/util.ts";
+import { shellJoin, shellQuote } from "../../../../server/platform/util.ts";
 import {
   listProcesses,
   ProcessInfo,
@@ -160,7 +161,7 @@ export const readClaudeCodeState = (configDir: string, sessionId: string) =>
             each.sessionId === sessionId && each.status && sendSignal(each.pid, 0),
         )
         .sort((a, b) => (b.statusUpdatedAt ?? 0) - (a.statusUpdatedAt ?? 0));
-      return LIVE_STATUS_MAP[newest?.status ?? ""] ?? null;
+      return liveState(newest) ?? null;
     }),
   );
 
@@ -467,8 +468,24 @@ export const makeClaudeCode = (
             60,
           ),
         ),
+        Effect.andThen(
+          terminal.until(
+            listProcesses.pipe(
+              Effect.map((processes) => {
+                const scripts = path.join(place.payload, "hooks/scripts/");
+                return !processes.some(({ argv }) =>
+                  argv.some((arg) => arg.startsWith(scripts)),
+                );
+              }),
+              Effect.provide(ProcessInfo.layer),
+            ),
+            "quit: Leaf's follower or watch outlived Claude Code",
+            60,
+          ),
+        ),
       ),
     ) as JourneyEffect<void>,
+    outlastsLeaving: true,
   });
 
   const launch = Effect.fnUntraced(function* (
@@ -505,7 +522,7 @@ export const makeClaudeCode = (
       "for name in $(compgen -e); do\n" +
       '  [[ $keep == *" $name "* ]] || unset "$name" 2> /dev/null\n' +
       "done\n" +
-      `${argv.map(shellQuote).join(" ")} 2> ${shellQuote(path.join(place.evidence, "stderr.txt"))}\n` +
+      `${shellJoin(...argv)} 2> ${shellQuote(path.join(place.evidence, "stderr.txt"))}\n` +
       `echo $? > ${shellQuote(exited)}\n`;
     fsSync.writeFileSync(scriptPath, script);
 

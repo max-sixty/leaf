@@ -21,7 +21,7 @@ import {
   type FileLockError,
   type LockTimeoutError,
 } from "../platform/file-lock";
-import { providing, retryDelaySeconds } from "../platform/util";
+import { providing, retryDelaySeconds, shellJoin } from "../platform/util";
 import { Leases } from "../platform/leases";
 import { type RefusedError, errorMessage } from "../platform/refusals";
 import {
@@ -206,7 +206,7 @@ const deliveryWakeLine = (
   deliveryId: string,
 ): string => {
   const head =
-    `${pageDir} has new input — run \`leaf delivery read ${deliveryId}\` ` +
+    `${pageDir} has new input — run \`${shellJoin("leaf", "delivery", "read", deliveryId)}\` ` +
     "to read and acknowledge it.";
   const quoted = quotedInput(events, inputs);
   return quoted.length > 0 ? `${head} ${quoted}` : head;
@@ -407,25 +407,38 @@ export class Wake extends Context.Service<Wake, WakeService>()(
             harness !== null &&
             harnesses.specFor(harness.name).deliveryAck === "none"
           ) {
-            arrives = `which \`leaf page state ${pageDir}\` shows`;
+            arrives = `which \`${shellJoin("leaf", "page", "state", pageDir)}\` shows`;
           } else if (!reaches) {
-            arrives = `which \`leaf wait ${pageDir}\` hands you`;
+            arrives = `which \`${shellJoin("leaf", "wait", pageDir)}\` hands you`;
           } else if (
             reopens ||
             (holder !== null &&
               holder.session !== null &&
-              unansweredWake(holder.session, state, live) !== undefined)
+              unansweredWake(holder.session, state, live, yield* DateTime.now) !==
+                undefined)
           ) {
-            arrives += `; if it didn't, \`leaf wait ${pageDir}\` hands it to you`;
+            arrives += `; if it didn't, \`${shellJoin("leaf", "wait", pageDir)}\` hands it to you`;
           }
 
           let line = `${pageDir} has new input, ${arrives}.`;
           const quoted = quotedInput(events, inputs);
           if (quoted.length > 0) {
-            if (live !== null && live.state === "idle" && isTurnCut(holder?.session)) {
-              line +=
-                " The user is waiting on the page for your answer, whatever you were" +
-                " stopped doing in the terminal.";
+            const turn = holder?.session?.turn;
+            if (live?.state === "idle" && turn?.kind === "closed" && turn.cut) {
+              const { closedAt } = turn;
+              // Claude Code tells the model that the user hasn't written since a stop,
+              // until they type in the terminal, and not to go on with what they stopped.
+              // Only what the user did after the stop answers it.
+              line += inputs.some(
+                ({ author, ts }) =>
+                  author === "user" &&
+                  DateTime.isGreaterThan(DateTime.makeUnsafe(ts), closedAt),
+              )
+                ? " The user acted on the page after you were stopped, and that counts as" +
+                  " their next message here: a note that they have not written since the" +
+                  " stop sees only what they type in the terminal."
+                : " The user is waiting on the page for your answer, whatever you were" +
+                  " stopped doing in the terminal.";
             }
             line += ` ${quoted}`;
           }
@@ -501,7 +514,11 @@ export class Wake extends Context.Service<Wake, WakeService>()(
         const holder = yield* claims.holder(pageDir);
         if (holder === null) return null;
         const open = yield* claims.sessionOpen(holder);
-        if (open || isTurnClosed(holder.session)) return { ...holder, open };
+        // `agy` tells Leaf nothing as it quits, whether or not a turn was running.
+        const left =
+          holder.session?.owner.kind === "antigravity" &&
+          turnIdOf(holder.session) !== null;
+        if (open || (isTurnClosed(holder.session) && !left)) return { ...holder, open };
         yield* sessions.endHarnessInstance(holder.claim.id);
         const ended = yield* claims.holder(pageDir);
         return ended === null ? null : { ...ended, open };
@@ -607,13 +624,13 @@ export class Wake extends Context.Service<Wake, WakeService>()(
 
             const wakeWasUnanswered =
               current.session !== null &&
-              unansweredWake(current.session, state, live) !== undefined &&
+              unansweredWake(current.session, state, live, at) !== undefined &&
               newestInputId !== undefined &&
               inputWakes(state, txn.pageDir, newestInputId) === 0;
 
             const alreadyWoken =
               state.lastWake?.ending === mark ||
-              wakeOpening(current.session, state, at);
+              wakeOpening(current.session, state, live, at);
             if (
               !wakeWasUnanswered &&
               (alreadyWoken || !wakeDue(currentBackoff, mark, tSeconds))
@@ -712,7 +729,8 @@ export class Wake extends Context.Service<Wake, WakeService>()(
             const sessionId = holder.claim.id;
             const pageKey = pageKeyOfCanonical(txn.pageDir);
             const mark = turnEnding(holder.session);
-            const nowSeconds = DateTime.toEpochMillis(yield* DateTime.now) / 1000;
+            const now = yield* DateTime.now;
+            const nowSeconds = DateTime.toEpochMillis(now) / 1000;
 
             const harness = harnesses.fromClaim(holder.claim, holder.session);
             const resumed = turnIdOf(holder.session) === null;
@@ -738,7 +756,7 @@ export class Wake extends Context.Service<Wake, WakeService>()(
               const wakeWasUnanswered =
                 holder.session !== null &&
                 (isTurnCut(holder.session) ||
-                  unansweredWake(holder.session, state, live) !== undefined) &&
+                  unansweredWake(holder.session, state, live, now) !== undefined) &&
                 newestId !== undefined &&
                 inputWakes(state, txn.pageDir, newestId) === 0;
               if (!wakeWasUnanswered) {

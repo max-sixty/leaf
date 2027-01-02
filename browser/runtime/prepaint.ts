@@ -128,9 +128,15 @@
   // source, where the root has yet to draw the page. The copy takes no typing either. A
   // page that starts after all draws from the template and then removes the copy, which
   // would take any words typed into it along (document-root.js, `mountDocument`).
-  const revealSource = () => {
+  //
+  // The page's words may already show, in the inert copy a page that is starting shows
+  // (first-paint.ts). A page that can't start puts this copy in its place.
+  const revealSource = (first: boolean, incomplete: boolean) => {
     const source = document.getElementById("lf-source");
     if (!(source instanceof HTMLTemplateElement)) return;
+    const early = source.nextElementSibling?.hasAttribute("inert");
+    if (early ? !incomplete : !first) return;
+    while (source.nextSibling) source.nextSibling.remove();
     const fragment = source.content.cloneNode(true) as DocumentFragment;
     for (const script of fragment.querySelectorAll("script")) script.remove();
     lock(fragment);
@@ -156,7 +162,7 @@
   ) =>
     window.lfDocumentLifetime.whenActive(`fault ${reason}`, () => {
       const first = !root.hasAttribute("data-lf-startup-error");
-      if (first) onceParsed(revealSource);
+      if (first || incomplete) onceParsed(() => revealSource(first, incomplete));
       if (incomplete) {
         // The first such fault still finds the mark it takes off.
         if (root.hasAttribute("data-lf-interactive")) onceParsed(lockPage);
@@ -205,7 +211,7 @@
       const target = event.target;
       if (
         target instanceof HTMLScriptElement &&
-        target.matches("[type=module][data-lf-runtime]")
+        target.matches("[type=module][data-lf-runtime]:not([data-lf-first-paint])")
       )
         fault("entry module did not load", true);
       else if (target instanceof HTMLLinkElement && target.matches(THEME_LINK))
@@ -374,7 +380,8 @@
     ).map(([kind, url, text]) => {
       // A document Leaf reloads carries the text (server/serving/delivery.ts).
       if (text !== undefined) return [kind, Promise.resolve(text)] as const;
-      const read = window.fetch(url).then((response) => {
+      const priority = kind === "registry" ? "high" : "low";
+      const read = window.fetch(url, { priority }).then((response) => {
         if (!response.ok)
           throw new Error(`leaf: ${kind} failed to load (${response.status})`);
         return response.text();

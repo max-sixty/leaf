@@ -457,8 +457,8 @@ const RELEASE_SHOTS = {
 /** `examples/release-notes.html`, served with `RELEASE_NOTES_FILES` as its captures. */
 export const RELEASE_NOTES_HTML = fs
   .readFileSync(path.join(REPO_ROOT, "examples", "release-notes.html"), "utf8")
-  .replace("/media/051bee487bfb5d13.png", mediaPath(RELEASE_SHOTS.before))
-  .replace("/media/a99a1b63048502d0.png", mediaPath(RELEASE_SHOTS.after));
+  .replace("/media/051bee487bfb5d13.1800x746.png", mediaPath(RELEASE_SHOTS.before))
+  .replace("/media/a99a1b63048502d0.1800x746.png", mediaPath(RELEASE_SHOTS.after));
 export const RELEASE_NOTES_FILES: Readonly<Record<string, string>> = {
   [mediaPath(RELEASE_SHOTS.before)]: RELEASE_SHOTS.before,
   [mediaPath(RELEASE_SHOTS.after)]: RELEASE_SHOTS.after,

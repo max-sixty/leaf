@@ -5,14 +5,19 @@
  * Done sends only the rows the user answered: a Done that swept in the unread rows would
  * leave a user partway down the list with nothing true to press. Done closes the question
  * whatever rows they leave, since a page may ask only about the rows they care about, and
- * the line under the table still counts those. A row the user answers or clears after Done
+ * the bar still counts those. A row the user answers or clears after Done
  * takes the answers back first, so the question is open until Done sends them as they now
  * stand, at each undo too. No control answers several rows at once.
  *
  * A row counts whether or not it shows. An answer given before a filter or a fold hid its
- * row is still the user's, so Done sends it. The line under the table counts the hidden
- * rows nobody answered apart from those left to answer where the user is. The arrows,
- * Enter and that line's links pass the hidden rows by.
+ * row is still the user's, so Done sends it. The bar counts the hidden rows nobody answered
+ * apart from those left to answer where the user is. The arrows, Enter and Next pass the
+ * hidden rows by.
+ *
+ * The bar is the table's foot: Done, how many rows are left, a mark for each row, and the
+ * way to the next one left. It sticks above the window's foot until the user reaches the
+ * table's own, so someone partway down, or back after a break, sees how much is left. The
+ * maintainer chose what it holds, which leaves out how many rows the user changed.
  *
  * Each answer is a column after the author's own, so a row's evidence is read before its
  * recommendation and the page's `td:nth-child()` rules keep their cells. Where the columns don't
@@ -20,7 +25,8 @@
  *
  * Keys. The rows share one Tab stop, and the row the user is on is the place Leaf's own
  * keys act on, so `c` comments on it. Enter agrees with a row and goes to the next, as
- * Enter does in a spreadsheet, and after the last it lands on Done. It stays on a row the
+ * Enter does in a spreadsheet, and after the last to the first still left, or to Done, where
+ * one more Enter sends, only at none. It stays on a row the
  * agent recommends nothing for until the user answers it, so nobody holding to Enter passes
  * the rows that need them most. A mark takes no focus, so a press on one leaves the user
  * on its row, which Enter, the numbers and the arrows go on from. `c` then comments on the
@@ -33,7 +39,12 @@
  * holds what was recommended as the user gave it, and an answered row goes on showing that,
  * since a later revision may recommend what they answered, and the row is still one they
  * changed. `done` carries
- * the answers as the user sent them, and holds until one differs from what it says. */
+ * the answers as the user sent them, and holds until one differs from what it says.
+ *
+ * A row the user answered in words has no press, and the agent can't make one for them. It
+ * writes `settled` on the row, or on the table for every row, which is then not left. The
+ * word that says so is in the agent's blue, no mark fills, and Done reports only presses.
+ * The user's own press on the row comes before it. */
 import {
   Command,
   Effect,
@@ -50,6 +61,7 @@ import {
   type RenderedKeys,
   renderHost,
   renderSource,
+  Leaf,
   type SourceElement,
   type SourceNode,
   sourceText,
@@ -61,7 +73,7 @@ import {
   rowWalk,
 } from "/runtime/leaf.js";
 import type { LfTable } from "../registry.js";
-import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
+import { buttonView, controlAttributes } from "/runtime/lib/controls.js";
 import { listenEvents } from "/runtime/lib/effect-helpers.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import { nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
@@ -72,8 +84,16 @@ import { labelWords } from "/runtime/lib/text-format.js";
 
 // ---------- The table as its markup and the user's rulings leave it ----------
 
-/** `recommended` is what the user answered, or what the agent recommends until they do. */
-type Row = Readonly<{ id: string; name: string; recommended: string; ruling: string }>;
+/** `recommended` is what was recommended as the user answered, or what the agent
+ *  recommends until they do. `stands` is `answered` by the user's press, `settled` by the
+ *  agent's markup, or `left`. */
+type Row = Readonly<{
+  id: string;
+  name: string;
+  recommended: string;
+  ruling: string;
+  stands: "answered" | "settled" | "left";
+}>;
 
 const { props, RecordAction } = widgetContract<LfTable>();
 const TableProps = Schema.Struct(props);
@@ -101,6 +121,7 @@ function read(widget: Pick<TableProps, "attrs" | "children" | "state">) {
   // An answer that a revision no longer offers is no answer to it.
   const offered = (answer: unknown) => answers.find((each) => each === answer) ?? "";
   const units = widget.state?.mark?.units ?? {};
+  const settled = Object.hasOwn(widget.attrs, "settled");
   const [table] = elements(widget, "table");
   if (!table) problems.push("lf-table wraps one <table>, as its own child");
   else if (!elements(table, "thead").length)
@@ -122,7 +143,9 @@ function read(widget: Pick<TableProps, "attrs" | "children" | "state">) {
     const given = units[id]?.detail;
     const ruling = offered(given?.answer);
     const recommended = offered(ruling ? given?.recommended : advised);
-    rows.set(node, { id, name, recommended, ruling });
+    const ended = settled || Object.hasOwn(node.attrs, "settled");
+    const stands = ruling ? "answered" : ended ? "settled" : "left";
+    rows.set(node, { id, name, recommended, ruling, stands });
   }
   const list = [...rows.values()];
   const done = widget.state?.done;
@@ -133,7 +156,7 @@ function read(widget: Pick<TableProps, "attrs" | "children" | "state">) {
     rows,
     list,
     answered: list.filter(({ ruling }) => ruling),
-    left: list.filter(({ ruling }) => !ruling),
+    left: list.filter(({ stands }) => stands === "left"),
     changed: list.filter(
       ({ recommended, ruling }) => recommended && ruling && ruling !== recommended,
     ),
@@ -149,16 +172,40 @@ function read(widget: Pick<TableProps, "attrs" | "children" | "state">) {
     done: sent !== null && list.every(({ id, ruling }) => (sent[id] ?? "") === ruling),
     /** Whether the agent has that answer. */
     delivered: Boolean(done?.delivered),
+    /** Whether the agent ended the table's question, which then asks for no press. */
+    settled,
     problems,
   };
 }
+
+/** The track's fill: a band for each run of rows left or not, as wide as its share of
+ *  them. A run left is at least 2px, so one row among hundreds still shows on a phone. */
+const marksOf = (list: readonly Row[]) => {
+  const bands: string[] = [];
+  let from = 0;
+  list.forEach(({ stands }, index) => {
+    const isLeft = stands === "left";
+    const next = list[index + 1];
+    if (next && (next.stands === "left") === isLeft) return;
+    const at = (row: number) => `${((row / list.length) * 100).toFixed(3)}%`;
+    const end = at(index + 1);
+    bands.push(
+      isLeft
+        ? `var(--lf-table-left) ${at(from)} max(${end}, ${at(from)} + 2px)`
+        : `var(--lf-table-answered) 0 ${end}`,
+    );
+    from = index + 1;
+  });
+  return bands.join(", ");
+};
 
 // ---------- Acting on the rows the view drew ----------
 
 const TableRoot = Renderer.ref<HTMLElement>("Table.root");
 const ROW = "tr[data-lf-table-row]";
 
-/** Goes from the row the user is on where `binding` leads, and past the last to Done. */
+/** Goes from the row the user is on where `binding` leads, and past the last round to the
+ *  first row left, or to Done at none. */
 const Walk = Command.make(
   "WalkTable",
   { args: { binding: Schema.String } },
@@ -173,9 +220,13 @@ const Walk = Command.make(
         );
       const from = document.activeElement?.closest<HTMLElement>(ROW) ?? null;
       const done = root.querySelector<HTMLElement>(".lf-table-done");
-      if (binding === "Enter" && done && rows().at(-1) === from) {
-        Focus.to(done, "move");
-        scrollIntoView(done, { block: "nearest" });
+      const shown = binding === "Enter" ? rows() : [];
+      if (done && from && shown.at(-1) === from) {
+        const end =
+          shown.find((row) => row !== from && row.dataset["lfTableRow"] === "left") ??
+          done;
+        Focus.to(end, "move");
+        scrollIntoView(end, { block: "nearest" });
         return;
       }
       rowWalk({ id: "table", noun: "Row", rows, from: () => from })(
@@ -193,6 +244,8 @@ const TableMessage = UiSchema.TaggedEnum({
   Agreed: {},
   Walked: { binding: Schema.String },
   PressedDone: {},
+  /** Another widget asks for a row's answer, as form data: `gym=Cancel`. */
+  Asked: { query: Schema.String, label: Schema.String },
 });
 type TableMessage = typeof TableMessage.Type;
 
@@ -212,6 +265,25 @@ const Attend = Mount.makeStream(
           ({ target }) => {
             const row = target instanceof Element ? target.closest(ROW) : null;
             if (row && root.contains(row)) say(TableMessage.Reached({ row: row.id }));
+          },
+          { signal },
+        );
+        // A press on the track goes to the row whose mark it is on, as the arrows do.
+        root.addEventListener(
+          "click",
+          ({ target, clientX }) => {
+            const track =
+              target instanceof Element && target.closest(".lf-table-track");
+            if (!track) return;
+            const { left, width } = track.getBoundingClientRect();
+            const share = (clientX - left) / width;
+            const rows = [...root.querySelectorAll<HTMLElement>(ROW)];
+            const along = track.matches(":dir(rtl)") ? 1 - share : share;
+            const row =
+              rows[Math.min(rows.length - 1, Math.floor(along * rows.length))];
+            if (!row?.checkVisibility()) return;
+            Focus.to(row, "move");
+            scrollIntoView(row, { block: "center" });
           },
           { signal },
         );
@@ -256,7 +328,7 @@ const takeBack = () =>
   });
 
 // Gives the row `answer`, or clears the one it has, once the answers Done sent are taken back.
-const rule = (props: TableProps, row: Row, answer: string | null) =>
+const rule = (props: TableProps, row: Row, answer: string | null, says = "") =>
   live(props)
     ? [
         ...(read(props).sent ? [takeBack()] : []),
@@ -267,7 +339,7 @@ const rule = (props: TableProps, row: Row, answer: string | null) =>
             answer,
             ...(answer && row.recommended && { recommended: row.recommended }),
           },
-          summary: `${answer ?? "Cleared"}: ${row.name}`,
+          summary: says || `${answer ?? "Cleared"}: ${row.name}`,
         }),
       ]
     : [];
@@ -304,6 +376,23 @@ export const Table = Html.component({
     hidden: Schema.Array(Schema.String),
   }),
   message: TableMessage,
+  reads: {
+    leaf: {
+      provider: Leaf,
+      optional: true,
+      onChange: (ask) =>
+        ask?._tag === "Invoke" && ask.command === "--set"
+          ? TableMessage.Asked({ query: ask.value, label: ask.label })
+          : undefined,
+      report: (_model, props) => ({
+        outputs: {
+          values: Object.fromEntries(
+            read(props).list.map(({ id, ruling }) => [id, ruling || null]),
+          ),
+        },
+      }),
+    },
+  },
 }).make({
   init: () => ({ at: null, hidden: [] }),
   update: {
@@ -314,12 +403,22 @@ export const Table = Html.component({
       if (!row) return $.model;
       return $.run(...rule($.props, row, answer === row.ruling ? null : answer));
     },
+    Asked: ($, { query, label }) => {
+      const { list, answers } = read($.props);
+      const [[id, answer] = []] = new URLSearchParams(query);
+      const row = list.find((each) => each.id === id);
+      if (!row || answer === row.ruling) return $.model;
+      if (answer && !answers.includes(answer)) return $.model;
+      return $.run(...rule($.props, row, answer || null, label));
+    },
     Agreed: ($) => {
       const { at } = $.model;
       const row = read($.props).list.find(({ id }) => id === at);
-      if (!row?.ruling && !row?.recommended) return $.model;
+      if (!row) return $.model;
+      const asks = row.stands === "left";
+      if (asks && !row.recommended) return $.model;
       return $.run(
-        ...(row.ruling ? [] : rule($.props, row, row.recommended)),
+        ...(asks ? rule($.props, row, row.recommended) : []),
         Walk.make({ binding: "Enter" }).pipe(Command.asNoop),
       );
     },
@@ -353,10 +452,9 @@ export const Table = Html.component({
       list,
       answered,
       left,
-      changed,
       done,
       delivered,
-      tally,
+      settled,
       problems,
     } = read(h.props);
     // The row the columns are named in.
@@ -381,7 +479,7 @@ export const Table = Html.component({
         .attr("data-lf-answer", answer)
         .children(
           h.span
-            .attrs(offerAttributes("span", "lf-table-mark"))
+            .attrs(controlAttributes("span", "lf-table-mark"))
             .attr("role", "radio")
             .attr("aria-checked", picked ? "true" : "false")
             .attr(
@@ -395,7 +493,7 @@ export const Table = Html.component({
               picked
                 ? symbolSvg(h, delivered ? "delivered" : "check", "lf-picked")
                 : null,
-              takes && row === stop && recommended && !row.ruling
+              takes && row === stop && recommended && row.stands === "left"
                 ? keys.badge(h.kbd, "table.agree")
                 : null,
               h.span
@@ -426,14 +524,19 @@ export const Table = Html.component({
       return renderSource(h, node, {
         attrs: row
           ? {
-              "data-lf-table-row": row.ruling ? "answered" : "left",
+              "data-lf-table-row": row.stands,
               ...(!readonly && {
                 ...keys.field,
                 tabindex: row === stop ? "0" : "-1",
                 "aria-label": [row.name, ...says].filter(Boolean).join(", "),
                 "aria-description": row.ruling
                   ? `answered ${row.ruling}${delivered ? ", delivered" : ""}`
-                  : row.recommended && `recommended ${row.recommended}`,
+                  : [
+                      row.stands === "settled" && "settled",
+                      row.recommended && `recommended ${row.recommended}`,
+                    ]
+                      .filter(Boolean)
+                      .join(", "),
               }),
             }
           : {},
@@ -463,25 +566,32 @@ export const Table = Html.component({
       });
     };
 
-    // How many rows stand one way, with a way to the first of them that shows.
-    const counted = (rows: readonly Row[], says: string) => {
-      if (!rows.length) return null;
-      const said = `${rows.length} ${says}`;
-      const first = rows.find(shows);
-      return h.span
-        .key(says)
-        .children(first ? h.a.attr("href", `#${first.id}`).children(said) : said);
-    };
-    // Done opens it, clear of Leaf's own button at the window's bottom right.
+    // The bar: Done, the way to the next row left from where the user is, how many are
+    // left, and where they lie. The words change with each answer, so they come after the
+    // controls, which then stay where the user presses. What Leaf says by its button, at
+    // the window's bottom right, stands over the bar's end for a moment, so the track ends
+    // it and no press does.
+    const open = left.filter(shows);
+    const from = list.findIndex(({ id }) => id === at);
+    const next =
+      list.find((row, index) => index > from && row.stands === "left" && shows(row)) ??
+      open[0];
+    const hid = left.length - open.length;
+    const count = open.length
+      ? `${done ? "Sent, " : ""}${open.length} left`
+      : done
+        ? "Sent, none left"
+        : "None left";
     const foot = h.tfoot
       .key("lf-table-foot")
       .class("lf-table-foot")
       .attr("data-lf-gen", "1")
+      .attr("data-lf-sticks", takes && !settled ? "" : undefined)
       .children(
         h.tr.children(
           h.td.attr("colspan", String(facts + answers.length)).children(
-            h.div.class("lf-table-end").children(
-              actionPress(
+            h.div.class("lf-table-bar").children(
+              buttonView(
                 h,
                 "commit",
                 "lf-table-done",
@@ -497,27 +607,38 @@ export const Table = Html.component({
                     .on("click", TableMessage.PressedDone())
                     .children("Done"),
               ),
-              // What Done sends and leaves, or once pressed what it sent.
-              h.div.class("lf-table-sum").children(
-                answered.length > 0 &&
-                  h.span
-                    .key("answered")
-                    .children(
-                      `${done ? "Done" : `${answered.length} answered`}: ${tally}`,
-                    ),
-                counted(changed, "changed"),
-                counted(left.filter(shows), "left"),
-                counted(
-                  left.filter((row) => !shows(row)),
-                  "hidden",
+              takes && next
+                ? h.a
+                    .class("lf-table-next")
+                    .attr("href", `#${next.id}`)
+                    .attr("aria-label", `Next row left: ${next.name}`)
+                    .children("Next")
+                : null,
+              h.span
+                .class("lf-table-count")
+                .children(
+                  count,
+                  takes && !settled && !open.length && !done && answered.length > 0
+                    ? h.span.class("lf-table-press").children(": press Done")
+                    : null,
+                  hid ? ` \u00b7 ${hid} hidden` : null,
                 ),
-              ),
               list.some(({ recommended }) => recommended)
                 ? h.span
                     .class("lf-table-key")
                     .attr("aria-hidden", "true")
                     .children("recommended")
                 : null,
+              h.span
+                .class("lf-table-track")
+                .attr("aria-hidden", "true")
+                .style({
+                  "--lf-table-marks": marksOf(list),
+                  "--lf-table-rows": String(list.length),
+                  ...(from >= 0 && {
+                    "--lf-table-at": String((from + 0.5) / list.length),
+                  }),
+                }),
             ),
           ),
         ),

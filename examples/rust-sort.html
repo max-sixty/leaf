@@ -86,7 +86,6 @@
         grid-template-rows: auto minmax(3.2em, auto) auto;
         gap: 2px;
         align-content: start;
-        font-family: var(--lf-serif);
       }
       lf-sort-film .sort-narration > strong {
         font-family: var(--lf-sans);
@@ -203,7 +202,14 @@
           <header>
             <h2>The slice, its scratch buffer, and the stack of runs</h2>
           </header>
-          <lf-sort-film id="sort-film"></lf-sort-film>
+          <div id="sort-stage">
+            <p id="sort-lede">
+              The sort looks for runs, stretches that are already in order, and merges
+              them. Play it on each input: the line of Rust behind each step lights up
+              in the source.
+            </p>
+            <lf-sort-film id="sort-film"></lf-sort-film>
+          </div>
         </lf-pane>
         <lf-pane id="sort-source-pane" label="Source">
           <header>
@@ -211,16 +217,15 @@
             <a class="sort-source-link" href="#sort-stage-pane">Back to sort</a>
           </header>
           <div id="sort-source">
-            <p id="sort-lede">
+            <p id="sort-background">
               In December 2016
               <a href="https://github.com/rust-lang/rust/pull/38192"
                 >rust-lang/rust#38192</a
               >
-              replaced <code>slice::sort</code> with a merge sort borrowing from
-              TimSort: it cuts the slice into runs that are already in order, and merges
-              them under two stack invariants. On the PR's benchmarks, sorting an
-              already ascending slice got 89% faster, a descending one 95%, and a random
-              one 4%. Play it on each input; the line each step runs lights up below.
+              replaced <code>slice::sort</code> with a merge sort that borrows from
+              TimSort. On the pull request’s benchmarks of large slices, sorting an
+              already ascending slice took 89% less time, a descending one 95% less, and
+              a random one 4% less.
             </p>
             <p id="sort-source-note">
               Quoted from
@@ -228,9 +233,11 @@
                 href="https://github.com/rust-lang/rust/blob/1.15.0/src/libcollections/slice.rs"
                 ><code>src/libcollections/slice.rs</code></a
               >
-              at the 1.15.0 tag; each ⋮ row is lines left out. The film uses a
-              <code>min_run</code> of 6 rather than 32 so that 40 elements make several
-              runs.
+              at the 1.15.0 tag, © The Rust Project Developers, under
+              <a href="https://github.com/rust-lang/rust/blob/1.15.0/COPYRIGHT"
+                >MIT or Apache-2.0</a
+              >; each ⋮ row is lines left out. The film uses a <code>min_run</code> of 6
+              rather than 32 so that 40 elements make several runs.
             </p>
             <section id="src-merge-sort">
               <h3>

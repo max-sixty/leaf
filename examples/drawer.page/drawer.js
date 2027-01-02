@@ -1,3 +1,5 @@
+import { nextFrame } from "/runtime/lib/frame-pass.js";
+
 // The CSS built here is the CSS that goes into drawer.css, so the preview is the result.
 const host = () => document.getElementById("feel");
 const field = (name) => host().getAttribute(`data-lf-playground-field-${name}`);
@@ -53,18 +55,21 @@ function style(id, text) {
   if (tag.textContent !== text) tag.textContent = text;
 }
 
-// Jump shut without animating, then press the page's own Basket button.
+// Jump shut without animating, then press the page's own Basket button in the next frame.
 function replay(ids) {
   for (const id of ids) {
     const doc = frameDoc(id);
     if (!doc) continue;
     const parts = doc.querySelectorAll(".drawer, .scrim");
-    parts.forEach((part) => (part.style.transition = "none"));
-    doc.querySelector(".scrim").click();
-    doc.querySelector(".drawer").getBoundingClientRect();
-    parts.forEach((part) => (part.style.transition = ""));
-    doc.querySelector(".drawer").getBoundingClientRect();
-    doc.querySelector(".basket-button").click();
+    if (doc.body.classList.contains("drawer-open")) {
+      parts.forEach((part) => (part.style.transition = "none"));
+      doc.querySelector(".scrim").click();
+    }
+    nextFrame(() => {
+      doc.querySelector(".drawer").getBoundingClientRect();
+      parts.forEach((part) => part.style.removeProperty("transition"));
+      doc.querySelector(".basket-button").click();
+    });
   }
 }
 
@@ -134,7 +139,10 @@ function watchOrder(frame) {
   doc.addEventListener("click", (event) => {
     const phone = frame.closest(".phone");
     if (event.target.closest(".pay")) phone.classList.add("ordered");
-    else if (event.target.closest(".basket-button, .scrim, .handle"))
+    else if (
+      phone.classList.contains("ordered") &&
+      event.target.closest(".basket-button, .scrim, .handle")
+    )
       phone.classList.remove("ordered");
   });
 }

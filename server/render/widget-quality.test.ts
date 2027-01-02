@@ -22,6 +22,7 @@ interface PackageCheckReport {
     readonly code: string;
     readonly at?: string;
     readonly severity: string;
+    readonly text: string;
     readonly values: Readonly<Record<string, unknown>>;
   }>;
   readonly browser: {
@@ -225,6 +226,36 @@ describe("render/widget-quality (`package check --render`)", () => {
           (JSON.parse(wrong.stdout) as PackageCheckReport).findings.map((f) => f.code),
           ["contract-example"],
         );
+
+        // Refusing text that only the contract's example gave is no fault of the widget's,
+        // and its example can give it text it reads.
+        const { "lf-rooms": declared } = roomsRegistry();
+        const text = { ...declared.inputs.rooms, contract: "text-document" };
+        const module = (yield* readWidgetFixture("throws-on-data"))
+          .replaceAll("rooms:", "value:")
+          .replace("h.props.rooms", "h.props.value")
+          .replace("if (rooms)", 'if (rooms && String(rooms) !== "Attic")')
+          .replace('rooms.join(", ")', "String(rooms)");
+        const given = {
+          ...declared,
+          content: "data",
+          inputs: { value: { ...text, property: "value" } },
+        };
+        yield* writeFiles(pkg, {
+          "registry.json": JSON.stringify({ "lf-rooms": given }),
+          "widgets/lf-rooms.js": module,
+        });
+        const [refused, ...rest] = yield* widgetFindings(pkg, env);
+        assert.deepStrictEqual(rest, []);
+        assert.strictEqual(refused!.code, "unreadable-examples");
+        assert.include(refused!.text, "leave what the widget says");
+
+        const example =
+          '<lf-rooms id="rooms"><script type="text/plain">Attic</script></lf-rooms>';
+        yield* writeFiles(pkg, {
+          "registry.json": JSON.stringify({ "lf-rooms": { ...given, example } }),
+        });
+        assert.deepStrictEqual(yield* widgetFindings(pkg, env), []);
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 

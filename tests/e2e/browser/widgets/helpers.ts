@@ -16,11 +16,15 @@ export const SHADOW_VISUAL_REGISTRY = {
   },
 };
 
+/** Wait until the page Leaf drew is on screen, past the inert copy that shows its words
+ *  while the runtime loads (`startup/first-paint.spec.ts`). */
 export async function displayed(page: Page): Promise<void> {
-  const handle = await page.waitForFunction(() =>
-    performance
-      .getEntriesByType("paint")
-      .some((entry) => entry.name === "first-contentful-paint"),
+  const handle = await page.waitForFunction(
+    () =>
+      document.querySelector("body > main:not([inert])") &&
+      performance
+        .getEntriesByType("paint")
+        .some((entry) => entry.name === "first-contentful-paint"),
   );
   await handle.dispose();
 }

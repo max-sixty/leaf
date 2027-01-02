@@ -1135,3 +1135,132 @@ test("the render check reads a page that has finished arriving", async ({
   expect(settled).toBeDefined();
   expect(findings).toEqual([]);
 });
+
+test("the render check flags unreadable SVG labels in either scheme and passes readable ones", async ({
+  serve,
+  watchedBrowser,
+}) => {
+  const source = leafPage(
+    "SVG contrast",
+    `<h1>SVG contrast</h1>
+<figure id="fig-solid">
+  <svg id="svg-solid" class="lf-drawing" viewBox="0 0 320 72" role="img" aria-label="Bare danger box">
+    <rect class="danger" x="10" y="10" width="300" height="52" rx="6" />
+    <text class="small" x="160" y="40" text-anchor="middle"><tspan>Muted on solid danger</tspan></text>
+  </svg>
+</figure>
+<figure id="fig-dark-only">
+  <svg id="svg-dark-only" class="lf-drawing" viewBox="0 0 320 72" role="img" aria-label="Hardcoded pale box">
+    <rect class="pale-box" x="10" y="10" width="300" height="52" rx="6" />
+    <text class="strong" x="160" y="40" text-anchor="middle">Breaks only in dark</text>
+  </svg>
+</figure>
+<figure id="fig-undef">
+  <svg id="svg-undef" class="lf-drawing" viewBox="0 0 320 72" role="img" aria-label="Undefined token text">
+    <rect class="box" x="10" y="10" width="300" height="52" rx="6" />
+    <text class="undef-ink" x="160" y="40" text-anchor="middle">Undefined token</text>
+  </svg>
+</figure>
+<figure id="fig-opacity">
+  <svg id="svg-opacity" class="lf-drawing" viewBox="0 0 320 72" role="img" aria-label="Faded group">
+    <g opacity="0.25">
+      <rect class="box" x="10" y="10" width="300" height="52" rx="6" />
+      <text class="strong" x="160" y="40" text-anchor="middle">Group opacity 0.25</text>
+    </g>
+  </svg>
+</figure>
+<figure id="fig-clean">
+  <svg id="svg-clean" class="lf-drawing" viewBox="0 0 420 120" role="img" aria-label="Readable boxes and skips">
+    <defs>
+      <linearGradient id="g-skip" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0%" stop-color="#222" />
+        <stop offset="100%" stop-color="#eee" />
+      </linearGradient>
+    </defs>
+    <rect class="box danger" x="10" y="10" width="120" height="44" rx="6" />
+    <text class="small" x="70" y="36" text-anchor="middle">Tinted danger</text>
+    <rect class="box warn" x="140" y="10" width="120" height="44" rx="6" />
+    <text class="small warn" x="200" y="36" text-anchor="middle">Tinted warn</text>
+    <rect class="box" x="270" y="10" width="140" height="44" rx="6" />
+    <rect class="highlight" x="270" y="10" width="140" height="44" rx="6" />
+    <text class="small" x="340" y="36" text-anchor="middle">Highlight above floor</text>
+    <rect x="10" y="66" width="120" height="44" fill="url(#g-skip)" />
+    <text class="strong" x="70" y="92" text-anchor="middle">Over gradient</text>
+    <rect x="140" y="66" width="120" height="44" fill="#1c1b18" />
+    <text x="200" y="92" text-anchor="middle" style="fill: #1c1b18; stroke: #ffffff; stroke-width: 4; paint-order: stroke">Haloed</text>
+    <rect x="270" y="66" width="140" height="44" fill="#1c1b18" />
+    <text x="340" y="84" text-anchor="middle" style="fill: #1c1b18" opacity="0">Invisible</text>
+    <text x="340" y="102" text-anchor="middle" style="fill: transparent">Transparent fill</text>
+  </svg>
+</figure>
+<figure id="fig-overlay" style="position: relative; height: 48px">
+  <div style="position: absolute; inset: 0; background: #1c1b18"></div>
+  <svg id="svg-overlay" style="position: absolute; inset: 0; width: 100%; height: 100%" viewBox="0 0 320 48" role="img" aria-label="Overlay over sibling backdrop">
+    <text x="160" y="30" text-anchor="middle" style="fill: #ffffff">Over dark sibling</text>
+  </svg>
+</figure>`,
+    {
+      head: `<style>
+        svg.lf-drawing .pale-box { fill: #fef3c7; }
+        svg.lf-drawing text.undef-ink { fill: var(--lf-does-not-exist); }
+      </style>`,
+    },
+  );
+  const served = await serve(source);
+  const { findings, complete } = await renderRevision(
+    watchedBrowser.unwatched,
+    served.url,
+  );
+  expect(complete).toBe(true);
+  expect(findings.filter((f) => f.severity === "error")).toEqual([]);
+
+  const low = findings.filter((f) => f.code === "low-contrast");
+  expect(
+    low.map((f) => ({
+      at: f.at,
+      scheme: f.values["scheme"],
+      bgSource: f.values["bg_source"],
+      words: f.values["words"],
+    })),
+  ).toEqual([
+    {
+      at: "<svg id=svg-solid>",
+      scheme: "light",
+      bgSource: "<rect.danger>",
+      words: "Muted on solid danger",
+    },
+    {
+      at: "<svg id=svg-opacity>",
+      scheme: "light",
+      bgSource: "<rect.box>",
+      words: "Group opacity 0.25",
+    },
+    {
+      at: "<svg id=svg-solid>",
+      scheme: "dark",
+      bgSource: "<rect.danger>",
+      words: "Muted on solid danger",
+    },
+    {
+      at: "<svg id=svg-dark-only>",
+      scheme: "dark",
+      bgSource: "<rect.pale-box>",
+      words: "Breaks only in dark",
+    },
+    {
+      at: "<svg id=svg-undef>",
+      scheme: "dark",
+      bgSource: "<rect.box>",
+      words: "Undefined token",
+    },
+    {
+      at: "<svg id=svg-opacity>",
+      scheme: "dark",
+      bgSource: "<rect.box>",
+      words: "Group opacity 0.25",
+    },
+  ]);
+  expect(low[3]!.text).toMatch(
+    /^<svg id=svg-dark-only> draws a label below 3:1 contrast in the dark scheme, lowest \('Breaks only in dark'\) at 1\.\d+:1 \(#[0-9a-f]{6} on #fef3c7 <rect\.pale-box>\)$/,
+  );
+});

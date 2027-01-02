@@ -1,10 +1,11 @@
 /* The page's own rules stop at what Leaf draws, unless they mean to reach it: Leaf's
-   chrome (`.lf-chrome`), and inside the page the symbols, native controls, disclosures
-   and code blocks that wear a class of Leaf's. The page's sheet is unlayered, as this
+   chrome (`.lf-chrome`), and inside the page the symbols, native controls, disclosures,
+   headings and code blocks that wear a class of Leaf's. The page's sheet is unlayered, as this
    one is, so a rule it writes for its own `button` or `summary` would otherwise dress
    each of Leaf's too: a filled, padded button face turns a quiet symbol button into a
-   solid block, a page's margin on `details` pulls each file of a patch apart, and a
-   page's font sets the panel's. Here these elements roll their properties back to the
+   solid block, a page's margin on `details` pulls each file of a patch apart, its margin
+   on `h3` drops a widget's title below the button beside it, and a page's font sets the
+   panel's. Here these elements roll their properties back to the
    layered cascade (Leaf's faces in shadow.css and base.css), and the chrome's own rules
    after this one restate the rest.
 
@@ -16,6 +17,9 @@
    on a control of the page's own widget, which wears `.lf-ui` beside it. Some widgets'
    controls, such as a contents link or a filter's row, wear only a class of Leaf's own,
    because `.lf-ui` would keep their words out of a quote (readings/passages.js).
+   `.lf-recommended` draws a chip after an element and leaves its face to the page's
+   rules, so the guard leaves alone whatever wears it, and a heading that wears any
+   idiom for words.
 
    On a symbol in the page, and on the shapes in it, it weighs an id, which the unmatched
    `#\#` gives it, since a page scopes the rules for its own drawings to what holds them
@@ -54,10 +58,13 @@
 .lf-chrome,
 .lf-chrome *,
 :is(a, button, code, details, input, label, pre, select, summary, textarea):where(
-  .lf-ui,
-  [class^="lf-"],
-  [class*=" lf-"]
-),
+    .lf-ui,
+    [class^="lf-"],
+    [class*=" lf-"]
+  ):where(:not(.lf-recommended)),
+:is(h1, h2, h3, h4, h5, h6):where(.lf-ui, [class^="lf-"], [class*=" lf-"]):where(
+    :not(.lf-lede, .lf-recommended, .lf-tag)
+  ),
 svg[data-lf-symbol][class^="lf-"]:not(.lf-chrome *, #\#),
 svg[data-lf-symbol][class^="lf-"]:not(.lf-chrome *, #\#) * {
   all: revert-layer;

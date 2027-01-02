@@ -208,5 +208,15 @@
     },
     "markup": "<lf-group id=\"it\"><p>Just prose.</p></lf-group>",
     "name": ""
+  },
+  {
+    "id": "the readings over a word are no part of a heading's name",
+    "markup": "<section id=\"it\"><h2><ruby>仕事<rp>(</rp><rt>しごと</rt><rp>)</rp></ruby>を選ぶ</h2></section>",
+    "name": "仕事を選ぶ"
+  },
+  {
+    "id": "nor of a disclosure's, in a ruby that marks its base",
+    "markup": "<details id=\"it\"><summary><ruby><rb>仕</rb><rb>事</rb><rt>し</rt><rt>ごと</rt><rtc><rt>work</rt></rtc></ruby>を選ぶ</summary></details>",
+    "name": "仕事を選ぶ"
   }
 ]

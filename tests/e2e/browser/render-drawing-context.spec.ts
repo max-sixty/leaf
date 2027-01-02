@@ -517,3 +517,54 @@ for (const [backing, subjectStyle, mainStyle] of [
     }
   });
 }
+
+test(
+  "a picture shows what an on-screen content-visibility: auto box holds, and leaves the box alone",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "skipped content",
+        '<section id="lazy"><div id="held">Held words</div></section>',
+        {
+          head:
+            "<style>#lazy { content-visibility: auto; width: 320px; height: 160px; } " +
+            "#held { height: 160px; background: rgb(239, 82, 76); }</style>",
+        },
+      ),
+    );
+    await openPage(page, served.url);
+    const seen = await page.evaluate(async () => {
+      const { snapdom } = await import(
+        new URL("/vendor/snapdom.esm.js", location.href).href
+      );
+      const box = document.querySelector("#lazy")!;
+      const held = document.querySelector("#held")!;
+      const { x, y, width, height } = box.getBoundingClientRect();
+      const reds: number[] = [];
+      const shown: boolean[] = [];
+      // WebKit left the contents out of some pictures and not others.
+      for (let i = 0; i < 4; i += 1) {
+        const image = await snapdom(document.body, {
+          clip: { x: x + scrollX, y: y + scrollY, width, height },
+          dpr: 1,
+          invalidate: true,
+          reconcile: false,
+          plugins: [{ name: "plain", afterClone: () => {} }],
+        });
+        shown.push(
+          await new Promise<boolean>((resolve) =>
+            requestAnimationFrame(() =>
+              resolve(held.checkVisibility({ contentVisibilityAuto: true })),
+            ),
+          ),
+        );
+        const canvas: HTMLCanvasElement = await image.toCanvas();
+        const [r, g] = canvas.getContext("2d")!.getImageData(300, 140, 1, 1).data;
+        reds.push(r! > 200 && g! < 120 ? 1 : 0);
+      }
+      return { reds, shown };
+    });
+    expect(seen).toEqual({ reds: [1, 1, 1, 1], shown: [true, true, true, true] });
+  },
+);

@@ -61,7 +61,8 @@ the panel or a widget inherits whatever scopes surround it. When one scope appea
 several places, such as a question whose digits work from its thread, the authored group
 around the widget and a Questions row that draws its options, each of those elements
 names it. One exception reaches outside the climb, from a selected tab to its panel's
-question (`key-location.ts` header).
+question, or from the bar of a widget with views to the question of the one in sight
+(`key-location.ts` header).
 
 Most scopes attach `around` the DOM elements that name them; some register instead at a
 slot in `PLACES` (`over`, `open`, or `page`), which no element orders. `key-reading.ts`'s
@@ -76,8 +77,10 @@ Leaf hears a key aimed at the page's content on the document, as Effect UI does
 (`keyboard.ts`, `KeyListener`): after the listeners on the focused control and on each
 element around it, `body` among them, the page's included. Any key whose default is
 already prevented by then stays with the handler that prevented it. A key Leaf takes
-stops there, so a page's listeners on the document and the window, which stand after
-Leaf's, hear only the keys Leaf leaves.
+stops there, so a page's listeners in bubble on the document and the window, which stand
+after Leaf's, hear only the keys Leaf leaves. One in capture hears every key first, those
+typed in Leaf's fields included, and passes over a typed one only if it checks whether its
+target is editable, as Leaf's fields say they are (`annotations/composing/text-field.ts`).
 
 Leaf's keys work the same on every page, so a key on one of Leaf's own surfaces is
 Leaf's before any listener of the page's outside it but one in capture. Such keys, and a
@@ -112,9 +115,16 @@ press there is no last step, so back leaves the page.
 - A surface's own state, such as Threads' search, clears before the surface closes.
   Page-side selections, targets and margin rows coexist beside a view the floating
   panel opens, and focus decides which answers first.
+- A comment box, a thread's card and the floating panel return the user to the control in
+  a widget, such as an option or a tab, that they were on as they left the page for
+  Leaf's chrome, while it is in view, so its keys go on (`readings/keys-left.ts`). The
+  box and the card do so where it stands inside what they are about. The rules below hold
+  where there is none.
 - An anchored comment box returns to its element, a reply box to its thread, a find box to its panel,
   and a layer opened from the floating panel's menu to the panel. Send leaves a box for
   its thread as Escape does (`records/thread/landing.ts`).
+- The floating panel, whether a view or its field, returns to where they read on the page
+  (`panel/panel-nav.ts`, `leavePanel`).
 - A selected destination, such as a thread, a question or a heading, steps back to the
   document through `blurToReading` (`readings/focus-return.ts`), landing beside it while it is in
   view, else on the visible block, not on the control that opened it, so Tab carries on

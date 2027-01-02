@@ -56,6 +56,7 @@ test("the browser scrolls for a wheel, and for a scroll key a control leaves it"
   assert.equal(scrolls(radio, key(" ")), false);
   assert.equal(scrolls(label, key(" ")), true);
   assert.equal(scrolls(field, key("ArrowDown")), false);
+  assert.equal(scrolls(field, key("PageDown")), true);
   assert.equal(scrolls(words, key(" ")), true);
   assert.equal(scrolls(prose, key("PageDown")), true);
   assert.equal(scrolls(prose, key("d")), false);

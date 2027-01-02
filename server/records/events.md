@@ -121,14 +121,22 @@ An anchor on something other than authored words uses other fields:
 - **`from`** and `item` are the first and last items of a selection across several,
   such as a drag over a diff's lines.
 - **`part`** names a declared part of a picture.
-- **`shown`** is what the user saw of an item or part, which the browser records for the
-  agent. It identifies nothing: the thread stands by the fields above. Both its fields
-  are read as the user begins the comment, cut at 500 characters. `label` is what the
-  page calls the item or part, such as “The copper box”, which their comment box shows.
-  `excerpt` is an item's words, where they quoted none. It leaves out hidden words and what
-  a widget inside draws, and is left off where the user can edit the words in place. A
-  draft returned to keeps `shown`, so it can be older than the `source_revision` beside
-  it.
+- **`shown`** is what the user saw, which the browser records for the agent. It
+  identifies nothing: the thread stands by the fields above. Its fields are read as the
+  user begins the comment, the words cut at 500 characters. `label` is what the page
+  calls an item or part, such as “The copper box”, which their comment box shows.
+  On a picture it is its caption, then its own name where the caption is over several,
+  or its own name alone.
+  On a whole widget it is the name of the control, cell or words they pressed in what
+  the widget drew, cut at 60 characters, with its place where others say the same, as
+  `Drop here · button 3 of 28`. `excerpt` is an item's words, where they quoted none, or
+  the words they selected inside an open shadow tree, as drawn, where `quote` holds all
+  the tree stands for, as a typeset formula's LaTeX. An item's words leave out hidden
+  ones and what a widget inside draws, and are left off where the user can edit them in
+  place. On a photo, canvas or video, `excerpt` ends with where they pressed, in its own
+  pixels from its top left corner, as `Pressed at (412, 88) of 1200 × 800 on revision
+  3`. A draft returned to keeps `shown`, so it can be older than the event's `revision`
+  and the `source_revision` beside it.
 - **`name`** says what inside `element` the user pressed. In a design comment it is the
   accessible name of a control, region or picture. In any other it describes a mark that
   has no id, by its words, `title` or `data-` values and, where those don't tell it
@@ -265,7 +273,9 @@ or took back before the agent heard of it, and a quiet act made before an answer
 widget has given since, which sent what it held (`changesSince` in
 `../agents/page-ops.ts`). Beside words of the user's it also carries each quiet act that
 stood as they wrote them, which the words may be about (`goesAlong` in
-`../agents/delivery.ts`). A quiet act in it says `sent: false`, one that ran a package's script
+`../agents/delivery.ts`). `leaf task status` and a reply
+that answers also tell the agent what the user has changed since it last heard
+(`changesUnheard` in `../agents/page-ops.ts`). A quiet act in a delivery says `sent: false`, one that ran a package's script
 (`$verbs.runs`) included. A script that fails is a page error, which has `attention`. A `resolve` or `reopen` without `attention` goes
 in no delivery, since it changes nothing the agent has to do, and the next delivery from
 its thread says whether the thread is closed.
@@ -345,9 +355,11 @@ and no earlier move of it comes back. Leaf tells the agent, unless the revision 
 the child somewhere new (`unplacedDecisions`). A revision that brings the container back
 brings the move back with it.
 
-A move made on an older revision carries a rank read among that revision's units. It is
-refused if the newest revision orders the container differently, or if a revision since
-has given new ranks to moves into that container.
+A move made on an older revision goes after the nearest unit above it there that the
+container still holds in the newest (`lateRank`), and moves nothing else. Its
+`detail.rank` stays as the older revision's units gave it, and `meaning.rank` holds its
+rank in the newest, which a reading of an earlier revision leaves out. The move is
+refused if its widget no longer has the container (`left-out-widget`).
 
 ### Widget answers
 
@@ -514,8 +526,8 @@ leaves `seen` out of what it serves.
   takes no part in turns. Where it is addressed to work the agent owes, it also carries
   `start`, so the message and the status line stay one fact. The agent's next message in
   the thread replaces it. If the user has written in the thread since, another progress
-  message doesn't replace it, and only an answer or other full message does
-  (`progressCompletions`). It also stops showing once its start or its session has
+  message leaves both standing in the record, and only an answer or other full message
+  ends them (`progressCompletions`). The thread shows the latest alone, at its foot. It also stops showing once its start or its session has
   ended, provided no earlier message of the user's still waits for an answer.
 - **Moves.** An agent's reply may move its thread with an `anchor`, or detach it with a
   null one, so the move and the words explaining it are one event. A thread whose

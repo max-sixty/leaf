@@ -4,12 +4,8 @@
    leads to with its end's facts beside it, and carries what its press says. A row the menu
    holds after its item left offer stands disabled. While the menu's search holds the
    field, the rows are its options. */
-import { Html, Mount, Effect, Schema, UiSchema } from "/vendor/effect-ui.js";
-import {
-  KeySequence,
-  keySequenceModel,
-  neutralSteps,
-} from "../dom/keyboard/key-sequence.js";
+import { Html, Mount, Effect, Schema, UiSchema } from "/vendor/effect.js";
+import { KeySequence, neutralSteps } from "../dom/keyboard/key-sequence.js";
 import { keepsFocus } from "../lib/effect-helpers.js";
 import { actionName, actionSvg, symbolSvg } from "../shared/symbols.js";
 import { buttonAttributes } from "../lib/controls.js";
@@ -95,7 +91,7 @@ const statePart = <Msg>(
 
 // The menu's head, which says the page's status: Leaf's mark in the status's tone, then
 // the agent's name before words of its own, as a message's head has it, and their age.
-// The words wear the face the comment field gives them, which the menu's
+// The words wear the face and sheen the comment field gives them, which the menu's
 // search stands in place of. Without these the line reads as the first of the menu's
 // rows, whose type it shares. Leaf's words need no name, since they say who they are
 // about. While the menu stands open, a status
@@ -150,9 +146,7 @@ const itemView = <Msg>(
       .key(key)
       .class("lf-fp-rule")
       .attr("role", combobox ? "none" : undefined);
-  const caps = keys?.length
-    ? KeySequence(h, keySequenceModel(neutralSteps(keys)))
-    : null;
+  const caps = keys?.length ? KeySequence(h, neutralSteps(keys)) : null;
   const row = (
     tool === undefined
       ? menuRow(

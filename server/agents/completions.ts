@@ -37,7 +37,8 @@ import {
 } from "../platform/file-lock";
 import { providing, randomHex } from "../platform/util";
 import { openWatchFeed, WATCH_FALLBACK_INTERVAL } from "../serving/page-inputs";
-import { sessionKey, StateHome } from "../storage/state-home";
+import { sessionKey } from "../platform/session-paths";
+import { StateHome } from "../storage/state-home";
 import { completeInstruction, type ForkInstruction } from "./instructions";
 import { COMPLETION } from "./schemas";
 
@@ -106,7 +107,6 @@ export class Completions extends Context.Service<Completions, CompletionsService
   > = Layer.effect(
     Completions,
     Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
       const pathService = yield* Path.Path;
       const fileLock = yield* FileLock;
       const home = yield* StateHome;
@@ -127,7 +127,6 @@ export class Completions extends Context.Service<Completions, CompletionsService
         const timeoutSeconds = Duration.toMillis(timeoutDuration) / 1000;
         const deadline = (yield* nowEpochSeconds) + timeoutSeconds;
 
-        yield* fs.makeDirectory(home.sessionsDir, { recursive: true });
         const awaitReply = Effect.gen(function* () {
           const feed = yield* openWatchFeed({
             files: [recordPath],
@@ -152,16 +151,11 @@ export class Completions extends Context.Service<Completions, CompletionsService
 
         return yield* awaitReply.pipe(
           Effect.ensuring(
-            fs
-              .makeDirectory(home.sessionsDir, { recursive: true })
-              .pipe(
-                Effect.andThen(
-                  fileLock.withLock(home.sessionCompletionsLockPath(sessionId), () =>
-                    COMPLETION.remove(recordPath),
-                  ),
-                ),
-                Effect.ignore,
-              ),
+            fileLock
+              .withLock(home.sessionCompletionsLockPath(sessionId), () =>
+                COMPLETION.remove(recordPath),
+              )
+              .pipe(Effect.ignore),
           ),
         );
       }, withFsPath);
@@ -221,7 +215,6 @@ export class Completions extends Context.Service<Completions, CompletionsService
             }
           }
 
-          yield* fs.makeDirectory(home.sessionsDir, { recursive: true });
           yield* fileLock.withLock(home.sessionCompletionsLockPath(sessionId), () =>
             Effect.gen(function* () {
               const asked = yield* COMPLETION.read(recordPath);

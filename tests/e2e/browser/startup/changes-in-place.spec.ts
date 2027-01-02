@@ -6,6 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Page } from "playwright/test";
 import type * as Focus from "../../../in_page/focus.ts";
+import type * as RenderFloatingPanel from "../../../in_page/render_floating_panel.ts";
 import type * as StartupChangesInPlace from "../../../in_page/startup_changes_in_place.ts";
 import type * as WidgetPreparation from "../../../in_page/widget_preparation.ts";
 import {
@@ -28,6 +29,7 @@ import {
   expectPanelSays,
   oneFrame,
   openPage,
+  PANEL,
   panelTab,
   panelView,
   rendered,
@@ -39,6 +41,9 @@ import {
   waitUntilReady,
 } from "../../harness/waits.ts";
 
+const floatingPanelInPage = inPage<typeof RenderFloatingPanel>(
+  "tests/in_page/render_floating_panel.js",
+);
 const focus = inPage<typeof Focus>("tests/in_page/focus.js");
 const startupChanges = inPage<typeof StartupChangesInPlace>(
   "tests/in_page/startup_changes_in_place.js",
@@ -53,6 +58,7 @@ const PAGE = leafPage(
 );
 const BETA = ["Beta reads one way.", "Beta reads another way."] as const;
 const DELTA = ["Delta reads one way.", "Delta reads another way."] as const;
+const GAMMA = ["Gamma stays as it was.", "Gamma reads another way."] as const;
 
 type Served = Awaited<ReturnType<ServeFixture>>;
 
@@ -309,7 +315,7 @@ test("comparison marks each change with a bar, walks with h, toggles with g H, a
   await expect(changeBars(page)).toHaveCount(0);
 });
 
-test("versions controls changes navigation, Escape unwind, and latest target", async ({
+test("Versions stays open over Compare and Hide, Escape unwinds it, and its rows travel", async ({
   page,
   serve,
 }) => {
@@ -364,10 +370,21 @@ test("versions controls changes navigation, Escape unwind, and latest target", a
     "Hide changes",
   );
 
-  await pressKeys(page, "g", "Shift+V");
+  // The list stays over each press, which the row then says, and keeps the user there.
   const hideV2 = page.getByRole("button", { name: "Hide changes since v2" });
   await expect(hideV2).toHaveText("Hide");
   await expect(hideV2).toHaveAttribute("aria-pressed", "true");
+  await expect(items.nth(1)).toBeFocused();
+  await compareV1.click();
+  await expect(changeBars(page)).toHaveCount(2);
+  await expect(hideV2).toHaveCount(0);
+  const hideV1 = page.getByRole("button", { name: "Hide changes since v1" });
+  await expect(hideV1).toHaveAttribute("aria-pressed", "true");
+  await hideV1.click();
+  await expect(changeBars(page)).toHaveCount(0);
+  await expect(compareV1).toHaveText("Compare");
+  await page.getByRole("button", { name: "Compare with v2" }).click();
+  await expect(changeBars(page)).toHaveCount(1);
   await page.keyboard.press("Escape");
   await expect(page.locator('.lf-fp-view[data-lf-route="menu"]')).toBeVisible();
   await expect(changeBars(page)).toHaveCount(1);
@@ -380,7 +397,6 @@ test("versions controls changes navigation, Escape unwind, and latest target", a
 
   await pressKeys(page, "g", "Shift+V", "v");
   await expect(changeBars(page)).toHaveCount(1);
-  await pressKeys(page, "g", "Shift+V");
   await items.first().click();
   await expect(changeBars(page)).toHaveCount(0);
   expect(page.url()).toBe(live);
@@ -411,7 +427,7 @@ test("c comments on words selected while the page was busy", async ({
   await served.publish(2, revised(PAGE, BETA), "rewrote Beta");
   await waitForRevision(page, 2);
   // In Changes, `c` comments on selected words and on nothing else.
-  await pressKeys(page, "g", "Shift+V", "v");
+  await compareWith(page, 1);
   await expect(page.locator(".lf-fp-mode")).toHaveText("Changes");
 
   // A busy page gets a key pressed meanwhile before the selection's `selectionchange`.
@@ -715,9 +731,10 @@ test("g V v marks changes since the latest version, and takes any comparison off
   await expect(field).toHaveAttribute("placeholder", /^1 change since v2 · /);
   await expect(field).toHaveAttribute("data-lf-says", "status");
   await expect(live).toHaveText("1 change since v2");
-  await pressKeys(page, "g", "Shift+V", "v");
+  await page.keyboard.press("v");
   await expect(changeBars(page)).toHaveCount(0);
   await expect(live).toHaveText("Changes hidden");
+  await pressKeys(page, "g", "Shift+V");
   await compareWith(page, 1);
   await expect(changeBars(page)).toHaveCount(2);
   await pressKeys(page, "g", "Shift+V", "v");
@@ -768,6 +785,87 @@ test("the news's press leaves with its words under a resting pointer", async ({
   await expectPanelSays(page, "2 changes since v1", false);
   await expect(show).toHaveCount(0);
 });
+
+test(
+  "the news's press stays under a pointer resting on it, and goes once the pointer does",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(PAGE);
+    await page.clock.install();
+    await openPage(page, served.baseUrl);
+    await leaveWhileRevised(page, served);
+    const noticeMs = await floatingPanelInPage.call("noticeMs", page);
+    const show = page.locator(".lf-fp-field .lf-compose-press", {
+      hasText: "Show changes",
+    });
+    await attention(page, true);
+    await show.hover();
+    await page.clock.runFor(2 * noticeMs);
+    await expect(show).toHaveCount(1);
+    await page.mouse.move(5, 5);
+    await expect(show).toHaveCount(0);
+
+    await attention(page, false);
+    await revise(served, GAMMA);
+    await waitForRevision(page, 4);
+    await attention(page, true);
+    await show.hover();
+    await page.clock.runFor(2 * noticeMs);
+    await show.click();
+    await expect(changeBars(page)).not.toHaveCount(0);
+  },
+);
+
+test("news passes on its time under a pointer resting on a press that isn't its own", async ({
+  page,
+  serve,
+}) => {
+  const choice =
+    '<lf-group id="bell"><h2>Keep the bell?</h2><lf-options id="bell-line"><lf-option id="keep" label="Keep"><strong>Keep it</strong></lf-option><lf-option id="cut" label="Cut"><strong>Cut it</strong></lf-option></lf-options></lf-group>';
+  const served = await serve(PAGE.replace('<p id="a">', `${choice}\n<p id="a">`));
+  await page.clock.install();
+  await openPage(page, served.baseUrl);
+  const noticeMs = await floatingPanelInPage.call("noticeMs", page);
+  await page
+    .locator(".lf-fp-field .lf-compose-press", { hasText: "Next question" })
+    .hover();
+  await revise(served, BETA);
+  await waitForRevision(page, 2);
+  await expectPanelSays(page, "Page updated");
+  await page.clock.runFor(2 * noticeMs);
+  await expectPanelSays(page, "Page updated", false);
+});
+
+test(
+  "the news beside the folded icon stays under a pointer resting on it",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(PAGE);
+    await page.clock.install();
+    await openPage(page, served.baseUrl);
+    await page.keyboard.press(".");
+    await expect(page.locator(PANEL)).toHaveAttribute("data-lf-rest", "mark");
+    await leaveWhileRevised(page, served);
+    const noticeMs = await floatingPanelInPage.call("noticeMs", page);
+    const pill = page.locator(".lf-fp-peek-press", { hasText: "2 changes since v1" });
+    await attention(page, true);
+    await pill.hover();
+    await page.clock.runFor(2 * noticeMs);
+    await expect(pill).toHaveCount(1);
+    await page.mouse.move(5, 5);
+    await expect(pill).toHaveCount(0);
+
+    await attention(page, false);
+    await revise(served, GAMMA);
+    await waitForRevision(page, 4);
+    await attention(page, true);
+    const news = page.locator(".lf-fp-peek-press");
+    await news.hover();
+    await page.clock.runFor(2 * noticeMs);
+    await news.click();
+    await expect(changeBars(page)).not.toHaveCount(0);
+  },
+);
 
 test.describe(() => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
@@ -822,7 +920,6 @@ test("a page with no version counts changes from the user's last visit", async (
   await attention(page, true);
   await expect(changeBars(page)).toHaveCount(1);
   await expect(changeBar(page, "d")).toHaveCount(1);
-  await pressKeys(page, "g", "Shift+V");
   const hide = page.getByRole("button", { name: "Hide changes since" });
   await expect(hide).toHaveAccessibleName("Hide changes since Your last visit");
   await attention(page, false);

@@ -20,6 +20,9 @@ export const revisionPath = (name: string): string => `revisions/${name}`;
 /** A revision's document, from its name without the extension: `revisions/r2-….html`. */
 export const revisionDocument = (name: string): string => revisionPath(`${name}.html`);
 
+/** The directory a link's page files are served under, as the latest revision has them. */
+export const LATEST_DIR = "latest";
+
 /** Revision activation name without `.html` (`r2-<16hex>`), capturing the revision number. */
 export const REVISION_NAME_RE = new RegExp(`^${REVISION_NAME_PATTERN}$`);
 

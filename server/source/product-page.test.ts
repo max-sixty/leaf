@@ -6,9 +6,9 @@ import { assert, it } from "@effect/vitest";
 import { parsePatch } from "diff";
 import { Effect, FileSystem, Path, Predicate } from "effect";
 import { Window } from "happy-dom";
-import { ENVIRONMENT_SPECS } from "../agents/harnesses/index";
 import { agentWorkspaceLayer, Workspace } from "../agents/test-helpers";
 import { subcommandLoaders } from "../commands/loaders";
+import { HARNESS_ENV } from "../platform/env";
 import { cmdPackageCheck } from "../pages/packages";
 import { cmdInit } from "../pages/vendoring";
 import { readEvents } from "../records/events";
@@ -16,7 +16,7 @@ import { cmdStamp } from "../records/stamping";
 import { withPageTransaction } from "../records/transaction";
 import { checkSchema } from "./schema";
 
-const ENVIRONMENT_HARNESSES = new Set(ENVIRONMENT_SPECS.map((spec) => spec.name));
+const ENVIRONMENT_HARNESSES = new Set(Object.keys(HARNESS_ENV));
 const ROOT_CLI_OPTIONS: ReadonlySet<string> = new Set([
   "--root",
   "--version",
@@ -604,8 +604,8 @@ it.layer(agentWorkspaceLayer({ prefix: "leaf-prod-" }), {
           "detail",
           "summary",
           "attempt",
+          "undoes",
         ] as const;
-        const ids = new Map<string, string>();
         yield* withPageTransaction(pageDir, {}, (tx) =>
           Effect.gen(function* () {
             for (const record of shown) {
@@ -613,26 +613,17 @@ it.layer(agentWorkspaceLayer({ prefix: "leaf-prod-" }), {
               for (const field of commandFields) {
                 if (field in record) command[field] = record[field];
               }
-              if (typeof record["undoes"] === "string") {
-                command["undoes"] = ids.get(record["undoes"])!;
-              }
-              const { record: accepted } = yield* tx.appendAdmitted(command);
-              ids.set(String(record["id"]), accepted.id);
+              yield* tx.appendAdmitted(command);
             }
           }),
         );
 
         const stored = (yield* readEvents(pageDir)).slice(1);
         assert.strictEqual(stored.length, shown.length);
-        const comparable = stored.map((replayed, index) => {
-          const record = shown[index]!;
-          return {
-            ...replayed,
-            id: record["id"],
-            ts: record["ts"],
-            ...("undoes" in record ? { undoes: record["undoes"] } : {}),
-          } as Record<string, unknown>;
-        });
+        const comparable = stored.map(
+          (replayed, index) =>
+            ({ ...replayed, ts: shown[index]!["ts"] }) as Record<string, unknown>,
+        );
         assert.deepStrictEqual(
           comparable,
           shown,

@@ -12,7 +12,7 @@
 
    The runtime's imports resolve through the same composed paths as a served page
    (`tests/served-paths.mjs`), but for Effect UI: a test loads the package the
-   vendored bundle is built from (`build/entries/effect-ui/entry.ts`) without the
+   vendored bundle is built from (`build/entries/effect/entry.ts`) without the
    bundle's `production` condition, so Effect UI's development checks run in tests and
    a widget and `effect/ui/testing` share one copy of it, as an app's components and
    their tests do.
@@ -294,6 +294,9 @@ Object.defineProperty(ShadowRoot.prototype, "activeElement", {
     }
   },
 });
+// happy-dom draws nothing, so nothing stands at any point, and it lacks the question.
+for (const root of [document, ShadowRoot.prototype])
+  root.elementsFromPoint ??= () => [];
 // Nor does happy-dom answer `reportError`, which every engine ships and the runtime calls where
 // one reader's failure must not stop the rest. As in a browser, it fires a cancelable
 // `error` event at the window, and the console shows an error no listener cancelled.
@@ -375,10 +378,14 @@ window.getComputedStyle = (element, pseudo) => {
 // A box's transforms compute to their initial values where nothing declares them, which
 // a scroll's axes read (dom/element-axes.js) to carry a glide's travel to the window.
 const UNTRANSFORMED = { rotate: "none", scale: "none", transform: "none", zoom: "1" };
-// The bundle a page serves, however a module spells its path, and what a test loads
-// in its place.
-const BUNDLE = served("/vendor/effect-ui.js");
-const EFFECT_UI = resolve(import.meta.dir, "../../build/entries/effect-ui/entry.ts");
+// The bundles a page serves, however a module spells their paths, and what a test loads
+// in place of each.
+const BUNDLES = new Map(
+  ["effect", "effect-ui"].map((name) => [
+    served(`/vendor/${name}.js`),
+    resolve(import.meta.dir, `../../build/entries/${name}/entry.ts`),
+  ]),
+);
 
 // `/widgets/<tag>.js` as a test registered it (test-widgets.mjs), by tag. Bun keeps a
 // module by its path, so each registration has a path of its own.
@@ -390,7 +397,7 @@ function sourceOf(specifier, parent) {
   const file =
     served(specifier, parent) ??
     (specifier.startsWith(".") ? resolve(dirname(parent), specifier) : undefined);
-  return file === BUNDLE ? EFFECT_UI : file && typescriptSource(file);
+  return BUNDLES.get(file) ?? (file && typescriptSource(file));
 }
 
 // A test's comparisons go through `assert.mjs`, which writes a node as its opening tag. A

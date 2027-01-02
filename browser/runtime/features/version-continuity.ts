@@ -13,11 +13,11 @@
  * keeps (records/history.js, `beginArrival`): the view an in-place patch restores
  * (`captureView`), the thread view and where they were in it, which reader the margin's
  * rule opens it in where its passage is gone (records/thread/address.js, `claim`), the
- * panel's list, focus with its caret, and the values typed into authored
- * controls and their disclosures, but for a control the user has changed since the
- * document started. What the checkpoint doesn't hold, a reload loses whoever asked for
- * it: an open popover, the comparison, the pointer's place and a resolved thread's
- * reply session (the maintainer's pick).
+ * panel's list, focus with its caret, the values typed into authored controls and their
+ * disclosures, but for a control the user has changed since the document started, and
+ * where each recording was. What the checkpoint doesn't hold, a reload loses whoever
+ * asked for it: an open popover, the comparison, the pointer's place and a resolved
+ * thread's reply session (the maintainer's pick).
  *
  * An in-place patch is no navigation, so it restores the page's place, focus by the
  * control's name (readings/control-name.js), and the selected question by id itself.
@@ -47,12 +47,17 @@ import {
   Option,
   Scheduler,
   Stream,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { syncScheduler, unhandledRunner } from "../base/effect-runtime.js";
 import { nativeModalAdmits } from "../dom/layer-stack.js";
 import { afterSettling, preparingAtom } from "../base/rendering.js";
 import { drawLater, setScroll, watchScrollEnds } from "../dom/arrivals.js";
-import { focusDestination, focused, onLocationChange } from "../dom/focus.js";
+import {
+  focusDestination,
+  focused,
+  keysStartAt,
+  onLocationChange,
+} from "../dom/focus.js";
 import { seenRect } from "../dom/geometry.js";
 import { inputCount, onUserInput } from "../dom/user-inputs.js";
 import {
@@ -76,13 +81,14 @@ import {
   sizeObserver,
 } from "../lib/frame-pass.js";
 import { scrollLimit } from "../shared/scroll-range.js";
-import { under } from "../lib/composed-tree.js";
+import { isWithin } from "../lib/composed-tree.js";
 import { builtIn } from "../shared/shadow-tree.js";
 import {
   anchoringIsReady,
   fragmentAddress,
   fragmentShown,
   fragmentTarget,
+  revealAnchor,
   revealFragment,
   elementOf,
 } from "../readings/anchor-resolution.js";
@@ -93,16 +99,18 @@ import {
   inPage,
   pageDocument,
 } from "../readings/passages.js";
-import { bringBackSurfaceOf } from "../readings/off-flow.js";
+import { bringBackSurfaceOf, subjectOf } from "../readings/off-flow.js";
 import { deferredArrival } from "../readings/presentation.js";
 import {
   capturePlace,
+  foldedPassage,
   hasLandmark,
   leftPlace,
   pageReadingBlock,
-  passageUndrawn,
+  placeUndrawn,
   placeNode,
   placeOffset,
+  pointedPassage,
   rawOffsetFits,
   readingBlock,
   restorePlace,
@@ -128,10 +136,11 @@ import type {
   RegionShift,
 } from "../readings/reading-regions.js";
 import { inputScroller } from "../readings/scroll-containers.js";
-import { focusPlace } from "../readings/user-place.js";
+import { focusPlace, recentPlaceInput, underPointer } from "../readings/user-place.js";
 import { fieldFor, keepTyped, restoreCarry } from "../records/form-preservation.js";
 import type { CarryRecord, TypedWords } from "../records/form-preservation.js";
 import { keepOnPage } from "../records/draft-resume.js";
+import { questionAt } from "../records/current-target.js";
 import { resolveDocumentArrival } from "../records/document-arrival.js";
 import type { NavigationKind } from "../records/document-arrival.js";
 import {
@@ -149,6 +158,7 @@ import {
 } from "../records/history.js";
 import { type AtomRead, stateOf } from "../base/state-atom.js";
 import { runtimeAtoms } from "../state/context.js";
+import type { SourceIndex } from "../state/page-source.js";
 import { applicationState } from "../state/semantic-state.js";
 import { tabValue } from "../state/storage.js";
 import type { UserInputsService } from "../dom/user-inputs.js";
@@ -396,21 +406,81 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
     });
   }
 
-  // An arrival's view can name words the page's own script has yet to draw, as one that
-  // fetches its data first does. Each change of the page's size until they stand looks
-  // for them, and the reader's own input ends the wait.
+  // Ends the wait for what the last revision has yet to draw. The next one starts from where
+  // the reader has been since, rather than from what an earlier one took away. An arrival's
+  // wait goes on, since a revision can land before the page's script has drawn at all.
+  let endRevisionWait = () => {};
+  // The view a revision restores, with the passage the user is at, and whether what they
+  // are at is the control they last pressed, as where their pointer still rests on Send.
+  // No record says whether a key pressed the control holding focus, so it counts as pressed.
+  function captureThroughRevision() {
+    const view = captureView();
+    const pressed = get(keysStartAt);
+    const control = recentPlaceInput() === "focus" ? pressed : underPointer();
+    return {
+      ...view,
+      pointed: pointedPassage(view.page),
+      onPressed: Boolean(
+        control && pressed && isWithin(pressed, control) && !subjectOf(pressed),
+      ),
+    };
+  }
+
+  // A revision can fold the passage the user is at, as a review's next round folds the one
+  // before it. It opens where they are, with the control they were on, unless that is the
+  // control they last pressed, in a question that has now ended: they are waiting for its
+  // outcome, which its fold names. The line at the window's top says only where the page
+  // stands, so it opens nothing: a round of work that is over would open again in front of
+  // them. Nor does a passage moved to another view of a switcher that `before`, the source
+  // the revision replaced, already had: opening it would take them off the view they are on.
+  async function restoreThroughRevision(
+    { pointed, onPressed, ...view }: ReturnType<typeof captureThroughRevision>,
+    before: SourceIndex,
+    currentIntent: UserIntent,
+    restoreFocus: () => void,
+  ) {
+    endRevisionWait();
+    const folded = pointed && foldedPassage(pointed, before);
+    const ended = () =>
+      questionAt(get, folded!.widget ?? folded!.words)?.state === "ended";
+    if (!folded || (onPressed && ended())) {
+      // Words a revision took out may never come back, so only a section is waited for.
+      if (view.page?.quote) restoreView(view, currentIntent);
+      else endRevisionWait = restoreOnceDrawn(view, currentIntent);
+      return;
+    }
+    const reading = { ...view, page: pointed };
+    const shown = folded.words && reveal(folded.words, currentIntent);
+    currentIntent.handoff(restoreFocus);
+    restoreView(reading, currentIntent);
+    // A widget draws what opens in it, such as a tab's view, after the reveal returns.
+    if (folded.widget) await revealAnchor(folded.widget, folded.anchor, currentIntent);
+    else if (shown?.pending) await shown.ready;
+    else return;
+    if (!currentIntent()) return;
+    currentIntent.handoff(restoreFocus);
+    endRevisionWait = restoreOnceDrawn(reading, currentIntent);
+  }
+
+  // A view can name words or a section the page's own script has yet to draw, as one that
+  // fetches its data first does, or a section still too short to hold the place, as an empty
+  // diagram's is, whose drawing anchoring would follow down the page. Each change of the
+  // page's size until it stands looks for it, and the reader's own input ends the wait, as
+  // does what it returns.
   function restoreOnceDrawn(view: CapturedView, currentIntent: UserIntent) {
     restoreView(view, currentIntent);
     const { page } = view;
-    const undrawn = () => currentIntent() && page && passageUndrawn(page);
-    if (!undrawn()) return;
+    const undrawn = () => currentIntent() && page && placeUndrawn(page);
+    if (!undrawn()) return () => {};
     const drawing = sizeObserver(() => {
       if (undrawn()) return;
       drawing.disconnect();
       if (currentIntent()) restoreView(view, currentIntent);
     });
     drawing.observe(pageDocument());
-    whileOpen(() => drawing.disconnect());
+    const end = () => drawing.disconnect();
+    whileOpen(end);
+    return end;
   }
 
   // A whole view's restore puts back the region the user works first, so that a box two
@@ -684,7 +754,7 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
       const ranks =
         !found || entry.at > found.at || (entry.at === found.at && id === own);
       if ((carried || id === own || before?.has(id)) && ranks)
-        found = { ...entry, lands: carried || (node && under(box, node)) };
+        found = { ...entry, lands: carried || (node && isWithin(box, node)) };
     }
     return found?.lands ? found : null;
   }
@@ -855,7 +925,7 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
         (region) =>
           regionScrollBehavior(region) === "bounded" &&
           region.body !== owner &&
-          under(region.body, owner) &&
+          isWithin(region.body, owner) &&
           shownRegionBounds(region),
       )
       .map((region) => region.body);
@@ -931,7 +1001,7 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
     if (
       (transition.phase === "after" && transition.cancelled) ||
       [...compositionChanges.keys()].some(
-        (ancestor) => ancestor !== owner && under(owner, ancestor),
+        (ancestor) => ancestor !== owner && isWithin(owner, ancestor),
       )
     ) {
       compositionChanges.delete(owner);
@@ -1128,7 +1198,7 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
       savedViewRevision: savedView?.revision,
       newestShown: savedView?.newestShown ?? 0,
       threadId,
-      hasFragmentTarget: Boolean(fragment && !(passage && under(passage, fragment))),
+      hasFragmentTarget: Boolean(fragment && !(passage && isWithin(passage, fragment))),
     });
 
     // A fresh URL aimed at an element stays landed while the page arrives. The browser
@@ -1321,7 +1391,8 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
   return {
     departing,
     captureView,
-    restoreView,
+    captureThroughRevision,
+    restoreThroughRevision,
     releaseHolds: () => holds.clear(),
     captureEditingContinuity,
     landContinuity,

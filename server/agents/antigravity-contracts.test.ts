@@ -188,9 +188,14 @@ const stepMsg = (o: Obj) =>
   (o["injectSteps"] as Array<{ systemMessage: { systemMessage: string } }>)[0]!
     .systemMessage.systemMessage;
 
+/** A conversation's summary: its title, step count and change time, then the step (1) at
+ *  index 6 that waits (8), whose status (4) is `WAITING` (9). */
+const WAITING = Uint8Array.fromHex("0a04546573741084011a040801100242060a0220091006");
+
 const putRow = (
   dbPath: string,
-  ...row: [string, string, string, string, number, string]
+  row: [string, string, string, string, number, string],
+  summary?: Uint8Array,
 ) => {
   const db = new Database(dbPath);
   try {
@@ -198,9 +203,12 @@ const putRow = (
     db.run(
       "CREATE TABLE IF NOT EXISTS conversation_summaries (" +
         "conversation_id TEXT PRIMARY KEY, title TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT '', " +
-        "parent_conversation_id TEXT NOT NULL DEFAULT '', not_fully_idle NUMERIC NOT NULL DEFAULT 0, last_modified_time DATETIME NOT NULL)",
+        "parent_conversation_id TEXT NOT NULL DEFAULT '', not_fully_idle NUMERIC NOT NULL DEFAULT 0, last_modified_time DATETIME NOT NULL, raw_summary BLOB)",
     );
-    db.run("INSERT OR REPLACE INTO conversation_summaries VALUES (?,?,?,?,?,?)", row);
+    db.run("INSERT OR REPLACE INTO conversation_summaries VALUES (?,?,?,?,?,?,?)", [
+      ...row,
+      summary ?? null,
+    ]);
   } finally {
     db.close();
   }
@@ -261,8 +269,8 @@ fs.appendFileSync(${JSON.stringify(sentFile)}, JSON.stringify({
         // agents it started.
         const summaries = p.join(appData, "conversation_summaries.db");
         const running = "CASCADE_RUN_STATUS_RUNNING";
-        putRow(summaries, sid, "Chat", running, "", 1, updated);
-        putRow(summaries, `${sid}-child`, "Helper", running, sid, 1, updated);
+        putRow(summaries, [sid, "Chat", running, "", 1, updated]);
+        putRow(summaries, [`${sid}-child`, "Helper", running, sid, 1, updated]);
       }),
     annotate,
     remove: (sid: string) => fs.remove(conversationFile(sid)),
@@ -330,6 +338,109 @@ fs.appendFileSync(${JSON.stringify(sentFile)}, JSON.stringify({
 });
 
 describe("agents/antigravity contracts", () => {
+  it.live(
+    "keeps an `agy` conversation's page after it quits, where what it was doing has stopped, and goes on once the user writes there",
+    () =>
+      withDir("leaf-agy-quit-", (dir, fs, p) =>
+        Effect.gen(function* () {
+          const [sid, first, second] = ["agy-cli", 900_020, 900_021];
+          const userHome = p.join(dir, "home");
+          const conversations = p.join(
+            userHome,
+            ".gemini",
+            "antigravity-cli",
+            "conversations",
+          );
+          yield* fs.makeDirectory(conversations, { recursive: true });
+          yield* fs.writeFileString(p.join(conversations, `${sid}.db`), "");
+          const homeSpy = vi.spyOn(fsOps, "homeDir").mockReturnValue(userHome);
+          yield* Effect.addFinalizer(() => Effect.sync(() => homeSpy.mockRestore()));
+          let running: number | undefined = first;
+
+          yield* Effect.gen(function* () {
+            const [claims, sessions] = [yield* Claims, yield* Sessions];
+            const canon = yield* claimPage(
+              yield* initPage(p.join(dir, "page"), HTML),
+              sid,
+              "antigravity",
+              "Antigravity",
+              { kind: "antigravity", pid: first },
+            );
+            const facts = (open: boolean) =>
+              eventually(
+                Effect.gen(function* () {
+                  const resolved = yield* claims.read(canon);
+                  const read = yield* (yield* Presence).liveFacts(canon, resolved);
+                  return read.session_open === open ? read : undefined;
+                }),
+              );
+            const activity = Effect.gen(function* () {
+              const events = yield* readEvents(canon);
+              return (yield* (yield* Presence).readWork(canon, events)).work.activity;
+            });
+            yield* sessions.promptTurn(sid);
+            const task = yield* ownTask(canon, sid, "Restore");
+            yield* appendEvent(canon, {
+              kind: "task_status",
+              author: "agent",
+              agent: "Antigravity",
+              session: sid,
+              turn: turnIdOf(yield* sessions.readLifecycle(sid)),
+              item: task.id,
+              state: "running",
+            });
+            yield* sessions.closeTurn(sid);
+            assert.strictEqual((yield* activity).state, "running");
+
+            // The terminal closes between turns, and no hook says so.
+            running = undefined;
+            const closed = yield* facts(false);
+            assert.isTrue(closed.session_alive);
+            assert.isFalse(closed.input_wakes);
+            yield* (yield* Wake).wakeInterrupted(canon, closed);
+            const left = yield* activity;
+            assert.deepStrictEqual(
+              [left.presence, left.state, left.own_tasks[0]?.reason],
+              ["away", "waiting", "stopped"],
+            );
+
+            // `agy -c` runs no hook until the user writes there.
+            running = second;
+            yield* runHook({
+              hookEventName: "PreInvocation",
+              conversationId: sid,
+              invocationNum: 0,
+            });
+            assert.deepStrictEqual((yield* sessions.readLifecycle(sid))?.owner, {
+              kind: "antigravity",
+              pid: second,
+            });
+            assert.strictEqual((yield* claims.holder(canon))?.claim.id, sid);
+          }).pipe(
+            Effect.provide(
+              makeLayer({
+                env: {
+                  XDG_STATE_HOME: p.join(dir, "state"),
+                  ANTIGRAVITY_CONVERSATION_ID: sid,
+                  PATH: "",
+                },
+                proc: Layer.mock(ProcessInfo)({
+                  pidAlive: (pid) => Effect.sync(() => pid === running),
+                  processInfo: () => Effect.undefined,
+                  // Linux names a process by the path it was started as.
+                  ancestry: () =>
+                    Effect.sync(() =>
+                      running === undefined ? [] : [{ pid: running, name: "agy" }],
+                    ),
+                  processArgv: () => Effect.succeed(["agy"]),
+                }),
+              }),
+            ),
+          );
+        }),
+      ),
+  );
+
   it.live(
     "keeps a Desktop conversation's page through a restart of the app, and wakes the conversation once for what waited",
     () =>
@@ -1085,12 +1196,21 @@ fs.appendFileSync(${JSON.stringify(callsFile)}, JSON.stringify({
             runState: "RUN_STATE_IDLE",
             updateTime: "2026-12-03T23:24:40.430884Z",
           };
+          let childUpdated = "2026-12-03T23:24:43Z";
           const http = mockHttp((body) => {
             const id = String(body["conversationId"] ?? "");
             fetched.push(id);
             if (id === "agy-db-cli") return { status: 404, body: "" };
             if (id === "agy-db-desk") {
               return { status: 200, body: JSON.stringify({ state: deskState }) };
+            }
+            if (id === "child-1") {
+              return {
+                status: 200,
+                body: JSON.stringify({
+                  state: { runState: "RUN_STATE_RUNNING", updateTime: childUpdated },
+                }),
+              };
             }
             if (id === "agy-other") {
               return {
@@ -1176,9 +1296,11 @@ fs.appendFileSync(${JSON.stringify(callsFile)}, JSON.stringify({
               true,
             ];
             yield* TestClock.adjust("2 seconds");
+            // Antigravity runs no Stop hook for the user's Esc, so the turn is still open.
             assert.deepStrictEqual(yield* harnesses.liveTurn(AGY("agy-live")), {
               state: "idle",
               since: updateTime,
+              cut: true,
             });
             assert.strictEqual(yield* nameOf("agy-live"), "Fallback");
 
@@ -1201,7 +1323,8 @@ fs.appendFileSync(${JSON.stringify(callsFile)}, JSON.stringify({
               par: string,
               nfi: number,
               ts: string,
-            ) => putRow(dbPath, id, title, st, par, nfi, ts);
+              summary?: Uint8Array,
+            ) => putRow(dbPath, [id, title, st, par, nfi, ts], summary);
             row(
               sid,
               "Desktop",
@@ -1222,6 +1345,57 @@ fs.appendFileSync(${JSON.stringify(callsFile)}, JSON.stringify({
               state: "busy",
               since: deskOpen,
             });
+            const past = harnesses.worksPast(AGY(sid), yield* DateTime.now);
+            assert.isTrue(yield* past);
+            // A conversation it started asks the user to approve a command.
+            yield* TestClock.adjust("2 seconds");
+            row(
+              "child-1",
+              "",
+              "CASCADE_RUN_STATUS_RUNNING",
+              sid,
+              1,
+              "2026-12-03 23:24:43+00:00",
+              WAITING,
+            );
+            assert.deepStrictEqual(yield* harnesses.liveTurn(AGY(sid)), {
+              state: "awaiting_user",
+              since: "2026-12-03T23:24:43+00:00",
+            });
+            // Once the conversation goes on, its summary is behind.
+            childUpdated = "2026-12-03T23:24:43.5Z";
+            yield* TestClock.adjust("2 seconds");
+            assert.deepStrictEqual(yield* harnesses.liveTurn(AGY(sid)), {
+              state: "busy",
+              since: deskOpen,
+            });
+            // Nothing in the undocumented message counts as a wait but a whole one.
+            childUpdated = "2026-12-03T23:24:43Z";
+            for (const other of [
+              "4000", // the field reused, holding zero
+              "4200", // an empty message
+              "42", // a cut tag
+              "42040a022009", // an entry cut short after its step
+              "42060a0220091006ff", // a cut field after the step
+              "42160a0220091006", // longer than what there is of it
+              "42060a0220081006", // a step that runs
+            ]) {
+              row(
+                "child-1",
+                "",
+                "CASCADE_RUN_STATUS_RUNNING",
+                sid,
+                1,
+                "2026-12-03 23:24:43+00:00",
+                Uint8Array.fromHex(other),
+              );
+              yield* TestClock.adjust("2 seconds");
+              assert.strictEqual(
+                (yield* harnesses.liveTurn(AGY(sid)))?.state,
+                "busy",
+                other,
+              );
+            }
             yield* TestClock.adjust("2 seconds");
             row(
               "child-1",
@@ -1502,7 +1676,8 @@ if (c.e) process.stderr.write(c.e); if (c.o) process.stdout.write(c.o); process.
           const runStart = (pid: number, harness: Harness | null, sidecar = true) => {
             const out: Array<string> = [];
             const layer = makeLayer({
-              env: { XDG_STATE_HOME: stateHome },
+              // VS Code opens a container's links itself, so no finding concerns one.
+              env: { XDG_STATE_HOME: stateHome, TERM_PROGRAM: "vscode" },
               proc: fixedProc(pid),
             });
             const cmd = resultCommand("start-probe", {}, StartOut, () =>

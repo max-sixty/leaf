@@ -10,23 +10,24 @@
  *
  * A page runs one Effect UI. The site knows every importer in a revision it publishes,
  * so it compiles Effect UI in and ships what they use. Where a page's own code imports
- * it (`EFFECT_UI` among the entries), its public URL answers with all of it.
+ * it (`EFFECT_UI` among the entries), its public URL answers with every name it passes on.
  */
 
 import { mkdir, readFile, readdir, realpath, rm, writeFile } from "node:fs/promises";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { build, type OutputChunk, type Plugin } from "rolldown";
+import { build, type ChunkingContext, type OutputChunk, type Plugin } from "rolldown";
 import { parse, type AnyNode } from "acorn";
 
+import { FIRST_PAINT } from "../server/platform/document-entries.ts";
 import { isNode } from "./browser/shipped.ts";
 import { applyEdits, effectUiAdaptations } from "./vendor.ts";
 
+/** The one copy, which the runtime imports, and what of it pages and packages may. */
+export const EFFECT = "vendor/effect.js";
 export const EFFECT_UI = "vendor/effect-ui.js";
-const effectUiEntry = fileURLToPath(
-  new URL("entries/effect-ui/entry.ts", import.meta.url),
-);
+const effectEntry = fileURLToPath(new URL("entries/effect/entry.ts", import.meta.url));
 
 function browserPath(filePath: string): string {
   return filePath.replaceAll("\\", "/");
@@ -40,9 +41,9 @@ function layerPath(filePath: string, assetRoot: string): string | null {
 }
 
 /** Whether a layer module is served as committed rather than compiled: page modules,
- * and vendor modules but for Effect UI. */
+ * and vendor modules but for Effect's. */
 function native(local: string): boolean {
-  if (local === EFFECT_UI) return false;
+  if (local === EFFECT || local === EFFECT_UI) return false;
   return local.startsWith("page/") || local.startsWith("vendor/");
 }
 
@@ -162,10 +163,10 @@ function effectUi(layerRoot: string): Plugin {
   const adaptations = effectUiAdaptations();
   return {
     name: "leaf-effect-ui",
-    resolveId: (specifier) => (specifier === effectUiEntry ? specifier : null),
+    resolveId: (specifier) => (specifier === effectEntry ? specifier : null),
     async load(filePath) {
-      if (filePath === join(layerRoot, EFFECT_UI))
-        return `export * from ${JSON.stringify(effectUiEntry)};`;
+      if (filePath === join(layerRoot, EFFECT))
+        return `export * from ${JSON.stringify(effectEntry)};`;
       const adaptation = adaptations.find(({ file }) => file.test(filePath));
       return adaptation
         ? applyEdits(await readFile(filePath, "utf8"), adaptation)
@@ -173,7 +174,7 @@ function effectUi(layerRoot: string): Plugin {
     },
     buildEnd(error) {
       const loaded = [...this.getModuleIds()];
-      if (error || !loaded.includes(effectUiEntry)) return;
+      if (error || !loaded.includes(effectEntry)) return;
       for (const { file } of adaptations)
         if (!loaded.some((filePath) => file.test(filePath)))
           throw new Error(`no module matches adaptation ${file}`);
@@ -187,7 +188,8 @@ function effectUi(layerRoot: string): Plugin {
  * by its own URL. Left to its default, the compiler keeps each entry a
  * file of its own, so a page's boot would fetch every library module it reaches as a
  * separate file. The `lib` group puts the library in one chunk, and each library entry
- * only re-exports from it.
+ * only re-exports from it. What shows the page's words early loads ahead of that chunk, so
+ * the library modules it uses stand apart with it.
  */
 async function compile(
   layerRoot: string,
@@ -200,6 +202,12 @@ async function compile(
   const nativeEntries = await nativeRuntimeEntries(layerRoot, assetRoot);
   const allEntries = [...new Set([...entries, ...nativeEntries.entries])];
   const library = join(layerRoot, "runtime/lib/");
+  const early = new Set<string>();
+  const follow = (id: string, graph: ChunkingContext) => {
+    if (early.has(id)) return;
+    early.add(id);
+    for (const next of graph.getModuleInfo(id)?.importedIds ?? []) follow(next, graph);
+  };
   const result = await build({
     cwd: layerRoot,
     input: Object.fromEntries(
@@ -223,7 +231,17 @@ async function compile(
       minifyInternalExports: true,
       comments: false,
       codeSplitting: {
-        groups: [{ name: "lib", test: (id) => id.startsWith(library) }],
+        groups: [
+          {
+            name: (id, graph) => {
+              follow(join(layerRoot, FIRST_PAINT), graph);
+              return early.has(id) ? "first-paint" : null;
+            },
+            debugName: "first-paint",
+            priority: 1,
+          },
+          { name: "lib", test: (id) => id.startsWith(library) },
+        ],
       },
     },
     write: false,

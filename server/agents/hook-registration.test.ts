@@ -5,7 +5,16 @@
  * async SessionEnd, `--if-claimed`, and Codex startup claiming without prompt.
  */
 import { assert, it } from "@effect/vitest";
-import { DateTime, Effect, FileSystem, Layer, Option, Path, Stream } from "effect";
+import {
+  DateTime,
+  Effect,
+  Fiber,
+  FileSystem,
+  Layer,
+  Option,
+  Path,
+  Stream,
+} from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import antigravityManifest from "../../.antigravity-plugin/plugin.json";
 import codexManifest from "../../.codex-plugin/plugin.json";
@@ -28,6 +37,7 @@ import { readEnv } from "../platform/util";
 import { withPageTransaction } from "../records/transaction";
 import { SERVICE, SERVICE_FILE } from "../serving/service-record";
 import { launcher, pluginRoot } from "../storage/files";
+import { Leases } from "../platform/leases";
 import { StateHome } from "../storage/state-home";
 import { Claims } from "./claims";
 import { Harnesses } from "./harnesses/index";
@@ -50,11 +60,12 @@ import { Wake } from "./wake";
 const registeredArguments = (harness: RegisteredHarness, event: string) =>
   registeredHook(harness, event).command.split(" || ")[0]!.split(" ").slice(1);
 
-/** Claude Code's one registration for a session's start from `source`. */
-const startHook = (source: string) => {
+/** Claude Code's one registration for a session's start from `source`, or its watch. */
+const startHook = (source: string, watch = false) => {
   const hooks = REGISTRATIONS["claude-code"]
     ["SessionStart"]!.filter((group) => group.matcher === source)
-    .flatMap((group) => group.hooks);
+    .flatMap((group) => group.hooks)
+    .filter((hook) => Boolean(hook.asyncRewake) === watch);
   assert.strictEqual(hooks.length, 1, source);
   return hooks[0]!;
 };
@@ -71,6 +82,26 @@ const heldPage = Effect.fn(function* (session: string, extra?: Record<string, st
   };
   yield* claimFromEnv(page).pipe(withEnv(env));
   return { dir, page, env };
+});
+
+/** Have this test stand as the server that holds `page`. */
+const serverHolds = Effect.fn(function* (page: string) {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const lock = pathService.join(page, SERVER_LOCK);
+  const serverId = "test-incarnation-1";
+  yield* SERVICE.write(pathService.join(page, SERVICE_FILE), {
+    page,
+    host: "127.0.0.1",
+    bind: "127.0.0.1",
+    port: 1,
+    enabled: true,
+    lifetime: "persistent",
+    runtime: {},
+    serverId,
+  });
+  yield* fs.writeFileString(lock, serverId);
+  yield* (yield* FileLock).acquire(lock);
 });
 
 const comment = (page: string, text: string) =>
@@ -186,21 +217,7 @@ withHooks("agents/hook-registration", (it) => {
 
       const sessions = yield* Sessions;
       yield* sessions.recordHookSeen("s1"); // Its harness runs Leaf's hooks.
-      // A server holds the page.
-      const lock = pathService.join(page, SERVER_LOCK);
-      const serverId = "test-incarnation-1";
-      yield* SERVICE.write(pathService.join(page, SERVICE_FILE), {
-        page,
-        host: "127.0.0.1",
-        bind: "127.0.0.1",
-        port: 1,
-        enabled: true,
-        lifetime: "persistent",
-        runtime: {},
-        serverId,
-      });
-      yield* fs.writeFileString(lock, serverId);
-      yield* (yield* FileLock).acquire(lock);
+      yield* serverHolds(page);
       yield* sessions.closeTurn("s1");
 
       yield* comment(page, "hi");
@@ -231,6 +248,10 @@ withHooks("agents/hook-registration", (it) => {
       for (const file of [
         "server/vendor/tsconfig.json",
         "hooks/scripts/background-watch.ts",
+        "hooks/scripts/session-client.ts",
+        "server/platform/detached-start.ts",
+        "server/platform/env.ts",
+        "server/platform/session-paths.ts",
       ]) {
         yield* writeFile(
           pathService.join(broken, file),
@@ -239,7 +260,7 @@ withHooks("agents/hook-registration", (it) => {
       }
       const failed = yield* watch({ CLAUDE_PLUGIN_ROOT: broken });
       assert.deepStrictEqual([failed.exitCode, failed.stdout], [1, ""]);
-      assert.match(failed.stderr, /^Leaf watch failed[^]*broken leaf/);
+      assert.match(failed.stderr, /^Leaf watch failed.*did not start/);
 
       // An install Claude Code deleted under a running session wakes nothing.
       assert.deepStrictEqual(
@@ -285,26 +306,70 @@ withHooks("agents/hook-registration", (it) => {
       }),
   );
 
-  it.effect("a resume takes the session up without holding its first reply", () =>
+  // A message that Leaf sent the session in the watch's place would wait on a prompt in
+  // a session that bypasses permissions, which may have no terminal to show it in.
+  it.effect(
+    "a resume takes the session up without holding its first reply, and hears the next comment",
+    () =>
+      Effect.gen(function* () {
+        const { env, page } = yield* heldPage("s1");
+        yield* serverHolds(page);
+        yield* Sessions.use((sessions) => sessions.endSession("s1"));
+        const root = yield* pluginRoot();
+        const start = (hook: ReturnType<typeof startHook>) =>
+          runScrubbed("sh", ["-c", hook.command], {
+            env: {
+              ...env,
+              CLAUDE_CODE_SESSION_ID: undefined,
+              CLAUDE_PLUGIN_ROOT: root,
+            },
+            stdin: JSON.stringify({
+              hook_event_name: "SessionStart",
+              source: "resume",
+              session_id: "s1",
+            }),
+          });
+        const watch = yield* start(startHook("resume", true)).pipe(Effect.forkChild);
+        // The watch may look before the page is the session's again.
+        const lease = (yield* StateHome).sessionLeasePath("s1", "wait");
+        yield* until("the watch", (yield* Leases).leaseSpeaksHere(lease));
+        const hook = startHook("resume");
+        assert.isTrue(hook.async);
+        const ran = yield* start(hook);
+        assert.deepStrictEqual([ran.exitCode, ran.stdout], [0, ""], ran.stderr);
+        assert.isTrue(yield* holdsPage(page));
+        yield* comment(page, "hi");
+        const woke = yield* Fiber.join(watch);
+        assert.deepStrictEqual([woke.exitCode, woke.stdout], [2, ""], woke.stderr);
+        assert.isTrue(woke.stderr.startsWith(`${page} has new input`), woke.stderr);
+      }),
+  );
+
+  it.effect("a permission dialog waits for Leaf's answer, and takes it", () =>
     Effect.gen(function* () {
-      const { env, page } = yield* heldPage("s1");
-      yield* Sessions.use((sessions) => sessions.endHarnessInstance("s1"));
-      const hook = startHook("resume");
-      assert.isTrue(hook.async);
-      const ran = yield* runScrubbed("sh", ["-c", hook.command], {
-        env: {
-          ...env,
-          CLAUDE_CODE_SESSION_ID: undefined,
-          CLAUDE_PLUGIN_ROOT: yield* pluginRoot(),
-        },
+      const { env } = yield* heldPage("s1");
+      const [hook, ...others] = REGISTRATIONS["claude-code"]
+        ["PermissionRequest"]!.filter(({ matcher }) =>
+          new RegExp(matcher!).test("Bash"),
+        )
+        .flatMap(({ hooks }) => hooks);
+      assert.deepStrictEqual(others, []);
+      assert.isNotTrue(hook!.async);
+      const ran = yield* runScrubbed("sh", ["-c", hook!.command], {
+        env: { ...env, CLAUDE_PLUGIN_ROOT: yield* pluginRoot() },
         stdin: JSON.stringify({
-          hook_event_name: "SessionStart",
-          source: "resume",
+          hook_event_name: "PermissionRequest",
           session_id: "s1",
+          permission_mode: "default",
+          permission_suggestions: [{ type: "addRules" }],
+          tool_name: "Bash",
+          tool_input: { command: "leaf page list" },
         }),
       });
-      assert.deepStrictEqual([ran.exitCode, ran.stdout], [0, ""], ran.stderr);
-      assert.isTrue(yield* holdsPage(page));
+      assert.strictEqual(ran.exitCode, 0, ran.stderr);
+      const { decision } = JSON.parse(ran.stdout).hookSpecificOutput;
+      assert.strictEqual(decision.behavior, "allow");
+      assert.include(JSON.stringify(decision.updatedPermissions), "leaf thread:*");
     }),
   );
 
@@ -364,38 +429,26 @@ withHooks("agents/hook-registration", (it) => {
 
   it.effect("cancelling the background registration never wakes the session", () =>
     Effect.gen(function* () {
-      const { at, fs, path: pathService } = yield* Workspace;
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-      const watch = "hooks/scripts/background-watch.ts";
-      yield* writeFile(
-        at(watch),
-        yield* fs.readFileString(pathService.join(yield* pluginRoot(), watch)),
-      );
-      // The child catches SIGTERM, prints, and exits zero.
-      yield* writeStub(
-        at("bin/leaf"),
-        `trap 'echo "not a delivery"; echo cancelled >&2; exit 0' TERM\n` +
-          `touch "$1"\nwhile :; do sleep 0.05; done`,
-      );
+      const home = yield* StateHome;
+      const { env } = yield* heldPage("s1", { LEAF_DELIVERS: String(process.pid) });
       const watching = yield* spawner.spawn(
         ChildProcess.make(
-          process.execPath,
-          [
-            "--no-install",
-            "--no-env-file",
-            "--config=/dev/null",
-            at(watch),
-            at("ready"),
-          ],
+          yield* launcher(),
+          ["_watch-rewake", "hook", "--harness", "claude-code", "--watch"],
           {
-            env: { ...SCRUBBED_ENV, LEAF_DELIVERS: "1", CLAUDE_PID: "1" },
+            env: { ...SCRUBBED_ENV, ...env },
             extendEnv: true,
-            stdin: "ignore",
+            stdin: Stream.make('{"hook_event_name": "Stop", "session_id": "s1"}').pipe(
+              Stream.encodeText,
+            ),
           },
         ),
       );
-      yield* until("the child watch", fs.exists(at("ready")));
-      // `watching.kill` would signal the child too, which has to hear it from the watch.
+      const watched = (yield* Leases).leaseSpeaksHere(
+        home.sessionLeasePath("s1", "wait"),
+      );
+      yield* until("the watch", watched);
       process.kill(Number(watching.pid), "SIGTERM");
       assert.deepStrictEqual(
         [
@@ -404,6 +457,10 @@ withHooks("agents/hook-registration", (it) => {
           yield* collectStreamText(watching.stderr),
         ],
         [0, "", ""],
+      );
+      yield* until(
+        "the watch to end with its client",
+        Effect.map(watched, (held) => !held),
       );
     }),
   );
@@ -667,7 +724,7 @@ withHooks("agents/hook-registration", (it) => {
     }),
   );
 
-  it.effect("a terminated pages follower exits with 128 + SIGTERM while waiting", () =>
+  it.effect("a pages follower follows until its harness ends it", () =>
     Effect.gen(function* () {
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
       const { env } = yield* heldPage("s1");
@@ -694,7 +751,10 @@ withHooks("agents/hook-registration", (it) => {
       assert.deepStrictEqual(JSON.parse(Option.getOrThrow(listed)).pages, []);
       assert.isTrue(yield* follower.isRunning);
       process.kill(Number(follower.pid), "SIGTERM");
-      assert.strictEqual(Number(yield* follower.exitCode), 128 + 15);
+      assert.deepStrictEqual(yield* follower.exitStatus, {
+        _tag: "Signaled",
+        signal: "SIGTERM",
+      });
     }),
   );
 

@@ -1,9 +1,9 @@
 /**
- * `leaf server {start,run,stop,_serve}` CLI commands.
+ * `leaf server {start,run,stop,_serve,_session}` CLI commands.
  *
  * `server start` and `server stop` run on fast `LiveLayer` (no browser asset
- * hashing), while `server run` and detached `server _serve` run on
- * `LiveServingLayer` (`ServingRuntime` + live `PageServer`) over the files of its
+ * hashing), while `server run` and the detached `server _session` and `server _serve`
+ * run on `LiveServingLayer` (`ServingRuntime` + live `PageServer`) over the files of its
  * copy of Leaf that `LoadedCopyLayer` holds.
  */
 import { Effect, Layer, Option, Schema, Scope } from "effect";
@@ -14,12 +14,14 @@ import { LiveLayer } from "../live-layer";
 import { LiveServingLayer } from "../serving-layer";
 import {
   type ManagedServerHandle,
+  ManagedServerOptionsSchema,
   cmdStop,
   handoffPage,
   startManagedPageServer,
   startPage,
   startTemporaryPageServer,
 } from "../pages/hosting";
+import { runSessionProcess } from "../pages/session-process";
 import { printsItself, starterFlag } from "../platform/cli-presenter";
 import { jsonlLine, resultCommand } from "../platform/command-result";
 import { withAnswering } from "../platform/detached";
@@ -27,6 +29,7 @@ import { writeFdLineQuiet } from "../platform/fs-ops";
 import { RefusedError } from "../platform/refusals";
 import { SignalExit } from "../platform/run-main";
 import { activateSource } from "../records/activation";
+import { viewedAt } from "../records/reader";
 import { resolvePageDir } from "../storage/files";
 import { renewForCommand } from "../pages/renewal";
 import { LoadedCopyLayer } from "../storage/loaded-copy";
@@ -38,6 +41,7 @@ const Port = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 65535 }));
 
 export const ServerStartResultSchema = Schema.Struct({
   url: Schema.String,
+  next: Schema.optionalKey(Schema.String),
   sidecar_url: Schema.optionalKey(Schema.String),
   page: Schema.String,
   lifetime: Schema.String,
@@ -52,24 +56,22 @@ export const ServerStartResultSchema = Schema.Struct({
 export const ServerRunLineSchema = Schema.Struct({
   url: Schema.NonEmptyString,
   lifetime: Schema.String,
+  stop: Schema.optionalKey(Schema.String),
 });
 
 const ServerStopResultSchema = Schema.Struct({
   stopped: Schema.Boolean,
 });
 
-const ServePayloadSchema = Schema.fromJsonString(
-  Schema.Struct({
-    host: Schema.String,
-    bind: Schema.String,
-    port: Schema.optionalKey(Schema.Int),
-    lifetime: Schema.Literals(["session", "persistent"]),
-    replaces: Schema.optionalKey(Schema.String),
-  }),
-);
+const decodeService = (service: string) =>
+  Schema.decodeEffect(Schema.fromJsonString(ManagedServerOptionsSchema))(service).pipe(
+    Effect.mapError(
+      (err) => new RefusedError({ reason: `invalid service spec: ${err.message}` }),
+    ),
+  );
 
 const HOST_HELP =
-  "Put this name in the URL and listen on every network, for a user the default address can't reach; localhost or a loopback address listens on this machine alone; kept for later starts. The default is `host` in ~/.config/leaf/config.toml, else the address an SSH session arrived at, else loopback.";
+  "Put this name in the URL and listen on every network, for a user the default address can't reach; localhost or a loopback address listens on this machine alone; kept for later starts. The default is `host` in ~/.config/leaf/config.toml, else the address an SSH session over a private network arrived at, else loopback.";
 const PORT_HELP =
   "Listen on this port instead of one the system picks; kept for later starts.";
 const LIFETIME_HELP =
@@ -96,6 +98,10 @@ const prepareStart = (
     return { harness, claim };
   });
 
+/** What a start tells the agent to do next, until the user has opened the page. */
+const SEND_LINK =
+  "before any other command, write the user a message with the url, since a command's output and description stay folded away: “The page is up: <url>.” If you haven't checked the page, add “I'm checking how it looks while you read.” and then check it";
+
 const serverStartCommand = resultCommand(
   "start",
   {
@@ -119,7 +125,7 @@ const serverStartCommand = resultCommand(
       const requestedLifetime = Option.getOrUndefined(lifetime);
       const pageDir = yield* resolvePageDir(page);
       const { claim, harness } = yield* prepareStart(pageDir, requestedLifetime);
-      const started = yield* startPage(pageDir, {
+      const { url, ...service } = yield* startPage(pageDir, {
         host: Option.getOrUndefined(host),
         port: Option.getOrUndefined(port),
         lifetime: requestedLifetime,
@@ -130,18 +136,19 @@ const serverStartCommand = resultCommand(
           Effect.fail(new RefusedError({ reason: err.message })),
         ),
       );
-      if (claim !== null) {
-        const handoff = yield* handoffPage(pageDir);
-        return { ...started, ...handoff };
-      }
-      const { error } = yield* activateSource(pageDir);
-      return { ...started, source_error: error };
+      const handoff =
+        claim === null
+          ? { source_error: (yield* activateSource(pageDir)).error }
+          : yield* handoffPage(pageDir);
+      const unseen =
+        handoff.source_error === null && (yield* viewedAt(pageDir)) === null;
+      return { url, ...(unseen && { next: SEND_LINK }), ...service, ...handoff };
     }).pipe(Effect.provide(LiveLayer)),
 ).pipe(
   Command.withShortDescription("Start a page's server and print its URL."),
   Command.withDescription(
     "Start a page's server in the background and print its `url`.\n\n" +
-      "A page already served keeps its URL unless --host or --port changes it. Its server restarts only where --host, --port, or a different Leaf changes how it serves; changing --lifetime updates the running server in place.\n\n" +
+      "A page already served keeps its host and port unless --host or --port changes them. Its server restarts only where --host, --port, or a different Leaf changes how it serves; changing --lifetime updates the running server in place.\n\n" +
       "Refuses to take a page from another live session, which `leaf page claim` does. Otherwise this session claims the page and prints the counts that `leaf page claim` does. With --lifetime persistent it takes no claim, so also run `leaf page claim` for the page's updates to reach you. A claim it already has stands until `leaf page release`. Either way `source_error` says why the saved page isn't live, or is null.",
   ),
 );
@@ -165,7 +172,7 @@ const serverRunCommand = Command.make(
     ] as const).pipe(
       Flag.optional,
       Flag.withDescription(
-        `${LIFETIME_HELP}. temporary: a server of its own on loopback, claiming nothing, until interrupted or until the process that ran this command exits`,
+        `${LIFETIME_HELP}. temporary: a server of its own on loopback, claiming nothing, until its printed \`stop\` command, an interrupt, or the exit of the process that ran this command; \`leaf server stop\` doesn't reach it`,
       ),
     ),
   },
@@ -188,6 +195,7 @@ const serverRunCommand = Command.make(
           const line: typeof ServerRunLineSchema.Type = {
             url: handle.url,
             lifetime: "temporary",
+            stop: `kill ${process.pid}`,
           };
           yield* writeFdLineQuiet(1, jsonlLine(line));
           yield* handle.awaitShutdown;
@@ -248,12 +256,7 @@ const serverServeCommand = Command.make(
         const signalExit = yield* SignalExit;
         yield* signalExit.setExitCode(["SIGINT", "SIGTERM"], 0);
         const pageDir = yield* resolvePageDir(page);
-        const decoded = yield* Schema.decodeEffect(ServePayloadSchema)(service).pipe(
-          Effect.mapError(
-            (err) =>
-              new RefusedError({ reason: `invalid service spec: ${err.message}` }),
-          ),
-        );
+        const decoded = yield* decodeService(service);
         const handle = yield* withAnswering(starter, (ready) =>
           startManagedPageServer(pageDir, decoded).pipe(
             Effect.tap((started) => ready({ url: started.url })),
@@ -270,7 +273,44 @@ const serverServeCommand = Command.make(
 ).pipe(
   Command.unlisted,
   printsItself,
-  Command.withDescription("Detached managed page server process."),
+  Command.withDescription("Detached server of one page that no session holds."),
+);
+
+const serverSessionCommand = Command.make(
+  "_session",
+  {
+    session: Argument.String("session").pipe(
+      Argument.withDescription("The session whose process this is."),
+    ),
+    page: Argument.String("page").pipe(
+      Argument.optional,
+      Argument.withDescription("Page directory to serve first."),
+    ),
+    service: Argument.String("service").pipe(
+      Argument.optional,
+      Argument.withDescription("JSON-encoded service options for that page."),
+    ),
+    starter: starterFlag,
+  },
+  ({ page, service, session, starter }) =>
+    Effect.gen(function* () {
+      const signalExit = yield* SignalExit;
+      yield* signalExit.setExitCode(["SIGINT", "SIGTERM"], 0);
+      const first =
+        Option.isSome(page) && Option.isSome(service)
+          ? {
+              page: yield* resolvePageDir(page.value),
+              service: yield* decodeService(service.value),
+            }
+          : undefined;
+      yield* withAnswering(starter, (ready) =>
+        runSessionProcess(session, first, ready),
+      );
+    }).pipe(Effect.provide(ServerLayer)),
+).pipe(
+  Command.unlisted,
+  printsItself,
+  Command.withDescription("The detached process that a session's Leaf runs in."),
 );
 
 const serverStopCommand = resultCommand(
@@ -290,7 +330,7 @@ const serverStopCommand = resultCommand(
 ).pipe(
   Command.withShortDescription("Stop a page's server."),
   Command.withDescription(
-    "Stop a page's server, leaving any claim on the page. `stopped` is false where none ran. `leaf server start` serves it again at the same URL.",
+    "Stop a page's server, leaving any claim on the page. `stopped` is false where none ran, and a server that `leaf server run --lifetime temporary` started ends by the `stop` command it printed instead. `leaf server start` serves it again at the same URL.",
   ),
 );
 
@@ -301,5 +341,6 @@ export const serverCommand = Command.make("server").pipe(
     serverRunCommand,
     serverStopCommand,
     serverServeCommand,
+    serverSessionCommand,
   ]),
 );

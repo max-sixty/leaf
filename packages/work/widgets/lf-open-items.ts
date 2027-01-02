@@ -4,7 +4,7 @@
  * Questions, Tasks, and Done read from `Work`. Authored `<lf-open-item>`
  * children supply only what core does not model (`call`, `proposal`, and external
  * `done`). A single-choice `<lf-options>` with one `.lf-recommended` option surfaces
- * under Recommended with a `command="--choose"` button.
+ * under Recommended with a `command="--set"` button.
  *
  * Dismissals are two sets, because `invalidated` reaches only elements. `dismiss`
  * holds the ids of dismissed `<lf-open-item>`s. `clear` holds ended `Work` rows as
@@ -44,7 +44,7 @@ import {
   Work,
 } from "/runtime/leaf.js";
 import type { LfOpenItems } from "../registry.js";
-import { actionPress, buttonAttributes, radioGroup } from "/runtime/lib/controls.js";
+import { buttonView, buttonAttributes, radioGroup } from "/runtime/lib/controls.js";
 import { nextRender } from "/runtime/lib/frame-pass.js";
 import {
   renderInline,
@@ -275,7 +275,10 @@ const WorkReading = UiAtom.share(
       };
     });
     const doneQuestions: WorkRowEntry[] = work.answered
-      .filter((question) => !openTaskQuestionIds.has(question.id))
+      // An answer on its way may yet become a task, which the server's reading says.
+      .filter(
+        ({ id, answer }) => answer?.event !== null && !openTaskQuestionIds.has(id),
+      )
       .map((question) => {
         const answerEvent = question.answer?.event;
         const dropped = question.outcome === "dropped";
@@ -359,6 +362,7 @@ const ItemRef = Schema.Struct({
   label: Schema.String,
 });
 const Message = UiSchema.TaggedEnum({
+  ChangedItems: {},
   SetFilter: { filter: Schema.String },
   OpenWork: { id: Schema.String },
   OpenConv: { thread: Schema.String, message: Schema.NullOr(Schema.String) },
@@ -447,6 +451,111 @@ const readAuthored = (children: readonly SourceNode[] | undefined) => {
   return items;
 };
 
+/** The items each category holds, those dismissed, and each category's count. */
+function ledgerOf(
+  { state, children }: typeof OpenItemsProps.Type,
+  {
+    decisions,
+    recommended,
+    tasks,
+    waitingQuestions,
+    doneRecords,
+  }: Atom.Type<typeof WorkReading.atom>,
+) {
+  const dismissedIds = dismissedIn(state, "dismiss");
+  const clearedKeys = dismissedIn(state, "clear");
+  const actUnits = state?.act?.units ?? {};
+
+  const authored = readAuthored(children);
+  const activeCalls: AuthoredEntry[] = [];
+  const activeProposals: AuthoredEntry[] = [];
+  const activeAuthoredDone: AuthoredEntry[] = [];
+  const activeAuthoredDoing: {
+    item: AuthoredEntry;
+    action: ActKind;
+    task: WorkRowEntry | null;
+    undoable: boolean;
+  }[] = [];
+  const authoredFinished: {
+    item: AuthoredEntry;
+    task: WorkRowEntry | null;
+    action: ActKind;
+  }[] = [];
+  const dismissedAuthored: { item: AuthoredEntry; result: string | null }[] = [];
+  const claimedTaskIds = new Set<string>();
+  const doneTasksOnly = doneRecords.filter((rec) => !rec.isQuestion);
+
+  const findTaskFor = (list: readonly WorkRowEntry[], eventId: string | undefined) =>
+    eventId
+      ? list.find((task) => !claimedTaskIds.has(task.id) && task.id === eventId)
+      : undefined;
+
+  for (const item of authored) {
+    const act = actUnits[item.id];
+    const actKind = act?.detail.action ?? null;
+    if (dismissedIds.has(item.id)) {
+      const doneTask = actKind ? findTaskFor(doneTasksOnly, act?.event) : undefined;
+      if (doneTask) claimedTaskIds.add(doneTask.id);
+      dismissedAuthored.push({
+        item,
+        result: doneTask ? (doneTask.status ?? null) : null,
+      });
+    } else if (actKind && item.kind !== "done") {
+      const activeTask = findTaskFor(tasks, act?.event);
+      const doneTask = findTaskFor(doneTasksOnly, act?.event);
+      if (doneTask) {
+        claimedTaskIds.add(doneTask.id);
+        authoredFinished.push({ item, task: doneTask, action: actKind });
+      } else {
+        if (activeTask) claimedTaskIds.add(activeTask.id);
+        activeAuthoredDoing.push({
+          item,
+          action: actKind,
+          task: activeTask ?? null,
+          undoable: Boolean(act?.undoable),
+        });
+      }
+    } else if (item.kind === "call") {
+      activeCalls.push(item);
+    } else if (item.kind === "proposal") {
+      activeProposals.push(item);
+    } else {
+      activeAuthoredDone.push(item);
+    }
+  }
+
+  const unclaimedTasks = tasks.filter((task) => !claimedTaskIds.has(task.id));
+  const unclaimedDone = doneRecords.filter((rec) => !claimedTaskIds.has(rec.id));
+  const activeDoneRecords = unclaimedDone.filter(
+    (rec) => !clearedKeys.has(rec.dismissKey),
+  );
+  const dismissedDoneRecords = unclaimedDone.filter((rec) =>
+    clearedKeys.has(rec.dismissKey),
+  );
+
+  const counts: Record<Category, number> = {
+    decision: decisions.length,
+    recommended: recommended.length,
+    doing: unclaimedTasks.length + waitingQuestions.length + activeAuthoredDoing.length,
+    call: activeCalls.length,
+    proposal: activeProposals.length,
+    done:
+      activeDoneRecords.length + activeAuthoredDone.length + authoredFinished.length,
+  };
+  return {
+    activeCalls,
+    activeProposals,
+    activeAuthoredDone,
+    activeAuthoredDoing,
+    authoredFinished,
+    dismissedAuthored,
+    unclaimedTasks,
+    activeDoneRecords,
+    dismissedDoneRecords,
+    counts,
+  };
+}
+
 const focusAfter = (list: readonly string[], index: number, fallback: string) =>
   list[index + 1] ?? list[index - 1] ?? fallback;
 
@@ -460,7 +569,7 @@ const OpenItems = Html.component({
       provider: OpenItemsKept,
       select: (_model, props) => props,
     },
-    work: WorkReading,
+    work: { provider: WorkReading, onChange: () => Message.ChangedItems() },
     refs: {
       provider: ForLabelsOf,
       select: (_model, props) => props.id ?? "",
@@ -468,7 +577,18 @@ const OpenItems = Html.component({
   },
 }).make({
   init: () => null,
+  onPropsChange: () => Message.ChangedItems(),
   update: {
+    // A filter ends with its category's last item, so one that arrives later doesn't
+    // hide the rest of the list again. Work that hasn't loaded says nothing of its items.
+    ChangedItems: ($) => {
+      const { filter, work } = $.reads;
+      return filter === "all" ||
+        work.phase === "offline" ||
+        ledgerOf($.props, work).counts[filter] > 0
+        ? $
+        : $.run(OpenItemsKept.set($.props, "all"));
+    },
     SetFilter: ($, { filter }) => {
       if ($.props.readonly) return $;
       const next: FilterValue = isFilter(filter) ? filter : "all";
@@ -527,94 +647,24 @@ const OpenItems = Html.component({
       $.run(FocusAfter.make({ target: focusNext }).pipe(Command.asNoop)),
   },
   view: (h) => {
-    const { readonly, children, state, id: widgetId } = h.props;
-    const { phase, decisions, recommended, tasks, waitingQuestions, doneRecords } =
-      h.reads.work;
+    const { readonly, state, id: widgetId } = h.props;
+    const { phase, decisions, recommended, waitingQuestions } = h.reads.work;
     const forLabels = h.reads.refs;
     const filter = h.reads.filter;
     const canDismiss = !readonly && Boolean(state?.dismiss?.available);
     const canAct = !readonly && Boolean(state?.act?.available);
-    const dismissedIds = dismissedIn(state, "dismiss");
-    const clearedKeys = dismissedIn(state, "clear");
-    const actUnits = state?.act?.units ?? {};
-
-    const authored = readAuthored(children);
-    const activeCalls: AuthoredEntry[] = [];
-    const activeProposals: AuthoredEntry[] = [];
-    const activeAuthoredDone: AuthoredEntry[] = [];
-    const activeAuthoredDoing: {
-      item: AuthoredEntry;
-      action: ActKind;
-      task: WorkRowEntry | null;
-      undoable: boolean;
-    }[] = [];
-    const authoredFinished: {
-      item: AuthoredEntry;
-      task: WorkRowEntry | null;
-      action: ActKind;
-    }[] = [];
-    const dismissedAuthored: { item: AuthoredEntry; result: string | null }[] = [];
-    const claimedTaskIds = new Set<string>();
-    const doneTasksOnly = doneRecords.filter((rec) => !rec.isQuestion);
-
-    const findTaskFor = (list: readonly WorkRowEntry[], eventId: string | undefined) =>
-      eventId
-        ? list.find((task) => !claimedTaskIds.has(task.id) && task.id === eventId)
-        : undefined;
-
-    for (const item of authored) {
-      const act = actUnits[item.id];
-      const actKind = act?.detail.action ?? null;
-      if (dismissedIds.has(item.id)) {
-        const doneTask = actKind ? findTaskFor(doneTasksOnly, act?.event) : undefined;
-        if (doneTask) claimedTaskIds.add(doneTask.id);
-        dismissedAuthored.push({
-          item,
-          result: doneTask ? (doneTask.status ?? null) : null,
-        });
-      } else if (actKind && item.kind !== "done") {
-        const activeTask = findTaskFor(tasks, act?.event);
-        const doneTask = findTaskFor(doneTasksOnly, act?.event);
-        if (doneTask) {
-          claimedTaskIds.add(doneTask.id);
-          authoredFinished.push({ item, task: doneTask, action: actKind });
-        } else {
-          if (activeTask) claimedTaskIds.add(activeTask.id);
-          activeAuthoredDoing.push({
-            item,
-            action: actKind,
-            task: activeTask ?? null,
-            undoable: Boolean(act?.undoable),
-          });
-        }
-      } else if (item.kind === "call") {
-        activeCalls.push(item);
-      } else if (item.kind === "proposal") {
-        activeProposals.push(item);
-      } else {
-        activeAuthoredDone.push(item);
-      }
-    }
-
-    const unclaimedTasks = tasks.filter((task) => !claimedTaskIds.has(task.id));
-    const unclaimedDone = doneRecords.filter((rec) => !claimedTaskIds.has(rec.id));
-    const activeDoneRecords = unclaimedDone.filter(
-      (rec) => !clearedKeys.has(rec.dismissKey),
-    );
-    const dismissedDoneRecords = unclaimedDone.filter((rec) =>
-      clearedKeys.has(rec.dismissKey),
-    );
-
-    const counts: Record<Category, number> = {
-      decision: decisions.length,
-      recommended: recommended.length,
-      doing:
-        unclaimedTasks.length + waitingQuestions.length + activeAuthoredDoing.length,
-      call: activeCalls.length,
-      proposal: activeProposals.length,
-      done:
-        activeDoneRecords.length + activeAuthoredDone.length + authoredFinished.length,
-    };
+    const {
+      activeCalls,
+      activeProposals,
+      activeAuthoredDone,
+      activeAuthoredDoing,
+      authoredFinished,
+      dismissedAuthored,
+      unclaimedTasks,
+      activeDoneRecords,
+      dismissedDoneRecords,
+      counts,
+    } = ledgerOf(h.props, h.reads.work);
     const nonEmptyCategories = CATEGORIES.filter((cat) => counts[cat] > 0);
     const totalActive = nonEmptyCategories.reduce((sum, cat) => sum + counts[cat], 0);
     const totalDismissed = dismissedAuthored.length + dismissedDoneRecords.length;
@@ -651,7 +701,7 @@ const OpenItems = Html.component({
     };
 
     const dismissPress = (item: string, label: string, focusNext: string) =>
-      actionPress(
+      buttonView(
         h,
         "symbol",
         "lf-oi-symbol-press",
@@ -696,6 +746,7 @@ const OpenItems = Html.component({
     ) =>
       h.button
         .attrs(buttonAttributes("inline", "lf-oi-title-link"))
+        .attr("data-lf-echo", "")
         .attr("data-lf-hint", opts?.muted ? "" : undefined)
         .attr("data-lf-oi-focus", opts?.focusKey)
         .attr("disabled", readonly ? "" : undefined)
@@ -867,7 +918,7 @@ const OpenItems = Html.component({
           ? h.button
               .attrs(buttonAttributes("answer", "lf-oi-take"))
               .attr("commandfor", rec.optionsId)
-              .attr("command", "--choose")
+              .attr("command", "--set")
               .attr("value", rec.value)
               .attr("disabled", readonly ? "" : undefined)
               .on("click", Message.TookRec({ focusNext }))
@@ -989,7 +1040,7 @@ const OpenItems = Html.component({
                   task?.time ? h.el("lf-age").attr("datetime", task.time) : null,
                 ),
                 undoable
-                  ? actionPress(
+                  ? buttonView(
                       h,
                       "symbol",
                       "lf-oi-symbol-press",

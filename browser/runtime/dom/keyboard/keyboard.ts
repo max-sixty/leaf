@@ -13,7 +13,6 @@ import {
   Component,
   Effect,
   Html,
-  HtmlKeyboard,
   HtmlSubscription,
   Layer,
   Queue,
@@ -21,24 +20,49 @@ import {
   Stream,
   Subscription,
   UiSchema,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { contents, registered } from "../../lib/effect-helpers.js";
 import { composingKey } from "../../lib/keys.js";
-import { isHTML } from "../../shared/shadow-tree.js";
-import { MODIFIER_KEYS } from "../control-selectors.js";
+import { scrollMoves, userScrollsDown } from "../../shared/scroll-range.js";
+import { isHTML, nativeLayerKind, renderedParent } from "../../shared/shadow-tree.js";
+import { MODIFIER_KEYS, scrollsUp } from "../control-selectors.js";
 import { onLocationChange } from "../focus.js";
-import { QuickShortcuts, bindingEnabledFor, pressesOf } from "./bindings.js";
+import { deepFocus } from "../focus-targets.js";
+import {
+  QuickShortcuts,
+  bindingEnabledFor,
+  latinPress,
+  matching,
+  pressesOf,
+} from "./bindings.js";
 import { hearHandedKeys, keepFieldKeys } from "../../base/field-keys.js";
 import { coarsePointer } from "../../base/pointer.js";
-import { scopesAround } from "./key-location.js";
-import { KeyAddress, KeyBinding } from "./key-reading.js";
+import { KEY_SCOPE, scopesAround } from "./key-location.js";
+import { KeyAddress, KeyBinding, KeyTyped, spokenFor } from "./key-reading.js";
 import { AskKey, sayRan } from "./key-scopes.js";
 import { Keyboard, keyReading } from "./shown-keys.js";
+import { leavesScroll } from "./text-entry.js";
+
+// Whether the browser, left a key that nothing took, would scroll the page behind the
+// modal of Leaf's the user is in: the control they are on leaves it the key
+// (`leavesScroll`), and no box from focus out to the modal has room to go that way. A
+// box's `overscroll-behavior` doesn't stop a key's scroll there in WebKit.
+const scrollsBehind = (press: Html.KeyPayload) => {
+  const focus = deepFocus();
+  if (!leavesScroll(focus, press)) return false;
+  const top = scrollsUp(press.key, press.shift) ? -Infinity : Infinity;
+  for (let at: Element | null = focus; at; at = renderedParent(at)) {
+    if (nativeLayerKind(at) === "modal") return at.hasAttribute(KEY_SCOPE);
+    if (userScrollsDown(at) && scrollMoves(at, { top })) return false;
+  }
+  return false;
+};
 
 const ListenerMessage = UiSchema.TaggedEnum({
   PressedKey: { binding: Schema.NullOr(Schema.String), to: KeyAddress },
-  // A key held down on a command that runs once, or one whose command still waits: the
-  // press is Leaf's, so the browser doesn't answer it either, and it does nothing more.
+  // A key held down on a command that runs once, one whose command still waits, or one
+  // that would scroll the page behind a modal: the press is Leaf's, so the browser doesn't
+  // answer it either, and it does nothing more.
   HeldKey: {},
 });
 
@@ -88,13 +112,14 @@ const printedKey = ({ key, shift, ctrl, meta, alt }: Html.KeyPayload) => {
    own listener around the focused element, `body` among them, hears a key aimed at the
    page's content first, and one it prevents runs nothing of Leaf's. Leaf runs a page's
    scripts once it has drawn the page (records/leaf-root.ts, `runHeadScripts`), so the
-   page's listeners on the document and the window stand after this one, and hear only the
-   keys Leaf leaves (`hearing`). */
+   page's listeners in bubble on the document and the window stand after this one, and hear
+   only the keys Leaf leaves (`hearing`). */
 const KeyListener = Component.define({
   name: "KeyListener",
   props: Schema.Struct({
     bindings: Schema.Array(KeyBinding),
     waits: Schema.Array(Schema.String),
+    typed: KeyTyped,
     misses: Schema.NullOr(KeyAddress),
     // Which keys no row binds this listener hears as misses: the printed ones and Enter,
     // which it keeps from the browser, or every other, which the browser answers as well.
@@ -115,14 +140,21 @@ const KeyListener = Component.define({
     PressedKey: ($, { binding, to }) => $.run(AskKey.make({ to, binding })),
     HeldKey: ($) => $.model,
   },
-  subscriptions: ({ props: { bindings, waits, misses, printed, spares, quick } }) => {
-    const table = HtmlKeyboard.shortcuts([...shortcuts(bindings), ...waiting(waits)]);
+  subscriptions: ({
+    props: { bindings, waits, typed, misses, printed, spares, quick },
+  }) => {
+    const table = matching(
+      [...shortcuts(bindings), ...waiting(waits)],
+      spokenFor(typed),
+    );
     const hear = (press: HtmlSubscription.GlobalPayload<Html.KeyPayload>) => {
       const bound = table(press);
+      if (!bound && !press.defaultPrevented && !press.composing && scrollsBehind(press))
+        return ListenerMessage.HeldKey();
       if (bound || !misses || press.defaultPrevented || press.composing) return bound;
       // A modifier alone is half a press: the Shift that capitalizes G comes ahead of it.
       if (MODIFIER_KEYS.includes(press.key)) return undefined;
-      const binding = printedKey(press);
+      const binding = printedKey(latinPress(press));
       if (
         (binding !== null || press.key === "Enter") !== printed ||
         spares.includes(binding ?? press.key) ||
@@ -328,7 +360,7 @@ export const Keys = Html.component({
   subscriptions: () => [clickedCommands],
   view: (h) => {
     const { input, reading } = h.reads.keyboard;
-    const { bindings, waits, closes, misses } = reading;
+    const { bindings, waits, typed, closes, misses } = reading;
     const layers = input.location.around.filter((at) => "layer" in at).length;
     return contents(h, [
       TakingListener(h, {
@@ -336,6 +368,7 @@ export const Keys = Html.component({
         props: {
           bindings: bindings.filter(({ native }) => !native),
           waits,
+          typed,
           misses,
           printed: true,
           spares: input.location.control.presses,
@@ -347,6 +380,7 @@ export const Keys = Html.component({
         props: {
           bindings: bindings.filter(({ native }) => native),
           waits: [],
+          typed,
           misses,
           printed: false,
           spares: input.location.control.presses,

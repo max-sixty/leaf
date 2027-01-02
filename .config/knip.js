@@ -27,7 +27,7 @@ export default {
     // Boot, the public package API, and what pages, samples and exports load by URL.
     "browser/leaf.ts",
     "browser/runtime/leaf.ts",
-    "browser/runtime/{bootstrap,host/sample,base/offline-delivery,shared/copied-controls}.ts",
+    "browser/runtime/{bootstrap,first-paint,host/sample,base/offline-delivery,shared/copied-controls}.ts",
     // A widget module, which its registry entry names by tag.
     "{browser,packages/*}/widgets/lf-*.ts",
     "{docs/*,tests/fixtures/packages/*}/widgets/lf-*.js",
@@ -41,6 +41,8 @@ export default {
     // The in-page modules, whose exports `inPage` calls by name (dev/in_page/AGENTS.md).
     "{tests,dev}/in_page/*.ts",
     "examples/**/*.js",
+    // Scripts that a guide has a page copy.
+    "skills/**/*.js",
     // Programs Node, Bun, the Workers runtime and the harnesses run.
     "tests/runtime/*.test.mjs",
     // What Bun preloads for each of them (`.config/bunfig.runtime.toml`).

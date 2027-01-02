@@ -26,20 +26,24 @@
    on every clipped edge keeps its scroll position. DOM measurements and renderer
    nodes never enter the question record.
 
-   "Accept all" accepts each open suggestion by the suggestion's own method, so the log
-   holds one action for each rather than one page-wide answer. */
+   "Accept all" answers each open suggestion, so the log holds one action for each rather
+   than one page-wide answer. */
 
-import { fitsRun } from "../readings/landing-scroll.js";
+import { fitsRun, startShown } from "../readings/landing-scroll.js";
 import { windowHoldsCard } from "../readings/content-layout.js";
 import { offFlow } from "../readings/off-flow.js";
-import { elementById, followDrawn, PageWalk } from "../readings/passages.js";
+import { followDrawn, PageWalk } from "../readings/passages.js";
 import { landingBand, shownBox } from "../dom/geometry.js";
 import { registerPageControl } from "../base/page-controls.js";
-import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js";
+import { type AtomRead, readAtom } from "../base/state-atom.js";
 import { TEXT_BLOCK } from "../state/kernel-facts.js";
 import { enclosingScroller } from "../readings/scroll-containers.js";
 import { SUGGESTION } from "../shared/suggestion.js";
 import { hasSource } from "../state/work/source.js";
+import { newAttempt } from "../state/storage.js";
+import { sourceNodeById } from "../state/widget-output.js";
+import { randomId } from "../base/ids.js";
+import { suggestedChange } from "../readings/addressable-names.js";
 import { focused, focusLost } from "../dom/focus.js";
 import { drawn } from "../dom/focus-targets.js";
 import { paintLocation } from "../readings/target-paint.js";
@@ -56,8 +60,8 @@ import {
   Effect,
   Layer,
   Stream,
-} from "/vendor/effect-ui.js";
-import { under } from "../lib/composed-tree.js";
+} from "/vendor/effect.js";
+import { isWithin } from "../lib/composed-tree.js";
 import { renderedUnder, closestAcross } from "../shared/shadow-tree.js";
 import type { HistoryService } from "../records/history.js";
 import { showHeld } from "../records/thread/deferred-updates.js";
@@ -74,7 +78,7 @@ import type { Question, Task } from "../state/semantic-application.js";
 import type { OpenThread } from "../records/thread/destination.js";
 import { focusForNavigation } from "./anchor-travel.js";
 import { contributionEntries } from "./contributions.js";
-import { AnchorTravel } from "../records/app-services.js";
+import { AnchorTravel, CommandDispatch, Undo } from "../records/app-services.js";
 
 // What the view is handed: a question, which it places, or a task, which it passes by.
 type Item = Question | Task;
@@ -125,18 +129,19 @@ function currentLocationQuestion(get: AtomRead, held = focused(get)) {
   if (!record) return null;
   if (readWork(get).unanswered.some((item) => item.id === record.id)) return record;
   // An answered question is the current location only on an explicit review route: the
-  // question element, or chrome that stands for it from outside it, as a work-list card or
-  // a margin entry does. A widget host can be the document's retargeted focus without
+  // question element, or chrome that stands for it from outside it, as a work-list card
+  // does. A widget host can be the document's retargeted focus without
   // being the question itself; treating that as an arrival would make an ordinary click on
   // a chosen option steal the option's own semantics.
   const item = questionNode(record, scopeFor(held), get);
-  return held === item || (inChrome(held) && !under(held, item)) || hasReviewedFocus()
+  return held === item ||
+    (inChrome(held) && !isWithin(held, item)) ||
+    hasReviewedFocus()
     ? record
     : null;
 }
 /** The node that stands for the question the user is in, or null: what the stamp marks
- *  (`stampQuestionHere`) and Questions' margin entry selects
- *  (annotations/annotation-overlay/margin-projection.js). Read through `get`, it follows
+ *  (`stampQuestionHere`). Read through `get`, it follows
  *  focus, the questions, the elements their ids name (`questionPlace`) and what is drawn
  *  under the node, so a move that carries the focused control out of the question, as
  *  a revision's retained move can with no focus event, reads again. */
@@ -152,9 +157,9 @@ const unansweredIds = () => new Set(readWork(readAtom).unanswered.map(({ id }) =
 // The controls that act for a widget where a surface shows them now: each action its
 // contributions offer, as the margin's Accept and Reject for a suggestion. A widget that
 // draws no box is answered at these (`arrivalFocus`).
-const sourceControls = (source: Element): readonly Element[] =>
+const controlsFor = (widget: Element): readonly Element[] =>
   [...contributionEntries()].flatMap((offered) =>
-    offered.source() === source
+    offered.target === widget
       ? offered.reading.entries.flatMap((entry) =>
           entry.behavior === "status"
             ? []
@@ -180,7 +185,7 @@ function arrivalFocus(record: Item, review: boolean = false, scope?: Element | n
   const target =
     !source || [...item.getClientRects()].some((rect) => rect.width && rect.height)
       ? item
-      : (source.querySelector(QUESTION_CONTROL) ?? sourceControls(source)[0] ?? source);
+      : (source.querySelector(QUESTION_CONTROL) ?? controlsFor(source)[0] ?? source);
   reviewedThrough = review ? target : null;
   return target;
 }
@@ -208,12 +213,13 @@ export function arrivalFocusIn(container: Element) {
 }
 
 // A version that drops the control someone held in a question, with no other of its name
-// (readings/control-name.js), puts them back on the question, by its id. They land on its
+// (readings/control-name.js), or folds it away as it settles the question they answered,
+// puts them back on the question, by its id. They land on its
 // opening: on one of its controls, their next press could choose what they weren't on.
 // Chrome keeps its own focus.
 export function captureQuestionCurrentLocation() {
   const held = focused(readAtom);
-  return inChrome(held) ? null : (currentLocationQuestion(readAtom, held)?.id ?? null);
+  return inChrome(held) ? null : (questionIn(readAtom, held)?.id ?? null);
 }
 
 // Someone the version left in place stays there, though it settled their question.
@@ -258,44 +264,39 @@ const isSuggestion = (
 
 /** "Accept all", a row of the page's controls while a suggestion is open. It accepts them
  *  one at a time, so the log records what was consented to, and accepting the rest after
- *  rejecting one stays honest. */
+ *  rejecting one stays honest. It is one act of the user's, which ⌘Z takes back whole
+ *  (records/undo.js). */
 export const acceptAll = Layer.effectDiscard(
   Effect.gen(function* () {
-    const { openPageThread } = yield* AnchorTravel;
-    const materializeQuestion = materializeWith(openPageThread);
-    const accepting = createStateAtom(false);
-    async function accept() {
-      if (accepting.peek()) return;
-      accepting.set(true);
-      try {
-        // Resolve the current open inventory at activation. A control can survive several
-        // publications and toolbar moves; it never captures an earlier question or DOM node.
-        for (const item of readWork(readAtom).user) {
-          if (!isSuggestion(item)) continue;
-          // It reuses any copy of a message's suggestion already drawn (every copy
-          // dispatches the same action) and materializes only those not built yet, so
-          // it never opens or walks threads that are already on screen.
-          const source =
-            item.thread === null
-              ? questionSource(item)
-              : (elementById(item.source.id) ??
-                (item.message
-                  ? questionSource(item, await materializeQuestion(item, item.message))
-                  : null));
-          (source as (Element & { accept?: () => void }) | null)?.accept?.();
-        }
-      } finally {
-        accepting.set(false);
-      }
+    const { recordWidgetAction } = yield* CommandDispatch;
+    const { retainGesture } = yield* Undo;
+    const registry = yield* AtomRegistry.AtomRegistry;
+    const read: AtomRead = (atom) => registry.get(atom);
+    const open = (get: AtomRead) => get(workAtom).user.filter(isSuggestion);
+    function accept() {
+      // A selection in a suggestion would be made again from the words that stay, and
+      // open the comment box.
+      getSelection()?.removeAllRanges();
+      const act = { id: randomId(), says: "Accepted all suggested changes" };
+      const made = open(read).flatMap(({ source }) => {
+        const children = sourceNodeById(read, source.id)?.children ?? [];
+        const attempt = newAttempt();
+        const answer = recordWidgetAction(source, {
+          verb: "decide",
+          detail: { outcome: "accept" },
+          summary: `Accepted suggested ${suggestedChange(read, children, source.id)}`,
+          attempt,
+        });
+        return answer ? [attempt] : [];
+      });
+      retainGesture(made, { act });
     }
-    const waiting = (get: AtomRead) => get(workAtom).user.filter(isSuggestion).length;
     yield* registered(() =>
       registerPageControl({
         key: "accept-all",
-        label: (get) => `Accept all (${waiting(get)})`,
-        offered: (get) => waiting(get) > 0,
-        disabled: (get) => get(accepting.atom),
-        press: () => void accept(),
+        label: (get) => `Accept all (${open(get).length})`,
+        offered: (get) => open(get).length > 0,
+        press: accept,
       }),
     );
   }),
@@ -376,8 +377,9 @@ export function createQuestionArrival({
     return (
       top >= band.top &&
       (!within || top < band.bottom) &&
+      startShown(region) &&
       (within ||
-        (readable(item) && readable(source) && sourceControls(source).every(readable)))
+        (readable(item) && readable(source) && controlsFor(source).every(readable)))
     );
   }
 
@@ -451,7 +453,7 @@ export function createQuestionArrival({
       source: initialSource,
       landing,
     } = initial;
-    const within = Boolean(from && under(initial.target, from));
+    const within = Boolean(from && isWithin(initial.target, from));
     const moving = landing
       ? departure.plan(landing.where)
       : departure.plan(
@@ -529,8 +531,8 @@ const questionHere = Atom.make(questionNodeHere);
 /** The stamp on the question the user is in, and on each box it shows through
  *  (readings/target-paint.js, `paintLocation`), for as long as a live page stands. The
  *  question is what carries the id captureView writes down and the place the question walk
- *  measures from, while a landing keeps the ring's room at a scroller's edge round each
- *  box it lands on (element-marks.css).
+ *  measures from. Nothing that lays the page out or places a landing may read it, since
+ *  it arrives a frame after the user does.
  *
  *  It is painted from where the user is (`questionNodeHere`) rather than written where
  *  they were put. Rejected: the walk writing it, which then says where the walk left them

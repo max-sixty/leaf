@@ -24,7 +24,7 @@ import { pagePassagesText } from "./page-ops";
 import { activatedLine, diffChanges, fixPage } from "./page-repair";
 import { Presence } from "./presence";
 import { Sessions } from "./sessions";
-import { hookContext } from "./test-helpers";
+import { hookContext, writeServiceRecord } from "./test-helpers";
 import { Thread, threadQuestions } from "./thread";
 import {
   type AgentsEnvCtx,
@@ -1202,6 +1202,12 @@ const testClosedPagesOmitted = Effect.fnUntraced(function* ({ dir }: AgentsEnvCt
   assert.deepStrictEqual(
     yield* readObservations(pClosed, { types: ["turn_end_check"] }),
     [],
+  );
+
+  // A stopped page is still held, but the user can't meet a question there.
+  yield* writeServiceRecord(sibling, 59101, { enabled: false });
+  assert.isNull(
+    yield* (yield* Hooks).cmdFork({ session_id: "s-close", turn_end: true }),
   );
 });
 

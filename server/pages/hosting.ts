@@ -48,7 +48,7 @@ import {
   type RecordCorruptError,
 } from "../platform/refusals";
 import { SignalExit, signalExitCode } from "../platform/run-main";
-import { randomHex, shellQuote } from "../platform/util";
+import { randomHex, shellJoin } from "../platform/util";
 import { withActivatedPage } from "../records/activation";
 import { answerCommand, blockingAnswers, workLists } from "../records/activity";
 import { writeRefusal } from "../records/admission";
@@ -75,6 +75,7 @@ import {
   SERVICE,
   SERVICE_FILE,
   type ServiceLifetime,
+  ServiceLifetimeSchema,
   type ServiceRecord,
   pageOrigin,
   pageUrl,
@@ -98,6 +99,7 @@ import {
 } from "../storage/files";
 import type { LockedRecordError } from "../storage/records";
 import { StateHome, stateHomeRoot } from "../storage/state-home";
+import { keepStateHomeReadme } from "./state-home-readme";
 
 const SpawnAnswerSchema = Schema.Struct({
   url: Schema.optionalKey(Schema.NonEmptyString),
@@ -166,7 +168,7 @@ const takeServerLock = Effect.fnUntraced(function* (canonicalDir: string) {
         new RefusedError({
           reason:
             `a process still holds ${lockPath} and did not stop; ` +
-            `inspect it with \`lsof ${shellQuote(lockPath)}\`, stop it, and retry`,
+            `inspect it with \`${shellJoin("lsof", lockPath)}\`, stop it, and retry`,
         }),
       ),
     ),
@@ -215,15 +217,18 @@ export const endServer = Effect.fn("hosting.endServer")(function* (
   return wasRunning;
 });
 
-/** Summary returned beside a started server's URL. */
+/** The record of a started server, and the summary returned beside its URL. */
 export const serverReading = Effect.fn("hosting.serverReading")(function* (
   pageDir: string,
 ): Effect.fn.Return<
   {
-    readonly page: string;
-    readonly lifetime: string;
-    readonly stop?: string;
-    readonly runtime: unknown;
+    readonly service: ServiceRecord;
+    readonly reading: {
+      readonly page: string;
+      readonly lifetime: string;
+      readonly stop?: string;
+      readonly runtime: unknown;
+    };
   },
   RefusedError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path | PageServices
@@ -238,21 +243,26 @@ export const serverReading = Effect.fn("hosting.serverReading")(function* (
   }
   const lifetime = service.lifetime;
   return {
-    page: canonicalDir,
-    lifetime,
-    ...(lifetime === "persistent"
-      ? { stop: `leaf server stop ${shellQuote(canonicalDir)}` }
-      : {}),
-    runtime: service.runtime,
+    service,
+    reading: {
+      page: canonicalDir,
+      lifetime,
+      ...(lifetime === "persistent"
+        ? { stop: shellJoin("leaf", "server", "stop", canonicalDir) }
+        : {}),
+      runtime: service.runtime,
+    },
   };
 });
 
-/** Summary returned for a started server, including any active sidecar URL. */
+/**
+ * Summary returned for a started server, including any active sidecar URL, which notes
+ * how the user's browser reaches the page where its `url` may not open there.
+ */
 const startedServer = Effect.fn("hosting.startedServer")(function* (
-  pageDir: string,
-  url: string,
-  harness?: HarnessInstance | null,
-  claimed?: boolean,
+  canonicalDir: string,
+  harness: HarnessInstance | null,
+  claimed: boolean,
 ): Effect.fn.Return<
   {
     readonly url: string;
@@ -262,19 +272,32 @@ const startedServer = Effect.fn("hosting.startedServer")(function* (
     readonly stop?: string;
     readonly runtime: unknown;
   },
-  RefusedError | PlatformError.PlatformError,
+  RefusedError | RecordCorruptError | LockedRecordError,
   FileSystem.FileSystem | Path.Path | PageServices | Harnesses
 > {
   const harnesses = yield* Harnesses;
-  const active = harness !== undefined ? harness : yield* harnesses.fromEnv;
-  const sidecar = active !== null ? yield* harnesses.sidecarUrl(active) : null;
+  const pageServices = yield* PageServices;
+  const { service, reading } = yield* serverReading(canonicalDir);
+  const {
+    userUrl: url,
+    tunnel,
+    contained,
+  } = yield* pageServices.pageLinks(
+    pageUrl(canonicalDir, service.host, service.port, yield* pageServices.hostKey),
+    service,
+  );
+  if (tunnel !== undefined) {
+    yield* noteFindings(agentFindings.linkMayNeedTunnel(url, tunnel));
+  } else if (contained) {
+    yield* noteFindings(agentFindings.linkInContainer(canonicalDir, url, service.port));
+  }
+  const sidecar = harness !== null ? yield* harnesses.sidecarUrl(harness) : null;
   if (sidecar !== null) {
     yield* noteFindings(agentFindings.sidecarHandoff(sidecar));
   }
-  if (claimed === true && active !== null) {
-    yield* harnesses.openPreview(active, url).pipe(Effect.ignore);
+  if (claimed && harness !== null) {
+    yield* harnesses.openPreview(harness, url).pipe(Effect.ignore);
   }
-  const reading = yield* serverReading(pageDir);
   return {
     url,
     ...(sidecar !== null ? { sidecar_url: sidecar } : {}),
@@ -544,8 +567,8 @@ export const cmdClose = Effect.fn("hosting.cmdClose")(function* (
           reason:
             `${ownTasks.length} open task${ownTasks.length !== 1 ? "s" : ""}: ${named}. ` +
             "End each before closing with " +
-            '`leaf task status <page> <id> done --text "<where the result is>"`, or ' +
-            '`leaf task status <page> <id> dropped --text "<why>"`.',
+            `\`${shellJoin("leaf", "task", "status", canonicalDir)} <id> done --text "<where the result is>"\`, or ` +
+            `\`${shellJoin("leaf", "task", "status", canonicalDir)} <id> dropped --text "<why>"\`.`,
         });
       }
       return { session: resolved?.claim.id ?? null };
@@ -608,14 +631,15 @@ export const cmdRelease = Effect.fn("hosting.cmdRelease")(function* (
   return result;
 });
 
-export interface ManagedServerOptions {
-  readonly host: string;
-  readonly bind: string;
-  readonly port?: number | undefined;
-  readonly lifetime: ServiceLifetime;
+export const ManagedServerOptionsSchema = Schema.Struct({
+  host: Schema.String,
+  bind: Schema.String,
+  port: Schema.optionalKey(Schema.Int),
+  lifetime: ServiceLifetimeSchema,
   /** The server id this start replaces; a page stopped or served anew since is left alone. */
-  readonly replaces?: string | undefined;
-}
+  replaces: Schema.optionalKey(Schema.String),
+});
+export type ManagedServerOptions = typeof ManagedServerOptionsSchema.Type;
 
 export interface ManagedServerHandle extends PageServerHandle {
   /** Wait until `service.json` stop/replacement, orphan timeout, or shutdown ends the server. */
@@ -652,6 +676,12 @@ export const knownPages = Effect.fn("hosting.knownPages")(function* () {
   );
 });
 
+/** The Leaf this process serves with, as it was when the process read it. */
+export const servingLeaf = Effect.gen(function* () {
+  const { producer } = yield* ServingRuntime;
+  return { ...(yield* producer), path: yield* pluginRoot() };
+});
+
 /**
  * Start a managed durable `PageServer` inside the caller's `Scope`:
  * acquires `server.lock` writing `serverId`, writes `service.json`, starts
@@ -662,6 +692,8 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
   function* (
     pageDir: string,
     serviceOptions: ManagedServerOptions,
+    /** The session whose process this is, where it is one. */
+    session?: string,
   ): Effect.fn.Return<
     ManagedServerHandle,
     RefusedError | ServerSupersededError | RecordCorruptError | LockedRecordError,
@@ -693,9 +725,9 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
     >();
     const canonicalDir = yield* canonicalPath(pageDir);
     const token = yield* pageServices.hostKey;
-    const runtimeInfo = yield* installProvenance({ includePath: true });
+    const runtimeInfo = yield* servingLeaf;
 
-    const { spawnObserved } = yield* makeObservedSpawner(
+    const spawnObserved = yield* makeObservedSpawner(
       yield* ChildProcessSpawner.ChildProcessSpawner,
     );
     const pressDeps = yield* Effect.context<
@@ -873,6 +905,7 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
             lifetime: serviceOptions.lifetime,
             runtime: { ...runtimeInfo, protocol: KERNEL_PROTOCOL },
             serverId,
+            ...(session !== undefined ? { session } : {}),
           });
         }),
       );
@@ -914,6 +947,7 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
       delivery.retireGoneDeliveries.pipe(Effect.asVoid, Effect.ignore),
       scope,
     );
+    yield* Effect.forkIn(keepStateHomeReadme.pipe(Effect.ignore), scope);
 
     // Starting leaves code that won't run again, which the engine otherwise keeps for as
     // long as the server runs. Deprecated in Bun, whose `gc` doesn't free it.
@@ -963,7 +997,9 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
 );
 
 /**
- * Spawn a detached managed `PageServer` (`leaf server _serve`).
+ * Serve `pageDir` from the process of the session that holds it (`session-process.ts`).
+ * One that no session holds gets a process of its own, as does one served from a checkout
+ * with uncommitted changes, which then runs the code as it is now.
  */
 const spawnDetachedServer = Effect.fn("hosting.spawnDetachedServer")(function* (
   pageDir: string,
@@ -972,14 +1008,18 @@ const spawnDetachedServer = Effect.fn("hosting.spawnDetachedServer")(function* (
 ): Effect.fn.Return<
   string | undefined,
   RefusedError | StillStartingError | PlatformError.PlatformError,
-  ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem | Path.Path
+  ChildProcessSpawner.ChildProcessSpawner | Claims | FileSystem.FileSystem | Path.Path
 > {
   const pathService = yield* Path.Path;
   const canonicalDir = yield* canonicalPath(pageDir);
   const rootDir = yield* pluginRoot();
+  const holder =
+    (yield* installProvenance()).dirty === true
+      ? null
+      : yield* (yield* Claims).holder(canonicalDir);
   const spec = leafServerSpawnSpec(rootDir, pathService, [
     "server",
-    "_serve",
+    ...(holder === null ? ["_serve"] : ["_session", holder.claim.id]),
     canonicalDir,
     JSON.stringify(service),
   ]);
@@ -1131,7 +1171,6 @@ export const startPage = Effect.fn("hosting.startPage")(function* <R = never>(
   const lifetime: ServiceLifetime =
     options?.lifetime ??
     (claim === null ? "persistent" : (existing?.lifetime ?? "session"));
-  const token = yield* pageServices.hostKey;
 
   if (claim !== null) {
     if (harness !== null) {
@@ -1169,24 +1208,20 @@ export const startPage = Effect.fn("hosting.startPage")(function* <R = never>(
     yield* requireLayerRecord(canonicalDir);
   }
 
-  let url: string;
-  if (sameServer && running !== undefined) {
-    if (switches) {
-      yield* withServiceLock(
-        canonicalDir,
-        Effect.gen(function* () {
-          const latest = yield* pageServices.readService(canonicalDir);
-          if (latest?.enabled && latest.serverId === running.serverId) {
-            yield* pageServices.writeService(canonicalDir, {
-              ...latest,
-              lifetime,
-            });
-          }
-        }),
-      );
-    }
-    url = pageUrl(canonicalDir, running.host, running.port, token);
-  } else {
+  if (switches) {
+    yield* withServiceLock(
+      canonicalDir,
+      Effect.gen(function* () {
+        const latest = yield* pageServices.readService(canonicalDir);
+        if (latest?.enabled && latest.serverId === running.serverId) {
+          yield* pageServices.writeService(canonicalDir, {
+            ...latest,
+            lifetime,
+          });
+        }
+      }),
+    );
+  } else if (!sameServer) {
     const serviceOpts: ManagedServerOptions = {
       host: access.host,
       bind: access.bind,
@@ -1199,20 +1234,17 @@ export const startPage = Effect.fn("hosting.startPage")(function* <R = never>(
             .serve(canonicalDir, serviceOpts)
             .pipe(Effect.catchTag("ServerSupersededError", () => Effect.undefined))
         : yield* spawnDetachedServer(canonicalDir, serviceOpts, options?.deadline);
-    if (spawned !== undefined) {
-      url = spawned;
-    } else {
-      const winner = yield* awaitStartingWinner(canonicalDir, options?.deadline);
-      if (winner === undefined) {
-        return yield* new RefusedError({
-          reason: `${canonicalDir}'s server was stopped or replaced while starting`,
-        });
-      }
-      url = pageUrl(canonicalDir, winner.host, winner.port, token);
+    if (
+      spawned === undefined &&
+      (yield* awaitStartingWinner(canonicalDir, options?.deadline)) === undefined
+    ) {
+      return yield* new RefusedError({
+        reason: `${canonicalDir}'s server was stopped or replaced while starting`,
+      });
     }
   }
 
-  return yield* startedServer(canonicalDir, url, harness, claim !== null);
+  return yield* startedServer(canonicalDir, harness, claim !== null);
 });
 
 /**
@@ -1279,7 +1311,8 @@ export const revivePage = Effect.fn("hosting.revivePage")(function* (
         reason: `${canonicalDir} was stopped, or no session holds it; not reviving`,
       });
     }
-    return yield* restartServer(canonicalDir, service, options?.deadline);
+    const url = yield* restartServer(canonicalDir, service, options?.deadline);
+    return url && (yield* pageServices.pageLinks(url, service)).userUrl;
   });
 
   return yield* effect.pipe(
@@ -1309,6 +1342,7 @@ export const movePageServer = Effect.fn("hosting.movePageServer")(function* (
   | FileSystem.FileSystem
   | Path.Path
   | PageServices
+  | Claims
   | ChildProcessSpawner.ChildProcessSpawner
 > {
   const pageServices = yield* PageServices;

@@ -22,6 +22,7 @@ import type * as Keyboard from "../../in_page/keyboard.ts";
 import type * as Reader from "../../in_page/reader.ts";
 import type * as RenderCheck from "../../in_page/render_check.ts";
 import type * as RenderControls from "../../in_page/render_controls.ts";
+import type * as RenderFloatingPanel from "../../in_page/render_floating_panel.ts";
 import type * as RenderedWords from "../../in_page/rendered_words.ts";
 import type * as Rest from "../../in_page/rest.ts";
 import type * as RestoreCases from "../../in_page/restore_cases.ts";
@@ -57,6 +58,9 @@ import {
 } from "../harness/watches.ts";
 
 const aimsInPage = inPage<typeof Aims>("tests/in_page/aims.js");
+const floatingPanelInPage = inPage<typeof RenderFloatingPanel>(
+  "tests/in_page/render_floating_panel.js",
+);
 const focusInPage = inPage<typeof Focus>("tests/in_page/focus.js");
 const focusRingsInPage = inPage<typeof FocusRings>("dev/in_page/focus_rings.js");
 const keyboardInPage = inPage<typeof Keyboard>("tests/in_page/keyboard.js");
@@ -146,7 +150,7 @@ async function isLeafFrame(frame: Frame): Promise<boolean> {
 const REST_SECONDS = 5;
 
 /** Prepare a `stillPage` and its Leaf frames for a reading: rendered, focus released,
- *  pointer off controls, and arrival notices retired. */
+ *  pointer off controls, arrival notices retired, and any standing status shown. */
 async function leftAlone(page: Page): Promise<void> {
   const prepareChildren = async (parent: Frame): Promise<void> => {
     for (const frame of parent.childFrames()) {
@@ -169,9 +173,12 @@ async function leftAlone(page: Page): Promise<void> {
   await prepareChildren(page.mainFrame());
   await focusInPage.call("releaseFocus", page);
   await page.mouse.move(2, 300);
+  // A status that asks the user to act takes the icon's pill once it has lasted
+  // `NOTICE_MS`, and then stands there.
+  await page.clock.runFor(await floatingPanelInPage.call("noticeMs", page));
   const deadline = Date.now() + SERVED_TIMEOUT_MS;
   const notice =
-    ".lf-floating-panel :is([data-lf-says='notice'], .lf-fp-peek[data-lf-shown])";
+    ".lf-floating-panel :is([data-lf-says='notice'], .lf-fp-peek[data-lf-kind='notice'])";
   while (true) {
     let anyNotice = false;
     for (const frame of page.frames()) {

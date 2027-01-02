@@ -42,8 +42,8 @@
  * that has held a page. An organization can also refuse the module whole
  * (`allowManagedModsOnly`).
  * Then nothing here runs, and `LEAF_DELIVERS`, which the module sets while it delivers
- * (`announce`), is missing: the watch stands down, and the page's server messages the idle
- * session, naming the command that hands the input over (`Wake.inputLine`).
+ * (`announce`), is missing: every watch but a resume's stands down, and the page's server
+ * messages the idle session, naming the command that hands the input over (`Wake.inputLine`).
  *
  * Running every launch here lets one owner see each fail, so a broken launcher is
  * reported once rather than at every prompt, step and turn's end.
@@ -94,8 +94,8 @@
  * to any other file, Leaf's server included, leaves the instance and its follower
  * running the code they started with, through `/reload-plugins` and
  * `/reload-plugins --force` too (measured at 2.1.332).
- * It neither watches nor wakes the session: `hooks.json`'s background Stop and prompt
- * registrations keep the watch between turns, the one launch Claude Code makes itself.
+ * It neither watches nor wakes the session: `hooks.json`'s background Stop, prompt and
+ * resume registrations keep the watch between turns, the one launch Claude Code makes itself.
  * Claude Code shows nothing of such a hook's failure (measured at 2.1.335), and a
  * broken launcher fails the module's own hooks at the same events, which pause Leaf.
  * A watch here would wake with a prompt, which
@@ -360,6 +360,9 @@ async function noticeLeaf($: EngineInterface) {
 // (which launch, and why) until that launch works, and how many times the launches have
 // started over, which dates each one's result.
 let paused = false;
+// Whether that failure found this copy of Leaf deleted, as removing the plugin does, so
+// that no later message can work.
+let removed = false;
 // Why the module can't run in this session at all, in the band's words.
 let unable = "";
 let reported: { by: string; why: string } | undefined;
@@ -472,6 +475,12 @@ function pause($: EngineInterface, by: string, why: string, said = `${by} ${why}
   }
   if (paused) return;
   paused = true;
+  removed = false;
+  // The file the launcher looks for, since cleaning up a replaced copy can leave only it.
+  $.fs.stat(`${$.plugin.root}/server/platform/start.js`).catch(() => {
+    removed = true;
+    $.ui.invalidate("ui.render");
+  });
   void announce($);
   void stopFollower();
   show($, []);
@@ -599,7 +608,7 @@ async function deliver(
   signal: AbortSignal | undefined,
   carried: readonly string[] = [],
   during?: typeof turning,
-  ending: { readonly turn_cut?: true } = {},
+  ending: { readonly turn_cut?: true; readonly ended_at?: number } = {},
 ) {
   if (stopped(event)) return;
   const run = Promise.all([payloadOf($, event, during), handing]).then(([payload]) =>
@@ -980,6 +989,10 @@ const running = new Map<string, { tool: string; input: Record<string, string> }>
 // The arguments of a call a fork's prompt names, each cut to a line's worth.
 const NAMED = ["command", "description", "file_path", "pattern", "url", "prompt"];
 
+// The signal of the turn's latest call, which Claude Code aborts when the user presses Esc
+// or answers No at the call's permission prompt, or presses Esc at a question.
+let calling: AbortSignal | undefined;
+
 /** Make the completion `request`, as Leaf wrote it, on the session's own model client
  * (`server/agents/completions.ts`, whose header says how the request reaches the
  * module), and what it came to: the text or why there is none, with its usage. */
@@ -1075,7 +1088,12 @@ export const register: Register = (on, options) => {
     },
     async ($, e, next) => {
       const payload = await payloadOf($, "PreToolUse");
-      await hook($, ["hook", "--harness", "claude-code"], payload, next.signal);
+      await hook(
+        $,
+        ["hook", "--harness", "claude-code", "--before-leaf"],
+        payload,
+        next.signal,
+      );
       return next(e);
     },
   );
@@ -1093,6 +1111,7 @@ export const register: Register = (on, options) => {
       const value = (e as Record<string, unknown>)[name];
       if (typeof value === "string") input[name] = value.slice(0, 300);
     }
+    calling = next.signal;
     running.set(e.tool_use_id, { tool: e.tool, input });
     let result;
     try {
@@ -1114,6 +1133,7 @@ export const register: Register = (on, options) => {
   on("turn.start", ($, e, next) => {
     if (e.agentId !== undefined) return next(e);
     turning = turnOf($);
+    calling = undefined;
     void sessionOf($).then((session) => follow($, session));
     return next(e);
   });
@@ -1132,6 +1152,10 @@ export const register: Register = (on, options) => {
     }
     const during = turning;
     turning = undefined;
+    // Where the user stops the turn at a call, Claude Code gives the reason as an answer
+    // with no words (measured at 2.1.358), as it does where the model's last message has
+    // none. A call can also be cancelled in a turn that goes on to an answer.
+    const answered = e.reason === "answer" && !(calling?.aborted && e.answer === "");
     // The hook takes its place before anything is awaited, since Claude Code goes on at
     // once to a prompt queued behind the turn.
     const stopped = deliver(
@@ -1140,18 +1164,25 @@ export const register: Register = (on, options) => {
       undefined,
       [],
       during,
-      e.reason === "error" || e.reason === "refusal" ? { turn_cut: true } : {},
+      // A turn cut short says when, since a prompt queued behind it makes the session
+      // busy again at once.
+      answered
+        ? {}
+        : {
+            ended_at: Date.now() / 1000,
+            ...(e.reason === "aborted" ? {} : { turn_cut: true }),
+          },
     );
     const completed = await next(e);
     rename($);
     const session = await sessionOf($);
     await stopped;
     follow($, session);
-    // Only a turn the model answered: an interrupted one has no reply to read.
+    // Only a turn the model answered: one cut short has no reply to read.
     // Leaf, not the band, says whether the session holds a page: the band may not
     // yet list one the turn's last command claimed, and `--if-claimed` returns early
     // for a session holding none.
-    if (e.reason === "answer") void turnEnded($, session);
+    if (answered) void turnEnded($, session);
     return completed;
   });
 
@@ -1182,7 +1213,9 @@ export const register: Register = (on, options) => {
           { color: "warning" },
           unable
             ? `Leaf · ${unable}`
-            : "Leaf paused · Tries again at your next message or /reload-plugins.",
+            : removed
+              ? "Leaf was updated or removed · Run /reload-plugins."
+              : "Leaf paused · Tries again at your next message or /reload-plugins.",
         ),
         beneath,
       ) as RenderElement;

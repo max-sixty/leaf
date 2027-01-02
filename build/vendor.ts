@@ -54,6 +54,7 @@ interface BundleSpec extends Omit<BuildOptions, "entryPoints" | "metafile" | "wr
   readonly adapt?: readonly Adaptation[];
   readonly inlined?: readonly string[];
   readonly notice?: string;
+  readonly licenses?: Readonly<Record<string, string>>;
 }
 
 interface BrowserRegistryFile {
@@ -137,15 +138,16 @@ export function adapt(adaptations: readonly Adaptation[]): Plugin {
 }
 
 /**
- * Takes each Effect module that Effect UI's bundle exports whole from that bundle, so the
- * inspector reads the roots the page mounted and ships only the modules the page lacks.
+ * Takes each Effect module that the page's one Effect exports whole from that bundle, so
+ * the inspector reads the roots the page mounted and ships only the modules the page
+ * lacks.
  */
 const sharedEffect: Plugin = {
   name: "leaf-shared-effect",
   setup(builder) {
     builder.onLoad({ filter: /\/effect\/dist\/.*\.js$/ }, async ({ path: at }) => {
       const module = (await import(at)) as object;
-      const shared = Object.entries(await import("./entries/effect-ui/entry.ts")).find(
+      const shared = Object.entries(await import("./entries/effect/entry.ts")).find(
         ([, each]) => each === module,
       );
       if (!shared) return undefined;
@@ -153,7 +155,7 @@ const sharedEffect: Plugin = {
       // Bound under names of their own, since Effect exports some reserved words.
       return {
         contents:
-          `import { ${shared[0]} as shared } from "/vendor/effect-ui.js";\n` +
+          `import { ${shared[0]} as shared } from "/vendor/effect.js";\n` +
           `const { ${names.map((name, i) => `${name}: _${i}`).join(", ")} } = shared;\n` +
           `export { ${names.map((name, i) => `_${i} as ${name}`).join(", ")} };`,
       };
@@ -363,12 +365,19 @@ const codemirrorAdaptations = (fullViewport = false): Adaptation[] => [
   },
 ];
 
+// rrweb ships its license at the root of its repository alone.
+const rrwebLicenses = Object.fromEntries(
+  ["@rrweb/record", "@rrweb/replay", "@rrweb/types", "@rrweb/utils"]
+    .concat("rrweb", "rrweb-snapshot")
+    .map((name) => [name, input("entries/rrweb/LICENSE.txt")]),
+);
+
 /**
  * Each bundle, by name. A row's `out` is its first output, which names the bundle's
  * license notices. A row gives esbuild its entry points, and may add `adapt`ations and
  * esbuild options, name in `inlined` the packages a prebuilt input carries inside it,
- * which no input names (`bundledPackages`), and in `notice` the license file of an
- * input no package ships.
+ * which no input names (`bundledPackages`), in `notice` the license file of an input no
+ * package ships, and in `licenses` the license file of each package that ships none.
  */
 const bundles = {
   // Browser-native DOM rasterization, loaded only when capturing a page region.
@@ -385,6 +394,17 @@ const bundles = {
   // absolute offsets from the grid, and keeps its `grid-area`, from which a browser
   // measures those offsets instead, so it is drawn off the picture. The edit drops the
   // area as it pins the box. Remove it once a release does.
+  //
+  // Works around SnapDOM 3.11.1: a capture makes Chrome report a diff's lines as not
+  // drawn for a frame, so a comment box anchored to one stands at the window's corner.
+  // SnapDOM forces each `content-visibility: auto` box near the crop to `visible` while
+  // it clones, then puts the old style back. Chrome then treats the box as newly `auto`
+  // and, in the next frame's animation callbacks, reports its contents skipped
+  // (`checkVisibility`) though they are painted. The edit forces only a box whose
+  // contents the browser is skipping, read from its first child, so a box on screen is
+  // never touched. WebKit can leave an `auto` box's contents out of an SVG image, so the
+  // other edit draws the box's copy `visible`, as SnapDOM's own forcing would have. Remove
+  // both once a release leaves drawn boxes alone.
   snapdom: () => ({
     out: `${assets}/vendor/snapdom.esm.js`,
     entryPoints: [input("entries/snapdom/entry.mjs")],
@@ -399,6 +419,14 @@ const bundles = {
           [
             'c.style.position="absolute",c.style.left=`${B}px`',
             'c.style.position="absolute",c.style.gridArea="auto",c.style.left=`${B}px`',
+          ],
+          [
+            '==="auto"&&o.push(Jf(i,[["content-visibility","visible"]]))',
+            '==="auto"&&!i.firstElementChild?.checkVisibility({contentVisibilityAuto:!0})&&o.push(Jf(i,[["content-visibility","visible"]]))',
+          ],
+          [
+            "if(p.__bgClipTextFix&&e&&e.style&&(",
+            'if(p["content-visibility"]==="auto"&&e.style?.setProperty("content-visibility","visible","important"),p.__bgClipTextFix&&e&&e.style&&(',
           ],
         ],
       },
@@ -453,9 +481,9 @@ const bundles = {
   // Works around Effect: a drag past a scroller's edge stops scrolling it.
   //   `sortableDrag.js`: `scrollNear` scrolls only what the pointer stands inside. The
   //   edits read a pointer past an edge as on it. Removed by Effect doing so (not filed).
-  "effect-ui": () => ({
-    out: `${assets}/vendor/effect-ui.js`,
-    entryPoints: [input("entries/effect-ui/entry.ts")],
+  effect: () => ({
+    out: `${assets}/vendor/effect.js`,
+    entryPoints: [input("entries/effect/entry.ts")],
     conditions: ["production"],
     adapt: [
       {
@@ -560,6 +588,13 @@ const bundles = {
     banner: {
       js: `/*! effect ${version("effect")} — MIT — https://github.com/Effect-TS/effect */`,
     },
+  }),
+
+  // The names of it that pages and packages import, each passed on from that one copy.
+  "effect-ui": () => ({
+    out: `${assets}/vendor/effect-ui.js`,
+    entryPoints: [input("entries/effect-ui/entry.ts")],
+    external: ["/vendor/effect.js"],
   }),
 
   // The Markdown parser bundle, including its task-list extension.
@@ -676,7 +711,7 @@ const bundles = {
     out: `${assets}/vendor/effect-ui-devtools.js`,
     entryPoints: [input("entries/effect-ui-devtools/entry.mjs")],
     conditions: ["production"],
-    external: ["/vendor/effect-ui.js"],
+    external: ["/vendor/effect.js"],
     plugins: [sharedEffect],
     adapt: [
       {
@@ -697,6 +732,93 @@ const bundles = {
     entryPoints: [input("entries/photoswipe/entry.mjs")],
     loader: { ".css": "text" },
     banner: { js: `/*! PhotoSwipe ${version("photoswipe")} — MIT — photoswipe.com */` },
+  }),
+
+  // What the page drew, recorded as it changes (runtime/host/recorder.ts), and played by
+  // the player in `entries/rrweb/player.ts` (runtime/panel/page-views/playback.ts). The
+  // recorder loads with every page a local Leaf serves, once it has shown, and the player
+  // only as a playback opens.
+  //
+  // Works around rrweb 2.4.2: a closed shadow root is recorded as an empty host. Leaf's
+  // comment field keeps its words in one (annotations/composing/text-field.ts), which the
+  // edit reads through `readClosedRoots`.
+  //
+  // Works around rrweb 2.4.2: a field the user emptied is recorded with its `value`
+  // attribute, unmasked, since only a field with words in it is masked. The edit records
+  // what the field holds, so a secret the page wrote there stays out.
+  //
+  // Works around rrweb 2.4.2: in Safari the recorder leaves two hidden frames in the page,
+  // for DOM methods no script has replaced. Leaf replaces none, so the edit has rrweb use
+  // the page's own.
+  //
+  // Works around rrweb 2.4.2: it reads the document of every frame as it loads. In Chromium
+  // that breaks a page of this origin, whose scripts then find that its root element is no
+  // `HTMLElement`, and WebKit logs a console error for each sandboxed frame. No option
+  // stops it, so the edits leave every frame's document unread. One of this origin records
+  // empty, without its `srcdoc`, which may hold a password.
+  //
+  // Works around rrweb 2.4.2: a picture asks every element for its scroll position, and the
+  // question lays out all that `content-visibility` has left alone, so a long diff froze as
+  // it opened. The edit asks only what the browser has rendered, so a picture leaves out
+  // where a box it skips was scrolled to.
+  "rrweb-record": () => ({
+    out: `${assets}/vendor/rrweb-record.esm.js`,
+    entryPoints: [input("entries/rrweb/record.ts")],
+    inlined: ["rrweb", "@rrweb/utils", "rrweb-snapshot", "base64-arraybuffer"],
+    licenses: rrwebLicenses,
+    banner: { js: `/*! rrweb ${version("@rrweb/record")} — MIT — rrweb.io */` },
+    adapt: [
+      {
+        file: /@rrweb\/record\/dist\/record\.js$/,
+        edits: [
+          [
+            'return getUntaintedAccessor("Element", n, "shadowRoot");',
+            'return getUntaintedAccessor("Element", n, "shadowRoot") ?? closedRootOf(n);',
+          ],
+          [
+            'attributes.type !== "button" && value) attributes.value',
+            'attributes.type !== "button" && (value || attributes.value)) attributes.value',
+          ],
+          ["if (isUntaintedAccessors && isUntaintedMethods) {", "{"],
+          [
+            "if (!newlyAddedElement) {\n\t\tif (n.scrollLeft)",
+            "if (!newlyAddedElement && n.checkVisibility({ contentVisibilityAuto: true })) {\n\t\tif (n.scrollLeft)",
+          ],
+          ["!!iframe.contentDocument && !iframe.matches(", "!iframe.matches("],
+          ['target.hasAttribute("src") && target.contentDocument)', "false)"],
+          ["if (!n.contentDocument) attributes.rr_src", "attributes.rr_src"],
+          [
+            'if (!target.contentDocument) attributeName = "rr_src"',
+            'if (true) attributeName = "rr_src"',
+          ],
+          ["onceIframeLoaded(n, () => {", "if (false) onceIframeLoaded(n, () => {"],
+          [
+            "export { record };",
+            "let closedRootOf = () => null;\n" +
+              "const readClosedRoots = (read) => { closedRootOf = read; };\n" +
+              "export { record, readClosedRoots };",
+          ],
+        ],
+      },
+    ],
+  }),
+  "rrweb-replay": () => ({
+    out: `${assets}/vendor/rrweb-replay.esm.js`,
+    entryPoints: [input("entries/rrweb/player.ts")],
+    loader: { ".css": "text" },
+    inlined: [
+      "rrweb",
+      "@rrweb/utils",
+      "rrweb-snapshot",
+      "@xstate/fsm",
+      "base64-arraybuffer",
+      "mitt",
+      "nanoid",
+      "picocolors",
+      "postcss",
+    ],
+    licenses: rrwebLicenses,
+    banner: { js: `/*! rrweb ${version("@rrweb/replay")} — MIT — rrweb.io */` },
   }),
 
   // Pele owns Mermaid parsing and rendering. Keep every diagram family in one
@@ -876,9 +998,11 @@ const bundles = {
 
   // Share one Shiki engine between code blocks and Pierre, loading grammars only for
   // languages the page draws. Static imports share embedded grammars; the runtime's
-  // loader map (`syntaxLoaders`) names each registry language's entry point.
+  // loader map (`syntaxLoaders`) names each registry language's entry point. The npm
+  // package of grammars leaves out the licence of those it copies from VS Code.
   syntax: () => ({
     out: `${assets}/vendor/syntax.esm.js`,
+    notice: input("entries/syntax/vscode-grammars.LICENSE.txt"),
     entryPoints: {
       "syntax.esm": input("entries/syntax/entry.mjs"),
       ...Object.fromEntries(
@@ -922,6 +1046,19 @@ const bundles = {
         ],
       },
     ],
+  }),
+
+  // The maths font a formula falls back on where the computer has none
+  // (`runtime/shared/formulas.ts`), a file of its own so that only that computer
+  // downloads it. This is STIX Two Math 2.13 b171 as its makers publish it
+  // (`fonts/static_ttf_woff2/STIXTwoMath-Regular.woff2` at their tag `v2.13b171`), since
+  // the npm package leaves out its alternate glyphs and some of the pieces that stretch
+  // a bracket. No package ships it whole, so the committed file is its own source.
+  "stix-two-math": () => ({
+    out: `${assets}/vendor/stix-two-math.woff2`,
+    entryPoints: [`${assets}/vendor/stix-two-math.woff2`],
+    notice: input("entries/stix-two-math/LICENSE.txt"),
+    loader: { ".woff2": "copy" },
   }),
 
   // DOMPurify reads the HTML an agent's message holds (records/thread/messages.js).
@@ -1310,13 +1447,15 @@ const localDate = (x) => (typeof x === "string" ? parse(x) : coerceDate(x));
   }),
 } satisfies Record<string, () => BundleSpec>;
 
-/** One bundle's outputs, its license notices last, keyed by repository path. */
+/** One bundle's outputs, keyed by repository path, with the license notices of any
+ * packages it carries last. */
 async function bundle(spec: BundleSpec): Promise<Map<string, Buffer>> {
   const {
     out,
     adapt: adaptations = [],
     inlined,
     notice,
+    licenses,
     plugins = [],
     ...options
   } = spec;
@@ -1347,11 +1486,14 @@ async function bundle(spec: BundleSpec): Promise<Map<string, Buffer>> {
   );
   for (const [name, bytes] of outputs)
     if (name.endsWith(".js")) checkModule(bytes.toString(), name);
+  // A bundle that only passes another's names on carries nothing to credit.
+  const packages = bundledPackages(result.metafile, root, inlined);
+  if (!packages.length && !notice) return outputs;
   const title = path.posix.basename(out).split(".")[0] ?? path.posix.basename(out);
   outputs.set(
     `${path.posix.dirname(out)}/${title}.LICENSES.txt`,
     Buffer.from(
-      licenseNotices(title, bundledPackages(result.metafile, root, inlined)) +
+      licenseNotices(title, packages, licenses) +
         (notice ? `\n${readFileSync(notice, "utf8")}` : ""),
     ),
   );
@@ -1393,8 +1535,7 @@ async function syntaxLoaders(): Promise<Buffer> {
 }
 
 /** Effect UI adaptations shared between the browser vendor build and runtime tests. */
-export const effectUiAdaptations = (): readonly Adaptation[] =>
-  bundles["effect-ui"]().adapt;
+export const effectUiAdaptations = (): readonly Adaptation[] => bundles.effect().adapt;
 
 const isThirdPartySpecifier = (specifier: string): boolean =>
   specifier !== "bun" && !specifier.startsWith("bun:") && !isBuiltin(specifier);
@@ -1751,6 +1892,7 @@ export function vendorTypePaths(): Record<string, string[]> {
   const paths: Record<string, string[]> = {};
   for (const create of Object.values(bundles)) {
     const { out, entryPoints } = create();
+    if (!out.endsWith(".js")) continue;
     if (Array.isArray(entryPoints)) {
       paths[`/vendor/${path.basename(out)}`] = [...entryPoints];
       continue;

@@ -9,7 +9,9 @@
  * new check advises until its author names one. Choosing the severity where a check
  * builds its finding, as a later change may be tempted to, lets a check refuse by
  * default without saying what it protects, and lets one code refuse at one door and
- * advise at another.
+ * advise at another. The exception is what an update of Leaf can break on a page nobody
+ * has changed, a declared key Leaf doesn't know or a script no browser could load: it
+ * refuses a change to the page, and not a revision that is already live (`checkSource`).
  */
 import {
   Clock,
@@ -35,7 +37,7 @@ export const SourceFindingSchema = Schema.Struct({
 }).annotate({ identifier: "SourceFinding" });
 export type SourceFinding = typeof SourceFindingSchema.Type;
 
-export const StructuredFindingSchema = Schema.Struct({
+const StructuredFindingSchema = Schema.Struct({
   code: Schema.String,
   severity: Schema.Literals(["error", "warning"]),
   refuses: Schema.Boolean,

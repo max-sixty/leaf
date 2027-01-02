@@ -33,7 +33,6 @@ import {
   Command,
   Effect,
   Html,
-  HtmlSubscription,
   Mount,
   Queue,
   Schema,
@@ -53,14 +52,14 @@ import {
   drawnFrom,
   holdPlace,
   motion,
-  named,
+  contentLabel,
   phrasing,
   type readAtom,
   readWork,
   shownWindow,
   sourceById,
 } from "/runtime/leaf.js";
-import { actionPress, offerAttributes, radioGroup } from "/runtime/lib/controls.js";
+import { buttonView, controlAttributes, radioGroup } from "/runtime/lib/controls.js";
 import { keepsFocus } from "/runtime/lib/effect-helpers.js";
 import { renderInline, type Inline } from "/runtime/lib/inline.js";
 import { plainClick } from "/runtime/lib/keys.js";
@@ -70,6 +69,7 @@ import {
   elementChildren,
   walkSourceElements,
 } from "/runtime/lib/source-nodes.js";
+import { nextTurn, ofTooltip, OpenTooltips } from "/runtime/lib/tooltip.js";
 
 const Depth = Schema.Literals(["skim", "read", "all"]);
 type Depth = typeof Depth.Type;
@@ -275,7 +275,7 @@ const outermostSourceHeadingNames = (
     const r = Number(node.tag[1]);
     if (r <= top) {
       top = r;
-      const inline = named(get, node);
+      const inline = contentLabel(get, node);
       if (inline) names.push(inline);
     }
   }
@@ -579,8 +579,16 @@ function positions(blocks: readonly Element[]) {
   return at;
 }
 
-function glide(blocks: readonly Element[], before: ReadonlyMap<Element, BlockSpan>) {
+function glide(
+  host: HTMLElement,
+  blocks: readonly Element[],
+  before: ReadonlyMap<Element, BlockSpan>,
+) {
   const duration = motionTime("--lf-motion-fold");
+  // No block here anchors the page's scroll while it glides. WebKit goes on following one
+  // it had anchored to if only the gliding block asks (browser-support.md, "Scroll
+  // anchoring to a moving block in WebKit").
+  motion(host, [{ overflowAnchor: "none" }, { overflowAnchor: "none" }], duration);
   const window = shownWindow();
   for (const [node, box] of positions(blocks)) {
     if (box.bottom < window.top || box.top > window.bottom) continue;
@@ -589,10 +597,7 @@ function glide(blocks: readonly Element[], before: ReadonlyMap<Element, BlockSpa
     else if (Math.abs(was - box.top) >= 1)
       motion(
         node,
-        [
-          { translate: `0 ${was - box.top}px`, overflowAnchor: "none" },
-          { translate: "0 0", overflowAnchor: "none" },
-        ],
+        [{ translate: `0 ${was - box.top}px` }, { translate: "0 0" }],
         duration,
       );
   }
@@ -630,7 +635,7 @@ function prepareTurn(host: HTMLElement, layout: DialLayout, turn: Turn): () => v
     const first = run && drawn.get(run.first);
     return () => {
       if (first instanceof HTMLElement) Focus.to(first, "return");
-      glide(blocks, before);
+      glide(host, blocks, before);
     };
   }
   const standIns = new Map<string, Element>();
@@ -648,7 +653,7 @@ function prepareTurn(host: HTMLElement, layout: DialLayout, turn: Turn): () => v
   });
   return () => {
     hold();
-    glide(blocks, before);
+    glide(host, blocks, before);
   };
 }
 
@@ -678,6 +683,7 @@ const DialMessage = UiSchema.TaggedEnum({
   Hung: { depth: Depth },
   PointedAway: {},
   Pressed: {},
+  PutAway: { below: Schema.Number },
 });
 const Message = DialMessage;
 type Msg = typeof Message.Type;
@@ -807,11 +813,11 @@ const drawGapMarker = (
   const rest = run.previewItems.length - listed.length;
   return h.div
     .key(`gap:${run.token}`)
-    .attrs(offerAttributes("div", "lf-dial-more"))
+    .attrs(controlAttributes("div", "lf-dial-more"))
     .attr(FOLDED, run.token)
     .attr(GHOST, ghost)
     .children(
-      actionPress(
+      buttonView(
         h,
         "symbol",
         "lf-dial-unfold",
@@ -900,6 +906,8 @@ const Props = Schema.Struct({
   ...widgetProps,
 });
 
+const hang = (preview: Depth) => ({ preview, hungAt: nextTurn() });
+
 const Dial = Html.component({
   name: "Dial",
   props: Props,
@@ -911,6 +919,8 @@ const Dial = Html.component({
     // The `seq` of the last turn `update` made.
     turned: Schema.Number,
     preview: Schema.NullOr(Depth),
+    // When the sheets last hung, among the page's tooltips (`nextTurn`).
+    hungAt: Schema.Number,
   }),
   message: Message,
   reads: {
@@ -922,6 +932,12 @@ const Dial = Html.component({
       provider: DialReading,
       select: (model, props) => dialKeyFor(model, props),
     },
+    putAway: {
+      provider: OpenTooltips,
+      optional: true,
+      report: ({ preview, hungAt }) => (preview ? hungAt : 0),
+      onChange: (below) => Message.PutAway({ below }),
+    },
   },
 }).make({
   init: () => ({
@@ -929,16 +945,11 @@ const Dial = Html.component({
     turn: { _tag: "Depth", seq: 0, depth: "read" },
     turned: 0,
     preview: null,
+    hungAt: 0,
   }),
   // A revision may renumber the gaps, so it closes the ones the reader opened.
   onPropsChange: (props, previous) =>
     props.children === previous.children ? undefined : Message.Revised(),
-  subscriptions: ({ model }) => [
-    model.preview &&
-      HtmlSubscription.shortcuts([
-        { key: "Escape", message: Message.PointedAway(), whileTyping: true },
-      ]),
-  ],
   update: {
     Revised: ($) =>
       $.evolve({ skimAwaiting: null }).run(
@@ -981,17 +992,14 @@ const Dial = Html.component({
     },
     // Once the sheets hang, the next depth's hang at once.
     Pointed: ($, { depth }) =>
-      depth === $.model.preview
-        ? $
-        : $.model.preview
-          ? $.evolve({ preview: depth }).run(Command.interrupt(Hang))
-          : $.run(Hang.make({ depth })),
-    PointedAtOnce: ($, { depth }) =>
-      $.evolve({ preview: depth }).run(Command.interrupt(Hang)),
-    Hung: ($, { depth }) => $.evolve({ preview: depth }),
+      $.model.preview ? $.evolve({ preview: depth }) : $.run(Hang.make({ depth })),
+    PointedAtOnce: ($, { depth }) => $.evolve(hang(depth)).run(Command.interrupt(Hang)),
+    Hung: ($, { depth }) => $.evolve(hang(depth)),
     PointedAway: ($) => $.evolve({ preview: null }).run(Command.interrupt(Hang)),
     // A press stops the sheets the pointer was waiting for, and keeps those that hang.
     Pressed: ($) => $.run(Command.interrupt(Hang)),
+    PutAway: ($, { below }) =>
+      $.model.preview && $.model.hungAt < below ? $.evolve({ preview: null }) : $,
   },
   view: (h, model) => {
     const { depth, openGaps } = h.reads.kept;
@@ -1034,6 +1042,7 @@ const Dial = Html.component({
       .children(
         h.div
           .class("lf-dial-control")
+          .attrs(preview ? ofTooltip : {})
           // The sheets hang from the control, so the pointer is on them while it is in it.
           .on("pointerleave", Message.PointedAway())
           .children(
@@ -1071,7 +1080,7 @@ const Dial = Html.component({
                   ),
             }),
             h.div
-              .attrs(offerAttributes("div", "lf-dial-hang-panel"))
+              .attrs(controlAttributes("div", "lf-dial-hang-panel"))
               .attr("aria-hidden", "true")
               .attr("data-lf-dial-open", preview ? "" : undefined)
               .on("mousedown", () => undefined, keepsFocus)

@@ -25,6 +25,7 @@ import {
 } from "../dom/native-selection.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { clamp, union } from "../lib/rect.js";
+import { WEBKIT } from "../shared/webkit.js";
 import type {
   Compartment,
   EditorState,
@@ -33,9 +34,6 @@ import type {
 } from "@codemirror/state";
 import type { Box } from "../base/box.js";
 import type { Direction, EditorView, EditorViewConfig } from "@codemirror/view";
-
-// As CodeMirror tells WebKit.
-const WEBKIT = /Apple Computer/.test(navigator.vendor);
 
 type ScrollOptions = Parameters<Parameters<typeof EditorView.scrollHandler.of>[0]>[2];
 
@@ -260,6 +258,19 @@ function editorViewOver({
         after.setStartAfter(inShadow ? root.host : this.dom);
         const caret: SelectionEnd = [after.startContainer, after.startOffset];
         selectEnds(caret, caret);
+      });
+      // While a run of typing is open, WebKit inserts text of several lines one line at a
+      // time, as a text replacement brings. The editor redraws after the first, and the
+      // rest goes into nodes that have left. Writing the caret where it stands moves
+      // nothing and ends the run, and then the text comes in one piece.
+      this.contentDOM.addEventListener("input", (event) => {
+        const selection = this.#selection();
+        if (
+          event instanceof InputEvent &&
+          !event.isComposing &&
+          selection?.type === "Caret"
+        )
+          selection.collapseToEnd();
       });
     }
 

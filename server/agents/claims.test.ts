@@ -142,6 +142,7 @@ describe("agents/claims", () => {
           const refused = yield* claims.refuseHeld(pageA, harnessB).pipe(Effect.flip);
           assert.instanceOf(refused, RefusedError);
           assert.include(refused.reason, "held by session sess-a");
+          assert.include(refused.reason, "have the user ask for it first");
 
           assert.isTrue(yield* claims.mayReceive(pageA, "sess-a"));
           assert.isFalse(yield* claims.mayReceive(pageA, "sess-b"));
@@ -298,6 +299,8 @@ describe("agents/claims", () => {
             sessionLockPath: (sid) => `/state/leaf/sessions/${sid}.delivery.lock`,
             sessionLeasePath: (sid, k) => `/state/leaf/sessions/${sid}.${k}`,
             sessionCodexLogPath: (sid) => `/state/leaf/sessions/${sid}.codex.log`,
+            sessionProcessPath: (sid, root) =>
+              `/state/leaf/sessions/${sid}.process.${root}`,
             sessionCompletionsLockPath: (sid) =>
               `/state/leaf/sessions/${sid}.completions.lock`,
             completionPath: (sid, cid) =>

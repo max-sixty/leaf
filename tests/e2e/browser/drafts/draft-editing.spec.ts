@@ -12,7 +12,6 @@ import {
 import type * as CopyOutcomes from "../../../in_page/copy_outcomes.ts";
 import type * as DraftDrawing from "../../../in_page/draft_drawing.ts";
 import type * as Gestures from "../../../in_page/gestures.ts";
-import type * as Posts from "../../../in_page/posts.ts";
 import type * as VersionPicker from "../../../in_page/version_picker.ts";
 import {
   appendComment,
@@ -89,7 +88,6 @@ test.use({ watchShifts: false });
 const copyOutcomes = inPage<typeof CopyOutcomes>("tests/in_page/copy_outcomes.js");
 const draftDrawing = inPage<typeof DraftDrawing>("tests/in_page/draft_drawing.js");
 const gestures = inPage<typeof Gestures>("tests/in_page/gestures.js");
-const posts = inPage<typeof Posts>("tests/in_page/posts.js");
 const versionPicker = inPage<typeof VersionPicker>("tests/in_page/version_picker.js");
 
 const CHROME_ROOT = "body > div.lf-chrome";
@@ -2761,14 +2759,42 @@ async function returnToKeptWords(page: Page, serve: ServeFixture) {
 }
 const clickAway = (page: Page) => page.mouse.click(5, 450);
 
-test("a click away saves words kept from an earlier visit", async ({ page, serve }) => {
+test("Escape and a click away save words kept from an earlier visit", async ({
+  page,
+  serve,
+}) => {
   const { served, editor } = await returnToKeptWords(page, serve);
+  const shown = page.locator("#email .lf-draft-body");
+  await sending(page, "the save", () => page.keyboard.press("Escape"));
+  await expect(editor).toHaveCount(0);
+  await expect(shown).toHaveText("With good wishes");
+  await writeField(await openEdit(page, "email"), "With thanks");
+  await roundTrip(page);
+  await page.reload();
+  await waitUntilReady(page);
+  await expectVal(editor, "With thanks");
   // A sliver of the box counts as in the window.
   await page.locator("#email").evaluate((box) => {
     scrollTo(0, scrollY + box.getBoundingClientRect().bottom - 4);
   });
   await scrollSettled(page);
   await sending(page, "the save", () => clickAway(page));
+  await expect(editor).toHaveCount(0);
+  await expect(shown).toHaveText("With thanks");
+  expect(await actionValues(served)).toEqual(["With good wishes", "With thanks"]);
+});
+
+test("an editor open on kept words stands as another window saves them", async ({
+  page,
+  serve,
+}) => {
+  const { served, editor } = await returnToKeptWords(page, serve);
+  const other = await openPage(await page.context().newPage(), served.baseUrl);
+  await saveLetter(other);
+  await page.bringToFront();
+  await told(page);
+  await expectVal(editor, "With good wishes");
+  await page.keyboard.press("Escape");
   await expect(editor).toHaveCount(0);
   await expect(page.locator("#email .lf-draft-body")).toHaveText("With good wishes");
   expect(await actionValues(served)).toEqual(["With good wishes"]);
@@ -3346,6 +3372,27 @@ test(
 );
 
 test(
+  "lines put in at once where the user is typing all arrive",
+  { tag: "@webkit" },
+  async ({ page, serve }) => {
+    await serveDraft(
+      serve,
+      page,
+      "Draft lines at once",
+      oneDraft("Draft", "notes", "Bring **a mug**"),
+    );
+    const editor = await openEdit(page, "notes");
+    await setCaret(editor, "Bring **a mug**".length);
+    await page.keyboard.type(" and");
+    // As a text replacement or a dictated note comes.
+    await page.keyboard.insertText(" a pen\na pad\n\nand tea");
+    await expectVal(editor, "Bring **a mug** and a pen\na pad\n\nand tea");
+    await page.keyboard.type(" too");
+    await expectVal(editor, "Bring **a mug** and a pen\na pad\n\nand tea too");
+  },
+);
+
+test(
   "in a list item Backspace takes a character, and Tab and Shift+Tab leave the field",
   { tag: "@firefox" },
   async ({ page, serve }) => {
@@ -3691,6 +3738,86 @@ test("a click on a reply's draft opens it in the panel", async ({ page, serve })
   await expect(draft.locator("leaf-text")).toBeFocused();
 });
 
+test("an empty draft takes what the user types from a press or the keyboard", async ({
+  page,
+  serve,
+}) => {
+  await serveDraft(
+    serve,
+    page,
+    "Remarks",
+    '<h1 id="title">Remarks</h1><lf-draft id="blank"><pre></pre></lf-draft>' +
+      '<lf-draft id="spaces"><pre>\n  \n</pre></lf-draft>' +
+      '<lf-draft id="asked" placeholder="Your remarks on the workshop, and who should hear about it"><pre></pre></lf-draft>' +
+      '<p id="end">Thank you.</p>',
+  );
+  const words = "Grove is short because the van is off the road.";
+  const saved = (id: string) => page.locator(`#${id} .lf-draft-body`);
+
+  await test.step("a prompt is none of the page's words", async () => {
+    await expect(page.locator("#asked")).toContainText("Your remarks");
+    const copied = await page.evaluate(() => {
+      const passage = getSelection()!;
+      passage.setBaseAndExtent(
+        document.getElementById("title")!,
+        0,
+        document.getElementById("end")!,
+        1,
+      );
+      const text = passage.toString();
+      passage.removeAllRanges();
+      return text;
+    });
+    expect(copied.split(/\s*\n\s*/)).toEqual(["Remarks", "Thank you."]);
+  });
+
+  await test.step("from the keyboard", async () => {
+    const draft = page.locator("#blank");
+    await page.locator("#title").click();
+    await page.keyboard.press("Tab");
+    await expect(draft.locator('[data-lf-draft-action="edit"]')).toBeFocused();
+    await page.keyboard.press("Enter");
+    await page.keyboard.type(words);
+    await sending(page, "the save", () => page.keyboard.press("Escape"));
+    await expect(saved("blank")).toHaveText(words);
+    await openEdit(page, "blank");
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.press("Backspace");
+    await sending(page, "the emptying", () => page.keyboard.press("Escape"));
+    await expect(draft).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(draft.locator("leaf-text")).toBeFocused();
+    await page.keyboard.press("Escape");
+  });
+
+  await test.step("with a prompt of several lines, and nothing below it moves", async () => {
+    await page.setViewportSize({ width: 390, height: 800 });
+    const below = async () => (await page.locator("#end").boundingBox())!.y;
+    const draft = page.locator("#asked");
+    const rest = await below();
+    await draft.click();
+    await expect(draft.locator("leaf-text")).toBeFocused();
+    expect(await below()).toBe(rest);
+    await expect(draft.locator(".lf-draft-prompt")).toBeVisible();
+    await page.keyboard.type("Good.");
+    await expect(draft.locator(".lf-draft-prompt")).toBeHidden();
+    expect(await below()).toBe(rest);
+    await page.keyboard.press("Escape");
+    await page.setViewportSize({ width: 1280, height: 720 });
+  });
+
+  for (const id of ["blank", "spaces"])
+    await test.step(`from a press on ${id}`, async () => {
+      const draft = page.locator(`#${id}`);
+      await expect(draft).toHaveCSS("cursor", "text");
+      await draft.click();
+      await page.keyboard.type(words);
+      await sending(page, "the save", () => page.keyboard.press("Escape"));
+      await expect(saved(id)).toHaveText(words);
+    });
+  await expect(page.locator(".lf-compose, .lf-margin-preview:visible")).toHaveCount(0);
+});
+
 test("an empty draft survives reload and a live revision", async ({ page, serve }) => {
   // Empty text is a real replacement, not the absence of a saved draft. Deleting
   // the whole body must survive a live revision and reload, then arrive in the log
@@ -3714,8 +3841,13 @@ test("an empty draft survives reload and a live revision", async ({ page, serve 
   await expect(draft.locator("leaf-text")).toBeVisible();
   await expect(draft.locator("leaf-text")).toHaveJSProperty("value", "");
 
-  await posts.call("failAction", page, "edit");
+  const held = await holdMatching(
+    page,
+    (request) => (request.postDataJSON() as { verb?: string }).verb === "edit",
+  );
   await pressDraftControl(page, "save", "draft-ops");
+  await (await held.next()).fulfill({ status: 503, body: "offline" });
+  await consumeBrowserErrors(page, httpErrorConsole(503));
   // A 503 cannot say whether the server appended before its answer was lost. Keep
   // the one saved gesture visibly pending and its draft recoverable; reopening the
   // editor would invite a second gesture while this attempt is still retrying.
@@ -3724,7 +3856,7 @@ test("an empty draft survives reload and a live revision", async ({ page, serve 
   await expect(draft.locator(".lf-draft-body")).toHaveText("");
   expect(await storedDraftText(page, "widget:edit:draft-ops")).toBe("");
 
-  await posts.call("stopFailing", page);
+  await held.release();
   await waitForRevision(page, 2);
   await expect(page.locator("#draft-ops .lf-draft-body")).toHaveText("");
   await untilDraftSettled(page, "widget:edit:draft-ops");

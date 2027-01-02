@@ -126,7 +126,7 @@ test("a status that lasts is announced in its one line", async ({ page, serve })
     await expect(page.locator('.lf-fp-icon[data-lf-tone="working"]')).toBeVisible();
     await page.route("**/api/**", refuse);
     served.nudge();
-    const offline = /^Page offline — ask .+ to bring it back$/;
+    const offline = /^Page offline — .+ or your connection stopped$/;
     await expect(live).toHaveText(offline);
     await expect(panelField(page)).toHaveAttribute("data-lf-says", "status");
 

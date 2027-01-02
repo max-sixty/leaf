@@ -21,6 +21,7 @@ import {
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
 import { pageWidgets, widgetFixture } from "../../harness/widget-fixture.ts";
+import { displayed } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -100,7 +101,7 @@ test("a source widget releases its fallback face when it renders", async ({
         },
         {
           "lf-source-view.js": widgetFixture("rendered-evidence"),
-          "lf-source-stage.js": widgetFixture("shadow-source-stage"),
+          "lf-source-stage.js": widgetFixture("shadow-staged"),
         },
       ),
     },
@@ -201,6 +202,7 @@ test("a widget whose module loads takes no focus or typing", async ({
   const loose = page.locator("#loose");
   await holdRoutes(page, "**/widgets/lf-slow-view.js", async (held) => {
     await Promise.all([held, page.goto(served.url, { waitUntil: "commit" })]);
+    await displayed(page);
     await expect(loose).toContainText("loose words");
     const [cx, cy] = await wordsPoint(card);
     await page.mouse.click(cx, cy);
@@ -352,7 +354,9 @@ test("a failed widget's saved draft can be copied", async ({ page, serve }) => {
   const error = page.locator("#notes .lf-error");
   await expect(error).toBeVisible();
   await consumeBrowserErrors(page, '<lf-draft id="notes"> failed:');
-  await expect(error.locator(".lf-error-head")).toHaveText("<lf-draft> failed");
+  await expect(error.locator(".lf-error-head")).toHaveText(
+    "This part of the page stopped working",
+  );
   await expect(error.locator(".lf-error-draft-label")).toHaveText("Your draft");
   await expect(error.locator("pre.lf-unsent")).toHaveText(saved);
   await error.getByRole("button", { name: "Copy draft", exact: true }).click();
@@ -637,7 +641,7 @@ test("a control a widget built is told from a label it wrote", async ({
   ).toBe(true);
 });
 
-test("diagram unifies edge tone, node vars, and dispatches node click", async ({
+test("diagram unifies edge tone, node vars, and lets a page hear a click on a box", async ({
   page,
   serve,
 }) => {
@@ -701,9 +705,13 @@ test("diagram unifies edge tone, node vars, and dispatches node click", async ({
   });
   expect(styles.hollowMarkerFill).not.toBe("rgb(220, 38, 38)");
 
-  await lifecycleInPage.call("hearNodeClicks", page);
+  // A page script hears a click on a box as the diagram's instructions say.
+  await page.evaluate(() => {
+    document.body.addEventListener("click", ({ target }) => {
+      const box = (target as Element).closest<SVGElement>("#flow .pele-node[data-id]");
+      document.body.dataset["clicked"] = box?.dataset["id"] ?? "";
+    });
+  });
   await page.locator('#flow .pele-node[data-id="beta"]').click();
-  expect(await lifecycleInPage.call("nodeClicks", page)).toEqual([
-    { id: "beta", target: "flow" },
-  ]);
+  await expect(page.locator("body")).toHaveAttribute("data-clicked", "beta");
 });

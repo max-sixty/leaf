@@ -4,6 +4,7 @@
  * imports so Node Playwright tests can load it directly.
  */
 import { Predicate } from "effect";
+import { shellJoin } from "../platform/util";
 import { excerptWords } from "../../browser/runtime/lib/text-format";
 import type { ServedAnchor } from "../../browser/types/contract";
 import {
@@ -252,11 +253,22 @@ const SPECS: Readonly<Record<string, RenderFindingSpec>> = {
     (at, v) =>
       `${at} puts ${JSON.stringify(v["words"])} under .lf-ui, where no comment can reach it`,
   ),
+  "default-font": advice((at, v) => {
+    const others = num(v, "others");
+    const more = others === 1 ? "1 more element" : `${others} more elements`;
+    return (
+      `the text in ${at}${others > 0 ? ` and ${more}` : ""} uses the browser's default` +
+      ' font family; if that was unintended, see "Style the page" in page-authoring.md'
+    );
+  }),
   "covered-words": advice(
     (at, v) =>
       `${at} draws ${JSON.stringify(v["words"])} in the same place as ${str(v, "under")}'s` +
-      ` ${JSON.stringify(v["covered"])}; move one of them, or, where one is` +
-      " decoration, draw it as CSS generated content (::before or ::after" +
+      ` ${JSON.stringify(v["covered"])}; ` +
+      (v["pane"]
+        ? "wrap the pane's blocks in one element, such as a <div>"
+        : "move one of them") +
+      ", or, where one is decoration, draw it as CSS generated content (::before or ::after" +
       " content), which this check doesn't read",
   ),
   "contained-space": advice(
@@ -309,6 +321,15 @@ const SPECS: Readonly<Record<string, RenderFindingSpec>> = {
       " the viewBox nearer the width it is shown at, or give it more room" +
       " (authoring-evidence.md, Interactive and visual evidence)",
   ),
+  "low-contrast": advice((at, v) => {
+    const count = num(v, "labels");
+    return (
+      `${at} draws ${count === 1 ? "a label" : `${count} labels`} below 3:1 contrast` +
+      ` in the ${str(v, "scheme")} scheme, lowest` +
+      ` (${formatQuoted(str(v, "words"))}) at ${num(v, "ratio")}:1` +
+      ` (${str(v, "fg")} on ${str(v, "bg")} ${str(v, "bg_source")})`
+    );
+  }),
   "page-report": fails(GUARANTEES.works, (_at, v) => str(v, "text")),
   "browser-error": unread(
     (_at, v) =>
@@ -316,7 +337,13 @@ const SPECS: Readonly<Record<string, RenderFindingSpec>> = {
   ),
   "unreadable-examples": fails(
     GUARANTEES.examples,
-    (_at, v) => `widget examples could not be drawn: ${str(v, "error")}`,
+    (_at, v) =>
+      `widget examples could not be drawn: ${str(v, "error")}. Where a widget says it` +
+      " can't read the text of a `source` whose contract another package declares, that" +
+      " text is only the contract's example, which this check gave it. So leave what the" +
+      ' widget says, and give its example text it can read: declare "content": "data" on' +
+      ' the tag and "property": "value" on the input, and in the example write the text' +
+      ' in a <script type="text/plain"> body in place of the source',
   ),
   example: advice((at) => `${at} example: no worked example shows it`),
   "example-without-data": advice(
@@ -333,7 +360,7 @@ const SPECS: Readonly<Record<string, RenderFindingSpec>> = {
     const drew = strList(v, "drew");
     const element = str(v, "element");
     const thread = str(v, "thread");
-    const move = `Move the thread with \`leaf thread reply PAGE ${thread} --element ${element}`;
+    const move = `Move the thread with \`leaf thread reply PAGE ${shellJoin(thread, "--element", element)}`;
     return (
       `open thread ${thread} stands on part ${formatQuoted(str(v, "part"))} of` +
       ` #${element}, which the visual didn't draw, so the page shows no marker for it; ` +
@@ -352,7 +379,7 @@ const SPECS: Readonly<Record<string, RenderFindingSpec>> = {
       ` ${was}. That label is now on part ${str(v, "to")}, and ${str(v, "part")} is` +
       ` ${formatQuoted(str(v, "now"))}. Is the comment about ${str(v, "part")}, where it` +
       ` still stands, or about ${was}? If it is about ${was}, move it with` +
-      ` \`leaf thread reply PAGE ${thread} --element ${element} --part ${str(v, "to")}` +
+      ` \`leaf thread reply PAGE ${shellJoin(thread, "--element", element, "--part", str(v, "to"))}` +
       " --text TEXT`"
     );
   }),

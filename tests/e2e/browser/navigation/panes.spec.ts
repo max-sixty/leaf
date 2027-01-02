@@ -1468,12 +1468,10 @@ for (const [install, gesture] of [
       }
       if (gesture === "wheel") {
         await left.hover();
+        const from = await left.evaluate((el) => el.scrollTop);
         await page.mouse.wheel(0, 220);
-        await scrolledPast(page, leftSel, 150);
-        if (install === "patch") {
-          await scrolledPast(page, leftSel, 300);
-          await scrollSettled(page, leftSel);
-        }
+        await scrolledPast(page, leftSel, from);
+        await scrollSettled(page, leftSel);
       } else if (gesture === "focus") {
         await page.locator("#right-head").click();
       } else if (gesture === "reveal") {

@@ -6,7 +6,7 @@
    introduce another text walk for one of those jobs: the page's words are `wholePage()`
    and its prose `pageText()` (each with its `segments`), its blocks `pageRuns()`, those
    under one element `pageText(el)`, and one element's own words are `says(el)`
-   (`saysWith`) or `textNodesUnder(el, reading)`. Each segment also carries the
+   (`passageText`) or `textNodesUnder(el, reading)`. Each segment also carries the
    `block` its words read in, their typographic `textBlock`, and the generated element
    (`gen`) they stand in, which the walk knew on its way down. A datum starts a reading
    block without inserting whitespace into inline text; a cut segment keeps these facts.
@@ -39,7 +39,7 @@
    asked: the page's prose (`pageText()`), all its words (`wholePage()`), the runs of its
    blocks (`pageRuns`) and its outline (`documentOutline`). Each segment carries the
    datum it stands apart from the prose in (`part`). A reading of one element in the page
-   (`pageText(element)`) is kept with the walk until the page changes; `saysWith` walks
+   (`pageText(element)`) is kept with the walk until the page changes; `passageText` walks
    it as it is asked. The
    document reports its own changes, so anything else the reading is built
    out of has to say so here: `watchPassageRoot` for a declared shadow stage the walk
@@ -68,7 +68,7 @@
    `data-lf-said` is nearer than `.lf-ui` and declares that a label inside
    chrome-looking structure is still one of the page's words. This lets a tab label or
    draft heading remain quotable while runtime controls stay outside the passage.
-   A module writes the said marker on its words; `offerAttributes` writes the control
+   A module writes the said marker on its words; `controlAttributes` writes the control
    marker.
    They are independent facts and neither clears the other.
 
@@ -102,7 +102,7 @@
    any other root is opaque, and its host reads by its light children (`walk`).
    `shadowRootsIn` (dom/shadow.js) finds the declared ones. `textNodesUnder` crosses
    those roots, `pageRange` hands the ones a selection's ends stand in to
-   `getComposedRanges`, and `upFrom`, `under` (lib/composed-tree.js), and `closestAcross`
+   `getComposedRanges`, and `upFrom`, `isWithin` (lib/composed-tree.js), and `closestAcross`
    cross back to the host.
 
    Identity crosses the same boundary. `elementById` searches the document and declared
@@ -121,8 +121,8 @@
    silently discover nested widget families inside shadow roots as new top-level
    content. */
 
-import { Atom, Context, Effect, Layer, PubSub, Stream } from "/vendor/effect-ui.js";
-import { under, upFrom } from "../lib/composed-tree.js";
+import { Atom, Context, Effect, Layer, PubSub, Stream } from "/vendor/effect.js";
+import { isWithin, upFrom } from "../lib/composed-tree.js";
 import { isShadowRoot, shadowHost } from "../shared/shadow-host.js";
 import {
   alongClimb,
@@ -137,7 +137,7 @@ import {
   isSVG,
   isText,
   renderedParent,
-  skipper,
+  closedIn,
   treesUnder,
 } from "../shared/shadow-tree.js";
 import {
@@ -174,6 +174,7 @@ import {
   refuseShadowRoot,
   queryAllUnder,
 } from "../dom/shadow.js";
+import { holdsRange, pageRange } from "../dom/native-selection.js";
 import { emptied, registry, settlementIn, upgrades } from "../state/registry.js";
 import { SUGGESTION } from "../shared/suggestion.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
@@ -181,7 +182,7 @@ import { pageUpgraded } from "../base/page-readiness.js";
 import { ServerClient } from "../transport/server-client.js";
 import { documentCapability } from "../base/document-context.js";
 import { readApplication, selectPart } from "../state/semantic-state.js";
-import { CONTEXT, PHRASING, TEXT_BLOCK } from "../state/kernel-facts.js";
+import { CONTEXT, PHRASING, SILENT, TEXT_BLOCK } from "../state/kernel-facts.js";
 import {
   EDGE,
   cut,
@@ -193,8 +194,8 @@ import {
   spacedFrom,
 } from "./segment-text.js";
 import {
+  excerptInline,
   INLINE_TAGS,
-  SKIP_TAGS,
   inlineElement,
   inlineText,
   normalizeInline,
@@ -208,8 +209,8 @@ import type {
   IndexedRawSegment,
   RawSegment,
   SearchableReading,
+  Starts,
   TextUnit,
-  Visit,
 } from "./segment-text.js";
 import {
   sourceElements,
@@ -264,12 +265,6 @@ type Reading = keyof typeof READINGS;
 type Settlements = ReadonlyMap<string, { tag: string; retires: string }>;
 
 // ---------- passages ----------
-// A passage is a list of {node, start, end} segments, and everything that reads the
-// page's text speaks in them: the search for a quote, the capture of one, the landmark
-// a revision change rides on, the version comparison's block keys. One shape means one
-// answer to what the page says. A second answer can disagree with the first — what a
-// selection rendered as versus what the document holds — so there is no room for one.
-//
 // Two skip lists, because two jobs genuinely differ, and the difference is the whole
 // reason .lf-ui and data-lf-gen are two markers rather than one. Anchoring skips the
 // runtime's own words, inline scripts, and the stylesheet a rendered diagram carries
@@ -314,9 +309,9 @@ const settlementsWith = (get: AtomRead): Settlements => get(settled.atom);
 /** Follows through `get` what the words the page draws under `node` are read from: the
  * nodes there, which the walk tells it of as it hears them change (`followDrawn`), and
  * the settlements, which take words off the page. Each reader of a drawn element's words
- * that takes `get` reads it (`saysWith`, `saysInlineWith`, `named`), so it follows them
+ * that takes `get` reads it (`passageText`, `excerptInlineWith`, `contentLabel`), so it follows them
  * as a widget or a script redraws them. A reader of a Source element's words follows the
- * Source it holds and the settlements alone (`named`): what the author's markup settles
+ * Source it holds and the settlements alone (`contentLabel`): what the author's markup settles
  * is read from the Source, and only what a widget or a script draws is read here. */
 function followWords(get: AtomRead, node: Node) {
   followDrawn(get, node);
@@ -412,6 +407,47 @@ export const movesOnlyLeaf = (record: MutationRecord) =>
 // append-only log, naming a section no revision holds. `leaf thread create --element`
 // refuses exactly that from the file side.
 export const pageWords = (node: Node | null) => inPage(node) && !inUi(node);
+// A selection of the page's own words, as against none, a bare caret, or one made inside
+// the runtime's own layer. That is the line between a user reaching for a passage and
+// one working the chrome, and it is the question every caller here is really asking.
+//
+// Whether anything is selected is asked of the range the user drew (`pageRange`), not
+// of `isCollapsed`. A drag wholly inside a `shadow` widget comes back from Chrome
+// with both ends clamped to the host's one place in the light DOM, so the selection
+// reports itself collapsed while it paints and copies the words: code dragged across in
+// a rendered diff raised no Comment field, and `c` opened a comment on the page with no
+// passage at all. The anchor's side is still read off the clamped node, which is the
+// host's place, and so answers for the widget the words are in.
+//
+// Firefox names an end of a drag that passes over a shadow root by the root's near side,
+// which can be Leaf's own, as in a thread or a question's Done, so an end also counts as
+// the page's where the range runs from page words to page words.
+const drawn = (sel: Selection | null): sel is Selection =>
+  holdsRange(sel) && !pageRange(sel).collapsed;
+const endsInPage = (sel: Selection, end: Node | null) => {
+  if (pageWords(end)) return true;
+  const { startContainer, endContainer } = pageRange(sel);
+  return pageWords(startContainer) && pageWords(endContainer);
+};
+export const pageSelection = () => {
+  const sel = getSelection();
+  return drawn(sel) && endsInPage(sel, sel.anchorNode) ? sel : null;
+};
+// Where a selection ends, as against where it began: the near end is what `pageSelection`
+// asks about, and the far end is the one a drag can throw. The layer stands after and to
+// the right of the document, so a hand that overshoots it puts the browser's own extension
+// through everything in between — a passage five words long, a pointer 40px past the panel
+// edge, and the capture came back holding 14,387 characters, a mark over 22,140 of them,
+// and a field whose accessible name read the whole document out.
+//
+// Not a question `pageSelection` may fold in, and ⌘A is why: select-all means the document
+// and lands its far end past the page's last words by definition, so a rule over every
+// selection would refuse the one gesture that legitimately covers everything. Which
+// gesture made it is what tells the two apart, and only the pointer release knows
+// (annotations/composing/page-selection.js, where a drag that left the document is put
+// back to what it had inside it).
+export const leftThePage = (sel = getSelection()) =>
+  drawn(sel) && !endsInPage(sel, sel.focusNode);
 // The two readings, each one predicate over a text node and named for the question it
 // answers. Anchoring reads what the user can point at: not the runtime's own words —
 // `inUi`, which a declared label answers for itself — and nothing behind a wall no label
@@ -419,21 +455,9 @@ export const pageWords = (node: Node | null) => inPage(node) && !inUi(node);
 // the slot, its marker notwithstanding. The authored reading keeps what a source holds,
 // so everything an upgrade generated goes, a declared label included: no source has one.
 //
-// A text node's parent is an element, and every reading of these nodes says so: the
-// walk asks it of a shadow root's own text and of a slotted node's place, and
-// `authored` of a node it is handed. Written once per reading, it would be several
-// answers to one question, one of them quietly admitting a node without a parent —
-// which is a claim about the page nothing backs: what a widget stages into a shadow
-// root is the only text these walks reach with no element over it, and a module staging
-// a bare text node would be handing the page words no cell, no fence and no block. So
-// the assertion is one function, and refusing is what it does.
-//
-// It refuses in the words of the mistake, which is the half that was missing. Throwing
-// out of the pass the render check reads the console for is the loud direction, and the
-// throw was `Cannot read properties of null (reading 'closest')` on a page showing
-// nothing at all — naming neither the widget that staged the text nor what was wrong
-// with it. A refusal whose message is a property name reaches its author as the runtime
-// being broken, which is the one thing it isn't.
+// Every text node these readings take has an element over it, except what a module
+// stages bare into a shadow root, which would give the page words with no cell, fence or
+// block. `elementOver` refuses that in words its author can act on.
 const bareTextRefusal = (n: Text) => {
   const host = shadowHost(n.getRootNode());
   const at = host
@@ -451,23 +475,15 @@ export const elementOver = (n: Node): Element => {
   if (isText(n)) throw bareTextRefusal(n);
   throw new Error("A passage node has no element over it");
 };
-// The walk asks it of a declared root before crossing in, and the refusal is final: the
-// root is refused for good (`refuseShadowRoot`, dom/shadow.js), and from then on every walk,
-// this one included, reads its host as it reads a host whose root the registry does not
-// declare, by the host's own children, which are the words the file holds. So the page
-// refuses the text once, here, whichever reader reaches it first, and no reader meets it
-// again. Thrown out of each reader instead, it would be refused again on every repaint
-// frame, key and selection, each an uncaught error and each a report. The one refusal
-// is reported to the agent here, and before the page upgrades it is also the page's
-// startup failure, its own fault, which no server update fixes: it is declared
-// (`lf-startup-failed`, `page`), so the readable fallback shows at once, the notice
-// says the page has a problem, and the page never presents (leaf.js). A page already
-// upgraded keeps running without those words, and without the root: a mark or a
-// projection painted into it is never cleared, and an id inside it stops resolving,
-// since every sweep of declared roots (`declaredRoot`) has dropped it. A module that
-// stages the same words again in another root, as a plain custom element's does when it
-// upgrades over the body as served and again over the body Leaf's root draws, makes the
-// same mistake, which the page has already reported (the walk's `refuse`).
+// The walk asks it of a declared root before crossing in, and refuses the root for good
+// (`refuseShadowRoot`, dom/shadow.js): every later walk reads its host by its light
+// children. Refused in each reader instead, it would be reported on every repaint, key
+// and selection. Before the page upgrades, the refusal is also the page's startup failure
+// (`lf-startup-failed`, `page`), so the readable fallback shows and the page never
+// presents (leaf.js). Once upgraded, the page keeps running without the root: a mark
+// painted into it is never cleared, and an id inside it stops resolving. A module that
+// stages the same words in another root, as an element upgraded twice does, is reported
+// once (the walk's `refuse`).
 function refusesBareText(root: ShadowRoot) {
   const bare = [...root.childNodes].filter(isText).find((node) => node.data.trim());
   if (!bare) return false;
@@ -542,12 +558,10 @@ const BLOCKS = `${TEXT_BLOCK}, ${DATUM}`;
 // `uiInside`'s rule at one element: true where it starts chrome, false where a declared
 // label starts the page's words again inside chrome, null where it starts neither.
 const chromeMark = (el: Element) => (el.matches(UI_MARKS) ? !el.matches(SAID) : null);
-// What no label can speak through: script and style text, a slot the user's
-// decision retired, a native field's default value and the no-script fallback. A
-// widget's source the widget's own drawing takes over is gone with what that drawing
+// What no label can speak through: an element whose text is none of the page's words
+// (`$passages.silent`) and a slot the user's decision retired. A widget's source the widget's own drawing takes over is gone with what that drawing
 // leaves out; where its drawing shows it, it is the page's words.
-const SILENT_TAGS = new Set(["script", "style", "textarea", "noscript"]);
-const silences = (el: Element) => SILENT_TAGS.has(el.localName) || retiredSlot(el);
+const silences = (el: Element) => SILENT.has(el.localName) || retiredSlot(el);
 // Whether a passage holds words of a native editing host's value, which the user may
 // change, so automatic control capture never quotes them. A user's actual Range there
 // remains readable.
@@ -701,14 +715,14 @@ const segmentIn = (
 // Which text each named reading keeps. `says` skips the runtime's own words, whatever
 // is silenced and an authored popover's words (`POPOVER`); `wrote` skips everything an
 // upgrade generated, a declared label included; `named`, the words that name an element,
-// is `wrote` less a popover's and a tag chip's (`TAG`), as the server's name text is
+// is `wrote` less what is silenced, a popover's and a tag chip's (`TAG`), as the server's name text is
 // (`elementName` in server/source/passages.ts).
 // Like every reading its chrome is bounded at the root's frame, so chrome above that
 // widget is not its apparatus.
 const READINGS = {
   says: (ctx) => !ctx.chrome && !ctx.silenced && !ctx.popover,
   wrote: (ctx) => !ctx.generated,
-  named: (ctx) => !ctx.generated && !ctx.popover && !ctx.tag,
+  named: (ctx) => !ctx.generated && !ctx.silenced && !ctx.popover && !ctx.tag,
 } satisfies Record<string, (ctx: ReadingContext) => boolean>;
 // The `wrote` reading asked of one node: whether it is authored, within the frame `root`
 // stands in. Revision installs ask it of every node they place, so it climbs natively
@@ -1030,7 +1044,7 @@ export const elementById = (
 // LEAF_SURFACE. Geometry separately reads `layoutBox`, the semantic main's Layout.
 export const pageDocument = (doc = document) => doc.body;
 export const inPage = (node: Node | null | undefined) =>
-  under(node, pageDocument()) && !leafSurface(node);
+  isWithin(node, pageDocument()) && !leafSurface(node);
 // Whether focus, standing at `at`, names the page: only on something in it. The body is
 // in the page, yet it is where a click on words and a let-go leave focus, which leaves
 // the answer to the place the user last acted in. A Leaf surface stands where its owner
@@ -1160,8 +1174,8 @@ export const blockAt = (node: Node | null) => closestAcross(node, BLOCKS);
 export const segmentBlock = (segment: RawSegment) =>
   segment.block ?? segment.node.parentElement;
 
-export const quoteFrom = (segments: readonly Segment[], visit?: Visit) =>
-  readSegments(segments, false, visit);
+export const quoteFrom = (segments: readonly Segment[], starts?: Starts) =>
+  readSegments(segments, false, starts);
 export const readingFrom = (segments: readonly Segment[]) =>
   readSegments(segments, true);
 
@@ -1261,17 +1275,22 @@ export const says = (el: Node, options: SaysOptions = {}) => saying(el, options)
 /** What an element says, preserving safe inline markup (`lib/inline.js`). */
 export const saysInline = (el: Node, options: SaysOptions = {}): Inline =>
   inlineOfSegments(textNodesUnder(el, "says", null, options.format, options), el);
-/** What an element says, as a reader that takes `get` reads it (`/runtime/leaf.js`, `says`):
- * it follows the words the page draws there and the settlements, which take words off
- * the page (`followWords`). */
-export const saysWith = (get: AtomRead, el: Node, options: SaysOptions = {}) => {
+/** The words of an element as the page tells them, without Leaf's own controls or an
+ *  authored popover's words. The reading refreshes through `get` as the words change or a
+ *  decision takes some off the page. It includes words the page hides, such as a closed
+ *  `<details>`'s. `drawn: true` keeps only the words drawn at the moment of the reading,
+ *  but a `<details>` that later opens or closes still doesn't refresh it.
+ *  `format: "lines"` keeps line breaks, and `until` stops at an element. */
+export const passageText = (get: AtomRead, el: Node, options: SaysOptions = {}) => {
   followWords(get, el);
   return saying(el, options);
 };
-/** `saysInline`, read through `get` as `saysWith` reads `says`. */
-export const saysInlineWith = (get: AtomRead, el: Element): Inline => {
+/** The start of what an element says, as `saysInline` reads it and `excerptInline` cuts it
+ *  to `cap`, read through `get` as `passageText` reads `says`. It reads one character past
+ *  `cap`, which shows that the words run on. */
+export const excerptInlineWith = (get: AtomRead, el: Element, cap: number): Inline => {
   followWords(get, el);
-  return saysInline(el);
+  return excerptInline(excerptInlineOf(el, { upTo: cap + 1 }).inline, cap);
 };
 /** The start of what an element says, as `says` reads it, for a reader that shows no
  * more than that: read no further than `upTo` characters other than whitespace. `cut` is
@@ -1360,7 +1379,7 @@ const drawnHere = () => {
  * disclosure's body are), and, with `visibility`, `element` inherits
  * `visibility: visible`. What a `content-visibility: auto` box skips off screen is drawn
  * once scrolled to, by the same rules, so it is asked as it is, which styles what is
- * asked; what `hidden` skips is answered without styling it (shared/shadow-tree.js, `skipper`). */
+ * asked; what `hidden` skips is answered without styling it (shared/shadow-tree.js, `closedIn`). */
 export function drawsWithin(element: Element, visibility: boolean = true) {
   for (let box = element as Element | null; box; box = renderedParent(box)) {
     if (box.checkVisibility())
@@ -1369,9 +1388,7 @@ export function drawsWithin(element: Element, visibility: boolean = true) {
         (!visibility ||
           !/^(hidden|collapse)$/.test(getComputedStyle(element).visibility))
       );
-    const skipping = skipper(box);
-    if (skipping && getComputedStyle(skipping).contentVisibility !== "auto")
-      return false;
+    if (closedIn(box)) return false;
     if (getComputedStyle(box).display !== "contents") return false;
   }
   return false;
@@ -1388,7 +1405,7 @@ function sourceElement(
       if (!holder) return false;
       const own = holder.attrs.id ? settled?.get(holder.attrs.id) : undefined;
       return (
-        SKIP_TAGS.has(node.tag) || (own?.tag === holder.tag && own.retires === node.tag)
+        SILENT.has(node.tag) || (own?.tag === holder.tag && own.retires === node.tag)
       );
     },
   });
@@ -1409,14 +1426,15 @@ export const sourceInline = (target: SourceNode | readonly SourceNode[]): Inline
   return inlineOfSegments(textNodesUnder(element), element);
 };
 
-// The words that name an element, preserving safe inline markup: what the author wrote
-// there, less a popover's, such as a gloss's explanation, and a tag chip's. A widget
-// asks it to name one of its own parts, where `says` would hand back the widget's own
-// declared labels along with the words — a picked row's mark is the page speaking, so
-// it is in the reading a user points at and out of the row's name. They are read
-// through `get`: a Source element's follow the settlements, and a drawn element's what
-// `saysWith` follows.
-export const named = (get: AtomRead, el: Node | SourceElement): Inline => {
+/** What the author wrote in an element, as the label of a widget's own part, preserving
+ *  safe inline markup (`lib/inline.js`). It leaves out an authored popover's words, a tag
+ *  chip's, and the words a widget adds, such as the mark on a picked row, which
+ *  `passageText` reads. `nameOf` gives the name Leaf calls the element by, which an
+ *  attribute or a caption can set: for `<button aria-label="Delete draft">Delete</button>`
+ *  it says "Delete draft", and `contentLabel` says "Delete". */
+// It is read through `get`: a Source element's words follow the settlements, and a drawn
+// element's what `passageText` follows.
+export const contentLabel = (get: AtomRead, el: Node | SourceElement): Inline => {
   const drawn = "nodeType" in el;
   if (drawn) followWords(get, el);
   const node = drawn
@@ -1500,7 +1518,7 @@ export const leafOwn = (node: Node) =>
 const readingDocument = (node: Node): Element | null => {
   const at = closestAcross(node, DOCUMENTS);
   if (at) return at.matches(MESSAGE_BODY) ? at : null;
-  return node.isConnected && !under(node, pageDocument()) ? null : pageDocument();
+  return node.isConnected && !isWithin(node, pageDocument()) ? null : pageDocument();
 };
 // Whether text standing directly under `element` is in the reading of the document
 // `scope`, with chrome counted from where that document's own walk frames it
@@ -1795,7 +1813,7 @@ function hear(walker: Walk, records: readonly MutationRecord[]) {
     for (const tree of trees)
       for (const datum of elementsIn(tree, DATUM)) {
         const owner = drawingWidget(datum);
-        data.add(owner && under(owner, node) ? owner : at);
+        data.add(owner && isWithin(owner, node) ? owner : at);
       }
   };
   // A node put inside one the batch has already taken is taken with it.
@@ -2276,7 +2294,7 @@ export const followLayoutAt = (get: AtomRead, element: Element) =>
  * among it, and its attributes, which the walk tells as a change lands on the element
  * itself rather than below it (`tellReaders`). A reading of whether an element holds
  * words of its own, or of the heading or caption it opens with, follows this; a
- * reading of its words follows all of them (`saysWith`). */
+ * reading of its words follows all of them (`passageText`). */
 export const followOwn = (get: AtomRead, element: Element) =>
   followKeys(get, [ownKey(element)]);
 /** Follows through `get` which element the page holds by `id`, which the walk tells as

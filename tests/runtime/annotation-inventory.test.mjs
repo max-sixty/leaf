@@ -13,6 +13,8 @@ import {
   inventoryReading,
 } from "/runtime/features/annotation-inventory.js";
 import { registerContribution } from "/runtime/features/contributions.js";
+import { marginMapGroups } from "/runtime/features/margin-map-model.js";
+import { readingChoices, readingFace } from "/runtime/features/margin-model.js";
 import { resolvedElement, resolvedPassage } from "/runtime/readings/resolved-target.js";
 import { drainReading } from "/runtime/readings/passages.js";
 import { resolveAnchor } from "/runtime/readings/anchor-resolution.js";
@@ -23,10 +25,11 @@ import {
   rewriteContext,
   saveDraft,
 } from "/runtime/records/drafts.js";
+import { statusSymbol } from "/runtime/shared/status-mark.js";
 import { registry } from "/runtime/state/registry.js";
 import { questionContexts } from "/runtime/state/work/source.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
-import { servedState, servedThread } from "../served.mjs";
+import { servedReading, servedState, servedThread } from "../served.mjs";
 
 const question = (id) => ({
   id,
@@ -303,7 +306,8 @@ const threadStart = (/** @type {string} */ id) => ({
 // that part, as a chart's keys stand on a point, and then it is the thread there,
 // above one on the whole picture; a node inside another part is about that part alone,
 // which no reading of the picture's parts decides. A thread on a part the picture
-// doesn't draw now stands on the picture, and is about nothing drawn there.
+// doesn't draw now stands on the picture, and is about nothing drawn there. A part with no
+// thread of its own has none, since the picture's is about the whole.
 test("a part's thread is at its picture where focus there stands on the part", (t) => {
   registry["lf-plot"] = { visual: { prefixes: ["point:"] } };
   t.after(() => delete registry["lf-plot"]);
@@ -357,7 +361,7 @@ test("a part's thread is at its picture where focus there stands on the part", (
   const inventory = inventoryOf({
     placedAt: (_get, /** @type {keyof typeof elements} */ id) => ({
       ...resolvedElement({ element: elements[id], place: plot }),
-      ...(id === "undrawn" && { exact: false, status: "fallback" }),
+      ...(id === "undrawn" && { status: "fallback" }),
       point: null,
     }),
   });
@@ -368,6 +372,8 @@ test("a part's thread is at its picture where focus there stands on the part", (
     reads = 0;
     assert.deepEqual(inventory.threadIdsAt(readAtom, part("inside-q")), ["on-q"]);
     assert.equal(reads, 0, "no reading of the picture's parts");
+    standsOn = "point:r";
+    assert.deepEqual(inventory.threadIdsAt(readAtom, plot), []);
   } finally {
     document.body.replaceChildren();
   }
@@ -404,7 +410,6 @@ test("a passage's thread is at its drawn row while its first one isn't drawn", (
     placedAt: (_get, /** @type {string} */ id) => ({
       ...resolvedElement({ element: id === "run" ? row : diff }),
       datumElement: null,
-      exact: false,
       status: "fallback",
       point: null,
     }),
@@ -540,16 +545,18 @@ test("threadIdsAt stops at a shared question group instead of climbing to an enc
   document.body.innerHTML =
     '<main><section id="outer">' +
     '<lf-group id="shared">' +
-    '<lf-options id="pick-a"><lf-option id="opt-a">A</lf-option></lf-options>' +
-    '<lf-options id="pick-b"><lf-option id="opt-b">B</lf-option></lf-options>' +
+    '<lf-options id="pick-a"><lf-option id="opt-a"><b>A</b></lf-option></lf-options>' +
+    '<lf-options id="pick-b"><lf-option id="opt-b"><b>B</b></lf-option></lf-options>' +
     "</lf-group>" +
     '<lf-group id="shared-quiet">' +
-    '<lf-options id="pick-c"><lf-option id="opt-c">C</lf-option></lf-options>' +
-    '<lf-options id="pick-d"><lf-option id="opt-d">D</lf-option></lf-options>' +
+    '<lf-options id="pick-c"><lf-option id="opt-c"><b>C</b></lf-option></lf-options>' +
+    '<lf-options id="pick-d"><lf-option id="opt-d"><b>D</b></lf-option></lf-options>' +
     "</lf-group>" +
     "</section></main>";
   const element = (/** @type {string} */ id) =>
     /** @type {Element} */ (document.getElementById(id));
+  // Focus on an option is on the mark in it.
+  const mark = (/** @type {string} */ id) => element(id).firstElementChild;
   const widgetQuestion = (/** @type {string} */ id, /** @type {string} */ target) => ({
     id: `widget:${id}`,
     source: { kind: "widget", id, tag: "lf-options" },
@@ -604,9 +611,9 @@ test("threadIdsAt stops at a shared question group instead of climbing to an enc
     },
   });
   try {
-    assert.deepEqual(inventory.threadIdsAt(readAtom, element("opt-a")), ["on-shared"]);
-    assert.deepEqual(inventory.threadIdsAt(readAtom, element("opt-b")), ["on-shared"]);
-    assert.deepEqual(inventory.threadIdsAt(readAtom, element("opt-c")), []);
+    assert.deepEqual(inventory.threadIdsAt(readAtom, mark("opt-a")), ["on-shared"]);
+    assert.deepEqual(inventory.threadIdsAt(readAtom, mark("opt-b")), ["on-shared"]);
+    assert.deepEqual(inventory.threadIdsAt(readAtom, mark("opt-c")), []);
   } finally {
     document.body.replaceChildren();
   }
@@ -801,6 +808,69 @@ test("thread drafts mark their thread's item, keeping resolved threads standing"
     clearDraft(replyCtx);
     clearDraft(rewriteCtx);
     clearDraft(newCommentCtx);
+    document.body.replaceChildren();
+  }
+});
+
+// The symbol `activity` is the halo, which pulses (styles/components/controls.css).
+test("a task's margin entry and Page Map row wear the halo only while the agent is at work on it", () => {
+  document.body.innerHTML =
+    '<main><p id="alone">On its own</p><p id="together">With others</p></main>';
+  const [served] = servedReading("quiet start").browser.views[1].tasks;
+  // An entry's readings stand in the order of their ids.
+  const task = (on, { state, reason = null }, at = 0) => ({
+    ...served,
+    id: `${on}-${at}`,
+    source: { ...served.source, subject: { kind: "element", id: on } },
+    state,
+    reason,
+    start: state === "running" ? served.start : null,
+  });
+  const states = [
+    { state: "later", mark: "later", word: "Later" },
+    { state: "on_hold", mark: "on_hold", word: "On hold" },
+    { state: "running", mark: "running", word: "On it" },
+    // A dialog in the agent's own window holds the turn.
+    {
+      state: "running",
+      reason: "awaiting_user",
+      mark: "stalled",
+      word: "Waiting for you in Claude",
+    },
+    { state: "stalled", reason: "quiet", mark: "stalled", word: "Claude went quiet" },
+    { state: "waiting", mark: "waiting", word: "Still to do" },
+  ];
+  const inventory = inventoryOf();
+  try {
+    const all = [
+      task("alone", { state: "on_hold" }),
+      ...states.map((standing, at) => task("together", standing, at)),
+    ];
+    const entries = inventory.collect({
+      work: { ...readingWith().work, all },
+      revision: 1,
+      agent: "Claude",
+    });
+    const faces = (id) =>
+      readingChoices(entryFor(entries, id))
+        .map(readingFace)
+        .map(({ symbol, label }) => [symbol, label]);
+    const rows = (id) =>
+      marginMapGroups([entryFor(entries, id)], new Map())[0].actions.map(
+        ({ symbol }) => symbol,
+      );
+    const onHold = statusSymbol("on_hold");
+    assert.deepEqual(faces("alone"), [[onHold, "On hold"]]);
+    assert.deepEqual(rows("alone"), [onHold]);
+
+    const marks = states.map(({ mark }) => statusSymbol(mark));
+    assert.equal(marks.filter((symbol) => symbol === "activity").length, 1);
+    assert.deepEqual(
+      faces("together"),
+      states.map(({ word }, at) => [marks[at], word]),
+    );
+    assert.deepEqual(rows("together"), marks);
+  } finally {
     document.body.replaceChildren();
   }
 });

@@ -21,12 +21,12 @@ import {
   keptInteractionEntries,
 } from "../records/observations";
 import { observeReader } from "../records/reader";
-import { boundPaths, readFile, saveFile } from "../source/file-bindings";
+import { linkedFile, namedBindings, readFile, saveFile } from "../source/file-bindings";
 import { readPageHistory } from "../source/page-history";
 import { readTurns } from "../records/turns";
 import { pageWork } from "../records/workflows";
 import { RevisionCache, latestRevision } from "../source/revisions";
-import { MEDIA_DIR, MEDIA_EXT_PATTERN, quotePath } from "../source/urls";
+import { MEDIA_DIR, SERVED_MEDIA_RE, quotePath } from "../source/urls";
 import {
   canonicalPath,
   isAbsentError,
@@ -37,11 +37,12 @@ import { stateHomeRoot } from "../storage/state-home";
 import { acceptAnswer, handOn } from "./answers";
 import { API_ENDPOINTS, ServedAnswerOrRefusal } from "./api-schemas";
 import {
+  boundFileResponse,
   relativeFileResponse,
   initialState,
   resourceResponse,
   serveDocument,
-  serveMediaOrDiskPath,
+  serveMedia,
   servePageFile,
 } from "./assets";
 import { fetchConnection } from "./connections";
@@ -90,7 +91,12 @@ import {
 } from "./served-state";
 import { STREAM_HEADERS, buildStreamResponse } from "./sse";
 import { readTrace } from "./trace";
-import { REVISION_DOC_RE, VERSION_DOC_RE, revisionPath } from "../source/page-paths";
+import {
+  LATEST_DIR,
+  REVISION_DOC_RE,
+  VERSION_DOC_RE,
+  revisionPath,
+} from "../source/page-paths";
 
 const deliverState = (
   ctx: PageRequestContext,
@@ -105,21 +111,8 @@ const deliverState = (
     (delivered) => delivered as ServedStateOrDelta,
   );
 
-const BROWSER_FILE_PATTERN =
-  "(?:(?!\\.{1,2}/)[^/\\\\\\x00-\\x1f]+/)*(?!\\.{1,2}$)[^/\\\\\\x00-\\x1f]+";
-const SERVED_PATH_RE = new RegExp(
-  `^/(?:${[
-    ...LAYER_TOP_FILES.map(RegExp.escape),
-    `runtime/${BROWSER_FILE_PATTERN}(?:\\.js|\\.mjs|\\.css)`,
-    `widgets/${BROWSER_FILE_PATTERN}(?:\\.js|\\.mjs)`,
-    `vendor/${BROWSER_FILE_PATTERN}`,
-    `${MEDIA_DIR}/[a-f0-9]{16}(?:${MEDIA_EXT_PATTERN})`,
-    `versions/${VERSION_DOC_RE.source.slice(1, -1)}`,
-    `revisions/${REVISION_DOC_RE.source.slice(1, -1)}`,
-  ].join("|")})$`,
-);
 const PAGE_RESOURCE_RE = new RegExp(
-  `^/(?:api|${BROWSER_DIRS.join("|")}|${MEDIA_DIR}|revisions|versions|${RENDER_PROBES_DIR})(?:/|$)|^/(?:${LAYER_TOP_FILES.map(RegExp.escape).join("|")})$`,
+  `^/(?:api|${BROWSER_DIRS.join("|")}|${MEDIA_DIR}|revisions|versions|${LATEST_DIR}|${RENDER_PROBES_DIR})(?:/|$)|^/(?:${LAYER_TOP_FILES.map(RegExp.escape).join("|")})$`,
 );
 
 const refuseEvent = (
@@ -475,7 +468,7 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
       ),
     );
 
-    // A file the bound file names by a path from its folder, as a README names its
+    // A file that a bound text file names by a path from its folder, as a README names its
     // pictures. Code the page runs reads any file the user can this way, through the
     // page's key, so a sample and the website's container answer none. The maintainer
     // chose to state that reach over bounding it at the repository holding the bound
@@ -493,16 +486,14 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
         if (ctx.isSample || !ctx.keyed || !ctx.source.readsFiles)
           return yield* notFound;
         const binding = (yield* HttpRouter.params)["name"] ?? "";
-        const boundPath = (yield* boundPaths(ctx.source.pageDir)).get(binding);
-        if (boundPath === undefined) return yield* notFound;
+        const entry = (yield* namedBindings(ctx.source.pageDir)).get(binding);
+        if (entry?.text !== true) return yield* notFound;
+        const bound = yield* linkedFile(entry);
+        if (bound === undefined) return yield* notFound;
         const pathService = yield* Path.Path;
-        const canonicalBound = yield* canonicalPath(boundPath).pipe(
-          Effect.catchIf(isAbsentError, () => Effect.undefined),
-        );
-        if (canonicalBound === undefined) return yield* notFound;
         const rel = ctx.requestUrl.searchParams.get("path") ?? "";
         const canonicalCandidate = yield* canonicalPath(
-          pathService.resolve(pathService.dirname(canonicalBound), rel),
+          pathService.resolve(pathService.dirname(bound), rel),
         ).pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
         if (canonicalCandidate === undefined) return yield* notFound;
         const stateRoot = yield* canonicalPath(yield* stateHomeRoot()).pipe(
@@ -511,7 +502,7 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
         const { pageDir } = ctx.source;
         const inState = (target: string) =>
           stateRoot.length > 0 && isWithinDir(target, stateRoot);
-        const reachable = isWithinDir(canonicalBound, pageDir)
+        const reachable = isWithinDir(bound, pageDir)
           ? isWithinDir(canonicalCandidate, pageDir) &&
             (inState(pageDir) || !inState(canonicalCandidate))
           : !inState(canonicalCandidate);
@@ -523,6 +514,24 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
     );
 
     // 4. Page & media asset GET routes
+    // A link to `/files/ID` downloads the file `leaf file bind` gave the page as ID. Any
+    // other name there is a file of the page's own (`page/files/`), as the last route reads it.
+    yield* router.add(
+      "GET",
+      "/files/:name",
+      Effect.gen(function* () {
+        const ctx = yield* PageRequest;
+        const name = (yield* HttpRouter.params)["name"] ?? "";
+        const file =
+          ctx.keyed && !ctx.isSample && ctx.source.writable
+            ? yield* linkedFile((yield* namedBindings(ctx.source.pageDir)).get(name))
+            : undefined;
+        return file === undefined
+          ? yield* servePageFile(`/page/files/${name}`)
+          : yield* boundFileResponse(file);
+      }),
+    );
+
     yield* router.add(
       "GET",
       "/page/*",
@@ -533,11 +542,19 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
 
     yield* router.add(
       "GET",
+      `/${LATEST_DIR}/*`,
+      HttpRouter.params.pipe(
+        Effect.flatMap((p) => servePageFile(`/${p["*"] ?? ""}`, { latest: true })),
+      ),
+    );
+
+    yield* router.add(
+      "GET",
       "/media/:file",
       Effect.gen(function* () {
         const pathName = `/${MEDIA_DIR}/${(yield* HttpRouter.params)["file"] ?? ""}`;
-        return SERVED_PATH_RE.test(pathName)
-          ? yield* serveMediaOrDiskPath(pathName)
+        return SERVED_MEDIA_RE.test(pathName)
+          ? yield* serveMedia(pathName)
           : yield* notFound;
       }),
     );
@@ -549,9 +566,6 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
         const request = yield* HttpServerRequest.HttpServerRequest;
         const rel = (yield* HttpRouter.params)["*"] ?? "";
         const pathName = `/${rel}`;
-        if (SERVED_PATH_RE.test(pathName)) {
-          return yield* serveMediaOrDiskPath(pathName);
-        }
         if (
           !PAGE_RESOURCE_RE.test(pathName) &&
           request.headers["service-worker"] === undefined
@@ -891,7 +905,5 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
       }).pipe(catchRefused(400)),
       { uninterruptible: true },
     );
-
-    yield* router.add("POST", "/*", jsonError("not found", 404, true));
   }),
 );

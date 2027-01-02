@@ -47,17 +47,11 @@ lf-diagram {
 
 /* A rendered diagram keeps the size it was laid out at rather than scaling its labels
  * below legibility, so one still too wide for its box scrolls there, the same answer a
- * wide table gets, instead of painting over the margin. Paper cannot scroll, so print
- * fits it whole: its viewBox scales with the width left to it. */
+ * wide table gets, instead of painting over the margin. On paper it fits
+ * the sheet, as any drawing in a box that scrolls does (browser/state.css). */
 lf-diagram svg {
   display: block;
   margin: 0 auto;
-}
-@media print {
-  lf-diagram svg {
-    max-width: 100%;
-    height: auto;
-  }
 }
 
 /* Unified tone styling: setting `color` on a default edge or edge label styles its
@@ -84,4 +78,21 @@ lf-diagram .pele-edge-label text {
 }
 :where(lf-diagram .pele-node) [stroke="var(--_b)"] {
   stroke: var(--lf-diagram-stroke, var(--pele-border));
+}
+
+/* A sequence is read from its messages, so they are drawn in the page's ink and the
+ * lifelines and frames they cross stand back. */
+lf-diagram .pele-message {
+  --pele-line: var(--lf-ink);
+  stroke-width: 1.5;
+}
+lf-diagram :is(.pele-lifelines, .pele-frames) {
+  stroke: color-mix(in srgb, var(--lf-muted) 70%, var(--lf-surface));
+}
+lf-diagram .pele-frame-label {
+  font-weight: 600;
+}
+/* A label on a colored block keeps the contrasting color Pele gave it. */
+lf-diagram .pele-frame-label[fill="var(--_m)"] {
+  fill: var(--lf-ink);
 }

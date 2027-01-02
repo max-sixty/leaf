@@ -592,6 +592,33 @@ test("clearing an answer reopens its question", async ({ page, serve }) => {
   await expectQuestionsAnswered(page, "0/1");
 });
 
+test(
+  "settling the question the user answered keeps them on it",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const source = (settled: string) =>
+      leafPage(
+        "settled under the user",
+        `<h1 id="title">Release</h1><lf-group id="ship-ask" label="Ship when?"><lf-options id="ship"${settled}>` +
+          `<lf-option id="ship-friday">Friday</lf-option>` +
+          `<lf-option id="ship-wait">Wait a week</lf-option></lf-options></lf-group>`,
+      );
+    const served = await serve(source(""));
+    await openPage(page, served.baseUrl);
+    const pick = page.locator("#ship-friday .lf-pick");
+    await pick.focus();
+    await page.keyboard.press("Space");
+    await roundTrip(page);
+    await expect(page.locator("#ship-friday")).toHaveAttribute("selected", "");
+    await expect(pick).toBeFocused();
+
+    await served.publish(2, source(" settled"), "settle the question");
+    await waitForRevision(page, 2);
+    await expect(pick).toBeHidden();
+    await expect(page.locator("#ship-ask")).toBeFocused();
+  },
+);
+
 test("one press on a kept pick answers the question asked again", async ({
   page,
   serve,
@@ -620,24 +647,34 @@ test("one press on a kept pick answers the question asked again", async ({
   await expect(hold.locator(".lf-pick")).toHaveAccessibleName(
     "to confirm: Hold it, 2 of 2",
   );
-  const ring = (option: string) =>
-    page.locator(`#release-${option} > [part~=key]`).evaluate((key) => {
-      const { borderTopColor, borderTopStyle } = getComputedStyle(key);
-      return `${borderTopStyle} ${borderTopColor}`;
-    });
+  const ring = (option: string, part: "key" | "mark") =>
+    page.locator(`#release-${option} > [part~=${part}]`).evaluate(
+      (el, pseudo) => {
+        const { borderTopColor, borderTopStyle } = getComputedStyle(el, pseudo);
+        return `${borderTopStyle} ${borderTopColor}`;
+      },
+      part === "mark" ? "::before" : null,
+    );
+  await page.mouse.move(0, 0);
   for (const forcedColors of ["active", "none"] as const) {
     await page.emulateMedia({ forcedColors });
-    expect(await ring("hold"), `forced colors: ${forcedColors}`).not.toBe(
-      await ring("ship"),
-    );
+    for (const part of ["key", "mark"] as const) {
+      expect(
+        await ring("hold", part),
+        `${part} ring at rest, forced colors: ${forcedColors}`,
+      ).not.toBe(await ring("ship", part));
+    }
   }
-  const asked = await ring("hold");
+  const keptMark = await ring("hold", "mark");
+  await hold.hover();
+  expect(await ring("hold", "mark"), "kept mark ring on hover").toBe(keptMark);
+  const asked = await ring("hold", "key");
 
   await hold.locator(".lf-pick").click();
   await roundTrip(page);
   await expectQuestionsAnswered(page, "1/1");
   await expect(hold).toHaveAttribute("selected", "");
-  expect(await ring("hold"), "the answer's mark").not.toBe(asked);
+  expect(await ring("hold", "key"), "the answer's mark").not.toBe(asked);
 });
 
 test("Done opens with the question a rewritten option asks again", async ({
@@ -1068,7 +1105,13 @@ test("an arrival on a change takes in the words that explain it and stops there"
       ),
     };
   });
-  expectNear(landed.sentence, landed.clear, 2, landed);
+  const sentence = page.locator("#sc-api-why");
+  expectNear(
+    landed.sentence,
+    await landingInPage.call("landingTop", sentence),
+    2,
+    landed,
+  );
   expect(landed.heading < landed.clear && landed.clear <= landed.change).toBe(true);
   expect(landed.foot).toBeLessThanOrEqual(landed.view);
 

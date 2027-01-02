@@ -7,12 +7,17 @@ import {
   spokenSubject,
   visibleContributionEntryLabel,
 } from "../base/contribution-model.js";
-import { annotationItems, awaitingUser, entryControls } from "./margin-model.js";
+import {
+  annotationItems,
+  awaitingUser,
+  entryControls,
+  itemFace,
+} from "./margin-model.js";
 import { wordsText } from "../base/voice.js";
 import { inlineText } from "../lib/inline.js";
 import type { AnnotationItem, MarginRow, Offer } from "./margin-model.js";
 import type { Words } from "../base/voice.js";
-import type { KindFace, OwnedEntry } from "../base/contribution-model.js";
+import type { OwnedEntry } from "../base/contribution-model.js";
 import type { Workflow } from "../../types/domain.js";
 
 type Item = AnnotationItem;
@@ -75,7 +80,6 @@ const mapActionLabel = (item: Item, visibleLabel: string, entryTitle: string) =>
  *   be stale, as a draft's is. */
 export function marginMapGroups<O extends Offer>(
   entries: readonly MarginRow<O>[],
-  faceFor: (item: Item) => KindFace,
   searchTextByKey: ReadonlyMap<string, string>,
   saidOf: (item: Item) => string | null = () => null,
 ) {
@@ -88,14 +92,13 @@ export function marginMapGroups<O extends Offer>(
       );
       const actions: (ItemAction<O> | ControlAction<O>)[] = [
         ...items.map((item): ItemAction<O> => {
-          const face = faceFor(item);
           const visibleLabel = saidOf(item) || item.text || entryTitle;
           return {
             kind: "item",
             key: dialogItemKey(entry, item),
             entry,
             item,
-            symbol: face.symbol,
+            symbol: itemFace(item).symbol,
             label: mapActionLabel(item, visibleLabel, entryTitle),
             visibleLabel,
             // The name as the row draws it, where someone says part of it (base/voice.js).

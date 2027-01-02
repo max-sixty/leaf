@@ -1,7 +1,7 @@
 /* What each press or edit in the floating panel's views does (panel-events.js): the act
    its message runs (panel-view.js, `update`), on the parts the panel was made with, which
    provides it (panel.js, `commands`), and on what the page's modules hold. */
-import { AtomRegistry, Command, Effect } from "/vendor/effect-ui.js";
+import { AtomRegistry, Command, Effect } from "/vendor/effect.js";
 import { pageControls } from "../base/page-controls.js";
 import type { AtomRead } from "../base/state-atom.js";
 import { Versions } from "../features/version.js";
@@ -70,7 +70,7 @@ export const pressesOn = ({
       // What each press does; one left out is a type error.
       const act = PanelEvents.match({
         PressedBack: () => nav.goBack(),
-        PressedClose: nav.closePanel,
+        PressedClose: nav.putPanelAway,
         PressedShowOnPage: thread.showOpenOnPage,
         EnteredReply: thread.enterReply,
         PressedStepThread: ({ delta }) => thread.stepThread(delta, get),
@@ -133,15 +133,15 @@ export const pressesOn = ({
           ),
         PressedAskAgent: ({ words }) => field.askAgent(words),
         // A version's row and its digit show it pinned; `l` opens the live latest revision
-        // from an older one, as Open latest does; Compare and `v` compare with it.
+        // from an older one, as Open latest does; Compare and `v` compare with it, and the
+        // list stays, for the user to compare with another or hide the changes again.
         PressedVersion: (version) =>
           nav.putAwayThen(() => versions.showVersion(version)),
         PressedLatest: () => nav.putAwayThen(versions.showLatest),
-        PressedCompare: ({ revision }) =>
-          nav.putAwayThen(() => versions.pressComparison(revision)),
+        PressedCompare: ({ revision }) => versions.pressComparison(revision),
         PressedError: ({ id }) => {
           const press = get(errorsAtom).find((error) => error.id === id)?.press;
-          if (press) nav.putAwayThen(() => pressReading(press, get).run());
+          if (press) nav.putAwayThen(() => pressReading(press, get)?.run());
         },
         // A dismissed error the list stands without from then on; all of them where `id` is
         // null.

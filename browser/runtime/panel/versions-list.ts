@@ -16,8 +16,8 @@
    (`h.lazy`), so a panel paint draws again only a row whose facts changed, and the list
    and the failed save's block are keyed, so one coming or going leaves the other, and
    the user's place in it, standing. */
-import type { Html } from "/vendor/effect-ui.js";
-import { actionPress } from "../lib/controls.js";
+import type { Html } from "/vendor/effect.js";
+import { buttonView } from "../lib/controls.js";
 import { clockTime } from "../lib/clock-time.js";
 import { tooltip } from "../lib/tooltip.js";
 import { namesMoment } from "../state/clock.js";
@@ -78,7 +78,7 @@ const VersionView = <Msg>(
         ? h.span.class("lf-fp-showing").attr("aria-hidden", "true").children("Showing")
         : null,
       comparable
-        ? actionPress(
+        ? buttonView(
             h,
             "word",
             "lf-fp-compare",
@@ -164,7 +164,7 @@ export const versionsListView = <Msg>(
             VersionView,
             row,
             opensAt(reading, row),
-            selection.on && selection.base === row.revision,
+            selection.base === row.revision,
             stop === versionKey(row),
             stop === compareKey(versionKey(row)),
           ),

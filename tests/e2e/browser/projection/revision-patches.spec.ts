@@ -383,7 +383,8 @@ test("revision updates body siblings cleanly and retains header input, layout, a
       new MutationObserver((records) => {
         for (const record of records) {
           for (const node of record.addedNodes) {
-            if (!(node instanceof Element)) continue;
+            // The inert copy shows the words until the page is drawn (first-paint.ts).
+            if (!(node instanceof Element) || node.closest("[inert]")) continue;
             if (node.id === "words" || node.querySelector("#words")) {
               win.__lfWordInsertions = (win.__lfWordInsertions ?? 0) + 1;
             }

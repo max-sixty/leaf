@@ -362,6 +362,10 @@
     // CodeMirror's syncGutters reinserts the gutter beside unchanged content when
     // its editor view updates.
     (what, node) => what === "children" && is(node, "lf-file-editor div.cm-scroller"),
+    // rrweb's replayer sizes its frame again, and marks each press on its pointer, by the
+    // value they may already hold (build/entries/rrweb/player.ts).
+    (_what, node) =>
+      is(node, ".replayer-wrapper > iframe, .replayer-wrapper > .replayer-mouse"),
     // Trees restores native row focus after closing search, restating the focus
     // marker its row renderer already painted.
     (what, node) =>
@@ -484,25 +488,6 @@
     record.oldValue === null &&
     through.some((value) => value !== null) &&
     focusGuards.has(record.target);
-  // Margin layout verifies that authored CSS actually supplies a requested grid shift.
-  // An ignored request is withdrawn in the same reading; every other style member
-  // must remain unchanged. A settled failed placement must not probe again (the
-  // authored-track browser test separately asserts zero subsequent mutations).
-  const columnProbe = ({ record, through }) => {
-    if (record.attributeName !== "style" || record.target !== document.body)
-      return false;
-    const withoutShift = (value) => {
-      const style = document.createElement("div").style;
-      style.cssText = value ?? "";
-      style.removeProperty("--lf-column-shift");
-      return style.cssText;
-    };
-    const before = withoutShift(record.oldValue);
-    return (
-      through.some((value) => value !== record.oldValue) &&
-      through.every((value) => withoutShift(value) === before)
-    );
-  };
   const putBack = ({ record, through }) =>
     (record.oldValue === null &&
       ((record.attributeName === "tabindex" &&
@@ -512,7 +497,6 @@
     (record.attributeName === "class" &&
       record.target.matches(".lf-margin-cluster") &&
       through.every((value) => sameTokens(tokens(value), tokens(record.oldValue)))) ||
-    columnProbe({ record, through }) ||
     nativeFocusGuard({ record, through });
   // An element reference set through reflection (`ariaDetailsElements`, and the rest of
   // the aria-*Elements family) writes an empty attribute whatever the elements are, so
@@ -648,11 +632,11 @@
   // Scroll writes that move nothing on purpose, as `EXPECTED` lists DOM writes:
   // CodeMirror's measure puts back the scroll its height map anchors, which the browser
   // clamps at the editor's end; and Effect UI's own internal writes (`keepingScroll`,
-  // controlled input selection restore) run inside `vendor/effect-ui.js` (Leaf's
+  // controlled input selection restore) run inside `vendor/effect.js` (Leaf's
   // `HtmlCommand` scrolls go through `dom/scrolling.js`, whose frame sits on the stack).
   const EXPECTED_SCROLLS = [
     (by) => /vendor\/(?:codemirror|file-editor)\./.test(by[0]),
-    (by) => /vendor\/effect-ui\.js:/.test(by[0]),
+    (by) => /vendor\/effect\.js:/.test(by[0]),
   ];
   // A landing or a step stops a scroll the browser drives, which this watch can't see, by
   // a smooth write and an instant one to where the box stands (dom/arrivals.js,

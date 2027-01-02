@@ -22,6 +22,7 @@ import {
   holdMatching,
   oneFrame,
   openPage,
+  openTouchPage,
   panelSettled,
   panelTab,
   panelView,
@@ -90,7 +91,7 @@ const postAgentReply = async (
   String(
     (
       await served.leafJson(
-        ["thread", "reply", served.pageDir, parent, "--text", text],
+        ["thread", "reply", served.pageDir, parent, "--done", "--text", text],
         { env },
       )
     )["id"],
@@ -505,6 +506,42 @@ test("first unread opens the exact message and exposure acknowledges it", async 
   expectNear((await mark.boundingBox())!.width, threadControlWidth, 1);
   await page.reload();
   await expectNews(page, false);
+});
+
+test("with no question waiting, the bar takes a finger through the threads holding news", async ({
+  browser,
+  serve,
+}) => {
+  const served = await serve(PANEL_PAGE);
+  const replies: string[] = [];
+  for (const element of ["lede", "how-store", "how-cap"]) {
+    const parent = await appendComment(served, `About ${element}?`, {
+      anchor: { element },
+    });
+    const reply = await appendComment(served, `On ${element}.`, {
+      kind: "reply",
+      author: "agent",
+      parent,
+    });
+    // A resolved thread's unread reply is no news.
+    if (element === "how-cap")
+      await served.appendEvent({ kind: "resolve", author: "agent", thread: parent });
+    else replies.push(reply);
+  }
+  const page = await openTouchPage(browser, served.url, { isMobile: true });
+  const press = page.locator(".lf-fp-field .lf-compose-press");
+  for (const reply of replies) {
+    await expect(press).toHaveText("Next thread");
+    await sending(page, "reading the reply", () => press.tap());
+    await expect(
+      page.locator(`${PANEL_THREAD} .lf-msg[data-lf-message="${reply}"]`),
+    ).toBeVisible();
+    await page.locator(".lf-fp-close").tap();
+    await panelSettled(page, false);
+  }
+  // Both threads stand open, read, and a touch on the page ends the walk.
+  await page.locator("#t").tap();
+  await expect(press).toHaveCount(0);
 });
 
 test("progress is never unread and reading its answer reads only it", async ({

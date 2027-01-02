@@ -31,14 +31,7 @@ import { CommentBox } from "./annotations/composing/box.js";
 import { raiseSelection } from "./annotations/composing/page-selection.js";
 import { enterDesignMode, designModeKept } from "./annotations/design-mode.js";
 import { PageModes } from "./dom/page-modes.js";
-import {
-  Atom,
-  AtomRegistry,
-  Cause,
-  Context,
-  Effect,
-  Layer,
-} from "/vendor/effect-ui.js";
+import { Atom, AtomRegistry, Cause, Context, Effect, Layer } from "/vendor/effect.js";
 import type { AtomRead } from "./base/state-atom.js";
 import { inChrome } from "./base/ui-marks.js";
 import { registered } from "./lib/effect-helpers.js";
@@ -49,6 +42,7 @@ import { drawn } from "./dom/focus-targets.js";
 import { onScreenKeyboardLayer } from "./dom/on-screen-keyboard.js";
 import { closeReader, drawn as whereDrawn } from "./records/thread/destination.js";
 import { watchRootHeaders } from "./dom/root-headers.js";
+import { shutFileLinks } from "./shared/copied-controls.js";
 import { retainUserIntent, type UserIntent } from "./dom/user-intent.js";
 import { readerLayer } from "./panel/reader.js";
 import { readNavigationKind } from "./records/document-arrival.js";
@@ -312,6 +306,7 @@ export const pageStartup = ({ scripts, bootIntent }: PageStartupOptions) =>
         Effect.gen(function* () {
           yield* Effect.promise(() => whenApplicationPresented());
           if (startupFailed) return;
+          if (config.offlineInteractive) shutFileLinks(document);
           markPagePresented();
           void arriving(() => whenArrived().then(landFragment));
           // An export arrives with no entry's record to return to, and takes no reader's

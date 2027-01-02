@@ -38,9 +38,13 @@
  * or open comment whose complete authored anchor scope it changes
  * (annotations/composing/engagement.js, `midComposition`). What it would replace is
  * read from the plan its install draws (records/leaf-root.js, `planRevision`). A fresh
- * document also waits while the user types, or has only just stopped using the page
- * (`dom/focus.js`, `midUse`). Runtime chrome stands through a revision and follows its
- * own editor continuation. Unresolved delivery holds either install. Each candidate's
+ * document also waits while the user can be typing, with the caret in a text field and
+ * this window holding the keys (`dom/focus.js`, `documentHoldsKeysAtom`), and until they
+ * have rested from the page for a moment (dom/user-inputs.js, `handsBusy`). Someone who
+ * leaves the caret in a field and asks for a change from another window so returns to the
+ * new version, rather than pressing a control of the old one. Runtime chrome stands
+ * through a revision and follows its own editor continuation. Unresolved delivery holds
+ * either install. Each candidate's
  * hold is one reading, which its admission reads and, while it holds, the state feed
  * follows (`rereads`), so the revision installs as the hold ends. A revision whose
  * document failed to load waits for the clock's next tick (state/clock.js). Open latest,
@@ -69,7 +73,8 @@ import {
   Scheduler,
   Scope,
   Stream,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
+import { layerRoot } from "../shared/runtime-resource.js";
 import { syncScheduler } from "../base/effect-runtime.js";
 import { withRenderingHold } from "../base/rendering.js";
 import {
@@ -80,12 +85,12 @@ import {
 } from "../base/state-atom.js";
 import { drawnFrom } from "../base/ui-marks.js";
 import { orderChildren } from "../dom/dom-children.js";
-import { focused, midUse } from "../dom/focus.js";
+import { documentHoldsKeysAtom, focused } from "../dom/focus.js";
 import { typesText } from "../dom/focus-targets.js";
 import { claimReleaseClick, onPress, pressHeld } from "../dom/press.js";
 import { handsBusy } from "../dom/user-inputs.js";
 import { backgroundFlash } from "../dom/motion.js";
-import { PageModes, type PageMode, type PageModesService } from "../dom/page-modes.js";
+import { PageModes, type PageModesService } from "../dom/page-modes.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { UserInputs } from "../dom/user-inputs.js";
 import { registered } from "../lib/effect-helpers.js";
@@ -97,6 +102,7 @@ import {
   authoredRootOf,
   pageSourceAtom,
   pageSourceDrawn,
+  pageSourceIndexAtom,
   sealed,
   sourceHolds,
   type SourceElement,
@@ -122,18 +128,13 @@ import {
 } from "../records/leaf-root.js";
 import { stageAuthoredStates } from "../records/projection/authored.js";
 import { AnchorPlacement } from "../records/thread/anchor-placement.js";
+import { reportRevision } from "../records/thread/destination.js";
 import {
   drawDescriptors,
   stageWidgetDescriptors,
 } from "../records/widget-descriptors.js";
 import { warmWidgetModules } from "../records/widget-loader.js";
-import {
-  LIVE_ROOT,
-  PAGE_ROOT,
-  layerRoot,
-  pageUrl,
-  runtimeAtoms,
-} from "../state/context.js";
+import { LIVE_ROOT, PAGE_ROOT, pageUrl, runtimeAtoms } from "../state/context.js";
 import { Clock } from "../state/clock.js";
 import { servedReloadDigest } from "../state/document-identity.js";
 import { runtimeRootState } from "../state/root-state.js";
@@ -477,18 +478,10 @@ export const comparisonAtom = Atom.make((get): Comparison | null => {
   return loaded?.base === base ? loaded : null;
 });
 const NO_CHANGES: readonly Change[] = Object.freeze([]);
-/** What the comparison has selected, which the picker shows lit (version-picker.js): the
- *  base asked for or standing, and whether its marks are on. */
-export type ComparisonSelection = Readonly<{
-  base: ComparisonBase | null;
-  on: boolean;
-}>;
+/** The base asked for, loading or standing, which the picker shows lit
+ *  (version-picker.js). */
 export const selectedBaseAtom: Atom.Atom<ComparisonBase | null> = Atom.make(
   (get) => get(comparedWith.atom)?.base ?? null,
-);
-export const comparisonSelectionAtom: Atom.Atom<ComparisonSelection> = Atom.make(
-  (get) =>
-    Object.freeze({ base: get(selectedBaseAtom), on: get(comparisonAtom) !== null }),
 );
 export const comparisonBaseAtom: Atom.Atom<ComparisonBase | null> = Atom.make(
   (get) => get(comparisonAtom)?.base ?? null,
@@ -625,14 +618,6 @@ const compareWith = (request: ComparisonRequest | null) =>
     comparedWith.set(request);
     openedKey.set(null);
   });
-
-// The one way a comparison starts, from a row's Compare or from the return notice's Show
-// changes (host/since-seen.js). It states a base rather than toggling
-// one — the toggle is each press's own reading of it.
-const changesMode: PageMode = {
-  id: "changes",
-  ended: () => compareWith(null),
-};
 
 /** How many changes a comparison with `base` would mark, read without marking any, for
  * the revision being read when the count is in. */
@@ -776,11 +761,11 @@ export type VersionsService = Readonly<{
   captureView: VersionContinuity["captureView"];
   /** What a departure carries of the page's controls (records/history.js). */
   captureControls: () => ReturnType<VersionContinuity["departing"]>;
-  /** Start comparing the live page with `base`. */
+  /** Start comparing the live page with `base`, and take the user to it. */
   showComparison: (base: ComparisonBase) => void;
   /** End any standing comparison. */
   endComparison: (options?: { spoken?: boolean }) => void;
-  /** Toggle or switch comparison to the listed `revision`. */
+  /** Toggle or switch comparison to the listed `revision`, under the list it's in. */
   pressComparison: (revision: number) => void;
   /** Show the live latest revision: install over holds on live pages, or navigate from pinned. */
   showLatest: () => void;
@@ -825,10 +810,14 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
           errors: yield* Errors,
         }).pipe(Effect.forkScoped({ startImmediately: true }));
 
-        function showComparison(base: ComparisonBase) {
+        // The one way a comparison starts: from a row's Compare, whose list stays
+        // (`keepsView`), or from the return notice's Show changes (host/since-seen.js),
+        // which takes the user to the page. It states a base rather than toggling one — the
+        // toggle is each press's own reading of it.
+        function showComparison(base: ComparisonBase, { keepsView = false } = {}) {
           // Claim the shared page-mode slot before starting the comparison so any other
           // page mode exits and open views yield (`dom/page-modes.js`).
-          modes.enter(changesMode);
+          modes.enter({ id: "changes", keepsView, ended: () => compareWith(null) });
           compareWith({
             base,
             load: Atom.make(
@@ -859,7 +848,7 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
           if (!entry) return;
           if (registry.get(selectedBaseAtom)?.revision === entry.revision)
             endComparison();
-          else showComparison(revisionBase(entry));
+          else showComparison(revisionBase(entry), { keepsView: true });
         };
         function showLatest() {
           if (!registry.get(runtimeAtoms.active)) return;
@@ -985,7 +974,8 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
         ): Install {
           latestAsked.set(false);
           const currentIntent = retainUserIntent();
-          const view = continuity.captureView();
+          const view = continuity.captureThroughRevision();
+          const before = registry.get(pageSourceIndexAtom);
           const editingContinuity = continuity.captureEditingContinuity();
           const live = pageDocument();
           const outgoing = shown();
@@ -1035,6 +1025,7 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
               descriptors,
             },
             draw: Effect.gen(function* () {
+              reportRevision(currentIntent);
               if (arriving?.revision === target.revision) {
                 const { scope } = arriving;
                 arriving = null;
@@ -1082,14 +1073,20 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
               restoreCarryScroll = restoreCarry(carry.records, inputs, carry.held);
               currentIntent.handoff(restoreFocus);
               show({ ...shown(), source, root: layerRoot(doc) });
-            }),
+            }).pipe(Effect.onError(() => Effect.sync(() => reportRevision(null)))),
             land: Effect.promise(() =>
               continuity.landContinuity(async () => {
                 continuity.releaseHolds();
                 documentLayout.settle();
                 host.refreshLayout();
                 if (currentIntent()) {
-                  continuity.restoreView(view, currentIntent);
+                  await continuity.restoreThroughRevision(
+                    view,
+                    before,
+                    currentIntent,
+                    restoreFocus,
+                  );
+                  reportRevision(null);
                   restoreCarryScroll();
                   const control = underPointer();
                   unseen =
@@ -1112,7 +1109,7 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
                 });
                 notifications.gesture("version");
               }),
-            ),
+            ).pipe(Effect.ensuring(Effect.sync(() => reportRevision(null)))),
           };
         }
 
@@ -1186,8 +1183,10 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
             };
           if (!servedReloadDigest || target.reload_digest !== servedReloadDigest)
             return admitted(
-              (get) => host.midComposition(get) || typesText(focused(get)),
-              midUse,
+              (get) =>
+                host.midComposition(get) ||
+                (typesText(focused(get)) && get(documentHoldsKeysAtom)),
+              (get) => pressHeld(get) || handsBusy(get),
               reloadInto,
             );
           const superseded = () => (arriving?.revision ?? 0) > target.revision;

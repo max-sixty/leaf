@@ -36,7 +36,7 @@
    rewrite them where they stand (message-edit.js); the box tells the surface drawing
    it which message that is (`EditLast`), since only the surface knows where it draws
    the thread's messages. */
-import { Atom, AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
+import { Atom, AtomRegistry, Effect, Layer } from "/vendor/effect.js";
 import { activeDraft, isReply, replyContext, threadDraft } from "../drafts.js";
 import { applicationState } from "../../state/semantic-state.js";
 import { focused } from "../../dom/focus.js";

@@ -2,7 +2,7 @@
    item's generated status says, and the passages comments on it capture and resolve
    to (readings/anchor-resolution.ts). */
 import { anchorForRange, readAtom, resolveAnchor } from "/runtime/check-api.js";
-import { readThreads, says } from "/runtime/leaf.js";
+import { readThreads, passageText } from "/runtime/leaf.js";
 
 /** The words `status` says, the passage a comment on all of its words captures, by the
  *  element it stands in, its words and the words around them, and what that passage
@@ -24,7 +24,7 @@ export function statusReading(status: Element): {
   if (!anchor) throw new Error("a comment on the status captures no passage");
   const resolved = resolveAnchor(anchor);
   return {
-    words: says(readAtom, status),
+    words: passageText(readAtom, status),
     anchor: {
       element: anchor.element ?? null,
       quote: anchor.quote ?? null,
@@ -32,7 +32,7 @@ export function statusReading(status: Element): {
       suffix: anchor.suffix ?? null,
     },
     kind: resolved?.kind ?? null,
-    exact: resolved && "exact" in resolved ? resolved.exact : null,
+    exact: resolved && resolved.status === "exact",
   };
 }
 
@@ -48,7 +48,7 @@ export function threadQuotes(
     const found = resolveAnchor(anchor);
     return {
       quote: anchor.quote ?? null,
-      exact: (found && "exact" in found ? found.exact : false) ?? false,
+      exact: found?.status === "exact",
     };
   });
 }

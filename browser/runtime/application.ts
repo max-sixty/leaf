@@ -22,7 +22,7 @@
    TODO(2026-12-06): Consolidate chrome custom elements (`LeafText`) into the document's
    root, and retire `AtomRead`, `dom/focus.ts` and `dom/keyboard/`. */
 import { windowHoldsCard } from "./readings/content-layout.js";
-import { AtomRegistry, Context, Effect, Layer, Scheduler } from "/vendor/effect-ui.js";
+import { AtomRegistry, Context, Effect, Layer, Scheduler } from "/vendor/effect.js";
 import type { AtomRead } from "./base/state-atom.js";
 import { deriveEventId } from "./shared/event-id.js";
 import { randomId } from "./base/ids.js";
@@ -45,6 +45,7 @@ import { onScreenLayer } from "./host/on-screen.js";
 import { haloTimeLayer } from "./host/halo-time.js";
 import { readTrackingLayer } from "./host/read-tracking.js";
 import { StateFeed } from "./host/state-feed.js";
+import { recorderLayer } from "./host/recorder.js";
 import { sinceSeenLayer } from "./host/since-seen.js";
 import { announceSavedDraft } from "./panel/saved-drafts.js";
 import { refuseData, widgetHostLayer } from "./host/widget-host.js";
@@ -147,6 +148,7 @@ import { retainUserIntent } from "./dom/user-intent.js";
 import { Application } from "./page-startup.js";
 // Leaf's text field, the editor every comment box draws (records/comment-field.js).
 import "./annotations/composing/text-field.js";
+import { printingLayer } from "./dom/printing.js";
 import { commandDispatchLayer } from "./records/pending/dispatch.js";
 import { undoLayer } from "./records/undo.js";
 import { writingResumeLayer } from "./records/draft-resume.js";
@@ -316,16 +318,8 @@ export function applicationLayer({
           return delivery;
         },
         threadActions: acts,
-        commands: {
-          reply: { actions: acts },
-          reaction: { actions: acts },
-          resolution: {
-            actions: acts,
-            undo,
-            scope: yield* Effect.scope,
-          },
-          showTask,
-        },
+        showTask,
+        resolution: { undo, scope: yield* Effect.scope },
       });
       // The outlet the open box stands in, by the id its element wears.
       declareOutletSide((get) => get(commentOfferAtom)?.outlet ?? null);
@@ -356,6 +350,7 @@ export function applicationLayer({
         reactionsLayer,
         trafficWatchLayer,
         revealOnShrink,
+        printingLayer,
         createDataProjection({ placeAgain: placement.placeAgain, refuse: refuseData }),
         ...(config.offlineInteractive
           ? []
@@ -419,6 +414,7 @@ export function applicationLayer({
           ? []
           : [
               holdFailedSave,
+              recorderLayer,
               latestVersionRow,
               selectionLayer,
               heldLayer,

@@ -7,7 +7,7 @@
  */
 import { Equal, Predicate } from "effect";
 import { foldedRecordValue, givesAnswer } from "../../browser/runtime/shared/question";
-import { authoredRank, byRank } from "../../browser/runtime/shared/rank";
+import { authoredRank, byRank, rankAt } from "../../browser/runtime/shared/rank";
 import { SUGGESTION } from "../../browser/runtime/shared/suggestion";
 import { getOrInsert } from "../platform/util";
 import { dataDocumentReadings, mergeDataDocumentReadings } from "../source/data";
@@ -25,7 +25,7 @@ import {
   type RecordSpec,
   type StateDefinition,
   type VerbSpec,
-  clearsAnswer,
+  clears,
   composedElements,
   elementDeclaration,
   sameStateOperation,
@@ -140,15 +140,25 @@ export const stateProjection = (
   const inForce = new InForce(enclosingOf(spoken));
   const definitions = new Map<string, readonly [VerbSpec, StateDefinition] | null>();
   const ranks = new Map<string, string>();
+  let live = 0;
 
   for (const event of events) {
     const rev = event.revision ?? 0;
+    if (event.replaced !== undefined) live = rev;
     if (upto !== null && rev > upto) continue;
 
     if (event.replaced?.ranks !== undefined) {
       for (const [moveId, rank] of Object.entries(event.replaced.ranks)) {
         ranks.set(moveId, rank);
       }
+    }
+    // Its rank in the revision live as it arrived, which can be later than `upto`.
+    if (
+      event.kind === "action" &&
+      event.meaning.rank !== undefined &&
+      (upto === null || live <= upto)
+    ) {
+      ranks.set(event.id, event.meaning.rank);
     }
 
     if (event.kind !== "action") {
@@ -180,7 +190,7 @@ export const stateProjection = (
     const recordedDetail = recordedState?.detail;
     if (
       !Equal.equals(recordedDetail, current.detail) &&
-      !clearsAnswer(elementDeclaration(registry, rec.tag), event) &&
+      !clears(elementDeclaration(registry, rec.tag)!, event) &&
       schemaError(current.detail, event.detail) !== null
     ) {
       continue;
@@ -563,13 +573,14 @@ export const translatedRanks = (
   return ranks;
 };
 
-export const foldedPositions = (
+/** The units in each of a position verb's containers, in order, and each unit's rank. */
+const rankedPositions = (
   owner: string,
   verb: string,
   record: RecordSpec,
   orders: AuthoredOrders,
   projection: StateProjection,
-): Map<string, Array<string>> => {
+) => {
   const order = orders.of(owner, record);
   // Null-prototype map for `byRank` so element ids like "constructor" never collide.
   const ranks = Object.create(null) as Record<string, string>;
@@ -593,7 +604,47 @@ export const foldedPositions = (
   for (const [unit, container] of where) placed.get(container)!.push(unit);
   const cmp = byRank(ranks);
   for (const units of placed.values()) units.sort(cmp);
-  return placed;
+  return { placed, ranks };
+};
+
+export const foldedPositions = (
+  ...read: Parameters<typeof rankedPositions>
+): Map<string, Array<string>> => rankedPositions(...read).placed;
+
+/**
+ * The rank on `now` of a move made on `then`, a revision since replaced: after the
+ * nearest unit above it there that the container still holds, or first. Undefined where
+ * the widget no longer has that container.
+ */
+export const lateRank = (
+  { widget, verb, detail, meaning: { unit } }: WidgetEvent,
+  record: RecordSpec,
+  then: PageReading,
+  now: PageReading,
+): string | undefined => {
+  const container = String(detail["value"]);
+  const [was, is] = [then, now].map((page) =>
+    rankedPositions(
+      widget,
+      verb,
+      record,
+      AuthoredOrders.read(page.reading),
+      page.projection,
+    ),
+  );
+  const units = is!.placed.get(container)?.filter((id) => id !== unit);
+  if (units === undefined) return undefined;
+  const order = byRank({ ...was!.ranks, [unit]: String(detail["rank"]) });
+  const above = was!.placed
+    .get(container)!
+    .findLast((id) => order(id, unit) < 0 && units.includes(id));
+  const index = above === undefined ? 0 : units.indexOf(above) + 1;
+  return rankAt(
+    { value: { [container]: units }, ranks: is!.ranks },
+    container,
+    index,
+    unit,
+  );
 };
 
 export const foldedValue = (event: WidgetEvent, spec: VerbSpec): unknown =>
@@ -724,14 +775,11 @@ export const onceAsked = (
   events: ReadonlyArray<EventRecord>,
   revision: number | null = null,
 ): Set<string> => {
-  const invalidated = retractions(events, revision);
   const out = new Set<string>();
   for (const event of events) {
     if (event.replaced === undefined || event.revision === undefined) continue;
     if (revision !== null && event.revision > revision) continue;
-    for (const widget of event.replaced.asked) {
-      if (event.revision > (invalidated.get(widget) ?? 0)) out.add(widget);
-    }
+    for (const widget of event.replaced.asked) out.add(widget);
   }
   return out;
 };

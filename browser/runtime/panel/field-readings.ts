@@ -5,9 +5,10 @@
  *
  * The agent's status is the page field's own words. Something of the user's takes their
  * place only while it answers or directs what the user is doing now, for as long as its
- * owner says it stands, which each reading's comment names. Where the user stands by a
- * choice that lasts until they undo it, an older revision, a comparison or hidden
- * annotations, leads the status instead (`lead`). Walk pips sit before these
+ * owner says it stands, which each reading's comment names. What holds for as long as
+ * the page is as it is leads the status instead (`lead`): something the user did that
+ * waits to send, or a choice of theirs that lasts until they undo it, as an older
+ * revision, a comparison or hidden annotations is. Walk pips sit before these
  * words and leave the status readable (records/walk-pips.ts). A mode such as Draw
  * mode is named in the row's mode chip beside its ✕ (panel.js, `modeName`),
  * not in these words.
@@ -42,33 +43,29 @@
  *   keys, or clearing after four seconds. Failing a live walk, in a mode its Close;
  *   else the page's own press, Open latest on an older revision, or Next question while
  *   its walk would take the user anywhere (to a stop where they are on none, or to
- *   another, since on a walk's only stop its press leaves them where they are; field.ts,
- *   `pagePress`); else a quiet `commentPress` hint naming the ringed target `c` would
- *   open a box on (`Comment on <target>… c` / `Reply… c`, `targetCommentHint`) when keys
- *   are advertised; else Comment… and its key. The user chose Questions alone at rest over
- *   Next thread, which an active `t` walk and a Resolve's notice still offer. In a
- *   thread, in a mode its Close; else the thread's own press (Reopen and R on a resolved
- *   thread), else Reply… and its key, after whose turn it is or a notice's words;
+ *   another, since on a walk's only stop its press leaves them where they are), or Next
+ *   thread while its walk would and an open thread holds a reply they haven't read, as
+ *   the icon's dot says (field.ts, `pagePress`); else a quiet `commentPress` hint naming
+ *   the ringed target `c` would open a box on (`Comment on <target>… c` / `Reply… c`,
+ *   `targetCommentHint`) while `c` shows; else Comment… and its key. In a thread, in a
+ *   mode its Close; else the thread's own press (Reopen and R on a resolved thread),
+ *   else Reply… and its key, after whose turn it is or a notice's words;
  * - "none": nothing.
  *
  * External actions (`BoxPress` without `hint: true`) render as framed pointer controls
- * (`data-lf-control`). On every surface, a press stands only while one of its keys would
- * run from where focus sits right now (`pressesOf`, as the dispatcher reads it), and
- * otherwise the end clears (`stands`): a caret in a text box, a type-ahead widget, or a
- * modal clears the field end, and Send or Escape returning
- * focus restores it (`records/thread/landing.ts`). A press that acts the same wherever
- * the user stands (`anywhere`) stands even so, as its word alone: Open latest, which a
- * newer revision held out by the words in a box waits on, and a walk's press until the
- * user's next key, since a mouse's press of it can put the caret in a reply. Key caps paint only when the surface
- * advertises keys (`advertisesKeys`), so on touchscreens and unfocused windows the framed
- * control stays clickable without a key cap while focus sits between actions, and stays
- * hidden across window blur while the caret sits in a box. Self-entry strings
+ * (`data-lf-control`), which stand while pressing them does something
+ * (field.ts, `pressActs`), wherever focus is. One wears its key only
+ * while the key would run from there (`pressesOf`, as the dispatcher reads it) and the
+ * surface advertises keys (`advertisesKeys`), so it stands as its word alone on a
+ * touchscreen, in an unfocused window, while the caret is in a text box, and where the
+ * user turned quick keyboard shortcuts off. Self-entry strings
  * (`Comment… [c]`, `Reply… [c]`, `[⌘↩]`) and duplicate mode exits (`Close [esc]` beside
- * `✕`, marked `hint: true`) stay quiet placeholder/key hints shown only when keys are
- * advertised, since clicking the field or `✕` already performs them. Under a finger the
+ * `✕`, marked `hint: true`) stay quiet placeholder/key hints shown only with their key,
+ * since clicking the field or `✕` already performs them. Under a finger, or with quick
+ * keyboard shortcuts off (dom/keyboard/shown-keys.ts, `NamesByWord`), the
  * status is still followed by `Comment…`, without its key.
  *
- * Under a finger an open thread's field says at rest the words it says once tapped
+ * There an open thread's field says at rest the words it says once tapped
  * (`turn`): Reply…, or Reply to reopen… on a resolved thread, as a card's reply box
  * does. The user chose this over a field that showed a finger only a rule above blank
  * space until tapped. The page's field says Comment on before selected words the same way.
@@ -78,6 +75,8 @@
  * Resolve. They chose Next question at rest, while `q` would take them anywhere, over
  * Comment and c, since from reading or backing out `q` is the press they most often make
  * next; `c` still enters the field, and Comment and c stand again once nothing waits.
+ * They chose Next thread at rest only while a reply is unread, over one that stood while
+ * any thread was open, though its walk passes the threads they have read too.
  * Rejected: Next question only after an answer, until the user's next input, which left
  * Comment and c at rest the rest of the time and waited on the server's reading of each
  * gesture to offer it.
@@ -109,13 +108,13 @@ import { noticeWords } from "../transport/notifications.js";
  *  its word, the keys that make it now, what it does (`run`), or that it is the open
  *  thread's Reopen, which the panel's view presses itself as its head line's
  *  (`reopens`), whether it is a quiet shortcut hint (duplicate mode exit `Close [esc]`),
- *  and an optional tone. */
+ *  an optional tone, and whether a passing notice offers it (`notice`). */
 export type BoxPress = {
   word: string;
   keys: readonly string[];
   hint?: boolean;
-  anywhere?: boolean;
   tone?: "user" | "thread";
+  notice?: boolean;
 } & ({ run: () => unknown } | { reopens: true });
 
 type End = "key" | "comment" | "moment" | "none";
@@ -125,8 +124,8 @@ type End = "key" | "comment" | "moment" | "none";
 export type FieldFacts = {
   /** whether the field is an open thread's reply box */
   thread: boolean;
-  /** whether the field is shown keys, which a finger is not
-   * (dom/keyboard/bindings.js, `advertisesKeys`) */
+  /** whether the field shows the key that enters it, which it doesn't to a finger or with
+   * quick keyboard shortcuts off */
   keys: boolean;
   /** whether the user writes in the field: focus in it, or a
    * dictation running there (records/comment-field.js, `writesIn`) */
@@ -272,9 +271,9 @@ const FIELD_READINGS: readonly FieldReading[] = Object.freeze([
     offers: true,
   },
   // The agent's status, always, in the status's words (page-status.js). One that
-  // reports reads dimmer than anything written; one that asks the user to act reads in
-  // its tone's ink, and where the user stands keeps the quiet face before it
-  // (floating-panel.css).
+  // reports reads dimmer than anything written, with the one sheen that marks work under
+  // way while the agent works; one that asks the user to act reads in its tone's ink,
+  // and where the user stands keeps the quiet face before it (floating-panel.css).
   {
     says: "status",
     field: "page",
@@ -320,7 +319,7 @@ export function readField(f: FieldFacts) {
 // The standing words with a separator after each that something follows, in its own
 // speaker's face; the last ends bare where nothing follows, as while a newer version
 // waits and the status with it (panel/field.ts, `pageWaits`).
-const separated = (parts: readonly (string | Said)[], more: boolean) =>
+export const separated = (parts: readonly (string | Said)[], more: boolean) =>
   parts.map((part, at) =>
     at === parts.length - 1 && !more
       ? part
@@ -336,33 +335,27 @@ function endOf(
   words: readonly WordPart[],
 ): BoxPress | string | null {
   const own = reading.press?.(f);
-  if (own) return stands(own);
+  if (own) return own;
   const kind = typeof reading.end === "function" ? reading.end(f) : reading.end;
   if (kind === "none") return null;
   if (kind === "comment") return f.keys ? COMMENT_HINT : "";
   if (kind === "moment" && !f.thread) {
-    const walk = stands(f.walkPress());
+    const walk = f.walkPress();
     if (walk) return walk;
   }
-  // A finger has the mode's ✕, so its end says that the field takes words.
-  const close = f.still && f.keys && stands(f.close());
+  const close = f.still && f.close();
   if (close) return close;
   if (kind === "key") return "";
   if (f.thread) {
     const reopen = f.threadPress?.();
-    if (reopen) return stands(reopen);
+    if (reopen) return reopen;
     return f.keys ? wordsText(f.destination()) : "";
   }
   // A notice passes in a moment, and under a finger keeps the whole line.
   const says = wordsText(words) && (f.keys || reading.says === "status");
   return (
-    (!f.still && stands(f.pagePress())) ||
-    (!f.still && stands(f.commentPress?.())) ||
+    (!f.still && f.pagePress()) ||
+    (!f.still && f.commentPress?.()) ||
     (says ? COMMENT_HINT : "")
   );
 }
-
-/** A press that stands at the field's end (the header): one a key of its would make from
- *  where focus sits now, or one that acts the same from anywhere; else nothing. */
-const stands = (press: BoxPress | null | undefined) =>
-  press && (press.keys.length > 0 || press.anywhere) ? press : null;

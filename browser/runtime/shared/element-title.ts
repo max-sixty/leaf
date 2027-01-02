@@ -29,10 +29,12 @@ export function childOf<E extends object>(
   return null;
 }
 
-/** The words of a title as a name reads them, less a popover's and a tag chip's. */
+/** The words of a title as a name reads them, less a popover's, a tag chip's and those of
+ * the elements in `silent` (the kernel registry's `$passages.silent`). */
 export const titleWords = <E extends object>(
   reader: MarkupReader<E> & {
     readonly attrsOf: (node: E) => Readonly<Record<string, string>>;
+    readonly silent: ReadonlySet<string>;
   },
   title: E,
 ): string =>
@@ -40,7 +42,8 @@ export const titleWords = <E extends object>(
     .map((child) => {
       if (typeof child === "string") return child;
       const attrs = reader.attrsOf(child);
-      return Object.hasOwn(attrs, "popover") ||
+      return reader.silent.has(reader.tagOf(child)) ||
+        Object.hasOwn(attrs, "popover") ||
         (attrs.class ?? "").split(/\s+/).includes("lf-tag")
         ? ""
         : titleWords(reader, child);

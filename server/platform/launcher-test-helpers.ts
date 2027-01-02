@@ -1,4 +1,7 @@
 /** What the tests that run `bin/leaf` share: a clean environment, stubs, registrations. */
+import { spawnSync } from "node:child_process";
+import * as fs from "node:fs";
+import * as path from "node:path";
 import { assert } from "@effect/vitest";
 import { Effect, FileSystem, Path } from "effect";
 import antigravityHooks from "../../hooks.json";
@@ -9,6 +12,7 @@ import { runProcess } from "../commands/cli-test-helpers";
 import { launcher } from "../storage/files";
 import { HARNESS_IDENTITY_ENV_VARS, SANDBOX_ENV_VARS } from "./env";
 import { writeFile } from "./fs-test-helpers";
+import { findExecutable } from "./which";
 
 export const SCRUBBED_ENV: Readonly<Record<string, undefined>> = Object.fromEntries(
   [
@@ -45,6 +49,56 @@ export const writeBunStub = (filePath: string, body: string, version = "1.5.0") 
     filePath,
     `case "$*" in --version | *"--print Bun.version") echo "${version}"; exit 0 ;; esac\n${body}`,
   );
+
+export const tempDir = FileSystem.FileSystem.use((fs) =>
+  fs.makeTempDirectoryScoped({ prefix: "leaf-launcher-" }),
+);
+
+const checkout = path.resolve(import.meta.dirname, "../..");
+
+/** The environment of a host without `bun` or `uv`, whose PATH holds only the tools that
+ * Leaf's shell scripts run. */
+export const hostWithoutTools = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const dir = yield* tempDir;
+  const [tools, home] = [path.join(dir, "no-tools"), path.join(dir, "home")];
+  yield* fs.makeDirectory(tools);
+  yield* fs.makeDirectory(home);
+  for (const tool of ["cat", "dirname", "tr"]) {
+    yield* fs.symlink((yield* findExecutable(tool))!, path.join(tools, tool));
+  }
+  return {
+    dir,
+    tools,
+    homeBun: path.join(home, ".bun/bin/bun"),
+    env: { PATH: tools, HOME: home, PLUGIN_ROOT: checkout },
+  };
+});
+
+/** Install this checkout's Leaf at `root`, as a harness does. */
+export const copyInto = (root: string) => {
+  const parts = [
+    ".codex-plugin",
+    "bin",
+    "browser",
+    "hooks",
+    "packages",
+    "server",
+    "skills",
+  ];
+  for (const part of parts) {
+    fs.cpSync(path.join(checkout, part), path.join(root, part), { recursive: true });
+  }
+  // A pull request's CI has bundled the checkout in place (`ci.yaml`), and a harness
+  // installs what is committed.
+  const platform = path.join(root, "server/platform");
+  if (fs.existsSync(path.join(platform, "start.js.jsc"))) {
+    fs.rmSync(path.join(platform, "start.js.jsc"));
+    const args = ["show", "HEAD:server/platform/start.js"];
+    const { stdout } = spawnSync("git", args, { cwd: checkout });
+    fs.writeFileSync(path.join(platform, "start.js"), stdout);
+  }
+};
 
 /** A plugin folder holding the launcher and a stand-in for the program it starts. */
 export const copyLauncher = Effect.fn(function* (

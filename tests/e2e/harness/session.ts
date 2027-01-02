@@ -2,10 +2,10 @@
  *  Imports no `playwright/test` value, so `leaf-dev` (`dev/ts/lib/browser.ts`) can load
  *  it outside the Playwright test runner. */
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { chromium } from "playwright-core";
 import {
   HARNESS_IDENTITY_ENV_VARS,
   SANDBOX_ENV_VARS,
@@ -36,6 +36,11 @@ export function exampleMediaDir(): string {
     "media",
   );
 }
+
+/** An example's media file, by the name `leaf page media` gives it. The assets repository
+ *  names its files by digest alone, without a picture's size. */
+export const exampleMediaBytes = (name: string): Buffer =>
+  fs.readFileSync(path.join(exampleMediaDir(), name.replace(/\.\d+x\d+(?=\.)/, "")));
 
 /** This checkout's launcher. */
 export const LEAF = path.join(REPO_ROOT, "bin", "leaf");
@@ -86,6 +91,35 @@ const SCRUBBED_ENV_VARS: readonly string[] = [
   "CODEX_INTERNAL_ORIGINATOR_OVERRIDE",
 ];
 
+const requireFromHere = createRequire(import.meta.url);
+let cachedHeadlessShell: string | null | undefined;
+
+/** Playwright's pinned headless shell, which its tests drive, for each `leaf` they run.
+ *  Playwright names only full Chromium publicly, and that needs a Unix socket to start,
+ *  which Tend's sandbox refuses. */
+export const headlessShellExecutable = (): string | undefined => {
+  if (cachedHeadlessShell !== undefined) return cachedHeadlessShell ?? undefined;
+  try {
+    const coreDir = path.dirname(
+      requireFromHere.resolve("playwright-core/package.json"),
+    );
+    const { registry } = requireFromHere(path.join(coreDir, "lib/coreBundle.js")) as {
+      readonly registry: {
+        readonly registry: {
+          findExecutable(name: string): { executablePath(): string } | undefined;
+        };
+      };
+    };
+    const exe = registry.registry
+      .findExecutable("chromium-headless-shell")
+      ?.executablePath();
+    cachedHeadlessShell = exe && fs.existsSync(exe) ? exe : null;
+  } catch {
+    cachedHeadlessShell = null;
+  }
+  return cachedHeadlessShell ?? undefined;
+};
+
 export interface IsolatedSession {
   readonly dir: string;
   readonly env: NodeJS.ProcessEnv;
@@ -118,9 +152,13 @@ export function createIsolatedSession(): IsolatedSession {
   env["CLAUDE_CODE_SESSION_ID"] = `playwright-${process.pid}`;
   env["CLAUDE_PID"] = String(process.pid);
   env["LEAF_DELIVERS"] = String(process.pid);
+  // Leaf reads this as neither an SSH session nor a container, on whatever runs the tests,
+  // so its pages say what they say to a user at the machine (`pageLinks`).
+  env["SSH_CONNECTION"] = "";
+  env["TERM_PROGRAM"] = "vscode";
   env["LEAF_RENDER_VIEWPORT"] = "fixed";
   env["LEAF_RENDER_PASS"] = "off";
-  env["LEAF_BROWSER_EXECUTABLE"] = chromium.executablePath();
+  env["LEAF_BROWSER_EXECUTABLE"] = headlessShellExecutable();
   if (process.platform === "linux") {
     env["FONTCONFIG_FILE"] = LINUX_FONTCONFIG;
   }

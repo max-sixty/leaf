@@ -27,6 +27,7 @@ import { PAGE_CLAIM } from "../agents/schemas";
 import { Sessions } from "../agents/sessions";
 import { eventually, Workspace } from "../agents/test-helpers";
 import { relPkg } from "../commands/cli-test-helpers";
+import { type WholePageState, cmdPageState } from "../commands/page-state";
 import { capturePageSnapshot } from "../pages/snapshot";
 import { cmdInit } from "../pages/vendoring";
 import { writeFiles } from "../platform/fs-test-helpers";
@@ -41,6 +42,7 @@ import { withPageTransaction } from "../records/transaction";
 import { writeData } from "../source/data";
 import {
   FILE_BINDINGS_RECORD,
+  bindFile,
   grantedFiles,
   hostBindingsPath,
 } from "../source/file-bindings";
@@ -189,7 +191,9 @@ const bindNote = Effect.fnUntraced(function* (pageDir: string, tempRoot: string)
   const note = pathService.join(tempRoot, "notes.md");
   yield* fs.writeFileString(note, "# Note\n");
   yield* fs.writeFileString(pathService.join(tempRoot, "tool.py"), "print(1)\n");
-  const bindings = { bindings: { note: yield* canonicalPath(note) } };
+  const bindings = {
+    bindings: { note: { path: yield* canonicalPath(note), text: true } },
+  };
   const granted = yield* hostBindingsPath(pageDir);
   yield* fs.makeDirectory(pathService.dirname(granted), { recursive: true });
   yield* FILE_BINDINGS_RECORD.write(granted, bindings);
@@ -258,10 +262,10 @@ it.layer(PageServerTestLayer, {
         });
         yield* FILE_BINDINGS_RECORD.write(
           pathService.join(pageDir, FILE_BINDINGS_FILE),
-          { bindings: { note: canonNotePath } },
+          { bindings: { note: { path: canonNotePath, text: true } } },
         );
         yield* FILE_BINDINGS_RECORD.write(bindingsPath, {
-          bindings: { note: canonNotePath },
+          bindings: { note: { path: canonNotePath, text: true } },
         });
 
         const server = yield* openPageApp({ pageDir }).pipe(Effect.provide(overrides));
@@ -300,6 +304,7 @@ it.layer(PageServerTestLayer, {
         expect(docHtml).toContain("data-lf-live");
         expect(docHtml).toContain(`data-lf-page-scope="${server.pageScope}"`);
         expect(docHtml).toContain("data-lf-initial-state");
+        expect(docHtml).toContain('http-equiv="x-dns-prefetch-control" content="off"');
         expect(docHtml).toContain('id="lf-drafts"');
         expect(docHtml).not.toContain("data-lf-interaction-log");
 
@@ -595,7 +600,7 @@ it.layer(PageServerTestLayer, {
         const mediaJson = (yield* Effect.promise(() => goodMediaRes.json())) as {
           path: string;
         };
-        expect(mediaJson.path).toMatch(/^\/media\/[a-f0-9]{16}\.png$/);
+        expect(mediaJson.path).toMatch(/^\/media\/[a-f0-9]{16}\.1x1\.png$/);
 
         const rangeRes = yield* server.fetch(
           `${server.origin}${server.pageRoot}${mediaJson.path}`,
@@ -1266,7 +1271,9 @@ it.layer(PageServerTestLayer, {
           recursive: true,
         });
         for (const at of [pathService.join(pageDir, FILE_BINDINGS_FILE), bindingsPath])
-          yield* FILE_BINDINGS_RECORD.write(at, { bindings: { notes } });
+          yield* FILE_BINDINGS_RECORD.write(at, {
+            bindings: { notes: { path: notes, text: true } },
+          });
         yield* fs.writeFileString(notes, "Before\n");
         const server = yield* openPageApp({ pageDir }).pipe(
           Effect.provide(trackTurnEntry),
@@ -1347,7 +1354,6 @@ it.layer(PageServerTestLayer, {
       const taken: Array<string> = [];
 
       yield* capturePageSnapshot(pageDir, parseSourceDocument(SAMPLE_PAGE_HTML), 1, {
-        url: "/",
         process: false,
       }).pipe(
         Effect.provideService(ServingRuntime, {
@@ -1390,7 +1396,7 @@ it.layer(PageServerTestLayer, {
           pageDir,
           parseSourceDocument(html),
           revision!,
-          { url: "/", process: false },
+          { process: false },
         );
         yield* fs.remove(pathService.join(pageDir, "data"), { recursive: true });
 
@@ -1428,7 +1434,6 @@ it.layer(PageServerTestLayer, {
 
         const doc = parseSourceDocument(r2Html);
         const captured = yield* capturePageSnapshot(pageDir, doc, 2, {
-          url: "/",
           process: false,
         });
 
@@ -1563,10 +1568,10 @@ it.layer(PageServerTestLayer, {
         });
         yield* FILE_BINDINGS_RECORD.write(
           pathService.join(pageDir, FILE_BINDINGS_FILE),
-          { bindings: { note: canonNotePath } },
+          { bindings: { note: { path: canonNotePath, text: true } } },
         );
         yield* FILE_BINDINGS_RECORD.write(bindingsPath, {
-          bindings: { note: canonNotePath },
+          bindings: { note: { path: canonNotePath, text: true } },
         });
 
         const server = yield* startPageServer({ pageDir });
@@ -1998,16 +2003,61 @@ it.layer(PageServerTestLayer, {
 
   it.effect("finds a file beside a bound file by its whole path", () =>
     onLivePage(
-      ({ ask, tempRoot }) =>
+      ({ ask, pageDir, tempRoot }) =>
         Effect.gen(function* () {
           const beside = (path: string) =>
             ask(`/api/files/note/relative?path=${encodeURIComponent(path)}`);
           const found = yield* beside(`${tempRoot}/tool.py`);
           expect(found.status).toBe(200);
           expect(yield* Effect.promise(() => found.text())).toBe("print(1)\n");
+          // A page's pictures load with it, so only one that failed is worth recording.
+          yield* beside(`${tempRoot}/gone.png`);
+          const requests = yield* readObservations(pageDir, { types: ["request"] });
+          expect(requests.map(({ status }) => status)).toEqual([404]);
         }),
       bindNote,
     ),
+  );
+
+  it.effect(
+    "downloads a bound document as it stands on disk, and nothing beside it",
+    () =>
+      onLivePage(
+        ({ ask, pageDir, tempRoot }) =>
+          Effect.gen(function* () {
+            const fs = yield* FileSystem.FileSystem;
+            const pathService = yield* Path.Path;
+            const letter = pathService.join(tempRoot, "Anaïs's letter (2).docx");
+            for (const edit of [1, 2]) {
+              const written = Uint8Array.of(0x50, 0x4b, 0, 0xff, edit);
+              yield* fs.writeFile(letter, written);
+              if (edit === 1) yield* bindFile(pageDir, "letter", letter);
+              const got = yield* ask("/files/letter");
+              expect(got.headers.get("content-disposition")).toBe(
+                "attachment; filename*=UTF-8''Ana%C3%AFs%27s%20letter%20%282%29.docx",
+              );
+              expect(yield* bytes(got)).toEqual(written);
+            }
+            // Nothing on the page reads the document as text, so nobody hears that it isn't.
+            const state = (yield* cmdPageState(pageDir)) as WholePageState;
+            expect(state.data.errors).toEqual([]);
+
+            const status = (path: string) =>
+              ask(path).pipe(Effect.map((response) => response.status));
+            const beside = status("/api/files/letter/relative?path=tool.py");
+            expect(yield* beside).toBe(404);
+            expect(yield* status("/files/tool")).toBe(404);
+
+            // Whatever becomes of it, a file that wasn't text when it was bound opens nothing.
+            yield* fs.writeFileString(letter, "text now\n");
+            expect(yield* beside).toBe(404);
+            yield* fs.remove(letter);
+            expect([yield* status("/files/letter"), yield* beside]).toEqual([404, 404]);
+            yield* fs.symlink(pathService.join(tempRoot, "tool.py"), letter);
+            expect([yield* status("/files/letter"), yield* beside]).toEqual([404, 404]);
+          }),
+        bindNote,
+      ),
   );
 
   it.effect(
@@ -2021,7 +2071,7 @@ it.layer(PageServerTestLayer, {
             expect(yield* status("own")).toBe(200);
             expect(yield* status("own/relative?path=beside.md")).toBe(200);
             expect(yield* status("own/relative?path=../tool.py")).toBe(404);
-            expect(yield* status("later/relative?path=beside.md")).toBe(200);
+            expect(yield* status("later/relative?path=beside.md")).toBe(404);
             expect(yield* json(yield* ask("/api/files/linked"))).toBeNull();
             expect(yield* status("linked/relative?path=tool.py")).toBe(404);
             const { linked } = yield* grantedFiles(pageDir);
@@ -2047,7 +2097,11 @@ it.layer(PageServerTestLayer, {
             yield* fs.writeFileString(inPage("own.md"), "# Own\n");
             yield* fs.writeFileString(inPage("beside.md"), "# Beside\n");
             yield* FILE_BINDINGS_RECORD.write(inPage(FILE_BINDINGS_FILE), {
-              bindings: { own: "own.md", later: "later.md", linked: "linked.md" },
+              bindings: {
+                own: { path: "own.md", text: true },
+                later: { path: "later.md", text: true },
+                linked: { path: "linked.md", text: true },
+              },
             });
           }),
       ),
@@ -2067,7 +2121,7 @@ it.layer(PageServerTestLayer, {
         yield* fs.writeFileString(inPage("own.md"), "![A chart](chart.svg)\n");
         yield* fs.writeFileString(inPage("chart.svg"), "<svg/>");
         yield* FILE_BINDINGS_RECORD.write(inPage(FILE_BINDINGS_FILE), {
-          bindings: { own: "own.md" },
+          bindings: { own: { path: "own.md", text: true } },
         });
         yield* activateSource(pageDir);
         const server = yield* openPageApp({ pageDir: yield* canonicalPath(pageDir) });
@@ -2241,6 +2295,71 @@ it.layer(PageServerTestLayer, {
             yield* fs.writeFile(`${tempRoot}/clip.mov`, CLIP);
           }),
       ),
+  );
+
+  it.effect("opens a link to a page's file at one address, as it stands now", () =>
+    onLivePage(
+      ({ ask, server, pageDir }) =>
+        Effect.gen(function* () {
+          const text = (response: Response) => Effect.promise(() => response.text());
+          const opened = Effect.fnUntraced(function* () {
+            const html = yield* text(yield* ask("/"));
+            const link = /href="([^"]*planner\.html)"/.exec(html)![1]!;
+            const frame = /<iframe src="([^"]*)"/.exec(html)![1]!;
+            // A browser sends a link's `Referer` again as the user reloads what it opened.
+            const at = (address: string) =>
+              ask(address.slice(server.pageRoot.length), {
+                headers: {
+                  Referer: `${server.origin}${server.pageRoot}/versions/v1.html`,
+                },
+              }).pipe(Effect.flatMap(text));
+            return { link, frame, tool: yield* at(link), framed: yield* at(frame), at };
+          });
+          yield* cmdStamp(pageDir, "First version");
+          const first = yield* opened();
+          expect(first.tool).toBe("15 days");
+
+          yield* writePageFile(pageDir, "planner.html", "23 days");
+          yield* activateSource(pageDir);
+          const second = yield* opened();
+          expect(second.link).toBe(first.link);
+          expect(second.tool).toBe("23 days");
+          // What the page loads stays with the revision that names it.
+          expect(second.frame).not.toBe(first.frame);
+          expect(second.framed).toBe("23 days");
+          expect(yield* second.at(first.frame)).toBe("15 days");
+
+          // The version that links to a file the page has dropped still opens its own.
+          const fs = yield* FileSystem.FileSystem;
+          yield* fs.remove(`${pageDir}/page/planner.html`);
+          yield* fs.writeFileString(`${pageDir}/index.html`, SAMPLE_PAGE_HTML);
+          yield* activateSource(pageDir);
+          // It goes to that version's own address, which its other files stand beside.
+          const dropped = yield* ask(
+            `${first.link.slice(server.pageRoot.length)}?plan=b`,
+            {
+              headers: {
+                Referer: `${server.origin}${server.pageRoot}/versions/v1.html`,
+              },
+            },
+          );
+          expect(dropped.headers.get("location")).toBe(
+            `${first.frame.split("?")[0]}?plan=b`,
+          );
+        }),
+      (pageDir) =>
+        Effect.gen(function* () {
+          yield* writePageFile(pageDir, "planner.html", "15 days");
+          const fs = yield* FileSystem.FileSystem;
+          yield* fs.writeFileString(
+            `${pageDir}/index.html`,
+            SAMPLE_PAGE_HTML.replace(
+              "</main>",
+              '<a href="/page/planner.html">Try it</a><iframe src="/page/planner.html" title="Planner"></iframe></main>',
+            ),
+          );
+        }),
+    ),
   );
 
   // Real TCP server proves `BunHttpServer.make`'s `maxRequestBodySize` overrides Bun's 128 MiB default.
@@ -2694,7 +2813,7 @@ it.layer(PageServerTestLayer, {
               },
             },
           }),
-          "widgets/lf-local-draft.js": "export function upgrade() {}\n",
+          "widgets/lf-local-draft.js": "export default null;\n",
           "vendor/effect-ui.js": "// the package's own Effect UI",
         });
 
@@ -2806,7 +2925,7 @@ it.layer(PageServerTestLayer, {
           pageDir,
           parseSourceDocument(html),
           1,
-          { url: "/", process: false },
+          { process: false },
         );
 
         // Mutate the copied package on disk before the preview's first request.

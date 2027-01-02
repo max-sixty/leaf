@@ -73,7 +73,9 @@ sequenceDiagram
               The first HTML response sets an HTTP-only cookie holding a random 128-bit
               id. The cookie ends with the browser session until the visitor changes a
               page; from then it lasts seven days after their last visit to a page they
-              changed. The 12-digit session reference copied by
+              changed. A browser that refuses it reads every page, and its visitor is
+              told to allow cookies where they would need a copy of their own. The
+              12-digit session reference copied by
               <em>About this page</em> is derived from it for support only; no endpoint
               accepts it as identity.
             </p>
@@ -83,12 +85,13 @@ sequenceDiagram
         <section id="sessions">
           <h2>Private sessions</h2>
           <p id="sessions-activation" class="gist">
-            The first mutation on a page routes it to the visitor’s private session
-            Durable Object and starts their Leaf container. While the container sleeps,
-            the Durable Object serves the saved private document, revisions, and state
-            directly without waking the container. A container sleeps once its visitor
-            has done nothing for ten minutes and its agent isn’t working, even with the
-            page open in front of them.
+            Putting the cursor in a text box starts the visitor’s Leaf container, and
+            the first mutation on a page routes it to their private session Durable
+            Object. While the container sleeps, the Durable Object serves the saved
+            private document, revisions, and state directly without waking the
+            container. A container sleeps once its visitor has done nothing for ten
+            minutes and its agent isn’t working, even with the page open in front of
+            them.
           </p>
           <p id="sessions-scope">
             Each private session belongs to one browser identity, page protocol, and
@@ -167,10 +170,10 @@ sequenceDiagram
               document and log.
             </p>
             <p id="sessions-documents">
-              Private revision resources live at immutable addresses under
-              <code>revisions/&lt;hash&gt;/</code> so public bundles never substitute
-              for them. When an agent revision changes executable code, the browser
-              reloads once onto the new module graph.
+              A private revision’s resources live at immutable addresses under
+              <code>revisions/&lt;hash&gt;/</code>, named by their content. When an
+              agent revision changes executable code, the browser reloads once onto the
+              new module graph.
             </p>
           </details>
         </section>
@@ -226,8 +229,7 @@ sequenceDiagram
             </summary>
             <p id="releases-refusal">
               The browser sends its release id on every API call, and the edge answers
-              as that release for as long as its files are kept. An answer from any
-              other release makes the browser say that Leaf updated, and reload.
+              as that release for as long as its files are kept.
             </p>
             <p id="releases-settling">
               A deploy reaches Cloudflare’s edges over as long as 80 seconds, when one
@@ -239,14 +241,14 @@ sequenceDiagram
               Each session Durable Object starts containers from its own Worker release.
               On the first request after a deploy, it refuses any older container before
               reads or writes, stops it (ending any in-flight turn), and starts a fresh
-              container on the new digest. The new container restores the page and tries
+              container on its own image. The new container restores the page and tries
               once more to answer whatever that turn left unanswered.
             </p>
             <p id="releases-deploy">
-              Pushes to <code>main</code> run <code>publish-site</code>, which builds,
-              checks the bundle locally with a Worker and container, deploys by digest,
-              and passes only once Chrome verifies the new release at the edge and a
-              hosted agent answers a real turn.
+              Pushes to <code>main</code> that change the site run
+              <code>publish-site</code>, which builds, checks the bundle locally with a
+              Worker and container, deploys, and passes only once a browser verifies the
+              new release at the edge and a hosted agent answers a real turn.
             </p>
           </details>
         </section>
@@ -318,13 +320,7 @@ sequenceDiagram
                   >
                 </td>
                 <td>
-                  <lf-gloss
-                    ><span class="m-partial">Resyncs</span
-                    ><span popover
-                      >Kept across ordinary deploys; if a release changes the draft
-                      schema, an open tab re-saves its draft on the next action.</span
-                    ></lf-gloss
-                  >
+                  <span class="m-yes"><span class="site-sr-only">Kept</span></span>
                 </td>
                 <td>
                   <lf-gloss
@@ -372,10 +368,16 @@ sequenceDiagram
               later using the same browser profile can see cached pages there.
             </p>
             <p id="state-records">
-              Accepted events are counted in Analytics Engine, which keeps them for
-              three months, without content, widget ids, IP addresses, or cookies.
-              Worker and container execution timings are logged to Workers Logs for at
-              most seven days (details in the Worker README).
+              Analytics Engine keeps a row, for three months, each time a visitor
+              changes a page, as by a comment or a choice, and, once they have, each
+              time a reply or a new version is shown to them or the page reports an
+              error. It holds the page, the kind and the visitor’s 12-digit session
+              reference, without content, widget ids, IP addresses, or cookies. Workers
+              Logs hold, for at most seven days, each request’s headers, how long the
+              Worker and container took, and what the visitor’s tab observed: clicks,
+              scrolling, when something was selected and when keys were pressed, without
+              the words selected or typed. An error’s details can quote something the
+              visitor entered (details in the Worker README).
             </p>
           </details>
         </section>

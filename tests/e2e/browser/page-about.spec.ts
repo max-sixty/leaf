@@ -26,7 +26,7 @@ const PRICES = '<h1>Prices</h1><p id="rye">A rye loaf is £4.</p>';
 const WIDE = `${PRICES}<div style="width:1508px">The week’s bakes</div>`;
 
 const OPENING = [
-  /^Leaf: ([0-9a-f]{12}, )?(\d{1,2} \w+ \d{4}, )?protocol \d+$/,
+  /^Leaf: ([0-9a-f]{12}, )?(\d{1,2} \w+ \d{4}, )?protocol \d+\.\d+$/,
   /^Browser: (Chrome|Firefox|Safari) \d+ on (Linux|macOS|Windows), 1200 × 900 window, light, mouse$/,
   /^Page: r1$/,
   /^Packages: reading, diff$/,
@@ -318,9 +318,10 @@ test(
     const inspector = frame.contentFrame();
 
     expect(loads).toEqual([]);
-    // Each press leaves the dialog open, which shows what the next one does.
+    // Each press leaves the dialog open, which shows what the next one does. By key, since
+    // Safari moves no focus to a button the pointer presses.
     await unfoldDiagnostics(await openAbout(page));
-    await named("Turn on inspector").click();
+    await named("Turn on inspector").press("Enter");
     await expect(named("Turn off inspector")).toBeFocused();
     await expect(frame).toHaveCount(1);
     await page.keyboard.press("Escape");
@@ -338,7 +339,7 @@ test(
     await page.keyboard.press("Escape");
 
     await unfoldDiagnostics(await openAbout(page));
-    await named("Turn off inspector").click();
+    await named("Turn off inspector").press("Enter");
     await expect(named("Turn on inspector")).toBeFocused();
     await expect(frame).toHaveCount(0);
     await page.keyboard.press("Escape");
@@ -396,7 +397,7 @@ test("about in a sample keeps the words a refused copy leaves", async ({
   );
   // A sample has no history of its own to look back on.
   await expect(dialog.getByText("Views", { exact: true })).toHaveCount(0);
-  await diagnostics.getByText(/, protocol \d+$/).click({ clickCount: 3 });
+  await diagnostics.getByText(/, protocol \d+\.\d+$/).click({ clickCount: 3 });
   expect(await child.evaluate(() => getSelection()?.toString() ?? "")).toContain(
     "protocol",
   );

@@ -87,7 +87,7 @@ import {
   Schema,
 } from "effect";
 import type { FileLock } from "../platform/file-lock";
-import { randomHex } from "../platform/util";
+import { randomHex, shellJoin } from "../platform/util";
 import { type StructuredFinding, errorMessage } from "../platform/refusals";
 import { withActivatedPage } from "../records/activation";
 import { workLists } from "../records/activity";
@@ -115,7 +115,7 @@ import {
   runFacts,
   spawnFork,
 } from "./instructions";
-import { type PageWorkReading, editedTexts, passagesLines } from "./page-ops";
+import { type PageWorkReading, passagesLines } from "./page-ops";
 import {
   RepairAnswer,
   type RepairFindingItem,
@@ -137,18 +137,18 @@ export const PAGE_TEXT_CHARS = 300_000;
 const DETAILS_BUDGET_CHARS = 15_000;
 
 export const GUIDANCE = [
-  ["conversation-loop.md", "The user's **Questions** list holds"],
-  ["conversation-loop.md", "For an action you take once the user agrees"],
+  ["conversation-loop.md", "Questions holds everything waiting on the user:"],
+  ["conversation-loop.md", "Distinguish permission from user-only steps:"],
 ] as const;
 
 export const WRITING = [
-  ["threads.md", "Threads lists each thread by its title"],
-  ["conversation-loop.md", "For an action you take once the user agrees"],
-  ["authoring-questions.md", "Each option is a result the user can pick"],
-  ["threads.md", "A message is Markdown, and HTML in it draws"],
-  ["threads.md", "When a message asks the user to choose among answers"],
-  ["threads.md", "A thread shows in a narrow card"],
-  ["page-authoring.md", "Link each pull request"],
+  ["threads.md", "Give every thread you open a short"],
+  ["conversation-loop.md", "Distinguish permission from user-only steps:"],
+  ["authoring-questions.md", "Title each option by the result of choosing it"],
+  ["threads.md", "Messages are Markdown with inline HTML"],
+  ["threads.md", "When a message asks the user to choose among listable answers"],
+  ["threads.md", "Threads render in a narrow card or panel"],
+  ["page-authoring.md", "Link every pull request"],
 ] as const;
 
 const WRITER =
@@ -302,10 +302,11 @@ export const pageFacts = Effect.fn("turnEndCheck.pageFacts")(function* (
     return title ? `"${title}"` : "an untitled thread";
   };
 
-  const edited = editedTexts(reading.events);
-
   const questionWords = (q: QuestionRecord, limit = 300): string => {
-    const said = q.source.kind === "message" ? edited.get(q.message!) : undefined;
+    const said =
+      q.source.kind === "message"
+        ? durable.threads.get(q.thread!)?.msgs.find(({ id }) => id === q.message)?.text
+        : undefined;
     return [...collapse(said || (q.prompt.text ?? ""))].slice(0, limit).join("");
   };
 
@@ -660,7 +661,7 @@ export const toldAskLine = (
   return (
     `From your last reply, Leaf's turn-end check asked the user "${title}" in Questions${put}:\n` +
     `${quoted}\n${noted}It is yours like any message you write: ${answer}; edit it, ask it another way, ` +
-    `or resolve its thread with \`leaf thread resolve ${pagePath} ${record.id}\` if it isn't theirs to decide.`
+    `or resolve its thread with \`${shellJoin("leaf", "thread", "resolve", pagePath, record.id)}\` if it isn't theirs to decide.`
   );
 };
 
@@ -689,7 +690,7 @@ export const foundLine = Effect.fn("turnEndCheck.foundLine")(function* (
     item.kind === "overtaken"
       ? `\nYour guidance for it (threads.md):\n${yield* referenceParagraph(
           "threads.md",
-          "The user comes back to a thread",
+          "Keep every thread accurate from top to bottom",
         ).pipe(Effect.orDie)}`
       : "";
   const because = why ? `\n${why.trim()}` : "";

@@ -1,7 +1,7 @@
 /* The icon's gestures: Living Folio anatomical choreography across the stem,
    blade, left/right lobes, midrib glint, and three masked paragraph lines drawn
    directly by `lib/symbols.ts` (`SYMBOLS.leaf`, `shared/svg-shapes.ts`). */
-import { AsyncResult, Atom, AtomRegistry, Effect, Option } from "/vendor/effect-ui.js";
+import { AsyncResult, Atom, AtomRegistry, Effect, Option } from "/vendor/effect.js";
 import { drawnPanelIcon } from "./panel-nodes.js";
 import { motionPlays } from "../dom/motion.js";
 import { motionTime } from "../lib/motion-timing.js";
@@ -53,7 +53,7 @@ function playAnatomical(
   const midribGlint = part(svg, "midrib-glint");
 
   // Put color inside keyframes rather than inline styles so `fill: "none"` reverts
-  // cleanly and never leaves a glint stuck in green or red.
+  // cleanly and never leaves the `working` sap pulse stuck in green or red.
   const pulseGlint = (
     idx: number,
     delay: number,

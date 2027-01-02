@@ -8,8 +8,10 @@
    YAML front matter (`frontMatter`).
 
    Leaf adds what its own pages need: a block says how many blank lines stand before it
-   (`blank_lines`), a bare domain is no link, and an unsafe link or image loses its
-   destination and keeps its visible label (`safe_links`). */
+   (`blank_lines`), a bare domain is no link, an unsafe link or image loses its
+   destination and keeps its visible label (`safe_links`), and bold, italic and struck
+   words may start or end at a bracket or quotation mark against Chinese, Japanese or
+   Korean words, which put no space there (`cjkFriendly`). GitHub shows the asterisks. */
 import type { MarkdownIt, StateCore, Token } from "markdown-it";
 
 /** The blocks that hold no block, by the token that opens or is each. */
@@ -42,6 +44,7 @@ export type YamlParser = Pick<typeof import("js-yaml"), "load" | "FAILSAFE_SCHEM
 
 export type MarkdownDialectOptions<Env extends DialectEnv = DialectEnv> = {
   readonly Parser: ParserConstructor;
+  readonly cjkFriendly: (md: MarkdownIt) => void;
   readonly taskLists: (
     md: MarkdownIt,
     options?: { readonly enabled?: boolean },
@@ -170,6 +173,7 @@ function frontMatter(
 
 export function createMarkdownDialect<Env extends DialectEnv = DialectEnv>({
   Parser,
+  cjkFriendly,
   taskLists,
   baseUrl,
   renderedWords,
@@ -181,7 +185,9 @@ export function createMarkdownDialect<Env extends DialectEnv = DialectEnv>({
     html,
     breaks: !file,
     linkify: true,
-  }).use(taskLists, { enabled: false });
+  })
+    .use(cjkFriendly)
+    .use(taskLists, { enabled: false });
   if (file) frontMatter(markdown, file, renderedWords);
   // An inline formula is GitHub's: a code span with a `$` against each of its
   // backticks, as in $`x^2`$. It draws as the page writes a formula, a code span in

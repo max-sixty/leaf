@@ -431,11 +431,12 @@
                   Claude Code answers it without a terminal, in the permission mode you
                   left, and says so if something needed your approval.
                   <code>claude -c</code> opens the conversation with that answer in it.
-                  In Antigravity’s app, waits until you open the app. With other agents,
-                  the page’s server stops when its session closes. A tab left open still
-                  shows the page. What you do there waits in that tab until the server
-                  is back, so keep the tab open until then, or you may lose it. Resume
-                  the session and send it any prompt: Leaf serves the page at the same
+                  In Antigravity, waits until you open its app again or send
+                  <code>agy</code> a message. With other agents, the page’s server stops
+                  when its session closes. A tab left open still shows the page. What
+                  you do there waits until the server is back. Keep the tab open until
+                  then: closing it loses a pick, though not a comment. Resume the
+                  session and send it any prompt: Leaf serves the page at the same
                   address, and hands over whatever is still unanswered. Another session
                   can also take the page over.
                 </td>
@@ -469,9 +470,10 @@
           <li id="keeps-drafts">
             <strong>Half-written comments</strong> are saved as you type, and are still
             there after you reload the page or close its tab. If the page can’t be
-            reached, your browser keeps them, and any comment you sent meanwhile, until
-            you next open the page there. While you are commenting on a passage, your
-            tab holds back any new version of it.
+            reached, your browser keeps them until you next open the page there. A
+            comment you send meanwhile goes once the page is back, or when you next open
+            it there. While you are commenting on a passage, your tab holds back any new
+            version of it.
           </li>
           <li id="keeps-place">
             <strong>Your reading position</strong> stays on the passage you are reading,
@@ -511,23 +513,23 @@
             <tbody>
               <tr id="process-server">
                 <th scope="row">
-                  Page server
+                  Page server, one for all of a session’s pages
                   <a
                     class="source"
-                    href="https://github.com/max-sixty/leaf/blob/main/server/serving/lifetime.ts"
-                    >lifetime.ts</a
+                    href="https://github.com/max-sixty/leaf/blob/main/server/pages/session-process.ts"
+                    >session-process.ts</a
                   >
                 </th>
                 <td>The agent serves a page</td>
-                <td>Its session ends, or you have the agent close the page</td>
+                <td>The session ends, or you have the agent close its last page</td>
               </tr>
               <tr id="process-watch">
                 <th scope="row">
-                  Comment watcher
+                  Comment watcher, in Claude Code, Codex and Pi
                   <a
                     class="source"
-                    href="https://github.com/max-sixty/leaf/blob/main/server/agents/hooks.ts"
-                    >hooks.ts</a
+                    href="https://github.com/max-sixty/leaf/blob/main/hooks/scripts/session-client.ts"
+                    >session-client.ts</a
                   >
                   <a
                     class="source"
@@ -571,7 +573,7 @@
                     >mcp.ts</a
                   >
                 </th>
-                <td>The agent first uses it in a session</td>
+                <td>A Codex session starts</td>
                 <td>That session ends</td>
               </tr>
               <tr id="process-panel">
@@ -595,8 +597,8 @@
           Claude, Codex or Antigravity app keeps its page’s server until you archive or
           delete the chat, and in the first two even after you quit the app. A Claude
           Code background job keeps it until you delete the job. When you quit Claude
-          Code in a terminal, or Antigravity’s app, a page stays up while a tab has it
-          open and for an hour after. In a terminal, a Codex session ends about a minute
+          Code in a terminal, or Antigravity, a page stays up while a tab has it open
+          and for an hour after. In a terminal, a Codex session ends about a minute
           after you quit Codex.
         </p>
         <details id="machine-more">
@@ -612,24 +614,20 @@
             a message, or until the agent serves it again.
           </p>
           <p id="machine-short">
-            The comment watcher passes on what you do on a page. It has two parts in
-            Claude Code and Pi, one in Codex, and none in Antigravity. In Claude Code it
-            ends with Claude Code’s own process, even where the page’s server goes on.
             The headless browser is the one you have installed, with a new, empty
-            profile. In Codex and Antigravity, Leaf also runs
-            <code>codex app-server</code> or <code>agy</code> for a few seconds to name
-            each comment thread. To wake an idle session it can run
-            <code>claude --resume</code>, <code>codex queue</code> or Antigravity’s
-            <code>agentapi</code>.
+            profile. Leaf also runs your agent’s own commands, such as
+            <code>codex app-server</code> to name a comment thread and
+            <code>claude --resume</code> to wake an idle session.
           </p>
         </details>
 
         <h3 id="access">What listens, and the key</h3>
         <p id="access-network">
-          A page’s server listens on <code>127.0.0.1</code>. In an SSH session it
-          listens instead on the network address you connected to. If you set a
-          hostname, with <code>--host</code> or as <code>host</code> in Leaf’s config
-          file, it listens on every network the machine is on. It serves plain HTTP.
+          A page’s server listens on <code>127.0.0.1</code>. In an SSH session over a
+          private network, such as an office’s or Tailscale’s, it listens instead on the
+          address you connected to. If you set a hostname, with <code>--host</code> or
+          as <code>host</code> in Leaf’s config file, it listens on every network the
+          machine is on. It serves plain HTTP.
           <a
             class="source"
             href="https://github.com/max-sixty/leaf/blob/main/server/serving/service-record.ts"
@@ -640,7 +638,11 @@
           The link your agent gives you carries a key, and the server asks for it. One
           key covers every Leaf page on the machine. Anyone who has a link and can reach
           the machine can read all your pages and comment as you. The agent acts on
-          those comments as yours, under its usual permissions.
+          those comments as yours, under its usual permissions. Where Claude Code would
+          ask you first, Leaf allows most <code>leaf</code> commands, and reading and
+          changing the page’s files, unless a rule of yours asks about them. You’re
+          still asked before Claude reads any other file outside your project, and
+          before a Leaf command copies files into a page.
         </p>
         <p id="access-others">
           <strong>Another website open in your browser</strong> can’t read your pages or
@@ -660,17 +662,22 @@
           </p>
           <p id="access-bridge">
             The sandbox bridge and Antigravity’s side panel also listen, on
-            <code>127.0.0.1</code>. The bridge runs a <code>leaf</code> command for a
-            request that carries the bridge’s own token.
+            <code>127.0.0.1</code>, and so does each page check while it runs. Each
+            session’s page server also listens on a separate <code>127.0.0.1</code> port
+            for commands and hooks from Leaf itself, protected by its own token.
           </p>
           <p id="access-grants">
             The agent can let a page edit a text file on your disk, with
-            <code>leaf file bind</code>. A script on that page can then read any file
-            you can. With <code>leaf connection bind</code> the agent can let a page
-            read any address on one HTTPS site with one of your credentials, which Leaf
-            then keeps in <code>~/.local/state/leaf</code>. A page can also ask the
-            agent’s model a question. Whoever holds the key can do the same through the
-            page.
+            <code>leaf file bind</code>. While that file is there, a script on the page
+            can read any file you can, except the others Leaf keeps in
+            <code>~/.local/state/leaf</code>. From a text file in the page’s own folder,
+            it can read only that folder. The same command lets the page link a file
+            that isn’t text, such as a Word document, for you to download, and that
+            opens no other file. Leaf settles which kind a file is as it is bound. With
+            <code>leaf connection bind</code> the agent can let a page read any address
+            on one HTTPS site with one of your credentials, which Leaf then keeps in
+            <code>~/.local/state/leaf</code>. A page can also ask the agent’s model a
+            question. Whoever holds the key can do the same through the page.
           </p>
           <p id="access-file">
             The key is in <code>access.json</code> in <code>~/.local/state/leaf</code>.
@@ -698,10 +705,9 @@
                   >
                 </th>
                 <td>
-                  Session start and end, each prompt and turn’s end, and around a
-                  <code>leaf</code>
-                  command. After another tool call, only when a page has something new
-                  from you
+                  Session start and end, each prompt and turn’s end, when it asks for or
+                  refuses a permission, and around a <code>leaf</code> command. After
+                  another tool call, only when a page has something new from you
                 </td>
               </tr>
               <tr id="hooks-codex">
@@ -732,9 +738,8 @@
           </table>
         </div>
         <p id="hooks-what">
-          Each hook runs a <code>leaf</code> command, which hands the agent what you did
-          on its pages, or exits if the session has no page. The agent waits for it, for
-          about 0.2 seconds on a busy Mac.
+          Hooks deliver your input, keep track of the session and start the processes
+          Leaf needs. The agent waits for foreground hooks.
           <a
             class="source"
             href="https://github.com/max-sixty/leaf/blob/main/server/agents/hooks.ts"
@@ -742,71 +747,20 @@
           >
         </p>
         <details id="hooks-more">
-          <summary>What each hook does</summary>
-          <div>
-            <table id="hooks-events" class="site-compact">
-              <thead>
-                <tr>
-                  <th scope="col">When</th>
-                  <th scope="col">What Leaf does</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <th scope="row">Session start</th>
-                  <td>
-                    In Claude Code, starts a process that follows the session’s pages,
-                    which exits if there are none. In Codex, notes that the session
-                    runs.
-                  </td>
-                </tr>
-                <tr>
-                  <th scope="row">Prompt</th>
-                  <td>
-                    Hands over what you did, and starts the session’s page servers again
-                    if they have died. In Claude Code, also starts the process that
-                    wakes the session for a later comment, if it has a page.
-                  </td>
-                </tr>
-                <tr>
-                  <th scope="row">Before a <code>leaf</code> command</th>
-                  <td>Starts the sandbox bridge.</td>
-                </tr>
-                <tr>
-                  <th scope="row">Tool call, or model call in Antigravity</th>
-                  <td>Hands over what you did since the last one.</td>
-                </tr>
-                <tr>
-                  <th scope="row">Turn’s end</th>
-                  <td>
-                    Notes that the turn is over. In Claude Code, starts the process that
-                    wakes the session, and the
-                    <a href="#instructions-calls">model’s check of the page</a>. In the
-                    other agents, can keep the turn going while a comment of yours has
-                    no answer.
-                  </td>
-                </tr>
-                <tr>
-                  <th scope="row">Compaction or <code>/clear</code>, in Claude Code</th>
-                  <td>Tells the agent to read Leaf’s instructions again.</td>
-                </tr>
-                <tr>
-                  <th scope="row">Interrupt, in Codex</th>
-                  <td>Notes that the turn is over.</td>
-                </tr>
-                <tr>
-                  <th scope="row">Session end</th>
-                  <td>Notes it, and the session’s page servers then stop.</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
+          <summary>Limits, plan mode, Pi and a setting Leaf changes</summary>
+          <p id="hooks-plan-mode">
+            In Claude Code’s plan mode, a hook lets Claude write a page’s
+            <code>index.html</code> in Leaf’s own pages directory. Once Claude asks to
+            leave plan mode, the hook runs beside that question until you answer, and
+            sends the plan back if you press <em>Send it back</em> on its page. Only you
+            can approve it, in the terminal. Once you do, Leaf has Claude take that
+            question off the page.
+          </p>
           <p id="hooks-time">
-            A prompt’s hook took about 0.5 seconds in a session with a page. The agent
-            waits at most 20 seconds for a hook, and less at the session’s end. Part of
-            Claude Code’s comment watcher is a background hook, which can run for a
-            week. In a Codex session with no page, Leaf keeps a small record of the
-            session and deletes it when the session ends.
+            The agent waits at most 20 seconds for other foreground hooks, and less at
+            the session’s end. Part of Claude Code’s comment watcher is a background
+            hook, which can run for a week. In a Codex session with no page, Leaf keeps
+            a small record of the session and deletes it when the session ends.
           </p>
           <p id="hooks-pi">
             Pi’s extension
@@ -867,10 +821,9 @@
           <p id="network-uv">
             Claude Code installs Leaf’s plugin with git. Leaf runs on
             <a href="https://bun.sh/">Bun</a> (1.5.0 or newer). If you don’t have it,
-            your agent can install it the way you install your other tools. Only
-            <code>leaf package run</code> uses
-            <a href="https://docs.astral.sh/uv/"><code>uv</code></a> if a package runs a
-            Python helper script.
+            your agent can install it the way you install your other tools. It uses
+            <a href="https://docs.astral.sh/uv/"><code>uv</code></a> only for a
+            package’s script that is written in Python.
           </p>
         </details>
 
@@ -888,17 +841,17 @@
             >
           </li>
           <li id="machine-project">
-            <code>.leaf</code> in your project holds the pages that Codex makes. Git
-            ignores it.
+            <code>.leaf</code> in your project holds the pages that Codex and
+            Antigravity make instead. Git ignores it.
           </li>
           <li id="machine-trace">
             <code>observations.jsonl</code> and <code>observations/</code>, in a page’s
-            folder, record which controls you used and when, without the words you type
-            on the page, and how long each passage was on your screen. In Claude Code
-            they can also hold lines of your chat and commands the agent ran. When Leaf
-            next serves a page, it deletes records older than 14 days, but keeps when
-            you had the page open, what was on your screen, when the agent worked,
-            waited and stopped, and the Git commit and branch behind each revision.
+            folder, record which controls you used and when, and how long each passage
+            was on your screen. In Claude Code they can also hold words from your
+            comments and chat, and commands the agent ran. When Leaf next serves a page,
+            it deletes records older than 14 days, but keeps when you had the page open,
+            what was on your screen, when the agent worked, waited and stopped, and the
+            Git commit and branch behind each revision.
             <a
               class="source"
               href="https://github.com/max-sixty/leaf/blob/main/server/records/observations.ts"
@@ -931,42 +884,44 @@
           </p>
           <p id="trace-holds">
             Most rows of <code>observations.jsonl</code> are a click, a key press, a
-            scroll or a request to the page’s server, with its time. Such a row can hold
-            the element’s tag, the pointer’s position, a shortcut’s keys, the window’s
-            size and the browser’s name. A row for each stretch you had the page open
-            says how long it was, whether the window was in front, and how long each
-            passage was on your screen, naming a passage by a code made from its words
+            scroll or a request to the page’s server, with its time. The rows about time
+            on screen name a passage by a code made from its words
             <a
               class="source"
               href="https://github.com/max-sixty/leaf/blob/main/browser/runtime/host/on-screen.ts"
               >on-screen.ts</a
-            >. Leaf’s own rows can quote an error. In Claude Code, the rows about its
-            model calls can quote your chat
+            >. Rows can also quote an error and, in Claude Code, your chat
             <a
               class="source"
               href="https://github.com/max-sixty/leaf/blob/main/server/agents/turn-end-check.ts"
               >turn-end-check.ts</a
-            >
-            and the commands the agent was running then
+            >, the line Leaf wrote about a comment, and the commands the agent was
+            running then
             <a
               class="source"
               href="https://github.com/max-sixty/leaf/blob/main/server/agents/forks.ts"
               >forks.ts</a
-            >. Each day’s rows move to <code>observations/</code> the next day. The page
-            itself reads back when it was on your screen and how long each passage was,
-            when the agent worked, waited and stopped, and when the page’s server
-            stopped. Time and Unseen, which About this page leads to, draw them
-            <a
-              class="source"
-              href="https://github.com/max-sixty/leaf/blob/main/server/serving/trace.ts"
-              >trace.ts</a
-            >. Leaf doesn’t hand the record to the agent, though the agent can read it
-            like any other file.
+            >. Each day’s rows move to <code>observations/</code> the next day. Time and
+            Unseen, which About this page leads to, are drawn from them. Leaf doesn’t
+            hand the record to the agent, though the agent can read it like any other
+            file.
           </p>
           <p id="trace-kept">
             With <code>full_trace = true</code> in <code>config.toml</code> the record
-            also keeps the words you type, paste and select, except in password fields,
-            and Leaf deletes nothing.
+            also keeps the words you type, paste and select, except in password fields
+            and fields marked as a card number, security code or one-time code, and Leaf
+            deletes nothing.
+          </p>
+          <p id="page-recording">
+            An open page also keeps at least the last half minute of what it drew and of
+            the keys you pressed, so that Playback, which About this page leads to, can
+            show it again
+            <a
+              class="source"
+              href="https://github.com/max-sixty/leaf/blob/main/browser/runtime/host/recorder.ts"
+              >recorder.ts</a
+            >. It stays in the tab unless you press Download there. The file holds the
+            whole page and what you typed, except in those same fields.
           </p>
           <p id="config-keys">
             Leaf reads <code>config.toml</code> and never writes it. The other settings
@@ -978,10 +933,6 @@
               >service-record.ts</a
             >
           </p>
-          <p id="machine-reads-why">
-            From your agent’s session files Leaf takes the session’s name, which turn is
-            running and whether a comment has reached the agent.
-          </p>
         </details>
       </section>
 
@@ -990,25 +941,23 @@
         <ul id="instructions-list">
           <li id="instructions-skill">
             <strong>Leaf’s instructions</strong> are a skill. A Claude Code session
-            without a page carries about 200 tokens of it, which say
-            <a href="/using/#opening">when to open or offer a page</a>. In a session
-            that uses Leaf, the agent reads 5,000 to 7,000 words before its first page,
-            and opens more later when the work needs it. An answer to a comment needs
-            none of them.
+            without a page carries a few lines of them, which say
+            <a href="/using/#opening">when to open or offer a page</a>. Before it writes
+            a page, the agent reads the skill and the references it needs.
           </li>
           <li id="instructions-calls">
             <strong>Model calls Leaf makes itself</strong>, through your agent’s login.
             With every agent, one short call names each thread you start. It sends your
-            first message and the words it is about. In Claude Code there are more.
-            Three send the whole conversation to the model again: one writes the line
-            saying what the agent is doing, one summarizes a long exchange, and one
-            checks the page after each turn. If the check finds a question missing from
-            the page, a short call to Opus writes it. If it finds a passage out of date,
-            Leaf changes a few words itself. For a larger fix, in auto or bypass mode, a
-            copy of the session with its tools may correct the page.
-            <a href="/using/#turn-off">Turning parts off</a> says how to stop these
-            calls. A widget or script on a page can ask a model through the same login
-            too. The exact prompts are in
+            first message, the words it is about and the titles of the page’s other open
+            threads. In Claude Code there are more. Three send the whole conversation to
+            the model again: one writes the line saying what the agent is doing, one
+            summarizes a long exchange, and one checks the page after each turn. If the
+            check finds a question missing from the page, a short call to Opus writes
+            it. If it finds a passage out of date, Leaf changes a few words itself. For
+            a larger fix, in auto or bypass mode, a copy of the session with its tools
+            may correct the page. <a href="/using/#turn-off">Turning parts off</a> says
+            how to stop these calls. A widget or script on a page can ask a model
+            through the same login too. The exact prompts are in
             <a href="/internals/#forks">Leaf’s internals</a>.
           </li>
         </ul>
@@ -1078,11 +1027,11 @@
           sandboxed agent reach Leaf ends the sandbox, since through Leaf it can run any
           program as you. Apart from the sandbox, Claude Code and Antigravity rarely ask
           about Leaf’s commands in their auto modes, though Antigravity asks before it
-          writes the page’s file. Antigravity’s default mode asks about every command,
-          and in Claude Code’s manual mode you approve most of them. Leaf’s skill allows
-          the ones that only read or change a page, but Claude usually writes them in a
-          line that also sets a variable or runs something else, and Claude Code asks
-          about those.
+          edits a page kept outside the project. Antigravity’s default mode asks about
+          every command, and in Claude Code’s manual mode you approve most of them.
+          Leaf’s skill allows the ones that only read or change a page, but Claude
+          usually writes them in a line that also sets a variable or runs something
+          else, and Claude Code asks about those.
         </p>
       </section>
 

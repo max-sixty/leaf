@@ -36,10 +36,8 @@ async function waitForTabTone(page: Page, want: string, why: string): Promise<st
           "image/svg+xml",
         ).documentElement
       : null;
-    const sheets = svg ? [...svg.querySelectorAll("style")] : [];
-    const lastSheet = sheets.at(-1)?.textContent ?? "";
-    const tone =
-      sheets.length > 1 ? (/fill: ([^}]+) \}/.exec(lastSheet)?.[1] ?? null) : null;
+    const sheet = svg?.querySelector("style")?.textContent ?? "";
+    const tone = /fill: ([^}]+) \}/.exec(sheet)?.[1] ?? null;
     const dot = getComputedStyle(el).color;
     if (target === null) return [judged, tone, dot];
     return judged === target && tone === dot ? tone : null;
@@ -97,21 +95,28 @@ test("the leaf perks as the agent takes up work not as the page reconnects", asy
   await told(page);
   await expect(page.locator(ICON)).toHaveAttribute("data-lf-tone", "working");
   // Confirm controls.css's 1.6px stroke never leaks onto filled anatomical parts, and
-  // that no mark of the work under way but the halo moves without end.
+  // the standing working sap pulse runs stepped using the icon's own custom property.
   expect(
     await page.evaluate(() => {
       const svg = document.querySelector('.lf-fp-icon > svg[data-lf-symbol="leaf"]')!;
       const stem = svg.querySelector('[data-lf-part="stem"]')!;
+      const glint = svg.querySelector(".lf-midrib-glint")!;
+      const glintStyle = getComputedStyle(glint);
       return {
         stemStroke: getComputedStyle(stem).stroke,
-        endless: document
-          .getAnimations()
-          .filter((a) => a.effect?.getComputedTiming().iterations === Infinity)
-          .map((a) => (a as CSSAnimation).animationName)
-          .filter((name) => !name.endsWith("-halo")),
+        sapName: glintStyle.animationName,
+        sapDuration: glintStyle.animationDuration,
+        sapTiming: glintStyle.animationTimingFunction,
+        glintInlineStroke: (glint as SVGElement).style.stroke,
       };
     }),
-  ).toEqual({ stemStroke: "none", endless: [] });
+  ).toEqual({
+    stemStroke: "none",
+    sapName: "lf-runtime-4f3c2a8d-icon-sap",
+    sapDuration: "2.2s",
+    sapTiming: "steps(24)",
+    glintInlineStroke: "",
+  });
   await page.waitForFunction(
     () => ((window as LeafAnimateWindow).__lfLeaf?.length ?? 0) === 1,
   );

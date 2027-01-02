@@ -311,7 +311,10 @@ test("an inline tab keeps its panel inside one visible boundary", async ({
   expect(focus.style).not.toBe("none");
 });
 
-test("a pressed tab stops naming the key that opens it", async ({ page, serve }) => {
+test("a tab opened by Enter stops naming the key that opens it", async ({
+  page,
+  serve,
+}) => {
   const body =
     "<header><h1>Two views</h1></header><section><h2>Views</h2>" +
     '<lf-tabs id="views"><lf-tab id="views-one" label="One"><p>First view.</p>' +
@@ -322,14 +325,17 @@ test("a pressed tab stops naming the key that opens it", async ({ page, serve })
 
   const strip = page.locator("#views > .lf-tabstrip");
   const tab = page.locator("#views").getByRole("tab", { name: "Two" });
-  const box = await tab.boundingBox();
-  expect(box).not.toBeNull();
-  await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
+  // A press let go elsewhere focuses the tab and leaves it closed.
+  await tab.hover();
   await page.mouse.down();
-  await rendered(page);
-  await expect(strip).toHaveAttribute("aria-keyshortcuts", /\bEnter\b/);
+  await page.getByRole("heading", { name: "Two views" }).hover();
   await page.mouse.up();
+  await expect(tab).toBeFocused();
+  await expect(tab).toHaveAttribute("aria-selected", "false");
+  await expect(strip).toHaveAttribute("aria-keyshortcuts", /\bEnter\b/);
+  await page.keyboard.press("Enter");
   await expect(tab).toHaveAttribute("aria-selected", "true");
+  await expect(tab).toBeFocused();
   await rendered(page);
   expect((await strip.getAttribute("aria-keyshortcuts")) ?? "").not.toContain("Enter");
 });

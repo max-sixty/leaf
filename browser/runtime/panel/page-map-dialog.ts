@@ -29,11 +29,11 @@ import {
   Stream,
   UiAtom,
   UiSchema,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { noop, objectRef, registered } from "../lib/effect-helpers.js";
 import { CaretSchema, type Caret } from "../base/saved-position.js";
 import { asReadingRegion } from "../readings/reading-regions.js";
-import { blockAt, saysWith } from "../readings/passages.js";
+import { blockAt, passageText } from "../readings/passages.js";
 import { returnFocus } from "../readings/focus-return.js";
 import { focusDestination, focused } from "../dom/focus.js";
 import { readAtom, type AtomRead } from "../base/state-atom.js";
@@ -81,7 +81,7 @@ import {
   syncAgentArrival,
 } from "../features/contribution-controls.js";
 import { agentAtom } from "../state/semantic-state.js";
-import { contributionItemKey, KINDS } from "../base/contribution-model.js";
+import { contributionItemKey } from "../base/contribution-model.js";
 import { marginMapGroups } from "../features/margin-map-model.js";
 import { loadDraft } from "../records/drafts.js";
 import { excerptWords } from "../lib/text-format.js";
@@ -122,11 +122,10 @@ const sheetAtom = Atom.make((get) => {
   const { entries, targets } = get(annotationInventory.atom);
   const groups = marginMapGroups(
     entries,
-    (item) => KINDS[item.kind],
     new Map(
       entries.map((entry) => {
         const passage = blockAt(targets.get(entry.key) ?? null);
-        return [entry.key, passage ? saysWith(get, passage) : ""];
+        return [entry.key, passage ? passageText(get, passage) : ""];
       }),
     ),
     (item) =>

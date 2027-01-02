@@ -50,14 +50,14 @@
   }
   svg.lf-drawing .frame {
     fill: var(--lf-paper);
-    stroke: var(--lf-rule);
+    stroke: var(--lf-faint);
   }
   svg.lf-drawing .frame-head {
     fill: color-mix(in srgb, var(--lf-ink) 7%, transparent);
   }
   svg.lf-drawing .box {
     fill: var(--lf-card);
-    stroke: var(--lf-rule);
+    stroke: var(--lf-muted);
   }
   svg.lf-drawing .box.hot {
     fill: color-mix(in srgb, var(--lf-accent) 9%, var(--lf-card));
@@ -102,7 +102,7 @@
   svg.lf-drawing .arrow {
     fill: none;
     stroke: var(--lf-muted);
-    stroke-width: 1.2;
+    stroke-width: 1.6;
   }
   svg.lf-drawing .tip {
     fill: var(--lf-muted);

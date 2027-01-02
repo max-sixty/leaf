@@ -324,7 +324,7 @@ export async function watch(
     if (readings++ % MODELS_EVERY === 0) models = await offeredModels();
     const { own: fleet, pages } = fleetListing(page);
     // Before the harnesses' lists, which then hold each of these that still runs.
-    const rows = await sessionsWithRows(fleet.url);
+    const rows = await sessionsWithRows(fleet.local_url);
     const sessions = await runningSessions();
     const moved = sessions.filter(
       ({ session, acted: at }) =>
@@ -357,9 +357,11 @@ export async function watch(
     const settled = rows.filter(
       (row) =>
         !sessions.some(({ session }) => session === row) ||
-        pages.some(({ claim_session, url }) => claim_session === row && url !== null),
+        pages.some(
+          ({ claim_session, local_url }) => claim_session === row && local_url !== null,
+        ),
     );
-    if (settled.length) await dropRows({ page, url: fleet.url }, settled);
+    if (settled.length) await dropRows({ page, url: fleet.local_url }, settled);
     // Last, so that the reading after a failed one still finds what moved before it.
     acted = new Map(sessions.map(({ session, acted: at }) => [session, at]));
   };
@@ -390,9 +392,8 @@ function writeSocket(path: string, text: string): Promise<void> {
 }
 
 const sendClaudeCode: Send = async (session, text, env) => {
-  const entry = claudeAgents(env).find((item) => item.sessionId === session);
-  if (!entry)
-    throw new FleetError(`\`claude agents\` lists no running session ${session}`);
+  const entry = claudeAgents(env, "--all").find((item) => item.sessionId === session);
+  if (!entry) throw new FleetError(`\`claude agents\` lists no session ${session}`);
   const { pid } = entry;
   if (!pid) {
     if (entry.kind !== "background")

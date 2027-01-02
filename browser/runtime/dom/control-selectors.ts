@@ -12,6 +12,7 @@
 // the tag itself (extending-leaf.md, "Focus, step landings, and popovers"), so a new tag changes the
 // package interface too.
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
+import { latinKey } from "../shared/latin-key.js";
 export const TEXT_FIELD = "leaf-text";
 // An image `isZoomableImage` accepts (records/media.js).
 export const MEDIA_ZOOM_IMAGE = `img[${RUNTIME_PAINT_ATTRIBUTE.mediaZoom}]`;
@@ -33,9 +34,24 @@ export const CARET_KEYS = [
   "PageUp",
   "PageDown",
 ];
+/** The keys the browser scrolls with. */
+export const SCROLL_KEYS: ReadonlySet<string> = new Set([
+  " ",
+  "PageDown",
+  "PageUp",
+  "ArrowDown",
+  "ArrowUp",
+  "Home",
+  "End",
+]);
+/** Whether `key`, one of `SCROLL_KEYS`, scrolls up. */
+export const scrollsUp = (key: string, shift: boolean) =>
+  ["PageUp", "ArrowUp", "Home"].includes(key) || (key === " " && shift);
 // Select All under either platform's modifier. With Shift also held the key reads "A".
 export const selectsAll = (event: KeyboardEvent) =>
-  event.key.toLowerCase() === "a" && (event.metaKey || event.ctrlKey);
+  latinKey(event).toLowerCase() === "a" && (event.metaKey || event.ctrlKey);
+// A recording the browser gives the user its own controls for.
+export const PLAYER = "audio[controls], video[controls]";
 export const TEXT_BOX = `textarea, ${TEXT_FIELD}`;
 // What can take typed words, which `takesWords` (focus-targets.ts) judges.
 export const WORD_FIELD = `${TEXT_BOX}, input, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="searchbox"]`;
@@ -63,12 +79,11 @@ export const TAB_STOP = `a[href], button, input, select, ${TEXT_BOX}, summary, [
 // `PRESS_SELECTORS` so hit-test and preview owners share one source of truth.
 const DIRECT_PRESS_SELECTORS = [
   "a[href]",
-  "audio[controls]",
+  PLAYER,
   "button",
   "input:not([type='hidden'])",
   "select",
   TEXT_BOX,
-  "video[controls]",
   "[role='button']",
   "[role='checkbox']",
   "[role='combobox']",
@@ -96,8 +111,8 @@ const PRESS_SELECTORS = [
 ];
 // Code-copy (`<pre>`) and zoomable images (`<img>`) claim a mechanical tab stop
 // (`lentReachStop`, base/page-paint.js). That stop does not turn its content into an authored
-// interactive region. A tab panel's stop lets the reader reach and scroll its contents;
-// the panel itself has no press to protect from a thread mark inside those contents.
+// interactive region, and neither does a tab panel's, which lets the reader reach and
+// scroll its contents.
 const TAB_STOP_REGION = `[tabindex]:not([tabindex='-1']):not([${RUNTIME_PAINT_ATTRIBUTE.lentReachStop}]):not([role='tabpanel'])`;
 const REGION_SELECTORS = [
   TAB_STOP_REGION,
@@ -130,11 +145,19 @@ const unroled = (tags: string[]) => tags.map((tag) => `${tag}:not([role])`);
 const LINKS = [...unroled(["a[href]"]), "[role='link']", MEDIA_ZOOM_IMAGE].join(",");
 export const SPACE_SCROLLS = [LINKS, ...unroled(["label"])].join(",");
 export const RADIOS = [...unroled(["input[type='radio']"]), "[role='radio']"].join(",");
-const SWITCHES = [
-  ...unroled(["summary", "input[type='checkbox']", "input[type='color']"]),
+const ON_OFF = [
+  ...unroled(["summary", "input[type='checkbox']"]),
   "[role='checkbox']",
   "[role='switch']",
 ];
+const SWITCHES = [...ON_OFF, ...unroled(["input[type='color']"])];
+// The controls a second press puts back as they were before the first.
+export const TOGGLES = [
+  ...ON_OFF,
+  "[role='menuitemcheckbox']",
+  "[aria-pressed]",
+  "[aria-expanded]",
+].join(",");
 export const PLAIN_PRESSES = [
   LINKS,
   ...SWITCHES,

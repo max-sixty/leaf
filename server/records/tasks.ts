@@ -7,8 +7,9 @@
 import type { Types } from "effect";
 import { followStarts, startEntry } from "../../browser/runtime/shared/task-starts";
 import { ended, on } from "../../browser/runtime/shared/work-status";
+import { messageWords } from "../source/passages";
 import { quotePath } from "../source/urls";
-import { sessionKey } from "../storage/state-home";
+import { sessionKey } from "../platform/session-paths";
 import type { EventMap, EventRecord } from "./events";
 import type {
   ServedEventReference,
@@ -17,7 +18,7 @@ import type {
   ServedSubject,
   ServedUpdateTaskSource,
 } from "./served-readings";
-import { type Actor, type WorkRecord, eventReference, isOpen } from "./work-status";
+import { type WorkRecord, isOpen } from "./work-status";
 import { threadNames } from "./threads";
 
 export type TaskSubject = ServedSubject;
@@ -105,13 +106,15 @@ const ownTaskReading = (
 export const startedItem = (event: EventRecord): string | undefined =>
   startEntry(event)?.[0];
 
+/** A progress message is written in Markdown, and the status and lists that show its line
+ *  as the work's draw none. */
 const startReading = (
   event: EventRecord,
   [item, text]: readonly [string, string | null],
 ): ServedStart => ({
   id: event.id,
   item,
-  text,
+  text: event.kind === "reply" && event.start ? messageWords(text ?? "") : text,
   seq: event.seq,
   ts: event.ts,
   agent: event.agent ?? null,
@@ -137,34 +140,6 @@ export const lastStart = (
     }
   }
   return null;
-};
-
-export const updateTask = (
-  source: string,
-  subject: TaskSubject,
-  thread: string | null,
-  message: string | null,
-  options: {
-    readonly nextActor: Actor;
-    readonly answer?: EventRecord | null;
-    /** What the press that gave the work says, by which the user knows it. */
-    readonly summary?: string | undefined;
-  },
-): UpdateTaskRecord => {
-  const answer = options.answer ?? null;
-  const target = "id" in subject ? subject.id : null;
-  return {
-    id: source,
-    source: { kind: "update", id: source, subject },
-    thread,
-    message,
-    prompt: { text: options.summary ?? null, target },
-    answer: answer !== null ? { value: null, event: eventReference(answer) } : null,
-    end: null,
-    ...(answer !== null ? ended("done") : on(options.nextActor)),
-    delivered: answer !== null,
-    workflow: null,
-  };
 };
 
 export const answerAddress = (record: UpdateTaskRecord): AnswerAddress => {

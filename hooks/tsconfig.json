@@ -27,6 +27,7 @@
     "claude-code.ts",
     "pi.ts",
     "watch.ts",
-    "scripts/background-watch.ts"
+    "scripts/background-watch.ts",
+    "scripts/session-client.ts"
   ]
 }

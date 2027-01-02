@@ -4,6 +4,7 @@
  * imports are deliberate: the browser module loader verifies the public widget API
  * and check-only observations before any probe runs. Both entries share the running
  * kernel rather than constructing another runtime. */
+export * from "./contrast.js";
 export * from "./layout.js";
 export * from "./look.js";
 export * from "./preview-shift.js";

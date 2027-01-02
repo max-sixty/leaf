@@ -7,6 +7,7 @@ import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage } from "../../harness/serve.ts";
 import {
   contentFrameOf,
+  holdRoutes,
   openPage,
   PANEL,
   rendered,
@@ -290,18 +291,23 @@ test("a page's host puts the user on a question as the page loads, then opens a 
     },
   );
   await withParentHostServer(`${served.url}#which-ask`, async (port) => {
-    await page.goto(`http://127.0.0.1:${port}/`);
-    await page.waitForFunction(() => (window as ParentWindow).__loads === 1);
     const framed = page.frameLocator("#leaf");
-    await page.evaluate(() => (window as ParentWindow).sayHello!());
     const ask = (target: string) =>
       page.locator("#leaf").evaluate((frame: HTMLIFrameElement, target) => {
         frame.focus();
-        const asked = { type: "leaf-embed", kind: "focus", target };
-        frame.contentWindow!.postMessage({ ...asked, expanded: true, land: true }, "*");
+        const asked = { type: "leaf-embed", kind: "focus", target, expanded: true };
+        frame.contentWindow!.postMessage({ ...asked, land: true }, "*");
+        // As the host repeats it when the frame's fragment changes (lib/embed-stage.ts).
+        frame.contentWindow!.postMessage({ ...asked, land: false }, "*");
       }, target);
 
-    await ask("which-ask");
+    await holdRoutes(page, "**/widgets/lf-options.js", async (held) => {
+      await page.goto(`http://127.0.0.1:${port}/`);
+      await held;
+      await page.waitForFunction(() => (window as ParentWindow).__loads === 1);
+      await page.evaluate(() => (window as ParentWindow).sayHello!());
+      await ask("which-ask");
+    });
     await expect(framed.locator("#which-ask")).toBeFocused();
     await page.keyboard.press("1");
     await expect(framed.locator('#which-1 [aria-checked="true"]')).toBeVisible();

@@ -58,8 +58,9 @@ const BENCH_GLOSS = "#bench-gloss";
 const ACCEPT = "[data-lf-margin-entry-key=accept]";
 const BENCH_DIAL = "#bench-dial";
 const FILM_PLAY = "lf-sort-film .sort-play, lf-merge-film .film-play";
-// A row of the margin, which a page whose Page Map lists anything holds.
-const MARGIN_ROW = "[data-lf-margin-for]";
+// What a page whose Page Map lists anything holds: a row of the margin, or the bar
+// beside a question.
+const MAPPED = "[data-lf-margin-for], .lf-question-bar";
 // The paragraphs after a section's first, which no thread quotes.
 const SECOND_PROSE = "section[id] > p + p";
 // A recording's timeline where it draws one: a recording with no recorded points hides it.
@@ -945,15 +946,16 @@ const nameChange = async (tab: Tab): Promise<Goals> => {
     ),
   );
   tab.words = `# Bench change ${tab.serial()}`;
-  const valuePath = path.join(path.dirname(tab.directory), `s${d}.json`);
-  fs.writeFileSync(valuePath, JSON.stringify(documentText(d, tab.words)), "utf8");
-  Object.assign(tab.target, { source: `s${d}`, value: valuePath });
+  Object.assign(tab.target, {
+    source: `s${d}`,
+    value: JSON.stringify(documentText(d, tab.words)),
+  });
   return { painted: ["shows", [firstLine(d), tab.words]] };
 };
 
 const agentData = ({ directory, target, written }: Tab): Promise<number> =>
   written(
-    ["data", "set", directory, target.source, "--file", target.value],
+    ["data", "set", directory, target.source, "--text", target.value],
     sourceFilePath(directory, target.source, effectPath),
   );
 
@@ -1323,7 +1325,7 @@ export const INPUTS: Readonly<Record<string, Input>> = {
     ready: aimAtDialog(PAGE_MAP),
     leave: putAway(PAGE_MAP),
     after: 400,
-    needs: MARGIN_ROW,
+    needs: MAPPED,
     whole: true,
   }),
   reference: makeInput(openReference, {

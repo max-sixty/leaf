@@ -82,9 +82,13 @@ test("declared marks on message surface omit space and flow while keeping inline
   for (const node of nodes) collect(node);
   assert.deepEqual(byId.get("s"), {});
   assert.deepEqual(byId.get("b"), {});
-  assert.deepEqual(byId.get("f"), { "data-lf-scrollable": "end" });
+  assert.deepEqual(byId.get("f"), {
+    "data-lf-scrollable": "end",
+    "data-lf-scroll": "",
+  });
   assert.deepEqual(byId.get("z"), {
     "data-lf-reading-role": "pane",
+    "data-lf-scroll-host": "body",
     role: "region",
     "aria-label": "Pane",
   });
@@ -112,6 +116,7 @@ test("available picture blocks paint --lf-media-width from markup without touchi
     <figure id="fig-svg-none" data-width="available"><svg></svg></figure>
     <figure id="fig-pic" data-width="available"><a href="#x"><picture><source srcset="a.webp"><img width="820" src="a.png"></picture></a></figure>
     <figure id="fig-img-no-w" data-width="available"><img src="a.png"></figure>
+    <figure id="fig-img-named" data-width="available"><img src="/media/0123456789abcdef.820x276.png"></figure>
     <canvas id="bare-canvas" width="900" data-width="available"></canvas>
     <canvas id="bare-canvas-no-w" data-width="available"></canvas>
     <video id="bare-video" width="960" data-width="available"></video>
@@ -133,6 +138,7 @@ test("available picture blocks paint --lf-media-width from markup without touchi
   assert.equal(styleOf("fig-svg-none"), null);
   assert.equal(styleOf("fig-pic"), "--lf-media-width: 820px;");
   assert.equal(styleOf("fig-img-no-w"), null);
+  assert.equal(styleOf("fig-img-named"), "--lf-media-width: 820px;");
   assert.equal(styleOf("bare-canvas"), "--lf-media-width: 900px;");
   assert.equal(styleOf("bare-canvas-no-w"), null);
   assert.equal(styleOf("bare-video"), "--lf-media-width: 960px;");

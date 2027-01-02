@@ -18,6 +18,7 @@ import type * as Focus from "../../../in_page/focus.ts";
 import type * as MarginPins from "../../../in_page/margin_pins.ts";
 import type * as RenderedWords from "../../../in_page/rendered_words.ts";
 import {
+  appendComment,
   commentOn,
   type Edges,
   readEdges,
@@ -27,9 +28,14 @@ import {
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { FOLDING_PAGE, PANEL_PAGE, regionsSideBySide } from "../../harness/pages.ts";
+import {
+  FOLDING_PAGE,
+  PANEL_PAGE,
+  regionsSideBySide,
+  solidSvg,
+} from "../../harness/pages.ts";
 import { addTestWidgetPackage, leafPage } from "../../harness/serve.ts";
-import { exampleMediaDir, REPO_ROOT } from "../../harness/session.ts";
+import { exampleMediaBytes, REPO_ROOT } from "../../harness/session.ts";
 import {
   expectNear,
   marginsLaidOut,
@@ -342,16 +348,16 @@ test.describe("pin seating, folding, and controls", () => {
     browser,
     serve,
   }) => {
-    const mediaDir = exampleMediaDir();
     const html = fs.readFileSync(
       path.join(REPO_ROOT, "examples", "release-notes.html"),
       "utf8",
     );
-    const pngs = ["051bee487bfb5d13.png", "a99a1b63048502d0.png"] as const;
+    const pngs = [
+      "051bee487bfb5d13.1800x746.png",
+      "a99a1b63048502d0.1800x746.png",
+    ] as const;
     const served = await serve(html, {
-      files: Object.fromEntries(
-        pngs.map((f) => [`media/${f}`, fs.readFileSync(path.join(mediaDir, f))]),
-      ),
+      files: Object.fromEntries(pngs.map((f) => [`media/${f}`, exampleMediaBytes(f)])),
     });
     const page = await openNewPage(browser, served.url, PHONE);
     await marginsLaidOut(page);
@@ -685,6 +691,57 @@ test.describe("pin seating, folding, and controls", () => {
       expectNear(pinTop.top, at.top + beside, 1, { past, at: at.top });
     }
     expect((await readEdges(row)).top).toBeGreaterThanOrEqual(0);
+  });
+
+  // The sheet declares its height to what it covers, as `extending-styling.md` asks.
+  test("marks on what an open sheet covers wait beneath it", async ({
+    page,
+    serve,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const spots = ["shown", "covered-a", "covered-b", "covered-c"];
+    const source = leafPage(
+      "A map under a sheet",
+      `<div id="map">${spots
+        .map(
+          (id, i) =>
+            `<p id="${id}" style="position: absolute; left: 40px; width: 60px;
+              top: ${[120, 420, 560, 700][i]}px">Spot</p>`,
+        )
+        .join("")}</div><section id="sheet">Places you could both live</section>`,
+      {
+        head: `<style>html { overflow: hidden }
+          #map { position: absolute; inset: 0; --lf-bottom: 500px }
+          #sheet { position: fixed; inset: auto 0 0; height: 500px; z-index: 2;
+            background: white }</style>`,
+      },
+    );
+    const served = await serve(source);
+    for (const id of spots)
+      await appendComment(served, "Is this one right?", { anchor: { element: id } });
+    await openPage(page, served.url);
+    await marginsLaidOut(page);
+    const drawn = () =>
+      page.evaluate(() =>
+        [...document.querySelectorAll<HTMLElement>("[data-lf-margin-for]")]
+          .filter((row) => {
+            const box = row.getBoundingClientRect();
+            const hit = document.elementFromPoint(
+              box.left + box.width / 2,
+              box.top + box.height / 2,
+            );
+            return hit !== null && row.contains(hit);
+          })
+          .map((row) => row.dataset.lfMarginFor),
+      );
+    await expect.poll(drawn).toEqual(["shown"]);
+    await page.evaluate(() => {
+      document
+        .querySelector<HTMLElement>("#map")!
+        .style.setProperty("--lf-bottom", "0px");
+      document.querySelector<HTMLElement>("#sheet")!.hidden = true;
+    });
+    await expect.poll(async () => (await drawn()).sort()).toEqual([...spots].sort());
   });
 
   test("a distant pin keeps a new control reachable on arrival", async ({
@@ -1241,26 +1298,29 @@ test.describe("pin seating, folding, and controls", () => {
       '<lf-option id="opt-rollback" class="lf-recommended">Roll back to 4.11</lf-option>' +
       '<lf-option id="opt-drain">Drain eu-west traffic</lf-option></lf-options></lf-group>';
 
-    const expectRailKind = async (p: Page, kind: "question" | "sent") => {
+    const expectQueued = async (p: Page) => {
       const row = rowFor(p, "eu-west-ask");
       await expect(row).toHaveAttribute("data-lf-place", "rail");
       await expect(
-        row.locator(`.lf-margin-marker[data-lf-kinds="${kind}"]`),
+        row.locator('.lf-margin-marker[data-lf-kinds="sent"]'),
       ).toBeVisible();
     };
 
-    await test.step("desktop column rail replaces question marker with Queued on the group", async () => {
+    await test.step("a question on the group draws no marker, and its answer draws Queued there", async () => {
       const served = await serve(leafPage("Column group receipt", groupMarkup(true)));
       const page = await openNewPage(browser, served.url, {
         viewport: { width: 1440, height: 900 },
       });
-      await expectRailKind(page, "question");
+      await expect(
+        page.locator('.lf-question-bar[data-lf-for="eu-west-ask"]'),
+      ).toBeVisible();
+      await expect(rowFor(page, "eu-west-ask")).toHaveCount(0);
       await page.locator("#opt-rollback").click();
-      await expectRailKind(page, "sent");
+      await expectQueued(page);
       await expect(rowFor(page, "eu-west-choice")).toHaveCount(0);
     });
 
-    await test.step("workspace pane omits status-only question and Queued rows off-rail", async () => {
+    await test.step("workspace pane omits the status-only Queued row off-rail", async () => {
       const workspace = leafPage(
         "Workspace group receipt",
         '<div id="split"><lf-pane id="side" label="List"><div><p>Item 1</p></div></lf-pane>' +
@@ -1311,7 +1371,7 @@ test.describe("pin seating, folding, and controls", () => {
 
       await resized(page, 1440, 900);
       await marginsLaidOut(page);
-      await expectRailKind(page, "sent");
+      await expectQueued(page);
       await expect(rowFor(page, "eu-west-choice")).toHaveCount(0);
     });
   });
@@ -1449,6 +1509,79 @@ test.describe("pin seating, folding, and controls", () => {
     },
   );
 
+  test(
+    "on a phone a change that wraps keeps its pin from the change after it",
+    { tag: ["@firefox", "@webkit"] },
+    async ({ browser, serve }) => {
+      const served = await serve(
+        leafPage(
+          "Price",
+          `<style>#p { width: 352px; font: 16px/27px monospace }</style><h1>Price</h1>
+<p id="p">Invoices are due 30 days after their date. We may raise the yearly price once in each twelve months by no more than the rise in the Consumer Prices Index<lf-suggestion id="a"><lf-new> or 5%, whichever is lower</lf-new></lf-suggestion>, and we will give <lf-suggestion id="b"><lf-old>60 days’ notice</lf-old><lf-new>90 days’ notice</lf-new></lf-suggestion> before we do.</p>`,
+          { layout: null },
+        ),
+      );
+      const page = await openNewPage(browser, served.url, {
+        viewport: PHONE.viewport,
+        hasTouch: true,
+      });
+      await marginsLaidOut(page);
+      await rendered(page);
+      const [pin] = await visibleEntries(page, "a");
+      const away = async (id: string) =>
+        Math.min(
+          ...(await readAllEdges(page.locator(`#${id} > *`))).map((word) =>
+            Math.hypot(
+              Math.max(0, word.left - pin!.right, pin!.left - word.right),
+              Math.max(0, word.top - pin!.bottom, pin!.top - word.bottom),
+            ),
+          ),
+        );
+      expect(await away("a")).toBeLessThan(await away("b"));
+    },
+  );
+
+  // CSS computes a picture in a paragraph inline, as it does a run of words, whose pin
+  // may stand apart from it.
+  test("a picture's pin stands inside its corner, even on a line of words", async ({
+    page,
+    serve,
+  }) => {
+    const words = "Six hours of a town's calls, each one a dot. ".repeat(5);
+    const picture = (id: string) =>
+      `<svg id="${id}" width="120" height="70"><rect width="120" height="70" fill="#ddd"></rect><text x="10" y="40">Calls</text></svg>`;
+    const ids = ["among", "alone"];
+    const served = await serve(
+      leafPage(
+        "Calls",
+        `<p>${words}${picture("among")} ${words}</p><p>${words}<span id="alone"><img alt="Calls" width="120" height="70" src="data:image/svg+xml,${encodeURIComponent(solidSvg(120, 70, "#ccc")).replaceAll("'", "%27")}"></span> ${words}</p>`,
+        { layout: null },
+      ),
+      {
+        events: ids.map((element) => ({
+          kind: "comment",
+          author: "user",
+          revision: 1,
+          text: "Which town is this?",
+          anchor: { element },
+        })),
+      },
+    );
+    await resized(page, 390, 780);
+    await openPage(page, served.url);
+    await marginsLaidOut(page);
+    await rendered(page);
+    const pictures = [page.locator("#among"), page.locator("#alone img")];
+    for (const [i, id] of ids.entries()) {
+      const [drawn] = await readAllEdges(pictures[i]!);
+      const pins = await visibleEntries(page, id);
+      expect(pins).toHaveLength(1);
+      expect(pins[0]!.left).toBeGreaterThanOrEqual(drawn!.left);
+      expect(pins[0]!.right).toBeLessThanOrEqual(drawn!.right);
+      expect(rectsMeet(pins[0]!, drawn!)).toBe(true);
+    }
+  });
+
   test("pin cover leaves hidden panel contents unmeasured", async ({ page, serve }) => {
     const source = leafPage(
       "Hidden cover",
@@ -1526,11 +1659,11 @@ test.describe("pin seating, folding, and controls", () => {
       leafPage(
         "Crowded",
         '<p id="a">Each of us puts in 45 pounds, and Tom keeps the tin.</p><p id="b">Rosa brings the soup.</p>' +
-          '<lf-group id="ask"><h2>Which hut?</h2><lf-options id="hut"><lf-option id="low" label="Low">Low</lf-option>' +
-          '<lf-option id="high" label="High">High</lf-option></lf-options></lf-group>',
+          '<p id="c">Ana drives.</p>',
       ),
       {
         events: [
+          commentOn("c"),
           commentOn("a"),
           { ...commentOn("a"), anchor: { element: "a", quote: "45 pounds" } },
           { ...commentOn("a"), anchor: { element: "a", quote: "Tom keeps the tin" } },
@@ -1543,7 +1676,7 @@ test.describe("pin seating, folding, and controls", () => {
     await marginsLaidOut(page);
     const top = async (id: string) => (await rowFor(page, id).last().boundingBox())!.y;
     expect(await top("a")).toBeLessThan(await top("b"));
-    expect(await top("b")).toBeLessThan(await top("ask"));
+    expect(await top("b")).toBeLessThan(await top("c"));
   });
 
   test("a pin keeps clear of a control's focus box face", async ({ page, serve }) => {

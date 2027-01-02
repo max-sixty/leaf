@@ -2,51 +2,42 @@
 import { DateTime, Effect, Layer, Option } from "effect";
 import { Command, Flag } from "effect/cli";
 import { runAdapter } from "../agents/codex-adapter";
-import { Harnesses, parseHarnessArg, updatesInPlace } from "../agents/harnesses/index";
-import { decodeHookPayloadJson } from "../agents/harnesses/types";
+import { Harnesses } from "../agents/harnesses/index";
+import { HOOK_HARNESS_NAMES, decodeHookPayloadJson } from "../agents/harnesses/types";
 import { Hooks } from "../agents/hooks";
 import { LiveAgentsLayer } from "../agents/live-layer";
 import { Sessions } from "../agents/sessions";
 import { LiveLayer } from "../live-layer";
 import { printsItself, starterFlag, usageExitCode } from "../platform/cli-presenter";
 import { withAnswering } from "../platform/detached";
-import { ExitStatusError, RefusedError, asRefusal } from "../platform/refusals";
+import { ExitStatusError, asRefusal } from "../platform/refusals";
 import { readStdin } from "../platform/util";
 import { LoadedCopyLayer } from "../storage/loaded-copy";
 
-const HOOK_HARNESS_NAMES = ["claude-code", "codex", "pi", "antigravity"] as const;
-
-/** For a process that may outlive its copy of Leaf. */
+/** For the adapter, which may outlive its copy of Leaf. */
 const OutlivingLayer = LiveLayer.pipe(Layer.provideMerge(LoadedCopyLayer));
 
 /**
- * What starts a page's server, loaded as a process that may outlive its copy of Leaf
- * begins, so that it runs one copy throughout.
+ * What starts a page's server, loaded as the adapter begins, so that it runs one copy of
+ * Leaf throughout.
  */
 const loadHosting = Effect.promise(() => import("../pages/hosting"));
 
 /**
- * `leaf hook --harness <name> [--if-claimed] [--watch] [--pages] [--fork]`
+ * `leaf hook --harness <name> [--if-claimed] [--fork] [--before-leaf]`
+ *
+ * `bin/leaf` runs `leaf hook … --watch` and `… --pages` in the session's process instead
+ * (`../pages/session-process.ts`).
  */
 export const hookCommand = Command.make(
   "hook",
   {
     harness: Flag.Literals("harness", HOOK_HARNESS_NAMES).pipe(
-      Flag.withDescription("Harness name (claude-code, codex, pi, antigravity)."),
+      Flag.withDescription("The harness whose hook this is."),
     ),
     ifClaimed: Flag.Boolean("if-claimed").pipe(
       Flag.withDefault(false),
       Flag.withDescription("Return early when the session holds no page claim."),
-    ),
-    watch: Flag.Boolean("watch").pipe(
-      Flag.withDefault(false),
-      Flag.withDescription("Watch claimed pages between turns until input arrives."),
-    ),
-    pages: Flag.Boolean("pages").pipe(
-      Flag.withDefault(false),
-      Flag.withDescription(
-        "Stream live held page listings and fork/completion instructions as JSON lines.",
-      ),
     ),
     fork: Flag.Boolean("fork").pipe(
       Flag.withDefault(false),
@@ -54,32 +45,26 @@ export const hookCommand = Command.make(
         "Handle a hooks-module or extension report for a fork or completion instruction.",
       ),
     ),
+    beforeLeaf: Flag.Boolean("before-leaf").pipe(
+      Flag.withDefault(false),
+      Flag.withDescription(
+        "The command about to run is `leaf`, so `bin/leaf` runs this hook even where Leaf has no state home yet.",
+      ),
+    ),
   },
-  ({ fork, harness, ifClaimed, pages, watch }) =>
+  ({ fork, harness, ifClaimed }) =>
     Effect.gen(function* () {
-      const modes = Number(watch) + Number(pages) + Number(fork);
-      if (modes > 1) {
-        return yield* new RefusedError({
-          reason: "--watch, --pages and --fork are mutually exclusive",
-          exitCode: 1,
-        });
-      }
       const stdinText = yield* readStdin;
       const payload = yield* decodeHookPayloadJson(stdinText);
       const hooks = yield* Hooks;
-      if (watch) yield* loadHosting;
       yield* hooks
-        .dispatchHook(harness, payload, { ifClaimed, watch, pages, fork })
+        .dispatchHook(harness, payload, { ifClaimed, fork })
         .pipe(
           Effect.mapError((err) =>
             err instanceof ExitStatusError ? err : asRefusal(err),
           ),
         );
-    }).pipe(
-      Effect.provide(
-        (watch || pages) && updatesInPlace(harness) ? OutlivingLayer : LiveLayer,
-      ),
-    ),
+    }).pipe(Effect.provide(LiveLayer)),
 ).pipe(
   Command.unlisted,
   printsItself,
@@ -139,23 +124,20 @@ const codexRunCommand = Command.make(
     codexPath: Flag.String("codex-path").pipe(
       Flag.withDescription("Absolute path to the `codex` executable."),
     ),
-    harness: Flag.String("harness").pipe(
-      Flag.withDescription("Serialized JSON harness argument."),
+    session: Flag.String("session").pipe(
+      Flag.withDescription("The Codex task to deliver to."),
+    ),
+    agent: Flag.String("agent").pipe(
+      Flag.withDescription("The name the task's claims give its agent."),
     ),
     starter: starterFlag,
   },
-  ({ codexPath, harness, starter }) =>
+  ({ codexPath, session, agent, starter }) =>
     Effect.gen(function* () {
-      const parsed = parseHarnessArg(harness);
-      if (parsed === undefined) {
-        return yield* new RefusedError({
-          reason: "invalid --harness JSON payload",
-          exitCode: 2,
-        });
-      }
+      const harness = { name: "codex", session, agent } as const;
       yield* loadHosting;
       const exitCode = yield* withAnswering(starter, (ready) =>
-        runAdapter(parsed, codexPath, { onReady: () => ready({}) }),
+        runAdapter(harness, codexPath, { onReady: () => ready({}) }),
       );
       if (exitCode !== 0) {
         return yield* new ExitStatusError({ exitCode });

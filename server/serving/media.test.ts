@@ -54,6 +54,16 @@ describe("serving/media & message media doors", () => {
             const [again] = yield* cmdMedia(pageDir, [shot]);
             assert.strictEqual(again!.path, url);
 
+            // A picture's name states its size, as a page shows it, so the page can hold
+            // its room before it loads.
+            const wide = pathService.join(dir, "wide.gif");
+            const gif = new Uint8Array(
+              encoder.encode("GIF89a\x40\x01\x5a\x00\x00\x00\x00;"),
+            );
+            yield* fs.writeFile(wide, gif);
+            const [sized] = yield* cmdMedia(pageDir, [wide]);
+            assert.match(sized!.path, /^\/media\/[a-f0-9]{16}\.320x90\.gif$/);
+
             const loud = pathService.join(dir, "NAV.PNG");
             yield* fs.writeFile(loud, pngBytes);
             const [loudAdded] = yield* cmdMedia(pageDir, [loud]);
@@ -62,7 +72,7 @@ describe("serving/media & message media doors", () => {
             const mediaEntries = yield* fs.readDirectory(
               pathService.join(pageDir, "media"),
             );
-            assert.strictEqual(mediaEntries.length, 1);
+            assert.strictEqual(mediaEntries.length, 2);
 
             const server = yield* startPageServer({ pageDir });
             const cookieHeader = `${server.cookieName}=${server.token}`;
@@ -75,6 +85,12 @@ describe("serving/media & message media doors", () => {
             assert.strictEqual(got.status, 200);
             const body = new Uint8Array(yield* Effect.promise(() => got.arrayBuffer()));
             assert.deepStrictEqual(body, pngBytes);
+            const gotSized = yield* Effect.promise(() =>
+              fetch(`${server.origin}${server.pageRoot}${sized!.path}`, {
+                headers: { Cookie: cookieHeader },
+              }),
+            );
+            assert.strictEqual(gotSized.status, 200);
 
             // The event log is never a served path.
             const logRes = yield* Effect.promise(() =>

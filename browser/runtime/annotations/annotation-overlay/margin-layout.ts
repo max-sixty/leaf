@@ -6,12 +6,12 @@
    in the rail, the strip beside `main` where the room there holds one, or as a pin over the
    page by its target, on the first seat by it that covers no words, controls or
    drawings, and where none does, over the page there (`pin-placement.js`, `placePins`).
-   The maintainer chose rail-only display for status-only rows (`Question`, `Queued`,
+   The maintainer chose rail-only display for status-only rows (`Queued`,
    `Delivered`, `Stale`, `Working` — `railOnlyRow` in `margin-model.js`): they draw in the
    open desktop right rail and are withheld whenever a row would fall back to a pin
    (phone, narrow panes, workspaces, wide cards), leaving off-rail pins to threads, drafts,
    suggestions, changes, and margin contributions while the floating panel, option state,
-   and deck strips carry question and delivery status.
+   and deck strips carry delivery status.
    Hiding annotations reveals what a pin covers. User-held controls retain their seat.
    The stylesheet places each row from what this pass writes on it
    (annotation-theme.css, at .lf-margin-cluster): its posture as `data-lf-place`, and
@@ -75,7 +75,7 @@
    listener. While no rail stands, a row registers nowhere, nothing is withheld, there is
    no spot and nothing to flush. */
 import { createStateAtom, invalidate } from "../../base/state-atom.js";
-import { Atom, Effect, Equal } from "/vendor/effect-ui.js";
+import { Atom, Effect, Equal } from "/vendor/effect.js";
 import { onLocationChange } from "../../dom/focus.js";
 import { afterScript } from "../../base/rendering.js";
 import {
@@ -92,6 +92,7 @@ import {
   scrollsContent,
   shellRight,
   shownBand,
+  emptyExtent,
   shownExtent,
   shownParts,
   verticalScroller,
@@ -101,6 +102,7 @@ import {
   closedOver,
   nativeLayerHolding,
   openRoot,
+  closedIn,
   skipper,
   composedParentNode,
   renderedParent,
@@ -136,7 +138,7 @@ import {
 } from "../../readings/resolved-target.js";
 import { proseMeasure, proseRect, railStands } from "../../readings/content-layout.js";
 import { inlineStyle, layoutPx } from "../../shared/dom-diff.js";
-import { offerActionElement } from "../../lib/controls.js";
+import { setButtonAttributes } from "../../shared/controls.js";
 import { LAYOUT } from "../../shared/widget-events.js";
 import { registry } from "../../state/registry.js";
 import { visibleTargetParts } from "../../readings/visible-target-parts.js";
@@ -147,6 +149,7 @@ import { SURFACES, passFolds, placePins, placePinEntry } from "./pin-placement.j
 import { ROOT_LANE, createCarriers, targetBox } from "./margin-carriers.js";
 
 import type { Box } from "../../base/box.js";
+import type { RowAnswers } from "./margin-placement.js";
 import type { InventoryRow as Entry } from "../../features/annotation-inventory.js";
 import type { ResolvedTarget } from "../../readings/resolved-target.js";
 import type { ClipCache } from "../../dom/geometry.js";
@@ -189,6 +192,7 @@ type RowOptions = {
   fold: Fold;
   // Whether the row's own state holds it (`HOLDS_ROW`).
   held: boolean;
+  answers: RowAnswers;
 };
 type TargetRead = CarriedTargetRead & {
   options: RowOptions;
@@ -223,6 +227,7 @@ type PlacedRow = {
   key: HTMLElement;
   rect: Box;
   held: boolean;
+  answers: RowAnswers;
   came: number | undefined;
   pushed: number | undefined;
   read: ShownRead;
@@ -384,7 +389,7 @@ function restingRail(
   measureRow.inert = true;
   measureRow.setAttribute("aria-hidden", "true");
   measureRow.style.visibility = "hidden";
-  const measureEntry = offerActionElement(
+  const measureEntry = setButtonAttributes(
     document.createElement("button"),
     "entry",
     "lf-margin-entry",
@@ -453,12 +458,18 @@ function passageBlock(words: Node, target: Element) {
 }
 // The same for a target that is itself a run of words, as a small change inside a
 // paragraph is: the paragraph, the first box out from it that is no run of words. Null
-// for a target that draws a box of its own, which the pin stands by.
+// for a target that draws a box of its own, which the pin stands by, as a picture does
+// though CSS computes it inline, for a part of a picture, whose words are the picture's,
+// and for one holding only pictures.
 function runBlock(target: Element) {
   const parts = shownParts(target);
   if (
-    !parts.length ||
-    !parts.every((part) => /^(contents|inline)$/.test(getComputedStyle(part).display))
+    !parts.every(
+      (part) =>
+        /^(contents|inline)$/.test(getComputedStyle(part).display) &&
+        !part.closest(DRAWING),
+    ) ||
+    !parts.some((part) => part.textContent.trim())
   )
     return null;
   const holder = blockHolding(target);
@@ -861,19 +872,6 @@ function standLayout(
     const page = records.filter(
       (record) => !onSurface(record.target) && !onlyLeafBesidePage(record),
     );
-    // An attribute written inside a closed box, which draws nothing it holds (a closed
-    // tab's panel, `display: none`, a fold under `content-visibility: hidden`, or a
-    // closed disclosure), moves no target: the box keeps its size whatever it holds, and
-    // a row whose target stands there is withheld until the box draws. Opening the box is
-    // a write on the box itself, which is heard. A document a closed tab holds, drawn
-    // once the page has presented, writes only such attributes. A page's CSS can still
-    // reach out of the box for such a write, as `:has()` can, and move a target unheard
-    // where no watched box resizes. An `auto` box skips only while off screen, and a
-    // child it draws no box for may be one just hidden, so a write in one is heard.
-    const closedIn = (element: Element) => {
-      const box = skipper(element);
-      return box !== null && getComputedStyle(box).contentVisibility !== "auto";
-    };
     // A drawing keeps its box whatever is drawn in it, and a pin keeps off the whole of
     // it (pin-placement.js), so a change inside one moves only a row whose own subject
     // stands there. A page's CSS can reach out of a drawing too, unheard.
@@ -902,6 +900,15 @@ function standLayout(
       holdsRow.set(drawing, holds);
       return !holds;
     };
+    // An attribute written inside a closed box, which draws nothing it holds (a closed
+    // tab's panel, `display: none`, a fold under `content-visibility: hidden`, or a
+    // closed disclosure), moves no target: the box keeps its size whatever it holds, and
+    // a row whose target stands there is withheld until the box draws. Opening the box is
+    // a write on the box itself, which is heard. A document a closed tab holds, drawn
+    // once the page has presented, writes only such attributes. A page's CSS can still
+    // reach out of the box for such a write, as `:has()` can, and move a target unheard
+    // where no watched box resizes. An `auto` box skips only while off screen, and a
+    // child it draws no box for may be one just hidden, so a write in one is heard.
     const movedPage = page.some((record) => {
       const watched =
         (record.target instanceof Element && wantedGeometry.has(record.target)) ||
@@ -1088,6 +1095,10 @@ function standLayout(
     // the rows after the first read no column: a column read restyles the page, and a
     // first paint registers every row.
     watchFirstGeometry();
+    // An undone decision's pair stands by its words again, rather than holding the place
+    // its Undo gave way to.
+    if (before?.options.answers === "settled" && options.answers === "waiting")
+      pushes.delete(row);
     if (
       before &&
       before.row.target === record.target &&
@@ -1136,8 +1147,9 @@ function standLayout(
 
   const pushes = new Map<HTMLElement, number>();
   // The layout pass each row came at (`arrivals`). One shared order seats held rows
-  // first, then earlier arrivals, across both postures. Each row takes the room left
-  // by final rectangles already seated: news moves nothing already seated.
+  // first, then a question's answers, then earlier arrivals, across both postures. Each
+  // row takes the room left by final rectangles already seated, so news moves nothing
+  // already seated but what gives way to an answer.
   let pass = 0;
   let came = new Map<Node, number>();
 
@@ -1390,7 +1402,9 @@ function standLayout(
         region;
       const rootLane = scroller === pageScroller;
       const box = anchor.getBoundingClientRect();
-      const whole = shownExtent(target);
+      // Undo stays where a change's words stood, though accepting a cut leaves none.
+      const whole =
+        shownExtent(target) ?? (options.answers ? emptyExtent(target) : null);
       // A passage's row is about its words, so it stands within what shows of them and
       // is withheld once they are scrolled away, though the rest of the target shows.
       const shownWords = passageNode
@@ -1513,6 +1527,7 @@ function standLayout(
           key: read.row,
           rect: shifted(seating.home, dx, dy),
           held: false,
+          answers: read.options.answers,
           came: came.get(read.row),
           pushed: pushes.get(read.row),
           read,
@@ -1542,6 +1557,7 @@ function standLayout(
         ...(read.place === "pin" && held
           ? { holding: shifted(box, 0, read.top + pushes.get(read.row)! - box.top) }
           : {}),
+        answers: read.options.answers,
         came: came.get(read.row),
         pushed: pushes.get(read.row),
         read,
@@ -1559,7 +1575,7 @@ function standLayout(
     const taken = new Set(placed.map(({ key }) => key));
     for (const row of seatings.keys()) if (!taken.has(row)) seatings.delete(row);
     const occupied = new Footprints();
-    // One held-and-arrival order owns both postures. A posture solver produces its final
+    // One order (`inSeatingOrder`) owns both postures. A posture solver produces its final
     // rectangle once; later rows avoid it rather than translating an earlier clear seat.
     for (const entry of inSeatingOrder(placed)) {
       const { kept: seating, dx = 0, dy = 0 } = entry;

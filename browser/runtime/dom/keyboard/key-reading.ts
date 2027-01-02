@@ -15,7 +15,8 @@
       on the words they may have started a comment on, and would take the Escape that
       leaves the field.
    2. The scope whose own element the user is on, then the keys the focused control keeps
-      for itself (`KeyControl`): a text box's letters, a button's Enter and Space.
+      for itself (`KeyControl`): a text box's letters, a button's Enter and Space. A text
+      box keeps what it types from its own scope too.
    3. `around` and `open`: the scopes around the user, as the document holds them, with a
       boundary where a native layer ends: past a modal only a row that is `everywhere`
       answers, and past either kind of layer Escape is the browser's.
@@ -36,10 +37,21 @@
    A mode standing at a place may say it is one (`mode`), with the words the panel names
    it by and the row its ✕ runs. The reading names the innermost, in the same order.
 
+   A character the user types is read through all of this first, and the position of its
+   key only after (`spokenFor`), so a letter of another script stays with the list that
+   takes letters or the scope that binds it.
+
    A scope is checked as it is reported (`checkedScope`), so one that gives a key two
    commands, or misspells one, fails its own report and leaves every other standing. */
-import { Schema } from "/vendor/effect-ui.js";
-import { COMMAND_ID, bindingEnabledFor, canonicalBinding, parsed } from "./bindings.js";
+import { HtmlKeyboard, Schema, type Html } from "/vendor/effect.js";
+import {
+  COMMAND_ID,
+  bindingEnabledFor,
+  canonicalBinding,
+  latinPress,
+  parsed,
+  pressesOf,
+} from "./bindings.js";
 import { CARET_KEYS } from "../control-selectors.js";
 
 /** One command as its scope offers it now. */
@@ -225,41 +237,37 @@ export function checkedScope(scope: KeyScope): KeyScope {
 
 /** The keys the focused control answers itself: its typing, the letters that choose an
  *  item by name, the keys that step its value, and the presses that activate it. */
-const KeyControl = Schema.Struct({
-  types: Schema.Boolean,
-  names: Schema.Boolean,
-  steps: Schema.Array(Schema.String),
-  presses: Schema.Array(Schema.String),
+type KeyControl = {
+  readonly types: boolean;
+  readonly names: boolean;
+  readonly steps: readonly string[];
+  readonly presses: readonly string[];
   // Whether it is a disclosure that stands open, or null where it is none.
-  expanded: Schema.NullOr(Schema.Boolean),
+  readonly expanded: boolean | null;
   // Whether its words run right to left, which swaps the arrows' back and ahead.
-  rtl: Schema.Boolean,
-});
+  readonly rtl: boolean;
+};
 
 /** Where the user is, as the keyboard reads it: the scopes on the focused element, its
  *  control's own keys, and the scopes and native layers around it, innermost first. */
-export const KeyLocation = Schema.Struct({
-  on: Schema.Array(Schema.String),
-  control: KeyControl,
-  around: Schema.Array(
-    Schema.Union([
-      Schema.Struct({ scope: Schema.String }),
-      Schema.Struct({
-        layer: Schema.Literals(["modal", "popover"]),
+export type KeyLocation = {
+  readonly on: readonly string[];
+  readonly control: KeyControl;
+  readonly around: readonly (
+    | { readonly scope: string }
+    | {
+        readonly layer: "modal" | "popover";
         // For a modal, the places whose surfaces stand within it, which alone stand over
         // a user inside it.
-        within: Schema.optional(Schema.Array(Schema.String)),
-      }),
-    ]),
-  ),
-});
-export type KeyLocation = typeof KeyLocation.Type;
+        readonly within?: readonly string[] | undefined;
+      }
+  )[];
+};
 
-export const KeyInput = Schema.Struct({
-  location: KeyLocation,
-  scopes: Schema.Array(KeyScope),
-});
-export type KeyInput = typeof KeyInput.Type;
+export type KeyInput = {
+  readonly location: KeyLocation;
+  readonly scopes: readonly KeyScope[];
+};
 
 const scopeAddress = { scope: Schema.String, of: Schema.optional(Schema.String) };
 /** Which scope, and what its commands act on. */
@@ -280,7 +288,7 @@ export const KeyBinding = Schema.Struct({
 });
 export type KeyBinding = typeof KeyBinding.Type;
 
-const KeyCommand = Schema.Struct({
+export const KeyCommand = Schema.Struct({
   at: KeyAddress,
   section: Schema.NullOr(Schema.String),
   title: Schema.String,
@@ -295,51 +303,91 @@ const KeyCommand = Schema.Struct({
 });
 export type KeyCommand = typeof KeyCommand.Type;
 
-export const KeyReading = Schema.Struct({
+/** What keeps a character as it was typed: the bindings a scope keeps, whether or not one
+ *  runs, and whether the focused control chooses an item by the letter typed. */
+export const KeyTyped = Schema.Struct({
+  kept: Schema.Array(Schema.String),
+  names: Schema.Boolean,
+});
+export type KeyTyped = typeof KeyTyped.Type;
+
+export type KeyReading = {
+  readonly typed: KeyTyped;
   // Each key that runs a command here, and the command.
-  bindings: Schema.Array(KeyBinding),
+  readonly bindings: readonly KeyBinding[];
   // The keys of commands still waiting, which do nothing and the browser never answers.
-  waits: Schema.Array(Schema.String),
+  readonly waits: readonly string[];
   // What `?` lists, innermost scope first.
-  commands: Schema.Array(KeyCommand),
+  readonly commands: readonly KeyCommand[];
   // What a close request does next, or null where it is the browser's (including an
   // Escape step marked `keyOnly`).
-  closes: Schema.NullOr(KeyAddress),
+  readonly closes: KeyAddress | null;
   // What a key no binding runs asks for, where a scope claims every key (`KeyRow`).
-  misses: Schema.NullOr(KeyAddress),
+  readonly misses: KeyAddress | null;
   // The innermost mode standing, in the order of `PLACES`: its words, its way out with
   // that row's title, and whether that runs now.
-  mode: Schema.NullOr(
-    Schema.Struct({
-      says: Schema.String,
-      exit: KeyAddress,
-      title: Schema.String,
-      runs: Schema.Boolean,
-    }),
-  ),
+  readonly mode: {
+    readonly says: string;
+    readonly exit: KeyAddress;
+    readonly title: string;
+    readonly runs: boolean;
+  } | null;
   // The rows a finger reaches from the page's controls, innermost first, each command once.
-  touch: Schema.Array(
-    Schema.Struct({
-      at: KeyAddress,
-      words: Schema.String,
-      retains: Schema.Boolean,
-      stays: Schema.Boolean,
-      runs: Schema.Boolean,
-    }),
-  ),
-});
-export type KeyReading = typeof KeyReading.Type;
+  readonly touch: readonly {
+    readonly at: KeyAddress;
+    readonly words: string;
+    readonly retains: boolean;
+    readonly stays: boolean;
+    readonly runs: boolean;
+  }[];
+};
 
 const EDITING = new Set(["Enter", "Backspace", "Delete", ...CARET_KEYS]);
-const controlKeeps = (control: KeyLocation["control"], binding: string) => {
+// A character that starts an item's name.
+const NAMING = /^[\p{L}\p{N}]$/u;
+const controlKeeps = (
+  control: KeyLocation["control"],
+  binding: string,
+  own = false,
+) => {
   const { key, mods } = parsed(binding);
+  // From its own scope a field keeps only what would type a character, such as the 1 that
+  // begins "15 minutes". Option on a Mac and AltGr on Windows type characters too.
+  if (own)
+    return (
+      control.types &&
+      [...key].length === 1 &&
+      (!mods.includes("Mod") || mods.includes("Alt"))
+    );
   if (control.types && ([...key].length === 1 || EDITING.has(key))) return true;
   if (control.steps.includes(key)) return true;
   return (
-    control.names &&
-    /^[\p{L}\p{N}]$/u.test(key) &&
-    mods.every((modifier) => modifier === "Shift")
+    control.names && NAMING.test(key) && mods.every((modifier) => modifier === "Shift")
   );
+};
+
+/** Whether a press's character is kept as it was typed (`KeyTyped`), so its key's position
+ *  names no binding (bindings.ts, `matching`). In a list, a letter whose key has a letter
+ *  on a Latin keyboard may still name a binding, since any bound there is nearer than the
+ *  list's own letters, as it is for that Latin letter. */
+export const spokenFor = ({ kept, names }: KeyTyped) => {
+  const keeps = HtmlKeyboard.shortcuts(
+    kept.flatMap(pressesOf).map((press) => ({
+      ...press,
+      whileTyping: true,
+      whileModal: true,
+      repeat: true,
+      message: true,
+    })),
+  );
+  return (press: Html.KeyPayload) =>
+    keeps(press) === true ||
+    (names &&
+      !press.ctrl &&
+      !press.meta &&
+      !press.alt &&
+      NAMING.test(press.key) &&
+      !NAMING.test(latinPress(press).key));
 };
 
 type Offer = { readonly from: KeyScope; readonly row: KeyRow };
@@ -358,6 +406,8 @@ type Step =
   | {
       readonly offers: readonly Offer[];
       readonly claims: boolean;
+      // The scope of the element the user is on.
+      readonly own: boolean;
       // Side by side with others at the page's own place, so it keeps only the keys it
       // would answer.
       readonly side: boolean;
@@ -374,6 +424,7 @@ function stepsOf({ location, scopes }: KeyInput): Step[] {
       .filter((row) => itself || !row.itself)
       .map((row) => ({ from, row })),
     claims: from.claims === "all",
+    own: itself,
     side: placed && from.scope === "page",
     placed,
   });
@@ -492,10 +543,13 @@ export function readKeys(input: KeyInput, quick: boolean): KeyReading {
   // the keys it keeps.
   let control: KeyLocation["control"] | null = null;
   let claimed = false;
+  let names = false;
   let misses: Offer | null = null;
   for (const step of steps) {
     if ("control" in step) {
       control = step.control;
+      // A scope over the user that claims every key has the letters before the control.
+      names = control.names && !claimed;
       continue;
     }
     if ("layer" in step) {
@@ -512,7 +566,10 @@ export function readKeys(input: KeyInput, quick: boolean): KeyReading {
           bindingEnabledFor(binding, quick) &&
           !kept.has(binding) &&
           !runs.has(binding) &&
-          !(control && controlKeeps(control, binding)) &&
+          !(
+            (control || step.own) &&
+            controlKeeps(input.location.control, binding, step.own)
+          ) &&
           !(control?.presses.includes(binding) && row.does !== "browser"),
       );
       for (const binding of reaches) {
@@ -555,6 +612,7 @@ export function readKeys(input: KeyInput, quick: boolean): KeyReading {
     return { binding, repeat, native, last, to: addressOf(offer) };
   };
   return {
+    typed: { kept: [...kept], names },
     bindings: [
       ...[...runs].map(([binding, offer]) => bound(binding, offer)),
       ...(closes ? [bound("Escape", closes)] : []),

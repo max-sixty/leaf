@@ -5,9 +5,9 @@
  * writers do not name.
  *
  * A press the user activates, such as a button, is built by its role, never by naming a
- * face's classes (`buttonAttributes`, `actionPress`, `selectableAttributes` with a face,
+ * face's classes (`buttonAttributes`, `buttonView`, `selectableAttributes` with a face,
  * or `buttonFace` for authored buttons), so it wears the face Leaf draws for that kind
- * of press. `offerAttributes` marks a field, a box of controls, or a press whose look
+ * of press. `controlAttributes` marks a field, a box of controls, or a press whose look
  * the module draws itself.
  *
  * The marks are attributes and classes Leaf reads off the element. A module that marks
@@ -25,7 +25,7 @@
  *   element that wears it, so structure that isn't injected UI is built without these
  *   writers. */
 import type { View } from "effect/ui";
-import { Mount, RadioGroup, type Html } from "/vendor/effect-ui.js";
+import { Mount, RadioGroup, type Html } from "/vendor/effect.js";
 import { setAttrIfChanged } from "./dom-diff.js";
 import { keepsFocus, listenEvents } from "../lib/effect-helpers.js";
 import { composingKey } from "../lib/keys.js";
@@ -45,7 +45,7 @@ import { tooltip, type TooltipOptions } from "./tooltip.js";
 // its own elements, such as an Effect UI component's, sets (`buttonAttributes` for a
 // worded press). `type` is a button's or
 // input's own type, where it has one; a button without one becomes `type="button"`.
-export function offerAttributes(
+export function controlAttributes(
   localName: string,
   cls?: string,
   {
@@ -73,21 +73,21 @@ export function offerAttributes(
 }
 // A worded press's marks as attributes, for a button a view builds itself, such as an
 // Effect UI component's (`/runtime/leaf.js`), with the words left to the view. A
-// symbol or a mark draws its symbol, so a view builds it with `actionPress`.
+// symbol or a mark draws its symbol, so a view builds it with `buttonView`.
 export function buttonAttributes(role: LeafActionRole, cls?: string) {
   if (role === "symbol" || role === "mark")
-    throw new TypeError(`A ${role} draws its symbol: use actionPress`);
-  return offerAttributes("button", actionClass(role, cls));
+    throw new TypeError(`A ${role} draws its symbol: use buttonView`);
+  return controlAttributes("button", actionClass(role, cls));
 }
 // The face classes of a button role (`"word"`, `"commit"`, or `"symbol"`), for an
 // authored `<button>` a widget draws through `renderSource` without marking it as
 // generated chrome (`data-lf-gen`, `data-lf-offer`, `.lf-ui`). Generated buttons
-// use `buttonAttributes` or `actionPress` instead.
+// use `buttonAttributes` or `buttonView` instead.
 export function buttonFace(role: "word" | "commit" | "symbol", cls?: string): string {
   return actionClass(role, cls);
 }
-/** The same marks written onto a button no view draws. */
-export function offerActionElement(
+/** `buttonAttributes` written onto a button no view draws. */
+export function setButtonAttributes(
   button: HTMLButtonElement,
   role: LeafActionRole,
   cls?: string,
@@ -106,7 +106,7 @@ export const searchFieldMarks = (
   { name, label }: { name: string; label: string },
 ) => ({
   wrapper: {
-    ...offerAttributes("div", `lf-search-field ${cls}`),
+    ...controlAttributes("div", `lf-search-field ${cls}`),
     "data-lf-focus-face": "",
   },
   input: {
@@ -126,8 +126,10 @@ export const searchFieldMarks = (
 type SearchFieldMarks = ReturnType<typeof searchFieldMarks>;
 // Leaf's framed search field as an Effect UI view: the light-DOM wrapper, its native
 // `<input type="search">` pre-marked from `marks`, and a Clear mark hidden while empty
-// (that keeps focus in the field on mousedown). It returns the wrapper's builder, so a
-// caller appends any trailing readings or controls with its own `.children` call.
+// (that keeps focus in the field on mousedown). `onClear` also focuses the field, for a
+// user whose focus was elsewhere: the words they type next go there, not to a shortcut.
+// It returns the wrapper's builder, so a caller appends any trailing readings or controls
+// with its own `.children` call.
 export function searchFieldView<Msg, R = never>(
   h: Html.H<Msg>,
   marks: SearchFieldMarks,
@@ -143,7 +145,7 @@ export function searchFieldView<Msg, R = never>(
 ) {
   return h.div.attrs(marks.wrapper).children(
     input(h.input.attrs(marks.input)),
-    actionPress(
+    buttonView(
       h,
       "mark",
       "lf-search-clear",
@@ -161,7 +163,8 @@ export function searchFieldView<Msg, R = never>(
 }
 // Leaf's segmented radio group as an Effect UI view: headless `RadioGroup` (`effect/ui/kit`)
 // wearing Leaf's `.lf-radio-group` and word-role `<button role="radio">` face, with
-// roving `tabindex`, RTL-aware arrow navigation and host focus.
+// roving `tabindex`, RTL-aware arrow navigation and host focus. `disabled` as a function
+// says which items the user can't pick, which the arrows step over.
 export function radioGroup<Msg, T, R = never>(
   h: Html.H<Msg>,
   {
@@ -184,7 +187,7 @@ export function radioGroup<Msg, T, R = never>(
     optionClass?: string | undefined;
     value: (item: T, index: number) => string;
     checked: (item: T, index: number) => boolean;
-    disabled?: boolean | undefined;
+    disabled?: boolean | ((item: T, index: number) => boolean) | undefined;
     onPick: (item: T, index: number) => Msg | undefined;
     root?: (
       group: ReturnType<Html.H<Msg>["div"]["attrs"]>,
@@ -200,6 +203,7 @@ export function radioGroup<Msg, T, R = never>(
     item,
     index,
     value: value(item, index),
+    disabled: typeof disabled === "function" && disabled(item, index),
   }));
   const selected =
     entries.find(({ item, index }) => checked(item, index))?.value ?? null;
@@ -208,8 +212,8 @@ export function radioGroup<Msg, T, R = never>(
     ...(key === undefined ? {} : { key }),
     props: {
       value: selected,
-      items: entries.map(({ value: itemValue }) => ({ value: itemValue })),
-      disabled,
+      items: entries.map((entry) => ({ value: entry.value, disabled: entry.disabled })),
+      disabled: disabled === true,
     },
     onEmit: {
       Picked: ({ value: picked }) => {
@@ -221,12 +225,13 @@ export function radioGroup<Msg, T, R = never>(
       const group = parts.root(
         h.div
           .attrs(
-            offerAttributes(
+            controlAttributes(
               "div",
               className ? `lf-radio-group ${className}` : "lf-radio-group",
             ),
           )
-          .attr("aria-label", label),
+          .attr("aria-label", label)
+          .attr("data-lf-one-mark", '[aria-checked="true"]'),
       );
       return (root ? root(group) : group).children(
         entries.map(({ item, index, value: itemValue }) => {
@@ -242,12 +247,12 @@ export function radioGroup<Msg, T, R = never>(
     },
   });
 }
-// A press as a view builds it, with its tooltip: `actionPress(h, role, className, label,
-// options, draw)`. `draw` takes the button wearing the role's face and gives it back
+// A press as a view builds it, with its tooltip: `buttonView(h, role, className,
+// symbolLabel, options, draw)`. `draw` takes the button wearing the role's face and gives it back
 // with the view's attributes and handlers, and, for a role that says its label, its
 // words. `className` places the control and never restyles its face. A symbol or a mark
 // shows `action`'s symbol (symbols.js, `ACTIONS`) and says the action's name unless
-// `label` says more, so what the press shows and what it says can't drift apart. Whether
+// `symbolLabel` says more, so what the press shows and what it says can't drift apart. Whether
 // a page's own press is a word or a symbol stays its author's call, so a page's "Done"
 // may stay a word.
 //
@@ -267,17 +272,17 @@ export type PressButton<Msg, R = never> = Html.Element<
 type PressOptions<Msg, R = never> = TooltipOptions<Msg, R> & {
   action?: string | undefined;
 };
-export function actionPress<Msg, R = never>(
+export function buttonView<Msg, R = never>(
   h: Html.H<Msg>,
   role: LeafActionRole,
   className?: string,
-  label?: string,
+  symbolLabel?: string,
   { action, name, ...says }: PressOptions<Msg, R> = {},
   draw: (press: PressButton<Msg>) => PressButton<Msg, R> = (press) =>
     press as PressButton<Msg, R>,
 ): View.Child<Msg, R> {
   const button = h.button.attrs(
-    offerAttributes("button", actionClass(role, className)),
+    controlAttributes("button", actionClass(role, className)),
   );
   const symbol = role === "symbol" || role === "mark";
   if (symbol && action === undefined)
@@ -288,7 +293,7 @@ export function actionPress<Msg, R = never>(
     action === undefined
       ? button
       : button
-          .attr("aria-label", label ?? actionName(action))
+          .attr("aria-label", symbolLabel ?? actionName(action))
           .children(
             symbolSvg(
               h,
@@ -339,7 +344,7 @@ export function optionsMenu<Msg, R = never>(
 ) {
   const id = h.id("options", label);
   return h.div.class("lf-options-menu").children(
-    actionPress(
+    buttonView(
       h,
       "symbol",
       undefined,
@@ -349,7 +354,7 @@ export function optionsMenu<Msg, R = never>(
     ),
     draw(
       h.div
-        .attrs(offerAttributes("div", "lf-options-box lf-popover"))
+        .attrs(controlAttributes("div", "lf-options-box lf-popover"))
         .attrs({ id, popover: "auto", role: "group", "aria-label": label })
         .onMount(KeepsOptions({})),
     ),

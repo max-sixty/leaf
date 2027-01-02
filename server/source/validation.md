@@ -52,7 +52,8 @@ validation". These are the decisions behind its rules:
 - **Each problem has one owner**, so that one run reports everything once. The markup
   rules own the document's markup. The capture, which collects the document and every
   file it names into a revision, owns whatever delivery couldn't deliver: a file that
-  doesn't exist, or CSS that delivery's own reader can't parse. A message has no
+  doesn't exist, CSS that delivery's own reader can't parse, or a module the page runs
+  that no browser could load (`module-links.ts`). A message has no
   capture, so its gate (`uncapturedErrors` in `revisions.ts`) checks its CSS and that
   its `/media/` files exist, but not a `/page/` file it names.
 - **A live sample**, a working page inside another, **is checked as a page of its own**
@@ -88,7 +89,8 @@ be captured or never gets ready.
 
 **`page check --render`** draws the page at a sweep of window sizes and looks for faults
 at each. It starts from the window and color scheme of the browser that last showed the
-page, and draws in Playwright's Firefox if the reader uses Firefox and the host has that
+page, and also reads SVG label contrast in the other color scheme when the page declares
+both. It draws in Playwright's Firefox if the reader uses Firefox and the host has that
 build, and otherwise in Chromium. An agent runs it before first handing over a page's URL. The
 page's server runs it on each revision the agent hands over, and sends the agent a
 `render` event with the findings that the reading before it didn't have

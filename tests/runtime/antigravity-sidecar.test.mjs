@@ -86,7 +86,8 @@ describe("Antigravity Leaf sidecar state reader and endpoint publisher", () => {
           {
             page: "/tmp/p1",
             title: "Design Review",
-            url: "http://127.0.0.1:41001/?t=abc",
+            user_url: "http://127.0.0.1:41001/?t=abc",
+            local_url: "http://127.0.0.1:41001/?t=abc",
             questions: 2,
             threads: { open: 3, unread: 1 },
             harness: "antigravity",
@@ -97,7 +98,8 @@ describe("Antigravity Leaf sidecar state reader and endpoint publisher", () => {
           {
             page: "/tmp/p2",
             title: "Other Plan",
-            url: "http://127.0.0.1:41002/?t=abc",
+            user_url: "http://127.0.0.1:41002/?t=abc",
+            local_url: "http://127.0.0.1:41002/?t=abc",
             questions: 0,
             threads: { open: 1, unread: 0 },
             harness: "claude-code",
@@ -108,7 +110,8 @@ describe("Antigravity Leaf sidecar state reader and endpoint publisher", () => {
           {
             page: "/tmp/p3",
             title: "Stopped Page",
-            url: null,
+            user_url: null,
+            local_url: null,
             questions: null,
             threads: null,
             harness: "antigravity",
@@ -169,7 +172,8 @@ describe("Antigravity Leaf sidecar state reader and endpoint publisher", () => {
           {
             page: "/tmp/p1",
             title: "First",
-            url: "http://127.0.0.1:41001/?t=abc",
+            user_url: "http://127.0.0.1:41001/?t=abc",
+            local_url: "http://127.0.0.1:41001/?t=abc",
             questions: 1,
             threads: { open: 1, unread: 0 },
             harness: "antigravity",
@@ -180,7 +184,8 @@ describe("Antigravity Leaf sidecar state reader and endpoint publisher", () => {
           {
             page: "/tmp/p2",
             title: "Second",
-            url: "http://127.0.0.1:41002/?t=abc",
+            user_url: "http://127.0.0.1:41002/?t=abc",
+            local_url: "http://127.0.0.1:41002/?t=abc",
             questions: 0,
             threads: { open: 0, unread: 0 },
             harness: "antigravity",
@@ -549,7 +554,8 @@ EOF
       {
         page: "/tmp/parts-vs-tabs",
         title: "Should Leaf have both parts and tabs?",
-        url: "http://127.0.0.1:41011/?t=abc",
+        user_url: "http://127.0.0.1:41011/?t=abc",
+        local_url: "http://127.0.0.1:41011/?t=abc",
         questions: 0,
         threads: { open: 1, unread: 1 },
         harness: "antigravity",
@@ -560,7 +566,8 @@ EOF
       {
         page: "/tmp/layouts-simplification",
         title: "Simplifying Leaf's layouts, CSS layers, and widgets",
-        url: "http://127.0.0.1:41012/?t=abc",
+        user_url: "http://127.0.0.1:41012/?t=abc",
+        local_url: "http://127.0.0.1:41012/?t=abc",
         questions: 2,
         threads: { open: 0, unread: 0 },
         harness: "antigravity",
@@ -635,7 +642,8 @@ EOF
           {
             page: "/tmp/aaa-new-page",
             title: "A Brand New Page",
-            url: "http://127.0.0.1:41015/?t=abc",
+            user_url: "http://127.0.0.1:41015/?t=abc",
+            local_url: "http://127.0.0.1:41015/?t=abc",
             questions: 3,
             threads: { open: 0, unread: 0 },
             harness: "antigravity",

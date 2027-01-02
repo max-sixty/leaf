@@ -36,14 +36,14 @@ new EditorView({
 
 ## Keys, presses and pastes
 
-- Return in a list or quote starts the next line with its marker. On an empty one, it ends
-  the list or quote and leaves an empty line below it.
+- Return in a list or quote starts the next line with its `-`, number or `>`. On an empty
+  one, it ends the list or quote and leaves an empty line below it.
 - Home and End stop at the words a line shows, and Home then goes to the line's start.
-- A press on a link, an image or a task's box puts the caret in its source.
+- A press on a link, an image or a task's box puts the caret in its syntax.
 - Formatted text pasted from a page arrives as Markdown, with its links, emphasis, code and
   headings. So does a list pasted on an empty line. A table arrives as its plain text.
 
-Every other key edits the source, as in a plain text box. CodeMirror's `defaultKeymap`
+Every other key edits the text as it would in a plain text box. CodeMirror's `defaultKeymap`
 indents a line with Ctrl+] (Cmd+] on a Mac), which nests a bulleted item.
 
 An app that gives Return a job of its own, such as sending a message, binds it at

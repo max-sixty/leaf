@@ -126,7 +126,7 @@ export const versionsReading = (
     disabled: true,
     ...latest,
   },
-  selection: { offered, base, on: base !== null },
+  selection: { offered, base },
 });
 
 /** A row of the menu that presses the page control `key`. */

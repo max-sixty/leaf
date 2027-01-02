@@ -710,8 +710,8 @@ const shots = (n: number): string =>
       n,
       (i) =>
         `<lf-shot id="shot-${i}" view="slider" alt="Run list before and after"` +
-        ' before="/media/051bee487bfb5d13.png"' +
-        ' after="/media/a99a1b63048502d0.png"></lf-shot>',
+        ' before="/media/051bee487bfb5d13.1800x746.png"' +
+        ' after="/media/a99a1b63048502d0.1800x746.png"></lf-shot>',
     ),
   );
 

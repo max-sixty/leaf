@@ -10,7 +10,7 @@
  * The user chose this over opening the comment box straight from the hold, which needs its
  * own way to raise a phone's keyboard, and over a button in the panel that starts Select
  * mode, which also reaches whole paragraphs and options. */
-import { Atom, AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
+import { Atom, AtomRegistry, Effect, Layer } from "/vendor/effect.js";
 import { coarsePointer, eventSource } from "../../base/pointer.js";
 import { createStateAtom } from "../../base/state-atom.js";
 import { clearSelection } from "../../dom/native-selection.js";
@@ -22,6 +22,7 @@ import {
   aimTargetAt,
   type AimTarget,
   captured,
+  pressedAt,
   visualAt,
 } from "../../readings/anchor-resolution.js";
 import { elementFromPointAcross, leafSurface } from "../../readings/passages.js";
@@ -75,7 +76,9 @@ export const heldLayer = Layer.effectDiscard(
       if (!onPicture(event)) return;
       from = { x: event.clientX, y: event.clientY };
       // Read before the page answers the finger, as a chart covers its bar with figures.
-      const under = captured(aimTargetAt(elementFromPointAcross(from.x, from.y)));
+      const hit = elementFromPointAcross(from.x, from.y);
+      const target = captured(aimTargetAt(hit));
+      const under = target && pressedAt((atom) => registry.get(atom), target, hit);
       timer = window.setTimeout(() => {
         if (registry.get(box.atom).on) return;
         clearSelection(getSelection());

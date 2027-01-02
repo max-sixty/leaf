@@ -14,7 +14,7 @@ const rawArgs = process.argv.slice(2);
 const main = async () => {
   if (handleFastMainFlags(rawArgs)) return;
   // A command ends before the code that Bun would optimize pays for its compiling.
-  if (rawArgs[1] !== "_serve") Bun.unsafe.setJITPolicy(8);
+  if (rawArgs[1] !== "_serve" && rawArgs[1] !== "_session") Bun.unsafe.setJITPolicy(8);
 
   const first = rawArgs[0];
 
@@ -40,16 +40,18 @@ const main = async () => {
   } else if (first === "_bridge-run" || first === "_bridge-serve") {
     const [
       { BunServices },
-      { Cause, Effect, Layer, References },
+      { Cause, Effect, References },
       { runBridgeClient, runBridgeServe },
       { LiveBridgeLayer },
       { runMain },
+      { writeFdLineQuiet },
     ] = await Promise.all([
       import("@effect/platform-bun"),
       import("effect"),
       import("./agents/bridge"),
       import("./agents/live-layer"),
       import("./platform/run-main"),
+      import("./platform/fs-ops"),
     ]);
 
     const args = rawArgs.slice(1);
@@ -59,11 +61,16 @@ const main = async () => {
         const exitCode = yield* runBridgeClient(args);
         if (exitCode !== 0) process.exitCode = exitCode;
       }).pipe(
+        Effect.provide(LiveBridgeLayer),
+        Effect.catchTag("RefusedError", (refused) => {
+          process.exitCode = 1;
+          return writeFdLineQuiet(2, `leaf: ${refused.reason}`);
+        }),
         Effect.tapCause((cause) =>
           Cause.hasInterruptsOnly(cause) ? Effect.void : Effect.logError(cause),
         ),
         Effect.provideService(References.LogToStderr, true),
-        Effect.provide(LiveBridgeLayer.pipe(Layer.provideMerge(BunServices.layer))),
+        Effect.provide(BunServices.layer),
       ),
       { disableErrorReporting: true },
     );

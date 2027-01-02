@@ -1,24 +1,30 @@
 # Styling widgets, themes, and Leaf's chrome
 
-Rules for widget sizing, scrolling, sticky headers, motion, themes, tokens, and Leaf's
-chrome. See [`extending-leaf.md`](extending-leaf.md) for packages, declarations, widget
-components, state, data, and keyboard commands.
+[`extending-leaf.md`](extending-leaf.md) covers the rest of a package.
 
 ## Scrolling, sizing, and motion
 
-- **A log or feed** declares `"scrollable": "end"`. Leaf caps its height at `--lf-scroll-height`, or
-  `28rem` where that is unset, so give it none in your CSS. To keep a heading outside the
-  part that scrolls, put `data-lf-scroll-box` on that part.
+- **A log or feed** declares `"scrollable": "end"`, and Leaf caps its height, at
+  `--lf-scroll-height` where you set one. To keep a heading outside the part that scrolls,
+  put `data-lf-scroll-box` on that part.
 - **Width**: set `container-type: inline-size` on the widget, so that its `@container`
   rules measure its own box rather than the window.
 - **Height**: fill it only inside `@container style(--lf-full-height: 1)`. The property
   isn't inherited, so set `--lf-full-height: inherit` on the widget and on each wrapper
   down to the part that fills, and `--lf-holds-height: 1` on a column that scrolls.
+- **Paper** cuts a box that scrolls at its edge, and no check draws the page printed. Set
+  `overflow` and any limit on height inside `@media screen`, for the box and the widget
+  round it, and shrink a wide drawing under `@media print`:
+  `svg { min-inline-size: 0; max-inline-size: 100%; block-size: auto }`.
 - **Room before the module loads**: size `lf-tag[inert][aria-busy]`, which matches only
-  the placeholder, inside `@media screen`.
-- **Dragging or scrubbing**: call `hold` from `/runtime/lib/widget-events.js` on the
-  element as it starts, and what that returns as it ends, so that no revision replaces
-  what the user is holding.
+  the placeholder, inside `@media screen`, as tall as what the widget draws, so the
+  words under it stay still as Leaf's code loads. Where an attribute of the widget names
+  a picture from `leaf page media`, `data-lf-media-width` and `data-lf-media-height` on
+  the widget give the picture's size in pixels, or the greatest width and height of
+  several.
+- **Dragging or scrubbing**: call `holdRevisions` from
+  `/runtime/lib/widget-events.js` on the element as it starts, and what that returns as
+  it ends, so that no revision replaces it meanwhile.
 
 ### Reading regions, sticky headers, motion, and notices
 
@@ -28,11 +34,11 @@ components, state, data, and keyboard commands.
   that fade, set `data-lf-scroll-fade="end"` (no fade over a sticky start column) or
   `"soft"` (wider partial fade for drawings). For an
   authored child, pass `{ attrs: { "data-lf-scroll": name } }` to `renderSource`. Where
-  the box has a mount already, use `ReadingRegions`. Leave `overscroll-behavior` alone,
-  so that the page scrolls on from the box's edge.
+  the box has a mount already, use `ReadingRegions`. Leave `overscroll-behavior` alone.
 - **A sticky header** stands at `top: var(--lf-top)`, below what already sticks there.
-  Raise `--lf-top` by its height for the content under it, or links and focus land
-  beneath it:
+  Raise `--lf-top` by its height for the content under it. Comment marks and Copy then
+  pass beneath the header, and an element that a script scrolls to with the browser's own
+  `scrollIntoView` stops below it:
 
   ```css
   lf-x {
@@ -58,14 +64,18 @@ components, state, data, and keyboard commands.
   a box that holds a sticky header, use `overflow: clip`, since `hidden` stops the
   header from sticking.
 
-  Where a box sticks at the foot, set two properties on the content above it:
-  `--lf-bottom`, at the box's height, keeps comment marks from drawing over the box, and
-  `scroll-margin-block-end: var(--lf-bottom)` keeps focus from landing under it.
+  Where a box sticks or is fixed at the foot, as a phone's sheet is, set `--lf-bottom`
+  to its height on the content it stands over, which keeps comment marks from drawing
+  over the box.
 
 - **Folded content** that find-in-page should reach is `hidden="until-found"`, opened on
   `beforematch`.
-- **Motion** is a CSS transition or `motion()` from `/runtime/leaf.js`, which stops for a
-  user who asked for less.
+- **Motion** is a CSS transition or `motion()` from `/runtime/leaf.js`. Where the chosen
+  one of a set wears a ground or a border, as an open tab does, `data-lf-one-mark` on the
+  set slides that mark to the choice the user presses. Its value selects the mark, as in
+  `data-lf-one-mark='[aria-selected="true"]'`. That element's whole ground and border
+  slide, in its `::before`, so draw anything else it shows in another box. `radioGroup`
+  sets it already.
 - **A change the user didn't make** is said with `Announce`, to a screen reader, and in
   the panel too with `shown: true`.
 
@@ -75,9 +85,9 @@ components, state, data, and keyboard commands.
 
 A theme sets role tokens on `:root`, and Leaf derives others from them, such as
 `--lf-card` and `--lf-muted`. The roles are `color-scheme`, `--lf-paper` and `--lf-ink`,
-with `--lf-accent` for links and what is current, and `--lf-ok` for what is the user's:
-what they picked, what waits on them, and the focus ring. Write each color as
-`light-dark(…)` where the theme has a dark version. `body` needs
+with `--lf-accent` for links and what is current, and `--lf-ok`, with `--lf-ok-ink` for
+its words, for what is the user's: what they picked, what waits on them, and the focus
+ring. Write each color as `light-dark(…)` where the theme has a dark version. `body` needs
 `background: var(--lf-surface)`, `color: var(--lf-ink)` and a font. `--lf-sans`,
 `--lf-serif`, `--lf-mono` and `--lf-r` set faces and corners. Style code, tables and
 quotations unless the page lists `reading` or `ui` first (copy from
@@ -92,14 +102,12 @@ the schemes that `leaf page check --render` draws:
   Raise the tint where the pick is hard to see.
 - **Charts** take `--lf-series-1` to `--lf-series-5`. Each needs to stand out from the
   paper.
-- **Code** stands on the page's surfaces (`--lf-card`, `--lf-paper`, `--lf-rule`,
-  `--lf-ink`, `--lf-muted`) and takes the `--lf-syn-*` syntax tokens.
-  `--lf-code-scheme: dark` keeps it dark on a light page when `--lf-paper` and
-  `--lf-ink` are set as `light-dark()` pairs.
+- **Code** takes the `--lf-syn-*` tokens, on the page's surfaces. `--lf-code-scheme: dark`
+  keeps it dark on a light page when `--lf-paper` and `--lf-ink` are `light-dark()` pairs.
 
 Otherwise use only the names `$public-styling`, `$marks`, and the idioms in
 `browser/registry.json` list, since no check reports the others. Name a widget's own
-attributes `data-lf-signoff-*`, after its tag, so they don't collide with Leaf's.
+attributes after its tag, as `data-lf-signoff-*`.
 
 A package's `theme.css` styles what the author wrote, inside widgets too. It stops at
 what Leaf draws: its chrome, the controls in widgets, and rendered Markdown. So a rule
@@ -124,11 +132,12 @@ widget's tag and its own parts, or it restyles what the author wrote there.
 
 ### Leaf's chrome
 
-The floating panel, thread cards, the comment box and Leaf's dialogs stand on Leaf's paper
-and ink, whatever the page's are. They take the other role tokens, the color scheme and
-the text direction from `:root` or `body`, and what Leaf draws on the page, such as a
-margin pin, takes the page's paper and ink too. To make one of the first three differ, set
-tokens on its `part` in a package's `chrome.css` or in the page's own `<style>`:
+The floating panel, thread cards, the comment box and Leaf's dialogs stand on Leaf's
+paper and ink and use its fonts, whatever the page's are. They take the other role tokens,
+the color scheme and the text direction from `:root` or `body`, and what Leaf draws on the
+page, such as a margin pin, takes the page's paper, ink and fonts too. To make one of the
+first three differ, set tokens on its `part` in a package's `chrome.css` or in the page's
+own `<style>`:
 
 | Part          | Surface                                             |
 | ------------- | --------------------------------------------------- |
@@ -144,10 +153,10 @@ and Leaf's dialogs take it as their `--lf-paper`, and the fields that widgets dr
 on it too. Leaf's ink has to read on it, near black in the light scheme and near white
 in the dark. `--lf-box-paper: var(--lf-paper)` gives them the page's color.
 
-Any other rule for Leaf's chrome goes in `chrome.css`, which Leaf scopes to its chrome.
-Reach the page around it as `html.dark & [part~="panel"]`. One-answer marks, outlined
-dots, the contents map's marks and thin indicator bars don't follow `--lf-r`, so a theme
-with square corners everywhere sets `border-radius: 0` there and in `overrides.css`.
+Any other rule for Leaf's chrome goes in `chrome.css`. Reach the page around it as
+`html.dark & [part~="panel"]`. One-answer marks, outlined dots, the contents map's marks
+and thin indicator bars don't follow `--lf-r`, so a theme with square corners everywhere
+sets `border-radius: 0` there and in `overrides.css`.
 
 The cards that `ThreadCards` draws stand in the page, so neither `part` nor `chrome.css`
 reaches them.

@@ -173,6 +173,10 @@
       .harnesses pre {
         margin: 0;
       }
+      /* A browser breaks a line after a flag's two hyphens. */
+      .whole {
+        white-space: nowrap;
+      }
       @media (width <= 33.75rem) {
         body.site-page nav.sitenav {
           gap: 12px;
@@ -249,7 +253,7 @@
              copy. Keep the hero, the question asked twice, the invitation, gallery,
              and installation. -->
         <div id="first-task">
-          <h2 id="edit-this-page">Ask the agent to edit this page.</h2>
+          <h2 id="edit-this-page">Ask the agent to edit this page</h2>
           <p id="try-intro">
             Select any sentence, press <strong>Comment</strong>, and describe the change
             you want. A demo agent revises your copy in about 15 seconds.
@@ -358,8 +362,11 @@
                 href="vscode://anthropic.claude-code/install-plugin?plugin=leaf&amp;marketplace=max-sixty/leaf"
                 >open its install dialog</a
               >, or run
-              <code>claude plugin install leaf --marketplace max-sixty/leaf</code> in a
-              shell.
+              <code
+                >claude plugin install leaf
+                <span class="whole">--marketplace</span> max-sixty/leaf</code
+              >
+              in a shell.
             </p>
           </div>
           <div>
@@ -370,8 +377,8 @@
 codex plugin marketplace add ~/.codex/leaf &amp;&amp;
 codex plugin add leaf@leaf</code></pre>
             <p id="codex-trust">
-              When Codex next starts, choose “Trust all and continue”, so that Leaf’s
-              hooks can pass your comments to the agent while it works.
+              When Codex starts, choose “Trust all and continue”, so that Leaf’s hooks
+              can pass your comments to the agent while it works.
             </p>
           </div>
           <div>

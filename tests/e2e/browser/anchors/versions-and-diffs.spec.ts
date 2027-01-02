@@ -14,6 +14,7 @@ import { leafPage, patchManifest } from "../../harness/serve.ts";
 import { PROBE_POLL_MS } from "../../harness/session.ts";
 import { barredIds, changeBar, changeBars } from "../../harness/change-bars.ts";
 import {
+  closePanelMenu,
   compareWith,
   expectPanelSays,
   goToVersions,
@@ -446,7 +447,7 @@ test("the menu compares with any older version and retries after a failed compar
     await expect(changeBars(page)).toHaveCount(2);
     await expect(changeBar(page, "p2")).toHaveCount(1);
 
-    let menu = await goToVersions(page);
+    const menu = await goToVersions(page);
     await expect(
       menu.getByRole("button", { name: "Hide changes since v1" }),
     ).toHaveAttribute("aria-pressed", "true");
@@ -458,7 +459,6 @@ test("the menu compares with any older version and retries after a failed compar
     await menu.getByRole("button", { name: "Hide changes since v1" }).click();
     await expect(changeBars(page)).toHaveCount(0);
 
-    menu = await panelVersions(page);
     await menu
       .locator(".lf-fp-version")
       .filter({ hasText: "v1" })
@@ -469,6 +469,7 @@ test("the menu compares with any older version and retries after a failed compar
     await expect(compare).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(changeBars(page)).toHaveCount(2);
+    await closePanelMenu(page);
   });
 
   await test.step("a version pressed again before another has loaded is read afresh", async () => {
@@ -1444,7 +1445,7 @@ test("hidden deck card annotations stay withheld", async ({ page, serve }) => {
 
   await (await threadRow(page, "c1")).click();
   await expect(page.locator("#card-one")).toBeVisible();
-  await expect(row("card-one").locator(".lf-margin-entry:visible")).toHaveCount(2);
+  await expect(row("card-one").locator(".lf-margin-entry:visible")).toHaveCount(1);
   await expect(row("card-two")).toBeHidden();
   await expect(row("card-three")).toBeHidden();
 

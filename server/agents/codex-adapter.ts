@@ -25,7 +25,7 @@ import {
 import { isDarwin, writeFdLine } from "../platform/fs-ops";
 import { readEnv, retryDelaySeconds } from "../platform/util";
 import { findExecutable } from "../platform/which";
-import { KERNEL_PROTOCOL, Leases, readAdapterLeaf } from "../platform/leases";
+import { KERNEL_PROTOCOL, Leases, readLeaseRecord } from "../platform/leases";
 import { RefusedError, errorMessage } from "../platform/refusals";
 import { writeRefusal } from "../records/admission";
 import { withPageTransaction } from "../records/transaction";
@@ -288,7 +288,7 @@ export const ensureAdapter = Effect.fn("codexAdapter.ensureAdapter")(function* <
 
   const waitPath = home.sessionLeasePath(harness.session, "wait");
   const checkDelivering = Effect.gen(function* () {
-    const runningLeaf = yield* readAdapterLeaf(waitPath);
+    const runningLeaf = yield* readLeaseRecord(waitPath);
     const live =
       runningLeaf === undefined
         ? yield* leases.leaseSpeaksHere(waitPath)

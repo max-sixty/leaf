@@ -236,7 +236,8 @@ function agentDoing(activity: ServedLivePage["activity"]): string {
         : activity.state === "waiting"
           ? "has open tasks, none in hand"
           : "nothing in hand";
-  const status = activity.detail ? `; status: ${clip(activity.detail)}` : "";
+  const line = activity.doing?.text ?? activity.detail;
+  const status = line ? `; status: ${clip(line)}` : "";
   const when = age(activity.ts);
   return `${doing}${status}${when ? ` (last activity ${when})` : ""}`;
 }

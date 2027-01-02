@@ -263,6 +263,13 @@ export type ServedStep = typeof ServedStep.Type;
 
 // --- Activity & workflows ---
 
+export const ServedDoing = named(
+  "Doing",
+  Schema.Struct({ text: Schema.String, since: Schema.String }),
+  "What the agent said of a tool call, in its own words, and when it made the call.",
+);
+export type ServedDoing = typeof ServedDoing.Type;
+
 export const ActivityCounts = Schema.Struct({
   running: Schema.Int,
   waiting: Schema.Int,
@@ -276,6 +283,10 @@ export const ActivityDetailSource = Schema.NullOr(
 
 const CompactActivityBase = {
   detail: Schema.String,
+  doing: doc(
+    Schema.optionalKey(Schema.NullOr(ServedDoing)),
+    "While `running` and the session works, the described call it is making in its open turn, or made last while it makes no other, where it is newer than `detail`; then it says what the agent is doing in place of `detail`. Null otherwise, and where the harness keeps no record of its calls.",
+  ),
   counts: doc(
     ActivityCounts,
     "The answers the agent owes, each counted once: as `undelivered` where no turn has taken its update in and nothing is at work on it, and otherwise by where its update stands.",
@@ -716,6 +727,12 @@ const ServedAnswer = named(
       doc(
         Strings,
         "What the user answered a widget's question with in their own words, beside what `value` records (`$verbs.words`).",
+      ),
+    ),
+    removed: Schema.optionalKey(
+      doc(
+        Schema.Record(Schema.String, Schema.String),
+        "What the user picked that a revision has since taken off the page: the name each had when they picked it, by its id.",
       ),
     ),
     summary: Schema.optionalKey(

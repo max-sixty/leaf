@@ -77,6 +77,7 @@ import type {
 import {
   Sessions,
   isSessionLive,
+  isQueueHeld,
   isTurnCut,
   turnIdOf,
   unansweredWake,
@@ -636,8 +637,13 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
           servedTurn = turn;
         }
 
+        const held =
+          activeHarness !== null &&
+          harnesses.specFor(activeHarness.name).adapter &&
+          isQueueHeld(active?.session);
+
         return {
-          listening,
+          listening: listening && !held,
           unanswered_wake: wake,
           session_alive: resolved !== null ? active !== null : null,
           live_turn: servedTurn,

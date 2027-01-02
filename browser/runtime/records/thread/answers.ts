@@ -65,8 +65,8 @@ export function answerIn(
   return said[last + 1]?.id ?? null;
 }
 
-// The last message of a thread, by its id, work under way aside.
-const lastMessage = (model: ChangeReading) =>
+/** The last message of a thread, by its id, work under way aside. */
+export const lastMessage = (model: Pick<ChangeReading, "messages">) =>
   model.messages.findLast((message) => !message.progress)?.id;
 // The messages whose start a box at its end keeps as the last thing drawn grows, by
 // their keys: the one above a reply, then the reply, or the one above work under way.

@@ -103,7 +103,7 @@ import {
   type ThreadReading,
 } from "./thread-card.js";
 import { ThreadCardView, type HeadLine, type ThreadCardEvent } from "./thread-view.js";
-import { answerIn, threadAnswers } from "./answers.js";
+import { answerIn, lastMessage, threadAnswers } from "./answers.js";
 import { atScrollEnd, followEnd } from "../../dom/scrolling.js";
 import { keepThreadLanding } from "./reply-landing.js";
 import {
@@ -331,7 +331,7 @@ function floatingMoves(
   floating: Floating,
 ) {
   const { news, changed, appendedAtEnd } = change;
-  const last = drawn.messages.findLast(({ progress }) => !progress)?.id;
+  const last = lastMessage(drawn);
   const list = node.querySelector(".lf-thread-transcript");
   const follows = Boolean(
     list && list.scrollHeight > list.clientHeight + 0.5 && floating.standsAtEnd(),

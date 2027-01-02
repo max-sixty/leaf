@@ -242,11 +242,9 @@ function workingMessage(
   messages: readonly MessageReading[],
   agent: string,
 ): WorkingMessage | null {
-  const pending = messages.filter((message) => message.progress);
-  const lastProgress = pending.at(-1);
+  const lastProgress = messages.findLast((message) => message.progress);
   const workflows = thread.resolved ? [] : thread.workflows;
   const running = workflows.find(inHand);
-  const runningLine = running?.detail ? { ...running, detail: running.detail } : null;
   const stopped = workflows.find(
     (workflow): workflow is Workflow & { detail: string } =>
       workflow.state === "stalled" &&
@@ -284,12 +282,12 @@ function workingMessage(
         agent: running?.agent,
       }
     : null;
-  const step: Step | null = runningLine?.detail
+  const step: Step | null = running?.detail
     ? {
-        words: runningLine.detail,
-        live: runningLine.reason === null,
+        words: running.detail,
+        live: running.reason === null,
         condition: null,
-        agent: runningLine.agent,
+        agent: running.agent,
       }
     : running
       ? progressStep
@@ -322,14 +320,10 @@ function workingMessage(
   const agentMessage = messages.findLast((message) => message.author === "agent");
   // A workflow's detail is explicit agent work text linked to its exact input. An own
   // task's line can be user-authored, so it supplies no reply visibility evidence.
-  const work = runningLine?.detail
-    ? runningLine
-    : !running && !ownRunning
-      ? stopped
-      : null;
+  const work = running?.detail ? running : !running && !ownRunning ? stopped : null;
   const progress =
     !work && (running || (!ownStart && !stopped && !stoppedOwnTask))
-      ? pending.at(-1)
+      ? lastProgress
       : null;
   // Date the words being shown, rather than another message or the workflow's
   // liveness condition: the agent's last word on the item, its start's moment where an

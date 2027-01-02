@@ -28,16 +28,19 @@ export const unmarkedScrollers = () =>
     );
   });
 
-/** The boxes that grow with an opened one, itself and each that holds it, with the least
- *  height its author gave it, which Leaf's own would take the place of. */
+/** The boxes that grow with an opened one: itself and each that holds it. One that stands
+ *  at the least height its author gave it is left out, since the least height that grows a
+ *  box takes that one's place. */
 export const growing = (opened: Iterable<Element>) => {
-  const boxes = new Map<Element, string>();
+  const seen = new Set<Element>();
   for (const box of opened)
-    for (let el: Element | null = box; el && !boxes.has(el); el = el.parentElement) {
-      const { minHeight } = getComputedStyle(el);
-      boxes.set(el, parseFloat(minHeight) > 0 ? minHeight : "");
-    }
-  return boxes;
+    for (let el: Element | null = box; el && !seen.has(el); el = el.parentElement)
+      seen.add(el);
+  return [...seen].filter((el) => {
+    const { height, minHeight } = getComputedStyle(el);
+    const least = parseFloat(minHeight);
+    return !(least > 0) || (!minHeight.endsWith("%") && parseFloat(height) > least);
+  });
 };
 
 /** The grounds whose ink is saved, and the marks whose color is kept. */

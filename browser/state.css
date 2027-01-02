@@ -144,14 +144,8 @@
     }
     /* What holds it grows with it, or the words after would print over its own. A height
        the author gave it stays for what its contents don't fill. */
-    [data-lf-grows-on-paper=""] {
+    [data-lf-grows-on-paper] {
       min-block-size: max-content !important;
-    }
-    @supports (block-size: attr(data-lf-grows-on-paper type(<length>))) {
-      [data-lf-grows-on-paper]:not([data-lf-grows-on-paper=""]) {
-        block-size: attr(data-lf-grows-on-paper type(<length>)) !important;
-        min-block-size: max-content !important;
-      }
     }
     @supports (zoom: attr(data-lf-scale-on-paper type(<number>))) {
       /* A browser shrinks the page for what overflows as it first lays out the sheet, so

@@ -180,6 +180,9 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
   makeState("page-place", "feature-gallery", panel.pagePlace, {
     region: ".lf-page-views",
   }),
+  makeState("page-time", "feature-gallery", panel.pageTime, {
+    region: ".lf-page-views",
+  }),
   makeState("page-life", "feature-gallery", panel.pageLife, {
     region: ".lf-page-views",
   }),

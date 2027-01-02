@@ -1280,11 +1280,13 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     }
   }
   :is(.lf-time-first, .lf-time-moments) {
+    /* The times start on one edge, each as wide as a day's name, which can stand over
+       one, so every row's words start on one too. */
+    .lf-row-lead {
+      inline-size: 64px;
+      justify-items: start;
+    }
     .lf-row {
-      display: grid;
-      grid-template-columns: 72px minmax(0, 1fr);
-      width: 100%;
-      padding: 4px 6px;
       > * {
         color: var(--lf-muted);
       }

@@ -143,6 +143,17 @@
     background-color: var(--lf-mark-strong-on-light);
     color: var(--lf-mark-ink-text-on-light);
   }
+  /* A formula wears its mark in its own tree (shared/formulas.ts), in these colors. */
+  [data-lf-marked-words="dark"] > [data-lf-marked-drawing] {
+    --lf-mark: var(--lf-mark-on-dark);
+    --lf-mark-strong: var(--lf-mark-strong-on-dark);
+    --lf-mark-ink-text: var(--lf-mark-ink-text-on-dark);
+  }
+  [data-lf-marked-words="light"] > [data-lf-marked-drawing] {
+    --lf-mark: var(--lf-mark-on-light);
+    --lf-mark-strong: var(--lf-mark-strong-on-light);
+    --lf-mark-ink-text: var(--lf-mark-ink-text-on-light);
+  }
 }
 /* Page search matches (annotations/composing/page-search.js): every match on the page
    takes a warm highlight wash (`lf-search-match`, priority 4), and the match the search

@@ -120,6 +120,11 @@ test(
       await highlight(name);
       await page.keyboard.press("c");
       await expect(field(name)).toBeFocused();
+      // The selection has gone, so the formula says what the comment is about.
+      await expect(page.locator("#cost [data-lf-marked-drawing]")).toHaveAttribute(
+        "data-lf-marked-drawing",
+        "strong",
+      );
       await page.keyboard.type(words);
       await page.keyboard.press("Escape");
     };
@@ -152,6 +157,29 @@ test(
       await expect.poll(async () => (await sent()).at(-1)).toEqual(said(name, words));
     }
     expect(await sent()).toHaveLength(2);
+    await expect(page.locator("#cost [data-lf-marked-drawing]")).toHaveAttribute(
+      "data-lf-marked-drawing",
+      "strong",
+    );
+
+    // A press on the marked formula opens its thread, as one on marked words does.
+    const card = page.locator(".lf-margin-preview .lf-page-thread");
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    await expect(card).toBeHidden();
+    await page.locator("#cost code").click();
+    await expect(card).toBeVisible();
+
+    const box = await wordBox(page.locator("#objective math"), "J");
+    const y = box.y + box.height / 2;
+    await select(page, [box.x + 0.5, y], [box.right + 0.5, y]);
+    await expect(field("J")).toBeVisible();
+    await page.keyboard.press("c");
+    await expect(field("J")).toBeFocused();
+    await expect(page.locator("#objective [data-lf-marked-drawing]")).toHaveAttribute(
+      "data-lf-marked-drawing",
+      "strong",
+    );
   },
 );
 

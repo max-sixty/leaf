@@ -83,6 +83,9 @@ export const RUNTIME_PAINT_ATTRIBUTE = Object.freeze({
   // An element holding words a passage highlight paints, which the highlights' rules
   // name (annotations/comment-marks.js, `paintHolders`; marks.css).
   markedWords: "data-lf-marked-words",
+  // A typeset formula a comment's words are in, `mark`, or `strong` where a passage
+  // highlight would light them (annotations/comment-marks.js; shared/formulas.js).
+  markedDrawing: "data-lf-marked-drawing",
   // An element holding words a page search highlight paints, which the search highlight
   // rules name (shared/dom-diff.js, `syncAttrMap`; marks.css).
   searchWords: "data-lf-search-words",

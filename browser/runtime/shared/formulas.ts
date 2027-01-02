@@ -90,6 +90,19 @@ math.tml-display > mtable:has(.tml-tag, .tml-eqn) {
   display: none;
 }`;
 
+// A highlight on the LaTeX paints no formula, so the formula wears the colors of a
+// commented passage itself (marks.css; annotations/comment-marks.ts, `drawnHosts`).
+const MARKS = `
+@media screen {
+  :host([data-lf-marked-drawing]) math {
+    background-color: var(--lf-mark);
+    color: var(--lf-mark-ink-text);
+  }
+  :host([data-lf-marked-drawing="strong"]) math {
+    background-color: var(--lf-mark-strong);
+  }
+}`;
+
 let loadedTemml: {
   renderer: typeof Temml;
   sheet: CSSStyleSheet;
@@ -108,7 +121,7 @@ export const loadFormulas = (
   const ready = (temmlReady ??= import("/vendor/temml.esm.js")
     .then(({ default: renderer, styles }) => {
       const sheet = new CSSStyleSheet();
-      sheet.replaceSync(styles + NUMBERS);
+      sheet.replaceSync(styles + NUMBERS + MARKS);
       const faces = [...sheet.cssRules]
         .filter((rule) => rule instanceof window.CSSFontFaceRule)
         .map((rule) => rule.cssText);

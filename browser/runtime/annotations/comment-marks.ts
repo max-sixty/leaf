@@ -65,6 +65,7 @@ import {
   targetSurface,
 } from "../readings/resolved-target.js";
 import { resolveAnchor } from "../readings/anchor-resolution.js";
+import { drawnByHost } from "../readings/passage-geometry.js";
 import {
   elementFromPointAcross,
   followDrawn,
@@ -126,7 +127,12 @@ type Passage = Readonly<{
   // which a placement that moves nothing keeps, and its segments.
   ranges: readonly Range[];
   segments: readonly Segment[];
+  drawn: readonly Element[];
 }>;
+// The formulas `segments` stand in, which wear the mark of the words they draw.
+const drawnHosts = (segments: readonly Segment[]) => [
+  ...new Set(segments.flatMap((segment) => drawnByHost(segment) ?? [])),
+];
 /** What the page marks of its threads: each unresolved thread's passage, by thread in
  *  reading order (readings/resolved-target.js, `readingOrder`), in which a mark's
  *  preview lists them; the element parts each thread on an element stands on, which
@@ -144,7 +150,11 @@ type ThreadMarks = Readonly<{
  *  It is a reading of its own, so a draft that moves, as a selection does at each step,
  *  reads no thread. */
 type DraftMarks = Readonly<{
-  pending: Readonly<{ ranges: readonly Range[]; parts: readonly Element[] }> | null;
+  pending: Readonly<{
+    ranges: readonly Range[];
+    drawn: readonly Element[];
+    parts: readonly Element[];
+  }> | null;
   action: readonly Element[];
   surfaces: ReadonlyMap<Element, Element>;
 }>;
@@ -197,12 +207,15 @@ const threadMarksAtom = Atom.make((get): ThreadMarks => {
       remember(surfaces, placement);
       if (!inkStands(get, thread))
         parts.set(thread.id, shownTargetParts(get, placement));
-    } else if (!inkStands(get, thread) && placement.kind === "passage")
+    } else if (!inkStands(get, thread) && placement.kind === "passage") {
+      const segments = targetSegments(placement);
       passages.set(thread.id, {
         id: thread.id,
         ranges: placement.ranges ?? [],
-        segments: targetSegments(placement),
+        segments,
+        drawn: drawnHosts(segments),
       });
+    }
   }
   return Object.freeze({
     passages,
@@ -227,6 +240,7 @@ const draftMarksAtom = Atom.make((get): DraftMarks => {
     drafted && resolved
       ? {
           ranges: resolved.kind === "passage" ? (resolved.ranges ?? []) : [],
+          drawn: drawnHosts(targetSegments(resolved)),
           parts: targetElement(resolved) ? shownTargetParts(get, resolved) : [],
         }
       : null;
@@ -260,7 +274,8 @@ export const marksFor = (get: AtomRead, id: string | null) =>
 type Piece = { id: string; where: Range; start: number; end: number };
 type Hit = { id: string; where: Range; alike: readonly Piece[] };
 // Where the hit test finds each passage's mark: for each text node a passage's segments
-// stand in, the pieces they cover there, in reading order, and the shadow trees holding a
+// stand in, or the formula drawing it (`drawnByHost`), the pieces they cover there, in
+// reading order, and the shadow trees holding a
 // passage's text, every level of them, which the caret lookup must look into to land
 // inside them. Built once for each reading, as the hit test first asks: the atom is lazy,
 // and kept while the page lives, so a pointer frame reads the one built.
@@ -277,9 +292,10 @@ const markIndexAtom = Atom.make((get): MarkIndex => {
     segments.forEach((segment, at) => {
       const where = ranges[at];
       if (!where || segment.end <= segment.start) return;
-      const pieces = inText.get(segment.node) ?? [];
+      const node = drawnByHost(segment) ?? segment.node;
+      const pieces = inText.get(node) ?? [];
       pieces.push({ id, where, start: segment.start, end: segment.end });
-      inText.set(segment.node, pieces);
+      inText.set(node, pieces);
       for (let root = segment.node.getRootNode(); root instanceof ShadowRoot;) {
         roots.add(root);
         root = shadowHost(root)?.getRootNode() ?? document;
@@ -311,17 +327,20 @@ function markHit(
   under: Element | null = elementFromPointAcross(x, y),
 ): Hit | null {
   if (hidden || !under || !pageWords(under) || !inText.size) return null;
-  const caret = document.caretPositionFromPoint?.(x, y, { shadowRoots: roots });
-  const pieces = caret && inText.get(caret.offsetNode);
-  if (!caret || !pieces) return null;
-  for (const at of [caret.offset, caret.offset - 1]) {
-    if (at < 0 || !overCharacter(caret.offsetNode, at, x, y)) continue;
-    const alike = pieces.filter(({ start, end }) => start <= at && at < end);
+  const hit = (alike: readonly Piece[]): Hit | null => {
     const here = currentLocationThreadId();
     const next = alike.findIndex(({ id }) => id === here) + 1;
     const opens = alike.find(({ id }) => unread(id)) ?? alike[next] ?? alike[0];
     return opens ? { id: opens.id, where: opens.where, alike } : null;
-  }
+  };
+  const drawn = inText.get(under);
+  if (drawn) return hit(drawn);
+  const caret = document.caretPositionFromPoint?.(x, y, { shadowRoots: roots });
+  const pieces = caret && inText.get(caret.offsetNode);
+  if (!caret || !pieces) return null;
+  for (const at of [caret.offset, caret.offset - 1])
+    if (at >= 0 && overCharacter(caret.offsetNode, at, x, y))
+      return hit(pieces.filter(({ start, end }) => start <= at && at < end));
   return null;
 }
 
@@ -398,6 +417,7 @@ const moments = ({ threads, draft }: MarkReading, model: Pointing) => {
 const HOVER_ROW = "lf-mark-hover";
 const {
   markedWords: MARKED_WORDS,
+  markedDrawing: MARKED_DRAWING,
   overMark: OVER_MARK,
   elementMark: ELEMENT_MARK,
   projectedMark: PROJECTED_MARK,
@@ -461,6 +481,7 @@ export const commentMarksLayer = Layer.effectDiscard(
     // again only where the draft's holders changed.
     let painted: MarkReading | null = null;
     let threadHolders: readonly Element[] = [];
+    let threadDrawn: readonly Element[] = [];
     let draftHolders: readonly Element[] = [];
     const paintMarks = (again = false) => {
       const marks = reading();
@@ -475,6 +496,9 @@ export const commentMarksLayer = Layer.effectDiscard(
         const ranges = passageRanges(marks.threads);
         stand(MARK, ranges);
         threadHolders = holding(ranges);
+        threadDrawn = hidden
+          ? []
+          : [...marks.threads.passages.values()].flatMap(({ drawn }) => drawn);
       }
       if (draftMoved) {
         const ranges = marks.draft.pending?.ranges ?? [];
@@ -508,6 +532,7 @@ export const commentMarksLayer = Layer.effectDiscard(
     // PROJECTED_MARK, so the focus floor leaves the mark to say where focus is.
     const paintContours = syncAttrMap(ELEMENT_MARK);
     const paintProjected = syncAttrMap(PROJECTED_MARK);
+    const paintDrawn = syncAttrMap(MARKED_DRAWING);
     // The hand over a mark is a paint on the document's element under the pointer (a
     // shadow tree's host, whose cursor its tree inherits), which the margin's page
     // observer does not hear (base/page-paint.js) and whose cursor reaches only what it
@@ -534,11 +559,20 @@ export const commentMarksLayer = Layer.effectDiscard(
       const { threads } = marks;
       const pointed = pointedAt(now)?.id ?? null;
       const { here } = now.located;
+      const lit = [pointed, here].flatMap((id) =>
+        id === null ? [] : (threads.passages.get(id) ?? []),
+      );
       stand(
         LIT,
-        [pointed, here].flatMap((id) =>
-          id === null ? [] : (threads.passages.get(id)?.ranges ?? []),
-        ),
+        lit.flatMap(({ ranges }) => ranges),
+      );
+      paintDrawn(
+        new Map([
+          ...threadDrawn.map((host) => [host, "mark"] as const),
+          ...[...lit, ...(marks.draft.pending ? [marks.draft.pending] : [])].flatMap(
+            ({ drawn }) => drawn.map((host) => [host, "strong"] as const),
+          ),
+        ]),
       );
       const drawn = moments(marks, now);
       const boxes = new Map<Element, Set<string>>();
@@ -563,7 +597,7 @@ export const commentMarksLayer = Layer.effectDiscard(
     yield* Effect.addFinalizer(() =>
       Effect.sync(() => {
         for (const name of [MARK, PENDING, LIT]) CSS.highlights.delete(name);
-        for (const paint of [paintHolders, paintContours, paintProjected])
+        for (const paint of [paintHolders, paintContours, paintProjected, paintDrawn])
           paint(new Map());
         paintHand(null);
         paintRow(null);

@@ -101,7 +101,7 @@ leaf-composition-field,
   /* Then its words fade out where they run on past its top or foot (text-field.js), as
      a thread's messages do (surfaces.css), so a glance says there is more. */
   &:state(overflows) {
-    mask-image: linear-gradient(var(--lf-more-up, #000), var(--lf-more-down, #000));
+    mask: linear-gradient(var(--lf-more-up, #000), var(--lf-more-down, #000)) padding-box;
   }
   &:state(more-above) {
     --lf-more-up: transparent, #000 16px;
@@ -275,8 +275,10 @@ leaf-composition-field,
     > leaf-text {
     --lf-field-actions: calc(var(--lf-compose-corner) + var(--lf-symbol-action-hit));
   }
+  /* A border, which the words scroll clear of as they do of no padding. */
   .lf-compose-field > leaf-text:state(actions-reached) {
-    margin-block-end: var(--lf-field-row);
+    border-block-end: var(--lf-field-row) solid;
+    border-image: linear-gradient(transparent, transparent) 1;
   }
 }
 /* Under a mouse, where Return sends, Send shows in its corner while no words reach it (`:state(corner-taken)`, text-field.js). Once

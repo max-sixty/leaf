@@ -69,7 +69,8 @@ import {
   boxElement,
   boxHoldsWork,
   CommentBox,
-  HOME,
+  commentOutlet,
+  homeWith,
   passedOver,
   responseOffer,
   takingFocus,
@@ -210,7 +211,7 @@ export function raiseSelection(comment: Comment) {
   const at = boxAnchor(readAtom);
   const words = selectedWords(readAtom);
   const beside = words !== null && sameWords(words, at);
-  const offers = coarsePointer.matches || HOME === "panel";
+  const offers = coarsePointer.matches || homeWith(readAtom) === "panel";
   if (beside || (words && offers)) return;
   if (words) comment.open(words, { focus: false });
   else if (!anchoringIsReady() || barePassage(readAtom)) comment.putAway();
@@ -423,6 +424,9 @@ function pressedAway([origin]: EventTarget[]) {
   // outside the document can begin its path at window.
   const target = origin instanceof Element ? origin : null;
   const visual = target ? visualAt(target) : null;
+  // In the panel's row the box covers nothing more than the page's own would, so the
+  // words in it stay there as the page's do.
+  if (boxHoldsWork(readAtom) && readAtom(commentOutlet) === "panel") return false;
   const anchor = boxAnchor(readAtom);
   const onIt =
     visual &&

@@ -16,7 +16,7 @@
    hands the user into its field, and any input of theirs meanwhile ends it. On a box
    already standing it lands in the press's own task, where a phone raises its keyboard
    most reliably. */
-import { windowHoldsCard } from "../../readings/content-layout.js";
+import { windowHoldsCard, windowHoldsCardWith } from "../../readings/content-layout.js";
 import {
   Atom,
   AtomRegistry,
@@ -75,6 +75,7 @@ import { deriveEventId } from "../../shared/event-id.js";
 import {
   targetElement,
   targetPlace,
+  targetRange,
   targetSegments,
 } from "../../readings/resolved-target.js";
 import { holdsDraft } from "../../records/comment-field.js";
@@ -101,7 +102,9 @@ import {
   isAnchoredCommentBoxDraft,
   isQuoteAlone,
   loadDraft,
+  moveDraft,
   noticeDraftKept,
+  PAGE_DRAFT,
   saveDraft,
 } from "../../records/drafts.js";
 import {
@@ -284,18 +287,24 @@ const offeredOutlet = Atom.make((get): Offered => {
  *  `anchoredCommentBoxOutlet`) and the user could see the box there; else null. */
 export const commentOfferAtom = Atom.make((get) => {
   const offered = get(offeredOutlet);
-  return offered?.takes ? offered.offer : null;
+  return offered?.takes && windowHoldsCardWith(get) ? offered.offer : null;
 }).pipe(Atom.withEquality(alike));
+/** The hold that the outlet for the open box's target offers as a second send, wherever the
+ *  box stands, read through `get`, or null. */
+export const boxHold = (get: AtomRead) => get(offeredOutlet)?.offer.hold ?? null;
 /** Whether the open comment box writes on `widget` itself, read through `get`. */
 export const boxOnWidget = (get: AtomRead, widget: string) =>
   get(box.atom).on?.draft === anchoredCommentBoxCtx({ element: widget });
-/** The box's home, where it stands while no outlet takes it. */
-export const HOME = annotationMode === "overlay" ? "floating" : "panel";
+/** The box's home, where it stands while no outlet takes it, read through `get`. In a
+ *  window too narrow for a card beside the words it is the panel's row, in the page's own
+ *  box's place, so a phone shows one text box whatever a comment is about. */
+export const homeWith = (get: AtomRead) =>
+  annotationMode === "overlay" && windowHoldsCardWith(get) ? "floating" : "panel";
 /** Where the box stands: in the outlet whose element wears this id, else at its home,
  *  `"floating"` (document-root.ts, `ChromeRoot`) or `"panel"` (panel/panel-view.ts).
  *  An export draws no box. */
 export const commentOutlet = Atom.make((get) =>
-  get(runtimeAtoms.hostAvailable) ? (get(commentOfferAtom)?.outlet ?? HOME) : null,
+  get(runtimeAtoms.hostAvailable) ? (get(commentOfferAtom)?.outlet ?? homeWith(get)) : null,
 );
 export const CommentOutlet = UiAtom.share(commentOutlet, { name: "CommentOutlet" });
 
@@ -341,7 +350,8 @@ export const isBoxOpen = Atom.make((get) => {
   if ((closestAcross(field, OUTLET)?.id ?? null) !== outlet) return false;
   const placed = get(placement.atom)?.placed;
   const placedFor = placed && get(placed.atom)?.by;
-  if (outlet === null && HOME === "floating" && placedFor !== on.draft) return false;
+  if (outlet === null && homeWith(get) === "floating" && placedFor !== on.draft)
+    return false;
   return fieldShows(field, get);
 });
 const inField = Atom.make((get) => {
@@ -365,7 +375,8 @@ export const takingFocus = Atom.make((get) => get(arriving) || get(inField));
 /** Whether the box is taking the user into the floating panel's row, read through `get`,
  *  which the panel clears for it (panel/panel.js). */
 export const entersPanel = Atom.make(
-  (get) => HOME === "panel" && get(takingFocus) && get(commentOfferAtom) === null,
+  (get) =>
+    homeWith(get) === "panel" && get(takingFocus) && get(commentOfferAtom) === null,
 );
 
 // ---------------------------------------------------------------------------
@@ -400,6 +411,15 @@ export const targetAt = (get: AtomRead, anchor: Anchor | null) => {
   const found = resolveSubject(get, anchor);
   if (!found) return null;
   return anchor?.quote ? lightSeat(targetPlace(found)) : targetElement(found);
+};
+/** What the page shows of what the open box is about: its words, else the row the user
+ *  pointed at in it, else the whole of it; or null. */
+export const boxSubject = (get: AtomRead) => {
+  const anchor = boxAnchor(get);
+  const found = resolveSubject(get, anchor);
+  return (
+    targetRange(found) ?? pointIn(get, targetAt(get, anchor)) ?? targetElement(found)
+  );
 };
 /** The row inside `target` the gesture that opened the box pointed at, where it stands. */
 export const pointIn = (get: AtomRead, target: Element | null) =>
@@ -544,7 +564,7 @@ const make = Effect.gen(function* () {
       if (stands && field && kept)
         intent.handoff(() => {
           const landed = focusDestination(field, "move");
-          if (landed && (HOME === "panel" || get(commentOfferAtom)))
+          if (landed && (homeWith(get) === "panel" || get(commentOfferAtom)))
             scrollIntoView(field, { block: "nearest" });
         });
       // A user left elsewhere is done writing, so a later box takes no focus from there.
@@ -608,6 +628,31 @@ const make = Effect.gen(function* () {
     }),
   );
 
+  // The words in the phone's one box, with the draft they are in: the open box's, or the
+  // page's own, or null. Replacement text and a drawing stay with what they are of.
+  const heldWords = () => {
+    const { on } = get(box.atom);
+    const draft = on && draftNow(get);
+    const ctx = on?.draft ?? PAGE_DRAFT;
+    if (draft?.suggest || draft?.drawing) return null;
+    const text = loadDraft(ctx)?.text ?? "";
+    return text.trim() ? { ctx, text } : null;
+  };
+  /** The comment goes on about the whole page: its words go to the page's box, after any
+   *  there, and the box goes. Gives back whether the page's box took the user's words. */
+  const letGoOfSubject = () => {
+    const from = heldWords();
+    const { on } = get(box.atom);
+    if (!on) return;
+    sessions.cancelDictation(on.draft);
+    boxState.set({ on: null, leaving: null });
+    sessions.leave(on.draft);
+    if (from?.ctx === on.draft) {
+      const there = loadDraft(PAGE_DRAFT)?.text;
+      moveDraft(on.draft, PAGE_DRAFT, there ? `${there}\n\n${from.text}` : from.text);
+    } else if (loadDraft(on.draft) && !draftHoldsWork(on.draft)) clearDraft(on.draft);
+  };
+
   // ---------- opening ----------
   /** `anchor` with what the user sees there now (`withShown`). */
   const shown = (anchor: Anchor) => withShown(get, anchor);
@@ -641,11 +686,23 @@ const make = Effect.gen(function* () {
     const at = get(box.atom);
     const same = at.on && at.on.draft === draft ? at : null;
     const about = isPageModeActive(get, "design") ? ("design" as const) : null;
+    const subject = { anchor, revision, about: same ? same.on.about : about };
     if (!same) {
+      // Where the page's box and this one are one box, the words in it go on to what the
+      // user points at next, which may hold a draft of its own.
+      const from = homeWith(get) === "panel" && !kept ? heldWords() : null;
+      if (from) {
+        boxState.set({ on: null, leaving: null });
+        moveDraft(
+          from.ctx,
+          draft,
+          from.text,
+          anchoredCommentBoxPayload({ ...subject, suggest: false, drawing: null }),
+        );
+      }
       shut();
       if (!loadDraft(draft)) sessions.restart(draft);
     }
-    const subject = { anchor, revision, about: same ? same.on.about : about };
     const on: Passage = {
       ...subject,
       draft,
@@ -918,6 +975,7 @@ const make = Effect.gen(function* () {
     openWithMedia,
     commentOn,
     enter,
+    letGoOfSubject,
     putAway,
     dismiss,
     saveWords,

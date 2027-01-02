@@ -239,6 +239,8 @@ const FloatingPanelMessage = UiSchema.TaggedEnum({
   PressedReopen: {},
   // A press on the notice of the threads Threads holds back.
   PressedJoined: {},
+  // The user let go of what their comment is about, so they write on in the page's field.
+  WentToPage: {},
   // The stage shows a list the user entered (`PanelStageProps.entry`).
   Entered: {},
   // Threads' list settled at a press of its notice, and draws the rows it held (`keys`);
@@ -1624,6 +1626,7 @@ export const FloatingPanelView = (
               : $.model;
         }
       },
+      WentToPage: ($) => $.run(LandInPageField.make({})),
       // `/` lands in the search field that stands: the page's, Menu's or Threads' open
       // one. Threads' search, `/` or its press opens, stands once the panel's answer to the
       // press draws it, and the view lands in its field as that draw commits
@@ -2091,12 +2094,16 @@ export const FloatingPanelView = (
                       // own.
                       h.div
                         .key("response")
-                        .class("lf-fp-response")
+                        .class("lf-fp-field lf-fp-response")
+                        .attr("data-lf-focus-face", "over")
                         .children(
                           h.reads.comment === "panel"
                             ? AnchoredCommentBox(h, {
                                 key: "comment",
                                 props: { surface: "panel" },
+                                onEmit: {
+                                  WentToPage: () => FloatingPanelMessage.WentToPage(),
+                                },
                               })
                             : null,
                         ),

@@ -70,6 +70,7 @@ import {
   box as commentBox,
   boxAnchor,
   boxField as inputField,
+  boxSubject,
   commentOfferAtom,
   type Placed,
   placedBy,
@@ -545,15 +546,7 @@ export const placeComment = Effect.fnUntraced(function* (boxElement: HTMLElement
         return scrollDrawn()?.then(() => solved ?? true) ?? solved;
       },
       box: boxField,
-      subject: () => {
-        const anchor = subject();
-        const found = resolveSubject(get, anchor);
-        return (
-          targetRange(found) ??
-          pointIn(get, targetAt(get, anchor)) ??
-          targetElement(found)
-        );
-      },
+      subject: () => boxSubject(get),
       // The height the box takes at the window's top, where it stands over its subject.
       room: () => {
         const field = boxPlacement.capture().side === "top" && boxField();

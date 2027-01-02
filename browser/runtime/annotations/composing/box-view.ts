@@ -53,12 +53,15 @@ import { stepFocus } from "../../dom/keyboard/bindings.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 import { runsIf, type KeyRow } from "../../dom/keyboard/key-reading.js";
 import { KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
-import { buttonAttributes } from "../../lib/controls.js";
-import { noop } from "../../lib/effect-helpers.js";
+import { buttonAttributes, buttonView } from "../../lib/controls.js";
+import { keepsFocus, noop } from "../../lib/effect-helpers.js";
 import { actionSvg } from "../../shared/symbols.js";
 import { inlineText } from "../../lib/inline.js";
 import { PRESS } from "../../lib/keys.js";
+import { addressableLabelWith } from "../../readings/addressable-names.js";
 import { resolveAnchor } from "../../readings/anchor-resolution.js";
+import { scrollIntoView } from "../../readings/landing-scroll.js";
+import { declareOffFlowSurface } from "../../readings/off-flow.js";
 import { elementById } from "../../readings/passages.js";
 import { exactTarget } from "../../readings/resolved-target.js";
 import { CommentField, type ShelfDrawing } from "../../records/comment-field.js";
@@ -67,6 +70,8 @@ import { OpenMethod, optionsPress, optionsRow } from "../../records/field-option
 import { reactionAvailable, ThreadActions } from "../../records/thread/actions.js";
 import { anchorLabelWith } from "../../records/thread/messages.js";
 import { runtimeAtoms } from "../../state/context.js";
+import { sourceNodeById } from "../../state/widget-output.js";
+import type { Anchor } from "../../../types/domain.js";
 import { Margin } from "../overlay.js";
 import { boxChoices, reactHere } from "../reactions.js";
 import {
@@ -74,14 +79,17 @@ import {
   boxAnchor,
   boxDraftAtom,
   boxField,
+  boxHold,
+  boxSubject,
   CommentBox,
-  commentOfferAtom,
   placement,
   responseOffer,
   standsBy,
 } from "./box.js";
 import { Draw } from "./drawing.js";
 import { drawingPicture } from "./drawing-context.js";
+import { commentOnWords, offeredWords } from "./page-selection.js";
+import { quotedWords } from "../../shared/thread-readings.js";
 
 /** The ids of the box's Other responses, of the quote its field is described by and of
  *  the field, which Other responses stand over: only one box stands at a time to wear
@@ -98,6 +106,17 @@ const COMMENT_FIELD = "lf-comment-field";
 // The name of what `anchor` points at, as the box says it, without the section sign a
 // heading's name starts with.
 const targetName = (label: string) => label.replace(/^§\s*/, "");
+// What the box's own line says the comment is about: the words it quotes, else the name
+// of the thing alone, without the kind of thing it is (`quote`).
+const aboutWith = (get: AtomRead, anchor: Anchor, quote: string) =>
+  anchor.quote || anchor.part || !anchor.element
+    ? targetName(quote)
+    : inlineText(addressableLabelWith(get, sourceNodeById(get, anchor.element))) ||
+      targetName(quote);
+const offeredQuote = (get: AtomRead) => {
+  const words = get(offeredWords);
+  return words && `“${quotedWords(words)}”`;
+};
 // The open box: the draft it writes and what its field says and sends, which the draft's
 // mode decides; the quote the field is described by; the reactions a live page offers,
 // each pressed where it stands on the target; and the second send an outlet's hold
@@ -111,6 +130,7 @@ const openBox = (get: AtomRead) => {
   const quote = anchor ? inlineText(anchorLabelWith(get, anchor, about)) : "";
   return {
     label: targetName(quote),
+    about: anchor && aboutWith(get, anchor, quote),
     quote,
     suggest,
     reactions: get(runtimeAtoms.hostAvailable)
@@ -129,7 +149,7 @@ const openBox = (get: AtomRead) => {
       : about
         ? "Comment on the design…"
         : COMMENT_HINT,
-    alternate: suggest || drawing ? null : (get(commentOfferAtom)?.hold ?? null),
+    alternate: suggest || drawing ? null : boxHold(get),
   };
 };
 const boxAtom = Atom.make((get) => {
@@ -140,6 +160,8 @@ const boxAtom = Atom.make((get) => {
     open: openBox(get),
     offer: responseOffer(get),
     subject: standsBy(get),
+    // Words the user has selected since, which a press takes the comment to.
+    offered: on && offeredQuote(get),
     // The plane the box paints in, its target's.
     plane: on && (target && inChrome(target) ? "chrome" : "page"),
     // Whether the floating box stands under what it is about.
@@ -180,7 +202,13 @@ const BoxMessage = UiSchema.TaggedEnum({
   PressedReaction: { emoji: Schema.String },
   SteppedOption: { binding: Schema.String },
   ReachedReactions: {},
+  PressedSubject: {},
+  LetGoOfSubject: {},
+  TookOffered: {},
 });
+/** What the surface drawing the box lands the user on, once they let go of what the
+ *  comment is about: the page's own box. */
+const BoxEvent = UiSchema.TaggedEnum({ WentToPage: {} });
 /** Does what the user did, but for the steps the view takes itself. */
 export class BoxAct extends Command.Service<BoxAct>()("leaf/AnchoredCommentBox.act", {
   args: { message: BoxMessage },
@@ -216,6 +244,14 @@ export class BoxAct extends Command.Service<BoxAct>()("leaf/AnchoredCommentBox.a
             return comment.leaveOptions(message.byFocus);
           case "PressedSuggest":
             return comment.toggleSuggest();
+          case "PressedSubject": {
+            const subject = boxSubject(get);
+            return subject && scrollIntoView(subject, { block: "center" });
+          }
+          case "LetGoOfSubject":
+            return comment.letGoOfSubject();
+          case "TookOffered":
+            return commentOnWords(comment, get(offeredWords));
           case "PressedReaction":
             return reactHere(message.emoji, boxAnchor(get), { threads, comment, get });
           default:
@@ -255,6 +291,28 @@ const FloatingPlace = Mount.make(
       return yield* Stream.runForEach(changes, ({ subject }) =>
         Effect.sync(() => stand(subject)),
       ).pipe(Effect.as(Component.noop));
+    }),
+);
+
+// In the panel's row the box stands clear of the page, and what it is about comes into
+// view over it as the on-screen keyboard rises (readings/off-flow.js).
+const KeepsSubject = Mount.make(
+  "AnchoredCommentBox.subject",
+  { args: {} },
+  (element: HTMLElement) =>
+    Effect.gen(function* () {
+      const registry = yield* AtomRegistry.AtomRegistry;
+      const get: AtomRead = (atom) => registry.get(atom);
+      yield* Effect.acquireRelease(
+        Effect.sync(() =>
+          declareOffFlowSurface(element, {
+            subject: () => boxSubject(get),
+            bringBack: noop,
+          }),
+        ),
+        (release) => Effect.sync(release),
+      );
+      return Component.noop;
     }),
 );
 
@@ -419,15 +477,16 @@ const field = (
   open: OpenBox,
   offer: ReturnType<typeof responseOffer>,
   drawing: ShelfDrawing | null,
-  floating: boolean,
+  surface: "floating" | "panel" | "inline",
 ) =>
   CommentField(h, {
     key: open.draft,
     props: {
       draft: open.draft,
       blank: { text: "", payload: open.blank },
-      // A floating comment box is the card's edge, which its ring stands over.
-      ring: floating ? "over" : "box",
+      // A floating comment box is the card's edge, which its ring stands over. The panel's
+      // row draws its own.
+      ring: surface === "floating" ? "over" : surface === "panel" ? "surface" : "box",
       name: "comment",
       label: open.label ? `Comment on ${open.label}` : "Comment",
       hint: open.hint,
@@ -464,6 +523,40 @@ const field = (
     },
   });
 
+// What the comment is about, over its words in the panel's row, where the box stands
+// away from it: a press brings it into view, and the ✕ lets go of it, so the comment goes
+// on about the page. While other words stand selected the line offers those instead.
+const aboutLine = (h: H, about: string, offered: string | null) =>
+  h.div
+    .key("about")
+    .class("lf-comment-about")
+    .children(
+      offered
+        ? h.button
+            .key("offered")
+            .attrs(buttonAttributes("inline", "lf-comment-about-place"))
+            .on("click", BoxMessage.TookOffered())
+            .children("Comment on ", h.bdi.children(offered), " instead")
+        : h.button
+            .key("place")
+            .attrs(buttonAttributes("inline", "lf-comment-about-place"))
+            .attr("aria-label", `Show ${about} on the page`)
+            .on("mousedown", () => undefined, keepsFocus)
+            .on("click", BoxMessage.PressedSubject())
+            .children(h.bdi.children(about)),
+      buttonView(
+        h,
+        "symbol",
+        "lf-comment-about-drop",
+        "Comment on the page instead",
+        { key: "drop", action: "close" },
+        (press) =>
+          press
+            .on("mousedown", () => undefined, keepsFocus)
+            .on("click", BoxMessage.LetGoOfSubject()),
+      ),
+    );
+
 /** The anchored comment box on the surface drawing it: `AnchoredCommentBox(h, { key, props: {
  *  surface } })`, `surface` saying whether it floats over the page, which the overlay
  *  places (`"floating"`), stands in the floating panel's row (`"panel"`), or stands in a
@@ -473,6 +566,7 @@ export const AnchoredCommentBox = Html.component({
   props: Schema.Struct({ surface: Schema.Literals(["floating", "panel", "inline"]) }),
   model: Schema.Null,
   message: BoxMessage,
+  events: BoxEvent,
   reads: { box: BoxReading, drawing: DrawingShelf },
 }).make({
   init: () => null,
@@ -481,11 +575,14 @@ export const AnchoredCommentBox = Html.component({
       return $.run(StepOption.make({ binding: message.binding }));
     if (message._tag === "ReachedReactions")
       return $.run(HtmlCommand.focus(ReactionsRef, noop));
-    return $.run(BoxAct.make({ message }));
+    const acted = $.run(BoxAct.make({ message }));
+    return message._tag === "LetGoOfSubject"
+      ? acted.emit(BoxEvent.WentToPage())
+      : acted;
   },
   view: (h) => {
     const { surface } = h.props;
-    const { open, offer, subject, plane, under } = h.reads.box;
+    const { open, offer, subject, offered, plane, under } = h.reads.box;
     const floating = surface === "floating";
     const reactions = open?.reactions ?? null;
     // `e` opens the options on this list, and moves the user there while they stand open.
@@ -517,7 +614,12 @@ export const AnchoredCommentBox = Html.component({
       // In flow, as an outlet and the floating panel's row stand it, or floating.
       .attr("data-lf-presentation", floating ? undefined : "inline")
       .attr("data-lf-paint-plane", plane ?? undefined);
-    return (floating ? shell.onMount(FloatingPlace({ subject })) : shell).children(
+    const standing = floating
+      ? shell.onMount(FloatingPlace({ subject }))
+      : surface === "panel"
+        ? shell.onMount(KeepsSubject({}))
+        : shell;
+    return standing.children(
       open
         ? h.div
             .key(`draft:${open.draft}`)
@@ -533,7 +635,10 @@ export const AnchoredCommentBox = Html.component({
                 .attr("id", ANCHORED_COMMENT_BOX_QUOTE)
                 .attr("hidden", "")
                 .children(open.quote),
-              field(h, open, offer, h.reads.drawing, floating),
+              surface === "panel" && open.about 
+                ? aboutLine(h, open.about, offered)
+                : null,
+              field(h, open, offer, h.reads.drawing, surface),
             )
         : null,
       optionsRow(

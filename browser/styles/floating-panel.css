@@ -718,28 +718,61 @@
   }
   /* The anchored comment box on a page drawing its own annotations, standing in the
      field's place while its anchored comment box is open and no view is open above the row
-     (panel/panel-view.js, `lf-fp-response`). While the field offers words selected on the
-     page (`data-lf-offers`), the field stands there instead, so the finger that selected
-     them has its route to them, and the box comes back with its draft once they go. */
+     (panel/panel-view.js, `lf-fp-response`). Words selected on the page meanwhile are
+     offered in the box's own line (annotations/composing/box-view.ts, `aboutLine`). */
   .lf-fp-response {
     display: none;
     flex: 1;
     min-width: 0;
     align-self: center;
   }
-  .lf-floating-panel:not([data-lf-open], [data-lf-offers], [data-lf-search])
+  .lf-floating-panel:not([data-lf-open], [data-lf-search])
     .lf-fp-row:has(
       > .lf-fp-response > .lf-anchored-comment-box > .lf-anchored-comment-box-draft
     )
-    > .lf-fp-field {
+    > .lf-fp-field:not(.lf-fp-response) {
     display: none;
   }
-  .lf-floating-panel:not([data-lf-open], [data-lf-offers], [data-lf-search])
+  .lf-floating-panel:not([data-lf-open], [data-lf-search])
     .lf-fp-row:has(
       > .lf-fp-response > .lf-anchored-comment-box > .lf-anchored-comment-box-draft
     )
     > .lf-fp-response {
     display: block;
+  }
+  /* The box wears the field's own look, and fills its place. */
+  .lf-fp-response > .lf-anchored-comment-box {
+    position: static;
+    width: 100%;
+    max-width: none;
+    padding: 0;
+  }
+  .lf-fp-response .lf-compose-field {
+    border: 0;
+    background: none;
+    box-shadow: none;
+  }
+  .lf-fp-response .lf-anchored-comment-box-draft {
+    display: block;
+    flex: 1;
+    min-width: 0;
+  }
+  /* What the comment in the row is about stands over its words, in one line, and the ✕
+     that lets go of it ends where Send does. */
+  .lf-comment-about {
+    display: flex;
+    align-items: center;
+    padding-inline-start: var(--lf-thread-text-inset);
+    color: var(--lf-muted);
+    font: var(--lf-font-small);
+  }
+  .lf-comment-about > .lf-comment-about-place {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-align: start;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .lf-fp-field .lf-compose-field > leaf-text {
     /* No scrollbar, whose overlay flashed with every line the field scrolled to, and
@@ -1176,6 +1209,22 @@
     }
     .lf-floating-panel:not([data-lf-open]) .lf-fp-field .lf-compose-field > leaf-text {
       max-height: calc(0.75 * var(--lf-window-shown));
+    }
+    /* On a phone the words take the whole bar while the user writes, and the icon comes
+       back as they stop. */
+    .lf-fp-row:has(leaf-text:state(words-focused)) > .lf-fp-icon {
+      display: none;
+    }
+    .lf-fp-row > .lf-fp-field:has(leaf-text:state(words-focused)) {
+      margin-inline-end: calc(-1 * var(--lf-thread-pad));
+      padding-inline-end: var(--lf-thread-pad);
+      border-start-end-radius: var(--lf-r-l);
+      border-end-end-radius: var(--lf-r-l);
+    }
+    .lf-floating-panel[data-lf-open]
+      .lf-fp-row
+      > .lf-fp-field:has(leaf-text:state(words-focused)) {
+      border-start-end-radius: 0;
     }
   }
   @media (width <= 20rem) {

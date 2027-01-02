@@ -975,9 +975,7 @@ function drawImage({ h, model, reading, stand, readonly, origin }: Drawing) {
     .on("click", Message.InspectedImage())
     .attrs({
       "data-lf-focus-face": "over",
-      style: size
-        ? `aspect-ratio: ${size.width} / ${size.height}; max-width: ${size.width}px`
-        : undefined,
+      style: size ? `max-width: ${size.width}px` : undefined,
       ...(displayed && {
         tabindex: "0",
         role: "group",
@@ -1024,9 +1022,9 @@ function drawImage({ h, model, reading, stand, readonly, origin }: Drawing) {
       .key("images")
       .class("lf-trace-images")
       .style({
-        "--lf-trace-tallest": size
-          ? `calc(min(100cqw, ${size.width}px) * ${size.height / size.width})`
-          : undefined,
+        "--lf-trace-widest": size ? `${size.width}px` : undefined,
+        "--lf-trace-fitted": size ? size.height / size.width : undefined,
+        "--lf-trace-grown": Math.max(1, image?.width ?? 1),
       })
       .attr("aria-busy", waits(model, pending) ? "true" : undefined)
       .children(

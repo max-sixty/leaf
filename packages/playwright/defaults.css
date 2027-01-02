@@ -345,32 +345,44 @@ lf-trace-bookmark {
   background: var(--lf-accent);
 }
 
-/* No taller than its picture, so the caption stands right under that. */
+/* No taller than its picture at the scale drawn, so the caption stands right under a
+ * fitted picture and a zoomed one takes what height the stage has left. `--lf-trace-tall`
+ * is that height over the picture's fitted width. */
 .lf-trace-images {
+  --lf-trace-tall: calc(var(--lf-trace-fitted) * var(--lf-trace-grown));
   flex: 1 0 180px;
-  max-block-size: var(--lf-trace-tallest);
+  max-block-size: calc(min(100cqw, var(--lf-trace-widest)) * var(--lf-trace-tall));
   contain: size;
   overflow-anchor: none;
 }
 .lf-trace-image-viewport {
+  box-sizing: border-box;
+  border: 1px solid var(--lf-rule);
   position: relative;
   z-index: 0;
+  aspect-ratio: 1 / var(--lf-trace-tall);
   max-block-size: 100%;
   inline-size: 100%;
   margin-inline: auto;
   overflow: clip;
 }
+.lf-trace-image-viewport:has(> .lf-trace-missing-image) {
+  border-style: dashed;
+}
 .lf-trace-image-viewport::after {
   z-index: 3;
 }
+/* The box of the fitted picture, which a view is measured in. It stands in the middle of
+ * the viewport, so what a zoom is centered on stays there as the viewport grows. */
 .lf-trace-image {
   --lf-drawing: 1;
   position: absolute;
   inset: 0;
-  margin: 0;
+  margin: auto 0;
+  inline-size: 100%;
+  max-block-size: 100%;
+  aspect-ratio: 1 / var(--lf-trace-fitted);
   container-type: size;
-  overflow: hidden;
-  border: 1px solid var(--lf-rule);
   touch-action: pan-y;
   user-select: none;
   -webkit-user-select: none;
@@ -412,7 +424,6 @@ lf-trace-bookmark {
   display: grid;
   place-items: center;
   padding: var(--lf-sp-4);
-  border: 1px dashed var(--lf-rule);
   color: var(--lf-muted);
 }
 .lf-trace-input-badge {
@@ -584,7 +595,9 @@ lf-trace-bookmark {
     order: -1;
     margin-block: 0 var(--lf-sp-2);
   }
+  /* No room is held to grow into, so a zoom would push the moments down. */
   .lf-trace-images {
+    --lf-trace-tall: var(--lf-trace-fitted);
     flex: none;
     max-block-size: none;
     contain: none;
@@ -621,6 +634,7 @@ lf-trace-bookmark {
     position: static;
   }
   .lf-trace-images {
+    --lf-trace-tall: var(--lf-trace-fitted);
     flex: none;
     max-block-size: none;
     contain: none;

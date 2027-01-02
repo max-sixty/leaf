@@ -924,6 +924,90 @@ test("the picture keeps its box whether or not its capture has a caption", async
   }
 });
 
+test("a zoomed capture takes the height its stage has left", async ({
+  page,
+  serve,
+}) => {
+  const rec = recorded();
+  for (const img of rec.images) [img.width, img.height] = [1280, 400];
+  const moments = rec.images
+    .slice(0, 3)
+    .map((img, i) => bookmark(`Result ${i}`, part(rec, "image", img.id)));
+  const { served } = await tracePage(
+    serve,
+    `<div style="max-width: 826px">${trace("strip", moments)}</div>`,
+    { sources: { recording: rec } },
+  );
+  await openPage(page, served.url);
+  const widget = page.locator("#strip");
+  const reads = async () => {
+    await rendered(page);
+    const [box, picture, caption, list, outer] = await Promise.all(
+      [
+        loc(widget, "image-viewport"),
+        loc(widget, "picture"),
+        loc(widget, "caption"),
+        loc(widget, "bookmark-list"),
+        widget,
+      ].map(boxOf),
+    );
+    return {
+      height: box!.height,
+      under: caption!.y - box!.y - box!.height,
+      list: list!.y - outer!.y,
+      // How far the picture's middle stands from its box's.
+      off: picture!.y + picture!.height / 2 - box!.y - box!.height / 2,
+      // How much of the picture's height is in view.
+      seen:
+        Math.min(box!.y + box!.height, picture!.y + picture!.height) -
+        Math.max(box!.y, picture!.y),
+    };
+  };
+  const step = async () => {
+    for (const row of [1, 2, 0]) await loc(widget, "bookmark").nth(row).click();
+  };
+  const near = (
+    now: Awaited<ReturnType<typeof reads>>,
+    then: Awaited<ReturnType<typeof reads>>,
+  ) => expectNearObject(now, then, 1);
+
+  await resized(page, 1280, 900);
+  await step();
+  const fitted = await reads();
+  expectNear(fitted.seen, fitted.height, 3);
+  await inOptions(widget, async () => {
+    await switchRadio(widget, "100%");
+    const actual = await reads();
+    expect(actual.seen).toBeGreaterThan(fitted.height * 1.4);
+    expectNear(actual.off, 0, 1);
+    expectNear(actual.under, fitted.under, 1);
+    expectNear(actual.list, fitted.list, 1);
+    for (let i = 0; i < 4; i += 1) await press(widget, "Zoom image in");
+    const close = await reads();
+    expect(close.height).toBeGreaterThan(actual.height);
+    expectNear(close.off, 0, 3);
+    expectNear(close.list, fitted.list, 1);
+  });
+  const zoomed = await reads();
+  await step();
+  near(await reads(), zoomed);
+  await inOptions(widget, () => switchRadio(widget, "Fit"));
+  near(await reads(), fitted);
+
+  // A phone's moments stand right under the picture, so there its box stays as it is.
+  await resized(page, 390, 844);
+  const small = await reads();
+  await inOptions(widget, () => switchRadio(widget, "100%"));
+  const { height, off, list } = await reads();
+  expectNearObject(
+    { height, off, list },
+    { height: small.height, off: 0, list: small.list },
+    1,
+  );
+  await inOptions(widget, () => switchRadio(widget, "Fit"));
+  near(await reads(), small);
+});
+
 test("the timeline's ring stands clear of its heading", async ({ page, serve }) => {
   await openPage(page, (await serveGallery(serve)).url);
   const timeline = timelineOf(page.locator("lf-trace"));

@@ -651,6 +651,8 @@ lf-shot::before,
   inset: 0;
   mask: var(--lf-shot-pixels, linear-gradient(transparent, transparent)) 0 0 / 100% 100%
     no-repeat;
+  /* A press lands on the picture beneath, so a comment says where on it. */
+  pointer-events: none;
 }
 .lf-shot-pixel-mask,
 .lf-shot-key-swatch {

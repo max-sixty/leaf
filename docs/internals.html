@@ -768,7 +768,7 @@ leaf task status ./review &lt;event-id&gt; done --text "Applied drop-oldest poli
                 </p>
                 <pre
                   id="data-command"
-                ><code class="language-bash">leaf data set ./review queue-metrics --file ./metrics.json</code></pre>
+                ><code class="language-bash">leaf data set ./review queue-metrics &lt; ./metrics.json</code></pre>
                 <p id="change-commands-reading">
                   Here, the declared source <code>queue-metrics</code> receives the
                   complete value in <code>metrics.json</code>. Saving HTML changes the
@@ -2648,8 +2648,8 @@ flowchart TD
               <h2>Data lifetime</h2>
               <p id="data-survives-lede" class="gist">
                 Accepted events, external data, and unsent drafts survive closing a tab
-                or restarting the server. While the status says a connection is lost or
-                an update is not through yet, keep its tab open until it is accepted.
+                or restarting the server. While the page says that something is waiting
+                to send, keep its tab open until it is accepted.
               </p>
               <table id="data-survives-table" class="site-matrix gist">
                 <thead>

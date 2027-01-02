@@ -171,7 +171,7 @@ what stays open, leaving intermediate back-and-forth to the originals.
 Record outcomes on the page too, then run:
 
 ```bash
-leaf thread summarize <page> --from <first-message-id> --through <last-message-id> --file summary.md
+leaf thread summarize <page> --from <first-message-id> --through <last-message-id> < summary.md
 ```
 
 Summaries stay as written when an underlying message is edited or withdrawn, so

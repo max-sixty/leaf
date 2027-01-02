@@ -12,7 +12,7 @@ import { Cause, Duration, Effect } from "effect";
 import * as parse5 from "parse5";
 import { BROWSER_EXECUTABLE_VAR } from "../../../../server/platform/env.ts";
 import { errorMessage } from "../../../../server/platform/refusals.ts";
-import { shellQuote } from "../../../../server/platform/util.ts";
+import { shellJoin } from "../../../../server/platform/util.ts";
 import { spliceText } from "../../../../server/serving/delivery.ts";
 import { escapeHtml, htmlElements } from "../../../../server/source/html.ts";
 import { armEnvironment, JUDGE_MODELS } from "../../lib/arms.ts";
@@ -527,13 +527,11 @@ export const judgePages = Effect.fn("evalPages.judgePages")(function* <Verdict>(
       ).filter(([, extra]) => extra.length > 0),
     );
     const instructions = judgeInstructions({
-      command: [
+      command: shellJoin(
         "/usr/bin/env",
         ...Object.entries(env).map(([key, value]) => `${key}=${value}`),
         ...command,
-      ]
-        .map(shellQuote)
-        .join(" "),
+      ),
       config,
       evidence,
       addresses,

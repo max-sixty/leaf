@@ -400,22 +400,18 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
   }
 
   // A revision can fold the passage the user points at, as a review's next round folds the
-  // one before it, or the line at the window's top. One of them opens where they are, and
-  // what they weren't reading stays folded. So does a question they have answered: they are
-  // done with its options, and its fold names the one they picked.
+  // one before it. It opens where they are, and the rest stays folded. So does a question
+  // they have answered, since its fold names their pick, and the line at the window's top,
+  // which says where the page stands rather than that they are still reading it: a round
+  // of work that is over would open again in front of them.
   async function restoreThroughRevision(
     { pointed, ...view }: CapturedView & { pointed: ReadingPlace | null },
     currentIntent: UserIntent,
   ) {
-    const [read] = [pointed, view.page].flatMap((page) => {
-      const folded = page && foldedPassage(page);
-      return folded && !inAnsweredQuestion(get, folded.widget ?? folded.words)
-        ? [{ page, folded }]
-        : [];
-    });
-    if (!read) return restoreView(view, currentIntent);
-    const { page, folded } = read;
-    const reading = { ...view, page };
+    const folded = pointed && foldedPassage(pointed);
+    if (!folded || inAnsweredQuestion(get, folded.widget ?? folded.words))
+      return restoreView(view, currentIntent);
+    const reading = { ...view, page: pointed };
     const shown = folded.words && reveal(folded.words, currentIntent);
     restoreView(reading, currentIntent);
     // A widget draws what opens in it, such as a tab's view, after the reveal returns.

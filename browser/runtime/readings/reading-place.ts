@@ -49,8 +49,7 @@
  * So a revision also takes the passage under the pointer, or the one a surface they are on
  * is about (`pointedPassage`), and where it folds that, opens it and keeps it as their
  * place, unless they have answered the question it is in (features/question-view.js,
- * `inAnsweredQuestion`). Where it doesn't, the place above stands, wherever the pointer
- * rests.
+ * `inAnsweredQuestion`). Otherwise the place above stands, and opens nothing.
  *
  * `capturePlace` reads one, of the page or of a reading region, and `restorePlace` returns
  * the user to it. The live nodes in one are held weakly, so a revision that replaces them
@@ -928,11 +927,10 @@ export function pointedPassage(page: ReadingPlace | null): ReadingPlace | null {
 }
 /** What a revision folded of the words a place names, for its caller to open: the element
  *  holding them, or the widget to ask for them where it holds them undrawn. Null where the
- *  page shows them, where nothing can open them or its widget's data holds them no more,
- *  and for a page left at its top. */
+ *  page shows them, and where nothing can open them or its widget's data holds them no
+ *  more. */
 export function foldedPassage(view: ReadingPlace) {
-  if (!view.quote || view.start) return null;
-  if (focusedPlace(view) || drawnPlace(view[DRAWN_PLACE])) return null;
+  if (!view.quote) return null;
   const anchor = { ...view, quote: view.quote, element: view.element ?? null };
   const at = resolveAnchor(anchor);
   const [words] = targetSegments(at);

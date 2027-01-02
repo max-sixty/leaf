@@ -1116,12 +1116,12 @@ const threeQuestions = (settled = "", marked = "") =>
     ).join("") + '<div style="height: 1400px"></div>',
   );
 
-for (const { name, answers, marked, pointed = false, opens = false } of [
+for (const { name, answers, marked, pointed = true, opens = false } of [
   { name: "answered on the page", answers: true },
   {
-    name: "answered on the page, under the pointer",
+    name: "answered on the page, at the window's top",
     answers: true,
-    pointed: true,
+    pointed: false,
   },
   { name: "answered in chat", answers: false, marked: " selected" },
   { name: "not answered", answers: false, opens: true },
@@ -1178,6 +1178,49 @@ for (const { name, answers, marked, pointed = false, opens = false } of [
       await standing();
     },
   );
+
+test(
+  "a round of work folded once it is over stays folded for someone scrolled into it",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const round = (at: number) =>
+      `<h2>Round ${at}</h2>` +
+      Array.from(
+        { length: 20 },
+        (_, i) =>
+          `<p id="r${at}-${i}">Round ${at}, point ${i}: what each side asks.</p>`,
+      ).join("");
+    const over = (at: number) =>
+      `<details id="round-${at}"><summary>Round ${at}</summary>${round(at)}</details>`;
+    const end = '<div style="height: 900px"></div>';
+    const served = await serve(review(`${round(1)}${end}`));
+    await openPage(page, served.baseUrl);
+    await resized(page, 1000, 800);
+    for (const at of [1, 2]) {
+      // The window's top cuts one of the round's lines as the next round folds it.
+      await page.mouse.move(4, 400);
+      const top = (await page.locator(`#r${at}-8`).boundingBox())!.y;
+      await page.mouse.wheel(0, top + 10);
+      await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(0);
+      await scrollSettled(page);
+      await served.publish(
+        at + 1,
+        review(
+          `${round(at + 1)}${Array.from({ length: at }, (_, i) => over(at - i)).join("")}${end}`,
+        ),
+        `open round ${at + 1}`,
+      );
+      await waitForRevision(page, at + 1);
+      await rendered(page);
+      await expect(page.locator("details[open]")).toHaveCount(0);
+      await expect(page.locator("details")).toHaveCount(at);
+    }
+    await page.reload();
+    await waitUntilReady(page);
+    await expect(page.locator("details")).toHaveCount(2);
+    await expect(page.locator("details[open]")).toHaveCount(0);
+  },
+);
 
 const between = Array.from(
   { length: 8 },

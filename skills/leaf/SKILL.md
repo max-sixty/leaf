@@ -225,8 +225,10 @@ status line (`references/harnesses.md`, "Background sessions").
 
 Then end your turn. Your harness watches every page this session holds and delivers
 input mid-turn or by waking an idle session, so hold the turn with `leaf wait` or `leaf
-server run` only if Leaf says to. Once the user is done with it, run
-`leaf page close <page>` (`references/page-checkpoints.md`, "Ending").
+server run` only if Leaf says to. Leave the page up when its work is finished, even after
+"that's all for this one", because closing it kills the link the user may come back to.
+Close it only when they ask for the page itself to go (`references/page-checkpoints.md`,
+"Ending").
 
 ## Respond to input
 

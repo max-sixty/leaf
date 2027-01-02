@@ -141,11 +141,11 @@ revision; an invalid save leaves the previous revision live and reports the erro
 state and the browser. Only Leaf writes revisions and version mappings.
 
 For work that outlasts this turn, open a task and update its line whenever your phase
-changes (in the same command as the work), and end the task when its work ends:
+changes, and end the task when its work ends:
 
 ```bash
 leaf task create <page> page --title "Add a glossary" --status running --text "Drafting glossary entries"
-leaf task status <page> <task> running --text "Checking links in Firefox" && <command>
+leaf task status <page> <task> running --text "Checking links in Firefox"
 leaf task status <page> <task> done --text "<where the result is>"
 ```
 
@@ -232,6 +232,12 @@ User input arrives as a delivery whose `handling` clauses state how to answer an
 commands to run—start there, and open any conditional reference under **Continue after
 input** that applies. Continue on the existing page without re-initializing or re-handing
 over.
+
+The user is at the page, so a permission prompt in the terminal holds up the answer they
+are waiting for. Claude Code shows none for a Bash call that is a single `leaf` command
+with the page's path written out, nor for the Edit tool on the page's files. It shows one
+for a call with a variable, a `cd`, `sed` or Python. To save time, make several calls in
+one step instead of joining them.
 
 Settle an answer the user gave in chat or another thread before starting the work it
 triggers (`references/authoring-revisions.md`, "Honor user state").

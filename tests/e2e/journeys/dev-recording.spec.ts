@@ -167,7 +167,7 @@ test("probe --animations reports a shadow root's transitions and a page's web an
   // An in-page link's arrival tints its destination (dom/motion.ts, `backgroundFlash`).
   const arriving = await animations(
     "deploy-config",
-    "click:a[href='#dc-editor:values-production:8']",
+    "click:a[href='#dc-editor:values-production:10']",
   );
   const tint = arriving.find((item) => item.kind === "web");
   expect(tint?.inputs).toBeGreaterThan(0);

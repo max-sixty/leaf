@@ -189,6 +189,7 @@ where a package answers with the browser's own call instead.
 | Whose turn a thread is, where it stands and its leading record's word                                      | `records/thread/workflow.js` `threadLeading`                                              |
 | A thread's word, which Threads states as its status                                                        | `records/thread/workflow.js` `threadWord`                                                 |
 | What a thread's margin entry and Page Map row say of it: its line, turn and receipt                        | `features/margin-model.js` `threadMarks`                                                  |
+| The symbol and word an item wears in the margin and the Page Map                                           | `features/margin-model.js` `itemFace`                                                     |
 | A tooltip's face, place and waits, and the words a control's box cuts short                                | `shared/tooltip.js` `tooltip`, `placedTip`, `titleWhereCut`                               |
 | What a tooltip asks of the page: whether it may open, and the keys that press its control                  | `shared/tooltip.js` `TooltipReading`                                                      |
 | The place a link into the page names, and what the card it opens shows                                     | `annotations/place-preview.js` `linkedPlace`, `readPlace`                                 |

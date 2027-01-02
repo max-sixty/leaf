@@ -1838,16 +1838,11 @@
   .lf-fp-view[data-lf-route="work-list"] {
     scrollbar-gutter: stable;
   }
-  .lf-fp-work-list {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .lf-fp-work-item {
-    display: block;
-  }
-  .lf-fp-work-line {
-    grid-template-columns: [lead] auto [main] minmax(0, 1fr) [end] auto;
-    /* Two lines fit a finger's row, so an answer arriving under a title moves nothing. */
-    @media (pointer: coarse) {
+  /* Each line ends where its own words do, so the list shares no columns (`.lf-rows`)
+     among them. Two lines fit a finger's row, so an answer arriving under a title moves
+     nothing. */
+  @media (pointer: coarse) {
+    .lf-fp-work-line {
       padding-block: 4px;
     }
   }

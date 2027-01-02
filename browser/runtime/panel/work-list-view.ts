@@ -363,7 +363,7 @@ export const workListView = <Msg>(
     thread,
     messages,
   }));
-  const list = h.div.key("list").class("lf-fp-work-list lf-rows lf-rows-group");
+  const list = h.div.key("list").class("lf-fp-work-list lf-rows-group");
   return h.div
     .key("work-list")
     .class("lf-fp-work")

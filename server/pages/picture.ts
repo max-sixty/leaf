@@ -1,108 +1,45 @@
 /**
  * Picture a drawing comment as the user saw it: validates the comment and its
  * drawing, captures the revision snapshot frozen through `comment.seq`, serves
- * it over an ephemeral preview `PageServer`, and renders the cropped PNG via
- * `PictureBrowser`.
+ * it over an ephemeral preview `PageServer`, and renders the cropped PNG in the host's
+ * browser.
  */
-import {
-  Context,
-  Data,
-  Effect,
-  FileSystem,
-  Layer,
-  Path,
-  type PlatformError,
-  Predicate,
-} from "effect";
+import { Effect, type FileSystem, Path, type PlatformError, Predicate } from "effect";
 import type { HttpServerError } from "effect/http";
 import type { Presence } from "../agents/presence";
 import type { FileLockError, LockTimeoutError } from "../platform/file-lock";
 import { launchBrowser } from "../platform/playwright";
 import { RefusedError } from "../platform/refusals";
 import { readEvents } from "../records/events";
-import { capturePicture } from "../render/picture";
+import {
+  type CapturePictureOptions,
+  type CapturePictureResult,
+  capturePicture,
+} from "../render/picture";
 import { type PageRouteServices, startPageServer } from "../serving/page-server";
 import type { ServingRuntime } from "../serving/runtime";
 import { loadRevision } from "../source/revisions";
 import { canonicalPath } from "../storage/files";
-import { StateHome } from "../storage/state-home";
+import type { StateHome } from "../storage/state-home";
 import { capturePageSnapshot } from "./snapshot";
 
-export class PictureBrowserError extends Data.TaggedError("PictureBrowserError")<{
-  readonly kind: "no-browser" | "failed";
-  readonly message: string;
-}> {}
+type DrawPicture = (
+  url: string,
+  options: CapturePictureOptions,
+) => Effect.Effect<
+  CapturePictureResult,
+  RefusedError,
+  FileSystem.FileSystem | Path.Path | StateHome
+>;
 
-export interface PictureRenderRequest {
-  readonly pageDir: string;
-  readonly url: string;
-  readonly messageId: string;
-  readonly revision: number;
-  readonly viewport: readonly [width: number, height: number];
-  readonly colorScheme: "light" | "dark";
-  readonly anchorElement: string | undefined;
-}
-
-interface PictureBrowserService {
-  readonly renderPicture: (
-    request: PictureRenderRequest,
-  ) => Effect.Effect<string, PictureBrowserError>;
-}
-
-export class PictureBrowser extends Context.Service<
-  PictureBrowser,
-  PictureBrowserService
->()("leaf/server/pages/PictureBrowser") {
-  /**
-   * Live Playwright implementation launching a host browser lazily only when
-   * `renderPicture` is invoked and delegating ink capture to `server/render/picture.ts`.
-   */
-  static readonly liveLayer: Layer.Layer<
-    PictureBrowser,
-    never,
-    FileSystem.FileSystem | Path.Path | StateHome
-  > = Layer.effect(
-    PictureBrowser,
-    Effect.gen(function* () {
-      const deps = yield* Effect.context<
-        FileSystem.FileSystem | Path.Path | StateHome
-      >();
-      const provideDeps = Effect.provideContext(deps);
-
-      return PictureBrowser.of({
-        renderPicture: (request) =>
-          Effect.scoped(
-            Effect.gen(function* () {
-              const { browser } = yield* launchBrowser({ engine: "chromium" }).pipe(
-                Effect.mapError(
-                  (err) =>
-                    new PictureBrowserError({
-                      kind: "no-browser",
-                      message: err.message,
-                    }),
-                ),
-              );
-              const result = yield* capturePicture(browser, request.url, {
-                pageDir: request.pageDir,
-                message: request.messageId,
-                revision: request.revision,
-                anchorElement: request.anchorElement ?? "",
-                viewport: request.viewport,
-                scheme: request.colorScheme,
-              });
-              if (!result.ok) {
-                return yield* new PictureBrowserError({
-                  kind: "failed",
-                  message: result.error,
-                });
-              }
-              return result.file;
-            }),
-          ).pipe(provideDeps),
-      });
-    }),
+const drawPicture: DrawPicture = (url, options) =>
+  launchBrowser({ engine: "chromium" }).pipe(
+    Effect.mapError(
+      (err) => new RefusedError({ reason: `no picture: ${err.message}` }),
+    ),
+    Effect.flatMap(({ browser }) => capturePicture(browser, url, options)),
+    Effect.scoped,
   );
-}
 
 interface PictureResult {
   readonly file: string;
@@ -110,11 +47,12 @@ interface PictureResult {
 
 /**
  * Capture and render the drawing in comment `message` over its revision as it
- * stood at `comment.seq`, returning the output PNG path.
+ * stood at `comment.seq`, returning the output PNG path. A test passes its own `draw`.
  */
 export const cmdPicture = Effect.fn("picture.cmdPicture")(function* (
   pageDir: string,
   message: string,
+  draw: DrawPicture = drawPicture,
 ): Effect.fn.Return<
   PictureResult,
   | RefusedError
@@ -122,10 +60,9 @@ export const cmdPicture = Effect.fn("picture.cmdPicture")(function* (
   | LockTimeoutError
   | HttpServerError.ServeError
   | PlatformError.PlatformError,
-  PageRouteServices | ServingRuntime | Presence | StateHome | PictureBrowser
+  PageRouteServices | ServingRuntime | Presence | StateHome
 > {
   const pathService = yield* Path.Path;
-  const browser = yield* PictureBrowser;
   const canonicalDir = yield* canonicalPath(pageDir);
 
   const events = yield* readEvents(canonicalDir);
@@ -146,7 +83,7 @@ export const cmdPicture = Effect.fn("picture.cmdPicture")(function* (
   const anchorElement =
     comment.anchor !== undefined && Predicate.isString(comment.anchor.element)
       ? comment.anchor.element
-      : undefined;
+      : "";
 
   const loaded = yield* loadRevision(canonicalDir, revision, events);
   const snapshot = yield* capturePageSnapshot(
@@ -160,32 +97,26 @@ export const cmdPicture = Effect.fn("picture.cmdPicture")(function* (
     },
   );
 
-  const file = yield* Effect.scoped(
+  return yield* Effect.scoped(
     Effect.gen(function* () {
       const preview = yield* startPageServer({
         snapshot: snapshot.source,
         host: "127.0.0.1",
         port: 0,
       });
-      return yield* browser
-        .renderPicture({
-          pageDir: canonicalDir,
-          url: preview.url,
-          messageId: message,
-          revision,
-          viewport: drawing.viewport,
-          colorScheme: drawing.scheme,
-          anchorElement,
-        })
-        .pipe(
-          Effect.mapError((err) =>
-            err.kind === "no-browser"
-              ? new RefusedError({ reason: `no picture: ${err.message}` })
-              : new RefusedError({ reason: `message ${message}: ${err.message}` }),
-          ),
-        );
+      const drawn = yield* draw(preview.url, {
+        pageDir: canonicalDir,
+        message,
+        revision,
+        anchorElement,
+        viewport: drawing.viewport,
+        scheme: drawing.scheme,
+      });
+      if (!drawn.ok)
+        return yield* new RefusedError({
+          reason: `message ${message}: ${drawn.error}`,
+        });
+      return { file: drawn.file };
     }),
   );
-
-  return { file };
 });

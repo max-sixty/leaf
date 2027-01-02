@@ -384,12 +384,12 @@ it.layer(PageExportLayer, {
           assert.strictEqual((yield* again).exitCode, 0);
           yield* write(title);
         }
-        const edited = (yield* fs.readFileString(output)).replace(
-          "Second title",
-          "The user's title",
-        );
+        const copy = yield* fs.readFileString(output);
+        yield* fs.writeFileString(output, `${copy.replaceAll("\n", "\r\n")}\r\n`);
+        assert.strictEqual((yield* again).exitCode, 0);
+        const edited = copy.replace("Second title", "The user's title");
         for (const [theirs, said] of [
-          [edited, "- Second title</h1>\n+ The user's title</h1>\n\n"],
+          [edited, "was edited after Leaf exported it from revision 2"],
           ["<p>A page of the user's own</p>", "isn't a copy Leaf made"],
         ] as const) {
           yield* fs.writeFileString(output, theirs);

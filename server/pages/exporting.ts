@@ -7,9 +7,8 @@
  * (`staticDocument`).
  *
  * People open a copy and edit its words, so every copy ends in a digest of itself
- * (`sealed`), and an export replaces only a file that still matches its own.
+ * (`sealOf`), and an export replaces only a file that still matches its own.
  */
-import { diffArrays } from "diff";
 import {
   Effect,
   FileSystem,
@@ -792,31 +791,28 @@ const staticDocument = Effect.fn("exporting.staticDocument")(function* (options:
 });
 
 const SEALED = "<!--leaf-export ";
-const keepingBom = new TextDecoder("utf-8", { ignoreBOM: true });
 
-const sealOf = (text: string): string =>
-  `${SEALED}${sha256Digest(textEncoder.encode(text))}-->`;
+/** The digest a copy ends in, of its text before it. An editor's ordinary save keeps the
+ *  digest, since it may change the line endings or drop the byte order mark. */
+const sealOf = (html: string): string => {
+  const text = html.replace(/^\uFEFF/, "").replaceAll("\r\n", "\n");
+  return `${SEALED}${sha256Digest(textEncoder.encode(text))}-->`;
+};
 
-/** An export's text: a UTF-8 BOM, so local HTML files open with UTF-8 encoding, and last
- *  a digest of all before it. */
-const sealed = (html: string): string => `\uFEFF${html}${sealOf(`\uFEFF${html}`)}`;
-
-/** What an edit changed in a copy's body, as `-` and `+` lines of markup. */
-const bodyChanges = (exported: string, edited: string): string => {
-  const [was, is] = [exported, edited].map((html) =>
-    html
-      .slice(html.indexOf("<body"))
-      .replace(/<(script|style)\b[^]*?<\/\1>/g, "")
-      .split(/(?<=>)/)
-      .map((piece) => piece.replace(/\s+/g, " ").trim())
-      .filter(Boolean),
+/** Why an export may not replace `file`, or null where it's a copy as Leaf wrote it. */
+const whyKept = (path: string, file: Uint8Array): string | null => {
+  if (file.length === 0) return null;
+  const text = Result.getOrElse(decodeUtf8Strict(file), () => "");
+  const at = text.lastIndexOf(SEALED);
+  if (at < 0)
+    return `${path} isn't a copy Leaf made, and an export would replace it. Name another file, or move that one away first.`;
+  const html = text.slice(0, at);
+  if (text.slice(at).trimEnd() === sealOf(html)) return null;
+  const revision = /<meta name="lf-revision" content="(\d+)"/.exec(html)?.[1];
+  return (
+    `${path} was edited after Leaf exported it${revision ? ` from revision ${revision}` : ""}, and an export would lose that. ` +
+    "Find what the edit changed in the file's <body>, bring it into the page's source, rename the edited file beside itself, and export again."
   );
-  // An edit that touches this much, such as a formatter's, has no short account.
-  return (diffArrays(was!, is!, { maxEditLength: 500 }) ?? [])
-    .flatMap(({ added, removed, value }) =>
-      added || removed ? value.map((piece) => `${added ? "+" : "-"} ${piece}`) : [],
-    )
-    .join("\n");
 };
 
 export interface ExportResult {
@@ -852,7 +848,8 @@ export const cmdExport = Effect.fn("exporting.cmdExport")(function* (
   const canonicalDir = yield* canonicalPath(pageDir);
   const asked = options?.version;
 
-  if ((yield* statIfExists(outPath))?.type === "Directory") {
+  const there = yield* statIfExists(outPath);
+  if (there?.type === "Directory") {
     return yield* new RefusedError({
       reason: `${outPath} is a directory; name the file to write`,
       exitCode: 2,
@@ -873,40 +870,6 @@ export const cmdExport = Effect.fn("exporting.cmdExport")(function* (
     {},
     (tx) => Effect.succeed(tx.events),
   );
-  const render = Effect.fnUntraced(function* (
-    revision: number,
-    version: number | null,
-    interactive: boolean,
-  ) {
-    const url = version === null ? "/" : `/${versionDocument(version)}`;
-    const loaded = yield* loadRevision(canonicalDir, revision, rawEvents);
-    const document = loaded.reading.document;
-    if (document.samples.length > 0) {
-      return yield* new RefusedError({
-        reason:
-          "Live samples need a server, so a page that declares one cannot be exported.",
-      });
-    }
-
-    const executing = yield* runtime.executing(loaded.artifact, canonicalDir);
-    const snapshot = yield* capturePageSnapshot(canonicalDir, document, revision, {
-      url,
-      executing,
-      process: false,
-      log: pageLog(rawEvents),
-      data: yield* pageData(canonicalDir, document, executing.registry),
-      events: rawEvents,
-    });
-    return yield* (interactive ? exportDocument : staticDocument)({
-      executing,
-      document,
-      state: snapshot.state,
-      revision,
-      version,
-      dataResources: snapshot.dataResources,
-    });
-  });
-
   const stamped = [...versionRevisions(rawEvents)].sort(([a], [b]) => a - b);
   const revision =
     asked === undefined ? active : stamped.find(([version]) => version === asked)?.[1];
@@ -917,36 +880,59 @@ export const cmdExport = Effect.fn("exporting.cmdExport")(function* (
     });
   }
   const version = asked ?? stamped.findLast(([, at]) => at === revision)?.[0] ?? null;
+  const kept =
+    there?.type === "File" ? whyKept(outPath, yield* fs.readFile(outPath)) : null;
+  if (kept !== null) return yield* new RefusedError({ reason: kept });
+  const url = version === null ? "/" : `/${versionDocument(version)}`;
 
-  const there = yield* statIfExists(outPath);
-  if (there?.type === "File" && there.size > 0n) {
-    const file = keepingBom.decode(yield* fs.readFile(outPath));
-    if (!file.includes(SEALED)) {
-      return yield* new RefusedError({
-        reason: `${outPath} isn't a copy Leaf made, and an export would replace it. Name another file, or move that one away first.`,
-      });
-    }
-    const copy = file.slice(0, file.lastIndexOf(SEALED));
-    if (file !== copy + sealOf(copy)) {
-      const from = Number(/<meta name="lf-revision" content="(\d+)"/.exec(copy)?.[1]);
-      const changes = yield* render(from, null, copy.includes(" data-lf-export>")).pipe(
-        Effect.map((html) => bodyChanges(html, copy)),
-        Effect.catchTag("RefusedError", () => Effect.succeed("")),
-      );
-      return yield* new RefusedError({
-        reason:
-          `${outPath} was edited after Leaf exported it, and an export would lose that. ` +
-          (changes === ""
-            ? "To see what changed, compare it with an export to another file. "
-            : `What changed in its body:\n\n${changes}\n\n`) +
-          "Bring that into the page's source, move the edited file away, and export again.",
-      });
-    }
+  const loaded = yield* loadRevision(canonicalDir, revision, rawEvents);
+  const document = loaded.reading.document;
+  if (document.samples.length > 0) {
+    return yield* new RefusedError({
+      reason:
+        "Live samples need a server, so a page that declares one cannot be exported.",
+    });
   }
 
-  const html = yield* render(revision, version, options?.runtime === true);
+  const executing = yield* runtime.executing(loaded.artifact, canonicalDir);
+  const filteredLog = pageLog(rawEvents);
+  const filteredData = yield* pageData(canonicalDir, document, executing.registry);
+
+  const snapshot = yield* capturePageSnapshot(canonicalDir, document, revision, {
+    url,
+    executing,
+    process: false,
+    log: filteredLog,
+    data: filteredData,
+    events: rawEvents,
+  });
+
+  const html =
+    options?.runtime === true
+      ? yield* exportDocument({
+          executing,
+          document,
+          state: snapshot.state,
+          revision,
+          version,
+          dataResources: snapshot.dataResources,
+        })
+      : yield* staticDocument({
+          executing,
+          document,
+          state: snapshot.state,
+          revision,
+          version,
+          dataResources: snapshot.dataResources,
+        });
+
   yield* fs.makeDirectory(pathService.dirname(outPath), { recursive: true });
-  const full = textEncoder.encode(sealed(html));
+  // Prepend a UTF-8 BOM so local HTML files open with UTF-8 encoding.
+  const bom = new Uint8Array([0xef, 0xbb, 0xbf]);
+  const bodyBytes = textEncoder.encode(html + sealOf(html));
+  const full = new Uint8Array(bom.byteLength + bodyBytes.byteLength);
+  full.set(bom, 0);
+  full.set(bodyBytes, bom.byteLength);
   yield* fs.writeFile(outPath, full);
 
   return {

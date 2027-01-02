@@ -102,7 +102,8 @@
 
    One act of the user's can record many gestures, as Accept all does, one for each
    change. ⌘Z takes back those of them that still stand in one press, by the act's own
-   words, and goes to the first where none is in view; an exact control still takes back
+   words and how many it takes, whichever of them the agent has written into the page,
+   and goes to the first where none is in view; an exact control still takes back
    the one it names. The tab that made the act knows which they are (`act`), and another
    takes them back one at a time.
 
@@ -616,6 +617,15 @@ function settleActionWords(
   else clearDraft(ctx);
 }
 
+/** Once the log holds `event`, an action of the user's on a widget, the words an undo took
+ *  back from the same verb there have their replacement and stop waiting, unless the user
+ *  has taken `event` back too. */
+export function settleReplaced(get: AtomRead, event: UndoEvent) {
+  const words = actionWrote(get, event);
+  if (words && !get(undoneAtom).has(event.id))
+    undoneDrafts(words.ctx).forEach(clearDraft);
+}
+
 // Is any of the destination visible past the chrome at rest?
 const seen = (where: Element | Range | null | undefined) => {
   const holder = where && placeHolder(where);
@@ -676,7 +686,7 @@ function takeableWith(get: AtomRead) {
     ...discarded.map(({ attempt }) => attempt),
   ]);
 }
-// Kept by the tab while its gesture can still be taken back.
+// Kept by the tab while its gesture, or another of its act's, can still be taken back.
 const GestureFacts = Schema.Struct({
   resolution: Schema.optional(Schema.Boolean),
   wrote: Schema.optional(
@@ -686,8 +696,11 @@ const GestureFacts = Schema.Struct({
       payload: Schema.optional(Schema.Unknown),
     }),
   ),
-  // The act of the user's that made this gesture with others, and its words.
-  act: Schema.optional(Schema.Struct({ id: Schema.String, says: Schema.String })),
+  // The act of the user's that made this gesture with others, in the words either side of
+  // how many it made, as in "Accepted 4 suggested changes".
+  act: Schema.optional(
+    Schema.Struct({ id: Schema.String, did: Schema.String, what: Schema.String }),
+  ),
 });
 type GestureFacts = typeof GestureFacts.Type;
 const gestures = tabEntry({
@@ -702,13 +715,21 @@ const gestureOf = (get: AtomRead, { attempt }: { attempt?: string | undefined })
   attempt === undefined ? undefined : get(gestures)[attempt];
 function retainGesture(made: string | readonly string[], facts: GestureFacts) {
   const live = takeableWith(readAtom);
-  const stands = ([held]: [string, unknown]) => !live || live.has(held);
-  updateGestures((kept) => ({
-    ...Object.fromEntries(Object.entries(kept).filter(stands)),
-    ...Object.fromEntries(
-      [made].flat().map((attempt) => [attempt, { ...kept[attempt], ...facts }]),
-    ),
-  }));
+  updateGestures((kept) => {
+    const acts = new Set(
+      Object.entries(kept).flatMap(([held, { act }]) =>
+        act && live?.has(held) ? [act.id] : [],
+      ),
+    );
+    const stands = ([held, { act }]: [string, GestureFacts]) =>
+      !live || live.has(held) || (act && acts.has(act.id));
+    return {
+      ...Object.fromEntries(Object.entries(kept).filter(stands)),
+      ...Object.fromEntries(
+        [made].flat().map((attempt) => [attempt, { ...kept[attempt], ...facts }]),
+      ),
+    };
+  });
 }
 // What a discard was an edit of: a rewrite's message by its words, as taking a
 // rewrite back says it, else the element its box stood in, as an action's undo names
@@ -773,14 +794,16 @@ const newestLogged = (get: AtomRead) => {
   );
 };
 // That gesture where this document can take it back: one the server lists, or a message in
-// words, which it lists only while that is the newest.
+// words, which it lists only while that is the newest. Where the agent has written that
+// gesture into the page, the newest left of the act that made it stands for it.
 const logged = (get: AtomRead) => {
   const newest = newestLogged(get);
-  return newest &&
-    (MESSAGE_KINDS.has(newest.kind) ||
-      get(runtimeAtoms.undo).some(({ event }) => event.id === newest.id))
-    ? newest
-    : null;
+  if (!newest) return null;
+  const held =
+    MESSAGE_KINDS.has(newest.kind) ||
+    get(runtimeAtoms.undo).some(({ event }) => event.id === newest.id);
+  if (held) return newest;
+  return gestureOf(get, newest)?.act ? (wholeAct(get, newest)[0] ?? null) : null;
 };
 // The gestures a press takes with `event`, newest first: those of the act that made it
 // which the page can still take back (the header), else `event` alone.
@@ -796,11 +819,13 @@ const wholeAct = (get: AtomRead, event: UndoEvent): readonly UndoEvent[] => {
     ...get(runtimeAtoms.undo).map((candidate) => candidate.event),
   ].filter((one) => !undone.has(one.id) && gestureOf(get, one)?.act?.id === act.id);
 };
-// `event` by the words of its whole act, where the act still holds others.
+// `event` by the words of its whole act and how many of its gestures the press takes,
+// where the act still holds others.
 const namedByAct = (get: AtomRead, event: UndoEvent): UndoEvent => {
   const act = gestureOf(get, event)?.act;
-  return act && wholeAct(get, event).length > 1
-    ? ({ ...event, summary: act.says } as UndoEvent)
+  const held = wholeAct(get, event).length;
+  return act && held > 1
+    ? ({ ...event, summary: `${act.did} ${held} ${act.what}` } as UndoEvent)
     : event;
 };
 const heldNow = (get: AtomRead): Before => ({
@@ -1198,13 +1223,14 @@ const unsentLayer = Layer.effectDiscard(
         const unsent: NotSent[] = [];
         const resend = Effect.fnUntraced(function* (one: NotSent) {
           const { attempt, draft } = one;
-          const logged = own.events.some((each) => each.attempt === attempt);
+          const logged = own.events.find((each) => each.attempt === attempt);
           const standing = !logged && (yield* stands(draft!.ctx, draft!.words));
           if (standing && message(one) && !movedOn(own as ServedState, one))
             return void post(one.event as PendingCommand);
           if (standing) return void unsent.push(one);
           forget(attempt);
           settleSent(attempt);
+          if (logged) settleReplaced(read, logged as UndoEvent);
         });
         // Each comes back ahead of what its draft holds, so the last goes first.
         const giveBack = () => {

@@ -49,7 +49,7 @@ import { newAttempt } from "../state/storage.js";
 import { keepRefusedWords, settleSent } from "../records/draft-delivery.js";
 import { fromDraft } from "../records/drafts.js";
 import type { Answer, Sent } from "../records/pending/dispatch.js";
-import { notSent } from "../records/undo.js";
+import { notSent, settleReplaced } from "../records/undo.js";
 import { closeRewrite } from "../records/thread/message-edit.js";
 import { messageText } from "../records/thread/messages.js";
 import { WAITING_TO_SEND } from "../records/thread/workflow.js";
@@ -280,6 +280,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
                   Effect.andThen(
                     Effect.sync(() => {
                       settleSent(attempt);
+                      settleReplaced(read, accepted);
                       answer([attempt], accepted);
                     }),
                   ),

@@ -78,8 +78,14 @@ const { commandDispatchLayer } = await import("/runtime/records/pending/dispatch
 const { UndoKeys, undoLayer } = await import("/runtime/records/undo.js");
 const { markPagePresented } = await import("/runtime/readings/presentation.js");
 markPagePresented();
-const { Drafts, RESUME_WRITING, resumeWritingPlace, widgetDraft } =
-  await import("/runtime/records/drafts.js");
+const {
+  activeDraftRecord,
+  Drafts,
+  RESUME_WRITING,
+  resumeWritingPlace,
+  undoneDrafts,
+  widgetDraft,
+} = await import("/runtime/records/drafts.js");
 const { ResumeWritingKeys, writingResumeLayer } =
   await import("/runtime/records/draft-resume.js");
 const { AdvertisesKeys } = await import("/runtime/dom/keyboard/shown-keys.js");
@@ -1552,7 +1558,7 @@ test("revisions preserve unchanged paragraphs, merge non-conflicting edits acros
   assert.equal(app.bodyEl("walk").textContent?.trim(), "Saved words.");
 });
 
-test("undone saves wait across reload, stay out of Edit, re-typing saves, merge on resume, deduplicate double-undo, open LIFO, and rebase over undone prior saves", async (t) => {
+test("undone saves wait across reload, stay out of Edit, go once another is saved, re-typing saves, merge on resume, deduplicate double-undo, and rebase over undone prior saves", async (t) => {
   const app = await mountDraftApp(t, { email: "Open Monday." });
 
   // 1. Undone save waits across reload; Edit + leave (away/Escape/Save/Cancel) leaves it untouched; Resume opens & survives reload.
@@ -1588,7 +1594,7 @@ test("undone saves wait across reload, stay out of Edit, re-typing saves, merge 
   await app.pressTool("email", "save");
   assert.deepEqual(app.actionValues(), ["Open Tuesday.", "Open Tuesday."]);
 
-  // 2. Undone words stay out of next Edit, and typing in Edit leaves undone words to Resume writing.
+  // 2. Undone words stay out of next Edit, and saving another letter there lets them go.
   await app.undo();
   assert.equal(app.bodyEl("email").textContent?.trim(), "Open Monday.");
   const nextEd = await app.openEdit("email");
@@ -1596,10 +1602,7 @@ test("undone saves wait across reload, stay out of Edit, re-typing saves, merge 
   await app.write("email", "Open Monday. Ask for Mel.");
   await app.pressAway();
   assert.equal(app.actionValues().at(-1), "Open Monday. Ask for Mel.");
-  // The undone "Open Tuesday." is STILL waiting for Resume writing!
-  await app.resume();
-  assert.equal(app.editorEl("email")?.value, "Open Tuesday.");
-  await app.pressTool("email", "cancel");
+  assert.equal(resumeWritingPlace()?.context, undefined);
 
   // 3. Undone words typed again are saved.
   const retypeApp = await mountDraftApp(t, { email: "Open Monday" });
@@ -1657,19 +1660,26 @@ test("undone saves wait across reload, stay out of Edit, re-typing saves, merge 
     assert.equal(dupApp.actionValues().at(-1), newest);
   }
 
-  // 6. LIFO order: Resume writing opens each undone letter on its own, newest first.
-  const lifoApp = await mountDraftApp(t, { email: "Open Monday." });
+  // 6. A save taken back before the log has it lets nothing go: both letters wait, and
+  // Resume writing opens the newer.
+  const unsentApp = await mountDraftApp(t, { email: "Open Monday." });
   for (const words of ["Open Tuesday.", "Open Friday."]) {
-    await lifoApp.openEdit("email");
-    await lifoApp.write("email", words);
-    await lifoApp.pressTool("email", "save");
-    await lifoApp.undo();
+    await unsentApp.openEdit("email");
+    await unsentApp.write("email", words);
+    await unsentApp.pressTool("email", "save");
+    await unsentApp.undo();
+    unsentApp.setHoldEvents(true);
   }
-  for (const words of ["Open Friday.", "Open Tuesday."]) {
-    await lifoApp.resume();
-    assert.equal(lifoApp.editorEl("email")?.value, words);
-    await lifoApp.pressTool("email", "save");
-  }
+  await unsentApp.admitHeld();
+  await unsentApp.admitHeld();
+  assert.deepEqual(unsentApp.actionValues(), ["Open Tuesday.", "Open Friday."]);
+  const waiting = undoneDrafts(widgetDraft("email", "edit")).map(activeDraftRecord);
+  assert.deepEqual(waiting.map((words) => words?.text).sort(), [
+    "Open Friday.",
+    "Open Tuesday.",
+  ]);
+  await unsentApp.resume();
+  assert.equal(unsentApp.editorEl("email")?.value, "Open Friday.");
 
   // 7. Rebase (`moveEditOver`): undone letters stand over what the save they began from replaced -> unmerged: [].
   const rebaseApp = await mountDraftApp(t, { email: "Open Monday." });
@@ -1931,8 +1941,7 @@ test("remote saves and separate unsent drafts: one undo restores the replaced le
   assert.equal(sepApp.editorEl("email")?.value, "Open Friday.");
   await sepApp.pressTool("email", "save");
   assert.equal(sepApp.bodyEl("email").textContent?.trim(), "Open Friday.");
-  await sepApp.resume();
-  assert.equal(sepApp.editorEl("email")?.value, "Open Tuesday.");
+  assert.equal(resumeWritingPlace()?.context, undefined);
 });
 
 test("unsent taken-back words and in-flight save words outlive their tab via pagehide storage recovery", async (t) => {

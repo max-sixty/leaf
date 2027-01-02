@@ -277,7 +277,7 @@ export const acceptAll = Layer.effectDiscard(
       // A selection in a suggestion would be made again from the words that stay, and
       // open the comment box.
       getSelection()?.removeAllRanges();
-      const act = { id: randomId(), says: "Accepted all suggested changes" };
+      const act = { id: randomId(), did: "Accepted", what: "suggested changes" };
       const made = open(read).flatMap(({ source }) => {
         const children = sourceNodeById(read, source.id)?.children ?? [];
         const attempt = newAttempt();

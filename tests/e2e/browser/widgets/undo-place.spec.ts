@@ -2,7 +2,13 @@
  *  whom it tells once the agent has written an answer into the data the rows draw or the
  *  widget's markup. */
 import type { Locator, Page } from "playwright/test";
-import { marginControl, saveSource, undo } from "../../harness/actions.ts";
+import {
+  appendComment,
+  marginControl,
+  openPanelThread,
+  saveSource,
+  undo,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage, type ServeFixture } from "../../harness/serve.ts";
 import {
@@ -133,18 +139,21 @@ test(
   { tag: ["@firefox", "@webkit"] },
   async ({ page, serve }) => {
     const count = 6;
-    const served = await serve(
+    const minutes = (open: number) =>
       leafPage(
         "Minutes",
         '<h1 id="t">Minutes</h1>' +
           Array.from(
             { length: count },
             (_, at) =>
-              `<p id="line-${at}">Item ${at}: the hall <lf-suggestion id="change-${at}"><lf-old>was</lf-old><lf-new>is ${at}</lf-new></lf-suggestion> booked.</p>`,
+              `<p id="line-${at}">Item ${at}: the hall ${at < open ? `<lf-suggestion id="change-${at}"><lf-old>was</lf-old><lf-new>is ${at}</lf-new></lf-suggestion>` : `is ${at}`} booked.</p>`,
           ).join(""),
-      ),
-    );
-    await openPage(page, served.url);
+      );
+    const served = await serve(minutes(count));
+    const root = await appendComment(served, "Who booked it?", {
+      anchor: { element: "t" },
+    });
+    await openPage(page, served.baseUrl);
     const accepted = page.locator('lf-suggestion[data-lf-state="accept"]');
     const acceptAll = async () =>
       sending(page, "the answers", async () =>
@@ -161,7 +170,7 @@ test(
     await undo(page);
     await expect(accepted).toHaveCount(0);
     await expect(page.locator(".lf-live")).toContainText(
-      "Undone: Accepted all suggested changes",
+      `Undone: Accepted ${count} suggested changes`,
     );
     await expect.poll(async () => (await logged("undo")).length).toBe(count);
 
@@ -179,6 +188,25 @@ test(
     await expect(page.locator('[data-lf-state="reject"]')).toHaveCount(0);
     await undo(page);
     await expect(accepted).toHaveCount(0);
+
+    // The agent writes in the last two, and the user resolves a thread and reopens it.
+    await acceptAll();
+    await expect(accepted).toHaveCount(count);
+    await saveSource(served, page, minutes(count - 2));
+    await expect(accepted).toHaveCount(count - 2);
+    await openPanelThread(page, root);
+    const controls = page.locator(".lf-fp-thread-controls");
+    await sending(page, "the resolution", () =>
+      controls.locator(".lf-resolve").click(),
+    );
+    await undo(page);
+    await expect(controls.locator(".lf-resolve")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await undo(page);
+    await expect(accepted).toHaveCount(0);
+    await expect(page.locator(".lf-live")).toContainText(
+      `Undone: Accepted ${count - 2} suggested changes`,
+    );
   },
 );
 

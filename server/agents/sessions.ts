@@ -304,9 +304,11 @@ export interface SessionsService {
     sessionId: string,
     owner: SessionOwner,
   ) => Effect.Effect<SessionLifecycle, LockedRecordError>;
+  /** `outlived` says that a subagent or fork of the session's works on from before. */
   readonly promptTurn: (
     sessionId: string,
     turnId?: string,
+    outlived?: boolean,
   ) => Effect.Effect<SessionLifecycle | null, LockedRecordError>;
   readonly stepTurn: (
     sessionId: string,
@@ -570,6 +572,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
           readonly running: boolean;
           readonly observedAt?: DateTime.Utc | undefined;
           readonly cut?: boolean | undefined;
+          readonly outlived?: boolean | undefined;
         },
       ): Effect.Effect<SessionLifecycle | null, PlatformError.PlatformError> =>
         Effect.gen(function* () {
@@ -597,9 +600,15 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
             if (record.turn.kind === "open" && record.turn.id === nextTurnId) {
               return record;
             }
+            const { outlivedTurns = [], ...rest } = record;
             return yield* writeLifecycleLocked(
               {
-                ...record,
+                ...rest,
+                ...(options.outlived && {
+                  outlivedTurns: isTurnCut(record)
+                    ? [...outlivedTurns, turnIdOf(record) ?? ""]
+                    : outlivedTurns,
+                }),
                 providerNamedTurns,
                 turn: { kind: "open", id: nextTurnId, openedAt: at },
               },
@@ -669,6 +678,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
       const promptTurn = Effect.fn("Sessions.promptTurn")(function* (
         sessionId: string,
         turnId?: string,
+        outlived?: boolean,
       ): Effect.fn.Return<SessionLifecycle | null, LockedRecordError> {
         return yield* withSessionLock(sessionId, () =>
           Effect.gen(function* () {
@@ -689,7 +699,11 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
                 },
               });
             }
-            return yield* advanceTurnLocked(sessionId, { turnId, running: true });
+            return yield* advanceTurnLocked(sessionId, {
+              turnId,
+              running: true,
+              outlived,
+            });
           }),
         );
       });
@@ -807,6 +821,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
             const updated = yield* advanceTurnLocked(sessionId, {
               turnId: options?.turnId,
               running: false,
+              observedAt: options?.endedAt,
               cut: options?.cut,
             });
             return updated !== null;

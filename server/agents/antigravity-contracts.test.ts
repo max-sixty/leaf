@@ -1345,6 +1345,8 @@ fs.appendFileSync(${JSON.stringify(callsFile)}, JSON.stringify({
               state: "busy",
               since: deskOpen,
             });
+            const past = harnesses.worksPast(AGY(sid), yield* DateTime.now);
+            assert.isTrue(yield* past);
             // A conversation it started asks the user to approve a command.
             yield* TestClock.adjust("2 seconds");
             row(

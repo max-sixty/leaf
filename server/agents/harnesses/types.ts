@@ -233,6 +233,11 @@ export interface HarnessRuntime {
     event: string,
     message: string,
   ) => Readonly<Record<string, unknown>>;
+  /** Whether a subagent or fork of the session's has worked on since its turn `ended`. */
+  readonly worksPast?: (
+    sessionId: string,
+    ended: DateTime.Utc,
+  ) => Effect.Effect<boolean>;
   readonly reconcileTurn?: (
     harness: HarnessInstance,
     payload: HookPayload,

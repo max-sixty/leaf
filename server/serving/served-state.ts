@@ -385,7 +385,7 @@ const ServedReading = named(
     ),
     cut_turns: doc(
       Schema.Array(Schema.String),
-      "The turns of the claimant's session that were cut short, whose starts hold nothing once a later turn has begun (`activity.startHolds`).",
+      "The turns of the claimant's session that were cut short and that no subagent or fork works past, whose starts hold nothing once a later turn has begun (`activity.startHolds`).",
     ),
     turn_opened: doc(
       NullableString,

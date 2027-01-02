@@ -713,7 +713,11 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
             turn,
             turn_closed: turnClosed,
             turn_cut: isTurnCut(session) || live.live_turn?.cut === true,
-            cut_turns: session?.cutTurns ?? [],
+            cut_turns: (session?.cutTurns ?? []).filter(
+              (cut) =>
+                (live.live_turn?.state ?? "idle") === "idle" ||
+                !session?.outlivedTurns?.includes(cut),
+            ),
             turn_opened: turnOpened,
             session_began:
               session !== null ? DateTime.formatIso(session.beganAt) : null,

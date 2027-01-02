@@ -147,7 +147,8 @@ is the agent's word that it has an item in hand. It ends when:
 - a `handoff` follows it, or a newer start on the item replaces it;
 - the turn that wrote it is cut short, by the user's interrupt or a request that failed.
   The session remembers each such turn (`cutTurns`), so a later prompt doesn't revive the
-  start;
+  start. Where a subagent or fork works on past the interruption (`worksPast`), the start
+  stands until the harness shows the session at rest;
 - the generation of the session that wrote it ends, or the process that ran a Claude Code
   or Antigravity conversation does, as when the user closes the terminal or a run that
   answered a comment is over. Neither a later generation under the same session id nor a

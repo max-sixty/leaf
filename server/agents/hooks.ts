@@ -407,7 +407,11 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
             const cwd = payload.cwd ?? null;
             unserved = yield* reconnect.serveAgain(hooked, startedMs, cwd);
           }
-          expected = yield* sessions.promptTurn(sid, turnId);
+          const last = expected?.turn;
+          const outlived =
+            last?.kind === "closed" &&
+            (yield* harnesses.worksPast(hooked, last.closedAt));
+          expected = yield* sessions.promptTurn(sid, turnId, outlived);
           if (expected === null || event === "TurnStart") return;
         }
 

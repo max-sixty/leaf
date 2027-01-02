@@ -302,6 +302,38 @@ const testClaudeCodeRegistryAndCoordinator = Effect.fnUntraced(function* ({
     yield* harnesses.liveTurn({ name: "claude-code", session: "s1", agent: "Claude" }),
   );
 
+  // A subagent works past the interruption and on through a later prompt, and through the
+  // dialogs of its turn. What the interrupted turn started stops once the session rests.
+  {
+    const page = yield* initPage(path.join(dir, "outlived"));
+    yield* claimSession(page, { id: "s-out" });
+    const at = (event: string, prompt: string) =>
+      TestClock.adjust("1 second").pipe(
+        Effect.andThen(hook("claude-code", event, "s-out", { prompt_id: prompt })),
+      );
+    const status = (is: string) =>
+      TestClock.adjust("1 second").pipe(Effect.andThen(setReg("s-out", is)));
+    const state = actOf(page).pipe(Effect.map((a) => a.own_tasks[0]!.state));
+    yield* status("busy");
+    yield* at("UserPromptSubmit", "t1");
+    yield* declareWork(page, "Checking results", { session: "s-out" });
+    yield* at("Interrupt", "t1");
+    yield* at("UserPromptSubmit", "t2");
+    assert.strictEqual(yield* state, "running");
+    yield* status("waiting");
+    yield* status("busy");
+    assert.strictEqual(yield* state, "running");
+    yield* at("Stop", "t2");
+    yield* at("UserPromptSubmit", "t3");
+    assert.strictEqual(yield* state, "running");
+    yield* at("Stop", "t3");
+    yield* status("idle");
+    assert.strictEqual(yield* state, "stalled");
+    yield* status("busy");
+    yield* at("UserPromptSubmit", "t4");
+    assert.strictEqual(yield* state, "stalled");
+  }
+
   // A session still listening after a failed request goes on with nothing until the user
   // says so, whether or not the agent had started what it took in. One whose turn the agent
   // ended is reminded of what it left.

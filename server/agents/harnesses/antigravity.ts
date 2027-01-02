@@ -684,6 +684,11 @@ export const makeAntigravityRuntime = (spawnObserved: SpawnObserved) =>
           : yield* idleTurn(sessionId, summary.updated);
       });
 
+    const worksPast = (sessionId: string): Effect.Effect<boolean> =>
+      Cache.get(summaryCache, sessionId).pipe(
+        Effect.map((summary) => summary?.hasActiveChild === true),
+      );
+
     const sessionName = (claim: {
       readonly id: string;
     }): Effect.Effect<string | null> =>
@@ -843,6 +848,7 @@ export const makeAntigravityRuntime = (spawnObserved: SpawnObserved) =>
       refreshFromEnv,
       owner,
       liveTurn,
+      worksPast,
       sessionName,
       sessionOpen,
       inputWakes,

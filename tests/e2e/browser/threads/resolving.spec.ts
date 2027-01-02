@@ -665,6 +665,20 @@ test("a resolved thread can be reopened", async ({ page, serve }) => {
   expect((await served.readEvents()).at(-1)?.kind).toBe("reopen");
 });
 
+test("⌘Z right after Reopen resolves the thread again", async ({ page, serve }) => {
+  const served = await serve(LONG_PAGE);
+  const root = await appendComment(served, "Is the title right?");
+  await served.postEvent({ kind: "resolve", thread: root });
+  await openPage(page, served.url);
+  await openPanelThread(page, root);
+  await sending(page, "reopen", () =>
+    page.locator(PANEL).locator(".lf-reopen").click(),
+  );
+  await expect(page.locator(PANEL_REPLY)).toBeFocused();
+  await undo(page);
+  await expect(page.locator(PANEL).locator(".lf-reopen")).toBeVisible();
+});
+
 test("r settles the thread shown for the element the user stands on", async ({
   page,
   serve,

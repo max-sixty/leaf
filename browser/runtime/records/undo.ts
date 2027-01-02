@@ -139,7 +139,7 @@
    between revisions, is ordered the same way, and no clock decides. Inside a freshly
    reopened, untouched editor for that same draft, or one emptied just now by a widget's
    send or by a message's that left the user in it (`keepsWriter`), or the reply box of a
-   thread that message started, ⌘Z is undo's rather than the box's (`untouchedBoxes`), so clicking back into a box whose words just
+   thread that message started or the user just reopened, ⌘Z is undo's rather than the box's (`untouchedBoxes`), so clicking back into a box whose words just
    vanished and pressing ⌘Z brings them back. Taking it back gives its words
    back to their draft, as taking a message back does, and puts the user in its box where
    Resume writing opens it, which is tinted (`takeDiscard`). Its notice, "Edit
@@ -765,7 +765,9 @@ const untouchedBoxes = (get: AtomRead): readonly KeyScopeAddress[] => {
       ? [event.ctx]
       : message
         ? [written?.ctx, written?.under]
-        : [wordsBox(get, event)];
+        : event.kind === "reopen"
+          ? [replyContext(event.thread)]
+          : [wordsBox(get, event)];
   return boxes.flatMap((ctx) => {
     const reading = ctx ? get(draftAtom(ctx)) : null;
     if (!ctx || (reading && !reading.sending)) return [];

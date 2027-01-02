@@ -1251,7 +1251,9 @@ test.describe("pin seating, folding, and controls", () => {
       const page = await openNewPage(browser, served.url, {
         viewport: { width: 1440, height: 900 },
       });
-      await expect(page.locator('.lf-question-bar[data-lf-for="eu-west-ask"]')).toBeVisible();
+      await expect(
+        page.locator('.lf-question-bar[data-lf-for="eu-west-ask"]'),
+      ).toBeVisible();
       await expect(rowFor(page, "eu-west-ask")).toHaveCount(0);
       await page.locator("#opt-rollback").click();
       await expectRailKind(page, "sent");

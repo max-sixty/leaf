@@ -9,9 +9,9 @@
  * new check advises until its author names one. Choosing the severity where a check
  * builds its finding, as a later change may be tempted to, lets a check refuse by
  * default without saying what it protects, and lets one code refuse at one door and
- * advise at another. The one exception is also the maintainer's choice: a key Leaf doesn't
- * know refuses a change to the page that declares it, and not a revision that already
- * stands (`checkSource`).
+ * advise at another. The exception is what an update of Leaf can break on a page nobody
+ * has changed, a declared key Leaf doesn't know or a script no browser could load: it
+ * refuses a change to the page, and not a revision that is already live (`checkSource`).
  */
 import {
   Clock,

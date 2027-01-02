@@ -77,7 +77,7 @@ import {
 } from "../lib/frame-pass.js";
 import { scrollLimit } from "../shared/scroll-range.js";
 import { isWithin } from "../lib/composed-tree.js";
-import { builtIn, viewSwitchers } from "../shared/shadow-tree.js";
+import { builtIn } from "../shared/shadow-tree.js";
 import {
   anchoringIsReady,
   fragmentAddress,
@@ -102,7 +102,6 @@ import {
   hasLandmark,
   leftPlace,
   pageReadingBlock,
-  pointedPassage,
   passageUndrawn,
   placeNode,
   placeOffset,
@@ -152,6 +151,7 @@ import {
 } from "../records/history.js";
 import { type AtomRead, stateOf } from "../base/state-atom.js";
 import { runtimeAtoms } from "../state/context.js";
+import type { SourceIndex } from "../state/page-source.js";
 import { applicationState } from "../state/semantic-state.js";
 import { tabValue } from "../state/storage.js";
 import type { UserInputsService } from "../dom/user-inputs.js";
@@ -399,21 +399,18 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
     });
   }
 
-  function captureBeforeRevision() {
-    const view = captureView();
-    return { ...view, pointed: pointedPassage(view.page), switchers: viewSwitchers() };
-  }
-
   // A revision can fold the passage the user points at, as a review's next round folds the
   // one before it, or the line at the window's top. One of them opens where they are, and
   // what they weren't reading stays folded. So does one moved to another view of a switcher
-  // they already had: opening it would take them off the view they are on.
+  // that `before`, the source the revision replaced, already had: opening it would take
+  // them off the view they are on.
   async function restoreThroughRevision(
-    { pointed, switchers, ...view }: ReturnType<typeof captureBeforeRevision>,
+    { pointed, ...view }: CapturedView & { pointed: ReadingPlace | null },
+    before: SourceIndex,
     currentIntent: UserIntent,
   ) {
     const [read] = [pointed, view.page].flatMap((page) => {
-      const folded = page && foldedPassage(page, switchers);
+      const folded = page && foldedPassage(page, before);
       return folded ? [{ page, folded }] : [];
     });
     if (!read) return restoreView(view, currentIntent);
@@ -1353,7 +1350,6 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
   return {
     departing,
     captureView,
-    captureBeforeRevision,
     restoreThroughRevision,
     releaseHolds: () => holds.clear(),
     captureEditingContinuity,

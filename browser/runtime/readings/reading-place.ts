@@ -86,6 +86,7 @@ import { holds, intersect, overlaps } from "../shared/rect.js";
 import { userScrollsDown } from "../shared/scroll-range.js";
 import { contentsRects, DRAWING, draws } from "../shared/shown-box.js";
 import { isWithin, upFrom } from "../lib/composed-tree.js";
+import { viewChildren } from "../lib/source-nodes.js";
 import {
   builtIn,
   closedOver,
@@ -140,6 +141,7 @@ import {
   scrollToEnd,
 } from "../dom/scrolling.js";
 import { runtimeAtoms } from "../state/context.js";
+import type { SourceIndex } from "../state/page-source.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { focused } from "../dom/focus.js";
 import { pageRange } from "../dom/native-selection.js";
@@ -976,8 +978,9 @@ export function pointedPassage(page: ReadingPlace | null): ReadingPlace | null {
 /** What a revision folded of the words a place names, for its caller to open: the element
  *  holding them, or the widget to ask for them where it holds them undrawn. Null where the
  *  page shows them, where nothing can open them or its widget's data holds them no more,
- *  where opening them would switch one of `switchers`, and for a page left at its top. */
-export function foldedPassage(view: ReadingPlace, switchers: ReadonlySet<Element>) {
+ *  where opening them would switch a view switcher that `before`, the source the revision
+ *  replaced, has by the same `id`, and for a page left at its top. */
+export function foldedPassage(view: ReadingPlace, before: SourceIndex) {
   if (!view.quote || view.start) return null;
   if (focusedPlace(view) || drawnPlace(view[DRAWN_PLACE])) return null;
   const anchor = { ...view, quote: view.quote, element: view.element ?? null };
@@ -986,7 +989,8 @@ export function foldedPassage(view: ReadingPlace, switchers: ReadonlySet<Element
   const holder = words ? renderedParent(words.node) : elementOf(view);
   for (let box = holder; box; box = renderedParent(box)) {
     const switcher = closings(box).includes("view") && viewHolder(box);
-    if (switcher && switchers.has(switcher)) return null;
+    if (switcher && viewChildren(before.byId.get(switcher.id)?.children).length)
+      return null;
   }
   if (words) return closedOver(words.node) && { words: holder };
   const widget = awaitsDrawing(anchor, at) && holder;

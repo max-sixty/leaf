@@ -811,6 +811,7 @@ describe("agents/sessions", () => {
           yield* fs.writeFileString(
             compBase,
             `${JSON.stringify({
+              do: "complete",
               request: { prompt: "hello" },
               deadline: 9999999999,
             })}\n`,

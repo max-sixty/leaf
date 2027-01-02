@@ -395,8 +395,8 @@ const WorkflowBase = {
     "Whether a turn of the agent's has taken it in: a harness opened it into one, handed it back, or the agent started or began answering it.",
   ),
   waits_on: doc(
-    Schema.NullOr(Schema.Struct({ call: NullableString })),
-    "While no turn has taken it in and the session is at work: the call the session has to finish first, in the agent's own words, or null where the page has no work in hand or the session runs no call it described.",
+    Schema.NullOr(Schema.Struct({ call: NullableString, turn: NullableString })),
+    "While no turn has taken it in and the session is at work: the call the session has to finish first, in the agent's own words, or null where the page has no work in hand or the session runs no call it described; and the turn it waits on, which `POST /api/interrupt` names to end it, or null where Leaf can't.",
   ),
   ts: NullableString,
   delivery_seq: NullableInt,

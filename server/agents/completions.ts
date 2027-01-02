@@ -1,7 +1,8 @@
 /**
  * Model completions a page server asks of a session's hooks module
  * (`hooks/claude-code.ts`) or extension (`hooks/pi.ts`), which makes the call on the
- * session's own model client and credentials.
+ * session's own model client and credentials, and the interrupts the user asks for on
+ * the page (`do: "abort"`), which travel the same way.
  *
  * A page server can't reach the module or extension directly, so a request travels as a
  * record among the session's files (`COMPLETION`):
@@ -64,8 +65,11 @@ export class CompletionTimeoutError extends Schema.TaggedError<
   message: Schema.String,
 }) {}
 
+type Asked = "complete" | "abort";
+
 interface PendingCompletion {
   readonly id: string;
+  readonly do: Asked;
   readonly request: Readonly<Record<string, unknown>>;
 }
 
@@ -75,6 +79,7 @@ export interface CompletionsService {
     sessionId: string,
     request: Readonly<Record<string, unknown>>,
     timeout: Duration.Input,
+    does?: Asked,
   ) => Effect.Effect<
     Readonly<Record<string, unknown>>,
     | CompletionTimeoutError
@@ -121,6 +126,7 @@ export class Completions extends Context.Service<Completions, CompletionsService
         sessionId,
         request,
         timeout,
+        does = "complete",
       ) {
         const completionId = randomHex(16);
         const recordPath = home.completionPath(sessionId, completionId);
@@ -133,7 +139,7 @@ export class Completions extends Context.Service<Completions, CompletionsService
           const feed = yield* openWatchFeed({
             files: [recordPath],
           });
-          yield* COMPLETION.write(recordPath, { request, deadline });
+          yield* COMPLETION.write(recordPath, { do: does, request, deadline });
           while (true) {
             const asked = yield* COMPLETION.read(recordPath);
             if (asked?.reply !== undefined) {
@@ -182,7 +188,7 @@ export class Completions extends Context.Service<Completions, CompletionsService
             ) {
               const name = pathService.basename(logicalPath);
               const id = name.slice(prefix.length);
-              found.push({ id, request: asked.request });
+              found.push({ id, do: asked.do, request: asked.request });
             }
           }
           return found;
@@ -195,10 +201,12 @@ export class Completions extends Context.Service<Completions, CompletionsService
       ): Effect.fn.Return<ReadonlyArray<ForkInstruction>, PlatformError.PlatformError> {
         const items = yield* pending(sessionId);
         return items.map((asked) =>
-          completeInstruction(`complete:${asked.id}`, asked.request, {
-            kind: "completion",
-            completion: asked.id,
-          }),
+          completeInstruction(
+            `${asked.do}:${asked.id}`,
+            asked.request,
+            { kind: "completion", completion: asked.id },
+            asked.do,
+          ),
         );
       });
 

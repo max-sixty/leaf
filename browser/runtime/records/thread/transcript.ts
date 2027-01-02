@@ -67,6 +67,7 @@
    - A message that leaves the thread, as a refused or withdrawn reply does, goes in the
      same frame. */
 import {
+  Atom,
   AtomRegistry,
   Command,
   Component,
@@ -104,6 +105,7 @@ import { SaidTime } from "../../state/said-time.js";
 import { namesMoment } from "../../state/clock.js";
 import { PresentCopy } from "../../transport/copy-control.js";
 import { Errors } from "../../transport/errors.js";
+import { ServerClient } from "../../transport/server-client.js";
 import { Notifications } from "../../transport/notifications.js";
 import { contents, keepsFocus, objectSchema, Press } from "../../lib/effect-helpers.js";
 import {
@@ -132,7 +134,7 @@ import { messageLink } from "./address.js";
 import { landSent } from "./landing.js";
 import { THREAD } from "./selectors.js";
 import { threadNamed, threadStateAtom } from "./state.js";
-import { NOT_ANSWERED } from "./workflow.js";
+import { INTERRUPTING, NOT_ANSWERED } from "./workflow.js";
 import {
   heldNoticeView,
   HeldNoticeSchema,
@@ -442,6 +444,8 @@ const ThreadMessageMessage = UiSchema.TaggedEnum({
   ClickedNews: {},
   // A press on a link to a place the shown revision lacks (message-links.js).
   PressedMissingLink: { href: Schema.String },
+  // A press to end the turn this message waits for.
+  ClickedInterrupt: {},
 });
 type MessageMsg = (typeof ThreadMessageMessage)["Type"];
 type MessageH = Html.H<MessageMsg>;
@@ -511,6 +515,51 @@ const messageActLayer = MessageAct.toLayer(
             void errors.raiseError(missingReference(act.href));
             return;
         }
+      });
+  }),
+);
+
+// The user's last Interrupt on each message, by its id, with the turn it named. It
+// outlives the card, which the user may close before the session answers.
+type Interruption = Readonly<{ turn: string; failed: boolean }>;
+const interruptions = Atom.make<ReadonlyMap<string, Interruption>>(new Map()).pipe(
+  Atom.keepAlive,
+);
+const Interrupted = UiAtom.family(
+  Atom.family((id: string) => Atom.make((get) => get(interruptions).get(id) ?? null)),
+  { name: "ThreadMessage.interrupted" },
+);
+
+// Ends the agent's turn as Esc does in its own window; what waits then starts the next
+// one.
+class Interrupt extends Command.Service<Interrupt>()("ThreadMessage.interrupt", {
+  args: { input: Schema.String, turn: Schema.String },
+}) {}
+const interruptLayer = Interrupt.toLayer(
+  Effect.gen(function* () {
+    const { requestJson } = yield* ServerClient;
+    const registry = yield* AtomRegistry.AtomRegistry;
+    return ({ input, turn }) =>
+      Effect.gen(function* () {
+        const note = (failed: boolean) =>
+          registry.update(interruptions, (all) =>
+            new Map(all).set(input, { turn, failed }),
+          );
+        note(false);
+        const refs = yield* Renderer.Refs;
+        const node = Option.getOrNull(yield* refs.lookup(MessageRef));
+        // The button goes as it is pressed, so the user stands where a sent reply puts them.
+        const home = node?.closest(THREAD);
+        if (home) landSent(home);
+        yield* requestJson("POST /api/interrupt", {
+          body: { input, turn },
+          what: "interrupt",
+        }).pipe(
+          Effect.map(({ interrupted }) => interrupted),
+          Effect.orElseSucceed(() => false),
+          Effect.tap((ended) => Effect.sync(() => ended || note(true))),
+          Effect.forkDetach({ startImmediately: true }),
+        );
       });
   }),
 );
@@ -1068,6 +1117,7 @@ const ThreadMessageNoDeps = Html.component({
     },
     // Whether the user is in this message, where its copy keys act on it.
     here: { provider: MessageIn, select: (_model, { message }) => message.id },
+    interrupt: { provider: Interrupted, select: (_model, { message }) => message.id },
     // Which of its links name places the shown revision lacks (message-links.js).
     missing: {
       provider: MissingLinks,
@@ -1153,6 +1203,11 @@ const ThreadMessageNoDeps = Html.component({
       return pick ? $.evolve({ reacting: false }).run(pick) : $.model;
     },
     MatchedFold: ($, { id }) => $.emit(ThreadMessageEvent.MatchedFold({ id })),
+    ClickedInterrupt: ($) => {
+      const { workflow } = $.props.message;
+      const turn = workflow?.waits_on?.turn;
+      return turn ? $.run(Interrupt.make({ input: workflow.input, turn })) : $.model;
+    },
   },
   subscriptions: ({ model, props }) => [
     props.message.reactions &&
@@ -1243,6 +1298,11 @@ const ThreadMessageNoDeps = Html.component({
             ),
           ),
       );
+    // The user's press stands until the message waits on another turn, or on none.
+    const waitsOn = message.workflow?.waits_on?.turn ?? null;
+    const last = h.reads.interrupt;
+    const pressed = last && (last.turn === waitsOn || waitsOn === null) ? last : null;
+    const interrupting = pressed !== null && !pressed.failed;
     const body = h.div
       .key(editing ? "editing" : "body")
       .class("lf-msg-body", message.body.kind === "suggestion" && "lf-suggest-body")
@@ -1378,7 +1438,35 @@ const ThreadMessageNoDeps = Html.component({
               .children(
                 h.span
                   .onMount(TitleWhereCut({}))
-                  .children(message.waitWords && voicedNodes(h, message.waitWords)),
+                  .children(
+                    message.waitWords &&
+                      voicedNodes(h, interrupting ? INTERRUPTING : message.waitWords),
+                  ),
+              )
+          : null,
+        message.workflow
+          ? h.div
+              .key("press")
+              .class("lf-msg-press")
+              .onMount(WaitRoom({}))
+              .children(
+                message.waitWords && !interrupting && (waitsOn || pressed)
+                  ? h.span.children(
+                      waitsOn &&
+                        buttonView(h, "inline", undefined, undefined, {}, (press) =>
+                          press
+                            .on("click", ThreadMessageMessage.ClickedInterrupt())
+                            .children(message.interruptWords.press),
+                        ),
+                      waitsOn && " ",
+                      voicedNodes(
+                        h,
+                        pressed
+                          ? message.interruptWords.failed
+                          : message.interruptWords.does,
+                      ),
+                    )
+                  : h.span,
               )
           : null,
         reactKeys(h, message, copying, { palette, reacting: model.reacting }),
@@ -1396,6 +1484,7 @@ const ThreadMessageNoDeps = Html.component({
 export const ThreadMessage = Component.provide(ThreadMessageNoDeps, [
   messageActLayer,
   rewritingLayer,
+  interruptLayer,
 ]);
 
 // ---------------------------------------------------------------------------

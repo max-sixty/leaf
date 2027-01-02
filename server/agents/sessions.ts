@@ -337,6 +337,13 @@ export interface SessionsService {
       readonly cut?: boolean | undefined;
     },
   ) => Effect.Effect<boolean, LockedRecordError>;
+  /** Record that the user ended turn `turnId` from the page, closing it where it is still
+   *  open, and with it what it had started unless a subagent `goesOn`. */
+  readonly stopTurn: (
+    sessionId: string,
+    turnId: string,
+    goesOn: boolean,
+  ) => Effect.Effect<void, LockedRecordError>;
   readonly endSession: (sessionId: string) => Effect.Effect<void, LockedRecordError>;
   readonly endHarnessInstance: (
     sessionId: string,
@@ -806,6 +813,29 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
               cut: options?.cut,
             });
             return updated !== null;
+          }),
+        );
+      });
+
+      const stopTurn = Effect.fn("Sessions.stopTurn")(function* (
+        sessionId: string,
+        turnId: string,
+        goesOn: boolean,
+      ): Effect.fn.Return<void, LockedRecordError> {
+        yield* withSessionLock(sessionId, () =>
+          Effect.gen(function* () {
+            const record = yield* readLifecycle(sessionId);
+            if (!isSessionLive(record)) return;
+            const at = yield* DateTime.now;
+            yield* writeLifecycleLocked({
+              ...record,
+              ...(isTurnOpen(record, turnId) && {
+                turn: { ...closedTurnFor(record.turn, at), cut: true as const },
+              }),
+              ...(!goesOn && {
+                stoppedTurns: [...(record.stoppedTurns ?? []), turnId],
+              }),
+            });
           }),
         );
       });
@@ -1283,6 +1313,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
         startTurn,
         advanceTurn,
         closeTurn,
+        stopTurn,
         endSession,
         endHarnessInstance,
         takeUp,

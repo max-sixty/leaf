@@ -184,6 +184,7 @@ const startCC = Effect.fn(function* (session: string, options: Obj = {}) {
     forks: yield* Queue.unbounded<Obj>(),
     steps: yield* Queue.unbounded<Obj>(),
     completions: yield* Queue.unbounded<Obj>(),
+    aborts: yield* Queue.unbounded<Obj>(),
     spawns: yield* Queue.unbounded<Obj>(),
     environ: yield* Queue.unbounded<Record<string, string | null>>(),
     delivers: yield* Queue.unbounded<string | null>(),
@@ -213,6 +214,7 @@ const startCC = Effect.fn(function* (session: string, options: Obj = {}) {
       if ("forked" in r) return Queue.offer(q.forks, r);
       if ("report" in r) return Queue.offer(q.steps, r["report"] as Obj);
       if ("completed" in r) return Queue.offer(q.completions, r["completed"] as Obj);
+      if ("aborted" in r) return Queue.offer(q.aborts, r);
       if ("spawned" in r) return Queue.offer(q.spawns, r["spawned"] as Obj);
       if ("command" in r) return Queue.offer(q.commands, r["command"] as Obj);
       if ("copied" in r || "toast" in r) return Queue.offer(q.pressed, r);
@@ -1361,6 +1363,40 @@ withClaudeCode("agents/claude-code-module", (it) => {
       yield* cc.settle();
       yield* expectEmpty(cc.steps);
       yield* expectEmpty(cc.diagnostics);
+    }),
+  );
+
+  it.effect("an interrupt from the page ends the running turn, where one runs", () =>
+    Effect.gen(function* () {
+      const asked = (d: string) =>
+        stubPages(d, {
+          pages: [],
+          do: [
+            {
+              id: "a1",
+              do: "abort",
+              request: { turn: "p1#2", prompt: "p1" },
+              basis: { kind: "completion" },
+            },
+          ],
+        });
+      const { cc: idle } = yield* withPlugin("cc-abort-idle", asked, {}, true);
+      expect((yield* take(idle.steps))["failed"]).toBe("that turn is over");
+      yield* expectEmpty(idle.aborts);
+
+      // A turn of another prompt is the one after it.
+      for (const promptId of ["p2", "p1"]) {
+        const { cc } = yield* withPlugin(`cc-abort-${promptId}`, asked, { promptId });
+        yield* cc.emit("turn.start", { turnId: "t1" });
+        const report = yield* take(cc.steps);
+        if (promptId === "p2") {
+          expect(report["failed"]).toBe("that turn is over");
+          yield* expectEmpty(cc.aborts);
+        } else {
+          expect(yield* take(cc.aborts)).toEqual({ aborted: "t1" });
+          expect(report).toMatchObject({ turn: "p1#2", goes_on: false });
+        }
+      }
     }),
   );
 

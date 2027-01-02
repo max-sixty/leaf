@@ -104,6 +104,10 @@ const SessionLifecycleSchema = Schema.Struct({
   transcriptPath: Schema.optionalKey(Schema.String),
   /** The folder Claude Code runs the conversation in, whatever folder a command ran in. */
   folder: Schema.optionalKey(Schema.String),
+  /** The turns the user ended from the page that left no subagent at work (`stopTurn` in
+   *  `sessions.ts`). What one had started stays stopped through the turns after it, which
+   *  start at once for the message that waited. */
+  stoppedTurns: Schema.optionalKey(Schema.Array(Schema.String)),
 });
 export type SessionLifecycle = typeof SessionLifecycleSchema.Type;
 
@@ -330,6 +334,7 @@ export const DeliveryReadResultSchema = Schema.Struct({
 });
 
 const CompletionRecordSchema = Schema.Struct({
+  do: Schema.Literals(["complete", "abort"]),
   request: Schema.Record(Schema.String, Schema.Unknown),
   deadline: Schema.Finite,
   reply: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)),

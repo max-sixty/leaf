@@ -91,6 +91,7 @@ import {
 } from "./served-state";
 import { STREAM_HEADERS, buildStreamResponse } from "./sse";
 import { readTrace } from "./trace";
+import { WakeNotifier } from "./services";
 import {
   LATEST_DIR,
   REVISION_DOC_RE,
@@ -863,6 +864,26 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
         ),
       ),
       { uninterruptible: true },
+    );
+
+    yield* router.add(
+      "POST",
+      "/api/interrupt",
+      Effect.gen(function* () {
+        const ctx = yield* requireLivePage("Only a live page can interrupt its agent.");
+        const { input, turn } = yield* decodeJsonSchema(
+          API_ENDPOINTS["POST /api/interrupt"].request,
+          "An interrupt names the input that waits and the turn it waits on.",
+        );
+        const interrupted = yield* (yield* WakeNotifier).interrupt(
+          ctx.source.pageDir,
+          input,
+          turn,
+        );
+        return interrupted === null
+          ? yield* jsonError("The agent\u2019s session didn\u2019t answer.", 504)
+          : jsonFor(API_ENDPOINTS["POST /api/interrupt"].response, { interrupted });
+      }),
     );
 
     yield* router.add(

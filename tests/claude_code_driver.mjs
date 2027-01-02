@@ -216,6 +216,8 @@ const $ = {
     // A redraw of the band, printed as `{"band": {<surface>: <its tree, or null>}}`.
     invalidate: () => setImmediate(drawBand),
   },
+  // An abort prints the turn it names as `{"aborted": <turn id>}`.
+  turn: { abort: async ({ turnId }) => print({ aborted: turnId }) },
   // A fork answers with `options.forkAnswer`, printing the prompt and effort it was
   // asked for as `{"forked": <prompt>, "effort": <effort>}`, and reports that effort
   // as the one it sent, as Claude Code does; with none it has nothing to fork, as
@@ -293,6 +295,7 @@ const $ = {
       agents += 1;
       return { model: "claude-opus-5-5", agentId: `agent-${agents}` };
     },
+    list: async () => Array.from({ length: agents }, () => ({ status: "running" })),
   },
   process: {
     run: (argv, init = {}) =>

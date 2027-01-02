@@ -663,6 +663,7 @@ export const watchBetweenTurns = Effect.fn("watch.watchBetweenTurns")(function* 
                 );
                 if (
                   !woken &&
+                  !(yield* wake.stopping(harness.session)) &&
                   shouldWake(gate, holder.session, timestamps, {
                     nowMs: curMs,
                     nowEpochSeconds: curMs / 1000,

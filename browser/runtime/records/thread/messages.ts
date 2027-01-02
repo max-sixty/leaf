@@ -60,6 +60,7 @@ import {
   threadAtWork,
   threadTurn,
   threadWord,
+  interruptWords,
   waitWords,
   workflowWord,
 } from "./workflow.js";
@@ -986,6 +987,7 @@ export function messageReading(
     workflow,
     workflowWord: workflowWord(workflow, agent),
     waitWords: workflow && waitWords(workflow, agent),
+    interruptWords: interruptWords(agent),
     // An own task's word opens Tasks at the task's row (`showTask`).
     opens: "Open Tasks",
     body: Object.freeze({

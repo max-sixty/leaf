@@ -816,6 +816,14 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
           case "repair":
             return yield* turnEndRepaired(sid, payload);
           case "completion": {
+            // The turn's own hook says this too, but may run after the wake is worded.
+            if (payload.do === "abort" && typeof payload["turn"] === "string") {
+              yield* sessions.stopTurn(
+                sid,
+                payload["turn"],
+                payload["goes_on"] === true,
+              );
+            }
             yield* completions.replied(sid, payload);
             return { log: "recorded completion reply" };
           }

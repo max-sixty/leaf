@@ -618,6 +618,12 @@ export const ServedSampleReleaseResponse = named(
 );
 export type ServedSampleReleaseResponse = typeof ServedSampleReleaseResponse.Type;
 
+export const ServedInterruptResponse = named(
+  "InterruptResponse",
+  Schema.Struct({ interrupted: Schema.Boolean }),
+  "The response `POST /api/interrupt` gives: whether the agent's running turn ended (`routes.ts`).",
+);
+
 export const ServedMediaResponse = named(
   "MediaResponse",
   Schema.Struct({ path: Schema.String }),

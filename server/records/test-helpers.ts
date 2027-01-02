@@ -34,6 +34,8 @@ export const UNCLAIMED: PagePresence = {
   claimed_at: null,
   turn_takes_input: false,
   input_wakes: false,
+  interruptible: false,
+  stopped_turns: [],
   session_cwd: null,
 };
 

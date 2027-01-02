@@ -27,7 +27,13 @@ import {
   type SessionOwner,
   terminalPid,
 } from "../schemas";
-import { isSessionLive, isTurnClosed, Sessions, turnIdOf } from "../sessions";
+import {
+  isSessionLive,
+  isTurnClosed,
+  isTurnCut,
+  Sessions,
+  turnIdOf,
+} from "../sessions";
 import {
   HARNESS_CACHE_TTL,
   type HarnessInstance,
@@ -54,6 +60,7 @@ export const CLAUDE_CODE_SPEC: HarnessSpec = {
   deliveryAck: "transcript",
   adapter: false,
   stopContinues: false,
+  interrupts: true,
   hookContextBytes: 9_990,
   inference: "claude-completion",
   sandboxBridge: true,
@@ -839,6 +846,9 @@ export const makeClaudeCodeRuntime = (spawnObserved: SpawnObserved) =>
         if (turnIdOf(current) === turn) {
           return current;
         }
+        // The page's Interrupt closed this turn already (`Sessions.stopTurn`).
+        if (payload.hook_event_name === "Interrupt" && isTurnCut(current))
+          return current;
         return yield* sessions
           .advanceTurn(harness.session, { turnId: turn, running: true })
           .pipe(Effect.orElseSucceed(() => current));

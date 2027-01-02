@@ -315,6 +315,8 @@ let questionsInTitle = false;
 let wanted: string | undefined;
 let named: string | undefined;
 let turning: ReturnType<typeof turnOf> | undefined;
+// The turn that runs, by the id an abort names it with.
+let turnId: string | undefined;
 let following: { stop: () => unknown } | undefined;
 let followAgain = false;
 // Whether something waits for the turn's next step: as the follower last listed, and
@@ -911,6 +913,17 @@ async function perform(
       return timed($, () => spawnFork($, instruction.request as SpawnForkRequest));
     case "complete":
       return timed($, () => complete($, instruction.request as ModelCompleteRequest));
+    case "abort": {
+      // Read together, so a turn that starts meanwhile is refused as another's.
+      const [running, id] = [turning, turnId];
+      const { prompt, turn } = instruction.request as { prompt: string; turn: string };
+      if (id === undefined || (await running)?.promptId !== prompt)
+        return { failed: "that turn is over" };
+      await $.turn.abort({ turnId: id });
+      // A subagent goes on, and with it what the turn had started.
+      const goes_on = (await $.agent.list()).some(({ status }) => status === "running");
+      return { turn, goes_on };
+    }
     default:
       // What a Leaf newer than this module asks of it.
       return { failed: `the hooks module runs no "${instruction.do}"` };
@@ -1134,6 +1147,7 @@ export const register: Register = (on, options) => {
     if (e.agentId !== undefined) return next(e);
     turning = turnOf($);
     calling = undefined;
+    turnId = e.turnId;
     void sessionOf($).then((session) => follow($, session));
     return next(e);
   });
@@ -1151,7 +1165,7 @@ export const register: Register = (on, options) => {
       return completed;
     }
     const during = turning;
-    turning = undefined;
+    turning = turnId = undefined;
     // Where the user stops the turn at a call, Claude Code gives the reason as an answer
     // with no words (measured at 2.1.358), as it does where the model's last message has
     // none. A call can also be cancelled in a turn that goes on to an answer.

@@ -115,6 +115,7 @@ export interface PresenceReading {
   readonly listening: boolean;
   readonly turn_takes_input: boolean;
   readonly input_wakes: boolean;
+  readonly interruptible?: boolean;
   readonly claim_session?: string | null;
   readonly claimed_at?: string | null;
   readonly session_began?: string | null;
@@ -122,6 +123,8 @@ export interface PresenceReading {
   readonly turn_opened?: string | null;
   readonly turn_closed?: string | null;
   readonly turn_cut?: boolean;
+  /** The turns the user ended from the page (`Sessions.stopTurn`). */
+  readonly stopped_turns?: ReadonlyArray<string>;
   readonly failure?: string | null;
   readonly held?: Readonly<{
     readonly call: ServedCall;
@@ -276,7 +279,10 @@ export const turnAnswers = (work: WorkState): ReadonlyArray<ServedAnswer> =>
 export const dueOwnTasks = (work: WorkState): ReadonlyArray<OwnTaskRecord> =>
   work.activity.own_tasks.filter(
     (task) =>
-      (task.state === "waiting" || task.state === "stalled") && !waitsOnStep(task),
+      (task.state === "waiting" || task.state === "stalled") &&
+      !waitsOnStep(task) &&
+      // What the user stopped from the page waits for their word, as in a turn cut short.
+      !stoppedByUser(task.start?.turn ?? null, work.presence),
   );
 
 export const claimantTurn = (
@@ -358,6 +364,9 @@ export const sourceHandedOff = (
   return DateTime.toEpochMillis(declared) >= Number(savedNs / 1_000_000n);
 };
 
+const stoppedByUser = (turn: string | null, present: PresenceReading): boolean =>
+  turn !== null && present.stopped_turns?.includes(turn) === true;
+
 const startLapse = (
   start: ServedStart,
   present: PresenceReading,
@@ -365,7 +374,9 @@ const startLapse = (
   now: DateTime.DateTime,
 ): "stopped" | "quiet" | null => {
   if (start.session !== null && start.session === present.claim_session) {
-    const cut = turn.cut && start.turn === (present.turn ?? null);
+    const cut =
+      (turn.cut && start.turn === (present.turn ?? null)) ||
+      stoppedByUser(start.turn, present);
     return cut || !startHolds(start, present) ? "stopped" : null;
   }
   const written = parseMoment(start.ts);
@@ -450,7 +461,10 @@ const resolveWorkflowStatuses = (
             present.turn_cut === true &&
             (present.turn ?? null) === null &&
             rest.delivery_session === (present.claim_session ?? null);
-          const ended = turn.ended !== null && (inTurn || withProcess);
+          const ended =
+            (turn.ended !== null && (inTurn || withProcess)) ||
+            (rest.delivery_session === (present.claim_session ?? null) &&
+              stoppedByUser(rest.delivery_turn, present));
           reason = ended ? "stopped" : "quiet";
         }
       } else if (pickup === null) {
@@ -832,7 +846,13 @@ export const canonicalActivity = (
   // Input reaches a working session only between its steps. Like `doing`, the call's words
   // show only on a page with work in hand: anyone with the page's link can read them.
   const waitsOn =
-    turn.step?.kind === "working" ? { call: called?.open ? called.text : null } : null;
+    turn.step?.kind === "working"
+      ? {
+          call: called?.open ? called.text : null,
+          turn:
+            present.interruptible && turnOpen(present) ? (present.turn ?? null) : null,
+        }
+      : null;
   const servedWorkflowsList: Array<ServedWorkflow> = mutableWorkflows.map(
     ({ queued: _q, handling: _h, ...wf }) => ({
       ...wf,

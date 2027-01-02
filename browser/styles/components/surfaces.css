@@ -1171,19 +1171,23 @@ summary {
   row-gap: var(--lf-msg-body-gap);
 }
 /* What a message waits for while the agent has yet to see it, under its words: three lines
-   at most, whole under a resting pointer. Its box keeps the room once the agent has
-   (records/thread/transcript.js, `holdStepRoom`). */
-.lf-msg-wait {
+   at most, whole under a resting pointer. Under that, the press that ends the wait. Each
+   box keeps its room once the agent has (records/thread/transcript.js, `holdStepRoom`). */
+.lf-msg-wait,
+.lf-msg-press {
   min-block-size: var(--lf-step-room, 0);
   & > span:not(:empty) {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 3;
-    overflow: hidden;
+    display: block;
     padding-block-start: var(--lf-msg-body-gap);
     color: var(--lf-muted);
     font: var(--lf-font-small);
   }
+}
+.lf-msg-wait > span:not(:empty) {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
 }
 .lf-thread-working-words {
   align-self: start;

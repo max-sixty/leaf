@@ -4820,9 +4820,9 @@ leaf thread create ./review --title "Queue limit" --question --parent &lt;task> 
               <p id="titles-agent" class="gist">
                 A title names a thread in Threads. The agent titles each thread it opens
                 (<code>leaf thread create --title</code>). When the user opens one, Leaf
-                asks the harness’s model for a title, passing only the passage or page
-                title and the first message, while the agent works. The agent can rename
-                any thread with <code>leaf thread edit --title</code>.
+                asks the harness’s model for a title, passing only the page's title, the
+                passage and the first message, while the agent works. The agent can
+                rename any thread with <code>leaf thread edit --title</code>.
               </p>
               <details id="title-prompt">
                 <summary>Title backends, fallback labels, and the prompt</summary>
@@ -4837,7 +4837,7 @@ leaf thread create ./review --title "Queue limit" --question --parent &lt;task> 
                 </p>
                 <p id="title-prompt-values">
                   In Claude Code, Leaf’s hooks module asks Haiku with the system prompt
-                  and request below (illustrative passage and message).
+                  and request below (illustrative page title, passage and message).
                 </p>
                 <lf-text-document
                   id="prompt-title-system"

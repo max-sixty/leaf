@@ -546,7 +546,7 @@ for (const sig of ["SIGTERM", "SIGINT"]) process.on(sig, () => { log({ e: "stop"
       });
       const row = yield* asked({ element: "energy" });
       assert.include(row, "<passage>\nEnergy demand failed\n</passage>");
-      assert.notInclude(row, "<page>");
+      assert.include(row, "<page>\nt\n</page>");
 
       const shown = { label: "sales 9, day 13" };
       const drawn = yield* asked({ element: "daily", item: "day-13", shown });
@@ -579,7 +579,7 @@ for (const sig of ["SIGTERM", "SIGINT"]) process.on(sig, () => { log({ e: "stop"
   );
 
   it.effect(
-    "cross-harness prompt parity, <page> scoping, and strict Codex config",
+    "cross-harness prompt parity, the page's title, and strict Codex config",
     () =>
       Effect.gen(function* () {
         const { at, fs, path: p } = yield* Workspace;
@@ -604,7 +604,7 @@ for (const sig of ["SIGTERM", "SIGINT"]) process.on(sig, () => { log({ e: "stop"
           "<page>\nt\n</page>",
         );
         const [, request] = (yield* titles.titleRequest(page, quoted.id))!;
-        assert.notInclude(request, "<page>");
+        assert.include(request, "<page>\nt\n</page>");
 
         const comp = yield* Effect.scoped(
           Effect.gen(function* () {

@@ -38,12 +38,15 @@ reader, and that they answer by replying to that message.
 
 The URL's key sets a browser cookie valid for every Leaf page on this machine. Once set,
 the bare URL or host and port reopens the page. If the user sees “Key required”, send the
-full keyed URL from `leaf page list`. Leaf opens no public tunnel.
+`user_url` from `leaf page list`. Leaf opens no public tunnel.
 
-A new page binds to `host` in `~/.config/leaf/config.toml`, else the SSH connection's
-address on that network only, else loopback. A hostname set there or with `--host` listens
-on every interface, except that `localhost` or a loopback address opens it to no network.
-Pages retain their host and port across restarts so URLs stay stable.
+A new page binds to `host` in `~/.config/leaf/config.toml`, else the address an SSH
+session arrived at over a private network, on that network only, else loopback. A hostname set there or with `--host` listens on every interface,
+except that `localhost` or a loopback address opens it to no network. Pages retain their
+host and port across restarts so URLs stay stable. `leaf server start` and
+`leaf page list` give the user's link, with `127.0.0.1` in place of an address that their
+computer can't reach over your session's connection. A program on this machine uses
+`local_url` from `leaf page list`.
 
 Behind a loopback reverse proxy, Leaf honors `X-Forwarded-Proto`, `X-Forwarded-Host`, and
 `X-Forwarded-Prefix`. Path-mounting proxies must strip the prefix and send
@@ -53,14 +56,14 @@ does.
 
 ## Unreachable URLs and `--host`
 
-A `127.0.0.1` URL opens only on this machine (a user sitting at it needn't be told); other
-addresses open only on reachable networks.
-
-- **SSH forward**: for an unreachable SSH address, give the user
-  `ssh -N -L 127.0.0.1:PORT:ADDRESS:PORT HOST` and have them open the URL with
-  `127.0.0.1` in place of `ADDRESS`.
-- **Change host**: restart with `leaf server start <page> --host <reachable-name>`.
-  Overlay names work even if unresolved locally, and containers use their host's name. Ask
+- **SSH or a container**: where the user's browser may be on another computer, or outside
+  your container, `leaf server start` says what opens the page there. Say so in the
+  message that gives the link. Run `leaf server start` again if the user has moved, such
+  as from the office to home: it answers for your session's connection now. A Claude Code
+  that started before the move, as in `tmux`, still has the old one.
+- **Change host**: where no tunnel will do, restart with
+  `leaf server start <page> --host <reachable-name>`. Overlay names work even if
+  unresolved locally, and a container with a published port uses its host's name. Ask
   first, because anyone on that network with the link can then use it ("For someone
   else"). Users with a permanent host can set `host = "<reachable-name>"` in
   `~/.config/leaf/config.toml`. Export if no route works.

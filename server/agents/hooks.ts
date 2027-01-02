@@ -528,9 +528,13 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
         const pagesOut: Array<Readonly<Record<string, unknown>>> = [];
         for (const [pageDir, listing] of live) {
           const preview = yield* pageServices.isPreview(pageDir);
+          const service = yield* pageServices.readService(pageDir);
           pagesOut.push({
             page_key: listing.page_key,
-            url: listing.url,
+            url:
+              service === undefined
+                ? listing.url
+                : (yield* pageServices.pageLinks(listing.url, service)).userUrl,
             title: listing.title,
             threads: listing.threads,
             activity: listing.activity,

@@ -60,8 +60,9 @@ paints it without deciding again. It weighs the agent's own word against evidenc
 
 - **The agent's word**: a start says it has an item in hand, and a `handoff` that it
   has put everything down ("Workflows and tasks").
-- **The turn's stamps**, and whether it was cut short (`cut`), by the user's interrupt or
-  a request that failed. The hook or transcript that hears the turn end records that, and
+- **The turn's stamps**, and whether it was cut short (`cut`), by the user's interrupt, a
+  request that failed or the end of the process that ran it. The hook or transcript that
+  hears the turn end records that, as does whatever records that the process ended, and
   T3 Code, which has neither, says it of its latest run (`liveTurn`). Leaf never infers
   it. An open turn is believed for 15 minutes after its last prompt, handoff or start of
   the session's own, and on Codex after each tool call. Past that, Leaf reads the turn as
@@ -89,9 +90,8 @@ The page reads one of four states, the first that holds:
 - `running`: a session holds the page, and has an item of it in hand or has taken an
   update into its running turn.
 - `stalled`, with the session taking no step: an update's turn has gone silent; an update
-  is stopped or undelivered and nothing takes input; or the turn was cut short, by the
-  user's interrupt or a request that failed, with an update it took in unanswered or
-  something it started. Nothing goes on with that until the user says so, so the page and
+  is stopped or undelivered and nothing takes input; or the turn was cut short with an
+  update it took in unanswered or something it started. Nothing goes on with that until the user says so, so the page and
   each such item say it stopped. Where the harness shows the session still busy, as
   Claude Code does for a fork or a subagent, what the turn started stands until that
   ends. A command still running in the background doesn't count, since it may be a server
@@ -340,7 +340,9 @@ when input arrives that nothing else will carry, when an interrupt or the sessio
 leaves input behind, or, on a harness with no watch whose Stop hook closes the turn,
 when a turn ends with something still owed. What a Claude Code turn took and left
 unanswered as it was cut short or its session ended waits for the user's next prompt,
-since they may have stopped it on purpose. A session that goes on with nobody at its
+since they may have stopped it on purpose: Claude Code ends the same way for a closed
+window as for a dropped SSH connection. Until then the page says that it stopped, and
+that a comment starts it again. A session that goes on with nobody at its
 prompt is woken for that too: a background job whose process ended, and the background
 session that an ended one's conversation moved to. A terminal the user closed is
 reopened only for something they did that its agent never had, so not for an error in

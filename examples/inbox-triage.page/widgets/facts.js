@@ -399,7 +399,7 @@ export function read({ attrs, children, state }, seen, work) {
           .sort((a, b) => says(b.mail.subject ?? "") - says(a.mail.subject ?? ""));
       return {
         mails: among(every, ({ messages }) => messages),
-        earlier: among(earlier, (mail) => [mail]),
+        earlier: among(earlier.toSorted(by("date")).reverse(), (mail) => [mail]),
         events: events.filter(({ what }) => fits(what)),
       };
     },

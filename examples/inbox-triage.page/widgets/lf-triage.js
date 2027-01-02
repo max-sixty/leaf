@@ -89,8 +89,12 @@ const Msg = UiSchema.TaggedEnum({
   Undone: { verb: Schema.String, units: Schema.Array(Schema.String) },
   ChoseDay: {},
   Seeks: {},
-  /** Something said to the agent, of the open email or of them all. */
-  Said: { text: Schema.String, mail: Id, attempt: Schema.optional(Schema.String) },
+  /** Something said to the agent, of an email or of them all. */
+  Said: {
+    text: Schema.String,
+    of: Schema.String,
+    attempt: Schema.optional(Schema.String),
+  },
   OpenedThread: { thread: Schema.String, mail: Id },
 });
 
@@ -108,6 +112,8 @@ const command = (name, args, run) => {
   );
   return (given) => make.make(given).pipe(Command.asNoop);
 };
+/** What a conversation about all the email stands on. */
+const ALL = "all";
 const rowOf = (mail) => `.row[data-mail="${mail}"]`;
 const go = (target) => {
   if (!target) return;
@@ -172,6 +178,8 @@ const check = Command.make(
     Effect.gen(function* () {
       const root = Option.getOrNull(yield* (yield* Renderer.Refs).lookup(HostRef));
       const draft = root?.querySelector(`#${mail} .reply lf-draft`);
+      // Its pencil is off while the words typed last are being saved.
+      while (draft?.getAttribute("aria-busy") === "true") yield* nextDraw;
       const body = draft?.querySelector(".lf-draft-body");
       const texts = body && document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
       while (texts?.nextNode()) {
@@ -230,9 +238,15 @@ const atKey = (event) => {
     target.dispatchEvent(new Event("change", { bubbles: true }));
     nextRender(() => another({ target }));
   }
-  // Escape leaves a line for the email's row, where the list's keys work.
-  else if (reply && key === "Escape" && target.name)
+  // Escape leaves any line for the email's row, where the list's keys work, and takes the
+  // search with it.
+  else if (key === "Escape" && (target.name || target.closest?.(".say"))) {
+    if (target.type === "search") {
+      target.value = "";
+      target.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    }
     nextRender(() => go(root.querySelector(".row[aria-current]")));
+  }
   const menu = /^Arrow(Up|Down)$/.test(key) && target.closest?.(".put-off > [popover]");
   if (menu) {
     event.preventDefault();
@@ -244,8 +258,9 @@ const atKey = (event) => {
   if (target.type === "search" && (key === "Enter" || key === "ArrowDown")) {
     event.preventDefault();
     const row = root.querySelector(".row");
-    row?.click();
-    go(row);
+    const first = row?.querySelector(":scope > lf-gloss") ?? row;
+    first?.click();
+    go(first);
   }
 };
 /** The way from a phrase to the email it shows runs over the rest of its line. A pointer
@@ -484,12 +499,17 @@ const Triage = Html.component({
       ChoseDay: ($) => $.run(chooseDay({})),
       Set: acts(($, page, { to }) => {
         const fact = `${page.open.id}.when`;
+        const over = page.facts[fact] ?? null;
+        const now = to === "now";
         const set = RecordAction.make({
           verb: "set",
-          detail: { fact, to, over: page.facts[fact] ?? null },
-          summary: to === "now" ? "Brought an email back" : "Put an email off",
+          // One with nothing to do comes back as that.
+          detail: { fact, to: now && /^never/.test(over) ? over : to, over },
+          summary: now ? "Brought an email back" : "Put an email off",
         });
-        return to === "now" ? $.run(set, back($)) : after($, page, "set", fact, set);
+        return now
+          ? $.evolve({ last: null }).run(set, back($))
+          : after($, page, "set", fact, set);
       }),
       // Reply, Reply all and Forward set who it goes to, and leave its words alone.
       Wrote: acts(($, { open, me }, { kind }) => {
@@ -574,7 +594,7 @@ const Triage = Html.component({
           last: null,
           open: units.length === 1 ? units[0].split(".")[0] : $.model.open,
         }).run(...units.map((unit) => UndoAction.make({ verb, unit }))),
-      Said: ($, { text, mail, attempt }) =>
+      Said: ($, { text, of, attempt }) =>
         text.trim()
           ? $.evolve({ search: "" }).run(
               ThreadAction.make({
@@ -582,7 +602,7 @@ const Triage = Html.component({
                   kind: "start",
                   text: text.trim(),
                   ...(attempt && { attempt }),
-                  ...(mail && { item: mail }),
+                  item: of,
                 },
               }),
             )
@@ -720,6 +740,8 @@ const Triage = Html.component({
       const { id, title, msgs, anchor, resolved, unread, leading } = thread;
       const working = leading?.next_actor === "agent";
       if (resolved || !(working || Object.keys(unread ?? {}).length)) return [];
+      // That one stands at the foot of the list.
+      if (anchor?.item === ALL) return [];
       const at = (anchor?.item ?? anchor?.element)?.split(".")[0];
       const mail = at && page.mails.find((each) => holds(each, at));
       return [
@@ -732,23 +754,29 @@ const Triage = Html.component({
       ];
     });
 
-    /** The line for asking the agent something, of an email or, with no `mail`, of all. */
-    const ask = (mail, label, hint) =>
-      WidgetField(h, {
-        key: "ask",
-        props: {
-          widget: h.props.id,
-          verb: "ask",
-          unit: mail ?? "all",
-          name: "ask",
-          label,
-          hint,
-          sends: "send",
-        },
-        onEmit: {
-          RequestedSend: ({ text, attempt }) => Msg.Said({ text, mail, attempt }),
-        },
-      });
+    /** What they say to the agent of an email, or of them all, and what came of it: one
+     *  conversation, which its own reply box carries on. */
+    const say = (of, label, hint) => [
+      ThreadCards(h, { key: "said", props: { item: of } }),
+      !(h.reads.threads?.threads ?? []).some(
+        ({ anchor, resolved }) => !resolved && anchor?.item === of,
+      ) &&
+        WidgetField(h, {
+          key: "ask",
+          props: {
+            widget: h.props.id,
+            verb: "ask",
+            unit: of,
+            name: "ask",
+            label,
+            hint,
+            sends: "send",
+          },
+          onEmit: {
+            RequestedSend: ({ text, attempt }) => Msg.Said({ text, of, attempt }),
+          },
+        }),
+    ];
 
     // ---- The list -------------------------------------------------------------------
 
@@ -766,9 +794,19 @@ const Triage = Html.component({
             ? "Sending"
             : "Sent"
           : asked.find((each) => each.mail === mail.id)?.says;
+    const span = (name, ...children) => nodeOf("span", name, { class: name }, children);
+    /** An email's subject and the line of it that says what they search for. */
+    const said = ({ subject }, why) => [
+      span("subject", subject || "(no subject)"),
+      span(
+        "line",
+        ...why.map((text, at) =>
+          at % 2 ? nodeOf("mark", `m${at}`, {}, [text]) : text,
+        ),
+      ),
+    ];
     const row = ({ mail, why }) => {
       const day = due(mail);
-      const subject = mail.subject || "(no subject)";
       return itemMarks(h.li, mail.id, null, { label: mail.from })
         .attrs({
           class: mail.changed && mail !== open ? "row changed" : "row",
@@ -795,16 +833,13 @@ const Triage = Html.component({
                 .attr("data-today", mail.group === "due" ? "" : undefined)
                 .children(day),
           ),
-          h.span
-            .class(mail.step && !why ? "line step" : "line")
-            .children(
-              why && [h.b.key("subject").children(subject), " "],
-              why
-                ? why.map((text, at) =>
-                    at % 2 ? h.mark.key(`m${at}`).children(text) : text,
-                  )
-                : (mail.back && capital(reason(mail))) || mail.step || line(mail.gist),
-            ),
+          why
+            ? renderSource(h, said(mail, why))
+            : h.span
+                .class(mail.step ? "line step" : "line")
+                .children(
+                  (mail.back && capital(reason(mail))) || mail.step || line(mail.gist),
+                ),
         );
     };
     /** An earlier email that says what they search for, in a card as its phrase has one. */
@@ -813,19 +848,11 @@ const Triage = Html.component({
         .key(mail.id)
         .class("row old")
         .children(
-          box("span", "from", capital(names(mail.from))),
-          box("span", "at", h.small.children(mail.date && dateOf(mail.date))),
-          box(
-            "span",
-            "line",
-            email(`found-${mail.id}`, mail, [
-              nodeOf("b", "subject", {}, [mail.subject || "(no subject)"]),
-              " ",
-              ...why.map((text, at) =>
-                at % 2 ? nodeOf("mark", `m${at}`, {}, [text]) : text,
-              ),
-            ]),
-          ),
+          email(`found-${mail.id}`, mail, [
+            span("from", capital(names(mail.from))),
+            span("at", mail.date ? dateOf(mail.date) : ""),
+            ...said(mail, why),
+          ]),
         );
     const section = (key, name, rows, extra) =>
       rows.length > 0 &&
@@ -902,7 +929,7 @@ const Triage = Html.component({
             `Have ${agent} look through the rest`,
             Msg.Said({
               text: `Find “${model.search}” in the rest of the email`,
-              mail: null,
+              of: ALL,
             }),
             "ask-all",
           ),
@@ -930,7 +957,7 @@ const Triage = Html.component({
         return `${mail?.sending ? "Sending" : "Sent"} to ${names(whom)}`;
       if (verb === "archive") return `Archived ${whom}`;
       if (verb === "reply") return `Discarded the reply to ${whom}`;
-      return `Put off ${whom} until ${mail?.back > today ? dayOf(mail.back) : "later"}`;
+      return `Put off ${whom} until ${mail?.back > today ? dayOf(mail.back) : "later today"}`;
     };
     const { last } = model;
     const gone =
@@ -1117,24 +1144,6 @@ const Triage = Html.component({
           `${mail.head.kind === kind}`,
         ),
       );
-    const talking = (mail) =>
-      (h.reads.threads?.threads ?? []).some(
-        ({ anchor, resolved }) => !resolved && anchor?.item === mail.id,
-      );
-    /** What they say to the agent about this email, and what came of it: one conversation,
-     *  which its own reply box carries on. */
-    const say = (mail) =>
-      box(
-        "div",
-        "say",
-        ThreadCards(h, { key: "said", props: { item: mail.id } }),
-        !talking(mail) &&
-          ask(
-            mail.id,
-            `Ask ${agent} about this email`,
-            mail.writing ? `Ask ${agent} to change this` : `Ask ${agent} about this`,
-          ),
-      );
     /** What led to an email. A name in it shows who that is, and a phrase the earlier
      *  email it rests on, whole. */
     const background = ({ background: node }) =>
@@ -1192,23 +1201,27 @@ const Triage = Html.component({
                 "section",
                 "notes",
                 step(mail),
-                mail.gist
-                  ? itemMarks(renderSource(h, mail.gist), `${mail.id}.gist`, null)
-                  : null,
-                mail.background ? background(mail) : null,
-                mail.todo ? renderSource(h, mail.todoNode) : null,
-                mail.group === "asked" && box("p", "with", `${agent} has your answer`),
-              ),
-              part(
-                "section",
-                "out",
                 mail.group === "nothing" &&
                   !mail.writing &&
                   press("Archive", Msg.Filed({ verb: "archive" }), "send"),
-                reply(mail),
+                mail.gist
+                  ? itemMarks(renderSource(h, mail.gist), `${mail.id}.gist`, null)
+                  : null,
+                mail.todo ? renderSource(h, mail.todoNode) : null,
+                mail.group === "asked" && box("p", "with", `${agent} has your answer`),
+                mail.background ? background(mail) : null,
+              ),
+              part("section", "out", reply(mail)),
+            ),
+            box(
+              "div",
+              "say",
+              say(
+                mail.id,
+                `Ask ${agent} about this email`,
+                `Ask ${agent} ${mail.writing ? "to change" : "about"} this`,
               ),
             ),
-            say(mail),
           ),
           part(
             "section",
@@ -1343,6 +1356,7 @@ const Triage = Html.component({
                 h.input
                   .attrs({
                     type: "search",
+                    name: "search",
                     "aria-label": "Search",
                     placeholder: "Search",
                   })
@@ -1364,15 +1378,18 @@ const Triage = Html.component({
                       ),
                   ),
                 ),
-              h.div
-                .key("rows")
+              itemMarks(h.div.key("rows"), ALL, null, { label: "All the email" })
                 .class("rows")
                 .pipe(asReadingRegion({ name: "email" }))
                 .children(list),
               box(
                 "div",
                 "say",
-                ask(null, `Ask ${agent} about the email`, `Ask ${agent} for anything`),
+                say(
+                  ALL,
+                  `Ask ${agent} about all the email`,
+                  `Ask ${agent} for anything`,
+                ),
               ),
               principles && renderSource(h, principles),
             ),

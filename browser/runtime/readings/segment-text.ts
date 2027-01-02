@@ -141,15 +141,13 @@ export function readSegments(
     // A segment nobody asks the characters of goes in whole, since a log has millions.
     if (!mapCharacters && !asked) {
       const words = data.replace(COLLAPSE, " ");
-      const from = words.startsWith(" ") ? 1 : 0;
-      const spaceAfter = words.endsWith(" ");
-      const said = words.slice(from, spaceAfter ? -1 : undefined);
-      if (from) push(" ", edge, edge);
+      const said = words.trim();
+      if (words.startsWith(" ")) push(" ", edge, edge);
       if (said) {
         if (pendingSpace) text += " ";
         pendingSpace = null;
         text += said;
-        if (spaceAfter) push(" ", edge, edge);
+        if (words.endsWith(" ")) push(" ", edge, edge);
       }
       continue;
     }

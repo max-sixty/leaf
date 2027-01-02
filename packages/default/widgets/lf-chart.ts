@@ -192,7 +192,8 @@ const ChartSurface = Mount.makeStream(
   {
     args: {
       source: Schema.String,
-      // What the widget that `for` names holds, or null until it says.
+      // What the widget that `for` names holds: null until it says, and undefined where
+      // the chart names none.
       values: Schema.Unknown,
       ring: Schema.String,
       action: Schema.NullOr(Action),
@@ -540,15 +541,13 @@ const ChartSurface = Mount.makeStream(
           Effect.gen(function* () {
             const bundle = yield* Effect.promise(loadPlot);
             const { source, values } = shown;
-            if (!values) return settle();
+            if (values === null) return settle();
             if (compiled?.source !== source) {
               compiled = { source, body: compile(source) };
               legendHeight = 0;
             }
             const before = drawing;
-            const { body: chart } = compiled;
-            const body = (Plot: PlotBundle["Plot"], width: number) =>
-              chart(Plot, width, values);
+            const body = compiled.body.bind(undefined, values);
             const drawn = (margins?: Margins) => {
               const plot = new ChartDrawing(
                 bundle,
@@ -684,7 +683,7 @@ export const Chart = Html.component({
     const ring = h.id("point");
     const name = h.id("name");
     const source = bodyText(h.props.value);
-    const values = h.props.attrs.for ? h.props.values?.value : {};
+    const values = h.props.values?.value;
     const stated = Number(h.props.attrs["data-height"]);
     const drawing = h.div
       .class("lf-chart-drawing")

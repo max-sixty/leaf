@@ -1608,10 +1608,15 @@ test("a bar chart's step stands its walk stop on the bar Plot drew", async ({
   await expect(tall.locator("svg[role=img]")).toBeVisible();
   await scrollChartCenter(tall);
   await rendered(page);
+  const drawn = await tall.locator("svg[role=img]").elementHandle();
   await page.clock.pauseAt(Date.now() + 1_000);
   await page.keyboard.press("ArrowRight");
   await page.clock.runFor(100);
   expect(await panelSays(page)).toContain("Point 2 of 12");
+  expect(
+    await drawn!.evaluate((node) => node.isConnected),
+    "a step keeps the chart's drawing",
+  ).toBe(true);
   expect(
     await walkWords.call(
       "standsOn",

@@ -658,29 +658,9 @@ leaf-composition-field > .lf-compose-field ~ .lf-compose-media {
   /* The message's face, whose line its frame's room is reckoned in. */
   font: var(--lf-font-message);
 }
-/* The editor lies over the message's own words and pictures, which stay laid out under
-   it, hidden. So the message is as tall as the taller of the two, and closing the editor
-   leaves it that tall: a view scrolled to its end would be scrolled back by a message
-   that was short for even one layout. A message made shorter therefore keeps its height
-   until the editor closes. */
+/* The body holds the field's reach past it, so the message's box is the room it takes. */
 .lf-msg-body:has(> .lf-msg-editor) {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-}
-.lf-msg-body > .lf-msg-editor {
-  grid-area: 1 / 1 / span 2;
-}
-.lf-msg-body > .lf-msg-editor ~ :not(.lf-drawing-reference) {
-  visibility: hidden;
-}
-.lf-msg-body > .lf-msg-editor ~ .lf-msg-text {
-  grid-area: 1 / 1;
-}
-.lf-msg-body > .lf-msg-editor ~ .lf-msg-media {
-  grid-area: 2 / 1;
-}
-.lf-msg-body > .lf-msg-editor ~ .lf-drawing-reference {
-  grid-area: 3 / 1;
+  display: flow-root;
 }
 .lf-msg-editor leaf-composition-field > .lf-compose-field {
   --lf-compose-pad-block: calc((var(--lf-control-height) - 2px - 1lh) / 2);

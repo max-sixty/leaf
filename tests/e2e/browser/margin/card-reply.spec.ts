@@ -4125,11 +4125,12 @@ test("editing a message above the reply field moves reply without a tween", asyn
   const beforeReply = (await reply.boundingBox())!.y;
   await holdMotion(page);
   await page.keyboard.press("ControlOrMeta+End");
-  await page.keyboard.press("Shift+Enter");
-  await page.keyboard.type("Fourth line");
+  await page.keyboard.press("Shift+Home");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.press("Backspace");
   await expect
     .poll(async () => (await reply.boundingBox())!.y)
-    .toBeGreaterThan(beforeReply + 10);
+    .toBeLessThan(beforeReply - 10);
   await oneFrame(page);
   expect(await hasHeldCardMotion(page)).toBe(false);
   await releaseMotion(page, "finish");

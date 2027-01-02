@@ -1568,13 +1568,13 @@ const sentIn = (state: Props["state"]): Values | null => {
   return isRecord(values) ? values : null;
 };
 
-/** The settings the user keeps: what each sets, as form data, its name, and whether the
- *  form stands there. */
+/** The versions the user keeps: what each sets, as form data and by field, and its number. */
 const keptIn = (state: Props["state"], fields: readonly Field[]) =>
-  Object.entries(state?.keep?.units ?? {}).flatMap(([query, { detail }]) => {
-    const current = holds(valuesOf(fields), settingsOf(query, fields));
-    return detail.name === null ? [] : [{ query, name: detail.name, current }];
-  });
+  Object.entries(state?.keep?.units ?? {}).flatMap(([query, { detail }], at) =>
+    detail.kept
+      ? [{ query, values: settingsOf(query, fields), number: `Version ${at + 1}` }]
+      : [],
+  );
 
 // ---------- messages & model ----------
 
@@ -2034,24 +2034,16 @@ export const Playground = Html.component({
     PressedKeep: ($) => {
       const { props, model } = $;
       if (!props.state?.keep?.available) return $;
-      const old = keptIn(props.state, model.fields).find(({ current }) => current);
-      const choices = model.fields.filter(({ sent }) => sent);
-      const changed = choices.filter(({ value, start }) => !same(value, start));
-      const said = changed.filter(({ name }) => !model.mine[name]?.scripted);
-      // What only a hidden field holds has no words on the page.
-      const name =
-        old?.name ??
-        (said.flatMap(changeSaid).join(" · ") ||
-          (changed.length
-            ? `Version ${Object.keys(props.state.keep.units).length + 1}`
-            : "As first shown"));
+      const values = valuesOf(model.fields);
+      const old = keptIn(props.state, model.fields).find((each) =>
+        holds(values, each.values),
+      );
+      const choices = valuesOf(model.fields.filter(({ sent }) => sent));
+      const name = versionName(model.fields, choices, [], "a version");
       return $.run(
         RecordAction.make({
           verb: "keep",
-          detail: {
-            settings: old?.query ?? queryOf(valuesOf(choices)),
-            name: old ? null : name,
-          },
+          detail: { settings: old?.query ?? queryOf(choices), kept: !old },
           summary: `${old ? "Stopped keeping" : "Kept"} “${name}”`,
         }),
       );
@@ -2254,7 +2246,7 @@ export const Playground = Html.component({
 
     const kept = interactive ? keptIn(props.state, model.fields) : [];
     // On kept settings the button stops keeping them, so none carries a control of its own.
-    const isKept = kept.some(({ current }) => current);
+    const isKept = kept.some((each) => holds(values, each.values));
     const drawKeep = () =>
       laidOut &&
       model.fields.some(({ sent }) => sent) &&
@@ -2266,63 +2258,71 @@ export const Playground = Html.component({
         { action: "keep" },
         (press) => press.on("click", Message.PressedKeep()),
       );
-    const drawVersion = (query: string, current: boolean, kind = "") =>
-      h.button
-        .key(kind || query)
-        .class(buttonFace("word", kind))
-        .attrs({ type: "button", "aria-pressed": current ? "true" : "false" })
-        .on("click", Message.PressedPreset({ query, whole: true }));
-    // The version the agent has: what it says, in the page's words, and what the user has
-    // set since.
-    const drawSent = () => {
-      const since = model.fields
-        .filter((each) => each.sent && !each.disabled && each.name in sent!)
-        .filter(({ name, value }) => !same(sent![name], value))
-        .flatMap(changeSaid);
-      const says = answerIn(
-        model.fields,
-        sent!,
-        choose?.detail.changed,
-        choose?.detail.says,
-      );
-      const button = drawVersion(
-        queryOf(sent!),
-        matchesSubmitted,
-        "lf-playground-sent",
-      ).children(
-        h.span.children(
-          symbolSvg(h, delivered ? "delivered" : "sent", "lf-action-symbol"),
-          h.em.children("Sent"),
-          ` ${says}`,
-        ),
-        !matchesSubmitted &&
-          h.span.children(
-            h.em.children("Not sent yet"),
-            ` ${since.join(" · ") || "The latest changes"}`,
-          ),
-      );
-      const name = `${delivered ? "Delivered" : "Sent"} to ${h.reads.agent}`;
-      return tooltip(h, button, { key: "sent", name, detail: [says] });
-    };
-    // The versions stand in one row by the buttons: the sent one, then the rest the user
-    // keeps. Pointing at one shows nothing, since a preview that changed size would move
-    // the button from under the pointer.
+    // The versions stand in one row by the buttons: the one the agent has, then the rest the
+    // user keeps, each called by its values, and in full as they point at it. Pointing at one
+    // shows nothing in the preview, which could change size and move the button from under
+    // the pointer.
     const drawVersions = () => {
-      const rest = kept.filter(
-        ({ query }) => !marked || !holds(sent, settingsOf(query, model.fields)),
-      );
+      const rest = marked ? kept.filter((each) => !holds(sent, each.values)) : kept;
+      const all = [...(marked ? [sent] : []), ...rest.map((each) => each.values)];
+      const button = (query: string, current: boolean, full: string, face?: string) =>
+        h.button
+          .key(query)
+          .class(buttonFace("word", face))
+          .attrs({
+            type: "button",
+            "aria-pressed": current ? "true" : "false",
+            "aria-label": full,
+          })
+          .on("click", Message.PressedPreset({ query, whole: true }));
+      const drawSent = () => {
+        const { changed, says = {} } = choose?.detail ?? {};
+        const spoken = Object.entries(says).flatMap(([name, text]) =>
+          model.fields.some((field) => field.name === name) ? [] : [text],
+        );
+        const since = model.fields
+          .filter((each) => each.sent && !each.disabled && each.name in sent!)
+          .filter(({ name, value }) => !same(sent![name], value));
+        const unsent = (say: typeof changeSaid) =>
+          since.flatMap((each) => say(each)).join(", ") || "The latest changes";
+        const name = `${delivered ? "Delivered" : "Sent"} to ${h.reads.agent}`;
+        const detail = [
+          answerIn(model.fields, sent!, changed, says),
+          ...(matchesSubmitted ? [] : [`Not sent yet ${unsent(changeSaid)}`]),
+        ];
+        const face = button(
+          queryOf(sent!),
+          matchesSubmitted,
+          [name, ...detail].join(" "),
+          "lf-playground-sent",
+        ).children(
+          h.span.children(
+            symbolSvg(h, delivered ? "delivered" : "sent", "lf-action-symbol"),
+            h.em.children("Sent"),
+            ` ${versionName(model.fields, sent!, all, spoken.join(" · "), says)}`,
+          ),
+          !matchesSubmitted &&
+            h.span.children(h.em.children("Not sent yet"), ` ${unsent(shortSaid)}`),
+        );
+        return tooltip(h, face, { key: "sent", name, detail });
+      };
+      const drawKept = ({ query, values: own, number }: (typeof kept)[number]) => {
+        const name = answerIn(model.fields, own);
+        return tooltip(
+          h,
+          button(query, holds(values, own), name).children(
+            versionName(model.fields, own, all, number),
+          ),
+          { key: query, name },
+        );
+      };
       return (
-        (marked || rest.length > 0) &&
+        all.length > 0 &&
         h.div
           .key("versions")
           .class("lf-playground-versions")
           .attrs({ role: "group", "aria-label": "Versions", "data-lf-gen": "1" })
-          .children(
-            marked && drawSent(),
-            rest.map(({ query, name, current }) =>
-              drawVersion(query, current).children(name),
-            ),
-          )
+          .children(marked && drawSent(), rest.map(drawKept))
       );
     };
 
@@ -2613,14 +2613,41 @@ const settingSaid = (name: string, value: string) =>
     ? name.replace(SLOT, value)
     : [name, value || "none"].filter(Boolean).join(": ");
 
-/** A field as it stands, by itself: one box of several says only whether it is on. */
-const changeSaid = (field: Field) => {
-  const { kind, says, value } = field;
+/** A field by itself, holding `value`: one box of several says only whether it is on. */
+const changeSaid = (field: Field, value = field.value, said?: string) => {
+  const { kind, says } = field;
   if (!says) return [];
   const box = kind === "box" && says.options.false === "" && says.options.true;
   return box
     ? settingSaid(box, value ? "on" : "off")
-    : settingSaid(says.name, valueSaid(field, value));
+    : settingSaid(says.name, said ?? valueSaid(field, value));
+};
+/** The same, by its value alone where that says enough: words with no run of four letters,
+ *  such as a number, On or No, keep their setting's name. */
+const shortSaid: typeof changeSaid = (field, value = field.value, said) => {
+  const words = said ?? valueSaid(field, value);
+  return field.says && /\p{L}{4}/u.test(words) ? words : changeSaid(field, value, said);
+};
+/** What a version that holds `values` is called: what the page doesn't start on, so that no
+ *  two are called the same, first what it doesn't share with `all` the versions, as a long
+ *  name is cut. `hidden` stands for what only a hidden field holds, which has no words on
+ *  the page. */
+const versionName = (
+  fields: readonly Field[],
+  values: Values,
+  all: readonly Values[],
+  hidden: string,
+  says: Readonly<Record<string, string>> = {},
+) => {
+  const own = fields.filter(
+    ({ name, sent, start }) => sent && name in values && !same(values[name], start),
+  );
+  const shared = ({ name }: Field) =>
+    Number(all.every((each) => same(each[name], values[name])));
+  const words = own
+    .toSorted((a, b) => shared(a) - shared(b))
+    .flatMap((field) => shortSaid(field, values[field.name]!, says[field.name]));
+  return words.join(", ") || (own.length ? hidden : "As first shown");
 };
 
 /** What is sent, in the page's words: those sent with it, then each setting, first the

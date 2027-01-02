@@ -2741,21 +2741,21 @@ test("mounted settled explorers, multi-form scene isolation, simultaneous revisi
     };
     await pg.setField(pg.container.querySelector('[name="day"]'), "Tuesday");
     await pg.submit(pg.form("shifts"));
-    has(/^Sent .*Book Tuesday\..*day: Tuesday.*Early/);
+    has(/^Sent Tuesday$/);
 
     await pg.setField(pg.container.querySelector('[value="late"]'), true);
-    has(/^Sent .*Early/, /Late/);
+    has(/^Sent Tuesday/, /Late/);
     await pg.reset(pg.form("shifts"));
-    has(/^Sent .*day: Tuesday/, /day: Monday/);
+    has(/^Sent Tuesday/, /Monday/);
     await pg.undo();
     assert.equal(pg.container.querySelector('[value="late"]').checked, true);
     assert.equal(pg.container.querySelector('[name="day"]').value, "Tuesday");
     await pg.setField(pg.container.querySelector('[value="early"]'), true);
     await pg.setField(pg.container.querySelector('[name="desk"]'), "Elm");
     await pg.submit(pg.form("shifts"));
-    has(/^Sent .*desk: Elm/);
+    has(/^Sent Tuesday, desk: Elm/);
     await pg.undo();
-    has(/^Sent .*desk: Oak/, /desk: Elm/);
+    has(/^Sent Tuesday/, /desk: Elm/);
 
     // Revising to `settled` takes the record away across remount and further edits.
     await pg.setField(pg.container.querySelector('[name="desk"]'), "Oak");

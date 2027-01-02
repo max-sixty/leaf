@@ -18,33 +18,32 @@ lf-playground {
   inline-size: 100%;
   contain: inline-size;
 
+  & > button {
+    max-inline-size: 100%;
+  }
   & > button:not([aria-pressed="true"]) {
     border-color: var(--lf-rule);
   }
-  & > button {
-    block-size: auto;
+  & > button,
+  & > button > span {
+    display: block;
+    overflow: hidden;
     text-align: start;
-    white-space: normal;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   /* As tall once something changes, so nothing moves under the pointer. */
   & > .lf-playground-sent {
     flex: 1 0 100%;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     align-content: center;
-    min-inline-size: 0;
-    min-block-size: calc(2lh + 2 * var(--lf-sp-1));
+    padding-block: var(--lf-sp-1);
+    block-size: auto;
+    min-block-size: calc(2lh + 2 * var(--lf-sp-1) + 2px);
     color: var(--lf-ink);
     font: var(--lf-font-small);
 
-    & > span {
-      overflow: hidden;
-      display: -webkit-box;
-      -webkit-box-orient: vertical;
-      -webkit-line-clamp: 2;
-    }
-    & > :not(:only-child) {
-      -webkit-line-clamp: 1;
-    }
     & em {
       color: var(--lf-muted);
     }
@@ -78,7 +77,6 @@ form:is([data-lf-more-above], [data-lf-more-below]) > footer > .lf-playground-ve
     }
     & > .lf-playground-sent {
       flex: 1 0 65%;
-      max-inline-size: none;
     }
   }
 }

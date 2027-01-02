@@ -831,7 +831,7 @@ test("a playground keeps one typed working state until the user chooses", async 
 
   const title = pg.getByLabel("Title", { exact: true });
   await title.fill("Another title");
-  await expect(pg.locator(RECORD)).toContainText(`${UNSENT} Title: Another title`);
+  await expect(pg.locator(RECORD)).toContainText(`${UNSENT} Another title`);
   await expect(pg).not.toHaveAttribute(CHOSEN, /.*/);
   await title.fill("Ridge note; alert");
   await expect(pg).toHaveAttribute(CHOSEN, sentJson);
@@ -1152,7 +1152,7 @@ test("a choice changed as a rewrite of its sent form waits outlives it", async (
     kitchenPage(["laminate", "ash", "oak", "quartz"], "laminate"),
   );
   const form = page.locator("#kitchen");
-  const tap = form.getByLabel("Tap");
+  const tap = form.getByLabel("Tap", { exact: true });
   const worktop = (name: string) => form.getByRole("radio", { name });
   await tap.fill("brass");
   await worktop("quartz").check();
@@ -1513,9 +1513,9 @@ test("a field starts where a script leaves it and is the user's once set", async
     const form = page.locator(`#${id}`);
     return {
       form,
-      packers: form.getByLabel("Packers"),
-      lift: form.getByLabel("Tail lift"),
-      note: form.getByLabel("Note"),
+      packers: form.getByLabel("Packers", { exact: true }),
+      lift: form.getByLabel("Tail lift", { exact: true }),
+      note: form.getByLabel("Note", { exact: true }),
     };
   };
   const shows = async (
@@ -1613,8 +1613,8 @@ test(
       'document.querySelector("[name=note]").value = "None";',
     );
     await openPage(page, served.baseUrl);
-    const note = page.getByLabel("Note");
-    const packers = page.getByLabel("Packers");
+    const note = page.getByLabel("Note", { exact: true });
+    const packers = page.getByLabel("Packers", { exact: true });
     await page.route("**/api/event", refuse);
     await note.fill("Side door");
     await holdRoutes(page, "**/held.js", async (held) => {
@@ -1633,7 +1633,7 @@ test(
     await waitUntilReady(page);
     await expect(note).toHaveValue("Back gate");
     await expect(page.locator("output[name=summary]")).toContainText("Book 5 packers.");
-    await sending(page, "the lift", () => page.getByLabel("Tail lift").check());
+    await sending(page, "the lift", () => page.getByLabel("Tail lift", { exact: true }).check());
     expect(await lastValues(served)).toEqual([{ note: "Back gate", lift: true }]);
     await sending(page, "the reset", () => btn(page, "Reset", true).click());
     await expect(packers).toHaveValue("5");
@@ -1743,7 +1743,7 @@ test("words added or sent while a page script loads keep what the form shows", a
 }) => {
   const served = await serveSlowVan(serve);
   await openPage(page, served.baseUrl);
-  const note = page.getByLabel("Note");
+  const note = page.getByLabel("Note", { exact: true });
   await note.fill("Side door");
   await sending(page, "the note", () => note.press("Tab"));
 
@@ -2466,7 +2466,7 @@ test("settings the user keeps come back whole, over a reload and a new version",
   await pg.getByRole("slider").focus();
   for (let size = 12; size < 26; size++) await page.keyboard.press("ArrowRight");
   await sending(page, "the first kept", () => keep.click());
-  await expect(kept).toHaveText(["Style: Framed · Size, 26 px"]);
+  await expect(kept).toHaveText(["Framed, Size, 26 px"]);
   await expect(stop).toBeVisible();
 
   await pick("Plain");
@@ -2478,8 +2478,8 @@ test("settings the user keeps come back whole, over a reload and a new version",
   await expect(stop).toHaveCount(0);
   await sending(page, "the second kept", () => keep.click());
   await expect(kept).toHaveText([
-    "Style: Framed · Size, 26 px",
-    "Mood: Loud · Size, 10 px · Photo: off",
+    "Framed, Size, 26 px",
+    "Loud, Size, 10 px, Photo: off",
   ]);
   const second = "style=plain&mood=loud&size=10&note=&window=narrow";
   expect(await held()).toBe(second);
@@ -2515,18 +2515,23 @@ test("settings the user keeps come back whole, over a reload and a new version",
 
   // Pressed on kept settings, the button stops keeping them, which Undo takes back.
   // The one that is sent stands first, as the version the agent has.
-  const sent = "Sent Mood: Loud · Size, 10 px · Photo: off · Style: Plain";
-  await expect(kept).toHaveText([sent, "Style: Framed · Size, 26 px"]);
+  const sent = "Sent Loud, Size, 10 px, Photo: off";
+  const other = "Framed, Size, 26 px";
+  await expect(kept).toHaveText([sent, other]);
+  // Its button says whole, with each setting's name, what its one line may cut.
+  await expect(kept.last()).toHaveAccessibleName(
+    "Style: Framed · Size, 26 px · Photo: on",
+  );
   await sending(page, "the first once more", () => kept.last().click());
   await sending(page, "one no longer kept", () => stop.click());
   await expect(kept).toHaveCount(1);
   expect(await held()).toBe(first);
   await undo(page);
-  await expect(kept.last()).toHaveText("Style: Framed · Size, 26 px");
+  await expect(kept.last()).toHaveText(other);
   await sending(page, "it again no longer kept", () => stop.click());
   await pick("Calm");
   await sending(page, "a third kept", () => keep.click());
-  await expect(kept.last()).toHaveText("Style: Framed · Mood: Calm · Size, 26 px");
+  await expect(kept.last()).toHaveText("Framed, Calm, Size, 26 px");
   await sending(page, "what was sent", () => kept.first().click());
   expect(await held()).toBe(second);
   await expect(kept.first()).toHaveText(sent);
@@ -2638,7 +2643,7 @@ test("kept settings go by the page's words, or by number, and move no button", a
   const stood = await boxOf(send);
   await sending(page, "the ink", () => keepIn(ink).click());
   await expect(keptIn(ink).getByRole("button")).toHaveText([
-    "Blue · Wednesday: on · Friday: on",
+    "Blue, Wednesday: on, Friday: on",
   ]);
   expect(await boxOf(send)).toEqual(stood);
   // Only Leaf's own layout has the button.
@@ -3360,7 +3365,7 @@ test("a number out of range is held back by the browser", async ({ page, serve }
     page,
     TICKET_PAGE.replace("<button>", '<button name="act" value="send">'),
   );
-  const pounds = page.getByLabel("Pounds");
+  const pounds = page.getByLabel("Pounds", { exact: true });
   const button = page.locator('#ticket [name="act"]');
   const sent = async () =>
     (await actions(served))
@@ -3596,7 +3601,7 @@ test(
     }
     expect(await boxes(), "once sent").toEqual(before);
     for (const id of ids) {
-      await page.locator(`#${id}`).getByLabel("Setting 0").focus();
+      await page.locator(`#${id}`).getByLabel("Setting 0", { exact: true }).focus();
       await scrollSettled(page);
       await page.keyboard.press("ArrowRight");
       await expect(send(id)).toHaveAttribute("aria-pressed", "false");
@@ -4414,7 +4419,7 @@ test("a setting tried is never marked as on its way to the agent", async ({
   const record = pg.locator(RECORD);
   await expect(record).toHaveCount(0);
   await sending(page, "the settings", () => send.click());
-  await expect(record).toContainText(/^Sent Use a 13px radius/);
+  await expect(record).toContainText(/^Sent Corner radius: 13/);
   await served.pickUp([(await lastAction(served)).id]);
   await told(page);
   await record.hover();
@@ -4465,20 +4470,21 @@ test("the sent version says what was sent and what has changed since, and comes 
 
   // What the user changed comes first, in the page's words; one left empty isn't said.
   await sending(page, "the shed", () => build.click());
-  await expect(has).toHaveText(
-    "Sent Roof: Cedar · Extras: Lock · Width, 200 cm · Budget £90.00",
+  await expect(has).toHaveText("Sent Cedar");
+  await expect(record).toHaveAccessibleName(
+    /Roof: Cedar · Extras: Lock · Width, 200 cm · Budget £90\.00/,
   );
   await expect(unsent).toHaveCount(0);
 
   await page.getByRole("radio", { name: "Felt" }).check();
   await page.getByRole("checkbox", { name: "Lock" }).uncheck();
-  await expect(has).toContainText("Roof: Cedar · Extras: Lock");
-  await expect(unsent).toHaveText("Not sent yet Roof: Felt · Lock: off");
+  await expect(has).toContainText("Cedar");
+  await expect(unsent).toHaveText("Not sent yet Felt, Lock: off");
 
   // The next send replaces it, and what the user has just changed comes first.
   await sending(page, "the other shed", () => build.click());
   const said = "Roof: Felt · Extras: none · Width, 200 cm · Budget £90.00";
-  await expect(has).toHaveText(`Sent ${said}`);
+  await expect(record).toHaveAccessibleName(new RegExp(`to Claude ${said}$`));
   await expect(unsent).toHaveCount(0);
   expect((await lastAction(served)) as unknown).toMatchObject({
     summary: said,
@@ -4487,23 +4493,25 @@ test("the sent version says what was sent and what has changed since, and comes 
 
   // It stands as it was after a reload.
   await reloadReady(page);
-  await expect(has).toHaveText(`Sent ${said}`);
+  await expect(record).toHaveAccessibleName(new RegExp(`to Claude ${said}$`));
 
   // It says whole what its lines cut short, and to whom, as the pointer rests on it, and
   // brings what was sent back.
   await page.getByRole("radio", { name: "Cedar" }).check();
-  await page.getByLabel("Note").fill("By the far hedge, past the pond. ".repeat(9));
+  await page
+    .getByLabel("Note", { exact: true })
+    .fill("By the far hedge, past the pond. ".repeat(9));
   await sending(page, "the note", () => build.click());
-  await page.getByLabel("Note").fill("");
+  await page.getByLabel("Note", { exact: true }).fill("");
   await page.getByRole("radio", { name: "Felt" }).check();
-  await expect(unsent).toContainText("Roof: Felt");
+  await expect(unsent).toContainText("Felt");
   await record.hover();
   await expect(page.locator(PREVIEW)).toContainText(
     /to Claude.*(By the far hedge, past the pond. ){9}/,
   );
   await record.click();
   await expect(page.getByRole("radio", { name: "Cedar" })).toBeChecked();
-  await expect(page.getByLabel("Note")).toHaveValue(/past the pond/);
+  await expect(page.getByLabel("Note", { exact: true })).toHaveValue(/past the pond/);
   await expect(unsent).toHaveCount(0);
   await expect(build).toHaveAttribute("aria-pressed", "true");
 });
@@ -4919,8 +4927,8 @@ test("the words the agent gets are sent whole, and stand in the record of what w
       (await served.readEvents()).findLast(({ verb }) => verb === "choose"),
     )
     .toMatchObject({ detail: { says: { summary: "Round it by 9 px." } } });
-  await expect(page.locator(`#radius ${RECORD}`)).toContainText(
-    "Round it by 9 px. · Radius: 9",
+  await expect(page.locator(`#radius ${RECORD}`)).toHaveAccessibleName(
+    "Sent to Claude Round it by 9 px. · Radius: 9",
   );
 });
 

@@ -312,13 +312,10 @@ export class PageServices extends Context.Service<PageServices, PageServicesServ
         }),
       );
 
-      /** Whether this is a container, whose loopback no browser outside it reaches. VS
-       *  Code forwards the ports it finds there to the user's computer itself. */
+      /** Whether this is a container, whose loopback no browser outside it reaches. */
       const contained = Effect.gen(function* () {
         return (
-          (yield* readEnv("TERM_PROGRAM")) !== "vscode" &&
-          ((yield* fs.exists("/.dockerenv")) ||
-            (yield* fs.exists("/run/.containerenv")))
+          (yield* fs.exists("/.dockerenv")) || (yield* fs.exists("/run/.containerenv"))
         );
       });
 
@@ -331,6 +328,10 @@ export class PageServices extends Context.Service<PageServices, PageServicesServ
         // The user, or the agent for them, named the address their browser reaches.
         if (bind === "::") return { userUrl: url, localUrl: near };
         const here = { userUrl: url, localUrl: url };
+        // VS Code forwards the loopback ports it finds, in a container or over SSH, to
+        // the user's computer itself.
+        if (isLoopback(bind) && (yield* readEnv("TERM_PROGRAM")) === "vscode")
+          return here;
         const ssh = yield* sshConnection;
         if (ssh !== undefined) {
           const tunnel = {

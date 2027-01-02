@@ -1107,7 +1107,8 @@ const threeQuestions = (settled = "", marked = "") =>
         `<lf-options id="${subject}"${settled}>${[1, 2, 3, 4]
           .map(
             (at) =>
-              `<lf-option id="${subject}-${at}"${at === 2 ? marked : ""}>` +
+              `<lf-option id="${subject}-${at}" label="${subject} ${at}"` +
+              `${at === 2 ? marked : ""}>` +
               `<strong>${subject} ${at}</strong><p>What ${subject} ${at} costs.</p>` +
               `<p>Who ${subject} ${at} suits.</p></lf-option>`,
           )

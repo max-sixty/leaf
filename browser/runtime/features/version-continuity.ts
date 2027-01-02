@@ -409,7 +409,7 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
   ) {
     const [read] = [pointed, view.page].flatMap((page) => {
       const folded = page && foldedPassage(page);
-      return folded && !inAnsweredQuestion(folded.widget ?? folded.words)
+      return folded && !inAnsweredQuestion(get, folded.widget ?? folded.words)
         ? [{ page, folded }]
         : [];
     });

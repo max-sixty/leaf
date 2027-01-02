@@ -230,14 +230,14 @@ export function restoreQuestionCurrentLocation(item: string | null) {
 /** Whether `node` is in a widget whose question the user has answered: there, or in words,
  *  where the author marked the answer as they settled it. What stands round the widget in
  *  its group isn't in it, since the user may still be reading that. */
-export function inAnsweredQuestion(node: Element | null) {
-  const question = questionAt(readAtom, node);
+export function inAnsweredQuestion(get: AtomRead, node: Element | null) {
+  const question = questionAt(get, node);
   const source = questionSource(question);
   if (!node || !source || !under(node, source) || question?.state !== "ended")
     return false;
   if (question.outcome === "done") return true;
   const verb = registry[source.localName]?.question;
-  const marked = verb && widgetStateWith(readAtom, source.id)[verb]?.value;
+  const marked = verb && widgetStateWith(get, source.id)[verb]?.value;
   return Array.isArray(marked) ? marked.length > 0 : Boolean(marked);
 }
 

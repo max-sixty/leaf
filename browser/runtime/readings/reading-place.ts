@@ -48,7 +48,9 @@
  * A revision can fold what the user points at, which the line at the edge says nothing of.
  * So a revision also takes the passage under the pointer, or the one a surface they are on
  * is about (`pointedPassage`), and where it folds that, opens it and keeps it as their
- * place. Where it doesn't, the place above stands, wherever the pointer rests.
+ * place, unless they have answered the question it is in (features/question-view.js,
+ * `inAnsweredQuestion`). Where it doesn't, the place above stands, wherever the pointer
+ * rests.
  *
  * `capturePlace` reads one, of the page or of a reading region, and `restorePlace` returns
  * the user to it. The live nodes in one are held weakly, so a revision that replaces them

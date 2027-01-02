@@ -12,18 +12,19 @@
     <main id="paid-for">
       <header>
         <h1>What are you still paying for?</h1>
-        <p id="lede">
+        <p id="statements">
           I read your card statements to January 28, and looked up how often you used
           each thing.
         </p>
       </header>
-      <lf-year-saved id="year" source="paid" for="answers"></lf-year-saved>
+      <lf-year-saved id="saving" source="paid" for="answers"></lf-year-saved>
       <lf-group id="cancel-q">
         <h2>Which of these shall I cancel?</h2>
         <p>
           Ten things charge your card every month, $182 in all. I’d cancel five of them,
-          which saves $1,320 a year. Mark the rows, then press Done. I’ll cancel the
-          ones marked Cancel, in time for February, and leave the rest alone.
+          which saves $1,320 a year. The news site could go either way. Mark as many as
+          you like, then press Done. I’ll cancel the ones marked Cancel, in time for
+          February, and change nothing else.
         </p>
         <lf-table id="answers" answers="Cancel, Keep">
           <table>
@@ -115,14 +116,14 @@
       </lf-group>
       <section id="month">
         <h2>February’s charges</h2>
-        <p>Press one to cancel it, or to keep it again.</p>
+        <p>Press one to cancel it, or to keep it again. Then press Done.</p>
         <lf-charge-calendar
           id="charges"
           source="paid"
           for="answers"
         ></lf-charge-calendar>
       </section>
-      <footer id="invented">
+      <footer id="made-up">
         <p>
           This is an example. The subscriptions, prices, dates and uses are invented.
         </p>

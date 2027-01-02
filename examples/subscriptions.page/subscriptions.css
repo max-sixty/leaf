@@ -36,7 +36,7 @@
 #cancel-q {
   grid-area: 2 / 1 / 4;
 }
-#year,
+#saving,
 #month {
   grid-column: 2;
 }
@@ -56,7 +56,7 @@
   width: 100%;
 }
 
-/* The saving leads, and its bar holds what is still paid out of what is paid now. */
+/* The saving leads, and its bar fills with it, out of what is paid now. */
 lf-year-saved,
 lf-charge-calendar {
   display: block;
@@ -78,12 +78,12 @@ lf-year-saved .bar {
   margin: 8px 0 6px;
   border-radius: 6px;
   overflow: clip;
-  background: var(--lf-ok-tint);
+  background: color-mix(in srgb, var(--lf-ink) 12%, var(--lf-surface));
 }
 lf-year-saved .bar span {
   display: block;
   block-size: 100%;
-  background: var(--lf-accent);
+  background: var(--lf-ok);
   transition: width var(--slide);
 }
 lf-year-saved .now {
@@ -91,6 +91,9 @@ lf-year-saved .now {
 }
 
 /* A week a row. Every box keeps its size whatever is cancelled in it. */
+lf-charge-calendar {
+  container-type: inline-size;
+}
 lf-charge-calendar .month {
   list-style: none;
   margin: 0;
@@ -131,6 +134,7 @@ lf-charge-calendar .date {
   font-size: var(--lf-text-label);
   line-height: 1.2;
   text-align: start;
+  overflow-wrap: break-word;
   cursor: pointer;
 }
 #paid-for .charge:hover {
@@ -153,7 +157,7 @@ lf-charge-calendar .date {
     padding: 14px 16px 64px;
   }
   #cancel-q,
-  #year,
+  #saving,
   #month {
     grid-area: auto;
   }
@@ -162,7 +166,11 @@ lf-charge-calendar .date {
     --lf-top: calc(var(--above) + var(--saving));
     isolation: isolate;
   }
-  #year {
+  /* A theme's table sets `--lf-top` to nothing, so its rows clear the saving themselves. */
+  #answers tr {
+    scroll-margin-block-start: calc(var(--above) + var(--saving) + 10px);
+  }
+  #saving {
     position: sticky;
     top: var(--lf-top);
     z-index: 1;
@@ -182,8 +190,9 @@ lf-charge-calendar .date {
     margin-block: 4px;
   }
 }
-/* A phone has no room for a week across, so the days that charge nothing go. */
-@media (width < 40rem) {
+/* Where a week across would leave a box too narrow for a name, the days run down instead,
+ * without those that charge nothing. */
+@container (width < 38rem) {
   lf-charge-calendar .month {
     display: block;
     border-width: 1px 0 0;
@@ -191,7 +200,7 @@ lf-charge-calendar .date {
   lf-charge-calendar li {
     grid-template-columns: 4rem minmax(0, 1fr);
     align-items: center;
-    padding: 6px 0;
+    padding: 5px 0;
     border-width: 0 0 1px;
   }
   lf-charge-calendar li[data-charges="0"] {
@@ -205,7 +214,7 @@ lf-charge-calendar .date {
     grid-column: 2;
     grid-template-columns: 1fr auto;
     align-items: center;
-    min-block-size: 44px;
+    min-block-size: max(36px, var(--lf-target-min));
     padding-inline: 10px;
     font-size: var(--lf-text-sm);
   }

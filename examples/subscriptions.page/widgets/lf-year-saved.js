@@ -42,7 +42,7 @@ const YearSaved = Html.component({
         h.div
           .class("bar")
           .attr("aria-hidden", "true")
-          .children(h.span.style({ width: `${(1 - saved / now) * 100}%` })),
+          .children(h.span.style({ width: `${(saved / now) * 100}%` })),
         h.p
           .class("now")
           .children(

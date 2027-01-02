@@ -25,7 +25,9 @@
      whether the thread holds it back (`placesEnd`).
    - A single turn arriving at the transcript's tail unfolds from collapsed height where
      the box doesn't scroll, as the card refits around it (`unfoldBlock`); a reply row
-     the send emptied shrinks with it, or at once where the turn doesn't unfold.
+     the send emptied shrinks with it, or at once where the turn doesn't unfold. The
+     words of the user's own reply move from that row to their message instead
+     (`settleSent`), where the thread fits.
 
    The owner calls `measure` as each draw begins and `drawing` with the reading it drew
    once that draw has committed. It draws New reply as `awaits` says, and calls
@@ -41,7 +43,8 @@ import { scrollIntoView } from "../../readings/landing-scroll.js";
 import { underPointer } from "../../readings/user-place.js";
 import { scrollAxes } from "../../dom/element-axes.js";
 import { carried, showsContents, stuckBox } from "../../dom/geometry.js";
-import { motionPlays, unfoldBlock, type HeightTransition } from "../../dom/motion.js";
+import { motion, motionPlays, unfoldBlock } from "../../dom/motion.js";
+import { motionTime } from "../../shared/motion-timing.js";
 import { under } from "../../lib/composed-tree.js";
 import { closestAcross, renderedUnder } from "../../shared/shadow-tree.js";
 import { MESSAGE_BODY } from "../../base/ui-marks.js";
@@ -49,6 +52,7 @@ import { PRESSES } from "../../dom/control-selectors.js";
 import { PRESS_FACE } from "../../dom/focus-box.js";
 import { wholeThread } from "./selectors.js";
 import { inRewrite } from "./message-edit.js";
+import { replyShrink } from "./reply-box.js";
 import { endThreadLanding } from "./reply-landing.js";
 import { transcriptMessage, type ChangeReading } from "./deferred-updates.js";
 import { transcriptRowKey, transcriptRows, type TranscriptRow } from "./transcript.js";
@@ -78,21 +82,21 @@ function startsKept(model: ChangeReading) {
 }
 
 /** The answers of the thread drawn in `node`, its transcript `transcript()` scrolled by
- *  `box()`. `awaits` hears whether New reply stands, each time that changes. `shrink()`
- *  is its reply row's shrink (reply-box.js, `replyShrink`), which plays with an unfolding
+ *  `box()`. `awaits` hears whether New reply stands, each time that changes. `reply()`
+ *  is its reply row, whose shrink (reply-box.js, `replyShrink`) plays with an unfolding
  *  turn. */
 export function threadAnswers({
   node,
   transcript,
   box,
   awaits,
-  shrink,
+  reply,
 }: {
   node: () => HTMLElement;
   transcript: () => HTMLElement;
   box: () => HTMLElement | null;
   awaits: (stands: boolean) => void;
-  shrink: () => HeightTransition | null;
+  reply: () => Element | null;
 }) {
   let drawn: ChangeReading | null = null;
   let priorRows: readonly TranscriptRow[] = [];
@@ -101,7 +105,9 @@ export function threadAnswers({
     key: string;
     priorSize: number | null;
   } | null = null;
-  let unfold: Animation | null = null;
+  // What draws the latest arrival on its way: its unfold, or its words' move from the
+  // reply box (`settleSent`).
+  let arriving: readonly (Animation | null)[] = [];
   // The message above what arrived since the box last stood at its size, and how far the
   // box scrolled before it (`fit`).
   let unfitted: { above: string; limit: number } | null = null;
@@ -275,6 +281,11 @@ export function threadAnswers({
     if (scroller.scrollTop < stood) setScroll(scroller, { top: stood });
   }
 
+  const endArriving = () => {
+    for (const part of arriving) part?.cancel();
+    arriving = [];
+  };
+
   function trackUnfold(rows: readonly TranscriptRow[], unfolds: boolean) {
     if (!unfolds) pendingUnfold = null;
     const hadFace = priorRows.some((row) => row.kind === "face");
@@ -287,8 +298,7 @@ export function threadAnswers({
     const added = rows.filter((row) => !prevKeys.has(transcriptRowKey(row)));
     const tail = rows.at(-1);
     if (added.length) {
-      unfold?.cancel();
-      unfold = null;
+      endArriving();
       if (unfolds && tail && added.length === 1 && added[0] === tail) {
         if (tail.kind === "message")
           pendingUnfold = {
@@ -304,6 +314,64 @@ export function threadAnswers({
     priorRows = rows;
   }
 
+  // Moves the words of the reply just sent from where they stood in `row` to where `sent`
+  // draws them, or answers null where it can't. The message starts over the emptied row,
+  // at the height the row had, and grows as the thread comes up off the row, which fades
+  // in below it. Words taller than the row was, as those that scrolled in it, arrive as
+  // any message does. The body's margin carries the growth, since WebKit animates no size
+  // or margin of the message while its tint, a registered property, animates.
+  //
+  // Experimental: change this freely, or take it out. Without it the words leave the box
+  // at once, and the message unfolds above it with a copy of them.
+  function settleSent(sent: HTMLElement, row: Element | null) {
+    const shrink = replyShrink(row);
+    const stood = shrink?.captured() ?? 0;
+    const text = sent.querySelector(".lf-msg-text");
+    const first = text?.firstElementChild;
+    if (!row || !shrink || !first || !motionPlays()) return null;
+    if (text.getBoundingClientRect().height > stood) return null;
+    const at = sent.getBoundingClientRect();
+    const rest = row.getBoundingClientRect();
+    const body = sent.querySelector(MESSAGE_BODY)!;
+    const typed =
+      row.querySelector(".lf-compose-field")!.clientTop +
+      Number.parseFloat(getComputedStyle(row.querySelector("leaf-text")!).paddingTop);
+    const shift = at.bottom - first.getBoundingClientRect().top + typed - stood;
+    const margin = Number.parseFloat(getComputedStyle(body).marginBlockStart);
+    const lifted = margin + stood + rest.top - at.bottom - at.height;
+    const over = box()!.closest(".lf-fp-opened") ?? transcript();
+    const ms = motionTime("--lf-motion-fold", sent);
+    const parts = [
+      motion(
+        body,
+        {
+          marginBlockStart: [`${lifted}px`, `${margin}px`],
+          translate: [`0 ${shift}px`, "0"],
+        },
+        ms,
+      ),
+      motion(over, { marginBlockEnd: [`${at.bottom - rest.bottom}px`, "0px"] }, ms),
+      // The name, the box and the panel's line over it wait for the words to clear them.
+      motion(
+        sent.querySelector(".lf-msg-head")!,
+        { opacity: [0, 0, 1], offset: [0, 0.8, 1] },
+        ms,
+      ),
+      motion(row, { opacity: [0, 0, 1], offset: [0, 0.65, 1] }, ms),
+      motion(
+        row.closest(".lf-fp-row") ?? row,
+        { backgroundImage: ["none", "none"], offset: [0, 0.8] },
+        ms,
+      ),
+    ];
+    shrink.cancel();
+    // What the user does in the box next shows at once, with everything at rest.
+    const end = () => parts.forEach((part) => part?.cancel());
+    for (const act of ["input", "mousedown", "focusin"])
+      row.addEventListener(act, end, { once: true });
+    return parts;
+  }
+
   function unfoldArrival() {
     const pending = pendingUnfold;
     pendingUnfold = null;
@@ -316,21 +384,15 @@ export function threadAnswers({
             `:scope > [data-lf-face="${CSS.escape(pending.key)}"]`,
           );
     if (!arrived || !showsContents(arrived)) return;
-    const played = unfoldBlock(
-      arrived,
-      pending.priorSize !== null
-        ? { container: list, priorSize: pending.priorSize }
-        : null,
-    );
-    if (!played) return;
-    unfold = played;
-    if (pending.kind === "message")
-      setAttrIfChanged(arrived, "data-lf-append-tail", "");
-    const release = () => {
-      if (unfold === played) unfold = null;
-      if (pending.kind === "message")
-        setAttrIfChanged(arrived, "data-lf-append-tail", null);
-    };
+    const { priorSize } = pending;
+    arriving =
+      priorSize === null
+        ? (settleSent(arrived, reply()) ?? [unfoldBlock(arrived)])
+        : [unfoldBlock(arrived, { container: list, priorSize })];
+    const [played] = arriving;
+    if (!played || pending.kind !== "message") return;
+    setAttrIfChanged(arrived, "data-lf-append-tail", "");
+    const release = () => setAttrIfChanged(arrived, "data-lf-append-tail", null);
     played.finished.then(release, release);
   }
 
@@ -405,12 +467,13 @@ export function threadAnswers({
     settled() {
       fit();
       const scroller = box();
+      const shrink = replyShrink(reply());
       if (scroller && !stands && scrollLimit(scroller) <= 0.5) {
         unfoldArrival();
-        shrink()?.play({ durationToken: "--lf-motion-fold" });
+        shrink?.play({ durationToken: "--lf-motion-fold" });
       } else {
         pendingUnfold = null;
-        shrink()?.cancel();
+        shrink?.cancel();
       }
     },
     /** A box following its end asks this as the end moves, with how the box stood
@@ -450,8 +513,7 @@ export function threadAnswers({
       stopWatching();
       reveal = null;
       pendingUnfold = null;
-      unfold?.cancel();
-      unfold = null;
+      endArriving();
     },
   };
 }

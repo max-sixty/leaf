@@ -1401,7 +1401,7 @@ export function watchShifts({
         "marginBlockStart",
         "paddingBlockStart",
       ].includes(property) &&
-      /^-?[\d.]+px$/.test(value)
+      /^-?[\d.]+(?:e[-+]?\d+)?px$/.test(value)
     )
       return {
         left: property.endsWith("Left") || property === "left" ? parseFloat(value) : 0,
@@ -3245,6 +3245,12 @@ export function watchShifts({
     // are judged net of that move, which the plane credit already takes away.
     let placed = 0,
       placedOwner = null;
+    // The reply row a send uncovers, null where it uncovers none. The sent message can
+    // start over the row its words left and come up off it as it grows
+    // (records/thread/answers.ts, `settleSent`), so the port grows by what it uncovers
+    // too, and stands on that row's foot.
+    let uncovers = null;
+    const foot = (at) => restingBox(uncovers, at)?.bottom ?? -Infinity;
     const placement = (node) =>
       placedOwner && ancestryAt(node, last).includes(placedOwner) ? placed : 0;
     // `node`'s box on screen at `at`, net of its placement.
@@ -3256,7 +3262,7 @@ export function watchShifts({
           left: rect.left,
           right: rect.right,
           top: rect.top - by,
-          bottom: rect.bottom - by,
+          bottom: Math.max(rect.bottom, foot(at)) - by,
         }
       );
     };
@@ -3311,6 +3317,13 @@ export function watchShifts({
             placed += term.amount;
             placedOwner = term.owner;
           }
+      const row = source
+        .closest(":has(.lf-thread-reply)")
+        ?.querySelector(":scope > .lf-thread-reply, :scope > :has(.lf-thread-reply)");
+      const over = (at) =>
+        restingBox(source, at).bottom - (restingBox(row, at)?.top ?? Infinity);
+      const uncovered = Math.max(0, over(first) - Math.max(0, over(last)));
+      uncovers = uncovered ? row : null;
       const rise =
         placed || around.every(({ at }) => paintAt(port, at)?.rises)
           ? headRise(port)
@@ -3409,8 +3422,8 @@ export function watchShifts({
         !(onPage
           ? around.every(({ at, on }) => growsUnder(on, source, at))
           : stable(port, true) ||
-            footGrowth(port, grown, true) ||
-            (rise && rise + drop(port) < grown + 1))
+            footGrowth(port, grown + uncovered, true) ||
+            (rise && rise + drop(port) < grown + uncovered + 1))
       )
         return [];
       // The boxes standing on their foot with a rising port, each risen and grown
@@ -3548,13 +3561,16 @@ export function watchShifts({
     // Compare each fragment in its retained layout coordinates. A carried container
     // cannot excuse an extra move or repacking by one of its descendants. A text's
     // words may change as it is carried, as a message's state does, so its fragment's
-    // end is its own; where it starts is not.
+    // end is its own; where it starts is not. A region that grows at its end keeps that
+    // growth as it is carried, so its foot is its own too.
     const priorBox = boxAt(node, first),
       nextBox = boxAt(node, last);
     const edges =
       node.nodeType === Node.TEXT_NODE
         ? ["left", "top", "bottom"]
-        : ["left", "right", "top", "bottom"];
+        : paintAt(node, first).reflow === "append"
+          ? ["left", "right", "top"]
+          : ["left", "right", "top", "bottom"];
     const carry = { left: 0, top: by - rise };
     return edges.every((edge) => {
       const axis = edge === "left" || edge === "right" ? "left" : "top";

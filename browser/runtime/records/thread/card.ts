@@ -484,7 +484,7 @@ const CardWork = Mount.makeStream(
               transcript: () => transcript() ?? node,
               box,
               awaits: (stands) => offer(ThreadCardMessage.Awaits({ stands })),
-              shrink: () => replyShrink(replyRow()),
+              reply: replyRow,
             });
             yield* Effect.addFinalizer(() => Effect.sync(() => answers.stop()));
             // A floating card's growth rule, with its end follower's reading.

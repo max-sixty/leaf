@@ -15,6 +15,7 @@ import {
   type EditorRootsWindow,
   openDevtools,
   pasteImage,
+  pressKeys,
   readEdges,
   textField,
   writeField,
@@ -56,6 +57,8 @@ import {
   solidPng,
   writeDraftElsewhere,
 } from "../drafts/helpers.ts";
+import { field, floating, viewOf } from "../floating-panel/helpers.ts";
+import { linesOf } from "../send-placement/helpers.ts";
 import { cardAtRest, markerFor } from "../threads/support.ts";
 import {
   claimPage,
@@ -162,6 +165,29 @@ const overflowOf = (loc: Locator) =>
   loc.evaluate((el) => el.scrollHeight - el.clientHeight);
 const readPastEnd = (transcript: Locator) =>
   transcript.evaluate((list) => list.scrollHeight - list.clientHeight - list.scrollTop);
+
+// The words of `text` that are not drawn where they stand, since a box around them clips
+// them there. Ranges measure clipped words too, and a hit test doesn't reach them.
+const undrawnWords = (text: Element) => {
+  const walker = document.createTreeWalker(text, NodeFilter.SHOW_TEXT);
+  const undrawn: string[] = [];
+  while (walker.nextNode()) {
+    const node = walker.currentNode as Text;
+    for (const word of node.data.matchAll(/\S+/g)) {
+      const range = document.createRange();
+      range.setStart(node, word.index);
+      range.setEnd(node, word.index + word[0].length);
+      const { left, right, top, bottom } = range.getBoundingClientRect();
+      const drawn = [left + 1, right - 1].every((x) =>
+        document
+          .elementsFromPoint(x, (top + bottom) / 2)
+          .some((at) => text.contains(at)),
+      );
+      if (!drawn) undrawn.push(word[0]);
+    }
+  }
+  return undrawn;
+};
 
 function hasHeldCardMotion(page: Page): Promise<boolean> {
   return page.evaluate(() =>
@@ -1397,15 +1423,7 @@ test("a card send grows the card down past what the user read", async ({
       ),
       cardTop: Math.round(face.getBoundingClientRect().top),
       faceHeight: face.getBoundingClientRect().height,
-      replyUnfolding: Boolean(
-        replyMsg
-          ?.getAnimations()
-          .some((a) =>
-            (a.effect as KeyframeEffect | null)
-              ?.getKeyframes()
-              .some((k) => "blockSize" in k),
-          ),
-      ),
+      replyGrowing: replyMsg?.hasAttribute("data-lf-append-tail"),
     };
   });
   await releaseMotion(page, "finish");
@@ -1416,7 +1434,7 @@ test("a card send grows the card down past what the user read", async ({
 
   expect(ringState.fieldMarked, JSON.stringify(ringState)).toBe(false);
   expect(ringState.fieldOutlineHeld, JSON.stringify(ringState)).toBe(false);
-  expect(ringState.replyUnfolding, JSON.stringify(ringState)).toBe(true);
+  expect(ringState.replyGrowing, JSON.stringify(ringState)).toBe(true);
   expectNear(ringState.faceHeight, stoodHeight, 1, ringState);
   expectNear(ringState.cardTop, stood.outline, 2, ringState);
   for (const reading of [drawn, rest]) {
@@ -1428,6 +1446,59 @@ test("a card send grows the card down past what the user read", async ({
   expect(restHeight).toBeGreaterThan(stoodHeight + 10);
   expect(await overflowOf(transcript)).toBeLessThanOrEqual(0);
 });
+
+for (const surface of ["card", "panel"] as const) {
+  test(
+    `a sent reply's words leave from where they stood in the box (${surface})`,
+    { tag: ["@firefox", "@webkit"] },
+    async ({ page, serve }) => {
+      const served = await serve(LONG_THREAD_PAGE, { events: [LONG_THREAD_ROOT] });
+      await page.addInitScript(EDITOR_ROOTS);
+      let box: Locator;
+      let editor: Locator;
+      if (surface === "card") {
+        box = (await openCardOnOpen(page, served)).preview;
+        editor = textField(box, { name: "Reply", exact: true });
+      } else {
+        await floating(page, served.url);
+        await writeField(field(page), "Could the rollback cover the weekend?");
+        await sending(page, "the comment", () =>
+          pressKeys(page, "ControlOrMeta+Enter"),
+        );
+        box = viewOf(page, "thread");
+        editor = field(page);
+      }
+      await writeField(
+        editor,
+        "This is a fairly long sentence. We would like to find out whether it fits on " +
+          "one line or wraps onto the next one.",
+      );
+      await rendered(page);
+      const typed = (await linesOf(editor))[0]!;
+      await holdMotion(page);
+      await sending(page, "the reply", () => editor.press("Enter"));
+      const message = box.locator(".lf-msg").nth(1);
+      const words = message.locator(".lf-msg-text");
+      await expect(words).toBeVisible();
+      await rendered(page);
+      expectNear((await linesOf(words))[0]!.top, typed.top, 1);
+      expect(await words.evaluate(undrawnWords)).toEqual([]);
+
+      // A press on the box during the move focuses it and shows it at once, and the
+      // words go straight to their place.
+      await editor.click();
+      await expect(page.locator(".lf-thread-reply:has(leaf-text:focus)")).toHaveCSS(
+        "opacity",
+        "1",
+      );
+      const ended = (await linesOf(words))[0]!.top;
+      await releaseMotion(page, "finish");
+      await rendered(page);
+      expectNear((await linesOf(words))[0]!.top, ended, 0.5);
+      expect(ended - (await readEdges(message)).top).toBeGreaterThan(typed.height);
+    },
+  );
+}
 
 test("a reply finished after a reload leaves what the user read where it is as it is sent", async ({
   page,
@@ -4209,15 +4280,8 @@ test("an above card reply grows upward without clipping its header", async ({
   await holdMotion(page);
   await sending(page, "above card reply", () => editor.press("Enter"));
   await expect(preview.locator(".lf-msg")).toHaveCount(2);
-  await page.waitForFunction(() =>
-    document
-      .querySelectorAll(".lf-margin-preview .lf-msg")[1]!
-      .getAnimations()
-      .some((a) =>
-        (a.effect as KeyframeEffect | null)
-          ?.getKeyframes()
-          .some((k) => "blockSize" in k),
-      ),
+  await expect(preview.locator(".lf-msg").nth(1)).toHaveAttribute(
+    "data-lf-append-tail",
   );
   for (const ms of [0, 50]) {
     await page.evaluate((time) => {

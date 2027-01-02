@@ -74,6 +74,24 @@ noticeTest(
 );
 
 noticeTest(
+  "a finger that scrolls on leaves a gesture's press standing, and its tap ends it",
+  ({ notice }) =>
+    Effect.gen(function* () {
+      const finger = (type) =>
+        window.dispatchEvent(byUser(new PointerEvent(type, { pointerType: "touch" })));
+      notice("Sent “Which pier?”", { press });
+      yield* TestClock.adjust(NOTICE_MS);
+      finger("pointerdown");
+      window.dispatchEvent(byUser(new Event("touchstart")));
+      finger("pointercancel");
+      assert.equal(readAtom(noticeReadingAtom).visible, true);
+      finger("pointerdown");
+      finger("click");
+      assert.equal(readAtom(noticeReadingAtom).visible, false);
+    }),
+);
+
+noticeTest(
   "newer news replaces news with no press, and waits behind news with one",
   ({ notice }) =>
     Effect.gen(function* () {

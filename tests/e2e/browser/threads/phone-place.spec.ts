@@ -469,6 +469,30 @@ test(
   },
 );
 
+test("the thread of a comment just sent from a phone opens with its reply box", async ({
+  browser,
+  serve,
+}) => {
+  const page = await openPhone(browser, (await serve(LONG_PAGE)).url);
+  await page.locator("#p10").evaluate((node) => {
+    const text = node.firstChild!;
+    getSelection()!.setBaseAndExtent(text, 0, text, "Paragraph 10.".length);
+  });
+  await selectionField(page).tap();
+  await page.keyboard.insertText("Is this one right?");
+  await sending(page, "the comment", () =>
+    page
+      .locator(".lf-anchored-comment-box")
+      .getByRole("button", { name: "Comment", exact: true })
+      .tap(),
+  );
+  await openSent(page);
+  await expect(page.locator('.lf-fp-field leaf-text[name="reply"]')).toHaveAttribute(
+    "placeholder",
+    "Reply…",
+  );
+});
+
 test(
   "a phone's comment leaves the page in view, and the field names it and then its answer",
   { tag: "@webkit" },

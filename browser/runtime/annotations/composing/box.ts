@@ -114,7 +114,10 @@ import {
 } from "../../records/editor-sessions.js";
 import { readAttachedMedia } from "../../records/media.js";
 import type { ThreadActions } from "../../records/thread/actions.js";
-import type { SendFrame } from "../../records/thread/destination.js";
+import {
+  drawn as threadDrawn,
+  type SendFrame,
+} from "../../records/thread/destination.js";
 import type { OpenMethod } from "../../records/field-options.js";
 import { landSent } from "../../records/thread/landing.js";
 import {
@@ -935,7 +938,8 @@ const make = Effect.gen(function* () {
               command: null,
               anywhere: true,
               run: () => void land(retainUserIntent(), () => true),
-              stands: (get) => answered(get) === news,
+              stands: (get) =>
+                answered(get) === news && threadDrawn(get)?.id !== sent.id,
             },
           },
         );

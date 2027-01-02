@@ -215,17 +215,33 @@ const premisesHold = (read: AtomRead, { stands, press }: NoticeOptions) =>
 // never hold the seat until they act (host/since-seen.js). A press stands no longer than it
 // can act: a gesture the log refused, or one taken back by any route, takes its notice
 // away. An input on the press itself, which a press marks with `NOTICE_PRESS`, keeps it.
+// So does a finger's scroll, which begins as its tap does: the user is reading on, and
+// the press under their finger would change. A finger's input here is its click.
 export const NOTICE_PRESS = "data-lf-notice-press";
 
+const byFinger = (event: Event) =>
+  event.type === "touchstart" ||
+  (event instanceof PointerEvent && event.pointerType === "touch");
 const nextInput = Effect.callback<void>((resume) => {
-  const stop = onUserInput((event) => {
+  const hear = (event: Event) => {
     const onPress = event
       .composedPath()
       .some((node) => node instanceof Element && node.hasAttribute(NOTICE_PRESS));
     if (onPress) return;
     stop();
     resume(Effect.void);
+  };
+  const stopInputs = onUserInput((event) => {
+    if (!byFinger(event)) hear(event);
   });
+  const clicked = (event: Event) => {
+    if (event.isTrusted) hear(event);
+  };
+  window.addEventListener("click", clicked, { capture: true, passive: true });
+  const stop = () => {
+    stopInputs();
+    window.removeEventListener("click", clicked, { capture: true });
+  };
   return Effect.sync(stop);
 });
 

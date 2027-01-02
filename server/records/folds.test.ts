@@ -470,6 +470,8 @@ describe("threads: summaries, progress completions, settle, outlets, sampleEvent
     );
     expect(isReactionChip({ kind: "reply", author: "agent", emoji: "👍" })).toBe(false);
     expect(outletOf({ anchor: { element: "w1" }, about: "design" })).toBeNull();
+    const shown = { excerpt: "Pressed at (1, 2) of 3 × 4 on revision 1" };
+    expect(outletOf({ anchor: { element: "w1", shown }, about: null })).toBe("w1");
     expect(
       outletOf({ anchor: { element: "w1", quote: "hi" }, about: null }),
     ).toBeNull();
@@ -573,8 +575,12 @@ describe("a comment the agent posted a progress line under", () => {
   });
   const activityOf = (events: ReadonlyArray<EventRecord>, rest: object) =>
     workState("/tmp/p", events, source, 1, { ...present, ...rest }, NOW).activity;
-  const calledAt = (since: string) => ({
-    doing: { text: "Push the branch", since: `2026-12-24T${since}:00.000Z` },
+  const calledAt = (since: string, open = true) => ({
+    doing: {
+      text: "Push the branch",
+      since: `2026-12-24T${since}:00.000Z`,
+      open,
+    },
   });
 
   test("the newer of a task's line and the turn's call says what the agent is doing", () => {
@@ -582,6 +588,20 @@ describe("a comment the agent posted a progress line under", () => {
     expect(activity.doing?.text).toBe("Push the branch");
     expect(activity.detail).toBe("waiting for the link check in CI");
     expect(activityOf([task], calledAt("11:56")).doing).toBeNull();
+  });
+
+  test("an update no turn has taken in waits on the call the session is making", () => {
+    const asked = said("comment", "c1", 2, "user", { text: "Stop" });
+    const waitsOn = (events: ReadonlyArray<EventRecord>, rest: object) =>
+      activityOf(events, rest).workflows.find((item) => item.input === "c1")?.waits_on;
+    expect(waitsOn([task, asked], calledAt("11:50"))).toEqual({
+      call: "Push the branch",
+    });
+    expect(waitsOn([task, asked], calledAt("11:50", false))).toEqual({ call: null });
+    // A page with no work in hand names no call, since anyone with its link can read it.
+    expect(waitsOn([asked], calledAt("11:50"))).toEqual({ call: null });
+    const turn_closed = "2026-12-24T11:59:00.000+00:00";
+    expect(waitsOn([task, asked], { ...calledAt("11:50"), turn_closed })).toBeNull();
   });
 
   test("a page with no work in hand says nothing of the session's call", () => {

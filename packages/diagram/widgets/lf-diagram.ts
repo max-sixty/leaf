@@ -12,14 +12,10 @@
  * cannot fit scrolls at its own size (defaults.css). A box that shrinks to its
  * drawing's width skips a redraw at exactly that width, as Pele's mount does. */
 import {
-  Command,
-  Component,
   Effect,
   Html,
   Mount,
-  Option,
   Queue,
-  Renderer,
   Schema,
   Stream,
   UiSchema,
@@ -207,33 +203,8 @@ function installDrawing(
 const DiagramMessage = UiSchema.TaggedEnum({
   // The diagram drew; its source laid out with no limit comes to `natural` px.
   Drawn: { natural: Schema.Number },
-  ClickedNode: { id: Schema.String },
 });
 type DiagramMsg = typeof DiagramMessage.Type;
-// The diagram's own element, which `NODE_CLICK` goes out from.
-const DiagramRoot = Renderer.ref<HTMLElement>("Diagram.root");
-/** What a diagram tells page scripts, from its own element, of a click on a named box. */
-export const NODE_CLICK = "lf-node-click";
-/** The detail of a diagram's word of a click: the box it names. */
-export type NodeClicked = { id: string };
-// Tells page scripts of a click on a named box with a bubbling `NODE_CLICK` from the
-// diagram's element, whose detail names the box (`{ id }`).
-const NodeClick = Command.make(
-  "DiagramNodeClick",
-  { args: { id: Schema.String } },
-  ({ id }) =>
-    Effect.gen(function* () {
-      const refs = yield* Renderer.Refs;
-      Option.getOrNull(yield* refs.lookup(DiagramRoot))?.dispatchEvent(
-        new CustomEvent<NodeClicked>(NODE_CLICK, {
-          bubbles: true,
-          composed: true,
-          detail: { id },
-        }),
-      );
-      return Component.noop;
-    }),
-);
 
 // Pele on the node the view draws: it parses the source once its renderer and the
 // page's fonts are ready, and lays the diagram out at each width `widthToDraw` gives.
@@ -247,13 +218,6 @@ const Paint = Mount.makeStream(
   (node: HTMLElement, { idPrefix }, changes) =>
     Stream.callback<DiagramMsg>((queue) =>
       Effect.gen(function* () {
-        const onClick = (event: MouseEvent) => {
-          if (event.defaultPrevented || !(event.target instanceof Element)) return;
-          const hit = event.target.closest(".pele-node[data-id]");
-          const id = hit && node.contains(hit) ? hit.getAttribute("data-id") : null;
-          if (id) Queue.offerUnsafe(queue, DiagramMessage.ClickedNode({ id }));
-        };
-        node.addEventListener("click", onClick, { signal: yield* Effect.abortSignal });
         const [pele] = yield* Effect.promise(() =>
           Promise.all([loadRenderer(), node.ownerDocument.fonts.ready]),
         );
@@ -337,7 +301,6 @@ export const Diagram = Html.component({
   init: () => ({ natural: null }),
   update: {
     Drawn: ($, { natural }) => $.evolve({ natural }),
-    ClickedNode: ($, { id }) => $.run(NodeClick.make({ id })),
   },
   // A drawing too wide for its box scrolls there (defaults.css), so its box is a scroll
   // surface whose cut edges fade. The drawing takes focus and the host shows it
@@ -346,7 +309,6 @@ export const Diagram = Html.component({
   view: (h, model) =>
     renderHost(h, (root) =>
       root
-        .ref(DiagramRoot)
         .attr("data-lf-focus-face", "")
         .style({
           "--lf-natural-width":

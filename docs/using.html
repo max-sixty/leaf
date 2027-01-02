@@ -170,7 +170,10 @@
             </tr>
             <tr>
               <th scope="row">On it</th>
-              <td>The agent has said that it is working on it.</td>
+              <td>
+                The agent has said what it will do about it. Until it has seen the
+                comment itself, the comment says what it is busy with.
+              </td>
             </tr>
           </tbody>
         </table>
@@ -258,13 +261,12 @@
       <section id="question">
         <h2>What is waiting for you</h2>
         <p id="question-what">
-          The icon counts what is waiting for you: each choice the page asks you to
-          make, each question the agent asks you in a thread, and each update you need
-          to send again. A thread’s question about a choice still open on the page
-          counts together with that choice. Click the icon, or press <kbd>o</kbd>, to
-          open Threads, the page’s conversations, and then <strong>Questions</strong>,
-          the list of what is waiting. <strong>Next question</strong>, or <kbd>q</kbd>,
-          takes you through them one at a time.
+          The icon counts the rows in Questions: each choice the page asks you to make,
+          each question the agent asks you in a thread, and each update you need to send
+          again. Click the icon, or press <kbd>o</kbd>, to open Threads, the page’s
+          conversations, and then <strong>Questions</strong>.
+          <strong>Next question</strong>, or <kbd>q</kbd>, takes you through them one at
+          a time.
         </p>
         <p id="question-answer">
           You can answer an item in the list, or press <strong>Show</strong>, the
@@ -425,9 +427,8 @@
               <p>Quit Codex, then run:</p>
               <pre><code class="language-bash">curl -fL https://github.com/max-sixty/leaf/archive/refs/heads/main.tar.gz | tar xz -C ~/.codex leaf-main &amp;&amp; rm -rf ~/.codex/leaf &amp;&amp; mv ~/.codex/leaf-main ~/.codex/leaf &amp;&amp; codex plugin add leaf@leaf</code></pre>
               <p>
-                Start Codex again within a minute and choose “Trust all and continue”,
-                or the page of the session you quit goes on looking as if Codex were
-                there.
+                Start Codex again and, if it asks about Leaf’s hooks, choose “Trust all
+                and continue”.
               </p>
             </lf-tab>
             <lf-tab id="update-antigravity" label="Antigravity">
@@ -508,7 +509,15 @@
           <p id="removal-stop">
             First ask the agent to stop the server of each page that
             <code>leaf page list</code> shows, since removing the plugin can leave it
-            running. Then remove the plugin:
+            running.
+          </p>
+          <p id="removal-export">
+            Then ask it to export every page to a file you can keep, with the page’s
+            comments in another file. The pages are in
+            <code>~/.local/state/leaf/pages</code> and in a project’s
+            <code>.leaf</code>. Your edits to a page are not in its
+            <code>index.html</code>, so without Leaf that file shows the agent’s words
+            where you had replaced them. Now remove the plugin:
           </p>
           <lf-tabs id="remove-tabs">
             <lf-tab id="remove-claude" label="Claude Code">
@@ -529,10 +538,8 @@
             </lf-tab>
           </lf-tabs>
           <p id="removal-files">
-            Your pages and their comments are in
-            <code>~/.local/state/leaf/pages</code> and in a project’s
-            <code>.leaf</code>, so copy out any you want to keep. Then delete Leaf’s
-            files, and any project’s <code>.leaf</code>:
+            Once you have the copies you want, delete Leaf’s files, and any project’s
+            <code>.leaf</code>:
           </p>
           <pre><code class="language-bash">rm -rf ~/.local/state/leaf ~/.config/leaf ~/.cache/leaf</code></pre>
         </details>

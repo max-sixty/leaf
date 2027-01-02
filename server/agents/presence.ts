@@ -6,7 +6,7 @@
  * Uses Effect `Cache` bounded at 2 seconds (`PRESENCE_CACHE_TTL`) on top of
  * `Harnesses`'s 1s-TTL readers, suitable for long-lived page servers.
  */
-import type { ServedDoing } from "../records/served-readings";
+import type { SessionCall } from "../records/activity";
 import {
   Cache,
   Context,
@@ -231,7 +231,7 @@ export interface LiveFacts {
   readonly session_alive: boolean | null;
   readonly live_turn: LiveTurn | null;
   /** What the agent said of the call its open turn is making. */
-  readonly doing: ServedDoing | null;
+  readonly doing: SessionCall | null;
   /** What the harness told the user of the request that ended the last turn. */
   readonly failure: string | null;
   readonly session_name: string | null;
@@ -595,14 +595,19 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
           activeHarness !== null && turn?.kind === "open"
             ? yield* harnesses.doing(activeHarness, turn.openedAt)
             : null;
+        const now = yield* DateTime.now;
         // A prompt Claude Code drops at a usage limit opens a turn that no hook closes and
         // no answer follows, so what it said then stands before that turn.
         const session = active?.session ?? null;
         const over =
           turn?.kind === "closed" && isTurnCut(session)
             ? { from: turn.openedAt, to: turn.closedAt }
-            : turn?.kind === "open" && liveTurn?.state === "idle"
-              ? { from: session!.beganAt, to: yield* DateTime.now }
+            : turn?.kind === "open" &&
+                liveTurn?.state === "idle" &&
+                Option.exists(parseRfc3339DateTime(liveTurn.since), (since) =>
+                  DateTime.isGreaterThanOrEqualTo(since, turn.openedAt),
+                )
+              ? { from: session!.beganAt, to: now }
               : null;
         const last =
           activeHarness !== null && over !== null && over.from !== null
@@ -633,7 +638,6 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
             { concurrency: "unbounded" },
           );
 
-        const now = yield* DateTime.now;
         const wake =
           active !== null && active.session !== null
             ? (unansweredWake(active.session, sessionState, liveTurn, now) ?? null)
@@ -728,7 +732,10 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
             claim_session: resolved?.claim.id ?? null,
             turn,
             turn_closed: turnClosed,
-            turn_cut: isTurnCut(session) || live.live_turn?.cut === true,
+            turn_cut:
+              isTurnCut(session) ||
+              live.live_turn?.cut === true ||
+              live.failure !== null,
             turn_opened: turnOpened,
             session_began:
               session !== null ? DateTime.formatIso(session.beganAt) : null,

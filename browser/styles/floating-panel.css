@@ -63,10 +63,6 @@
     /* The room a shelf of attached images takes beside the box: the height a picture may
        take and its gap on either side. */
     --lf-fp-media-band: calc(var(--lf-media-h) + 2 * var(--lf-media-gap));
-    /* Room kept above (or below when flipped) the card for `.lf-fp-peek`, so tall
-       expanded or seated panels never clip the pill or overlap `.lf-fp-head`. An
-       on-screen keyboard's room belongs to the words being written (below). */
-    --lf-fp-peek-room: calc(var(--lf-control-height) + 12px);
   }
   /* The panel's motion: container transitions for collapse/expand, Widen panel, view switches,
      and sends travel on `--lf-motion-ease`, while typing in the field lands in one frame
@@ -87,7 +83,17 @@
     pointer-events: auto;
     --lf-fp-top: calc(var(--lf-head-room) + var(--lf-fp-panned));
     --lf-fp-room: calc(100dvh - var(--lf-fp-top) - var(--lf-safe-bottom));
-    --lf-fp-gap: var(--lf-floating-gap);
+    /* What the window can spare past what the panel has to hold. The gap round the
+       panel comes out of it first, then the band kept above the card (below it when
+       flipped) for `.lf-fp-peek`, so tall expanded or seated panels never clip the pill
+       or overlap `.lf-fp-head`. */
+    --lf-fp-spare: 100dvh;
+    --lf-fp-gap: clamp(0px, var(--lf-fp-spare) / 2, var(--lf-floating-gap));
+    --lf-fp-peek-room: clamp(
+      0px,
+      var(--lf-fp-spare) - 2 * var(--lf-floating-gap),
+      var(--lf-control-height) + 12px
+    );
     --lf-fp-sunk: 0px;
     bottom: calc(var(--lf-fp-gap) + var(--lf-safe-bottom) - var(--lf-fp-sunk));
     --lf-fp-left: clamp(
@@ -103,11 +109,15 @@
      on `:is(:focus-within, :active)` so the resting panel never expands over a field
      being typed on the page, while a tap on a panel control keeps it in place. */
   .lf-floating-panel:is(:focus-within, :active) {
-    --lf-fp-gap: clamp(
-      0px,
-      (var(--lf-fp-room) - var(--lf-floating-row)) / 2,
-      var(--lf-floating-gap)
-    );
+    --lf-fp-spare: calc(var(--lf-fp-room) - var(--lf-floating-row));
+  }
+  /* An open view's words come first. They may take seven tenths of the window at any
+     height, the view's head line and the field stand beside them, and only what is then
+     left goes to the gap and the notices' band. A window too short even for that, as a
+     laptop's is at 400%, gives the words all but the head line and the field. */
+  .lf-floating-panel[data-lf-open] {
+    --lf-fp-ends: calc(var(--lf-floating-row) + var(--lf-fp-head-height));
+    --lf-fp-spare: calc(0.3 * var(--lf-fp-room) - var(--lf-fp-ends));
   }
   /* An on-screen keyboard lifts the panel only while the user types in it. Lifted for a
      box on the page, it would take the room that box and its words need, so it stays
@@ -184,19 +194,17 @@
   /* An open view reaches its headroom cap on the card rather than the stage alone, so
      typing a multi-line draft shares that box (the view flex-shrinking while `keepFoot`
      holds its last turn above the field) instead of lifting the panel top and dropping it
-     back down on send. The 80dvh floor keeps short split-screen windows from squeezing
-     the stage under a multi-line draft. */
+     back down on send. */
   .lf-floating-panel[data-lf-open]:not([data-lf-expanded]) .lf-fp-card {
     --lf-fp-card-max-height: min(
       var(--lf-fp-card-headroom),
-      max(
-        calc(
-          var(--lf-fp-view-height) + var(--lf-floating-row) + var(--lf-fp-head-height)
-        ),
-        80dvh,
-        var(--lf-floating-row)
-      ),
+      max(var(--lf-fp-view-height), 70dvh) + var(--lf-fp-ends),
       var(--lf-thread-room, 100dvh)
+    );
+    /* The height Expand would add, where that is a line or more. */
+    --lf-fp-expand-adds: max(
+      0px,
+      var(--lf-fp-card-headroom) - var(--lf-fp-card-max-height) - 1lh
     );
   }
   /* Keep the inner column at its natural resting height (`flex: none`) capped by the
@@ -1167,15 +1175,27 @@
   }
   /* Where the panel already spans the window, widening the bare page draft does nothing,
      so `.lf-fp-expand` hides and the page's field takes the height Widen panel gives
-     without one; a thread's `.lf-fp-head-expand` stays visible to toggle full vertical
-     headroom except below 20rem (320px), where five controls beside Next unread crowd the
-     head. */
+     without one. A thread's `.lf-fp-head-expand` stays there only while height would show
+     more of the thread, and keeps its seat while it hides, since an answer arriving or a
+     keyboard going can bring it back with nobody pressing. Below 20rem (320px), where
+     five controls beside Next unread crowd the head, it goes altogether. */
   @media (width <= 37.5rem) {
     .lf-fp-expand {
       display: none;
     }
     .lf-floating-panel:not([data-lf-open]) .lf-fp-field .lf-compose-field > leaf-text {
       max-height: calc(0.75 * var(--lf-window-shown));
+    }
+    .lf-floating-panel:not([data-lf-expanded]) {
+      .lf-fp-opened:not(:has([data-lf-more-above], [data-lf-more-below]))
+        .lf-fp-head-expand {
+        visibility: hidden;
+      }
+      @container style(--lf-fp-expand-adds: 0px) {
+        .lf-fp-head-expand {
+          visibility: hidden;
+        }
+      }
     }
   }
   @media (width <= 20rem) {
@@ -2212,7 +2232,10 @@
   }
 
   /* Floating peek pill above `--lf-fp-panel` (`panel/panel.ts`, `peekProps`), flipped
-     below under `data-lf-flipped`. */
+     below under `data-lf-flipped`. Where a long view leaves it no band, it stands past
+     the window's edge until the view closes, as it waits for an on-screen keyboard to go
+     (below). Rejected: `position-visibility: no-overflow`, which in Safari hides it in
+     every window. */
   .lf-fp-peek {
     position: fixed;
     position-anchor: --lf-fp-panel;
@@ -2393,8 +2416,8 @@
     position-try: most-block-size flip-block;
     justify-self: anchor-center;
     align-self: end;
-    margin: var(--lf-floating-gap) calc(var(--lf-fp-gutter) / 2 + var(--lf-safe-right))
-      var(--lf-floating-gap) calc(var(--lf-fp-gutter) / 2 + var(--lf-safe-left));
+    margin: var(--lf-fp-gap) calc(var(--lf-fp-gutter) / 2 + var(--lf-safe-right))
+      var(--lf-fp-gap) calc(var(--lf-fp-gutter) / 2 + var(--lf-safe-left));
     --lf-fp-shelf-room: var(--lf-fp-peek-room);
     width: var(--lf-fp-width);
     max-height: calc(
@@ -2406,7 +2429,7 @@
             ) /
             2
         ) -
-        2 * var(--lf-floating-gap) - var(--lf-fp-shelf-room)
+        2 * var(--lf-fp-gap) - var(--lf-fp-shelf-room)
     );
     /* The pictures hanging outside the box keep their room inside the window too. */
     &:not([data-lf-open]):has(.lf-fp-row .lf-compose-media:not([hidden])) {
@@ -2505,6 +2528,20 @@
       justify-self: auto;
       margin: 0;
       max-height: calc(var(--lf-fp-room) - 2 * var(--lf-fp-gap));
+    }
+  }
+  /* A window this short has nothing to spare for the seat once an open view has its room
+     (above), so the view stands over the seat, as it does where the page seats no icon. */
+  @media (height <= 30rem) {
+    .lf-floating-panel[data-lf-anchored][data-lf-open] {
+      position-area: none;
+      position-try: none;
+      inset: auto auto calc(var(--lf-fp-gap) + var(--lf-safe-bottom)) var(--lf-fp-left);
+      justify-self: auto;
+      margin: 0;
+      max-height: calc(
+        var(--lf-fp-room) - 2 * var(--lf-fp-gap) - var(--lf-fp-peek-room)
+      );
     }
   }
   /* On a phone held sideways the keyboard leaves about 120px, which a message being

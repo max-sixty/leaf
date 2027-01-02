@@ -580,7 +580,7 @@ test(
   { tag: "@webkit" },
   async ({ browser, serve }) => {
     const served = await serve(LONG_PAGE);
-    const root = await appendComment(served, "We measured this on Sunday. ".repeat(3), {
+    const root = await appendComment(served, "We measured this on Sunday. ".repeat(9), {
       anchor: { element: "p5", quote: "Paragraph 5." },
     });
     await appendAgentReply(served, root, "Was that before the move, or after it?");
@@ -971,7 +971,9 @@ test(
       await page.setViewportSize({ width: 402, height: FLEET_KEYBOARD_HEIGHT });
       await rendered(page);
       const typing = await standing(about);
-      expect(FLEET_KEYBOARD_HEIGHT - typing.card.bottom).toBe(14);
+      // A window this short gives the gap under the thread to its messages.
+      expect(typing.card.bottom).toBeLessThanOrEqual(FLEET_KEYBOARD_HEIGHT);
+      expect(typing.card.bottom).toBeGreaterThanOrEqual(FLEET_KEYBOARD_HEIGHT - 14);
       expect(typing.card.bottom - typing.card.top).toBeGreaterThan(180);
       await expect(page.locator(REPLY)).toBeInViewport();
 

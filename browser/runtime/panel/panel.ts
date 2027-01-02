@@ -150,7 +150,7 @@
  *   the window's height, the larger size a long thread or a long Threads list is read at;
  *   past that it scrolls. The user chose views that fit their content with a larger size
  *   for long reading; content alone reaches that size, and a thread's head carries Expand
- *   (hidden at narrow widths where the panel already spans the window) to widen the view
+ *   (hidden where the panel already spans the window and height adds nothing) to widen it
  *   to `--lf-fp-max`'s reading width and full viewport headroom without typing into the
  *   reply box, resetting when the panel closes. Expanding moves the panel, so the centered
  *   view widens both ways and a long thread grows upward, and Expand leaves the pointer:

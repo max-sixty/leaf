@@ -22,6 +22,7 @@ import {
   marginsLaidOut,
   openPage,
   PANEL,
+  panelSettled,
   panelTab,
   panelView,
   rendered,
@@ -982,6 +983,32 @@ test(
       });
     } finally {
       await context.close();
+    }
+  },
+);
+
+test(
+  "a thread's messages take most of a window of any height, and Expand shows where it adds some",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const { served, roots } = await openThreadsPage(page, serve, 1280, 657);
+    await appendAgentReply(served, roots.near, "A long answer.\n\n".repeat(30));
+    await openPanelThread(page, roots.near);
+    const messages = page.locator(`${PANEL} .lf-fp-view`);
+    const expand = page.locator(`${PANEL} .lf-fp-head-expand`);
+    // A 1280 by 800 screen at 400%, 300%, 200% and 100%, and a short window on a wide one.
+    for (const [width, height, adds] of [
+      [320, 164, false],
+      [426, 219, false],
+      [640, 328, true],
+      [1280, 360, true],
+      [1280, 657, true],
+    ] as const) {
+      await resized(page, width, height);
+      await panelSettled(page, true, "thread");
+      const shown = await messages.evaluate((view) => view.clientHeight);
+      expect(shown / height, `${width} by ${height}`).toBeGreaterThan(0.5);
+      await expect(expand).toBeVisible({ visible: adds });
     }
   },
 );

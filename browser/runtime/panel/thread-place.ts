@@ -4,17 +4,19 @@
    the page's scrolling and the thread's messages move the thread nowhere. It is taken
    again once a route opening or locating the thread has landed, since only some routes
    move the page, and each lands the subject by the room the thread leaves it. And it is
-   taken again as the window's height changes: a keyboard up for words typed in the panel
-   leaves about half of it, and so does a phone turned on its side. While the user edits a
-   message under a keyboard, the thread takes all available height over the subject until
-   the keyboard goes; when a keyboard leaves less room clear of the subject than CSS's
-   minimum thread height (`--lf-thread-min`, floating-panel.css), CSS already overlaps the
-   subject, so the thread stands at the foot with full height instead of clamping or
-   flipping ends. Expanding the thread (`panel.expanded`) clears placement so the panel
-   stands at the foot with full viewport headroom. floating-panel.css gives the panel its
-   edge and its room (`data-lf-flipped`, `--lf-thread-reach`). A wider window opens a
-   thread beside its words, and one the user chose to read in the panel there stands at
-   the window's foot. */
+   taken again as the window's height changes: a keyboard up for words typed in the
+   panel leaves about half of it, and so does a phone turned on its side. While the user
+   edits a message under a keyboard, the thread takes all available height over the
+   subject until the keyboard goes. In a window too short for both, such as a laptop's
+   at 200%, the messages come before the subject (`--lf-thread-read-min`, base.css).
+   When a keyboard leaves less room clear of the subject than CSS's minimum thread
+   height (`--lf-thread-min`, floating-panel.css), CSS already overlaps the subject, so
+   the thread stands at the foot with full height instead of clamping or flipping ends.
+   Expanding the thread (`panel.expanded`) clears placement so the panel stands at the
+   foot with full viewport headroom. floating-panel.css gives the panel its edge and its
+   room (`data-lf-flipped`, `--lf-thread-reach`). A wider window opens a thread beside
+   its words, and one the user chose to read in the panel there stands at the window's
+   foot. */
 import { Atom, Option } from "/vendor/effect.js";
 import { type AtomRead, eventInvalidation } from "../base/state-atom.js";
 import { glideGoal } from "../dom/arrivals.js";
@@ -34,10 +36,10 @@ import { inPanel } from "./panel-nodes.js";
 import type { PanelStoreService } from "./panel-state.js";
 
 /** The least distance from an edge to the subject that still leaves the panel at least
- *  CSS's `--lf-thread-min` floor plus its clearance (`--lf-fp-clear`, floating-panel.css). */
-function threadMinClearRoom() {
+ *  the floor CSS names `least` plus its clearance (`--lf-fp-clear`, floating-panel.css). */
+function clearRoomFor(least: "--lf-thread-min" | "--lf-thread-read-min") {
   const root = getComputedStyle(document.documentElement);
-  const min = Number.parseFloat(root.getPropertyValue("--lf-thread-min")) || 0;
+  const min = Number.parseFloat(root.getPropertyValue(least)) || 0;
   const foot = Number.parseFloat(root.getPropertyValue("--lf-landing-foot")) || 0;
   const gap = Number.parseFloat(root.getPropertyValue("--lf-floating-gap")) || 0;
   return min + foot + gap;
@@ -95,15 +97,19 @@ function placeFor(
   const atTop = !above && (top + bottom) / 2 > middle;
   if (editing) return { atTop, reach: layoutPx(atTop ? start + height : start) };
   const edge = above ? middle : atTop ? top : bottom;
+  const foot = start + height;
   // Under a keyboard, when clearing the subject leaves less than CSS's `--lf-thread-min`
   // floor (floating-panel.css), CSS already overlaps the subject; stay at the foot at
   // full height instead of clamping to `--lf-thread-min` or flipping ends over it.
   if (keyboard) {
-    const clearSpace = atTop ? edge - start : start + height - edge;
-    if (clearSpace < threadMinClearRoom())
+    const clearSpace = atTop ? edge - start : foot - edge;
+    if (clearSpace < clearRoomFor("--lf-thread-min"))
       return { atTop: false, reach: layoutPx(start) };
+    return { atTop, reach: layoutPx(edge) };
   }
-  return { atTop, reach: layoutPx(edge) };
+  const least = clearRoomFor("--lf-thread-read-min");
+  const reach = atTop ? Math.max(edge, start + least) : Math.min(edge, foot - least);
+  return { atTop, reach: layoutPx(reach) };
 }
 
 const resized = eventInvalidation(window, "resize");

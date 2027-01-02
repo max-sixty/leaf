@@ -3534,7 +3534,7 @@ test(
       await page.locator(".lf-fp-icon").tap();
       await page.locator('.lf-fp-tab[data-lf-tab="user"]').tap();
       await panelSettled(page, true, "work-list");
-      expect(await viewHeight()).toBeLessThan(180);
+      expect(await viewHeight()).toBeLessThan(200);
 
       if (browserName === "chromium") {
         const box = (await view.boundingBox())!;
@@ -3571,7 +3571,7 @@ test(
       await page.locator(".lf-fp-icon").tap();
       await page.locator('.lf-fp-tab[data-lf-tab="user"]').tap();
       await panelSettled(page, true, "work-list");
-      expect(await viewHeight()).toBeLessThan(180);
+      expect(await viewHeight()).toBeLessThan(200);
 
       await resized(page, 360, 698);
       await rendered(page);

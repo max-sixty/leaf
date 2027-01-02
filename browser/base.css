@@ -287,9 +287,22 @@ html[data-lf-layout] {
   inherits: false;
   initial-value: none;
 }
-/* The least height a phone's thread card takes before CSS lets it overlap its
- * subject (floating-panel.css, `--lf-thread-room`; panel/thread-place.ts). */
+/* The least height a phone's thread card takes before it overlaps its subject
+ * (panel/thread-place.ts): to read in, and, as CSS holds it to (floating-panel.css,
+ * `--lf-thread-room`), while an on-screen keyboard leaves about half the window. */
+@property --lf-thread-read-min {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
 @property --lf-thread-min {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+/* The height Expand would add to an open thread, a length so a style query can ask
+ * whether it is none (floating-panel.css, `.lf-fp-head-expand`). */
+@property --lf-fp-expand-adds {
   syntax: "<length>";
   inherits: true;
   initial-value: 0px;
@@ -336,6 +349,7 @@ html[data-lf-layout] {
     --lf-landing-top: calc(var(--lf-top-covered) + var(--lf-landing-room));
     scroll-padding-top: var(--lf-landing-top);
     --lf-landing-foot: calc(var(--lf-floating-gap) + var(--lf-landing-room));
+    --lf-thread-read-min: 18rem;
     --lf-thread-min: 10rem;
     /* Floating editors stand above the chrome that this padding clears. Chromium and
      * WebKit reveal a caret in a box anchored to the page by scrolling the page, which

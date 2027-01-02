@@ -820,6 +820,8 @@ const goBack = (image: HTMLElement, picture: Element, chrome: Element) => {
     clipPath: clipPath === "none" ? UNCROPPED : clipPath,
   };
   image.style.cssText = `all: unset; position: fixed; left: ${left}px; top: ${top}px; box-sizing: border-box; overflow: clip; pointer-events: none; outline: 1px solid var(--lf-rule); box-shadow: var(--lf-raise-2)`;
+  // The page's own copy is the one to hear of and to open.
+  image.alt = "";
   image.popover = "manual";
   chrome.append(image);
   showNativeLayer(image);

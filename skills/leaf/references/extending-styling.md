@@ -123,11 +123,12 @@ widget's tag and its own parts, or it restyles what the author wrote there.
 
 ### Leaf's chrome
 
-The floating panel, thread cards, the comment box and Leaf's dialogs stand on Leaf's paper
-and ink, whatever the page's are. They take the other role tokens, the color scheme and
-the text direction from `:root` or `body`, and what Leaf draws on the page, such as a
-margin pin, takes the page's paper and ink too. To make one of the first three differ, set
-tokens on its `part` in a package's `chrome.css` or in the page's own `<style>`:
+The floating panel, thread cards, the comment box and Leaf's dialogs stand on Leaf's
+paper and ink and use its fonts, whatever the page's are. They take the other role tokens,
+the color scheme and the text direction from `:root` or `body`, and what Leaf draws on the
+page, such as a margin pin, takes the page's paper, ink and fonts too. To make one of the
+first three differ, set tokens on its `part` in a package's `chrome.css` or in the page's
+own `<style>`:
 
 | Part          | Surface                                             |
 | ------------- | --------------------------------------------------- |

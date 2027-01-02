@@ -50,7 +50,7 @@ import {
   savedTranscript,
   SCRUBBED_IDENTITY_OVERLAY,
 } from "./types";
-import { skillTools } from "./skill-tools";
+import { commentTools } from "./skill-tools";
 
 const QUESTION_MARK = "🍃";
 const PROMPT_TURN_MARK = "#";
@@ -113,6 +113,8 @@ const ClaudeRegistryEntrySchema = Schema.fromJsonString(
   Schema.Struct({
     sessionId: Schema.String,
     pid: Schema.Int,
+    startedAt: Schema.optional(Schema.NullOr(Schema.Finite)),
+    promptedAt: Schema.optional(Schema.NullOr(Schema.Finite)),
     statusUpdatedAt: Schema.optional(Schema.NullOr(Schema.Finite)),
     status: Schema.optional(Schema.NullOr(Schema.String)),
     name: Schema.optional(Schema.NullOr(Schema.String)),
@@ -512,7 +514,12 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
         if (mapped === undefined) return null;
         const instant = DateTime.make(current.statusUpdatedAt);
         if (Option.isNone(instant)) return null;
-        return { state: mapped, since: DateTime.formatIso(instant.value) };
+        const starting = (current.promptedAt ?? Infinity) > current.statusUpdatedAt;
+        return {
+          state: mapped,
+          since: DateTime.formatIso(instant.value),
+          ...(starting && current.startedAt != null && { starting: current.startedAt }),
+        };
       });
 
     const readCalls = makeClaudeTranscripts(fs);
@@ -737,7 +744,7 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
      * The arguments that run one turn of a closed conversation and end. `claude -c` then
      * finds the conversation with that turn in it, as it doesn't one that `--bg` has run.
      * A resume keeps the model but not the permission mode. Nobody can approve a command,
-     * so the ones the Leaf skill allows are allowed here too, or Claude couldn't answer.
+     * so the ones a comment may have it run are allowed, or Claude couldn't answer.
      */
     const printArgs = (sessionId: string, text: string) =>
       Effect.gen(function* () {
@@ -753,7 +760,7 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
           sessionId,
           ...(mode === undefined ? [] : ["--permission-mode", mode.permissionMode]),
           "--allowedTools",
-          ...(yield* skillTools.pipe(
+          ...(yield* commentTools.pipe(
             Effect.provideService(FileSystem.FileSystem, fs),
             Effect.provideService(Path.Path, pathService),
             Effect.orDie,

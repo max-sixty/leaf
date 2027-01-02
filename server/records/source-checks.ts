@@ -14,7 +14,7 @@ import {
 } from "effect";
 import { RefusedError, localNowIso, toStructuredFinding } from "../platform/refusals";
 import { isRfc3339 } from "../platform/rfc3339";
-import { NO_BODY } from "../platform/util";
+import { NO_BODY, shellJoin } from "../platform/util";
 import {
   type AnchorCaptureError,
   captureAnchor,
@@ -26,14 +26,14 @@ import {
   parseSourceDocument,
   readIndexHtml,
 } from "../source/html";
-import { optionalPackages, readPageCandidate } from "../source/layer";
+import { optionalPackages, packageAdvice, readPageCandidate } from "../source/layer";
 import { readPublicModules } from "../source/layer-sheets";
 import { parseMarkdownTokens } from "../source/passages";
 import { type SourceReading, createSourceReading } from "../source/reading";
 import {
   type ComposedRegistry,
-  type RegistryObject,
   EMPTY_COMPOSED_REGISTRY,
+  declarationFindings,
   kernelEventKinds,
   kindsDeclaring,
   registryFinding,
@@ -120,10 +120,8 @@ export interface SourceCheck {
   readonly reading: SourceReading;
   readonly registry: ComposedRegistry | null;
   readonly errors: ReadonlyArray<CheckFinding>;
-  /** What the check advises without refusing the source. */
+  /** What the check says that doesn't keep the source from going live. */
   readonly notes: ReadonlyArray<CheckFinding>;
-  /** The page's own registry declarations, which `registry` composes. */
-  readonly declarations: RegistryObject;
   /** The names of the data sources the page has (`suppliedSources`). */
   readonly supplied: ReadonlySet<string>;
   readonly artifact: RevisionArtifact | null;
@@ -938,7 +936,6 @@ export const checkSource = Effect.fn("sourceChecks.checkSource")(function* (
       registry: null,
       errors: [error],
       notes: [],
-      declarations: {},
       supplied: new Set(),
       artifact: null,
       revision: FIRST_REVISION,
@@ -973,7 +970,6 @@ export const checkSource = Effect.fn("sourceChecks.checkSource")(function* (
         registry: null,
         errors: typed,
         notes: [],
-        declarations: {},
         supplied: new Set(),
         artifact: null,
         revision: FIRST_REVISION,
@@ -1018,15 +1014,29 @@ export const checkSource = Effect.fn("sourceChecks.checkSource")(function* (
     }
   }
 
-  const errors = yield* addUnknownWidgetHints(allFindings.filter((f) => f.refuses));
   const rev = yield* transition(pageDir, events, artifact);
+  const pathService = yield* Path.Path;
+  if (pageCandidate !== null) {
+    const { declarations, packages, registry: composed } = pageCandidate;
+    const path = pathService.join(pageDir, "page", "registry.json");
+    // A change to the page is refused while it declares a name Leaf doesn't know. A
+    // revision that already stands, as on a page opened after Leaf was updated, goes on
+    // without it.
+    for (const finding of declarationFindings(declarations, composed, path))
+      allFindings.push(
+        toStructuredFinding(
+          rev.unchanged ? { ...finding, severity: "warning" } : finding,
+        ),
+      );
+    allFindings.push(...(yield* packageAdvice(packages, composed)));
+  }
+  const errors = yield* addUnknownWidgetHints(allFindings.filter((f) => f.refuses));
 
   return {
     reading,
     registry,
     errors,
     notes: allFindings.filter((f) => !f.refuses),
-    declarations: pageCandidate?.declarations ?? {},
     supplied,
     artifact,
     revision: rev,
@@ -1060,7 +1070,7 @@ export const loggedId = (
         ) {
           return `${held}; the agent resolved the thread at ${resolution.ts}, so no reply is owed`;
         }
-        return `${held}, and nothing is owed for it \u2014 \`leaf thread reply <page> ${value}\` replies to it`;
+        return `${held}, and nothing is owed for it \u2014 \`${shellJoin("leaf", "thread", "reply", pageDir, value)}\` replies to it`;
       }
       return `${held}, and its thread is owed a reply \u2014 ${answerCommand(owed, pageDir, mayReceive)} answers it`;
     }

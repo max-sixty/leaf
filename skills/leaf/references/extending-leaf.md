@@ -192,7 +192,8 @@ each tab writes a field of its own (`KeepWords`), takes up what other tabs left
 tells you of it, so give the widget its own Undo. Keep that Undo's `Mod+z` row when it
 has nothing to take back, or the press takes back the user's last comment or answer.
 
-Define tab-scoped state once with `Kept.atom({ key, schema, defaultValue })`. For state
+Define tab-scoped state once with `Kept.atom({ key, schema, defaultValue })`, where
+`defaultValue` is a function that returns it. For state
 that drives `view` directly, list the atom under `reads` with
 `select: (_model, props) => props`, read `h.reads` in `view` and `$.reads` in `update`,
 and write it with `$.run(MyAtom.set($.props, next))`. Where `Model` owns the live value and
@@ -383,7 +384,7 @@ as `examples/developer/lunch-chat.page` under `leaf --root` does. Their comments
 it, so the list returns then. `drafted` holds each thread's unsent reply by the thread's
 id. `resolves: false` leaves a whole thread's Resolve to the view's own head.
 
-## Framing other Leaf pages (`?focus=` and `leaf-embed`)
+## Framing other Leaf pages (`?focus=`)
 
 A page that embeds other served Leaf pages takes its frames from `createEmbedStagePool` in
 `/runtime/lib/embed-stage.js`, as `lf-inbox.ts` does. `?focus=<target>` in a page's URL

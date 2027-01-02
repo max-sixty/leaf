@@ -43,6 +43,7 @@ import {
   captured as capturedTarget,
   resolveAnchor,
   elementOf,
+  withPicture,
 } from "../../readings/anchor-resolution.js";
 import { coarsePointer } from "../../base/pointer.js";
 import { TEXT_FIELD, WORD_FIELD } from "../../dom/control-selectors.js";
@@ -227,7 +228,9 @@ function drawnOn(get: AtomRead, { clientX: x, clientY: y }: PointerEvent) {
   const target = capturedTarget(aimTargetAt(at) ?? nearestTarget({ x, y }));
   if (!target) return null;
   const { element } = target;
-  const { name: _, ...anchor } = target.anchor;
+  // The strokes say where in the target, so the anchor keeps only which picture it is.
+  const { name: _, shown: __, ...place } = target.anchor;
+  const anchor = withPicture(place, at);
   const drawing = draftDrawing(get, anchor);
   return {
     anchor,

@@ -6,6 +6,7 @@ import { ThreadCards } from "./_internal/browser/runtime/annotations/thread-widg
 import { SampleHost, SampleMountOptions } from "./_internal/browser/runtime/base/sample-protocol.js";
 import { focusDestination } from "./_internal/browser/runtime/dom/focus.js";
 import { ScopeKeysParts } from "./_internal/browser/runtime/dom/keyboard/shown-keys.js";
+import { retainUserIntent } from "./_internal/browser/runtime/dom/user-intent.js";
 import { InputReading as Reading } from "./_internal/browser/runtime/host/data.js";
 import { RecordAction, LeafServices, PressMark } from "./_internal/browser/runtime/host/leaf-services.js";
 import { Inline } from "./lib/inline.js";
@@ -16,7 +17,6 @@ import { ActionOf, StateOf } from "./_internal/browser/types/domain.js";
 export { Announce, AnswerQuestion, ComposeThread, FetchFromConnection, Generate, Invoke, Navigate, OpenThread, ReadFile, RecordAction, SaveFile, ThreadAction, UndoAction, } from "./_internal/browser/runtime/host/leaf-services.js";
 export { renderHost, Leaf, srOnly, widgetProps } from "./_internal/browser/runtime/readings/widget-primitives.js";
 export type { WidgetMeta } from "./_internal/browser/runtime/state/widget-output.js";
-export type { ScopeKeysParts } from "./_internal/browser/runtime/dom/keyboard/shown-keys.js";
 export { PageSearch } from "./_internal/browser/runtime/annotations/composing/page-search.js";
 export { Clock } from "./_internal/browser/runtime/state/clock.js";
 export { Kept } from "./_internal/browser/runtime/state/storage.js";
@@ -33,7 +33,7 @@ export { frameFor } from "./_internal/browser/runtime/dom/arrivals.js";
 export { readAtom } from "./_internal/browser/runtime/base/state-atom.js";
 export { mountShadowRoot } from "./_internal/browser/runtime/shadow-root.js";
 export { heldSecret, onUserInput } from "./_internal/browser/runtime/dom/user-inputs.js";
-export { retainUserIntent } from "./_internal/browser/runtime/dom/user-intent.js";
+export { retainUserIntent };
 export { langForPath } from "./_internal/browser/runtime/state/registry.js";
 export declare const replaceEntry: (url?: string | URL | null | undefined, state?: unknown) => void;
 export { elementNamed as elementById } from "./_internal/browser/runtime/readings/anchor-resolution.js";
@@ -52,7 +52,7 @@ export { WidgetField } from "./_internal/browser/runtime/records/comment-field.j
 export { rowWalk, WalkStop } from "./_internal/browser/runtime/records/walk-position.js";
 export { scopedMediaUrl } from "./_internal/browser/runtime/records/media.js";
 export { asReadingRegion, ReadingRegions, scrollerFor, } from "./_internal/browser/runtime/readings/reading-regions.js";
-export { named, phrasing, saysWith as says, sourceInline, } from "./_internal/browser/runtime/readings/passages.js";
+export { contentLabel, phrasing, passageText, sourceInline, } from "./_internal/browser/runtime/readings/passages.js";
 export { drawnFrom } from "./_internal/browser/runtime/base/ui-marks.js";
 export { boundFile } from "./_internal/browser/runtime/host/file-api.js";
 export { backgroundFlash, motion } from "./_internal/browser/runtime/dom/motion.js";
@@ -63,6 +63,10 @@ export declare function PresentCopy({ value, noun, }: {
 }): Mount.Issued<Component.Noop, never, HTMLButtonElement, Component.Noop>;
 export declare const highlightCode: (root: Document | DocumentFragment | Element) => Promise<() => void>;
 export { aimedAt } from "./_internal/browser/runtime/dom/widget-elements.js";
+/** Open what holds `element` closed, such as a fold or a tab, as Leaf's own travel does,
+ *  then run `go`: at once, or where a widget has yet to draw what it opened, once it has,
+ *  unless the user has done something else by then. */
+export declare function reveal(element: Element, go: () => void): void;
 export { leafEditorView } from "./_internal/browser/runtime/annotations/editor-view.js";
 export declare function mountSample(frame: HTMLIFrameElement, options: SampleMountOptions): Promise<SampleHost>;
 export { placeOf } from "./_internal/browser/runtime/records/current-target.js";

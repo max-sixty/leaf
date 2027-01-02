@@ -71,7 +71,7 @@ import {
 } from "../../readings/off-flow.js";
 import { cancelRender, nextRender } from "../../lib/frame-pass.js";
 import { inlineStyle, layoutPx } from "../../shared/dom-diff.js";
-import { offerAttributes } from "../../lib/controls.js";
+import { controlAttributes } from "../../lib/controls.js";
 import { keepsFocus } from "../../lib/effect-helpers.js";
 import { clamp } from "../../lib/rect.js";
 import { actionClass } from "../../shared/control-faces.js";
@@ -211,7 +211,7 @@ export const WritingBeacon = Html.component({
     return (
       h.span
         .attrs(
-          offerAttributes(
+          controlAttributes(
             "span",
             actionClass("entry", "lf-writing-beacon lf-margin-entry"),
           ),

@@ -736,7 +736,8 @@ export function answerApart(drawn: ShownThread, reading: ThreadReading, agent: s
 /** What a place measured of a reading against what it draws: whether growth where the
  *  news lands would move what its reader sees (`moves`), and growth at the resolution it
  *  draws in its body (`resolution`); whether the user stands in it (`inside`), and there
- *  where they see it (`seen`), and whether it stands folded in a closed disclosure
+ *  where they see it (`seen`), whether they have a press in hand (`pressed`), and
+ *  whether it stands folded in a closed disclosure
  *  (`folded`); and the summaries it keeps open once it shows the reading as it stands
  *  (`kept`): those it kept, and each arriving over a message the reader is on or
  *  reading (`keptOpenSummaries`). */
@@ -744,6 +745,7 @@ type Measure = Readonly<{
   moves: boolean;
   resolution: boolean;
   inside: boolean;
+  pressed: boolean;
   seen: boolean;
   folded: boolean;
   kept: readonly string[];
@@ -820,7 +822,8 @@ type Facts = Readonly<{
 // and where the news would move what its reader sees, at what the news changes
 // (`moves`) or, for a resolution, at the resolution it draws (`resolution`); nothing
 // moves in a closed disclosure. Each surface's own rule (the header): the floating
-// panel's view makes room itself for an answer the agent owes; the margin's
+// panel's view makes room itself for an answer the agent owes, but not under a press in
+// hand (`pressed`), whose target or drag the growth would carry away; the margin's
 // floating card shows a resolution at once, keeping the editor it interrupts; and a seat
 // in the page's flow, whose control the page holds still for a reader in it
 // (readings/user-place.js), shows that reader all but a resolution, which moves the
@@ -833,11 +836,11 @@ function holds(place: string, change: ThreadChange, measure: Measure, facts: Fac
 export function waits(
   place: string,
   change: ThreadChange,
-  measure: Pick<Measure, "folded" | "inside" | "moves" | "resolution">,
+  measure: Pick<Measure, "folded" | "inside" | "moves" | "pressed" | "resolution">,
 ) {
   if (measure.folded) return false;
   const { settled, replies, messages, edits, reactions, summaries } = change.news;
-  if (place === PANEL && change.answers) return false;
+  if (place === PANEL && change.answers && !measure.pressed) return false;
   const alone = !(replies || messages || edits || reactions || summaries);
   if (place === FLOATING && settled && alone) return false;
   if (place === SEAT && !settled && measure.inside) return false;

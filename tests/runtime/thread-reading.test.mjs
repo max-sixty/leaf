@@ -1323,6 +1323,7 @@ const placesOf = async () => {
     moves: true,
     resolution: false,
     inside: false,
+    pressed: false,
     seen: false,
     folded: false,
     kept: [],
@@ -1516,6 +1517,7 @@ test("each surface's rule for what it holds", async () => {
     agent("reply", { seq: 3, parent: "opening", text: "Merged." }),
   ]);
   assert.equal(held("panel", owed, answered), false);
+  assert.equal(held("panel", owed, answered, { ...MOVES, pressed: true }), true);
   assert.equal(held("outlet", owed, answered), true);
   assert.equal(held("panel", asked, answered), true);
   // A resolution: the margin shows one alone at once, a seat holds it from a reader in it

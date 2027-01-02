@@ -113,6 +113,7 @@ const measureParts = (
     change,
     measure: {
       moves: Boolean(change && partsMove(parts, change)),
+      pressed: false,
       resolution: false,
       inside: false,
       seen: false,

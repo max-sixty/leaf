@@ -543,6 +543,7 @@ const CardWork = Mount.makeStream(
                   : transcriptMoves(node, replyRow(), change);
               const stands = {
                 inside: isLocationWithin(readAtom, node),
+                pressed: registry.get(inHandAtom) === "press",
                 folded: next.folded,
               };
               let from = drawn;
@@ -717,14 +718,14 @@ const CardWork = Mount.makeStream(
                   if (placed) settle();
                 }),
               );
-              // What waited while the user had something in hand shows once they let
-              // go.
+            }
+            // What waited while the user had something in hand shows once they let go.
+            if (floating || panel)
               yield* registered(() =>
                 registry.subscribe(inHandAtom, () =>
                   afterPress(() => node.isConnected && remeasure()),
                 ),
               );
-            }
             // Each reading as it comes, before the draw that shows it, against what the
             // card draws now. A reading that comes before the card has drawn the places'
             // last decision is measured against a drawing they no longer show, so they

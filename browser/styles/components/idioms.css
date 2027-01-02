@@ -57,24 +57,25 @@
     justify-self: start;
   }
 
-  /* An answer the agent recommends, on the element that holds the answer's name: a star
-   * after the name's last word, in the agent's blue, since only the user picks in green
+  /* An answer the agent recommends, on the element that holds the answer's name: the word
+   * after the name's last, in the agent's blue, since only the user picks in green
    * (tokens.css, "Leaf's own marks"). Every surface that offers the answer wears it, so
-   * the star is drawn here alone. A star rather than the word, which more than doubled the
-   * width of a button with a short name. Generated content keeps the answer's text its
-   * author's words, and the star's alternative text says “recommended” to a screen reader.
+   * the word and its look are set here alone. Generated content keeps the answer's text
+   * its author's words.
    *
-   * The no-break space keeps the star on the line of the name's last word. */
+   * The chip is inline text opening with a zero-width space, which stays on the name's
+   * line and takes the margin with it, so a chip that wraps starts at the name's edge. Its
+   * own no-break spaces pad it, since an inline box's padding would stay behind too. So
+   * do the rounded corners at its start; `box-decoration-break: clone` would give them
+   * back, and indent the wrapped chip by the margin. */
   .lf-recommended::after {
-    content: "\a0★" / " recommended";
+    content: "\200b\a0\a0recommended\a0\a0";
+    margin-inline-start: 0.85em;
+    padding-block: 0.2em;
+    border-radius: var(--lf-r-s);
+    background: var(--lf-accent-tint);
     color: var(--lf-accent);
-    font: normal 0.85em / 0 var(--lf-sans);
-  }
-  /* Paper reaches people who have never used Leaf, and has room for the word. */
-  @media print {
-    .lf-recommended::after {
-      content: "\a0★ recommended";
-    }
+    font: var(--lf-font-small);
   }
 
   /* The one paragraph a user is guaranteed to read, so it is set as one: larger than the

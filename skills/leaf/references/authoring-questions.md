@@ -29,7 +29,7 @@ handwritten types”, rather than “Accept” and “Not now”. Write titles i
 (“I” is you, “you” is the user). Where options differ only in a value, such as a retention
 length, state its cost once above them. Put what a word or two can say in a short `.lf-tag`
 chip (“2 days”), and only the consequences that neither title nor chips show in prose.
-Class the name of an option you advise `lf-recommended`, which draws a star after it. Order the options along the subject,
+Class the name of an option you advise `lf-recommended`, which draws the chip. Order the options along the subject,
 such as from no change to the largest, with a recommended one in its
 natural place, and refer to them by title rather than by position or letter.
 

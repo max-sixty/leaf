@@ -207,7 +207,7 @@
     "example": "<span class=\"lf-tag\">experimental</span>"
   },
   ".lf-recommended": {
-    "description": "The answer you recommend, on the element that holds its name: draws a blue star after it. Put it on an `lf-option`'s title, or on the option itself where its words are its name, and on answers you draw yourself, such as a playground's.",
+    "description": "The answer you recommend, on the element that holds its name: draws the chip “recommended” after it. Put it on an `lf-option`'s title, or on the option itself where its words are its name, and on answers you draw yourself, such as a playground's.",
     "example": "<label><input type=\"radio\" name=\"pace\" value=\"260\" /> <span class=\"lf-recommended\">Balanced</span></label>"
   },
   ".lf-callout": {

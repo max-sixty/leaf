@@ -38,7 +38,7 @@ rubrics:
       line rather than one unbroken block. An ask whose text holds an `lf-options` group
       is a choice the user presses: its words and options ask it together, each option
       titled by what choosing it does, and an option marked recommended only where the
-      agent advised it, by `class="lf-recommended"` on its name, which draws its star, rather
+      agent advised it, by `class="lf-recommended"` on its name, which draws its chip, rather
       than in its own words or a chip of its own making. Its words hold the question, the
       facts it rests on that the passage doesn't show and any advice, and leave what
       each option does or costs to that option's card: words that also go through the

@@ -390,10 +390,7 @@ function categoryMark(h: Html.H<Message>, category: Category) {
   if (category === "recommended")
     return svg.children(
       h.path
-        .attr(
-          "d",
-          "M8 2.1 9.5 6.5H14.2L10.5 9.4 11.8 13.9 8 11.2 4.2 13.9 5.5 9.4 1.8 6.5H6.5Z",
-        )
+        .attr("d", "M8 2.25 13.75 8 8 13.75 2.25 8Z")
         .attr("fill", "currentColor")
         .attr("stroke", "none"),
     );

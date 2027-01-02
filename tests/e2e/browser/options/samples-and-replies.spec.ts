@@ -417,4 +417,12 @@ test("an answered card's badges keep their seats beside a pin", async ({
 
   await page.keyboard.press("1");
   await expect(chosen).toHaveAttribute("selected", "");
+  // A chosen card is filled in an ok chip's tint, so its "recommended" chip keeps a
+  // ground of its own there.
+  expect(
+    await chosen
+      .locator("strong")
+      .first()
+      .evaluate((el) => getComputedStyle(el, "::after").backgroundColor),
+  ).not.toBe(await ground(chosen));
 });

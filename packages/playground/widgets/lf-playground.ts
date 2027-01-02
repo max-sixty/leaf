@@ -1469,7 +1469,7 @@ function partsOf({ children = [], attrs = {}, readonly, id }: Props): Parts {
 }
 
 // An option draws itself where it holds any element but its radio button, its `<small>`, and
-// its name where that wears the recommendation's star.
+// its name where that wears the recommendation's chip.
 const drawsItself = ({ children }: SourceElement) =>
   children.some(
     (each) =>

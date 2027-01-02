@@ -719,9 +719,10 @@ test.describe("marks at rest and picked", () => {
   }) => {
     const plan = (name: string, figures: string, tag: string) =>
       `<span class="opt-line"><strong>${name}</strong> <span>${figures}</span> ${tag}</span>`;
-    const rich = `<lf-options id="rich" no-other>
-<lf-option id="rich-rec" class="lf-recommended">${plan("Plan Config A · 4 workers", "1,240 req/s · 180 ms · 0.04%", '<small class="lf-tag ok">top feasible</small>')}</lf-option>
-<lf-option id="rich-other">${plan("Plan Config B · 2 workers", "780 req/s · 240 ms · 0.12%", '<small class="lf-tag">baseline</small>')}</lf-option>
+    const rich = (key: string) =>
+      `<lf-options id="${key}" no-other>
+<lf-option id="${key}-rec" class="lf-recommended">${plan("Plan Config A · 4 workers", "1,240 req/s · 180 ms · 0.04%", '<small class="lf-tag ok">top feasible</small>')}</lf-option>
+<lf-option id="${key}-other">${plan("Plan Config B · 2 workers", "780 req/s · 240 ms · 0.12%", '<small class="lf-tag">baseline</small>')}</lf-option>
 </lf-options>`;
     const served = await serve(
       leafPage(
@@ -732,7 +733,8 @@ test.describe("marks at rest and picked", () => {
   <lf-option id="p-other">Drain eu-west traffic</lf-option>
   <lf-option id="p-both" selected class="lf-recommended">Keep 4.12 with cap</lf-option>
 </lf-options></lf-group>
-<lf-group id="g-rich" label="Rich">${rich}</lf-group>
+<lf-group id="g-rich" label="Rich">${rich("rich")}</lf-group>
+<div id="tight-wrap"><lf-group id="g-tight" label="Tight rich">${rich("tight")}</lf-group></div>
 <lf-group id="g-refs" label="Refs"><lf-options id="refs" no-other>
   <lf-option id="ref-rec" for="sec-a" class="lf-recommended">Ship with the resend.</lf-option>
   <lf-option id="ref-other" for="sec-b">Hold for the vendor.</lf-option>
@@ -747,6 +749,7 @@ test.describe("marks at rest and picked", () => {
           head: `<style>
 .opt-line { display: inline-flex; align-items: baseline; gap: 10px; flex-wrap: wrap;
   font: var(--lf-font-ui); }
+#tight-wrap { width: 580px; }
 </style>`,
         },
       ),
@@ -754,7 +757,7 @@ test.describe("marks at rest and picked", () => {
     await openPage(page, served.url);
     await resized(page, 1280, 900);
 
-    const marksOf = async (selector: string) => ({
+    const chipOf = async (selector: string) => ({
       before: await pseudoStyle(page.locator(selector), "::before", "content"),
       after: await pseudoStyle(page.locator(selector), "::after", "content"),
     });
@@ -781,17 +784,21 @@ test.describe("marks at rest and picked", () => {
       const x = await firstWord("p-other");
       for (const id of ["p-rec", "p-both"]) {
         expectNear(await firstWord(id), x, 1);
-        expect(await marksOf(`#${id}`)).toEqual(RECOMMENDED);
+        expect(await chipOf(`#${id}`)).toEqual(RECOMMENDED);
+        expect(
+          await pseudoStyle(page.locator(`#${id}`), "::after", "background-color"),
+        ).not.toBe(CLEAR);
       }
     });
 
-    await test.step("a rich name keeps its line", async () => {
+    await test.step("a rich name keeps its line, and only the chip wraps", async () => {
       const line = async (id: string) => {
         const option = await boxOf(page.locator(`#${id}`));
         const own = await boxOf(page.locator(`#${id} .opt-line`));
         return {
           x: await firstWord(id),
           top: own.y - option.y,
+          line: own.height,
           option: option.height,
         };
       };
@@ -799,43 +806,51 @@ test.describe("marks at rest and picked", () => {
       expectNear(rec.x, other.x, 1);
       expectNear(rec.top, other.top, 1.5);
       expectNear(rec.option, other.option, 1.5);
-      expect(await marksOf("#rich-rec")).toEqual(RECOMMENDED);
+      expect(await chipOf("#rich-rec")).toEqual(RECOMMENDED);
+
+      const [tight, beside] = [await line("tight-rec"), await line("tight-other")];
+      expectNear(tight.x, beside.x, 1);
+      expectNear(tight.top, beside.top, 1.5);
+      expectNear(tight.line, beside.line, 1.5);
+      expect(tight.option).toBeGreaterThan(beside.option + 10);
     });
 
-    await test.step("the star stands clear of the row's reference", async () => {
+    await test.step("the chip stands clear of the row's reference", async () => {
       expectNear(await firstWord("ref-rec"), await firstWord("ref-other"), 1);
-      expect(await marksOf("#ref-rec")).toEqual(RECOMMENDED);
-      const { starRight, words } = await page.locator("#ref-rec").evaluate((el) => {
+      expect(await chipOf("#ref-rec")).toEqual(RECOMMENDED);
+      const { chipRight, words } = await page.locator("#ref-rec").evaluate((el) => {
         const range = document.createRange();
         range.selectNodeContents(
           el.querySelector('[data-lf-authored="text"]')!.firstChild!,
         );
         const at = range.getBoundingClientRect();
-        // The star is inline text, whose width no style reports, so it is measured as drawn.
+        // The chip is inline text, whose width no style reports, so it is measured as drawn.
         const after = getComputedStyle(el, "::after");
         const ruler = document.createElement("canvas").getContext("2d")!;
         ruler.font = after.font;
-        const width = ruler.measureText("\u00a0★").width;
-        return { starRight: at.right + width, words: at.top };
+        const width = ruler.measureText(after.content.slice(1, -1)).width;
+        return {
+          chipRight: at.right + Number.parseFloat(after.marginLeft) + width,
+          words: at.top,
+        };
       });
       const ref = await boxOf(page.locator('#ref-rec [part~="ref"]'));
       expect(Math.abs(words - ref.y)).toBeLessThan(6);
-      expect(starRight).toBeLessThan(ref.x);
+      expect(chipRight).toBeLessThan(ref.x);
     });
 
-    await test.step("a titled card draws the star after its title", async () => {
-      expect(await marksOf("#c-rec")).toEqual({ before: "none", after: "none" });
-      expect((await marksOf("#c-rec > strong")).after).toContain("recommended");
+    await test.step("a titled card draws the chip after its title", async () => {
+      expect(await chipOf("#c-rec")).toEqual({ before: "none", after: "none" });
+      expect((await chipOf("#c-rec > strong")).after).toContain("recommended");
     });
 
-    await test.step("paper spells the recommendation out and keeps a plain check for the pick", async () => {
+    await test.step("paper keeps the chip and a plain check for the pick", async () => {
       await page.emulateMedia({ media: "print" });
-      const after = '"\u00a0★ recommended"';
-      expect(await marksOf("#p-rec")).toEqual({ before: "none", after });
-      expect(await marksOf("#p-other")).toEqual({ before: "none", after: "none" });
-      expect(await marksOf("#p-both")).toEqual({ before: '"✓"', after });
-      expect((await marksOf("#c-rec")).after).toBe("none");
-      expect((await marksOf("#c-rec > strong")).before).toContain("✓");
+      expect(await chipOf("#p-rec")).toEqual(RECOMMENDED);
+      expect(await chipOf("#p-other")).toEqual({ before: "none", after: "none" });
+      expect(await chipOf("#p-both")).toEqual({ ...RECOMMENDED, before: '"✓"' });
+      expect((await chipOf("#c-rec")).after).toBe("none");
+      expect((await chipOf("#c-rec > strong")).before).toContain("✓");
       for (const checked of ["#p-both", "#c-rec > strong"]) {
         expect(
           await pseudoStyle(page.locator(checked), "::before", "background-color"),

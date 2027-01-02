@@ -7,7 +7,7 @@
  * A mark's face says whose word it is, in Leaf's own colors (tokens.css, "Leaf's own
  * marks"). The answer the agent recommends is a ring in the agent's blue, which the foot
  * names once beside Done as a quiet key and a stacked row names beside the answer with the
- * recommendation's own star (idioms.css, `.lf-recommended`). Only the user's answer fills
+ * recommendation's own chip (idioms.css, `.lf-recommended`). Only the user's answer fills
  * a mark (controls.css, `.lf-picked`), and the ring stays where the agent put it. */
 /* How far the columns' room falls short of what they need, cut to 1px: anything over 0
  * stacks the rows. */

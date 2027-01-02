@@ -324,6 +324,19 @@ const codemirrorAdaptations = (fullViewport = false): Adaptation[] => [
         let at = Math.max(0, Math.min(near.length, off)), dom = near.domIn(at, side);
         return at == off ? dom : new DOMPos(dom.node, dom.offset, false);`,
       ],
+      // In Gecko, a caret beside an uneditable element is put in the nearest text, where
+      // Firefox draws it. CodeMirror moved only the selection's anchor there and
+      // recorded its head where it was, so it read the browser's selection back as the
+      // user's. A caret that ArrowLeft stepped to the start of a line's hidden indent
+      // jumped to the line's first word, and a held ArrowLeft never left that line.
+      // Move the head with the anchor. Marking the place as standing in for another, as
+      // the edit above does, would keep the caret at the indent's start while typed
+      // letters went in before the word, so two letters typed there landed reversed.
+      // CodeMirror 6.44.5.
+      [
+        "                                anchor = new DOMPos(text.node, text.offset);",
+        "                                anchor = head = new DOMPos(text.node, text.offset);",
+      ],
       ...(fullViewport ? fullViewportEdits : []),
     ],
   },
@@ -1017,13 +1030,21 @@ const bundles = {
     throw new Error(\`a mark reads "\${value}", a column no row has. The rows have \${Object.keys({ ...data[0], ...data[0].properties }).join(", ")}\`);
   return valueType === "string"`,
           ],
-          // An `interval`, a mark's or a scale's, rounds a date down before the scale reads it,
-          // so one written as a string rounds to no date, and Plot leaves its row out
-          // without a word.
+          // An `interval`, a mark's or a scale's, rounds a date down before the scale reads
+          // it, so Plot rounds one written as a string to no date and leaves its row out
+          // without a word, and rounds a missing one to 1970. One of Plot's own intervals
+          // reads a string as a scale or a bin does, and a string that rounds to no date
+          // is refused.
           [
             "\nfunction maybeIntervalK(",
             `
 function floorOf(interval, value) {
+  if (!defined(value)) return undefined;
+  if (typeof value === "string" && interval[intervalType]) {
+    const date = (interval[intervalType] === "time" ? localDate : coerceDate)(value);
+    if (isNaN(date)) throw new Error(\`an interval reads "\${value}", which is not a date. Write each date as an ISO string, such as 2026-03-02\`);
+    return interval.floor(date);
+  }
   const floor = interval.floor(value);
   if (typeof value === "string" && floor instanceof Date && isNaN(floor))
     throw new Error(\`an interval reads "\${value}", a string where it takes a date. Give it dates, as in x: (d) => new Date(d.day)\`);
@@ -1033,6 +1054,11 @@ function floorOf(interval, value) {
 function maybeIntervalK(`,
           ],
           ["(v) => interval.floor(v)", "(v) => floorOf(interval, v)", 2],
+          [
+            "(v) => interval.offset(v)",
+            "(v) => (defined(v) ? interval.offset(v) : v)",
+            2,
+          ],
           ["(defined(v) ? i.floor(v) : v)", "(defined(v) ? floorOf(i, v) : v)"],
           // JavaScript reads a time written with no zone in the zone of whoever opens the
           // page, so it would show as another time to each reader. Plot reads it as UTC,

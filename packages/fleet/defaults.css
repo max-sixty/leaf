@@ -308,9 +308,13 @@ lf-fleet {
 
   .lf-fleet-row-main {
     display: flex;
-    align-items: center;
+    align-items: baseline;
     gap: var(--lf-sp-2);
     min-inline-size: 0;
+  }
+
+  .lf-fleet-row-main > :is(.lf-fleet-mark, .lf-fleet-unread, .lf-fleet-count) {
+    align-self: center;
   }
 
   .lf-fleet-mark {

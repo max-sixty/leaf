@@ -357,7 +357,7 @@ const leafSaid = (
 
 /** Where the agent's work on a page stands: in hand, or stalled, or else null. */
 export function pageWorkStatus({ activity, agent }: ServedLivePage): WorkStatus | null {
-  const { state, reason, intervention, detail, ts } = activity;
+  const { state, reason, intervention, detail, doing, ts } = activity;
   if (state === "stalled") {
     return intervention === "nudge"
       ? leafSaid("stalled", `Won't wake ${agent} — ask in ${agent}`, ts)
@@ -368,8 +368,9 @@ export function pageWorkStatus({ activity, agent }: ServedLivePage): WorkStatus 
           : leafSaid("stalled", `Not heard from ${agent} yet`, ts);
   }
   if (state !== "running") return null;
-  return detail
-    ? { mark: "running", text: detail, voice: "agent", dated: false, ts }
+  const { text, since } = doing ?? { text: detail, since: ts };
+  return text
+    ? { mark: "running", text, voice: "agent", dated: false, ts: since }
     : leafSaid("running", "Working", ts);
 }
 

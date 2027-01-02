@@ -201,10 +201,11 @@ function statusWords({
   }
   // While it works, its own sentence is the reason to look at the row, so the row keeps
   // it and the ellipsis fits it to the room the controls leave. The row carries no date:
-  // the agent keeps the sentence current, and a sentence the server stops believing
-  // becomes a stall, which dates itself. The Tasks list and the folded icon's tooltip
-  // say how long ago it was written. Rejected: a row dated by the sentence's age, which can
-  // read "3m ago" for most of a turn while the session is visibly moving.
+  // the sentence comes with the agent's call or is one it wrote since, and a sentence the
+  // server stops believing becomes a stall, which dates itself. The Tasks list and the
+  // folded icon's tooltip say how long ago it was written. Rejected: a row dated by the
+  // sentence's age, which can read "3m ago" for most of a turn while the session is
+  // visibly moving.
   //
   // Until the agent writes that sentence the row says Working, Leaf's reading of the
   // harness, in Leaf's voice, and the agent's sentence takes its place: the words in
@@ -378,7 +379,8 @@ export function pageStatus(
   const unclaimedWaiting = presence === "gone" && activity.intervention === "reclaim";
   const kind = statusKind(presence, facts.working, stalled);
   // The line of work a quiet copy's last session left no longer stands.
-  const detail = onCall ? "" : activity.detail;
+  const doing = onCall ? null : activity.doing;
+  const detail = onCall ? "" : (doing?.text ?? activity.detail);
   // What the user's words do meanwhile. The log takes them with nobody on the other
   // end; the only thing attendance changes is when they are read.
   const saved = `Answers and comments are ${sending ? "still being sent" : "saved"}.`;
@@ -387,13 +389,15 @@ export function pageStatus(
     ? `${capitalized(agent)} went quiet ${facts.silentSince}`
     : `Not heard from ${agent} yet`;
   const ended = `Stopped${facts.silentSince ? " " + facts.silentSince : ""}`;
-  const since = activity.detail || !activity.step ? activity.ts : activity.step.since;
+  const since =
+    doing?.since ??
+    (activity.detail || !activity.step ? activity.ts : activity.step.since);
   const age = facts.working && since ? ago(get, since) : "";
   const [summaryWords, explanationWords, beyond, asked = false] = statusWords({
     agent,
     dated: facts.left ? ended : quiet,
     detail,
-    detailSource: activity.detail_source,
+    detailSource: doing ? null : activity.detail_source,
     // While nobody works, the line says the agent awaits the user, as it did until 26
     // October 2026: the user chose it on 16 November 2026 over "Ready" alone and over
     // "Ready — select text to comment", which named one route to a comment of several,

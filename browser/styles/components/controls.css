@@ -163,6 +163,7 @@
   display: flex;
   justify-content: flex-end;
   align-items: center;
+  align-self: center;
   min-inline-size: 0;
   block-size: 0;
   margin-inline-start: calc(-1 * var(--lf-sp-2));
@@ -272,10 +273,14 @@ svg[data-lf-symbol] {
    says nothing of size still draws at 16px rather than at the 300px an unsized SVG
    takes. Rejected: each class restating the 16px, so a place that wanted another size
    had to know which. The page's rule for its own pictures (prose-face.css) leaves these
-   alone. */
+   alone.
+   A symbol has no words to stand on a row's baseline, so it centers itself on the row.
+   A row of words and symbols then needs only `align-items: baseline`, which stands words
+   of any size on one line (browser/AGENTS.md, "Words read together share a baseline"). */
 :where(svg[data-lf-symbol]) {
   inline-size: 16px;
   block-size: 16px;
+  align-self: center;
 }
 /* An answer the user picked, as a mark a widget draws on a button's corner or in the
    place of the answer's empty mark: one tick (`check`) until the agent has the answer

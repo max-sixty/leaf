@@ -246,8 +246,7 @@ the migration removed.
 
 ## Diagnostics
 
-Workers Observability holds the operational logs; Analytics Engine holds only
-aggregate product events. Each record type below has a `component` field:
+Workers Observability holds the operational logs; Analytics Engine holds one row for each product event. Each record type below has a `component` field:
 
 | `component`        | Written by           | One record per                                                                |
 | ------------------ | -------------------- | ----------------------------------------------------------------------------- |

@@ -879,12 +879,12 @@ function insetBand(scroller: Element, inset: ReturnType<typeof scrollPadding>) {
     bottom: band.bottom - inset.bottom,
   };
 }
-// How far each edge of `landingBand` stands in from the scroller's shown band: the
-// band the scroller states, else the `scroll-padding` it declares, with a landing's room
-// below it (`landingClearance`) where its `scroll-padding-top` leaves less. The root
-// states its band in `--lf-landing-top` (base.css), which a floating editor's override
-// hides from the browser alone, so a page's own larger `scroll-padding-top` holds there
-// and a smaller one still clears Leaf's head room and root headers. The root's foot takes the larger of the page's own
+// How far each edge of `landingBand` stands in from the scroller's shown band: what the
+// scroller says it covers, its `scroll-padding` and on the root `--lf-landing-top`
+// (base.css), with a landing's room below that at the top (`landingClearance`). A floating
+// editor's override hides the root's padding from the browser alone, and taking the
+// larger of the two honors a page's own `scroll-padding-top` while still clearing Leaf's
+// head room and root headers. The root's foot takes the larger of the page's own
 // `scroll-padding-bottom` and the reach of the chrome there (`footCover`), which never
 // reaches the browser: as the root's padding, a band across the whole window would have
 // the browser's own reveals scroll the page under a box stuck beside the panel.
@@ -892,14 +892,14 @@ export const landingInsets = (scroller: Element) => coveredInsets(scroller).inse
 function coveredInsets(scroller: Element) {
   const style = getComputedStyle(scroller);
   const padding = scrollPadding(style);
-  const top = Number.parseFloat(style.getPropertyValue("--lf-landing-top"));
-  const declared = Number.isNaN(top) ? padding.top : top;
+  const top = Number.parseFloat(style.getPropertyValue("--lf-landing-top")) || 0;
   const root = scroller === document.documentElement;
   const cover = (root && footCover(style, coverBoxes(null, { rest: true }))) || 0;
   const insets = {
     ...padding,
     top:
-      Math.max(padding.top, declared + landingClearance(scroller)) +
+      Math.max(padding.top, top) +
+      landingClearance(scroller) +
       (root ? unpaintedHeaders() : 0),
     bottom: Math.max(padding.bottom, cover),
   };

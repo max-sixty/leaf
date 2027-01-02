@@ -200,8 +200,14 @@ test("Enter agrees and walks, stays on unrecommended rows, and Done sends answer
       .expectExact(markCmd("pdf", "Keep"))
       .resolve(RecordAction, Component.noop);
 
+    // The agent now recommends Keep for #nav, which the user overruled, and Delete for #pdf,
+    // where they agreed. Only #nav is changed.
     s.props(
       makeProps({
+        rows: FOUR.map(([name, recommended]) => [
+          name,
+          { nav: "Keep", pdf: "Delete" }[name] ?? recommended,
+        ]),
         marks: { csv: "Delete", nav: "Keep", tax: "Keep", pdf: "Keep" },
       }),
     );
@@ -216,30 +222,6 @@ test("Enter agrees and walks, stays on unrecommended rows, and Done sends answer
       )
       .resolve(RecordAction, Component.noop);
   });
-});
-
-test("a row the user overruled stays changed once the agent recommends their answer", () => {
-  const revised = FOUR.map(([name, recommended]) => [
-    name,
-    name === "nav" ? "Keep" : name === "pdf" ? "Delete" : recommended,
-  ]);
-  storyTest(
-    Table,
-    makeProps({ rows: revised, marks: { csv: "Delete", nav: "Keep", pdf: "Keep" } }),
-    (s) => {
-      // #nav went against its recommendation, and #pdf agreed with one since changed.
-      s.send({ _tag: "PressedDone" })
-        .expectExact(
-          doneCmd(
-            { csv: "Delete", nav: "Keep", pdf: "Keep" },
-            ["nav"],
-            { tax: null },
-            "1 Delete, 2 Keep",
-          ),
-        )
-        .resolve(RecordAction, Component.noop);
-    },
-  );
 });
 
 test("a second press clears a row's answer by pointer or key, taking back Done when needed", () => {
@@ -444,12 +426,12 @@ test("delivered ticks switch from check to delivered with title and aria-descrip
     },
   ));
 
-test("rulings stay on their row ids through revisions that add, drop, reorder, or flip recommendations", () =>
+test("rulings, and the recommendations they answered, stay on their row ids through revisions that add, drop, reorder, or flip recommendations", () =>
   sceneTest(Table, makeProps({ marks: { nav: "Keep", pdf: "Keep" } }), (s) => {
     withKeysShown(s);
     const revised = [
       ["csv", "Keep"],
-      ["nav", "Delete"],
+      ["nav", "Keep"],
       ["new", "Delete"],
       ["pdf", "Delete"],
     ];
@@ -468,10 +450,9 @@ test("rulings stay on their row ids through revisions that add, drop, reorder, o
       "aria-checked",
       "true",
     );
-    s.expect(HtmlLocator.role("radio", { name: "Keep: pdf" })).toHaveAttribute(
-      "aria-checked",
-      "true",
-    );
+    s.expect(
+      HtmlLocator.role("radio", { name: "Keep: pdf, recommended" }),
+    ).toHaveAttribute("aria-checked", "true");
 
     // An answer removed from `answers` no longer counts as a ruling.
     s.props(

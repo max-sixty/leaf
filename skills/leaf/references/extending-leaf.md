@@ -35,10 +35,7 @@ check tells you. The rest is under `leaf --root`:
   the contract, add `--with OTHER`, that package's name or a path such as `./other`. That
   copies the type, so run it again when the other package changes.
   An import with no types, such as one by URL, is `any`: for a library in your package's
-  `vendor/` to be checked too, import it as `../vendor/lib.js` beside a `lib.d.ts`. For
-  editor diagnostics and completions, point an uncommitted `.leaf` symlink at
-  `leaf --root` (`ln -sfn "$(leaf --root)" .leaf`) and add a `tsconfig.json` that extends
-  `./.leaf/browser/types/tsconfig.package.json`.
+  `vendor/` to be checked too, import it as `../vendor/lib.js` beside a `lib.d.ts`.
 
 Of Leaf's own files, import only the modules that `$public-modules` in
 `browser/runtime/kernel-registry.json` lists, and the names a bundled package's
@@ -131,6 +128,8 @@ Checks can miss these mistakes:
   example. Its buttons would look live there and record nothing.
 - **Give lengths as strings with units** in `.style({ marginTop: "1rem" })`. A bare
   number is dropped.
+- **Set a field's words with `.value(words)`.** `.attr("value", …)` sets no `textarea`,
+  nor a field that the user has typed in.
 - **Draw SVG text with `h.svgText`.** `h.text` makes a text node, which SVG doesn't
   show.
 - **Give `children` flat lists**, as `rows.flatMap((row) => [term(row), words(row)])`.
@@ -177,12 +176,24 @@ rest in the tab.
 | Fields the page's author writes in it    | a map by `name` in a verb's `detail` (`propertyNames`), so Leaf knows what was sent |
 | An open row, a filter                    | `Kept`, for as long as the browser tab is open                                      |
 | Which of the author's views is showing   | `views` with `viewsOf` for links, and `data-lf-top-level-views` for Back            |
+| What you and the user both change        | a text file bound with `leaf file bind` (below)                                     |
 | Data that changes while the page is open | an `inputs` entry, bound to a `data/` source or another widget's output             |
 | How far a moment or a day is from now    | Leaf's `lf-age`: `Html.customElement({ tag: "lf-age" })`, given a `datetime`        |
 
 With no signal, an action waits in the open page until the signal is back. If the tab
 closes first, the page's next opening sends it where its verb is quiet, and otherwise
-tells the user it wasn't sent. What a failed `SaveFile` would have written isn't kept.
+tells the user it wasn't sent.
+
+A press that a verb recorded goes on covering what you later write in the markup, so keep
+what you both change, such as a map's tiles, in a bound file.
+`boundFile(get, binding).run`, read in a `UiAtom`, changes each time the file is written.
+Then issue `ReadFile.make({ binding })`, which gives `{ text, revision }`.
+`SaveFile.make({ binding, revision, text })` gives the same or, where the file has changed
+since that `revision`, writes nothing and gives `{ refused, current }`: make the user's
+change again in `current.text` and save that. Leaf doesn't record a save or tell you of it, so
+keep what isn't saved yet in `Kept`, and give the widget its own Undo. Keep that Undo's
+`Mod+z` row when it has nothing to take back, or the press takes back the user's last
+comment or answer instead.
 
 Define tab-scoped state once with `Kept.atom({ key, schema, defaultValue })`. For state
 that drives `view` directly, list the atom under `reads` with
@@ -302,7 +313,9 @@ it, so a ready-made answer's digit works before the field opens: where `b` puts 
 in a reason's field to type, `1` gives the first ready reason in place of `b`. A field
 also keeps Enter, editing keys and `Mod+s` from the scopes around it, so for those put
 the scope on the field.
-`keys.badge(element, id)` shows the key. For a field a library makes in a Mount, set
+`keys.badge(element, id)` shows the key. A drawing with many parts to press is one Tab
+stop: give the part the user is on `tabindex` 0 and the rest -1, and move between them with
+rows for the arrow keys. For a field a library makes in a Mount, set
 `keys.field`'s attributes on it. In an editor of existing content, `Mod+s` saves.
 
 Those keys work while the user's last focus or click was in that part. Where the widget

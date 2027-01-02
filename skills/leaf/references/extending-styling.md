@@ -14,6 +14,9 @@ components, state, data, and keyboard commands.
 - **Height**: fill it only inside `@container style(--lf-full-height: 1)`. The property
   isn't inherited, so set `--lf-full-height: inherit` on the widget and on each wrapper
   down to the part that fills, and `--lf-holds-height: 1` on a column that scrolls.
+- **On paper** nobody can scroll, and a box that scrolls is cut at its edge. Under
+  `@media print`, shrink a wide drawing to the page:
+  `svg { min-inline-size: 0; max-inline-size: 100%; block-size: auto }`.
 - **Room before the module loads**: size `lf-tag[inert][aria-busy]`, which matches only
   the placeholder, inside `@media screen`. The reader sees the page this way before
   Leaf's own code has loaded, so a placeholder as tall as what the widget draws keeps the

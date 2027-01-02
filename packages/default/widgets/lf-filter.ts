@@ -38,8 +38,8 @@ import {
 import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import {
-  actionPress,
-  offerAttributes,
+  buttonView,
+  controlAttributes,
   buttonAttributes,
   radioGroup,
   searchFieldMarks,
@@ -85,10 +85,7 @@ export const FilterScope = Html.component({
   },
 }).make({
   init: () => null,
-  update: {
-    Collected: ($, { reports }) => $.emit(ScopeMessage.Collected({ reports })),
-  },
-  parts: () => ({}),
+  update: ($, msg) => $.emit(msg),
 });
 
 const SelectionState = Schema.Literals(["all", "selected", "unselected"]);
@@ -390,7 +387,7 @@ function renderFacetMenu(h: Html.H<Msg>, facet: FacetInfo) {
                 )
                 .children([
                   h.input
-                    .attrs(offerAttributes("input", "", { type: "checkbox" }))
+                    .attrs(controlAttributes("input", "", { type: "checkbox" }))
                     .attr("type", "checkbox")
                     .attr("name", `filter-${facet.field}`)
                     .checked(opt.checked)
@@ -740,7 +737,7 @@ export const Filter = Html.component({
           .class("lf-filter-results")
           .children([
             h.span.attr("role", "status").children(statusText),
-            actionPress(
+            buttonView(
               h,
               "symbol",
               undefined,

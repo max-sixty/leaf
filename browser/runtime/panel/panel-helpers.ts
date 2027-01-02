@@ -22,11 +22,7 @@ import {
   Stream,
 } from "/vendor/effect-ui.js";
 import { voicedNodes } from "../base/voice.js";
-import {
-  KeySequence,
-  keySequenceModel,
-  neutralSteps,
-} from "../dom/keyboard/key-sequence.js";
+import { KeySequence, neutralSteps } from "../dom/keyboard/key-sequence.js";
 import { buttonAttributes } from "../lib/controls.js";
 import { keepsFocus } from "../lib/effect-helpers.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
@@ -151,7 +147,7 @@ export const statusNodes = <Msg>(
   const nodes: (string | View.Content<Msg, ReadTracking>)[] = [];
   for (const part of parts) {
     if (typeof part === "object" && "keys" in part) {
-      nodes.push(KeySequence(h, keySequenceModel(neutralSteps(part.keys))));
+      nodes.push(KeySequence(h, neutralSteps(part.keys)));
     } else if (
       typeof part === "string" ||
       "since" in part ||
@@ -183,6 +179,24 @@ export const statusNodes = <Msg>(
   }
   return nodes;
 };
+
+/** Status words with what leads them drawn apart, so the ink of a status that asks stays
+ *  the status's (floating-panel.css, `.lf-fp-status-prefix`): the field's hint and the
+ *  peek. */
+export const ledStatusNodes = <Msg>(
+  h: Html.H<Msg>,
+  { lead, rest }: { lead: readonly StatusWord[]; rest: readonly StatusWord[] },
+): (string | View.Content<Msg, ReadTracking>)[] => [
+  ...(lead.length
+    ? [
+        h.span
+          .key("standing")
+          .class("lf-fp-status-prefix")
+          .children(statusNodes(h, lead)),
+      ]
+    : []),
+  ...statusNodes(h, rest),
+];
 
 /** An age the panel shows at a line's end, whose tooltip says the clock time behind it. */
 export const PanelAge = <Msg>(h: Html.H<Msg>, age: AgeProps) =>

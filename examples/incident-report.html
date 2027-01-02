@@ -30,7 +30,7 @@
             <lf-chart id="incident-latency" data-height="240">
               <pre>
 {
-  ariaLabel: "Checkout p99 on Tuesday: 180 ms until 14:02, rising to about 410 ms by 15:10 as 4.2 reached each region, under the 500 ms canary alert throughout, and back to 180 ms after the rollback finished at 17:44",
+  ariaLabel: "Checkout p99 on Tuesday: 180 ms until 14:02, rising to about 410 ms by 15:10 as 4.2 reached each region, under the 500 ms canary alert throughout, then falling from 16:34 as each region was rolled back, to 180 ms at 17:44",
   marginRight: 40,
   x: {type: "utc", tickFormat: "%H:%M", label: null},
   y: {grid: true, domain: [0, 600], label: "checkout p99 (ms)"},
@@ -45,11 +45,11 @@
     }),
     Plot.lineY(
       [
-        ["13:00", 181], ["13:20", 178], ["13:40", 183], ["14:00", 180],
+        ["13:00", 181], ["13:20", 178], ["13:40", 183], ["14:02", 180],
         ["14:10", 226], ["14:20", 268], ["14:30", 301], ["14:40", 334],
         ["14:50", 362], ["15:00", 388], ["15:10", 404], ["15:30", 409],
-        ["16:00", 412], ["16:30", 407], ["17:00", 411], ["17:20", 408],
-        ["17:40", 395], ["17:50", 196], ["18:00", 182], ["18:30", 179],
+        ["16:00", 412], ["16:34", 407], ["16:50", 371], ["17:10", 302],
+        ["17:30", 229], ["17:44", 182], ["18:00", 180], ["18:30", 179],
       ].map(([time, ms]) => ({at: new Date(`2026-11-17T${time}Z`), ms})),
       {
         x: "at",
@@ -59,7 +59,7 @@
         tip: {format: {x: "%H:%M"}},
       },
     ),
-    Plot.text(["4.2 reaches the first region"], {
+    Plot.text(["4.2 released"], {
       x: new Date("2026-11-17T14:02Z"),
       y: 180,
       dx: 6,
@@ -67,12 +67,10 @@
       textAnchor: "start",
       fill: "var(--lf-muted)",
     }),
-    Plot.text(["rollback complete"], {
-      x: new Date("2026-11-17T17:50Z"),
-      y: 196,
-      dx: -10,
-      dy: -8,
-      textAnchor: "end",
+    Plot.text(["rolled back"], {
+      x: new Date("2026-11-17T17:44Z"),
+      y: 182,
+      dy: 14,
       fill: "var(--lf-muted)",
     }),
   ],
@@ -126,7 +124,7 @@
         <section id="incident-cause">
           <h2>Cause</h2>
           <p class="gist" id="incident-cause-gist">
-            The release appended the currency to the cart's cache key, and nothing
+            The release appended the currency to the cart’s cache key, and nothing
             warmed the new keys, so the cache missed on every cart until it refilled one
             shopper at a time.
           </p>
@@ -210,13 +208,34 @@ cart:8812004    →  cart:8812004:EUR</pre>
           <p id="incident-timeline-summary">
             It took two hours for anyone to connect the slowdown with the release.
           </p>
-          <ol id="incident-timeline-list">
-            <li>14:02 4.2 reaches the first region; p99 starts climbing.</li>
-            <li>14:40 Support reports slow checkouts in two tickets.</li>
-            <li>16:05 On-call links the slowdown to the deploy times.</li>
-            <li>16:30 Cache hit rate found at 3%; key change identified.</li>
-            <li>17:44 Rollback complete in every region; p99 back to 180 ms.</li>
-          </ol>
+          <table id="incident-timeline-list">
+            <tbody>
+              <tr>
+                <td>14:02</td>
+                <td>Release 4.2 reaches the first region; p99 starts climbing.</td>
+              </tr>
+              <tr>
+                <td>14:40</td>
+                <td>Support reports slow checkouts in two tickets.</td>
+              </tr>
+              <tr>
+                <td>16:05</td>
+                <td>On-call links the slowdown to the deploy times.</td>
+              </tr>
+              <tr>
+                <td>16:30</td>
+                <td>Cache hit rate found at 3%; key change identified.</td>
+              </tr>
+              <tr>
+                <td>16:34</td>
+                <td>Rollback starts.</td>
+              </tr>
+              <tr>
+                <td>17:44</td>
+                <td>Rollback complete in every region; p99 back to 180 ms.</td>
+              </tr>
+            </tbody>
+          </table>
           <details id="incident-timeline-log">
             <summary>The on-call channel, abridged</summary>
             <pre>

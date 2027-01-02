@@ -77,6 +77,7 @@ import type {
 import {
   Sessions,
   isSessionLive,
+  isQueueHeld,
   isTurnCut,
   turnIdOf,
   unansweredWake,
@@ -390,8 +391,9 @@ export interface PresenceService {
     ReadonlyArray<PageListingCandidate>,
     PlatformError.PlatformError
   >;
+  /** The listing of each of `pages`, canonical folders, whose server is up. */
   readonly livePages: (
-    among?: ReadonlySet<string>,
+    pages: ReadonlySet<string>,
   ) => Effect.Effect<
     ReadonlyArray<readonly [string, LivePageListing]>,
     PlatformError.PlatformError
@@ -636,8 +638,13 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
           servedTurn = turn;
         }
 
+        const held =
+          activeHarness !== null &&
+          harnesses.specFor(activeHarness.name).adapter &&
+          isQueueHeld(active?.session);
+
         return {
-          listening,
+          listening: listening && !held,
           unanswered_wake: wake,
           session_alive: resolved !== null ? active !== null : null,
           live_turn: servedTurn,
@@ -813,37 +820,13 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
         provide(readNeighborCandidates);
 
       const livePages: PresenceService["livePages"] = Effect.fn("Presence.livePages")(
-        function* (among) {
-          let candidates: ReadonlyArray<PageListingCandidate>;
-          if (among !== undefined) {
-            const targeted: Array<PageListingCandidate> = [];
-            for (const pageDir of [...among].sort()) {
-              let candidate = yield* readPageListing(home.pageListingPath(pageDir));
-              if (candidate === undefined) {
-                const canonicalDir = yield* canonicalPath(pageDir).pipe(
-                  Effect.orElseSucceed(() => pageDir),
-                );
-                if (canonicalDir !== pageDir) {
-                  candidate = yield* readPageListing(
-                    home.pageListingPath(canonicalDir),
-                  );
-                }
-              }
-              if (candidate !== undefined && (yield* isUp(candidate.page)))
-                targeted.push(candidate);
-            }
-            candidates = targeted;
-          } else {
-            candidates = yield* neighborCandidates;
-          }
-
+        function* (pages) {
           const live: Array<readonly [string, LivePageListing]> = [];
-          const seen = new Set<string>();
-
-          for (const candidate of candidates) {
-            if (seen.has(candidate.page)) continue;
-            seen.add(candidate.page);
-            live.push([candidate.page, candidate.listing] as const);
+          for (const pageDir of [...pages].sort()) {
+            const candidate = yield* readPageListing(home.pageListingPath(pageDir));
+            if (candidate !== undefined && (yield* isUp(candidate.page))) {
+              live.push([candidate.page, candidate.listing]);
+            }
           }
           return live;
         },

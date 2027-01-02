@@ -50,7 +50,7 @@ import { showNativeLayer } from "../runtime/dom/layer-stack.js";
 import { closeNativeLayer } from "../runtime/readings/focus-return.js";
 import { whenNear } from "../runtime/readings/presentation.js";
 import { nativeLayerKind } from "../runtime/shared/shadow-tree.js";
-import { actionPress } from "/runtime/lib/controls.js";
+import { buttonView } from "/runtime/lib/controls.js";
 import { noop } from "/runtime/lib/effect-helpers.js";
 import { describeFailure } from "/runtime/lib/exception.js";
 import { reportFailure } from "/runtime/lib/failure.js";
@@ -454,7 +454,7 @@ export const SampleComponent = Html.component({
             .children(
               h.div.class("lf-sample-controls lf-ui").children(
                 h.div.class("lf-sample-actions").children(
-                  actionPress(
+                  buttonView(
                     h,
                     "symbol",
                     Action,
@@ -465,7 +465,7 @@ export const SampleComponent = Html.component({
                         .attr("aria-disabled", loading ? "true" : undefined)
                         .on("click", Message.ClickedReset()),
                   ),
-                  actionPress(
+                  buttonView(
                     h,
                     "symbol",
                     Action,

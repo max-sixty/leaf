@@ -343,7 +343,7 @@ test("a started update's status line says the agent's last word with its time", 
     ts: "2026-11-05T10:00:00Z",
   };
   const working = (detail, ts) => {
-    const started = workflow("root", WORKING, { detail, detail_seq: 2, ts });
+    const started = workflow("root", WORKING, { detail, ts });
     const [record] = readThreadRecords(
       [servedThread([root], { leading: started.task })],
       THREAD_BOARD,
@@ -420,6 +420,46 @@ test("an own task whose start stopped keeps its last line on the thread, no long
   assert.deepEqual(
     [stopped.words, stopped.live, stopped.condition],
     [served.start.text, false, { text: "Stopped", voice: "leaf" }],
+  );
+});
+
+test("a progress line is dated while a running own task says nothing and another has stopped", () => {
+  const root = { id: "root", kind: "comment", author: "user", text: "Rebuild it" };
+  const step = {
+    id: "step",
+    kind: "reply",
+    author: "agent",
+    agent: "Claude",
+    parent: "root",
+    text: "Redrawing the axes",
+    progress: true,
+    ts: "2026-11-05T11:00:00Z",
+  };
+  const ownTask = servedReading("work lists on both sides").browser.views[
+    "1"
+  ].tasks.find(({ source }) => source.kind === "task");
+  const task = (id, standing) => ({
+    ...ownTask,
+    id,
+    thread: "root",
+    source: { ...ownTask.source, subject: { kind: "thread", id: "root" } },
+    ...standing,
+  });
+  const [record] = readThreadRecords(
+    [servedThread([root, step], { leading: "running" })],
+    THREAD_BOARD,
+    new Map(),
+    [],
+    [],
+    [
+      task("running", { state: "running", reason: null, start: null }),
+      task("stopped", { state: "stalled", reason: "stopped" }),
+    ],
+  );
+  const { working } = threadReading(record, "the agent");
+  assert.deepEqual(
+    [working?.words, working?.timestamp, working?.feedback?.reply_id],
+    [step.text, step.ts, step.id],
   );
 });
 

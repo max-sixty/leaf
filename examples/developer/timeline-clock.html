@@ -57,6 +57,25 @@
           ></lf-event>
         </lf-lane>
       </lf-timeline>
+      <h2 id="runs-title">Two runs of one job</h2>
+      <p id="runs-lede">
+        Each run has a short name, which heads its column in the step list. The key
+        under the list says what each one stands for.
+      </p>
+      <lf-timeline id="runs" label="One job run with and without a cache">
+        <lf-run label="Without the cache" abbr="Cold">
+          <lf-lane label="Job">
+            <lf-event id="cold-fetch" at="0" end="3000" label="Fetches"></lf-event>
+            <lf-event id="cold-build" at="3000" end="5000" label="Builds"></lf-event>
+          </lf-lane>
+        </lf-run>
+        <lf-run label="With the cache" abbr="Warm">
+          <lf-lane label="Job">
+            <lf-event id="warm-fetch" at="0" end="400" label="Fetches"></lf-event>
+            <lf-event id="warm-build" at="400" end="2400" label="Builds"></lf-event>
+          </lf-lane>
+        </lf-run>
+      </lf-timeline>
     </main>
   </body>
 </html>

@@ -50,7 +50,7 @@ test("a contribution owns current focus across its controls' shadow roots", asyn
     }),
     activate: () => {},
   });
-  const offered = [...contributionEntries()].find((item) => item.target() === owner);
+  const offered = [...contributionEntries()].find((item) => item.target === owner);
   const letGo = await stand("map", control, offered, "inspect");
   try {
     inner.focus();
@@ -86,7 +86,7 @@ test("two focuses asked in one script land where the later one asks", async () =
     }),
     activate() {},
   });
-  const offered = [...contributionEntries()].find((item) => item.target() === owner);
+  const offered = [...contributionEntries()].find((item) => item.target === owner);
   const letGoFirst = await stand("margin", first, offered, "first");
   const letGoSecond = await stand("margin", second, offered, "second");
   try {
@@ -136,17 +136,8 @@ test("each contribution publication validates its current activation capability"
   target.remove();
 });
 
-test("a margin entry refuses what its grammar and its owner cannot state", async () => {
+test("a contribution refuses two entries under one key", async () => {
   const { registerContribution } = await import("/runtime/features/contributions.js");
-  const { contributionEntry } =
-    await import("../../browser/runtime/base/contribution-model.js");
-  const entry = { key: "cancel", symbol: "cross", label: "Cancel" };
-  // Every axis has a default, so an axis named wrongly, the way a rename of this
-  // vocabulary reaches a call site, would otherwise state nothing and say nothing.
-  assert.throws(
-    () => contributionEntry({ ...entry, role: "escape" }),
-    /^TypeError: Unknown contribution entry option: role; its options are key, /,
-  );
   // One owner plus one entry key identifies one activation source.
   const target = document.createElement("section");
   document.body.append(target);
@@ -156,9 +147,11 @@ test("a margin entry refuses what its grammar and its owner cannot state", async
         key: "ambiguous",
         target,
         read: () => ({
-          entries: ["First", "Second"].map((label) =>
-            contributionEntry({ key: "same", symbol: "dot", label }),
-          ),
+          entries: ["First", "Second"].map((label) => ({
+            key: "same",
+            symbol: "dot",
+            label,
+          })),
         }),
         activate: () => {},
       }),
@@ -180,9 +173,7 @@ test("a chosen contribution offer retains its exact reading across a later updat
     activate() {},
   });
   try {
-    const source = [...contributionEntries()].find(
-      (source) => source.target() === owner,
-    );
+    const source = [...contributionEntries()].find((source) => source.target === owner);
     const chosen = source.model;
     label = "After the update";
     registration.update();

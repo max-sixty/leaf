@@ -32,7 +32,7 @@ export function statusReading(status: Element): {
       suffix: anchor.suffix ?? null,
     },
     kind: resolved?.kind ?? null,
-    exact: resolved && "exact" in resolved ? resolved.exact : null,
+    exact: resolved && resolved.status === "exact",
   };
 }
 
@@ -48,7 +48,7 @@ export function threadQuotes(
     const found = resolveAnchor(anchor);
     return {
       quote: anchor.quote ?? null,
-      exact: (found && "exact" in found ? found.exact : false) ?? false,
+      exact: found?.status === "exact",
     };
   });
 }

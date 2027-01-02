@@ -150,41 +150,6 @@ test("a dot says where its card stands as the summary says it", async ({
   `);
 });
 
-test("a card left with ticks says what is ticked and that Done is still to press", async ({
-  page,
-  serve,
-}) => {
-  const ticks = (name: string, question: string) =>
-    card(name, question).replace("<lf-options ", "<lf-options multiple ");
-  const served = await serve(
-    leafPage(
-      "Deck",
-      '<h1>Before the release</h1><lf-deck id="deck">' +
-        ticks("store", "Which stores?") +
-        ticks("beta", "Which betas?") +
-        "</lf-deck>",
-    ),
-  );
-  await openPage(page, served.url);
-  const count = page.locator("lf-deck .lf-deck-count");
-  await expect(count).toHaveText("1 of 2 · 2 left to answer");
-
-  await sending(page, "the tick", () => page.locator("#store-yes").click());
-  await expect(count).toHaveText("1 of 2 · press Done to answer");
-  await forward(page, "Next");
-  await expect(count).toHaveText("2 of 2 · 2 left to answer");
-  await forward(page, "Summary");
-  const said = page.locator("lf-deck .lf-deck-recap > li > span");
-  await expect(said).toHaveText(["YesPress Done to answer", "Waiting on me"]);
-
-  await page.locator("lf-deck .lf-deck-recap a").first().click();
-  await openCard(page, "store-ask");
-  await page.locator("#store-choice").getByRole("button", { name: "Done" }).click();
-  await openCard(page, "beta-ask");
-  await forward(page, "Summary");
-  await expect(said).toHaveText(["Yes", "Waiting on me"]);
-});
-
 test("the end of the pass lists each answer, focuses review by keyboard, and a row opens its card", async ({
   page,
   serve,

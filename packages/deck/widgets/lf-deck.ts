@@ -119,8 +119,6 @@ type RecapEntry = Readonly<{
   href: string | null;
   words: Inline;
   voice?: "leaf" | undefined;
-  /** What the user still has to press for their ticks to answer. */
-  left?: string | undefined;
 }>;
 type CardReading = Readonly<{
   held: Held;
@@ -180,26 +178,14 @@ function readCard(
     reading: {
       held: all,
       waitingIds: user.map((item) => item.id),
-      recap: recap && { ...recap, ...recapWords(get, all, user, agent) },
+      recap: recap && { ...recap, ...recapWords(all, waiting, agent) },
       mark: waiting ? "waiting" : !total ? "" : open ? "agent" : "done",
     },
   };
 }
 
-function recapWords(
-  get: typeof readAtom,
-  held: Held,
-  user: Held,
-  agent: string,
-): Pick<RecapEntry, "words" | "voice" | "left"> {
-  const picked = user.flatMap((item) =>
-    "unsent" in item && item.unsent
-      ? [...item.unsent.value.map((id) => nameOf(get, id)), ...item.unsent.words]
-      : [],
-  );
-  if (picked.length)
-    return { words: joinInline(picked, ", "), left: "Press Done to answer" };
-  if (user.length) return { words: "Waiting on me", voice: "leaf" } as const;
+function recapWords(held: Held, waiting: boolean, agent: string) {
+  if (waiting) return { words: "Waiting on me", voice: "leaf" } as const;
   if (held.some((item) => item.state !== "ended"))
     return { words: `Waiting on ${agent}`, voice: "leaf" } as const;
   const words = joinInline(
@@ -1131,11 +1117,7 @@ export const Deck = Html.component({
         },
       );
     const position = open === null ? "Summary" : `${open + 1} of ${cards}`;
-    // Done ends the card, where the floating panel can stand over it on a long one, so
-    // the count says to press it while the card holds ticks it hasn't sent.
-    const ticked = open !== null && reading?.cards[open]?.recap?.left;
-    const says = ticked ? "press Done to answer" : reading?.count;
-    const countWords = says ? `${position} · ${says}` : position;
+    const countWords = reading?.count ? `${position} · ${reading.count}` : position;
     const count = h.span.class("lf-deck-count").attr("role", "status");
     const pipLabel = (index: number, mark: CardMark) => {
       const recap = reading?.cards[index]?.recap;
@@ -1143,10 +1125,7 @@ export const Deck = Html.component({
       const named = title
         ? `Card ${index + 1} of ${cards}: ${title}`
         : `Card ${index + 1} of ${cards}`;
-      const state =
-        mark === "done"
-          ? "Answered"
-          : mark && [inlineText(recap?.words), recap?.left].filter(Boolean).join(": ");
+      const state = mark === "done" ? "Answered" : mark && inlineText(recap?.words);
       return state ? `${named} (${state})` : named;
     };
     const summaryPress = actionPress(
@@ -1246,12 +1225,7 @@ export const Deck = Html.component({
                     .children(renderInline(h, entry.name)),
                   h.span
                     .attr("data-lf-voice", entry.voice)
-                    .children(
-                      renderInline(h, entry.words),
-                      entry.left
-                        ? h.span.attr("data-lf-voice", "leaf").children(entry.left)
-                        : null,
-                    ),
+                    .children(renderInline(h, entry.words)),
                 ),
             ];
           })

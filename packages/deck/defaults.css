@@ -176,9 +176,6 @@ lf-deck {
 }
 .lf-deck-recap > li > span:not([data-lf-voice]) {
   color: var(--lf-ink);
-  & > [data-lf-voice] {
-    display: block;
-  }
 }
 @media print {
   .lf-deck-end {

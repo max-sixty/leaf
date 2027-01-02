@@ -3,8 +3,10 @@
 import { expect, test } from "../harness/fixtures.ts";
 import { leafPage } from "../harness/serve.ts";
 import { appendComment, selectWords } from "../harness/actions.ts";
-import { drainBrowserErrors } from "../harness/watches.ts";
-import { openPage, rendered, sending } from "../harness/waits.ts";
+import { openPage, sending } from "../harness/waits.ts";
+
+// Full screen lifts the element out of the page, and what stood below it moves up.
+test.use({ watchShifts: false });
 
 test(
   "an element in full screen drops its comments' marks",
@@ -53,9 +55,5 @@ test(
     expect(await formula()).toBe(clear);
     await page.evaluate(() => document.exitFullscreen());
     await expect.poll(wash).not.toBe(clear);
-    // Full screen lifts the element out of the page, and what stood below it moves up.
-    // Chromium reports the move, WebKit sometimes and Firefox never.
-    await rendered(page);
-    drainBrowserErrors(page, { code: "moved-without-input" });
   },
 );

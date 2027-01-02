@@ -95,16 +95,24 @@ test("document is readable before presentation at its authored position across v
         viewport: { width, height: 900 },
         hasTouch,
       });
-      let initial: { x: number; y: number; width: number; height: number } | null =
-        null;
+      // Read in one step, since Leaf puts its own `main` in the place of the one the
+      // browser first drew, in no frame without either.
+      const mainBox = () =>
+        page.evaluate(() => {
+          const { x, y, width } = document
+            .querySelector("body > main")!
+            .getBoundingClientRect();
+          return { x, y, width };
+        });
+      let initial: Awaited<ReturnType<typeof mainBox>> | null = null;
       await holdRoutes(page, HELD_WIDGET_MODULE, async (held) => {
         await page.goto(served.url, { waitUntil: "commit" });
         await held;
         await expect(page.locator("h1")).toBeVisible();
-        initial = await page.locator("body > main").boundingBox();
+        initial = await mainBox();
       });
       await waitUntilReady(page);
-      const presented = (await page.locator("body > main").boundingBox())!;
+      const presented = await mainBox();
       const bodyBox = (await page.locator("body").boundingBox())!;
       for (const key of ["x", "y", "width"] as const) {
         expect(Math.abs(presented[key] - initial![key])).toBeLessThanOrEqual(1);

@@ -264,7 +264,7 @@ export {
 export { servedElements } from "./features/version.js";
 export const showLatest = () => service(Versions).showLatest();
 
-export { pageRange } from "./dom/native-selection.js";
+export { holdsRange, pageRange } from "./dom/native-selection.js";
 // The mounted application's diagnostic operations: render probes and in-page helpers
 // call these bound operations instead of looking up services generically.
 export { leafServicesLayer } from "./host/leaf-services.js";

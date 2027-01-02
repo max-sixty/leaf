@@ -768,6 +768,13 @@ control its focus anew before the step (`browser/runtime/dom/focus.ts`,
 `<details><summary><strong>Words</strong></summary></details><button>Next</button>`, press
 Tab, and read `document.activeElement`.
 
+### A radio reached by its arrows in WebKit
+
+WebKit doesn't match `:focus-visible` on a radio that an arrow key chose, even where Tab
+brought the user to the group, so the ring goes at the first arrow. Left as it is, since
+the filled radio is the one that holds focus. Recheck on two radios of one name: focus the
+first, press ArrowDown, and read whether the focused one matches `:focus-visible`.
+
 ### A tap's click held or dropped on an iPhone
 
 WebKit on an iPhone holds a tap's click while it looks for anything the tap may have
@@ -983,6 +990,13 @@ animation, twelve for one PageDown, so each reader of a scroll's end runs on eve
 as `d`, is lost during that scroll or cuts it short. Left as it is. Build 2405 sends
 one, so the gap may have closed; Safari itself hasn't been tried. Recheck by counting
 `scrollend` events across one PageDown there.
+
+### A press on a label whose handler scrolls in WebKit
+
+WebKit focuses a label's control after the click's listeners have run, and scrolls the page
+back to it. So a radio or checkbox whose page script goes elsewhere in answer, as
+`location.hash = "far"` does, stays put when pressed by its words. Pressed on its mark, it
+goes. Left as it is, since a page without Leaf does the same.
 
 ### Native reveal bounded to its scroller
 

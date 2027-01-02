@@ -236,120 +236,89 @@ export function quoteReading(get: AtomRead, thread: ThreadRecord) {
 // Work whose turn ended or went stale without an answer says so beside its last line. A
 // resolved thread has no work in hand, and keeps a step nothing has ended.
 const STOPPED = new Set(["stopped", "quiet"]);
+const hasDetail = (workflow: Workflow): workflow is Workflow & { detail: string } =>
+  Boolean(workflow.detail);
 function workingMessage(
   thread: ThreadRecord,
   messages: readonly MessageReading[],
   agent: string,
 ): WorkingMessage | null {
-  const lastProgress = messages.findLast((message) => message.progress);
   const workflows = thread.resolved ? [] : thread.workflows;
+  const ownTasks = thread.resolved
+    ? []
+    : thread.tasks.filter((item) => item.source.kind === "task");
   const running = workflows.find(inHand);
+  const agentMessage = messages.findLast((message) => message.author === "agent");
+  const line = (
+    words: string,
+    { who, ...said }: Partial<Omit<WorkingMessage, "words">>,
+  ): WorkingMessage | null =>
+    words
+      ? Object.freeze({
+          who: who || agentMessage?.by || "Agent",
+          timestamp: null,
+          words: words.trim().replace(/\.$/, ""),
+          feedback: null,
+          live: false,
+          condition: null,
+          ...said,
+        })
+      : null;
+  // A workflow's detail is the agent's own words on the input it names. Each line is
+  // dated by the moment its words were said, so the open thread dates On it here, once,
+  // and the words On it stands beside there carry no age (`workflow.datedWords`).
+  const workLine = (
+    work: Workflow & { detail: string },
+    said: Partial<WorkingMessage>,
+  ) =>
+    line(work.detail, {
+      who: work.agent,
+      timestamp: work.ts ?? null,
+      feedback: work.input
+        ? { input_id: work.input, reply_id: null, reply_kind: "work" }
+        : null,
+      ...said,
+    });
+  const progressLine = () => {
+    const step = messages.findLast((message) => message.progress);
+    return step
+      ? line(step.body.plainText, {
+          who: step.by || running?.agent,
+          timestamp: step.timestamp,
+          feedback: { reply_id: step.id, reply_kind: "progress" },
+          live: running?.reason === null,
+        })
+      : null;
+  };
+  if (running)
+    return hasDetail(running)
+      ? workLine(running, { live: running.reason === null })
+      : progressLine();
+  // The line of the start on a task the agent opened itself on the thread: one running,
+  // else one that stopped or went quiet, which keeps the line it last said. The user can
+  // have written it, so it says nothing of what they have seen of a reply.
+  const ownRunning = ownTasks.find(inHand);
+  if (ownRunning)
+    return ownRunning.start?.text
+      ? line(ownRunning.start.text, {
+          timestamp: ownRunning.start.ts,
+          live: ownRunning.reason === null,
+        })
+      : progressLine();
   const stopped = workflows.find(
     (workflow): workflow is Workflow & { detail: string } =>
       workflow.state === "stalled" &&
       workflow.reason !== null &&
       STOPPED.has(workflow.reason) &&
-      Boolean(workflow.detail),
+      hasDetail(workflow),
   );
-  // The line of the start on a task the agent opened itself on the thread: one running,
-  // else one that stopped or went quiet, which keeps the line it last said.
-  const ownTasks = thread.resolved
-    ? []
-    : thread.tasks.filter((item) => item.source.kind === "task");
-  const ownRunning = ownTasks.find(inHand);
-  const ownStart =
-    ownRunning?.start && ownRunning.start.text
-      ? { ...ownRunning.start, text: ownRunning.start.text }
-      : null;
-  const stoppedOwnTask =
-    ownTasks.find((item) => item.state === "stalled" && item.start?.text) ?? null;
-  const stoppedOwnStart =
-    stoppedOwnTask?.start && stoppedOwnTask.start.text
-      ? { ...stoppedOwnTask.start, text: stoppedOwnTask.start.text }
-      : null;
-  type Step = {
-    words: string;
-    live: boolean;
-    condition: Said | null;
-    agent: string | null | undefined;
-  };
-  const progressStep: Step | null = lastProgress
-    ? {
-        words: lastProgress.body.plainText,
-        live: running?.reason === null,
-        condition: null,
-        agent: running?.agent,
-      }
-    : null;
-  const step: Step | null = running?.detail
-    ? {
-        words: running.detail,
-        live: running.reason === null,
-        condition: null,
-        agent: running.agent,
-      }
-    : running
-      ? progressStep
-      : ownStart
-        ? {
-            words: ownStart.text,
-            live: ownRunning?.reason === null,
-            condition: null,
-            agent: null,
-          }
-        : ownRunning
-          ? progressStep
-          : stopped
-            ? {
-                words: stopped.detail,
-                live: false,
-                condition: workflowWord(stopped, agent),
-                agent: stopped.agent,
-              }
-            : stoppedOwnStart && stoppedOwnTask
-              ? {
-                  words: stoppedOwnStart.text,
-                  live: false,
-                  condition: ownTaskWord(stoppedOwnTask, agent),
-                  agent: null,
-                }
-              : progressStep;
-  if (!step?.words) return null;
-  const { words, live, condition, agent: speaker } = step;
-  const agentMessage = messages.findLast((message) => message.author === "agent");
-  // A workflow's detail is explicit agent work text linked to its exact input. An own
-  // task's line can be user-authored, so it supplies no reply visibility evidence.
-  const work = running?.detail ? running : !running && !ownRunning ? stopped : null;
-  const progress =
-    !work && (running || (!ownStart && !stopped && !stoppedOwnTask))
-      ? lastProgress
-      : null;
-  // Date the words being shown, rather than another message or the workflow's
-  // liveness condition: the agent's last word on the item, its start's moment where an
-  // own task's start is the line. So the open thread dates On it here, once, and the
-  // words On it stands beside there carry no age of their own (`workflow.datedWords`).
-  const timestamp =
-    work?.ts ?? progress?.timestamp ?? (!running && ownStart ? ownStart.ts : null);
-  const feedback: WorkingMessage["feedback"] = work?.input
-    ? {
-        input_id: work.input,
-        reply_id: null,
-        reply_kind: "work",
-      }
-    : progress
-      ? {
-          reply_id: progress.id,
-          reply_kind: "progress",
-        }
-      : null;
-  return Object.freeze({
-    who: work?.agent || progress?.by || speaker || agentMessage?.by || "Agent",
-    timestamp,
-    words: words.trim().replace(/\.$/, ""),
-    feedback,
-    live,
-    condition,
-  });
+  if (stopped) return workLine(stopped, { condition: workflowWord(stopped, agent) });
+  const stoppedOwn = ownTasks.find(
+    (item) => item.state === "stalled" && item.start?.text,
+  );
+  return stoppedOwn?.start?.text
+    ? line(stoppedOwn.start.text, { condition: ownTaskWord(stoppedOwn, agent) })
+    : progressLine();
 }
 
 // A thread as every surface draws it, from its record and `agent`, what the page calls its

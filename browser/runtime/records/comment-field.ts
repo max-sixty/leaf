@@ -87,11 +87,7 @@ import { ariaKeys, spell, submitBindings } from "../dom/keyboard/bindings.js";
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import { KeyRow } from "../dom/keyboard/key-reading.js";
 import type { KeyScope } from "../dom/keyboard/key-reading.js";
-import {
-  KeySequence,
-  keySequenceModel,
-  neutralSteps,
-} from "../dom/keyboard/key-sequence.js";
+import { KeySequence, neutralSteps } from "../dom/keyboard/key-sequence.js";
 import {
   AdvertisesKeys,
   ScopeBindings,
@@ -1629,7 +1625,7 @@ const restPress = (h: Html.H<Msg>, { word, keys, hint, tone }: RestPress) =>
     .onMount(StandsWhereTheUserIs({}))
     .children(
       h.span.class("lf-compose-press-word").children(word),
-      keys.length ? KeySequence(h, keySequenceModel(neutralSteps(keys))) : null,
+      keys.length ? KeySequence(h, neutralSteps(keys)) : null,
     );
 
 const WidgetFieldProps = Schema.Struct({

@@ -8,11 +8,7 @@ import { Locator, Scene } from "effect/ui/testing";
 import { Effect, Html, Schema } from "/vendor/effect-ui.js";
 import { mountRoot } from "/runtime/readings/effect-root.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
-import {
-  KeySequence,
-  keySequenceModel,
-  progressSteps,
-} from "/runtime/dom/keyboard/key-sequence.js";
+import { KeySequence, progressSteps } from "/runtime/dom/keyboard/key-sequence.js";
 
 // Draws `steps`, and where `id` is set, adds what a surface chains onto the group: the
 // id, and the class labeled keys wear.
@@ -28,7 +24,7 @@ const Keys = Html.component({
   init: () => ({}),
   update: {},
   view: (h) => {
-    const keys = KeySequence(h, keySequenceModel(h.props.steps));
+    const keys = KeySequence(h, h.props.steps);
     return h.props.id === undefined ? keys : keys.class("lf-key-label").id(h.props.id);
   },
 });
@@ -65,7 +61,7 @@ test("a sequence is one group named by its words, the steps pressed so far marke
 test("a mounted sequence carries its group label, key states, and chained id and class", () => {
   const steps = [
     ...progressSteps(["g"], ["g"]),
-    { text: "z / ⌘z", keys: ["z", "⌘z"], spoken: "z / ⌘z", state: "neutral" },
+    { keys: ["z", "⌘z"], spoken: "z or ⌘z", state: "neutral" },
   ];
   /** @param {{ id?: string }} options */
   const renderMounted = (options) =>
@@ -109,7 +105,7 @@ test("a mounted sequence carries its group label, key states, and chained id and
 
 test("a step's alternatives each take a cap, apart from the first, and are said with or", () => {
   const { group, caps } = drawn([
-    { text: "z / ⌘z", keys: ["z", "⌘z"], spoken: "z / ⌘z", state: "neutral" },
+    { keys: ["z", "⌘z"], spoken: "z or ⌘z", state: "neutral" },
   ]);
   assert.equal(group?.["aria-label"], "z or ⌘z");
   assert.deepEqual(caps, [

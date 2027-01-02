@@ -36,11 +36,7 @@ import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import { KeyScope, runsIf } from "../dom/keyboard/key-reading.js";
 import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 import { PRESS } from "../lib/keys.js";
-import {
-  KeySequence,
-  keySequenceModel,
-  neutralSteps,
-} from "../dom/keyboard/key-sequence.js";
+import { KeySequence, neutralSteps } from "../dom/keyboard/key-sequence.js";
 import { spell } from "../dom/keyboard/bindings.js";
 import { AdvertisesKeys, ScopeBindings } from "../dom/keyboard/shown-keys.js";
 import type { ReadTracking } from "./thread/read.js";
@@ -210,10 +206,7 @@ const sendSays = (h: H, send: SendProps) => ({
   keys: send.binding === null ? [] : [[spell(send.binding)]],
   detail: [
     send.line
-      ? h.span.children(
-          "New line ",
-          KeySequence(h, keySequenceModel(neutralSteps([send.line]))),
-        )
+      ? h.span.children("New line ", KeySequence(h, neutralSteps([send.line])))
       : null,
   ],
 });

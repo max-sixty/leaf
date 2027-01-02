@@ -1306,16 +1306,36 @@ describe("agents/thread: revision moves, rewritten-anchor, and stamping restatem
       expect((yield* p.reply(r0.id, { text: "And checked it." }))[1]).toEqual([]);
 
       yield* p.writeHtml(original.replace("Alpha and Gamma", "Beta and Delta"));
-      const refused1 = yield* Effect.flip(p.reply(r1.id, { text: "Renamed it." }));
+      const refused1 = yield* Effect.flip(
+        p.reply(r1.id, { text: "Renamed it.", done: true }),
+      );
       expect(failureFindings(refused1).map((f) => [f.code, f.values])).toEqual([
         ["rewritten-anchor", { thread: r1.id, element: "wording" }],
       ]);
 
-      const [, placed1] = yield* p.reply(r1.id, { quote: "Delta", text: "Done." });
-      expect(placed1.map((f) => f.code)).toEqual(["owed-response"]);
+      const [, placed1] = yield* p.reply(r1.id, {
+        quote: "Delta",
+        text: "Done.",
+        done: true,
+      });
+      expect(placed1).toEqual([]);
       const threads = buildThreads(yield* p.readLog(), { within: new Map() });
       expect(threads.get(r1.id)?.anchor?.quote).toBe("Delta");
       expect(threads.get(r0.id)?.anchor).toEqual({ element: "wording" });
+
+      // Words that stand more than once are placed where the thread stood only if it
+      // holds them once.
+      const beside = '<p id="first">Delta Zeta</p><p id="second">Delta Zeta</p></main>';
+      const moved = original.replace("Alpha and Gamma", "Beta and Delta");
+      yield* p.writeHtml(moved.replace("</main>", beside));
+      const stood = yield* p.reply(r1.id, { quote: "Delta", text: "Still here." });
+      expect(stood[0].anchor).toMatchObject({ element: "wording", quote: "Delta" });
+      const log = yield* p.readLog();
+      const elsewhere = yield* Effect.flip(
+        p.reply(r1.id, { quote: "Zeta", text: "Moved." }),
+      );
+      expect(String(elsewhere)).toContain("2 times on the page, in #first, #second");
+      expect(yield* p.readLog()).toEqual(log);
 
       yield* p.writeHtml(original);
       yield* p.reply(r0.id, { quote: "Alpha", text: "Restored it." });

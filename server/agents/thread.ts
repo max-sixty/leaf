@@ -29,7 +29,7 @@ import {
   withCheckedSource,
 } from "../records/activation";
 import type { WorkState } from "../records/activity";
-import { type EventRecord, readEvents, withdrawnIds } from "../records/events";
+import { type EventRecord, withdrawnIds } from "../records/events";
 import { elementAt } from "../records/findings";
 import { questionsInWords } from "../records/questions";
 import { type SourceCheck, checkedText } from "../records/source-checks";
@@ -78,6 +78,10 @@ import { Presence } from "./presence";
 import { Sessions } from "./sessions";
 import { fallbackTitle, titleEvent } from "./thread-titles";
 import type { ReplyAddress, ReplyOptions, VoiceIdentity } from "./thread-types";
+
+/** What an answer that doesn't say who acts next is refused with. */
+export const NEXT_UNDECLARED =
+  "declare what the answer leaves with --done, --no-reply, --task TITLE, or --question";
 
 const REFS_HINT =
   "; `leaf page state <page>` lists, under `activity.answers`, the `answer.ref` of each " +
@@ -174,15 +178,6 @@ export interface ThreadService {
     address: ReplyAddress,
     options?: ReplyOptions,
   ) => Effect.Effect<EventRecord, ThreadError>;
-  /**
-   * The reference that answers `message`, where that is the update its thread owes an
-   * answer and no other session holds the page. So naming the update answers it, as its
-   * reference does, and the user never reads one answer twice.
-   */
-  readonly answerTo: (
-    pageDir: string,
-    message: string,
-  ) => Effect.Effect<string | null, ThreadError>;
   readonly postAnswer: (
     reference: string,
     options?: ReplyOptions,
@@ -243,6 +238,17 @@ const findAttempted = (
 ): EventRecord | undefined =>
   attempt === undefined ? undefined : events.find((e) => e["attempt"] === attempt);
 
+/** The attempt an answer to `reference` makes, so sending the same one again posts once. */
+const answerAttempt = (
+  reference: string,
+  options: ReplyOptions | undefined,
+): string | undefined =>
+  options?.progress || options?.attempt !== undefined
+    ? options.attempt
+    : `leaf-response-${sha256Hex(
+        JSON.stringify([reference, options?.text ?? null, options ?? {}]),
+      )}`;
+
 const messageIdsOf = (events: ReadonlyArray<EventRecord>): ReadonlyArray<string> => {
   const messageKinds = kindsDeclaring("message");
   return events
@@ -272,8 +278,12 @@ const answeredWidgetsAdvice = (
   const out: Array<StructuredFinding> = [];
   for (const [widget, ids] of rests) {
     const at = elementAt(drawn.byId.get(widget)!.tag, widget);
-    const allKept = [...ids].every((id) => rewritten.ids.has(id));
-    out.push(agentFindings.editAnsweredWidget(at, message, allKept));
+    const left = !rewritten.ids.has(widget)
+      ? "none"
+      : [...ids].every((id) => rewritten.ids.has(id))
+        ? "all"
+        : "some";
+    out.push(agentFindings.editAnsweredWidget(at, message, left));
   }
   return out;
 };
@@ -606,26 +616,61 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
                 }
               }
 
-              const repeated = findAttempted(txn.events, options?.attempt);
-              if (repeated !== undefined) {
-                return {
-                  record: repeated,
-                  threadId: "",
-                  canonicalDir: txn.pageDir,
-                  findings: [] as ReadonlyArray<StructuredFinding>,
-                  checked: null as SourceCheck | null,
-                  beforeEvents: txn.events,
-                  repeated: true,
-                };
+              const rawNamed = address.responds ?? address.parent ?? "";
+              const attempt = answerAttempt(
+                address.ref ?? answerRef(txn.pageDir, rawNamed, owner),
+                options,
+              );
+              const sentBefore = () => {
+                const record = findAttempted(txn.events, attempt);
+                return (
+                  record && {
+                    record,
+                    threadId: "",
+                    canonicalDir: txn.pageDir,
+                    findings: [] as ReadonlyArray<StructuredFinding>,
+                    checked: null as SourceCheck | null,
+                    beforeEvents: txn.events,
+                    repeated: true,
+                  }
+                );
+              };
+              // An address that says which update it answers is judged by that alone.
+              if (address.parent === undefined || address.responds !== undefined) {
+                const before = sentBefore();
+                if (before) return before;
               }
 
-              const respondsTarget = address.responds;
-              const rawNamed = respondsTarget ?? address.parent ?? "";
               const reading = yield* presence.readWork(txn.pageDir, txn.events);
               const work = reading.work;
               const threadId = yield* threadNamed(txn, work, rawNamed);
               const owed = work.replyOwed(threadId);
               const thread = work.durable.threads.get(threadId);
+              const places =
+                thread !== undefined
+                  ? settle(thread).places
+                  : new Map<string, number>();
+              const newest = work.durable.newestInputs.get(threadId);
+              const isNewest = newest !== undefined && places.get(rawNamed) === newest;
+
+              // Naming the update a thread owes an answer answers it, as its reference
+              // does, unless another live session holds the page.
+              let respondsTarget = address.responds;
+              if (respondsTarget === undefined && isNewest) {
+                const before = sentBefore();
+                if (before) return before;
+                const holder = yield* claims.holder(txn.pageDir);
+                const session = (yield* harnesses.fromEnv)?.session;
+                if (
+                  work.answers.some(
+                    ({ answer }) =>
+                      answer.kind === "reply" && answer.responds === rawNamed,
+                  ) &&
+                  (holder === null || holder.claim.id === session)
+                ) {
+                  respondsTarget = rawNamed;
+                }
+              }
 
               let named = rawNamed;
               let answered = respondsTarget === undefined;
@@ -634,11 +679,6 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
               if (respondsTarget !== undefined) {
                 const source = txn.events.find((e) => e.id === respondsTarget);
                 if (source !== undefined) named = turnMessage(source);
-                const places =
-                  thread !== undefined
-                    ? settle(thread).places
-                    : new Map<string, number>();
-                const newest = work.durable.newestInputs.get(threadId);
                 const place = places.get(respondsTarget);
                 if (
                   thread === undefined ||
@@ -709,6 +749,16 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
               }
 
               const responds = answered || progress ? undefined : respondsTarget;
+              if (
+                responds !== undefined &&
+                address.responds === undefined &&
+                !(done || noReply || options?.task || options?.question)
+              ) {
+                return yield* new RefusedError({
+                  reason: `${NEXT_UNDECLARED}, since ${responds} is an update you owe an answer; --progress posts a line that answers nothing`,
+                  exitCode: 2,
+                });
+              }
               if (noReply && responds === undefined) {
                 return yield* refusedFromFindings([
                   agentFindings.noReplyNothingOwed(threadId),
@@ -728,8 +778,8 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
               if (options?.parentTask !== undefined) {
                 eventFields["parent_task"] = options.parentTask;
               }
-              if (options?.attempt !== undefined) {
-                eventFields["attempt"] = options.attempt;
+              if (attempt !== undefined && (respondsTarget !== undefined || isNewest)) {
+                eventFields["attempt"] = attempt;
               }
 
               const placedFindings: Array<StructuredFinding> = [];
@@ -770,8 +820,8 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
                         },
                         work,
                       );
-                    // Words the files don't hold once, as a patch's lines, are looked for
-                    // where the thread stood, while the page still holds that.
+                    // Words the files don't hold, as a patch's lines, are looked for where
+                    // the thread stood, and so are ones they repeat, if it holds them once.
                     const stood = thread.anchor?.element;
                     let placed = yield* Effect.result(capture(options?.element));
                     const unplaced =
@@ -784,7 +834,12 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
                       Predicate.isString(stood)
                     ) {
                       const there = yield* Effect.result(capture(stood));
-                      if (Result.isSuccess(there)) placed = there;
+                      if (
+                        Result.isSuccess(there) &&
+                        (Result.isSuccess(placed) ||
+                          there.success.findings.length === 0)
+                      )
+                        placed = there;
                     }
                     const captured = yield* Effect.fromResult(placed);
                     eventFields["anchor"] = captured.anchor;
@@ -879,25 +934,6 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
         provide,
       );
 
-      const answerTo: ThreadService["answerTo"] = Effect.fn("Thread.answerTo")(
-        function* (pageDir, message) {
-          const { work } = yield* presence.readWork(
-            pageDir,
-            yield* readEvents(pageDir),
-          );
-          const owes = work.answers.some(
-            ({ answer }) => answer.kind === "reply" && answer.responds === message,
-          );
-          if (!owes) return null;
-          const harness = yield* harnesses.fromEnv;
-          const holder = yield* claims.holder(pageDir);
-          if (holder !== null && holder.claim.id !== harness?.session) return null;
-          const recorded = yield* claims.read(pageDir);
-          return answerRef(pageDir, message, recorded?.claim.id ?? null);
-        },
-        provide,
-      );
-
       const postAnswer: ThreadService["postAnswer"] = Effect.fn("Thread.postAnswer")(
         function* (reference, options) {
           const parsed = parseAnswerRef(reference);
@@ -921,18 +957,10 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
           }
           yield* actingOn(canonical);
 
-          let attempt = options?.attempt;
-          if (!options?.progress && attempt === undefined) {
-            const digest = sha256Hex(
-              JSON.stringify([reference, options?.text ?? null, options ?? {}]),
-            );
-            attempt = `leaf-response-${digest}`;
-          }
-
           return yield* postReply(
             canonical,
             { responds: parsed.inputId, ref: reference },
-            { ...options, attempt },
+            options,
           );
         },
         provide,
@@ -1135,7 +1163,6 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
         cmdComment,
         askAgain,
         postReply,
-        answerTo,
         postAnswer,
         postLine,
         failAnswer,

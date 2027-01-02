@@ -119,11 +119,9 @@ leaf thread reply <answer.ref> --done --element <element-id> --quote "<new passa
 ```
 
 `leaf page check` and your answers name each thread whose words a change to the page, or
-to a file it draws, may have dropped. One you have already answered needs no message
-only to place it: it stands on the element that held the words until you next have
-something to say there. Where nothing on the page carries its subject any more,
-`--detach` leaves the thread open in the panel. Resolving it to clear a broken anchor
-would hide it from the user, and it keeps the old anchor if they reopen it.
+to a file it draws, may have dropped. Where nothing on the page carries its subject any
+more, `--detach` leaves the thread open in the panel. Resolving it to clear a broken
+anchor would hide it from the user, and it keeps the old anchor if they reopen it.
 
 ## Keeping a thread current
 

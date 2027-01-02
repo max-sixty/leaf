@@ -1479,6 +1479,8 @@ withAgentsCli(SUITE, (it) => {
       const answered = yield* leafJson(late, ...reply("In time", "--done"));
       assert.strictEqual(answered.responds, asked.id);
       assert.isUndefined(answered.findings);
+      const again = yield* leafJson(late, ...reply("In time", "--done"));
+      assert.strictEqual(again.id, answered.id);
       const after = yield* leafJson(late, ...reply("And one thing more"));
       assert.isUndefined(after.responds);
     }),

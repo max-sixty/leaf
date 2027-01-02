@@ -711,17 +711,13 @@ const testFailureProgressAndExtraAddress = Effect.fnUntraced(function* ({
     formatted.id,
   );
 
-  // Proactive progress by message id writes no start and leaves original start intact.
+  // Progress by message id is progress on the update it names, as by its reference.
   const proactive = yield* thread.postReply(
     p2,
     { parent: c2.id },
     { text: "Proactive", progress: true },
   );
-  assert.notProperty(proactive, "start");
-  assert.strictEqual(
-    new TaskReading(yield* readEvents(p2)).starts.get(c2.id)?.id,
-    formatted.id,
-  );
+  assert.strictEqual((proactive["start"] as { item: string }).item, c2.id);
 
   yield* fs.writeFileString(idx2, `${orig2}<!-- pending edit -->`);
   yield* thread.postAnswer(ref2, { text: "Verifying the store.", progress: true });

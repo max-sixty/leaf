@@ -4,7 +4,7 @@ import { Argument, Command, Flag } from "effect/cli";
 import type { DeliveryRefusedError } from "../agents/delivery";
 import { LiveAgentsLayer } from "../agents/live-layer";
 import { ANSWER_REF_RE, parseAnswerRef, taskFields } from "../agents/page-ops";
-import { type OwedAnswerError, Thread } from "../agents/thread";
+import { NEXT_UNDECLARED, type OwedAnswerError, Thread } from "../agents/thread";
 import { writablePageDir } from "../pages/renewal";
 import { resultCommand } from "../platform/command-result";
 import type { FileLockError, LockTimeoutError } from "../platform/file-lock";
@@ -386,29 +386,24 @@ const threadReplyCommand = resultCommand(
       };
 
       const thread = yield* Thread;
-      let reference = args.destination;
       if (Option.isSome(args.message)) {
         const { value: message } = args.message;
-        for (const [address, extra] of [
+        for (const [reference, extra] of [
           [args.destination, message],
           [message, args.destination],
         ] as const) {
-          if (ANSWER_REF_RE.test(address)) {
+          if (ANSWER_REF_RE.test(reference)) {
             return yield* new RefusedError({
-              reason: `${address} is the whole address of an answer, so leave out ${JSON.stringify(extra)}`,
+              reason: `${reference} is the whole address of an answer, so leave out ${JSON.stringify(extra)}`,
               exitCode: 2,
             });
           }
         }
         const pageDir = yield* writablePageDir(args.destination);
-        const owed = yield* mapThreadErrors(thread.answerTo(pageDir, message));
-        if (owed === null) {
-          yield* checkDraws(pageDir, "reply", said);
-          return yield* mapThreadErrors(
-            thread.postReply(pageDir, { parent: message }, replyOpts),
-          );
-        }
-        reference = owed;
+        yield* checkDraws(pageDir, "reply", said);
+        return yield* mapThreadErrors(
+          thread.postReply(pageDir, { parent: message }, replyOpts),
+        );
       }
 
       const declaresNext =
@@ -418,18 +413,11 @@ const threadReplyCommand = resultCommand(
         questionOpt !== false ||
         args.progress;
       if (!declaresNext) {
-        return yield* new RefusedError({
-          reason:
-            "declare what the answer leaves with --done, --no-reply, --task TITLE, or --question" +
-            (Option.isSome(args.message)
-              ? `, since ${args.message.value} is an update you owe an answer; --progress posts a line that answers nothing`
-              : ""),
-          exitCode: 2,
-        });
+        return yield* new RefusedError({ reason: NEXT_UNDECLARED, exitCode: 2 });
       }
-      const answered = parseAnswerRef(reference);
+      const answered = parseAnswerRef(args.destination);
       if (answered !== undefined) yield* checkDraws(answered.pageDir, "reply", said);
-      return yield* mapThreadErrors(thread.postAnswer(reference, replyOpts));
+      return yield* mapThreadErrors(thread.postAnswer(args.destination, replyOpts));
     }).pipe(Effect.provide(LiveAgentsLayer)),
 ).pipe(
   Command.withDescription(

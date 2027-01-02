@@ -89,7 +89,7 @@ Tried again on `fleet-next` and on `main` (e44b6d6), the same stand-ins, iPhone 
 
 | What | fleet-next | main |
 |---|---|---|
-| Two quick presses on Next put off the unseen question | 4 of 4 (1 W); Back returns to it | no strip |
+| Two quick presses on Next put off the unseen question | 3 of 3 (1 W, 2 s apart), and Not now twice, 1 of 1; Back returns to it | no strip |
 | Not now becomes Hold under the same finger | 2 of 2 (1 W) | no strip |
 | An open list keeps the old order and says nothing | 1 of 1 | 1 of 1 |
 | Reopen from the foot slides the next Reopen under the finger | 2 of 2 | nothing to reopen with |
@@ -104,7 +104,7 @@ The killed stand-in, PDF bookmarks, is a fault of my script: a real background s
 
 ## What each thing on the phone would have cost at the laptop
 
-Phone costs are counted. Laptop costs are read off the same screens at 1280x800, and only the last three rows were done there.
+Phone costs are counted. Laptop costs are read off the same screens at 1280x800, and only the last two rows were done there.
 
 | On the phone | Presses | At the laptop |
 |---|---|---|

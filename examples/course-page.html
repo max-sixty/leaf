@@ -191,10 +191,13 @@
           font-size: 0.8rem;
           overflow-wrap: normal;
         }
-        &::before,
         & > :not(label, button) {
           grid-column: 1 / -1;
         }
+      }
+      /* The heading Leaf draws over the presets. */
+      #look #look-presets::before {
+        grid-column: 1 / -1;
       }
       #look #look-inks {
         --n: 4;

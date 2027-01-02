@@ -4,11 +4,11 @@ import { ConfigProvider, Effect, FileSystem, Layer, Path } from "effect";
 import { FileLock } from "../platform/file-lock";
 import { SERVER_LOCK } from "../platform/leases";
 import { RefusedError } from "../platform/refusals";
+import { isLoopbackIp } from "../platform/util";
 import { canonicalPath } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import {
   formatLinkCommand,
-  isLoopback,
   PageServices,
   pageOrigin,
   pageRoot,
@@ -18,7 +18,21 @@ import {
   SERVICE_FILE,
 } from "./service-record";
 
-const makeLayer = (env: Record<string, string | undefined>) => {
+/** The real files, but for the mark that Docker leaves in a container, which the machine
+ *  running these tests may have. */
+const filesLayer = (container: boolean) =>
+  Layer.effect(
+    FileSystem.FileSystem,
+    Effect.map(FileSystem.FileSystem, (fs) => ({
+      ...fs,
+      exists: (path: string) =>
+        path === "/.dockerenv" || path === "/run/.containerenv"
+          ? Effect.succeed(container)
+          : fs.exists(path),
+    })),
+  ).pipe(Layer.provideMerge(BunServices.layer));
+
+const makeLayer = (env: Record<string, string | undefined>, container = false) => {
   const envLayer = ConfigProvider.layer(ConfigProvider.fromEnvRecord(env));
   const infra = Layer.mergeAll(
     StateHome.layer.pipe(Layer.provide(envLayer)),
@@ -27,19 +41,19 @@ const makeLayer = (env: Record<string, string | undefined>) => {
   );
   return PageServices.layer.pipe(
     Layer.provideMerge(infra),
-    Layer.provideMerge(BunServices.layer),
+    Layer.provideMerge(filesLayer(container)),
   );
 };
 
 describe("serving/service-record", () => {
   it("recognizes IPv4, IPv6, and IPv4-mapped loopback addresses and formats URLs/link commands", () => {
-    assert.isTrue(isLoopback("127.0.0.1"));
-    assert.isTrue(isLoopback("127.0.1.5"));
-    assert.isTrue(isLoopback("::1"));
-    assert.isTrue(isLoopback("::ffff:127.0.0.1"));
-    assert.isFalse(isLoopback("localhost"));
-    assert.isFalse(isLoopback("192.168.1.1"));
-    assert.isFalse(isLoopback("2001:db8::1"));
+    assert.isTrue(isLoopbackIp("127.0.0.1"));
+    assert.isTrue(isLoopbackIp("127.0.1.5"));
+    assert.isTrue(isLoopbackIp("::1"));
+    assert.isTrue(isLoopbackIp("::ffff:127.0.0.1"));
+    assert.isFalse(isLoopbackIp("localhost"));
+    assert.isFalse(isLoopbackIp("192.168.1.1"));
+    assert.isFalse(isLoopbackIp("2001:db8::1"));
 
     assert.strictEqual(pageOrigin("127.0.0.1", 8080), "http://127.0.0.1:8080");
     assert.strictEqual(pageOrigin("::1", 8080), "http://[::1]:8080");
@@ -230,11 +244,6 @@ describe("serving/service-record", () => {
 
         yield* PageServices.use((svc) =>
           Effect.gen(function* () {
-            const parsedSettings = yield* svc.readSettings();
-            assert.deepStrictEqual(parsedSettings, {
-              host: "tailnet.example",
-              fullTrace: true,
-            });
             assert.deepStrictEqual(yield* svc.pageAccess(pageDir), {
               host: "tailnet.example",
               bind: "::",
@@ -323,6 +332,114 @@ describe("serving/service-record", () => {
             }),
           ),
         );
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live(
+    "gives a link the user's browser can open, or the command that opens it",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-svc-link-" });
+        const near = "http://127.0.0.1:4000";
+        const loopback = { host: "127.0.0.1", bind: "127.0.0.1" };
+        const arrived = { host: "10.1.1.5", bind: "10.1.1.5" };
+        const arrived6 = { host: "fd00::5", bind: "fd00::5" };
+        const stated = { host: "devbox.ts.net", bind: "::" };
+        const through = (target: string) =>
+          `ssh -N -L ${target.includes("[") ? `'${target}'` : target} HOST`;
+        const office = "10.1.1.9 50000 10.1.1.5 22";
+        const tailnet = "100.101.1.1 50000 100.90.1.5 22";
+        const home = "203.0.113.7 50000 10.1.1.5 22";
+        for (const [ssh, container, service, userUrl, localUrl, tunnel, terminal] of [
+          // At this machine, and by a name the user stated, the address opens as it is.
+          [undefined, false, loopback, near, near, null],
+          [home, false, stated, "http://devbox.ts.net:4000", near, null],
+          [undefined, true, stated, "http://devbox.ts.net:4000", near, null],
+          // From the machine's own network it does too, but a jump host looks the same.
+          [
+            office,
+            false,
+            arrived,
+            "http://10.1.1.5:4000",
+            "http://10.1.1.5:4000",
+            through("127.0.0.1:4000:10.1.1.5:4000"),
+          ],
+          // From anywhere else nothing but ssh gets in, whatever address the page has
+          // kept. The server listens there alone, so programs here read it there.
+          [
+            home,
+            false,
+            arrived,
+            near,
+            "http://10.1.1.5:4000",
+            through("127.0.0.1:4000:10.1.1.5:4000"),
+          ],
+          // zsh reads bare brackets as a pattern.
+          [
+            home,
+            false,
+            arrived6,
+            near,
+            "http://[fd00::5]:4000",
+            through("127.0.0.1:4000:[fd00::5]:4000"),
+          ],
+          [
+            home,
+            false,
+            { ...loopback, host: "localhost" },
+            "http://localhost:4000",
+            "http://localhost:4000",
+            through("127.0.0.1:4000:127.0.0.1:4000"),
+          ],
+          // A container's loopback opens only inside it.
+          [undefined, true, loopback, near, near, "contained"],
+          // VS Code forwards a loopback port to the user's computer itself.
+          [home, false, loopback, near, near, null, "vscode"],
+          [undefined, true, loopback, near, near, null, "vscode"],
+        ] as const) {
+          const links = yield* PageServices.use((svc) =>
+            svc.pageLinks(pageUrl(dir, service.host, 4000, "key"), {
+              bind: service.bind,
+              port: 4000,
+            }),
+          ).pipe(
+            Effect.provide(
+              makeLayer(
+                { XDG_STATE_HOME: dir, SSH_CONNECTION: ssh, TERM_PROGRAM: terminal },
+                container,
+              ),
+            ),
+          );
+          assert.strictEqual(new URL(links.userUrl).origin, userUrl);
+          assert.strictEqual(new URL(links.localUrl).origin, localUrl);
+          assert.strictEqual(
+            links.contained ? "contained" : (links.tunnel?.command ?? null),
+            tunnel,
+          );
+          if (links.tunnel) {
+            const { hostname } = new URL(links.tunnel.url);
+            assert.include(["127.0.0.1", "localhost"], hostname);
+          }
+        }
+        // A new page listens on a network only where the user's browser is on it.
+        for (const [ssh, host] of [
+          [office, "10.1.1.5"],
+          [tailnet, "100.90.1.5"],
+          [home, "127.0.0.1"],
+          // Who else is on a container's network, Leaf can't tell.
+          [undefined, "127.0.0.1"],
+        ] as const) {
+          const access = yield* PageServices.use((svc) => svc.pageAccess(dir)).pipe(
+            Effect.provide(
+              makeLayer(
+                { XDG_STATE_HOME: dir, XDG_CONFIG_HOME: dir, SSH_CONNECTION: ssh },
+                ssh === undefined,
+              ),
+            ),
+          );
+          assert.deepStrictEqual(access, { host, bind: host });
+        }
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 

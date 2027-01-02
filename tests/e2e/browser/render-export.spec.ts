@@ -840,6 +840,32 @@ test("an export without scripts holds every file its navigator opened", async ({
     await expect(page.getByText(`new = "${name}"`)).toBeVisible();
 });
 
+test("an export without scripts colors a diff far down the page", async ({
+  browser,
+  isolatedSession: session,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Patch",
+      '<h1>Patch</h1><div style="height: 6000px"></div>' +
+        '<lf-diff id="patch" source="change"></lf-diff>',
+    ),
+    { packages: ["diff"] },
+  );
+  await served.setData(
+    "change",
+    'diff --git a/ship.py b/ship.py\n--- a/ship.py\n+++ b/ship.py\n@@ -1 +1 @@\n-old = 1\n+new = "ship"\n',
+  );
+  const { page } = await openStatic(browser, session, served.pageDir, "patch.html");
+  const word = page.locator('#patch [data-lf-highlight~="lf-syntax-syn-string"]');
+  await expect(word).toHaveText('"ship"');
+  const [painted, plain] = await word.evaluate((el) =>
+    [el, el.parentElement!].map((node) => getComputedStyle(node).color),
+  );
+  expect(painted).not.toBe(plain);
+});
+
 test("an export without scripts rings nothing the page put the user on", async ({
   browser,
   isolatedSession: session,
@@ -1553,6 +1579,27 @@ test("a link and a frame open the files beside the page", async ({
   expect((await download("#style")).text).toBe("p { color: green }");
   expect((await download("#script")).text).toBe("export const passed = true;");
   expect((await download("#importer")).text).not.toContain(DRAWING_ORIGIN);
+});
+
+test("a dark page's copy prints its words dark, its marks in color and its boxes whole", async ({
+  browser,
+  isolatedSession: session,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Dark",
+      `<style>body { background: #111; color: #eee; }</style>
+      <p id="words">Words <i id="chip" style="background:#b33">Late</i></p>
+      <div id="down" style="overflow-y:auto;height:30px"><p>First</p><p>Last</p></div>`,
+    ),
+  );
+  const { page } = await openStatic(browser, session, served.pageDir, "dark.html");
+  await page.emulateMedia({ media: "print" });
+  await expect(page.locator("#words")).toHaveCSS("print-color-adjust", "economy");
+  await expect(page.locator("#chip")).toHaveCSS("print-color-adjust", "exact");
+  await expect(page.locator("#down")).toHaveCSS("overflow", "visible");
+  await page.close();
 });
 
 test("a gloss keeps its explanation in print", async ({ page, serve }) => {

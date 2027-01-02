@@ -33,6 +33,7 @@ import {
   elementDeclaration,
   upgraded,
 } from "../source/registry";
+import { LATEST_DIR } from "../source/page-paths";
 import { extractJsImportSpans } from "../source/scripts";
 import {
   BOUND_FILE_RE,
@@ -396,9 +397,15 @@ interface DocumentScan {
   readonly hasViewportMeta: boolean;
 }
 
+// A link leaves for a tab of its own, which the user may reload, bookmark or come back to
+// after the page's next revision. What the page itself loads has to match the revision
+// that names it.
+const LINKS: ReadonlySet<string> = new Set(["a", "area"]);
+
 const scanDocument = (
   doc: SourceDocument,
   address: Address,
+  linkAddress: Address,
   registry: RegistryObject | undefined,
   inlineStylesheet?: ((path: string) => string | undefined) | undefined,
   hasRuntime = true,
@@ -419,6 +426,8 @@ const scanDocument = (
 
   const rebase = (reference: string): string | undefined =>
     rebaseReference(reference, "/index.html", address);
+  const rebaseLink = (reference: string): string | undefined =>
+    rebaseReference(reference, "/index.html", linkAddress);
 
   const walk = (
     nodes: ReadonlyArray<HtmlNode>,
@@ -549,7 +558,8 @@ const scanDocument = (
             const lower = value.toLowerCase();
             delivered = lower === "open" || lower === "closed" ? "open" : value;
           } else {
-            delivered = rewriteAttributeReferences(tag, name, value, rebase);
+            const target = LINKS.has(tag) ? rebaseLink : rebase;
+            delivered = rewriteAttributeReferences(tag, name, value, target);
           }
           if (delivered !== value) {
             const attrSpan = attrLocs[name.toLowerCase()] ?? attrLocs[name];
@@ -748,6 +758,8 @@ const deliveryModulePreloads = (
 
 export interface Delivery {
   readonly address: Address;
+  /** What a link to one of the page's files names, where that isn't `address`. */
+  readonly linkAddress?: Address | undefined;
   readonly importMap?:
     | { readonly imports: Readonly<Record<string, string>> }
     | undefined;
@@ -809,6 +821,15 @@ export const pageDelivery = (
   });
   return {
     address,
+    // A link names the file as the page's latest revision has it (`LATEST_DIR`), but on a
+    // release, whose files are published only under their revision.
+    linkAddress:
+      options.releaseId === undefined
+        ? deliveryAddress(
+            options.pageRoot,
+            `${options.pageRoot.replace(/\/+$/, "")}/${LATEST_DIR}`,
+          )
+        : undefined,
     importMap: layerImportMap(options.assetRoot),
     runtime,
     pageRoot: options.pageRoot,
@@ -843,6 +864,7 @@ export const composeDocument = (options: {
   const scan = scanDocument(
     doc,
     delivery.address,
+    delivery.linkAddress ?? delivery.address,
     registry,
     delivery.inlineStylesheet,
     hasRuntime,

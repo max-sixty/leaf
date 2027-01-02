@@ -1,6 +1,6 @@
 ---
 name: leaf
-description: After the first plan, review, audit, comparison or recommendation you give in a conversation, always add one last line that offers to put it on a Leaf page and says what the page would add, such as a place to comment on each step. Offer once, and don't repeat it after later answers. A Leaf page is a live page the user can comment on and act on. Load this skill when the user or their instructions ask for one, when they want to see how something would look, such as designs for a screen, for live progress or interactive tools, for input from a Leaf page, and when they come back to work an earlier session put on a page. They may not mention the page, so when a message asks about work that neither this conversation nor the folder's files show, or adds to it, such as “what's left?”, “did they confirm?” or “note that I called them”, run `leaf page list` before you answer or write a file. It names the pages earlier sessions made.
+description: After the first plan, review, audit, comparison or recommendation you give in a conversation, always add one last line that offers to put it on a Leaf page and says what the page would add, such as a place to comment on each step. Offer once, and don't repeat it after later answers. A Leaf page is a live page the user can comment on and act on. Load this skill when the user or their instructions ask for one, when they want to see how something would look, such as designs for a screen, for live progress or interactive tools, for input from a Leaf page, and when they come back to work an earlier session put on a page. They may not mention the page, so when a message asks about work that neither this conversation nor the folder's files show, or adds to it, such as “what's left?”, “did they confirm?” or “note that I called them”, run `leaf page list`, which names earlier sessions' pages, before you answer or write a file. Open one with `leaf server start <page>`, not its listed URL, so comments on it reach you.
 allowed-tools:
   - Bash(leaf --help)
   - Bash(leaf --root)
@@ -29,9 +29,9 @@ allowed-tools:
   - Bash(leaf page init:*)
   - Bash(leaf page inspect:*)
   - Bash(leaf page list:*)
-  - Bash(leaf page media:*)
+  - Bash(leaf page media --help)
   - Bash(leaf page observations:*)
-  - Bash(leaf page publish:*)
+  - Bash(leaf page publish --help)
   - Bash(leaf page reference:*)
   - Bash(leaf page release:*)
   - Bash(leaf page render-drawing:*)
@@ -45,7 +45,6 @@ allowed-tools:
   - Bash(leaf task:*)
   - Bash(leaf thread:*)
   - Bash(leaf wait:*)
-  - Bash(jq:*)
   - Bash(mktemp:*)
   - Read(~/.local/state/leaf/screenshots/**)
   - Read(/${CLAUDE_SKILL_DIR}/**)
@@ -81,14 +80,19 @@ Leaf is a stack of primitives; pick the level that best serves each part of the 
   keyboard navigation out of the box.
 - **User-installed packages**: take priority over bundled ones that do the same job,
   because they reflect how this user wants their pages to look and work.
-- **Custom widgets**: Leaf framework components for one-off stateful or live-data views
-  (make it a reusable package if future pages will need it).
+- **A widget you write for the page**: records answers, follows live data, and takes
+  comments and keys as a bundled one does. `references/extending-leaf.md` starts you from
+  one that works.
 - **HTML, CSS, and JavaScript**: carry layout, content, and page-specific behavior
   (`references/page-behavior.md`, "A page script"). Plain forms or quizzes record nothing
   for you or the user unless wrapped in a widget such as `lf-playground`.
 
-Reach for a fitting widget first; when none fits the design, write plain HTML rather than
-bending a widget.
+Reach for a fitting widget first. Where you would have to work around what one does, such
+as by rebuilding part of it or explaining it on the page, write that part yourself
+instead: a small widget where it records an answer, follows live data, or is something
+the user will want again, and plain HTML otherwise. When you hand over a page with a
+widget you wrote, offer to save it in a package of the user's own, so that their later
+pages can use it.
 
 ### A conversation the user can rely on
 
@@ -103,11 +107,12 @@ asking widget or `--question`—before mentioning it in headings, chat, or statu
 
 ## Author the page
 
-Store the page where it lasts, because its directory holds comments and decisions:
-usually `~/.local/state/leaf/pages/<slug>/`, or `.leaf/<slug>/` inside the project when a
-sandbox blocks home writes (Leaf hides `.leaf/` from Git). Avoid `/tmp` and remember that
-`git clean -x` or worktree removal deletes hidden directories, so export anything that
-must outlive the directory.
+Give new work a new directory, even on a subject that another page covers, since writing
+into that page's replaces it. Store it where it lasts, because it holds comments and
+decisions: usually `~/.local/state/leaf/pages/<slug>/`, or `.leaf/<slug>/` inside the
+project when a sandbox blocks home writes (Leaf hides `.leaf/` from Git). Avoid `/tmp` and
+remember that `git clean -x` or worktree removal deletes hidden directories, so export
+anything that must outlive the directory.
 
 Check available packages (bundled and user-installed) and select the ones that fit:
 
@@ -125,8 +130,10 @@ the user installed or asked for one.
 Whenever a command prints `user_instructions`, treat them as the user's own instructions
 under [SOUL.md](SOUL.md): follow them, load any skill they name (tell the user if it is
 missing), and re-run `page init` if they change packages. They live in `instructions` in
-`~/.config/leaf/config.toml` (or `$XDG_CONFIG_HOME/leaf/config.toml`); offer to save
-preferences the user states for every page there.
+`~/.config/leaf/config.toml` (or `$XDG_CONFIG_HOME/leaf/config.toml`), which only Leaf
+reads. When the user states a preference for every page, offer to save it: there where it
+is about Leaf itself, and otherwise in the instructions your harness reads in every
+folder, which cover Leaf pages and whatever else you make.
 
 Read the matching references under **Conditional references** below, then write
 `<page>/index.html`. Every valid save of `index.html` or `page/` becomes a live immutable
@@ -198,15 +205,26 @@ Put follow-on questions (such as whether to commit) on the page. Include the exa
 (or `sidecar_url` when printed). In Claude Code, keep any message sent before a tool call
 under 200 characters so its URL is not summarized away. Open the page in Claude Desktop's
 Browser pane (`preview_start` / `browser_repl`) or Codex (`open_in_codex`) when offered.
-Include a one-file exported copy with the first link when someone else or a phone will
-read it (`references/serving-pages.md`, "Copies"), and say it won't follow the page. End
-Claude Code background sessions (`$CLAUDE_JOB_DIR`) with their status line
+Include a one-file exported copy with the first link when a phone will read it
+(`references/serving-pages.md`, "Copies"), and say it won't follow the page. When someone
+else will read it, follow "For someone else" there before you serve it. End Claude Code
+background sessions (`$CLAUDE_JOB_DIR`) with their status line
 (`references/harnesses.md`, "Background sessions").
 
 Then end your turn. Your harness watches held pages and delivers input mid-turn or wakes
-you when idle; run `leaf wait` or `leaf server run` only when Leaf tells you to. Run
-`leaf page close <page>` once the user is done (`references/page-checkpoints.md`,
-"Ending").
+you when idle; run `leaf wait` or `leaf server run` only when Leaf tells you to. Leave the
+page up when its work is finished, even after "that's all for this one", because closing
+it kills the link the user may come back to. Close it only when they ask for the page
+itself to go (`references/page-checkpoints.md`, "Ending").
+
+## While planning
+
+In Claude Code's plan mode you can make a page in the default pages directory, since that
+changes nothing in the project. End your turn while a choice the plan rests on waits for
+the user. When none does, end the plan's page with a question whose one option is “Send it
+back”, its widget's `id` starting `send-plan-back-` and new each time, and, in the same
+turn, ask to leave plan mode. They approve in the terminal, or press that to hand you their
+comments on that page.
 
 ## Respond to input
 
@@ -292,8 +310,8 @@ while its full text is still in context—memories and compaction summaries drop
 
 - `references/codex-cloud.md`: before serving a page in Codex Cloud.
 - `references/serving-pages.md`: for exports/copies, phone or remote links, unreachable
-  URLs, persistent pages, URL stability, Leaf updates, or taking over another session's
-  page.
+  URLs, persistent pages, URL stability, Leaf updates, or working on or taking over
+  another session's page.
 - `references/extending-leaf.md`: when building a custom widget, page script helper, or
   package.
 - `references/extending-verbs.md`: when a widget records a verb, takes typed words, or

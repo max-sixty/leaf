@@ -26,7 +26,7 @@ import { readPageHistory } from "../source/page-history";
 import { readTurns } from "../records/turns";
 import { pageWork } from "../records/workflows";
 import { RevisionCache, latestRevision } from "../source/revisions";
-import { MEDIA_DIR, MEDIA_NAME_PATTERN, quotePath } from "../source/urls";
+import { MEDIA_DIR, SERVED_MEDIA_RE, quotePath } from "../source/urls";
 import {
   canonicalPath,
   isAbsentError,
@@ -42,7 +42,7 @@ import {
   initialState,
   resourceResponse,
   serveDocument,
-  serveMediaOrDiskPath,
+  serveMedia,
   servePageFile,
 } from "./assets";
 import { fetchConnection } from "./connections";
@@ -91,7 +91,12 @@ import {
 } from "./served-state";
 import { STREAM_HEADERS, buildStreamResponse } from "./sse";
 import { readTrace } from "./trace";
-import { REVISION_DOC_RE, VERSION_DOC_RE, revisionPath } from "../source/page-paths";
+import {
+  LATEST_DIR,
+  REVISION_DOC_RE,
+  VERSION_DOC_RE,
+  revisionPath,
+} from "../source/page-paths";
 
 const deliverState = (
   ctx: PageRequestContext,
@@ -106,21 +111,8 @@ const deliverState = (
     (delivered) => delivered as ServedStateOrDelta,
   );
 
-const BROWSER_FILE_PATTERN =
-  "(?:(?!\\.{1,2}/)[^/\\\\\\x00-\\x1f]+/)*(?!\\.{1,2}$)[^/\\\\\\x00-\\x1f]+";
-const SERVED_PATH_RE = new RegExp(
-  `^/(?:${[
-    ...LAYER_TOP_FILES.map(RegExp.escape),
-    `runtime/${BROWSER_FILE_PATTERN}(?:\\.js|\\.mjs|\\.css)`,
-    `widgets/${BROWSER_FILE_PATTERN}(?:\\.js|\\.mjs)`,
-    `vendor/${BROWSER_FILE_PATTERN}`,
-    `${MEDIA_DIR}/${MEDIA_NAME_PATTERN}`,
-    `versions/${VERSION_DOC_RE.source.slice(1, -1)}`,
-    `revisions/${REVISION_DOC_RE.source.slice(1, -1)}`,
-  ].join("|")})$`,
-);
 const PAGE_RESOURCE_RE = new RegExp(
-  `^/(?:api|${BROWSER_DIRS.join("|")}|${MEDIA_DIR}|revisions|versions|${RENDER_PROBES_DIR})(?:/|$)|^/(?:${LAYER_TOP_FILES.map(RegExp.escape).join("|")})$`,
+  `^/(?:api|${BROWSER_DIRS.join("|")}|${MEDIA_DIR}|revisions|versions|${LATEST_DIR}|${RENDER_PROBES_DIR})(?:/|$)|^/(?:${LAYER_TOP_FILES.map(RegExp.escape).join("|")})$`,
 );
 
 const refuseEvent = (
@@ -550,11 +542,19 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
 
     yield* router.add(
       "GET",
+      `/${LATEST_DIR}/*`,
+      HttpRouter.params.pipe(
+        Effect.flatMap((p) => servePageFile(`/${p["*"] ?? ""}`, { latest: true })),
+      ),
+    );
+
+    yield* router.add(
+      "GET",
       "/media/:file",
       Effect.gen(function* () {
         const pathName = `/${MEDIA_DIR}/${(yield* HttpRouter.params)["file"] ?? ""}`;
-        return SERVED_PATH_RE.test(pathName)
-          ? yield* serveMediaOrDiskPath(pathName)
+        return SERVED_MEDIA_RE.test(pathName)
+          ? yield* serveMedia(pathName)
           : yield* notFound;
       }),
     );
@@ -566,9 +566,6 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
         const request = yield* HttpServerRequest.HttpServerRequest;
         const rel = (yield* HttpRouter.params)["*"] ?? "";
         const pathName = `/${rel}`;
-        if (SERVED_PATH_RE.test(pathName)) {
-          return yield* serveMediaOrDiskPath(pathName);
-        }
         if (
           !PAGE_RESOURCE_RE.test(pathName) &&
           request.headers["service-worker"] === undefined
@@ -908,7 +905,5 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
       }).pipe(catchRefused(400)),
       { uninterruptible: true },
     );
-
-    yield* router.add("POST", "/*", jsonError("not found", 404, true));
   }),
 );

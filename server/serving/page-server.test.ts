@@ -2294,6 +2294,71 @@ it.layer(PageServerTestLayer, {
       ),
   );
 
+  it.effect("opens a link to a page's file at one address, as it stands now", () =>
+    onLivePage(
+      ({ ask, server, pageDir }) =>
+        Effect.gen(function* () {
+          const text = (response: Response) => Effect.promise(() => response.text());
+          const opened = Effect.fnUntraced(function* () {
+            const html = yield* text(yield* ask("/"));
+            const link = /href="([^"]*planner\.html)"/.exec(html)![1]!;
+            const frame = /<iframe src="([^"]*)"/.exec(html)![1]!;
+            // A browser sends a link's `Referer` again as the user reloads what it opened.
+            const at = (address: string) =>
+              ask(address.slice(server.pageRoot.length), {
+                headers: {
+                  Referer: `${server.origin}${server.pageRoot}/versions/v1.html`,
+                },
+              }).pipe(Effect.flatMap(text));
+            return { link, frame, tool: yield* at(link), framed: yield* at(frame), at };
+          });
+          yield* cmdStamp(pageDir, "First version");
+          const first = yield* opened();
+          expect(first.tool).toBe("15 days");
+
+          yield* writePageFile(pageDir, "planner.html", "23 days");
+          yield* activateSource(pageDir);
+          const second = yield* opened();
+          expect(second.link).toBe(first.link);
+          expect(second.tool).toBe("23 days");
+          // What the page loads stays with the revision that names it.
+          expect(second.frame).not.toBe(first.frame);
+          expect(second.framed).toBe("23 days");
+          expect(yield* second.at(first.frame)).toBe("15 days");
+
+          // The version that links to a file the page has dropped still opens its own.
+          const fs = yield* FileSystem.FileSystem;
+          yield* fs.remove(`${pageDir}/page/planner.html`);
+          yield* fs.writeFileString(`${pageDir}/index.html`, SAMPLE_PAGE_HTML);
+          yield* activateSource(pageDir);
+          // It goes to that version's own address, which its other files stand beside.
+          const dropped = yield* ask(
+            `${first.link.slice(server.pageRoot.length)}?plan=b`,
+            {
+              headers: {
+                Referer: `${server.origin}${server.pageRoot}/versions/v1.html`,
+              },
+            },
+          );
+          expect(dropped.headers.get("location")).toBe(
+            `${first.frame.split("?")[0]}?plan=b`,
+          );
+        }),
+      (pageDir) =>
+        Effect.gen(function* () {
+          yield* writePageFile(pageDir, "planner.html", "15 days");
+          const fs = yield* FileSystem.FileSystem;
+          yield* fs.writeFileString(
+            `${pageDir}/index.html`,
+            SAMPLE_PAGE_HTML.replace(
+              "</main>",
+              '<a href="/page/planner.html">Try it</a><iframe src="/page/planner.html" title="Planner"></iframe></main>',
+            ),
+          );
+        }),
+    ),
+  );
+
   // Real TCP server proves `BunHttpServer.make`'s `maxRequestBodySize` overrides Bun's 128 MiB default.
   it.effect("says why it refuses an upload of any size", () =>
     Effect.gen(function* () {

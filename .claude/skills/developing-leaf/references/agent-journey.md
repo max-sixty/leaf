@@ -18,7 +18,7 @@ a session"). So run the journey on the harness a change touches:
   settings in `skills/leaf/references/harnesses.md`, or what a `leaf` command needs from
   outside its page directory.
 - `codex` (`dev/ts/commands/_journey/codex.ts`): after a change in `server/agents/` to
-  `harnesses/codex.ts`, `codex.ts`, `codex-adapter.ts`, `codex-dialog.ts`, `hooks.ts`,
+  `harnesses/codex.ts`, `codex.ts`, `codex-adapter.ts`, `codex-observer.ts`, `hooks.ts`,
   `hook-transport.ts`, or a session's turn in `sessions.ts`. Add `--sandbox` for a
   change to `mcp.ts` there, the MCP server in `.codex-plugin/plugin.json`, or what a
   `leaf` command needs from outside its page directory.

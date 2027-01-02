@@ -1168,6 +1168,28 @@ test("runtime text and controls reflow regions confine passive motion to their s
       if (target) await expectMoved(page, target);
     });
   }
+
+  // Half a pixel a frame, as the tail of an ease-out moves.
+  for (const [mode, target] of [
+    ["controls", null],
+    ["text", "button#action"],
+  ] as const) {
+    await stepPage(browser, `small steps:${mode}`, async (page) => {
+      await openDoc(
+        page,
+        `<!doctype html><body class="lf-chrome" style="margin:0;font:12px monospace">
+        <div data-lf-reflow="${mode}" style="display:flex;width:240px;height:40px"><span id="room" style="width:60px"></span><button id="action">More</button></div></body>`,
+      );
+      await page.evaluate(async () => {
+        const room = document.getElementById("room")!;
+        for (let width = 59.5; width >= 50; width -= 0.5) {
+          room.style.width = `${width}px`;
+          await new Promise(requestAnimationFrame);
+        }
+      });
+      if (target) await expectMoved(page, target);
+    });
+  }
 });
 
 test("a text region that turns to controls lets a joining control slide its words, never a standing one", async ({

@@ -18,7 +18,7 @@ import {
   Schema,
 } from "effect";
 import { errorMessage } from "../platform/refusals";
-import { shellQuote } from "../platform/util";
+import { shellJoin } from "../platform/util";
 import {
   FileLock,
   type FileLockError,
@@ -290,9 +290,7 @@ export const grantedFiles = Effect.fn("fileBindings.grantedFiles")(function* (
       const label = shown.get(binding);
       out[binding] = { path: entry.path, ...(label === undefined ? {} : { label }) };
     } else {
-      const give = ["leaf", "file", "bind", pageDir, binding, entry.path]
-        .map(shellQuote)
-        .join(" ");
+      const give = shellJoin("leaf", "file", "bind", pageDir, binding, entry.path);
       out[binding] = {
         path: entry.path,
         error: `this page hasn't been given this file; \`${give}\` gives it`,

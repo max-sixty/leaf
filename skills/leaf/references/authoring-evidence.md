@@ -11,9 +11,15 @@ edge cases, or diagnostic captures at another viewport, keep the primary pair
 unobstructed and place extra comparisons or captures in a clearly titled `<details>`
 disclosure or companion tab rather than flattening every capture into one grid or table.
 
-Size an inline `<svg>`'s `viewBox` near its display width so labels stay legible. To make
-its parts commentable, give each shape+label `<g>` a meaningful `id`. For parts whose
-marks must follow motion, and for a canvas or a photo, see `picture-parts.md`.
+A picture of an app's whole screen shows what the user would see on opening it at that
+width. Where it is scrolled down, its caption says so.
+
+Keep the script that took a page's pictures of an app in `<page>/files/`, and run it
+whole before each later handoff, so that the pictures of the app as it now stands take
+in the user's own changes as well as yours.
+
+Size an inline `<svg>`'s `viewBox` near its display width so labels stay legible. For
+parts whose marks must follow motion, and for a canvas or a photo, see `picture-parts.md`.
 
 ## Source files and media
 
@@ -65,3 +71,7 @@ leaf page reference <page> | jq -er '.["$data"].contracts["playwright-trace"].in
 Give `<video>` and `<audio>` `controls` and a label, plus `poster` on video; recordings
 compared in sync share one transport per its package instructions. Leaf accepts MP4, WebM,
 MP3, M4A, Ogg, and WAV; trim recordings since exports embed them whole (~33% larger).
+
+When the user works through a recording, show its whole transcript, each line beside its
+time, where they can correct it and quote it. Draw the quotes on the page, and any file
+you write, from that one copy, so that a correction holds in all of them.

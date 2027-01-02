@@ -279,10 +279,6 @@ describe("Layer contract, docs parity, handling clauses & delivery routes", () =
               [{ handling: { comment: "Reply in French." } }, "layer-facts"],
               [{ handling: { comment: [{ text: "" }] } }, "layer-facts"],
               [
-                { handling: { comment: [{ text: "Reply in French.", tone: "warm" }] } },
-                "layer-facts",
-              ],
-              [
                 {
                   handling: {
                     comment: [{ text: "Reply in French.", when: { type: 5 } }],
@@ -454,7 +450,13 @@ describe("Layer contract, docs parity, handling clauses & delivery routes", () =
         ...titled,
         ...owes("reply"),
       },
-      "pick on the page": { kind: "action", meaning: onPage, ...owes("status") },
+      "pick on the page": {
+        kind: "action",
+        verb: "decide",
+        meaning: { ...onPage, state: { origin: "lf-verdict" } },
+        detail: { outcome: "accept" },
+        ...owes("status"),
+      },
       "pick on a page with a held task": {
         kind: "action",
         meaning: onPage,
@@ -487,7 +489,7 @@ describe("Layer contract, docs parity, handling clauses & delivery routes", () =
       "decided suggestion": {
         kind: "action",
         verb: "decide",
-        meaning: onPage,
+        meaning: { ...onPage, state: { origin: "lf-suggestion" } },
         ...owes("status"),
       },
       "form sent on the page": {

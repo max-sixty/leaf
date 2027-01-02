@@ -2,13 +2,11 @@
 # Check each TODO(you) before deploying. The notes beside this file say
 # what staging measured.
 
-# TODO(you): pods at the 09:00 peak of 130 receipts a minute. One pod
-# renders 46 a minute at concurrency 4, so 3 pods leave 6% headroom
-# and 4 leave 42%.
-replicas: 3
-
 autoscaling:
   enabled: true
+  # TODO(you): pods kept ready for the 09:00 peak of 130 receipts a
+  # minute. One pod renders 46 a minute at concurrency 4, so 3 pods
+  # leave 6% headroom and 4 leave 42%.
   minReplicas: 3
   maxReplicas: 8
   # Scale on queue depth, not CPU: a render waits on Chromium more than

@@ -30,6 +30,7 @@ import { withPageTransaction } from "../records/transaction";
 import {
   RENDER_VIEWPORT,
   scopedRenderPage,
+  startNearWork,
   tryPlaywright,
   waitUntilReady,
 } from "../render/probes";
@@ -161,6 +162,8 @@ const drawStatic = Effect.fn("exporting.drawStatic")(
     );
     yield* tryPlaywright(() => page.goto(`${DRAWING_ORIGIN}/`, { waitUntil: "load" }));
     yield* ready;
+    // No script is left in the file to finish what waits for the reader to come near.
+    yield* startNearWork(page, null, { fixedServer: true });
     while (
       (yield* tryPlaywright(() => page.evaluate(() => __leafStaticExport.unfold()))) > 0
     ) {
@@ -173,12 +176,11 @@ const drawStatic = Effect.fn("exporting.drawStatic")(
     );
   },
   Effect.scoped,
-  Effect.catchTags({
-    PageNotReadyError: (err) =>
+  Effect.catchTag(
+    ["PageNotReadyError", "PlaywrightOpError", "ProbeTimeoutError"],
+    (err) =>
       Effect.fail(new RefusedError({ reason: `The page didn't draw: ${err.message}` })),
-    PlaywrightOpError: (err) =>
-      Effect.fail(new RefusedError({ reason: `The page didn't draw: ${err.message}` })),
-  }),
+  ),
 );
 
 type ResourceReader = (logicalPath: string) => ServingResource;

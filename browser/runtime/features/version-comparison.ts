@@ -365,13 +365,20 @@ function paintBody(body: Element, words: string) {
   body.innerHTML = renderMarkdown(words, pageLinks);
 }
 
+// WebKit empties a document that script holds only through nodes outside its tree, so a
+// body taken out holds its own document (browser/browser-support.md, "A document held
+// only by a node outside its tree in WebKit").
+const documentOf = new WeakMap<HTMLElement, Document>();
+
 /** `doc`'s body, taken out of `doc`'s tree into a fragment, which finds its ids. Every
  *  copy of a page is read as one: Chromium never collects an `<audio>` or `<video>` that
- *  stands in the tree of a document with no window, nor then that document. */
+ *  stands in the tree of a document with no window, nor then that document. The body's
+ *  `ownerDocument` keeps its `<html>` and head while the body is held. */
 export function bodyApart(doc: Document) {
   const tree = doc.createDocumentFragment();
   const { body } = doc;
   tree.append(body);
+  documentOf.set(body, doc);
   return { tree, body };
 }
 

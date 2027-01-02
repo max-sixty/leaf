@@ -4,14 +4,13 @@ import type * as CopyOutcomes from "../../in_page/copy_outcomes.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
 import { leafPage } from "../harness/serve.ts";
-import { openPage, pressVisible, rendered } from "../harness/waits.ts";
+import { allowClipboard, openPage, pressVisible, rendered } from "../harness/waits.ts";
 
 test.use({
   browserName: "webkit",
   viewport: { width: 390, height: 844 },
   hasTouch: true,
   isMobile: true,
-  permissions: ["clipboard-read"],
 });
 
 test.skip(
@@ -36,6 +35,7 @@ test("a finger copies a listing in one tap on WebKit mobile", async ({
 <p id="after-document">${"After the document. ".repeat(6)}</p>`,
     ),
   );
+  await allowClipboard(page.context());
   await openPage(page, served.url);
 
   for (const [listing, line] of [

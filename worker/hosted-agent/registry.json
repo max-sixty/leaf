@@ -1,138 +1,6 @@
 {
   "$events": {
-    "handling": {
-      "action": [
-        {
-          "text": "The user already sees the action applied."
-        },
-        {
-          "when": {
-            "required": ["sent"]
-          },
-          "text": "The user saved this without asking you for anything (`sent` is false): it is how they left the widget, for you to read beside what else they say. Where they changed it again after writing to you, the one before their words is what those are about."
-        },
-        {
-          "when": {
-            "required": ["detail"],
-            "properties": {
-              "detail": {
-                "required": ["value"],
-                "properties": {
-                  "value": {
-                    "const": null
-                  }
-                }
-              }
-            }
-          },
-          "text": "The user cleared their answer, so the question asks again."
-        },
-        {
-          "when": {
-            "required": ["detail"],
-            "properties": {
-              "detail": {
-                "required": ["unmerged"]
-              }
-            }
-          },
-          "text": "The user's save left out each change in `detail.unmerged`, from `was` to `now`, made while they were writing, by you or by them on another device. Put each into `detail.value` in your next version, keeping every sentence they wrote word for word, and mark the draft `invalidated`. That revision settles their save, so don't end it with `done`. Leave out one their words have overtaken."
-        },
-        {
-          "when": {
-            "allOf": [
-              {
-                "not": {
-                  "required": ["verb"],
-                  "properties": {
-                    "verb": {
-                      "const": "decide"
-                    }
-                  }
-                }
-              },
-              {
-                "not": {
-                  "required": ["meaning"],
-                  "properties": {
-                    "meaning": {
-                      "required": ["scope"],
-                      "properties": {
-                        "scope": {
-                          "const": "thread"
-                        }
-                      }
-                    }
-                  }
-                }
-              },
-              {
-                "not": {
-                  "required": ["detail"],
-                  "properties": {
-                    "detail": {
-                      "required": ["unmerged"]
-                    }
-                  }
-                }
-              }
-            ]
-          },
-          "text": "The log keeps this action across later revisions, so leave it out of the markup."
-        },
-        {
-          "when": {
-            "required": ["verb"],
-            "properties": {
-              "verb": {
-                "const": "decide"
-              }
-            }
-          },
-          "text": "The user decided a suggestion; `detail.outcome` says which way: `accept` keeps the lf-new branch and `reject` the lf-old one. The page already shows it, and the user may be aiming at the next one, so while other suggestions on the page wait, leave the page as it is unless something else has to change. Then write each kept branch in as plain prose with its ids and remove its suggestion."
-        },
-        {
-          "when": {
-            "required": ["waiting"]
-          },
-          "text": "Your questions in `waiting`, asked in a thread about this widget, still wait on the user. Judge from each one's `text` whether this action answers it. Resolve the thread of one it settles, unless something else in that thread still waits on them: `leaf thread resolve <page> <message>`, the message being its id after `message:`. Leave one that still needs the user."
-        }
-      ]
-    },
     "answering": {
-      "reply": [
-        {
-          "text": "Say in `commentary` what you will change, then change the page, and send your answer last, each as your instructions say under “Answers”."
-        },
-        {
-          "when": {
-            "required": ["questions"]
-          },
-          "text": "The batch's `questions` are what the page still asks the user. Each stands in Questions, the user's list, except while you owe an answer about it or an open task of yours names it in `blocks`. It belongs there while you would act on an answer given now. So where your answer is a `--task`, add `--blocks <id>` for each question whose answer has to wait for that task: the task redraws, settles or carries out what it asks, the user asked for the result before deciding, or you would act on a pick only once the task ends, as when a merge waits for it. That question leaves Questions at once and returns when the task ends, if the page still asks it. Leave the others there, since the user may be about to answer one: a question the task touches only in part or only gathers more evidence on, or one whose pick you would act on now."
-        },
-        {
-          "when": {
-            "required": ["meaning"],
-            "properties": {
-              "meaning": {
-                "required": ["scope"],
-                "properties": {
-                  "scope": {
-                    "const": "thread"
-                  }
-                }
-              }
-            }
-          },
-          "text": "The widget is in a thread message: continue the work the user's answer selects or unblocks, and answer in that thread."
-        },
-        {
-          "when": {
-            "required": ["on_hold"]
-          },
-          "text": "Your tasks in the batch's `on_hold` are on hold, with any reason in `detail`. Where this input is what one waits on, or ends it, it frees that task: take its work up now with `leaf task status <page> <id> running --text \"<the work, in a line>\"`, which ends its hold, and once the work is done finish it with `leaf task status <page> <id> done --text \"<where the result is>\"`. Leave on hold a task this input doesn't free."
-        }
-      ],
       "status": [
         {
           "when": {
@@ -145,7 +13,7 @@
               }
             }
           },
-          "text": "Answer it with `answer-choice` and change nothing else on the page, as your instructions say under “Saved choices”. What they chose is in `detail`; an option's words are in `names`."
+          "text": "Answer this press with one shell command, and change nothing else: `answer-choice <the event's widget> '<the first>' '<the second>'`. It is a command of its own, with no `leaf` before it. It writes one line where they pressed and ends the event's task: “You chose <the first>. In your own project, the agent would <the second>. This is a demo.” Each phrase completes its sentence in about eight words, as in `answer-choice coverage 'to raise it to 90%' 'raise the gate and run the tests'`. The first is what they chose, which is in `detail`, with an option's words in `names`. The second is the next step that follows from it on this page."
         },
         {
           "when": {
@@ -156,13 +24,7 @@
               }
             }
           },
-          "text": "Do to the page only what `handling` says for a decided suggestion, then end this event's task, as your instructions say under “Saved choices”."
-        },
-        {
-          "when": {
-            "required": ["on_hold"]
-          },
-          "text": "Your tasks in the batch's `on_hold` are on hold, with any reason in `detail`. Where this input is what one waits on, or ends it, it frees that task: take its work up now with `leaf task status <page> <id> running --text \"<the work, in a line>\"`, which ends its hold, and once the work is done finish it with `leaf task status <page> <id> done --text \"<where the result is>\"`. Leave on hold a task this input doesn't free."
+          "text": "Do to the page only what `handling` says for a decided suggestion, then run `leaf task status . <the event's id> done`."
         }
       ]
     }

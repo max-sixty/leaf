@@ -2344,7 +2344,10 @@ export const Fleet = Html.component({
             .control(h.button, "fleet.sweep")
             .attrs(buttonAttributes("row", "lf-fleet-row"))
             .attr("aria-pressed", model.sweep ? "true" : "false")
-            .attr("disabled", readonly ? "" : undefined)
+            .attr(
+              "disabled",
+              readonly || (questions === 0 && !model.sweep) ? "" : undefined,
+            )
             .on("click", FleetMessage.ToggleSweep())
             .children(
               h.span

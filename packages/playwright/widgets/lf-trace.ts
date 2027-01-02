@@ -776,6 +776,7 @@ function MomentList(
           const at = one.point ? clock(one.point.time) : "Unavailable";
           const drawn = h.button
             .attrs(buttonAttributes("row", "lf-trace-bookmark"))
+            .attr("data-lf-echo", "")
             .attrs({
               disabled: readonly ? "" : undefined,
               "aria-disabled": one.point || readonly ? undefined : "true",

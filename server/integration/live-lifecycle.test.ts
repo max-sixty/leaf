@@ -774,8 +774,7 @@ describe("integration/live-lifecycle", () => {
             Effect.flip,
           );
           assert.strictEqual(initRefused._tag, "RefusedError");
-          assert.include(initRefused.message, `from session ${session1}`);
-          assert.include(initRefused.message, "that session has it open");
+          assert.include(initRefused.message, `held by session ${session1}`);
 
           // #1: Stale inactive claims (e.g. from a prior session generation after
           // release/restart) MUST NOT be named as pages the session still holds.
@@ -789,14 +788,13 @@ describe("integration/live-lifecycle", () => {
           assert.strictEqual(claimedC.value.session, session1);
           assert.deepStrictEqual(claimedC.findings, []);
 
-          // #3: Once session 1 ends, session 2 continues page C by claiming it.
+          // #3: Once session 1 ends, its claims are inactive so session 2 can `cmdInit` page C.
           yield* sessions.endSession(session1);
-          yield* Effect.gen(function* () {
-            const init = cmdInit(canonC, { selected: ["default"], dryRun: true });
-            assert.include((yield* Effect.flip(init)).message, "page claim");
-            yield* cmdClaim(canonC);
-            assert.strictEqual((yield* init).page, canonC);
+          const initAfterEnd = yield* cmdInit(canonC, {
+            selected: ["default"],
+            dryRun: true,
           }).pipe(Effect.provide(makeRealFastLayer(envFor(session2))));
+          assert.strictEqual(initAfterEnd.page, canonC);
         }).pipe(Effect.provide(makeRealFastLayer(envFor(session1))));
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );

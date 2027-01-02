@@ -1148,11 +1148,11 @@ describe("packages/fleet/scripts/start.ts", () => {
         yield* fs.readFileString(path.join(customDir, "index.html")),
         customHtml,
       );
-      // Any session may start the page that another made, so nothing makes it again.
-      assert.deepStrictEqual(
-        (yield* readJsonl<ReadonlyArray<string>>(logPath))[0]?.slice(0, 3),
-        ["server", "start", customDir],
-      );
+      assert.deepStrictEqual((yield* readJsonl<ReadonlyArray<string>>(logPath))[0], [
+        "page",
+        "init",
+        customDir,
+      ]);
 
       const foreignDir = path.join(dir, "foreign");
       yield* fs.makeDirectory(foreignDir);

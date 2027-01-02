@@ -11,19 +11,13 @@ import {
   Effect,
   Equal,
   FileSystem,
-  Option,
   Path,
   Result,
   type Duration,
   type PlatformError,
 } from "effect";
 import { ChildProcessSpawner } from "effect/process";
-import {
-  Claims,
-  claimantMatches,
-  readPageSession,
-  writePageSession,
-} from "../agents/claims";
+import { Claims, claimantMatches } from "../agents/claims";
 import { Harnesses, type HarnessInstance } from "../agents/harnesses/index";
 import { agentFindings } from "../agents/page-ops";
 import { actingOn, noteFindings } from "../platform/command-result";
@@ -67,7 +61,6 @@ import {
 } from "../source/registry";
 import {
   type RevisionCache,
-  latestTitle,
   manifestPath,
   pageUnreadable,
   revisionEvents,
@@ -75,7 +68,6 @@ import {
 import { DRAFTS_RECORD } from "../records/drafts-record";
 import {
   DRAFTS_FILE,
-  EVENTS_FILE,
   PACKAGES_DIR,
   canonicalPath,
   expandHome,
@@ -431,49 +423,6 @@ export const renewPage = Effect.fn("vendoring.renewPage")(function* (
   );
 });
 
-/**
- * Refuse `leaf page init` where `pageDir` holds a page that isn't `harness`'s session's,
- * since an agent that chose the directory for other work would write over the page and go
- * on under its threads and answers. A session says that it is continuing another's page by
- * claiming it. Leaf can't tell who runs a command outside a session, so there, and on a
- * developer preview, it refuses only a page that an open session holds.
- */
-const refuseOthers = Effect.fn("vendoring.refuseOthers")(function* (
-  pageDir: string,
-  harness: HarnessInstance | null,
-) {
-  const claims = yield* Claims;
-  const pageServices = yield* PageServices;
-  if (harness === null || (yield* pageServices.isPreview(pageDir)))
-    return yield* claims.refuseHeld(pageDir, harness);
-  const owner = yield* readPageSession(pageDir);
-  if (owner?.session === harness.session && owner.harness === harness.name) return;
-
-  const pathService = yield* Path.Path;
-  const title = yield* latestTitle(pageDir);
-  const log = yield* statIfExists(pathService.join(pageDir, EVENTS_FILE));
-  const worked = Option.getOrUndefined(log?.mtime ?? Option.none())?.toISOString();
-  const held = yield* claims.read(pageDir);
-  const standing =
-    held === null
-      ? (yield* pageServices.readService(pageDir)) === undefined
-        ? "it was never served"
-        : "it is closed"
-      : (yield* claims.isActive(held)) && (yield* claims.sessionOpen(held))
-        ? "that session has it open"
-        : "that session ended without closing it";
-  return yield* new RefusedError({
-    reason:
-      `${pageDir} already holds ${title === "" ? "a page" : `the page “${title}”`}` +
-      (owner === undefined
-        ? ", which no session has held"
-        : `, from session ${owner.session} in ${owner.cwd}`) +
-      `. It was last worked on at ${worked}, and ${standing}. For other work, make your ` +
-      "page in another directory. To continue this page, with its threads and answers, " +
-      `run \`leaf page claim ${pageDir}\` first`,
-  });
-});
-
 export interface PageInitResult {
   readonly user_instructions?: string;
   readonly page: string;
@@ -529,7 +478,6 @@ export const cmdInit = Effect.fn("vendoring.cmdInit")(function* (
 
   const canonicalDir = yield* canonicalPath(pageDir);
   yield* actingOn(canonicalDir);
-  const harness = yield* harnesses.fromEnv;
   const finish = Effect.fnUntraced(function* (plan: PageInitPlan) {
     yield* hideFromGit(canonicalDir);
     yield* noteFindings(...plan.advice);
@@ -556,13 +504,6 @@ export const cmdInit = Effect.fn("vendoring.cmdInit")(function* (
           Effect.gen(function* () {
             if (yield* initialized(canonicalDir)) return null;
             yield* initFreshUnlocked(canonicalDir, checked);
-            if (harness !== null) {
-              yield* writePageSession(canonicalDir, {
-                session: harness.session,
-                harness: harness.name,
-                cwd: process.cwd(),
-              });
-            }
             return checked;
           }),
         { directory: true },
@@ -584,7 +525,8 @@ export const cmdInit = Effect.fn("vendoring.cmdInit")(function* (
     if (created !== null) return yield* finish(created);
   }
 
-  yield* refuseOthers(canonicalDir, harness);
+  const harness = yield* harnesses.fromEnv;
+  yield* claims.refuseHeld(canonicalDir, harness);
   if (harness !== null) {
     const existingClaim = yield* claims.read(canonicalDir);
     if (claimantMatches(existingClaim?.claim, harness)) {

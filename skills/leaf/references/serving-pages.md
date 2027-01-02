@@ -122,7 +122,6 @@ serve the new one with the same lifetime, and close and stop the old one.
 1. Find it with `leaf page list`; closed pages are omitted though their directories
    remain.
 2. Run `leaf server start <page>` to serve and claim it. If another live session holds it,
-   take over with `leaf page claim <page>` once the user asks. Claim it before `leaf page
-   init` too, which refuses a page that isn't yours.
+   take over with `leaf page claim <page>` once the user asks.
 3. Read `leaf page state <page>` and `active.file` (`authoring-revisions.md`, "Read before
    editing").

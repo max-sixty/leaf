@@ -251,22 +251,6 @@ export const PAGE_CLAIM = defineRecord({
   schema: PageClaimSchema,
 });
 
-const PageSessionSchema = Schema.Struct({
-  session: Schema.NonEmptyString,
-  harness: Schema.NonEmptyString,
-  cwd: Schema.String,
-});
-
-export type PageSession = typeof PageSessionSchema.Type;
-
-/** Whose page a page is (`session.json` in its directory): the session that made it, then
- *  each that claimed it. It outlasts the claim, so `leaf page init` can tell a session's
- *  own page from another's before it is served and once it is closed. */
-export const PAGE_SESSION = defineRecord({
-  kind: "page-session",
-  schema: PageSessionSchema,
-});
-
 /** A page claim paired explicitly with its claimant's lifecycle record. */
 export interface ResolvedClaim {
   readonly claim: PageClaim;

@@ -28,7 +28,7 @@ import {
   toStructuredFinding,
 } from "../platform/refusals";
 import { DRAFTS_RECORD } from "../records/drafts-record";
-import { type EventRecord, parseEvents, readEvents } from "../records/events";
+import { type EventRecord, parseEvents } from "../records/events";
 import type { ServedRevision } from "../records/served-readings";
 import {
   DRAFTS_FILE,
@@ -47,7 +47,6 @@ import {
   type SourceDocument,
   annotationMode,
   canonicalJsonBytes,
-  htmlTitle,
   isPlainTextScriptAttrs,
   linksWithRel,
   parseSourceDocument,
@@ -1041,15 +1040,6 @@ export const readLatestHtml = Effect.fn("revisions.readLatestHtml")(function* (
   const file = storedPath(pathService, pageDir, manifestRecord.html, "index.html");
   return new TextDecoder().decode(yield* readStoredBytes(pageDir, activation, file));
 });
-
-/** The newest revision's title, or `""` where the page has none that can be read. */
-export const latestTitle = Effect.fn("revisions.latestTitle")(
-  function* (pageDir: string) {
-    const html = yield* readLatestHtml(pageDir, yield* readEvents(pageDir));
-    return html === null ? "" : htmlTitle(html);
-  },
-  Effect.orElseSucceed(() => ""),
-);
 
 /** What one revision's document and its words' vocabulary are read from, for a reader of
  *  many revisions (`page-history.ts`): `document` and `packages` name their contents, so

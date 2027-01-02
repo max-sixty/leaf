@@ -20,12 +20,23 @@ import {
   type FileLockError,
   type LockTimeoutError,
 } from "../platform/file-lock";
+import { readEvents } from "../records/events";
 import { ThreadsCountSchema } from "../records/served-readings";
 import { PageServices, ServiceLifetimeSchema } from "../serving/service-record";
-import { latestTitle } from "../source/revisions";
+import { htmlTitle } from "../source/html";
+import { readLatestHtml } from "../source/revisions";
 import { canonicalPath } from "../storage/files";
 import type { RecordCorruptError } from "../platform/refusals";
 import { pageKeyOfCanonical, StateHome } from "../storage/state-home";
+
+/** The newest revision's title, or `""` where the page has none that can be read. */
+const latestTitle = Effect.fn("pageList.latestTitle")(
+  function* (pageDir: string) {
+    const html = yield* readLatestHtml(pageDir, yield* readEvents(pageDir));
+    return html === null ? "" : htmlTitle(html);
+  },
+  Effect.orElseSucceed(() => ""),
+);
 
 const compareLower = (a: string, b: string): number => {
   const la = a.toLowerCase();

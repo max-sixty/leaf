@@ -63,6 +63,7 @@ describe("packages/inbox/scripts/start.ts", () => {
     assert.deepStrictEqual(yield* readCalls, [
       ["page", "init", "--package", "ui", "--package", "inbox", page],
       serve,
+      ["page", "init", page],
       [...serve, "--port", "99", "--host", "box.local"],
     ]);
   });

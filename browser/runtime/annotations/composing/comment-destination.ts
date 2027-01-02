@@ -56,8 +56,10 @@ import { chatNow } from "../../records/thread/destination.js";
 import { heldThread } from "../../records/thread/focus.js";
 import { landInThread, threadInput } from "../../records/thread/landing.js";
 import { placedThread } from "../../records/thread/placement.js";
+import { drawnThreadId } from "../../records/thread/selectors.js";
 import { threadNamed, threadStateAtom } from "../../records/thread/state.js";
 import { threadsHereAtom } from "../../records/thread/thread-keys.js";
+import { DRAWING } from "../../shared/shown-box.js";
 import {
   box,
   boxAnchor,
@@ -100,6 +102,8 @@ type Destination = {
   panelHint?: string | null;
   go: (acting: Acting) => unknown;
 };
+// A picture, or the link that opens one, as a before-and-after pair's is.
+const PICTURE = `${DRAWING}, a[href]:has(img)`;
 const commenting = (word: string) => ({ title: `comment on the ${word}` });
 
 // The element and threads where focus puts the user. Focus they have scrolled out of sight
@@ -124,12 +128,17 @@ function focusedPlace(get: AtomRead, here: Here, now: boolean) {
   // The threads beside a gap are its neighbor's, not the removed words'.
   if (target?.revision) return { here: target, threadId: null, reply: null };
   const active = heldThread(get) ?? shownFocus(get) ?? (target ? at : null);
+  // A ring or an arrow on a picture is about one spot of it, so a comment on the picture
+  // passes over that thread, even beside its card.
+  const spots = heldThread(get) !== null || !at?.matches(PICTURE);
+  const threadId = here.threadAtCurrentLocation(get, active, { spots });
+  // The thread the user is at: the one they hold, else the one drawn with their visible
+  // place (or accompanying body focus).
+  const drawn = here.threadHere(get, active);
   return {
     here: target,
-    threadId: here.threadAtCurrentLocation(get, active),
-    // The reply box of the thread the user is at: the one they hold, else the one drawn
-    // with their visible place (or accompanying body focus).
-    reply: threadInput(get, here.threadHere(get, active)),
+    threadId,
+    reply: drawn && drawnThreadId(drawn) === threadId ? threadInput(get, drawn) : null,
   };
 }
 function commentDestination(get: AtomRead, threads: Here, now = false): Destination {

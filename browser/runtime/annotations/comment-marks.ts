@@ -54,6 +54,7 @@ import {
 } from "../dom/focus.js";
 import { onPress } from "../dom/press.js";
 import { markedParts, overCharacter, readMarkRoom } from "../dom/geometry.js";
+import { isFormula, overFormula } from "../shared/formulas.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
 import { syncAttrMap, trackSingleAttr } from "../shared/dom-diff.js";
 import {
@@ -65,6 +66,7 @@ import {
   targetSurface,
 } from "../readings/resolved-target.js";
 import { resolveAnchor } from "../readings/anchor-resolution.js";
+import { drawnByHost } from "../readings/passage-geometry.js";
 import {
   elementFromPointAcross,
   followDrawn,
@@ -126,7 +128,22 @@ type Passage = Readonly<{
   // which a placement that moves nothing keeps, and its segments.
   ranges: readonly Range[];
   segments: readonly Segment[];
-}>;
+}> &
+  Marked;
+/** What wears a passage's mark: the ranges of its words, in the highlights, and the
+ *  formulas that draw the rest, themselves (shared/formulas.ts). */
+type Marked = Readonly<{ words: readonly Range[]; formulas: readonly Element[] }>;
+const formulaOf = (segment: Segment) => {
+  const host = drawnByHost(segment);
+  return host?.parentElement && isFormula(host.parentElement) ? host : null;
+};
+const markedOf = (ranges: readonly Range[], segments: readonly Segment[]): Marked => {
+  const formulas = segments.map(formulaOf);
+  return {
+    words: ranges.filter((_, at) => !formulas[at]),
+    formulas: [...new Set(formulas.filter((host) => host !== null))],
+  };
+};
 /** What the page marks of its threads: each unresolved thread's passage, by thread in
  *  reading order (readings/resolved-target.js, `readingOrder`), in which a mark's
  *  preview lists them; the element parts each thread on an element stands on, which
@@ -144,7 +161,7 @@ type ThreadMarks = Readonly<{
  *  It is a reading of its own, so a draft that moves, as a selection does at each step,
  *  reads no thread. */
 type DraftMarks = Readonly<{
-  pending: Readonly<{ ranges: readonly Range[]; parts: readonly Element[] }> | null;
+  pending: (Marked & Readonly<{ parts: readonly Element[] }>) | null;
   action: readonly Element[];
   surfaces: ReadonlyMap<Element, Element>;
 }>;
@@ -197,12 +214,16 @@ const threadMarksAtom = Atom.make((get): ThreadMarks => {
       remember(surfaces, placement);
       if (!inkStands(get, thread))
         parts.set(thread.id, shownTargetParts(get, placement));
-    } else if (!inkStands(get, thread) && placement.kind === "passage")
+    } else if (!inkStands(get, thread) && placement.kind === "passage") {
+      const segments = targetSegments(placement);
+      const ranges = placement.ranges ?? [];
       passages.set(thread.id, {
         id: thread.id,
-        ranges: placement.ranges ?? [],
-        segments: targetSegments(placement),
+        ranges,
+        segments,
+        ...markedOf(ranges, segments),
       });
+    }
   }
   return Object.freeze({
     passages,
@@ -226,7 +247,10 @@ const draftMarksAtom = Atom.make((get): DraftMarks => {
   const pending =
     drafted && resolved
       ? {
-          ranges: resolved.kind === "passage" ? (resolved.ranges ?? []) : [],
+          ...markedOf(
+            resolved.kind === "passage" ? (resolved.ranges ?? []) : [],
+            targetSegments(resolved),
+          ),
           parts: targetElement(resolved) ? shownTargetParts(get, resolved) : [],
         }
       : null;
@@ -260,10 +284,11 @@ export const marksFor = (get: AtomRead, id: string | null) =>
 type Piece = { id: string; where: Range; start: number; end: number };
 type Hit = { id: string; where: Range; alike: readonly Piece[] };
 // Where the hit test finds each passage's mark: for each text node a passage's segments
-// stand in, the pieces they cover there, in reading order, and the shadow trees holding a
-// passage's text, every level of them, which the caret lookup must look into to land
-// inside them. Built once for each reading, as the hit test first asks: the atom is lazy,
-// and kept while the page lives, so a pointer frame reads the one built.
+// stand in, or the formula drawing it, the pieces they cover there, in reading order, and
+// the shadow trees holding a passage's text, every level of them, which the caret lookup
+// must look into to land inside them. Built once for each reading, as the hit test first
+// asks: the atom is lazy, and kept while the page lives, so a pointer frame reads the one
+// built.
 type MarkIndex = {
   hidden: boolean;
   inText: Map<Node, Piece[]>;
@@ -277,9 +302,10 @@ const markIndexAtom = Atom.make((get): MarkIndex => {
     segments.forEach((segment, at) => {
       const where = ranges[at];
       if (!where || segment.end <= segment.start) return;
-      const pieces = inText.get(segment.node) ?? [];
+      const node = formulaOf(segment) ?? segment.node;
+      const pieces = inText.get(node) ?? [];
       pieces.push({ id, where, start: segment.start, end: segment.end });
-      inText.set(segment.node, pieces);
+      inText.set(node, pieces);
       for (let root = segment.node.getRootNode(); root instanceof ShadowRoot;) {
         roots.add(root);
         root = shadowHost(root)?.getRootNode() ?? document;
@@ -311,17 +337,22 @@ function markHit(
   under: Element | null = elementFromPointAcross(x, y),
 ): Hit | null {
   if (hidden || !under || !pageWords(under) || !inText.size) return null;
-  const caret = document.caretPositionFromPoint?.(x, y, { shadowRoots: roots });
-  const pieces = caret && inText.get(caret.offsetNode);
-  if (!caret || !pieces) return null;
-  for (const at of [caret.offset, caret.offset - 1]) {
-    if (at < 0 || !overCharacter(caret.offsetNode, at, x, y)) continue;
-    const alike = pieces.filter(({ start, end }) => start <= at && at < end);
+  const hit = (alike: readonly Piece[]): Hit | null => {
     const here = currentLocationThreadId();
     const next = alike.findIndex(({ id }) => id === here) + 1;
     const opens = alike.find(({ id }) => unread(id)) ?? alike[next] ?? alike[0];
     return opens ? { id: opens.id, where: opens.where, alike } : null;
-  }
+  };
+  const drawn = inText.get(under);
+  if (drawn) return overFormula(under, x, y) ? hit(drawn) : null;
+  const caret = document.caretPositionFromPoint?.(x, y, { shadowRoots: roots });
+  // Beside a display formula, the caret can name its host.
+  if (!(caret?.offsetNode instanceof Text)) return null;
+  const pieces = inText.get(caret.offsetNode);
+  if (!pieces) return null;
+  for (const at of [caret.offset, caret.offset - 1])
+    if (at >= 0 && overCharacter(caret.offsetNode, at, x, y))
+      return hit(pieces.filter(({ start, end }) => start <= at && at < end));
   return null;
 }
 
@@ -363,7 +394,7 @@ const holding = (ranges: readonly Range[]) => [
   ),
 ];
 const passageRanges = (threads: ThreadMarks) =>
-  [...threads.passages.values()].flatMap(({ ranges }) => ranges);
+  [...threads.passages.values()].flatMap(({ words }) => words);
 const sameElements = (left: readonly Element[], right: readonly Element[]) =>
   left.length === right.length && left.every((element, at) => element === right[at]);
 
@@ -398,6 +429,7 @@ const moments = ({ threads, draft }: MarkReading, model: Pointing) => {
 const HOVER_ROW = "lf-mark-hover";
 const {
   markedWords: MARKED_WORDS,
+  markedDrawing: MARKED_DRAWING,
   overMark: OVER_MARK,
   elementMark: ELEMENT_MARK,
   projectedMark: PROJECTED_MARK,
@@ -461,6 +493,8 @@ export const commentMarksLayer = Layer.effectDiscard(
     // again only where the draft's holders changed.
     let painted: MarkReading | null = null;
     let threadHolders: readonly Element[] = [];
+    let threadFormulas: readonly Element[] = [];
+    let draftFormulas: readonly Element[] = [];
     let draftHolders: readonly Element[] = [];
     const paintMarks = (again = false) => {
       const marks = reading();
@@ -475,26 +509,35 @@ export const commentMarksLayer = Layer.effectDiscard(
         const ranges = passageRanges(marks.threads);
         stand(MARK, ranges);
         threadHolders = holding(ranges);
+        threadFormulas = [...marks.threads.passages.values()].flatMap(
+          ({ formulas }) => formulas,
+        );
       }
       if (draftMoved) {
-        const ranges = marks.draft.pending?.ranges ?? [];
-        stand(PENDING, ranges);
-        const holders = holding(ranges);
-        held ||= !sameElements(holders, draftHolders);
+        const { words = [], formulas = [] } = marks.draft.pending ?? {};
+        stand(PENDING, words);
+        const holders = holding(words);
+        held ||=
+          !sameElements(holders, draftHolders) ||
+          !sameElements(formulas, draftFormulas);
         draftHolders = holders;
+        draftFormulas = formulas;
       }
       if (!held) return;
+      const holders = new Set([...threadHolders, ...draftHolders]);
       grounds = new Map(
-        [...new Set([...threadHolders, ...draftHolders])].map((element) => [
-          element,
-          grounds.get(element) ?? otherGround(element) ?? "",
-        ]),
+        [...new Set([...holders, ...threadFormulas, ...draftFormulas])].map(
+          (element) => [element, grounds.get(element) ?? otherGround(element) ?? ""],
+        ),
       );
-      paintHolders(grounds);
+      paintHolders(new Map([...grounds].filter(([element]) => holders.has(element))));
     };
     // The grounds are read once the script drawing the revision ends, by when placement
     // has placed the threads on it again: before then the marks stand on the old words.
-    const repaintMarks = () => paintMarks(true);
+    const repaintMarks = () => {
+      paintMarks(true);
+      paintFormulas();
+    };
     const readGrounds = () => {
       grounds = new Map();
       afterScript(repaintMarks);
@@ -508,6 +551,28 @@ export const commentMarksLayer = Layer.effectDiscard(
     // PROJECTED_MARK, so the focus floor leaves the mark to say where focus is.
     const paintContours = syncAttrMap(ELEMENT_MARK);
     const paintProjected = syncAttrMap(PROJECTED_MARK);
+    const paintMarkedDrawing = syncAttrMap(MARKED_DRAWING);
+    // The formulas under a mark, each by its ground, and `strong` where a highlight would
+    // be lit or the draft's.
+    const paintFormulas = () => {
+      const { threads, draft } = reading();
+      const lit = [pointedAt(now)?.id, now.located.here].flatMap(
+        (id) => (id && threads.passages.get(id)?.formulas) || [],
+      );
+      const strong = new Set([...lit, ...(draft.pending?.formulas ?? [])]);
+      paintMarkedDrawing(
+        new Map(
+          [...new Set([...(threads.hidden ? [] : threadFormulas), ...strong])].map(
+            (host) => [
+              host,
+              [strong.has(host) ? "strong" : "", grounds.get(host)]
+                .filter(Boolean)
+                .join(" "),
+            ],
+          ),
+        ),
+      );
+    };
     // The hand over a mark is a paint on the document's element under the pointer (a
     // shadow tree's host, whose cursor its tree inherits), which the margin's page
     // observer does not hear (base/page-paint.js) and whose cursor reaches only what it
@@ -537,9 +602,10 @@ export const commentMarksLayer = Layer.effectDiscard(
       stand(
         LIT,
         [pointed, here].flatMap((id) =>
-          id === null ? [] : (threads.passages.get(id)?.ranges ?? []),
+          id === null ? [] : (threads.passages.get(id)?.words ?? []),
         ),
       );
+      paintFormulas();
       const drawn = moments(marks, now);
       const boxes = new Map<Element, Set<string>>();
       for (const [element, states] of drawn)
@@ -563,7 +629,12 @@ export const commentMarksLayer = Layer.effectDiscard(
     yield* Effect.addFinalizer(() =>
       Effect.sync(() => {
         for (const name of [MARK, PENDING, LIT]) CSS.highlights.delete(name);
-        for (const paint of [paintHolders, paintContours, paintProjected])
+        for (const paint of [
+          paintHolders,
+          paintContours,
+          paintProjected,
+          paintMarkedDrawing,
+        ])
           paint(new Map());
         paintHand(null);
         paintRow(null);

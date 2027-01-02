@@ -124,6 +124,23 @@ lf-option {
   }
 }
 
+/* A settled group stands as the one line it will draw, its options out of the flow. */
+@media screen {
+  lf-options[settled][inert][aria-busy] {
+    &::before {
+      content: "\200b";
+      display: block;
+      box-sizing: border-box;
+      font: var(--lf-font-ui);
+      padding-block: 8px;
+      min-block-size: var(--lf-target-min);
+    }
+    & > lf-option {
+      display: none;
+    }
+  }
+}
+
 /* Options that are names alone are a list, each sharing an edge with the next, and the
  * field under them is its last line. A filter hides some, so the ends are the first
  * and last that show. */
@@ -257,7 +274,7 @@ lf-options[multiple] > lf-option > [part~="mark"],
 lf-options[multiple] > [part~="write"]::before {
   border-radius: calc(var(--lf-r) / 2);
 }
-lf-option > [part~="mark"]:empty::before,
+lf-option > [part~="mark"]:where(:empty)::before,
 lf-options > [part~="write"]::before {
   content: "";
   display: block;
@@ -370,7 +387,7 @@ lf-options[multiple]:not(:has(> lf-option[label])) > lf-option[selected] {
     ):hover {
     --lf-surface: color-mix(in srgb, var(--lf-card) 94%, var(--lf-ink));
     border-color: var(--lf-muted);
-    & > [part~="mark"]::before {
+    & > [part~="mark"]:not([part~="kept"])::before {
       border-color: var(--lf-ink);
     }
   }

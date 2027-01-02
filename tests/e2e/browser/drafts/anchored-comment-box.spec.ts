@@ -633,7 +633,7 @@ test("a pasted image is a whole draft and leaves with the send that took it", as
 }) => {
   const served = await serve(LONG_PAGE);
   await openPage(page, served.url);
-  const imageMarkdown = `![Attached image](/media/${SAMPLE_PNG_HASH}.png)`;
+  const imageMarkdown = `![Attached image](/media/${SAMPLE_PNG_HASH}.40x30.png)`;
   await compose(page, "#p3");
   await pasteImage(page.locator(BOX), SAMPLE_PNG);
   const shelf = page.locator(".lf-anchored-comment-box-draft .lf-compose-media");

@@ -40,6 +40,12 @@
       }
 
       @media (width <= 40rem) {
+        #pr-evidence-table :is(table, tbody, tr, th, td) {
+          display: block;
+        }
+        #pr-evidence-table thead {
+          display: none;
+        }
         #pr-evidence-table code {
           overflow-wrap: anywhere;
         }
@@ -87,9 +93,9 @@
       <article id="pr-body">
         <aside class="lf-callout ok" id="pr-verdict">
           <p>
-            <strong>I’d approve it, with two follow-ups.</strong> Review found four
-            bugs, and this revision fixes all of them. Neither follow-up needs to hold
-            up the merge:
+            <strong>I’d approve it, with two follow-ups.</strong>
+            <a href="#pr-history">Review found four bugs</a>, and this revision fixes
+            all of them. Neither follow-up needs to hold up the merge:
           </p>
           <ol id="pr-follow-ups">
             <li id="pr-follow-up-latency">
@@ -119,8 +125,8 @@
               merges.</lf-option
             >
             <lf-option id="pr-approval-approve" label="Approve it"
-              ><strong>Approve it</strong> I’ll file both follow-ups as
-              issues.</lf-option
+              ><strong class="lf-recommended">Approve it</strong> I’ll file both
+              follow-ups as issues.</lf-option
             >
           </lf-options>
         </lf-group>
@@ -134,13 +140,6 @@
               index, so your own staging area is never touched.
               <code>PreparedDiff</code> then builds the Git command in one place, for
               both this preview and <code>wt step diff</code>.
-            </p>
-            <p>
-              Review found four bugs. Diff counts failed on files outside a sparse
-              checkout. Every user of a machine shared one temporary directory with a
-              predictable name. Someone else could redirect the copied index with a
-              symlink. And some comments described the old loading order. The
-              <a href="#pr-history">review history</a> says when each was fixed.
             </p>
           </div>
         </section>
@@ -225,20 +224,6 @@
               </tbody>
             </table>
           </div>
-          <details id="pr-path-tree">
-            <summary>The same groups as a file tree</summary>
-
-            <pre id="pr-files">
-46 files
-src/
-  commands/picker/  17  +823 −466
-  git/repository/    4  +312  −30
-  other              6   +42  −61
-tests/               8  +308  −92
-docs, skills         9   +69  −42
-benches/             2   +13  −10
-</pre>
-          </details>
         </section>
 
         <section id="pr-system">
@@ -281,7 +266,7 @@ flowchart TB
 </pre>
               </lf-diagram>
             </lf-tab>
-            <lf-tab id="pr-call-tab" label="CallDiff">
+            <lf-tab id="pr-call-tab" label="Calls in one function">
               <h3>Calls inside <code>compute_combined_diff</code></h3>
               <p>
                 The function used to put its Git commands together itself. Now it asks
@@ -298,7 +283,7 @@ flowchart TB
         </section>
 
         <section id="pr-hunk">
-          <h2>The main change in the code</h2>
+          <h2>One caller, before and after</h2>
           <p id="pr-hunk-intro">
             In <code>src/summary.rs</code>, hand-built Git arguments become calls to
             <code>PreparedDiff</code>.
@@ -553,6 +538,7 @@ index b856171b57..cfa4f0448e 100644
 
         <section id="pr-history">
           <h2>Review history</h2>
+          <p id="pr-history-date">All on 31 August 2026.</p>
           <ol id="pr-review-chronology">
             <li id="pr-chronology-open">
               <time>03:32 UTC</time>
@@ -561,9 +547,10 @@ index b856171b57..cfa4f0448e 100644
             </li>
             <li id="pr-chronology-first-review">
               <time>03:43 UTC</time>
-              <strong>First review held approval.</strong> It found the sparse-checkout
-              and shared-directory bugs, and asked what loading every worktree at
-              startup would cost.
+              <strong>First review held approval.</strong> Diff counts failed on files
+              outside a sparse checkout, and every user of a machine shared one
+              temporary directory with a predictable name. It also asked what loading
+              every worktree at startup would cost.
             </li>
             <li id="pr-chronology-temp-fix">
               <time>04:13 UTC</time>
@@ -572,8 +559,9 @@ index b856171b57..cfa4f0448e 100644
             </li>
             <li id="pr-chronology-race-fix">
               <time>04:32 UTC</time>
-              <strong>Symlink gap closed.</strong> Worktrees further down the list also
-              stopped loading at startup.
+              <strong>Symlink gap closed.</strong> Someone else could have used one to
+              redirect the copied index. Worktrees further down the list also stopped
+              loading at startup.
             </li>
             <li id="pr-chronology-final-review">
               <time>04:57 UTC</time>

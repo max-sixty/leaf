@@ -135,7 +135,10 @@ export async function boxedTabPressedWhilePinned(page: Playwright.Page): Promise
     );
   });
   await scrollSettled(page);
-  await page.locator("#pr-impact-views").getByRole("tab", { name: "CallDiff" }).click();
+  await page
+    .locator("#pr-impact-views")
+    .getByRole("tab", { name: "Calls in one function" })
+    .click();
   await scrollSettled(page);
 }
 

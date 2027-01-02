@@ -245,12 +245,12 @@ export function radioGroup<Msg, T, R = never>(
     },
   });
 }
-// A press as a view builds it, with its tooltip: `buttonView(h, role, className, label,
-// options, draw)`. `draw` takes the button wearing the role's face and gives it back
+// A press as a view builds it, with its tooltip: `buttonView(h, role, className,
+// symbolLabel, options, draw)`. `draw` takes the button wearing the role's face and gives it back
 // with the view's attributes and handlers, and, for a role that says its label, its
 // words. `className` places the control and never restyles its face. A symbol or a mark
 // shows `action`'s symbol (symbols.js, `ACTIONS`) and says the action's name unless
-// `label` says more, so what the press shows and what it says can't drift apart. Whether
+// `symbolLabel` says more, so what the press shows and what it says can't drift apart. Whether
 // a page's own press is a word or a symbol stays its author's call, so a page's "Done"
 // may stay a word.
 //
@@ -274,7 +274,7 @@ export function buttonView<Msg, R = never>(
   h: Html.H<Msg>,
   role: LeafActionRole,
   className?: string,
-  label?: string,
+  symbolLabel?: string,
   { action, name, ...says }: PressOptions<Msg, R> = {},
   draw: (press: PressButton<Msg>) => PressButton<Msg, R> = (press) =>
     press as PressButton<Msg, R>,
@@ -291,7 +291,7 @@ export function buttonView<Msg, R = never>(
     action === undefined
       ? button
       : button
-          .attr("aria-label", label ?? actionName(action))
+          .attr("aria-label", symbolLabel ?? actionName(action))
           .children(
             symbolSvg(
               h,

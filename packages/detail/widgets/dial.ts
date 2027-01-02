@@ -53,7 +53,7 @@ import {
   drawnFrom,
   holdPlace,
   motion,
-  labelFrom,
+  contentLabel,
   phrasing,
   type readAtom,
   readWork,
@@ -275,7 +275,7 @@ const outermostSourceHeadingNames = (
     const r = Number(node.tag[1]);
     if (r <= top) {
       top = r;
-      const inline = labelFrom(get, node);
+      const inline = contentLabel(get, node);
       if (inline) names.push(inline);
     }
   }

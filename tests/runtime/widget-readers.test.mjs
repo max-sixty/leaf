@@ -10,7 +10,7 @@ import {
   boundFile,
   nameOf,
   readWork,
-  shownText,
+  passageText,
   readThreads,
 } from "/runtime/leaf.js";
 import { defineTestWidget } from "./test-widgets.mjs";
@@ -122,7 +122,7 @@ test("a widget reading the page's words follows them as they change", async () =
   document.body.append(words);
   try {
     await follows({
-      read: (get) => shownText(get, words),
+      read: (get) => passageText(get, words),
       before: "First words",
       moved: "Second words",
       move: () => {

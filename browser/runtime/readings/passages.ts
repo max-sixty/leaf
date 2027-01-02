@@ -6,7 +6,7 @@
    introduce another text walk for one of those jobs: the page's words are `wholePage()`
    and its prose `pageText()` (each with its `segments`), its blocks `pageRuns()`, those
    under one element `pageText(el)`, and one element's own words are `says(el)`
-   (`shownText`) or `textNodesUnder(el, reading)`. Each segment also carries the
+   (`passageText`) or `textNodesUnder(el, reading)`. Each segment also carries the
    `block` its words read in, their typographic `textBlock`, and the generated element
    (`gen`) they stand in, which the walk knew on its way down. A datum starts a reading
    block without inserting whitespace into inline text; a cut segment keeps these facts.
@@ -39,7 +39,7 @@
    asked: the page's prose (`pageText()`), all its words (`wholePage()`), the runs of its
    blocks (`pageRuns`) and its outline (`documentOutline`). Each segment carries the
    datum it stands apart from the prose in (`part`). A reading of one element in the page
-   (`pageText(element)`) is kept with the walk until the page changes; `shownText` walks
+   (`pageText(element)`) is kept with the walk until the page changes; `passageText` walks
    it as it is asked. The
    document reports its own changes, so anything else the reading is built
    out of has to say so here: `watchPassageRoot` for a declared shadow stage the walk
@@ -313,9 +313,9 @@ const settlementsWith = (get: AtomRead): Settlements => get(settled.atom);
 /** Follows through `get` what the words the page draws under `node` are read from: the
  * nodes there, which the walk tells it of as it hears them change (`followDrawn`), and
  * the settlements, which take words off the page. Each reader of a drawn element's words
- * that takes `get` reads it (`shownText`, `saysInlineWith`, `labelFrom`), so it follows them
+ * that takes `get` reads it (`passageText`, `saysInlineWith`, `contentLabel`), so it follows them
  * as a widget or a script redraws them. A reader of a Source element's words follows the
- * Source it holds and the settlements alone (`labelFrom`): what the author's markup settles
+ * Source it holds and the settlements alone (`contentLabel`): what the author's markup settles
  * is read from the Source, and only what a widget or a script draws is read here. */
 function followWords(get: AtomRead, node: Node) {
   followDrawn(get, node);
@@ -1258,14 +1258,17 @@ export const says = (el: Node, options: SaysOptions = {}) => saying(el, options)
 /** What an element says, preserving safe inline markup (`lib/inline.js`). */
 export const saysInline = (el: Node, options: SaysOptions = {}): Inline =>
   inlineOfSegments(textNodesUnder(el, "says", null, options.format, options), el);
-/** The text an element shows, as a reader that takes `get` reads it: `says`, following
- * the words the page draws there and the settlements, which take words off the page
- * (`followWords`). */
-export const shownText = (get: AtomRead, el: Node, options: SaysOptions = {}) => {
+/** The words of an element as the page tells them, without Leaf's own controls or an
+ *  authored popover's words. The reading refreshes through `get` as the words change or a
+ *  decision takes some off the page. It includes words the page hides, such as a closed
+ *  `<details>`'s. `drawn: true` keeps only the words drawn at the moment of the reading,
+ *  but a `<details>` that later opens or closes still doesn't refresh it.
+ *  `format: "lines"` keeps line breaks, and `until` stops at an element. */
+export const passageText = (get: AtomRead, el: Node, options: SaysOptions = {}) => {
   followWords(get, el);
   return saying(el, options);
 };
-/** `saysInline`, read through `get` as `shownText` reads `says`. */
+/** `saysInline`, read through `get` as `passageText` reads `says`. */
 export const saysInlineWith = (get: AtomRead, el: Element): Inline => {
   followWords(get, el);
   return saysInline(el);
@@ -1404,14 +1407,15 @@ export const sourceInline = (target: SourceNode | readonly SourceNode[]): Inline
   return inlineOfSegments(textNodesUnder(element), element);
 };
 
-// The words that name an element, preserving safe inline markup: what the author wrote
-// there, less a popover's, such as a gloss's explanation, and a tag chip's. A widget
-// asks it to name one of its own parts, where `says` would hand back the widget's own
-// declared labels along with the words — a picked row's mark is the page speaking, so
-// it is in the reading a user points at and out of the row's name. They are read
-// through `get`: a Source element's follow the settlements, and a drawn element's what
-// `shownText` follows.
-export const labelFrom = (get: AtomRead, el: Node | SourceElement): Inline => {
+/** What the author wrote in an element, as the label of a widget's own part, preserving
+ *  safe inline markup (`lib/inline.js`). It leaves out an authored popover's words, a tag
+ *  chip's, and the words a widget adds, such as the mark on a picked row, which
+ *  `passageText` reads. `nameOf` gives the name Leaf calls the element by, which an
+ *  attribute or a caption can set: for `<button aria-label="Delete draft">Delete</button>`
+ *  it says "Delete draft", and `contentLabel` says "Delete". */
+// It is read through `get`: a Source element's words follow the settlements, and a drawn
+// element's what `passageText` follows.
+export const contentLabel = (get: AtomRead, el: Node | SourceElement): Inline => {
   const drawn = "nodeType" in el;
   if (drawn) followWords(get, el);
   const node = drawn
@@ -2271,7 +2275,7 @@ export const followLayoutAt = (get: AtomRead, element: Element) =>
  * among it, and its attributes, which the walk tells as a change lands on the element
  * itself rather than below it (`tellReaders`). A reading of whether an element holds
  * words of its own, or of the heading or caption it opens with, follows this; a
- * reading of its words follows all of them (`shownText`). */
+ * reading of its words follows all of them (`passageText`). */
 export const followOwn = (get: AtomRead, element: Element) =>
   followKeys(get, [ownKey(element)]);
 /** Follows through `get` which element the page holds by `id`, which the walk tells as

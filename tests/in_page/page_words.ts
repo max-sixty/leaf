@@ -2,17 +2,17 @@
    names as its author's words, and the text the page's reading walks. */
 import { pageText as readPageText, textNodesUnder } from "/runtime/check-api.js";
 import { inlineText } from "/runtime/lib/inline.js";
-import { labelFrom, readAtom, shownText } from "/runtime/leaf.js";
+import { contentLabel, readAtom, passageText } from "/runtime/leaf.js";
 
 /** The words `root` says (`says`). */
 export function says(root: Element): string {
-  return shownText(readAtom, root);
+  return passageText(readAtom, root);
 }
 
 /** The words `root` names as its author's (`named`): words Leaf or a widget drew are
  *  said but named nowhere. */
 export function named(root: Element): string {
-  return inlineText(labelFrom(readAtom, root));
+  return inlineText(contentLabel(readAtom, root));
 }
 
 /** The text of each node the page's reading says under `root` (`textNodesUnder`), in

@@ -8,12 +8,21 @@ type SaysOptions = {
     drawn?: boolean;
     until?: Element | null;
 };
-/** The text an element shows, as a reader that takes `get` reads it: `says`, following
- * the words the page draws there and the settlements, which take words off the page
- * (`followWords`). */
-export declare const shownText: (get: AtomRead, el: Node, options?: SaysOptions) => string;
+/** The words of an element as the page tells them, without Leaf's own controls or an
+ *  authored popover's words. The reading refreshes through `get` as the words change or a
+ *  decision takes some off the page. It includes words the page hides, such as a closed
+ *  `<details>`'s. `drawn: true` keeps only the words drawn at the moment of the reading,
+ *  but a `<details>` that later opens or closes still doesn't refresh it.
+ *  `format: "lines"` keeps line breaks, and `until` stops at an element. */
+export declare const passageText: (get: AtomRead, el: Node, options?: SaysOptions) => string;
 /** Pure inline reading of authored `Source` prose (for a widget echoing its own
  *  `children`, such as a gloss's phrase/card or an option's description), read as one
  *  text block, so phrasing keeps its adjacency. */
 export declare const sourceInline: (target: SourceNode | readonly SourceNode[]) => Inline;
-export declare const labelFrom: (get: AtomRead, el: Node | SourceElement) => Inline;
+/** What the author wrote in an element, as the label of a widget's own part, preserving
+ *  safe inline markup (`lib/inline.js`). It leaves out an authored popover's words, a tag
+ *  chip's, and the words a widget adds, such as the mark on a picked row, which
+ *  `passageText` reads. `nameOf` gives the name Leaf calls the element by, which an
+ *  attribute or a caption can set: for `<button aria-label="Delete draft">Delete</button>`
+ *  it says "Delete draft", and `contentLabel` says "Delete". */
+export declare const contentLabel: (get: AtomRead, el: Node | SourceElement) => Inline;

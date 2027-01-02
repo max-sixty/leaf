@@ -53,7 +53,7 @@ import {
   heldSecret,
   onPress,
   PresentCopy,
-  shownText as wordsOf,
+  passageText as wordsOf,
 } from "/runtime/leaf.js";
 import type { LfPlayground } from "../registry.js";
 import { buttonView, buttonFace, type PressButton } from "/runtime/lib/controls.js";

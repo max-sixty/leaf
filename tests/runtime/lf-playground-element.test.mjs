@@ -164,7 +164,7 @@ test("an unrecorded playground edit survives a remount", async () => {
 });
 
 test("the author's nodes stay direct children of the playground and keep their names", async () => {
-  const { authored, labelFrom } = await import("/runtime/readings/passages.js");
+  const { authored, contentLabel } = await import("/runtime/readings/passages.js");
   const { readAtom } = await import("/runtime/base/state-atom.js");
   const pg = await playground(
     "placed-names",
@@ -176,9 +176,9 @@ test("the author's nodes stay direct children of the playground and keep their n
     const candidate = pg.host.querySelector("#candidate");
     assert.equal(candidate?.parentElement, pg.host);
     assert.equal(pg.host.querySelector("form")?.parentElement, pg.host);
-    assert.equal(labelFrom(readAtom, candidate), "A quiet card");
+    assert.equal(contentLabel(readAtom, candidate), "A quiet card");
     assert.equal(
-      labelFrom(readAtom, pg.host.querySelector("#tone")).startsWith("Tone"),
+      contentLabel(readAtom, pg.host.querySelector("#tone")).startsWith("Tone"),
       true,
     );
     const loose = [...pg.host.childNodes].find((node) =>

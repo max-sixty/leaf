@@ -139,6 +139,8 @@
       "data-lf-joined",
       "data-lf-layout-shell",
       "data-lf-media-caption",
+      "data-lf-media-height",
+      "data-lf-media-width",
       "data-lf-more-before",
       "data-lf-more-below",
       "data-lf-offer",
@@ -263,6 +265,7 @@
       "picture",
       "progress",
       "q",
+      "rb",
       "ruby",
       "s",
       "samp",
@@ -284,6 +287,18 @@
       "wbr"
     ],
     "why-phrasing": "HTML's phrasing content, the elements a line of words runs through, less the autonomous custom elements, which stand in a line only where their widget declares `inline`. A suggestion's slot holding an element outside it is a block (`base.css`, held to this list by `build/registry.test.ts`). Both readings read it (`enter` in readings/passages.js, `server/source/passages.ts`): an element outside it, a text block or a widget among them, starts words of its own, parted from those around it by a space, while two runs of words that meet where an element in it starts or ends meet at an edge, a place a word may end, so the browser finds `<span>one</span><span>two</span>` quoted as one word or as two. So it decides the words a capture writes to the log and whether a logged quote still resolves. It also decides what a version comparison marks: the element that changed words are read in, whatever its tag.",
+    "silent": [
+      "head",
+      "script",
+      "style",
+      "template",
+      "noscript",
+      "textarea",
+      "rt",
+      "rtc",
+      "rp"
+    ],
+    "why-silent": "The elements whose text is none of the page's words: code, what stands unread, a field's default value, and the readings over a word (`<ruby>仕事<rt>しごと</rt></ruby>` reads \"仕事\"), which would part the word from the one after it. So search, quotes and the names both runtimes give an element leave them out. The browser's reading for a version comparison keeps them, since an author may change one.",
     "context": 24,
     "why-context": "How many characters of context a selection's anchor keeps on each side of its quote at first. The browser knows which occurrence the user selected, and widens the context until the resolver finds that one. An agent's quote carries the context around the one copy the page's files hold, and none where they hold the words zero or several times, so then only a sole copy answers it.",
     "closing": ".,;:!?…)]}'’”»",
@@ -375,7 +390,7 @@
               }
             }
           },
-          "text": "This message links an image at `/media/<digest>.<ext>` under the batch's page directory. Open the image before answering; its alt text is only a label."
+          "text": "This message links an image at `/media/<file>` under the batch's page directory. Open the image before answering; its alt text is only a label."
         },
         {
           "when": {
@@ -419,7 +434,7 @@
               }
             }
           },
-          "text": "This message links an image at `/media/<digest>.<ext>` under the batch's page directory. Open the image before answering; its alt text is only a label."
+          "text": "This message links an image at `/media/<file>` under the batch's page directory. Open the image before answering; its alt text is only a label."
         },
         {
           "when": {

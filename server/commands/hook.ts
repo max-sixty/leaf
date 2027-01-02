@@ -33,7 +33,7 @@ export const hookCommand = Command.make(
   "hook",
   {
     harness: Flag.Literals("harness", HOOK_HARNESS_NAMES).pipe(
-      Flag.withDescription("Harness name (claude-code, codex, pi, antigravity)."),
+      Flag.withDescription("The harness whose hook this is."),
     ),
     ifClaimed: Flag.Boolean("if-claimed").pipe(
       Flag.withDefault(false),

@@ -604,8 +604,8 @@ it.layer(agentWorkspaceLayer({ prefix: "leaf-prod-" }), {
           "detail",
           "summary",
           "attempt",
+          "undoes",
         ] as const;
-        const ids = new Map<string, string>();
         yield* withPageTransaction(pageDir, {}, (tx) =>
           Effect.gen(function* () {
             for (const record of shown) {
@@ -613,26 +613,17 @@ it.layer(agentWorkspaceLayer({ prefix: "leaf-prod-" }), {
               for (const field of commandFields) {
                 if (field in record) command[field] = record[field];
               }
-              if (typeof record["undoes"] === "string") {
-                command["undoes"] = ids.get(record["undoes"])!;
-              }
-              const { record: accepted } = yield* tx.appendAdmitted(command);
-              ids.set(String(record["id"]), accepted.id);
+              yield* tx.appendAdmitted(command);
             }
           }),
         );
 
         const stored = (yield* readEvents(pageDir)).slice(1);
         assert.strictEqual(stored.length, shown.length);
-        const comparable = stored.map((replayed, index) => {
-          const record = shown[index]!;
-          return {
-            ...replayed,
-            id: record["id"],
-            ts: record["ts"],
-            ...("undoes" in record ? { undoes: record["undoes"] } : {}),
-          } as Record<string, unknown>;
-        });
+        const comparable = stored.map(
+          (replayed, index) =>
+            ({ ...replayed, ts: shown[index]!["ts"] }) as Record<string, unknown>,
+        );
         assert.deepStrictEqual(
           comparable,
           shown,

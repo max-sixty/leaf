@@ -21,6 +21,7 @@ import {
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
 import { pageWidgets, widgetFixture } from "../../harness/widget-fixture.ts";
+import { displayed } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -201,6 +202,7 @@ test("a widget whose module loads takes no focus or typing", async ({
   const loose = page.locator("#loose");
   await holdRoutes(page, "**/widgets/lf-slow-view.js", async (held) => {
     await Promise.all([held, page.goto(served.url, { waitUntil: "commit" })]);
+    await displayed(page);
     await expect(loose).toContainText("loose words");
     const [cx, cy] = await wordsPoint(card);
     await page.mouse.click(cx, cy);

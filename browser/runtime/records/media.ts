@@ -961,9 +961,9 @@ const Inspect = Mount.makeStream(
         pswp.element?.removeAttribute("aria-modal");
         tellZoom(pswp.currSlide);
         const picture = pictureOf(itemAt(step)!.from);
-        yield* Effect.acquireRelease(
+        const hidden = yield* Effect.acquireRelease(
           Effect.sync(() => hide(picture)),
-          (hidden) => Effect.sync(() => hidden.cancel()),
+          (held) => Effect.sync(() => held.cancel()),
         );
         // A step shows its image at once.
         if (step === 0) grow(content!.element!, picture);
@@ -975,6 +975,7 @@ const Inspect = Mount.makeStream(
             // PhotoSwipe removes the image it holds as it ends.
             content!.element = undefined;
             goBack(image, picture, dialog.closest(".lf-chrome")!);
+            hidden.cancel();
           },
           { signal: yield* Effect.abortSignal },
         );

@@ -12,6 +12,7 @@
 // the tag itself (extending-leaf.md, "Focus, step landings, and popovers"), so a new tag changes the
 // package interface too.
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
+import { latinKey } from "../shared/latin-key.js";
 export const TEXT_FIELD = "leaf-text";
 // An image `isZoomableImage` accepts (records/media.js).
 export const MEDIA_ZOOM_IMAGE = `img[${RUNTIME_PAINT_ATTRIBUTE.mediaZoom}]`;
@@ -35,7 +36,7 @@ export const CARET_KEYS = [
 ];
 // Select All under either platform's modifier. With Shift also held the key reads "A".
 export const selectsAll = (event: KeyboardEvent) =>
-  event.key.toLowerCase() === "a" && (event.metaKey || event.ctrlKey);
+  latinKey(event).toLowerCase() === "a" && (event.metaKey || event.ctrlKey);
 export const TEXT_BOX = `textarea, ${TEXT_FIELD}`;
 // What can take typed words, which `takesWords` (focus-targets.ts) judges.
 export const WORD_FIELD = `${TEXT_BOX}, input, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="searchbox"]`;

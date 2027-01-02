@@ -2146,7 +2146,9 @@ test("Alt off a chart's marks takes the whole chart", async ({ page, serve }) =>
   expect(await said(page)).toEqual(["week 3", "sessions 8,412"]);
   await page.mouse.click(x, y + 25);
   await page.keyboard.up("Alt");
-  await expect(page.locator("#lf-anchored-comment-box-quote")).not.toHaveText(/week/);
+  await expect(page.locator("#lf-anchored-comment-box-quote")).toHaveText(
+    "\u00a7 chart \u00b7 Sessions by week, rising from 4,100 to 9,300",
+  );
   await page.keyboard.type("Why does it rise?");
   await sending(page, "the chart's comment", () => page.keyboard.press("Enter"));
   expect(await commentAnchors(served)).toEqual([{ element: "p-dots" }]);

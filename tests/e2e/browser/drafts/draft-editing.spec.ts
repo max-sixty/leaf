@@ -120,6 +120,13 @@ const caretPos = (f: Locator) =>
   f.evaluate((el) => (el as HTMLTextAreaElement).selectionStart);
 const expectVal = (ed: Locator, val: string) =>
   expect(ed).toHaveJSProperty("value", val);
+// Whether words no box shows wait on this device, as those an undo took back do.
+const expectWaiting = (page: Page, waiting: boolean) => {
+  const icon = expect(page.locator(".lf-fp-icon"));
+  return waiting
+    ? icon.toHaveAccessibleName(/1 draft unsent/)
+    : icon.not.toHaveAccessibleName(/draft/);
+};
 const openLatest = (page: Page) => versionPicker.call("openLatest", page);
 const oneDraft = (title: string, id: string, pre: string, extra = "") =>
   `<h1>${title}</h1><lf-draft id="${id}"><pre>${pre}</pre></lf-draft>${extra}`;
@@ -2669,14 +2676,12 @@ for (const [label, typed] of [
     await page.context().setOffline(false);
     await heardDraft(other, "widget:edit:email", typed);
     await expectVal(editor, typed);
+    await expectWaiting(page, true);
     await saveLetter(page);
     expect(await actionValues(served)).toEqual(["One. Two. Three.", typed]);
     takeBrowserErrors(page);
-    // Until the other device hears this save, its letter holds the unsent edit, which
-    // Resume writing opens in place of the undone words.
     await expect(other.locator("#email .lf-draft-body")).toHaveText(typed);
-    await pressKeys(other, "g", "i");
-    await expectVal(other.locator("#email leaf-text"), "One. Two. Three.");
+    await expectWaiting(other, false);
   });
 
 test("two saves undone at once on two devices stay out of the letter unasked", async ({
@@ -2714,7 +2719,7 @@ for (const [label, first, typed] of [
   ["typed over them", "Open Tuesday.", "Open Friday."],
   ["that only begins alike", "No", "Not yet"],
 ] as const)
-  test(`words another device takes back wait beside a letter ${label}`, async ({
+  test(`words another device takes back wait beside a letter ${label} until it is saved`, async ({
     browser,
     page,
     serve,
@@ -2730,12 +2735,10 @@ for (const [label, first, typed] of [
     await undo(other);
     await expect(page.locator("#email .lf-draft-body")).toHaveText("Open Monday.");
     await expectVal(editor, typed);
+    await expectWaiting(page, true);
     await saveLetter(page);
-    // Until the other device hears this save, the letter there holds an unsent edit,
-    // which Resume writing opens in place of the undone words.
     await expect(other.locator("#email .lf-draft-body")).toHaveText(typed);
-    await pressKeys(other, "g", "i");
-    await expectVal(other.locator("#email leaf-text"), first);
+    await expectWaiting(other, false);
   });
 
 // A letter whose draft holds words typed and not saved, as a reload finds it, with room

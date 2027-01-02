@@ -616,6 +616,15 @@ function settleActionWords(
   else clearDraft(ctx);
 }
 
+/** Once the log holds `event`, an action of the user's on a widget, the words an undo took
+ *  back from the same verb there have their replacement and stop waiting, unless the user
+ *  has taken `event` back too. */
+export function settleReplaced(get: AtomRead, event: UndoEvent) {
+  const words = actionWrote(get, event);
+  if (words && !get(undoneAtom).has(event.id))
+    undoneDrafts(words.ctx).forEach(clearDraft);
+}
+
 // Is any of the destination visible past the chrome at rest?
 const seen = (where: Element | Range | null | undefined) => {
   const holder = where && placeHolder(where);
@@ -1198,13 +1207,14 @@ const unsentLayer = Layer.effectDiscard(
         const unsent: NotSent[] = [];
         const resend = Effect.fnUntraced(function* (one: NotSent) {
           const { attempt, draft } = one;
-          const logged = own.events.some((each) => each.attempt === attempt);
+          const logged = own.events.find((each) => each.attempt === attempt);
           const standing = !logged && (yield* stands(draft!.ctx, draft!.words));
           if (standing && message(one) && !movedOn(own as ServedState, one))
             return void post(one.event as PendingCommand);
           if (standing) return void unsent.push(one);
           forget(attempt);
           settleSent(attempt);
+          if (logged) settleReplaced(read, logged as UndoEvent);
         });
         // Each comes back ahead of what its draft holds, so the last goes first.
         const giveBack = () => {

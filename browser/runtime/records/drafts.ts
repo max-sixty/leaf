@@ -1044,7 +1044,8 @@ export const widgetDraft = (widget: string, verb: string, unit?: string) => {
 };
 // Words an undo took back from a widget's record wait in a draft for each act, so no box
 // opens on them and no typing replaces them, until Resume writing moves them to the box's
-// (draft-resume.js). No verb's name holds a space.
+// (draft-resume.js) or the log takes another act from that box (undo.js,
+// `settleReplaced`). No verb's name holds a space.
 const UNDONE = /^widget:undone \S+ /;
 export const undoneDraft = (ctx: string, act: { attempt?: string; id: string }) =>
   ctx.replace(PREFIX.widget, `widget:undone ${act.attempt ?? act.id} `);

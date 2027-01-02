@@ -1690,10 +1690,11 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
                   expectingRetry = true;
                   return Effect.die(new Error("unforeseen delivery defect"));
                 }
-                if (passCount === 2 || passCount === 3) {
+                // The clean pass reads them three times.
+                if (passCount <= 4) {
                   return claims.held(sessionId);
                 }
-                if (passCount === 4) {
+                if (passCount === 5) {
                   expectingRetry = true;
                   return Effect.die(new Error("second failure after clean offer"));
                 }

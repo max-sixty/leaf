@@ -39,6 +39,7 @@ import {
   withPageTransaction,
 } from "../records/transaction";
 import { noteServerFault } from "../serving/lifetime";
+import { escapeHtml } from "../source/html";
 import { RevisionCache } from "../source/revisions";
 import { canonicalPath, isAbsentError } from "../storage/files";
 import { StateHome, pageKeyOfCanonical } from "../storage/state-home";
@@ -255,6 +256,11 @@ export interface WakeService {
     pageDir: string,
     live: Pick<LiveFacts, "listening" | "live_turn"> & Partial<LiveFacts>,
   ) => Effect.Effect<boolean, WakeInfraError | ThreadError>;
+  /** Say on the page why the session's last turn ended without an answer, where a
+   *  request of its failed, as when the user is signed out or at a usage limit. */
+  readonly failUnanswered: (
+    pageDir: string,
+  ) => Effect.Effect<void, WakeInfraError | ThreadError>;
   readonly noteWoken: (sessionId: string) => Effect.Effect<void, WakeInfraError>;
 }
 
@@ -793,11 +799,9 @@ export class Wake extends Context.Service<Wake, WakeService>()(
         withFsPathLock,
       );
 
-      /** Say on the page why the session's last turn ended without an answer, where a
-       *  request of its failed, as when the user is signed out or at a usage limit. */
-      const failUnanswered = Effect.fn("Wake.failUnanswered")(function* (
-        pageDir: string,
-      ) {
+      const failUnanswered: WakeService["failUnanswered"] = Effect.fn(
+        "Wake.failUnanswered",
+      )(function* (pageDir) {
         const holder = yield* claims.holder(pageDir);
         if (holder === null) return;
         const { claim, session } = holder;
@@ -807,30 +811,37 @@ export class Wake extends Context.Service<Wake, WakeService>()(
           return;
         const events = yield* readEvents(pageDir);
         const opened = DateTime.toEpochMillis(turn.openedAt);
-        const delivered = new Set(
-          events.flatMap((e) =>
-            e.kind === "delivery" &&
-            e.session === claim.id &&
-            DateTime.toEpochMillis(DateTime.makeUnsafe(e.ts)) >= opened
-              ? e.events
-              : [],
-          ),
-        );
+        const closed = DateTime.toEpochMillis(turn.closedAt);
+        /** When the session was last handed each input, up to the end of that turn. */
+        const handed = new Map<string, number>();
+        for (const e of events) {
+          if (e.kind !== "delivery" || e.session !== claim.id) continue;
+          const at = DateTime.toEpochMillis(DateTime.makeUnsafe(e.ts));
+          if (at <= closed) for (const id of e.events) handed.set(id, at);
+        }
         const { answers } = (yield* presence.readWork(pageDir, events)).work;
-        const taken = answers.filter(({ input }) => delivered.has(input));
+        const taken = answers.filter(({ input, queued }) => {
+          const at = handed.get(input);
+          // What the harness queued, and no turn has read, came before the turn it opened.
+          return at !== undefined && (queued || at >= opened);
+        });
         if (taken.length === 0) return;
         const came = yield* harnesses.lastAnswer(harness, turn.openedAt, turn.closedAt);
         if (!came?.failed) return;
-        const why = (came.why ?? came.failed).replace(/\.$/, "");
+        // A gateway's error can hold a whole page of markup.
+        const why = escapeHtml((came.why ?? came.failed).replace(/\.$/, ""), false);
+        const resume = (yield* harnesses.sessionOpen(harness))
+          ? ""
+          : ", or run `claude -c`";
         for (const { input } of taken) {
           yield* thread.failAnswer(
             pageDir,
             input,
             came.failed,
             `${claim.agent} couldn’t answer: ${why}. Once that’s ` +
-              "sorted, write again here, or run `claude -c`.",
+              `sorted, write again here${resume}.`,
             {
-              attempt: `${claim.id}-${DateTime.toEpochMillis(turn.closedAt)}-${input}`,
+              attempt: `${claim.id}-${closed}-${input}`,
               identity: { agent: claim.agent, session: claim.id },
             },
           );
@@ -882,6 +893,7 @@ export class Wake extends Context.Service<Wake, WakeService>()(
         wakePendingPage,
         wakeSession,
         wakeInterrupted,
+        failUnanswered,
         noteWoken,
       });
     }),

@@ -80,7 +80,7 @@ const errorView = <Msg>(
         "symbol",
         "lf-fp-dismiss",
         `Dismiss: ${named}`,
-        { key: `dismiss:${row.id}`, name: "Dismiss", action: "close" },
+        { key: `dismiss:${row.id}`, name: "Dismiss", action: "dismiss" },
         (press) =>
           press.disabled(!live).on("click", PanelEvents.DismissedError({ id: row.id })),
       ),

@@ -1058,6 +1058,21 @@ between a text document's Preview and Source. Recheck: on a page scrolled 250px,
 `div` and clear it on another, each holding a `container-type: inline-size` box of
 1,300px at the page's end, and read `scrollY`.
 
+The same loss moves a list that scrolls by itself, such as Page Map's, as its first change
+above the reader arrives after a scroll. A layout of its own run at the list's `scrollend`
+keeps the place.
+
+### A wheel's scroll ends scroll anchoring in WebKit
+
+Playwright's WebKit 27.2 on Linux stops holding the reader's words once they scroll a Leaf
+page by wheel: a picture that loads above them, or a paragraph that grows there, moves the
+text by its full height. After a scroll by Leaf's `d` it holds them. Safari itself hasn't
+been tried. It happens on a plain page that has a `position: fixed` box and a `scroll`
+listener that reads layout, and neither a layout nor a script's scroll of one pixel brings
+it back. Left as it is, since a Leaf page has both. Recheck on such a page, with
+`document.elementFromPoint(100, 100)` in the listener: scroll past the first lines by wheel,
+insert a 90px box at the top, and read whether the text moved.
+
 ### Percentage scroll margins in Chromium
 
 On a Leaf page, an observer with `rootMargin: "100%"` and a percentage `scrollMargin`

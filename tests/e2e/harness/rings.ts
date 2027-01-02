@@ -313,3 +313,29 @@ export async function drawnPassage(page: Page, passage: readonly [string, string
     .reduce((a, b) => (counts.get(b[0])! > counts.get(a[0])! ? b : a))[0];
   return { ground, ink: unpack(inkKey) };
 }
+
+export const decodePngRgba = (page: Page, png: Uint8Array) =>
+  page.evaluate(async (encoded: string) => {
+    const raw = Uint8Array.from(atob(encoded), (c) => c.charCodeAt(0));
+    const bmp = await createImageBitmap(new Blob([raw], { type: "image/png" }));
+    const canvas = Object.assign(document.createElement("canvas"), {
+      width: bmp.width,
+      height: bmp.height,
+    });
+    const ctx = canvas.getContext("2d")!;
+    ctx.drawImage(bmp, 0, 0);
+    bmp.close();
+    const { data, width, height } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    return { width, height, data: [...data] };
+  }, Buffer.from(png).toString("base64"));
+
+/** How far apart two pictures of one size stand at the channel that differs most. A browser
+ *  can draw the same words a shade apart, so two that look alike needn't be equal. */
+export async function furthestApart(page: Page, one: Uint8Array, other: Uint8Array) {
+  const [a, b] = [await decodePngRgba(page, one), await decodePngRgba(page, other)];
+  expect([b.width, b.height]).toEqual([a.width, a.height]);
+  return a.data.reduce(
+    (most, value, at) => Math.max(most, Math.abs(value - b.data[at]!)),
+    0,
+  );
+}

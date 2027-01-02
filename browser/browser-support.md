@@ -215,6 +215,26 @@ Recheck: tag `a pin in a pane paints in the frame its target scrolls`
 `--project=webkit-main`, where it fails. Once it passes, `onPage` and `standsInDocument`
 can go, and paint, boxes and cards can be anchored everywhere.
 
+### A box anchored inside a scroller, in Chromium 158
+
+An absolutely positioned box anchored to something inside a scroller, whose containing
+block stands outside that scroller, is drawn where its anchor is, but once the scroller
+has scrolled after the first frame, the box also lengthens the scroll of the box around
+its containing block by where its anchor would stand unscrolled. That outer box can then
+be scrolled, and Chrome on Android scrolls it to show a focused field as the keyboard
+rises. Fleet's way back to the latest message did this to Fleet's box and its bar. So
+the chat clips what overflows it (`.lf-fleet-chat`, `packages/fleet/defaults.css`). Seen
+in Playwright's Chromium 149 (build 1228) and 158 (build 1254) on January 2, 2027, and
+in Chrome 149 on Android. Chromium 161 (build 1260) counts only where the box is drawn.
+
+Recheck: in a fixed box 300px tall with `overflow: auto`, put a `position: relative`
+box holding a 300px scroller whose content ends in an element named `--a`, followed by
+a `position: absolute` sibling with `position-anchor: --a` and
+`inset-block-end: anchor(top)`. After a frame, scroll the scroller to its end and, after
+another frame, read the fixed box's `scrollHeight`, which stays 300 where the gap is
+closed. Once the released Chrome, on Android too, keeps it 300, take the chat's `overflow:
+clip` out.
+
 ### A stretched iframe in WebKit
 
 A sample opened with Expand gets its width by stretching across a column flex box. The

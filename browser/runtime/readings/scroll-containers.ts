@@ -7,11 +7,13 @@
    moves with every scroll that moves its anchor (`carriersOf`). */
 import { wheelAxis } from "../dom/arrivals.js";
 import { userInputLayer } from "../dom/user-inputs.js";
+import { isWithin } from "../lib/composed-tree.js";
 import { isElement, renderedParent } from "../shared/shadow-tree.js";
 import { scrollerFor } from "./reading-regions.js";
 import {
   overflowStyle,
   scrollLimit,
+  scrollMoves,
   userScrollsAcross,
   userScrollsDown,
 } from "../shared/scroll-range.js";
@@ -144,6 +146,25 @@ export const inputScroller = (element: Element | null | undefined, event: Event)
   }
   return innermost ?? pageScroller;
 };
+/** Whether a box inside `surface` can still move the way `event`'s wheel turns. With Shift
+ *  held, a browser can scroll across by a turn the event still carries in `deltaY`. */
+export function wheelTakenWithin(surface: Element, event: WheelEvent) {
+  const [at] = event.composedPath();
+  if (!(at instanceof Element)) return false;
+  const { deltaX, deltaY, shiftKey } = event;
+  const taken = (axis: "top" | "left", turn: number) => {
+    const scrolls = axis === "top" ? userScrollsDown : userScrollsAcross;
+    for (const box of scrollChainOf(at, scrolls)) {
+      if (!isWithin(box, surface)) return false;
+      const now = axis === "top" ? box.scrollTop : box.scrollLeft;
+      if (scrollMoves(box, { [axis]: now + 2 * Math.sign(turn) })) return true;
+    }
+    return false;
+  };
+  return wheelAxis(event) === "left"
+    ? taken("left", deltaX)
+    : taken("top", deltaY) || (shiftKey && taken("left", deltaY));
+}
 // Whether `touch-action` lets a finger on `at` scroll `box` along `axis`, as a drag
 // handle's, Draw mode's or a sideways slider's doesn't. The browser asks each box out to
 // the one that would scroll. A range input takes a sideways drag whatever its

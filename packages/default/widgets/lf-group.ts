@@ -14,14 +14,14 @@ import {
   widgetProps,
   ThreadMark,
 } from "/runtime/leaf.js";
-import { offerAttributes } from "/runtime/lib/controls.js";
-import { type MarkupReader, openingTitle } from "/runtime/lib/element-title.js";
+import { controlAttributes } from "/runtime/lib/controls.js";
+import { openingTitle } from "/runtime/lib/element-title.js";
 
 // Hidden elements keep their slot as `""` so a hidden child ahead of a heading still
 // suppresses the Thread button where `group.css` does not pad the heading clear of it.
-const visibleHeadingReader: MarkupReader<SourceElement> = {
-  tagOf: (node) => (Object.hasOwn(node.attrs, "hidden") ? "" : node.tag),
-  childrenOf: (node) => node.children,
+const visibleHeadingReader = {
+  tagOf: (node: SourceElement) => (Object.hasOwn(node.attrs, "hidden") ? "" : node.tag),
+  childrenOf: (node: SourceElement) => node.children,
 };
 
 const hasOpeningHeading = (children: readonly SourceNode[]): boolean =>
@@ -51,7 +51,7 @@ export const Group = Html.component({
         renderSource(h, children),
         live
           ? h.div
-              .attrs(offerAttributes("div", "lf-group-controls"))
+              .attrs(controlAttributes("div", "lf-group-controls"))
               // A trailing corner control, out of flow, so the group's last block
               // keeps no margin before it (rendered.css).
               .attr("data-lf-bar", "")

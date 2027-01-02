@@ -134,23 +134,32 @@ test(
       leafPage(
         "Folded",
         '<p id="p0">A needle.</p><details><summary>More</summary>' +
-          '<div><p id="p1"><span style="display: contents">A folded needle.</span></p></div></details>' +
+          '<p id="p1">A folded needle.</p>' +
+          '<div><p id="p2"><span style="display: contents">A wrapped needle.</span></p></div>' +
+          '<details><summary>Further</summary><p id="p3">An inner needle.</p></details></details>' +
           '<div style="height: 4000px"></div>' +
           '<div style="content-visibility: auto; contain-intrinsic-size: auto 100px">' +
-          '<p id="p2">A far needle.</p></div>',
+          '<p id="p4">A far needle.</p></div>',
       ),
     );
     await openPage(page, served.url);
     await page.keyboard.press("/");
     await page.getByRole("searchbox", { name: "Search page text" }).fill("needle");
-    await expect(page.locator(".lf-page-search-status")).toHaveText("1 of 3");
+    await expect(page.locator(".lf-page-search-status")).toHaveText("1 of 5");
     const marked = async () => (await marks(page)).all;
+    const searched = () => page.locator("[data-lf-search-words]");
     expect(await marked()).toEqual(["p0"]);
+    await expect(searched()).toHaveCount(1);
     await page.getByText("More").click();
-    await expect.poll(marked).toEqual(["p0", "p1"]);
+    await expect.poll(marked).toEqual(["p0", "p1", "p2"]);
+    await expect(searched()).toHaveCount(3);
+    await page.getByText("Further").click();
+    await expect.poll(marked).toEqual(["p0", "p1", "p2", "p3"]);
     await page.mouse.move(400, 300);
     await page.mouse.wheel(0, 4500);
-    await expect.poll(marked).toEqual(["p0", "p1", "p2"]);
+    await expect.poll(marked).toEqual(["p0", "p1", "p2", "p3", "p4"]);
+    await page.keyboard.press("Escape");
+    await expect(searched()).toHaveCount(0);
   },
 );
 

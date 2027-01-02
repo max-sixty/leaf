@@ -76,6 +76,7 @@ import { contents, registered } from "../../lib/effect-helpers.js";
 import { syncAttrMap } from "../../shared/dom-diff.js";
 import { holds } from "../../shared/rect.js";
 import {
+  drawn,
   holdingElement,
   isNativeLayer,
   renderedParent,
@@ -234,6 +235,19 @@ const sentence = (words: string) => (/[.!?…]$/u.test(words) ? words : `${words
 
 // ---------- what follows the search ----------
 
+// WebKit walks a highlight's ranges for each one added, so a letter found 90,000 times held
+// the page for ten seconds. It takes them all at once, where Chromium, which adds quickly,
+// refuses a call of so many arguments.
+function highlightOf(ranges: readonly AbstractRange[]) {
+  try {
+    return new Highlight(...ranges);
+  } catch {
+    const all = new Highlight();
+    for (const range of ranges) all.add(range);
+    return all;
+  }
+}
+
 type Marks = Pick<Search, "found" | "active">;
 /** Marks an open search's matches, for as long as the document's root stands. */
 export const searchMarksLayer = Layer.effectDiscard(
@@ -241,37 +255,54 @@ export const searchMarksLayer = Layer.effectDiscard(
     const registry = yield* AtomRegistry.AtomRegistry;
     const holders = syncAttrMap(RUNTIME_PAINT_ATTRIBUTE.searchWords);
     let painted: Marks = NONE;
-    // The matches in words the browser doesn't draw, marked once the box around the
-    // element holding them nears the window (browser/browser-support.md, "A highlight
-    // over words WebKit doesn't draw"). That element may have no box of its own to near
-    // it, as the `display: contents` one around a suggestion's words has none.
-    const undrawn = new Map<Element, StaticRange[]>();
     let all = new Highlight();
+    const holding = new Map<Element, string>();
+    // The matches in words the browser doesn't draw, each marked once a box holding it
+    // that isn't drawn either nears the window (browser/browser-support.md, "A highlight
+    // over words WebKit doesn't draw"). Two boxes are watched for each: the outermost,
+    // and the one holding the words, since an element that is `display: contents` never
+    // has a box.
+    const undrawn = new Map<Element, StaticRange[]>();
     const near = nearObserver((entries) => {
+      const due = new Set<StaticRange>();
       for (const { isIntersecting, target } of entries) {
         if (!isIntersecting) continue;
-        for (const range of undrawn.get(target) ?? []) all.add(range);
         near.unobserve(target);
+        for (const range of undrawn.get(target) ?? []) due.add(range);
+        undrawn.delete(target);
       }
+      if (!due.size) return;
+      for (const range of due) if (marksNow(range)) all.add(range);
+      holders(new Map(holding));
     });
+    // Whether the browser draws the words of `range`, which otherwise waits.
+    const marksNow = (range: StaticRange) => {
+      const element = holdingElement(range.startContainer);
+      if (!element) return true;
+      if (!skipped(element)) {
+        holding.set(element, "");
+        return true;
+      }
+      let outermost = element;
+      for (let at = renderedParent(element); at && !drawn(at); at = renderedParent(at))
+        outermost = at;
+      for (const box of new Set([outermost, element])) {
+        if (undrawn.has(box)) undrawn.get(box)!.push(range);
+        else {
+          undrawn.set(box, [range]);
+          near.observe(box);
+        }
+      }
+      return false;
+    };
     const paint = ({ found, active }: Marks) => {
       if (found !== painted.found) {
         near.disconnect();
         undrawn.clear();
-        all = Object.assign(new Highlight(), { priority: 4 });
-        const holding = new Map<Element, string>();
-        // One at a time, since a call takes only so many arguments.
-        for (const match of found)
-          for (const range of matchRanges(match)) {
-            const element = holdingElement(range.startContainer);
-            if (element) holding.set(element, "");
-            const around = element && skipped(element) && renderedParent(element);
-            if (!around) all.add(range);
-            else if (undrawn.has(around)) undrawn.get(around)!.push(range);
-            else undrawn.set(around, [range]);
-          }
-        holders(holding);
-        for (const element of undrawn.keys()) near.observe(element);
+        holding.clear();
+        const ranges = found.flatMap(matchRanges).filter(marksNow);
+        all = Object.assign(highlightOf(ranges), { priority: 4 });
+        holders(new Map(holding));
         if (found.length) CSS.highlights.set(SEARCH_MATCH, all);
         else CSS.highlights.delete(SEARCH_MATCH);
       }

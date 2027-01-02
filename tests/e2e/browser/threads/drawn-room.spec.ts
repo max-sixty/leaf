@@ -71,6 +71,7 @@ for (const drawing of DRAWINGS) {
           "reply",
           served.pageDir,
           root.id,
+          "--done",
           "--text",
           `Here.\n\n${drawing.markup}`,
         ],

@@ -246,13 +246,13 @@ async function restartUnderAnotherRuntime(page: Page, served: Served) {
 
 /** Reload into another runtime, hold the arriving document's requests that `holds`
  *  matches by path while `meanwhile` runs, then reload again: the user does, or Leaf does
- *  on hearing `again` answer the held requests. */
+ *  on hearing of another runtime still. */
 async function reloadTwice(
   page: Page,
   served: Served,
   holds: (path: string) => boolean,
   meanwhile: () => Promise<void>,
-  again: "the user" | ((route: Route) => Promise<unknown>),
+  by: "the user" | "Leaf",
 ) {
   let documents = 0;
   let released = false;
@@ -270,30 +270,32 @@ async function reloadTwice(
       held.push(route);
       return arrived.resolve();
     }
-    if (documents === 1 && again !== "the user") {
-      if (at === "/registry.json") return fromAnotherRuntime(route);
-      if (holds(at)) return again(route);
-    }
-    return passOn(route);
+    return documents === 1 && by === "Leaf" && (at === "/registry.json" || isApi(at))
+      ? fromAnotherRuntime(route)
+      : passOn(route);
   };
   page.on("request", onRequest);
   const routes = [
     await page.route("**/api/**", answer),
     await page.route("**/registry.json", answer),
+    await page.route("**/leaf.js", answer),
   ];
   try {
     await afterWake(page.waitForNavigation({ waitUntil: "commit" }), served);
     await arrived.promise;
-    await page.waitForFunction(() => document.readyState !== "loading");
+    // No frame comes while the reload holds the old page on screen.
+    await page.waitForFunction(() => document.readyState !== "loading", undefined, {
+      polling: 100,
+    });
     await meanwhile();
     released = true;
-    if (again === "the user") {
+    if (by === "the user") {
       await page.reload({ waitUntil: "commit" });
       await Promise.all(held.map(passOn));
     } else {
       await Promise.all([
         page.waitForNavigation({ waitUntil: "commit" }),
-        ...held.map(again),
+        ...held.map(answer),
       ]);
     }
     await waitUntilReady(page);
@@ -814,13 +816,6 @@ test("older browser without URL.parse is told what starts Leaf without booting",
     await expect(notice).toContainText("This browser is too old for Leaf");
     await expect(notice.getByRole("button")).toHaveCount(0);
     await expect(page.locator("#mounts-p")).toBeVisible();
-    await page.evaluate(() =>
-      import(
-        document.querySelector<HTMLScriptElement>(
-          "script[type=module][data-lf-runtime]",
-        )!.src
-      ).then(() => null),
-    );
     expect(booted).toEqual([]);
     await expect(page.locator(PANEL)).toHaveCount(0);
   }
@@ -957,7 +952,7 @@ test("startup faults leave authored content readable and report the first fault"
       route.fulfill({
         status: 200,
         contentType: "text/javascript",
-        body: "throw new Error('root module failed')",
+        body: "export const boot = null; throw new Error('root module failed')",
       }),
     );
     await page.goto(shared.url, { waitUntil: "load" });
@@ -976,7 +971,7 @@ test("startup faults leave authored content readable and report the first fault"
         status: 200,
         contentType: "text/javascript",
         body:
-          "for (const word of ['first fault', 'first fault', 'later fault']) setTimeout(() => { throw new Error(word); });" +
+          "export const boot = () => {}; for (const word of ['first fault', 'first fault', 'later fault']) setTimeout(() => { throw new Error(word); });" +
           " setTimeout(() => { window.dispatchEvent(new CustomEvent('lf-startup-failed', { detail: { reason: 'declared fault' } })); window.faulted = true; });",
       }),
     );
@@ -1002,16 +997,12 @@ test("startup faults leave authored content readable and report the first fault"
 
   await test.step("boot failing after an await names the startup fault", async () => {
     const page = await browser.newPage();
-    await page.route(/annotation-overlay(\/index)?\.js$/, refuse);
+    await page.route("**/registry.json", refuse);
     await page.goto(askedAgain(shared.url), { waitUntil: "load" });
-    await expect(page.locator("html")).toHaveAttribute(
-      "data-lf-startup-error",
-      /dynamically imported module/,
-    );
-    expect(await startupReadiness.call("startupFault", page)).toContain(
-      "annotation-overlay",
-    );
-    await consumeBrowserErrors(page, "dynamically imported module");
+    const unread = /Failed to fetch|NetworkError/;
+    await expect(page.locator("html")).toHaveAttribute("data-lf-startup-error", unread);
+    expect(await startupReadiness.call("startupFault", page)).toMatch(unread);
+    await consumeBrowserErrors(page, "Failed to fetch", "NetworkError");
   });
 });
 
@@ -1888,10 +1879,14 @@ test("checkpoints survive hidden tabs, pre-start hiding, back-to-entry, recovery
       await page.locator("#who").fill("Ada");
       await blurActive(page);
       await holdRuntimeReloadAtLeaf(page, served, async () => {
-        await page.waitForFunction(() =>
-          [...document.querySelectorAll<HTMLLinkElement>("link[rel=stylesheet]")].every(
-            (l) => Boolean(l.sheet),
-          ),
+        // No frame comes before Leaf runs, which the default polling waits for.
+        await page.waitForFunction(
+          () =>
+            [
+              ...document.querySelectorAll<HTMLLinkElement>("link[rel=stylesheet]"),
+            ].every((l) => Boolean(l.sheet)),
+          undefined,
+          { polling: 100 },
         );
         await setVisibility(page, "hidden");
         await page.evaluate(() =>
@@ -2229,7 +2224,7 @@ test("values ride two reloads by Leaf while a page script loads and the user scr
       await scrollAway(page);
       next = scripts.next().then((route) => route.continue());
     },
-    fromAnotherRuntime,
+    "Leaf",
   );
   await next;
   await scripts.release();
@@ -2253,23 +2248,20 @@ for (const by of ["Leaf", "the user"] as const)
     await reloadTwice(
       page,
       served,
-      (at) => at.endsWith("/registry.json") && at !== "/registry.json",
+      (at) => at.endsWith("/leaf.js"),
       async () => {
+        const stood = await page.evaluate(() => navigation.currentEntry!.index);
         await page.evaluate(() => history.back());
-        await page.waitForFunction(() => location.hash === "");
+        await page.waitForFunction(
+          (from) => navigation.currentEntry!.index === from - 1,
+          stood,
+          { polling: 100 },
+        );
       },
-      by === "the user"
-        ? by
-        : async (route) => {
-            const response = await route.fetch();
-            const registry = (await response.json()) as {
-              $layer: { identity: string };
-            };
-            registry.$layer.identity = "another";
-            await route.fulfill({ response, json: registry });
-          },
+      by,
     );
     await expect(page.locator("#who")).toHaveValue("Ada");
+    expect(new URL(page.url()).hash).toBe("");
   });
 
 test("a reload the user asks for after moving on returns where they went", async ({

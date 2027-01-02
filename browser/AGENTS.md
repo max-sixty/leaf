@@ -198,12 +198,12 @@ tooltip alone.
   tweens the field, its box or a list it filters.
 - An arriving message has its full height in its first frame, since the code that keeps
   the user's place measures it then (`runtime/dom/motion.js`).
-- An animation ends by itself. Only the sheen over working words and the icon's midrib
-  sap pulse run on while the agent works, and both pause when the document is hidden. A
-  mark that stands once for each thing in hand, as the halo does, rests between breaths
-  (`runtime/host/halo-returns.ts`), since a list of them in motion would redraw the page
-  for hours. Script plays motion through
-  `motion` (`runtime/dom/motion.js`), which answers the reduced-motion setting.
+- An animation ends by itself. Only a mark of work in progress runs on while the agent
+  works, and stops in a page out of sight: the sheen over working words, the icon's midrib
+  sap pulse, and the halo, which stands once for each thing in hand and pulses in a way
+  that a list of them can carry all day (`styles/components/controls.css`, "The halo").
+  Script plays motion through `motion` (`runtime/dom/motion.js`), which answers the
+  reduced-motion setting.
 
 ### A region that must scroll behaves like the document
 
@@ -233,9 +233,14 @@ Each message says what to write. The rest is yours to weigh:
   another, the one that changes sets a token describing the box, and the one that reacts
   matches the token with a style query. A widget reads only its own box and the theme's
   tokens, so it behaves the same on a page with no Layout.
-- **Words share a baseline by layout alone.** Two font sizes centered on one line leave
-  their baselines slightly apart, and the maintainer chose to accept that. Add no strut,
-  offset or change to the row to close the gap.
+- **Words read together share a baseline.** A row that holds words in more than one size
+  sets `align-items: baseline`, as the shared row does (`controls.css`, `.lf-row-main`),
+  since centering leaves the larger about a pixel lower. Leaf's symbols center themselves
+  in such a row, and a dot, a count or a symbol's button there takes `align-self: center`.
+  Beside words that wrap, each takes `align-self: start` to stay with the first line. A
+  row taller than its words takes the difference as padding, `(height - 1lh) / 2`. Close
+  no gap with a strut or an offset, which stays right only for the sizes it was measured
+  at. `leaf-dev stills` lists each pair of words that a change leaves apart.
 - An explicit `inherit` of a property registered with `inherits: false` makes any style
   change on the parent restyle all its children. Register the property to inherit, and
   reset it where it shouldn't reach (`layouts.css`, `--lf-prose-measure`).

@@ -180,7 +180,7 @@ protocol.
 |---|---|---|
 | **Leaf version** | The commit a Leaf runs, or its install time | `layer.producer`, `leaf --version`; “Leaf version” |
 | **Runtime** | A digest of the browser files a Leaf ships | `Leaf-Runtime`, `data-lf-runtime-identity`; “Runtime” |
-| **Page protocol** | The number of the event log's schema | `$events.protocol`; “Protocol” |
+| **Page protocol** | The semantic version of what a page saves | `$events.protocol`; “Protocol” |
 | **Event sequence** | An event's place in the page's log | `seq`, `through_seq`, `page events --after` |
 | **Data version** | A digest of what the page's data sources hold | `data.version`, `Leaf-Data-Version` |
 | **Source revision** | A digest of one data source's value | `source_revision` |
@@ -284,6 +284,8 @@ page's own boxes.
 | **Wording** | What a passage said from one revision until it was next rewritten | `PassageLife.wordings` |
 | **Unseen** | The page view of what has never been on the user's screen, and what was rewritten after it had been. It says “on your screen”, never “read” | “Unseen”; `PageUnseen`, `panel/page-views/unseen.ts` |
 | **Mark** (in Unseen) | A passage, a table's row, or all that one closed box hides, as `new`, `changed` or `seen` | “Never on your screen”, “Rewritten since”, “On your screen for 4 min”; `Mark` in `unseen-history.ts` |
+| **Playback** | The page view that draws the last half minute again, over a **strip** of what the user and Leaf did, here and in the file it downloads | “Playback”; `PagePlayback`, `panel/page-views/playback.ts` |
+| **Recording** | What Playback plays: the last half minute of what the page drew, kept in its tab. In `packages/playwright`, a trace | `Recording`, `recorderAtom` in `host/recorder.ts` |
 | **Comment box** | The box where the user writes a comment, reply or rewrite, wherever it stands | |
 | **Comment field** | The editor in every comment box, with its frame, shelf and Send | `CommentField` |
 | **Panel's comment field** | The comment field in the panel's row, for a page comment or the open thread's reply | |

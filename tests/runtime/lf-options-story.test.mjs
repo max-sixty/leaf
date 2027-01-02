@@ -7,7 +7,7 @@ import test from "node:test";
 import { Locator, Story, TestHost } from "effect/ui/testing";
 import { Component, Effect, Html, HtmlCommand, Schema } from "/vendor/effect-ui.js";
 import { noop } from "/runtime/lib/effect-helpers.js";
-import { Draft, Focus, Leaf, RecordAction, UndoAction } from "/runtime/leaf.js";
+import { Draft, Focus, Leaf, RecordAction } from "/runtime/leaf.js";
 import {
   GroupPageFacts,
   Options,
@@ -38,8 +38,8 @@ const picks = (value, words = []) => ({
 const reading = (picked, more = {}, words = [], verb = "choose") => {
   const acted = picked.length || words.length;
   return {
-    choose: { available: true },
-    mark: { available: true },
+    choose: { available: true, detail: picks([], []) },
+    mark: { available: true, detail: picks([], []) },
     ...(acted && {
       [verb]: { available: true, action: verb, detail: picks(picked, words) },
     }),
@@ -364,14 +364,6 @@ test("a pick changed after Done takes the answer back, once", () => {
       )
       .resolve(RecordAction, Component.noop)
       .resolve(RecordAction, Component.noop);
-    // The double-click that pick began was for a word, so its answer stands again.
-    s.send({ _tag: "ReachedForWords" })
-      .expectExact(
-        UndoAction.make({ verb: "mark" }),
-        UndoAction.make({ verb: "choose" }),
-      )
-      .resolve(UndoAction, Component.noop)
-      .resolve(UndoAction, Component.noop);
   });
   tell({ multiple: true, state: marked(["ship", "hold"], [], takenBack) }, (s) =>
     s
@@ -557,7 +549,7 @@ test("a settled group names its authored selected option when prior picks are in
       }),
   ));
 
-test("Story.explore: Options pick, undo-reopen, Done, own-words, and settled disclosure invariants", () => {
+test("Story.explore: Options pick, Done, own-words, and settled disclosure invariants", () => {
   const multipleProps = makeProps({
     multiple: true,
     settled: true,
@@ -582,7 +574,6 @@ test("Story.explore: Options pick, undo-reopen, Done, own-words, and settled dis
       messages: [
         { _tag: "Picked", id: "hold" },
         { _tag: "Picked", id: "ship" },
-        { _tag: "ReachedForWords" },
         { _tag: "PressedOwn", index: 0 },
         { _tag: "Sent" },
         { _tag: "PressedDone" },
@@ -591,35 +582,16 @@ test("Story.explore: Options pick, undo-reopen, Done, own-words, and settled dis
       ],
       commands: [
         [RecordAction, { success: () => [Component.noop] }],
-        [UndoAction, { success: () => [Component.noop] }],
         [Focus, { success: () => [Component.noop] }],
         [HtmlCommand.ScrollIntoView, { success: () => [{ found: true }] }],
         [StandOnPick, { success: () => [Component.noop] }],
         [keptCmd, { success: () => [Component.noop] }],
       ],
-      transition: ({ message, after }) => {
-        // Picked on an already-answered multiple group marks reopened so a
-        // double-click ReachedForWords undoes both mark and choose.
-        if (message._tag === "Picked") {
-          assert.equal(after.reopened, true);
-        }
-      },
-      invariant: ({ model, pending }) => {
+      invariant: ({ pending }) => {
         for (const { command } of pending) {
           if (command.name !== keptCmd.name) continue;
           // Any OptionsKept update flips away from the current settledOpen reading.
           assert.equal(command.args.value, !settledOpen);
-        }
-        const undos = pending
-          .filter((p) => p.command.name === UndoAction.key)
-          .map((p) => p.command.args.verb);
-        // In multiple mode, choose is never undone before a prior pick reopened Done's answer.
-        if (undos.includes("choose")) {
-          assert.equal(
-            model.reopened,
-            true,
-            "choose is undone only after a pick reopened a Done answer",
-          );
         }
       },
       depth: 3,
@@ -675,11 +647,9 @@ test("Story.explore: Options pick, undo-reopen, Done, own-words, and settled dis
         { _tag: "PressedOwn", index: 0 },
         { _tag: "Asked", value: "wait", words: "Wait" },
         { _tag: "Asked", value: "", words: "Clear" },
-        { _tag: "ReachedForWords" },
       ],
       commands: [
         [RecordAction, { success: () => [Component.noop] }],
-        [UndoAction, { success: () => [Component.noop] }],
         [Focus, { success: () => [Component.noop] }],
         [HtmlCommand.ScrollIntoView, { success: () => [{ found: true }] }],
         [StandOnPick, { success: () => [Component.noop] }],

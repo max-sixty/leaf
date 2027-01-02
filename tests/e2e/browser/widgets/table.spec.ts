@@ -188,6 +188,12 @@ test("a key stands clear of the name under it, and Enter sits on the focused rec
   await expect(
     page.locator("#branches tbody .lf-key-badge[data-lf-key-face]"),
   ).toHaveCount(1);
+  // It takes the place of the ring, which is wider than the key.
+  expect(
+    await navAgree.evaluate(
+      (key) => getComputedStyle(key.parentElement!, "::before").opacity,
+    ),
+  ).toBe("0");
 
   // Moving to a row without a recommendation, or answering the row, clears Enter's badge.
   await page.keyboard.press("ArrowDown");

@@ -188,7 +188,7 @@ withWebsite("worker/server/live-shell revision binding", (it) => {
           for (const snippet of [
             `name="lf-revision" content="${revision}" data-lf-runtime`,
             `name="lf-version" content="${version}" data-lf-runtime`,
-            `src="${assetPrefix}/leaf.js"`,
+            `data-lf-entry="${assetPrefix}/leaf.js"`,
             `src="${assetPrefix}/page/app.js"`,
             `href="${assetPrefix}/page/style.css"`,
             `data-lf-probe="${assetPrefix}/registry.json"`,

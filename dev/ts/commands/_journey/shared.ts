@@ -1142,6 +1142,9 @@ export interface TerminalDriver {
     readonly read: JourneyEffect<ReadonlyArray<ContextRecord>>;
   }>;
   readonly leave?: JourneyEffect<void>;
+  /** Whether a session that holds a page goes on once the user leaves, as a Claude Code
+   *  conversation does when its terminal closes. */
+  readonly outlastsLeaving?: boolean;
   /** The harness's own checks between steps, and the lines to print for them. */
   readonly afterBetween?: (name: string) => JourneyEffect<ReadonlyArray<string>>;
 }
@@ -1518,6 +1521,23 @@ export const makeTerminal = (driver: TerminalDriver) => {
     }),
     quit: Effect.gen(function* () {
       yield* driver.leave!;
+      yield* until(
+        Effect.map(listening, (live) => !live),
+        "quit: Leaf still listens for the session",
+        60,
+      );
+      if (driver.outlastsLeaving) {
+        yield* checkFlag(
+          isSessionLive(yield* leaf.sessionRecord(session)) &&
+            (yield* leaf.claimIsActive),
+          "quit: the session let go of the page its conversation still holds",
+        );
+        yield* checkFlag(
+          (yield* leaf.server) !== null,
+          "quit: the page is no longer served",
+        );
+        return;
+      }
       yield* checkFlag(
         !isSessionLive(yield* leaf.sessionRecord(session)),
         "quit: the session ended without Leaf's SessionEnd",
@@ -1525,10 +1545,6 @@ export const makeTerminal = (driver: TerminalDriver) => {
       yield* checkFlag(
         !(yield* leaf.claimIsActive),
         "quit: the ended session's claim on the page is still active",
-      );
-      yield* checkFlag(
-        !(yield* listening),
-        "quit: Leaf still listens for the ended session",
       );
     }),
   };

@@ -611,7 +611,7 @@
               }
             }
           },
-          "text": "If you need clarification, ask in a thread on the affected element. Where their words overrule a setting in the form, mark the form `invalidated` and write every value in `detail.values` into it, with that one as their words ask, and have the page's opening and totals follow. What they have changed since they sent it stays."
+          "text": "If you need clarification, ask in a thread on the affected element. The form keeps what they sent, in their words, and stays answered: where they change an answer in a comment, change what the page builds on it instead. Only where the page draws from the form, as a preview of its settings does, mark the playground `invalidated` and `settled` and write every value in `detail.values` into it, with that one as their words ask."
         },
         {
           "when": {

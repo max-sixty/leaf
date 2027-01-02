@@ -2016,6 +2016,15 @@ test("a search ends in a row that asks Fleet's chat with the words typed, and op
 
     s.type(search, "film");
     s.expect(rows).toHaveCount(3);
+    // The next look at the list on a phone starts on all of it.
+    const drawer = Locator.className("lf-fleet-ribbon-trigger");
+    s.type(search, "no such words");
+    s.click(drawer);
+    s.expect(search).toHaveCount(0);
+    s.click(drawer);
+    s.click(HtmlLocator.role("button", { name: "Find a page" }));
+    resolveCmd(s, "Fleet.focusSearch", Component.noop);
+
     s.type(search, "no such words ");
     s.expect(rows).toHaveCount(1);
     s.click(HtmlLocator.role("button", { name: "Ask Fleet “no such words”" }));

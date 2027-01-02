@@ -191,7 +191,7 @@ import {
   isHeld,
   isPutOff,
   type FleetSession,
-  holdsWords,
+  matching,
   type KnownPage,
   repoLocation,
   needsAttention,
@@ -1565,7 +1565,7 @@ function renderEnded(
   readonly: boolean,
 ) {
   const [title, ...past] = titles;
-  const found = holdsWords(search);
+  const found = matching(search, titles);
   const text = (found(title!) ? null : past.find(found)) ?? repoLocation(cwd);
   const lines = rowLines(h, {
     mark: null,
@@ -2068,11 +2068,12 @@ export const Fleet = Html.component({
         FleetKept.set($.props, { ...$.reads.kept, railHidden }),
       );
     },
-    ToggleRailOverlay: ($, { open }) =>
-      $.evolve({
-        ...inRail($, { railOverlayOpen: open ?? !$.model.railOverlayOpen }),
-        popover: null,
-      }),
+    // Each look at the list starts on all of it.
+    ToggleRailOverlay: ($, { open }) => {
+      const railOverlayOpen = open ?? !$.model.railOverlayOpen;
+      const search = railOverlayOpen ? null : $.model.search;
+      return $.evolve({ ...inRail($, { railOverlayOpen }), popover: null, search });
+    },
     ToggleSection: ($, { section }) => {
       const name = `${section}Open` as const;
       const open = !$.reads.kept[name];

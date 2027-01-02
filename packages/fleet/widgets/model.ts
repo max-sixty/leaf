@@ -767,13 +767,17 @@ const entryText = (
     ]),
   ].join("\n");
 
-/** Whether a text holds every word of `query`, in any order. */
-export const holdsWords = (query: string) => {
+/** Whether a text is among those of `texts` that hold the most of `query`'s words, in any
+ *  order: every word, or else no fewer than half, since a word the user misremembers would
+ *  otherwise hide the row they want. */
+export const matching = (query: string, texts: readonly string[]) => {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  return (text: string) => {
+  const held = (text: string) => {
     const searched = text.toLowerCase();
-    return words.every((word) => searched.includes(word));
+    return words.filter((word) => searched.includes(word)).length;
   };
+  const most = Math.max(0, ...texts.map(held));
+  return (text: string) => held(text) === most && 2 * most >= words.length;
 };
 
 /** The slot of each entry but those put off: a new entry joins the end of its group, and an existing
@@ -867,15 +871,17 @@ export function buildRailSections(
     readonly known: readonly KnownPage[];
   },
 ): readonly RailSection[] {
-  const holds = holdsWords(options.search);
   const titles = new Map(options.known.map((page) => [page.page_key, page.titles]));
+  const textOf = (entry: RailEntry) => entryText(entry, options.agentOrder, titles);
+  const requestText = ({ title, line }: FleetRequest) => `${title}\n${line ?? ""}`;
+  const holds = matching(options.search, [
+    ...entries.map(textOf),
+    ...options.requests.map(requestText),
+    ...options.known.map((page) => page.titles.join("\n")),
+  ]);
   const listed = new Set(entries.flatMap(({ pages }) => pageKeys(pages)));
-  const filtered = entries.filter((entry) =>
-    holds(entryText(entry, options.agentOrder, titles)),
-  );
-  const asked = options.requests.filter(({ title, line }) =>
-    holds(`${title}\n${line ?? ""}`),
-  );
+  const filtered = entries.filter((entry) => holds(textOf(entry)));
+  const asked = options.requests.filter((request) => holds(requestText(request)));
   const requests = asked.filter(requestJoins);
   const searching = options.search.trim().length > 0;
   const putOff = filtered.filter((entry) => options.putOff.has(entry.key));

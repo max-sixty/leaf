@@ -29,7 +29,7 @@ import { holdRendering } from "../base/rendering.js";
 import { elementFrame } from "../dom/element-frame.js";
 import { clippedContents, showsContents } from "../dom/geometry.js";
 import { declaredRoot, queryAllUnder } from "../dom/shadow.js";
-import { under, upFrom } from "../lib/composed-tree.js";
+import { isWithin, upFrom } from "../lib/composed-tree.js";
 import { shadowHost } from "../shared/shadow-host.js";
 import {
   builtIn,
@@ -267,7 +267,7 @@ export function pressedAt(
     target.anchor.quote ||
     !isElement(hit) ||
     !hit.matches("img, canvas, video") ||
-    !under(hit, target.element)
+    !isWithin(hit, target.element)
   )
     return target;
   const frame = elementFrame(hit);
@@ -675,7 +675,7 @@ function wholePassage(segments: Segment[], datum: Element) {
   if (!first || !last) return null;
   const quote = quoteFrom(segments);
   let marked = closestAcross(first.node, PASSAGE);
-  while (marked && under(marked, datum)) {
+  while (marked && isWithin(marked, datum)) {
     const range = document.createRange();
     range.selectNodeContents(marked);
     const all = segmentsIn(range);
@@ -741,7 +741,7 @@ function sectionOf(segments: readonly Segment[], node: Node) {
     : node.nodeType === Node.ELEMENT_NODE
       ? node
       : upFrom(node);
-  while (holder && lastText && !under(lastText, holder)) holder = upFrom(holder);
+  while (holder && lastText && !isWithin(lastText, holder)) holder = upFrom(holder);
   const addressable = closestAcross(holder, ADDRESSABLE);
   return addressable && builtIn(addressable, "id");
 }
@@ -864,7 +864,7 @@ function namedParts(owner: Element, name: string) {
   return [...controls].filter(
     (control) =>
       control !== owner &&
-      under(control, owner) &&
+      isWithin(control, owner) &&
       addressableAt(control) === owner &&
       controlName(control) === name,
   );
@@ -926,7 +926,7 @@ function controlPassages(face: Element, control: Element) {
     if (
       face === control
         ? closestAcross(word.node, WORKS) !== control
-        : under(word.node, control)
+        : isWithin(word.node, control)
     ) {
       finish();
       continue;
@@ -980,24 +980,24 @@ function designTargetAt(
   else if (
     control &&
     ((pressed instanceof HTMLLabelElement && pressed.control) ||
-      (visual && control.matches(PRESSES) && under(visual.element, control)))
+      (visual && control.matches(PRESSES) && isWithin(visual.element, control)))
   )
     at = control;
   const surface = leafSurface(at);
   const margin = closestAcross(at, ".lf-margin-entry, [data-lf-margin-for]");
   const marginTarget = marginTargetAt?.(at);
-  const standsFor = margin && (!surface || under(margin, surface)) && marginTarget;
+  const standsFor = margin && (!surface || isWithin(margin, surface)) && marginTarget;
   const authored = surface && closestAcross(at, '[id]:not([id^="lf-"])');
   const element =
     standsFor ||
     (surface
-      ? authored && under(authored, surface) && !leafOwn(authored) && authored
+      ? authored && isWithin(authored, surface) && !leafOwn(authored) && authored
       : addressableAt(at));
   if (!element) return null;
   const partElement =
     control &&
     control !== element &&
-    (marginTarget === element || under(control, element))
+    (marginTarget === element || isWithin(control, element))
       ? control
       : null;
   const part = partElement && controlName(partElement);
@@ -1022,7 +1022,7 @@ function designTargetAt(
         .filter((face) => face !== partElement)
         .map((label) =>
           quoteFrom(
-            textNodesUnder(label).filter(({ node }) => !under(node, partElement)),
+            textNodesUnder(label).filter(({ node }) => !isWithin(node, partElement)),
           ),
         ),
     ]),
@@ -1062,7 +1062,7 @@ function designTargetAt(
             resolved?.kind === "passage" &&
             resolved.exact &&
             attachment &&
-            resolved.segments.every(({ node }) => under(node, face)) &&
+            resolved.segments.every(({ node }) => isWithin(node, face)) &&
             overlaps(attachment, face.getBoundingClientRect()) &&
             visiblePassage(resolved.segments)
           ) {
@@ -1108,7 +1108,7 @@ export function aimTargetAt(
   if (datum) {
     const passage = closestAcross(node, PASSAGE);
     return (
-      (passage && under(passage, datum) && passageAimTarget(passage, datum)) ||
+      (passage && isWithin(passage, datum) && passageAimTarget(passage, datum)) ||
       datumAimTarget(datum)
     );
   }
@@ -1263,7 +1263,7 @@ function inSecondaryGeneratedView(part: Element, section: Element): boolean {
   const holder = view && viewHolder(view);
   return Boolean(
     holder?.hasAttribute("data-lf-gen") &&
-    under(holder, section) &&
+    isWithin(holder, section) &&
     holder.querySelector("[data-lf-view]") !== view,
   );
 }
@@ -1288,7 +1288,7 @@ const quotedDatum = (quote: string, section: Element, pass: ReadingPass) => {
   const open: Element[] = [];
   const closed: Element[] = [];
   for (const part of readingParts()) {
-    if (part === section || !under(part, section)) continue;
+    if (part === section || !isWithin(part, section)) continue;
     const copies = quoteCopies(pass.words(part), quote);
     if (!copies || inSecondaryGeneratedView(part, section)) continue;
     (closedOver(part) ? closed : open).push(...Array(copies).fill(part));

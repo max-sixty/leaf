@@ -125,14 +125,12 @@ export const failureView = <Msg, R = never>(
     .attr("role", "alert")
     .attr("contenteditable", "false")
     .children(
-      ...(instead
-        ? [h.span.attr("data-lf-voice", "leaf").children(instead)]
-        : [
-            h.div
-              .class("lf-error-head")
-              .children(h.code.class("lf-error-tag").children(`<${tag}>`), " failed"),
-            h.div.class("lf-error-reason").children(describeFailure(reason)),
-          ]),
+      instead
+        ? h.span.attr("data-lf-voice", "leaf").children(instead)
+        : h.div
+            .class("lf-error-head")
+            .children(h.code.class("lf-error-tag").children(`<${tag}>`), " failed"),
+      instead ? null : h.div.class("lf-error-reason").children(describeFailure(reason)),
       source ? h.pre.class("lf-error-source").children(source) : null,
       below,
     );

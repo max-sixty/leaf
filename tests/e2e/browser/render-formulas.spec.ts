@@ -284,6 +284,54 @@ test(
   },
 );
 
+test(
+  "a display formula takes its width in a table cell or flex row, and scrolls where it can't",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const cell = (formula: string) =>
+      `<table><tr><td>${formula}</td><td>Words</td></tr></table>`;
+    const row = (formula: string) =>
+      `<div style="display: flex; gap: 8px"><p>Words</p>${formula}</div>`;
+    const served = await serve(
+      leafPage(
+        "Formulas beside words",
+        "<h1>Cost</h1>" +
+          cell(display("cell", "a = b \\tag{7}")) +
+          row(display("flex", "a = b + c \\tag{8}")) +
+          cell(display("wide-cell", LONG)) +
+          row(display("wide-flex", LONG)) +
+          row(`<div>${display("wide-nested", LONG)}</div>`),
+      ),
+    );
+    await openPage(page, served.url);
+    const blocks = await page.evaluate(() =>
+      [...document.querySelectorAll("pre")].map((pre) => {
+        pre.scrollLeft = pre.scrollWidth;
+        const code = pre.querySelector("code")!;
+        const math = code.querySelector("span")!.shadowRoot!.querySelector("math")!;
+        const room = parseFloat(getComputedStyle(code).paddingRight);
+        const end = pre.getBoundingClientRect().right - room;
+        return {
+          id: pre.id,
+          scrolls: pre.scrollWidth > pre.clientWidth,
+          readable: pre.clientWidth > 60,
+          clearOfCopy: room > 0 && math.getBoundingClientRect().right < end + 2,
+        };
+      }),
+    );
+    expect(blocks).toEqual([
+      { id: "cell", scrolls: false, readable: true, clearOfCopy: true },
+      { id: "flex", scrolls: false, readable: true, clearOfCopy: true },
+      { id: "wide-cell", scrolls: true, readable: true, clearOfCopy: true },
+      { id: "wide-flex", scrolls: true, readable: true, clearOfCopy: true },
+      { id: "wide-nested", scrolls: true, readable: true, clearOfCopy: true },
+    ]);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+    ).toBeLessThanOrEqual(0);
+  },
+);
+
 test("travel reaches a comment on a formula alone", async ({ page, serve }) => {
   const served = await serve(
     leafPage(

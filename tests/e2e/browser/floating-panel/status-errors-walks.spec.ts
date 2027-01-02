@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Locator, Page, Response } from "playwright/test";
 import {
+  appendAgentReply,
   appendComment,
   boxOf,
   EDITOR_ROOTS,
@@ -20,6 +21,7 @@ import {
   expectNear,
   expectNearArray,
   expectPanelSays,
+  holdRoutes,
   oneFrame,
   panelMenu,
   panelSettled,
@@ -30,6 +32,7 @@ import {
   told,
   waitUntilReady,
 } from "../../harness/waits.ts";
+import { reactionOn } from "../reactions/helpers.ts";
 import { expectPreviewWords } from "../startup/helpers.ts";
 import {
   claimPage,
@@ -961,6 +964,110 @@ test("a status that asks the user to act shows wherever nothing else says it", a
     waits = false;
     await appendComment(served, "Or drop it?");
     await expect(peek).toHaveCount(0);
+  });
+});
+
+test("what the user did says it waits for as long as it can't get through", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(QUESTION_PAGE);
+  await page.clock.install();
+  await floating(page, served.url);
+  const peek = page.locator(".lf-fp-peek[data-lf-shown]");
+  await holdRoutes(page, "**/api/event", async (held) => {
+    await page.locator("#shim .lf-pick").click();
+    await held;
+    await expect(peek).toHaveCount(0);
+    await page.clock.runFor(2100);
+    await expectPlaceholder(page, /^Waiting to send · /);
+    await expect(peek).toHaveCount(0);
+
+    // Longer than any notice stands.
+    await page.clock.runFor(5000);
+    await expectPlaceholder(page, /^Waiting to send · /);
+    await fromBody(page, ".");
+    await expectRest(page, "mark");
+    await expect(peek).toHaveText("Waiting to send");
+  });
+  await expect
+    .poll(async () => (await served.readEvents()).map(({ kind }) => kind))
+    .toContain("action");
+  await expect(peek).toHaveCount(0);
+});
+
+test("a reply that waits to send says so once, and hides no status that asks", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(LONG_PAGE);
+  await served.claimForCodex();
+  await page.route("**/api/state*", async (route) => {
+    const { "leaf-state-key": _held, ...headers } = route.request().headers();
+    const response = await route.fetch({ headers });
+    const state = (await response.json()) as { activity: Record<string, unknown> };
+    state.activity["step"] = { kind: "awaiting_user", since: null };
+    await route.fulfill({ response, json: state });
+  });
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.clock.install();
+  await floating(page, served.url);
+  await appendComment(served, "Can we simplify the logging?");
+  const asks = "Waiting for you in Codex";
+  await expectPlaceholder(page, new RegExp(`^${asks}`));
+  const peek = page.locator(".lf-fp-peek[data-lf-shown]");
+  await fromBody(page, "t");
+  const thread = viewOf(page, "thread");
+  await expect(thread).toBeVisible();
+  await holdRoutes(page, "**/api/event", async (held) => {
+    await writeField(field(page), "Or drop it?");
+    await page.keyboard.press("Enter");
+    await held;
+    await page.clock.runFor(2100);
+    await expect(thread.getByText("Waiting to send", { exact: true })).toHaveCount(1);
+    await expect(peek).not.toContainText("Waiting to send");
+    await page.clock.runFor(4100);
+    await expect(peek).toHaveText(asks);
+
+    await pressKeys(page, "Escape");
+    await panelSettled(page, false);
+    await expectPlaceholder(page, new RegExp(`^Waiting to send · ${asks}`));
+    await page.clock.runFor(4100);
+    await expect(peek).toHaveText(asks);
+
+    await fromBody(page, ".");
+    await expectRest(page, "mark");
+    await expect(peek).toHaveText(`Waiting to send · ${asks}`);
+    // What only reports keeps the quiet ink beside what asks.
+    await expect(peek.locator(".lf-fp-status-prefix")).toHaveCSS(
+      "color",
+      await tokenColor(page, "--lf-muted"),
+    );
+  });
+  await expect(peek).toHaveText(asks);
+});
+
+test("a reaction waiting to send in an open thread is said over the row", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(LONG_PAGE);
+  const root = await appendComment(served, "Can we simplify the logging?");
+  const answer = await appendAgentReply(served, root, "Yes, by half.");
+  await page.clock.install();
+  await floating(page, served.url);
+  await fromBody(page, "t");
+  const at = viewOf(page, "thread").locator(`.lf-msg[data-lf-message="${answer.id}"]`);
+  await expect(at).toBeVisible();
+  await holdRoutes(page, "**/api/event", async (held) => {
+    await at.hover();
+    await at.locator(".lf-react-trigger").click();
+    await reactionOn(at.locator(".lf-react-palette"), "👍").click();
+    await held;
+    await page.clock.runFor(2100);
+    await expect(page.locator(".lf-fp-peek[data-lf-shown]")).toHaveText(
+      "Waiting to send",
+    );
   });
 });
 

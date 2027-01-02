@@ -40,8 +40,13 @@
       }
 
       @media (width <= 40rem) {
-        #pr-evidence-table :is(table, tbody, tr, th, td) {
+        #pr-evidence-table :is(tbody, tr, th, td) {
           display: block;
+          padding-inline: 0;
+        }
+        #pr-evidence-table th {
+          border-bottom: 0;
+          padding-bottom: 0;
         }
         #pr-evidence-table thead {
           display: none;
@@ -538,7 +543,7 @@ index b856171b57..cfa4f0448e 100644
 
         <section id="pr-history">
           <h2>Review history</h2>
-          <p id="pr-history-date">All on 31 August 2026.</p>
+          <p id="pr-history-date">All on 31 August 2026, UTC.</p>
           <ol id="pr-review-chronology">
             <li id="pr-chronology-open">
               <time>03:32 UTC</time>
@@ -565,8 +570,8 @@ index b856171b57..cfa4f0448e 100644
             </li>
             <li id="pr-chronology-final-review">
               <time>04:57 UTC</time>
-              <strong>Final review approved it,</strong> with the comments corrected and
-              the two follow-ups noted.
+              <strong>Final review approved it,</strong> with the comments that still
+              described the old loading order corrected and the two follow-ups noted.
             </li>
           </ol>
         </section>

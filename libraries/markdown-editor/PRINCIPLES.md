@@ -39,9 +39,11 @@ Exceptions:
 - **Code that runs over a line break**, `` `like
   this` ``, keeps the break while you edit it. The sent message joins its lines.
 - **A line you have only begun**, such as a `-` or a `- *`, looks like the line it is
-  becoming while the caret is at its end. Markdown gives those first keys other meanings: a
-  `-` under a line of words makes that line a heading. Move the caret away and the line
+  becoming while the caret is on it. Markdown gives those first keys other meanings: a `-`
+  under a line of words makes that line a heading. Move the caret to another line and it
   looks as it will be sent.
+- **A bullet or number whose words start on the next line** stays on its own line, where
+  you typed it. The sent message puts it beside the words.
 
 Test: "a draft edits where it reads" in `tests/e2e/browser/drafts/draft-editing.spec.ts`.
 
@@ -85,7 +87,7 @@ Exceptions, where the Markdown takes more lines than what it replaces, or fewer:
 - **A picture** stays visible below its Markdown.
 - **A formula on lines of its own** is replaced by the lines of its Markdown.
 - **A line you have only begun**, such as a `-` under a line of words, can restyle that line
-  as the caret leaves it (principle 2).
+  as the caret comes or goes (principle 2).
 
 Test: "the caret moves no line but its own" in
 `tests/e2e/browser/drafts/editor-principles.spec.ts`.

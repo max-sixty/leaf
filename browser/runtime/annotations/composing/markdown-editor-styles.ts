@@ -5,7 +5,10 @@
  */
 
 export const markdownStyles = `
-  .cm-line { padding-inline: 0; }
+  /* WebKit takes an empty line's \`<br>\` out before it puts the first letter typed there
+     in, and lays the page out between the two. A line that gave up its height then would
+     scroll what stands beside the field, such as the thread it answers. */
+  .cm-line { padding-inline: 0; min-height: 1lh; }
   /* A space after a line's last word hangs past its end, as in a textarea and in the
      sent message (prose-face.css, \`.lf-msg-text > p\`), rather than taking room on the
      line and carrying the word to the next one, as CodeMirror's \`break-spaces\`

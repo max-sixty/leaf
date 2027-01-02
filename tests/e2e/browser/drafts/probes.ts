@@ -105,27 +105,40 @@ export async function caretTruthfulProbe(
 
 type DrawnGlyphsResult = Awaited<ReturnType<typeof DraftDrawing.drawnGlyphs>>;
 
-/** The glyphs that stand elsewhere in the open draft than in the saved one. Read the open
- *  one with everything selected, which encloses every construct and so reveals no
- *  syntax. */
-export function movedGlyphs(drawn: DrawnGlyphsResult, opened: DrawnGlyphsResult) {
-  const found = new Map(opened.glyphs.map((each) => [each[1], each] as const));
-  const near = (a: number, b: number, within: number) => Math.abs(a - b) <= within;
-  const shown = (...numbers: number[]) => numbers.map((n) => Math.round(n * 100) / 100);
-  return drawn.glyphs.flatMap(([glyph, at, x, y, w]) => {
-    const [same, , left = 0, rawTop = 0, width = 0] = found.get(at) ?? [];
-    if (same !== glyph) return [[glyph, at, shown(x, y, w), "missing"]];
-    const top = rawTop + opened.scroll;
-    return near(left, x, 0.35) && near(top, y, 0.35) && near(width, w, 0.15)
-      ? []
-      : [[glyph, at, shown(x, y, w), shown(left, top, width)]];
-  });
+/** The glyphs a saved draft draws that its open field draws elsewhere, or not at all. The
+ *  field's read is taken with all its words selected, which shows none of their Markdown. */
+export function movedGlyphs(
+  drawn: DrawnGlyphsResult["glyphs"],
+  opened: DrawnGlyphsResult,
+) {
+  const places = new Map(opened.glyphs.map((glyph) => [glyph[1], glyph]));
+  const moved: unknown[] = [];
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  for (const [glyph, at, x, y, w] of drawn) {
+    const match = places.get(at);
+    if (!match || match[0] !== glyph) {
+      moved.push([glyph, at, [r2(x), r2(y), r2(w)], "missing"]);
+      continue;
+    }
+    const [, , left, top, width] = match;
+    if (
+      Math.abs(left - x) > 0.35 ||
+      Math.abs(top + opened.scroll - y) > 0.35 ||
+      Math.abs(width - w) > 0.15
+    )
+      moved.push([glyph, at, [r2(x), r2(y), r2(w)], [r2(left), r2(top), r2(width)]]);
+  }
+  return moved;
 }
 
 export function draftBoxParityDiffs(
   savedGeo: DraftBoxGeometry,
   openedGeo: DraftBoxGeometry,
-  opts?: { readonly scroll?: number; readonly checkHeight?: boolean },
+  opts?: {
+    readonly scroll?: number;
+    readonly checkHeight?: boolean;
+    readonly checkItemTops?: boolean;
+  },
 ): string[] {
   const tol = 1.5;
   const scroll = opts?.scroll ?? 0;
@@ -156,6 +169,7 @@ export function draftBoxParityDiffs(
       ["right", s[2], o[2]],
       ["top", s[3], o[3] + scroll],
     ] as const) {
+      if (axis === "top" && s[0] === "item" && opts?.checkItemTops === false) continue;
       if (Math.abs(ov - sv) > tol)
         diffs.push(
           `box[${i}] ${s[0]} ${axis} saved=${sv.toFixed(1)} opened=${ov.toFixed(1)}`,

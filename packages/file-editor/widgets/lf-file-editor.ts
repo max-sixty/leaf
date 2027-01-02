@@ -1404,7 +1404,7 @@ const FileEditorHost = Component.provide(
         provider: BoundFiles,
         select: (_model, props) => ({
           id: props.id ?? "",
-          source: props.attrs?.source ?? "",
+          source: props.attrs.source ?? "",
         }),
       },
       place: {

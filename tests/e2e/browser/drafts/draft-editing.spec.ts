@@ -950,7 +950,7 @@ test(
       const openedBoxes = await draftBoxes(draft);
 
       expect(drawn.glyphs.length).toBeGreaterThan(0);
-      expect(movedGlyphs(drawn, opened)).toEqual([]);
+      expect(movedGlyphs(drawn.glyphs, opened)).toEqual([]);
       expect(
         draftBoxParityDiffs(savedBoxes, openedBoxes, {
           checkHeight: draftId !== "bare-slash",

@@ -19,7 +19,8 @@
    the press: a mark's move uses `--lf-motion-disclosure` over a short way, and this
    is a taller distance traveled by the whole column below it. A decided suggestion's
    retired slot folds over it, a frame returns from its editor to its shorter reading
-   over it, and a picture's zoom (runtime/records/media.js) takes the same time. */
+   over it, and a picture's zoom (runtime/records/media.js) takes the same time, as does
+   the mark of a set on its way to the choice pressed (runtime/dom/chosen-mark.js). */
 @property --lf-motion-fold {
   syntax: "<time>";
   inherits: true;
@@ -149,8 +150,8 @@
      `--lf-landing-top`, base.css), in two parts: how much of the sticky-header slot it
      covers whole (`--lf-top-covered`: on the root, the head room, a pinned layout
      header, and a page tab strip), and the room it leaves below that
-     for a landing's focus ring (`--lf-landing-room`). The layer's focus margin reads
-     both (shadow.css, at `--lf-head-inset`), and a box that scrolls restarts them
+     for a landing's focus ring (`--lf-landing-room`). The margin every box keeps reads
+     both (element-marks.css, at `--lf-head-inset`), and a box that scrolls restarts them
      (state.css). */
   --lf-top-covered: calc(
     var(--lf-head-room) + var(--lf-root-headers, 0px) + var(--lf-layout-head-h, 0px)
@@ -161,6 +162,9 @@
      a band that folds its group is a press with no room for a reach, and a list's bands
      share one height. */
   --lf-rows-band: max(var(--lf-msg-head-height), var(--lf-target-min));
+  /* The room at a row's sides and between its mark and its name (controls.css, `.lf-row`).
+     What lines up with a row's words or marks, such as a band's name, is placed by it. */
+  --lf-row-pad: 8px;
   /* Stacking: one ascending ladder for everything the runtime lifts over the page.
      A number local to a component's own stacking context stays where it is written.
      A popover or modal dialog takes no rung: the top layer paints over every z-index,

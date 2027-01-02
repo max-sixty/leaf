@@ -805,6 +805,32 @@ test("an export without scripts holds every file its navigator opened", async ({
     await expect(page.getByText(`new = "${name}"`)).toBeVisible();
 });
 
+test("an export without scripts colors a diff far down the page", async ({
+  browser,
+  isolatedSession: session,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Patch",
+      '<h1>Patch</h1><div style="height: 6000px"></div>' +
+        '<lf-diff id="patch" source="change"></lf-diff>',
+    ),
+    { packages: ["diff"] },
+  );
+  await served.setData(
+    "change",
+    'diff --git a/ship.py b/ship.py\n--- a/ship.py\n+++ b/ship.py\n@@ -1 +1 @@\n-old = 1\n+new = "ship"\n',
+  );
+  const { page } = await openStatic(browser, session, served.pageDir, "patch.html");
+  const word = page.locator('#patch [data-lf-highlight~="lf-syntax-syn-string"]');
+  await expect(word).toHaveText('"ship"');
+  const [painted, plain] = await word.evaluate((el) =>
+    [el, el.parentElement!].map((node) => getComputedStyle(node).color),
+  );
+  expect(painted).not.toBe(plain);
+});
+
 test("an export without scripts rings nothing the page put the user on", async ({
   browser,
   isolatedSession: session,

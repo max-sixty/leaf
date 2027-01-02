@@ -213,6 +213,13 @@ test("a change card reads across elements and past astral text", async ({
     expect(await card.locator("ins").allInnerTexts()).toEqual(["new", "stands"]);
   });
 
+  await test.step("words dragged over in the card are the user's to copy", async () => {
+    const old = await wordBox(card, "old");
+    await select(page, [old.x, old.y], [old.right, old.y]);
+    expect(await page.evaluate(() => String(getSelection()))).toBe("old");
+    await expect(card).toBeVisible();
+  });
+
   await test.step("past astral text", async () => {
     const wording = page.locator(
       '[data-lf-margin-for="wording"] [data-lf-kinds~="change"]',

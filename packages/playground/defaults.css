@@ -300,8 +300,7 @@ lf-playground[controls] {
     text-transform: uppercase;
   }
   &:not(:has(> form button:not([type="button"], [type="reset"], [commandfor])))
-    > form
-    ~ form::before {
+    > form::before {
     content: none;
   }
   & > form > fieldset:has(> button[command="--set"]) {
@@ -807,7 +806,14 @@ lf-playground[controls="rail"] {
  * the buttons beside the sections, whose last row takes what the buttons add. */
 @container (width >= 44rem) {
   lf-playground[controls] > form:where(:not([controls="rail"] > :first-of-type)) {
-    &:has(> :not(footer, button, [type="hidden"])) {
+    /* Only what sends something, or has presets, heads anything to stand there. */
+    :is(
+        lf-playground:has(
+          > form button:not([type="button"], [type="reset"], [commandfor])
+        ),
+        lf-playground[controls="top"]:has(> form > fieldset > button[command="--set"])
+      )
+      > &:has(> :not(footer, button, [type="hidden"])) {
       --lf-playground-gutter: 5.75rem;
     }
 
@@ -937,12 +943,6 @@ lf-playground[controls="rail"] {
     }
     & > :not(form, [data-lf-gen]) ~ :not(form, [data-lf-gen]) {
       margin-block-start: var(--lf-sp-3);
-    }
-    /* With no heading, and none above it to line up with. */
-    &:not(:has(> form button:not([type="button"], [type="reset"], [commandfor])))
-      > form
-      ~ form {
-      --lf-playground-gutter: 0rem;
     }
     & > :not(form) {
       grid-column: 1;

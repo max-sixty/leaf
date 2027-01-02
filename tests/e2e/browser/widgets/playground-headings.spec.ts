@@ -81,7 +81,10 @@ ${FOOTER}</form>`,
   }
 });
 
-test("a playground that sends nothing is headed View once", async ({ page, serve }) => {
+test("a playground that sends nothing heads none of its settings", async ({
+  page,
+  serve,
+}) => {
   const served = await serve(
     playground(
       "top",
@@ -91,8 +94,9 @@ test("a playground that sends nothing is headed View once", async ({ page, serve
     ),
   );
   await openPage(page, served.url);
-  expect(await headings(page)).toEqual(["look: View"]);
-  await expect(page.getByRole("group", { name: "View", exact: true })).toHaveCount(1);
+  expect(await headings(page)).toEqual([]);
+  await expect(page.getByRole("group", { name: "Size", exact: true })).toHaveCount(1);
+  await expect(page.getByRole("group", { name: "View", exact: true })).toHaveCount(0);
 });
 
 // The headings stand in a gutter of their own, so the first setting starts level with its

@@ -5,12 +5,7 @@
  * it will once it holds a word (`read`). Both the live preview and the editing commands
  * share this reading through CodeMirror's `reading` StateField.
  */
-import {
-  EditorView,
-  Facet,
-  StateEffect,
-  StateField,
-} from "/vendor/codemirror.esm.js";
+import { EditorView, Facet, StateEffect, StateField } from "/vendor/codemirror.esm.js";
 import { leadingColumns } from "../../shared/code-hang.js";
 import { LEAF } from "../../shared/markdown-dialect.js";
 import { placedMarkdownTokens, isBlockPlacement } from "../../shared/markdown.js";

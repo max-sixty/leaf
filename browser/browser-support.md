@@ -944,6 +944,16 @@ WebKit on a Mac; Playwright's WebKit on Linux keeps the text still. Recheck on a
 page: scroll past a tall box, hide it, and read whether the text moved, with and without
 `<div style="position: fixed; left: anchor(--none, 50%)">`.
 
+### Scroll anchoring to a moving block in WebKit
+
+Where a script scrolls, reads the layout and then animates a block's `translate` with
+`overflow-anchor: none` in the same keyframes, WebKit can keep that block as the page's
+anchor and scroll by the distance it was moved. Chromium and Firefox let it go. So the
+dial's blocks glide under `overflow-anchor: none` on the dial itself
+(`packages/detail/widgets/dial.ts`, `glide`). Not reproduced on a page without Leaf.
+Recheck: put `overflowAnchor` on each block's keyframes there, and run "a turn that glides
+keeps the place in every engine" in WebKit.
+
 ### A size container's first layout in WebKit
 
 WebKit lays out an element with `container-type` once without anything in it, and then

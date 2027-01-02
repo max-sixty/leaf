@@ -410,9 +410,12 @@ export const createPanelThread = Effect.gen(function* () {
   }
 
   // The threads this panel takes by its own choice: one about the whole page, and every
-  // thread once the user has chosen the panel for threads.
-  const takes = (get: AtomRead, key: string) =>
-    !threadByKey(key, get(threadStateAtom))?.anchor || threadsInPanel(get);
+  // thread once the user has chosen the panel for threads. One whose words a revision
+  // cut is still about a passage.
+  const takes = (get: AtomRead, key: string) => {
+    const thread = threadByKey(key, get(threadStateAtom));
+    return !(thread?.anchor ?? thread?.root.anchor) || threadsInPanel(get);
+  };
 
   // The view's work while the panel's box stands (panel.js, `bind`), which goes
   // with the box: its head line declared its thread's own, where the panel's asks

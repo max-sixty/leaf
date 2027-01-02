@@ -47,10 +47,12 @@
    choice). A thread about the whole page always opens in the panel. A thread Leaf
    placed goes back to the page once the page can draw it, as when a wider window holds
    cards, shows the passage a narrow one hid, or the thread reopens. Where the user is in
-   the primary then, it stays there until they ask for it on the page. A card that can no
-   longer stand its thread, as on a window narrowing past cards, leaves it to the
-   primary, and a user in it goes along (features/thread-routes.js, passive moves). The
-   primary's `open(key, request)` draws the thread the reading puts in it.
+   the primary then, it stays there until they ask for it on the page. The exception is a
+   thread whose words a revision cut: once a reply gives it words on the page, it goes
+   beside them and takes the user along, unless they are writing. A card that can no longer stand its thread, as on a window narrowing
+   past cards, leaves it to the primary, and a user in it goes along
+   (features/thread-routes.js, passive moves). The primary's `open(key, request)` draws
+   the thread the reading puts in it.
 
    One thread stands open at a time, since one opening names it: a card shows only the
    thread the reading puts in it, and the panel's view only the thread the reading puts
@@ -97,6 +99,7 @@ import { currentLocationThreadId, heldThread, threadIn } from "./focus.js";
 import { surfaceFocusTarget } from "./surfaces.js";
 import { outletThreadsAtom, type CardsOffer } from "./outlets.js";
 import { replyIsEditing } from "./replies.js";
+import { writingAt } from "../editor-sessions.js";
 import { awaitsDrawing } from "../../readings/anchor-resolution.js";
 import { visibleTargetParts } from "../../readings/visible-target-parts.js";
 import { TEXT_FIELD } from "../../dom/control-selectors.js";
@@ -358,7 +361,13 @@ export const primaryTakes = (get: AtomRead, key: string) => {
   const presentation = get(primary);
   return Boolean(presentation && (presentation.takes?.(get, key) ?? true));
 };
-type Placing = { readonly asked: Asked | null; readonly drawn: ThreadDrawn | null };
+/** `lost` is whether the page has held no place for the thread since Leaf placed it in
+ *  the primary. */
+type Placing = {
+  readonly asked: Asked | null;
+  readonly drawn: ThreadDrawn | null;
+  readonly lost: boolean;
+};
 const placedIn = (
   get: AtomRead,
   asked: Asked | null,
@@ -379,12 +388,14 @@ const placedIn = (
       ? "card"
       : null;
   if (at) {
-    // A user in the primary as the page comes to draw the thread keeps it there.
+    // A user in the primary as the page comes to draw the thread keeps it there, unless
+    // the page had lost its place and they aren't writing.
     const stays =
       owner &&
       last?.asked === asked &&
       last.drawn?.at === "primary" &&
-      (!last.drawn.placed || isLocationWithin(get, owner));
+      (!last.drawn.placed ||
+        (isLocationWithin(get, owner) && (!last.lost || writingAt(get, focused(get)))));
     return { id, at: stays ? "primary" : at, placed: false };
   }
   if (last?.drawn?.id === id && get(travel.atom)?.intent()) return last.drawn;
@@ -394,7 +405,13 @@ const placedIn = (
 // new request for the page takes the thread out of the primary the user is in.
 const placingAtom = Atom.make((get): Placing => {
   const asked = get(opening.atom);
-  return { asked, drawn: placedIn(get, asked, Option.getOrNull(get.self<Placing>())) };
+  const last = Option.getOrNull(get.self<Placing>());
+  const drawn = placedIn(get, asked, last);
+  const lost = Boolean(
+    drawn?.placed &&
+    ((last?.asked === asked && last.lost) || !placedThread(get, drawn.id)?.place),
+  );
+  return { asked, drawn, lost };
 });
 const drawnAtom = Atom.make((get) => get(placingAtom).drawn).pipe(
   Atom.withEquality(sameFields),

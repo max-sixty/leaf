@@ -896,50 +896,56 @@ test("a card quotes the words a revision rewrote under its head line", async ({
   }
 });
 
-test("a thread stays by its sentence as a revision rewrites a paragraph with no id", async ({
+test("an answer comes back beside the words its reply quotes, unless the user is writing", async ({
   browser,
+  isolatedSession,
   serve,
 }) => {
-  const lead = "<p>Boats follow the tide, and the crew keep their usual hours.</p>";
+  const fares = "<p>Tickets cost four pounds.</p>";
   const said = "The ferry leaves at nine on weekdays.";
-  const now = "Boats run hourly from eight until dusk.";
-  const sailings = (words: string) =>
-    leafPage("sailings", `<h1>Sailings</h1>${lead}<p>${words}</p>${lead}`);
-  for (const [width, view] of [
-    [1440, ".lf-margin-preview"],
-    [390, ".lf-fp-view"],
-  ] as const) {
-    await test.step(`${width}px`, async () => {
-      const served = await serve(sailings(said), {
+  const merged = "One fare now covers every boat.";
+  const sailings = (body: string) =>
+    leafPage("sailings", `<h1>Sailings</h1><p>Boats follow the tide.</p>${body}`);
+  for (const writing of [false, true]) {
+    await test.step(writing ? "writing" : "reading", async () => {
+      const served = await serve(sailings(`${fares}<p>${said}</p>`), {
         events: [userComment("Is that right?", { element: null, quote: said })],
       });
+      const id = String((await served.readEvents()).at(-1)!["id"]);
       const page = await openNewPage(browser, served.baseUrl);
-      await resized(page, width, 844);
+      await resized(page, 1440, 844);
       await page.keyboard.press("t");
-      const thread = page.locator(view).locator(".lf-page-thread");
-      await expect(thread).toBeVisible();
+      const card = page.locator(".lf-margin-preview");
+      const panel = page.locator(".lf-fp-view");
+      await expect(card).toBeVisible();
+      if (writing) {
+        await page.keyboard.press("c");
+        await page.keyboard.type("And on Sundays?");
+      }
 
-      await served.publish(2, sailings(now), "Reword it");
+      await served.publish(2, sailings(`<p>${merged}</p>`), "Merge them");
       await waitForRevision(page, 2);
-      const standsByIt = async () => {
-        await expect(thread).toBeVisible();
-        await expect(page.locator(".lf-page-thread")).toHaveCount(1);
-        await expect(page.locator(view).locator(".lf-quote-label")).toContainText(
-          "Changed",
-        );
-        await rendered(page);
-        const box = (await page.locator(view).boundingBox())!;
-        const words = (await page.getByText(now).boundingBox())!;
-        expect(
-          box.x >= words.x + words.width ||
-            box.y >= words.y + words.height ||
-            box.y + box.height <= words.y,
-        ).toBe(true);
-      };
-      await standsByIt();
-      await page.reload();
-      await waitForRevision(page, 2);
-      await standsByIt();
+      await expect(panel).toBeVisible();
+      await runLeaf(
+        [
+          "thread",
+          "reply",
+          served.pageDir,
+          id,
+          "--quote",
+          merged,
+          "--done",
+          "--text",
+          "Merged.",
+        ],
+        isolatedSession.env,
+      );
+      await told(page);
+      const thread = writing ? panel : card;
+      await expect(thread).toContainText("Merged.");
+      await expect(writing ? card : panel).toBeHidden();
+      if (writing) await expect(panelField(page)).toBeFocused();
+      else await expect(card.locator(".lf-quote-label")).toContainText("Changed");
     });
   }
 });

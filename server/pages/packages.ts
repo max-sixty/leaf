@@ -174,6 +174,11 @@ export const PackageCheckResultSchema = Schema.Struct({
 });
 export type PackageCheckResult = typeof PackageCheckResultSchema.Type;
 
+export const PageLintPackagesResultSchema = Schema.Struct({
+  findings: Schema.Array(SourceFindingSchema),
+});
+export type PageLintPackagesResult = typeof PageLintPackagesResultSchema.Type;
+
 interface ShippedBrowserFacts extends BrowserLintDefaults {
   readonly runtimeProperties: PropertySet;
 }
@@ -900,16 +905,16 @@ export const cmdPackageCheck = Effect.fn("packages.cmdPackageCheck")(function* (
  * `page/widgets/*.{js,ts}` modules, leaving ordinary authored page scripts and
  * styles outside `widgets/` untouched.
  */
-export const lintPagePackages = Effect.fn("packages.lintPagePackages")(function* (
-  page: string,
+export const cmdLintPagePackages = Effect.fn("packages.cmdLintPagePackages")(function* (
+  rawPageDir: string,
 ): Effect.fn.Return<
-  ReadonlyArray<SourceFinding>,
+  PageLintPackagesResult,
   PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
-  const pageDir = yield* canonicalPath(page);
+  const pageDir = yield* canonicalPath(expandHome(rawPageDir, pathService));
   const findings: Array<SourceFinding> = [];
 
   const record = yield* readLayerRecord(pageDir).pipe(
@@ -980,7 +985,7 @@ export const lintPagePackages = Effect.fn("packages.lintPagePackages")(function*
     );
   }
 
-  return findings;
+  return { findings };
 });
 
 /**

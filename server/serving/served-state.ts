@@ -479,7 +479,7 @@ export type ServedState = typeof ServedState.Type;
 
 // --- Delta patches, endpoint responses, drafts, and neighbor listings ---
 
-export type ServedChange =
+type ServedChange =
   | { readonly at: ReadonlyArray<string>; readonly value: unknown }
   | { readonly at: ReadonlyArray<string> }
   | {

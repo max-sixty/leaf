@@ -46,8 +46,7 @@ import { handOn } from "./answers";
 import { bindConnection, ConnectionHttpClient, fetchConnection } from "./connections";
 import { decodeJsonSchema, readJsonObject } from "./context";
 import { composeDocument, rebaseCss } from "./delivery";
-import { REMEMBERED, makeDeltaStore } from "./delta";
-import type { ServedChange } from "./served-state";
+import { REMEMBERED, type DeltaPatchOp, makeDeltaStore } from "./delta";
 import { writeDraft } from "./drafts";
 import { acceptEvent } from "./event-endpoint";
 import { readAndTell, startHandoffPass, untold } from "./handoff";
@@ -211,7 +210,7 @@ describe("server/serving/delta", () => {
     });
     expect(second["since"]).toEqual({ key: key1 });
     expect(second["events"]).toEqual([{ id: "e2", seq: 2 }]);
-    const patch = second["patch"] as ReadonlyArray<ServedChange>;
+    const patch = second["patch"] as ReadonlyArray<DeltaPatchOp>;
     expect(
       patch.some(
         (op) => op.at.join(".") === "browser.flag" && "value" in op && op.value === 0,

@@ -159,6 +159,7 @@
      choice). What frames a page shows which side has them, and the panel's key hints hide
      while the page can't take them. */
   .lf-fp-card {
+    position: relative;
     --lf-fp-card-headroom: max(
       var(--lf-floating-row),
       calc(var(--lf-fp-room) - 2 * var(--lf-fp-gap) - var(--lf-fp-peek-room))
@@ -215,7 +216,7 @@
   }
   /* A panel that grows down keeps its top edge fixed as its height changes, so controls
      and row stay stationary while switching views. */
-  .lf-floating-panel[data-lf-flipped] :is(.lf-fp-card, .lf-fp-inner) {
+  .lf-floating-panel[data-lf-flipped] :is(.lf-fp-card, .lf-fp-inner, .lf-fp-closing) {
     justify-content: flex-start;
   }
   /* The panel's presses wear their roles' faces (controls.css), as every surface's
@@ -263,7 +264,8 @@
      read as the view's last row while the line stood above the controls instead. The
      user chose the line here; rejected: a second line above the
      field, which stacked three in the menu's foot. */
-  .lf-floating-panel[data-lf-open] .lf-fp-row {
+  .lf-floating-panel[data-lf-open] .lf-fp-row,
+  .lf-fp-closing + .lf-fp-inner > .lf-fp-row {
     background: linear-gradient(var(--lf-fp-faint), var(--lf-fp-faint)) top center /
       calc(100% - 2 * var(--lf-fp-text-edge)) 1px no-repeat;
   }
@@ -1186,11 +1188,21 @@
     --lf-fp-left: calc(
       100% - var(--lf-fp-folded) - var(--lf-floating-gap) - var(--lf-safe-right)
     );
-    .lf-fp-field,
+    &:not([data-lf-expand-motion]) .lf-fp-field,
     .lf-fp-expand,
-    .lf-fp-exit,
-    .lf-fp-opened {
+    .lf-fp-row > .lf-fp-exit {
       display: none;
+    }
+    /* Folding, the field stands on over the room beside the icon's tile, its words clear
+       of the card's edge by the row's padding, until the card has closed over it. */
+    .lf-fp-row {
+      position: static;
+    }
+    .lf-fp-field {
+      position: absolute;
+      inset-block: 0 var(--lf-thread-pad);
+      inset-inline: var(--lf-thread-pad) var(--lf-fp-folded);
+      overflow: clip;
     }
     /* The icon keeps its face and status marks through the move. The card supplies
        the folded surround; the button's hit area still reaches every edge of it.
@@ -1301,8 +1313,24 @@
   .lf-fp-opened > :not(.lf-fp-stage) {
     flex-shrink: 0;
   }
-  .lf-floating-panel:not([data-lf-open]) .lf-fp-opened {
+  .lf-floating-panel:not([data-lf-open]) .lf-fp-inner > .lf-fp-opened {
     display: none;
+  }
+  /* What a view held as it closed, over the row until the box has closed over it, the box
+     clipping it itself, since the folding card clips nothing (panel/box-motion.ts). */
+  .lf-fp-closing {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    overflow: clip;
+    border-radius: inherit;
+  }
+  /* A page draft taller than the reply it takes the place of covers the view's foot. */
+  .lf-fp-closing + .lf-fp-inner > .lf-fp-row {
+    background-color: var(--lf-fp-surface);
+    border-radius: var(--lf-r-l);
   }
   /* The head line, over what the view holds, in two parts (panel/panel.js,
      **Opened**): the view's name, after a ‹ alone at the line's start where there is a

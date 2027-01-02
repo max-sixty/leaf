@@ -147,8 +147,11 @@ and scripts in `page/`, linked as `/page/styles.css`, so later edits stay focuse
   `<pre>` with `&`, `<`, and `>` escaped. Use `<pre>` inside thread replies or when the
   text contains `</script>`.
 - Put prose the user will send elsewhere, such as an email or team message, in an editable
-  draft on the page—even when asked in a thread—so there is one canonical copy to edit and
-  link to.
+  draft on the page—even when asked in a thread—so there is one copy to edit and link to.
+  Once you hand it over they may send it without telling you, and the draft is then the
+  record of what its readers were told. So change its words only when the user asks. When
+  the facts move on, keep it on the page, labeled with when you wrote it, and put what its
+  readers now need to hear in a new draft that says what changed.
 - Wrap wide drawings, pictures, videos, or timelines in `.lf-scroll`. On unthemed pages,
   wrap wide `<table>`s too; themed tables scroll automatically.
 

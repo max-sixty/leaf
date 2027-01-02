@@ -1,0 +1,123 @@
+// A talk's slides, one at a time: slides.md says what markup this expects.
+import { afterPresentation, Focus } from "/runtime/leaf.js";
+import { nextFrame } from "/runtime/lib/frame-pass.js";
+
+const talk = () => document.getElementById("talk");
+const slides = () => [...talk().querySelectorAll(":scope > section")];
+const presenting = () => document.fullscreenElement === talk();
+let order = [];
+let shown = sessionStorage.getItem("talk-slide");
+let notes = true;
+let started = 0;
+let laid = false;
+let revision = 0;
+function write(id, text) {
+  const node = document.getElementById(id);
+  if (node.textContent !== text) node.textContent = text;
+}
+
+function draw() {
+  const ids = slides().map((slide) => slide.id);
+  // A cut slide gives way to the one that came after it.
+  if (!ids.includes(shown))
+    shown =
+      order.slice(order.indexOf(shown) + 1).find((id) => ids.includes(id)) ??
+      ids.at(order.length ? -1 : 0);
+  order = ids;
+  for (const slide of slides()) {
+    slide.toggleAttribute("inert", slide.id !== shown && !laid);
+    if (slide.id === shown || !laid) slide.removeAttribute("hidden");
+    else if (!slide.hidden) slide.setAttribute("hidden", "until-found");
+  }
+  talk().toggleAttribute("data-bare", !notes);
+  write("talk-count", `${ids.indexOf(shown) + 1} of ${ids.length}`);
+  sessionStorage.setItem("talk-slide", shown);
+  tick();
+}
+// The time since Present, and when the plan leaves the slide shown.
+function tick() {
+  const clock = (seconds) =>
+    `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
+  const planned = slides()
+    .slice(0, order.indexOf(shown) + 1)
+    .reduce((sum, slide) => sum + Number(slide.dataset.minutes ?? 0), 0);
+  const spent = clock((Date.now() - started) / 1000);
+  const plan = planned ? `, move on by ${clock(planned * 60)}` : "";
+  write("talk-clock", presenting() ? spent + plan : "");
+}
+setInterval(tick, 1000);
+
+// A chart draws once it has a box on screen, and would print blank from a slide that
+// never had one. So each revision's slides are laid out, out of sight, until what they
+// hold has drawn. One that holds more than fits is reported then, and hidden.
+async function layOut() {
+  const of = ++revision;
+  const frame = () => new Promise(nextFrame);
+  await afterPresentation(async () => {
+    await frame();
+    do await frame();
+    while (talk().querySelector('[aria-busy="true"]'));
+  });
+  if (of !== revision) return;
+  for (const slide of slides()) {
+    const aside = slide.querySelector(":scope > aside");
+    if (aside) aside.style.display = "none";
+    if (slide.scrollHeight > slide.clientHeight + 1)
+      reportError(
+        new Error(
+          `Slide ${slide.id} needs ${slide.scrollHeight}px of its ${slide.clientHeight}px: full screen and paper cut off the rest`,
+        ),
+      );
+    if (aside) aside.style.display = "";
+  }
+  laid = true;
+  draw();
+}
+document.addEventListener("lf-page-interface", () => {
+  laid = false;
+  draw();
+  layOut();
+});
+document.body.addEventListener("beforematch", ({ target }) => {
+  const slide = target.closest("#talk > section");
+  if (!slide) return;
+  shown = slide.id;
+  draw();
+});
+
+const acts = {
+  back: () => (shown = order[order.indexOf(shown) - 1] ?? shown),
+  next: () => (shown = order[order.indexOf(shown) + 1] ?? shown),
+  notes: () => (notes = !notes),
+  present() {
+    started = Date.now();
+    talk().requestFullscreen();
+  },
+};
+function act(name) {
+  acts[name]();
+  draw();
+}
+document.body.addEventListener("click", ({ target }) => {
+  const name = target.closest("#talk [data-talk]")?.dataset.talk;
+  if (!name) return;
+  // So that the next Space turns the slide, and doesn't press the button again.
+  Focus.to(talk(), "move");
+  act(name);
+});
+// Keys typed in a field, Leaf's comment box included, are never the talk's.
+document.body.addEventListener("keydown", (event) => {
+  const { target, key } = event;
+  if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+  if (target !== document.body && !target.closest("#talk")) return;
+  if (target.closest("input, textarea, select, [contenteditable]")) return;
+  if (key === " " && target.closest("button")) return;
+  const keys = (arrow, ...others) =>
+    key === arrow || (presenting() && others.includes(key));
+  if (keys("ArrowRight", "ArrowDown", "PageDown", " ")) act("next");
+  else if (keys("ArrowLeft", "ArrowUp", "PageUp")) act("back");
+  else if (presenting() && key === "n") act("notes");
+  // In full screen, Leaf's own keys would open what the screen hides.
+  else if (!presenting() || key.length > 1) return;
+  event.preventDefault();
+});

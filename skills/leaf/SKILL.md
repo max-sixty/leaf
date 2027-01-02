@@ -293,6 +293,7 @@ while its full text is still in context—memories and compaction summaries drop
 - `references/page-behavior.md`: before adding scripts, non-CSS files under `page/`,
   `page/registry.json`, or external-origin assets.
 - `references/live-samples.md`: before embedding a live Leaf page inside a page or thread.
+- `references/slides.md`: for a talk or slides, before writing them.
 
 ### Continue after input
 

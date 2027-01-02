@@ -41,6 +41,8 @@ export default {
     // The in-page modules, whose exports `inPage` calls by name (dev/in_page/AGENTS.md).
     "{tests,dev}/in_page/*.ts",
     "examples/**/*.js",
+    // Scripts that a guide has a page copy.
+    "skills/**/*.js",
     // Programs Node, Bun, the Workers runtime and the harnesses run.
     "tests/runtime/*.test.mjs",
     // What Bun preloads for each of them (`.config/bunfig.runtime.toml`).

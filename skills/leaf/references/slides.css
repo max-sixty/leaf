@@ -1,0 +1,186 @@
+/* The look slides.md describes: copy it beside slides.js. */
+/* A slide is laid out at 1280 by 720 pixels and scaled to its room, so that it breaks its
+ * lines in the same places on the page, in full screen and on paper. `atan2` takes two
+ * lengths and `tan` gives their ratio as a number, which `calc` can't yet do in every
+ * browser. */
+@property --slide-scale {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 1;
+}
+#talk {
+  --slide-notes: 0px;
+  container-type: inline-size;
+  display: block;
+  max-inline-size: max(20rem, (100dvh - 10rem) * 16 / 9);
+  margin: var(--talk-gap, 1rem) auto;
+
+  &:has(> section > aside) {
+    --slide-notes: 8rem;
+  }
+  & > section {
+    box-sizing: border-box;
+    /* The margins of what it holds stay in it, and no sheet of paper cuts it. */
+    contain: layout;
+    font-family: var(--lf-sans);
+    background: var(--lf-paper);
+  }
+}
+#talk > .talk-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--lf-sp-2);
+  padding-block: var(--lf-sp-1);
+  font: var(--lf-font-small);
+  color: var(--lf-muted);
+  & > [role="status"] {
+    flex: 1;
+  }
+}
+@media screen {
+  #talk > section {
+    inline-size: 100cqi;
+    outline: 1px solid var(--lf-rule);
+
+    /* Laid out for its chart to draw, and not yet hidden (slides.js). */
+    &[inert] {
+      position: fixed;
+      inset: 0 auto auto 0;
+      visibility: hidden;
+    }
+  }
+  @container (width >= 40rem) {
+    #talk > section {
+      --slide-scale: tan(atan2(100cqi, 1280px));
+      position: relative;
+      inline-size: 1280px;
+      block-size: 720px;
+      /* The room the slide takes is the room it is drawn in, with its notes below. */
+      margin-block: 0 calc(720px * (var(--slide-scale) - 1) + var(--slide-notes));
+      margin-inline: 0 calc(1280px * (var(--slide-scale) - 1));
+      transform-origin: 0 0;
+      scale: var(--slide-scale);
+
+      /* The notes keep the page's own size. */
+      & > aside {
+        position: absolute;
+        inset: 100% auto auto 0;
+        box-sizing: border-box;
+        inline-size: calc(100% * var(--slide-scale));
+        block-size: var(--slide-notes);
+        overflow-y: auto;
+        transform-origin: 0 0;
+        scale: calc(1 / var(--slide-scale));
+      }
+    }
+  }
+  #talk > section > aside {
+    padding-block: var(--lf-sp-3);
+    font: var(--lf-font-ui);
+    color: var(--lf-muted);
+  }
+  #talk:not(:fullscreen) > .talk-bar > :is(#talk-clock, [data-talk="notes"]),
+  #talk:fullscreen > .talk-bar > [data-talk="present"] {
+    display: none;
+  }
+  /* The notes stand beside the slide, and the bar below. With the notes hidden, the slide
+   * has the screen, and the bar shows under the pointer. */
+  #talk:fullscreen {
+    --side: min(24rem, 30vw);
+    --bar: 3rem;
+    max-inline-size: none;
+    margin: 0;
+    background: var(--lf-paper);
+    outline: none;
+
+    &[data-bare] {
+      --side: 0px;
+      --bar: 0px;
+    }
+    & > .talk-bar {
+      position: absolute;
+      inset: auto 0 0;
+      z-index: 1;
+      box-sizing: border-box;
+      block-size: 3rem;
+      padding-inline: var(--lf-sp-3);
+      border-block-start: 1px solid var(--lf-rule);
+      background: var(--lf-paper);
+      font-size: 1rem;
+    }
+    &[data-bare] > .talk-bar:not(:hover, :focus-within) {
+      opacity: 0;
+    }
+    & > section {
+      --slide-scale: min(
+        tan(atan2(100vw - var(--side), 1280px)),
+        tan(atan2(100vh - var(--bar), 720px))
+      );
+      position: absolute;
+      inset: calc((100vh - var(--bar)) / 2) auto auto calc((100vw - var(--side)) / 2);
+      inline-size: 1280px;
+      block-size: 720px;
+      margin: 0;
+      transform-origin: 0 0;
+      scale: var(--slide-scale);
+      translate: calc(-640px * var(--slide-scale)) calc(-360px * var(--slide-scale));
+      outline: none;
+
+      & > aside {
+        position: absolute;
+        inset: 50% auto auto 100%;
+        box-sizing: border-box;
+        inline-size: var(--side);
+        block-size: calc(100vh - var(--bar));
+        padding: var(--lf-sp-3);
+        overflow-y: auto;
+        transform-origin: 0 0;
+        scale: calc(1 / var(--slide-scale));
+        translate: 0 calc(-50% / var(--slide-scale));
+        border-inline-start: 1px solid var(--lf-rule);
+        background: var(--lf-paper);
+        font-size: 1.25rem;
+      }
+    }
+    &[data-bare] > section {
+      overflow: clip;
+
+      & > aside {
+        display: none;
+      }
+    }
+  }
+}
+@page talk-slide {
+  size: 1280px 720px;
+  margin: 0;
+}
+@media print {
+  /* A slide fills its paper, so the boxes around it give up the room they keep. */
+  :is(html, body, main, div):has(#talk) {
+    max-inline-size: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  #talk {
+    container-type: normal;
+    max-inline-size: none;
+    margin: 0;
+    outline: none;
+    & > .talk-bar {
+      display: none;
+    }
+    & > section {
+      page: talk-slide;
+      content-visibility: visible;
+      break-before: page;
+      inline-size: 1280px;
+      block-size: 720px;
+      overflow: clip;
+      print-color-adjust: exact;
+      & > aside {
+        display: none;
+      }
+    }
+  }
+}

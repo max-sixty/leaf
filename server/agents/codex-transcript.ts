@@ -44,6 +44,7 @@ const decodeTurnEvent = Schema.decodeUnknownOption(
 interface TurnEvent {
   readonly turn: string;
   readonly starts: boolean;
+  readonly cut: boolean;
   readonly at: DateTime.Utc;
 }
 
@@ -54,7 +55,14 @@ const turnEvents = (records: ReadonlyArray<unknown>): ReadonlyArray<TurnEvent> =
     const at = parseRfc3339Utc(event.value.timestamp);
     if (Option.isNone(at)) return [];
     const { type, turn_id } = event.value.payload;
-    return [{ turn: turn_id, starts: type === "task_started", at: at.value }];
+    return [
+      {
+        turn: turn_id,
+        starts: type === "task_started",
+        cut: type === "turn_aborted",
+        at: at.value,
+      },
+    ];
   });
 
 interface CodexTurns {
@@ -64,22 +72,26 @@ interface CodexTurns {
   readonly turn: string | null;
   readonly openedAt: DateTime.Utc | null;
   readonly closedAt: DateTime.Utc | null;
+  /** Whether Codex says the turn was aborted rather than completed. */
+  readonly cut: boolean;
 }
 
 const foldTurns = (turns: CodexTurns, events: ReadonlyArray<TurnEvent>): CodexTurns => {
   const started = new Set(turns.started);
-  let { turn, openedAt, closedAt } = turns;
+  let { turn, openedAt, closedAt, cut } = turns;
   for (const event of events) {
     if (event.starts) {
       started.add(event.turn);
       turn = event.turn;
       openedAt = event.at;
       closedAt = null;
+      cut = false;
     } else if (event.turn === turn) {
       closedAt = event.at;
+      cut = event.cut;
     }
   }
-  return { sessionId: turns.sessionId, started, turn, openedAt, closedAt };
+  return { sessionId: turns.sessionId, started, turn, openedAt, closedAt, cut };
 };
 
 const BLOCK_BYTES = 256 * 1024;
@@ -179,6 +191,7 @@ export const makeCodexTranscripts = (fs: FileSystem.FileSystem) => {
           turn: null,
           openedAt: null,
           closedAt: null,
+          cut: false,
         },
         events,
       );

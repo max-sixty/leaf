@@ -107,7 +107,7 @@ import {
   hasLandmark,
   leftPlace,
   pageReadingBlock,
-  passageUndrawn,
+  placeUndrawn,
   placeNode,
   placeOffset,
   pointedPassage,
@@ -405,6 +405,10 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
     });
   }
 
+  // Ends the wait for what the last revision has yet to draw. The next one starts from where
+  // the reader has been since, rather than from what an earlier one took away. An arrival's
+  // wait goes on, since a revision can land before the page's script has drawn at all.
+  let endRevisionWait = () => {};
   // The view a revision restores, with the passage the user is at, and whether what they
   // are at is the control they last pressed, as where their pointer still rests on Send.
   // No record says whether a key pressed the control holding focus, so it counts as pressed.
@@ -432,10 +436,16 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
     currentIntent: UserIntent,
     restoreFocus: () => void,
   ) {
+    endRevisionWait();
     const folded = pointed && foldedPassage(pointed);
     const ended = () =>
       questionAt(get, folded!.widget ?? folded!.words)?.state === "ended";
-    if (!folded || (onPressed && ended())) return restoreView(view, currentIntent);
+    if (!folded || (onPressed && ended())) {
+      // Words a revision took out may never come back, so only a section is waited for.
+      if (view.page?.quote) restoreView(view, currentIntent);
+      else endRevisionWait = restoreOnceDrawn(view, currentIntent);
+      return;
+    }
     const reading = { ...view, page: pointed };
     const shown = folded.words && reveal(folded.words, currentIntent);
     currentIntent.handoff(restoreFocus);
@@ -446,24 +456,28 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
     else return;
     if (!currentIntent()) return;
     currentIntent.handoff(restoreFocus);
-    restoreOnceDrawn(reading, currentIntent);
+    endRevisionWait = restoreOnceDrawn(reading, currentIntent);
   }
 
-  // An arrival's view can name words the page's own script has yet to draw, as one that
-  // fetches its data first does. Each change of the page's size until they stand looks
-  // for them, and the reader's own input ends the wait.
+  // A view can name words or a section the page's own script has yet to draw, as one that
+  // fetches its data first does, or a section still too short to hold the place, as an empty
+  // diagram's is, whose drawing anchoring would follow down the page. Each change of the
+  // page's size until it stands looks for it, and the reader's own input ends the wait, as
+  // does what it returns.
   function restoreOnceDrawn(view: CapturedView, currentIntent: UserIntent) {
     restoreView(view, currentIntent);
     const { page } = view;
-    const undrawn = () => currentIntent() && page && passageUndrawn(page);
-    if (!undrawn()) return;
+    const undrawn = () => currentIntent() && page && placeUndrawn(page);
+    if (!undrawn()) return () => {};
     const drawing = sizeObserver(() => {
       if (undrawn()) return;
       drawing.disconnect();
       if (currentIntent()) restoreView(view, currentIntent);
     });
     drawing.observe(pageDocument());
-    whileOpen(() => drawing.disconnect());
+    const end = () => drawing.disconnect();
+    whileOpen(end);
+    return end;
   }
 
   // A whole view's restore puts back the region the user works first, so that a box two

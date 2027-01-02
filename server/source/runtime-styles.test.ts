@@ -1363,7 +1363,7 @@ describe("source/runtime-styles (stylesheets, faces, marks, delivery markers, an
           "interaction-log.js": 1,
           "block-controls.js": 1,
           "controls.js": 2,
-          "field-keys.js": 2,
+          "field-keys.js": 3,
           "command-reference.js": 1,
           "panel-view.js": 1,
           "media.js": 1,

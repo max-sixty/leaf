@@ -53,6 +53,7 @@ import {
   drawnFrom,
   heldSecret,
   onPress,
+  reveal,
   passageText as wordsOf,
 } from "/runtime/leaf.js";
 import type { LfPlayground } from "../registry.js";
@@ -1045,19 +1046,26 @@ const reading = (
             event.preventDefault();
             if (pressed === "told") return;
             pressed = "told";
-            Focus.to(field, "press");
-            const at = fieldWords(field);
-            const words = document.querySelector(at) ?? field;
-            // The browser's own scroll to the field would be undone, as Leaf keeps the
-            // button where it was pressed (readings/user-place.ts, `holdSetting`).
-            if (!alreadyShown(words))
-              scrollIntoView(words, { block: "center", walk: true });
             const { valueMissing, customError } = field.validity;
             const says =
               valueMissing && !customError
                 ? "Needs an answer"
                 : field.validationMessage;
-            send(Message.HeldBack({ held: { says, at } }));
+            // A field in a closed fold or tab takes no focus, and no browser opens it.
+            reveal(field, () => {
+              Focus.to(field, "press");
+              const at = fieldWords(field);
+              send(Message.HeldBack({ held: { says, at } }));
+              // Leaf keeps the button where it was pressed (readings/user-place.ts,
+              // `holdSetting`), which undoes the browser's own scroll to the field, and
+              // moves the page where a fold opened above the button. So whether the
+              // field shows is read after that.
+              nextRender(() => {
+                const words = document.querySelector(at) ?? field;
+                if (!alreadyShown(words))
+                  scrollIntoView(words, { block: "center", walk: true });
+              });
+            });
           },
           true,
         );

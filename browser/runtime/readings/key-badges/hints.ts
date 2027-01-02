@@ -47,7 +47,6 @@ import {
   bindingEnabled,
   bindingEnabledFor,
   quickShortcutsAtom,
-  spell,
 } from "../../dom/keyboard/bindings.js";
 import { runsIf, type KeyRow } from "../../dom/keyboard/key-reading.js";
 import { sayKeys } from "../../dom/keyboard/shown-keys.js";
@@ -71,7 +70,7 @@ import { createStateAtom, readAtom, type AtomRead } from "../../base/state-atom.
 import { keyWords, leafText, wordsText, type WordPart } from "../../base/voice.js";
 import {
   KeySequence,
-  keySequenceModel,
+  bindingStep,
   progressSteps,
 } from "../../dom/keyboard/key-sequence.js";
 import { clamp, overlapsAcross } from "../../lib/rect.js";
@@ -418,9 +417,8 @@ const HintChipFace = Schema.Struct({
   shows: Schema.Boolean,
 });
 type HintChipProps = typeof HintChipFace.Type;
-const ENTER = { text: spell("Enter"), keys: [spell("Enter")], spoken: "Enter" };
-const TAKE = keySequenceModel([{ ...ENTER, state: "neutral" }]);
-const TAKEN = keySequenceModel([{ ...ENTER, state: "pressed" }]);
+const TAKE = bindingStep(["Enter"]);
+const TAKEN = { ...TAKE, state: "pressed" } as const;
 const hintChip = (h: Html.H<never>, face: HintChipProps) => {
   const { code, typed, current, native, className, inside, marks, shows } = face;
   const chip = native
@@ -438,12 +436,7 @@ const hintChip = (h: Html.H<never>, face: HintChipProps) => {
         .attrs(marks);
   return chip
     .style({ visibility: shows ? undefined : "hidden" })
-    .children(
-      KeySequence(
-        h,
-        native ? TAKE : keySequenceModel(progressSteps([...code], [...typed])),
-      ),
-    );
+    .children(KeySequence(h, native ? [TAKE] : progressSteps([...code], [...typed])));
 };
 
 // What a caller says of each member's chip: the key that keeps its seat from one
@@ -886,10 +879,8 @@ export const hintChips = <C extends { code: string }, I>(
                   KeySequence(
                     h,
                     taken.native
-                      ? TAKEN
-                      : keySequenceModel(
-                          progressSteps([...taken.code], [...taken.code]),
-                        ),
+                      ? [TAKEN]
+                      : progressSteps([...taken.code], [...taken.code]),
                   ),
                 )
             : null,

@@ -24,7 +24,6 @@
     );
     --lf-fp-ring: color-mix(in srgb, var(--lf-ink) 34%, transparent);
     --lf-fp-faint: color-mix(in srgb, var(--lf-ink) 8%, transparent);
-    --lf-fp-hover: color-mix(in srgb, var(--lf-ink) 5%, transparent);
     /* What the panel raises, its corner marks and attached pictures, meets its ground
        (controls.css, `data-lf-corner`; response.css, `.lf-compose-media`). */
     --lf-surface: var(--lf-fp-surface);

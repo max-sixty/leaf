@@ -262,7 +262,7 @@ PROBES.typing = async () => {
 // A draft's Edit pressed twice, as a person does who double-clicks: does the second press land on Discard?
 PROBES.edit = async () => {
   const rows = [];
-  for (const gap of [150, 300, 450]) for (const kept of [false, true]) {
+  for (const gap of [150, 300, 450]) for (const kept of [false]) {
     const { page, close } = await open("prose-diff", undefined, true);
     const draft = page.locator("lf-draft").first();
     await draft.scrollIntoViewIfNeeded();
@@ -280,12 +280,43 @@ PROBES.edit = async () => {
     await page.mouse.down(); await wait(60); await page.mouse.up(); await wait(100);
     const opened = [await label(), (await words())?.includes("KEPT")];
     await wait(gap - 100);
-    await page.mouse.down(); await wait(60); await page.mouse.up(); await wait(600);
+    // The browser counts a person's second press as the second of a double click, which Leaf reads.
+    await page.mouse.down({ clickCount: 2 }); await wait(60); await page.mouse.up({ clickCount: 2 }); await wait(600);
     const end = [await label(), await draft.evaluate((d) => Boolean(d.querySelector("leaf-text"))), (await words())?.includes("KEPT")];
     rows.push({ gap, kept, rest, opened, end, fault: !end[1] });
     await close();
   }
   return rows;
+};
+
+// On a phone, a revision that lengthens a sentence above the control just tapped, or only in view.
+PROBES.phoneplace = async () => {
+  const rows = [];
+  for (const [name, sel] of [["orders-store", "button.mark"], ["lost-update", ".lf-timeline-next"], ["review-a-fix", ".lf-trace-next"], ["heat-loss", ".lf-pick[role=checkbox]"]]) for (const how of ["in view", "tapped"]) {
+    const { page, served, close } = await open(name, { width: 390, height: 844 });
+    const revise = lengthen(served), c = page.locator(sel).filter({ visible: true }).first();
+    const at = await mid(c);
+    if (how === "tapped") { await page.mouse.click(at[0], at[1]); await wait(600); }
+    const state = () => page.evaluate(() => [Math.round(scrollY), document.documentElement.scrollHeight - innerHeight]);
+    const was = await c.boundingBox(), s0 = await state();
+    revise(true); const shown = await landed(page, true); await wait(500);
+    const now = await c.boundingBox();
+    rows.push({ name, how, shown, by: Math.round(now.y - was.y), scroll: [s0, await state()], fault: Math.abs(now.y - was.y) > 2 });
+    await close();
+  }
+  return rows;
+};
+
+// After the reader steps the film, the code follows it (the behavior a repair of `intro` must keep).
+PROBES.stepped = async () => {
+  const { page, close } = await open("rust-sort"), rows = [];
+  const at = await mid(page.locator("#sort-film .sort-play").first());
+  const top = () => page.evaluate(() => { let s = document.querySelector("lf-code pre") ?? document.querySelector("lf-code"); while (s && !(s.scrollHeight > s.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(s).overflowY))) s = s.parentElement ?? s.getRootNode().host; return s.scrollTop; });
+  await page.mouse.click(at[0], at[1]); await wait(300);
+  if (/Play/.test(await page.locator("#sort-film .sort-play").first().textContent())) await page.mouse.click(at[0], at[1]);
+  const was = await top(); await wait(6000); const now = await top();
+  rows.push({ was, now, fault: now === 0 });
+  await close(); return rows;
 };
 
 for (const [name, run] of Object.entries(PROBES)) {

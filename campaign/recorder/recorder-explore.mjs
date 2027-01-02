@@ -8,7 +8,7 @@
 // It serves each page from the checkout with the test harness, so it is also the page's
 // agent: a reply, or a revision of a sentence near the page's top, lands while the
 // button is down. One process takes its pages in turn; run several for several pages.
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { install } from "./in-page-explore.mjs";
 import { judge } from "./judge-explore.mjs";
@@ -20,6 +20,8 @@ const [OUT, ...PAGES] = args.filter((a) => !a.startsWith("--"));
 const ENGINE = opt("browser", "chromium");
 const ROUTE = opt("route", "mouse");
 const PER = Number(opt("per", 2));
+// `--rest=DIR` presses only the kinds of control that DIR's run of the same page left for want of time.
+const REST = opt("rest");
 const ONLY = opt("only") ? new RegExp(opt("only"), "i") : null;
 const ACTS = opt("acts")?.split(",");
 const HOLD = Number(opt("hold", 650));
@@ -247,9 +249,12 @@ async function onePage(name, report, strips, tag) {
     } else await sleep(450);
   };
 
+  const before = REST && path.join(REST, `${name}.${ENGINE}.${ROUTE}.json`);
+  const done = new Set(before && existsSync(before) ? JSON.parse(readFileSync(before, "utf8")).acts.map((a) => a.kind) : []);
   const from = Date.now();
   while (queue.length && Date.now() - from < BUDGET) {
     const ctl = queue.shift();
+    if (done.has(ctl.kind) && !(ctl.opens && ways.get(ctl.key).length < 2)) continue;
     try {
       let at = await go(ctl);
       if (at.gone || at.x === undefined) at = await afresh(ctl);
@@ -257,10 +262,11 @@ async function onePage(name, report, strips, tag) {
         report.skipped.push({ key: ctl.key, kind: ctl.kind, name: ctl.name, ...at });
         continue;
       }
-      report.controls++;
+      if (!done.has(ctl.kind)) report.controls++;
       const first = report.acts.findIndex((a) => a.kind === ctl.kind) < 0;
       const away = ctl.href && !ctl.href.startsWith("#");
-      if (ROUTE === "keys") await byKeys(ctl, first, away);
+      if (done.has(ctl.kind)) void 0;
+      else if (ROUTE === "keys") await byKeys(ctl, first, away);
       else await byPoint(ctl, at, first, away);
       if (ctl.opens && ways.get(ctl.key).length < 2) {
         await go(ctl);
@@ -278,7 +284,7 @@ async function onePage(name, report, strips, tag) {
     }
   }
   report.left = queue.map((c) => c.kind);
-  if (!ONLY) await onceEach().catch((e) => problems.push(`once: ${e}`));
+  if (!ONLY && !REST) await onceEach().catch((e) => problems.push(`once: ${e}`));
   report.problems = [...new Set(problems)];
   await page.screencast.stop().catch(() => {});
   const desk = await context.newPage();

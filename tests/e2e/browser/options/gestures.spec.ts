@@ -587,12 +587,15 @@ test(
       leafPage(
         "Plates",
         '<h1>Plates</h1><lf-group id="q"><h2>Which plates?</h2><lf-options id="plate" across multiple>' +
-          `<lf-option id="bare" label="Bare">${image(0)}</lf-option>` +
+          `<lf-option id="bare" label="Bare">${image(0)}<p hidden>Oak</p><span class="heard">Oak, bare</span></lf-option>` +
           `<lf-option id="captioned" label="Captioned"><figure>${image(1)}<figcaption>Oak, 1880</figcaption></figure></lf-option>` +
           '<lf-option id="drawn" label="Drawn"><svg viewBox="0 0 30 20" width="300" height="200" role="img" aria-label="Plan"><rect width="30" height="20" fill="teal"/></svg></lf-option>' +
           `<lf-option id="linked" label="Linked">${image(2)}<a href="#q">Source</a><details><summary>More</summary><p>Made in Hull.</p></details></lf-option>` +
           `<lf-option id="worded" label="Worded"><strong>Worded</strong>${image(3)}</lf-option>` +
           "</lf-options></lf-group>",
+        {
+          head: "<style>.heard { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }</style>",
+        },
       ),
       { files: Object.fromEntries(pictures.map((file) => [mediaPath(file), file])) },
     );

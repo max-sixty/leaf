@@ -37,7 +37,7 @@ import {
   selectionBackward,
   selectionEnds,
 } from "./native-selection.js";
-import { overCharacter } from "./geometry.js";
+import { clippedPlace, overCharacter } from "./geometry.js";
 import {
   CONTROLS,
   DIRECT_PRESSES,
@@ -292,8 +292,15 @@ export function worksInside(
 }
 
 // Whether a container holds words of its own to press: some that stand in no picture, in
-// nothing that works, and in no disclosure, whose words the user may have yet to open.
+// nothing that works, and in no disclosure, whose words the user may have yet to open. Words
+// the page hides, or clips to a pixel for a screen reader alone, can't be pressed.
 const hasOwnWords = (container: Element) => {
+  const words = document.createRange();
+  const pressable = (text: Node) => {
+    words.selectNodeContents(text);
+    const box = clippedPlace(words, new Map());
+    return !!box && box.right - box.left > 1 && box.bottom - box.top > 1;
+  };
   const texts = document.createTreeWalker(
     container,
     NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT,
@@ -306,7 +313,12 @@ const hasOwnWords = (container: Element) => {
   );
   while (texts.nextNode()) {
     const { nodeValue, parentElement } = texts.currentNode;
-    if (nodeValue!.trim() && !worksInside(parentElement!, container)) return true;
+    if (
+      nodeValue!.trim() &&
+      !worksInside(parentElement!, container) &&
+      pressable(texts.currentNode)
+    )
+      return true;
   }
   return false;
 };

@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Shared document faces</title>
+<meta name="description" content="Try the size, overlap, count and typing sign for the row of faces on a shared document, with two people and with fourteen.">
+<link rel="stylesheet" href="/page/styles.css">
+<script type="module" src="/page/faces.js"></script>
+</head>
+<body>
+<main class="layout-column">
+  <header data-width="available">
+  <h1>Faces on the shared document</h1>
+  <p id="intro">Set how the row of people who have the document open looks, then send it and I’ll build that. This document is a stand-in for yours, which I haven’t seen, and the starting settings are mine.</p>
+  </header>
+
+  <lf-playground id="faces" label="Which row of faces should I build?" controls="rail" data-width="available">
+    <form>
+      <fieldset>
+        <label id="set-size" for="size">Face size, <output for="size">32</output> px
+          <input type="range" id="size" name="size" min="24" max="48" step="2" value="32"></label>
+        <label id="set-overlap" for="overlap">Overlap, <output for="overlap">25</output>% of a face
+          <input type="range" id="overlap" name="overlap" min="0" max="60" step="5" value="25"></label>
+        <label id="set-max" for="max">Faces before the count, <output for="max">5</output>
+          <input type="range" id="max" name="max" min="2" max="12" step="1" value="5"></label>
+        <fieldset id="set-typing">
+          <legend>Someone typing</legend>
+          <label id="typing-badge"><input type="radio" name="typing" value="badge" checked><span class="mini"></span> Corner <small>A small bubble of dots on the corner of the face</small></label>
+          <label id="typing-cover"><input type="radio" name="typing" value="cover"><span class="mini"></span> Across <small>Dots across the face, which dims</small></label>
+          <label id="typing-ring"><input type="radio" name="typing" value="ring"><span class="mini"></span> Ring <small>A colored ring that pulses round the face</small></label>
+          <label id="typing-words"><input type="radio" name="typing" value="words"><span class="mini"></span> Words <small>Their name under the title, in place of “Saved”</small></label>
+        </fieldset>
+      </fieldset>
+      <footer>
+        <button>Build this row</button>
+        <button type="reset">Reset</button>
+      </footer>
+    </form>
+    <form>
+      <fieldset>
+        <fieldset id="view-typers">
+          <legend>Who is typing</legend>
+          <label><input type="radio" name="typers" value="none"> Nobody</label>
+          <label><input type="radio" name="typers" value="one" checked> One person</label>
+          <label><input type="radio" name="typers" value="several"> Several</label>
+          <label><input type="radio" name="typers" value="hidden"> Someone in the count</label>
+        </fieldset>
+        <fieldset id="view-window">
+          <legend>Window</legend>
+          <label><input type="radio" name="window" value="desktop" checked> Desktop</label>
+          <label><input type="radio" name="window" value="phone"> Phone</label>
+        </fieldset>
+      </fieldset>
+    </form>
+    <div id="stage">
+      <figure id="two" data-people="2">
+        <figcaption><strong>Two people</strong> <span class="note"></span></figcaption>
+        <div class="doc">
+          <div class="bar">
+            <div class="name"><b>Moving the Leeds office</b><span class="status"></span></div>
+            <div class="row"></div>
+            <span class="share">Share</span>
+          </div>
+          <div class="text"><p>We have the new floor from 1 March and must be out of Park Row by the 31st.</p><p>Desks move first, over one weekend. The server cupboard goes last.</p></div>
+        </div>
+      </figure>
+      <figure id="fourteen" data-people="14">
+        <figcaption><strong>Fourteen people</strong> <span class="note"></span></figcaption>
+        <div class="doc">
+          <div class="bar">
+            <div class="name"><b>Moving the Leeds office</b><span class="status"></span></div>
+            <div class="row"></div>
+            <span class="share">Share</span>
+          </div>
+          <div class="text"><p>We have the new floor from 1 March and must be out of Park Row by the 31st.</p><p>Desks move first, over one weekend. The server cupboard goes last.</p></div>
+        </div>
+      </figure>
+    </div>
+  </lf-playground>
+</main>
+</body>
+</html>

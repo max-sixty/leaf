@@ -1,0 +1,135 @@
+:root {
+  color-scheme: light dark;
+  --lf-paper: light-dark(#f3f5f7, #15181c);
+  --lf-ink: light-dark(#1d2329, #e6e9ec);
+  --lf-accent: light-dark(#2559c9, #8db0ff);
+  --doc: light-dark(#ffffff, #20252b);
+  --doc-rule: light-dark(#d5dae0, #3a424b);
+  --doc-muted: light-dark(#5b6570, #a3adb8);
+  --chip: light-dark(#dfe4ea, #3b444e);
+}
+body { background: var(--lf-paper); color: var(--lf-ink); font: 16px/1.5 var(--lf-sans); }
+h1 { font-size: 1.6rem; line-height: 1.2; margin: 0 0 .3rem; }
+#intro { margin: 0; }
+/* A phone can only show the phone layout. */
+@media (width < 640px) { #view-window { display: none; } }
+
+#stage { display: flex; flex-wrap: wrap; gap: 1.25rem; align-items: start; }
+#stage figure { margin: 0; inline-size: 100%; min-inline-size: 0; }
+#faces[data-lf-playground-field-window="phone"] #stage figure { inline-size: min(360px, 100%); }
+#stage figcaption { min-block-size: 1.5em; margin-block-end: .4rem; font-size: .9rem; }
+#faces[data-lf-playground-field-window="phone"] #stage figcaption { min-block-size: 4.5em; }
+.note { color: var(--doc-muted); }
+
+/* ---- The stand-in document ---- */
+.doc {
+  container: doc / inline-size;
+  background: var(--doc);
+  border: 1px solid var(--doc-rule);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.bar {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 16px;
+  block-size: 72px;
+  padding-inline: 20px;
+  border-block-end: 1px solid var(--doc-rule);
+}
+.name { inline-size: 190px; line-height: 1.35; }
+.name b { display: block; font-size: 15px; white-space: nowrap; }
+.status { display: block; font-size: 13px; color: var(--doc-muted); white-space: nowrap; }
+.status[data-typing] { color: var(--lf-accent); }
+.share { padding: 6px 14px; border-radius: 7px; background: var(--lf-accent); color: var(--doc); font-size: 14px; font-weight: 600; }
+.text { padding: 14px 20px; font-size: 15px; }
+.text p { margin: 0 0 .5em; max-inline-size: 60ch; }
+.text p:last-child { margin: 0; }
+@container doc (width < 540px) {
+  .bar { grid-template-columns: 1fr auto; block-size: 124px; align-content: center; row-gap: 6px; }
+  .row { grid-row: 2; grid-column: 1 / -1; block-size: 58px; }
+}
+
+/* ---- The row ---- */
+.row {
+  --size: calc(var(--lf-playground-field-size) * 1px);
+  --lap: calc(var(--size) * var(--lf-playground-field-overlap) / -100);
+  display: flex;
+  align-items: center;
+  justify-content: end;
+  min-inline-size: 0;
+}
+.face {
+  position: relative;
+  flex: none;
+  box-sizing: border-box;
+  inline-size: var(--size);
+  block-size: var(--size);
+  border-radius: 99px;
+  box-shadow: 0 0 0 2px var(--doc);
+}
+.face[hidden] { display: none; }
+.row .face + .face { margin-inline-start: var(--lap); }
+.face svg { display: block; inline-size: 100%; block-size: 100%; border-radius: 50%; }
+.count {
+  display: grid;
+  place-items: center;
+  inline-size: max-content;
+  min-inline-size: var(--size);
+  padding-inline: 4px;
+  background: var(--chip);
+  font: 600 max(11px, calc(var(--size) * .36)) / 1 var(--lf-sans);
+  font-variant-numeric: tabular-nums;
+}
+.mini { --size: 28px; --doc: var(--lf-card); display: inline-flex; align-items: center; margin-inline: 2px 6px; vertical-align: middle; }
+.mini .say { display: none; font-size: 11px; white-space: nowrap; color: var(--lf-accent); }
+
+/* ---- Someone typing ---- */
+.dots { display: none; position: absolute; align-items: center; justify-content: center; }
+.dots i {
+  inline-size: var(--dot); block-size: var(--dot);
+  border-radius: 50%; background: currentColor;
+  animation: dot 1.2s infinite ease-in-out;
+}
+.dots i:nth-child(2) { animation-delay: .16s; }
+.dots i:nth-child(3) { animation-delay: .32s; }
+@keyframes dot { 0%, 60%, 100% { opacity: .35; } 30% { opacity: 1; } }
+@keyframes ring { 50% { outline-color: color-mix(in srgb, var(--lf-accent) 35%, transparent); } }
+
+/* In front of its neighbors, so an overlap can't hide the sign. */
+.face[data-typing] { z-index: 1; }
+@container style(--lf-playground-field-typing: badge) {
+  .face[data-typing] .dots {
+    --dot: max(3px, calc(var(--size) * .09));
+    display: flex; gap: calc(var(--dot) * .6);
+    inset: auto calc(var(--size) * -.12) calc(var(--size) * -.1) auto;
+    block-size: max(12px, calc(var(--size) * .36));
+    padding-inline: calc(var(--dot) * 1.1);
+    border-radius: 99px;
+    background: var(--lf-accent); color: var(--doc);
+    box-shadow: 0 0 0 2px var(--doc);
+  }
+}
+@container style(--lf-playground-field-typing: cover) {
+  .face[data-typing] .dots {
+    --dot: max(4px, calc(var(--size) * .15));
+    display: flex; gap: calc(var(--dot) * .6);
+    inset: 0; border-radius: 99px;
+    background: rgb(16 24 36 / .66); color: #fff;
+  }
+}
+@container style(--lf-playground-field-typing: ring) {
+  .face[data-typing] {
+    outline: max(2px, calc(var(--size) * .08)) solid var(--lf-accent);
+    outline-offset: 1px;
+    animation: ring 1.6s infinite ease-in-out;
+  }
+}
+@container style(--lf-playground-field-typing: words) {
+  .mini .face { display: none; }
+  .mini .say { display: block; padding: 3px 6px; border: 1px solid var(--doc-rule); border-radius: 5px; background: var(--doc); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dots i, .face { animation: none !important; }
+}

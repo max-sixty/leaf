@@ -87,7 +87,8 @@ export const recorderLayer = Layer.effectDiscard(
         yield* Effect.promise(whenArrived);
         const { END, EventType, IncrementalSource, record, ...rrweb } =
           yield* Effect.promise(
-            (): Promise<typeof import("/vendor/rrweb-record.esm.js")> => import(address),
+            (): Promise<typeof import("/vendor/rrweb-record.esm.js")> =>
+              import(address),
           );
 
         // Each picture with what came after it, oldest first.

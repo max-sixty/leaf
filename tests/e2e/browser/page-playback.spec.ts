@@ -114,7 +114,10 @@ test(
     const alone = await (await watchedBrowser.unwatched.newContext()).newPage();
     const asked: string[] = [];
     alone.on("request", (request) => asked.push(new URL(request.url()).protocol));
-    await alone.goto(pathToFileURL(await download(page, testInfo)).href);
+    const file = await download(page, testInfo);
+    // Nothing in its styles names a file it would have to ask for.
+    expect(fs.readFileSync(file, "utf8")).not.toMatch(/url\(\\*["']?\//);
+    await alone.goto(pathToFileURL(file).href);
     await expectPlan(alone);
     await alone.getByLabel("Time").press("End");
     await expect(stageOf(alone).locator("#picture")).toHaveAttribute("src", /^data:/);

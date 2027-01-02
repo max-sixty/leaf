@@ -19,7 +19,6 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { readAtom } from "../../base/state-atom.js";
 import { asDataUrl } from "../../host/page-image.js";
 import { copyOf } from "../../host/recorder.js";
 import { buttonAttributes } from "../../lib/controls.js";
@@ -83,7 +82,10 @@ async function selfContained(events: eventWithTime[]) {
   };
   const sheets = new Map<string, Promise<string | null>>();
   const sheet = (href: string) => {
-    const read = async () => inlined(await (await fetched(href)).text(), href);
+    const read = async () => {
+      const answer = await fetched(href);
+      return inlined(await answer.text(), answer.url);
+    };
     if (!sheets.has(href))
       sheets.set(
         href,
@@ -119,19 +121,24 @@ async function selfContained(events: eventWithTime[]) {
   return events;
 }
 
+type Playback = Readonly<{ title: string; events: eventWithTime[] }>;
 const playbackAtom = Atom.make((get) => {
   const recording = get(recordingAtom);
-  return Effect.tryPromise(async () => recording && selfContained(copyOf(recording)));
+  const title = get(authoredTitleAtom);
+  return Effect.tryPromise(
+    async (): Promise<Playback | null> =>
+      recording && { title, events: await selfContained(copyOf(recording)) },
+  );
 });
 const PlaybackReading = UiAtom.share(playbackAtom, { name: "PagePlayback.reading" });
 
 const POLICY =
   "default-src 'none'; script-src 'unsafe-inline' data:; style-src 'unsafe-inline'; " +
   "img-src data:; font-src data:; media-src data:";
-const fileOf = async (events: readonly eventWithTime[]) => {
+const fileOf = async ({ title: named, events }: Playback) => {
   const module = await asDataUrl(await (await fetched(PLAYER)).blob());
   const title = document.createElement("title");
-  title.textContent = `${readAtom(authoredTitleAtom)}, ${new Date().toLocaleString()}`;
+  title.textContent = `${named}, ${new Date().toLocaleString()}`;
   // Inside a script element only a `<` can end it.
   const recording = JSON.stringify(events).replaceAll("<", "\\u003c");
   const html = `<!doctype html>
@@ -162,14 +169,14 @@ const Message = UiSchema.TaggedEnum({
   PressedDownload: {},
   Downloaded: { saved: Schema.Boolean },
 });
-const EventsSchema = objectRef<eventWithTime[]>();
+const PlaybackSchema = objectRef<Playback>();
 
 const Play = Mount.make(
   "PagePlayback.play",
-  { args: { events: EventsSchema } },
-  (box: HTMLElement, { events }) =>
+  { args: { playback: PlaybackSchema } },
+  (box: HTMLElement, { playback }) =>
     Effect.acquireRelease(
-      Effect.tryPromise(async () => (await player()).openPlayer(box, events)),
+      Effect.tryPromise(async () => (await player()).openPlayer(box, playback.events)),
       (close) => Effect.sync(close),
     ).pipe(
       Effect.match({
@@ -181,9 +188,9 @@ const Play = Mount.make(
 
 const Download = Command.make(
   "PagePlayback.download",
-  { args: { events: EventsSchema } },
-  ({ events }) =>
-    Effect.tryPromise(() => fileOf(events)).pipe(
+  { args: { playback: PlaybackSchema } },
+  ({ playback }) =>
+    Effect.tryPromise(() => fileOf(playback)).pipe(
       Effect.flatMap(HtmlFiles.download),
       Effect.match({
         onSuccess: () => Message.Downloaded({ saved: true }),
@@ -216,7 +223,7 @@ export const PagePlayback = Html.component({
       return $.model.saving || !AsyncResult.isSuccess(playback) || !playback.value
         ? $.model
         : $.evolve({ saving: true, unsaved: false }).run(
-            Download.make({ events: playback.value }),
+            Download.make({ playback: playback.value }),
           );
     },
     Downloaded: ($, { saved }) => $.evolve({ saving: false, unsaved: !saved }),
@@ -233,7 +240,7 @@ export const PagePlayback = Html.component({
         .class("lf-playback")
         // The player seats what it holds beside its controls, so all of it shows at once.
         .attr("data-lf-opening", played ? undefined : "")
-        .onMount(Play({ events: playback.value }))
+        .onMount(Play({ playback: playback.value }))
         .children(
           h.span
             .class("lf-page-view-quiet")

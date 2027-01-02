@@ -3307,7 +3307,11 @@ test("a form held back goes to the first setting without an answer and says so",
   );
   const send = btn(page, "Send it");
   const tip = page.locator(".lf-preview");
-  for (const id of ["Prints", "Maps"]) {
+  for (const [id, reducedMotion] of [
+    ["Prints", "no-preference"],
+    ["Maps", "reduce"],
+  ] as const) {
+    await page.emulateMedia({ reducedMotion });
     await send.click();
     await expect(tip).toHaveText("Needs an answer");
     await expect(tip).toBeInViewport({ ratio: 1 });
@@ -4447,6 +4451,41 @@ data-width="available"><form>${fields}<footer><button>Use these</button>
       await expect(btn(column, "Use these")).toBeFocused();
     });
 });
+
+test(
+  "Tab brings each setting of the scene out from under the choices",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const scene = rep(
+      7,
+      (n) => `<label>Scene ${n} <input name="s${n}" value="${n}"></label>`,
+    );
+    await openDoc(
+      serve,
+      page,
+      "Scene",
+      `<h1>Scene</h1><lf-playground id="p" label="Which?" controls="top"><form>
+<label>Size <input name="size"></label><button>Use this</button></form>
+<form>${scene}</form><p>Preview</p></lf-playground>${rep(20, () => "<p>After</p>")}`,
+    );
+    // The bar stands over the scene, and on a phone under it, where Tab heads.
+    for (const [width, height, key, order] of [
+      [700, 500, "Shift+Tab", [6, 5, 4, 3, 2, 1, 0]],
+      [390, 520, "Tab", [0, 1, 2, 3, 4, 5, 6]],
+    ] as const)
+      await test.step(`${width}x${height}`, async () => {
+        await resized(page, width, height);
+        await page.getByLabel(`Scene ${order[0]}`, { exact: true }).focus();
+        for (const n of order.slice(1)) {
+          await page.keyboard.press(key);
+          await scrollSettled(page);
+          const field = page.getByLabel(`Scene ${n}`, { exact: true });
+          await expect(field).toBeFocused();
+          expect(await isUncovered(field), `Scene ${n}`).toBe(true);
+        }
+      });
+  },
+);
 
 for (const [source, control] of [
   ["p-values", "#heads"],

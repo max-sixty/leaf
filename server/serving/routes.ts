@@ -26,7 +26,7 @@ import { readPageHistory } from "../source/page-history";
 import { readTurns } from "../records/turns";
 import { pageWork } from "../records/workflows";
 import { RevisionCache, latestRevision } from "../source/revisions";
-import { MEDIA_DIR, MEDIA_EXT_PATTERN, quotePath } from "../source/urls";
+import { MEDIA_DIR, MEDIA_NAME_PATTERN, quotePath } from "../source/urls";
 import {
   canonicalPath,
   isAbsentError,
@@ -113,7 +113,7 @@ const SERVED_PATH_RE = new RegExp(
     `runtime/${BROWSER_FILE_PATTERN}(?:\\.js|\\.mjs|\\.css)`,
     `widgets/${BROWSER_FILE_PATTERN}(?:\\.js|\\.mjs)`,
     `vendor/${BROWSER_FILE_PATTERN}`,
-    `${MEDIA_DIR}/[a-f0-9]{16}(?:${MEDIA_EXT_PATTERN})`,
+    `${MEDIA_DIR}/${MEDIA_NAME_PATTERN}`,
     `versions/${VERSION_DOC_RE.source.slice(1, -1)}`,
     `revisions/${REVISION_DOC_RE.source.slice(1, -1)}`,
   ].join("|")})$`,
@@ -332,12 +332,14 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
       }).pipe(catchRefused(404)),
     );
 
+    // The runtime draws the tab's icon; this answers the browser's own request for one.
+    // Firefox blocks an empty answer to a keyless request, from a sample's sandboxed tab,
+    // and warns in the console.
     yield* router.add(
       "GET",
       "/favicon.ico",
-      HttpServerResponse.empty({
-        status: 204,
-        headers: { "Content-Type": "image/x-icon" },
+      HttpServerResponse.text('<svg xmlns="http://www.w3.org/2000/svg"/>', {
+        contentType: "image/svg+xml",
       }),
     );
 
@@ -459,7 +461,7 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
       "/api/files/:name",
       Effect.gen(function* () {
         const ctx = yield* PageRequest;
-        if (!ctx.source.writable) {
+        if (!ctx.source.readsFiles) {
           return jsonFor(API_ENDPOINTS["GET /api/files/:name"].response, null);
         }
         const binding = (yield* HttpRouter.params)["name"] ?? "";
@@ -488,7 +490,8 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
       "/api/files/:name/relative",
       Effect.gen(function* () {
         const ctx = yield* PageRequest;
-        if (ctx.isSample || !ctx.keyed || !ctx.source.writable) return yield* notFound;
+        if (ctx.isSample || !ctx.keyed || !ctx.source.readsFiles)
+          return yield* notFound;
         const binding = (yield* HttpRouter.params)["name"] ?? "";
         const boundPath = (yield* boundPaths(ctx.source.pageDir)).get(binding);
         if (boundPath === undefined) return yield* notFound;

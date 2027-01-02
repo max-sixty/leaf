@@ -85,7 +85,7 @@ questions and tasks, and the lists that show them are the work lists.
 | **Work status** | The status of a piece of work: its next actor, state, reason and outcome | `WorkStatus` |
 | **Next actor** | Whose turn it is: the user's, the agent's or nobody's | `next_actor`; “Your turn”, “Waiting on me”, “Waiting on Claude” |
 | **State** | `waiting`, `running`, `stalled`, `later`, `on_hold` or `ended`; a page that owes nothing reads `idle` | `state`; “On it”, “Still to do”, “Later”, “Stopped”, “Waiting on CI” |
-| **Reason** | What the state leaves out: `awaiting_user`, `delivery_failed`, `stopped`, `quiet` or `undelivered` | `reason`; “Waiting for you in Claude”, “Not answered”, “Stopped”, “Claude went quiet”, “Still queued for Claude” |
+| **Reason** | What the state leaves out: `awaiting_user`, `refused`, `delivery_failed`, `stopped`, `quiet` or `undelivered` | `reason`; “Waiting for you in Claude”, “Refused in Claude”, “Not answered”, “Stopped”, “Claude went quiet”, “Still queued for Claude” |
 | **Outcome** | How an ended item ended: `done`, `failed` or `dropped` | `outcome` |
 | **Intervention** | What the page asks the user to do for the agent's session | `activity.intervention` (`nudge`, `reclaim`); “Won't wake Claude — ask in Claude” |
 | **Start** | The agent's word that it has an item in hand | `start`, `started_by`, `task status … running`, `--running`; “On it” |
@@ -108,7 +108,8 @@ nudges, and `server/agents/agent-context.md` every path into an agent's context.
 | **Ack** | The confirmation that a whole delivery reached the agent's context | `ack`, `cursor`, `unacknowledged`, `leaf delivery ack`, `--no-ack` |
 | **Transport** | A route that hands a delivery into a turn: a hook, a watch, `leaf wait`, Codex's adapter or a host | |
 | **Adapter** | The detached process that carries updates into one Codex session's later turns | `agents/codex-adapter.ts`, `leaf codex run` |
-| **Follower** | The process that follows a session's held pages for its hooks module | `cmdPages`, `leaf hook --pages` |
+| **Follower** | What follows a session's held pages for its hooks module | `cmdPages`, `leaf hook --pages` |
+| **Session's process** | The one process that serves a session's pages and runs its follower and watch (`server/pages/session-process.ts`) | `leaf server _session` |
 | **Wake** | A line that starts a session's next turn between turns | `agents/wake.ts` |
 | **Reminder** | A wake about what the ended turn left owed | |
 | **Nudge** | A message through the harness that wakes a session no watch follows | `input_wakes` |
@@ -180,7 +181,7 @@ protocol.
 |---|---|---|
 | **Leaf version** | The commit a Leaf runs, or its install time | `layer.producer`, `leaf --version`; “Leaf version” |
 | **Runtime** | A digest of the browser files a Leaf ships | `Leaf-Runtime`, `data-lf-runtime-identity`; “Runtime” |
-| **Page protocol** | The number of the event log's schema | `$events.protocol`; “Protocol” |
+| **Page protocol** | The semantic version of what a page saves | `$events.protocol`; “Protocol” |
 | **Event sequence** | An event's place in the page's log | `seq`, `through_seq`, `page events --after` |
 | **Data version** | A digest of what the page's data sources hold | `data.version`, `Leaf-Data-Version` |
 | **Source revision** | A digest of one data source's value | `source_revision` |
@@ -284,6 +285,8 @@ page's own boxes.
 | **Wording** | What a passage said from one revision until it was next rewritten | `PassageLife.wordings` |
 | **Unseen** | The page view of what has never been on the user's screen, and what was rewritten after it had been. It says “on your screen”, never “read” | “Unseen”; `PageUnseen`, `panel/page-views/unseen.ts` |
 | **Mark** (in Unseen) | A passage, a table's row, or all that one closed box hides, as `new`, `changed` or `seen` | “Never on your screen”, “Rewritten since”, “On your screen for 4 min”; `Mark` in `unseen-history.ts` |
+| **Playback** | The page view that draws the last half minute again, over a **strip** of what the user and Leaf did, here and in the file it downloads | “Playback”; `PagePlayback`, `panel/page-views/playback.ts` |
+| **Recording** | What Playback plays: the last half minute of what the page drew, kept in its tab. In `packages/playwright`, a trace | `Recording`, `recorderAtom` in `host/recorder.ts` |
 | **Comment box** | The box where the user writes a comment, reply or rewrite, wherever it stands | |
 | **Comment field** | The editor in every comment box, with its frame, shelf and Send | `CommentField` |
 | **Panel's comment field** | The comment field in the panel's row, for a page comment or the open thread's reply | |

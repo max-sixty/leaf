@@ -964,31 +964,28 @@ test("a thread wears a halo while the agent works, and a reply's dot on it while
     await expect(place.locator(".lf-halo")).toBeVisible();
     await expect(place.locator(".lf-unread-dot:visible")).toHaveCount(0);
   }
-  // It rests, since an animation redraws the page for as long as it runs, and breathes
-  // three times as the user comes back to the page.
-  const breaths = (returning: boolean) =>
-    page.evaluate((returning) => {
-      for (const state of returning ? ["hidden", "visible"] : []) {
-        Object.defineProperty(document, "visibilityState", {
-          configurable: true,
-          get: () => state,
-        });
-        document.dispatchEvent(new Event("visibilitychange"));
-      }
-      const halos = document
-        .getAnimations()
-        .filter((played) => (played as CSSAnimation).animationName?.endsWith("-halo"))
-        .map((played) =>
-          [
-            played.playState,
-            played.effect!.getComputedTiming().iterations,
-            played.playState === "finished" ? "" : played.currentTime,
-          ].join(" "),
+  // The halos run on for as long as the work does, all at one moment, whenever each was
+  // drawn.
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const halos = document
+          .getAnimations()
+          .filter((played) =>
+            (played as CSSAnimation).animationName?.endsWith("-halo"),
+          );
+        return (
+          halos.length > 1 &&
+          halos.every(
+            ({ effect, playState, startTime }) =>
+              playState === "running" &&
+              effect!.getComputedTiming().iterations === Infinity &&
+              startTime === halos[0]!.startTime,
+          )
         );
-      return [...new Set(halos)];
-    }, returning);
-  await expect.poll(() => breaths(false)).toEqual([expect.stringMatching(/^finished/)]);
-  expect(await breaths(true)).toEqual(["running 3 0"]);
+      }),
+    )
+    .toBe(true);
 
   // An answer that leaves more to do is still a reply, so it lights the dot.
   const { id: answer } = await served.appendEvent({

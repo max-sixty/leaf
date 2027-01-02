@@ -133,12 +133,12 @@ export const pressesOn = ({
           ),
         PressedAskAgent: ({ words }) => field.askAgent(words),
         // A version's row and its digit show it pinned; `l` opens the live latest revision
-        // from an older one, as Open latest does; Compare and `v` compare with it.
+        // from an older one, as Open latest does; Compare and `v` compare with it, and the
+        // list stays, for the user to compare with another or hide the changes again.
         PressedVersion: (version) =>
           nav.putAwayThen(() => versions.showVersion(version)),
         PressedLatest: () => nav.putAwayThen(versions.showLatest),
-        PressedCompare: ({ revision }) =>
-          nav.putAwayThen(() => versions.pressComparison(revision)),
+        PressedCompare: ({ revision }) => versions.pressComparison(revision),
         PressedError: ({ id }) => {
           const press = get(errorsAtom).find((error) => error.id === id)?.press;
           if (press) nav.putAwayThen(() => pressReading(press, get).run());
@@ -165,7 +165,6 @@ export const pressesOn = ({
         // A press on a line opens its card, or folds it; the view keeps its height where the
         // list allows (work-lists.js, `fitter`).
         ToggledItem: ({ key }) => workLists.toggleItem(key),
-        PressedComment: ({ key, target }) => workLists.comment(key, target),
         PressedShow: ({ key }) => workLists.show(key),
         PressedUndo: ({ key }) => workLists.undo(key),
 

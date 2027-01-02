@@ -18,9 +18,11 @@ import { answeredInWords, discussedBy, threadTopics } from "./questions";
 import type {
   ActivityDetailSource,
   ServedCompactActivity,
+  ServedDoing,
   ServedStallReason,
   ServedStart,
   ServedSubject,
+  ServedCall,
   ServedStep,
   ServedWorkListRow,
   ServedWorkReason,
@@ -111,6 +113,10 @@ export interface PresenceReading {
   readonly turn_opened?: string | null;
   readonly turn_closed?: string | null;
   readonly turn_cut?: boolean;
+  readonly held?: Readonly<{
+    readonly call: ServedCall;
+    readonly refused_turn?: string | null;
+  }> | null;
   readonly ended?: string | null;
   readonly handoff: Readonly<{ readonly ts?: string }>;
   readonly unanswered_wake: string | null;
@@ -118,6 +124,7 @@ export interface PresenceReading {
     readonly state: string | null;
     readonly since: string | null;
   }> | null;
+  readonly doing?: ServedDoing | null;
   readonly cursor?: number;
   readonly [key: string]: unknown;
 }
@@ -166,6 +173,7 @@ export type ServedAnswer = ServedWorkflow & {
 
 export type CanonicalActivity = ServedCompactActivity & {
   readonly detail_source: typeof ActivityDetailSource.Type;
+  readonly doing: ServedDoing | null;
   readonly workflows: ReadonlyArray<ServedWorkflow>;
   readonly own_tasks: ReadonlyArray<OwnTaskRecord>;
   readonly records: ReadonlyArray<UpdateTaskRecord>;
@@ -282,8 +290,13 @@ export const claimantTurn = (
     kind,
     since: from !== null ? DateTime.formatIsoOffset(from) : null,
   });
+  // A dialog stands whatever turn has begun or ended since: a subagent's outlasts its own.
+  const asked =
+    present.held?.refused_turn === undefined ? present.held?.call : undefined;
   const atDialog =
-    said === AWAITING_USER && isNewest(since) ? taking(AWAITING_USER, since) : null;
+    said === AWAITING_USER
+      ? { ...taking(AWAITING_USER, since), ...(asked && { call: asked }) }
+      : null;
 
   if (!turnOpen(present) || opened === null) {
     const step =
@@ -666,6 +679,25 @@ export const canonicalActivity = (
     }
   }
 
+  // A call the harness refused is said on what its turn took in or started and still owes.
+  const unanswered =
+    held &&
+    present.held &&
+    present.held.refused_turn === present.turn &&
+    turn.step === null &&
+    !turn.running
+      ? [...answers, ...ownTasks].filter(
+          (item) =>
+            ("delivery_turn" in item && item.delivery_turn === present.turn) ||
+            inHandStarts.get(item.id)?.turn === present.turn,
+        )
+      : [];
+  for (const item of unanswered) {
+    item.state = "waiting";
+    item.reason = "refused";
+    inHandStarts.delete(item.id);
+  }
+
   const leads = goalLeads(work.steps, [...ownTasks, ...work.questions.all]);
   for (const task of ownTasks) task.leading = leads.get(task.id) ?? null;
 
@@ -750,6 +782,20 @@ export const canonicalActivity = (
     state = "idle";
   }
 
+  // The newer of the agent's line and what it said of its call says what it is doing. A
+  // dialog names its own call, and a turn that is over has only the line, such as what its
+  // background work waits on.
+  const called =
+    state === "running" && turn.step?.kind === "working"
+      ? (present.doing ?? null)
+      : null;
+  const lineAt = detail === "" ? null : parseMoment(ts);
+  const calledAt = parseMoment(called?.since);
+  const doing =
+    calledAt !== null && (lineAt === null || DateTime.isGreaterThan(calledAt, lineAt))
+      ? called
+      : null;
+
   const servedAnswers: Array<ServedAnswer> = answers.map((item) => ({
     ...item,
     task: owing.get(item.input)!.id,
@@ -773,11 +819,13 @@ export const canonicalActivity = (
   const shared = {
     detail,
     detail_source: detailSource,
+    doing,
     counts,
     ts,
     next_transition_at:
       nextTransition !== null ? DateTime.formatIsoOffset(nextTransition) : null,
     step: turn.step,
+    refused: unanswered.length > 0 ? present.held!.call : null,
     workflows: servedWorkflowsList,
     own_tasks: ownTasks,
     records: resolveRecordStatuses(updates, servedWorkflowsList),

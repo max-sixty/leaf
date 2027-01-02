@@ -35,6 +35,7 @@ import { KINDS } from "../base/contribution-model.js";
 import { drawingWidget } from "../base/widget-roots.js";
 import { inlineText, joinInline, quotedInline, type Inline } from "../lib/inline.js";
 import { labelWords } from "../lib/text-format.js";
+import { statusSymbol, stepStatus } from "../shared/status-mark.js";
 import { contributionEntries, followContributions } from "./contributions.js";
 import { marginRow, threadMarks } from "./margin-model.js";
 import { agentAtom, selectPart } from "../state/semantic-state.js";
@@ -932,8 +933,8 @@ export function createAnnotationInventory({
       });
     });
 
-    // A task the agent opened on a page widget or element stands beside it, as Working
-    // with the line of the start running on it, or as an open task under its title.
+    // A task the agent opened on a page widget or element stands beside it, under the
+    // line of the start on it or its title, with the symbol and word of its state.
     // A thread's task is its thread's attention (above); the page's is the floating
     // panel's.
     for (const task of reading.work.all) {
@@ -968,6 +969,7 @@ export function createAnnotationInventory({
         ],
         workflowFace: Object.freeze({
           ...KINDS.activity,
+          symbol: statusSymbol(stepStatus({ outcome: task.outcome, lead: task })),
           label: word.text,
           voice: word.voice,
         }),

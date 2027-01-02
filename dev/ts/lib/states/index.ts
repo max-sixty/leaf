@@ -308,6 +308,9 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
   makeState("plan-option-card-picked", "review-a-plan", widgets.optionPicked, {
     region: "lf-options:has(#plan-hand-over)",
   }),
+  makeState("plan-option-removed", "review-a-plan", widgets.optionRemoved, {
+    region: "lf-options#plan-shared-choice",
+  }),
   makeState("ship-option-references", "ship-review", widgets.optionReferences, {
     region: "#off-workaround-decision",
   }),
@@ -327,6 +330,9 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
     { region: "#comparison-policy" },
   ),
   makeState("threads-returning", "ship-review", panel.threadsReturning, {
+    region: ".lf-fp-opened",
+  }),
+  makeState("threads-none-open", "alert-review", panel.threadsNoneOpen, {
     region: ".lf-fp-opened",
   }),
   makeState("threads-drafts", "ship-review", panel.threadsDrafts, {

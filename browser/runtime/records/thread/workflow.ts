@@ -24,6 +24,7 @@ import {
   agentText,
   leafText,
   type Said,
+  refusedInAgent,
   waitsInAgent,
   type Words,
 } from "../../base/voice.js";
@@ -67,6 +68,7 @@ const REASON_WORDS: Record<
   Exclude<NonNullable<Workflow["reason"]>, "awaiting_user">,
   (agent: string) => string
 > = Object.freeze({
+  refused: (agent) => refusedInAgent(agent).text,
   stopped: () => "Stopped",
   quiet: (agent) => `${capitalized(agent)} went quiet`,
   undelivered: (agent) => `Still queued for ${agent}`,
@@ -101,6 +103,7 @@ export const workflowWord = (workflow: Workflow | null | undefined, agent: strin
       : leafText(REASON_WORDS[reason ?? "quiet"](agent));
   if (state === "running") return agentText("On it");
   if (reason === "delivery_failed") return NOT_ANSWERED;
+  if (reason === "refused") return refusedInAgent(agent);
   return workflow.delivered
     ? leafText("Delivered")
     : workflow.launching
@@ -224,20 +227,13 @@ export function threadTurn(thread: ThreadRecord) {
   return { turn, record };
 }
 
-// The newest step of the work the agent is at in the thread, by the log's `seq`, or null
-// while it is at none or a dialog in its window holds it. It reads the thread's workflows
-// and the agent's own tasks rather than whose turn the thread is, since the agent can
-// work on one message while a question beside it waits on the user.
-export function threadStep(thread: ThreadRecord) {
-  if (thread.resolved) return null;
-  const steps = [
-    ...thread.workflows.filter(atWork).map(({ detail_seq }) => detail_seq ?? 0),
-    ...thread.tasks
-      .filter(atWork)
-      .flatMap((task) => ("start" in task ? [task.start?.seq ?? 0] : [])),
-  ];
-  return steps.length ? Math.max(...steps) : null;
-}
+// Whether the agent is at work in the thread, with no dialog in its window holding it. It
+// reads the thread's workflows and the agent's own tasks rather than whose turn the
+// thread is, since the agent can work on one message while a question beside it waits on
+// the user.
+export const threadAtWork = ({ resolved, workflows, tasks }: ThreadRecord) =>
+  !resolved &&
+  (workflows.some(atWork) || tasks.some((task) => "start" in task && atWork(task)));
 
 // Whose turn a thread is while it isn't resolved (`threadTurn`), where it stands and
 // its `word`. `workflow` is the one an update's record stands by.

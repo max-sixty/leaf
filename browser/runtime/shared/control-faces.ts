@@ -62,8 +62,9 @@
      passage's wash. A row that is its group's band (`data-lf-band`), as Done and
      Resolved are, takes the band's ink. An inset pill row (`data-lf-pill`), as in a
      navigation sidebar beside colored status marks, drops the left stripe for rounded
-     corners and a neutral current fill with instant tonal press. A thread's row on the
-     user's turn says so in its closing words.
+     corners and a neutral current fill with instant tonal press. Its current row takes
+     the accent's fill instead (`data-lf-pill="accent"`) to show that the list holds the
+     keys. A thread's row on the user's turn says so in its closing words.
    - `answer`: one of the answers a question offers, such as a decision's choices on
      a question card, framed so the set reads as one to pick from, the chosen one
      (`aria-pressed`) marked in the ok tone as the page marks its chosen option.

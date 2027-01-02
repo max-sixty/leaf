@@ -31,10 +31,12 @@ import {
   isAbsentError,
   isPermissionDenied,
   KERNEL_PROTOCOL,
+  protocolOrder,
   pluginRoot,
 } from "../storage/files";
 import { type LockedRecordError, pageExists } from "../storage/records";
-import { sessionKey, StateHome } from "../storage/state-home";
+import { sessionKey } from "../platform/session-paths";
+import { StateHome } from "../storage/state-home";
 import { makeCodexTranscripts } from "./codex-transcript";
 import {
   LIFECYCLE_SUFFIX,
@@ -961,7 +963,9 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
         const currentRoot = yield* pluginRoot();
         if (hookRoot === currentRoot) return undefined;
         const proto = yield* installedProtocol(hookRoot);
-        return proto !== undefined && proto < KERNEL_PROTOCOL ? hookRoot : undefined;
+        return proto !== undefined && protocolOrder(proto, KERNEL_PROTOCOL) < 0
+          ? hookRoot
+          : undefined;
       }, withFsPath);
 
       const notePointed = Effect.fn("Sessions.notePointed")(function* (

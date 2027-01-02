@@ -1005,6 +1005,7 @@ test("a card in use survives a bound file edit detaching its anchor", async ({
           "essay",
           "--quote",
           "Labs made large investments to train models at longer context windows.",
+          "--done",
           "--text",
           "Updated the sentence.",
         ],

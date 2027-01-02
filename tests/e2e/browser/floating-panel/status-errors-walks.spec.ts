@@ -608,7 +608,7 @@ test("widget walk stops clear when in view and long walks draw a gradient track"
   ).toBe(true);
 });
 
-test("open thread Reply end press aligns with page end press, stands beside walk pips, and yields when c writes elsewhere", async ({
+test("open thread Reply key stands where the page end press's key does, beside walk pips, and yields when c writes elsewhere", async ({
   page,
   serve,
 }) => {
@@ -619,9 +619,6 @@ test("open thread Reply end press aligns with page end press, stands beside walk
 
   const readEndKey = () =>
     page.evaluate(() => {
-      const p = document.querySelector<HTMLElement>(".lf-fp-field .lf-compose-press");
-      if (p?.checkVisibility({ visibilityProperty: true }))
-        return p.getBoundingClientRect().right;
       const keys = [
         ...document.querySelectorAll<HTMLElement>(".lf-fp-field kbd"),
       ].filter((k) => k.textContent && k.checkVisibility({ visibilityProperty: true }));
@@ -916,6 +913,43 @@ test("a status that asks the user to act shows wherever nothing else says it", a
     await appendComment(served, "Or drop it?");
     await expect(peek).toHaveCount(0);
   });
+});
+
+test("a call waiting for the user is named whole on a phone", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(LONG_PAGE);
+  await served.claimForCodex();
+  const call = { tool: "Bash", purpose: "Push the late-fees branch to origin" };
+  let part: object = { step: { kind: "awaiting_user", since: null, call } };
+  await page.route("**/api/state*", async (route) => {
+    const { "leaf-state-key": _held, ...headers } = route.request().headers();
+    const response = await route.fetch({ headers });
+    const state = (await response.json()) as Record<"activity" | "workflows", object>;
+    Object.assign(state.activity, part);
+    // The thread's own word says that something waits, but not what for.
+    for (const workflow of Object.values(state.workflows))
+      workflow.reason = "awaiting_user";
+    await route.fulfill({ response, json: state });
+  });
+  await page.setViewportSize({ width: 360, height: 740 });
+  await floating(page, served.url);
+  await appendComment(served, "Push it");
+  const peek = page.locator(".lf-fp-peek[data-lf-shown]");
+  const whole = async (words: string) => {
+    await expect(peek).toHaveText(words);
+    await expect(peek).toBeInViewport({ ratio: 1 });
+    expect(await peek.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  };
+  const named = "“Push the late-fees branch to origin” (Bash)";
+  await whole(`Waiting for you in Codex to allow ${named}`);
+  await fromBody(page, "t");
+  await expect(viewOf(page, "thread")).toContainText("Waiting for you in Codex");
+  await whole(`Waiting for you in Codex to allow ${named}`);
+  part = { step: null, refused: call };
+  await appendComment(served, "And the sum?");
+  await whole(`Refused in Codex: ${named} — ask for it there`);
 });
 
 test("the field's title gives a status whole only where the field cuts it short", async ({

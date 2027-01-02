@@ -1,7 +1,7 @@
 /**
  * Reconnecting resumed sessions, taking moved conversations' pages, reviving
  * down servers at prompt/start hooks, and migrating running servers to the
- * active Leaf copy.
+ * active Leaf copy and to the process of the session that holds the page.
  */
 import {
   Clock,
@@ -164,8 +164,9 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
             if (yield* fileLock.probeHeld(pathService.join(canonical, VIEWER_LOCK)))
               return false;
 
-            const current = yield* isRunningLeaf(running.runtime);
-            if (current) return false;
+            const servedHere =
+              running.session === undefined || running.session === harness.session;
+            if (servedHere && (yield* isRunningLeaf(running.runtime))) return false;
             const runtimePath =
               typeof running.runtime["path"] === "string"
                 ? running.runtime["path"]
@@ -407,9 +408,13 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
             options?.startedMs !== undefined
               ? remainingFrom(options.startedMs, yield* Clock.currentTimeMillis)
               : undefined;
-          yield* serverControl
-            .revive(pageDir, harness, { deadline })
-            .pipe(Effect.ignore);
+          yield* renewLayer(pageDir, harness, { deadline }).pipe(
+            Effect.tap((unready) => {
+              if (unready !== null) untaken.push(unready);
+              return serverControl.revive(pageDir, harness, { deadline });
+            }),
+            Effect.ignore,
+          );
         }
         return untaken;
       }, provide);

@@ -121,14 +121,15 @@ An anchor on something other than authored words uses other fields:
 - **`from`** and `item` are the first and last items of a selection across several,
   such as a drag over a diff's lines.
 - **`part`** names a declared part of a picture.
-- **`shown`** is what the user saw of an item or part, which the browser records for the
-  agent. It identifies nothing: the thread stands by the fields above. Both its fields
-  are read as the user begins the comment, cut at 500 characters. `label` is what the
-  page calls the item or part, such as “The copper box”, which their comment box shows.
-  `excerpt` is an item's words, where they quoted none. It leaves out hidden words and what
-  a widget inside draws, and is left off where the user can edit the words in place. A
-  draft returned to keeps `shown`, so it can be older than the `source_revision` beside
-  it.
+- **`shown`** is what the user saw, which the browser records for the agent. It
+  identifies nothing: the thread stands by the fields above. Both its fields are read as
+  the user begins the comment, cut at 500 characters. `label` is what the page calls an
+  item or part, such as “The copper box”, which their comment box shows. `excerpt` is an
+  item's words, where they quoted none, or the words they selected inside an open shadow
+  tree, as drawn, where `quote` holds all the tree stands for, as a typeset formula's
+  LaTeX. An item's words leave out hidden ones and what a widget inside draws, and are
+  left off where the user can edit them in place. A draft returned to keeps `shown`, so
+  it can be older than the `source_revision` beside it.
 - **`name`** says what inside `element` the user pressed. In a design comment it is the
   accessible name of a control, region or picture. In any other it describes a mark that
   has no id, by its words, `title` or `data-` values and, where those don't tell it
@@ -342,7 +343,7 @@ translated rank.
 A move stands only while the page holds both the child and the container it was moved
 to. Once a revision takes the container out, the child is back where the HTML has it,
 and no earlier move of it comes back. Leaf tells the agent, unless the revision wrote
-the child somewhere new (`unplacedMoves`). A revision that brings the container back
+the child somewhere new (`unplacedDecisions`). A revision that brings the container back
 brings the move back with it.
 
 A move made on an older revision carries a rank read among that revision's units. It is
@@ -370,9 +371,14 @@ the user's decisions:
    last sent it, which the revision's author was never told of. Any other
    decision resting on it stops applying. No decision the user had already replaced
    comes back. A pick also leaves out each member the page's markup no longer holds in
-   the widget, `invalidated` or not. That asks nothing again, a pick left with no members
-   still stands, and a member a later revision brings back is picked again unless the
-   user has picked since. An action from a tab still showing the old revision is read
+   the widget, `invalidated` or not, and sets it apart with the name it had
+   (`detail.removed`, by id), so what they decided stays on the page and the agent still
+   reads it, and neither takes it for the user's own words. Their next
+   act on the verb leaves it out, as an act names only what the page holds. Losing it asks
+   again only where it leaves no member and the user wrote no words. A member that `invalidated` took
+   out before it went keeps no name. Leaf tells the agent, as it does
+   of a move whose place has gone (`unplacedDecisions`). A member a later revision
+   brings back is picked again unless the user has picked since. An action from a tab still showing the old revision is read
    the same way when it arrives. One that `invalidated` would stop applying at once is
    refused (`staleDecisionError`), so the tab gives the user back what they did, and so
    is an edit of a widget's words that the live revision no longer holds.
@@ -381,7 +387,7 @@ the user's decisions:
    later one. A thread that the answer had closed opens with it. An action made on an earlier revision that arrives
    late doesn't answer it, and nor does an undo that leaves no action made since, even
    where an older decision stands again. Editing the markup without `invalidated` asks
-   nothing again.
+   nothing again, unless it leaves a pick without members (rule 2).
 
 **The user's own words outlast a revision whose author wasn't told of them**
 (`knownInput`). Where the user has saved a draft (a `body` record) and the agent hasn't

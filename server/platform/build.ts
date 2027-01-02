@@ -7,14 +7,16 @@
  *
  * An installed copy's first command runs `build.ts cached`, which writes to a folder of
  * the user's cache (`compiled.ts`), since bytecode serves only the Bun that made it
- * (another reads the JavaScript instead). leaf.page's image and a pull request's CI run
- * it with no argument, and it writes into the copy it is in, over `start.js`.
+ * (another reads the JavaScript instead). That run comes once for each update, so it also
+ * deletes the copies that earlier updates replaced (`dropReplacedCopies`). leaf.page's
+ * image and a pull request's CI run it with no argument, and it writes into the copy it is
+ * in, over `start.js`.
  *
  * `build.ts executable` instead writes one program that holds Bun and Leaf's server over
  * that copy's `bin/leaf`, and the copy then runs with no Bun installed. CI compiles and
  * tries it each night; no user gets it yet. It lacks what `bin/leaf` does besides starting
- * Leaf, such as passing a sandboxed command to the bridge, and `leaf package run` can't
- * run a package's TypeScript.
+ * Leaf, such as passing a sandboxed command to the bridge or a session's follower and
+ * watch to its process, and `leaf package run` can't run a package's TypeScript.
  */
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -94,4 +96,47 @@ if (process.argv[2] === "executable") {
       path.join(platform, file.replace("start.js", "start.js.tmp")),
       path.join(platform, file),
     );
+}
+
+// Last, since the first build after many updates has thousands of files to delete.
+if (cached !== undefined) dropReplacedCopies();
+
+/**
+ * Delete each copy of Leaf that Claude Code has replaced and nothing uses. Claude Code
+ * marks a replaced copy (`.orphaned_at`) and keeps it for 14 days, at about 70 MB a copy.
+ * It marks a copy it is still installing too, and that one has no `.in_use/` yet, where
+ * each Claude Code process that loads a copy holds a lease (`.in_use/<pid>`). A page
+ * server or bridge can outlive that lease, and its arguments name its copy.
+ *
+ * Claude Code documents none of this. The session that started this build should hold a
+ * lease on this copy, so where none does, leases can't be trusted and nothing is deleted.
+ */
+function dropReplacedCopies() {
+  if (!isLeased(root)) return;
+  const copies = path.dirname(root);
+  const unleased = fs
+    .globSync("*/.in_use", { cwd: copies })
+    .map((leases) => path.join(copies, path.dirname(leases)))
+    .filter(
+      (copy) => fs.existsSync(path.join(copy, ".orphaned_at")) && !isLeased(copy),
+    );
+  // After the leases, so that a process whose session has just ended is seen here.
+  const ps = Bun.spawnSync(["ps", "-axww", "-o", "args="]);
+  if (!ps.success) return;
+  const running = ps.stdout.toString();
+  const unused = unleased.filter(
+    (copy) => !running.includes(`/${path.basename(copy)}/`),
+  );
+  // `rm` goes on past a file it can't delete.
+  if (unused.length > 0) Bun.spawnSync(["rm", "-rf", ...unused]);
+}
+
+function isLeased(copy: string) {
+  return fs.globSync(".in_use/*", { cwd: copy }).some((lease) => {
+    try {
+      return process.kill(Number(path.basename(lease)), 0);
+    } catch (error) {
+      return (error as NodeJS.ErrnoException).code !== "ESRCH";
+    }
+  });
 }

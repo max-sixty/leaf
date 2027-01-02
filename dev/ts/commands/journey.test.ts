@@ -22,7 +22,7 @@ import { readObservations } from "../../../server/records/observations.ts";
 import { composeDocument, deliveryAddress } from "../../../server/serving/delivery.ts";
 import { parseSourceDocument } from "../../../server/source/html.ts";
 import { kernelRegistry } from "../../../server/source/registry.ts";
-import { sessionKey } from "../../../server/storage/state-home.ts";
+import { sessionKey } from "../../../server/platform/session-paths.ts";
 import { runArmLeaf, spawnTempServer } from "../lib/arms.ts";
 import { decodeDeliveryJson } from "../lib/delivery-json.ts";
 import { recordRunContext } from "../lib/fixtures.ts";
@@ -1835,7 +1835,7 @@ exec "${process.execPath}" -e '
           yield* Effect.scoped(
             Effect.gen(function* () {
               const locks = yield* FileLock;
-              yield* locks.supersede(leasePath, String(KERNEL_PROTOCOL));
+              yield* locks.supersede(leasePath, KERNEL_PROTOCOL);
               expect(yield* leaf.waitIsLive(sessionId)).toBe(true);
               expect(yield* leaf.adapterIsLive(sessionId)).toBe(false);
             }).pipe(Effect.provide(FileLock.layer)),

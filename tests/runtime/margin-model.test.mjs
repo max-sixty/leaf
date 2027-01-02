@@ -57,7 +57,6 @@ const marker = (id, kind, options = {}) => ({
 const map = (entries) =>
   marginMapGroups(
     entries,
-    (item) => KINDS[item.kind],
     new Map(entries.map((entry) => [entry.key, entry.searchText])),
   );
 const choiceNames = (items) =>

@@ -7,6 +7,7 @@ import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage } from "../../harness/serve.ts";
 import {
   contentFrameOf,
+  holdRoutes,
   openPage,
   PANEL,
   rendered,
@@ -290,18 +291,23 @@ test("a page's host puts the user on a question as the page loads, then opens a 
     },
   );
   await withParentHostServer(`${served.url}#which-ask`, async (port) => {
-    await page.goto(`http://127.0.0.1:${port}/`);
-    await page.waitForFunction(() => (window as ParentWindow).__loads === 1);
     const framed = page.frameLocator("#leaf");
-    await page.evaluate(() => (window as ParentWindow).sayHello!());
     const ask = (target: string) =>
       page.locator("#leaf").evaluate((frame: HTMLIFrameElement, target) => {
         frame.focus();
-        const asked = { type: "leaf-embed", kind: "focus", target };
-        frame.contentWindow!.postMessage({ ...asked, expanded: true, land: true }, "*");
+        const asked = { type: "leaf-embed", kind: "focus", target, expanded: true };
+        frame.contentWindow!.postMessage({ ...asked, land: true }, "*");
+        // As the host repeats it when the frame's fragment changes (lib/embed-stage.ts).
+        frame.contentWindow!.postMessage({ ...asked, land: false }, "*");
       }, target);
 
-    await ask("which-ask");
+    await holdRoutes(page, "**/widgets/lf-options.js", async (held) => {
+      await page.goto(`http://127.0.0.1:${port}/`);
+      await held;
+      await page.waitForFunction(() => (window as ParentWindow).__loads === 1);
+      await page.evaluate(() => (window as ParentWindow).sayHello!());
+      await ask("which-ask");
+    });
     await expect(framed.locator("#which-ask")).toBeFocused();
     await page.keyboard.press("1");
     await expect(framed.locator('#which-1 [aria-checked="true"]')).toBeVisible();
@@ -335,7 +341,6 @@ test(
     await openPage(page, fleetServed.url);
 
     const fleet = page.locator("lf-fleet");
-    const iconBtn = page.locator(".lf-fp-icon");
     const outside = page.locator("#outside");
     const frameEl = page.locator("lf-fleet iframe:not([inert])");
     await expect(frameEl).toBeVisible();
@@ -352,34 +357,35 @@ test(
     await expect(fleet).toBeFocused();
     await page.mouse.click(frameBox.x + 200, frameBox.y + 200);
     await expect(fleet).toHaveAttribute("data-lf-focus-surface", "page");
-    await expect(iconBtn).toHaveAttribute("data-lf-unfocused", "");
 
     // Clicking back onto the page's words returns the user to Fleet.
     await outside.click();
     await expect(fleet).toHaveAttribute("data-lf-focus-surface", "hub");
-    await expect(iconBtn).not.toHaveAttribute("data-lf-unfocused", "");
     await expect(fleet).toBeFocused();
 
-    // Hub rail -> click into framed page shifts focus surface and icon.
+    // Hub rail -> click into framed page shifts focus surface, and the color of the shown
+    // page's row, once its folded band is open.
+    await page.getByRole("button", { name: /^Open · no agent/ }).click();
     await page.mouse.click(headBox.x + 4, headBox.y + 4);
     await expect(fleet).toHaveAttribute("data-lf-focus-surface", "hub");
-    await expect(iconBtn).not.toHaveAttribute("data-lf-unfocused", "");
+    const shownRow = page.locator('lf-fleet .lf-fleet-row[aria-current="page"]');
+    const inFleet = await shownRow.evaluate(
+      (row) => getComputedStyle(row).backgroundColor,
+    );
     await page.mouse.click(frameBox.x + 200, frameBox.y + 200);
     await expect(fleet).toHaveAttribute("data-lf-focus-surface", "page");
-    await expect(iconBtn).toHaveAttribute("data-lf-unfocused", "");
+    await expect(shownRow).not.toHaveCSS("background-color", inFleet);
 
     // Hub rail -> Enter moves real focus into the iframe; floor Escape returns to hub.
     await page.mouse.click(headBox.x + 4, headBox.y + 4);
     await expect(fleet).toHaveAttribute("data-lf-focus-surface", "hub");
     await page.keyboard.press("Enter");
     await expect(fleet).toHaveAttribute("data-lf-focus-surface", "page");
-    await expect(iconBtn).toHaveAttribute("data-lf-unfocused", "");
     await page.waitForFunction(() => document.activeElement?.localName === "iframe");
 
     await child.waitForFunction(() => document.hasFocus());
     await page.keyboard.press("Escape");
     await expect(fleet).toHaveAttribute("data-lf-focus-surface", "hub");
-    await expect(iconBtn).not.toHaveAttribute("data-lf-unfocused", "");
   },
 );
 

@@ -13,6 +13,7 @@ import {
   isElement,
   isText,
 } from "../shared/shadow-tree.js";
+import { isShadowRoot } from "../shared/shadow-host.js";
 
 export function composedRanges(
   selection: Selection,
@@ -51,6 +52,10 @@ const withinNodes = (range: StaticRange) =>
     endContainer: range.endContainer,
     endOffset: Math.min(range.endOffset, nodeLength(range.endContainer)),
   });
+/** Whether `selection` holds anything, a caret included. WebKit counts no range in one that
+ *  runs from the page into a shadow tree, or out of one (`rangeCount`). */
+export const holdsRange = (selection: Selection | null): selection is Selection =>
+  selection !== null && selection.type !== "None";
 export const nodeLength = (node: Node) =>
   node instanceof CharacterData ? node.length : node.childNodes.length;
 
@@ -147,7 +152,7 @@ export function userCaret(): {
   letter: Range | null;
 } | null {
   const sel = getSelection();
-  const range = sel?.rangeCount ? drawnRange(sel) : null;
+  const range = holdsRange(sel) ? drawnRange(sel) : null;
   if (!sel || !range) return null;
   const forward = !selectionBackward(sel);
   const node = forward ? range.endContainer : range.startContainer;
@@ -182,6 +187,25 @@ function drawnRange(sel: Selection) {
     for (const root of roots) shadowRoots.add(root);
   }
 }
+/** The words selected inside one shadow tree whose ends `pageRange` moves out to the
+ *  host's edges, such as a term of a typeset formula, or "" where the selection holds all
+ *  the tree's words or stands anywhere else. */
+export function wordsInTree(sel: Selection) {
+  const range = drawnRange(sel);
+  const root = range?.startContainer.getRootNode();
+  if (
+    !range ||
+    !isShadowRoot(root) ||
+    root !== range.endContainer.getRootNode() ||
+    declaredRoot(root.host)
+  )
+    return "";
+  const words = document.createRange();
+  words.setStart(range.startContainer, range.startOffset);
+  words.setEnd(range.endContainer, range.endOffset);
+  const some = words.toString().trim();
+  return some === root.textContent.trim() ? "" : some;
+}
 // The selection's anchor and focus where the page draws them (`drawnRange`), or null,
 // for code that holds the user's selection across a change to the page or hands it back
 // later. Chromium's own anchor and focus name an end inside an open shadow tree by a
@@ -191,7 +215,7 @@ function drawnRange(sel: Selection) {
 // direction for a mouse's selection inside a shadow tree and put both of their own ends
 // at one point there, so such a selection is put back forward.
 export function drawnEnds(selection: Selection) {
-  const range = selection.rangeCount ? drawnRange(selection) : null;
+  const range = holdsRange(selection) ? drawnRange(selection) : null;
   return range && directedEnds(selection, range);
 }
 // `range`'s ends as the selection's anchor and focus.
@@ -302,7 +326,7 @@ export function clearSelection(selection: Selection | null) {
 // The selection's ends as the platform holds them and as the composed range reads them,
 // so two selections compare equal only where they hold the same words.
 export const selectionEnds = (selection: Selection) => {
-  const range = selection.rangeCount ? pageRange(selection) : null;
+  const range = holdsRange(selection) ? pageRange(selection) : null;
   return [
     selection.anchorNode,
     selection.anchorOffset,
@@ -329,7 +353,7 @@ export const selectionEnds = (selection: Selection) => {
 // Only a connected node can hold an end.
 //
 // Where the page holds no selection, Chromium recalculates style and lays the page out
-// for any read of it (`rangeCount`, its ends, `getComposedRanges`). As a page starts,
+// for any read of it (`type`, its ends, `getComposedRanges`). As a page starts,
 // its widgets paint in one run of script, and each first paint places the author's
 // children, which already stand in the document, so a read at every placement would
 // lay the page out once per widget. A read that finds no selection therefore answers
@@ -343,7 +367,7 @@ export function holdSelection(placed: Iterable<Node>): (() => void) | null {
   const moving = new Set([...placed].filter((node) => node.isConnected));
   if (!moving.size || unselected) return null;
   const selection = getSelection();
-  if (!selection?.rangeCount) {
+  if (!holdsRange(selection)) {
     unselected = true;
     queueMicrotask(() => (unselected = false));
     return null;
@@ -363,7 +387,7 @@ export function holdSelection(placed: Iterable<Node>): (() => void) | null {
   const stands = ([node, offset]: SelectionEnd) =>
     node.isConnected && offset <= nodeLength(node);
   return () => {
-    const now = selection.rangeCount ? drawnRange(selection) : null;
+    const now = holdsRange(selection) ? drawnRange(selection) : null;
     const kept =
       now?.startContainer === startContainer &&
       now.startOffset === startOffset &&

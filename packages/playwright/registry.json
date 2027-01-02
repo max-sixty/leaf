@@ -304,7 +304,7 @@
                 },
                 "url": {
                   "type": "string",
-                  "pattern": "^/media/[a-f0-9]+\\.(jpg|png)$"
+                  "pattern": "^/media/[a-f0-9]+(\\.\\d+x\\d+)?\\.(jpg|png)$"
                 },
                 "width": {
                   "type": "integer",

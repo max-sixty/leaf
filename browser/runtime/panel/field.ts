@@ -9,14 +9,9 @@
    (`leavesReply`). */
 import { fieldEditor, inPanel, panelNodes, type PanelNodes } from "./panel-nodes.js";
 import { sizeObserver } from "../lib/frame-pass.js";
-import {
-  isLocationWithin,
-  focusDestination,
-  onLocationChange,
-  pressLed,
-} from "../dom/focus.js";
+import { isLocationWithin, focusDestination, onLocationChange } from "../dom/focus.js";
 import { heldInPress } from "../dom/press.js";
-import { PanelNav } from "./panel-nav.js";
+import { leavePanel, PanelNav } from "./panel-nav.js";
 import { PanelBox } from "./box-motion.js";
 import {
   Atom,
@@ -51,10 +46,9 @@ import {
   type Words,
   wordsText,
 } from "../base/voice.js";
-import { blurToReading } from "../readings/focus-return.js";
 import { readCaret } from "../dom/focus-targets.js";
 import { onUserInput } from "../dom/user-inputs.js";
-import { advertisesKeys } from "../dom/keyboard/bindings.js";
+import { advertisesKeys, quickShortcutsAtom } from "../dom/keyboard/bindings.js";
 import { runsIf, sameAddress } from "../dom/keyboard/key-reading.js";
 import { askKey } from "../dom/keyboard/key-scopes.js";
 import { keyReading, modeSays } from "../dom/keyboard/shown-keys.js";
@@ -164,12 +158,17 @@ const pressKeys = (press: FieldPress, get: AtomRead) => {
   const command = commandOf(press, get);
   return command === null ? [] : pressesOf(get, command);
 };
+// Whether a press acts now: it does its own work, or its command can run from where the
+// user is (`addressOf`), which it can't in a mode that holds the page, or once an Undo's
+// gesture is no longer the newest.
+const pressActs = (press: FieldPress, get: AtomRead) => {
+  const command = commandOf(press, get);
+  return Boolean(press.run) || (command !== null && addressOf(get, command) !== null);
+};
 // Whether a notice's press acts now. A Resolve offers its walk's press before its
 // landing, so the press acts only while that walk would take the user anywhere
 // (records/walks.ts, `walkLeads`): not once the Resolve has moved them on to the last
-// stop. Whether it stands at the field's end is the
-// field readings' (`stands`); whether the notice offers it, so its words show, is
-// `noticeRuns`, which asks for a key that would make it now (`pressKeys`).
+// stop.
 const noticeActs = (
   press: FieldPress,
   get: AtomRead,
@@ -180,13 +179,8 @@ const noticeActs = (
     ? [threadWalk, QUESTION_WALK]
     : [QUESTION_WALK];
   const walk = walks.find((one) => one.press?.command === command);
-  return !walk || walkLeads(walk, get);
+  return pressActs(press, get) && (!walk || walkLeads(walk, get));
 };
-const noticeRuns = (
-  press: FieldPress,
-  get: AtomRead,
-  threadWalk?: Omit<Walk<Stop>, "arrive">,
-) => pressKeys(press, get).length > 0 && noticeActs(press, get, threadWalk);
 // Make the command `id`'s press, as its key would, wherever the caret stands.
 const pressCommand = (id: string | null, binding: string | null = null) => {
   const at = id && addressOf(readAtom, id);
@@ -207,17 +201,20 @@ registerPageControl({
 // A notice's press, a walk's press, or a page's own (`pagePress`) stands at the field's
 // end as `pressReading` reads it through `get` (panel/field-readings.ts, `end`;
 // records/comment-field.js, `enters`): its action's word, its keys (`pressKeys`),
-// optional tone, and what it does (its own `run`, else the command it names).
+// optional tone, and what it does (its own `run`, else the command it names). Null while
+// it wouldn't act (`pressActs`).
 export const pressReading = (
   press: FieldPress,
   get: AtomRead = readAtom,
-): BoxPress & { run: () => unknown } => ({
-  word: actionName(press.action),
-  keys: pressKeys(press, get),
-  run: press.run ?? (() => pressCommand(commandOf(press, readAtom))),
-  ...(press.anywhere ? { anywhere: true } : {}),
-  ...(press.tone ? { tone: press.tone } : {}),
-});
+): (BoxPress & { run: () => unknown }) | null =>
+  pressActs(press, get)
+    ? {
+        word: actionName(press.action),
+        keys: pressKeys(press, get),
+        run: press.run ?? (() => pressCommand(commandOf(press, readAtom))),
+        ...(press.tone ? { tone: press.tone } : {}),
+      }
+    : null;
 
 const isPress = (end: FieldReading["end"]): end is BoxPress =>
   end !== null && typeof end !== "string";
@@ -261,7 +258,7 @@ const targetHintAtom = heldInPress(Atom.make(targetCommentHint));
 // `says` holds the facts the surface already shows, so a notice about one of them is left
 // out: the page field's words say each fact `standing` does (`STANDING`), the page beside
 // the folded icon shows others (`SHOWN_FOLDED`), and a thread's field says none. A field's
-// end may offer the notice's press (`noticeRuns`), which those words don't say, on touch
+// end may offer the notice's press (`noticeActs`), which those words don't say, on touch
 // as on desktop, so the notice then shows. A notice stands past its time (`held`) to keep
 // its press under the user's hand, so not where there is none: on the icon's peek, which
 // draws no press beside its words (`pressless`), where those words make none
@@ -280,11 +277,11 @@ function passingFacts(
 ) {
   const notice = get(noticeReadingAtom);
   const goTo = goToWords(get);
-  const offers =
-    !pressless && notice.press !== null && noticeRuns(notice.press, get, threadWalk);
+  const acts = notice.press !== null && noticeActs(notice.press, get, threadWalk);
+  const offers = !pressless && acts;
   const said = notice.about !== null && !offers && says.has(notice.about);
-  const acts = !notice.press || noticeActs(notice.press, get, threadWalk);
-  const over = notice.held && !(pressless ? peekPress(notice) : acts);
+  const keeps = pressless ? peekPress(notice) : notice.press === null || acts;
+  const over = notice.held && !keeps;
   return {
     notice: notice.visible && !said && !over ? notice : null,
     goTo,
@@ -537,11 +534,11 @@ export const createField = Effect.fnUntraced(function* (
   // reading, as `fieldExit` does.
   function modeClose(get: AtomRead): BoxPress | null {
     const { closes, mode } = keyReading(get).reading;
-    if (!mode) return null;
-    const ends = closes && sameAddress(closes, mode.exit);
+    if (!mode || !closes || !sameAddress(closes, mode.exit) || !advertisesKeys(get))
+      return null;
     return {
       word: actionName("close"),
-      keys: ends ? ["Escape"] : [],
+      keys: ["Escape"],
       run: leaveMode,
       hint: true,
     };
@@ -560,18 +557,13 @@ export const createField = Effect.fnUntraced(function* (
     action: "open-latest",
     command: LATEST_VERSION_COMMAND,
     // The press puts nothing away: the thread opening outlives a revision, and a reload
-    // carries the words being written (records/history.js, `beginArrival`). It stands
-    // while the caret is in a box, where its key doesn't run, since a revision a box's
-    // words hold out waits on the user, who takes it from here.
+    // carries the words being written (records/history.js, `beginArrival`).
     run: versions.showLatest,
-    anywhere: true,
   };
 
-  // The forward action for the same walk as the pips. A mouse's press of it can land in a
-  // reply (records/thread/focus.js, `openingPart`), so it stands there for the next press.
+  // The forward action for the same walk as the pips.
   function walkPress(get: AtomRead, walk: WalkReading | null): BoxPress | null {
-    if (walk?.press && walk.total > 1)
-      return pressReading({ ...walk.press, anywhere: pressLed(get) }, get);
+    if (walk?.press && walk.total > 1) return pressReading(walk.press, get);
     return null;
   }
 
@@ -633,18 +625,18 @@ export const createField = Effect.fnUntraced(function* (
   // (records/comment-field.js, `StandsWhereTheUserIs`).
   const targetCommentPress = (get: AtomRead): BoxPress | null => {
     const word = get(targetHintAtom);
-    if (!word) return null;
+    const keys = commentKeys(get);
+    if (!word || !keys.length) return null;
     return {
       word,
-      keys: commentKeys(get),
+      keys,
       run: () => pressCommand("comment.create"),
       hint: true,
     };
   };
 
   // Reopen (`R`) at a resolved thread's field end: carries its key only while focus
-  // stands in the panel, keeping a resolved margin card elsewhere from claiming `R` and
-  // gating the control on panel focus (panel/field-readings.ts). The panel's view presses
+  // stands in the panel, keeping a resolved margin card elsewhere from claiming `R`. The panel's view presses
   // it as it presses its head line's Reopen (panel-view.ts, `PressedReopen`).
   const reopenPress = (get: AtomRead): BoxPress => ({
     word: actionName(REOPEN_THREAD.action),
@@ -690,17 +682,13 @@ export const createField = Effect.fnUntraced(function* (
     const pageOffer = page ? get(heldOfferAtom) : null;
     const reading = readField({
       thread: !page,
-      keys: advertisesKeys(get),
+      keys: advertisesKeys(get) && get(quickShortcutsAtom),
       // While a search holds the field, no box takes the keys.
       writing:
         !panel.search(get) && writesIn(get, key ? replyContext(key) : PAGE_DRAFT),
       error: error && {
         message: error.message,
-        press:
-          error.press?.stands(get) &&
-          (error.press.anywhere || pressKeys(error.press, get).length > 0)
-            ? pressReading(error.press, get)
-            : null,
+        press: error.press?.stands(get) ? pressReading(error.press, get) : null,
       },
       selected: picked
         ? `“${excerptWords(quotedWords(picked), 60)}”`
@@ -885,8 +873,7 @@ export const createField = Effect.fnUntraced(function* (
       const parked = parkPageDraft(readCaret(fieldEditor(PAGE_BOX)));
       if (!parked) return;
       noticeDraftKept(parked, notifications);
-      const host = panelNodes()?.host;
-      if (host) blurToReading(host);
+      leavePanel(read);
       return;
     }
     const saved = latestSavedPageDraft();

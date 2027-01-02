@@ -294,13 +294,14 @@ function selectionIn(body: HTMLElement, source: string): Caret | null {
   return [start, end];
 }
 
-// The line a third of the way down the window, clear of a phone's keyboard, while the
-// draft's end is out of view. Browsers bring the caret into view as the user types, and
-// a phone as they arrive, so a caret at the end would take them off what they read.
+// The line the user is reading, just over where a phone's keyboard comes up, while the
+// draft isn't whole in view. A browser brings the caret into view, so one at the draft's
+// end would take them there, and Safari on an iPhone brings one higher in the window down
+// to the keyboard, which covers the words below it.
 function lineInView(body: HTMLElement, source: string): Caret | null {
   const { left, top, bottom } = body.getBoundingClientRect();
-  if (bottom <= innerHeight) return null;
-  return caretAt(body, source, left + 1, Math.max(top + 1, innerHeight / 3));
+  if (top >= 0 && bottom <= innerHeight) return null;
+  return caretAt(body, source, left + 1, Math.max(top + 1, innerHeight * 0.45));
 }
 
 // The draft's name as Leaf says it, in quotes, else its kind, which the editor's label

@@ -3248,17 +3248,27 @@ test("a long draft's tools stay in reach of a finger until its bottom border is 
     );
   });
 
-  await test.step("Edit takes up the words in view", async () => {
-    await page.evaluate(() => scrollTo(0, 900));
-    await scrollSettled(page);
-    await draftControl(page, "edit", "note").tap();
-    await expect(page.locator("#note .lf-draft-edit")).toBeFocused();
-    await page.keyboard.type("Here. ");
-    await rendered(page);
-    expect(await page.evaluate(() => scrollY)).toBe(900);
-    await sending(page, "the save", () => draftControl(page, "save", "note").tap());
-    const typed = page.locator("#note .lf-draft-body p", { hasText: "Here." });
-    await expect(typed).toBeInViewport();
+  await test.step("Edit takes up the words above the keyboard's edge", async () => {
+    const end = await page
+      .locator("#note")
+      .evaluate((draft) => draft.getBoundingClientRect().bottom + scrollY);
+    const keyboard = 844 - 336;
+    for (const [at, word] of [
+      [900, "Here."],
+      [Math.round(end) - 700, "There."],
+    ] as const) {
+      await page.evaluate((y) => scrollTo(0, y), at);
+      await scrollSettled(page);
+      await draftControl(page, "edit", "note").tap();
+      await expect(page.locator("#note .lf-draft-edit")).toBeFocused();
+      await page.keyboard.type(`${word} `);
+      await rendered(page);
+      expect(await page.evaluate(() => scrollY)).toBe(at);
+      await sending(page, "the save", () => draftControl(page, "save", "note").tap());
+      const typed = await boxOf(page.locator("#note .lf-draft-body p", { hasText: word }));
+      expect(typed.y).toBeGreaterThan(keyboard / 2);
+      expect(typed.y + typed.height).toBeLessThan(keyboard);
+    }
   });
 
   await test.step("on the border once it is in view", async () => {

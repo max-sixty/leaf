@@ -93,7 +93,8 @@ const ARMED_PAGE = leafPage(
     '<p id="stops">A marked item holding <span id="stop" tabindex="0">a tab stop</span> beside its words.</p>' +
     '<p id="passage">Words around <span class="quoted">a marked passage</span> in an item.</p>' +
     '<p id="drafted">Words a draft will stand on.</p><p id="helped">Words in an item that states its own cursor.</p>' +
-    '<p id="links"><a id="link" href="#items">A link in an item</a></p></section>',
+    '<p id="links"><a id="link" href="#items">A link in an item</a></p>' +
+    '<p id="pictured"><img id="picture" alt="A teal square" width="40" height="40" src="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2240%22 height=%2240%22%3E%3Crect width=%2240%22 height=%2240%22 fill=%22teal%22/%3E%3C/svg%3E"></p></section>',
   { head: "<style>#items #helped { cursor: help; }</style>" },
 );
 
@@ -101,10 +102,11 @@ const ARMED_CURSORS: Readonly<Record<string, readonly [string, string, string]>>
   "words in an item": ["auto", "pointer", "pointer"],
   "beside the column": ["auto", "auto", "auto"],
   "words in a marked item": ["auto", "pointer", "pointer"],
-  "a tab stop in a marked item": ["auto", "auto", "auto"],
+  "a tab stop in a marked item": ["auto", "pointer", "pointer"],
   "a marked passage": ["pointer", "pointer", "pointer"],
   "a link in an item": ["pointer", "pointer", "pointer"],
   "an item that states its own cursor": ["help", "pointer", "pointer"],
+  "a picture that opens larger": ["zoom-in", "pointer", "pointer"],
 };
 
 interface QuoteSubjectWindow extends Window {
@@ -338,6 +340,7 @@ test(
       "a marked passage": await mid("#passage .quoted"),
       "a link in an item": await mid("#link"),
       "an item that states its own cursor": await mid("#helped", 20),
+      "a picture that opens larger": await mid("#picture"),
     };
     const seen = async (pt: readonly [number, number]) => {
       await page.mouse.move(pt[0], pt[1]);

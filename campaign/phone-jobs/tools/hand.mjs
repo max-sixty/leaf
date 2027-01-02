@@ -68,6 +68,20 @@ if (argv[0] !== "open") {
     };
     const ends = (c) => { let a = c.o, b = c.o; while (a > 0 && /[\\p{L}\\p{N}’']/u.test(c.text[a - 1])) a--; while (b < c.text.length && /[\\p{L}\\p{N}’']/u.test(c.text[b])) b++; return [a, b]; };
     window.__snap = () => { const c = caret(); if (!c?.flat) return; const [a, b] = ends(c); const to = c.o - a < b - c.o ? a : b; if (to !== c.o) c.set(to, to); };
+    // The handles of a selection inside a text being edited, which may stand in a shadow root.
+    window.__drag = (end, x, y) => {
+      const at = window.__deep();
+      if (!at || !window.__types() || at.matches("input, textarea")) return false;
+      const root = at.getRootNode(), s = root.getSelection?.() ?? getSelection();
+      const to = document.caretPositionFromPoint(x, y, root.host ? { shadowRoots: [root] } : undefined);
+      if (!s || s.isCollapsed || !to) return false;
+      const a = [s.anchorNode, s.anchorOffset], f = [s.focusNode, s.focusOffset];
+      const back = (a[0].compareDocumentPosition(f[0]) & 2) || (a[0] === f[0] && a[1] > f[1]);
+      const [from, till] = back ? [f, a] : [a, f];
+      s.setBaseAndExtent(...(end === "start" ? till : from), to.offsetNode, to.offset);
+      return true;
+    };
+    window.__paragraph = () => { const c = caret(); if (!c) return; let a = c.o, b = c.o; while (a > 0 && c.text[a - 1] !== "\\n") a--; while (b < c.text.length && c.text[b] !== "\\n") b++; c.set(a, b); };
     window.__word = () => { const c = caret(); if (!c) return; const [a, b] = ends(c); c.set(a, b); };
     // As an iPhone does: the words being typed stand above the keyboard, if the page scrolls.
     window.__reveal = (room) => {
@@ -77,7 +91,7 @@ if (argv[0] !== "open") {
         if (getComputedStyle(e).position === "fixed") return;
       const s = at.getRootNode().getSelection?.() ?? getSelection();
       let b = at.getBoundingClientRect();
-      if (at.isContentEditable && s?.rangeCount) { const r = s.getRangeAt(0).getBoundingClientRect(); if (r.height) b = r; }
+      if (at.isContentEditable && s?.rangeCount) { const r = s.getRangeAt(0).getBoundingClientRect(); if (!r.height) return; b = r; }
       if (b.bottom > room || b.top < 0) scrollBy({ top: (b.top + Math.min(b.height, 40) / 2) - room / 2, behavior: "instant" });
     };
   })()`);
@@ -166,7 +180,7 @@ if (argv[0] !== "open") {
   const acts = {
     look: async () => {},
     wait: async (s) => sleep(Math.min(Number(s) || 5, 60) * 1000),
-    type: async (...t) => page.keyboard.type(t.join(" "), { delay: 8 }),
+    type: async (...t) => phone && !up ? "no keyboard is up: tap a field first" : page.keyboard.type(t.join(" "), { delay: 8 }),
     back: async () => { await page.goBack({ timeout: 8000 }).catch(() => {}); },
     reload: async () => { await page.reload(); await sleep(1500); },
     ...(phone
@@ -182,6 +196,11 @@ if (argv[0] !== "open") {
             // An iPhone puts the caret at the nearer end of the word touched.
             await sleep(60);
             await (was ?? (await inFrames("window.__types?.()")))?.evaluate("window.__snap()").catch(() => {});
+          },
+          tripletap: async (x, y) => {
+            const said = await acts.doubletap(x, y);
+            if (said) return said;
+            await (await inFrames("window.__types?.()"))?.evaluate("window.__paragraph()").catch(() => {});
           },
           doubletap: async (x, y) => {
             const at = P(x, y);
@@ -229,6 +248,7 @@ if (argv[0] !== "open") {
           handle: async (end, x, y) => {
             const at = P(x, y);
             const { frame, dx, dy } = await frameAt(at);
+            if (await frame.evaluate((a) => window.__drag(...a), [end, at[0] - dx, at[1] - dy]).catch(() => false)) return;
             const ok = await frame.evaluate(([end, x, y]) => {
               const s = getSelection(), to = document.caretRangeFromPoint(x, y);
               if (!s.rangeCount || s.isCollapsed || !to) return false;
@@ -263,7 +283,7 @@ if (argv[0] !== "open") {
         }),
   };
   const HELP = phone
-    ? "look | tap X Y | doubletap X Y (in a text being edited, selects the word) | flick up|down (moves the page about a screen) | swipe X1 Y1 X2 Y2 (slow drag) | hold X Y [X2 Y2] (long press selects a word, then drag on to select more; also in a text being edited) | handle start|end X Y (drag an end of the selection) | type WORDS | return | backspace [N] | done (puts the keyboard away) | back | reload | wait SECONDS"
+    ? "look | tap X Y | doubletap X Y (in a text being edited, selects the word) | tripletap X Y (selects the paragraph) | flick up|down (moves the page about a screen) | swipe X1 Y1 X2 Y2 (slow drag) | hold X Y [X2 Y2] (long press selects a word, then drag on to select more; also in a text being edited) | handle start|end X Y (drag an end of the selection) | type WORDS | return | backspace [N] | done (puts the keyboard away) | back | reload | wait SECONDS"
     : "look | click X Y | dblclick X Y | move X Y | drag X1 Y1 X2 Y2 | altdrag X1 Y1 [X2 Y2] | wheel DY | press KEY [N] (Enter, Escape, Control+z, PageDown, c, q …) | type WORDS | back | reload | wait SECONDS";
   const run = async ([act, ...args]) => {
     const t = Date.now();

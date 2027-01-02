@@ -1,0 +1,43 @@
+// node close-moves.mjs phone|desk RUNDIR OUTDIR: comment on one word of the contract, answer
+// it as Claude, and say where the thread's Close button stood before and after the answer.
+import { createRequire } from "node:module";
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
+const { chromium, webkit, devices } = createRequire(`${root}/package.json`)("playwright");
+const [kind, run, out] = process.argv.slice(2);
+const [p] = JSON.parse(fs.readFileSync(`${run}/pages.json`, "utf8"));
+const leaf = (...a) => execFileSync(`${root}/bin/leaf`, a, { encoding: "utf8", env: { ...process.env, XDG_STATE_HOME: `${run}/state`, CLAUDECODE: "1", CLAUDE_CODE_SESSION_ID: p.session, CLAUDE_PID: String(p.pid) } });
+const browser = await (process.env.ENGINE === "webkit" ? webkit : chromium).launch();
+const c = await browser.newContext(kind === "phone" ? { ...devices["iPhone 15"], deviceScaleFactor: 2 } : { viewport: { width: 1440, height: 900 } });
+await c.addInitScript({ path: `${root}/dev/scripts/person.js` });
+await c.addInitScript(() => { const a = Element.prototype.attachShadow; Element.prototype.attachShadow = function (i) { return a.call(this, { ...i, mode: "open" }); }; });
+const page = await c.newPage();
+await page.goto(p.url);
+await page.waitForTimeout(2000);
+await page.locator("#clause-11-2").evaluate((e) => e.scrollIntoView({ block: "start", behavior: "instant" }));
+await page.evaluate(() => scrollBy({ top: -120, behavior: "instant" }));
+await page.waitForTimeout(600);
+await page.evaluate(() => { const w = document.createTreeWalker(document.querySelector("#clause-11-2"), 4); let n; while ((n = w.nextNode())) { const i = n.data.indexOf("25%"); if (i >= 0) { getSelection().setBaseAndExtent(n, i, n, i + 3); return; } } });
+await page.waitForTimeout(700);
+if (kind === "phone") await page.touchscreen.tap(120, 621); else await page.keyboard.press("c");
+await page.waitForTimeout(600);
+await page.keyboard.type("This should be half the fee, as we agreed. Please give me wording.");
+await page.waitForTimeout(300);
+if (kind === "phone") await (await page.screenshot({ path: `${out}/box.png` }), page.touchscreen.tap(362, Number(process.argv[5] ?? 306))); else await page.mouse.click(1412, Number(process.argv[5] ?? 557));
+await page.waitForTimeout(1500);
+const seen = () => page.evaluate(() => {
+  const all = [], walk = (r) => { for (const e of r.querySelectorAll("*")) { if (e.matches("button,[role=button]")) all.push(e); if (e.shadowRoot) walk(e.shadowRoot); } };
+  walk(document);
+  return all.map((e) => ({ name: e.getAttribute("aria-label") ?? e.title ?? e.textContent.trim(), r: e.getBoundingClientRect() })).filter(({ name, r }) => /^(close|resolve|copy link|edit)/i.test(name) && r.width && r.top >= 0 && r.top < innerHeight).map(({ name, r }) => `${name.slice(0, 24)} @${Math.round(r.x + r.width / 2)},${Math.round(r.y + r.height / 2)}`);
+});
+console.log(kind, "before", await seen());
+await page.screenshot({ path: `${out}/close-${kind}-1.png` });
+const id = fs.readFileSync(`${p.page}/events.jsonl`, "utf8").trim().split("\n").map(JSON.parse).findLast((e) => e.kind === "comment").id;
+leaf("thread", "reply", p.page, id, "--question", "--text", "“Where the Publisher cancels after approving the roughs, it pays 50% of the Fee.”\n\nOne thing: do you want to keep the half already paid on signature as well as this, or count it towards it?");
+await page.waitForTimeout(1500);
+console.log(kind, "after ", await seen());
+await page.screenshot({ path: `${out}/close-${kind}-2.png` });
+await browser.close();

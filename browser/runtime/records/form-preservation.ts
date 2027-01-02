@@ -67,12 +67,12 @@
 import { setScroll } from "../dom/arrivals.js";
 import { focusDestination } from "../dom/focus.js";
 import { holdCurrentLocation } from "../dom/focus-holds.js";
-import { readCaret, typesText } from "../dom/focus-targets.js";
+import { likeSelector, readCaret, typesText } from "../dom/focus-targets.js";
 import { PLAYER, TEXT_BOX } from "../dom/control-selectors.js";
 import { heldSecret, type UserInputsService } from "../dom/user-inputs.js";
 import { isAuthoredNode } from "../base/ui-marks.js";
 import { accessibleName } from "../readings/addressable-names.js";
-import { upFrom } from "../lib/composed-tree.js";
+import { hostIn, upFrom } from "../lib/composed-tree.js";
 import {
   builtIn,
   closestAcross,
@@ -84,22 +84,15 @@ import { showNativeLayer } from "../dom/layer-stack.js";
 import { closeNativeLayer } from "../readings/focus-return.js";
 import { readingRegions } from "../readings/reading-regions.js";
 import { elementById, inPage, pageDocument, says } from "../readings/passages.js";
-import {
-  namedUnder,
-  nameIn,
-  placesIn,
-  sameControl,
-  type PlaceName,
-} from "../readings/control-name.js";
+import { ADDRESSABLE } from "../readings/anchor-resolution.js";
+import { controlName, namedUnder, sameControl } from "../readings/control-name.js";
+import type { ControlName } from "../readings/control-name.js";
 import { readAtom } from "../base/state-atom.js";
 import { runtimeAtoms } from "../state/context.js";
 import { fieldValues, givesAnswer } from "../shared/question.js";
 import { tellSet } from "../lib/widget-events.js";
 import { answers } from "../state/projection/model.js";
 import { registry } from "../state/registry.js";
-import { widgetAt } from "../base/widget-roots.js";
-import { draftIn } from "./draft-editors.js";
-import { isField, nameOf, type DrawnName } from "./drawn-fields.js";
 import { drawnThreadId, THREAD, threadPart, wholeThread } from "./thread/selectors.js";
 import type { Caret } from "../base/saved-position.js";
 import type { WidgetDeclaration } from "../../types/contract.js";
@@ -233,16 +226,50 @@ export function putControlState(node: Element, state: ControlState) {
 // its entry's key and owner. `at` is an unnamed element's place in its holder,
 // and `revision` the page's as the key was read, which a place in the page needs (the
 // header).
-export type FocusKey = PlaceName & {
+export type FocusKey = Partial<ControlName> & {
   margin?: string;
   entry?: string;
   owner?: string;
   thread?: string;
   on?: "thread" | "message" | "reply";
   message?: string;
+  at?: [like: string, nth: number];
   revision?: number | null;
   caret?: Caret;
 };
+// The elements like `like` that `root` holds, its own shadow tree's after its light
+// tree's, so a control a named widget draws in its root has a place in the widget.
+const placesIn = (root: Element, like: string): Element[] => [
+  ...root.querySelectorAll(like),
+  ...(root.shadowRoot?.querySelectorAll(like) ?? []),
+];
+
+// How `active` is named inside `holder`, a message or the page: by its name
+// (`controlName`), else its place among the elements like it in the nearest
+// element with an id inside the holder, its shadow tree included, or the holder.
+export function nameIn(holder: Element, active: Element): FocusKey {
+  const page = holder === pageDocument();
+  const inside = (node: Element | null | undefined): node is Element =>
+    Boolean(node && node !== holder && renderedUnder(node, holder)) &&
+    (!page || inPage(node as Element));
+  const key = controlName(active, inside);
+  if (key) return key;
+  const found = closestAcross(active, ADDRESSABLE);
+  const named = inside(found) ? found : null;
+  const root = named ?? holder;
+  const standIn =
+    (named?.shadowRoot && hostIn(active, named.shadowRoot)) ||
+    hostIn(active, root.getRootNode()) ||
+    active;
+  const like = likeSelector(standIn);
+  // A place names no field of the page a key would type into, since a page's own script
+  // may have put another field there.
+  const nth = page && typesText(active) ? -1 : placesIn(root, like).indexOf(standIn);
+  return {
+    ...(named && { id: builtIn(named, "id"), name: named.localName }),
+    ...(nth >= 0 && { at: [like, nth] as [string, number] }),
+  };
+}
 export function focusKey(active: Element | null): FocusKey | null {
   if (!active || active === document.body) return null;
   const caret = readCaret(active);
@@ -363,12 +390,11 @@ export function focusByKey(
 // words and the label it alone has (`editorSaying`).
 type FieldIdentity = { id?: string; widget?: string; tag?: string; field?: string };
 // The words in an editor the user wrote in, after its label (`captureTyped`), and whether
-// it showed then; `drawn` for one a widget draws (records/drawn-fields.js).
+// it showed then.
 export type TypedWords = FieldIdentity & {
   words: string;
   label?: string;
   shown?: boolean;
-  drawn?: DrawnName | null;
 };
 export type CarryRecord = {
   id: string;
@@ -563,44 +589,6 @@ export const captureTyped = (inputs: UserInputsService): [Element, TypedWords][]
     return words.trim() ? [[node, record]] : [];
   });
 
-/** The same of the fields the page's widgets draw (records/drawn-fields.js), each with its
- *  widget. */
-export const captureDrawn = ({
-  changed,
-  words: left,
-}: UserInputsService): [Element, TypedWords, Element][] =>
-  [...changed].flatMap((node) => {
-    if (!isField(node) || heldSecret(node) || draftIn(node) !== null) return [];
-    const widget = widgetAt(node);
-    if (!inPage(node) || isAuthoredNode(node) || !widget) return [];
-    const words = node.value;
-    const label = labelOf(node);
-    if (!words.trim() || left.get(node) !== words) return [];
-    return [[node, { words, ...(label && { label }), drawn: nameOf(node) }, widget]];
-  });
-
-// Every word and number `detail` holds, as a field would say it.
-const sayings = (detail: unknown): string[] =>
-  detail !== null && typeof detail === "object"
-    ? Object.values(detail).flatMap(sayings)
-    : [String(detail).trim()];
-/** Lets go of the words in `widget`'s own fields that an action it records holds, whatever
- *  press records it and however long after: the log has them now. Where more fields say the
- *  same words than the action does, nothing tells which it took, so they all stay. */
-export const forgetRecorded = (
-  inputs: UserInputsService,
-  widget: string,
-  detail: unknown,
-) => {
-  const said = sayings(detail);
-  const fields = captureDrawn(inputs).filter(([, , { id }]) => id === widget);
-  for (const words of new Set(said)) {
-    const saying = fields.filter(([, record]) => record.words.trim() === words);
-    if (saying.length <= said.filter((one) => one === words).length)
-      for (const [node] of saying) inputs.words.delete(node);
-  }
-};
-
 // What a reload carries of the page (records/history.js): its controls' states and the
 // user's words. Focus and its caret are the record's, which puts them back once the page
 // has presented; a layer the page opened and how far a box was scrolled a reload loses.
@@ -623,7 +611,7 @@ export const pageState = (
           ]
         : [],
   ),
-  ...[...captureTyped(inputs), ...captureDrawn(inputs)].map(([, words]) => words),
+  ...captureTyped(inputs).map(([, words]) => words),
 ];
 
 // Whether `now`, standing where the user typed `words` (`from`, where known, as it

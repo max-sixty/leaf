@@ -104,7 +104,6 @@ import {
   stageWidgetDescriptors,
   widgetDescriptorFor,
 } from "/runtime/records/widget-descriptors.js";
-import { UserInputs } from "/runtime/dom/user-inputs.js";
 import { answering } from "./acts.mjs";
 import { Options } from "../../packages/default/widgets/lf-options.js";
 import "./first-answer.mjs";
@@ -4497,10 +4496,6 @@ test("leafServicesLayer routes RecordAction, UndoAction, OpenThread, ComposeThre
   const serviceLayer = leafServicesLayer(identity).pipe(
     Layer.provide(
       Layer.mergeAll(
-        Layer.provideMerge(
-          UserInputs.layer,
-          Layer.succeed(AtomRegistry.AtomRegistry, documentRuntime.registry),
-        ),
         Layer.succeed(
           Notifications,
           /** @type {any} */ ({
@@ -4553,6 +4548,7 @@ test("leafServicesLayer routes RecordAction, UndoAction, OpenThread, ComposeThre
             },
           }),
         ),
+        Layer.succeed(AtomRegistry.AtomRegistry, documentRuntime.registry),
         Layer.succeed(ServerClient, /** @type {any} */ ({})),
         DocumentConfig.layer,
       ),

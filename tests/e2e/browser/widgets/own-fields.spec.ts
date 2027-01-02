@@ -150,7 +150,10 @@ test("keys outside a field typed in hold no data", async ({ page, serve }) => {
   expect(await row(page, "elm").isVisible()).toBe(false);
 });
 
-test("words typed in a row data takes out are kept", async ({ page, serve }) => {
+test("data waits only while the user types in a plain field", async ({
+  page,
+  serve,
+}) => {
   const served = await own(page, serve, "id");
   await type(why(page, "ash"), "Pru");
   await arrive(page, served, ["oak", "elm"]);
@@ -158,57 +161,39 @@ test("words typed in a row data takes out are kept", async ({ page, serve }) => 
   await expect(why(page, "ash")).toHaveValue("Prune");
   // Focus alone holds nothing, so a filter's words let the data through.
   await expect(row(page, "ash")).toBeHidden();
-  await expect(comment(page)).toHaveJSProperty("value", "Why: Prune");
   await consumeBrowserErrors(page, { code: "words-left-screen", words: "Prune" });
-  await reload(page);
-  await expect(comment(page)).toHaveJSProperty("value", "Why: Prune");
 });
 
-test("words a widget’s own Cancel takes away go", async ({ page, serve }) => {
-  await own(page, serve, "cancel");
-  await type(why(page, "ash"), "Prune");
-  await page.keyboard.press("Escape");
-  await expect(why(page, "ash")).toBeHidden();
-  await reload(page);
-  await expect(comment(page)).toHaveJSProperty("value", "");
-});
-
-test("words a later Save records are offered nowhere", async ({ page, serve }) => {
-  const served = await own(page, serve, "cancel");
-  await type(why(page, "ash"), "Too tall ");
-  await sending(page, "the tick", () => page.getByLabel("Fell ash").click());
-  // Past the time the user counts as still typing.
-  await page.waitForTimeout(3500);
-  const save = row(page, "ash").getByRole("button", { name: "Save" });
-  await sending(page, "the note", () => save.click());
-  await expect(why(page, "ash")).toBeHidden();
-  await reload(page);
-  await expect(comment(page)).toHaveJSProperty("value", "");
-  expect(await acts(served)).toEqual([
-    { value: "+ash" },
-    { row: "ash", text: "Too tall " },
-  ]);
-});
-
-test("words a button recorded stay out once their row goes", async ({
-  page,
-  serve,
-}) => {
-  const served = await own(page, serve, "button");
-  await type(why(page, "elm"), "Diseased");
-  await type(why(page, "ash"), "Too tall");
-  await page.waitForTimeout(3500);
-  const save = row(page, "ash").getByRole("button", { name: "Save" });
-  await sending(page, "the note", () => save.click());
-  await page.locator("h1").click();
-  await arrive(page, served, ["oak"]);
-  await expect(row(page, "ash")).toBeHidden();
-  await expect(comment(page)).toHaveJSProperty("value", "Why: Diseased");
-  await consumeBrowserErrors(
+for (const kind of ["plain", "saved", "picked"])
+  test(`no other press or tab takes a ${kind} field’s words`, async ({
     page,
-    ...["Diseased", "Too tall"].map((words) => ({ code: "words-left-screen", words })),
-  );
-});
+    serve,
+  }) => {
+    const served = await own(page, serve, kind);
+    await type(field(page, "oak"), "elm");
+    const press = (on: Page, name: string) =>
+      sending(on, "the pick", () =>
+        row(on, name).getByRole("button", { name, exact: true }).click(),
+      );
+    await press(page, "elm");
+    await expect(field(page, "oak")).toHaveJSProperty("value", "elm");
+    await type(field(page, "ash"), "Too tall");
+    const second = await page.context().newPage();
+    await openPage(second, served.baseUrl);
+    await page.mouse.move(600, 20);
+    await press(second, "oak");
+    await expect
+      .poll(async () => (await acts(served)).filter((act) => "value" in Object(act)))
+      .toEqual([{ value: "elm" }, { value: "oak" }]);
+    await page.mouse.move(620, 20);
+    await second.close();
+    await expect(field(page, "ash")).toHaveJSProperty("value", "Too tall");
+    await reload(page);
+    await expect(field(page, "oak")).toHaveJSProperty("value", "elm");
+    await expect(field(page, "ash")).toHaveJSProperty("value", "Too tall");
+    const notes = (await acts(served)).filter((act) => "text" in Object(act));
+    expect(notes).toEqual(kind === "saved" ? [{ row: "oak", text: "elm" }] : []);
+  });
 
 test("words of a field a reload hides are kept", async ({ page, serve }) => {
   const served = await serve(
@@ -228,52 +213,6 @@ test("words of a field a reload hides are kept", async ({ page, serve }) => {
   await reload(page);
   await expect(page.locator("#why")).toBeHidden();
   await expect(comment(page)).toHaveJSProperty("value", "Why: Too tall");
-});
-
-for (const kind of ["id", "name"])
-  test(`a plain field’s ${kind} brings its words back`, async ({ page, serve }) => {
-    const served = await own(page, serve, kind);
-    await type(why(page, "oak"), "Too tall");
-    await type(field(page, "elm"), "Prune it");
-    await arrive(page, served, ["ash", "oak", "elm"]);
-    // The second reload carries what the first put back.
-    await reload(page);
-    await reload(page);
-    await expect(page.locator("#own [data-row]").first()).toHaveText(/ash/);
-    await expect(why(page, "oak")).toHaveValue("Too tall");
-    await expect(why(page, "ash")).toHaveValue("");
-    await expect(field(page, "elm")).toHaveJSProperty("value", "Prune it");
-    await expect(comment(page)).toHaveJSProperty("value", "");
-    expect(await acts(served)).toEqual([]);
-
-    // The row gone, they wait where the user can find them.
-    await served.setData("trees", ["ash", "elm"]);
-    await reload(page);
-    await expect(comment(page)).toHaveJSProperty("value", "Why: Too tall");
-  });
-
-for (const kind of ["label", "model"])
-  test(`words a ${kind} can’t place join the comment`, async ({ page, serve }) => {
-    await own(page, serve, kind);
-    await type(why(page, "oak"), "Too tall");
-    await reload(page);
-    for (const name of ["oak", "elm", "ash"])
-      await expect(why(page, name)).toHaveValue("");
-    await expect(comment(page)).toHaveJSProperty("value", "Why: Too tall");
-  });
-
-test("recorded words and the widget’s stay out", async ({ page, serve }) => {
-  const served = await own(page, serve, "label");
-  await type(why(page, "oak"), "Too tall");
-  await sending(page, "the words", () => page.keyboard.press("Enter"));
-  expect(await acts(served)).toEqual([{ row: "oak", text: "Too tall" }]);
-  await type(why(page, "elm"), "tall");
-  await why(page, "elm").evaluate((input: HTMLInputElement) => {
-    input.value = "Say why";
-  });
-  await consumeBrowserErrors(page, { code: "words-left-screen", words: "tall" });
-  await reload(page);
-  await expect(comment(page)).toHaveJSProperty("value", "");
 });
 
 test("a reload records no tick again", async ({ page, serve }) => {

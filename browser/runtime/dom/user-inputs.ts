@@ -330,9 +330,6 @@ export type UserInputsService = Readonly<{
   changed: ElementList;
   /** The fields and boxes whose edit the user has undone, until they edit them again. */
   undone: Iterable<Element>;
-  /** The words the user last left in each field they typed in, which a widget may have
-   *  written over since. */
-  words: WeakMap<Element, string>;
   /** Whether the user has changed `node`, or a control in the exclusive group it
    *  stands in. */
   edited(node: Element): boolean;
@@ -372,7 +369,6 @@ export class UserInputs extends Context.Service<UserInputs, UserInputsService>()
       // What each held as the user's edit of it began, where it held no words of theirs.
       const starts: WeakMap<Element, string | null> = new WeakMap();
       const changedGroups: WeakMap<Node, Set<string>> = new WeakMap();
-      const words: WeakMap<Element, string> = new WeakMap();
       secretsEnding.observe(document, {
         subtree: true,
         attributeFilter: ["type", "autocomplete"],
@@ -395,8 +391,6 @@ export class UserInputs extends Context.Service<UserInputs, UserInputsService>()
           if (event.type === "beforeinput" && !changed.has(target))
             starts.set(target, contentOf(target));
           noteChange(target);
-          if (event.type === "input" && "value" in target)
-            words.set(target, String(target.value));
           const start = starts.get(target);
           if (event.type === "input" && start != null && contentOf(target) === start) {
             changed.delete(target);
@@ -415,7 +409,6 @@ export class UserInputs extends Context.Service<UserInputs, UserInputsService>()
       return UserInputs.of({
         changed,
         undone,
-        words,
         edited(node) {
           if (changed.has(node)) return true;
           const group = groupOf(node);

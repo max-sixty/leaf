@@ -27,7 +27,7 @@ import {
   type AtomRead,
 } from "../base/state-atom.js";
 import { drawn, holdsCaret, readCaret } from "../dom/focus-targets.js";
-import { nameIn } from "../readings/control-name.js";
+import { nameIn } from "./form-preservation.js";
 import { renderedUnder } from "../shared/shadow-tree.js";
 import { nextRender, sizeObserver } from "../lib/frame-pass.js";
 import { setScroll } from "../dom/arrivals.js";
@@ -357,7 +357,7 @@ export function captureDraftEditing(at: Element | null = focused(readAtom)) {
 // (history.js): its context, and the caret where focus is in its editor, or `box` where
 // the user stands on the box it is written in, as a walk leaves them
 // (`standsAtDraft`), or on a control inside it, as a drawing's Undo, which `control`
-// names within the box (readings/control-name.js, `nameIn`). A reply's mirror is its thread's, which
+// names within the box (form-preservation.js, `nameIn`). A reply's mirror is its thread's, which
 // history names by the thread. The words stay in the drafts store, which brings them
 // back with the box.
 export function draftFocus(

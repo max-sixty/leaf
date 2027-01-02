@@ -54,6 +54,7 @@ export const ServerStartResultSchema = Schema.Struct({
 export const ServerRunLineSchema = Schema.Struct({
   url: Schema.NonEmptyString,
   lifetime: Schema.String,
+  stop: Schema.optionalKey(Schema.String),
 });
 
 const ServerStopResultSchema = Schema.Struct({
@@ -164,7 +165,7 @@ const serverRunCommand = Command.make(
     ] as const).pipe(
       Flag.optional,
       Flag.withDescription(
-        `${LIFETIME_HELP}. temporary: a server of its own on loopback, claiming nothing, until interrupted or until the process that ran this command exits`,
+        `${LIFETIME_HELP}. temporary: a server of its own on loopback, claiming nothing, until its printed \`stop\` command, an interrupt, or the exit of the process that ran this command; \`leaf server stop\` doesn't reach it`,
       ),
     ),
   },
@@ -187,6 +188,7 @@ const serverRunCommand = Command.make(
           const line: typeof ServerRunLineSchema.Type = {
             url: handle.url,
             lifetime: "temporary",
+            stop: `kill ${process.pid}`,
           };
           yield* writeFdLineQuiet(1, jsonlLine(line));
           yield* handle.awaitShutdown;
@@ -321,7 +323,7 @@ const serverStopCommand = resultCommand(
 ).pipe(
   Command.withShortDescription("Stop a page's server."),
   Command.withDescription(
-    "Stop a page's server, leaving any claim on the page. `stopped` is false where none ran. `leaf server start` serves it again at the same URL.",
+    "Stop a page's server, leaving any claim on the page. `stopped` is false where none ran, and a server that `leaf server run --lifetime temporary` started ends by the `stop` command it printed instead. `leaf server start` serves it again at the same URL.",
   ),
 );
 

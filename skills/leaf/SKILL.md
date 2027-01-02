@@ -162,35 +162,45 @@ substantial new material late in a long session, start a fresh author subagent
 
 ## Check and review
 
-Before the first handoff, run `leaf page check <page>`, fix every failure, and inspect
-the saved screenshots (`browser.screenshots`, desktop and phone widths). Fix anything the
-user would notice (an empty chart, unreadable phone table, decision pushed out of view).
-Skip re-checking for wording/spacing tweaks or revisions answering a user message—`leaf
+The user waits for your words: the link to a first draft, and the answer to each message.
+A later save changes the page they have open in place. So send the words as soon as the
+page that holds them is saved, then check it in the same turn, while they read. Check
+first only where a fix can't reach the reader: an exported copy, or a page someone else
+will open.
+
+Run `leaf page check <page>`, fix every failure, and inspect the saved screenshots
+(`browser.screenshots`, desktop and phone widths). Fix anything the user would notice (an
+empty chart, unreadable phone table, decision pushed out of view). They may be reading
+what you fix, so save all of a check's fixes at once, and where you correct a fact they
+may have read, say so in the message that ends your turn. After a later edit, check again
+only if it added something the browser draws, such as a chart or a script, since `leaf
 server start`, thread replies, and ending a task as `done` all check saved source (and
-`leaf page state <page>` reports `source.error`). Re-check after adding browser-drawn
-content such as charts or scripts.
+`leaf page state <page>` reports `source.error`).
 
 Test interactive controls on a throwaway copy with `leaf page try`
 (`references/page-checkpoints.md`, "Trying the page"); once the user has the page, save a
 revision before trying it.
 
-Run a full pre-handoff review (`references/page-checkpoints.md`, "Pre-handoff review")
-for a page the user will rely on for long, that holds much, or whose layout is mostly
-your own. That pass adds the other color scheme and a try at the reader's task by pointer
-and keyboard. Skip it for a quick page the user reacts to once. A record—a page used
-beyond this conversation—always gets one, plus a version note afterward ("Publish
-checkpoints" there).
+Run a full review (`references/page-checkpoints.md`, "Full review") for a page the user
+will rely on for long, that holds much, or whose layout is mostly your own. That pass
+adds the other color scheme and a try at the reader's task by pointer and keyboard. Skip
+it for a quick page the user reacts to once. A record—a page used beyond this
+conversation—always gets one, plus a version note afterward ("Publish checkpoints"
+there).
 
 ## Hand over the page
 
 Run `leaf server start <page>` to activate saved source, wire up delivery, and print the
-keyed `url`, `source_error`, and Questions/Tasks counts. Fix any `source_error` first,
-and inspect `leaf page state <page>` if counts look wrong or the page asks for something
-no widget records.
+keyed `url`, `source_error`, and Questions/Tasks counts. Run it as soon as the first draft
+is saved, and fix any `source_error`. Then, before your next call, send the user the link
+in a message, since they don't see what your commands print or describe: “The page is up:
+<url>. I'm checking how it looks while you read.” Inspect `leaf page state <page>` if
+counts look wrong or the page asks for something no widget records.
 
 From the first handoff on, let the page carry the options, findings, and results—do not
-duplicate them in chat. Keep your chat reply to two or three sentences: what is ready or
-done, what is the user's next step (if any), and any caveat before relying on it:
+duplicate them in chat. Keep the reply that ends your turn to two or three sentences: what
+is ready or done, what is the user's next step (if any), and any caveat before relying on
+it:
 
 - “Three ways to page the orders list are ready to compare: <url>. Pick one and I'll
   build it with tests, uncommitted. Nothing in the repository has changed yet.”
@@ -301,7 +311,7 @@ while its full text is still in context—memories and compaction summaries drop
 - `references/harnesses.md`: when a sandbox blocks `leaf`, or before delegating messages
   or page work to a subagent.
 - `references/threads.md`: before opening, editing, summarizing, or resolving a thread.
-- `references/page-checkpoints.md`: before a pre-handoff review, publishing a version, or
+- `references/page-checkpoints.md`: before a full review, publishing a version, or
   closing a page.
 
 ### Serve or extend a page

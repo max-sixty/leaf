@@ -360,7 +360,7 @@ sequenceDiagram
             <ol id="exchange-steps">
               <li id="exchange-author">
                 <strong>The agent prepares the page.</strong> It writes the
-                alternatives, checks the page, and gives the user its link.
+                alternatives, gives the user the page’s link, and checks the page.
               </li>
               <li id="exchange-user">
                 <strong>The user chooses “Pause the producer”.</strong> The browser
@@ -504,20 +504,20 @@ sequenceDiagram
                   <code>leaf server start</code> starts the page’s HTTP server and
                   claims the page for the current agent session: that session receives
                   its updates. The command returns a URL with an access key. The agent
-                  hands over the URL and ends its turn; the harness integration
-                  continues watching.
+                  hands over the URL at once, checks the page while the user reads, and
+                  ends its turn; the harness integration continues watching.
                 </p>
                 <pre
                   id="handoff-commands"
                 ><code class="language-bash">leaf page init --package reading --package diagram ./review
 # Write ./review/index.html with the harness's file tools.
+leaf server start ./review
 leaf page check ./review --render
 leaf page publish ./review --text "Queue policy ready for review"
-leaf thread create ./review --title "Importer queue policy" --question --text "Which queue policy fits the importer?"
-leaf server start ./review</code></pre>
+leaf thread create ./review --title "Importer queue policy" --question --text "Which queue policy fits the importer?"</code></pre>
                 <p id="handoff-checkpoint">
                   This example is a record meant to be revisited, so the agent reviews
-                  and publishes it before handoff. A quick page needs only
+                  and publishes it after handing it over. A quick page needs only
                   <code>leaf page check</code>.
                   <a href="#versions">Revisions</a> defines valid saves, published
                   versions and version addresses;

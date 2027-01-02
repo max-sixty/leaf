@@ -175,7 +175,7 @@ full review at the end. Meanwhile put the change on the page: what its author sa
 does, presented as their claim, and the diff with the parts that matter first. You have tested
 none of it, so state that there is no verdict yet and add nothing of your own about how it
 works. Reserve places for the verdict and findings from the start so they fill in without
-moving the reader. Check, serve, hand over the URL in one short line, and open a review
+moving the reader. Hand over the URL in one short line, check the page, and open a review
 task. Add each fault as it arrives in your own voice without widening the subagent's
 claims or redoing the review. Once the whole review is in, add the verdict, minor faults
 in a collapsed list, what went unchecked, and any user decisions. Route follow-up

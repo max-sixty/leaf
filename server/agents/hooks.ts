@@ -32,7 +32,7 @@ import { settingsPath } from "../source/layer";
 import { RevisionCache } from "../source/revisions";
 import {
   EVENTS_FILE,
-  protocolGap,
+  KERNEL_PROTOCOL,
   canonicalPath,
   fileStamp,
   installedProtocol,
@@ -444,7 +444,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
         if (root === undefined) return true;
         if (!(yield* isExecutable(yield* launcher(root)))) return true;
         const onDisk = yield* installedProtocol(root);
-        return onDisk !== undefined && protocolGap(onDisk) !== 0;
+        return onDisk !== undefined && onDisk !== KERNEL_PROTOCOL;
       });
 
       const formatPagesListing = Effect.fn("Hooks.formatPagesListing")(function* (

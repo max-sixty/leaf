@@ -19,7 +19,7 @@ export const DraftPartsSchema = Schema.Array(
   }),
 );
 
-export const StoredDraftSchema = Schema.Struct({
+const StoredDraftSchema = Schema.Struct({
   attempt: AttemptSchema,
   text: Schema.String,
   parts: Schema.optionalKey(DraftPartsSchema),

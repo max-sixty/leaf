@@ -21,8 +21,8 @@ import { runMainCli } from "../commands/cli-test-helpers";
 import { cmdTaskCreate, cmdTaskStatus } from "../commands/task";
 import { cmdClaim, cmdClose, cmdRelease, startPage } from "../pages/hosting";
 import { cmdPackageInstall } from "../pages/packages";
-import { renewLayer } from "../pages/renewal";
-import { cmdInit } from "../pages/vendoring";
+import { renewForCommand, renewLayer } from "../pages/renewal";
+import { cmdInit, refuseAsInit } from "../pages/vendoring";
 import { FileLock } from "../platform/file-lock";
 import { Leases, SERVER_LOCK } from "../platform/leases";
 import { ProcessInfo } from "../platform/process-info";
@@ -3534,6 +3534,8 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
               cmdInit(heldPage),
               cmdInit(heldPage, { dryRun: true }),
               startPage(heldPage, { claim: null }),
+              renewForCommand(heldPage),
+              readLayerRecord(heldPage).pipe(refuseAsInit(heldPage)),
             ]) {
               const err = yield* op.pipe(Effect.flip);
               assert.instanceOf(err, RefusedError);

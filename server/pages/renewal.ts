@@ -35,10 +35,19 @@ export const renewLayer = Effect.fn("renewal.renewLayer")(function* (
   return yield* renewPage(pageDir, harness, options);
 });
 
+/** Refuse a page that another session holds to a command that would have to renew it. */
+export const refuseHeldByOther = Effect.fn("renewal.refuseHeldByOther")(function* (
+  pageDir: string,
+) {
+  yield* (yield* Claims).refuseHeld(pageDir, yield* (yield* Harnesses).fromEnv);
+});
+
 /** `renewLayer` for a command, which prints beside its result what the renewal left. */
 export const renewForCommand = Effect.fn("renewal.renewForCommand")(function* (
   pageDir: string,
 ) {
+  if ((yield* writeRefusal(pageDir))?.code !== "older-protocol") return;
+  yield* refuseHeldByOther(pageDir);
   const unready = yield* renewLayer(pageDir, yield* (yield* Harnesses).fromEnv);
   if (unready !== null) yield* noteFindings(unready);
 });

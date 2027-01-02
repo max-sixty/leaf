@@ -920,7 +920,13 @@ await Effect.runPromise(cmdInit(${JSON.stringify(page)}).pipe(Effect.provide(lay
                 if (mode === "older-protocol") {
                   yield* writeLayer(page, "0.1");
                   yield* startHook();
-                  assert.isUndefined(yield* svcs.runningServer(page));
+                  // The user may write on the page before the session's first prompt.
+                  assert.strictEqual(
+                    (yield* svcs.runningServer(page))?.port,
+                    port,
+                    mode,
+                  );
+                  assert.isNotNull(yield* readLayerRecord(page), mode);
                 }
                 const ctxText = hookContext(yield* promptHook("s1", "resumed"));
                 assert.strictEqual((yield* svcs.runningServer(page))?.port, port, mode);

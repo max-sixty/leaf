@@ -30,7 +30,8 @@ import {
   installedProtocol,
   isAbsentError,
   isPermissionDenied,
-  protocolGap,
+  KERNEL_PROTOCOL,
+  protocolOrder,
   pluginRoot,
 } from "../storage/files";
 import { type LockedRecordError, pageExists } from "../storage/records";
@@ -943,7 +944,9 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
         const currentRoot = yield* pluginRoot();
         if (hookRoot === currentRoot) return undefined;
         const proto = yield* installedProtocol(hookRoot);
-        return proto !== undefined && protocolGap(proto) < 0 ? hookRoot : undefined;
+        return proto !== undefined && protocolOrder(proto, KERNEL_PROTOCOL) < 0
+          ? hookRoot
+          : undefined;
       }, withFsPath);
 
       const notePointed = Effect.fn("Sessions.notePointed")(function* (

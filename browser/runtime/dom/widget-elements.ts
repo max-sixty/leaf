@@ -198,6 +198,18 @@ export function reveal(el: Element | null, mayReveal: () => boolean) {
   return { ready, pending };
 }
 
+/** Reveals `el`, then runs `go` while `intent` holds: at once, or where something has yet
+ *  to draw what the reveal opened, once it has. */
+export function revealThen(el: Element | null, intent: () => boolean, go: () => void) {
+  const { ready, pending } = reveal(el, intent);
+  const act = () => {
+    if (intent()) go();
+  };
+  if (pending) void ready.then(act, () => {});
+  else act();
+  return ready;
+}
+
 // A container that takes a gesture on its whole box has to tell one aimed at itself from
 // one aimed at what it holds or what holds it. This is the second: the nearest thing
 // between `node` and `container` that has a use for the gesture, else a press around the

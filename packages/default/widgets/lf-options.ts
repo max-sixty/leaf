@@ -56,7 +56,7 @@ import {
 import type { LfOptions } from "../registry.js";
 import { buttonView, controlAttributes } from "/runtime/lib/controls.js";
 import { setAttrIfChanged } from "/runtime/lib/dom-diff.js";
-import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
+import { keepsFocus, listenEvents, noop } from "/runtime/lib/effect-helpers.js";
 import { addressableWord } from "/runtime/lib/element-label.js";
 import {
   inlineFromHtml,
@@ -924,6 +924,7 @@ export const Options = Html.component({
                       .key("circle")
                       .attr("part", "circle")
                       .attr("aria-hidden", "true")
+                      .on("mousedown", () => undefined, keepsFocus)
                       .on("click", OptionsMessage.Sent()),
                   )
               : null,

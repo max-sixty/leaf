@@ -197,15 +197,16 @@ test(
         .evaluate((el) => getSelection()!.selectAllChildren(el));
       expect((await selectedWords(page)).trim()).not.toBe("");
       await stop.locator(".lf-pick").hover();
-      // Held down until the digit draws in the mark's seat, as it does under a hand: a
-      // digit that took the release would send the click to the card.
+      // The digit waits for the release, as every key hint does: one drawn in the mark's
+      // seat under the press could take the release, sending the click to the card.
+      const digit = stop.locator(".lf-key-badge");
       await page.mouse.down();
-      await expect(stop.locator(".lf-key-badge")).toHaveAttribute(
-        "data-lf-key-face",
-        /\S/,
-      );
+      await expect(page.locator("#retry .lf-pick:focus")).toHaveCount(1);
+      await rendered(page);
+      expect(await digit.getAttribute("data-lf-key-face")).toBeNull();
       await page.mouse.up();
       await expect(stop).toHaveAttribute("selected");
+      await expect(digit).toHaveAttribute("data-lf-key-face", /\S/);
     });
 
     await test.step("a press on the field's digit is the field's", async () => {

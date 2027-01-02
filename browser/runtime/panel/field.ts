@@ -438,9 +438,10 @@ export const createField = Effect.fnUntraced(function* (
   // The agent's status where it asks the user to act (state/status-copy.ts, `asks`) and
   // nothing in the panel has said it for `NOTICE_MS`, as while folded or under a draft. The
   // wait lets a notice pass, and a lost connection come back. Leaf's menu says it too, and
-  // so does an open thread whose own word is how the status begins. An updated Leaf's
-  // server answers nothing this page reads, which the status takes for a page offline, so
-  // while the reload it needs is owed the peek offers that instead.
+  // so does an open thread whose own word is how the status begins. Neither the thread nor
+  // the field's one line says whole a status that names a call (`namesCall`). An updated
+  // Leaf's server answers nothing this page reads, which the status takes for a page
+  // offline, so while the reload it needs is owed the peek offers that instead.
   const openThreadSays = (summary: string, get: AtomRead) => {
     const key = panel.top(get)?.thread;
     const thread = key ? threadByKey(key, get(threadStateAtom)) : null;
@@ -448,13 +449,14 @@ export const createField = Effect.fnUntraced(function* (
     return word ? summary.startsWith(wordsText(word)) : false;
   };
   const statusShownAtom = lasting((get) => {
-    const { asks, summary } = panelStatus(get);
+    const { asks, namesCall, summary } = panelStatus(get);
     return (
       asks &&
       !get(reloadOwedAtom) &&
       !panel.shows("menu", get) &&
-      !openThreadSays(summary, get) &&
-      !(shows(get) && get(reading).says === "status" && pageWaits(get) === null)
+      (namesCall ||
+        (!openThreadSays(summary, get) &&
+          !(shows(get) && get(reading).says === "status" && pageWaits(get) === null)))
     );
   });
   const unsaidStatus = (get: AtomRead) =>

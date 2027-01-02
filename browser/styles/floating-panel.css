@@ -41,6 +41,9 @@
        the words' inset, as the field's stand beside the icon. A view's name, its tabs,
        its messages and the line over the row all start there. */
     --lf-fp-text-edge: calc(var(--lf-thread-pad) + var(--lf-thread-text-inset));
+    /* How far from the panel's start attached pictures stand: at its edge over a closed
+       panel, and where its words start inside an open one. */
+    --lf-fp-media-inset: 0px;
     /* The panel is as wide as its measure (`--lf-fp-max`, wider while the field has
        more room) where the window holds it, and the window less a gutter where not.
        The window is the viewport the panel is fixed to (`100%`), which a page's root
@@ -151,7 +154,11 @@
   /* The card draws its own hairline and lift directly (`box-shadow` rather than `filter`
      so `position: fixed` descendants such as the attachment shelf stay viewport-anchored).
      It isolates the z-indexes of what it holds so glyphs raised over their press's disc
-     never stack over the Leaf menu. */
+     never stack over the Leaf menu.
+
+     The panel looks the same whether or not the page has the keys (the maintainer's
+     choice). What frames a page shows which side has them, and the panel's key hints hide
+     while the page can't take them. */
   .lf-fp-card {
     --lf-fp-card-headroom: max(
       var(--lf-floating-row),
@@ -251,25 +258,6 @@
     margin-block-end: min(0px, (var(--lf-fp-room) - var(--lf-floating-row)) / 2);
     box-sizing: border-box;
     position: relative;
-  }
-  /* While another window or a child frame holds focus (`dom/focus.js`,
-     `documentHoldsKeys`), the resting panel drops its shadow, takes its bare paper for
-     its ground (the dark scheme's panel is otherwise a step lighter) and dims its
-     symbols, so a reader can tell it from the panel that receives keys. An open view
-     keeps its usual look. The words keep their color, because the status is already
-     at AA's 4.5:1 (`--lf-muted`) and any dimming would take it below. A live sample's
-     panel shows this state whenever the page around it holds focus, so readers see it
-     often. The symbols dim only to WCAG 1.4.11's 3:1 against the panel's ground, which
-     the light scheme reaches at 0.7. Rejected: the whole row at 0.55, which put the
-     status at 2.1:1. */
-  .lf-floating-panel[data-lf-unfocused]:not([data-lf-open]) {
-    --lf-fp-surface: var(--lf-paper);
-    .lf-fp-card {
-      box-shadow: 0 0 0 1px var(--lf-fp-ring);
-    }
-    .lf-fp-row svg {
-      opacity: 0.7;
-    }
   }
   /* While a view stands open, one hairline, inset as far as the words, sets the row off
      from it, the view's controls included: its way back or its tabs belong to the view
@@ -648,8 +636,9 @@
      from, as an anchored comment box's stand away from its passage
      (annotation-chrome.css): over the box, or under it where the panel opens down from
      its seat (`data-lf-flipped`). The shelf stands its gap clear of the row's edge,
-     which is the box's edge while it wears the ring, from the panel's start edge, where
-     the box starts. So attaching neither grows the box nor moves a word, in the page's
+     which is the box's edge while it wears the ring. It starts at the panel's start edge,
+     where the box does, or, inside an open panel, where its words do. So attaching
+     neither grows the box nor moves a word, in the page's
      field, an open thread's reply and the comment box seated in the field's place
      (`.lf-fp-response`) alike, one of which shows at a time. With no view open the
      row's edge is the panel's, so the shelf hangs outside the panel. With a view open, and
@@ -698,10 +687,18 @@
     position: fixed;
     position-anchor: --lf-fp-row;
     bottom: calc(anchor(top) + var(--lf-media-gap) - var(--lf-media-room));
-    left: calc(anchor(--lf-fp-panel left) - var(--lf-media-room));
+    left: calc(
+      anchor(--lf-fp-panel left) + var(--lf-fp-media-inset) - var(--lf-media-room)
+    );
     width: max-content;
-    max-width: calc(anchor-size(--lf-fp-field width) + 2 * var(--lf-media-room));
+    max-width: calc(
+      anchor-size(--lf-fp-field width) - var(--lf-fp-media-inset) + 2 *
+        var(--lf-media-room)
+    );
     margin: 0;
+  }
+  .lf-floating-panel[data-lf-open] {
+    --lf-fp-media-inset: var(--lf-fp-text-edge);
   }
   /* Under the box, the marks on the pictures' top corners face it, so the pictures stand
      clear of it by the marks' reach too (annotation-chrome.css, the same shelf). */
@@ -1366,13 +1363,13 @@
     padding: 3px var(--lf-thread-pad) var(--lf-reach-room) var(--lf-fp-text-edge);
     box-sizing: border-box;
   }
-  /* Under a finger the bars' symbols are a press wide and the floor tall, with no
-     sideways reach so neighbors' reaches never meet across the gap (maintainer choice;
-     credited in `offeredAims`, tests/in_page/aims.ts). */
-  :is(.lf-fp-head, .lf-fp-controls) .lf-symbol-action {
+  /* Under a finger the bars' symbols, and an error's under them, are a press wide and the
+     floor tall, with no sideways reach so neighbors' reaches never meet across the gap
+     (maintainer choice; credited in `offeredAims`, tests/in_page/aims.ts). */
+  :is(.lf-fp-head, .lf-fp-controls, .lf-fp-error) .lf-symbol-action {
     --lf-symbol-action-hit: var(--lf-fp-press);
   }
-  :is(.lf-fp-head, .lf-fp-controls) .lf-symbol-action::after {
+  :is(.lf-fp-head, .lf-fp-controls, .lf-fp-error) .lf-symbol-action::after {
     inset-inline: min(0px, (100% - var(--lf-symbol-action-hit)) / 2);
   }
   .lf-fp-crumb {
@@ -1629,17 +1626,12 @@
     white-space: nowrap;
   }
   /* Every row keeps the same final column for its submenu arrow, so its shortcut ends at
-     the same edge even when that column is empty. The column stands centered on the name's
-     first line, its value with its keys and symbols, so the smaller value's baseline
-     stands a little above the name's, a gap Leaf leaves (browser/AGENTS.md, "Words share
-     a baseline by layout alone"). */
+     the same edge even when that column is empty. */
   .lf-fp-end {
     display: grid;
     grid-template-columns: auto auto 16px;
-    align-self: start;
-    align-items: center;
+    align-items: baseline;
     gap: 8px;
-    min-height: 1lh;
   }
   .lf-fp-end > .lf-fp-value {
     grid-area: 1 / 1;
@@ -1848,7 +1840,7 @@
     margin-block-end: calc(-1 * var(--lf-fp-foot));
   }
   .lf-fp-list > .lf-rows:not(:last-child):not(:empty) {
-    margin-block-end: 10px;
+    margin-block-end: var(--lf-sp-1);
   }
   /* Done's band sticks over the rows under it, so a view that has one states the band in
      its landing band (`--lf-top-covered`, tokens.css) and its `scroll-padding`. */
@@ -2105,6 +2097,11 @@
     --lf-transcript-end: var(--lf-thread-pad);
     --lf-transcript-top: var(--lf-sp-1);
   }
+  /* Under a quote there is room for the whole half-gap that other messages keep over their
+     words. With no quote the first message starts at the view's top, which would cut it. */
+  .lf-fp-messages .lf-thread-quote-head:not([hidden]) + .lf-thread-transcript {
+    --lf-transcript-top: calc(var(--lf-msg-gap) / 2);
+  }
   .lf-fp-messages .lf-msg,
   .lf-fp-messages .lf-thread-working {
     --lf-msg-text-end: var(--lf-thread-text-inset);
@@ -2125,12 +2122,14 @@
     font: var(--lf-font-small);
   }
   .lf-fp-status-mark {
+    align-self: start;
     width: 15px;
     height: 15px;
     margin-top: 2px;
   }
   .lf-fp-summary {
     grid-column: 2;
+    align-self: baseline;
     color: var(--lf-ink);
     font: var(--lf-font-name);
   }
@@ -2139,7 +2138,7 @@
   }
   .lf-fp-state > .lf-fp-value {
     grid-area: 1 / 3;
-    margin-top: 1px;
+    align-self: baseline;
   }
   /* At work, the words wear the comment field's status face, and its sheen (above). */
   .lf-floating-panel[data-lf-tone="working"]:not([data-lf-asks])
@@ -2335,18 +2334,9 @@
     margin: 0;
     color-scheme: inherit;
     --lf-ring-at: var(--lf-focus-ring-inset);
-    transition: opacity var(--lf-motion-disclosure);
   }
   .lf-fp-icon[data-lf-anchored][data-lf-cleared] > .lf-badges > .lf-fp-badge {
     box-shadow: 0 0 0 2px var(--lf-ok-tint);
-  }
-  .lf-fp-icon[data-lf-anchored][data-lf-unfocused] {
-    opacity: 0.55;
-  }
-  @media (hover: hover) {
-    .lf-fp-icon[data-lf-anchored][data-lf-unfocused]:hover {
-      opacity: 1;
-    }
   }
   .lf-fp-icon[data-lf-anchored]::after {
     inset: 0;

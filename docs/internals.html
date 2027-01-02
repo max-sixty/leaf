@@ -635,7 +635,7 @@ leaf task status ./review &lt;event-id&gt; done --text "Applied drop-oldest poli
                     <code>answer.parent</code> is the message it threads under. The
                     event's <code>id</code> identifies the update to start, and
                     <code>answer.responds</code> identifies the update the reply
-                    answers. The <a href="#handling-example">example batch</a> uses
+                    answers. The <a href="#handling-example">example delivery</a> uses
                     <code>9d41b20f</code> for all three because the comment opens a new
                     thread. A later message has its own event id within that thread.
                   </p>
@@ -656,12 +656,11 @@ leaf task status ./review &lt;event-id&gt; done --text "Applied drop-oldest poli
                     submits the choice when the user presses Done.
                   </p>
                   <p id="delivery-document">
-                    A delivery is one JSON document. It contains one or more page
-                    batches, each with its events in log order, their threads, and
-                    handling instructions. Leaf keeps only which events a delivery
-                    named, so reading it again gives them as the page then stands. A
-                    delivery id supplied by the harness names the whole document; an
-                    event’s
+                    A delivery is one JSON document. It contains handling instructions
+                    and one or more page batches, each with its events in log order and
+                    their threads. Leaf keeps only which events a delivery named, so
+                    reading it again gives them as the page then stands. A delivery id
+                    supplied by the harness names the whole document; an event’s
                     <code>id</code> names one recorded event.
                     <a href="#wait-ack">Harness connections and acks</a>
                     describes how to read and confirm a delivery pointer.
@@ -708,7 +707,7 @@ leaf task status ./review &lt;event-id&gt; done --text "Applied drop-oldest poli
                       <tr>
                         <td>Event <code>handling</code></td>
                         <td>
-                          Ordered clause ids to read in the batch's
+                          Ordered clause ids to read in the delivery's
                           <code>handling</code> object.
                         </td>
                       </tr>
@@ -718,39 +717,44 @@ leaf task status ./review &lt;event-id&gt; done --text "Applied drop-oldest poli
                     The registry is Leaf's machine-readable definition of elements and
                     events. It declares event instructions under
                     <code>$events.handling</code> and response instructions under
-                    <code>$events.answering</code>. Leaf combines the applicable clauses
-                    in the batch's <code>handling</code> object. The agent follows those
-                    clauses and reads current state before answering: a newer update may
-                    already have settled the response the batch requested.
+                    <code>$events.answering</code>. The delivery's <code>handling</code>
+                    object holds each clause that applies to one of its events, once for
+                    all its pages. The agent follows those clauses and reads current
+                    state before answering: a newer update may already have settled the
+                    response the delivery requested.
                   </p>
                   <lf-sample
                     id="handling-example"
-                    label="illustrative batch excerpt; other fields omitted"
+                    label="illustrative delivery excerpt; other fields omitted"
                   >
                     <pre id="handling-json"><code class="language-json">{
   "handling": {
     "h1": "Read the thread context before answering.",
     "h2": "Write the answer with leaf thread reply using its answer.ref."
   },
-  "events": [
+  "batches": [
     {
-      "id": "9d41b20f",
-      "kind": "comment",
-      "handling": ["h1", "h2"],
-      "answer": {
-        "kind": "reply",
-        "parent": "9d41b20f",
-        "responds": "9d41b20f",
-        "ref": "6ba31df05c7e41d8:0:9d41b20f"
-      }
+      "events": [
+        {
+          "id": "9d41b20f",
+          "kind": "comment",
+          "handling": ["h1", "h2"],
+          "answer": {
+            "kind": "reply",
+            "parent": "9d41b20f",
+            "responds": "9d41b20f",
+            "ref": "9d41b20f:043a7187:/tmp/review"
+          }
+        }
+      ]
     }
   ]
 }</code></pre>
                   </lf-sample>
                   <p id="handling-example-reading">
                     The event's list selects <code>h1</code> and then
-                    <code>h2</code> from this batch. These ids belong only to that
-                    batch. The event id identifies the update being answered.
+                    <code>h2</code> from this delivery. These ids belong only to that
+                    delivery. The event id identifies the update being answered.
                   </p>
                 </details>
               </section>
@@ -1057,7 +1061,7 @@ flowchart TD
                     <tr>
                       <td>
                         <strong>Prepare a page</strong><br />Select packages, read the
-                        page reference, and copy media into the page.
+                        page reference, and copy media and cited sources into the page.
                       </td>
                       <td>
                         <code>leaf page init</code><br /><code>leaf page reference</code
@@ -1415,8 +1419,8 @@ flowchart TD
               <p id="leaf-copy-reference" class="gist">
                 A session runs one copy of Leaf—the copy its hooks invoke—and brings its
                 long-lived pages and servers to that copy automatically. Each copy
-                serves and writes only pages at its own page protocol, the event log’s
-                version number.
+                writes pages at its own page protocol, the semantic version of what a
+                page saves.
               </p>
               <table id="leaf-copy-pieces" class="site-compact gist">
                 <thead>
@@ -1504,13 +1508,13 @@ flowchart TD
               <details id="leaf-copy-protocol-details">
                 <summary>Page protocol, developer checkouts, and contracts</summary>
                 <p id="leaf-copy-protocol">
-                  The page protocol is the version of the event log, which one Leaf
-                  writes and another must read. Each JSON record beside the log numbers
-                  its own format, except the listing that other pages read, which any
-                  Leaf reads as far as it can. Runtime, widget, and theme changes leave
-                  the protocol unchanged; the build refuses any schema change to a
-                  logged event or
-                  <code>layer.json</code> until the number moves (<a
+                  The page protocol is the semantic version of what a page saves, which
+                  one Leaf writes and another must read: its log,
+                  <code>layer.json</code>, unsent words and, from 1.0, the attributes
+                  and verbs of Leaf’s own widgets. A Leaf promises to open every page of
+                  its own major version up to its own minor, or before 1.0 of its own
+                  number. The build works out which number a change moves and refuses a
+                  lower one (<a
                     href="https://github.com/max-sixty/leaf/blob/main/server/source/layer-registry.md#page-protocol"
                     >layer registry reference</a
                   >).
@@ -3513,7 +3517,9 @@ flowchart TD
                   <time>5s</time> <small>intervention</small> <strong>On it</strong> The
                   agent says what it is doing:
                   <em>Cutting the lede to two sentences.</em> The comment reads On it,
-                  and the same sentence becomes the page’s status.
+                  and the same sentence becomes the page’s status until Claude Code runs
+                  a call the agent describes, such as
+                  <em>Check the page at phone width</em>.
                 </li>
                 <li id="progress-phase">
                   <time>1m</time> <small>intervention</small>

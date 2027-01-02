@@ -3,12 +3,12 @@ round an ordinary `<form>` and whatever follows its values, in the page's own la
 with its own script. `lf-options` suits one question the reader can judge from all
 options shown together as still pictures, drawings or words.
 
-## Choices and scene
+## Choices and view
 
 Write what the reader is deciding in a form with a submit button: those are the choices,
 and a press sends them to you. Write how the preview is seen, such as its width, its
 theme, which case it shows or whether all candidates appear together, in a second form
-with no submit button: that is the scene. It is recorded, so `leaf page state` has it,
+with no submit button: that is the view. It is recorded, so `leaf page state` has it,
 and it is never part of the answer. A playground that only explores has no submit button
 at all: mark it `settled`, so that it asks nothing. In page state, `scripted` names the
 settings of either form that your script worked out, not the reader.
@@ -24,7 +24,7 @@ example of `lf-playground` has all of these.
 Mark the answer you advise as in any question, with `lf-recommended` round its name: an
 option's, or a preset's where you advise the whole bundle.
 
-Put a one-shot action on the preview, such as replaying an animation, in the scene too, as
+Put a one-shot action on the preview, such as replaying an animation, in the view too, as
 an unstyled `<button type="button">` after its settings. To head such buttons, give them a
 `<fieldset>` with its own `<legend>`, and put it and the settings' fieldsets inside one
 outer `<fieldset>`, which keeps them on one row.
@@ -132,8 +132,11 @@ and its radio buttons stay unpicked. Have the button say what its press starts, 
 
 With `controls`, put each example in a `<figure>`: a `<figcaption>` with its name in
 `<strong>`, any `.lf-tag` chips and a short `<p>`, then the example, then any note in a
-`<small>`. Side by side, the figures go in `.lf-compare`. Give an example with no edges
-of its own a card, as `.talk` has in the example of `lf-playground`.
+`<small>`. Side by side, the figures go in `.lf-compare`. The reader should see at a
+glance where each example starts and ends, and never take its words for the page's. Leaf
+draws an edge round a picture placed straight in the figure. Give any other example with
+no edges of its own, such as bare words, a table or a chart, a card, as `.talk` has in
+the example of `lf-playground`.
 
 `controls="rail"` places the choices beside the preview, for one that is narrow or tall,
 such as a phone's screen or a card, and `controls="top"` above it, for one that wants the

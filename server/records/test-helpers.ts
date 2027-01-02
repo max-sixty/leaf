@@ -22,6 +22,7 @@ export const UNCLAIMED: PagePresence = {
   agent: "Agent",
   session_alive: null,
   live_turn: null,
+  doing: null,
   claim_session: null,
   session_name: null,
   turn: null,

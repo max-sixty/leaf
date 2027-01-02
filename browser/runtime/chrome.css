@@ -851,12 +851,6 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     row-gap: 4px;
     max-width: calc(2 * var(--lf-key-badge-size) + 14px);
   }
-  .lf-command-reference .lf-binding-sequence > kbd {
-    max-width: 100%;
-    height: auto;
-    min-height: var(--lf-key-badge-size);
-    white-space: normal;
-  }
   .lf-command-reference-scope {
     flex: none;
     color: var(--lf-muted);
@@ -1631,9 +1625,9 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     margin-top: 10px;
   }
   /* Each group is a box of its own, its band over its list, and the space between
-     groups hangs below each but the last. */
-  .lf-page-map-group:not(:last-child) {
-    margin-block-end: 10px;
+     groups hangs above each that follows one the search leaves showing. */
+  .lf-page-map-group:not([hidden]) ~ .lf-page-map-group {
+    margin-block-start: var(--lf-sp-1);
   }
   /* The box each dialog's view draws in lends its parts to the dialog's column
      (panel/page-map-dialog.js, panel/page-keys/command-reference.js). */
@@ -1741,6 +1735,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
   /* An ephemeral afterimage of a taken hint chip (readings/key-badges/hints.ts,
      `flashChip`), held at the chip's viewport seat while the action runs immediately. */
   .lf-hint-confirm {
+    display: flex;
     position: fixed;
     pointer-events: none;
     z-index: var(--lf-z-key-badges);

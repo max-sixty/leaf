@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Fit sixteen weeks of spring marathon training around the days you can actually run.">
+  <title>Spring Marathon Planner</title>
+  <link rel="stylesheet" href="/page/styles.css">
+  <script defer src="/page/planner.js"></script>
+</head>
+<body data-rail="none">
+<main class="shell" id="planner">
+  <header class="masthead" id="masthead">
+    <div class="brand"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span> Spring Miles</div>
+    <a class="mast-link" href="#training-block">View training block <span aria-hidden="true">↘</span></a>
+  </header>
+  <header class="hero" id="intro">
+    <div class="hero-track" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+    <div class="hero-copy">
+      <p class="hero-label">16 WEEKS TO RACE DAY</p>
+      <h1>Spring Marathon</h1>
+      <p>Fit the miles around work and family.</p>
+    </div>
+    <div class="race-distance" aria-label="Marathon distance, 26.2 miles"><b>26.2</b><span>MILES</span></div>
+  </header>
+
+  <lf-playground id="marathon-plan" label="Which marathon plan should I add to your calendar?">
+    <form id="plan-form" class="workbench">
+      <section class="panel settings" id="settings" aria-labelledby="settings-title">
+        <div class="settings-heading">
+          <h2 id="settings-title">Make it fit</h2>
+          <a href="#training-block" class="mobile-preview"><span id="mobile-peak"></span> <span aria-hidden="true">↘</span></a>
+        </div>
+        <p class="section-note">Build around the time you have.</p>
+        <fieldset class="setting">
+          <legend>Runs per week</legend>
+          <div class="segments run-options">
+            <label><input type="radio" name="runs" id="runs-3" value="3" checked><span>3 days</span></label>
+            <label><input type="radio" name="runs" id="runs-4" value="4"><span>4 days</span></label>
+            <label><input type="radio" name="runs" id="runs-5" value="5"><span>5 days</span></label>
+          </div>
+        </fieldset>
+        <div class="setting">
+          <div class="split"><label for="longest">Longest training run</label><output id="long-distance">18 mi</output></div>
+          <input type="range" id="longest" name="longest" min="14" max="22" step="1" value="18">
+          <div class="range-ends" aria-hidden="true"><span>14 mi</span><span>22 mi</span></div>
+        </div>
+        <fieldset class="setting">
+          <legend>Build pace</legend>
+          <div class="segments">
+            <label><input type="radio" name="build" id="build-gentle" value="gentle"><span>Gentle</span></label>
+            <label><input type="radio" name="build" id="build-steady" value="steady" checked><span>Steady</span></label>
+            <label><input type="radio" name="build" id="build-quick" value="quick"><span>Quicker</span></label>
+          </div>
+          <p class="hint" id="pace-note">Adds mileage evenly across build weeks.</p>
+        </fieldset>
+        <fieldset class="setting">
+          <legend>Days you can’t run</legend>
+          <div class="day-options">
+            <label><input type="checkbox" name="off_mon" id="off-mon" aria-label="Monday"><span>M</span></label>
+            <label><input type="checkbox" name="off_tue" id="off-tue" aria-label="Tuesday"><span>T</span></label>
+            <label><input type="checkbox" name="off_wed" id="off-wed" aria-label="Wednesday"><span>W</span></label>
+            <label><input type="checkbox" name="off_thu" id="off-thu" aria-label="Thursday"><span>T</span></label>
+            <label><input type="checkbox" name="off_fri" id="off-fri" aria-label="Friday"><span>F</span></label>
+            <label><input type="checkbox" name="off_sat" id="off-sat" aria-label="Saturday"><span>S</span></label>
+            <label><input type="checkbox" name="off_sun" id="off-sun" aria-label="Sunday"><span>S</span></label>
+          </div>
+          <p class="hint" id="routine"></p>
+        </fieldset>
+        <div class="setting date-setting">
+          <label for="race-date">Race date</label>
+          <input type="date" id="race-date" name="race_date" value="2027-04-25" required>
+        </div>
+        <p class="hint settings-problem" id="settings-problem" role="status" hidden></p>
+      </section>
+
+      <div class="plan-column">
+        <section class="panel training" id="training-block" aria-labelledby="training-title">
+          <div class="training-heading">
+            <div><h2 id="training-title">Your training block</h2><p class="section-note" id="date-range"></p></div>
+            <div class="peak-stat"><b id="peak-mileage">32</b><span>PEAK WEEK · MI</span></div>
+          </div>
+          <figure class="mileage-figure" id="mileage-figure">
+            <div class="chart-top"><span>MILES / WEEK</span><div class="legend"><span><i></i>Easy runs</span><span><i></i>Long run</span><span><i></i>Race</span></div></div>
+            <div class="chart" id="chart" role="group" aria-label="Weekly mileage, select a week to see its runs">
+              <div class="chart-grid" aria-hidden="true" id="chart-grid"></div>
+              <div class="bars" id="bars"></div>
+            </div>
+            <figcaption>Tap a week to see where the runs fit.</figcaption>
+          </figure>
+          <section id="week-preview" class="week-preview" aria-labelledby="week-title">
+            <div class="week-heading">
+              <div><h3 id="week-title">Week 1</h3><p id="week-dates"></p></div>
+              <div class="week-actions">
+                <strong id="week-total"></strong>
+                <div class="week-nav">
+                  <button type="button" id="previous-week" aria-label="Previous week">‹</button>
+                  <button type="button" id="next-week" aria-label="Next week">›</button>
+                </div>
+              </div>
+            </div>
+            <ol id="week-days" class="week-days"></ol>
+          </section>
+          <details class="all-weeks" id="all-weeks">
+            <summary>See all 16 weeks</summary>
+            <div id="week-list"></div>
+          </details>
+        </section>
+        <section class="handoff" id="handoff" aria-labelledby="handoff-title">
+          <div><h2 id="handoff-title">Ready to stick with it?</h2><p id="calendar-note">Send me this schedule to add the runs as all-day calendar events.</p></div>
+          <button class="send" id="send-plan" type="submit">Send my plan <span aria-hidden="true">↗</span></button>
+          <p class="form-status" id="form-status" role="status" hidden></p>
+        </section>
+      </div>
+      <input type="hidden" name="schedule" id="calendar-schedule">
+    </form>
+  </lf-playground>
+  <footer class="foot" id="training-note">This template starts with a 7-mile long run. Use it if that distance and the opening week’s mileage are already comfortable for you.</footer>
+</main>
+</body>
+</html>

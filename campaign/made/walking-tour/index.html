@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Saltwick Tour Planner</title>
+  <meta name="description" content="Pick stops, talk lengths, and a coffee break for a walking tour of Saltwick, see the route on a map with finish time, and send it for guide notes.">
+  <link rel="stylesheet" href="/page/styles.css">
+  <script type="module" src="/page/tour.js"></script>
+</head>
+<body>
+  <main id="app">
+    <header id="page-header" class="page-header">
+      <p class="eyebrow">Saltwick &middot; Old Port Walking Tours</p>
+      <h1>Saltwick Walking Tour</h1>
+      <p class="lede">Pick your stops, talk times, and coffee spot along the harbor and headland. Send the tour when ready and I'll write your guide notes.</p>
+    </header>
+
+    <lf-group id="tour-question" label="Plan your Saltwick walking tour">
+      <lf-playground id="tour-planner">
+        <div id="sticky-bar" class="sticky-bar" aria-live="polite">
+          <div class="sticky-metric sticky-finish">
+            <span class="metric-label">Finishes</span>
+            <strong id="hud-finish" class="metric-value">12:08</strong>
+          </div>
+          <div class="sticky-metric">
+            <span class="metric-label">Duration</span>
+            <span id="hud-duration" class="metric-sub">2h 08m</span>
+          </div>
+          <div class="sticky-metric">
+            <span class="metric-label">Route</span>
+            <span id="hud-meta" class="metric-sub">6 stops &middot; 1.8 km</span>
+          </div>
+          <a href="#map-section" class="sticky-map-link">Map</a>
+        </div>
+
+        <div class="planner-grid">
+          <section id="map-section" class="map-column" aria-label="Saltwick walking map and schedule">
+            <figure id="saltwick-map-figure" class="map-card">
+              <div class="map-header">
+                <div>
+                  <h2>Saltwick Harbor &amp; Headland</h2>
+                  <p id="map-caption-line" class="map-sub">Tap any landmark on the map or in the list to add or remove it.</p>
+                </div>
+                <span id="map-badge" class="map-badge">West &rarr; East</span>
+              </div>
+
+              <div class="map-frame">
+                <svg id="saltwick-map" viewBox="0 0 420 340" role="img" aria-label="Interactive walking tour map of Saltwick port town">
+                  <defs>
+                    <pattern id="sea-hatch" width="16" height="16" patternUnits="userSpaceOnUse">
+                      <path d="M0 8 Q4 6 8 8 T16 8" fill="none" stroke="currentColor" stroke-width="0.6" opacity="0.16" />
+                    </pattern>
+                    <marker id="route-arrow" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+                      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" class="route-arrow-head" />
+                    </marker>
+                  </defs>
+
+                  <!-- Sea background -->
+                  <rect x="0" y="0" width="420" height="340" class="map-water" />
+                  <rect x="0" y="0" width="420" height="340" fill="url(#sea-hatch)" class="map-water-pattern" />
+
+                  <!-- Water depth contours -->
+                  <path d="M 12 316 Q 115 305 188 292 T 345 288 Q 390 282 418 272" class="water-contour" />
+                  <path d="M 18 332 Q 140 322 230 310 T 412 302" class="water-contour" />
+
+                  <!-- Landmass: Saltwick headland & harbor coastline -->
+                  <path id="saltwick-land" class="map-land" d="
+                    M 0 0 L 420 0 L 420 96
+                    Q 392 104 374 128
+                    Q 355 154 348 182
+                    L 336 208
+                    L 368 238 L 360 252 L 320 220
+                    Q 296 226 270 232
+                    L 246 238 L 234 256 L 214 252 L 216 236
+                    L 196 234 L 194 254 L 166 254 L 166 232
+                    L 146 234 L 146 272 L 130 274 L 128 286 L 96 286 L 96 264
+                    L 116 264 L 116 246
+                    L 86 246 L 52 246 L 38 228 L 0 224 Z" />
+
+                  <!-- Headland elevation contours -->
+                  <path d="M 74 52 Q 155 44 235 50 T 366 74" class="land-contour" />
+                  <path d="M 102 88 Q 186 76 272 78 T 356 108" class="land-contour" />
+                  <path d="M 248 118 Q 294 112 344 132" class="land-contour" />
+
+                  <!-- Old town streets & steps -->
+                  <g id="map-streets" class="map-streets">
+                    <!-- Waterfront quay road -->
+                    <path d="M 48 232 L 122 234 L 164 224 L 186 242 L 214 196 L 252 214 L 304 212 L 356 244" />
+                    <!-- Dry dock slipway -->
+                    <path d="M 112 274 L 112 234" />
+                    <!-- Cordage Lane & Brine Vaults -->
+                    <path d="M 68 232 L 106 196 L 138 205 L 168 158 L 214 196" />
+                    <!-- Steep Steps & High Street -->
+                    <path d="M 106 196 L 122 126 L 198 116 L 256 102 L 326 82" />
+                    <path d="M 168 158 L 198 116 L 226 132 L 252 154 L 318 164" />
+                    <!-- Ninety-Nine Steps cliff cut -->
+                    <path d="M 326 82 L 318 164 L 304 212" stroke-dasharray="3 2.5" />
+                    <!-- Cross lanes -->
+                    <path d="M 138 205 L 164 224" />
+                    <path d="M 256 102 L 288 96 L 326 82" />
+                  </g>
+
+                  <!-- District & water labels -->
+                  <g id="map-labels" class="map-district-labels">
+                    <text x="16" y="302">SALTWICK COVE</text>
+                    <text x="236" y="314">INNER HARBOR</text>
+                    <text x="232" y="42">NORTH HEAD</text>
+                  </g>
+
+                  <!-- Scale bar & compass -->
+                  <g id="map-compass" transform="translate(384, 38)" class="map-compass">
+                    <circle cx="0" cy="0" r="14" class="compass-ring" />
+                    <path d="M 0 -11 L 3 0 L 0 -3 L -3 0 Z" class="compass-north" />
+                    <path d="M 0 11 L 3 0 L 0 3 L -3 0 Z" class="compass-south" />
+                    <text x="0" y="-18" text-anchor="middle" class="compass-n">N</text>
+                  </g>
+                  <g id="map-scale" transform="translate(18, 326)" class="map-scale">
+                    <line x1="0" y1="0" x2="54" y2="0" />
+                    <line x1="0" y1="-3" x2="0" y2="3" />
+                    <line x1="54" y1="-3" x2="54" y2="3" />
+                    <text x="27" y="-6" text-anchor="middle">200 m</text>
+                  </g>
+
+                  <!-- Dynamic route polyline (drawn by script) -->
+                  <g id="map-route-layer"></g>
+
+                  <!-- Dynamic coffee pins (drawn by script) -->
+                  <g id="map-coffee-layer"></g>
+
+                  <!-- Dynamic stop markers (drawn by script) -->
+                  <g id="map-stops-layer"></g>
+                </svg>
+              </div>
+
+              <figcaption class="map-legend">
+                <span class="legend-item"><span class="dot dot-active"></span>Selected stop</span>
+                <span class="legend-item"><span class="dot dot-coffee"></span>Coffee break</span>
+                <span class="legend-item"><span class="dot dot-idle"></span>Available stop</span>
+              </figcaption>
+            </figure>
+          </section>
+
+          <form id="tour-form" class="controls-column">
+            <section id="presets-section" class="control-block">
+              <div class="block-head">
+                <h2>Quick Tours</h2>
+                <span class="block-hint">Tap to load a starting route</span>
+              </div>
+              <div class="preset-row">
+                <button type="button" id="preset-classic" class="preset-btn" commandfor="tour-planner" command="--set"
+                  value="start_time=10%3A00&amp;direction=west-to-east&amp;coffee=roastery&amp;coffee_mins=20&amp;stops=customs-house&amp;stops=ropewalk&amp;stops=fish-market&amp;stops=mariners-chapel&amp;stops=clock-tower&amp;stops=east-lantern&amp;talk_customs_house=8&amp;talk_ropewalk=7&amp;talk_fish_market=6&amp;talk_mariners_chapel=10&amp;talk_clock_tower=8&amp;talk_east_lantern=8">
+                  <strong>Classic Harbor Loop</strong>
+                  <small>6 stops &middot; Tar &amp; Tin coffee</small>
+                </button>
+                <button type="button" id="preset-quick" class="preset-btn" commandfor="tour-planner" command="--set"
+                  value="start_time=10%3A00&amp;direction=west-to-east&amp;coffee=none&amp;coffee_mins=20&amp;stops=customs-house&amp;stops=fish-market&amp;stops=chandlers-row&amp;stops=clock-tower&amp;talk_customs_house=7&amp;talk_fish_market=6&amp;talk_chandlers_row=6&amp;talk_clock_tower=8">
+                  <strong>Quick 60-Min Quay</strong>
+                  <small>4 stops &middot; no coffee</small>
+                </button>
+                <button type="button" id="preset-deep" class="preset-btn" commandfor="tour-planner" command="--set"
+                  value="start_time=09%3A30&amp;direction=west-to-east&amp;coffee=chartroom&amp;coffee_mins=25&amp;stops=customs-house&amp;stops=dry-dock&amp;stops=ropewalk&amp;stops=fish-market&amp;stops=sailmakers-loft&amp;stops=salt-cellars&amp;stops=mariners-chapel&amp;stops=chandlers-row&amp;stops=clock-tower&amp;stops=signal-battery&amp;stops=smugglers-steps&amp;stops=east-lantern">
+                  <strong>Full Port Grand Tour</strong>
+                  <small>All 12 stops &middot; Chartroom café</small>
+                </button>
+              </div>
+            </section>
+
+            <section id="timing-section" class="control-block">
+              <div class="block-head">
+                <h2>Start &amp; Direction</h2>
+              </div>
+              <div class="timing-row">
+                <label class="field-box" for="start_time">
+                  <span class="field-label">Start time</span>
+                  <input type="time" id="start_time" name="start_time" value="10:00" required>
+                </label>
+                <fieldset id="direction-field" class="field-box direction-fieldset">
+                  <legend class="field-label">Walk direction</legend>
+                  <div class="seg-group">
+                    <label class="seg-option">
+                      <input type="radio" name="direction" value="west-to-east" checked>
+                      <span>Quay &rarr; Lighthouse</span>
+                    </label>
+                    <label class="seg-option">
+                      <input type="radio" name="direction" value="east-to-west">
+                      <span>Lighthouse &rarr; Quay</span>
+                    </label>
+                  </div>
+                </fieldset>
+              </div>
+            </section>
+
+            <section id="coffee-section" class="control-block">
+              <div class="block-head">
+                <h2>Coffee Stop</h2>
+                <label class="coffee-mins-wrap" for="coffee_mins">
+                  <span>Break</span>
+                  <select id="coffee_mins" name="coffee_mins">
+                    <option value="15">15 min</option>
+                    <option value="20" selected>20 min</option>
+                    <option value="25">25 min</option>
+                    <option value="30">30 min</option>
+                  </select>
+                </label>
+              </div>
+              <fieldset id="coffee-choices" class="coffee-grid">
+                <legend class="sr-only">Choose where to stop for coffee</legend>
+                <label class="coffee-card" id="coffee-opt-roastery">
+                  <input type="radio" name="coffee" value="roastery" checked>
+                  <span class="coffee-body">
+                    <strong>Tar &amp; Tin Roastery</strong>
+                    <span class="coffee-loc">Inner Basin</span>
+                    <small>Small-batch roaster in an old cooperage; quay benches.</small>
+                  </span>
+                </label>
+                <label class="coffee-card" id="coffee-opt-chartroom">
+                  <input type="radio" name="coffee" value="chartroom">
+                  <span class="coffee-body">
+                    <strong>The Chartroom Caf&eacute;</strong>
+                    <span class="coffee-loc">High Street</span>
+                    <small>Upstairs room lined with Admiralty charts; seats 16.</small>
+                  </span>
+                </label>
+                <label class="coffee-card" id="coffee-opt-bakehouse">
+                  <input type="radio" name="coffee" value="bakehouse">
+                  <span class="coffee-body">
+                    <strong>Breakwater Bakehouse</strong>
+                    <span class="coffee-loc">East Landing</span>
+                    <small>Cardamom buns and filter pots in a sunny courtyard.</small>
+                  </span>
+                </label>
+                <label class="coffee-card" id="coffee-opt-kiosk">
+                  <input type="radio" name="coffee" value="kiosk">
+                  <span class="coffee-body">
+                    <strong>Headland Espresso Hut</strong>
+                    <span class="coffee-loc">Watch Hill</span>
+                    <small>Wind-sheltered stone kiosk with open harbor views.</small>
+                  </span>
+                </label>
+                <label class="coffee-card coffee-none" id="coffee-opt-none">
+                  <input type="radio" name="coffee" value="none">
+                  <span class="coffee-body">
+                    <strong>No coffee break</strong>
+                    <span class="coffee-loc">Straight through</span>
+                    <small>Keep walking without a café stop.</small>
+                  </span>
+                </label>
+              </fieldset>
+            </section>
+
+            <section id="stops-section" class="control-block">
+              <div class="block-head">
+                <h2>Twelve Stops in Saltwick</h2>
+                <span id="stops-count-label" class="block-hint">6 of 12 selected</span>
+              </div>
+
+              <div id="stops-list" class="stops-list">
+                <article class="stop-card" id="stop-customs-house" data-stop="customs-house">
+                  <label class="stop-check">
+                    <input type="checkbox" name="stops" value="customs-house" checked>
+                    <span class="stop-pin" data-pin-for="customs-house">1</span>
+                    <span class="stop-info">
+                      <span class="stop-title-row">
+                        <strong>Old Customs House</strong>
+                        <span class="stop-district">West Quay</span>
+                      </span>
+                      <small>1784 granite arcade for salt-cod manifests and rum duties; bronze tide gauge on the sea wall.</small>
+                    </span>
+                  </label>
+                  <div class="stop-controls">
+                    <span class="stop-slot" data-slot-for="customs-house">10:00</span>
+                    <div class="stepper">
+                      <button type="button" class="step-btn" data-step="-1" data-target="talk_customs_house" aria-label="Shorter talk at Old Customs House">&minus;</button>
+                      <input type="number" id="talk_customs_house" name="talk_customs_house" min="2" max="30" step="1" value="8" aria-label="Talk minutes at Old Customs House">
+                      <span class="step-unit">min</span>
+                      <button type="button" class="step-btn" data-step="1" data-target="talk_customs_house" aria-label="Longer talk at Old Customs House">+</button>
+                    </div>
+                  </div>
+                </article>
+
+                <article class="stop-card" id="stop-dry-dock" data-stop="dry-dock">
+                  <label class="stop-check">
+                    <input type="checkbox" name="stops" value="dry-dock">
+                    <span class="stop-pin" data-pin-for="dry-dock">&middot;</span>
+                    <span class="stop-info">
+                      <span class="stop-title-row">
+                        <strong>No. 2 Graving Dock</strong>
+                        <span class="stop-district">Shipyard Slip</span>
+                      </span>
+                      <small>1829 dry dock cut straight into bedrock, with its iron caisson gate and pitch-caulking ovens.</small>
+                    </span>
+                  </label>
+                  <div class="stop-controls">
+                    <span class="stop-slot" data-slot-for="dry-dock">Off route</span>
+                    <div class="stepper">
+                      <button type="button" class="step-btn" data-step="-1" data-target="talk_dry_dock" aria-label="Shorter talk at No. 2 Graving Dock">&minus;</button>
+                      <input type="number" id="talk_dry_dock" name="talk_dry_dock" min="2" max="30" step="1" value="8" aria-label="Talk minutes at No. 2 Graving Dock">
+                      <span class="step-unit">min</span>
+                      <button type="button" class="step-btn" data-step="1" data-target="talk_dry_dock" aria-label="Longer talk at No. 2 Graving Dock">+</button>
+                    </div>
+                  </div>
+                </article>
+
+                <article class="stop-card" id="stop-ropewalk" data-stop="ropewalk">
+                  <label class="stop-check">
+                    <input type="checkbox" name="stops" value="ropewalk" checked>
+                    <span class="stop-pin" data-pin-for="ropewalk">2</span>
+                    <span class="stop-info">
+                      <span class="stop-title-row">
+                        <strong>The Long Ropewalk</strong>
+                        <span class="stop-district">Cordage Lane</span>
+                      </span>
+                      <small>190-yard tarred-pine shed where hemp anchor cables were spun by hand; brass jacks still mounted.</small>
+                    </span>
+                  </label>
+                  <div class="stop-controls">
+                    <span class="stop-slot" data-slot-for="ropewalk">10:12</span>
+                    <div class="stepper">
+                      <button type="button" class="step-btn" data-step="-1" data-target="talk_ropewalk" aria-label="Shorter talk at The Long Ropewalk">&minus;</button>
+                      <input type="number" id="talk_ropewalk" name="talk_ropewalk" min="2" max="30" step="1" value="7" aria-label="Talk minutes at The Long Ropewalk">
+                      <span class="step-unit">min</span>
+                      <button type="button" class="step-btn" data-step="1" data-target="talk_ropewalk" aria-label="Longer talk at The Long Ropewalk">+</button>
+                    </div>
+                  </div>
+                </article>
+
+                <article class="stop-card" id="stop-fish-market" data-stop="fish-market">
+                  <label class="stop-check">
+                    <input type="checkbox" name="stops" value="fish-market" checked>
+                    <span class="stop-pin" data-pin-for="fish-market">3</span>
+                    <span class="stop-info">
+                      <span class="stop-title-row">
+                        <strong>Pilchard &amp; Herring Hall</strong>
+                        <span class="stop-district">Inner Basin</span>
+                      </span>
+                      <small>Cast-iron Victorian market roof over granite auction slabs; the morning bell still rings at six.</small>
+                    </span>
+                  </label>
+                  <div class="stop-controls">
+                    <span class="stop-slot" data-slot-for="fish-market">10:42</span>
+                    <div class="stepper">
+                      <button type="button" class="step-btn" data-step="-1" data-target="talk_fish_market" aria-label="Shorter talk at Pilchard and Herring Hall">&minus;</button>
+                      <input type="number" id="talk_fish_market" name="talk_fish_market" min="2" max="30" step="1" value="6" aria-label="Talk minutes at Pilchard and Herring Hall">
+                      <span class="step-unit">min</span>
+                      <button type="button" class="step-btn" data-step="1" data-target="talk_fish_market" aria-label="Longer talk at Pilchard and Herring Hall">+</button>
+                    </div>
+                  </div>
+                </article>
+
+                <article class="stop-card" id="stop-sailmakers-loft" data-stop="sailmakers-loft">
+                  <label class="stop-check">
+                    <input type="checkbox" name="stops" value="sailmakers-loft">
+                    <span class="stop-pin" data-pin-for="sailmakers-loft">&middot;</span>
+                    <span class="stop-info">
+                      <span class="stop-title-row">
+                        <strong>Widow Vane's Sail Loft</strong>
+                        <span class="stop-district">Slipway Alley</span>
+                      </span>
+                      <small>Broad-planked attic floor scored with chalk curves for schooner jibs and storm trysails.</small>
+                    </span>
+                  </label>
+                  <div class="stop-controls">
+                    <span class="stop-slot" data-slot-for="sailmakers-loft">Off route</span>
+                    <div class="stepper">
+                      <button type="button" class="step-btn" data-step="-1" data-target="talk_sailmakers_loft" aria-label="Shorter talk at Widow Vane's Sail Loft">&minus;</button>
+                      <input type="number" id="talk_sailmakers_loft" name="talk_sailmakers_loft" min="2" max="30" step="1" value="7" aria-label="Talk minutes at Widow Vane's Sail Loft">
+                      <span class="step-unit">min</span>
+                      <button type="button" class="step-btn" data-step="1" data-target="talk_sailmakers_loft" aria-label="Longer talk at Widow Vane's Sail Loft">+</button>
+                    </div>
+                  </div>
+                </article>
+
+                <article class="stop-card" id="stop-salt-cellars" data-stop="salt-cellars">
+                  <label class="stop-check">
+                    <input type="checkbox" name="stops" value="salt-cellars">
+                    <span class="stop-pin" data-pin-for="salt-cellars">&middot;</span>
+                    <span class="stop-info">
+                      <span class="stop-title-row">
+                        <strong>The Brine Vaults</strong>
+                        <span class="stop-district">Lower Arch</span>
+                      </span>
+                      <small>Barrel-vaulted limestone cellars where coarse bay salt was cured and packed into oak hogsheads.</small>
+                    </span>
+                  </label>
+                  <div class="stop-controls">
+                    <span class="stop-slot" data-slot-for="salt-cellars">Off route</span>
+                    <div class="stepper">
+                      <button type="button" class="step-btn" data-step="-1" data-target="talk_salt_cellars" aria-label="Shorter talk at The Brine Vaults">&minus;</button>
+                      <input type="number" id="talk_salt_cellars" name="talk_salt_cellars" min="2" max="30" step="1" value="6" aria-label="Talk minutes at The Brine Vaults">
+                      <span class="step-unit">min</span>
+                      <button type="button" class="step-btn" data-step="1" data-target="talk_salt_cellars" aria-label="Longer talk at The Brine Vaults">+</button>
+                    </div>
+                  </div>
+                </article>
+
+                <article class="stop-card" id="stop-mariners-chapel" data-stop="mariners-chapel">
+                  <label class="stop-check">
+                    <input type="checkbox" name="stops" value="mariners-chapel" checked>
+                    <span class="stop-pin" data-pin-for="mariners-chapel">4</span>
+                    <span class="stop-info">
+                      <span class="stop-title-row">
+                        <strong>St. Jude of the Shoals</strong>
+                        <span class="stop-district">Steep Steps</span>
+                      </span>
+                      <small>Whitewashed mariners' chapel with votive ship models hung from the rafters and a shipwreck wall.</small>
+                    </span>
+                  </label>
+                  <div class="stop-controls">
+                    <span class="stop-slot" data-slot-for="mariners-chapel">10:56</span>
+                    <div class="stepper">
+                      <button type="button" class="step-btn" data-step="-1" data-target="talk_mariners_chapel" aria-label="Shorter talk at St. Jude of the Shoals">&minus;</button>
+                      <input type="number" id="talk_mariners_chapel" name="talk_mariners_chapel" min="2" max="30" step="1" value="10" aria-label="Talk minutes at St. Jude of the Shoals">
+                      <span class="step-unit">min</span>
+                      <button type="button" class="step-btn" data-step="1" data-target="talk_mariners_chapel" aria-label="Longer talk at St. Jude of the Shoals">+</button>
+                    </div>
+                  </div>
+                </article>
+
+                <article class="stop-card" id="stop-chandlers-row" data-stop="chandlers-row">
+                  <label class="stop-check">
+                    <input type="checkbox" name="stops" value="chandlers-row">
+                    <span class="stop-pin" data-pin-for="chandlers-row">&middot;</span>
+                    <span class="stop-info">
+                      <span class="stop-title-row">
+                        <strong>Chandlers' Row</strong>
+                        <span class="stop-district">High Street</span>
+                      </span>
+                      <small>Crooked timber-framed shops that once outfitted Greenland whalers with sextants and oilskins.</small>
+                    </span>
+                  </label>
+                  <div class="stop-controls">
+                    <span class="stop-slot" data-slot-for="chandlers-row">Off route</span>
+                    <div class="stepper">
+                      <button type="button" class="step-btn" data-step="-1" data-target="talk_chandlers_row" aria-label="Shorter talk at Chandlers' Row">&minus;</button>
+                      <input type="number" id="talk_chandlers_row" name="talk_chandlers_row" min="2" max="30" step="1" value="6" aria-label="Talk minutes at Chandlers' Row">
+                      <span class="step-unit">min</span>
+                      <button type="button" class="step-btn" data-step="1" data-target="talk_chandlers_row" aria-label="Longer talk at Chandlers' Row">+</button>
+                    </div>
+                  </div>
+                </article>
+
+                <article class="stop-card" id="stop-clock-tower" data-stop="clock-tower">
+                  <label class="stop-check">
+                    <input type="checkbox" name="stops" value="clock-tower" checked>
+                    <span class="stop-pin" data-pin-for="clock-tower">5</span>
+                    <span class="stop-info">
+                      <span class="stop-title-row">
+                        <strong>Harbor Master's Time-Ball</strong>
+                        <span class="stop-district">Watch Hill</span>
+                      </span>
+                      <small>Octagonal brick tower whose copper ball dropped at noon so anchored captains could set chronometers.</small>
+                    </span>
+                  </label>
+                  <div class="stop-controls">
+                    <span class="stop-slot" data-slot-for="clock-tower">11:14</span>
+                    <div class="stepper">
+                      <button type="button" class="step-btn" data-step="-1" data-target="talk_clock_tower" aria-label="Shorter talk at Harbor Master's Time-Ball">&minus;</button>
+                      <input type="number" id="talk_clock_tower" name="talk_clock_tower" min="2" max="30" step="1" value="8" aria-label="Talk minutes at Harbor Master's Time-Ball">
+                      <span class="step-unit">min</span>
+                      <button type="button" class="step-btn" data-step="1" data-target="talk_clock_tower" aria-label="Longer talk at Harbor Master's Time-Ball">+</button>
+                    </div>
+                  </div>
+                </article>
+
+                <article class="stop-card" id="stop-signal-battery" data-stop="signal-battery">
+                  <label class="stop-check">
+                    <input type="checkbox" name="stops" value="signal-battery">
+                    <span class="stop-pin" data-pin-for="signal-battery">&middot;</span>
+                    <span class="stop-info">
+                      <span class="stop-title-row">
+                        <strong>North Head Signal Battery</strong>
+                        <span class="stop-district">Headland Crest</span>
+                      </span>
+                      <small>Granite parapet with flagstaff semaphore codes and wide views over the outer sandbar.</small>
+                    </span>
+                  </label>
+                  <div class="stop-controls">
+                    <span class="stop-slot" data-slot-for="signal-battery">Off route</span>
+                    <div class="stepper">
+                      <button type="button" class="step-btn" data-step="-1" data-target="talk_signal_battery" aria-label="Shorter talk at North Head Signal Battery">&minus;</button>
+                      <input type="number" id="talk_signal_battery" name="talk_signal_battery" min="2" max="30" step="1" value="10" aria-label="Talk minutes at North Head Signal Battery">
+                      <span class="step-unit">min</span>
+                      <button type="button" class="step-btn" data-step="1" data-target="talk_signal_battery" aria-label="Longer talk at North Head Signal Battery">+</button>
+                    </div>
+                  </div>
+                </article>
+
+                <article class="stop-card" id="stop-smugglers-steps" data-stop="smugglers-steps">
+                  <label class="stop-check">
+                    <input type="checkbox" name="stops" value="smugglers-steps">
+                    <span class="stop-pin" data-pin-for="smugglers-steps">&middot;</span>
+                    <span class="stop-info">
+                      <span class="stop-title-row">
+                        <strong>The Ninety-Nine Steps</strong>
+                        <span class="stop-district">Cliff Cut</span>
+                      </span>
+                      <small>Mossy slate staircase carved down the sea cliff, linking the watch path to the east landing.</small>
+                    </span>
+                  </label>
+                  <div class="stop-controls">
+                    <span class="stop-slot" data-slot-for="smugglers-steps">Off route</span>
+                    <div class="stepper">
+                      <button type="button" class="step-btn" data-step="-1" data-target="talk_smugglers_steps" aria-label="Shorter talk at The Ninety-Nine Steps">&minus;</button>
+                      <input type="number" id="talk_smugglers_steps" name="talk_smugglers_steps" min="2" max="30" step="1" value="5" aria-label="Talk minutes at The Ninety-Nine Steps">
+                      <span class="step-unit">min</span>
+                      <button type="button" class="step-btn" data-step="1" data-target="talk_smugglers_steps" aria-label="Longer talk at The Ninety-Nine Steps">+</button>
+                    </div>
+                  </div>
+                </article>
+
+                <article class="stop-card" id="stop-east-lantern" data-stop="east-lantern">
+                  <label class="stop-check">
+                    <input type="checkbox" name="stops" value="east-lantern" checked>
+                    <span class="stop-pin" data-pin-for="east-lantern">6</span>
+                    <span class="stop-info">
+                      <span class="stop-title-row">
+                        <strong>East Mole Lighthouse</strong>
+                        <span class="stop-district">Breakwater Point</span>
+                      </span>
+                      <small>1851 cast-iron harbor lantern at the breakwater tip, with its Fresnel housing and bronze fog-bell.</small>
+                    </span>
+                  </label>
+                  <div class="stop-controls">
+                    <span class="stop-slot" data-slot-for="east-lantern">11:32</span>
+                    <div class="stepper">
+                      <button type="button" class="step-btn" data-step="-1" data-target="talk_east_lantern" aria-label="Shorter talk at East Mole Lighthouse">&minus;</button>
+                      <input type="number" id="talk_east_lantern" name="talk_east_lantern" min="2" max="30" step="1" value="8" aria-label="Talk minutes at East Mole Lighthouse">
+                      <span class="step-unit">min</span>
+                      <button type="button" class="step-btn" data-step="1" data-target="talk_east_lantern" aria-label="Longer talk at East Mole Lighthouse">+</button>
+                    </div>
+                  </div>
+                </article>
+              </div>
+            </section>
+
+            <section id="notes-section" class="control-block">
+              <label class="notes-label" for="guide_notes">
+                <span class="field-label">Notes for your guide script (optional)</span>
+                <textarea id="guide_notes" name="guide_notes" rows="2" placeholder="Group interests, pace, weather, or stories you want highlighted…"></textarea>
+              </label>
+            </section>
+
+            <footer id="submit-footer" class="submit-footer">
+              <output id="tour-summary" name="tour_summary" class="sr-only"></output>
+              <div class="submit-readout">
+                <span id="footer-finish-text">Finishes at <strong>12:08</strong> &middot; 6 stops + coffee</span>
+                <small>Sending this tour tells me your exact stops, timings, and coffee break so I can write your guide notes.</small>
+              </div>
+              <div class="submit-actions">
+                <button type="submit" id="send-tour-btn" class="btn-primary">Send tour for notes</button>
+                <button type="reset" id="reset-tour-btn" class="btn-secondary">Reset</button>
+              </div>
+            </footer>
+          </form>
+
+          <section id="schedule-section" class="schedule-card" aria-label="Walk timeline">
+            <div class="schedule-head">
+              <h2>Walk Timeline</h2>
+              <p id="schedule-totals" class="schedule-totals">6 stops &middot; 47m talking &middot; 20m coffee &middot; 46m walking</p>
+            </div>
+            <ol id="schedule-list" class="schedule-list"></ol>
+          </section>
+        </div>
+      </lf-playground>
+    </lf-group>
+  </main>
+</body>
+</html>

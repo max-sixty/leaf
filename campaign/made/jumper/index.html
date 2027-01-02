@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Striped jumper designer</title>
+  <meta name="description" content="Design a striped knitted jumper from five leftover yarns, check whether any yarn runs out, and send your version for a pattern.">
+  <link rel="stylesheet" href="/page/styles.css">
+  <script type="module" src="/page/app.js"></script>
+</head>
+<body>
+  <main class="layout-workspace">
+    <header class="studio-header" id="studio-header">
+      <div class="header-title">
+        <h1>Striped jumper designer</h1>
+        <p class="header-sub">Arrange five leftover yarns, adjust stripe widths and sleeves, and send the version you want turned into a pattern.</p>
+      </div>
+      <div class="header-right">
+        <div class="status-pill" id="header-status" aria-live="polite">Checking yarn budget…</div>
+        <lf-icon class="header-lf-icon" id="studio-leaf-icon"></lf-icon>
+      </div>
+    </header>
+
+    <lf-group id="jumper-question" label="Which striped jumper should I turn into a pattern?">
+      <lf-playground id="jumper-studio">
+        <form id="jumper-form" class="controls-pane">
+          <input
+            type="hidden"
+            id="yarns-field"
+            name="yarns"
+            value='[{"id":"oatmeal","name":"Oatmeal","color":"#e5dccb","grams":170,"width":7},{"id":"rust","name":"Rust","color":"#b95335","grams":130,"width":5},{"id":"forest","name":"Forest","color":"#3d5a45","grams":115,"width":6},{"id":"indigo","name":"Indigo","color":"#324763","grams":95,"width":4},{"id":"ochre","name":"Ochre","color":"#cfa03c","grams":55,"width":2.5}]'
+          >
+
+          <div class="controls-scroll">
+            <fieldset class="control-section" id="presets-section">
+              <legend>Quick recipes <span class="legend-hint">Hover to preview</span></legend>
+              <div class="preset-grid">
+                <button
+                  type="button"
+                  id="preset-classic"
+                  class="preset-btn"
+                  commandfor="jumper-studio"
+                  command="--set"
+                  value="stripe-mode=equal&amp;stripe-width=6&amp;sleeves=match&amp;ribbing=continue"
+                >
+                  <strong>Classic bold</strong>
+                  <small>Equal 6 cm stripes, sleeves match body</small>
+                </button>
+                <button
+                  type="button"
+                  id="preset-scraps"
+                  class="preset-btn"
+                  commandfor="jumper-studio"
+                  command="--set"
+                  value="stripe-mode=proportional&amp;stripe-width=4&amp;sleeves=reverse&amp;ribbing=continue"
+                >
+                  <strong class="lf-recommended">Use every scrap</strong>
+                  <small>Widths scaled to each ball, reversed sleeves</small>
+                </button>
+                <button
+                  type="button"
+                  id="preset-custom"
+                  class="preset-btn"
+                  commandfor="jumper-studio"
+                  command="--set"
+                  value="stripe-mode=custom&amp;sleeves=match&amp;ribbing=solid"
+                >
+                  <strong>Accent bands</strong>
+                  <small>Custom per-yarn widths, solid 1st-yarn ribbing</small>
+                </button>
+                <button
+                  type="button"
+                  id="preset-solid-sleeves"
+                  class="preset-btn"
+                  commandfor="jumper-studio"
+                  command="--set"
+                  value="stripe-mode=equal&amp;stripe-width=5&amp;sleeves=solid&amp;ribbing=solid"
+                >
+                  <strong>Solid sleeves</strong>
+                  <small>Striped body with solid 1st-yarn sleeves</small>
+                </button>
+              </div>
+            </fieldset>
+
+            <fieldset class="control-section" id="yarns-section">
+              <legend>
+                <span>Your 5 yarns <span class="legend-hint">Top → bottom</span></span>
+                <span class="stash-total" id="stash-total">565 g</span>
+              </legend>
+              <div class="yarn-list" id="yarn-list" role="list"></div>
+            </fieldset>
+
+            <fieldset class="control-section" id="stripes-section">
+              <legend>Stripe width</legend>
+              <div class="segmented" role="radiogroup" aria-label="Stripe width mode">
+                <label id="mode-equal">
+                  <input type="radio" name="stripe-mode" value="equal" checked>
+                  <span>Equal</span>
+                </label>
+                <label id="mode-proportional">
+                  <input type="radio" name="stripe-mode" value="proportional">
+                  <span>By stash</span>
+                </label>
+                <label id="mode-custom">
+                  <input type="radio" name="stripe-mode" value="custom">
+                  <span>Per color</span>
+                </label>
+              </div>
+
+              <div class="range-row" id="width-slider-wrap">
+                <label for="stripe-width" class="range-label">
+                  <span id="width-slider-title">Each stripe</span>
+                  <span class="range-readout"><output for="stripe-width" id="width-cm-out">6</output> cm · <span id="width-rows-out">17 rows</span></span>
+                </label>
+                <input type="range" id="stripe-width" name="stripe-width" min="2" max="12" step="0.5" value="6">
+              </div>
+              <p class="field-note" id="stripe-mode-note">Every color repeats at the same height across the jumper.</p>
+            </fieldset>
+
+            <fieldset class="control-section" id="sleeves-section">
+              <legend>Sleeves</legend>
+              <div class="radio-cards" role="radiogroup" aria-label="Sleeve stripe alignment">
+                <label id="sleeves-match" class="radio-card">
+                  <input type="radio" name="sleeves" value="match" checked>
+                  <span><strong>Match body</strong><small>Stripes align across chest &amp; arms</small></span>
+                </label>
+                <label id="sleeves-offset" class="radio-card">
+                  <input type="radio" name="sleeves" value="offset">
+                  <span><strong>Offset</strong><small>Starts mid-sequence to balance yarn</small></span>
+                </label>
+                <label id="sleeves-reverse" class="radio-card">
+                  <input type="radio" name="sleeves" value="reverse">
+                  <span><strong>Reverse order</strong><small>Runs colors backwards down sleeves</small></span>
+                </label>
+                <label id="sleeves-solid" class="radio-card">
+                  <input type="radio" name="sleeves" value="solid">
+                  <span><strong>Solid (1st yarn)</strong><small>Plain sleeves in your top yarn</small></span>
+                </label>
+              </div>
+            </fieldset>
+
+            <fieldset class="control-section control-row-pair" id="details-section">
+              <div class="mini-group" id="ribbing-group">
+                <span class="mini-legend">Collar, cuffs &amp; hem</span>
+                <div class="segmented" role="radiogroup" aria-label="Ribbing style">
+                  <label id="ribbing-continue">
+                    <input type="radio" name="ribbing" value="continue" checked>
+                    <span>Striped</span>
+                  </label>
+                  <label id="ribbing-solid">
+                    <input type="radio" name="ribbing" value="solid">
+                    <span>1st yarn</span>
+                  </label>
+                </div>
+              </div>
+
+              <div class="mini-group" id="size-group">
+                <label for="size-select" class="mini-legend">Jumper size</label>
+                <select id="size-select" name="size" class="size-select">
+                  <option value="XS">XS (88 cm chest)</option>
+                  <option value="S">S (96 cm chest)</option>
+                  <option value="M" selected>M (104 cm chest)</option>
+                  <option value="L">L (114 cm chest)</option>
+                  <option value="XL">XL (124 cm chest)</option>
+                </select>
+              </div>
+            </fieldset>
+          </div>
+
+          <output name="summary" id="design-summary" class="sr-only"></output>
+
+          <footer class="controls-footer">
+            <button type="submit" class="btn-primary" id="submit-design">Send this version for a pattern</button>
+            <button type="reset" class="btn-secondary" id="reset-design">Reset</button>
+          </footer>
+        </form>
+
+        <section id="studio-stage" class="stage-pane" aria-label="Jumper preview and yarn budget">
+          <div class="stage-grid">
+            <figure id="jumper-figure" class="jumper-card">
+              <div class="jumper-card-head">
+                <span class="card-kicker" id="preview-kicker">Size M · DK gauge (22 sts × 28 rows / 10 cm)</span>
+                <span class="legend-chip" id="shortage-legend" hidden>
+                  <span class="hatch-swatch" aria-hidden="true"></span> Runs out here
+                </span>
+              </div>
+
+              <div class="svg-frame" id="jumper-svg-wrap"></div>
+
+              <div class="dim-strip" id="dim-strip" aria-label="Garment dimensions">
+                <span id="dim-chest">Chest 104 cm (52 cm flat)</span>
+                <span aria-hidden="true">·</span>
+                <span id="dim-body">Body 62 cm</span>
+                <span aria-hidden="true">·</span>
+                <span id="dim-sleeve">Sleeve 48 cm</span>
+              </div>
+
+              <figcaption class="jumper-caption" id="jumper-caption"></figcaption>
+            </figure>
+
+            <aside id="budget-panel" class="budget-card" aria-label="Yarn usage breakdown">
+              <div class="budget-head">
+                <h2>Yarn budget</h2>
+                <p class="budget-verdict" id="budget-verdict" aria-live="polite"></p>
+              </div>
+
+              <div class="meter-list" id="meter-list"></div>
+
+              <dl class="totals-strip" id="totals-strip">
+                <div>
+                  <dt>Estimated need</dt>
+                  <dd id="total-needed">—</dd>
+                </div>
+                <div>
+                  <dt>Your stash</dt>
+                  <dd id="total-stash">—</dd>
+                </div>
+                <div>
+                  <dt>Margin</dt>
+                  <dd id="total-margin">—</dd>
+                </div>
+              </dl>
+
+              <details class="assumptions" id="yarn-assumptions">
+                <summary>How yarn usage is estimated</summary>
+                <p>Assumes standard DK wool (22 sts × 28 rows per 10 cm, ~0.055 g/cm² for stockinette and ~0.062 g/cm² for 1×1 ribbing). Sleeves taper from upper arm to cuff, so upper stripes use more yarn than wrist stripes. Hatched bands on the jumper mark where a color runs out if knitted top-down (collar, body, then sleeves).</p>
+              </details>
+            </aside>
+          </div>
+        </section>
+      </lf-playground>
+    </lf-group>
+  </main>
+</body>
+</html>

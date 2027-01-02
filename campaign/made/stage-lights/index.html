@@ -1,0 +1,391 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Set and rehearse a four-lamp theatre lighting cue from kitchen dusk into memory.">
+  <title>Kitchen at Dusk · Cue</title>
+  <link rel="stylesheet" href="/page/styles.css">
+  <script type="module" src="/page/cue.js"></script>
+</head>
+<body>
+<main id="cue-studio">
+  <lf-playground id="cue" label="Send the kitchen lighting cue for the operator write-up">
+    <form id="cue-form">
+      <header class="masthead"><div class="wrap masthead-inner">
+        <div class="wordmark"><span class="brand-mark"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.7"/><path d="M12 3.3l4.5 7.8-4.5 7.8-4.5-7.8 4.5-7.8M3.7 14.5h16.6M6 6.2l11.8 12M18 6.2 6.2 18.2"/></svg></span>Cue Studio</div>
+        <span class="masthead-label">THEATRE LIGHTING</span>
+      </div></header>
+      <div class="wrap workspace">
+        <header class="intro" id="scene">
+          <div><h1>Kitchen at Dusk</h1><p>A lighting cue from dusk into memory.</p></div>
+          <div class="send-action">
+            <button class="send-button" id="send-cue" type="submit"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 3 9.8 14.2M21 3l-7 18-4.2-6.8L3 10l18-7Z"/></svg><span>Send cue</span></button>
+            <span class="send-status" id="send-status" role="status">For the operator write-up</span>
+          </div>
+        </header>
+
+        <div class="workbench">
+          <section class="stage-card" id="preview" aria-labelledby="preview-heading">
+            <header class="stage-header">
+              <h2 id="preview-heading">Stage preview</h2>
+              <div class="stage-switch" role="group" aria-label="Preview look">
+                <button id="show-dusk" type="button" aria-pressed="true" data-look="dusk">Dusk</button>
+                <button id="show-memory" type="button" aria-pressed="false" data-look="memory">Memory</button>
+              </div>
+            </header>
+            <figure id="stage-drawing">
+              <svg id="kitchen-stage" class="stage-art" viewBox="0 0 820 448" role="img" aria-labelledby="stage-title">
+<title id="stage-title">A drawn kitchen set with a window, hanging pendant, counter lamp and front wash</title>
+<defs>
+  <linearGradient id="wall" x2="0" y2="1"><stop stop-color="#26272d"/><stop offset="1" stop-color="#504039"/></linearGradient>
+  <linearGradient id="floor" x2="0" y2="1"><stop stop-color="#45312a"/><stop offset="1" stop-color="#1b181d"/></linearGradient>
+  <linearGradient id="wood" x2="0" y2="1"><stop stop-color="#745340"/><stop offset="1" stop-color="#342a2a"/></linearGradient>
+  <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#242b59"/><stop offset=".66" stop-color="#605d85"/><stop offset="1" stop-color="#ac7981"/></linearGradient>
+  <linearGradient id="linen" x2="0" y2="1"><stop stop-color="#747363"/><stop offset="1" stop-color="#494740"/></linearGradient>
+  <linearGradient id="lamp-shade" x2="0" y2="1"><stop stop-color="#584738"/><stop offset="1" stop-color="#ad8253"/></linearGradient>
+  <radialGradient id="vignette"><stop offset=".43" stop-color="#07060b" stop-opacity="0"/><stop offset="1" stop-color="#07060b" stop-opacity=".83"/></radialGradient>
+  <radialGradient id="halo"><stop stop-color="white" stop-opacity=".86"/><stop offset=".38" stop-color="white" stop-opacity=".53"/><stop offset="1" stop-color="white" stop-opacity="0"/></radialGradient>
+  <linearGradient id="ray" x2="0" y2="1"><stop stop-color="white" stop-opacity=".4"/><stop offset="1" stop-color="white" stop-opacity="0"/></linearGradient>
+  <clipPath id="set-clip"><path d="M17 0H803V362L820 448H0L17 362Z"/></clipPath>
+  <clipPath id="windows-clip"><rect x="121" y="81" width="177" height="157" rx="2"/></clipPath>
+  <mask id="window-halo"><ellipse cx="214" cy="172" rx="245" ry="187" fill="url(#halo)"/></mask>
+  <mask id="pendant-halo"><ellipse cx="423" cy="265" rx="223" ry="214" fill="url(#halo)"/></mask>
+  <mask id="counter-halo"><ellipse cx="677" cy="232" rx="154" ry="152" fill="url(#halo)"/></mask>
+  <mask id="front-halo"><ellipse cx="445" cy="389" rx="449" ry="189" fill="url(#halo)"/></mask>
+  <mask id="pendant-ray"><path d="M399 134H451L582 383H277Z" fill="url(#ray)"/></mask>
+  <filter id="grain"><feTurbulence baseFrequency=".59" numOctaves="3" seed="12" stitchTiles="stitch"/></filter>
+</defs>
+<rect width="820" height="448" fill="#141318"/>
+<g clip-path="url(#set-clip)">
+<g id="set-walls">
+  <path d="M0 0H820V346H0Z" fill="url(#wall)"/>
+  <path d="M0 0H76V324L0 367Z" fill="#25232b"/>
+  <path d="M753 0H820V370L753 326Z" fill="#29252b"/>
+  <path d="M76 0V326M753 0V326" stroke="#8d7262" stroke-opacity=".23" stroke-width="3"/>
+  <path d="M77 284H751V329H77Z" fill="#302b28"/>
+  <path d="M77 282H751M77 323H751" stroke="#74584a" stroke-width="5"/>
+  <path d="M75 325H754L820 369V448H0V370Z" fill="url(#floor)"/>
+  <path d="M75 325H754L820 369M0 370L75 325" fill="none" stroke="#6d4a39" stroke-width="2"/>
+</g>
+<path d="M-17.7 325L-500 448" stroke="#221a1d" stroke-opacity=".66" stroke-width="2"/>
+<path d="M9.56 325L-442 448" stroke="#221a1d" stroke-opacity=".66" stroke-width="2"/>
+<path d="M36.82 325L-384 448" stroke="#221a1d" stroke-opacity=".66" stroke-width="2"/>
+<path d="M64.08 325L-326 448" stroke="#221a1d" stroke-opacity=".66" stroke-width="2"/>
+<path d="M91.34 325L-268 448" stroke="#221a1d" stroke-opacity=".66" stroke-width="2"/>
+<path d="M118.6 325L-210 448" stroke="#221a1d" stroke-opacity=".66" stroke-width="2"/>
+<path d="M145.86 325L-152 448" stroke="#221a1d" stroke-opacity=".66" stroke-width="2"/>
+<path d="M173.12 325L-94 448" stroke="#221a1d" stroke-opacity=".66" stroke-width="2"/>
+<path d="M200.38 325L-36 448" stroke="#221a1d" stroke-opacity=".66" stroke-width="2"/>
+<path d="M227.64 325L22 448" stroke="#221a1d" stroke-opacity=".66" stroke-width="2"/>
+<path d="M254.9 325L80 448" stroke="#221a1d" stroke-opacity=".66" stroke-width="2"/>
+<path d="M282.16 325L138 448" stroke="#221a1d" stroke-opacity=".66" stroke-width="2"/>
+<path d="M309.42 325L196 448" stroke="#221a1d" stroke-opacity=".66" stroke-width="2"/>
+<path d="M336.68 325L254 448" stroke="#221a1d" stroke-opacity=".66" stroke-width="2"/>
+<path d="M363.94 325L312 448" stroke="#221a1d" stroke-opacity=".66" stroke-width="2"/>
+<path d="M391.2 325L370 448" stroke="#221a1d" stroke-opacity=".66" stroke-width="2"/>
+<path d="M418.46 325L428 448" stroke="#221a1d" stroke-opacity=".66" stroke-width="2"/>
+<path d="M445.72 325L486 448" stroke="#221a1d" stroke-opacity=".66" stroke-width="2"/>
+<path d="M472.98 325L544 448" stroke="#221a1d" stroke-opacity=".66" stroke-width="2"/>
+<path d="M500.24 325L602 448" stroke="#221a1d" stroke-opacity=".66" stroke-width="2"/>
+<path d="M527.5 325L660 448" stroke="#221a1d" stroke-opacity=".66" stroke-width="2"/>
+<path d="M554.76 325L718 448" stroke="#221a1d" stroke-opacity=".66" stroke-width="2"/>
+<path d="M582.02 325L776 448" stroke="#221a1d" stroke-opacity=".66" stroke-width="2"/>
+<path d="M609.28 325L834 448" stroke="#221a1d" stroke-opacity=".66" stroke-width="2"/>
+<path d="M636.54 325L892 448" stroke="#221a1d" stroke-opacity=".66" stroke-width="2"/>
+<path d="M663.8 325L950 448" stroke="#221a1d" stroke-opacity=".66" stroke-width="2"/>
+<path d="M691.06 325L1008 448" stroke="#221a1d" stroke-opacity=".66" stroke-width="2"/>
+<path d="M718.32 325L1066 448" stroke="#221a1d" stroke-opacity=".66" stroke-width="2"/>
+<path d="M745.58 325L1124 448" stroke="#221a1d" stroke-opacity=".66" stroke-width="2"/>
+<path d="M772.84 325L1182 448" stroke="#221a1d" stroke-opacity=".66" stroke-width="2"/>
+<path d="M800.1 325L1240 448" stroke="#221a1d" stroke-opacity=".66" stroke-width="2"/>
+<path d="M827.36 325L1298 448" stroke="#221a1d" stroke-opacity=".66" stroke-width="2"/>
+<path d="M854.62 325L1356 448" stroke="#221a1d" stroke-opacity=".66" stroke-width="2"/>
+<path d="M0 342H820" stroke="#8a5b43" stroke-opacity=".22"/>
+<path d="M0 366H820" stroke="#8a5b43" stroke-opacity=".22"/>
+<path d="M0 401H820" stroke="#8a5b43" stroke-opacity=".22"/>
+<path d="M0 438H820" stroke="#8a5b43" stroke-opacity=".22"/>
+<path d="M88 260l7 0" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M220 42l8 -1" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M624 138l26 -1" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M226 36l25 -1" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M215 138l21 1" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M534 289l17 -1" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M683 67l7 -1" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M488 194l10 -1" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M414 220l15 1" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M328 127l27 -1" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M502 319l25 1" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M137 46l9 0" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M213 124l8 0" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M107 64l27 1" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M525 131l10 0" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M452 119l14 1" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M300 266l5 0" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M420 170l14 1" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M481 266l24 1" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M399 129l27 -1" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M389 110l21 1" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M634 171l6 -1" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M273 34l23 0" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M173 224l13 0" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M740 120l7 0" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M283 190l18 0" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M125 307l26 -1" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M350 70l24 -1" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M274 122l14 -1" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M231 263l5 0" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M702 282l12 0" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M703 271l24 1" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M114 77l19 -1" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M696 274l28 -1" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M336 270l28 0" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M433 141l4 -1" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M460 318l13 0" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M256 43l8 -1" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M656 45l23 -1" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M273 172l26 -1" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M643 252l21 1" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M601 288l26 1" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M487 136l20 -1" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M705 256l13 1" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M554 186l8 0" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M202 287l15 1" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M272 169l26 0" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M669 105l5 1" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M197 237l10 -1" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M327 214l13 -1" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M511 177l21 1" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M324 157l27 -1" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M109 261l23 0" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M341 294l10 0" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M448 127l16 -1" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M530 216l26 -1" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M321 129l14 0" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M380 208l7 -1" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M143 147l23 1" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M567 275l18 1" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M360 112l17 -1" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M145 267l8 0" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M561 22l4 0" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M464 159l28 0" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M383 145l22 0" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M489 139l11 1" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M221 296l28 0" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M174 313l26 -1" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M97 211l21 0" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M389 260l20 0" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M392 218l16 1" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M294 303l11 0" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M125 312l11 1" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M321 44l17 1" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M407 159l7 1" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M139 187l11 1" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M579 238l8 -1" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M392 180l5 0" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M306 295l18 1" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M220 59l4 0" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M560 245l12 0" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M565 21l25 1" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M741 193l11 -1" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M167 258l15 -1" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M658 220l14 1" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M474 123l17 -1" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M135 248l5 1" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M498 250l28 0" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M215 284l14 0" stroke="#ad9385" stroke-opacity=".08"/>
+<path d="M321 304l12 -1" stroke="#ad9385" stroke-opacity=".08"/>
+<g id="window-set">
+  <rect x="110" y="70" width="200" height="181" rx="2" fill="#211d24" stroke="#766657" stroke-width="3"/>
+  <g clip-path="url(#windows-clip)">
+    <rect x="121" y="81" width="177" height="157" fill="url(#sky)"/>
+    <path d="M120 176q43-36 94 4t84-7v66H120Z" fill="#47435f"/>
+    <path d="M120 206q49-31 102 1t81-4v38H120Z" fill="#333348"/>
+    <circle cx="263" cy="110" r="12" fill="#dfc6af" opacity=".73"/>
+    <path d="M121 141Q163 128 199 137T295 138M148 154q28-6 51-2" fill="none" stroke="#c9a7a7" stroke-opacity=".28" stroke-width="2"/>
+<path d="M121 194l-7 37h14Z" fill="#252534" opacity=".82"/>
+<path d="M129 173l-16 58h32Z" fill="#252534" opacity=".82"/>
+<path d="M137 184l-10 47h20Z" fill="#252534" opacity=".82"/>
+<path d="M145 173l-13 58h26Z" fill="#252534" opacity=".82"/>
+<path d="M153 194l-10 37h20Z" fill="#252534" opacity=".82"/>
+<path d="M161 182l-12 49h24Z" fill="#252534" opacity=".82"/>
+<path d="M169 186l-13 45h26Z" fill="#252534" opacity=".82"/>
+<path d="M177 214l-12 17h24Z" fill="#252534" opacity=".82"/>
+<path d="M185 218l-11 13h22Z" fill="#252534" opacity=".82"/>
+<path d="M193 203l-14 28h28Z" fill="#252534" opacity=".82"/>
+<path d="M201 217l-13 14h26Z" fill="#252534" opacity=".82"/>
+<path d="M209 186l-8 45h16Z" fill="#252534" opacity=".82"/>
+<path d="M217 176l-10 55h20Z" fill="#252534" opacity=".82"/>
+<path d="M225 181l-9 50h18Z" fill="#252534" opacity=".82"/>
+<path d="M233 172l-8 59h16Z" fill="#252534" opacity=".82"/>
+<path d="M241 210l-11 21h22Z" fill="#252534" opacity=".82"/>
+<path d="M249 182l-14 49h28Z" fill="#252534" opacity=".82"/>
+<path d="M257 192l-10 39h20Z" fill="#252534" opacity=".82"/>
+<path d="M265 170l-15 61h30Z" fill="#252534" opacity=".82"/>
+<path d="M273 171l-12 60h24Z" fill="#252534" opacity=".82"/>
+<path d="M281 216l-15 15h30Z" fill="#252534" opacity=".82"/>
+<path d="M289 220l-14 11h28Z" fill="#252534" opacity=".82"/>
+<path d="M297 195l-12 36h24Z" fill="#252534" opacity=".82"/>
+  </g>
+  <path d="M210 79V239M118 153H300" stroke="#26222a" stroke-width="7"/>
+  <path d="M213 81V238M121 156H297" stroke="#7b6e63" stroke-width="1.5"/>
+  <path d="M98 70H324M98 70l-4 2m230-2 4 2" stroke="#988272" stroke-width="3" stroke-linecap="round"/>
+  <path d="M105 72H139Q131 105 136 132L128 171Q137 195 133 230L100 234Q104 203 101 171Z" fill="#64545a" stroke="#77636a"/>
+  <path d="M318 72H287Q293 103 287 135L296 170Q285 199 290 231L325 234Q318 196 322 170Z" fill="#64545a" stroke="#77636a"/>
+  <path d="M113 75q-6 59 4 96l-8 54m17-150q-8 61-3 95l-2 57m180-151q10 60 3 95l6 56m2-151q-2 60 4 96l2 53" fill="none" stroke="#332b37" stroke-opacity=".7" stroke-width="2"/>
+  <path d="M102 171l26-2m168 0 25 2" stroke="#ad896d" stroke-width="2"/>
+  <path d="M101 241H320L316 248H104Z" fill="#8b6d57" stroke="#332829" stroke-width="2"/>
+</g>
+<g id="counter-set">
+  <path d="M490 157H750V252H490Z" fill="#4c4140" stroke="#5c4d49"/>
+  <path d="M490 174H750M490 190H750M490 206H750M490 222H750M490 238H750M514 158v94m29-94v94m29-94v94m29-94v94m29-94v94m29-94v94m29-94v94m29-94v94m29-94v94" stroke="#83716a" opacity=".22"/>
+  <path d="M482 250H752V329H482Z" fill="#483831" stroke="#221d20" stroke-width="3"/>
+  <path d="M490 259H552V319H490ZM558 259H619V319H558ZM626 259H686V319H626ZM692 259H743V319H692Z" fill="#574237" stroke="#2d2424" stroke-width="2"/>
+  <path d="M496 273H545V312H496ZM564 273H612V312H564ZM632 273H680V312H632ZM699 273H737V312H699Z" fill="none" stroke="#785747" stroke-width="1.5"/>
+  <path d="M511 267h17m54 0h16m50 0h15m48 0h14" stroke="#ab8868" stroke-width="2.5" stroke-linecap="round"/>
+  <path d="M476 243H754L760 250L753 257H476Z" fill="url(#wood)" stroke="#271f23" stroke-width="2"/>
+  <path d="M480 248H753" stroke="#a17a5b" stroke-opacity=".57" stroke-width="2"/>
+  <path d="M494 125H719L715 133H496Z" fill="#855e47" stroke="#3f302c" stroke-width="2"/>
+  <path d="M506 133V146l15-13m172 0v12l15-12" fill="#47362d" stroke="#735642" stroke-width="2"/>
+  <path d="M509 116h23v8h-23zm31-20h20v28h-20zm5-5h10v7h-10zm25 18h20v15h-20zm40-10h17v25h-17zm45 20h41v5h-41z" fill="#8c7669" stroke="#3b3032" stroke-width="2"/>
+  <path d="M651 113q24 9 49 0l-5 8h-39z" fill="#b3a49a" stroke="#53434a"/>
+  <path d="M523 244q-3-8 0-24h21q2 15-2 24Z" fill="#856f62" stroke="#3b3032"/>
+  <path d="M526 220l-4-22m10 23 3-25m2 24 7-20" stroke="#b09376" stroke-width="2"/>
+  <path d="M569 241h64l7-5h-78z" fill="#2b2929" stroke="#917366" stroke-width="2"/>
+  <path d="M601 237v-21q0-10 9-10t9 10" fill="none" stroke="#978782" stroke-width="3"/>
+  <path d="M711 240q-10-7-8-20h27q1 14-7 20z" fill="#777562" stroke="#3b3936"/>
+  <path d="M715 221q1-26 13-30-1 16-12 23m-1 5q-8-18-16-18 3 11 16 18m2-5q7-13 17-10-7 8-17 10" fill="#777d60" stroke="#575d49"/>
+</g>
+<g id="pendant-practical">
+  <path d="M424 0V95" stroke="#1c191d" stroke-width="5"/><path d="M426 0V94" stroke="#777067" stroke-width="1"/>
+  <path d="M416 100v-8h17v8l22 30q1 5-4 5h-54q-3-1-2-5Z" fill="url(#lamp-shade)" stroke="#48362e" stroke-width="2"/>
+  <path d="M413 104l-13 24h49m-26-29-4 29" fill="none" stroke="#e1a66e" stroke-opacity=".43"/>
+  <ellipse id="emitter-pendant" cx="425" cy="134" rx="28" ry="4" fill="#ffc480"/>
+</g>
+<g id="counter-practical">
+  <path d="M674 197V237m-14 4h27" stroke="#9c7959" stroke-width="5" stroke-linecap="round"/>
+  <path d="M661 167h23l11 33h-46Z" fill="url(#lamp-shade)" stroke="#49372e" stroke-width="2"/>
+  <path d="M664 170l-8 27m14-28-3 27m10-27 5 27" fill="none" stroke="#dcc09b" stroke-opacity=".4"/>
+  <ellipse id="emitter-counter" cx="672" cy="201" rx="23" ry="3" fill="#ffd298"/>
+</g>
+<g id="chair-set">
+  <path d="M192 273q17-4 40 1l14 84h-12l-6-31-30-1-1 44h-9z" fill="#6d4c3b" stroke="#2d2223" stroke-width="3"/>
+  <path d="M196 285l32 1m-32 9 34 1m-34 10 35 1" stroke="#a27658" stroke-opacity=".58" stroke-width="2"/>
+  <path d="M198 323l65-3 10 15-70 6-15-8z" fill="#533c33" stroke="#2b2224" stroke-width="2"/>
+  <path d="M260 334l-5 51h-7l3-52m19 1 6 40h-7l-7-39" fill="#4e3932" stroke="#282024" stroke-width="2"/>
+</g>
+<g id="table-set">
+  <ellipse cx="420" cy="405" rx="179" ry="31" fill="#160f16" opacity=".5"/>
+  <path d="M305 311h19l-17 99h-12zm193 0h17l12 98h-13zm-152 0h14l-8 70h-11zm111 0h14l5 69h-12z" fill="#5d4336" stroke="#261e20" stroke-width="3"/>
+  <path d="M294 282H510L550 316H253Z" fill="url(#wood)" stroke="#38282a" stroke-width="2"/>
+  <path d="M253 316H550v10H253Z" fill="#694a39" stroke="#322527" stroke-width="2"/>
+  <path d="M292 291h226m-238 9h250m-263 8h273" fill="none" stroke="#b58d6d" stroke-opacity=".31"/>
+  <path d="M370 282h85l18 34v32l-7-3-6 4-5-4-10 3-7-4-9 4-8-3-11 3-13-3-10 4-6-4-10 2v-31Z" fill="url(#linen)" stroke="#34332f" stroke-width="1.4"/>
+  <path d="M382 284l5 65m10-64 5 61m15-62 6 64m13-63 15 64" fill="none" stroke="#9b947c" stroke-opacity=".43"/>
+  <ellipse cx="407" cy="301" rx="29" ry="6" fill="#282126" opacity=".5"/>
+  <path d="M382 288q24 5 51 0-4 13-25 14-22 0-26-14Z" fill="#8f6b54" stroke="#42332c" stroke-width="1.8"/>
+  <ellipse cx="408" cy="288" rx="26" ry="5" fill="#9b8060" stroke="#514135" stroke-width="1.5"/>
+  <path d="M393 287q-5-9 6-8 5 0 8 8m-3-1q-1-10 9-9 8 1 6 11" fill="#a78650" stroke="#6a553c"/>
+  <path d="M463 292h13v10q-7 5-13 0zm14 2q9 0 3 6l-4 1" fill="#a49b91" stroke="#59484a"/>
+</g>
+<g id="stage-lighting" style="mix-blend-mode:screen;pointer-events:none">
+  <rect id="light-window" width="820" height="448" mask="url(#window-halo)" fill="#879dff" opacity=".49"/>
+  <rect id="light-pendant" width="820" height="448" mask="url(#pendant-halo)" fill="#ffbc74" opacity=".68"/>
+  <rect id="beam-pendant" width="820" height="448" mask="url(#pendant-ray)" fill="#ffbc74" opacity=".35"/>
+  <rect id="light-counter" width="820" height="448" mask="url(#counter-halo)" fill="#ffad64" opacity=".58"/>
+  <rect id="light-front" width="820" height="448" mask="url(#front-halo)" fill="#c7b4f0" opacity=".25"/>
+</g>
+<rect width="820" height="448" filter="url(#grain)" opacity=".14" style="mix-blend-mode:soft-light;pointer-events:none"/>
+<rect width="820" height="448" fill="url(#vignette)" style="pointer-events:none"/>
+</g>
+<g id="stage-wings" fill="#17131b">
+  <path d="M0 0h43q7 77-12 166T40 448H0Z"/>
+  <path d="M820 0h-43q-7 77 12 166t-9 282h40Z"/>
+  <path d="M0 0h820v16Q670 31 411 24 150 31 0 16Z"/>
+  <path d="M13 0q7 82-1 190t7 258m12-448q11 73-8 174T30 448M807 0q-7 82 1 190t-7 258m-12-448q-11 73 8 174t-7 274" fill="none" stroke="#312735" stroke-width="4" opacity=".62"/>
+</g>
+</svg>
+
+              <figcaption id="stage-badge" class="stage-badge"><span></span><output id="scene-state">Dusk</output></figcaption>
+            </figure>
+            <div class="transport" id="transport">
+              <button id="play-cue" class="play-button" type="button"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5l12 7-12 7z" fill="currentColor" stroke="none"/></svg><span>Play cue</span></button>
+              <button id="rewind-cue" class="rewind-button" type="button" aria-label="Rewind to dusk" title="Rewind to dusk"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11a8 8 0 1 1 1.9 6.2M4 5v6h6"/></svg></button>
+              <input id="scrub-cue" class="scrubber" form="" type="range" min="0" max="8" step="0.001" value="0" aria-label="Cue playback position" aria-valuetext="0.0 seconds of 8.0">
+              <output class="timecode" id="play-time">0.0 / 8.0 s</output>
+            </div>
+          </section>
+
+          <section class="lamp-card" id="lamp-settings" aria-labelledby="lamp-heading">
+            <header class="lamp-header"><h2 id="lamp-heading">Lamp settings</h2><p>Set the color and level for each look.</p></header>
+            <div class="lamp-columns"><span>Fixture</span><span><i class="dusk-dot"></i>Dusk</span><span><i class="memory-dot"></i>Memory</span></div>
+            <div class="lamp-row" id="lamp-window">
+      <div class="lamp-name"><span class="fixture-icon"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M12 4v16M4 12h16"/></svg></span><div><strong>Window</strong><small>Upstage left</small></div></div>
+      <div class="lamp-setting" style="--swatch:#879dff;--level:58%">
+          <input class="lamp-color" id="dusk-window-color" name="dusk-window-color" type="color" value="#879dff" aria-label="Window dusk color">
+          <div class="level-setting"><output class="level-number" id="dusk-window-readout">58%</output>
+          <input class="level-slider" id="dusk-window-level" name="dusk-window-level" type="range" min="0" max="100" value="58" aria-label="Window dusk level"></div>
+        </div><div class="lamp-setting" style="--swatch:#c39aff;--level:26%">
+          <input class="lamp-color" id="memory-window-color" name="memory-window-color" type="color" value="#c39aff" aria-label="Window memory color">
+          <div class="level-setting"><output class="level-number" id="memory-window-readout">26%</output>
+          <input class="level-slider" id="memory-window-level" name="memory-window-level" type="range" min="0" max="100" value="26" aria-label="Window memory level"></div>
+        </div>
+    </div><div class="lamp-row" id="lamp-pendant">
+      <div class="lamp-name"><span class="fixture-icon"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v5m-4 0h8l4 8H4l4-8Zm2 12h4"/></svg></span><div><strong>Pendant</strong><small>Over table</small></div></div>
+      <div class="lamp-setting" style="--swatch:#ffbc74;--level:72%">
+          <input class="lamp-color" id="dusk-pendant-color" name="dusk-pendant-color" type="color" value="#ffbc74" aria-label="Pendant dusk color">
+          <div class="level-setting"><output class="level-number" id="dusk-pendant-readout">72%</output>
+          <input class="level-slider" id="dusk-pendant-level" name="dusk-pendant-level" type="range" min="0" max="100" value="72" aria-label="Pendant dusk level"></div>
+        </div><div class="lamp-setting" style="--swatch:#ffd692;--level:86%">
+          <input class="lamp-color" id="memory-pendant-color" name="memory-pendant-color" type="color" value="#ffd692" aria-label="Pendant memory color">
+          <div class="level-setting"><output class="level-number" id="memory-pendant-readout">86%</output>
+          <input class="level-slider" id="memory-pendant-level" name="memory-pendant-level" type="range" min="0" max="100" value="86" aria-label="Pendant memory level"></div>
+        </div>
+    </div><div class="lamp-row" id="lamp-counter">
+      <div class="lamp-name"><span class="fixture-icon"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4h10l3 10H4L7 4Zm5 10v6m-5 0h10"/></svg></span><div><strong>Counter lamp</strong><small>Upstage right</small></div></div>
+      <div class="lamp-setting" style="--swatch:#ffad64;--level:47%">
+          <input class="lamp-color" id="dusk-counter-color" name="dusk-counter-color" type="color" value="#ffad64" aria-label="Counter lamp dusk color">
+          <div class="level-setting"><output class="level-number" id="dusk-counter-readout">47%</output>
+          <input class="level-slider" id="dusk-counter-level" name="dusk-counter-level" type="range" min="0" max="100" value="47" aria-label="Counter lamp dusk level"></div>
+        </div><div class="lamp-setting" style="--swatch:#ff927b;--level:15%">
+          <input class="lamp-color" id="memory-counter-color" name="memory-counter-color" type="color" value="#ff927b" aria-label="Counter lamp memory color">
+          <div class="level-setting"><output class="level-number" id="memory-counter-readout">15%</output>
+          <input class="level-slider" id="memory-counter-level" name="memory-counter-level" type="range" min="0" max="100" value="15" aria-label="Counter lamp memory level"></div>
+        </div>
+    </div><div class="lamp-row" id="lamp-front">
+      <div class="lamp-name"><span class="fixture-icon"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 7 9-3 3 8-9 3-3-8Zm12 1 4-1m-3 5 4 1m-7 2 2 4M8 15l-2 5m3 0H3"/></svg></span><div><strong>Front wash</strong><small>Downstage</small></div></div>
+      <div class="lamp-setting" style="--swatch:#c7b4f0;--level:24%">
+          <input class="lamp-color" id="dusk-front-color" name="dusk-front-color" type="color" value="#c7b4f0" aria-label="Front wash dusk color">
+          <div class="level-setting"><output class="level-number" id="dusk-front-readout">24%</output>
+          <input class="level-slider" id="dusk-front-level" name="dusk-front-level" type="range" min="0" max="100" value="24" aria-label="Front wash dusk level"></div>
+        </div><div class="lamp-setting" style="--swatch:#edafed;--level:51%">
+          <input class="lamp-color" id="memory-front-color" name="memory-front-color" type="color" value="#edafed" aria-label="Front wash memory color">
+          <div class="level-setting"><output class="level-number" id="memory-front-readout">51%</output>
+          <input class="level-slider" id="memory-front-level" name="memory-front-level" type="range" min="0" max="100" value="51" aria-label="Front wash memory level"></div>
+        </div>
+    </div>
+            <p class="lamp-foot">Select Dusk or Memory to check its look on stage.</p>
+          </section>
+        </div>
+
+        <section class="timing-card" id="transition" aria-labelledby="transition-heading">
+          <div class="timing-header"><span class="timing-icon"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg></span><div><h2 id="transition-heading">Transition</h2><p id="transition-detail">All four lamps fade over 8 seconds.</p></div></div>
+          <div class="duration-setting">
+            <label for="duration">Total duration</label>
+            <div class="duration-box"><input id="duration" name="duration" type="number" min="0" max="300" step="0.1" value="8" required><span aria-hidden="true">sec</span></div>
+          </div>
+          <fieldset class="mode-setting">
+            <legend>Fade order</legend>
+            <div class="mode-options">
+              <label for="mode-together"><input id="mode-together" type="radio" name="mode" value="together" checked><span>Together</span></label>
+              <label for="mode-sequence"><input id="mode-sequence" type="radio" name="mode" value="one-by-one"><span>One by one</span></label>
+            </div>
+          </fieldset>
+          <output hidden id="cue-description" name="cue_description"></output>
+        </section>
+      </div>
+    </form>
+  </lf-playground>
+</main>
+</body>
+</html>

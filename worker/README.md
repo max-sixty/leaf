@@ -15,6 +15,7 @@ The pieces this runbook names:
 | `worker/server/`                                   | The Bun/Effect adapter each container runs in front of Leaf's server             |
 | `worker/server/protocol.ts`                        | What the Worker and the container send each other, and the site manifest         |
 | `worker/wrangler.toml`                             | Production (`leaf-website`) and the `dev` environment (`leaf-website-dev`)       |
+| `worker/releases.toml`                             | Every release's files, each at an address of its own (`leaf-website-releases`)   |
 | `worker/Dockerfile`                                | The container image                                                              |
 | `.github/workflows/publish-site.yaml`              | The only production deploy                                                       |
 
@@ -28,11 +29,11 @@ Leaf uses three Cloudflare tokens, one for each holder. None is stored in this
 repository, and each arrives as `CLOUDFLARE_API_TOKEN` wherever it is used. The
 permissions below use the names Cloudflare's token API reports:
 
-| Token                          | Reaches                                                                                                                                                                                                                                                   | Held by                                           |
-| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
-| `Leaf agent administration`    | `Individual Workers Editor` on `leaf-website` and `leaf-website-dev`; `Workers Routes Write` on the `leaf.page` zone; `Workers Containers Write`, `Workers Observability Read`, `Account Analytics Read`, and `Workers Metadata Read-Only` on the account | Agents on the maintainer's machine                |
-| `Leaf release (CI)`            | `Individual Workers Editor` on `leaf-website`; `Workers Routes Write` on the `leaf.page` zone; `Workers Containers Write` and `Account Settings Read` on the account                                                                                      | `publish-site`, through the `release` environment |
-| `Leaf observability (Tend CI)` | `Workers Observability Read` and `Account Analytics Read` on the account                                                                                                                                                                                  | Tend's agent, through the `tend` environment      |
+| Token                          | Reaches                                                                                                                                                                                                                                                                            | Held by                                           |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| `Leaf agent administration`    | `Individual Workers Editor` on `leaf-website`, `leaf-website-dev` and `leaf-website-releases`; `Workers Routes Write` on the `leaf.page` zone; `Workers Containers Write`, `Workers Observability Read`, `Account Analytics Read`, and `Workers Metadata Read-Only` on the account | Agents on the maintainer's machine                |
+| `Leaf release (CI)`            | `Individual Workers Editor` on `leaf-website` and `leaf-website-releases`; `Workers Routes Write` on the `leaf.page` zone; `Workers Containers Write` and `Account Settings Read` on the account                                                                                   | `publish-site`, through the `release` environment |
+| `Leaf observability (Tend CI)` | `Workers Observability Read` and `Account Analytics Read` on the account                                                                                                                                                                                                           | Tend's agent, through the `tend` environment      |
 
 The account also serves Workers and zones that are not Leaf's, so each token that edits
 a Worker lists the Workers it may edit. `Individual Workers Editor` deploys and
@@ -118,7 +119,8 @@ records and keeps them, with the plugin install's output, under
 `leaf-website-dev`, at <https://leaf-website-dev.maxsixty.workers.dev>, runs the same
 Worker, container image, credential proxy, and agent journey as production. It has its
 own Worker, container application, Durable Objects, and Analytics Engine dataset
-(`leaf_website_events_dev`), and shares only its rate-limit namespaces with production.
+(`leaf_website_events_dev`), and shares only its rate-limit namespaces and
+`leaf-website-releases` with production.
 
 Deploy the current checkout, uncommitted changes included:
 
@@ -140,13 +142,13 @@ CLOUDFLARE_API_TOKEN=... OPENAI_API_KEY=... pnpm run deploy:dev
 ## Production deploy
 
 A push to `main` that changes the site runs `publish-site`; the workflow's `paths`
-list says which files count. Just before the deploy it adds the files of the release
-leaf.page answers as, which that release's own run saved as an artifact
-(`leaf-dev site carry`). The new version answers as that release for its first five
-minutes, while the upload reaches Cloudflare's edges, and holds both releases' files
-until the next deploy. If those files are missing, the deploy goes out without them,
-opens at once, and leaves most visitors who arrive during it on a page that couldn't
-start; its run then fails, saying so. To redeploy `main` without a new commit:
+list says which files count. The deploy first uploads the release's files as a version
+of the Worker `leaf-website-releases`, which Cloudflare serves at an address of its own
+for weeks (`worker/releases.toml`). The run fails before it changes leaf.page if that
+address doesn't answer. Every version of leaf.page's Worker reads other releases' files
+there, so a visitor whose requests reach both versions while the deploy spreads, or
+whose tab is days old, still gets the files of the release they opened. To redeploy
+`main` without a new commit:
 
 ```sh
 gh workflow run publish-site.yaml --repo max-sixty/leaf --ref main
@@ -158,6 +160,15 @@ The deploy needs a Cloudflare Workers Paid account with Containers enabled, and 
 `OPENAI_API_KEY` Wrangler secret on the Worker; the deploy checks that the secret exists
 before it changes production. The `leaf.page` domain already uses Cloudflare
 nameservers, and the Worker serves it as a custom domain.
+
+`leaf-website-releases` must exist before a deploy can add a version to it, or a token
+can list it. Creating a Worker takes the account owner's own login:
+
+```sh
+dev/leaf-dev site build
+pnpm exec wrangler login
+pnpm exec wrangler deploy --config worker/releases.toml
+```
 
 In GitHub, the `release` environment holds `Leaf release (CI)` as
 `CLOUDFLARE_API_TOKEN` and the dependency-bundle publisher's bot token as
@@ -217,10 +228,11 @@ against the rate limits below.
 
 Revert the change on `main` and land the revert. The revert touches the same files, so
 its push runs `publish-site`, which deploys it as a new release through the same checks.
-A deploy reaches an open tab only once its visitor reloads or acts, and for its first five
-minutes a reload still gets the release it replaces.
-As on any deploy, visitors keep their private pages unless the revert moves the page
-protocol or the session store's format (`worker/src/store-format.json`).
+A deploy reaches an open tab only once its visitor reloads or acts.
+As on any deploy, visitors keep their private pages unless the revert leaves the page
+protocol's range or moves the session store's format (`worker/src/store-format.json`).
+A page that the later release saved at a higher protocol stays in the store. Its visitor
+is told that it will open again once that release is back.
 
 Where the change added a session class, keep that class in the revert: every class
 `worker/src/index.ts` exports, every migration in `worker/wrangler.toml`, and the
@@ -410,11 +422,14 @@ replaces the dummy with the real `OPENAI_API_KEY` secret, which never enters the
 container. A Codex release that sends one of the fields the handler refuses fails the
 deploy's agent journey.
 
-Two Cloudflare rate limiters count in each Cloudflare location. `SOURCE_AGENT_RATE_LIMITER`
-allows sixty task starts a minute per source address, and `MODEL_RATE_LIMITER` sixty
-model calls a minute per container. An over-limit start gets the `rate_limited` failure
-answer and an over-limit model call a `429`, and neither reaches OpenAI. There is no
-site-wide quota. When the OpenAI account's own limit runs out, the Worker answers Codex
-with a `429` whose `retry-after` spreads the visitors out (`retrySeconds` in
+Two Cloudflare rate limiters count in each Cloudflare location.
+`SOURCE_AGENT_RATE_LIMITER` allows sixty task starts a minute per source address, and
+`MODEL_RATE_LIMITER` sixty model calls a minute per container. An over-limit start gets
+the `rate_limited` failure answer and an over-limit model call a `429`, and neither
+reaches OpenAI. Nothing in the Worker caps the site's total spending. A monthly hard
+limit set on its [OpenAI key](https://platform.openai.com/api-keys) does, and once that
+is reached, every comment gets the `spend_limit` failure answer until the next month.
+When the OpenAI account's own limit runs out, the Worker answers Codex with a `429`
+whose `retry-after` spreads the visitors out (`retrySeconds` in
 `worker/src/model-proxy.ts`), and each comment the turn holds says that its answer will
 take longer (`observe` in `followHostedTurn`, `worker/server/agent.ts`).

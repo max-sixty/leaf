@@ -1,9 +1,8 @@
 /**
  * Multi-page HTTP server adapter for `leaf.page`, mounting Leaf's canonical
  * `PageRoutesLayer` and `/_leaf/agent/*` routes per site route behind
- * `pageResponseMiddleware` alongside `/health`, release-addressed static
- * assets, `Leaf-Session`/`Leaf-Release`/`Leaf-Body-SHA256` stamping,
- * `page_fault` logging, and `Publications`.
+ * `pageResponseMiddleware` alongside `/health`, `Leaf-Session`/`Leaf-Release`/
+ * `Leaf-Body-SHA256` stamping, `page_fault` logging, and `Publications`.
  */
 import {
   Cache,
@@ -22,7 +21,6 @@ import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import type { Presence } from "../../server/agents/presence";
 import { RefusedError } from "../../server/platform/refusals";
 import { elapsedMs } from "../../server/platform/util";
-import { resourceResponse } from "../../server/serving/assets";
 import {
   PageRequest,
   decodeJsonSchema,
@@ -31,8 +29,6 @@ import {
   jsonOk,
   notFound,
 } from "../../server/serving/context";
-import { deliveredResource, deliveryAddress } from "../../server/serving/delivery";
-import { PUBLIC_IMMUTABLE_ASSET_HEADERS } from "../../server/serving/http-policy";
 import {
   type PageHttpApp,
   type PageRouteServices,
@@ -53,9 +49,7 @@ import { PageRoutesLayer, exactRouter } from "../../server/serving/routes";
 import { ServingRuntime } from "../../server/serving/runtime";
 import { type SampleRegistry, makeSampleRegistry } from "../../server/serving/samples";
 import { resolveEffectiveOrigin } from "../../server/serving/security";
-import { PageServices } from "../../server/serving/service-record";
 import { requireLayerRecord } from "../../server/source/layer";
-import { REVISION_NAME_RE, revisionPath } from "../../server/source/page-paths";
 import { safeUnquote } from "../../server/source/urls";
 import { canonicalPath } from "../../server/storage/files";
 import type { StateHome } from "../../server/storage/state-home";
@@ -69,26 +63,23 @@ import {
   faultFields,
   hostedPageRequest,
   logAgent,
-  pageRoutes,
-  publishedPage,
+  PAGE_ROUTES,
+  pageDirectories,
+  publishedRevisionRoot,
   readSiteManifest,
   serverIdOf,
 } from "./manifest";
 import {
   AGENT_PATHS,
+  AGENT_ROOT,
   type AgentAnswer,
   AgentFailSchema,
   AgentStartSchema,
   HEALTH_PATH,
+  pageRoute,
   type SiteManifest,
-  type SitePage,
-  releasedPath,
 } from "./protocol";
 import { Publications } from "./storage";
-
-const RELEASED_RESOURCE_RE = new RegExp(
-  `^/revisions/(${REVISION_NAME_RE.source.slice(1, -1)})/(.+)$`,
-);
 
 type WebsiteRouteServices = PageRouteServices | StateHome | ServingRuntime | Presence;
 
@@ -97,6 +88,30 @@ interface BoundPageHolder {
   readonly source: PageSource;
   readonly liveSamples: SampleRegistry;
 }
+
+/** The page that `pathname` asks, by its public root, and what it asks there: one of a
+ * page's own routes or of its agent's. */
+const askedPage = (pages: SiteManifest["pages"], pathname: string) => {
+  const agentAt = pathname.indexOf(AGENT_ROOT);
+  const ofAgent = agentAt >= 0;
+  const route = pageRoute(ofAgent ? pathname.slice(0, agentAt) || "/" : pathname, {
+    pages,
+    routes: PAGE_ROUTES,
+  });
+  if (route === null || (ofAgent && route.inside !== "")) return null;
+  return {
+    root: route.root,
+    inside: ofAgent ? pathname.slice(agentAt) : `/${route.inside}`,
+  };
+};
+
+/** What a visitor is told while the site is back at a release before the one that saved
+ * their page, which stays in the store for the later one. */
+const LATER_RELEASE =
+  "A newer release of leaf.page saved this page. It will open again once that release is back.";
+
+const savedByLaterRelease = (error: unknown): boolean =>
+  error instanceof RefusedError && error.findings?.[0]?.code === "newer-protocol";
 
 const agentAnswer = (answer: AgentAnswer) => jsonOk(answer);
 
@@ -188,14 +203,13 @@ export const makeWebsiteHttpApp = Effect.fn("http.makeWebsiteHttpApp")(
   }) {
     const scope = yield* Scope.Scope;
     const runtime = yield* ServingRuntime;
-    const pageServices = yield* PageServices;
     const fullContext = yield* Effect.context<WebsiteRouteServices | Scope.Scope>();
     const serviceContext = Context.omit(Scope.Scope, Tracer.ParentSpan)(fullContext);
     const withServices = Effect.provideContext(serviceContext);
 
     const canonicalSiteRoot = yield* canonicalPath(options.siteRoot);
     const manifest = options.manifest ?? (yield* readSiteManifest(canonicalSiteRoot));
-    const routes = yield* pageRoutes(canonicalSiteRoot, manifest.pages);
+    const directories = yield* pageDirectories(canonicalSiteRoot, manifest.pages);
     const publications = Option.getOrNull(yield* Effect.serviceOption(Publications));
     const agentHarness = Option.getOrNull(
       yield* Effect.serviceOption(WebsiteCodexHarness),
@@ -215,18 +229,11 @@ export const makeWebsiteHttpApp = Effect.fn("http.makeWebsiteHttpApp")(
       (pageDir: string): Effect.Effect<BoundPageHolder, PageSourceError> =>
         Effect.gen(function* () {
           yield* requireLayerRecord(pageDir).pipe(withServices);
-          const preview = yield* pageServices
-            .readPreview(pageDir)
-            .pipe(Effect.orElseSucceed(() => undefined));
           const source = yield* makeLivePageSource(pageDir, {
-            preview,
             publication: PUBLICATION,
-            release: manifest.release,
           }).pipe(withServices, Effect.provideService(Scope.Scope, scope));
           const liveSamples = yield* makeSampleRegistry((childDir) =>
-            makeLivePageSource(childDir, {
-              release: manifest.release,
-            }).pipe(withServices),
+            makeLivePageSource(childDir).pipe(withServices),
           ).pipe(withServices, Effect.provideService(Scope.Scope, scope));
           return { pageDir, source, liveSamples };
         }),
@@ -237,35 +244,6 @@ export const makeWebsiteHttpApp = Effect.fn("http.makeWebsiteHttpApp")(
       },
     );
 
-    const serveReleasedResource = Effect.fnUntraced(function* (
-      holder: BoundPageHolder,
-      pageEntry: SitePage,
-      pageRoot: string,
-      inside: string,
-      method: string,
-    ) {
-      if (method === "POST") return null;
-      const match = RELEASED_RESOURCE_RE.exec(inside);
-      if (match === null) return null;
-      const [, name, revText, resourceRel] = match;
-      if (!pageEntry.revisions.includes(name!)) return null;
-      const revision = Number.parseInt(revText!, 10);
-      if ((yield* holder.source.revisionNames).get(revision) !== `${name}.html`) {
-        return null;
-      }
-      const artifact = yield* holder.source.executingFor(revision);
-      const resource = deliveredResource(
-        artifact,
-        `/${resourceRel}`,
-        deliveryAddress(pageRoot, `${pageEntry.assets}/${revisionPath(name!)}`),
-      );
-      if (resource === undefined) return null;
-      return yield* resourceResponse(resource, {
-        "Leaf-Layer": artifact.layerIdentity,
-        ...PUBLIC_IMMUTABLE_ASSET_HEADERS,
-      });
-    });
-
     const app: PageHttpApp = Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const effective = resolveEffectiveOrigin(request);
@@ -273,13 +251,10 @@ export const makeWebsiteHttpApp = Effect.fn("http.makeWebsiteHttpApp")(
       const method = request.method;
       const rawPathname = rawUrl.pathname;
       const isHealth = method === "GET" && rawPathname === HEALTH_PATH;
-      const released = isHealth
-        ? null
-        : (releasedPath(manifest.pages, rawPathname)?.pathname ?? null);
-      const selected = isHealth ? null : publishedPage(routes, released ?? rawPathname);
+      const asked = isHealth ? null : askedPage(manifest.pages, rawPathname);
       const decodedInside =
-        selected !== null ? safeUnquote(selected[2]) : safeUnquote(rawPathname);
-      const isSample = selected !== null && isSamplePath(selected[2]);
+        asked !== null ? safeUnquote(asked.inside) : safeUnquote(rawPathname);
+      const isSample = asked !== null && isSamplePath(asked.inside);
 
       let boundHolder: BoundPageHolder | undefined;
       let eventFindingCodes: ReadonlyArray<string> | undefined;
@@ -291,11 +266,11 @@ export const makeWebsiteHttpApp = Effect.fn("http.makeWebsiteHttpApp")(
             contentType: "text/plain; charset=utf-8",
           });
         }
-        if (selected === null) return yield* notFound;
+        if (asked === null) return yield* notFound;
 
-        const [pageDir, pageRoot, encodedInside] = selected;
-        const routeLabel = pageRoot || "/";
-        const pageEntry = manifest.pages[routeLabel]!;
+        const { root } = asked;
+        const pageDir = directories.get(root)!;
+        const page = { release: manifest.release, root, entry: manifest.pages[root]! };
 
         if (!isSupportedPageMethod(method)) {
           return yield* jsonError(`unsupported method ${method}`, 501, true);
@@ -303,7 +278,7 @@ export const makeWebsiteHttpApp = Effect.fn("http.makeWebsiteHttpApp")(
 
         const recordFault = (error: unknown): Effect.Effect<void> =>
           logAgent("page_fault", {
-            route: routeLabel,
+            route: root,
             method,
             path: decodedInside,
             ...faultFields(error),
@@ -313,20 +288,15 @@ export const makeWebsiteHttpApp = Effect.fn("http.makeWebsiteHttpApp")(
           const holder = yield* Cache.get(pageHolders, pageDir);
           boundHolder = holder;
 
-          if (released !== null) {
-            return (
-              (yield* serveReleasedResource(
-                holder,
-                pageEntry,
-                pageRoot,
-                decodedInside,
-                method,
-              )) ?? (yield* notFound)
-            );
-          }
-
           const executeRoute = () => {
-            const ctx = hostedPageRequest(manifest, routeLabel, {
+            const ctx = hostedPageRequest(page, {
+              // leaf.page's edge, which holds the release's files, stands in front wherever
+              // the page store that saves a visitor's pages exists.
+              assetRoot:
+                publications === null
+                  ? undefined
+                  : (revision) =>
+                      publishedRevisionRoot(holder.source, page.entry, revision),
               source: holder.source,
               liveSamples: holder.liveSamples,
               requestUrl: rawUrl,
@@ -340,7 +310,7 @@ export const makeWebsiteHttpApp = Effect.fn("http.makeWebsiteHttpApp")(
             });
             return dispatch(
               ctx,
-              request.modify({ url: `${encodedInside}${rawUrl.search}` }),
+              request.modify({ url: `${asked.inside}${rawUrl.search}` }),
             );
           };
 
@@ -361,7 +331,20 @@ export const makeWebsiteHttpApp = Effect.fn("http.makeWebsiteHttpApp")(
             wait: method !== "GET" && method !== "HEAD",
           });
           return response;
-        }).pipe(Effect.catchCause(makeFaultCauseHandler(recordFault, pageDir)));
+        }).pipe(
+          Effect.catchIf(savedByLaterRelease, () =>
+            decodedInside.startsWith("/api/")
+              ? jsonError(LATER_RELEASE, 503)
+              : Effect.succeed(
+                  HttpServerResponse.text(
+                    '<!doctype html><html lang="en"><meta name="viewport" ' +
+                      `content="width=device-width"><title>leaf.page</title><p>${LATER_RELEASE}`,
+                    { status: 503, contentType: "text/html; charset=utf-8" },
+                  ),
+                ),
+          ),
+          Effect.catchCause(makeFaultCauseHandler(recordFault, pageDir)),
+        );
       });
 
       return yield* pageResponseMiddleware({
@@ -369,7 +352,6 @@ export const makeWebsiteHttpApp = Effect.fn("http.makeWebsiteHttpApp")(
         staticHeaders: hostHeaders,
         path: decodedInside,
         isSample,
-        released: released !== null,
         digestBody: true,
         observePageDir: () => boundHolder?.pageDir,
         findingCodes: () => eventFindingCodes,

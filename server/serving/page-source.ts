@@ -40,10 +40,12 @@ import {
 import {
   type ActivatedPageContext,
   type HeldActivation,
+  sourceStamp,
   withActivatedPage,
 } from "../records/activation";
 import { sourceHandedOff, workState } from "../records/activity";
 import { type EventRecord, readEvents } from "../records/events";
+import { viewedAt } from "../records/reader";
 import { withPageTransaction } from "../records/transaction";
 import { type StoredData, readData } from "../source/data";
 import { grantedFiles } from "../source/file-bindings";
@@ -80,6 +82,7 @@ import {
 } from "./listing-publisher";
 import { browserWords } from "./context";
 import {
+  IDLE_LOOK_INTERVAL,
   joinFingerprint,
   openWatchFeed,
   unleasedPageFingerprintMeta,
@@ -172,6 +175,7 @@ export interface PageSource {
   readonly pageListing: Effect.Effect<
     {
       readonly listing: PageListingPayload;
+      readonly active: LoadedRevision | null;
       readonly reading?: string | undefined;
       readonly claim?: ResolvedClaim | null | undefined;
       readonly live?: LiveFacts | undefined;
@@ -300,7 +304,6 @@ type LivePageSourceDeps =
 export interface LivePageSourceOptions {
   readonly preview?: PreviewRecord | undefined;
   readonly publication?: ServedReading["publication"] | undefined;
-  readonly release?: string | undefined;
 }
 
 /** Construct a scoped live `PageSource` for `pageDir`. */
@@ -352,6 +355,7 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
   const pageFeed = yield* openWatchFeed({
     pageDirs: [canonicalDir],
     onDrafts: PubSub.publish(draftsBus, undefined).pipe(Effect.asVoid),
+    lookEvery: IDLE_LOOK_INTERVAL,
   });
   yield* pageFeed
     .awaitChange()
@@ -456,6 +460,8 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
         ),
         Stream.tick(PRESENCE_CACHE_TTL).pipe(
           Stream.drop(1),
+          // A tab is open, so an event the watch missed is looked for as often.
+          Stream.tap(() => pageFeed.look),
           Stream.as("heartbeat" as const),
         ),
       ).pipe(Stream.runForEach(handleTrigger), Effect.forkScoped);
@@ -528,7 +534,9 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
    * Activate the saved source, then take the reading's token and the log together under
    * the log's lock, and read the rest of the page once it is free, so that a send never
    * waits on a reading. What moves after the token was taken moves the next one, and the
-   * tab reads the page again.
+   * tab reads the page again. The token can cover a source saved after the activation,
+   * which would tell the tab that it has that save. So the answer then goes under a token
+   * the stream never names, and the tab reads again.
    */
   const withMoment = <A, E extends PageSourceError>(
     use: (
@@ -537,18 +545,22 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
   ): Effect.Effect<A, PageSourceError> =>
     provideAll(
       Effect.gen(function* () {
-        const { files, moment } = yield* SynchronizedRef.modifyEffect(heldRef, (held) =>
-          withActivatedPage(
-            canonicalDir,
-            ({ activation, held, tx: { events } }) =>
-              Effect.map(filesMeta, (files) => [
-                { files, moment: { events, activation } },
-                held,
-              ]),
-            { held: held ?? undefined },
-          ),
+        const { files, activated, moment } = yield* SynchronizedRef.modifyEffect(
+          heldRef,
+          (held) =>
+            withActivatedPage(
+              canonicalDir,
+              ({ activation, held, stamp, tx: { events } }) =>
+                Effect.gen(function* () {
+                  const files = yield* filesMeta;
+                  const activated = (yield* sourceStamp(canonicalDir)) === stamp;
+                  return [{ files, activated, moment: { events, activation } }, held];
+                }),
+              { held: held ?? undefined },
+            ),
         );
-        return yield* use({ ...moment, files: yield* keepFiles(files) });
+        const token = yield* keepFiles(files);
+        return yield* use({ ...moment, files: activated ? token : `${token}-unread` });
       }),
     );
 
@@ -647,7 +659,6 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
           layer: { ...layerInfo, producer },
           ...reading,
           reading: stateReading,
-          ...(options.release !== undefined ? { release: options.release } : {}),
         };
       }),
     );
@@ -703,7 +714,9 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
         claim_session: base.present.claim_session,
         session_name: base.present.session_name,
         session_cwd: base.present.session_cwd,
+        turn: base.present.turn,
         agent: base.present.agent,
+        opened: (yield* viewedAt(canonicalDir)) !== null,
         activity: compactActivity(served.activity),
         questions:
           preview === undefined && view !== undefined
@@ -712,7 +725,13 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
         threads: threadCounts(threads),
         unread_threads: unreadThreadHeaders(threads),
       };
-      return { listing, reading: moment.files, claim: base.claim, live: base.live };
+      return {
+        listing,
+        active: base.activeLoaded,
+        reading: moment.files,
+        claim: base.claim,
+        live: base.live,
+      };
     }),
   );
 

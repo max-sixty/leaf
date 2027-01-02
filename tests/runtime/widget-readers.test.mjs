@@ -14,13 +14,14 @@ import {
   readThreads,
 } from "/runtime/leaf.js";
 import { defineTestWidget } from "./test-widgets.mjs";
-import "./boot.mjs";
+import { useBoot } from "./boot.mjs";
 import { walkSource } from "/runtime/readings/authored-tree.js";
-import { mountTree } from "./mount-tree.mjs";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { servedState, servedThread } from "../served.mjs";
 import { settled } from "./timing.mjs";
+
+const { mountTree } = useBoot();
 
 // The page's answer, with `changes` on its own record and `view` on its first view's.
 const answer = (changes = {}, view = {}) => {
@@ -202,11 +203,23 @@ test("a widget reading the page's history follows it", async () => {
     author: "user",
     kind: "comment",
   };
+  const version = {
+    version: 2,
+    revision: 3,
+    url: "versions/v2.html",
+    ts: "2026-12-02T12:00:00+00:00",
+  };
   await follows({
-    read: (get) => get(PageHistory.atom).events.length,
-    before: "0",
-    moved: "1",
-    move: () => applicationState.adopt(answer({ browser: { history: [event] } })),
+    read: (get) => {
+      const { events, versions } = get(PageHistory.atom);
+      return `${events.length}:${versions.map((v) => v.version).join(",")}`;
+    },
+    before: "0:",
+    moved: "1:2",
+    move: () =>
+      applicationState.adopt(
+        answer({ browser: { history: [event] }, versions: [version] }),
+      ),
   });
 });
 

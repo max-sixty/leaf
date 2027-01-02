@@ -40,16 +40,19 @@
     "instructions": "Omit this slot for a deletion."
   },
   "lf-age": {
-    "description": "How long ago a moment was, as “12m ago”, kept current while the page is open: for a time the reader weighs by its age, such as when a check last ran.",
+    "description": "How far a moment or a day is from now, as “12m ago”, “today” or “in 23 days”, kept current while the page is open: for a time the reader weighs against now, such as when a check last ran or how long until a deadline.",
     "attributes": {
       "properties": {
-        "datetime": { "type": "string", "format": "date-time" }
+        "datetime": {
+          "type": "string",
+          "anyOf": [{ "format": "date-time" }, { "format": "date" }]
+        }
       },
       "required": ["datetime"]
     },
     "inline": true,
-    "instructions": "Set `datetime` to the moment, with its seconds and its zone. On the page Leaf shows the relative age under 30 days and the short calendar date from 30 days on, and pointing at it reads the clock time in the reader's zone. Inside the element, write the time in your own words, which a reader sees wherever no script runs, such as a static export or the file opened without Leaf. Where you leave it empty, a static export shows the clock time there, with its zone, and the file alone shows nothing. An age changes width as it grows, and whatever follows it on its line, or takes its width from it as a table's column does, moves then: end the line with the age, or reserve its room in the page's CSS, with `display: inline-block` and a `min-width`.",
-    "example": "<p>Last nightly import: <lf-age datetime=\"2026-11-24T02:10:00Z\">24 Nov, 02:10 UTC</lf-age></p>"
+    "instructions": "Set `datetime` to a date alone, such as `2027-01-30`, to count days on the reader's calendar: “yesterday”, “today”, “in 23 days”. Write the date itself beside the element or, where the count stands alone, inside it, since a count doesn't say which day it means. Or set it to a moment, with its seconds and its zone, which reads as an age, such as “12m ago” or “in 3h”, and as the short calendar date from 30 days either way. Pointing at it reads the date, and for a moment the clock time in the reader's zone. Words inside the element must be true on any day: a reader sees them wherever no script runs, such as a static export or the file opened without Leaf. Where you leave it empty, a static export shows a moment's clock time there, with its zone, and nothing for a date, and the file alone shows nothing. An age changes width as it grows, and whatever follows it on its line, or takes its width from it as a table's column does, moves then: end the line with the age, or reserve its room in the page's CSS, with `display: inline-block` and a `min-width`.",
+    "example": "<p>Last nightly import: <lf-age datetime=\"2026-11-24T02:10:00Z\">24 Nov, 02:10 UTC</lf-age></p>\n<p>Moving day is Saturday 30 January <lf-age datetime=\"2027-01-30\"></lf-age></p>"
   },
   "lf-icon": {
     "description": "An empty box in page layout that seats the icon, the floating panel's button, anchoring the expanded panel beside it instead of the window corner.",
@@ -124,7 +127,7 @@
     }
   },
   "$data": {
-    "description": "Values from outside the markup that widgets display, replaced with `leaf data set`, which validates the whole value first. A named contract declares a value's meaning and JSON Schema; a widget declares its inputs with `inputs`, and markup binds an input to a source by the source's id. Values stay out of revisions and the event log. `WidgetHost` passes each bound value as the component prop its input (`inputs`) names, and the widget marks the records it draws with data attributes.",
+    "description": "Values from outside the markup that widgets display, replaced with `leaf data set`, which validates the whole value first. A named contract declares a value's meaning and JSON Schema; a widget declares its inputs with `inputs`, and markup binds an input to a source by the source's id. The first of its schema's `examples` is the value with which `package check --render` draws the example of each widget that reads it, and shows an agent what to store. Values stay out of revisions and the event log. `WidgetHost` passes each bound value as the component prop its input (`inputs`) names, and the widget marks the records it draws with data attributes.",
     "contracts": {}
   },
   "$keys": {
@@ -192,7 +195,7 @@
   },
   "svg.lf-drawing": {
     "description": "A schematic the page draws itself as inline SVG, such as a layout or a mechanism (typically inside a `<figure>` when captioned), with `role=\"img\"` and an `aria-label` stating its point for a reader who can't see it.",
-    "instructions": "Use no `<title>`: the browser shows it as a tooltip over the whole drawing. Paint its marks with these classes, whose colors follow the theme: `.frame` and `.frame-head` for a window or pane and its header; `.box`, with `.hot` for the one that matters; `.line` (`.soft`) for a line of text; `.highlight`; `.ghost` for where something would go; `.guide` and `.dim` for alignment and dimension lines; `.arrow`, with `.tip` (`.hot`) on its marker; `.mark` for an accent dot and `.glyph` for the character on it; and `.ok`, `.warn` and `.danger` fills. Text is muted; `.strong`, `.small` and `.mono` restyle it. Without a `width`, the drawing fills its container; give a thumbnail a `width`. For a mark particular to the subject, add a page-local class that uses the same tokens.",
+    "instructions": "Use no `<title>`: the browser shows it as a tooltip over the whole drawing. Paint its marks with these classes, whose colors follow the theme: `.frame` and `.frame-head` for a window or pane and its header; `.box`, with `.hot` for the one that matters, or `.ok`, `.warn` or `.danger` for its status; `.line` (`.soft`) for a line of text; `.highlight`; `.ghost` for where something would go; `.guide` and `.dim` for alignment and dimension lines; `.arrow`, with `.tip` (`.hot`) on its marker; `.mark` for an accent dot and `.glyph` for the character on it; and bare `.ok`, `.warn` and `.danger` for a solid dot or bar. Text is muted; `.strong`, `.small`, `.mono`, `.ok`, `.warn` and `.danger` restyle it. Without a `width`, the drawing fills its container; give a thumbnail a `width`. For a mark particular to the subject, add a page-local class that uses the same tokens.",
     "example": "<figure id=\"sidebar-width\">\n  <svg class=\"lf-drawing\" viewBox=\"0 0 320 120\" role=\"img\" aria-label=\"The sidebar takes 240px left of the column\">\n    <rect class=\"frame\" x=\"4\" y=\"4\" width=\"312\" height=\"112\" rx=\"6\"/>\n    <rect class=\"box hot\" x=\"16\" y=\"20\" width=\"72\" height=\"84\" rx=\"3\"/>\n    <rect class=\"line\" x=\"104\" y=\"24\" width=\"180\" height=\"6\" rx=\"3\"/>\n    <rect class=\"line soft\" x=\"104\" y=\"38\" width=\"150\" height=\"6\" rx=\"3\"/>\n    <text class=\"strong\" x=\"52\" y=\"66\" text-anchor=\"middle\">240</text>\n  </svg>\n  <figcaption>In a narrow window the sidebar returns to the column.</figcaption>\n</figure>"
   },
   ".lf-lede": {

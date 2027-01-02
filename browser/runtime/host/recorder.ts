@@ -1,67 +1,66 @@
 /* The last half minute of the page, kept as the user works so that they can play back
-   something odd they just saw (panel/playback-view.ts).
+   something odd they just saw (panel/page-views/playback.ts).
 
-   rrweb records what the page draws: a picture of the document once it has shown, and
-   each change after it. `RecordingWindow` keeps the last half minute of those. Playing
-   the recording repeats nothing the user did, so it can send nothing twice and shows a
-   glitch that wouldn't happen again. Repeating the user's input in a copy of the page
-   was the other way, and a page can only send input the browser doesn't trust, which
+   rrweb records what the page draws: a picture of the whole document, and each change
+   after it. Playing that repeats nothing the user did, so it can send nothing twice and
+   shows a glitch that wouldn't happen again. Repeating the user's input in a copy of the
+   page was the other way, and a page can only send input the browser doesn't trust, which
    types, scrolls and selects nothing.
 
+   A new picture takes the place of the changes before it, so that what is kept stays
+   small. On a very long page drawing one holds the main thread for a fifth of a second, so
+   it waits until the user's hands have rested, and a page that hasn't changed takes none.
+   Until the next picture, what came up to a picture's length before the half minute is
+   still held, and is in the recording at its first moment.
+
    It runs only on a page the user's own Leaf serves, in the window itself: a published
-   page, an exported one and a sample in a frame keep no recording. The recording stays
-   in this tab's memory, goes with the page, and leaves it only as the user downloads it.
-   What `UserInputs` calls secret is never in it: rrweb masks each such field as it
-   reads it, and the keys come from the interaction log, which drops a secret's.
+   page, an exported one and a sample in a frame keep no recording. The recording stays in
+   this tab's memory, goes with the page, and leaves it only as the user downloads it. It
+   has no secret in it (`heldSecret`): rrweb masks each such field as it reads it, and its
+   keys go down as dots. About this page names the session and its folder, which its
+   diagnostics leave out, so neither it nor the window that plays the recording is in it.
 
-   rrweb doesn't see some of what Leaf draws, so this tells it: a closed shadow root and
-   the custom states its styles read (`closedStage`), and which popovers are open. The
-   last two go in as attributes the playback reads (`STATES`, `POPOVER_OPEN`). What a
-   canvas, a frame of another origin or a CSS highlight draws is missing from a recording.
-
-   It leaves out the playback itself (`NOT_RECORDED`). A stylesheet goes by its address,
-   as its text would take most of the recording, and the playback puts the text in
-   (panel/playback-file.ts). */
+   rrweb doesn't see some of what Leaf draws, so this tells it, as attributes the player
+   reads (`build/entries/rrweb/player.ts`): which popovers are open, and what stands in a
+   closed shadow root (`closedStage`). What a canvas, a frame of another origin or a CSS
+   highlight draws is missing from a recording. */
 import { AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
 import type { eventWithTime } from "/vendor/rrweb-record.esm.js";
-import { closedStage, hearStates } from "../base/closed-stages.js";
-import { createStateAtom } from "../base/state-atom.js";
-import { UserInputs } from "../dom/user-inputs.js";
+import { closedStage } from "../base/closed-stages.js";
+import { createStateAtom, until } from "../base/state-atom.js";
+import { nativeLayers, watchLayerChanges } from "../dom/layer-stack.js";
+import { handsBusy, hearInputs, heldSecret } from "../dom/user-inputs.js";
+import { noop } from "../lib/effect-helpers.js";
 import { afterPresentation, whenArrived } from "../readings/presentation.js";
-import {
-  type Mark,
-  NOT_RECORDED,
-  POPOVER_OPEN,
-  type Recording,
-  STATES,
-} from "../shared/recording.js";
-import type { Noted } from "../shared/recording-marks.js";
-import { nativeLayerKind } from "../shared/shadow-tree.js";
 import { DocumentConfig, SHARE_ROOT, runtimeAtoms } from "../state/context.js";
-import { InteractionLog } from "../transport/interaction-log.js";
+import { errorsAtom } from "../transport/errors.js";
 
 const WINDOW_MS = 30_000;
 
-type Recorder = Readonly<{
-  /** The last half minute, or null where there is nothing of it yet. */
-  take: () => Recording | null;
-}>;
-
-const recorder = createStateAtom<Recorder | null>(null);
-/** The page's recorder, or null on a page that keeps no recording. */
+/** The last half minute, as rrweb's events. */
+export type Recording = readonly eventWithTime[];
+const recorder = createStateAtom<(() => Recording) | null>(null);
+/** Takes the last half minute, or null on a page that keeps no recording. */
 export const recorderAtom = recorder.atom;
 
-// The page's address and About's link hold the key to every page on the user's machine,
-// and a recording is made to be passed on.
 const key = SHARE_ROOT && new URL(SHARE_ROOT).searchParams.get("t");
-const withoutKey = (words: string) => (key ? words.replaceAll(key, "") : words);
+/** A copy of `recording` to pass on. The page's address holds the key to every page on the
+ *  user's machine, and it isn't in the copy. */
+export const copyOf = (recording: Recording): eventWithTime[] => {
+  const text = JSON.stringify(recording);
+  return JSON.parse(key ? text.replaceAll(key, "") : text);
+};
 
-const MODIFIERS = new Set(["Alt", "Control", "Meta", "Shift"]);
-// A key as the strip says it: a secret's as a dot, and a letter's Shift by its capital.
-const chord = (key: unknown, modifiers: unknown) => {
-  if (typeof key !== "string") return "•";
-  const held = Array.isArray(modifiers) ? modifiers.map(String) : [];
-  return [...held.filter((name) => key.length > 1 || name !== "Shift"), key].join("+");
+const MODIFIERS = ["Control", "Alt", "Shift", "Meta"] as const;
+// A key as the strip says it: a letter's Shift shows in its capital, and a modifier held
+// alone says nothing until the key it goes with.
+const chordOf = (event: KeyboardEvent) => {
+  if ((MODIFIERS as readonly string[]).includes(event.key)) return null;
+  if (heldSecret(event.composedPath()[0])) return "•";
+  const held = MODIFIERS.filter(
+    (name) => event.getModifierState(name) && (event.key.length > 1 || name !== "Shift"),
+  );
+  return [...held, event.key].join("+");
 };
 
 export const recorderLayer = Layer.effectDiscard(
@@ -75,89 +74,103 @@ export const recorderLayer = Layer.effectDiscard(
     )
       return;
     const registry = yield* AtomRegistry.AtomRegistry;
-    const log = yield* InteractionLog;
-    const { secret } = yield* UserInputs;
     yield* Effect.forkScoped(
       Effect.gen(function* () {
-        // Once the page has shown and drawn what it draws late, so the picture takes
+        // Once the page has shown and drawn what it draws late, so the first picture takes
         // nothing from either and holds both.
-        yield* Effect.promise(() => afterPresentation(() => undefined));
+        yield* Effect.promise(() => afterPresentation(noop));
         yield* Effect.promise(whenArrived);
-        const [rrweb, { RecordingWindow }, { recordingMarks }] = yield* Effect.promise(
-          () =>
-            Promise.all([
-              import("/vendor/rrweb-record.esm.js"),
-              import("../shared/recording-window.js"),
-              import("../shared/recording-marks.js"),
-            ]),
-        );
-        const { EventType, IncrementalSource, record, readClosedRoots } = rrweb;
-        const kept = new RecordingWindow(WINDOW_MS);
-        let did: Noted[] = [];
-        const note = (row: Mark["row"], label: string, typed = false) => {
-          const at = Date.now();
-          did = did.filter((mark) => mark.at >= at - WINDOW_MS);
-          did.push({ row, at, until: at, label, typed });
-        };
+        const { END, EventType, IncrementalSource, record, ...rrweb } =
+          yield* Effect.promise(() => import("/vendor/rrweb-record.esm.js"));
 
-        // What the picture doesn't say of the page is told at the picture's own time, so the
-        // recording's first frame has it.
-        let pictured: number | null = null;
-        const tell = (node: Node, name: string, value: string | null) => {
-          const id = record.mirror.getId(node);
-          if (id < 0) return false;
-          kept.add({
-            type: EventType.IncrementalSnapshot,
-            data: {
-              source: IncrementalSource.Mutation,
-              texts: [],
-              removes: [],
-              adds: [],
-              attributes: [{ id, attributes: { [name]: value } }],
-            },
-            timestamp: pictured ?? Date.now(),
-          } satisfies eventWithTime);
-          return true;
+        // Each picture with what came after it, oldest first.
+        let kept: eventWithTime[][] = [];
+        const keep = (event: eventWithTime) => {
+          // What a picture starts with.
+          if (event.type === EventType.Meta) kept.push([]);
+          kept.at(-1)?.push(event);
         };
-        // The elements whose states changed since rrweb last said anything. A new one has
-        // no place in the recording until rrweb has said that it was added.
-        const changed = new Set<Element>();
-        const sayStates = () => {
-          for (const host of changed) {
-            const { states } = closedStage(host) ?? {};
-            if (
-              !host.isConnected ||
-              (states && tell(host, STATES, [...states].join(" ")))
-            )
-              changed.delete(host);
+        // A picture takes several events, and plays as one.
+        const pictured = () => {
+          const at = Date.now();
+          for (const event of kept.at(-1)!) event.timestamp = at;
+        };
+        // What the picture before `from` and all after it say.
+        const since = (from: number) =>
+          kept.slice(
+            Math.max(
+              0,
+              kept.findLastIndex(([first]) => first!.timestamp <= from),
+            ),
+          );
+
+        const tell = (node: Node, name: string, value: string | null, at: number) => {
+          const id = record.mirror.getId(node);
+          if (id > 0)
+            keep({
+              type: EventType.IncrementalSnapshot,
+              data: {
+                source: IncrementalSource.Mutation,
+                texts: [],
+                removes: [],
+                adds: [],
+                attributes: [{ id, attributes: { [name]: value } }],
+              },
+              timestamp: at,
+            });
+        };
+        // The states last told of each element with a closed root, none of one new to the
+        // recording.
+        const stages = new Map<Node, string | null>();
+        const tellStates = (at: number) => {
+          for (const [host, told] of stages) {
+            const states = [...(closedStage(host)?.states ?? [])].join(" ");
+            if (!host.isConnected) stages.delete(host);
+            else if (states !== told) {
+              stages.set(host, states);
+              tell(host, rrweb.STATES, states, at);
+            }
           }
         };
+        let open: readonly HTMLElement[] = [];
+        const tellPopovers = (at = Date.now()) => {
+          const now = nativeLayers()
+            .filter(({ kind }) => kind === "popover")
+            .map(({ root }) => root);
+          for (const root of open)
+            if (!now.includes(root)) tell(root, rrweb.POPOVER_OPEN, null, at);
+          for (const root of now)
+            if (!open.includes(root)) tell(root, rrweb.POPOVER_OPEN, "", at);
+          open = now;
+        };
 
-        readClosedRoots((host) => {
+        rrweb.readClosedRoots((host) => {
           const stage = closedStage(host);
-          // rrweb asks as it first draws the element, and again with every picture.
-          if (stage) changed.add(host as Element);
+          if (stage) stages.set(host, null);
           return stage?.root ?? null;
         });
-        yield* Effect.acquireRelease(
-          Effect.sync(() => hearStates((host) => changed.add(host))),
-          (unhear) => Effect.sync(unhear),
-        );
         const stop = record({
           emit: (event) => {
-            kept.add(event);
-            if (event.type === EventType.FullSnapshot) pictured = event.timestamp;
-            if (changed.size && event.type === EventType.IncrementalSnapshot)
-              sayStates();
+            keep(event);
+            if (event.type === EventType.FullSnapshot) {
+              open = [];
+              tellPopovers(event.timestamp);
+            }
+            tellStates(event.timestamp);
           },
-          blockSelector: `[${NOT_RECORDED}]`,
+          blockSelector: ".lf-about-dialog, .lf-page-views",
+          // A stylesheet goes by its address, as its text would take most of the recording.
           inlineStylesheet: false,
           // By tag, which rrweb reads beside the types its own type lists, so every field
           // passes through `maskInputFn`.
           maskInputOptions: { input: true, textarea: true } as { textarea: true },
-          maskInputFn: (text, field) => (secret(field) ? "" : text),
+          maskInputFn: (text, field) => (heldSecret(field) ? "" : text),
+          // The words a field was written with, which it may still hold once emptied.
+          maskTextSelector: "textarea",
+          maskTextFn: () => "",
           slimDOMOptions: { script: true, comment: true },
         });
+        pictured();
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
             recorder.set(null);
@@ -165,58 +178,53 @@ export const recorderLayer = Layer.effectDiscard(
           }),
         );
 
-        let opened = 0;
-        const tellPopover = (node: EventTarget | null) => {
-          if (!(node instanceof HTMLElement) || !node.hasAttribute("popover")) return;
-          const open = nativeLayerKind(node) === "popover" ? String(++opened) : null;
-          tell(node, POPOVER_OPEN, open);
-        };
         const signal = yield* Effect.abortSignal;
-        sayStates();
-        for (const node of document.querySelectorAll("[popover]"))
-          if (nativeLayerKind(node)) tellPopover(node);
-        pictured = null;
-        document.addEventListener("toggle", ({ target }) => tellPopover(target), {
-          capture: true,
+        const mark = (row: "keys" | "leaf", label: string | null) => {
+          if (label) record.addCustomEvent(row, label);
+        };
+        hearInputs(
+          (event) => mark("keys", chordOf(event as KeyboardEvent)),
           signal,
-        });
-
-        const unhear = log.hear((entry) => {
-          const { type, key, modifiers, textBox, words, refused, message } = entry;
-          if (type === "keydown") {
-            // A modifier held alone says nothing until the key it goes with.
-            if (!MODIFIERS.has(String(key)))
-              note("keys", chord(key, modifiers), textBox === true);
-          } else if (type === "event_answered" && typeof words === "string")
-            note("leaf", refused ? `Not saved: ${words}` : words);
-          else if (type === "error") note("leaf", `Error: ${String(message)}`);
-        });
-        yield* Effect.addFinalizer(() => Effect.sync(unhear));
-        yield* Effect.acquireRelease(
-          Effect.sync(() =>
-            registry.subscribe(runtimeAtoms.revision, (revision) =>
-              note("leaf", `Drew revision ${revision}`),
-            ),
-          ),
-          (unsubscribe) => Effect.sync(unsubscribe),
+          ["keydown"],
         );
+        let newest = registry.get(errorsAtom)[0]?.id;
+        for (const unhear of [
+          watchLayerChanges(() => tellPopovers()),
+          registry.subscribe(runtimeAtoms.revision, (revision) =>
+            mark("leaf", `Drew revision ${revision}`),
+          ),
+          registry.subscribe(errorsAtom, ([error]) => {
+            if (error && error.id !== newest) mark("leaf", error.message);
+            newest = error?.id;
+          }),
+        ])
+          signal.addEventListener("abort", () => unhear());
 
-        recorder.set({
-          take() {
-            const now = Date.now();
-            const events = kept.take(now);
-            if (!events) return null;
-            const from = events[0]!.timestamp;
-            return {
-              events: withoutKey(JSON.stringify(events)),
-              length: now - from,
-              marks: recordingMarks(events, did, from).map((mark) => ({
-                ...mark,
-                label: withoutKey(mark.label),
-              })),
-            };
-          },
+        recorder.set(() => {
+          const now = Date.now();
+          const held = since(now - WINDOW_MS).flat();
+          const from = Math.max(now - WINDOW_MS, held[0]!.timestamp);
+          // What came before the half minute happens at its first moment.
+          return [
+            ...held.map((event) =>
+              event.timestamp < from ? { ...event, timestamp: from } : event,
+            ),
+            { type: EventType.Custom, data: { tag: END, payload: null }, timestamp: now },
+          ];
         });
+
+        const drawAgain = async () => {
+          const last = kept.at(-1)!;
+          if (last.at(-1)!.timestamp === last[0]!.timestamp) return;
+          await until((get) => !handsBusy(get) || null);
+          record.takeFullSnapshot(true);
+          pictured();
+          kept = since(Date.now() - WINDOW_MS);
+        };
+        return yield* Effect.sleep(WINDOW_MS).pipe(
+          Effect.andThen(Effect.promise(drawAgain)),
+          Effect.forever,
+        );
       }),
     );
   }),

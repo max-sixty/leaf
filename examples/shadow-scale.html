@@ -16,7 +16,6 @@
         --ws-ink-2: light-dark(#45433e, #c9c7c0);
         --ws-quiet: light-dark(#66645d, #9a978f);
         --ws-faint: light-dark(#a9a69e, #6b6962);
-        --ws-focus: light-dark(#3b74e0, #7aa5f0);
         --ws-save: light-dark(#14655f, #2b8079);
         --ws-card: light-dark(#ffffff, #f7f6f2);
         --ws-card-ink: #1d1c19;
@@ -45,12 +44,6 @@
         color: inherit;
         text-align: left;
         cursor: pointer;
-      }
-      .ws-levels button:focus-visible,
-      .ws-inspector button:focus-visible {
-        outline: 2px solid var(--ws-focus);
-        outline-offset: 3px;
-        border-radius: 6px;
       }
       .ws-stage {
         display: grid;
@@ -93,6 +86,7 @@
         border-radius: 6px;
       }
       .ws-levels .ws-level:focus-visible {
+        outline: var(--lf-focus-ring);
         outline-offset: 6px;
         border-radius: 8px;
       }
@@ -254,7 +248,7 @@
         cursor: ew-resize;
       }
       .ws-slider:has(input:focus-visible) {
-        outline: 2px solid var(--ws-focus);
+        outline: var(--lf-focus-ring);
         outline-offset: 2px;
       }
       .ws-color {
@@ -294,7 +288,7 @@
         border-radius: 4px;
       }
       .ws-color:has(input:focus-visible) {
-        outline: 2px solid var(--ws-focus);
+        outline: var(--lf-focus-ring);
         outline-offset: 2px;
       }
       .ws-more {
@@ -597,17 +591,21 @@
       const MAX_LAYERS = 4;
       const byId = (id) => document.getElementById(id);
       const playground = () => byId("shadow-playground");
+      const field = (name) => playground().querySelector(`[name=${name}]`);
+      // What the page draws: the settings, or what the preset pointed at would set. An
+      // edit starts from the field itself.
       const held = (name) =>
         playground().getAttribute(`data-lf-playground-field-${name}`);
-      const layersOf = (name) => JSON.parse(held(name));
-      // The level and layer the inspector shows: a view of the scale, not part of it.
+      // The level and layer the inspector shows: a view of the scale, not part of it. A
+      // level may have fewer layers than the last one shown.
       let level = "resting";
       let layer = 0;
+      const shownIn = (layers) => Math.min(layer, layers.length - 1);
 
       // An edit is an ordinary input event on the field, so the playground records it,
       // and Undo, Reset, the presets and Save scale treat it as any other setting.
       function save(name, value) {
-        const input = playground().querySelector(`[name=${name}]`);
+        const input = field(name);
         input.value = value;
         input.dispatchEvent(new Event("input", { bubbles: true }));
       }
@@ -635,13 +633,13 @@
       function draw() {
         if (!playground()) return;
         const color = held("color");
-        const layers = layersOf(level);
-        layer = Math.min(layer, layers.length - 1);
+        const layers = JSON.parse(held(level));
+        const shown = shownIn(layers);
         for (const button of byId("levels").children) {
           const key = button.dataset.level;
           mark(button, "aria-pressed", String(key === level));
           button.querySelector(".decision-card").style.boxShadow = css(
-            layersOf(key),
+            JSON.parse(held(key)),
             color,
           );
           if (key !== level) continue;
@@ -658,7 +656,7 @@
           const row = list.children[index];
           const tile = row.querySelector(".ws-layer-tile");
           const [name, summary] = row.querySelector(".ws-layer-text").children;
-          mark(row, "aria-pressed", String(index === layer));
+          mark(row, "aria-pressed", String(index === shown));
           say(tile, index + 1);
           tile.style.marginLeft = `${index * 6}px`;
           tile.style.boxShadow = css([each], color);
@@ -666,7 +664,7 @@
           say(summary, `${each[0]}px x · ${each[1]}px y · ${each[2]}px blur`);
         });
         sliders().forEach((input, part) => {
-          const value = layers[layer][part];
+          const value = layers[shown][part];
           const { min, max } = input;
           input.value = value;
           input
@@ -688,8 +686,8 @@
       document.body.addEventListener("input", ({ target }) => {
         if (!target.closest("#sliders")) return;
         if (target.id === "color") return save("color", target.value);
-        const layers = layersOf(level);
-        layers[layer][sliders().indexOf(target)] = Number(target.value);
+        const layers = JSON.parse(field(level).value);
+        layers[shownIn(layers)][sliders().indexOf(target)] = Number(target.value);
         save(level, JSON.stringify(layers));
       });
 
@@ -700,7 +698,7 @@
         if (picked) return draw();
         const add = target.closest("#add-layer");
         if (!add || add.getAttribute("aria-disabled") === "true") return;
-        const layers = layersOf(level);
+        const layers = JSON.parse(field(level).value);
         const [x, y, blur, spread, opacity] = layers.at(-1);
         layer = layers.length;
         const [, height, softness] = sliders();

@@ -12,7 +12,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { byUser } from "./user-event.mjs";
-import "./page-inputs.mjs";
+import { usePageInputs } from "./page-inputs.mjs";
+
+usePageInputs();
 
 import { registerReadingRegion } from "/runtime/readings/reading-regions.js";
 import { pointerAt } from "/runtime/base/pointer.js";

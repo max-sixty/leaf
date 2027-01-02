@@ -4,7 +4,7 @@
    and the arrivals settle as each test says. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import "./boot.mjs";
+import { useBoot } from "./boot.mjs";
 import { Atom, Context, Effect, Exit, Layer, Scope } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { readAtom } from "/runtime/base/state-atom.js";
@@ -20,8 +20,9 @@ import {
   walkOrigin,
 } from "/runtime/records/walks.js";
 import { noticeReadingAtom, Notifications } from "/runtime/transport/notifications.js";
-import { getService } from "/runtime/base/document-context.js";
 import { byUser } from "./user-event.mjs";
+
+const boot = useBoot();
 
 // jsdom lays nothing out, so no point of the window shows a block to read.
 document.elementsFromPoint = () => [];
@@ -69,7 +70,7 @@ async function walking(t, names, more = {}) {
   const stopOf = (/** @type {string} */ name) => ({
     key: name,
     place: document.getElementById(name),
-    mark: { mark: "plain", unread: false, working: false },
+    mark: { mark: "plain", unread: false, step: null },
     name: () => `The ${name}`,
   });
   const stops = Atom.make(names.map(stopOf)).pipe(Atom.keepAlive);
@@ -373,7 +374,7 @@ test("an act that takes the user's stop out of the walk goes on to the next, and
   await walkedOnto(walked, "a");
   const goesOn = onward(readAtom);
   keep(["a", "c"]);
-  getService(Notifications).notice("Put b away");
+  boot.get(Notifications).notice("Put b away");
   const going = goesOn()?.go();
   assert.equal(arrivals.at(-1)?.key, "c");
   // The strip marks the stop being arrived at, since the one the user was on is gone.
@@ -601,7 +602,6 @@ test("empty thread and question walks announce No open threads and No questions"
   const { PageFinder, PickerKeys, pickerLayer } =
     await import("/runtime/annotations/composing/page-search.js");
   const { SelectMode } = await import("/runtime/annotations/composing/select-mode.js");
-  const { documentContextFor } = await import("/runtime/base/document-context.js");
   const { QuestionKeys, ReadingKeys, walkKeysLayer } =
     await import("/runtime/panel/page-walk-keys.js");
   const { AnchorTravel, PageNavigation } =
@@ -688,7 +688,7 @@ test("empty thread and question walks announce No open threads and No questions"
   }).pipe(
     Effect.scoped,
     Effect.provide(env),
-    Effect.provideContext(documentContextFor(document)),
+    Effect.provideContext(boot.context),
     Effect.runPromise,
   );
   assert.deepEqual(notices, [

@@ -41,7 +41,7 @@
    `question`), each surface draws its name among the control's key scopes, and the
    question's digits answer it there as on the widget. */
 import { renderedUnder } from "../shared/shadow-tree.js";
-import { symbolSvg } from "../lib/symbols.js";
+import { halo, symbolSvg } from "../shared/symbols.js";
 import { progressFace, workflowWord } from "../records/thread/workflow.js";
 import { runtimeAtoms } from "../state/context.js";
 import { inlineStyle, setAttrIfChanged } from "../shared/dom-diff.js";
@@ -201,7 +201,7 @@ export const receiptAttributes = (
   { awaitsUser = false, agent = "" }: { awaitsUser?: boolean; agent?: string } = {},
 ) => receiptMarks(receipt, awaitsUser, null, receiptWork(receipt, agent));
 
-// The browser's own tooltip on an entry's control (`entryAttributes`, `titled`).
+// The `title` of an entry's control (`entryAttributes`, `titled`).
 const entryTitle = (record: PresentedEntry, work: readonly (string | null)[]) => {
   const parts = [
     ...new Set([
@@ -234,7 +234,7 @@ const entryTitle = (record: PresentedEntry, work: readonly (string | null)[]) =>
  *    open says `relation: false`;
  *  - the receipt the surface shows on it (`receiptAttributes`), its description saying
  *    the entry's own `description` first;
- *  - the browser's own tooltip (`titled`), where no Leaf tooltip names it: its label,
+ *  - its `title` (`titled`), where its view draws no tooltip: its label,
  *    unless its face is that, as a reaction's emoji is, then its context line and what
  *    its contributor and its receipt say beyond them. */
 export const entryAttributes = (
@@ -304,8 +304,9 @@ export const entryAttributes = (
  *  empty where none does or where the page shows no keys (`showsKeys`), as a widget's
  *  own answer does (dom/keyboard/shown-keys.ts, `ScopeKeys`' `badge`); the dot, for
  *  unread agent content (the same Thread `unread` the panel paints), which also stands
- *  for a draft the user put away when nothing is unread, as the icon's does; and its
- *  count where it stands for more than one. Its `aria-keyshortcuts` keeps the keys
+ *  for a draft the user put away when nothing is unread, as the icon's does, on the halo
+ *  while the agent works in a thread there (`step`); and its count where it stands for
+ *  more than one. Its `aria-keyshortcuts` keeps the keys
  *  (`entryAttributes`) for a keyboard someone attaches. Every surface draws its
  *  contributed controls' faces so (header). */
 export const entryFace = <Msg>(
@@ -314,12 +315,24 @@ export const entryFace = <Msg>(
   {
     unread = false,
     unreadUserTurn = false,
+    step = null,
     draft = false,
-  }: { unread?: boolean; unreadUserTurn?: boolean; draft?: boolean } = {},
+  }: {
+    unread?: boolean;
+    unreadUserTurn?: boolean;
+    step?: number | null;
+    draft?: boolean;
+  } = {},
 ) => {
   const { symbol, glyph, command, count } = record;
   const counted = count > 1;
-  const dotted = unread || draft;
+  const dot =
+    unread || draft
+      ? h.span
+          .class("lf-unread-dot")
+          .attr("data-lf-turn", unread && unreadUserTurn ? "user" : undefined)
+          .attr("data-lf-drafts", !unread && draft ? "" : undefined)
+      : null;
   const [binding] = record.showsKeys ? record.keys : [];
   return [
     symbol
@@ -328,7 +341,7 @@ export const entryFace = <Msg>(
           .class("lf-margin-entry-glyph")
           .attr("aria-hidden", "true")
           .children(glyph ?? ""),
-    command || dotted || counted
+    command || dot || step !== null || counted
       ? h.span
           .class("lf-badges")
           .attr("aria-hidden", "true")
@@ -339,12 +352,7 @@ export const entryFace = <Msg>(
                   .attr("data-lf-key-for", command)
                   .children(binding === undefined ? "" : spell(binding))
               : null,
-            dotted
-              ? h.span
-                  .class("lf-unread-dot")
-                  .attr("data-lf-turn", unread && unreadUserTurn ? "user" : undefined)
-                  .attr("data-lf-drafts", !unread && draft ? "" : undefined)
-              : null,
+            step === null ? dot : halo(h, step, dot),
             counted ? h.span.class("lf-badge-count").children(String(count)) : null,
           )
       : null,

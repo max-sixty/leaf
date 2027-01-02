@@ -3,7 +3,9 @@
  * font (tokens.css, `--lf-font-ui`), rather than the document's serif or the browser's
  * 13.33px Arial, as Leaf's own controls take it (control-face.css). A control keeps the
  * browser's ink, which goes with the browser's ground for it, until its theme gives it
- * a face of Leaf's (controls.css, "The faces of Leaf's control roles").
+ * a face of Leaf's (controls.css, "The faces of Leaf's control roles"). What the browser
+ * draws itself, such as a slider or a progress bar, takes the page's accent from the
+ * root, so a page can set another on any part of itself.
  *
  * The control is the author's, so the face is a theme's default for it and stands at the
  * head of `lf-theme`, below the page's `base` layer: a framework's own rule
@@ -36,8 +38,29 @@
     font-size: max(var(--lf-input-text-min), var(--lf-text-sm));
   }
 }
+:where(:root) {
+  accent-color: var(--lf-accent);
+}
+/* A page's dialog or popover wears the popover face (controls.css, `.lf-popover`), which
+   leaves the room inside to the popover. A dialog keeps the browser's. */
+:where(:root body :is(dialog, [popover]):not(.lf-chrome *, [data-lf-runtime])) {
+  --lf-block-frame: 1;
+}
+:where(:root body [popover]:not(.lf-chrome *, [data-lf-runtime])) {
+  padding: var(--lf-sp-3);
+}
 
 /* Generated from browser/styles/components/controls.css by build/styles.ts. */
+
+/* Region "Face: Popover" */
+:where(dialog:not([data-lf-runtime]):not([data-lf-offer], .lf-chrome *):is(:popover-open, [open])), :where([popover]:not([data-lf-runtime]):not([data-lf-offer], .lf-chrome *):is(:popover-open, [open])), :where(:where(:popover-open :is(dialog, [popover]):not([data-lf-runtime]):not([data-lf-offer], .lf-chrome *))) {
+  --lf-surface: var(--lf-card);
+  border: 1px solid var(--lf-rule);
+  border-radius: var(--lf-r);
+  background: var(--lf-surface);
+  color: var(--lf-ink);
+  box-shadow: var(--lf-raise-2);
+}
 
 /* Region "Face: Word" */
 :where(button:not([data-lf-offer], .lf-chrome *)) {
@@ -189,6 +212,10 @@
   :where(label:not([data-lf-offer], .lf-chrome *):has(input:is([type="checkbox"], [type="radio"]):not([data-lf-offer]))) :where(input:where([type="checkbox"], [type="radio"])) {
     appearance: auto;
   }
+
+  :where(label:not([data-lf-offer], .lf-chrome *):has(input:is([type="checkbox"], [type="radio"]):not([data-lf-offer]))) :where(input:where([type="checkbox"], [type="radio"])):after {
+    content: none;
+  }
 }
 
 :where(label:not([data-lf-offer], .lf-chrome *):has(input:is([type="checkbox"], [type="radio"]):not([data-lf-offer]))) :where(input:where([type="checkbox"], [type="radio"]):focus-visible) {
@@ -210,7 +237,7 @@
 }
 
 @media (forced-colors: active) {
-  :where(button:not([data-lf-offer], .lf-chrome *):not(:is([type="submit"], form:not([method="dialog"]) :not([type="button"], [type="reset"], [command], [commandfor], [form=""]))):is([aria-pressed="false"], [aria-checked="false"])) {
+  :where(button:not([data-lf-offer], .lf-chrome *):not(:is([type="submit"], form:not([method="dialog"]) :not([type="button"], [type="reset"], [command], [commandfor], [form=""]))):is([aria-pressed="false"], [aria-checked="false"], [aria-selected="false"])) {
     border-color: canvas;
   }
 }
@@ -227,7 +254,7 @@
 
 /* Region "Face: Field" */
 :where(input:not([data-lf-offer], .lf-chrome *):not([type="button"], [type="checkbox"], [type="color"], [type="file"], [type="hidden"], [type="image"], [type="radio"], [type="range"], [type="reset"], [type="submit"])), :where(select:not([data-lf-offer], .lf-chrome *):is([multiple], :not([size]), [size="0"], [size="1"])), :where(textarea:not([data-lf-offer], .lf-chrome *)) {
-  height: var(--lf-control-height);
+  height: max(var(--lf-control-height), 1lh + 2px);
   padding: 0 var(--lf-control-pad);
   border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
@@ -252,6 +279,10 @@
 
 :where(select:not([data-lf-offer], .lf-chrome *)[multiple]) {
   height: auto;
+}
+
+:where(input:not([data-lf-offer], .lf-chrome *)[type="range"]) {
+  border-radius: var(--lf-r);
 }
 
 :where(textarea:not([data-lf-offer], .lf-chrome *)) {
@@ -387,7 +418,7 @@ kbd {
   padding: 1px 5px;
 }
 
-/* Shared links and code-block face.
+/* Shared links, highlights and code-block face.
  *
  * Inline `code`, `samp`, and `kbd` rules live beside this file in `inline-face.css`.
  * Consumed at build time (`build/styles.ts`) by the bundled `ui` and `reading` theme
@@ -453,6 +484,20 @@ pre > :is(code, samp, kbd) {
   font-size: 100%;
 }
 
+/* A highlight keeps the browser's black ink, on a ground light enough for it in either
+ * scheme, since an author who sets only its `background` gets that ink too. What it
+ * holds takes its ink and ground. Syntax colors are drawn for the page's scheme, so one
+ * in a code block takes the page's ink. */
+mark {
+  background: light-dark(var(--lf-warn-tint), var(--lf-warn));
+}
+
+mark :is(a, code, samp, kbd) {
+  background: none;
+  color: inherit;
+  text-decoration-color: currentColor;
+}
+
 pre mark {
   background: var(--lf-warn-tint);
   color: inherit;
@@ -471,7 +516,8 @@ a {
 }
 
 a[data-lf-external]::after {
-  content: "";
+  content: "\200d" / "";
+  white-space: nowrap;
   margin-inline-start: 0.24em;
   padding-inline-start: 0.75em;
   height: 0.75em;
@@ -818,8 +864,15 @@ img:where([height]:not([width])) {
   object-fit: contain;
 }
 
+/* Another page shown in this one. A browser draws the attribute's 0, which embed codes
+ * such as YouTube's carry, at a weight below any rule. */
+iframe:where(:not([frameborder="0"])) {
+  border: 1px solid var(--lf-rule);
+  border-radius: var(--lf-r);
+}
+
 /* #region editorial */
-/* Supporting detail needs only its native disclosure marker. */
+/* Supporting detail needs only its disclosure marker. */
 details {
   padding-block: 8px;
   margin: var(--lf-block-gap) 0;
@@ -835,10 +888,34 @@ details + details {
 }
 /* #endregion */
 
+/* A summary's marker is the chevron Leaf's own disclosures wear (`.lf-disclosure-marker`,
+ * controls.css), set as the marker's image rather than drawn in `::before`, so a page that
+ * sets `list-style`, or draws its own `::before`, gets what it wrote.
+ * A marker's image can't read `currentColor`, so it takes its color scheme's text color,
+ * softened to sit beside ink and muted words alike. WebKit needs its size in pixels.
+ *
+ * Firefox and WebKit lay a summary out with no marker image until its image has loaded
+ * in the document, then move its words over. The root loads the closed chevron first,
+ * so a summary drawn later takes it at once; `body` stops lists inheriting it. This
+ * relies on both engines sharing a loaded image across one document; where an engine
+ * stops, a summary's words move a few pixels once its chevron loads. */
 summary {
   cursor: pointer;
   font-weight: 600;
   font-size: var(--lf-text-sm);
+}
+:root,
+summary {
+  list-style-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='9' height='11' viewBox='3 2 10 12' style='color-scheme:light dark' fill='none' stroke='CanvasText' stroke-opacity='.7' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 3.5 4.5 4.5L6 12.5'/%3E%3C/svg%3E");
+}
+body {
+  list-style-image: none;
+}
+summary:where(:dir(rtl)) {
+  list-style-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='9' height='11' viewBox='3 2 10 12' style='color-scheme:light dark' fill='none' stroke='CanvasText' stroke-opacity='.7' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m10 3.5-4.5 4.5 4.5 4.5'/%3E%3C/svg%3E");
+}
+:where(details[open]) > summary {
+  list-style-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='9' height='11' viewBox='3 2 10 12' style='color-scheme:light dark' fill='none' stroke='CanvasText' stroke-opacity='.7' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3.5 6 4.5 4.5L12.5 6'/%3E%3C/svg%3E");
 }
 @media screen and (pointer: coarse) {
   summary {

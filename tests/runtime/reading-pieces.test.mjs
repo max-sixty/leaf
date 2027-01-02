@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import "./boot.mjs";
+import { useBoot } from "./boot.mjs";
 import { settled as heard } from "./timing.mjs";
 import { registry } from "/runtime/state/registry.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
@@ -32,7 +32,10 @@ import {
 } from "/runtime/readings/passages.js";
 import { partOver } from "/runtime/records/thread/placement.js";
 import { mountShadowRoot } from "/runtime/shadow-root.js";
-import { hearQuotes, trackQuotes } from "./heard-quotes.mjs";
+import { heardQuotes } from "./heard-quotes.mjs";
+
+const boot = useBoot();
+const { hearQuotes, trackQuotes } = heardQuotes(boot);
 
 let layers = 0;
 // A vocabulary no reading has been read against, which forgets what the walk keeps. With
@@ -1259,6 +1262,28 @@ test("putting nodes in or taking them out of chrome no reading reads leaves the 
   assert.doesNotMatch(pageText().raw, /Words/);
 });
 
+// A diff opens a comment box under a line in a section of its own chrome. A declared label
+// in such chrome is read, and it may be emptied before the chrome goes.
+test("chrome put among the page's words leaves its reading standing", () => {
+  freshVocabulary();
+  document.body.innerHTML = '<main id="page"><p>Words</p><p>here</p></main>';
+  const before = pageText();
+  const put = (/** @type {string} */ html) => {
+    const chrome = document.createElement("section");
+    chrome.className = "lf-ui";
+    chrome.innerHTML = html;
+    by("page").firstChild?.after(chrome);
+    return chrome;
+  };
+  put("<button>Send</button>");
+  assert.equal(pageText(), before, "chrome put between two paragraphs");
+  const named = put("<span data-lf-said>Label</span>");
+  assert.match(pageText().raw, /Label/);
+  named.replaceChildren();
+  named.remove();
+  assert.doesNotMatch(pageText().raw, /Label/);
+});
+
 // A thread a widget seats beside its lines is a Leaf surface (`data-lf-runtime`), which
 // no reading reads, so seating one or taking it out keeps the page's reading: a page
 // whose widgets seat many threads walks its words once, not once for each seat.
@@ -1426,7 +1451,6 @@ test("the part over a node follows the headings, ids and names a script or a wid
 // keeps a record of the page's words hears the swap.
 test("a lookup within a thread's view follows an element bearing its id swapped in", async () => {
   const { Effect, Layer, Stream } = await import("/vendor/effect-ui.js");
-  const { documentContextFor } = await import("/runtime/base/document-context.js");
   freshVocabulary();
   document.body.innerHTML =
     '<main><p id="p">Words</p></main>' +
@@ -1446,7 +1470,7 @@ test("a lookup within a thread's view follows an element bearing its id swapped 
         ).pipe(Effect.forkScoped({ startImmediately: true }));
       }),
     ),
-    documentContextFor(document),
+    boot.context,
   );
   const reading = pageText();
   const asked = await following((get) => elementByIdWith(get, "ask", thread));

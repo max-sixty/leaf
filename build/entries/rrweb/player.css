@@ -1,0 +1,168 @@
+:host {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto auto;
+  gap: 8px;
+  height: 100%;
+  min-height: 0;
+  color: var(--lf-ink, CanvasText);
+  font: var(--lf-font-compact, 13px/1.4 system-ui, sans-serif);
+}
+.stage {
+  position: relative;
+  min-height: 0;
+  overflow: clip;
+  border: 1px solid var(--lf-rule, GrayText);
+  border-radius: var(--lf-r, 4px);
+  background: var(--lf-shade, transparent);
+}
+iframe {
+  border: 0;
+  background: Canvas;
+}
+.replayer-wrapper {
+  position: absolute;
+  inset: 0 auto auto 0;
+  transform-origin: 0 0;
+}
+/* rrweb places the pointer, and says by these classes that it is a finger and when it
+   presses. */
+.replayer-mouse {
+  position: absolute;
+  z-index: 1;
+  filter: drop-shadow(0 0 1px white) drop-shadow(0 0 1px white);
+  pointer-events: none;
+  &::after {
+    content: "";
+    display: block;
+    width: 28px;
+    height: 28px;
+    background: var(--lf-ok, green);
+    clip-path: polygon(0 0, 0 78%, 22% 60%, 38% 96%, 54% 88%, 38% 54%, 68% 54%);
+  }
+  &.active::after {
+    animation: press 200ms ease-out;
+  }
+  &.touch-device {
+    opacity: 0;
+    &.touch-active {
+      opacity: 0.6;
+    }
+    &::after {
+      border-radius: 50%;
+      clip-path: none;
+      translate: -50% -50%;
+    }
+  }
+}
+@keyframes press {
+  from {
+    scale: 0.6;
+  }
+}
+.controls {
+  display: flex;
+  /* As tall as what may stand beside them. */
+  min-height: max(var(--lf-control-height, 32px), var(--lf-target-min, 0px));
+  align-items: center;
+  gap: 8px;
+}
+button {
+  width: 28px;
+  height: 28px;
+  padding: 8px;
+  border: 0;
+  border-radius: var(--lf-r, 4px);
+  background: none;
+  color: inherit;
+  &:hover {
+    background: var(--lf-shade, color-mix(in srgb, currentcolor 10%, transparent));
+  }
+  &::before {
+    content: "";
+    display: block;
+    height: 100%;
+    background: currentcolor;
+    clip-path: polygon(10% 0, 100% 50%, 10% 100%);
+  }
+  &[aria-label="Pause"]::before {
+    clip-path: polygon(10% 0, 38% 0, 38% 100%, 62% 100%, 62% 0, 90% 0, 90% 100%, 10% 100%);
+  }
+}
+.clock {
+  font-variant-numeric: tabular-nums;
+}
+.clock,
+.name {
+  color: var(--lf-muted, GrayText);
+}
+.strip {
+  --names: 4.5em;
+  position: relative;
+  border-block: 1px solid var(--lf-rule, GrayText);
+}
+.row {
+  display: grid;
+  grid-template-columns: var(--names) minmax(0, 1fr);
+  align-items: center;
+  height: 1.9em;
+}
+.lane {
+  position: relative;
+  height: 100%;
+  overflow: clip;
+}
+/* A mark's words stop where its row's next mark starts. */
+.mark {
+  position: absolute;
+  top: 50%;
+  left: calc(var(--at) * 100%);
+  min-width: max(3px, var(--for) * 100%);
+  max-width: max(3px, var(--room) * 100%);
+  overflow: hidden;
+  translate: 0 -50%;
+  text-overflow: ellipsis;
+  white-space: pre;
+  &:empty {
+    height: 4px;
+    border-radius: 2px;
+    background: var(--lf-faint, GrayText);
+  }
+  &[aria-label] {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--lf-ok, green);
+    translate: -50% -50%;
+  }
+}
+/* The playhead is the thumb of a range input laid over the lanes. */
+input {
+  appearance: none;
+  position: absolute;
+  inset: 0 0 0 var(--names);
+  width: auto;
+  height: 100%;
+  margin: 0;
+  background: none;
+  cursor: ew-resize;
+  &::-webkit-slider-runnable-track {
+    height: 100%;
+  }
+  &::-webkit-slider-thumb {
+    appearance: none;
+    width: 2px;
+    height: 100%;
+    background: var(--lf-ink, CanvasText);
+  }
+  &::-moz-range-track {
+    height: 100%;
+    background: none;
+  }
+  &::-moz-range-thumb {
+    width: 2px;
+    height: 100%;
+    border: 0;
+    border-radius: 0;
+    background: var(--lf-ink, CanvasText);
+  }
+}

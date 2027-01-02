@@ -594,6 +594,9 @@ export const buildServedReading = (input: BuildServedReadingInput): ServedReadin
     answers: _answers,
     ...activityBase
   } = work.activity;
+  // What the page shows of the session's calls is in `activity`. One with no work in hand
+  // shows no word of what its session does elsewhere.
+  const { doing: _doing, held: _held, ...presence } = input.presence;
 
   return {
     now: input.now,
@@ -606,7 +609,7 @@ export const buildServedReading = (input: BuildServedReadingInput): ServedReadin
     source_error: input.sourceError ?? null,
     data: input.data,
     files: servedFiles,
-    ...input.presence,
+    ...presence,
     activity: {
       ...activityBase,
       answers: work.answers.map((item) => item.task),

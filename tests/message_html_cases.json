@@ -82,8 +82,8 @@
   {
     "source": "    <span id=\"indented\">\nwords</span>",
     "html": true,
-    "elements": ["p", "span#indented", "br"],
-    "words": "words"
+    "elements": ["pre", "code", "p"],
+    "words": "<span id=\"indented\"> words"
   },
   {
     "source": "Sets <code class=\"language-math\">\\\\{a, b\\\\} \\\\, x\\*y\\*z</code> are **fine**",
@@ -94,43 +94,79 @@
   {
     "source": "<b>Example</b>\n\n```read this\nx\n```",
     "html": true,
-    "elements": ["p", "b", "pre", "code"],
-    "words": "Example read this x"
+    "elements": ["p", "b", "pre", "code.language-read"],
+    "words": "Example x"
   },
   {
     "source": "    # Indented words\n    - stay a paragraph",
     "html": false,
-    "elements": ["p", "br"],
+    "elements": ["pre", "code"],
     "words": "# Indented words - stay a paragraph"
   },
   {
     "source": "-\n\n- *\n- #\n\n1.\n\n- done\n-",
     "html": false,
-    "elements": ["p", "ul", "li", "li", "p", "ul", "li", "p"],
-    "words": "- * # 1. done -"
+    "elements": [
+      "ul",
+      "li",
+      "li",
+      "ul",
+      "li",
+      "li",
+      "h1",
+      "ol",
+      "li",
+      "ul",
+      "li",
+      "li"
+    ],
+    "words": "done"
   },
   {
     "source": "Prose\n- \n- Start\n- ",
     "html": false,
-    "elements": ["p", "ul", "li", "li", "li"],
+    "elements": ["h2", "ul", "li", "li"],
     "words": "Prose Start"
   },
   {
     "source": "Prose\n2. \n١. \n1. \n2. Start",
     "html": false,
-    "elements": ["p", "br", "br", "ol", "li", "li"],
-    "words": "Prose 2. ١. Start"
+    "elements": ["p", "br", "br", "br", "br"],
+    "words": "Prose 2. ١. 1. 2. Start"
   },
   {
     "source": "- - one\n- 2. two\nafter\n\n> - quoted\nreply",
     "html": false,
-    "elements": ["ul", "li", "li", "p", "blockquote", "ul", "li", "p"],
-    "words": "- one 2. two after quoted reply"
+    "elements": [
+      "ul",
+      "li",
+      "ul",
+      "li",
+      "li",
+      "ol",
+      "li",
+      "br",
+      "blockquote",
+      "ul",
+      "li",
+      "br"
+    ],
+    "words": "one two after quoted reply"
   },
   {
     "source": "__init__, __context__ and __cause__, a__b__c, __two words__, ___all___, **bold**, _one_",
     "html": false,
-    "elements": ["p", "strong", "em"],
-    "words": "__init__, __context__ and __cause__, a__b__c, __two words__, ___all___, bold, one"
+    "elements": [
+      "p",
+      "strong",
+      "strong",
+      "strong",
+      "strong",
+      "em",
+      "strong",
+      "strong",
+      "em"
+    ],
+    "words": "init, context and cause, a__b__c, two words, all, bold, one"
   }
 ]

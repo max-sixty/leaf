@@ -37,9 +37,8 @@ repos:
     rev: v10.9.1
     hooks:
       # ESLint runs its own workers, so pre-commit's one process per core would start a
-      # full set of them in each. On 18 cores and a cold cache, the nine that `auto` picks
-      # hold 4.7 GB, and four hold 1.9 GB for about 5 s more. `leaf-lint` sets
-      # `require_serial` to save memory too.
+      # full set of them in each. `auto` starts none for the few files a branch changes,
+      # and one per 50 files for more. `leaf-lint` sets `require_serial` to save memory too.
       - id: eslint
         stages: [manual]
         require_serial: true
@@ -49,7 +48,7 @@ repos:
           [
             --config=.config/eslint.config.mjs,
             --cache,
-            --concurrency=4,
+            --concurrency=auto,
             --max-warnings=0,
             --no-warn-ignored,
           ]
@@ -71,15 +70,17 @@ repos:
         entry: dev/leaf-dev effect-census --check
         pass_filenames: false
         files: '^(browser/.*\.ts|packages/[^/]+/widgets/.*\.ts|dev/ts/commands/effect-census\.ts)$'
-      # Every TypeScript project in the repository, run concurrently via effect-tsgo tsrs.
+      # Every TypeScript project in the repository. Two run at a time, with one checker
+      # each, because several sessions lint at once on one machine and the four checkers a
+      # process starts by default repeat much of each other's work.
       - id: typecheck
         stages: [manual]
         name: TypeScript type checks
         language: system
         entry: >-
           sh -c 'printf "%s\n" dev tests/e2e server browser/types worker/server worker
-          worker/tsconfig.node.json build build/tsconfig.scripts.json hooks packages | xargs -P 6 -I{}
-          node_modules/.bin/effect-tsgo tsrs --noEmit --project {}'
+          worker/tsconfig.node.json build build/tsconfig.scripts.json hooks packages | xargs -P 2 -I{}
+          node_modules/.bin/effect-tsgo tsrs --noEmit --checkers 1 --project {}'
         pass_filenames: false
         files: '(?:\.(?:ts|tsx|mts|js|mjs|cjs)|tsconfig(?:\.[^.]+)?\.json|package\.json|pnpm-lock\.yaml)$'
       # Committed browser bundles, styles, protocol types, and `browser/types/public/`.
@@ -107,7 +108,7 @@ repos:
         name: knip
         language: node
         additional_dependencies: [knip@6.44.1]
-        entry: knip --config .config/knip.js --no-progress
+        entry: knip --config .config/knip.js --no-progress --cache
         pass_filenames: false
         files: '\.(js|mjs|cjs|ts)$'
   - repo: https://github.com/adhtruong/mirrors-typos

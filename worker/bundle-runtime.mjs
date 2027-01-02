@@ -1,8 +1,7 @@
 /** Bundle the published runtime and advertise its initial static import graph.
  *
  * HTML modulepreloads name the exact release-addressed modules the runtime will
- * import, including native vendor dependencies, and the annotation overlay, whose
- * dynamic import boot makes before it draws. Optional dynamic imports keep
+ * import, including native vendor dependencies. Optional dynamic imports keep
  * their existing demand boundary. Import maps precede these links so preloading
  * cannot resolve a module against a different map than its ordinary execution.
  * The compiler supplies static edges; each document selects its widget entries.
@@ -17,13 +16,15 @@ import { brotliCompress } from "node:zlib";
 import { JSDOM } from "jsdom";
 
 import { EFFECT_UI, bundleRuntime } from "../build/runtime-bundle.ts";
-import { OVERLAY, runtimeEntries } from "../server/platform/runtime-entries.ts";
+import { documentEntries } from "../server/platform/document-entries.ts";
+import { runtimeEntries } from "../server/platform/runtime-entries.ts";
 import { widgetImports } from "../browser/runtime/state/widget-imports.js";
 
 // Brotli's highest quality is its default.
 const compress = promisify(brotliCompress);
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const INSPECTOR = join("vendor", "effect-ui-devtools.js");
 
 /** Published documents select a captured entry; never write through shared links. */
 async function preloadDocuments(pageRoot, layers) {
@@ -46,8 +47,8 @@ async function preloadDocuments(pageRoot, layers) {
     try {
       const markup = dom.window.document;
       const entry = markup
-        .querySelector('script[type="module"][data-lf-runtime]')
-        ?.getAttribute("src");
+        .querySelector("script[data-lf-runtime][data-lf-entry]")
+        ?.getAttribute("data-lf-entry");
       const layer = layers.get(entry);
       if (!layer) throw new Error(`document has no bundled runtime entry: ${path}`);
       const { layerRoot, assetRoot, graph, startup } = layer;
@@ -70,9 +71,8 @@ async function preloadDocuments(pageRoot, layers) {
         layer.registry.$modules,
       );
       const pending = [
-        "leaf.js",
-        ...(markup.body.getAttribute("data-annotations") === "page" ? [] : [OVERLAY]),
-        ...required.map((tag) => `widgets/${tag}.js`),
+        ...documentEntries(markup.body.getAttribute("data-annotations") ?? "overlay"),
+        ...required.map((tag) => layer.registry.$modules[tag]),
       ].toReversed();
       const modules = new Set();
       while (pending.length) {
@@ -179,6 +179,9 @@ async function namesEffectUi(layerRoot) {
 }
 
 export async function bundleLayer(layerRoot, assetRoot, outputRoot = layerRoot) {
+  // leaf.page offers no inspector (browser/runtime/host/inspector.ts), and every page
+  // that holds its bundle would load the whole of Effect UI.
+  await rm(join(layerRoot, INSPECTOR), { force: true });
   const entries = [...runtimeEntries];
   const whole = await namesEffectUi(layerRoot);
   if (whole) entries.push(EFFECT_UI);

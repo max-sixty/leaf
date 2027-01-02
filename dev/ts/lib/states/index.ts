@@ -96,9 +96,21 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
     region: "lf-fleet",
   }),
   makeState("fleet-agent-order", "fleet", fleet.fleetAgentOrder, {
-    region: ".lf-fleet-list",
+    region: ".lf-fleet-rail",
+  }),
+  makeState("fleet-sidebar-options", "fleet", fleet.fleetSidebarOptions, {
+    region: ".lf-fleet-rail",
+  }),
+  makeState("fleet-sidebar-find", "fleet", fleet.fleetSidebarFind, {
+    region: ".lf-fleet-rail",
+  }),
+  makeState("fleet-summary-options", "fleet", fleet.fleetSummaryOptions, {
+    region: "lf-fleet",
   }),
   makeState("fleet-summary", "fleet", fleet.fleetSummary, {
+    region: "lf-fleet",
+  }),
+  makeState("fleet-summary-clear", "fleet", fleet.fleetSummaryClear, {
     region: "lf-fleet",
   }),
   makeState("fleet-threads", "fleet", fleet.fleetThreads, {
@@ -123,10 +135,19 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
   makeState("fleet-sessions", "fleet", fleet.fleetSessions, {
     region: ".lf-fleet-list",
   }),
+  makeState("inbox-queue", "inbox", inbox.inboxQueue, {
+    region: "#inbox",
+  }),
+  makeState("inbox-options", "inbox", inbox.inboxOptions, {
+    region: "#inbox",
+  }),
   makeState("inbox-parked", "inbox", inbox.inboxParked, {
     region: "#inbox",
   }),
   makeState("fleet-composer-picture", "fleet", fleet.fleetComposerPicture, {
+    region: "lf-fleet",
+  }),
+  makeState("fleet-composer-options", "fleet", fleet.fleetComposerOptions, {
     region: "lf-fleet",
   }),
   makeState(
@@ -149,6 +170,15 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
   }),
   makeState("page-about-details", "review-a-plan", panel.pageAboutDetails, {
     region: ".lf-about-dialog",
+  }),
+  makeState("page-place", "feature-gallery", panel.pagePlace, {
+    region: ".lf-page-views",
+  }),
+  makeState("page-life", "feature-gallery", panel.pageLife, {
+    region: ".lf-page-views",
+  }),
+  makeState("page-unseen", "feature-gallery", panel.pageUnseen, {
+    region: ".lf-page-views",
   }),
   makeState("authored-timeline-keyboard", "lost-update", widgets.authoredTimelineStep, {
     region: "#race",
@@ -229,6 +259,7 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
   makeState("threads-on-it", "ship-review", panel.threadsOnIt, {
     region: ".lf-fp-opened",
   }),
+  makeState("threads-walked", "ship-review", panel.threadsWalked),
   makeState("floating-thread-expanded", "ship-review", panel.floatingThreadExpanded, {
     region: ".lf-floating-panel",
   }),
@@ -321,6 +352,12 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
     region: "#merge-film .film-stage",
   }),
   makeState("live-sample-embedded", "feature-gallery", widgets.liveSampleEmbedded, {
+    region: "#bg-live-sample",
+  }),
+  makeState("live-sample-pointed", "feature-gallery", widgets.liveSamplePointed, {
+    region: "#bg-live-sample",
+  }),
+  makeState("live-sample-failed", "feature-gallery", widgets.liveSampleFailed, {
     region: "#bg-live-sample",
   }),
   makeState("live-sample-full-view", "feature-gallery", widgets.liveSampleFullView, {
@@ -466,8 +503,8 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
     region: "#bg-outcome",
   }),
   makeState("trace-controls", "playwright-trace-gallery", widgets.traceControls),
-  makeState("trace-pace", "playwright-trace-gallery", widgets.traceControls, {
-    region: ".lf-trace-pace",
+  makeState("trace-options", "playwright-trace-gallery", widgets.traceOptions, {
+    region: "#release-trace",
   }),
   makeState("motion-controls", "motion", widgets.motionControls, {
     region: "#fold-motion .lf-motion-controls",
@@ -570,6 +607,7 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
   }),
   makeState("gallery-ask-figure", "feature-gallery", widgets.galleryAskFigure),
   makeState("gallery-theme", "feature-gallery", widgets.themeHierarchy),
+  makeState("gallery-theme-elements", "feature-gallery", widgets.themeElements),
   makeState("widget-inline-hints", "feature-gallery", widgets.widgetInlineHints),
   makeState("gallery-wide-passage", "feature-gallery", widgets.widePassage),
   makeState("gallery-wide-schedule", "feature-gallery", widgets.wideSchedule, {

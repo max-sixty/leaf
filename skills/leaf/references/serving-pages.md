@@ -110,18 +110,19 @@ its pages at the same links.
 
 A running server keeps the Leaf it started under, and goes on taking the user's input,
 until the holding session's next prompt after an update or a `leaf server start` from
-another Leaf restarts it at the same URL and reloads open tabs. In Codex, a prompt does
-that only once the user has trusted the updated hooks. No prompt restarts a page no
-session holds, so run `leaf server start <page>` for a persistent one.
+another Leaf restarts it at the same URL and reloads open tabs. A prompt leaves the
+server of a page the user has on screen until a later prompt finds it out of sight. To
+have the page use something only the newer Leaf has, run `leaf server start <page>`. In
+Codex, a prompt restarts a server only once the user has trusted the updated hooks. No
+prompt restarts a page no session holds, so run `leaf server start <page>` for a
+persistent one.
 
-After a page protocol change, Leaf upgrades the page for the holding session at its next
-turn or write command, keeping its log and source; a read-only command such as `leaf
-page state` doesn't. A page whose log the new Leaf can't read has to be made again, and
-the refusal says how. Leaf won't upgrade a page that another live session holds, that a
-newer Leaf initialized, or whose session's hooks run an older Leaf, and prints the
-recovery command. Run `leaf page check` after an update (with `--render` for page
-widgets) to catch schema or API changes. `page init` also restarts a running server at
-the same URL, when it changes the page's packages or protocol.
+A page carries the page protocol of the Leaf that last wrote it. After an update that
+raises the protocol, Leaf upgrades the page at the holding session's next turn or write
+command, keeping its log and source, and no older Leaf opens it from then on. Where Leaf
+refuses instead, as for a page whose log it can't read, that another live session holds
+or that a later Leaf saved, the refusal says what to do. Run `leaf page check` after an
+update, with `--render` for page widgets, to catch what changed.
 
 ## Page lifetime
 

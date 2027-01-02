@@ -982,8 +982,9 @@ test.describe("pin seating, folding, and controls", () => {
       await expect(toggle).toContainText(expectedLabel);
       await pressVisible(page, toggle, touch);
     };
+    // The menu stays over the press, and its row shows what the next one does.
     await toggleAnnotations("Hide annotations");
-    await expect(page.locator(PANEL)).not.toHaveAttribute("data-lf-open", /./);
+    await expect(page.locator(PANEL)).toHaveAttribute("data-lf-open", "menu");
     await expect(page.locator(CHROME_ROOT)).toHaveAttribute(
       "data-lf-annotations-hidden",
       "",
@@ -997,6 +998,8 @@ test.describe("pin seating, folding, and controls", () => {
       "data-lf-annotations-hidden",
       /.*/,
     );
+    await page.keyboard.press("Escape");
+    await expect(page.locator(PANEL)).not.toHaveAttribute("data-lf-open", /./);
     await expect(pin).toBeVisible();
 
     const marker = pin.getByRole("button", { name: /^Thread,/ });
@@ -1408,6 +1411,43 @@ test.describe("pin seating, folding, and controls", () => {
       });
     }
   });
+
+  test(
+    "two small changes on one phone line keep their words clear of both pins",
+    { tag: ["@firefox", "@webkit"] },
+    async ({ browser, serve }) => {
+      const change = (id: string, was: string, now: string) =>
+        `<lf-suggestion id="${id}"><lf-old>${was}</lf-old><lf-new>${now}</lf-new></lf-suggestion>`;
+      const leads = ["On ", "We moved ", "He moved it from ", "It was on the "];
+      const ids = leads.flatMap((_, i) => [`a${i}`, `b${i}`]);
+      const served = await serve(
+        leafPage(
+          "Dates",
+          `<h1>Dates</h1>${leads
+            .map(
+              (lead, i) =>
+                `<p>${lead}${change(`a${i}`, "4", "14")} ${change(`b${i}`, "3", "9")} he rang and we agreed that somebody would come and look at it, and we waited the rest of that month for them to come to us.</p>`,
+            )
+            .join("")}`,
+          { layout: null },
+        ),
+      );
+      const page = await openNewPage(browser, served.url, {
+        viewport: PHONE.viewport,
+        hasTouch: true,
+      });
+      await marginsLaidOut(page);
+      await rendered(page);
+      const words = await readAllEdges(page.locator("lf-suggestion > *"));
+      expect(words).toHaveLength(4 * leads.length);
+      for (const id of ids) {
+        const pins = await visibleEntries(page, id);
+        expect(pins.length).toBeGreaterThan(0);
+        for (const pin of pins)
+          expect(words.filter((word) => rectsMeet(pin, word))).toEqual([]);
+      }
+    },
+  );
 
   test("pin cover leaves hidden panel contents unmeasured", async ({ page, serve }) => {
     const source = leafPage(

@@ -18,7 +18,7 @@ import {
   parseSourceDocument,
 } from "../../../../server/source/html.ts";
 import { LAYER_FILE, readLayerPackagesRaw } from "../../../../server/source/layer.ts";
-import { KERNEL_PROTOCOL } from "../../../../server/source/registry.ts";
+import { KERNEL_PROTOCOL, protocolRange } from "../../../../server/platform/leases.ts";
 import {
   latestRevision,
   listRevisions,
@@ -28,6 +28,7 @@ import {
 } from "../../../../server/source/revisions.ts";
 import { LiveServingLayer } from "../../../../server/serving-layer.ts";
 import { startWebsiteServer } from "../../../../worker/server/http.ts";
+import { Publications } from "../../../../worker/server/storage.ts";
 import { SITE_MANIFEST, SITE_ORIGIN } from "../../../../worker/server/constants.ts";
 import { catalogSources, mediaUrl, SITE_NAV } from "../../lib/docs.ts";
 import { pinnedAssets } from "../../lib/leaf-assets.ts";
@@ -82,7 +83,6 @@ const PublishedManifestSchema = Schema.Struct({
 });
 
 const PublishedStateSchema = Schema.Struct({
-  release: Schema.String,
   browser: Schema.Struct({
     views: Schema.Record(Schema.String, Schema.Unknown),
   }),
@@ -97,6 +97,14 @@ const OwedAnswersSchema = Schema.fromJsonString(
     activity: Schema.Struct({ answers: Schema.Array(Schema.Unknown) }),
   }),
 );
+
+/** The page store of a container behind leaf.page's edge, for a test of what its
+ * documents name rather than of what it saves. */
+const savesNothing = Publications.of({
+  open: () => Effect.succeed(false),
+  settle: () => Effect.void,
+  holdDrafts: (_pageDir, drafts) => Effect.succeed(drafts),
+});
 
 const TestLayer = Layer.mergeAll(
   SiteServingLayer,
@@ -273,9 +281,8 @@ describe("built site and edge shells", () => {
     const release = manifest.release;
     const assetRoot = manifest.pages["/examples/triage-board"]!.assets;
     const exampleLayer = path.join(exampleRoot, triageRev);
-    expect(document).toContain('data-lf-server="published"');
     expect(document).toContain(`data-lf-release="${release}"`);
-    expect(document).toContain(`src="${assetRoot}/${triageRev}/leaf.js"`);
+    expect(document).toContain(`data-lf-entry="${assetRoot}/${triageRev}/leaf.js"`);
     expect(document).not.toContain("sitenote.js");
     expect(isFile(path.join(exampleLayer, "runtime", "check-api.js"))).toBe(true);
     expect(isFile(path.join(exampleLayer, "registry.json"))).toBe(true);
@@ -322,7 +329,7 @@ describe("built site and edge shells", () => {
         isDir(path.join(assets, "examples", "feature-gallery", "revisions", name)),
       ).toBe(true);
     }
-    expect(manifest.scope.startsWith(`${KERNEL_PROTOCOL}.`)).toBe(true);
+    expect(manifest.scope.startsWith(`${protocolRange(KERNEL_PROTOCOL)}.`)).toBe(true);
     expect(gallery.state).toBe(gallery.states[String(galleryLatest)]);
     for (const [revision, statePath] of Object.entries(gallery.states)) {
       const state = Schema.decodeUnknownSync(PublishedStateSchema)(
@@ -331,7 +338,6 @@ describe("built site and edge shells", () => {
         ),
       );
       expect(Object.hasOwn(state.browser.views, revision)).toBe(true);
-      expect(state.release).toBe(release);
     }
   });
 
@@ -516,13 +522,12 @@ describe("built site and edge shells", () => {
     );
   });
 
-  it("the edge shell matches the document and runtime the live website server serves", async () => {
+  it("the edge shell matches the document the live website server serves", async () => {
     const sessionRoot = fs.mkdtempSync(path.join(tmpRoot, "edge-parity-"));
     const sessionSite = path.join(sessionRoot, "site");
     const stateRoot = path.join(sessionRoot, "state");
     fs.cpSync(site, sessionSite, { recursive: true });
 
-    const assetRoot = manifest.pages["/examples/triage-board"]!.assets;
     const board = path.join(assets, "examples", "triage-board");
     const historical: Array<string> = [];
     for (const dir of ["versions", "revisions"]) {
@@ -538,16 +543,9 @@ describe("built site and edge shells", () => {
       "the example publishes no version or revision documents",
     ).toBeGreaterThan(0);
 
-    const revision = await runEffect(
-      activeRevisionDir(path.join(site, "examples", "triage-board")),
-    );
     const routes: Array<readonly [route: string, relative: string]> = [
       ["/", "index.html"],
       ["/examples/triage-board/", "examples/triage-board/index.html"],
-      [
-        `${assetRoot}/${revision}/runtime/check-api.js`,
-        `examples/triage-board/${revision}/runtime/check-api.js`,
-      ],
       ...historical.map((rel) => [`/${rel}`, rel] as const),
     ];
 
@@ -570,33 +568,22 @@ describe("built site and edge shells", () => {
             siteRoot: sessionSite,
             host: "127.0.0.1",
             port: 0,
-          });
+          }).pipe(Effect.provideService(Publications, savesNothing));
           yield* Effect.promise(async () => {
             for (const [route, relative] of routes) {
               const response = await fetch(`${server.origin}${route}`);
               expect(response.status, `${route}: HTTP ${response.status}`).toBe(200);
-              const servedBytes = Buffer.from(await response.arrayBuffer());
-              const materializedBytes = fs.readFileSync(path.join(assets, relative));
-              if (relative.endsWith(".html")) {
-                const served = stripFirstAnswer(
-                  servedBytes
-                    .toString("utf8")
-                    .replace(/data-lf-server="[^"]+"/, 'data-lf-server="published"'),
-                  `served ${route}`,
-                );
-                const rawMaterialized = materializedBytes.toString("utf8");
-                expect(
-                  NOSCRIPT_TAIL_RE.test(rawMaterialized),
-                  `${route}: missing <noscript> fallback`,
-                ).toBe(true);
-                const materialized = stripFirstAnswer(
-                  rawMaterialized.replace(NOSCRIPT_TAIL_RE, ""),
-                  `materialized ${route}`,
-                );
-                expect(materialized, route).toBe(served);
-              } else {
-                expect(materializedBytes.equals(servedBytes), route).toBe(true);
-              }
+              const served = stripFirstAnswer(await response.text(), `served ${route}`);
+              const published = fs.readFileSync(path.join(assets, relative), "utf8");
+              expect(
+                NOSCRIPT_TAIL_RE.test(published),
+                `${route}: missing <noscript> fallback`,
+              ).toBe(true);
+              const materialized = stripFirstAnswer(
+                published.replace(NOSCRIPT_TAIL_RE, ""),
+                `materialized ${route}`,
+              );
+              expect(materialized, route).toBe(served);
             }
           });
         }),

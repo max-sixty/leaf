@@ -3,7 +3,7 @@ import test from "node:test";
 import { setImmediate as afterTask } from "node:timers/promises";
 import { servedReading, servedThread, servedWorkflow, undoing } from "../served.mjs";
 import { renderHost } from "/runtime/leaf.js";
-import "./page-inputs.mjs";
+import { useBoot } from "./boot.mjs";
 
 const { foldThreads, moved, readThreadRecords } =
   await import("/runtime/state/thread/model.js");
@@ -22,10 +22,9 @@ const {
 const { pageClaimedAtom, reachAtom } = await import("/runtime/state/semantic-state.js");
 const { inlineText } = await import("/runtime/lib/inline.js");
 const { createStateAtom, readAtom } = await import("/runtime/base/state-atom.js");
-const { documentContextFor, provideDocumentLayer } =
-  await import("/runtime/base/document-context.js");
 const { createThreadDestinations } =
   await import("/runtime/records/thread/destination.js");
+const { AnchorPlacement } = await import("/runtime/records/thread/anchor-placement.js");
 const { AnchorTravel, ThreadDestinations } =
   await import("/runtime/records/app-services.js");
 const { anchorTravelLayer } = await import("/runtime/features/anchor-travel.js");
@@ -34,10 +33,9 @@ const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
 const { Notifications } = await import("/runtime/transport/notifications.js");
 const { threadRouter } = await import("./thread-router.mjs");
 const { retainUserIntent } = await import("/runtime/dom/user-intent.js");
-const { coreServicesLayer } = await import("/runtime/document-root.js");
 
 // A step to a thread records the place left, which reads the page's words.
-provideDocumentLayer(document, coreServicesLayer);
+const boot = useBoot();
 document.elementsFromPoint = () => [];
 
 test("Thread destinations without a page preview retain canonical targets and shadow-held identity", async () => {
@@ -606,7 +604,7 @@ async function placingRouter({
     control: () => null,
     stands: (get) => get(stands.atom),
   });
-  const routerScope = openLayer(router.layer, documentContextFor(document));
+  const routerScope = openLayer(router.layer, boot.context);
   const stop = () => routerScope.close();
   // The host service's stream starts in a task after the layer is provided.
   await afterTask();
@@ -858,6 +856,7 @@ test("input that ends a navigation still leaves behind the thread it hid", async
     Effect.runSync(
       Layer.buildWithScope(anchorTravelLayer, scope).pipe(
         Effect.provideService(ThreadDestinations, router),
+        Effect.provideService(AnchorPlacement, boot.get(AnchorPlacement)),
         Effect.provideService(Notifications, /** @type {any} */ ({})),
         Effect.provideService(
           History,
@@ -1043,17 +1042,13 @@ test("HoldReading release admits a held update and same-turn ThreadAction from p
   const { createStateAtom } = await import("/runtime/base/state-atom.js");
   const { HoldReading, widgetProps } = await import("/runtime/leaf.js");
   const { defineTestWidget } = await import("./test-widgets.mjs");
-  await import("./boot.mjs");
   const { walkSource } = await import("/runtime/readings/authored-tree.js");
-  const { mountTree } = await import("./mount-tree.mjs");
   const { adoptRegistry } = await import("/runtime/state/registry.js");
   const { ThreadAction } = await import("/runtime/leaf.js");
   const { ThreadActions } = await import("/runtime/records/thread/actions.js");
-  const { Context, Layer, Option } = await import("/vendor/effect-ui.js");
+  const { Layer } = await import("/vendor/effect-ui.js");
 
-  const previousThreads = Option.getOrUndefined(
-    Context.getOption(documentContextFor(document), ThreadActions),
-  );
+  const previousThreads = boot.get(ThreadActions);
 
   const value = createStateAtom("initial");
   const Value = UiAtom.share(value.atom, {
@@ -1168,7 +1163,7 @@ test("HoldReading release admits a held update and same-turn ThreadAction from p
   const container = document.body.appendChild(document.createElement("div"));
   const template = document.createElement("template");
   template.innerHTML = `<${Tag} id="hold-host"></${Tag}>`;
-  const tree = mountTree(container, walkSource(template.content), {
+  const tree = boot.mountTree(container, walkSource(template.content), {
     layer: threadActionsLayer,
   });
   try {
@@ -1239,7 +1234,6 @@ test("HoldReading holds what replaces an empty reading it drew, and draws at onc
   const { Html, Mount, Schema, UiSchema } = await import("/vendor/effect-ui.js");
   const { createStateAtom } = await import("/runtime/base/state-atom.js");
   const { HoldReading } = await import("/runtime/leaf.js");
-  const { mountChrome } = await import("./chrome-root.mjs");
   const Branch = Schema.NullOr(Schema.String);
   // Leaf keeps what the first box drew, whose empty reading is a reading; the second
   // says it has drawn none.
@@ -1272,7 +1266,7 @@ test("HoldReading holds what replaces an empty reading it drew, and draws at onc
     });
     const container = document.body.appendChild(document.createElement("div"));
     const props = createStateAtom({ branch: null });
-    const view = mountChrome(Box, container, props.atom);
+    const view = boot.mountChrome(Box, container, props.atom);
     try {
       container.querySelector("section").getBoundingClientRect = () =>
         new DOMRect(0, 10, 300, 100);
@@ -1296,7 +1290,7 @@ const placesOf = async () => {
     await import("/runtime/records/thread/deferred-updates.js");
   const { threadReading } = await import("/runtime/records/thread/thread-card.js");
   const { threadChange } = await import("/runtime/records/thread/deferred-updates.js");
-  const reading = (answer, extra = [], changes = {}, tasks = []) =>
+  const reading = (answer, extra = [], changes = {}, tasks = [], workflows = []) =>
     threadReading(
       readThreadRecords(
         [
@@ -1311,7 +1305,7 @@ const placesOf = async () => {
         ],
         NO_DOCUMENT,
         new Map(),
-        [],
+        workflows,
         [],
         tasks,
       )[0],
@@ -1539,6 +1533,65 @@ test("each surface's rule for what it holds", async () => {
     }),
     true,
   );
+});
+
+// What a place holds back is words, so nothing the reader reads moves. Whether the agent
+// is at work is a claim about now: a line held past its answer says it ended.
+test("a held working message says at once that its work ended", async () => {
+  const { shownIn, reading, measured } = await placesOf();
+  const step = (id, seq, text, changes = {}) =>
+    agent(id, { seq, parent: "opening", text, progress: true, ...changes });
+  const running = (detail, detail_seq = null, input = "opening") => [
+    servedWorkflow({
+      input,
+      thread: "opening",
+      state: "running",
+      reason: null,
+      detail,
+      detail_seq,
+    }),
+  ];
+  const asked = reading(
+    "On to it.",
+    [step("step", 3, "Checking it")],
+    {},
+    [],
+    running("Checking it", 3),
+  );
+  const drawn = measured(EMPTY_PLACES, "outlet", asked);
+  assert.equal(shownIn(drawn, "outlet")?.working?.live, true);
+  const holding = (now) => shownIn(measured(drawn, "outlet", now), "outlet");
+
+  const ended = step("step", 3, "Checking it", { completed_by: "done" });
+  const done = agent("done", { seq: 4, parent: "opening", text: "Shipped." });
+  const held = holding(reading("On to it.", [ended, done]));
+  assert.equal(held?.held, true);
+  assert.equal(held?.working?.words, "Checking it");
+  assert.equal(held?.working?.live, false);
+  assert.equal(held?.working?.condition?.text, "Ended");
+
+  const next = holding(
+    reading(
+      "On to it.",
+      [ended, done, step("next", 5, "Writing it up")],
+      {},
+      [],
+      running("Writing it up", 5),
+    ),
+  );
+  assert.equal(next?.held, true);
+  assert.equal(next?.working?.live, true, "the agent is still at work here");
+  assert.equal(next?.working?.condition, null);
+
+  const unsaid = holding(
+    reading("On to it.", [ended, done], {}, [], running(null, null, "second")),
+  );
+  assert.equal(
+    unsaid?.working?.live,
+    true,
+    "it took the next message and said no line",
+  );
+  assert.equal(unsaid?.working?.condition, null);
 });
 
 // A thread a card holds news of reads as it drew it (deferred-updates.js, `withheld`), so a

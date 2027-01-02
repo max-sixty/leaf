@@ -62,6 +62,12 @@
   inherits: true;
   initial-value: 200ms;
 }
+/* One breath of the halo on a thread, task or page the agent works on (controls.css). */
+@property --lf-motion-halo {
+  syntax: "<time>";
+  inherits: true;
+  initial-value: 1.6s;
+}
 /* Registered as a length so it computes to one, which the comment placement reads back
    to stand a thread card clear of a region's mark (comment-placement.js, `subjectGap`). */
 @property --lf-focus-region-room {
@@ -177,9 +183,10 @@
   --lf-z-key-badges: 9070; /* a key chip naming what stands in a surface */
   /* The theme's colors. A theme or a page sets three on the root (or on a chrome part):
      the ground (`--lf-paper`), its ink (`--lf-ink`), and its accent (`--lf-accent`). The
-     neutrals and surfaces derived from them (below, on `:root` and each chrome part) are
-     steps from the ground toward the ink, so restating the role tokens recolors all Leaf
-     draws there: the panel, thread cards, widgets and controls. A page with no theme
+     neutrals and surfaces derived from them (below, on `:root` and each box of the
+     chrome) are steps from the ground toward the ink, so restating the role tokens
+     recolors all Leaf draws there. On the root that is the page's widgets and controls,
+     since the chrome's boxes have a ground and ink of their own. A page with no theme
      keeps the browser's own canvas and text, in whichever scheme `color-scheme` picks,
      and the `reading` theme sets its warm paper (packages/reading). A color that states
      both schemes does so in one `light-dark()`. Code stands on the same surfaces, a card
@@ -216,9 +223,9 @@
      (a picked lf-option, a chosen panel answer, a pressed Done, or a reaction in force),
      with --lf-ok-ink for words and --lf-ok-tint for a ground. Blue (--lf-accent) is the
      agent's and the interface's own state: an answer the agent recommends, a thread's
-     marker, the agent at work on the icon and in the bar beside a block, a plan's
-     progress, an unread dot for other agent news, and active UI toggles and current rows
-     (with --lf-accent-tint for their ground). Violet (--lf-mark-ink, below) is a
+     marker, the agent at work on the icon, in a thread's halo and in the bar beside a
+     block, a plan's progress, an unread dot for other agent news, and active UI toggles
+     and current rows (with --lf-accent-tint for their ground). Violet (--lf-mark-ink, below) is a
      comment's, from the Alt aim that previews it through its draft to its thread, so a
      comment keeps one color while it is written and sent. Ink records what changed or is
      archived: what changed since the version compared wears --lf-muted, and a resolved
@@ -240,16 +247,19 @@
   --lf-warn-ink: light-dark(#8a5a12, #e2bb75);
   --lf-danger: light-dark(#b4402f, #d98b7a);
   --lf-danger-ink: light-dark(#9c3526, #e0a091);
-  /* Corners come in three sizes, set by what wears them: the scale GitHub's Primer and
-     Web Awesome's defaults share. A mark no taller than a line of text (a chip, a key, a
-     count, inline code, a checkbox, a mark, a word's highlight) takes --lf-r-s.
-     A control or a box in the page's flow (a button, a field, a margin entry, a menu
-     row, a code block, an option list) takes --lf-r. A surface floating over the page
-     that holds controls (the floating panel and its menu, a thread card, a dialog) takes
+  /* Corners come in four sizes, set by what wears them: the scale GitHub's Primer and Web
+     Awesome's defaults share, and a smaller one for dots, which --lf-r-s would draw as
+     circles. A filled dot takes --lf-r-xs. A mark no taller than a line of text (a chip,
+     a key, a count, inline code, a checkbox, a mark, a word's highlight) takes --lf-r-s.
+     A control or a box in the page's flow (a button, a field, a margin entry, a menu row,
+     a code block, an option list) takes --lf-r. A surface floating over the page that
+     holds controls (the floating panel and its menu, a thread card, a dialog) takes
      --lf-r-l, so the controls inside it stay clear of its corners. Only what is round by
-     meaning is round: a dot, a radio mark. A theme sets --lf-r, and
-     the other two are half and twice it (below), so one length squares or rounds every
-     corner. */
+     meaning is round: a choice that takes one answer, where a square takes several; an
+     outlined dot, since an outlined square is a box to tick; a point on a line, such as a
+     slider's handle or a stop on the contents map; and a comment in the Time view, where
+     a square is a pick. A theme sets --lf-r, and the others are stepped from it (below),
+     so one length squares or rounds every corner. */
   --lf-r: 6px;
   /* The least room between a box and its frame's edge that reads as standing clear of
      the edge rather than nearly meeting it (browser/AGENTS.md, "A box inside a frame
@@ -549,7 +559,7 @@
   /* Focus, reference, and state cues occupy separate channels (4-tier hierarchy,
      element-marks.css):
      - Here (tier 1, at most one on screen): the 2px solid focus ring in `--lf-ok`
-       (`:focus-visible`, `leaf-text:focus`, explicit travel arrivals, proxy shelf focus,
+       (`:focus-visible`, `leaf-text:state(words-focused)`, explicit travel arrivals, proxy shelf focus,
        and declarative `data-lf-focus-face` boxes).
      - About this (tier 2, always subordinate): 1.5px open brackets round referenced boxes
        (violet `--lf-mark-ink` for a comment's element, from the Alt aim through its
@@ -577,8 +587,9 @@
      - A box packed edge to edge (a list row, framed button, or search field): one band
        inside its edge, at --lf-focus-ring-inset.
 
-     The runtime stands marks one band inside a box where a clip would cut them outside
-     (`[data-lf-flush]`, element-marks.css).
+     Where a box has no room for its marks at that gap, the runtime stands them closer: one
+     band inside it where a clip would cut them, and on its edge where they would cover the
+     box before or after it, as between rows (`[data-lf-flush]`, element-marks.css).
 
      The width is a token of its own because the ring is drawn outside the box it names,
      so a scroll region reserves room for it. --lf-focus-ring and --lf-focus-shadow are
@@ -649,25 +660,33 @@
     --lf-anchor-visible: anchor-visible;
   }
 }
-/* Every box the user and the agent write in stands on one paper, `--lf-box-paper`, where a
-   theme sets it on `:root`, and otherwise on the paper round it. A comment field in the
-   page takes it raised (`--lf-box-card`, response.css). */
+/* The boxes Leaf's chrome draws (the panel, a thread card, the comment box and dialogs)
+   stand on Leaf's own paper and ink rather than the page's, so they look alike on every
+   page. The maintainer chose this over taking the page's paper. The `reading` theme's
+   page has the same two colors by coincidence, so either can change without the other.
+   The accent and the status colors stay the page's, since a mark in the page and its
+   counterpart in the chrome mean the same thing. A theme that sets
+   `--lf-box-paper` on `:root` colors these boxes and, raised (`--lf-box-card`,
+   response.css), the fields that widgets draw in the page, which otherwise take the
+   page's paper. A comment box in the panel keeps the panel's, which a theme may have set. */
 :where(.lf-chrome [part~="panel"]),
 :where(.lf-chrome [part~="card"]),
-:where(.lf-chrome [part~="comment-box"]) {
-  --lf-paper: var(--lf-box-paper, inherit);
+:where(.lf-chrome > [part~="comment-box"]),
+:where(.lf-chrome dialog) {
+  --lf-paper: var(--lf-box-paper, light-dark(#faf9f5, #191815));
+  --lf-ink: light-dark(#1c1b18, #e8e4db);
+  color: var(--lf-ink);
 }
 /* The values Leaf derives from a theme's role tokens (colors, corners, lifts and the
    type ladder). A custom property resolves where it is declared, so these are declared on
-   `:root` and again on each public chrome part (the panel, a thread card and the
-   anchored comment box), where a theme may restate the role tokens (extending-styling.md, "Leaf's
-   chrome"). The parts' selectors weigh nothing, so a theme's rule on a part overrides any
-   of these. A part nested inside another (such as the panel's inline anchored comment box) inherits
-   its parent's role tokens unless restyled itself. */
+   `:root` and again on each box above, where a theme may restate the role tokens by the
+   box's public part (extending-styling.md, "Leaf's chrome"). Their selectors weigh
+   nothing, so a theme's rule on a part overrides any of these. */
 :root,
 :where(.lf-chrome [part~="panel"]),
 :where(.lf-chrome [part~="card"]),
-:where(.lf-chrome [part~="comment-box"]) {
+:where(.lf-chrome [part~="comment-box"]),
+:where(.lf-chrome dialog) {
   --lf-surface: var(--lf-paper);
   /* Raised surfaces, such as cards, panels and controls, stand lighter than the
      ground in either scheme. */
@@ -862,12 +881,13 @@
      own: the suite asks the browser which rule drew a ring it sees, and the token is
      what tells that rule from a contour painted in the same ink. */
   --lf-focus-shadow: 0 0 0 var(--lf-focus-ring-w) var(--lf-ok);
-  /* The corners stepped from --lf-r: half it for a mark, twice it for a floating
-     surface, and the frame's less its hairline for a box that meets a hairline frame's
-     edge from inside, such as a toolbar's end mark, so
-     the box's edge, and a ring drawn inside it, follows the frame's inner curve
+  /* The corners stepped from --lf-r: a sixth of it for a dot, half it for a mark, twice
+     it for a floating surface, and the frame's less its hairline for a box that meets a
+     hairline frame's edge from inside, such as a toolbar's end mark, so the box's edge,
+     and a ring drawn inside it, follows the frame's inner curve
      (browser/AGENTS.md, "A box inside a frame either meets its edge or stands clear of
      it"). */
+  --lf-r-xs: calc(var(--lf-r) / 6);
   --lf-r-s: calc(var(--lf-r) / 2);
   --lf-r-l: calc(var(--lf-r) * 2);
   --lf-r-in: calc(var(--lf-r) - 1px);

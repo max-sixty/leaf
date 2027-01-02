@@ -17,13 +17,6 @@ const n = (value) => String(Math.round(value * 10) / 10);
 const at = (x, y, turn = 0) => ({
   transform: `translate(${n(x)}px, ${n(y)}px)${turn ? ` rotate(${n(turn)}deg)` : ""}`,
 });
-export const lead = (guest) => ({
-  key: `guest:${guest.id}`,
-  marks: itemMarks(`guest:${guest.id}`, null, {
-    identity: `guest:${guest.id}`,
-    label: guest.name,
-  }),
-});
 
 /** One guest from above, facing the table: shoulders, head, two hands on the cloth. */
 export function figure(h, guest, facing) {
@@ -394,7 +387,10 @@ export function room(h, Msg, { mode, scene, near, mount, keys, refs }) {
     ]
       .filter(Boolean)
       .join(" ");
-    const view = h.g.key(guest.id).class(cls).style(at(spot.x, spot.y));
+    const key = `guest:${guest.id}`;
+    const view = (map ? h.g.key(key) : itemMarks(h.g, key, null, { label: guest.name }))
+      .class(cls)
+      .style(at(spot.x, spot.y));
     if (map)
       return view
         .attr("aria-hidden", "true")
@@ -409,7 +405,6 @@ export function room(h, Msg, { mode, scene, near, mount, keys, refs }) {
         );
     return view
       .attrs({
-        ...lead(guest).marks,
         "data-guest": guest.id,
         role: "button",
         "data-lf-focus-face": "control",
@@ -457,17 +452,13 @@ export function room(h, Msg, { mode, scene, near, mount, keys, refs }) {
     const some = wrong.get(table.id);
     const label = capital(tableName(table));
     const own = out.byTable.get(table.id);
-    const marks = map
-      ? {}
-      : itemMarks(`table:${table.id}`, null, { identity: `table:${table.id}`, label });
-    return h.g
-      .key(table.id)
+    const key = `table:${table.id}`;
+    return (map ? h.g.key(key) : itemMarks(h.g, key, null, { label }))
       .class(
         `table${some ? " wrong" : ""}${tones?.get(table.id) ? ` ${tones.get(table.id)}` : ""}${picked?.table === table.id || (map && near === table.id) ? " picked" : ""}${clashes(table, [...out.tables.values()]) ? " clash" : ""}`,
       )
       .style(at(table.x, table.y))
       .attrs({
-        ...marks,
         "data-table": table.id,
         "data-lf-focus-face": "control",
         role: "button",

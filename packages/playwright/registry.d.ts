@@ -11,4 +11,7 @@ export type DataPlaywrightTraceImage = { "id": string; "pageId": string; "stream
 export type DataPlaywrightTracePage = { "id": string; "stream": string; "pageId": string; };
 export type DataPlaywrightTraceStream = { "id": string; "origin": string; "playwrightVersion": string | null; "wallTime": number | null; "monotonicTime": number | null; };
 export type DataPlaywrightTrace = { "archive": { "sha256": string; "format": 9 | 10; }; "viewerUrl"?: string; "streams": ReadonlyArray<DataPlaywrightTraceStream>; "pages": ReadonlyArray<DataPlaywrightTracePage>; "actions": ReadonlyArray<DataPlaywrightTraceAction>; "images": ReadonlyArray<DataPlaywrightTraceImage>; };
+export type LfTrace = {};
+export type LfTraceBookmark = {};
+export type LfTraceCompare = {};
 export {};

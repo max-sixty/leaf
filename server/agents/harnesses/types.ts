@@ -4,13 +4,14 @@
  */
 import { Database, constants } from "bun:sqlite";
 import {
+  type DateTime,
   Duration,
   Effect,
   Exit,
   FiberSet,
   type FileSystem,
-  Option,
   type PlatformError,
+  Result,
   Schema,
   Scope,
   Stream,
@@ -18,8 +19,9 @@ import {
 import { ChildProcess, type ChildProcessSpawner } from "effect/process";
 import { HARNESS_IDENTITY_ENV_VARS } from "../../platform/env";
 import type { ProcessInfo } from "../../platform/process-info";
-import { RefusedError } from "../../platform/refusals";
+import { RefusedError, errorMessage } from "../../platform/refusals";
 import { readEnv } from "../../platform/util";
+import type { ServedDoing } from "../../records/served-readings";
 import type { LiveTurn, PageClaim, SessionLifecycle, SessionOwner } from "../schemas";
 
 /** TTL for per-process harness caches so long-lived page servers refresh within 1s. */
@@ -76,6 +78,13 @@ const HookPayloadSchema = Schema.StructWithRest(
     source: Schema.optional(Schema.NullOr(Schema.String)),
     ended_at: Schema.optional(Schema.NullOr(Schema.Finite)),
     stop_hook_active: Schema.optional(Schema.NullOr(Schema.Boolean)),
+    // On a Stop: a request that failed or was refused ended the turn, not the agent
+    turn_cut: Schema.optional(Schema.Boolean),
+    // Claude Code's permission hooks
+    tool_name: Schema.optional(Schema.NullOr(Schema.String)),
+    tool_input: Schema.optional(
+      Schema.NullOr(Schema.Record(Schema.String, Schema.Unknown)),
+    ),
     prompt: Schema.optional(Schema.NullOr(Schema.String)),
     // Antigravity camelCase fields (normalized to canonical snake_case)
     hookEventName: Schema.optional(Schema.NullOr(Schema.String)),
@@ -117,6 +126,9 @@ export interface HarnessSpec {
   readonly updatesInPlace: boolean;
   readonly adapter: boolean;
   readonly stopContinues: boolean;
+  /** Set where nothing the agent does outlasts its turn, so the turn is its last chance to
+   *  answer a message, even one it has marked running. */
+  readonly endsWithTurn?: true | undefined;
   readonly hookContextBytes: number | null;
   readonly inference: InferenceTransport | null;
   readonly sandboxBridge: boolean;
@@ -129,7 +141,7 @@ export interface HarnessInstance {
   /** What input can start the session again from once no process runs it. */
   readonly saved?:
     | (Extract<SessionOwner, { kind: "job" | "conversation" }> & {
-        readonly cwd: string;
+        readonly folder?: string | undefined;
       })
     | undefined;
   readonly appServerPid?: number | undefined;
@@ -141,6 +153,17 @@ export interface NudgeOptions {
     | ((code: number, detail: string) => Effect.Effect<void>)
     | undefined;
   readonly onUnavailable?: ((reason: string, detail: string) => void) | undefined;
+}
+
+/** How a turn came out. */
+export interface LastAnswer {
+  /** The model that last answered in it, or null where none did. */
+  readonly model: string | null;
+  /** Why the harness gave up on the turn, in its own word for it, such as Claude Code's
+   *  `rate_limit` where the account's quota ran out; null where it was answered. */
+  readonly failed: string | null;
+  /** What the harness told the user of that failure. */
+  readonly why: string | null;
 }
 
 export interface HarnessRuntime {
@@ -166,6 +189,17 @@ export interface HarnessRuntime {
   readonly liveTurn?: (
     harness: HarnessInstance,
   ) => Effect.Effect<LiveTurn | null, PlatformError.PlatformError>;
+  /** What the agent said of the call that the turn opened at `opened` is making. */
+  readonly doing?: (
+    harness: HarnessInstance,
+    opened: DateTime.DateTime,
+  ) => Effect.Effect<ServedDoing | null>;
+  /** How the turn that ran from `opened` to `closed` came out. */
+  readonly lastAnswer?: (
+    harness: HarnessInstance,
+    opened: DateTime.Utc,
+    closed: DateTime.Utc,
+  ) => Effect.Effect<LastAnswer | null>;
   readonly nudge?: (
     harness: HarnessInstance,
     line: () => string,
@@ -212,6 +246,8 @@ export interface HarnessRuntime {
     listening: boolean,
   ) => Effect.Effect<boolean>;
   readonly hooksSilent?: () => Effect.Effect<boolean>;
+  /** Whether the process a hook runs for leaves the session's turn to another. */
+  readonly standsAside?: (harness: HarnessInstance) => Effect.Effect<boolean>;
   readonly inputReaches?: (harness: HarnessInstance) => Effect.Effect<boolean>;
   readonly processRuns?: () => Effect.Effect<boolean>;
   readonly runAck?: (command: string) => string;
@@ -315,10 +351,14 @@ export const withReadonlySqlite = <A>(
 
 const utf8Encoder = new TextEncoder();
 
+/** The exit status a shell gives a command it couldn't start. */
+const NOT_STARTED = 127;
+
 /**
- * Scoped helper for spawning detached wake commands and observing their exit
- * status asynchronously without holding the page lock. Registers a finalizer
- * that drains pending watchers (up to 3 s) before CLI/layer exit.
+ * Scoped helper for spawning detached wake commands and observing them asynchronously
+ * without holding the page lock: `onFailure` hears of a command that couldn't start, as
+ * of one that exits with a failure. Registers a finalizer that drains pending watchers
+ * (up to 3 s) before CLI/layer exit.
  */
 export const makeObservedSpawner = (
   spawner: ChildProcessSpawner.ChildProcessSpawner["Service"],
@@ -345,8 +385,9 @@ export const makeObservedSpawner = (
           | ((code: number, detail: string) => Effect.Effect<void>)
           | undefined;
       },
-    ): Effect.Effect<boolean> =>
+    ): Effect.Effect<void> =>
       Effect.gen(function* () {
+        const observeFailure = options.onFailure;
         const spawnScope = yield* Scope.make();
         const spawned = yield* spawner
           .spawn(
@@ -366,14 +407,19 @@ export const makeObservedSpawner = (
           .pipe(
             Scope.provide(spawnScope),
             Effect.tap((handle) => Effect.asVoid(handle.unref)),
-            Effect.option,
+            Effect.result,
           );
-        if (Option.isNone(spawned)) {
+        if (Result.isFailure(spawned)) {
           yield* Scope.close(spawnScope, Exit.void);
-          return false;
+          if (observeFailure !== undefined) {
+            yield* FiberSet.run(
+              pending,
+              observeFailure(NOT_STARTED, errorMessage(spawned.failure)),
+            );
+          }
+          return;
         }
-        const handle = spawned.value;
-        const observeFailure = options.onFailure;
+        const handle = spawned.success;
 
         yield* FiberSet.run(
           pending,
@@ -393,7 +439,6 @@ export const makeObservedSpawner = (
             }
           }).pipe(Effect.ignore, Effect.ensuring(Scope.close(spawnScope, Exit.void))),
         );
-        return true;
       });
 
     return { spawnObserved };

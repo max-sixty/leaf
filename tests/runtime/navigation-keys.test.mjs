@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { TestHost } from "effect/ui/testing";
 import { Effect, Layer } from "/vendor/effect-ui.js";
-import "./boot.mjs";
+import { useBoot } from "./boot.mjs";
 
 // Avoid real network fetches when happy-dom loads `/shadow.css` for shadow-DOM widgets.
 window.fetch = async () =>
@@ -22,10 +22,11 @@ import { CommandDispatch } from "/runtime/records/app-services.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import { notifyDataSubscribers } from "./data-delivery.mjs";
 import { withFocusedWindow, withTestGlobalKeys } from "./keyboard-host.mjs";
-import { mountTree } from "./mount-tree.mjs";
 import { createProjectedPage, settleProjection } from "./served-projection.mjs";
 import { defineTestWidget } from "./test-widgets.mjs";
 import { settled } from "./timing.mjs";
+
+const { mountTree } = useBoot();
 
 const flushLocation = () =>
   Effect.gen(function* () {
@@ -201,7 +202,7 @@ test("lf-tabs inside a thread scope take precedence over thread and page, and lf
         document: { contract: "file-list", source: "source", property: "value" },
       },
     },
-    $modules: { "lf-file-tree": true },
+    $modules: { "lf-file-tree": "widgets/lf-file-tree.js" },
     $data: { contracts: { "file-list": {} } },
   });
   const { default: FileTree } =

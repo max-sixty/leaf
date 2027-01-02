@@ -287,13 +287,6 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
             if (!entry) break;
             const thing = applicationState.entry(attempt)?.coordinate;
             const { accepted, refusal, state } = yield* deliver(entry);
-            const sent = applicationState.entry(attempt);
-            interactionLog.record("event_answered", {
-              kind: entry.event.kind,
-              attempt,
-              refused: !accepted,
-              words: sent && notSent(read, sent)?.words,
-            });
             refusals.get(thing)?.clear();
             if (accepted) {
               // Forked, so applying the answer's state never holds up the next send, and

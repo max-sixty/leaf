@@ -37,12 +37,18 @@ you. A table suits looking up exact figures, and a diagram package lays out a ne
 Draw a schematic whose layout carries the meaning in `svg.lf-drawing`, which follows the
 page’s theme.
 
+Show a change to a file in a diff package's widget (`leaf package list`), not in a
+`<pre>` or `<ins>` and `<del>` of your own. For a Markdown document, use the one that
+draws both versions as prose. Edits to words the user wrote go up one by one as
+suggestions instead (`authoring-revisions.md`, "Revisions and user-owned words").
+
 Arrange the page around the comparisons people make. What should they see
 together? What should hold still as they change one thing? Put what they
 compare side by side in a container with the class `lf-compare` (its entry in
 the page reference says how), which keeps matching parts, such as captions and
 pictures, level when one side’s text wraps to more lines. Let them see the
-effect where they act, and make it clear which action sends you an answer
+effect of what they set wherever the page states the result, its heading and
+opening included, and make it clear which action sends you an answer
 (`authoring-questions.md`). A control for exploring the page can stay local.
 
 ## Show what a claim rests on
@@ -63,19 +69,40 @@ find the result they need. What would they have to remember across a
 scroll or a click? Weigh that cost against the attention a detail takes
 when it stays in view.
 
+The user may read the page days after you write it, or in a tab left open overnight. A
+“Today” or “23 days to go” that you typed, or that your script drew once, is then wrong.
+So type neither, even over the list of what to do today. Name the day by its date, and let
+an `lf-age` beside it or around it say how far off it is, in a label as much as in a
+heading:
+
+```html
+<h2>Sunday 10 January <lf-age datetime="2027-01-10"></lf-age></h2>
+<li>
+  Call the broadband company
+  <span class="due"><lf-age datetime="2027-01-10">Sun 10 Jan</lf-age></span>
+</li>
+```
+
 Link each pull request, issue, commit, URL, and file or source line with a known
 destination in every section, decision and reply that names it, since the user may reach
 that one first and opens what it names to check it. A link to an `id` on the page
-previews its target on hover or focus.
+previews its target on hover or focus. For a saved file you cite, link the path that
+`leaf page media <page> <file>` prints, followed by `#:~:text=` and the words you rest on,
+percent-encoded, which the browser opens it at. For a PDF, put the page first, as in
+`#page=2:~:text=`. Say beside the link which page or section the words are in, for a
+browser that opens the file at its start or downloads it. A saved web page opens as its
+markup, so pick words with no tag or entity among them. The command copies the whole
+file, so whoever opens the page can read all of it.
 
 ## Read the page reference
 
-Read the selected packages' instructions, scan the names, and read the entry of each
-element you use, with those of the other Leaf elements its `example` uses:
+Read the selected packages' instructions, scan the page's elements and unselected
+packages (`$available-packages`), and read the entry of each element you use, with those
+of the other Leaf elements its `example` uses:
 
 ```bash
 leaf page reference <page> | jq -r '.["$instructions"] | to_entries[] | .key as $audience | .value | to_entries[] | "# \(.key) (\($audience))\n\n\(.value)"'
-leaf page reference <page> | jq -r 'keys_unsorted[] | select(startswith("$") | not)'
+leaf page reference <page> | jq -r '(to_entries[] | select(.key | startswith("$") | not) | "\(.key): \(.value.description?)"), (.["$available-packages"][] | "--package \(.name)\(if .installed then " (installed)" else "" end): \(.description)\(if (.entries | length) > 0 then " [\(.entries | join(", "))]" else "" end)")'
 leaf page reference <page> lf-options lf-option
 ```
 
@@ -106,15 +133,17 @@ each color as `light-dark(<light>, <dark>)`, or, for a palette in one scheme, se
 tokens are `--lf-serif`, `--lf-sans` and `--lf-mono`, and `$public-styling` in the page
 reference lists the rest.
 
-Give your own controls a class and style that (`.card .action`). A bare rule for `button`,
-`details` or `pre` leaves Leaf’s own as they are, but one for `a`, `label` or `code` reaches
-a widget’s plain links, labels and inline code, and a heavier one (`button:hover`,
-`.card button`) or an `!important` reaches all of them. To restyle one widget, name its id
-(`#triage button`).
+On a page with a theme, your own buttons, text fields, selects, and radio and checkbox
+labels already match Leaf’s controls, and a submit button is outlined in the accent, so
+leave their look alone unless the design calls for another. Give a control you do restyle
+a class and style that (`.card .action`). A bare rule for `button`, `details` or `pre`
+leaves Leaf’s own as they are, but one for `a`, `label` or `code` reaches a widget’s plain
+links, labels and inline code, and a heavier one (`button:hover`, `.card button`) or an
+`!important` reaches all of them. To restyle one widget, name its id (`#triage button`).
 
 On `<main>`, directly inside `<body>`, `layout-column` gives a prose-led document a reading
-measure, with `data-width="available"` for a chart, comparison or diagram that needs the
-window, and `layout-workspace` gives a dashboard or tool regions that scroll by themselves
+measure, with `data-width="available"` for a chart or comparison that needs the window,
+and `layout-workspace` gives a dashboard or tool regions that scroll by themselves
 (`page-layout.md`). Or write a layout of your own. Leaf’s panel floats over the foot of
 the window and reserves no space.
 
@@ -127,7 +156,14 @@ goes in a plain `<pre>`. A formula goes in `<code class="language-math">`, which
 on a line of its own inside `<pre id="…">`. A widget whose body is data or Markdown (such as `lf-code`)
 holds it in an inline `<script type="text/plain">`, unescaped, or in a `<pre>` with `&`,
 then `<` and `>`, escaped; use `<pre>` inside a thread reply or where the text contains
-`</script>`. Wrap a wide drawing, picture, video or timeline in `.lf-scroll`, and on a page
+`</script>`.
+
+Prose the user will send to someone else, such as an email or a message to their team,
+goes on the page as an editable draft, wherever they asked for it, a thread included. Then
+there is one version to send: correct it there, and link to it from your reply rather than
+repeat it.
+
+Wrap a wide drawing, picture, video or timeline in `.lf-scroll`, and on a page
 with no theme a wide `<table>` too: a theme scrolls that by itself.
 
 ## Stable anchors

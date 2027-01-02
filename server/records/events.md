@@ -339,6 +339,12 @@ by a newer move of the same unit, so that undoing the newer one puts the unit ba
 the user had left it. The server and the browser both place a move at its latest
 translated rank.
 
+A move stands only while the page holds both the child and the container it was moved
+to. Once a revision takes the container out, the child is back where the HTML has it,
+and no earlier move of it comes back. Leaf tells the agent, unless the revision wrote
+the child somewhere new (`unplacedMoves`). A revision that brings the container back
+brings the move back with it.
+
 A move made on an older revision carries a rank read among that revision's units. It is
 refused if the newest revision orders the container differently, or if a revision since
 has given new ranks to moves into that container.
@@ -412,6 +418,9 @@ action that answers no question. A reply whose `responds` names an input settles
 input waiting up to that one (`settle`). It is admitted only while the input it names is
 the newest in force in the thread, so an answer never settles words the agent hasn't
 read. A reply without `responds` settles nothing.
+
+The page's views read what these rules made of the log from `GET /api/turns`
+(`turns.ts`), rather than folding the log again.
 
 `no_reply: true` settles without saying anything: it adds no message, marks nothing
 unread and reopens nothing. The browser can post neither it nor the reply's other agent

@@ -1,17 +1,6 @@
 import { BunHttpClient } from "@effect/platform-bun";
 import { assert, it } from "@effect/vitest";
-import {
-  DateTime,
-  Deferred,
-  Effect,
-  Exit,
-  Fiber,
-  type FileSystem,
-  Option,
-  type Path,
-  PlatformError,
-  Scope,
-} from "effect";
+import { Deferred, Effect, Exit, Fiber, PlatformError, Scope } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { TestClock } from "effect/testing";
 import { runMainProcess } from "../commands/cli-test-helpers";
@@ -21,9 +10,8 @@ import { ProcessInfo } from "../platform/process-info";
 import { launcher } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import { BridgeError, runBridgeClient, runBridgeServe, SandboxBridge } from "./bridge";
-import { Harnesses } from "./harnesses/index";
 import { Hooks } from "./hooks";
-import { BRIDGE_ADDRESS, BRIDGE_SESSION, SESSION_LIFECYCLE } from "./schemas";
+import { BRIDGE_SESSION } from "./schemas";
 import { Sessions } from "./sessions";
 import {
   agentWorkspaceLayer,
@@ -50,16 +38,16 @@ const asTimePasses =
     );
 
 const key = "claude-code";
-const here = { kind: "pid", pid: process.pid } as const;
+const addressOf = (port: number) =>
+  JSON.stringify({ port, token: "tok", pid: process.pid });
 
 /** Serve with `sweep` in place of the sweep for live sessions, until the bridge ends. */
 const serve = Effect.fn("test.serve")(function* (
   dir: string,
   sweep: SandboxBridge["Service"]["hasLiveSessions"],
 ) {
-  yield* (yield* SandboxBridge).ensureSession(key, "first", here);
+  yield* (yield* SandboxBridge).ensureSession(key, "first", DEAD_PID);
   const answer = yield* openFileDescriptor(`${dir}/answer`, "write");
-  yield* (yield* Sessions).endSession("first");
   return yield* runBridgeServe([key, "--starter", `${answer}`]).pipe(
     Effect.updateService(SandboxBridge, (bridge) => ({
       ...bridge,
@@ -75,13 +63,12 @@ it.layer(BridgeTestLayer, {
   buildPerTest: true,
 })("agents/bridge", (it) => {
   it.effect(
-    "streams stdout/stderr incrementally, forwards stdin/env/cwd/exit-code, enforces Bearer auth, and manages session markers and bridge.lock",
+    "streams stdout/stderr incrementally, forwards stdin/env/cwd/exit-code, enforces Bearer auth, and manages session markers and the lease",
     () =>
       Effect.gen(function* () {
         const { at, dir, fs } = yield* Workspace;
         const bridge = yield* SandboxBridge;
         const server = yield* bridge.startServer({
-          bridgeKey: "test-key",
           keepaliveInterval: "60 millis",
         });
 
@@ -104,7 +91,7 @@ it.layer(BridgeTestLayer, {
           })
           .pipe(Effect.flip);
         assert.instanceOf(unauthErr, BridgeError);
-        assert.strictEqual(unauthErr.status, 401);
+        assert.include(unauthErr.message, "(401)");
         assert.isFalse(yield* fs.exists(markerFile));
 
         // 2. Relative cwd is rejected with 400.
@@ -121,7 +108,7 @@ it.layer(BridgeTestLayer, {
           })
           .pipe(Effect.flip);
         assert.instanceOf(badCwdErr, BridgeError);
-        assert.strictEqual(badCwdErr.status, 400);
+        assert.include(badCwdErr.message, "(400)");
 
         // 3. True incremental streaming: chunk 1 arrives BEFORE gate opens for chunk 2!
         const gatePath = at("stream.gate");
@@ -190,41 +177,34 @@ process.exit(7);
         assert.isTrue(keepalives >= 1);
         assert.strictEqual(yield* server.activeCount, 0);
 
-        // 4. ensureSession registers session markers and reports whether bridge.lock is unheld.
+        // 4. ensureSession registers session markers and reports whether to start a bridge.
         const home = yield* StateHome;
         const locks = yield* FileLock;
-        const lockPath = home.bridgePath("test-key", "lock");
-        const addrPath = home.bridgePath("test-key", "json");
-        assert.isFalse(yield* locks.probeHeld(lockPath));
+        const leasePath = home.bridgePath("test-key", "lease");
+        assert.isFalse(yield* locks.probeHeld(leasePath));
 
-        const needsStart = yield* bridge.ensureSession("test-key", "s-live", {
-          kind: "pid",
-          pid: process.pid,
-        });
+        const needsStart = yield* bridge.ensureSession(
+          "test-key",
+          "s-live",
+          process.pid,
+        );
         assert.isTrue(needsStart);
 
         const leaseScope = yield* Scope.make();
-        const heldLease = yield* locks
-          .takeLease(lockPath)
+        const winner = yield* locks
+          .supersede(leasePath, addressOf(server.port))
           .pipe(Scope.provide(leaseScope));
-        assert.isTrue(Option.isSome(heldLease));
 
-        // Publish fresh address while holding lease.
-        yield* BRIDGE_ADDRESS.write(addrPath, {
-          port: server.port,
-          token: server.token,
-          pid: process.pid,
-        });
-
-        // Second ensureSession registers its session and returns false because bridge.lock is held.
-        const secondNeedsStart = yield* bridge.ensureSession("test-key", "s-dead", {
-          kind: "pid",
-          pid: DEAD_PID,
-        });
+        // Second ensureSession registers its session and returns false because a bridge runs.
+        const secondNeedsStart = yield* bridge.ensureSession(
+          "test-key",
+          "s-dead",
+          DEAD_PID,
+        );
         assert.isFalse(secondNeedsStart);
         assert.isTrue(yield* bridge.hasLiveSessions("test-key"));
 
-        // 5. A racing runBridgeServe exits cleanly without overwriting the winner's address.
+        // 5. A racing runBridgeServe exits cleanly and leaves the winner its lease.
         const raceAnswerPath = at("race-answer");
         const raceAnswer = yield* openFileDescriptor(raceAnswerPath, "write");
         yield* runBridgeServe(["test-key", "--starter", `${raceAnswer}`]);
@@ -232,10 +212,10 @@ process.exit(7);
           yield* fs.readFileString(raceAnswerPath),
         ) as Record<string, unknown>;
         assert.deepStrictEqual(raceReply, {});
-        assert.strictEqual((yield* BRIDGE_ADDRESS.read(addrPath))?.port, server.port);
+        assert.isTrue(yield* winner.stillNamed);
 
         yield* Scope.close(leaseScope, Exit.void);
-        assert.isFalse(yield* locks.probeHeld(lockPath));
+        assert.isFalse(yield* locks.probeHeld(leasePath));
       }),
   );
 
@@ -337,9 +317,9 @@ process.exit(7);
 import { BunServices } from ${JSON.stringify(bunMod)};
 import { Effect, Layer } from ${JSON.stringify(effectMod)};
 import { SandboxBridge } from ${JSON.stringify(bridgeMod)};
-import { LiveBridgeClientLayer } from ${JSON.stringify(liveLayerMod)};
+import { LiveBridgeLayer } from ${JSON.stringify(liveLayerMod)};
 
-const layer = LiveBridgeClientLayer.pipe(Layer.provideMerge(BunServices.layer));
+const layer = LiveBridgeLayer.pipe(Layer.provideMerge(BunServices.layer));
 
 const runOne = (args: ReadonlyArray<string>) =>
   SandboxBridge.use((b) =>
@@ -363,7 +343,7 @@ const runOne = (args: ReadonlyArray<string>) =>
         .pipe(Effect.result);
       return exit._tag === "Success"
         ? { ok: true, code: exit.success, out, err }
-        : { ok: false, status: exit.failure.status, message: exit.failure.message };
+        : { ok: false, message: exit.failure.message };
     }),
   ).pipe(Effect.provide(layer));
 
@@ -408,7 +388,7 @@ process.stdout.write(JSON.stringify(res) + "\\n");
         assert.strictEqual(seenUrls.length, 1);
         assert.strictEqual(seenUrls[0], `${server.url}/run`);
 
-        // 2. Proxy 403 refusal surfaces cleanly as BridgeError with status 403.
+        // 2. Proxy 403 refusal surfaces cleanly as a BridgeError that names it.
         refuseNext = true;
         const refusedRaw = yield* spawner.string(
           ChildProcess.make(process.execPath, ["--no-install", clientScript], {
@@ -419,11 +399,10 @@ process.stdout.write(JSON.stringify(res) + "\\n");
         );
         const refusedJson = JSON.parse(refusedRaw.trim()) as {
           ok: boolean;
-          status?: number;
           message?: string;
         };
         assert.strictEqual(refusedJson.ok, false);
-        assert.strictEqual(refusedJson.status, 403);
+        assert.include(refusedJson.message, "(403)");
         assert.strictEqual(seenUrls.length, 2);
 
         // 3. Killing a proxied client mid-stream aborts the upstream request and kills the bridge child.
@@ -437,9 +416,9 @@ import * as fs from "node:fs";
 import { BunServices } from ${JSON.stringify(bunMod)};
 import { Effect, Layer } from ${JSON.stringify(effectMod)};
 import { SandboxBridge } from ${JSON.stringify(bridgeMod)};
-import { LiveBridgeClientLayer } from ${JSON.stringify(liveLayerMod)};
+import { LiveBridgeLayer } from ${JSON.stringify(liveLayerMod)};
 
-const layer = LiveBridgeClientLayer.pipe(Layer.provideMerge(BunServices.layer));
+const layer = LiveBridgeLayer.pipe(Layer.provideMerge(BunServices.layer));
 
 await Effect.runPromise(
   SandboxBridge.use((b) =>
@@ -482,57 +461,19 @@ await Effect.runPromise(
       }),
   );
 
-  it.effect("a background job keeps the bridge while the job stands", () =>
-    Effect.gen(function* () {
-      const { env, fs, stateHome } = yield* Workspace;
-      const harnesses = yield* Harnesses;
-      const bridge = yield* SandboxBridge;
-      const job = `${stateHome}/job`;
-      yield* fs.makeDirectory(job);
-      yield* fs.writeFileString(`${job}/state.json`, '{"sessionId": "bg-job"}');
-      const owner = yield* harnesses.fromEnv.pipe(
-        Effect.flatMap((h) => harnesses.owner(h!)),
-        withEnv({
-          ...env,
-          CLAUDE_CODE_SESSION_ID: "bg-job",
-          CLAUDE_PID: String(DEAD_PID),
-          CLAUDE_JOB_DIR: job,
-        }),
-      );
-      assert.deepStrictEqual(owner, { kind: "job", dir: job });
-      yield* bridge.ensureSession(key, "bg-job", owner);
-      assert.isTrue(yield* bridge.hasLiveSessions(key));
-      yield* fs.remove(`${job}/state.json`);
-      assert.isFalse(yield* bridge.hasLiveSessions(key));
-    }),
-  );
-
-  it.effect("each process of a session keeps the bridge, until the session ends", () =>
+  it.effect("only a process that has a session open keeps the bridge", () =>
     Effect.gen(function* () {
       const home = yield* StateHome;
-      const sessions = yield* Sessions;
       const bridge = yield* SandboxBridge;
-      const register = Effect.gen(function* () {
-        yield* bridge.ensureSession(key, "resumed", here);
-        yield* bridge.ensureSession(key, "resumed", {
-          kind: "pid",
-          pid: DEAD_PID,
-        });
-        return yield* sessions.ensure("resumed", here);
-      });
-
-      const started = yield* register;
-      assert.isTrue(yield* bridge.hasLiveSessions(key));
-      yield* SESSION_LIFECYCLE.write(home.sessionFile("resumed", "lifecycle"), {
-        ...started,
-        endedAt: yield* DateTime.now,
-      });
-      assert.isFalse(yield* bridge.hasLiveSessions(key));
-
-      yield* register;
-      yield* sessions.endSession("resumed");
+      yield* bridge.ensureSession(key, "resumed", DEAD_PID);
       assert.isFalse(yield* bridge.hasLiveSessions(key));
       assert.deepStrictEqual(yield* BRIDGE_SESSION.glob(home.sessionsDir), []);
+
+      // A session can be open in two processes, and one closing leaves the other's.
+      yield* bridge.ensureSession(key, "resumed", process.pid);
+      yield* bridge.ensureSession(key, "resumed", DEAD_PID);
+      assert.isTrue(yield* bridge.hasLiveSessions(key));
+      assert.lengthOf(yield* BRIDGE_SESSION.glob(home.sessionsDir), 1);
     }),
   );
 
@@ -550,13 +491,13 @@ await Effect.runPromise(
           .pipe(withEnv({ ...env, CLAUDE_PID: String(process.pid) }));
       }
       const home = yield* StateHome;
-      assert.isFalse(yield* fs.exists(home.bridgePath(key, "lock")));
+      assert.isFalse(yield* fs.exists(home.bridgePath(key, "lease")));
     }),
   );
 
   it.effect("a bridged command fails at once where no bridge holds the lease", () =>
     Effect.gen(function* () {
-      const { env } = yield* Workspace;
+      const { env, fs } = yield* Workspace;
       const home = yield* StateHome;
       // The port of a bridge since gone may now be another listener's.
       let contacted = false;
@@ -573,15 +514,17 @@ await Effect.runPromise(
         ),
         (server) => Effect.promise(() => server.stop(true)),
       );
-      for (const address of [undefined, { port: other.port!, token: "t", pid: 1 }]) {
-        if (address !== undefined) {
-          yield* BRIDGE_ADDRESS.write(home.bridgePath(key, "json"), address);
+      const lock = home.bridgePath(key, "lease");
+      for (const leftBehind of [false, true]) {
+        if (leftBehind) {
+          yield* fs.makeDirectory(home.bridgeDir, { recursive: true });
+          yield* fs.writeFileString(lock, addressOf(other.port!));
         }
         const ran = yield* runMainProcess(["_bridge-run", "--version"], {
           env: { ...env, HTTP_PROXY: undefined, http_proxy: undefined },
         });
         assert.strictEqual(ran.exitCode, 1);
-        assert.include(ran.stderr, "no Leaf bridge is running");
+        assert.include(ran.stderr, "found no Leaf bridge");
         assert.notInclude(ran.stderr, "127.0.0.1");
       }
       assert.isFalse(contacted);
@@ -592,36 +535,17 @@ await Effect.runPromise(
 it.layer(BridgeTestLayer, {
   buildPerTest: true,
 })("agents/bridge (TestClock)", (it) => {
-  it.effect("waits for a slow bridge, then sends its arguments verbatim", () =>
+  it.effect("sends a command's arguments to the bridge verbatim", () =>
     Effect.gen(function* () {
-      const home = yield* StateHome;
-      const fileLock = yield* FileLock;
+      const lock = (yield* StateHome).bridgePath(key, "lease");
       const bridge = yield* SandboxBridge;
-      const files = yield* Effect.context<FileSystem.FileSystem | Path.Path>();
-      const lock = home.bridgePath(key, "lock");
       const leaf = yield* launcher();
-      yield* bridge.ensureSession(key, "slow", here);
-      yield* fileLock.takeLease(lock);
+      yield* bridge.ensureSession(key, "verbatim", process.pid);
+      yield* (yield* FileLock).supersede(lock, addressOf(1));
 
-      let polls = 0;
       const sent: Array<ReadonlyArray<string>> = [];
       const run = (args: ReadonlyArray<string>) =>
         runBridgeClient(args, key).pipe(
-          Effect.provideService(FileLock, {
-            ...fileLock,
-            probeHeld: Effect.fnUntraced(function* (path) {
-              polls += 1;
-              // The bridge publishes its address after more polls than refusals allow.
-              if (polls === 52) {
-                const address = { port: 1, token: "slow", pid: process.pid };
-                yield* BRIDGE_ADDRESS.write(home.bridgePath(key, "json"), address).pipe(
-                  Effect.provideContext(files),
-                  Effect.orDie,
-                );
-              }
-              return yield* fileLock.probeHeld(path);
-            }),
-          }),
           Effect.provideService(SandboxBridge, {
             ...bridge,
             run: ({ request }) => {
@@ -629,9 +553,7 @@ it.layer(BridgeTestLayer, {
               return Effect.succeed(7);
             },
           }),
-          asTimePasses("100 millis"),
         );
-      assert.isTrue(yield* fileLock.probeHeld(lock));
       for (const args of [["--version"], ["--help"], ["--root", "--", "x"]]) {
         assert.strictEqual(yield* run(args), 7);
         const [executable, ...rest] = sent.pop()!;
@@ -641,24 +563,31 @@ it.layer(BridgeTestLayer, {
         );
         assert.deepStrictEqual(rest.slice(-args.length), args);
       }
-      assert.isAbove(polls, 51);
     }),
   );
 
   it.effect(
-    "refuses when bridge.lock is held but the bridge never publishes its address",
+    "a bridge whose lease another takes ends, though its sessions live on",
     () =>
       Effect.gen(function* () {
-        const home = yield* StateHome;
-        const fileLock = yield* FileLock;
-        const bridge = yield* SandboxBridge;
-        yield* bridge.ensureSession(key, "stuck", here);
-        yield* fileLock.takeLease(home.bridgePath(key, "lock"));
-        assert.isTrue(yield* fileLock.probeHeld(home.bridgePath(key, "lock")));
-        const code = yield* runBridgeClient(["--version"], key).pipe(
-          asTimePasses("1 second"),
+        const { dir } = yield* Workspace;
+        const lock = (yield* StateHome).bridgePath(key, "lease");
+        const locks = yield* FileLock;
+        const successor = yield* Scope.Scope;
+        let sweeps = 0;
+        const served = yield* serve(
+          dir,
+          Effect.fnUntraced(function* () {
+            sweeps += 1;
+            yield* locks
+              .supersede(lock, addressOf(1))
+              .pipe(Scope.provide(successor), Effect.orDie);
+            return true;
+          }),
         );
-        assert.strictEqual(code, 1);
+        assert.isTrue(Exit.isSuccess(served));
+        assert.strictEqual(sweeps, 1);
+        assert.isTrue(yield* locks.probeHeld(lock));
       }),
   );
 
@@ -668,7 +597,7 @@ it.layer(BridgeTestLayer, {
       const { bridgePath } = yield* StateHome;
       const bridge = yield* SandboxBridge;
       const sessions = yield* Sessions;
-      const leased = (yield* FileLock).probeHeld(bridgePath(key, "lock"));
+      const leased = (yield* FileLock).probeHeld(bridgePath(key, "lease"));
       let sweeps = 0;
       const served = yield* serve(
         dir,
@@ -678,7 +607,7 @@ it.layer(BridgeTestLayer, {
           if (sweeps === 1) {
             assert.isFalse(live);
             // A hook registers its session before the bridge acts on that sweep.
-            yield* Effect.scoped(bridge.ensureSession(key, "late", here)).pipe(
+            yield* Effect.scoped(bridge.ensureSession(key, "late", process.pid)).pipe(
               Effect.orDie,
             );
           }
@@ -696,18 +625,14 @@ it.layer(BridgeTestLayer, {
   );
 
   it.effect(
-    "retries briefly when bridge.lock is momentarily unheld while a live session is registered",
+    "retries briefly when the lease is momentarily unheld while a live session is registered",
     () =>
       Effect.gen(function* () {
         const home = yield* StateHome;
         const fileLock = yield* FileLock;
         const bridge = yield* SandboxBridge;
-        yield* bridge.ensureSession(key, "recheck", here);
-        yield* BRIDGE_ADDRESS.write(home.bridgePath(key, "json"), {
-          port: 1,
-          token: "tok",
-          pid: process.pid,
-        });
+        yield* bridge.ensureSession(key, "retrying", process.pid);
+        yield* fileLock.supersede(home.bridgePath(key, "lease"), addressOf(1));
 
         // Simulate the brief unlocked window during runBridgeServe's retirement recheck.
         let probes = 0;
@@ -722,6 +647,8 @@ it.layer(BridgeTestLayer, {
           }),
           Effect.provideService(SandboxBridge, {
             ...bridge,
+            // The real sweep reads files, and the test clock can pass the grace meanwhile.
+            hasLiveSessions: () => Effect.succeed(true),
             run: () => Effect.succeed(0),
           }),
           asTimePasses("100 millis"),
@@ -734,7 +661,7 @@ it.layer(BridgeTestLayer, {
   it.effect("a bridge ends once its sweep fails", () =>
     Effect.gen(function* () {
       const { dir } = yield* Workspace;
-      const lock = (yield* StateHome).bridgePath(key, "lock");
+      const lock = (yield* StateHome).bridgePath(key, "lease");
       const broken = PlatformError.systemError({
         _tag: "Unknown",
         module: "FileSystem",

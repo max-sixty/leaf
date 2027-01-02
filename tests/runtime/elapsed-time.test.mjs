@@ -95,6 +95,54 @@ clockTest(
   platform,
 );
 
+clockTest(
+  "a date counts the reader's own days, through midnight and past a month",
+  (t) =>
+    Effect.gen(function* () {
+      const zone = process.env.TZ;
+      t.after(() => {
+        process.env.TZ = zone;
+      });
+      process.env.TZ = "America/Los_Angeles";
+      const serverClock = yield* ServerClock;
+      // Sunday 10 January, 11:59 PM in Los Angeles, already Monday in UTC.
+      const night = Date.parse("2027-01-11T07:59:00Z");
+      const reads = (/** @type {string} */ ts) => ago(readAtom, ts);
+      yield* TestClock.setTime(night);
+      tick(serverClock);
+      assert.equal(reads("2027-01-09"), "yesterday");
+      assert.equal(reads("2027-01-10"), "today");
+      assert.equal(reads("2027-01-11"), "tomorrow");
+      assert.equal(reads("2027-01-30"), "in 20 days");
+      yield* TestClock.setTime(night + MINUTE);
+      tick(serverClock);
+      assert.equal(reads("2027-01-10"), "yesterday");
+      assert.equal(reads("2027-01-11"), "today");
+      assert.equal(reads("2027-01-30"), "in 19 days");
+      assert.equal(reads("2026-11-02"), "70 days ago");
+      // Over the change to summer time, a day is an hour short.
+      assert.equal(reads("2027-03-15"), "in 63 days");
+      // The zone moves no date.
+      assert.match(clockTime("2027-01-30"), /30/u);
+    }),
+);
+
+clockTest("a moment ahead reads how long until it", () =>
+  Effect.gen(function* () {
+    const serverClock = yield* ServerClock;
+    const now = Date.parse("2027-01-10T12:00:00Z");
+    yield* TestClock.setTime(now);
+    tick(serverClock);
+    const ahead = (/** @type {number} */ ms) =>
+      ago(readAtom, new Date(now + ms).toISOString());
+    assert.equal(ahead(10 * 1000), "just now");
+    assert.equal(ahead(12 * MINUTE), "in 12m");
+    assert.equal(ahead(3 * 60 * MINUTE), "in 3h");
+    assert.equal(ahead(29 * 24 * 60 * MINUTE), "in 29d");
+    assert.equal(ahead(40 * 24 * 60 * MINUTE), "Feb 19");
+  }),
+);
+
 test("an age's preview says its clock time in the reader's own zone", platform, (t) => {
   const zone = process.env.TZ;
   t.after(() => {

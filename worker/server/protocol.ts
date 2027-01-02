@@ -6,8 +6,9 @@
  * The two ends of a call run one release: the session object stops a container on the
  * previous image, and the page store refuses one (`worker/src/index.ts`). So a shape
  * here can change without regard to the one before it. The exception is the manifest,
- * since the Worker also reads that of the release it replaces; `leaf-dev site carry`
- * refuses to carry a release whose manifest doesn't fit.
+ * since the Worker also reads those of other releases, older and newer. One it can't
+ * decode is a release it doesn't know, whose open tabs then reload, and a page of that
+ * release that is still opening can fail to start. Adding a field is safe.
  *
  * The Worker bundles this module, so it imports `effect/Schema` by its own address, of
  * which a bundle keeps only what is used, and nothing that needs Bun.
@@ -38,9 +39,9 @@ const eventId = Schema.String.check(Schema.isNonEmpty());
 export const AgentStartSchema = Schema.Struct({ event: eventId });
 export type AgentStart = typeof AgentStartSchema.Type;
 
-/** The failures the Worker reports. The container writes the third, `turn_failed`, from
- * its own reading of a turn it followed, so a failure answer claiming a turn was observed
- * comes only from the code that observed it. */
+/** The failures the Worker reports. The container writes the others, `turn_failed` and
+ * `spend_limit`, from its own reading of a turn it followed, so a failure answer claiming
+ * a turn was observed comes only from the code that observed it. */
 export const AgentFailSchema = Schema.Struct({
   event: eventId,
   failure: Schema.Literals(["rate_limited", "startup_failed"]),
@@ -154,8 +155,8 @@ const SitePageSchema = Schema.Struct({
 export type SitePage = typeof SitePageSchema.Type;
 
 // A page's URL namespace beneath its root, by kind: its browser layer's directories,
-// the directories its session writes, and the layer's top files (`BROWSER_DIRS`,
-// `SESSION_ROUTE_DIRS`, `LAYER_TOP_FILES`).
+// the directories its session writes, and the layer's top files (`PAGE_ROUTES` in
+// `manifest.ts`).
 const PageRoutesSchema = Schema.Struct({
   layer: Schema.Array(Schema.String),
   session: Schema.Array(Schema.String),
@@ -165,8 +166,8 @@ export type PageRoutes = typeof PageRoutesSchema.Type;
 
 export const SiteManifestSchema = Schema.Struct({
   release: Schema.String,
-  /** What a visitor's record is readable by: the page protocol this release's Leaf serves
-   * and writes (`kernel_protocol`), and the store's own format for the tables holding it
+  /** What a visitor's record is readable by: the range of page protocols this release's Leaf
+   * opens (`protocolRange`), and the store's own format for the tables holding it
    * (`store-format.json`). Each scope has its own durable record and container, so a
    * deploy that keeps both keeps a visitor's page, and one that moves either starts them
    * on the published page. Container replacement keeps the same record. */
@@ -174,31 +175,73 @@ export const SiteManifestSchema = Schema.Struct({
   routes: PageRoutesSchema,
   /** Keyed by public root: `/` or `/segment(/segment)*`. */
   pages: Schema.Record(Schema.String, SitePageSchema),
-  /** The directory of the assets that holds the release this one replaces, laid out as
-   * this one is (`leaf-dev site carry`). */
-  carried: Schema.optionalKey(Schema.String),
 });
 export type SiteManifest = typeof SiteManifestSchema.Type;
 
-/**
- * Map a release-addressed static URL (`<assets>/<inside>`) back to its owning
- * manifest page, its `inside` path (without leading slash), and its public
- * pathname (`<publicRoot>/<inside>`), or `null` when no manifest page owns the
- * prefix.
- */
-export const releasedPath = (
-  pages: Readonly<Record<string, SitePage>>,
+// --- What an address names: the edge, the container and `leaf-dev site build` ask here ---
+
+// The API directory is the page server's protocol prefix, fixed with the endpoints under
+// it that the Worker handles by name.
+const API_DIR = "api";
+const VERSIONS_DIR = "versions";
+
+/** What of the manifest says which addresses are a page's. */
+type SiteNames = Pick<SiteManifest, "pages" | "routes">;
+
+export type PageRoute = SitePage & {
+  root: string;
+  inside: string;
+  /** A document (the live page or a stamped version) can differ between sessions
+   * at the same address. A session file may exist in the container after a
+   * static miss. */
+  resource: "document" | "api" | "session" | "asset";
+};
+
+const within = (dirs: readonly string[], inside: string): boolean =>
+  dirs.some((dir) => inside === dir || inside.startsWith(`${dir}/`));
+
+function pageResource(
+  routes: PageRoutes,
+  inside: string,
+): PageRoute["resource"] | null {
+  if (within([API_DIR], inside)) return "api";
+  const session = within(routes.session, inside);
+  if (!session && !routes.files.includes(inside) && !within(routes.layer, inside))
+    return null;
+  if (inside.startsWith(`${VERSIONS_DIR}/`)) return "document";
+  return session ? "session" : "asset";
+}
+
+/** The page and public pathname of a file at a release's own address
+ * (`<assets>/<inside>`), or null where no page of the manifest publishes one there. */
+export function releaseAssetRoute(
   pathname: string,
-): {
-  readonly page: SitePage;
-  readonly inside: string;
-  readonly pathname: string;
-} | null => {
+  { pages, routes }: SiteNames,
+): { page: SitePage; pathname: string } | null {
   for (const [root, page] of Object.entries(pages)) {
     if (!pathname.startsWith(`${page.assets}/`)) continue;
     const inside = pathname.slice(page.assets.length + 1);
-    const publicRoot = root === "/" ? "" : root;
-    return { page, inside, pathname: `${publicRoot}/${inside}` };
+    const resource = pageResource(routes, inside);
+    if (resource === null || resource === "api") return null;
+    return { page, pathname: `${root === "/" ? "" : root}/${inside}` };
   }
   return null;
-};
+}
+
+/** The page an address is within and what it names there, or null where it names
+ * nothing of a page's. */
+export function pageRoute(
+  pathname: string,
+  { pages, routes }: SiteNames,
+): PageRoute | null {
+  let match: PageRoute | null = null;
+  for (const [root, page] of Object.entries(pages)) {
+    if (match && root.length <= match.root.length) continue;
+    const prefix = root === "/" ? "" : root;
+    if (pathname !== root && !pathname.startsWith(`${prefix}/`)) continue;
+    const inside = pathname.slice(prefix.length + 1);
+    const resource = inside ? pageResource(routes, inside) : "document";
+    if (resource) match = { ...page, root, inside, resource };
+  }
+  return match;
+}

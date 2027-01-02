@@ -16,6 +16,7 @@
    hands the user into its field, and any input of theirs meanwhile ends it. On a box
    already standing it lands in the press's own task, where a phone raises its keyboard
    most reliably. */
+import { windowHoldsCard } from "../../readings/content-layout.js";
 import {
   Atom,
   AtomRegistry,
@@ -109,6 +110,7 @@ import {
 import { readAttachedMedia } from "../../records/media.js";
 import type { ThreadActions } from "../../records/thread/actions.js";
 import type { SendFrame } from "../../records/thread/destination.js";
+import type { OpenMethod } from "../../records/field-options.js";
 import { landSent } from "../../records/thread/landing.js";
 import {
   anchoredCommentBoxOutlet,
@@ -425,7 +427,7 @@ function wordsOf(element: Element) {
  *  decides whether that choice wears its focus ring. */
 type OptionsOpen = {
   readonly focus: "first" | "reaction";
-  readonly method: "keyboard" | "mouse" | "touch" | "pen";
+  readonly method: OpenMethod;
 };
 const offerNow = (get: AtomRead) => {
   const draft = get(boxDraftAtom);
@@ -886,6 +888,7 @@ const make = Effect.gen(function* () {
         part: "thread",
         focus: true,
         travel: false,
+        scroll: windowHoldsCard(),
         intent: restrictUserIntent(intent, available),
         origin,
       });

@@ -137,6 +137,31 @@ export function adapt(adaptations: readonly Adaptation[]): Plugin {
   };
 }
 
+/**
+ * Takes each Effect module that Effect UI's bundle exports whole from that bundle, so the
+ * inspector reads the roots the page mounted and ships only the modules the page lacks.
+ */
+const sharedEffect: Plugin = {
+  name: "leaf-shared-effect",
+  setup(builder) {
+    builder.onLoad({ filter: /\/effect\/dist\/.*\.js$/ }, async ({ path: at }) => {
+      const module = (await import(at)) as object;
+      const shared = Object.entries(await import("./entries/effect-ui/entry.ts")).find(
+        ([, each]) => each === module,
+      );
+      if (!shared) return undefined;
+      const names = Object.keys(module);
+      // Bound under names of their own, since Effect exports some reserved words.
+      return {
+        contents:
+          `import { ${shared[0]} as shared } from "/vendor/effect-ui.js";\n` +
+          `const { ${names.map((name, i) => `${name}: _${i}`).join(", ")} } = shared;\n` +
+          `export { ${names.map((name, i) => `_${i} as ${name}`).join(", ")} };`,
+      };
+    });
+  },
+};
+
 /** The edits the runtime's comment fields need and the file editor's long files don't. */
 const fullViewportEdits: readonly Edit[] = [
   // The runtime's editor draws the whole document. A draft's editor stands in the
@@ -287,6 +312,32 @@ const codemirrorAdaptations = (fullViewport = false): Adaptation[] => [
         "        if (browser.android && browser.chrome && !event.synthetic &&",
         "        if (browser.android && browser.chrome && !event.synthetic && !this.view.observer.editContext &&",
       ],
+      // A selection can end beside a block that replaces whole lines, as a drawn formula
+      // does, where no line holds its end, so CodeMirror ends the browser's selection in
+      // the line beside. It asked that line for a position past the line's end and got
+      // its start, which it then read back as the user's own selection: Shift+Right onto a
+      // formula ending the draft selected backward. End it at the line's near end, and
+      // mark the place as standing in for another, so it isn't read back.
+      // CodeMirror 6.44.5.
+      [
+        "        return before && side < 0 || !after ? before.domIn(beforeOff, side) : after.domIn(afterOff, side);",
+        `        let [near, off] = before && side < 0 || !after ? [before, beforeOff] : [after, afterOff];
+        let at = Math.max(0, Math.min(near.length, off)), dom = near.domIn(at, side);
+        return at == off ? dom : new DOMPos(dom.node, dom.offset, false);`,
+      ],
+      // In Gecko, a caret beside an uneditable element is put in the nearest text, where
+      // Firefox draws it. CodeMirror moved only the selection's anchor there and
+      // recorded its head where it was, so it read the browser's selection back as the
+      // user's. A caret that ArrowLeft stepped to the start of a line's hidden indent
+      // jumped to the line's first word, and a held ArrowLeft never left that line.
+      // Move the head with the anchor. Marking the place as standing in for another, as
+      // the edit above does, would keep the caret at the indent's start while typed
+      // letters went in before the word, so two letters typed there landed reversed.
+      // CodeMirror 6.44.5.
+      [
+        "                                anchor = new DOMPos(text.node, text.offset);",
+        "                                anchor = head = new DOMPos(text.node, text.offset);",
+      ],
       ...(fullViewport ? fullViewportEdits : []),
     ],
   },
@@ -336,6 +387,12 @@ const bundles = {
   // TypeError there and the shadow tree is drawn without its content. The edit gives
   // that state the set the document's scan has. Remove it once a release fixes
   // `scanSheetProps`.
+  //
+  // Works around SnapDOM 3.12.0: a sticky box in a positioned grid, such as a
+  // playground's controls, is missing from a capture. SnapDOM pins it where it stands by
+  // absolute offsets from the grid, and keeps its `grid-area`, from which a browser
+  // measures those offsets instead, so it is drawn off the picture. The edit drops the
+  // area as it pins the box. Remove it once a release does.
   snapdom: () => ({
     out: `${assets}/vendor/snapdom.esm.js`,
     entryPoints: [input("entries/snapdom/entry.mjs")],
@@ -346,6 +403,10 @@ const bundles = {
           [
             "importantProps:new Set,pseudoProps:new Set}",
             "importantProps:new Set,pseudoProps:new Set,holderSels:new Set}",
+          ],
+          [
+            'c.style.position="absolute",c.style.left=`${B}px`',
+            'c.style.position="absolute",c.style.gridArea="auto",c.style.left=`${B}px`',
           ],
         ],
       },
@@ -563,6 +624,9 @@ const bundles = {
             'token_o.markup = ">";',
             'token_o.lfSource = { markers }; token_o.markup = ">";',
           ],
+          // A quote with no words ends at its own last line. The parser skips the blank lines
+          // after one before it notes where the quote ends.
+          ["lines[1] = state.line;", "lines[1] = Math.min(state.line, nextLine);"],
           [
             "function escapedSplit(str) {\n\tconst result = [];",
             "function escapedSplit(str) {\n\tconst result = [];\n\tconst spans = [];\n\tlet cellStart = 0;",
@@ -607,6 +671,34 @@ const bundles = {
     ],
   }),
 
+  // Effect UI's inspector, which a page loads when the user turns it on
+  // (runtime/host/inspector.ts).
+  //
+  // Works around Effect: Time travel hides the inspector with the page.
+  //   `layer.js`: the inspector appends its frame to `<body>`, which is the container
+  //   Leaf's root mounts on. Time travel hides a root's container, and the frame holding
+  //   Resume would go with it. The edit puts the frame under `<html>` from the start,
+  //   since an engine without `moveBefore` (WebKit 27) reloads a frame that is moved.
+  //   Removed by Effect UI taking the frame's parent as an option (not filed).
+  "effect-ui-devtools": () => ({
+    out: `${assets}/vendor/effect-ui-devtools.js`,
+    entryPoints: [input("entries/effect-ui-devtools/entry.mjs")],
+    conditions: ["production"],
+    external: ["/vendor/effect-ui.js"],
+    plugins: [sharedEffect],
+    adapt: [
+      {
+        file: /@effect\/ui-devtools\/dist\/internal\/layer\.js$/,
+        edits: [
+          [
+            "document.body.appendChild(frame);",
+            "document.documentElement.appendChild(frame);",
+          ],
+        ],
+      },
+    ],
+  }),
+
   // Load the viewer with its own styles in one optional, exportable module.
   photoswipe: () => ({
     out: `${assets}/vendor/photoswipe.esm.js`,
@@ -615,9 +707,10 @@ const bundles = {
     banner: { js: `/*! PhotoSwipe ${version("photoswipe")} — MIT — photoswipe.com */` },
   }),
 
-  // What the page drew, recorded as it changes (runtime/host/recorder.ts) and drawn again
-  // by the player in `entries/rrweb/replay.ts` (runtime/panel/playback-view.ts). The recorder loads with every page a local Leaf
-  // serves, once it has shown, and the replayer only as a playback opens.
+  // What the page drew, recorded as it changes (runtime/host/recorder.ts), and played by
+  // the player in `entries/rrweb/player.ts` (runtime/panel/page-views/playback.ts). The
+  // recorder loads with every page a local Leaf serves, once it has shown, and the player
+  // only as a playback opens.
   //
   // Works around rrweb 2.4.2: a closed shadow root is recorded as an empty host. Leaf's
   // comment field keeps its words in one (annotations/composing/text-field.ts), which the
@@ -630,11 +723,6 @@ const bundles = {
   // Works around rrweb 2.4.2: in Safari the recorder leaves two hidden frames in the page,
   // for DOM methods no script has replaced. Leaf replaces none, so the edit has rrweb use
   // the page's own.
-  //
-  // Works around rrweb 2.4.2: in Firefox a page holding a playback never finishes loading.
-  // The replayer opens its frame's document for each picture and never closes it, and
-  // closed with no doctype written it would lay out in quirks mode. The edit writes one
-  // and closes it.
   "rrweb-record": () => ({
     out: `${assets}/vendor/rrweb-record.esm.js`,
     entryPoints: [input("entries/rrweb/record.ts")],
@@ -666,7 +754,8 @@ const bundles = {
   }),
   "rrweb-replay": () => ({
     out: `${assets}/vendor/rrweb-replay.esm.js`,
-    entryPoints: [input("entries/rrweb/replay.ts")],
+    entryPoints: [input("entries/rrweb/player.ts")],
+    loader: { ".css": "text" },
     inlined: [
       "rrweb",
       "@rrweb/utils",
@@ -680,22 +769,6 @@ const bundles = {
     ],
     licenses: rrwebLicenses,
     banner: { js: `/*! rrweb ${version("@rrweb/replay")} — MIT — rrweb.io */` },
-    adapt: [
-      {
-        file: /@rrweb\/replay\/dist\/replay\.js$/,
-        edits: [
-          [
-            "\t\tdoc.close();\n\t\tdoc.open();\n",
-            "\t\tdoc.close();\n\t\tdoc.open();\n" +
-              '\t\tif (n.compatMode !== "BackCompat") {\n' +
-              '\t\t\tdoc.write("<!DOCTYPE html>");\n' +
-              "\t\t\tdoc.close();\n" +
-              "\t\t\tdoc.replaceChildren();\n" +
-              "\t\t}\n",
-          ],
-        ],
-      },
-    ],
   }),
 
   // Pele owns Mermaid parsing and rendering. Keep every diagram family in one
@@ -1029,13 +1102,21 @@ const bundles = {
     throw new Error(\`a mark reads "\${value}", a column no row has. The rows have \${Object.keys({ ...data[0], ...data[0].properties }).join(", ")}\`);
   return valueType === "string"`,
           ],
-          // An `interval`, a mark's or a scale's, rounds a date down before the scale reads it,
-          // so one written as a string rounds to no date, and Plot leaves its row out
-          // without a word.
+          // An `interval`, a mark's or a scale's, rounds a date down before the scale reads
+          // it, so Plot rounds one written as a string to no date and leaves its row out
+          // without a word, and rounds a missing one to 1970. One of Plot's own intervals
+          // reads a string as a scale or a bin does, and a string that rounds to no date
+          // is refused.
           [
             "\nfunction maybeIntervalK(",
             `
 function floorOf(interval, value) {
+  if (!defined(value)) return undefined;
+  if (typeof value === "string" && interval[intervalType]) {
+    const date = (interval[intervalType] === "time" ? localDate : coerceDate)(value);
+    if (isNaN(date)) throw new Error(\`an interval reads "\${value}", which is not a date. Write each date as an ISO string, such as 2026-03-02\`);
+    return interval.floor(date);
+  }
   const floor = interval.floor(value);
   if (typeof value === "string" && floor instanceof Date && isNaN(floor))
     throw new Error(\`an interval reads "\${value}", a string where it takes a date. Give it dates, as in x: (d) => new Date(d.day)\`);
@@ -1045,7 +1126,51 @@ function floorOf(interval, value) {
 function maybeIntervalK(`,
           ],
           ["(v) => interval.floor(v)", "(v) => floorOf(interval, v)", 2],
+          [
+            "(v) => interval.offset(v)",
+            "(v) => (defined(v) ? interval.offset(v) : v)",
+            2,
+          ],
           ["(defined(v) ? i.floor(v) : v)", "(defined(v) ? floorOf(i, v) : v)"],
+          // JavaScript reads a time written with no zone in the zone of whoever opens the
+          // page, so it would show as another time to each reader. Plot reads it as UTC,
+          // except where the chart asks for the reader's own: on a `time` scale, or in a
+          // bin by a `Plot.timeInterval`.
+          ["    ? parse(x)\n", "    ? parse(/T[\\d:.]+$/.test(x) ? `${x}Z` : x)\n"],
+          [
+            "\n// Some channels may allow a string constant to be specified;",
+            `
+const localDate = (x) => (typeof x === "string" ? parse(x) : coerceDate(x));
+
+// Some channels may allow a string constant to be specified;`,
+          ],
+          [
+            '    case "utc":\n    case "time":\n      options = coerceType(channels, options, coerceDates);',
+            `    case "utc":
+      options = coerceType(channels, options, coerceDates);
+      break;
+    case "time":
+      options = coerceType(channels, options, (values) => map$1(values, localDate));`,
+          ],
+          // A bin takes strings for numbers unless its cuts are dates, so one cut by count
+          // would draw nothing.
+          [
+            "const bin = (data) => {\n    let V",
+            "const bin = (data, scale) => {\n    let V",
+          ],
+          [
+            "if (isTemporal(V) || isTimeThresholds(thresholds)) {\n      V = map$1(V, coerceDate, Float64Array);",
+            `if (isTemporal(V) || isTemporalString(V) || isTimeThresholds(thresholds)) {
+      const local = scale?.type === "time" || thresholds?.[intervalType] === "time";
+      V = map$1(V, local ? localDate : coerceDate, Float64Array);`,
+          ],
+          [
+            "const bin = bing(bx, by, data);",
+            "const bin = bing(bx, by, data, plotOptions);",
+          ],
+          ["function bing(bx, by, data) {", "function bing(bx, by, data, scales) {"],
+          ["const EX = bx?.(data);", "const EX = bx?.(data, scales?.x);"],
+          ["const EY = by?.(data);", "const EY = by?.(data, scales?.y);"],
           [
             'labelAnchor ?? (scale.bandwidth ? "center" : "top")',
             'labelAnchor ?? "top"',
@@ -1259,11 +1384,19 @@ function maybeIntervalK(`,
 
 /** One bundle's outputs, its license notices last, keyed by repository path. */
 async function bundle(spec: BundleSpec): Promise<Map<string, Buffer>> {
-  const { out, adapt: adaptations = [], inlined, notice, licenses, ...options } = spec;
+  const {
+    out,
+    adapt: adaptations = [],
+    inlined,
+    notice,
+    licenses,
+    plugins = [],
+    ...options
+  } = spec;
   const result = await build({
     absWorkingDir: root,
     ...(options.outdir ? {} : { outfile: out }),
-    plugins: [adapt(adaptations)],
+    plugins: [adapt(adaptations), ...plugins],
     bundle: true,
     format: "esm",
     minify: true,

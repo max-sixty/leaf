@@ -15,7 +15,7 @@ import type { PageRequestContext } from "./context";
 import { CACHE_CONTROL } from "./http-policy";
 import type { PageSourceError } from "./page-source";
 
-const SSE_HEADERS = {
+export const STREAM_HEADERS = {
   "Cache-Control": `${CACHE_CONTROL}, no-transform`,
   "X-Accel-Buffering": "no",
 } as const;
@@ -63,9 +63,15 @@ export const buildStreamResponse = Effect.fn("sse.buildStreamResponse")(function
       Stream.interruptWhen(Deferred.await(ctx.shutdownSignal)),
     );
 
-  return HttpServerResponse.stream(sseStream, {
+  // A tab holds its stream open only while it is visible (`host/state-feed.ts`).
+  const held =
+    ctx.holdViewer === undefined
+      ? sseStream
+      : Stream.unwrap(Effect.as(ctx.holdViewer, sseStream));
+
+  return HttpServerResponse.stream(held, {
     status: 200,
     contentType: "text/event-stream",
-    headers: SSE_HEADERS,
+    headers: STREAM_HEADERS,
   });
 });

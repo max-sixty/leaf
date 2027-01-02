@@ -16,10 +16,12 @@ import { drawDescriptors, stageWidgetDescriptors } from "./widget-descriptors.js
 
 type Scope = Document | DocumentFragment | Element;
 
-const widgetUrl = (tag: string) =>
-  readAtom(runtimeAtoms.hostAvailable)
-    ? runtimeResource(`/widgets/${tag}.js`)
-    : `leaf:/widgets/${tag}.js`;
+const widgetModulePath = (tag: string) => `/${registry.$modules[tag]}`;
+
+const widgetUrl = (tag: string) => {
+  const path = widgetModulePath(tag);
+  return readAtom(runtimeAtoms.hostAvailable) ? runtimeResource(path) : `leaf:${path}`;
+};
 
 // A widget's component, the `export default` of its module, which loads the first time
 // a seat draws the tag. Its type names no requirements, as this module stands below the
@@ -61,7 +63,7 @@ export function adoptWidgetModule(
   const widget = mod.default;
   if (!Component.isComponent(widget)) {
     throw new Error(
-      `leaf: widget module /widgets/${tag}.js must export an Effect UI component as default`,
+      `leaf: widget module ${widgetModulePath(tag)} must export an Effect UI component as default`,
     );
   }
   registerWidgetMeta(tag, saying(tag, mod));
@@ -95,18 +97,25 @@ export function adoptWidgetModule(
 }
 
 // `import()` rejects without saying where a syntax error is. A script of the same address
-// has the window's `error` event report its file, line and column.
-const importWidget = (tag: string) =>
-  import(widgetUrl(tag)).catch((reason: unknown) => {
-    if (reason instanceof SyntaxError) {
+// has the window's `error` event report its file, line and column. The document keeps a
+// module that failed to parse, so each later load of the address, such as a mount after a
+// warm-up that already failed, rejects with the same error, which is located only once.
+const locatedSyntaxErrors = new Set<string>();
+
+const importWidget = (tag: string) => {
+  const url = widgetUrl(tag);
+  return import(url).catch((reason: unknown) => {
+    if (reason instanceof SyntaxError && !locatedSyntaxErrors.has(url)) {
+      locatedSyntaxErrors.add(url);
       const script = document.createElement("script");
       script.type = "module";
-      script.src = widgetUrl(tag);
+      script.src = url;
       document.head.append(script);
       script.remove();
     }
     throw reason;
   });
+};
 
 const loadWidget = (tag: string) =>
   Component.lazy(tag, async (): Promise<Widget> => {

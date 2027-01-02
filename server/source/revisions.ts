@@ -262,8 +262,7 @@ export const revisionLabels = (
       labels[rev] = `v${version}`;
     } else {
       const earlier = stampedRevisions.findLastIndex((stampedRev) => stampedRev < rev);
-      labels[rev] =
-        earlier >= 0 ? `Unpublished after v${newest[earlier]!}` : "Unpublished";
+      labels[rev] = earlier >= 0 ? `Edited since v${newest[earlier]!}` : "Unnumbered";
     }
   }
   return labels;
@@ -1025,6 +1024,39 @@ export const readLatestHtml = Effect.fn("revisions.readLatestHtml")(function* (
   const { manifestRecord } = yield* readStoredManifest(pageDir, activation);
   const file = storedPath(pathService, pageDir, manifestRecord.html, "index.html");
   return new TextDecoder().decode(yield* readStoredBytes(pageDir, activation, file));
+});
+
+/** What one revision's document and its words' vocabulary are read from, for a reader of
+ *  many revisions (`page-history.ts`): `document` and `packages` name their contents, so
+ *  a reader that holds the same name already has the same reading. */
+export const storedDocument = Effect.fn("revisions.storedDocument")(function* (
+  pageDir: string,
+  activation: string,
+) {
+  const pathService = yield* Path.Path;
+  const cache = yield* RevisionCache;
+  const { manifestRecord } = yield* readStoredManifest(pageDir, activation);
+  const { html, layer, resources } = manifestRecord;
+  return {
+    document: html,
+    packages: JSON.stringify([
+      layer?.packages,
+      resources[PAGE_DECLARATIONS],
+      Object.keys(resources).filter((path) => PAGE_WIDGET_LOGICAL_RE.test(path)),
+    ]),
+    readHtml: Effect.map(
+      readStoredBytes(
+        pageDir,
+        activation,
+        storedPath(pathService, pageDir, html, "index.html"),
+      ),
+      (bytes) => new TextDecoder().decode(bytes),
+    ),
+    readRegistry: readRevisionArtifactByActivation(pageDir, activation).pipe(
+      Effect.flatMap((artifact) => cache.vocabulary(artifact, pageDir)),
+      Effect.map(({ registry }) => registry),
+    ),
+  };
 });
 
 const readRevisionArtifactByActivation = Effect.fnUntraced(function* (

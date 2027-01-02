@@ -17,6 +17,10 @@ declare global {
   interface Window {
     /** Runs a fault report while this document is the one the browser keeps (prepaint.js). */
     lfDocumentLifetime: { whenActive(fault: string, report: () => void): void };
+    /** Has the address's fragment name what Leaf draws, as the entry starts: a document
+     *  Leaf reloads starts without the fragment (bootstrap.js), and any other with an
+     *  empty element bearing the name (prepaint.js). */
+    lfNameFragment?: () => void;
     /** The checkpoint of each entry a document left, which prepaint keeps in the tab's
      *  storage (prepaint.js, records/history.js). */
     lfCheckpoint: {
@@ -37,10 +41,13 @@ declare global {
     lfSampleConnection?: Promise<
       import("../runtime/base/sample-protocol.js").SampleConnection
     >;
-    /** Hears each set of outputs a widget publishes, with what its registry entry declares
+    /** Hears each set of outputs a widget reports, with what its registry entry declares
      *  of them, where a checking browser defines it (render-probes/outputs.ts). */
-    lfOutputPublished?: (
-      published: import("../runtime/state/widget-output.js").PublishedOutput,
+    lfOutputReported?: (
+      reported: Omit<
+        import("../runtime/state/widget-output.js").PublishedOutput,
+        "token"
+      >,
       declared: Readonly<Record<string, { contract: string }>>,
     ) => void;
   }

@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Html, Schema } from "/vendor/effect-ui.js";
-import "./boot.mjs";
+import { useBoot } from "./boot.mjs";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
@@ -14,10 +14,13 @@ import { QUESTION_WALK } from "/runtime/panel/question-walk.js";
 import { workListView } from "/runtime/panel/work-list-view.js";
 import { PanelEvents } from "/runtime/panel/panel-events.js";
 import { servedWorkListRow, servedState } from "../served.mjs";
-import { mountChrome } from "./chrome-root.mjs";
-import { panelStore, standingPanel } from "./panel-fixtures.mjs";
+import { panelFixtures } from "./panel-fixtures.mjs";
 import { answering } from "./acts.mjs";
 import { settled } from "./timing.mjs";
+
+const boot = useBoot();
+const { mountChrome } = boot;
+const { panelStore, standingPanel } = panelFixtures(boot);
 
 const { registry } = documentRuntime;
 const at = (/** @type {number} */ hour) =>
@@ -50,7 +53,7 @@ const task = (
   reason: state === "stalled" ? "quiet" : null,
   outcome,
   answered: false,
-  start: text ? { text, ts: at(11), session: null } : null,
+  start: text ? { text, seq: 11, ts: at(11), session: null } : null,
   ts: at(10),
   ...(steps && { steps, leading }),
   ...facts,
@@ -125,7 +128,7 @@ async function listsOver(/** @type {any} */ t, /** @type {"user" | "agent"} */ t
   await standingPanel();
   panel.pushRoute({ view: "work-list" });
   panel.selectWorkListTab(tab);
-  const workLists = answering(createWorkLists);
+  const workLists = answering(createWorkLists, {}, boot.context);
   const stops = [workLists.bind(), registry.mount(workLists.list)];
   t.after(() => {
     for (const stop of stops) stop();
@@ -153,6 +156,28 @@ test("Tasks lists what stopped, what failed and why, what runs, then what is ahe
   assert.deepEqual(lines[1].said, ["Out of memory"]);
   assert.equal(lines[1].whole, true);
   assert.equal(done?.count, 1);
+});
+
+test("a shut goal's halo breathes at the steps of the task that speaks for it", async (t) => {
+  serve({
+    tasks: [
+      task("goal", {
+        state: "running",
+        text: "Planning",
+        steps: ["step"],
+        leading: "step",
+      }),
+      task("step", {
+        state: "running",
+        start: { text: "Reading", seq: 14, ts: at(11), session: null },
+      }),
+    ],
+  });
+  const { read } = await listsOver(t, "agent");
+  assert.deepEqual(
+    read().lines.map(({ key, standing, step }) => [key, standing, step]),
+    [["goal", "running", 14]],
+  );
 });
 
 test("a goal in Tasks counts the steps it opens to, the question it waits on among them", async (t) => {
@@ -768,9 +793,13 @@ test("an answered boxless suggestion deletion in Questions' Done can be undone v
   panel.toggleUnfolded("done");
 
   const withdrawn = [];
-  const workLists = answering(createWorkLists, {
-    withdraw: (event) => withdrawn.push(event),
-  });
+  const workLists = answering(
+    createWorkLists,
+    {
+      withdraw: (event) => withdrawn.push(event),
+    },
+    boot.context,
+  );
   const stops = [workLists.bind(), registry.mount(workLists.list)];
   t.after(() => {
     for (const stop of stops) stop();

@@ -25,6 +25,7 @@ import {
   Stream,
 } from "/vendor/effect-ui.js";
 import { openDocumentLayer } from "/runtime/base/document-context.js";
+import { bindDocumentBoundary } from "/runtime/document-root.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { walkSource } from "/runtime/readings/authored-tree.js";
@@ -912,7 +913,8 @@ export function storageEntries(prefix) {
   return out;
 }
 
-/** Flush Effect fibers + microtasks deterministically (optionally advancing `TestClock`). */
+/** Advance `TestClock` and flush Effect fibers + microtasks deterministically. Left to
+ *  settle, a tab passes the second it leaves between two saves of a draft. */
 const settleTab = (advanceMs = 0) =>
   Effect.gen(function* () {
     if (advanceMs > 0) yield* TestClock.adjust(advanceMs);
@@ -1054,7 +1056,7 @@ export const openTab = (
 
     const draftsLayer = documentServicesLayer(server, http.client, { release });
     const placementLayer = AnchorPlacement.layer({
-      pendingAnchor: () => null,
+      pending: () => null,
       placed: () => {},
     }).pipe(Layer.provideMerge(draftsLayer));
     const appLayer = StateApplication.layer({ accountPending: () => {} }).pipe(
@@ -1084,9 +1086,11 @@ export const openTab = (
     const scopedLayer = fullLayer.pipe(
       Layer.provideMerge(Layer.succeedContext(clocked)),
     );
-    const tabContext = yield* openDocumentLayer(document, scopedLayer).pipe(
-      Effect.provideService(Scope.Scope, tabScope),
-    );
+    const tabContext = yield* openDocumentLayer(
+      document,
+      scopedLayer,
+      bindDocumentBoundary,
+    ).pipe(Effect.provideService(Scope.Scope, tabScope));
 
     const sending = Context.getUnsafe(tabContext, Sending);
     const undo = Context.getUnsafe(tabContext, Undo);
@@ -1160,7 +1164,7 @@ export const openTab = (
       setOffline: http.setOffline,
       setHidden,
       close,
-      settle: settleTab,
+      settle: () => Effect.andThen(settleTab(), settleTab(1000)),
       advance: (ms) => settleTab(ms),
       post,
       act,

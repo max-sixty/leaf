@@ -10,16 +10,17 @@ import { Effect, Html, Schema } from "/vendor/effect-ui.js";
 import { Leaf, renderHost, widgetProps } from "/runtime/leaf.js";
 import { acceptData } from "/runtime/host/data.js";
 import { notifyDataSubscribers } from "./data-delivery.mjs";
-import "./boot.mjs";
+import { useBoot } from "./boot.mjs";
 import { walkSource } from "/runtime/readings/authored-tree.js";
 import { afterDraw } from "./chrome-root.mjs";
 import { ServerClock } from "/runtime/state/clock.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
-import { mountTree } from "./mount-tree.mjs";
 import { effectTest, sceneTest } from "./effect-test.mjs";
 import { defineTestWidget } from "./test-widgets.mjs";
 import { Metric } from "../../packages/monitoring/widgets/lf-metric.js";
 import monitoring from "../../packages/monitoring/registry.json" with { type: "json" };
+
+const { mountTree } = useBoot();
 
 /** A metric's props: its attributes, and the reading under its key that Leaf passes it.
  *  @param {Record<string, string>} attrs @param {object | null} reading */
@@ -194,7 +195,10 @@ effectTest(
   (t) =>
     Effect.gen(function* () {
       const serverClock = yield* ServerClock;
-      adoptRegistry({ ...monitoring, $modules: { "lf-metric": true } });
+      adoptRegistry({
+        ...monitoring,
+        $modules: { "lf-metric": "widgets/lf-metric.js" },
+      });
       const taken = Date.parse("2026-12-10T19:50:42Z");
       yield* TestClock.setTime(taken);
       tick(serverClock);
@@ -279,7 +283,10 @@ effectTest(
   (t) =>
     Effect.gen(function* () {
       const serverClock = yield* ServerClock;
-      adoptRegistry({ ...monitoring, $modules: { "lf-metric": true } });
+      adoptRegistry({
+        ...monitoring,
+        $modules: { "lf-metric": "widgets/lf-metric.js" },
+      });
       const taken = Date.parse("2026-12-10T19:50:42Z");
       yield* TestClock.setTime(taken);
       tick(serverClock);
@@ -356,7 +363,7 @@ effectTest(
 test("a failed source empties every metric bound to it, says why once, and draws them again once it recovers", async () => {
   const { errorsAtom } = await import("/runtime/transport/errors.js");
   const { readAtom } = await import("/runtime/base/state-atom.js");
-  adoptRegistry({ ...monitoring, $modules: { "lf-metric": true } });
+  adoptRegistry({ ...monitoring, $modules: { "lf-metric": "widgets/lf-metric.js" } });
   const metrics = { a: { value: 1 }, b: { value: 2 } };
   await setSource({ at: "2026-12-10T19:50:42Z", metrics });
   const host = document.createElement("div");
@@ -436,7 +443,7 @@ test("a metric follows the widget its `for` names, each value it publishes", asy
       inputs: { sent: { source: "source", contract: "metrics", property: "value" } },
       outputs: { readings: { contract: "metrics" } },
     },
-    $modules: { "lf-metric": true, "lf-feed": true },
+    $modules: { "lf-metric": "widgets/lf-metric.js", "lf-feed": "widgets/lf-feed.js" },
   });
   defineTestWidget("lf-feed", Feed);
   const at = "2026-12-10T19:50:42Z";
@@ -475,7 +482,7 @@ test("a metric follows the widget its `for` names, each value it publishes", asy
 test("comparing versions marks a metric whose key changed, as it marks one whose source did", async () => {
   const { paintedSource, changedSince } =
     await import("/runtime/features/version-comparison.js");
-  adoptRegistry({ ...monitoring, $modules: { "lf-metric": true } });
+  adoptRegistry({ ...monitoring, $modules: { "lf-metric": "widgets/lf-metric.js" } });
   const painted = (attrs) => {
     const template = document.createElement("template");
     template.innerHTML = `<p>Write latency <lf-metric id="m" ${attrs}></lf-metric></p>`;

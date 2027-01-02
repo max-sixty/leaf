@@ -96,15 +96,41 @@ function landsNothing(directory: string, base: string, head: string): boolean {
   return merged === git(directory, "rev-parse", `${base}^{tree}`);
 }
 
+/** Whether `head` has landed on `trunk` since it left at `base`: merging it changes
+ *  nothing, either now or at a commit there that changes every file it does, as its
+ *  squash merge does. Once later work has changed the same lines, merging it now would
+ *  conflict. */
+function hasLanded(
+  directory: string,
+  base: string,
+  trunk: string,
+  head: string,
+): boolean {
+  if (landsNothing(directory, trunk, head)) return true;
+  const names = ["--no-ext-diff", "--no-renames", "--name-only"];
+  const files = gitLines(directory, "diff", ...names, base, head);
+  return git(
+    directory,
+    ...["log", "--first-parent", ...names, "--format=%x00%H", `${base}..${trunk}`],
+  )
+    .split("\0")
+    .slice(1)
+    .some((entry) => {
+      const [commit, ...changed] = entry.split("\n") as [string, ...string[]];
+      const among = new Set(changed);
+      return (
+        files.every((file) => among.has(file)) && landsNothing(directory, commit, head)
+      );
+    });
+}
+
 /** The lines `head`, and the files of the worktree at `path` where there is one, add and
- *  remove since `head` left `trunk`, and whether they have landed there, where `landed`
- *  says that `head` had by an earlier reading. */
+ *  remove since `head` left `trunk`, and whether they have landed there. */
 function measured(
   path: string | null,
   directory: string,
   trunk: string,
   head: string,
-  landed: boolean,
 ): Pick<Change, "added" | "removed" | "landed"> {
   const base = git(directory, "merge-base", trunk, head).trim();
   let added = 0;
@@ -144,12 +170,7 @@ function measured(
   return {
     added,
     removed,
-    landed:
-      !uncommitted &&
-      head !== base &&
-      // Once later work on the default branch changes the same lines, merging `head`
-      // again would conflict.
-      (landed || landsNothing(directory, trunk, head)),
+    landed: !uncommitted && head !== base && hasLanded(directory, base, trunk, head),
   };
 }
 
@@ -158,7 +179,6 @@ type Refs = readonly [trunk: string | undefined, branch: string | undefined];
 type Reading = Readonly<{
   repository: string | null;
   refs: Refs;
-  head: string | undefined;
   change: Change | null;
 }>;
 
@@ -183,7 +203,7 @@ export class Changes {
         // A branch's reading rests on its refs alone.
         last && (place.branch || !acted.has(key)) && this.stands(last, place)
           ? last
-          : this.reading(place, last),
+          : this.reading(place),
       );
     }
     this.readings = kept;
@@ -217,7 +237,7 @@ export class Changes {
     ];
   }
 
-  private reading({ directory, branch }: Place, last: Reading | undefined): Reading {
+  private reading({ directory, branch }: Place): Reading {
     let repository: string | null = null;
     let refs: Refs = [undefined, undefined];
     let head: string | undefined;
@@ -243,19 +263,18 @@ export class Changes {
       }
       const [trunk] = refs;
       if (trunk && head) {
-        const before = last?.head === head && last.change?.landed === true;
         change = {
           path,
           repository: basename(repository).startsWith(".")
             ? basename(dirname(repository))
             : basename(repository, ".git"),
           branch: name,
-          ...measured(path, directory, trunk, head, before),
+          ...measured(path, directory, trunk, head),
         };
       }
     } catch (error) {
       if (!(error instanceof GitError)) throw error;
     }
-    return { repository, refs, head, change };
+    return { repository, refs, change };
   }
 }

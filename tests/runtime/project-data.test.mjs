@@ -16,7 +16,7 @@ import { openLayer } from "./open-layer.mjs";
 import { itemMarks, renderHost, InputReading, widgetProps } from "/runtime/leaf.js";
 import { valueDigest } from "/runtime/lib/digest.js";
 import { defineTestWidget, seatWidgets } from "./test-widgets.mjs";
-import "./boot.mjs";
+import { useBoot } from "./boot.mjs";
 import {
   drainReading,
   PageWalk,
@@ -24,7 +24,6 @@ import {
   says,
   textNodesUnder,
 } from "/runtime/readings/passages.js";
-import { documentContextFor } from "/runtime/base/document-context.js";
 import {
   drawNodes,
   renderSource,
@@ -32,7 +31,7 @@ import {
 } from "/runtime/readings/authored-tree.js";
 import { DrawingScope } from "/runtime/readings/widget-primitives.js";
 import { widgetHostLayer } from "/runtime/host/widget-host.js";
-import { drawSettled, mountTree } from "./mount-tree.mjs";
+import { drawSettled } from "./mount-tree.mjs";
 import { settled } from "./timing.mjs";
 import { mountRoot } from "/runtime/readings/effect-root.js";
 import { whenApplicationPresented } from "/runtime/state/semantic-state.js";
@@ -45,10 +44,13 @@ const { markdownSource } = await import("/runtime/records/page-markdown.js");
 const { PendingTaskEvent } = await import("/runtime/lib/pending-task.js");
 const { datumAimTarget, projectedDatum, resolveAnchor } =
   await import("/runtime/readings/anchor-resolution.js");
+const boot = useBoot();
+const { mountTree } = boot;
+
 // A data projection hears the page's walk while its Layer stands, as the application's
 // does (application.js).
 const hearTheWalk = (/** @type {Layer.Layer<never, never, PageWalk>} */ layer) =>
-  void openLayer(layer, documentContextFor(document));
+  void openLayer(layer, boot.context);
 const { mountShadowRoot } = await import("/runtime/shadow-root.js");
 const { deferredArrival, markPagePresented, whenArrived } =
   await import("/runtime/readings/presentation.js");
@@ -64,11 +66,13 @@ const settle = async () => {
   await drawSettled();
 };
 
-// Write `marks` (`itemMarks`) on `node`, as a widget that commits its own nodes does.
+// The attributes `itemMarks` draws an element with.
+const marked = (...item) => itemMarks(new Html.Element("p"), ...item).elementAttrs;
+// Write `marks` on `node`, as a widget that commits its own nodes does.
 const mark = (node, marks) => {
-  for (const [name, value] of Object.entries(marks))
-    if (value === undefined) node.removeAttribute(name);
-    else node.setAttribute(name, value);
+  for (const name of node.getAttributeNames())
+    if (name.startsWith("data-lf-")) node.removeAttribute(name);
+  for (const [name, value] of Object.entries(marks)) node.setAttribute(name, value);
 };
 
 test("a datum's marks name its key, its label and its source, with the revision of an identified one and the value of any other, and a nested widget's datums are its own", () => {
@@ -81,7 +85,7 @@ test("a datum's marks name its key, its label and its source, with the revision 
     },
   });
   const origin = { source: "rows", revision: "r1", value: "v1" };
-  const marks = itemMarks("api", origin, { label: "API", identity: "api" });
+  const marks = marked("api", origin, { label: "API" });
   assert.deepEqual(marks, {
     "data-lf-item": "api",
     "data-lf-projection": "",
@@ -90,25 +94,30 @@ test("a datum's marks name its key, its label and its source, with the revision 
     "data-lf-identity": "api",
     "data-lf-source": "rows",
     "data-lf-source-revision": "r1",
-    "data-lf-value": undefined,
   });
   const provenance = (marks) =>
     ["data-lf-source", "data-lf-source-revision", "data-lf-value"].map(
       (name) => marks[name],
     );
   // A datum with no identity is held to the part of the value it shows, or to the whole.
-  assert.deepEqual(provenance(itemMarks("api", { source: "rows", value: "part" })), [
+  assert.deepEqual(provenance(marked("api", { source: "rows", value: "part" })), [
     "rows",
     undefined,
     "part",
   ]);
-  assert.deepEqual(provenance(itemMarks("api", origin)), ["rows", undefined, "v1"]);
-  // Words no page source supplied carry no source.
-  assert.deepEqual(provenance(itemMarks("api", null)), [
+  assert.deepEqual(provenance(marked("api", origin, { identity: null })), [
+    "rows",
     undefined,
-    undefined,
-    undefined,
+    "v1",
   ]);
+  // A source named alone gives no value to hold a comment to, so the key is the subject.
+  assert.equal(marked("api", { source: "rows" })["data-lf-identity"], "api");
+  // The widget's own key for the element stands, as on a card that shows each item in turn.
+  const element = new Html.Element("p");
+  assert.equal(itemMarks(element, "api", null).elementKey, "api");
+  assert.equal(itemMarks(element.key("card"), "api", null).elementKey, "card");
+  // Words no page source supplied carry no source.
+  assert.deepEqual(provenance(marked("api", null)), [undefined, undefined, undefined]);
 
   document.body.innerHTML = `<main><lf-marked id="outer" source="rows"><p>Ready</p>
       <lf-marked-inner id="inner" source="rows"><p>Inner</p></lf-marked-inner>
@@ -116,7 +125,7 @@ test("a datum's marks name its key, its label and its source, with the revision 
   seatWidgets(document.querySelectorAll("lf-marked-inner, lf-marked"));
   const [row, inner] = document.querySelectorAll("p");
   mark(row, marks);
-  mark(inner, itemMarks("api", origin));
+  mark(inner, marked("api", origin));
   // Projected datums stay in `says` and out of authored `wrote` without wearing widget
   // chrome (`data-lf-gen`), so theme styling still reaches them.
   assert.equal(says(row), "Ready");
@@ -132,7 +141,7 @@ test("a datum's marks name its key, its label and its source, with the revision 
 test("a value drawn after a newer one arrived names the value it shows", async () => {
   adoptRegistry({
     $layer: { identity: "project-data-valued" },
-    $modules: { "lf-valued": true },
+    $modules: { "lf-valued": "widgets/lf-valued.js" },
     "lf-valued": {
       inputs: {
         text: {
@@ -166,7 +175,7 @@ test("a value drawn after a newer one arrived names the value it shows", async (
             const p =
               node.querySelector("p") ?? node.appendChild(document.createElement("p"));
             p.textContent = handed.value;
-            mark(p, itemMarks("text", handed.origin));
+            mark(p, marked("text", handed.origin, { identity: null }));
           });
           node.dispatchEvent(new PendingTaskEvent(shown));
         }),
@@ -245,7 +254,10 @@ test("a value drawn after a newer one arrived names the value it shows", async (
 test("a value the widget holds keeps its source and revision however many newer ones arrive", async () => {
   adoptRegistry({
     $layer: { identity: "project-data-held" },
-    $modules: { "lf-held": true, "lf-held-text": true },
+    $modules: {
+      "lf-held": "widgets/lf-held.js",
+      "lf-held-text": "widgets/lf-held-text.js",
+    },
     "lf-held": {
       inputs: { rows: { contract: "rows", source: "source", property: "value" } },
     },
@@ -278,9 +290,9 @@ test("a value the widget holds keeps its source and revision however many newer 
           renderHost(h, (root) =>
             root.children(
               h.div.children(
-                h.p
-                  .attrs(itemMarks("row", held?.origin ?? null))
-                  .children(JSON.stringify(held?.value ?? null)),
+                itemMarks(h.p, "row", held?.origin ?? null, {
+                  identity: null,
+                }).children(JSON.stringify(held?.value ?? null)),
                 h.span
                   .class("current")
                   .children(JSON.stringify(h.props.value?.value ?? null)),
@@ -366,8 +378,8 @@ test("readers find a widget's data as it stands in the task that drew it", () =>
   seatWidgets(document.querySelectorAll("lf-marked"));
   const widget = document.querySelector("#drawn");
   const [first, second] = widget.querySelectorAll("p");
-  mark(first, itemMarks("a", null));
-  mark(second, itemMarks("b", null));
+  mark(first, marked("a", null));
+  mark(second, marked("b", null));
   assert.equal(projectedDatum(widget, "a"), first);
   assert.equal(projectedDatum(widget, "c"), null);
 
@@ -375,7 +387,7 @@ test("readers find a widget's data as it stands in the task that drew it", () =>
   first.dataset.lfItem = "b";
   second.dataset.lfItem = "a";
   const third = document.createElement("p");
-  mark(third, itemMarks("c", null));
+  mark(third, marked("c", null));
   widget.append(third);
   assert.deepEqual(
     ["a", "b", "c"].map((key) => projectedDatum(widget, key)),
@@ -406,9 +418,9 @@ test("a comment on a whole datum drawn twice or with no key stands detached, and
   seatWidgets(document.querySelectorAll("lf-marked"));
   const origin = { source: "rows", revision: "r1", value: "0123456789abcdef" };
   const [first, second, third] = document.querySelectorAll("p");
-  mark(first, itemMarks("same", origin));
-  mark(second, itemMarks("same", origin));
-  mark(third, itemMarks("other", origin));
+  mark(first, marked("same", origin, { identity: null }));
+  mark(second, marked("same", origin, { identity: null }));
+  mark(third, marked("other", origin, { identity: null }));
   assert.deepEqual(datumAimTarget(first)?.anchor, {
     element: "twice",
     item: "same",
@@ -418,8 +430,8 @@ test("a comment on a whole datum drawn twice or with no key stands detached, and
     detached: true,
   });
   assert.equal(datumAimTarget(third)?.anchor.detached, undefined);
-  mark(first, itemMarks("same", origin, { identity: "first" }));
-  mark(second, itemMarks("same", origin, { identity: "second" }));
+  mark(first, marked("same", origin, { identity: "first" }));
+  mark(second, marked("same", origin, { identity: "second" }));
   assert.deepEqual(datumAimTarget(first)?.anchor, {
     element: "twice",
     item: "same",
@@ -429,11 +441,11 @@ test("a comment on a whole datum drawn twice or with no key stands detached, and
   });
   // An empty identity names no subject, so rows sharing a key stay told apart by
   // nothing, and a comment on one stands detached.
-  mark(first, itemMarks("same", origin, { identity: "" }));
-  mark(second, itemMarks("same", origin, { identity: "second" }));
+  mark(first, marked("same", origin, { identity: "" }));
+  mark(second, marked("same", origin, { identity: "second" }));
   assert.equal(datumAimTarget(first)?.anchor.detached, true);
   // An empty key is no coordinate, so a comment on its row keeps its words alone.
-  mark(third, itemMarks("", origin));
+  mark(third, marked("", origin, { identity: null }));
   assert.deepEqual(datumAimTarget(third)?.anchor, {
     element: "twice",
     quote: "Third",
@@ -455,8 +467,8 @@ test("an undrawn datum stands where its widget's data says, and is outdated once
   seatWidgets(document.querySelectorAll("lf-marked"));
   const widget = document.querySelector("#partial");
   const [other, head] = widget.querySelectorAll("p");
-  mark(other, itemMarks("other", null));
-  mark(head, itemMarks("head", null));
+  mark(other, marked("other", null));
+  mark(head, marked("head", null));
   const anchor = { element: "partial", item: "line" };
   const data = { rows: { value: "the rows", origin: null } };
   const asked = [];
@@ -501,7 +513,11 @@ test("an undrawn datum its data still holds isn't outdated by a later revision",
   const head = widget.querySelector("p");
   mark(
     head,
-    itemMarks("head", { source: "rows", revision: "r2", value: "bbbbbbbbbbbbbbbb" }),
+    marked(
+      "head",
+      { source: "rows", revision: "r2", value: "bbbbbbbbbbbbbbbb" },
+      { identity: null },
+    ),
   );
   seatWidgets([widget], (key) => [key, "head"]);
   const folded = resolveAnchor({
@@ -530,7 +546,7 @@ test("a widget drawing in a shadow stage has its data found as it changes", () =
   const row = (key) => {
     const p = document.createElement("p");
     p.textContent = `Row ${key}`;
-    mark(p, itemMarks(key, null));
+    mark(p, marked(key, null));
     return p;
   };
   mountShadowRoot(widget, [row("a")]);
@@ -561,7 +577,7 @@ test("rows in a shadow stage a widget swaps in replace those in the stage it swa
     const host = document.createElement("lf-stage");
     const row = document.createElement("p");
     row.textContent = `Row a showing ${value}`;
-    mark(row, itemMarks("a", { source: "rows", value }));
+    mark(row, marked("a", { source: "rows", value }));
     mountShadowRoot(host, [row]);
     return host;
   };
@@ -604,11 +620,14 @@ test("a key drawn twice in rows drawn as their widget arrives fails the widget",
   for (const words of ["One", "Two"]) {
     const row = document.createElement("p");
     row.textContent = words;
-    mark(row, itemMarks("same", null));
+    mark(row, marked("same", { source: "feed", revision: "r1" }));
     widget.append(row);
   }
   await new Promise((resolve) => setTimeout(resolve));
-  assert.match(refused.get(widget) ?? "", /duplicate key same/);
+  assert.equal(
+    refused.get(widget),
+    "<lf-marked id=arriving> received duplicate key same from source feed",
+  );
   document.body.replaceChildren();
 });
 
@@ -617,7 +636,7 @@ test("a key drawn twice in rows drawn as their widget arrives fails the widget",
 test("the rows of a widget whose tag declares no inputs are its own, beside a nested widget's and within a row", async () => {
   adoptRegistry({
     $layer: { identity: "project-data-written" },
-    $modules: { "lf-written": true },
+    $modules: { "lf-written": "widgets/lf-written.js" },
     "lf-written": {},
   });
   // Draws its `rows` attribute, each row holding a part of its own, and then what the
@@ -636,12 +655,9 @@ test("the rows of a widget whose tag declares no inputs are its own, beside a ne
         renderHost(h, (root) =>
           root.children(
             (h.props.attrs?.["data-rows"] ?? "").split(" ").map((key, at) =>
-              h.div
+              itemMarks(h.div, key, null, { label: `Row ${key}` })
                 .key(`${key}${at}`)
-                .attrs(itemMarks(key, null, { label: `Row ${key}` }))
-                .children(
-                  h.span.attrs(itemMarks(`${key}/count${at}`, null)).children("3"),
-                ),
+                .children(itemMarks(h.span, `${key}/count${at}`, null).children("3")),
             ),
             drawNodes(h, h.props.children ?? []),
           ),
@@ -668,12 +684,12 @@ test("the rows of a widget whose tag declares no inputs are its own, beside a ne
           datumAimTarget(projectedDatum(main.querySelector(id), key))?.anchor ?? null,
       );
     assert.deepEqual(anchors("#outer"), [
-      { element: "outer", item: "a" },
-      { element: "outer", item: "a/count0" },
+      { element: "outer", item: "a", identity: "a" },
+      { element: "outer", item: "a/count0", identity: "a/count0" },
     ]);
     assert.deepEqual(anchors("#inner"), [
-      { element: "inner", item: "a" },
-      { element: "inner", item: "a/count0" },
+      { element: "inner", item: "a", identity: "a" },
+      { element: "inner", item: "a/count0", identity: "a/count0" },
     ]);
     assert.deepEqual([...refused.values()].filter(Boolean).sort(), [
       "<lf-written id=twice> received duplicate key b",
@@ -690,7 +706,10 @@ test("the rows of a widget whose tag declares no inputs are its own, beside a ne
 test("a row is its drawing widget's through an element Leaf declares, and inside a widget that binds data", async () => {
   adoptRegistry({
     $layer: { identity: "project-data-between" },
-    $modules: { "lf-bound": true, "lf-unbound": true },
+    $modules: {
+      "lf-bound": "widgets/lf-bound.js",
+      "lf-unbound": "widgets/lf-unbound.js",
+    },
     "lf-bound": { inputs: { rows: { contract: "rows", source: "source" } } },
     "lf-unbound": {},
     "lf-between": {},
@@ -711,9 +730,7 @@ test("a row is its drawing widget's through an element Leaf declares, and inside
             (h.props.children ?? []).map((child) =>
               child.tag === "lf-between"
                 ? renderSource(h, child, {
-                    children: [
-                      h.p.key("row").attrs(itemMarks("a", null)).children("A"),
-                    ],
+                    children: [itemMarks(h.p, "a", null).key("row").children("A")],
                   })
                 : renderSource(h, child),
             ),
@@ -745,8 +762,8 @@ test("a row is its drawing widget's through an element Leaf declares, and inside
     assert.deepEqual(
       rows.map((row) => datumAimTarget(row)?.anchor),
       [
-        { element: "bound", item: "a" },
-        { element: "unbound", item: "a" },
+        { element: "bound", item: "a", identity: "a" },
+        { element: "unbound", item: "a", identity: "a" },
       ],
     );
     document.body.setAttribute("data-lf-presented", "");
@@ -779,7 +796,7 @@ test("a widget with no id that draws data fails", async () => {
   const widget = document.querySelector("lf-marked");
   const row = document.createElement("p");
   row.textContent = "Row a";
-  mark(row, itemMarks("a", null));
+  mark(row, marked("a", null));
   widget.append(row);
   await new Promise((resolve) => setTimeout(resolve));
   assert.match(
@@ -852,7 +869,7 @@ test("a row moved out of its widget in one step presents the widget again", asyn
   const widget = document.querySelector("#left");
   const row = document.createElement("p");
   row.textContent = "Row a";
-  mark(row, itemMarks("a", null));
+  mark(row, marked("a", null));
   widget.append(row);
   await settled();
   document.body.setAttribute("data-lf-presented", "");
@@ -940,7 +957,7 @@ test("rows moved out of their widgets, stripped and rewritten in one task presen
     const rows = widgets.map((widget) => {
       const row = document.createElement("p");
       row.textContent = `Row of ${widget.id}`;
-      mark(row, itemMarks("a", null));
+      mark(row, marked("a", null));
       widget.append(row);
       return row;
     });
@@ -986,7 +1003,7 @@ test("a row moved into wrappers nested in one task tells the places it came from
         ).pipe(Effect.forkScoped({ startImmediately: true }));
       }),
     ),
-    documentContextFor(document),
+    boot.context,
   );
   const unheard = () => walkScope.close();
   adoptRegistry({
@@ -1000,7 +1017,7 @@ test("a row moved into wrappers nested in one task tells the places it came from
     const widget = document.querySelector("#nest");
     const row = document.createElement("p");
     row.textContent = "Row a";
-    mark(row, itemMarks("a", null));
+    mark(row, marked("a", null));
     widget.append(row);
     projectedDatum(widget, "a");
     // What the page held before the move, heard apart from it.
@@ -1106,7 +1123,10 @@ let records = 0;
 const adoptRecords = ({ delivered = true } = {}) => {
   adoptRegistry({
     $layer: { identity: `project-data-records-${++records}` },
-    $modules: { "lf-record": true, "lf-records": true },
+    $modules: {
+      "lf-record": "widgets/lf-record.js",
+      "lf-records": "widgets/lf-records.js",
+    },
     "lf-record": {
       inputs: {
         records: {
@@ -1135,18 +1155,15 @@ const adoptRecords = ({ delivered = true } = {}) => {
         return renderHost(h, (root) =>
           root.children(
             h.div.children(
-              h.p
-                .attrs(
-                  itemMarks(
-                    "label",
-                    origin && {
-                      source: origin.source,
-                      value: valueDigest(h.props.record?.value?.label),
-                    },
-                  ),
-                )
-                .children(h.props.record?.value?.label ?? ""),
-              h.p.attrs(itemMarks("whole", origin)).children("whole"),
+              itemMarks(
+                h.p,
+                "label",
+                origin && {
+                  source: origin.source,
+                  value: valueDigest(h.props.record?.value?.label),
+                },
+              ).children(h.props.record?.value?.label ?? ""),
+              itemMarks(h.p, "whole", origin, { identity: null }).children("whole"),
               h.textarea.key("words"),
             ),
           ),
@@ -1398,7 +1415,7 @@ let rowsRegistered = false;
 const adoptRows = () => {
   adoptRegistry({
     $layer: { identity: "project-data-rows" },
-    $modules: { "lf-rows": true },
+    $modules: { "lf-rows": "widgets/lf-rows.js" },
     "lf-rows": {
       inputs: { rows: { contract: "rows", source: "source", property: "value" } },
     },
@@ -1421,19 +1438,17 @@ const adoptRows = () => {
             h.div.children(
               // Keyed by place, so two rows may carry one datum key.
               (h.props.value?.value?.rows ?? []).map((row, at) =>
-                h.p
+                itemMarks(
+                  h.p,
+                  row.id,
+                  h.props.value?.origin
+                    ? {
+                        source: h.props.value.origin.source,
+                        value: valueDigest(row),
+                      }
+                    : null,
+                )
                   .key(String(at))
-                  .attrs(
-                    itemMarks(
-                      row.id,
-                      h.props.value?.origin
-                        ? {
-                            source: h.props.value.origin.source,
-                            value: valueDigest(row),
-                          }
-                        : null,
-                    ),
-                  )
                   .children(row.text),
               ),
             ),
@@ -1553,7 +1568,7 @@ test("each drawing of a message answers for the rows it draws", async () => {
   const Pressed = UiSchema.TaggedEnum({ Pressed: {} });
   adoptRegistry({
     $layer: { identity: "project-data-drawings" },
-    $modules: { "lf-own-rows": true },
+    $modules: { "lf-own-rows": "widgets/lf-own-rows.js" },
     "lf-own-rows": { inputs: { rows: { contract: "rows", source: "source" } } },
   });
   defineTestWidget(
@@ -1571,8 +1586,10 @@ test("each drawing of a message answers for the rows it draws", async () => {
           root.children(
             h.div.children(
               h.button.on("click", Pressed.Pressed()).children("Alike"),
-              h.p.attrs(itemMarks("a", null)).children("One"),
-              h.p.attrs(itemMarks(alike ? "a" : "b", null)).children("Two"),
+              itemMarks(h.p, "a", null).key("one").children("One"),
+              itemMarks(h.p, alike ? "a" : "b", null)
+                .key("two")
+                .children("Two"),
             ),
           ),
         ),
@@ -1607,7 +1624,7 @@ test("each drawing of a message answers for the rows it draws", async () => {
   Effect.runSync(
     mountRoot(Component.provide(Copies, widgetHostLayer), {}, main, {
       key: "copies",
-    }).pipe(Effect.provideContext(documentContextFor(document)), Scope.provide(scope)),
+    }).pipe(Effect.provideContext(boot.context), Scope.provide(scope)),
   );
   const failed = () =>
     [...main.querySelectorAll("lf-own-rows")].map((widget) =>

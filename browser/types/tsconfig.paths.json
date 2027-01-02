@@ -10,6 +10,9 @@
       "/vendor/markdown-it.esm.js": [
         "../../build/entries/markdown/entry.mjs"
       ],
+      "/vendor/effect-ui-devtools.js": [
+        "../../build/entries/effect-ui-devtools/entry.mjs"
+      ],
       "/vendor/photoswipe.esm.js": [
         "../../build/entries/photoswipe/entry.mjs"
       ],
@@ -17,7 +20,7 @@
         "../../build/entries/rrweb/record.ts"
       ],
       "/vendor/rrweb-replay.esm.js": [
-        "../../build/entries/rrweb/replay.ts"
+        "../../build/entries/rrweb/player.ts"
       ],
       "/vendor/pele.esm.js": [
         "../../build/entries/pele/entry.mjs"

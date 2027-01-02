@@ -30,6 +30,7 @@
    holds one action for each rather than one page-wide answer. */
 
 import { fitsRun } from "../readings/landing-scroll.js";
+import { windowHoldsCard } from "../readings/content-layout.js";
 import { offFlow } from "../readings/off-flow.js";
 import { elementById, followDrawn, PageWalk } from "../readings/passages.js";
 import { landingBand, shownBox } from "../dom/geometry.js";
@@ -409,14 +410,13 @@ export function createQuestionArrival({
     // press moves the page is `alreadyArrived`'s answer, and travel's departure owns what follows
     // from it: clearing a surface that hides the question, and whether the press is a departure. It runs before the
     // focus lands, since focus sent behind a covering surface is sent back into it.
-    // A thread question in the floating panel arrives centered in that region, a step
-    // as every arrival at a stop the user wasn't on is (records/history.js,
-    // `prepareNavigationStep`). One in a thread's
-    // card, which stands fixed over the page by the thread's words where no scroll of
-    // the boxes around the question moves it, lands as an arrival at the thread
-    // does (records/thread/placement.js, `threadLanding`). Which box either travel moves is the
-    // travel's own question (enclosingScroller) rather than a second one asked here.
-    // A context other than the widget itself is the group the author declared round it.
+    // A thread question in chrome arrives through its thread's landing
+    // (records/thread/placement.js, `threadLanding`), scrolling both the widget inside the
+    // thread surface and the thread's passage on the page (`center` for a margin card,
+    // `start` on a phone panel, `nearest` on a wide-window panel). A thread with no page
+    // passage falls back to centering the widget in its panel. Which box either travel
+    // moves is the travel's own question (enclosingScroller) rather than a second one asked
+    // here. A context other than the widget itself is the group the author declared round it.
     const inGroup = next.source.id !== next.prompt.target;
     const destination = () => {
       const {
@@ -427,8 +427,12 @@ export function createQuestionArrival({
       // A widget is arrived at once its source is drawn.
       if (!target || !source) return null;
       if (inChrome(target)) {
-        const landing =
-          next.thread && offFlow(target) ? threadLanding(next.thread, target) : null;
+        const block = offFlow(target)
+          ? "center"
+          : !windowHoldsCard()
+            ? "start"
+            : "nearest";
+        const landing = next.thread ? threadLanding(next.thread, target, block) : null;
         return { target, source, box: null, region: null, landing };
       }
       return {
@@ -503,7 +507,7 @@ export function createQuestionArrival({
               : [],
         };
       },
-      { intent: mayArrive, departure: within ? null : departure },
+      { intent: mayArrive, departure: within ? null : departure, thread: next.thread },
     );
     return arrived;
   }
@@ -576,9 +580,9 @@ export const stampQuestionHere = Layer.effectDiscard(
           paintLocation(null);
         }),
     );
-    yield* Stream.runForEach(walk.changes, () => Effect.sync(stamp)).pipe(
-      Effect.forkScoped({ startImmediately: true }),
-    );
+    yield* Stream.runForEach(walk.changes, () =>
+      Effect.sync(() => here && stamp()),
+    ).pipe(Effect.forkScoped({ startImmediately: true }));
     yield* Effect.acquireRelease(
       Effect.sync(() => window.addEventListener("resize", stamp, { passive: true })),
       () => Effect.sync(() => window.removeEventListener("resize", stamp)),

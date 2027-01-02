@@ -342,7 +342,7 @@ const testCommentAndTurnLifecycles = Effect.fnUntraced(function* ({
   yield* taskDone(pStart, pageTaskId);
   yield* cmdClose(pStart);
 
-  // 4. Thread widget move + user reply share one start & reply; hosted turn ends over own start.
+  // 4. Thread widget move + user reply share one start & reply; hosted turn ends over a task's start, not a message's.
   const pShare = yield* initPage(path.join(dir, "share"), BASE_PAGE);
   yield* claimSession(pShare, { id: "s1", harness: "pi" });
   const threadAsked = yield* appendEvent(pShare, {
@@ -392,7 +392,10 @@ const testCommentAndTurnLifecycles = Effect.fnUntraced(function* ({
       });
       yield* startItem(pHost, t.id, "Landing it", sidH, "Claude");
     }
-    assert.strictEqual(yield* hook("codex", "Stop", sidH), "");
+    // Nothing outlasts a hosted turn, so its own start doesn't put the answer off.
+    const stopped = yield* hook("codex", "Stop", sidH);
+    if (started === "task") assert.strictEqual(stopped, "");
+    else assert.include(stopped, "1 acknowledged user update with no answer");
   }
 });
 
@@ -437,9 +440,11 @@ const testPagePickSettlementMatrix = Effect.fnUntraced(function* ({
   const [b0] = (yield* receiveLatest(p1, "s1"))!.batches;
   assert.deepStrictEqual([b0!.events[0]!["id"], edit["attention"]], [edit.id, false]);
   assert.isTrue(
-    Object.values(b0!.handling).some((t) =>
-      t.includes("`leaf task status <page> <event-id> done`"),
-    ),
+    (
+      b0!.events.find((e) => e["id"] === picked.id)![
+        "handling"
+      ] as ReadonlyArray<string>
+    ).some((t) => t.includes("`leaf task status <page> <event-id> done`")),
   );
 
   const owes1 = `\`leaf task status ${p1} ${picked.id} done\``;
@@ -1065,12 +1070,7 @@ describe("agents/stop-guard", () => {
             } else {
               const envObj = inlineDelivery(reason)![0];
               const reread = yield* delivery.readDelivery(String(envObj["id"]));
-              assert.deepStrictEqual(envObj, {
-                ...presented({
-                  id: reread.id,
-                  batches: reread.batches.map((b) => ({ ...b })),
-                }),
-              });
+              assert.deepStrictEqual(envObj, presented(reread));
               assert.notStrictEqual(envObj["id"], originalId);
               const ev0 = (
                 envObj["batches"] as ReadonlyArray<{

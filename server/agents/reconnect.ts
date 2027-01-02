@@ -27,6 +27,7 @@ import { PageServices } from "../serving/service-record";
 import { isRunningLeaf } from "../source/layer";
 import { RevisionCache } from "../source/revisions";
 import {
+  VIEWER_LOCK,
   canonicalPath,
   initialized,
   isPermissionDenied,
@@ -111,17 +112,13 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
         ChildProcessSpawner.ChildProcessSpawner,
       );
       const fs = yield* FileSystem.FileSystem;
+      const fileLock = yield* FileLock;
       const pathService = yield* Path.Path;
       const sessions = yield* Sessions;
       const harnesses = yield* Harnesses;
       const claims = yield* Claims;
       const pageServices = yield* PageServices;
       const serverControl = yield* ServerControl;
-
-      const openNow = ({ claim, session }: ResolvedClaim) => {
-        const holder = harnesses.fromClaim(claim, session);
-        return holder === null ? Effect.succeed(false) : harnesses.sessionOpen(holder);
-      };
 
       const toServe: ReconnectService["toServe"] = Effect.fn("Reconnect.toServe")(
         function* (harness) {
@@ -162,6 +159,10 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
             const canonical = yield* canonicalPath(pageDir);
             const running = yield* pageServices.runningServer(canonical);
             if (running === undefined) return false;
+            // A move reloads the page under whoever is reading it, so it waits until no
+            // tab shows the page (`session-lifetime.md`, "Which Leaf runs a session").
+            if (yield* fileLock.probeHeld(pathService.join(canonical, VIEWER_LOCK)))
+              return false;
 
             const current = yield* isRunningLeaf(running.runtime);
             if (current) return false;
@@ -385,15 +386,17 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
           const ended =
             Equal.equals(now.session?.owner, owner) ||
             !(yield* claims.isActive(now)) ||
-            !(yield* openNow(now));
+            !(yield* claims.sessionOpen(now));
           if (!ended) continue;
           const { cwd, id } = now.claim;
           yield* claims.prepare(harness, page, options?.directory ?? cwd).pipe(
             Effect.flatMap((claim) =>
               claimFrom({ ...harness, session: id }, page, claim),
             ),
-            Effect.catch(() =>
-              Effect.sync(() => untaken.push(agentFindings.serverDown(page))),
+            Effect.catch((err) =>
+              Effect.sync(() =>
+                untaken.push(agentFindings.notTakenUp(page, errorMessage(err))),
+              ),
             ),
           );
         }
@@ -404,9 +407,13 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
             options?.startedMs !== undefined
               ? remainingFrom(options.startedMs, yield* Clock.currentTimeMillis)
               : undefined;
-          yield* serverControl
-            .revive(pageDir, harness, { deadline })
-            .pipe(Effect.ignore);
+          yield* renewLayer(pageDir, harness, { deadline }).pipe(
+            Effect.tap((unready) => {
+              if (unready !== null) untaken.push(unready);
+              return serverControl.revive(pageDir, harness, { deadline });
+            }),
+            Effect.ignore,
+          );
         }
         return untaken;
       }, provide);

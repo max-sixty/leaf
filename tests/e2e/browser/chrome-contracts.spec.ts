@@ -286,10 +286,13 @@ async function openKeepRootsDraft(page: Page, serve: ServeFixture): Promise<Loca
   return pageComment(page);
 }
 
-/** Read caret bottom, clip room, and caret/text ink inside a closed `leaf-text` shadow root. */
+/** Read caret bottom, the clip's room past the caret and past the line's end (`hang`), a
+ *  space's width, and caret/text ink inside a closed `leaf-text` shadow root. */
 function readCaretMetrics(field: Locator): Promise<{
   readonly bottom: number;
   readonly room: number;
+  readonly hang: number;
+  readonly space: number;
   readonly ink: readonly [string, string];
 }> {
   return field.evaluate((box) => {
@@ -322,9 +325,13 @@ function readCaretMetrics(field: Locator): Promise<{
       }
     }
     const holder = (at.nodeType === Node.TEXT_NODE ? at.parentElement : at) as Element;
+    const ruler = document.createElement("canvas").getContext("2d")!;
+    ruler.font = getComputedStyle(holder).font;
     return {
       bottom: rect.bottom,
       room: clip - rect.right,
+      hang: clip - holder.closest(".cm-line")!.getBoundingClientRect().right,
+      space: ruler.measureText(" ").width,
       ink: [
         getComputedStyle(holder).caretColor,
         getComputedStyle(holder.closest(".cm-content")!).color,
@@ -546,6 +553,10 @@ test("a title a page script writes stands behind the count", async ({
   await expect(page.locator("#go-no")).not.toHaveAttribute("selected", "");
   await expect(page).toHaveTitle("(1) One");
   expect(await chromeContracts.call("pageName", page)).toBe("One");
+  await page.evaluate(() => {
+    document.title = "One";
+  });
+  await expect(page).toHaveTitle("(1) One");
 });
 
 for (const scheme of ["light", "dark"] as const) {
@@ -1377,14 +1388,11 @@ test(
       await rendered(page);
       await page.keyboard.press("Backspace");
       await rendered(page);
-      expect((await readCaretMetrics(field)).room).toBeGreaterThanOrEqual(1);
-
-      await resized(page, 346, 900);
-      await page.keyboard.press("ControlOrMeta+a");
-      await page.keyboard.insertText("this is a nice feature; is it in leaf, or you");
-      await pressKeys(page, "Space", "ArrowLeft");
-      await rendered(page);
-      expect((await readCaretMetrics(field)).room).toBeGreaterThanOrEqual(1);
+      const { room, hang, space } = await readCaretMetrics(field);
+      expect(room).toBeGreaterThanOrEqual(1);
+      // Firefox paints the caret after a space that hangs past a full line, though a
+      // range there reads as standing at the line's end, so this reads the room itself.
+      expect(hang, "room for a space and the caret").toBeGreaterThanOrEqual(space + 1);
     });
 
     await test.step("the caret after a list bullet is drawn", async () => {
@@ -1401,6 +1409,25 @@ test(
       [caret, words] = (await readCaretMetrics(field)).ink;
       expect(caret).toBe(words);
     });
+  },
+);
+
+// A rewrite keeps the least room at its lines' end of any comment box.
+test(
+  "a table too wide for a rewrite doesn't scroll it sideways",
+  { tag: "@firefox" },
+  async ({ page, serve }) => {
+    const served = await serve(leafPage("Wide table", "<p>A passage.</p>"));
+    const thread = await appendComment(served, "A few words.");
+    await openPage(page, served.url);
+    const view = await openPanelThread(page, thread);
+    await view.locator(".lf-msg-text").dblclick();
+    const rewrite = view.locator(".lf-msg-editor leaf-text");
+    await expect(rewrite).toBeFocused();
+    const row = `| ${Array(9).fill("internationalization").join(" | ")} |`;
+    await writeField(rewrite, `${row}\n${"|---".repeat(9)}|\n${row}`);
+    await rendered(page);
+    expect(await rewrite.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
   },
 );
 
@@ -3709,7 +3736,8 @@ test("a draft draws what its message shows for the source", async ({ page, serve
     );
   const message = view.locator(".lf-msg-text").first();
   const sent = await readWordsAndRules(message, words, false);
-  expect(sent["foxtrot"]!.x).toBeGreaterThan(sent["alpha"]!.x);
+  // The spaces a line starts with are dropped.
+  expectNear(sent["foxtrot"]!.x, sent["alpha"]!.x, 0.5);
   const sentWords = await readShownWords(message, false);
   const box = page.locator('.lf-fp-field leaf-text[name="reply"]');
   await writeField(box, SPELLED);
@@ -4168,54 +4196,4 @@ test("typed marks end a pasted fence, and the arrows add nothing", async ({
     ["```", true],
     ["is it admin?", false],
   ]);
-});
-
-test("words on a fence's opening line show in the draft and the message", async ({
-  page,
-  serve,
-}) => {
-  const field = await openKeepRootsDraft(page, serve);
-  await writeField(field, "```Read access to code\n    Read and write");
-  await field.evaluate((box) => {
-    const el = box as HTMLTextAreaElement;
-    el.setSelectionRange(el.value.length, el.value.length);
-  });
-  await rendered(page);
-  expect(
-    await field.evaluate((box) =>
-      [
-        ...(window as ChromeTestWindow)
-          .__lfRoots!.get(box)!
-          .querySelectorAll(".cm-line"),
-      ].map((line) => {
-        const copy = line.cloneNode(true) as Element;
-        copy.querySelectorAll(".lf-md-unseen").forEach((node) => node.remove());
-        return copy.textContent;
-      }),
-    ),
-  ).toEqual(["Read access to code", "    Read and write"]);
-
-  const [one, two, padding] = await field.evaluate((box) => {
-    const [first, second] = (window as ChromeTestWindow)
-      .__lfRoots!.get(box)!
-      .querySelectorAll(".cm-line");
-    const leftOf = (line: Element) => {
-      const range = document.createRange();
-      const node = document.createTreeWalker(line, NodeFilter.SHOW_TEXT).nextNode()!;
-      range.setStart(node, 0);
-      range.setEnd(node, 1);
-      return range.getBoundingClientRect().left;
-    };
-    return [
-      leftOf(first!),
-      leftOf(second!),
-      parseFloat(getComputedStyle(first!).paddingBlockStart),
-    ] as const;
-  });
-  expectNear(one, two, 0.5);
-  expect(padding).toBeGreaterThan(0);
-  await sending(page, "Read access to code", () => page.keyboard.press("Enter"));
-  await expect(page.locator(".lf-msg-body pre code").last()).toHaveText(
-    "Read access to code\n    Read and write\n",
-  );
 });

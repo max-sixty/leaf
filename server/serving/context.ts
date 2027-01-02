@@ -11,6 +11,7 @@ import {
   Result,
   Schema,
   type SchemaAST,
+  type Scope,
   Stream,
 } from "effect";
 import { type Headers, HttpServerRequest, HttpServerResponse } from "effect/http";
@@ -46,6 +47,8 @@ export interface PageRequestContext {
   readonly runScript?: RunScript | undefined;
   /** Says that a browser is still there, for a response that outlasts its request. */
   readonly noteRequest?: Effect.Effect<void> | undefined;
+  /** Holds `viewer.lock` for its scope, on a request from a tab to this machine's server. */
+  readonly holdViewer?: Effect.Effect<void, never, Scope.Scope> | undefined;
   readonly noteEventFindings: ((codes: ReadonlyArray<string>) => void) | undefined;
   readonly extraHead?: string | undefined;
   readonly assetRoot?:
@@ -61,6 +64,14 @@ export interface PageRequestContext {
 export class PageRequest extends Context.Service<PageRequest, PageRequestContext>()(
   "leaf/server/serving/PageRequest",
 ) {}
+
+/** Whether a browser opening a tab, or a frame, sent the request. */
+export const requestOpensTab = ({
+  method,
+  headers,
+}: HttpServerRequest.HttpServerRequest): boolean =>
+  (method === "GET" || method === "HEAD") &&
+  (headers["accept"] ?? "").includes("text/html");
 
 // --- JSON response & early-rejection helpers ---
 

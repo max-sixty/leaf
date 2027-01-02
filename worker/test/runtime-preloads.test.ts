@@ -62,9 +62,11 @@ it("bundles each document's static graph without fetching optional modules or ch
         JSON.stringify({
           $modules: {
             "lf-used": "widgets/lf-used.js",
+            "lf-page": "page/widgets/lf-page.js",
             "lf-unused": "widgets/lf-unused.js",
           },
           "lf-used": { content: "empty" },
+          "lf-page": { content: "empty" },
           "lf-unused": { content: "empty" },
         }),
       );
@@ -102,6 +104,8 @@ it("bundles each document's static graph without fetching optional modules or ch
         ),
         "widgets/lf-used.js":
           'import "../runtime/bundle-common.js"; import "/vendor/widget.js"; export const optional = () => import("../runtime/optional.js");',
+        "widgets/lf-page.js": `export * from "${root}/page/widgets/lf-page.js"; export { default } from "${root}/page/widgets/lf-page.js";`,
+        "page/widgets/lf-page.js": "export const pageWidget = 1; export default {};",
         "vendor/widget.js": "export const widget = 1;",
         "page/app.mjs": 'export * from "./state.js";',
         "page/state.js":
@@ -121,13 +125,14 @@ it("bundles each document's static graph without fetching optional modules or ch
         "/vendor/": `${root}/vendor/`,
         "/widgets/": `${root}/widgets/`,
       };
-      const body = revision === 2 ? "<lf-used>Study</lf-used>" : "Study";
+      const body =
+        revision === 2 ? "<lf-used>Study</lf-used><lf-page></lf-page>" : "Study";
       // The first revision presents its own annotations, so it never loads the overlay.
       const annotations = revision === 1 ? ' data-annotations="page"' : "";
       const authored = `<script>const mapMarker = '<script type="importmap" data-lf-runtime>'; const hintLiteral = '<link rel="modulepreload" href="${root}/leaf.js" data-lf-runtime>';</script>`;
       const importMap = `<script type="importmap" data-lf-runtime>${JSON.stringify({ imports })}</script>`;
       const prefix = `<!DOCTYPE html><html><!--${importMap}--><head>${authored}<link rel="stylesheet" href="${root}/leaf.css" data-lf-runtime><script type="application/json" data-lf-preload-urls data-lf-runtime>${JSON.stringify([["chrome", `${root}/runtime/chrome.css`]])}</script>${importMap}`;
-      const source = `${prefix}<script data-lf-runtime data-lf-probe="${root}/registry.json">throw new Error("never execute authored scripts during the build");</script><script type="module" src="${root}/leaf.js" data-lf-runtime></script></head><body${annotations}><template id="lf-source">${body}<template><lf-unused></lf-unused></template></template></body></html>`;
+      const source = `${prefix}<script data-lf-runtime data-lf-entry="${root}/leaf.js" data-lf-probe="${root}/registry.json">throw new Error("never execute authored scripts during the build");</script><script type="module" data-lf-runtime>import { boot } from "${root}/leaf.js"; boot(null);</script></head><body${annotations}><template id="lf-source">${body}<template><lf-unused></lf-unused></template></template></body></html>`;
       const insertion = prefix.length;
       const shared = join(directory, `shared-${revision}.html`);
       await writeFile(shared, source);
@@ -180,6 +185,7 @@ it("bundles each document's static graph without fetching optional modules or ch
               ? [
                   `${root}/runtime/annotations/annotation-overlay/index.js`,
                   `${root}/widgets/lf-used.js`,
+                  `${root}/page/widgets/lf-page.js`,
                   `${root}/vendor/widget.js`,
                 ]
               : []),

@@ -39,6 +39,7 @@
 }
 :where(.lf-ui-face) {
   color: var(--lf-ink);
+  accent-color: var(--lf-accent);
 }
 /* On a touch screen, a field the user types in takes the input text minimum (tokens.css,
    `--lf-input-text-min`) as its default size, since iOS Safari zooms the page onto a

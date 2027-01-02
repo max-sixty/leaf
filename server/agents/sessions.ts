@@ -31,6 +31,7 @@ import {
   isAbsentError,
   isPermissionDenied,
   KERNEL_PROTOCOL,
+  protocolOrder,
   pluginRoot,
 } from "../storage/files";
 import { type LockedRecordError, pageExists } from "../storage/records";
@@ -82,6 +83,11 @@ export const isTurnClosed = (
   record !== undefined &&
   record.turn.kind === "closed" &&
   (turnId === undefined || record.turn.id === turnId);
+
+/** Whether `record`'s latest turn closed cut short, by the user's interrupt or a request
+ *  that failed. */
+export const isTurnCut = (record: SessionLifecycle | null | undefined): boolean =>
+  record?.turn.kind === "closed" && record.turn.cut === true;
 
 /** How long a wake may take to open its turn before the session may be woken again. */
 export const SUCCESSOR_SECONDS = 5;
@@ -177,12 +183,27 @@ const openedSince = (record: SessionLifecycle, at: DateTime.Utc): boolean => {
   return opened !== null && DateTime.isGreaterThan(opened, at);
 };
 
-const closedTurnFor = (turn: TurnState, at: DateTime.Utc): TurnState =>
+const closedTurnFor = (
+  turn: TurnState,
+  at: DateTime.Utc,
+): Extract<TurnState, { kind: "closed" }> =>
   turn.kind === "closed"
     ? turn
     : turn.kind === "open"
       ? { kind: "closed", id: turn.id, openedAt: turn.openedAt, closedAt: at }
       : { kind: "closed", id: null, openedAt: null, closedAt: at };
+
+/** `record` as its process leaves it: what that process had started has stopped. */
+const leftByProcess = (record: SessionLifecycle, at: DateTime.Utc) => ({
+  ...record,
+  beganAt: at,
+  turn: {
+    kind: "closed" as const,
+    id: null,
+    openedAt: record.turn.kind === "unstarted" ? null : record.turn.openedAt,
+    closedAt: at,
+  },
+});
 
 /** Fields that survive a session restart (`endHarnessInstance` and claimed `endSession`). */
 const preservePersistentState = (state: SessionState): SessionState => ({
@@ -191,6 +212,7 @@ const preservePersistentState = (state: SessionState): SessionState => ({
   endpointAskedPid: state.endpointAskedPid,
   t3CliPath: state.t3CliPath,
   movedPages: state.movedPages,
+  wokenByPage: state.wokenByPage,
 });
 
 const hasStateFields = (state: SessionState): boolean =>
@@ -288,6 +310,7 @@ export interface SessionsService {
       readonly turnId?: string | undefined;
       readonly expected?: SessionStamp | null | undefined;
       readonly endedAt?: DateTime.Utc | undefined;
+      readonly cut?: boolean | undefined;
     },
   ) => Effect.Effect<boolean, LockedRecordError>;
   readonly endSession: (sessionId: string) => Effect.Effect<void, LockedRecordError>;
@@ -296,6 +319,8 @@ export interface SessionsService {
     options?: {
       readonly endedAt?: DateTime.Utc | undefined;
       readonly owner?: SessionOwner | undefined;
+      /** Where the harness has its saved conversation as it ends. */
+      readonly transcriptPath?: string | undefined;
     },
   ) => Effect.Effect<void, LockedRecordError>;
   readonly takeUp: (
@@ -343,10 +368,11 @@ export interface SessionsService {
     sessionId: string,
     transcriptPath?: string,
   ) => Effect.Effect<SessionLifecycle | null, LockedRecordError>;
-  /** Keep where the harness says it saves the session's conversation. */
+  /** Keep where the harness says it saves the session's conversation and runs it. */
   readonly recordTranscript: (
     expected: SessionLifecycle | null,
     transcriptPath: string | null | undefined,
+    folder?: string | null,
   ) => Effect.Effect<SessionLifecycle | null, LockedRecordError>;
   /** The file whose changes are the session's prompts, stops and end. */
   readonly lifecycleFile: (sessionId: string) => string;
@@ -516,6 +542,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
           readonly turnId?: string | undefined;
           readonly running: boolean;
           readonly observedAt?: DateTime.Utc | undefined;
+          readonly cut?: boolean | undefined;
         },
       ): Effect.Effect<SessionLifecycle | null, PlatformError.PlatformError> =>
         Effect.gen(function* () {
@@ -559,7 +586,10 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
           return yield* writeLifecycleLocked(
             {
               ...record,
-              turn: closedTurnFor(record.turn, at),
+              turn: {
+                ...closedTurnFor(record.turn, at),
+                ...(options.cut && { cut: true as const }),
+              },
             },
             nextRevision,
           );
@@ -596,6 +626,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
                 ...(record?.transcriptPath !== undefined
                   ? { transcriptPath: record.transcriptPath }
                   : {}),
+                ...(record?.folder !== undefined ? { folder: record.folder } : {}),
                 turn: { kind: "open", id: randomHex(8), openedAt: opened },
               },
               reopened ? record.revision + 1 : 1,
@@ -723,6 +754,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
           readonly turnId?: string | undefined;
           readonly expected?: SessionStamp | null | undefined;
           readonly endedAt?: DateTime.Utc | undefined;
+          readonly cut?: boolean | undefined;
         },
       ): Effect.fn.Return<boolean, LockedRecordError> {
         return yield* withSessionLock(sessionId, () =>
@@ -744,6 +776,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
             const updated = yield* advanceTurnLocked(sessionId, {
               turnId: options?.turnId,
               running: false,
+              cut: options?.cut,
             });
             return updated !== null;
           }),
@@ -778,6 +811,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
         options?: {
           readonly endedAt?: DateTime.Utc | undefined;
           readonly owner?: SessionOwner | undefined;
+          readonly transcriptPath?: string | undefined;
         },
       ): Effect.fn.Return<void, LockedRecordError> {
         if (!sessionId || (yield* sessionEntries(sessionId)).length === 0) {
@@ -803,13 +837,14 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
                 ? yield* hasExistingClaim(sessionId)
                 : record?.owner.kind !== "unowned" && record?.owner.kind !== "pid";
             if (record !== null && outlives) {
+              const at = yield* DateTime.now;
               yield* writeLifecycleLocked({
-                ...record,
-                owner:
-                  record.owner.kind === "conversation"
-                    ? { kind: "conversation" }
-                    : record.owner,
-                turn: closedTurnFor(record.turn, yield* DateTime.now),
+                ...(record.owner.kind === "conversation"
+                  ? { ...leftByProcess(record, at), owner: { kind: "conversation" } }
+                  : { ...record, turn: closedTurnFor(record.turn, at) }),
+                ...(options?.transcriptPath
+                  ? { transcriptPath: options.transcriptPath }
+                  : {}),
               });
               yield* pruneStateForRestartLocked(sessionId);
               return;
@@ -836,17 +871,9 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
             const now = yield* DateTime.now;
             yield* pruneStateForRestartLocked(over.id);
             return yield* writeLifecycleLocked({
-              ...current,
+              ...leftByProcess(current, now),
               owner,
               endedAt: null,
-              beganAt: now,
-              turn: {
-                kind: "closed",
-                id: null,
-                openedAt:
-                  current.turn.kind === "unstarted" ? null : current.turn.openedAt,
-                closedAt: now,
-              },
             });
           }),
         );
@@ -935,7 +962,9 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
         const currentRoot = yield* pluginRoot();
         if (hookRoot === currentRoot) return undefined;
         const proto = yield* installedProtocol(hookRoot);
-        return proto !== undefined && proto < KERNEL_PROTOCOL ? hookRoot : undefined;
+        return proto !== undefined && protocolOrder(proto, KERNEL_PROTOCOL) < 0
+          ? hookRoot
+          : undefined;
       }, withFsPath);
 
       const notePointed = Effect.fn("Sessions.notePointed")(function* (
@@ -1076,19 +1105,20 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
       const recordTranscript = Effect.fn("Sessions.recordTranscript")(function* (
         expected: SessionLifecycle | null,
         transcriptPath: string | null | undefined,
+        folder?: string | null,
       ): Effect.fn.Return<SessionLifecycle | null, LockedRecordError> {
-        if (
-          !isSessionLive(expected) ||
-          !transcriptPath ||
-          expected.transcriptPath === transcriptPath
-        ) {
-          return expected;
-        }
+        if (!isSessionLive(expected)) return expected;
+        const saved = {
+          ...expected,
+          ...(transcriptPath ? { transcriptPath } : {}),
+          ...(folder ? { folder } : {}),
+        };
+        if (Equal.equals(saved, expected)) return expected;
         return yield* withSessionLock(expected.id, () =>
           Effect.gen(function* () {
             const current = yield* readLifecycle(expected.id);
             return current !== null && sameSessionStamp(current, expected)
-              ? yield* writeLifecycleLocked({ ...current, transcriptPath })
+              ? yield* writeLifecycleLocked(saved)
               : expected;
           }),
         );
@@ -1164,6 +1194,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
                 turnId: parsed.turn,
                 running: false,
                 observedAt: parsed.closedAt,
+                cut: parsed.cut,
               });
             }
             return current;

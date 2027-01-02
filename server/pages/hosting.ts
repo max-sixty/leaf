@@ -52,7 +52,6 @@ import { randomHex, shellQuote } from "../platform/util";
 import { withActivatedPage } from "../records/activation";
 import { answerCommand, blockingAnswers, workLists } from "../records/activity";
 import { writeRefusal } from "../records/admission";
-import type { ServedReading } from "../serving/served-state";
 import { pressCommand } from "./packages";
 import { renewForCommand } from "./renewal";
 import { acknowledged, readEvents, unacknowledged } from "../records/events";
@@ -62,13 +61,15 @@ import { acceptEvent, type RunScript } from "../serving/event-endpoint";
 import { startHandoffPass } from "../serving/handoff";
 import { recordServerExit, watchServiceLifetime } from "../serving/lifetime";
 import { startListingPublisher } from "../serving/listing-publisher";
+import { IDLE_LOOK_INTERVAL } from "../serving/page-inputs";
+import { surroundingsNoter } from "../serving/surroundings";
 import {
   type PageRouteServices,
   type PageServerHandle,
   judgePage,
   startPageServer,
 } from "../serving/page-server";
-import { ServingRuntime, type ServingResource } from "../serving/runtime";
+import { ServingRuntime } from "../serving/runtime";
 import {
   PageServices,
   SERVICE,
@@ -679,7 +680,14 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
     const pageServices = yield* PageServices;
     const sessions = yield* Sessions;
     const harnesses = yield* Harnesses;
+    const claims = yield* Claims;
     const delivery = yield* Delivery;
+    const noteDeps = yield* Effect.context<
+      | FileSystem.FileSystem
+      | Path.Path
+      | FileLock
+      | ChildProcessSpawner.ChildProcessSpawner
+    >();
     const watchDeps = yield* Effect.context<
       Scope.Scope | FileSystem.FileSystem | Path.Path | FileLock | PageServices | Claims
     >();
@@ -711,9 +719,6 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
               onFailure: (code, detail) => failed(`exit ${code}. ${detail}`.trim()),
             }),
           ),
-        ),
-        Effect.flatMap((started) =>
-          started ? Effect.void : failed(`${run.script} couldn't be started`),
         ),
         Effect.catch((error) => failed(errorMessage(error))),
         Effect.provideContext(pressDeps),
@@ -875,11 +880,16 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
       const handoff = yield* startHandoffPass({ pageDir: canonicalDir }).pipe(
         Scope.provide(serverScope),
       );
+      const note = yield* surroundingsNoter(canonicalDir);
       yield* startListingPublisher({
         pageDir: canonicalDir,
         serverId: bound.serverId,
         url: bound.url,
-        readListing: bound.source.pageListing,
+        // Noted beside the publisher, so that neighbors never wait on Git.
+        readListing: bound.source.pageListing.pipe(
+          Effect.tap((read) => Effect.forkIn(note(read), serverScope)),
+          Effect.provideContext(noteDeps),
+        ),
         onMoved: handoff.notifyMoved,
         onFileChange: bound.source.watchChanges,
       }).pipe(Scope.provide(serverScope));
@@ -905,6 +915,13 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
       scope,
     );
 
+    // Starting leaves code that won't run again, which the engine otherwise keeps for as
+    // long as the server runs. Deprecated in Bun, whose `gc` doesn't free it.
+    yield* Effect.sleep(IDLE_LOOK_INTERVAL).pipe(
+      Effect.andThen(Effect.sync(() => Bun.shrink())),
+      Effect.forkIn(scope),
+    );
+
     const sigExitOpt = yield* Effect.serviceOption(SignalExit);
 
     // A start that comes while this server closes finds none running, and replaces it.
@@ -922,12 +939,7 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
       handle.awaitShutdown.pipe(Effect.as("shutdown")),
       watchServiceLifetime(canonicalDir, handle.serverId, {
         lastRequestAt: handle.lastRequestAt,
-        sessionOpen: ({ claim, session }) => {
-          const harness = harnesses.fromClaim(claim, session);
-          return harness === null
-            ? Effect.succeed(true)
-            : harnesses.sessionOpen(harness);
-        },
+        sessionOpen: claims.sessionOpen,
       }),
     ).pipe(
       Effect.tap((reason) => end(0, reason)),
@@ -1402,10 +1414,8 @@ export const startTemporaryPageServer = Effect.fn("hosting.startTemporaryPageSer
       readonly host?: string | undefined;
       readonly port?: number | undefined;
       readonly token?: string | undefined;
-      readonly publication?: ServedReading["publication"] | undefined;
       readonly watchCaller?: boolean | undefined;
       readonly extraHead?: string | undefined;
-      readonly extraResources?: ReadonlyMap<string, ServingResource> | undefined;
     },
   ): Effect.fn.Return<
     PageServerHandle,
@@ -1424,9 +1434,7 @@ export const startTemporaryPageServer = Effect.fn("hosting.startTemporaryPageSer
       bindHost: "127.0.0.1",
       port: options?.port ?? 0,
       token: options?.token,
-      publication: options?.publication,
       extraHead: options?.extraHead,
-      extraResources: options?.extraResources,
     }).pipe(
       Effect.mapError((err) =>
         err._tag === "ServeError"

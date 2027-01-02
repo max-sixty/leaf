@@ -14,7 +14,13 @@ import {
 import { actingOn } from "../platform/command-result";
 import { FileLockError } from "../platform/file-lock";
 import { errorCode, fileStamp, fsyncDirectories, homeDir } from "../platform/fs-ops";
-import { KERNEL_PROTOCOL, SERVER_LOCK, WAITER_LOCK } from "../platform/leases";
+import {
+  KERNEL_PROTOCOL,
+  protocolOrder,
+  SERVER_LOCK,
+  VIEWER_LOCK,
+  WAITER_LOCK,
+} from "../platform/leases";
 import { pluginRoot } from "../platform/plugin-root";
 import { RefusedError } from "../platform/refusals";
 import { getOrInsert } from "../platform/util";
@@ -26,6 +32,7 @@ export const OBSERVATIONS_FILE = "observations.jsonl";
 export const OBSERVATIONS_ARCHIVE_DIR = "observations";
 export const REVISIONS_DIR = "revisions";
 export const DATA_DIR = "data";
+export const EARLIER_DATA_DIR = "earlier-data";
 export const FILE_BINDINGS_FILE = "files.json";
 export const READER_FILE = "reader.json";
 export const DRAFTS_FILE = "drafts.json";
@@ -33,12 +40,12 @@ export const DRAFTS_LOCK = "drafts.lock";
 export const PACKAGES_DIR = "package-copies";
 export const STAGED_NAME_RE = /^\.leaf-[A-Za-z0-9._-]+$/;
 
-export { KERNEL_PROTOCOL, SERVER_LOCK, WAITER_LOCK };
+export { KERNEL_PROTOCOL, protocolOrder, SERVER_LOCK, VIEWER_LOCK, WAITER_LOCK };
 
 const KernelProtocolSchema = Schema.fromJsonString(
   Schema.Struct({
     $events: Schema.Struct({
-      protocol: Schema.Int,
+      protocol: Schema.String,
     }),
   }),
 );
@@ -46,7 +53,7 @@ const decodeKernelProtocol = Schema.decodeUnknownOption(KernelProtocolSchema);
 
 const installedProtocolCache = new WeakMap<
   FileSystem.FileSystem,
-  Map<string, { readonly stamp: string; readonly protocol: number | undefined }>
+  Map<string, { readonly stamp: string; readonly protocol: string | undefined }>
 >();
 
 /**
@@ -56,7 +63,7 @@ const installedProtocolCache = new WeakMap<
  */
 export const installedProtocol = Effect.fn("files.installedProtocol")(function* (
   rootDir: string,
-): Effect.fn.Return<number | undefined, never, FileSystem.FileSystem | Path.Path> {
+): Effect.fn.Return<string | undefined, never, FileSystem.FileSystem | Path.Path> {
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
   const registryPath = pathService.join(
@@ -94,6 +101,7 @@ export const PAGE_STATE_FILES: ReadonlySet<string> = new Set([
   "drafts.lock",
   "service.json",
   "server.lock",
+  VIEWER_LOCK,
   "preview.json",
 ]);
 
@@ -107,6 +115,7 @@ export const PAGE_WRITTEN: ReadonlySet<string> = new Set([
   "revisions",
   "media",
   DATA_DIR,
+  EARLIER_DATA_DIR,
   "package-copies",
   OBSERVATIONS_ARCHIVE_DIR,
 ]);

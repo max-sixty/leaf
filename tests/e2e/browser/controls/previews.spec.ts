@@ -14,11 +14,13 @@ import {
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
+import { PANEL } from "../../harness/panel.ts";
 import { mediaPath, PANEL_PAGE, solidSvg } from "../../harness/pages.ts";
 import { leafPage, type ServeFixture } from "../../harness/serve.ts";
 import {
   backGesture,
   dwelt,
+  nextControl,
   openPage,
   PREVIEW,
   previewParts,
@@ -29,6 +31,7 @@ import {
   wordPoint,
 } from "../../harness/waits.ts";
 import { CHIPS } from "../navigation/helpers.ts";
+import { markerFor } from "../threads/support.ts";
 
 const controlsPreviews = inPage<typeof ControlsPreviews>(
   "tests/in_page/controls_previews.js",
@@ -261,7 +264,133 @@ test("Escape while typing dismisses a hovered tooltip without losing focus or wo
   await expect(box).toHaveJSProperty("value", "One week is fine");
 });
 
-test("truncated panel rows expand in tooltips while untruncated menu rows and authored titles stay quiet", async ({
+test(
+  "a title shows its words in Leaf's tooltip, and the page still reads the title it wrote",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ browserName, page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Titles",
+        '<p id="lede">The lede.</p>' +
+          '<section title="Outer words"><p id="inside">Inside.</p>' +
+          '<p id="quiet" title="">Quiet.</p>' +
+          '<p><button id="before">Before</button> ' +
+          '<button id="only" title="Settings">⚙</button> ' +
+          '<button id="pencil" title="Edit"><span aria-hidden="true">✎</span></button> ' +
+          '<a id="link" href="#lede" title="Where it opens">The lede</a> ' +
+          '<button id="icon" title="Close\nKeeps your draft"><svg width="16" height="16"></svg></button> ' +
+          '<button id="off" title="Needs a name" disabled>Save</button></p></section>' +
+          '<p style="block-size: 3em"><button id="by-pointer" title="Pointed at">Point</button> ' +
+          '<button id="by-key" title="Tabbed onto">Tab</button></p>' +
+          '<p id="away">Away.</p><div id="host"></div>',
+      ),
+    );
+    await page.clock.install();
+    await openPage(page, served.url);
+    const tip = page.locator(PREVIEW);
+    const at = (id: string) => page.locator(`#${id}`);
+    const rests = async (on: Locator, words: string | null) => {
+      await at("away").hover();
+      await dwelt(page);
+      await expect(tip).toHaveCount(0);
+      await on.hover({ force: true });
+      await dwelt(page);
+      if (words === null) await expect(tip).toHaveCount(0);
+      else await expect(tip).toHaveText(words);
+    };
+
+    await test.step("the innermost title answers, an empty one and a disabled control's included", async () => {
+      await rests(at("inside"), "Outer words");
+      await rests(at("only"), "Settings");
+      await rests(at("quiet"), null);
+      await rests(at("off"), "Needs a name");
+      // A link's card says where it goes, and its title stays quiet beside it.
+      await rests(at("link"), "The lede.");
+      await expect(at("link")).toHaveAttribute("title", "");
+      await at("host").evaluate((host) => {
+        host.attachShadow({ mode: "open" }).innerHTML =
+          '<span title="In the shadow">Shadow</span>';
+      });
+      await rests(at("host").locator("span"), "In the shadow");
+    });
+
+    await test.step("it stands by the pointer on a wide row, and goes as the pointer leaves", async () => {
+      const row = (await at("inside").boundingBox())!;
+      await page.mouse.move(row.x + 20, row.y + 4);
+      await page.mouse.move(row.x + 22, row.y + 4);
+      await dwelt(page);
+      const box = (await tip.boundingBox())!;
+      expect(box.x).toBeLessThan(row.x + 22);
+      expect(box.y + box.height).toBeLessThanOrEqual(row.y);
+      await at("only").hover();
+      await expect(tip).toHaveCount(0);
+      await dwelt(page);
+      await expect(tip).toHaveText("Settings");
+    });
+
+    await test.step("the browser has no title to draw, and a listener keeps the words", async () => {
+      await rests(at("icon"), "CloseKeeps your draft");
+      await expect(at("icon")).toHaveAttribute("title", "");
+      await expect(at("icon")).toHaveAccessibleName("Close Keeps your draft");
+      await rests(at("pencil"), "Edit");
+      await expect(at("pencil")).toHaveAccessibleName("Edit");
+      await rests(at("only"), "Settings");
+      await expect(at("only")).toHaveAccessibleName("⚙");
+      await expect(at("only")).toHaveAccessibleDescription("Settings");
+      await at("away").hover();
+      await expect(at("only")).toHaveAttribute("title", "Settings");
+      await expect(at("only")).not.toHaveAttribute("aria-description");
+      await expect(at("icon")).not.toHaveAttribute("aria-label");
+    });
+
+    await test.step("a Tab shows it too, beside what it lands on, and Escape puts it away", async () => {
+      await at("away").hover();
+      await tabOnto(at("only"));
+      await expect(tip).toHaveText("Settings");
+      await expect(at("only")).toHaveAttribute("title", "Settings");
+      await page.keyboard.press(nextControl(browserName));
+      await expect(tip).toHaveText("Edit");
+      const [pencil, box] = [await at("pencil").boundingBox(), await tip.boundingBox()];
+      expect(box!.x + box!.width / 2).toBeCloseTo(pencil!.x + pencil!.width / 2, 0);
+      await page.keyboard.press("Escape");
+      await expect(tip).toHaveCount(0);
+      await expect(at("pencil")).toBeFocused();
+    });
+
+    await test.step("what the page writes meanwhile shows and stands, and its click reads the title", async () => {
+      await rests(at("only"), "Settings");
+      await at("only").evaluate((node) => node.setAttribute("title", "Preferences"));
+      await expect(tip).toHaveCount(0);
+      await rests(at("only"), "Preferences");
+      await expect(at("only")).toHaveAccessibleDescription("Preferences");
+      await at("only").evaluate((node) => node.removeAttribute("title"));
+      await expect(tip).toHaveCount(0);
+      await at("away").hover();
+      await expect(at("only")).not.toHaveAttribute("title");
+      await at("icon").evaluate((node) =>
+        node.addEventListener("click", () => {
+          document.title = node.getAttribute("title") ?? "";
+        }),
+      );
+      await at("icon").click();
+      await expect(page).toHaveTitle(/Close Keeps your draft/);
+    });
+
+    await test.step("it goes as its element leaves the page", async () => {
+      await at("away").hover();
+      // Their line keeps its height, and the last goes first, so what leaves moves nothing.
+      await tabOnto(at("by-key"));
+      await expect(tip).toHaveText("Tabbed onto");
+      await at("by-key").evaluate((node) => node.remove());
+      await expect(tip).toHaveCount(0);
+      await rests(at("by-pointer"), "Pointed at");
+      await at("by-pointer").evaluate((node) => node.remove());
+      await expect(tip).toHaveCount(0);
+    });
+  },
+);
+
+test("truncated panel rows expand in tooltips while untruncated menu rows stay quiet", async ({
   page,
   serve,
 }) => {
@@ -271,14 +400,7 @@ test("truncated panel rows expand in tooltips while untruncated menu rows and au
       .map((n) => `the ${n} region's sign-off`)
       .join(" and ") +
     "?";
-  const served = await serve(
-    leafPage(
-      "Titles and rows",
-      '<p id="lede">The lede.</p>' +
-        '<p><button id="before">Before</button> ' +
-        '<button id="titled" title="The author\'s words">⚙</button></p>',
-    ),
-  );
+  const served = await serve(leafPage("Rows", '<p id="lede">The lede.</p>'));
   await served.postEvent({
     kind: "comment",
     revision: 1,
@@ -287,17 +409,6 @@ test("truncated panel rows expand in tooltips while untruncated menu rows and au
   });
   await page.clock.install();
   await openPage(page, served.url);
-
-  // Authored `title` stays the browser's and triggers no Leaf tooltip on hover or Tab.
-  const titled = page.locator("#titled");
-  await titled.hover();
-  await dwelt(page);
-  await expect(page.locator(PREVIEW)).toHaveCount(0);
-  await page.mouse.move(2, 2);
-  await tabOnto(titled);
-  await dwelt(page);
-  await expect(page.locator(PREVIEW)).toHaveCount(0);
-  await expect(titled).toHaveAttribute("title", "The author's words");
 
   // Truncated work-line row shows its whole text; untruncated menu row shows no tooltip.
   await page.locator(".lf-fp-icon").click();
@@ -510,6 +621,99 @@ test("overlapping passages list their threads in reading order and click opens t
   );
 });
 
+// A comment inside another, and a second on the same words, so one marker holds two.
+test(
+  "a press on words several threads share opens the unread one, and again the next",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ browser, browserName, page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Shared",
+        '<p id="passage">First one two three four last.</p>' + "<p>More.</p>".repeat(6),
+      ),
+    );
+    const asks: { id: string }[] = [];
+    for (const [text, quote] of [
+      ["About the longer words?", "one two three four"],
+      ["About two three?", "two three"],
+      ["And about two three?", "two three"],
+    ] as const)
+      asks.push(
+        await served.postEvent({
+          kind: "comment",
+          revision: 1,
+          text,
+          anchor: { element: "passage", quote },
+        }),
+      );
+    let answers = 0;
+    const answer = async (at: number) => {
+      const text = `Answer ${++answers}.`;
+      await served.appendEvent({
+        kind: "reply",
+        author: "agent",
+        agent: "Claude",
+        parent: asks[at]!.id,
+        text,
+      });
+      return text;
+    };
+    // The marker the two comments on the same words share, whose dot tells of the answer.
+    const shared = (on: Page) =>
+      markerFor(on, "passage").filter({ has: on.locator(".lf-badge-count") });
+    const arrived = (on: Page) =>
+      expect(shared(on).locator(".lf-unread-dot")).toHaveCount(1);
+    await openPage(page, served.url);
+    const card = page.locator(CARD);
+
+    await test.step("by mouse", async () => {
+      const said = await answer(2);
+      await arrived(page);
+      const line = await markLine(page, "two");
+      const press = () => page.mouse.click(line.left + 6, line.top + line.height / 2);
+      await press();
+      await expect(card).toContainText(said);
+      for (const next of ["About the longer words?", "About two three?", said]) {
+        await press();
+        await expect(card).toContainText(next);
+      }
+      await page.keyboard.press("Escape");
+      await page.keyboard.press("Escape");
+      await expect(card).toHaveCount(0);
+    });
+
+    await test.step("by the keyboard, on the marker", async () => {
+      const said = await answer(2);
+      await arrived(page);
+      await page.keyboard.press(nextControl(browserName));
+      await expect(markerFor(page, "passage").first()).toBeFocused();
+      await page.keyboard.press("ArrowDown");
+      await expect(shared(page)).toBeFocused();
+      await page.keyboard.press("Enter");
+      await expect(card).toContainText(said);
+    });
+
+    await test.step("by a tap on a phone", async () => {
+      const context = await browser.newContext({
+        viewport: { width: 393, height: 760 },
+        hasTouch: true,
+        ...(browserName === "firefox" ? {} : { isMobile: true }),
+      });
+      try {
+        const phone = await context.newPage();
+        await openPage(phone, served.url);
+        const said = await answer(2);
+        await arrived(phone);
+        const line = await markLine(phone, "two");
+        await phone.touchscreen.tap(line.left + 6, line.top + line.height / 2);
+        await expect(phone.locator(PANEL)).toContainText(said);
+      } finally {
+        await context.close();
+      }
+    });
+  },
+);
+
 test("Threads rows preview their thread and omit status and age once the row shows On it", async ({
   page,
   serve,
@@ -604,19 +808,19 @@ test(
     const age = page.locator("#ran lf-age");
     await age.hover();
     await expect(tip).toHaveText("Thu, Nov 19, 2026, 6:10 PM PT");
-    const inShadow = await readFace(tip.locator(".lf-preview-face"));
+    const onAge = await readFace(tip.locator(".lf-preview-face"));
     await expect(age).toHaveAttribute(
       "aria-description",
       "Thu, Nov 19, 2026, 6:10 PM PT",
     );
     await page.mouse.move(2, 2);
     await expect(tip).toHaveCount(0);
-    await expect(age).not.toHaveAttribute("aria-description", /Thu/);
+    await expect(age).toHaveAttribute("title", "Thu, Nov 19, 2026, 6:10 PM PT");
 
     const view = await openPanelThread(page, listed);
     await view.locator(".lf-msg-head time").first().hover();
     await expect(tip).toHaveText("Sat, Aug 15, 2026, 2:02 PM PT");
-    expect(await readFace(tip.locator(".lf-preview-face"))).toEqual(inShadow);
+    expect(await readFace(tip.locator(".lf-preview-face"))).toEqual(onAge);
   },
 );
 
@@ -1196,7 +1400,7 @@ test("a thread's words where something else takes the pointer preview that", asy
   expect(readings).toEqual({
     inside: "Destination details",
     equal: "Destination details",
-    titled: null,
+    titled: "Inspect the rollout",
     gloss: null,
     prose: "On prose",
   });
@@ -1478,13 +1682,19 @@ for (const theme of ["reading", "ui"] as const) {
     await page.clock.install();
     await openPage(page, served.url);
 
+    /** A code span's face. Leaf's boxes have a paper of their own, so its ground is read
+     *  against the chip color where it stands. */
     const faceOf = (code: Locator) =>
       code.first().evaluate((el) => {
         const style = getComputedStyle(el);
+        const probe = el.parentElement!.appendChild(document.createElement("span"));
+        probe.style.backgroundColor = "var(--lf-chip)";
+        const chip = getComputedStyle(probe).backgroundColor;
+        probe.remove();
         return [
           el.textContent,
           style.fontFamily,
-          style.backgroundColor,
+          style.backgroundColor === chip ? "--lf-chip" : style.backgroundColor,
           style.padding,
           style.borderRadius,
         ];
@@ -1492,7 +1702,7 @@ for (const theme of ["reading", "ui"] as const) {
     const authored = await faceOf(page.locator("#fig-render figcaption code"));
     expect(authored[0]).toBe("page check --render");
     expect(authored[1]!.toLowerCase()).toContain("mono");
-    expect(authored[2]).not.toBe("rgba(0, 0, 0, 0)");
+    expect(authored[2]).toBe("--lf-chip");
     /** The echo `within` draws wears the authored code's face. */
     const echoes = (within: Locator) =>
       expect.poll(() => faceOf(within.locator(".lf-phrasing code"))).toEqual(authored);

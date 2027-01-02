@@ -26,7 +26,7 @@ import {
 import { TestClock } from "effect/testing";
 import { Claims } from "../agents/claims";
 import { Harnesses, type HarnessInstance } from "../agents/harnesses/index";
-import { PRESENCE_CACHE_TTL, Presence } from "../agents/presence";
+import { Presence } from "../agents/presence";
 import { Reconnect } from "../agents/reconnect";
 import { ServerControl } from "../agents/server-control";
 import { Sessions } from "../agents/sessions";
@@ -66,6 +66,7 @@ import { withPageTransaction } from "../records/transaction";
 import { LAYER_FILE, installProvenance } from "../source/layer";
 import { EVENTS_FILE, OBSERVATIONS_FILE, canonicalPath } from "../storage/files";
 import { noteServerFault, recordServerExit, watchServiceLifetime } from "./lifetime";
+import { IDLE_LOOK_INTERVAL } from "./page-inputs";
 import { pageListingPath, startListingPublisher } from "./listing-publisher";
 import {
   PageServices,
@@ -127,7 +128,7 @@ const writeService = (pageDir: string, overrides: Partial<ServiceRecord> = {}) =
 
 const setLayerProtocol = Effect.fnUntraced(function* (
   pageDir: string,
-  protocol: number,
+  protocol: string,
 ) {
   const fs = yield* FileSystem.FileSystem;
   const p = yield* Path.Path;
@@ -318,7 +319,7 @@ it.layer(LifetimeWorkspaceLayer, {
             const after1 = yield* eventually(pageServices.runningServer(failPage));
             assert.strictEqual(after1.port, Number(new URL(started.url).port));
 
-            yield* setLayerProtocol(failPage, KERNEL_PROTOCOL + 1);
+            yield* setLayerProtocol(failPage, "999.0");
             const err2 = yield* failChange();
             assert.strictEqual(err2.message, "the change failed");
             assert.isUndefined(yield* pageServices.runningServer(failPage));
@@ -503,7 +504,7 @@ it.layer(LifetimeWorkspaceLayer, {
               runtime: { path: "/elsewhere", commit: "0a0a0a0a0a0a", dirty: false },
             });
             assert.include((yield* refusal).message, "theme.css syntax error");
-            yield* setLayerProtocol(newerPage, KERNEL_PROTOCOL + 1);
+            yield* setLayerProtocol(newerPage, "999.0");
             assert.instanceOf(yield* refusal, RefusedError);
             // Original server still runs untouched.
             assert.strictEqual(
@@ -914,7 +915,7 @@ it.layer(LifetimeWorkspaceLayer, {
         // 1. server start & server run refuse an older-protocol page held by another live session until claimed.
         const page = yield* initPage(at("older"));
         yield* cmdClaim(page).pipe(withEnv(envFor("other")));
-        yield* setLayerProtocol(page, KERNEL_PROTOCOL - 1);
+        yield* setLayerProtocol(page, "0.1");
         const layerBefore = yield* fs.readFileString(p.join(page, LAYER_FILE));
         for (const subcommand of ["start", "run"]) {
           const refused = yield* runMainCli(["server", subcommand, page], {
@@ -983,7 +984,7 @@ it.layer(LifetimeWorkspaceLayer, {
         // 3. server start renews an older-protocol page while an incompatible service server holds server.lock.
         const oldSvcPage = yield* initPage(at("older-with-service"));
         yield* startIncompatibleServiceServer(oldSvcPage);
-        yield* setLayerProtocol(oldSvcPage, KERNEL_PROTOCOL - 1);
+        yield* setLayerProtocol(oldSvcPage, "0.1");
 
         const renewedStart = yield* runMainCli(["server", "start", oldSvcPage], {
           env: envFor("renewer"),
@@ -1324,13 +1325,16 @@ it.layer(LifetimeWorkspaceLayer, {
             claim_session: null,
             session_name: null,
             session_cwd: null,
+            turn: null,
             agent: "Agent",
+            opened: true,
             activity: {
               presence: "away" as const,
               state: "idle" as const,
               reason: null,
               intervention: null,
               detail: "",
+              doing: null,
               step: null,
               counts: { running: 0, waiting: 0, stalled: 0, undelivered: 0 },
               ts: null,
@@ -1363,25 +1367,25 @@ it.layer(LifetimeWorkspaceLayer, {
                 return yield* Effect.die(new TypeError("later fault"));
               }),
             });
-            const cacheMs = Duration.toMillis(PRESENCE_CACHE_TTL);
+            const idleMs = Duration.toMillis(IDLE_LOOK_INTERVAL);
             // Step 1 fails at t=0 -> 1s backoff -> Step 2 fails at t=1000 -> 2s backoff -> Step 3 succeeds at t=3000.
             yield* waitForTestClockSleep(1000);
             yield* TestClock.adjust("1 seconds");
             yield* waitForTestClockSleep(3000);
             yield* TestClock.adjust("2 seconds");
-            yield* waitForTestClockSleep(3000 + cacheMs);
-            // Remove published listing so step 4 runs at PRESENCE_CACHE_TTL, fails -> 1s backoff -> step 5 fails.
+            yield* waitForTestClockSleep(3000 + idleMs);
+            // Remove published listing so step 4 runs at IDLE_LOOK_INTERVAL, fails -> 1s backoff -> step 5 fails.
             yield* fs.remove(yield* pageListingPath(retryPage));
-            yield* TestClock.adjust(PRESENCE_CACHE_TTL);
-            yield* waitForTestClockSleep(3000 + cacheMs + 1000);
+            yield* TestClock.adjust(IDLE_LOOK_INTERVAL);
+            yield* waitForTestClockSleep(3000 + idleMs + 1000);
             yield* TestClock.adjust("1 seconds");
-            yield* waitForTestClockSleep(3000 + cacheMs + 3000);
+            yield* waitForTestClockSleep(3000 + idleMs + 3000);
           }),
         );
-        const cacheMs = Duration.toMillis(PRESENCE_CACHE_TTL);
+        const idleMs = Duration.toMillis(IDLE_LOOK_INTERVAL);
         assert.strictEqual(step, 5);
         const gaps = attemptTimes.slice(1).map((t, i) => t - attemptTimes[i]!);
-        assert.deepStrictEqual(gaps, [1000, 2000, cacheMs, 1000]);
+        assert.deepStrictEqual(gaps, [1000, 2000, idleMs, 1000]);
         const logged = yield* readObservations(retryPage, {
           types: ["page_listing_publication_failed"],
         });
@@ -1420,8 +1424,8 @@ it.layer(LifetimeWorkspaceLayer, {
               }),
             });
             // Fold 1 advances TestClock by 10ms, sees its +5ms deadline already passed,
-            // so delayMs === 0 wakes fold 2 immediately at startMs + 10 (before any PRESENCE_CACHE_TTL wait).
-            yield* waitForTestClockSleep(startMs + 10 + cacheMs);
+            // so delayMs === 0 wakes fold 2 immediately at startMs + 10 (before any IDLE_LOOK_INTERVAL wait).
+            yield* waitForTestClockSleep(startMs + 10 + idleMs);
           }),
         );
         assert.strictEqual(folds, 2);
@@ -1438,6 +1442,8 @@ it.layer(LifetimeWorkspaceLayer, {
         yield* claimPage(page, "closed-session");
         const served = yield* Effect.forkChild(
           watchServiceLifetime(page, "fixture-server", {
+            // Shorter than the service record's own look, so each pass ends a look ahead.
+            pollMs: 1_000,
             sessionOpen: () => Effect.succeed(false),
           }).pipe(Effect.scoped),
         );

@@ -1,4 +1,4 @@
-/* Shared links and code-block face.
+/* Shared links, highlights and code-block face.
  *
  * Inline `code`, `samp`, and `kbd` rules live beside this file in `inline-face.css`.
  * Consumed at build time (`build/styles.ts`) by the bundled `ui` and `reading` theme
@@ -64,6 +64,20 @@ pre > :is(code, samp, kbd) {
   font-size: 100%;
 }
 
+/* A highlight keeps the browser's black ink, on a ground light enough for it in either
+ * scheme, since an author who sets only its `background` gets that ink too. What it
+ * holds takes its ink and ground. Syntax colors are drawn for the page's scheme, so one
+ * in a code block takes the page's ink. */
+mark {
+  background: light-dark(var(--lf-warn-tint), var(--lf-warn));
+}
+
+mark :is(a, code, samp, kbd) {
+  background: none;
+  color: inherit;
+  text-decoration-color: currentColor;
+}
+
 pre mark {
   background: var(--lf-warn-tint);
   color: inherit;
@@ -82,7 +96,8 @@ a {
 }
 
 a[data-lf-external]::after {
-  content: "";
+  content: "\200d" / "";
+  white-space: nowrap;
   margin-inline-start: 0.24em;
   padding-inline-start: 0.75em;
   height: 0.75em;

@@ -16,7 +16,7 @@ import {
   type PageTransactionHandle,
   withPageTransaction,
 } from "../records/transaction";
-import { EVENTS_FILE, KERNEL_PROTOCOL, canonicalPath } from "../storage/files";
+import { EVENTS_FILE, canonicalPath } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import { writeJsonFile } from "../platform/fs-test-helpers";
 import { appendComment, appendRawRecord } from "../records/test-helpers";
@@ -519,7 +519,7 @@ describe("agents/acks", () => {
             ),
           ]);
           yield* writeJsonFile(path.join(corrupt, "layer.json"), {
-            format: `leaf-layer/${KERNEL_PROTOCOL + 1}`,
+            format: "leaf-layer/999.0",
             packages: ["default"],
           });
           const cli = yield* runMainCli(["delivery", "read", pair.id], {

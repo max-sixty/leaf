@@ -4,7 +4,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
 {
   "budget_summary": {
     "delivery_clauses_distinct_count": 38,
-    "delivery_clauses_distinct_total_chars": 11678,
+    "delivery_clauses_distinct_total_chars": 11670,
     "delivery_framing_chars": {
       "cut_short": 171,
       "inline_opening": 79,
@@ -140,8 +140,8 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
         "handling.comment",
         "handling.reply",
       ],
-      "chars": 151,
-      "opening": "This message links an image at \`/media/<digest>.<ext>\`",
+      "chars": 143,
+      "opening": "This message links an image at \`/media/<file>\` under the",
       "when": [
         {
           "properties": {

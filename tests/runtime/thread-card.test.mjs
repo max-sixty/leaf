@@ -1078,78 +1078,22 @@ test("ThreadMessage renders .lf-msg-leaves as plain text when unlinked and as a 
   assert.equal(host.querySelector(".lf-msg-edit"), null);
 });
 
-test("transcriptRows places a standing working face before later user turns and preserves older answer beside newer live work", () => {
-  const msg = (id, seq, extra = {}) => ({
-    id,
-    key: id,
-    sequence: seq,
-    author: "agent",
-    by: "agent",
-    timestamp: "2026-03-01T12:00:00Z",
-    progress: false,
-    body: { plainText: id },
-    ...extra,
-  });
-
-  // 1. A standing progress step before a later user turn hosts the single live working face
-  //    before the later user turn, with zero summary disclosures.
-  const rows = transcriptRows(
-    [
-      msg("u1", 1, { author: "user", by: "user" }),
-      msg("p2", 3, { progress: true, body: { plainText: "Newest step." } }),
-      msg("u2", 4, { author: "user", by: "user" }),
-    ],
-    [],
-    {
-      position: 3,
-      words: "Newest step",
-      live: true,
-      condition: null,
-      who: "agent",
-      timestamp: null,
-      feedback: null,
-    },
-  );
-  const faces = rows.filter((r) => r.kind === "face");
-  assert.equal(faces.length, 1);
-  assert.equal(faces[0].words, "Newest step");
-  assert.ok(
-    rows.indexOf(faces[0]) <
-      rows.findIndex((r) => r.kind === "message" && r.message.id === "u2"),
-    "working face stands before later user turn",
-  );
-  assert.equal(rows.filter((r) => r.kind === "summary").length, 0);
-
-  // 2. Older answer to root stays a message while newer turn's live progress stays the single face.
-  const interleaved = transcriptRows(
-    [
-      msg("root", 1, { author: "user", by: "user" }),
-      msg("newer", 2, { author: "user", by: "user" }),
-      msg("p-new", 3, { progress: true, body: { plainText: "Working on newer." } }),
-      msg("ans-root", 4, { body: { plainText: "Answer to root." } }),
-    ],
-    [],
-    {
-      position: 3,
-      words: "Working on newer",
-      live: true,
-      condition: null,
-      who: "agent",
-      timestamp: null,
-      feedback: null,
-    },
-  );
-  assert.ok(
-    interleaved.some((r) => r.kind === "message" && r.message.id === "ans-root"),
-  );
-  const liveFaces = interleaved.filter((r) => r.kind === "face");
-  assert.equal(liveFaces.length, 1);
-  assert.equal(liveFaces[0].live, true);
-  assert.equal(liveFaces[0].words, "Working on newer");
-  assert.equal(
-    interleaved.some((r) => r.kind === "message" && r.message.id === "p-new"),
-    false,
-  );
+test("the working message stands below everything said, whatever step it speaks through", () => {
+  const said = (id, progress = false) => ({ id, progress });
+  const working = { words: "Checking the board" };
+  const kinds = (messages, work) =>
+    transcriptRows(messages, [], work).map((row) =>
+      row.kind === "message" ? row.message.id : row.kind,
+    );
+  const messages = [said("asked"), said("step", true), said("added")];
+  assert.deepEqual(kinds(messages, working), ["asked", "added", "face"]);
+  assert.deepEqual(kinds([...messages, said("next", true), said("answer")], working), [
+    "asked",
+    "added",
+    "answer",
+    "face",
+  ]);
+  assert.deepEqual(kinds([said("asked"), said("added")], null), ["asked", "added"]);
 });
 
 test("MessageKeys lists message.copy before message.link in the active message scope", async () => {

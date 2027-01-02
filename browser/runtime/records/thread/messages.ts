@@ -1075,7 +1075,8 @@ function coordinatePlace(
 }
 // Whether a place's words name `thing`, as one of the things they name. A longer name that
 // only holds its letters, as "Figure 1" does a tick's "1", names something else.
-const names = (place: string, thing: string) => place.split(" · ").includes(thing);
+const names = (place: string, thing: string) =>
+  ` · ${place} · `.includes(` · ${thing} · `);
 // The element the page draws or a message holds by `id`, read through `get`, which
 // follows an element bearing the id coming or going (passages.js, `followId`).
 const drawnAt = (get: AtomRead, id: string) => {

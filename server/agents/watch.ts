@@ -304,7 +304,8 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
       const feed = yield* openWatchFeed({
         pageDirs: explicit,
         extraDirs: [home.claimsHome],
-        lookEvery: IDLE_LOOK_INTERVAL,
+        // Each pass below reads every page again.
+        lookEvery: Duration.infinity,
       });
 
       while (options?.maxPasses === undefined || passes < options.maxPasses) {
@@ -583,7 +584,8 @@ export const watchBetweenTurns = Effect.fn("watch.watchBetweenTurns")(function* 
       };
       const feed = yield* openWatchFeed({
         ...heard,
-        lookEvery: IDLE_LOOK_INTERVAL,
+        // Each pass below reads every page again.
+        lookEvery: Duration.infinity,
       });
 
       while (

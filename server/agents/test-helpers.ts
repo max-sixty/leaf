@@ -468,29 +468,34 @@ export const mockSpawnerLayer = (
 
 /**
  * Fork `watch` (`cmdWait` / `watchBetweenTurns`) and wait until its first pass
- * parks in `feed.awaitChange`. Its feed's own look sleeps `IDLE_LOOK_INTERVAL` too, from
- * the feed's start.
+ * parks in `feed.awaitChange`, telling `onPark` how long it rests there.
  */
-export const forkWatchUntilParked = <A, E, R>(watch: Effect.Effect<A, E, R>) =>
+export const forkWatchUntilParked = <A, E, R>(
+  watch: Effect.Effect<A, E, R>,
+  onPark: (rest: Duration.Duration) => void = () => {},
+) =>
   Effect.gen(function* () {
-    const parked = yield* Deferred.make<void>();
-    let idleSleeps = 0;
+    const parked = yield* Deferred.make<Duration.Duration>();
     const fiber = yield* watch.pipe(
       Effect.updateService(Clock.Clock, (clock) =>
         Object.assign(Object.create(clock) as Clock.Clock, {
           sleep: (duration: Duration.Duration) =>
             (Duration.equals(duration, REVIVAL_CHECK_INTERVAL) ||
-            (Duration.equals(duration, IDLE_LOOK_INTERVAL) && ++idleSleeps === 2)
-              ? Deferred.succeed(parked, undefined)
+            Duration.equals(duration, IDLE_LOOK_INTERVAL)
+              ? Deferred.succeed(parked, duration)
               : Effect.void
             ).pipe(Effect.andThen(clock.sleep(duration))),
         }),
       ),
       Effect.forkChild,
     );
-    yield* Effect.raceFirst(
-      Deferred.await(parked),
-      Fiber.join(fiber).pipe(Effect.andThen(Effect.die("watch exited before parking"))),
+    onPark(
+      yield* Effect.raceFirst(
+        Deferred.await(parked),
+        Fiber.join(fiber).pipe(
+          Effect.andThen(Effect.die("watch exited before parking")),
+        ),
+      ),
     );
     return fiber;
   });

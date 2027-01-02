@@ -10,6 +10,7 @@ import {
   DateTime,
   Deferred,
   Effect,
+  Fiber,
   FileSystem,
   Layer,
   Option,
@@ -203,48 +204,55 @@ const writeDisabledSvc = (page: string) =>
   );
 
 describe("serving/handoff-pass contracts", () => {
-  it.live("draws one page at a time when several are handed over together", () =>
-    withDir("leaf-hp-turns-", (dir, _fs, p) => {
-      let drawing = 0;
-      let most = 0;
-      const drawn: Array<string> = [];
-      const layer = makeLive(
-        {
-          XDG_STATE_HOME: p.join(dir, "state"),
-          CLAUDE_CODE_SESSION_ID: "s1",
-          CLAUDE_PID: String(process.pid),
-          LEAF_RENDER_PASS: "off",
-        },
-        (page) =>
-          Effect.gen(function* () {
-            drawing += 1;
-            most = Math.max(most, drawing);
-            yield* Effect.sleep("20 millis");
-            drawing -= 1;
-            drawn.push(p.basename(page));
-            return EMPTY;
-          }),
-      );
-      return Effect.gen(function* () {
-        const sessions = yield* Sessions;
-        yield* sessions.promptTurn("s1");
-        const names = ["one", "two", "three"];
-        const passes = yield* Effect.forEach(names, (name) =>
-          Effect.gen(function* () {
-            const page = yield* setupClaimed(p.join(dir, name));
-            yield* save(page, name);
-            return yield* passOf(page);
-          }),
+  it.live("draws one page at a time, and none whose new turn is still open", () =>
+    withDir("leaf-hp-turns-", (dir, _fs, p) =>
+      Effect.gen(function* () {
+        const started = yield* Deferred.make<void>();
+        const release = yield* Deferred.make<void>();
+        const drawn: Array<string> = [];
+        const layer = makeLive(
+          {
+            XDG_STATE_HOME: p.join(dir, "state"),
+            CLAUDE_CODE_SESSION_ID: "s1",
+            CLAUDE_PID: String(process.pid),
+            LEAF_RENDER_PASS: "off",
+          },
+          (page) =>
+            Effect.gen(function* () {
+              drawn.push(p.basename(page));
+              yield* Deferred.succeed(started, undefined);
+              yield* Deferred.await(release);
+              return EMPTY;
+            }),
         );
-        yield* sessions.closeTurn("s1");
-        yield* Effect.forEach(passes, (pass) => pass.look, {
-          concurrency: "unbounded",
-          discard: true,
-        });
-        assert.deepStrictEqual(drawn.toSorted(), names.toSorted());
-        assert.strictEqual(most, 1);
-      }).pipe(Effect.provide(layer));
-    }),
+        yield* Effect.gen(function* () {
+          const sessions = yield* Sessions;
+          yield* sessions.promptTurn("s1");
+          const one = yield* setupClaimed(p.join(dir, "one"));
+          const two = yield* setupClaimed(p.join(dir, "two"));
+          yield* save(one, "handed over");
+          yield* save(two, "handed over");
+          yield* sessions.closeTurn("s1");
+          const [first, second] = [yield* passOf(one), yield* passOf(two)];
+
+          const drawingOne = yield* Effect.forkChild(first.look);
+          yield* Deferred.await(started);
+          const queued = yield* Effect.forkChild(second.look);
+          // Long enough for a look that didn't wait for its turn to find the page due.
+          yield* setupClaimed(p.join(dir, "other"), "s2");
+          yield* sessions.promptTurn("s1");
+          yield* save(two, "unfinished");
+          yield* Deferred.succeed(release, undefined);
+          yield* Fiber.join(drawingOne);
+          yield* Fiber.join(queued);
+          assert.deepStrictEqual(drawn, ["one"]);
+
+          yield* sessions.closeTurn("s1");
+          yield* second.look;
+          assert.deepStrictEqual(drawn, ["one", "two"]);
+        }).pipe(Effect.provide(layer));
+      }),
+    ),
   );
 
   it.live(

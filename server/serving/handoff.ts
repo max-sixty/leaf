@@ -239,7 +239,10 @@ export const readAndTell = Effect.fn("handoff.readAndTell")(function* <R>(
   yield* notePass(pageDir, startedMs, result, told.length);
 });
 
-/** Held while this process has a page drawn. */
+/**
+ * Held through a page's whole look, so that what makes a draw due still holds when its
+ * turn comes: the child draws whatever version is live.
+ */
 const drawing = Semaphore.makeUnsafe(1);
 
 /** Run `leaf page _read` in a child process, noting one that ends without a reading. */
@@ -331,11 +334,11 @@ export const startHandoffPass = Effect.fn("handoff.startHandoffPass")(
         return Math.ceil(quietUntilMs - nowMs);
       }
       if ((yield* unreadDigest(options.pageDir)) !== null) {
-        yield* drawing.withPermit(readInChild(options.pageDir));
+        yield* readInChild(options.pageDir);
       }
       settledSource = sourceToken;
       return null;
-    }).pipe(provideDeps);
+    }).pipe(drawing.withPermit, provideDeps);
 
     const disabled = (yield* readEnv(HANDOVER_PASS_ENV)) === "off";
 

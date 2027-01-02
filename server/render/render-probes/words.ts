@@ -5,6 +5,24 @@ import { labelWords } from "/runtime/lib/text-format.js";
 import { at, atItem, AUTHORED_PANE, place, type Place, unique } from "./locate.js";
 import { drawnPage, memo } from "./open-roots.js";
 
+/** The page's words drawn in the browser's default font family. A page with such words
+ *  usually leaves its tables and spacing unset too. */
+export function defaultFont() {
+  const unset = document.createElement("i");
+  unset.style.setProperty("font-family", "initial", "important");
+  document.head.append(unset);
+  const initial = getComputedStyle(unset).fontFamily;
+  unset.remove();
+  const found = drawnPage().filter(
+    (el) =>
+      [...el.childNodes].some((node) => isText(node) && node.data.trim()) &&
+      getComputedStyle(el).fontFamily === initial,
+  );
+  return found.length
+    ? [{ code: "default-font", at: at(found[0]!), others: found.length - 1 }]
+    : [];
+}
+
 // Words the page draws in the same place as other words, such as a settled group's
 // cards laid across the heading above them, which the user sees in the first second
 // while every other assertion passes: the words are all present, all shown, and all of

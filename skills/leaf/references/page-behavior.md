@@ -97,9 +97,10 @@ Leaf asks this of page code:
   inside an embedded frame. Take the user to a section with a link to its `id`: Leaf puts
   the page back when a script scrolls it just after the user sets a control, such as a
   radio.
-- **Keep the control the user pressed**: a redraw that replaces or disables it drops their
-  keyboard focus, and their next Space scrolls the page. Change that element in place, and
-  where it can go no further, give it `aria-disabled` and ignore the press.
+- **Keep the control the user pressed**: a redraw that replaces, hides or disables it
+  drops their keyboard focus, and their next Space scrolls the page. Change that element in
+  place, and where it can go no further, give it `aria-disabled`, leave it in view and
+  ignore the press.
 - **Place focus, reveal and ask for frames through Leaf**: in the page's own scripts, put
   focus with `Focus.to(node, "move")` and reveal with `scrollIntoView(node)`, both from
   `/runtime/leaf.js`, since a plain `focus()` reads as the user's own move. Ask for a frame

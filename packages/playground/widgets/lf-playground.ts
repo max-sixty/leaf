@@ -974,6 +974,20 @@ const reading = (
           event.preventDefault();
           control.click();
         });
+        const place = () => send(Message.Placed({ place: placeVersions(host) }));
+        const placed = () => host.querySelector(".lf-playground-versions");
+        on(window, ["resize"], () => {
+          if (placed()) place();
+        });
+        on(
+          host,
+          ["click"],
+          ({ target }) => {
+            if (!placed() && (target as Element).closest("[data-lf-playground-keep]"))
+              place();
+          },
+          true,
+        );
         on(host, ["submit"], (event) => {
           const form = event.target as HTMLFormElement;
           const button = event.submitter as HTMLButtonElement | null;
@@ -985,6 +999,7 @@ const reading = (
           if (!button?.hasAttribute(SUBMIT_ATTR)) return;
           if (!loaded) ran();
           report("user");
+          if (!placed()) place();
           const at = document.activeElement;
           const entered = at instanceof HTMLInputElement && at.form === form;
           const submitted = () =>
@@ -1114,6 +1129,7 @@ const reading = (
           );
           replayed();
           report("script");
+          if (placed()) place();
           recheck();
           check(host);
         };
@@ -1182,6 +1198,62 @@ const reading = (
       );
     }),
   );
+
+const TRIAL = new CSSStyleSheet();
+
+/** Where the row of versions stands so that its coming moves no button: after them, or,
+ *  where the form grows up from its end, before the first node on their line. Where the form
+ *  grows from its middle, or a little down too, room under the buttons (`under`) makes up
+ *  the difference. Each is tried with a row as tall as it gets, and taken away before the
+ *  page is drawn. */
+const placeVersions = (host: HTMLElement): typeof Place.Type => {
+  const sends = ownIn(host, `[${SUBMIT_ATTR}]`);
+  const line = sends.at(-1)!.parentElement!;
+  const send = sends.find((each) => each.parentElement === line)!;
+  const box = send.getBoundingClientRect();
+  const first = [...line.children].find((each) => {
+    const { top, bottom, width } = each.getBoundingClientRect();
+    return width && drawnFrom(each) && top < box.bottom && bottom > box.top;
+  });
+  // Nothing moves where nothing is laid out.
+  if (!first) return AFTER;
+  // As though no versions stood here yet.
+  const tryWith = (under = "") =>
+    TRIAL.replaceSync(`
+      .lf-playground-versions:not(.lf-playground-trial) { display: none !important; }
+      lf-playground { --lf-playground-held: auto !important; }
+      [data-lf-playground-under] { padding-block-end: var(--lf-playground-was) !important; }
+      ${under && `:has(> .lf-playground-trial) { padding-block-end: ${under} !important; }`}
+    `);
+  tryWith();
+  document.adoptedStyleSheets.push(TRIAL);
+  const at = send.getBoundingClientRect().top;
+  const moved = () => send.getBoundingClientRect().top - at;
+  const deck = host.hasAttribute("controls") && host.querySelector(":scope > form");
+  const height = deck ? deck.getBoundingClientRect().height : 0;
+  const full = deck && height >= parseFloat(getComputedStyle(deck).maxHeight) - 0.05;
+  const row = document.createElement("div");
+  row.className = "lf-playground-versions lf-playground-trial";
+  // What was sent stands alone in an author's layout, and Leaf's keeps two lines at most.
+  row.style.blockSize = deck ? "100dvh" : "var(--lf-playground-sent)";
+  [...line.children].findLast((each) => each.matches("button, input"))!.after(row);
+  const below = moved();
+  first.before(row);
+  const above = moved();
+  const pad = parseFloat(getComputedStyle(line).paddingBlockEnd);
+  tryWith(`${pad + 100}px`);
+  const lifts = above - moved();
+  row.remove();
+  document.adoptedStyleSheets.pop();
+  const place = { before: drawnFrom(first)!.key, under: null, held: null };
+  // Leaf's own settings give the row its height, and scroll.
+  if (deck && Math.abs(below) >= 0.05)
+    return { ...place, held: full ? "100dvh" : `${height}px` };
+  if (Math.abs(below) <= (lifts > 0 ? 0.05 : Math.abs(above))) return AFTER;
+  return above > 0.05 && lifts > 0
+    ? { ...place, under: [pad, pad + (100 * above) / lifts] }
+    : place;
+};
 
 const unpicked = (control: Control) =>
   control.type === "radio" && !(control as HTMLInputElement).checked;
@@ -1607,6 +1679,17 @@ const fieldWords = (field: Control) => {
     : `label[for="${CSS.escape(field.id)}"]`;
 };
 
+/** Where the row of versions stands (`placeVersions`): the key of the node it comes before,
+ *  or null after the buttons. */
+const Place = Schema.Struct({
+  before: Schema.NullOr(Schema.String),
+  /** The padding under the buttons, in px, as it was and with the room added. */
+  under: Schema.NullOr(Schema.Tuple([Schema.Number, Schema.Number])),
+  /** The height Leaf's own settings keep as the row comes. */
+  held: Schema.NullOr(Schema.String),
+});
+const AFTER: typeof Place.Type = { before: null, under: null, held: null };
+
 const Buttons = Schema.Array(
   Schema.Struct({ says: Schema.String, value: Schema.String, shut: Schema.Boolean }),
 );
@@ -1659,6 +1742,7 @@ export const PlaygroundMessage = UiSchema.TaggedEnum({
   WasReset: { form: Schema.Number },
   PressedKey: { button: Schema.NullOr(Schema.Number) },
   SampleFocused: { focused: Schema.Boolean },
+  Placed: { place: Place },
   MeasuredDeck: { at: Schema.Number, height: Schema.Number, foot: Schema.Number },
 });
 const Message = PlaygroundMessage;
@@ -1696,6 +1780,7 @@ const Model = Schema.Struct({
     Schema.Struct({ at: Schema.Number, height: Schema.Number, foot: Schema.Number }),
   ),
   sampleFocused: Schema.Boolean,
+  place: Place,
 });
 type Model = typeof Model.Type;
 
@@ -1918,6 +2003,7 @@ export const Playground = Html.component({
       heldBack: null,
       changing: null,
       deck: null,
+      place: AFTER,
     };
   },
   update: {
@@ -2134,6 +2220,7 @@ export const Playground = Html.component({
     SampleFocused: ($, { focused }) => $.evolve({ sampleFocused: focused }),
     PressedKey: ($, { button }) => $.run(PressForm.make({ button })),
     MeasuredDeck: ($, deck) => $.evolve({ deck }),
+    Placed: ($, { place }) => $.evolve({ place }),
   },
   subscriptions: ({ props, model }) => [
     Subscription.make(
@@ -2256,7 +2343,8 @@ export const Playground = Html.component({
         undefined,
         isKept ? "Stop keeping these settings" : "Keep these settings",
         { action: "keep" },
-        (press) => press.on("click", Message.PressedKeep()),
+        (press) =>
+          press.attr("data-lf-playground-keep", "").on("click", Message.PressedKeep()),
       );
     // The versions stand in one row by the buttons: the one the agent has, then the rest the
     // user keeps, each called by its values, and in full as they point at it. Pointing at one
@@ -2325,6 +2413,8 @@ export const Playground = Html.component({
           .children(marked && drawSent(), rest.map(drawKept))
       );
     };
+
+    const versions = drawVersions();
 
     const selectedIn = (options: Options, held = values) =>
       options.findIndex(({ query }) => holds(held, settingsOf(query, model.fields)));
@@ -2484,16 +2574,24 @@ export const Playground = Html.component({
           typeof each !== "string" &&
           (each.tag === "button" || submits.includes(each)),
       );
+      const under = sends && versions && model.place.under;
       const infos = plain.has(node) && changing !== null;
       const box = renderSource(h, node, {
         attrs: {
           ...attrs,
           "data-lf-playground-worded": own.some(({ small }) => small) ? "" : undefined,
+          ...(under && {
+            "data-lf-playground-under": "",
+            style: `${node.attrs.style ?? ""}; --lf-playground-was: ${under[0]}px; padding-block-end: ${under[1]}px`,
+          }),
         },
         children: [
           ...node.children.flatMap((each) => {
             if (typeof each === "string") return [each];
-            if (each === last) return [draw(each), drawKeep(), drawVersions()];
+            const drawn = each === last ? [draw(each), drawKeep()] : null;
+            if (sends && each.key === model.place.before)
+              return [versions, ...(drawn ?? [draw(each)])];
+            if (drawn) return [...drawn, !model.place.before && versions];
             const option = own.find((one) => one.node === each);
             if (!option) return [draw(each)];
             return [drawOption(each), ...(infos ? [drawInfo(option, node)] : [])];
@@ -2572,6 +2670,8 @@ export const Playground = Html.component({
             "--lf-playground-deck": `${model.deck.height}px`,
             "--lf-playground-foot-height": `${model.deck.foot}px`,
           }),
+          ...(versions &&
+            model.place.held !== null && { "--lf-playground-held": model.place.held }),
         })
         .onMount(Form(args));
       return box.children(

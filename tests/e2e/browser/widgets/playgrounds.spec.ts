@@ -2548,6 +2548,102 @@ test("settings the user keeps come back whole, over a reload and a new version",
   await expect(kept.first()).toHaveText(sent);
 });
 
+// How far each of `boxes` goes from where it stood in any frame of `act`.
+const strays = async (page: Page, boxes: Locator[], act: () => Promise<unknown>) => {
+  const handles = await Promise.all(boxes.map((each) => each.elementHandle()));
+  const watch = await page.evaluateHandle((nodes) => {
+    const from = nodes.map((node) => node!.getBoundingClientRect().top);
+    const seen = { far: nodes.map(() => 0), going: true };
+    const look = () => {
+      nodes.forEach((node, at) => {
+        const far = Math.abs(node!.getBoundingClientRect().top - from[at]!);
+        seen.far[at] = Math.max(seen.far[at]!, far);
+      });
+      if (seen.going) requestAnimationFrame(look);
+    };
+    look();
+    return seen;
+  }, handles);
+  await act();
+  await rendered(page);
+  await rendered(page);
+  return watch.evaluate((seen) => {
+    seen.going = false;
+    // Browsers scroll by whole pixels, so a box of uneven height gives up a part of one.
+    return seen.far.map((far) => Math.floor(far));
+  });
+};
+
+test("the versions come beside the button without moving it, wherever its form stands", async ({
+  page,
+  serve,
+}) => {
+  const lengths = (count: number) =>
+    Array.from(
+      { length: count },
+      (_, at) =>
+        `<fieldset><legend>Part ${at}</legend><label><input type="radio" name="p${at}" value="a" checked> Oak</label><label><input type="radio" name="p${at}" value="b"> Beech</label></fieldset>`,
+    ).join("");
+  const own = (body: string, css: string) =>
+    `<lf-playground id="it" label="Which?"><form style="${css}"><div>${lengths(2)}</div>${body}</form></lf-playground>`;
+  const leaf = (count: number) =>
+    `<div style="container-type: inline-size"><lf-playground id="it" label="Which?" controls="rail"><form><fieldset>${lengths(count)}</fieldset><footer><button>Use it</button><button type="reset">Reset</button></footer></form><div style="height: 1200px">Preview</div></lf-playground></div>`;
+  const row =
+    '<div style="display: flex; gap: 8px"><button>Use it</button><button type="reset">Reset</button></div>';
+  const cases = {
+    "at the window's foot": own(
+      row,
+      "position: fixed; inset: 0 auto 0 0; padding-block-end: 6rem; inline-size: 20rem; background: white; display: flex; flex-direction: column; justify-content: space-between",
+    ),
+    "in a block at the window's foot": own(
+      "<p><button>Use it</button></p>",
+      "position: fixed; inset: auto auto 0 0; padding-block-end: 6rem; inline-size: 20rem; background: white",
+    ),
+    centred: own(
+      row,
+      "position: fixed; inset: 0 auto 0 0; inline-size: 20rem; background: white; display: flex; flex-direction: column; justify-content: center",
+    ),
+    // The list has half the room the versions take to give.
+    "in a pane that nearly fits": own(
+      row,
+      "position: fixed; inset: 0 auto auto 0; max-block-size: calc(100% - 6rem); inline-size: 20rem; background: white; display: flex; flex-direction: column",
+    ).replace(
+      "<div>",
+      '<div style="overflow: auto; flex: 0 1 calc(100vh - 6rem - 60px); min-height: 0">',
+    ),
+    "at the top of a long column": own(row + "<p>Then more.</p>".repeat(60), ""),
+    // Some of these fit the window, one only until the versions come, and some never do.
+    ...Object.fromEntries(
+      [1, 6, 7, 14].map((count) => [`a rail of ${count}`, leaf(count)]),
+    ),
+  };
+  for (const viewport of [
+    { width: 1280, height: 800 },
+    { width: 390, height: 844 },
+  ])
+    for (const [name, html] of Object.entries(cases))
+      await test.step(`${name}, ${viewport.width}`, async () => {
+        await resized(page, viewport.width, viewport.height);
+        await openDoc(serve, page, name, html);
+        const pg = page.locator("#it");
+        const send = btn(pg, "Use it");
+        const press = (button: Locator, what: string) =>
+          strays(page, [send], () => sending(page, what, () => button.click()));
+        await send.scrollIntoViewIfNeeded();
+        await scrollSettled(page);
+        expect(await press(send, "the first"), "first sent").toEqual([0]);
+        await expect(pg.getByRole("group", { name: "Versions" })).toBeVisible();
+        const keep = btn(pg, "Keep these settings");
+        if (!(await keep.count())) return;
+        const other = pg.locator("label").filter({ hasText: "Beech" }).first();
+        await sending(page, "another", () => other.click());
+        await send.scrollIntoViewIfNeeded();
+        await scrollSettled(page);
+        expect(await press(keep, "a kept one"), "kept").toEqual([0]);
+        expect(await press(send, "the kept one"), "the kept one sent").toEqual([0]);
+      });
+});
+
 test("an Undo as soon as a version comes back takes back that press alone", async ({
   page,
   serve,
@@ -2560,7 +2656,9 @@ test("an Undo as soon as a version comes back takes back that press alone", asyn
 <label>Phone <input name="phone"></label><button>Call me</button></form></lf-playground></lf-group>`,
   );
   const phone = page.getByRole("textbox", { name: "Phone" });
-  await sending(page, "no number", () => page.getByRole("button", { name: "Call me" }).click());
+  await sending(page, "no number", () =>
+    page.getByRole("button", { name: "Call me" }).click(),
+  );
   await sending(page, "the number", () => phone.fill("0770 900"));
   await page.locator(RECORD).click();
   await expect(phone).toHaveValue("");

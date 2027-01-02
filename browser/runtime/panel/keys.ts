@@ -13,12 +13,11 @@
      open view or row. */
 import { PanelStore } from "./panel-state.js";
 import { inPanel, panelNodes, underPanel } from "./panel-nodes.js";
-import { focusIcon, PanelNav } from "./panel-nav.js";
-import { Atom, AtomRegistry, Effect, Equal } from "/vendor/effect-ui.js";
+import { focusIcon, leavePanel, PanelNav } from "./panel-nav.js";
+import { Atom, AtomRegistry, Effect, Equal } from "/vendor/effect.js";
 import type { AtomRead } from "../base/state-atom.js";
 import { type Arrival, landingNode } from "../dom/arrival-plan.js";
 import { isLocationWithin, onLocationChange } from "../dom/focus.js";
-import { blurToReading } from "../readings/focus-return.js";
 import { focusElement, typesText } from "../dom/focus-targets.js";
 import {
   clippedPlace,
@@ -36,7 +35,7 @@ import {
   versionsOffered,
 } from "../features/version-picker.js";
 import { overlaps } from "../shared/rect.js";
-import { under } from "../lib/composed-tree.js";
+import { isWithin } from "../lib/composed-tree.js";
 import { landedBox } from "../readings/landing-scroll.js";
 import { focusInSight } from "../readings/user-place.js";
 import { placedThread } from "../records/thread/placement.js";
@@ -70,7 +69,8 @@ export const createPanelKeys = Effect.fnUntraced(function* (
   // with nothing open, the page's own foot of the ladder takes the user from the panel
   // back onto the page. Each step is a command of its own, so a press names the step it
   // was read for. Putting a view away returns a user in it to the page, where the view's
-  // thread or list took them from: let go before clearing the trail so `onLetGo` still
+  // thread or list took them from, or to the widget it interrupted (panel-nav.js,
+  // `leavePanel`): let go before clearing the trail so `onLetGo` still
   // reads the open thread's page place. A user on the page stays on what they hold, which
   // the page's own Escape lets go of next (page-keys/page.ts).
   function escape(get: AtomRead): Key | null {
@@ -81,7 +81,7 @@ export const createPanelKeys = Effect.fnUntraced(function* (
       keyOnly = false,
     ): Key => [{ command, title, keys: ["Escape"], does: "runs", keyOnly }, run];
     const leaving = (run: () => unknown) => () => {
-      if (inPanel(read)) blurToReading();
+      if (inPanel(read)) leavePanel(read);
       run();
     };
     const top = panel.top(get);
@@ -286,7 +286,7 @@ export const createPanelKeys = Effect.fnUntraced(function* (
     const thread = panel.thread();
     const place = thread ? placedThread(read, thread.id)?.place : null;
     const holder = placeHolder(where);
-    return Boolean(place && holder && (holder === place || under(holder, place)));
+    return Boolean(place && holder && (holder === place || isWithin(holder, place)));
   };
   function clearFor(
     { where: target, focus }: Pick<Arrival, "where" | "focus">,

@@ -8,7 +8,7 @@
    Each browser says a draft once where it stands, and again at a later opening only once
    its words differ. The words go behind the news of what changed since the user's last visit
    (host/since-seen.ts), and words that never came to show are due at the next opening. */
-import { Atom, AtomRegistry, Effect, Schema } from "/vendor/effect-ui.js";
+import { Atom, AtomRegistry, Effect, Schema } from "/vendor/effect.js";
 import { randomId } from "../base/ids.js";
 import type { AtomRead } from "../base/state-atom.js";
 import { focused } from "../dom/focus.js";

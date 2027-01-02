@@ -28,7 +28,7 @@ import {
   Stream,
   UiAtom,
   UiSchema,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { useBoot } from "./boot.mjs";
 import { openLayer } from "./open-layer.mjs";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
@@ -1692,8 +1692,8 @@ test("a failure a widget shows stands beside its drawing for as long as its view
         source: box.querySelector(".lf-error-source")?.textContent,
       }));
     const failure = {
-      head: `<${tag}> failed`,
-      reason: "cannot draw bad",
+      head: "This part of the page stopped working",
+      reason: `<${tag}> failed: cannot draw bad`,
       source: "row: bad",
     };
     assert.deepEqual(boxes(), [failure]);
@@ -4542,8 +4542,8 @@ test("leafServicesLayer routes RecordAction, UndoAction, OpenThread, ComposeThre
               calls.push(["goTo", id, from]);
               return Promise.resolve(true);
             },
-            nextWithin: (region) => {
-              calls.push(["nextWithin", region]);
+            nextQuestion: (region, from) => {
+              calls.push(["nextQuestion", region, from]);
               return Promise.resolve(true);
             },
             navigateToDatum: (who, reference, datum, opts) => {
@@ -4634,7 +4634,7 @@ test("leafServicesLayer routes RecordAction, UndoAction, OpenThread, ComposeThre
       ["takeBack", identity, { verb: "choose" }],
       ["reply", ["t1", "ok", {}]],
       ["goTo", "work-1", identity],
-      ["nextWithin", queue],
+      ["nextQuestion", queue, identity],
       [
         "navigateToDatum",
         identity,

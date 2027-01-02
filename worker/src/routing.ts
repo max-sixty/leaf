@@ -1,6 +1,7 @@
 /** Request routing for the public Leaf pages. */
 
 import * as Hex from "effect/encoding/Hex";
+import { IpNetwork, NetAddress } from "effect/net";
 import { SAMPLE_POLICY, sampleCorsHeaders } from "../../server/serving/http-policy";
 import { SAMPLE_OBJECT_ROUTE_RE } from "../../server/source/page-paths";
 import type { PageRoute } from "../server/protocol";
@@ -61,11 +62,40 @@ const SAMPLE_ANSWER = new Set([
   "vary",
 ]);
 
+/** Whether a browser asks for a sample's address as a page to show, and no page of
+ * leaf.page is opening it in a frame. A navigation made inside a sample, of a sample of
+ * its own or of itself, comes from an origin that names no site, so it counts too. A
+ * browser without `Sec-Fetch-*` headers says what it wants in `Accept`. */
+export function showsSampleAlone(headers: Headers): boolean {
+  const mode = headers.get("Sec-Fetch-Mode");
+  if (mode === null) return (headers.get("Accept") ?? "").includes("text/html");
+  const framed =
+    headers.get("Sec-Fetch-Dest") === "iframe" &&
+    headers.get("Sec-Fetch-Site") === "same-origin";
+  return mode === "navigate" && !framed;
+}
+
+/** What `showsSampleAlone` gets: words that lead to the page at `root`, and a script that,
+ * in a frame whose outermost page is leaf.page's, reads the sample and shows it in their
+ * place. A browser without `ancestorOrigins` keeps the words there. */
+export const samplePlaceholder = (root: string): string =>
+  '<!doctype html><html lang="en"><meta name="viewport" content="width=device-width">' +
+  "<title>leaf.page</title><script>" +
+  "if ([...(location.ancestorOrigins ?? [])].at(-1) === new URL(location.href).origin) {" +
+  "const { documentElement } = document;" +
+  "documentElement.hidden = true;" +
+  'fetch(location.href, { cache: "no-store" })' +
+  ".then((answer) => answer.text())" +
+  ".then((words) => { document.open(); document.write(words); document.close(); })" +
+  ".catch(() => { documentElement.hidden = false; });" +
+  "}</script>" +
+  `<p>Open <a href="${root.replace(/\/?$/, "/")}" target="_blank">the page this sample belongs to</a>.`;
+
 /** The headers of a sample's answer. A visitor's agent can change whatever its container
- * answers, and anyone can open the sample's address, so the Worker sets the policy itself
- * and passes on only the container's headers that describe the body, and Leaf's own. A
- * browser holds an answer to every policy it carries, so the container's can only add
- * limits, as the bare `sandbox` on an SVG does. */
+ * answers, so the Worker sets the policy itself and passes on only the container's
+ * headers that describe the body, and Leaf's own. A browser holds an answer to every
+ * policy it carries, so the container's can only add limits, as the bare `sandbox` on an
+ * SVG does. */
 export function sampleHeaders(requestHeaders: Headers, answered: Headers): Headers {
   const headers = new Headers({
     ...sampleCorsHeaders(requestHeaders),
@@ -79,6 +109,18 @@ export function sampleHeaders(requestHeaders: Headers, answered: Headers): Heade
 }
 
 export const RECORD_SCOPE = "Leaf-Record-Scope";
+
+/** Who a request with this `CF-Connecting-IP` came from, as the limits per source count
+ * it: an IPv4 address, or the /64 network of an IPv6 one, since one machine can use every
+ * address in its /64. Requests that name no address are one source together. */
+export function sourceOf(address: string | null): string {
+  if (!address?.includes(":")) return address ?? "unknown";
+  const network = IpNetwork.fromAddressUnsafe(
+    NetAddress.ipFromStringUnsafe(address),
+    64,
+  );
+  return IpNetwork.format(network);
+}
 
 export function containerId(sessionId: string, scope: string): string {
   return `${scope}:${sessionId}`;

@@ -1,7 +1,7 @@
 /**
  * `leaf page list` CLI command.
  */
-import { Effect, type FileSystem, Path, type PlatformError, Schema } from "effect";
+import { Effect, FileSystem, Path, type PlatformError, Schema } from "effect";
 import { Command } from "effect/cli";
 import { Claims } from "../agents/claims";
 import { Harnesses } from "../agents/harnesses/index";
@@ -48,8 +48,12 @@ export const PageListEntry = Schema.Struct({
   page: Schema.String.annotateKey({ description: "the page's directory" }),
   page_key: Schema.String.annotateKey({ description: "the id other pages know it by" }),
   title: Schema.String,
-  url: Schema.NullOr(Schema.String).annotateKey({
-    description: "its address, or null where no server is up",
+  user_url: Schema.NullOr(Schema.String).annotateKey({
+    description: "the link to give the user, or null where no server is up",
+  }),
+  local_url: Schema.NullOr(Schema.String).annotateKey({
+    description:
+      "its address for a program on this machine, or null where no server is up",
   }),
   lifetime: Schema.NullOr(ServiceLifetimeSchema).annotateKey({
     description:
@@ -122,7 +126,7 @@ export const pageList = Effect.fn("pageList.pageList")(function* (): Effect.fn.R
     if (status === undefined) continue;
     if (status.listing !== undefined) {
       listings.set(page, status.listing);
-    } else if (status.url !== null || isClaimed) {
+    } else if (status.server !== undefined || isClaimed) {
       unlisted.set(page, status);
     }
   }
@@ -135,7 +139,8 @@ export const pageList = Effect.fn("pageList.pageList")(function* (): Effect.fn.R
     const resolved = claims.get(page);
     const claim = resolved?.claim;
     const session = resolved?.session ?? null;
-    let url: string | null = unlisted.get(page)?.url ?? null;
+    const server = unlisted.get(page)?.server;
+    const url = listing?.url ?? server?.url;
 
     let title: string;
     let questions: number | null;
@@ -147,7 +152,6 @@ export const pageList = Effect.fn("pageList.pageList")(function* (): Effect.fn.R
       threads = null;
     } else {
       title = listing.title;
-      url = listing.url;
       questions = listing.questions;
       threads = listing.threads;
     }
@@ -164,17 +168,22 @@ export const pageList = Effect.fn("pageList.pageList")(function* (): Effect.fn.R
 
     // Another Leaf may have written a record that this one can't read.
     const service =
-      url !== null
-        ? yield* pageServices
+      listing === undefined
+        ? server?.service
+        : yield* pageServices
             .readService(page)
-            .pipe(Effect.orElseSucceed(() => undefined))
+            .pipe(Effect.orElseSucceed(() => undefined));
+    const links =
+      url !== undefined && service !== undefined
+        ? yield* pageServices.pageLinks(url, service)
         : undefined;
 
     listed.push({
       page,
       page_key: pageKeyOfCanonical(page),
       title,
-      url,
+      user_url: links?.userUrl ?? url ?? null,
+      local_url: links?.localUrl ?? url ?? null,
       lifetime: service?.lifetime ?? null,
       questions,
       threads,
@@ -194,19 +203,47 @@ export const pageList = Effect.fn("pageList.pageList")(function* (): Effect.fn.R
   return listed;
 });
 
+/** How many pages in the state home `listed` leaves out. It reads the directory's names
+ *  alone, since a sidecar can run this command every few seconds, and skips the dotfiles a
+ *  file manager leaves. */
+const closedPages = Effect.fnUntraced(function* (listed: ReadonlyArray<PageListEntry>) {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const { pagesDir } = yield* StateHome;
+  const names = yield* fs
+    .readDirectory(pagesDir)
+    .pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []));
+  const within = yield* canonicalPath(pagesDir);
+  const shown = new Set(listed.map(({ page }) => page));
+  const count = names.filter(
+    (name) => !name.startsWith(".") && !shown.has(pathService.join(within, name)),
+  ).length;
+  return count > 0 ? { closed: { count, directory: pagesDir } } : {};
+});
+
 /** `leaf page list` subcommand. */
 export const pageListCommand = resultCommand(
   "list",
   {},
-  Schema.Struct({ pages: Schema.Array(PageListEntry) }),
+  Schema.Struct({
+    pages: Schema.Array(PageListEntry),
+    closed: Schema.optionalKey(
+      Schema.Struct({ count: Schema.Int, directory: Schema.String }),
+    ).annotateKey({
+      description:
+        "how many pages in Leaf's own data folder `pages` leaves out, which no server serves and no session has claimed, and the directory that holds them, one folder each",
+    }),
+  }),
   () =>
     pageList().pipe(
-      Effect.map((pages) => ({ pages })),
+      Effect.flatMap((pages) =>
+        closedPages(pages).pipe(Effect.map((closed) => ({ pages, ...closed }))),
+      ),
       Effect.provide(LiveAgentsLayer),
     ),
 ).pipe(
   Command.withShortDescription("List this machine's pages and who holds each."),
   Command.withDescription(
-    "Print this machine's pages in `pages`: each one a server is serving or a session has claimed. A session on an older Leaf can read as not alive while it works.",
+    "Print this machine's pages in `pages`: each one a server is serving or a session has claimed. `closed` counts the others in Leaf's own data folder and names it. A closed page kept in a project isn't counted. A session on an older Leaf can read as not alive while it works.",
   ),
 );

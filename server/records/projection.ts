@@ -25,7 +25,7 @@ import {
   type RecordSpec,
   type StateDefinition,
   type VerbSpec,
-  clearsAnswer,
+  clears,
   composedElements,
   elementDeclaration,
   sameStateOperation,
@@ -180,7 +180,7 @@ export const stateProjection = (
     const recordedDetail = recordedState?.detail;
     if (
       !Equal.equals(recordedDetail, current.detail) &&
-      !clearsAnswer(elementDeclaration(registry, rec.tag), event) &&
+      !clears(elementDeclaration(registry, rec.tag)!, event) &&
       schemaError(current.detail, event.detail) !== null
     ) {
       continue;
@@ -724,14 +724,11 @@ export const onceAsked = (
   events: ReadonlyArray<EventRecord>,
   revision: number | null = null,
 ): Set<string> => {
-  const invalidated = retractions(events, revision);
   const out = new Set<string>();
   for (const event of events) {
     if (event.replaced === undefined || event.revision === undefined) continue;
     if (revision !== null && event.revision > revision) continue;
-    for (const widget of event.replaced.asked) {
-      if (event.revision > (invalidated.get(widget) ?? 0)) out.add(widget);
-    }
+    for (const widget of event.replaced.asked) out.add(widget);
   }
   return out;
 };

@@ -224,13 +224,13 @@ export const WorkPlan = Html.component({
               .attr("data-lf-echo", "")
               .attr("disabled", h.props.readonly ? "" : undefined)
               .on("click", Message.Open({ id }))
-          : h.div.class("lf-plan-line");
+          : h.div.class("lf-plan-line lf-row-plain");
         return element.attr("data-lf-plan-state", standing).children(
           h.span
-            .class("lf-plan-mark")
+            .class("lf-row-lead")
             .attr("aria-hidden", "true")
             .children(statusSvg(h, standing)),
-          h.span.class("lf-plan-body").children(
+          h.span.class("lf-row-main").children(
             h.span.class("lf-plan-title").children(renderInline(h, title)),
             next
               ? h.span.class("lf-plan-transfer").children(
@@ -246,16 +246,18 @@ export const WorkPlan = Html.component({
                 )
               : preview,
           ),
-          h.span.class("lf-plan-owner").children(owner),
-          status
-            ? h.span
-                .class("lf-plan-status")
-                .attr("data-lf-voice", voice)
-                .children(
-                  status,
-                  act ? h.span.attr("aria-hidden", "true").children(" →") : null,
-                )
-            : null,
+          h.span.class("lf-row-end lf-plan-end").children(
+            h.span.class("lf-plan-owner").children(owner),
+            status
+              ? h.span
+                  .class("lf-plan-status")
+                  .attr("data-lf-voice", voice)
+                  .children(
+                    status,
+                    act ? h.span.attr("aria-hidden", "true").children(" →") : null,
+                  )
+              : null,
+          ),
         );
       };
       const steps = h.ol.class("lf-plan-steps");

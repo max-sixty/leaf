@@ -6,6 +6,8 @@ import type { WholePageState } from "../commands/page-state";
 import { FileLock } from "../platform/file-lock";
 import { answerRef } from "../records/tasks";
 import { starterWidgetModule } from "../pages/packages";
+import { activateCheckedEvent } from "../records/activation";
+import { checkSource } from "../records/source-checks";
 import { withPageTransaction } from "../records/transaction";
 import { SERVICE, SERVICE_FILE } from "../serving/service-record";
 import { sourceReading } from "../source/data";
@@ -124,7 +126,8 @@ describe("agents/warnings", () => {
           assert.deepStrictEqual(heard(placed), []);
           assert.deepStrictEqual(yield* check, []);
 
-          // An answer says nothing of the lines its page gained.
+          // An answer says nothing of the lines its page gained, only of the user's edit,
+          // which no delivery has handed over.
           const asked = yield* user({
             kind: "comment",
             revision: 3,
@@ -142,7 +145,10 @@ describe("agents/warnings", () => {
             "--text",
             "Shipped.",
           );
-          assert.deepStrictEqual(heard(said), []);
+          assert.deepStrictEqual(
+            heard(said).map(([code]) => code),
+            ["changed-meanwhile"],
+          );
         }),
       ),
     { tags: ["integration"] },
@@ -673,13 +679,15 @@ describe("agents/warnings", () => {
         Effect.gen(function* () {
           const { page, run, write } = yield* makePage("<p>Soon.</p>");
           const start = run("server", "start", "--lifetime", "persistent", page);
-          const { source_error } = yield* Effect.acquireRelease(start, () =>
+          const live = yield* Effect.acquireRelease(start, () =>
             run("server", "stop", page).pipe(Effect.orDie),
           );
-          assert.isNull(source_error);
+          assert.isNull(live.source_error);
+          assert.property(live, "next");
           yield* write(document('<p id="a">One</p><p id="a">Two</p>'));
           const refused = yield* start;
           assert.include(refused.source_error, '"a"');
+          assert.notProperty(refused, "next");
           // No session hears what a handoff tells one.
           assert.notProperty(refused, "questions");
           assert.notProperty(refused, "findings");
@@ -743,6 +751,109 @@ describe("agents/warnings", () => {
     ),
   );
 
+  it.live(
+    "keeps a changed page that declares a key Leaf doesn't know from going live, and opens one that stands",
+    () =>
+      scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const { page, run, user } = yield* makePage("<p>Soon.</p>");
+          const own = pathService.join(page, "page");
+          yield* fs.makeDirectory(pathService.join(own, "widgets"), {
+            recursive: true,
+          });
+          yield* fs.writeFileString(
+            pathService.join(own, "widgets", "lf-parts.js"),
+            'import { goneName } from "/runtime/leaf.js";\nexport default null;\n',
+          );
+          yield* fs.writeFileString(
+            pathService.join(own, "registry.json"),
+            JSON.stringify({
+              "lf-parts": {
+                description: "Counts parts.",
+                attributes: { properties: { count: { type: "string" } } },
+                verbs: { count: { record: { kind: "value", attr: "count" } } },
+                asks: "count",
+              },
+            }),
+          );
+          const thread = yield* user({
+            kind: "comment",
+            revision: 1,
+            text: "How many?",
+          });
+          for (const args of [
+            ["page", "check", page],
+            ["page", "publish", page, "--text", "Second"],
+            ["thread", "reply", page, thread, "--done", "--text", "<p>Three.</p>"],
+          ]) {
+            const { exitCode, stdout } = yield* runMainCli(args, {
+              env: {
+                XDG_STATE_HOME: pathService.join(page, "..", "state"),
+                CLAUDE_CODE_SESSION_ID: "advice-1",
+                CLAUDE_PID: String(process.pid),
+              },
+            });
+            assert.strictEqual(exitCode, 1, stdout);
+            assert.include(stdout, "take out `lf-parts.asks`");
+            assert.include(stdout, "exports no `goneName`");
+          }
+          const standing = Effect.map(
+            run("page", "state", page),
+            (told) =>
+              told as unknown as {
+                readonly source: { readonly error: string | null };
+                readonly active: { readonly revision: number };
+              },
+          );
+          const saved = yield* standing;
+          assert.include(saved.source.error ?? "", "take out `lf-parts.asks`");
+          assert.strictEqual(saved.active.revision, 1);
+
+          // As a Leaf that knew both names would have put it live, with an answer.
+          yield* withPageTransaction(page, {}, (tx) =>
+            Effect.gen(function* () {
+              const checked = yield* checkSource(page, tx.events);
+              const event = {
+                kind: "reply",
+                author: "agent",
+                parent: thread,
+                text: "Three.",
+              };
+              yield* activateCheckedEvent(tx, { ...checked, errors: [] }, event);
+            }),
+          ).pipe(Effect.provide(Layer.mergeAll(FileLock.layer, RevisionCache.layer)));
+          const opened = yield* standing;
+          assert.isNull(opened.source.error);
+          assert.strictEqual(opened.active.revision, 2);
+          const { findings } = yield* run("page", "check", page);
+          assert.deepStrictEqual(
+            findings?.map(({ code }) => code),
+            ["unknown-key", "import-name"],
+          );
+          // The widget is broken for the user until it is mended, so every command says so.
+          const next = yield* user({ kind: "comment", revision: 2, text: "And now?" });
+          const { id: task } = yield* run(
+            ...["task", "create", page, "page", "--title", "Count"],
+          );
+          for (const args of [
+            ["thread", "reply", page, next, "--done", "--text", "<p>Still three.</p>"],
+            ["thread", "reply", page, next, "--text", "<p>Or four.</p>"],
+            ["thread", "edit", page, thread, "--title", "Parts"],
+            ["task", "status", page, task, "done"],
+          ]) {
+            const told = yield* run(...args);
+            assert.deepStrictEqual(
+              told.findings?.map(({ code }) => code),
+              ["import-name"],
+              args.join(" "),
+            );
+          }
+        }),
+      ),
+  );
+
   it.live("names a link to a file that the page doesn't hold, until it does", () =>
     scoped(
       Effect.gen(function* () {
@@ -780,12 +891,80 @@ describe("agents/warnings", () => {
     ),
   );
 
+  it.live(
+    "names a link to a bound file until the page is given it, and once it is moved",
+    () =>
+      scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const { page, run, write } = yield* makePage("<p>Soon.</p>");
+          const href = "/files/letter";
+          yield* write(
+            document(
+              `<p><a href="${href}">The letter</a>, or <a href="/files/own">mine</a>.</p>`,
+            ),
+          );
+          const own = pathService.join(page, "page", "files");
+          yield* fs.makeDirectory(own, { recursive: true });
+          yield* fs.writeFileString(pathService.join(own, "own"), "Mine");
+          const dead = [["dead-link", { links: [{ href, line: 1 }] }]];
+          const found = run("page", "check", page).pipe(
+            Effect.map(({ findings }) =>
+              findings?.map(({ code, values }) => [code, values]),
+            ),
+          );
+          assert.deepStrictEqual(yield* found, dead);
+          const letter = pathService.join(pathService.dirname(page), "letter.docx");
+          yield* fs.writeFile(letter, Uint8Array.of(0x50, 0x4b, 0, 0xff));
+          yield* run("file", "bind", page, "letter", letter);
+          assert.deepStrictEqual(yield* found, []);
+          yield* fs.rename(letter, `${letter}.old`);
+          assert.deepStrictEqual(yield* found, dead);
+          yield* fs.rename(`${letter}.old`, letter);
+          yield* run("file", "unbind", page, "letter");
+          assert.deepStrictEqual(yield* found, dead);
+        }),
+      ),
+  );
+
+  it.live("says why a widget can't show a bound file that isn't UTF-8", () =>
+    scoped(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const { page, run, write } = yield* makePage("<p>Soon.</p>");
+        yield* write(
+          document('<lf-text-document id="v" source="values"></lf-text-document>'),
+        );
+        const values = pathService.join(pathService.dirname(page), "values.csv");
+        const codes = run("page", "check", page).pipe(
+          Effect.map(({ findings }) => findings?.map(({ code }) => code)),
+        );
+        yield* fs.writeFile(values, Uint8Array.of(0x50, 0xe9, 0x0a));
+        yield* run("file", "bind", page, "values", values);
+        const { findings } = yield* run("page", "check", page);
+        assert.deepStrictEqual(
+          findings?.map(({ code }) => code),
+          ["unreadable-data"],
+        );
+        assert.include(
+          String(findings![0]!.values["error"]),
+          "File must be UTF-8 text.",
+        );
+        yield* fs.writeFileString(values, "café\n");
+        yield* run("file", "bind", page, "values", values);
+        assert.deepStrictEqual(yield* codes, []);
+      }),
+    ),
+  );
+
   it.live("advises on the declarations of a package `page init` selects", () =>
     scoped(
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
-        const { page, run } = yield* makePage("<p>Soon.</p>");
+        const { page, run, write } = yield* makePage("<p>Soon.</p>");
         const chip = pathService.join(pathService.dirname(page), "chip");
         yield* run("package", "init", chip, "--widget", "lf-chip");
         const file = pathService.join(chip, "registry.json");
@@ -793,20 +972,34 @@ describe("agents/warnings", () => {
         yield* fs.writeFileString(
           file,
           JSON.stringify({
-            ...declared,
+            "lf-chip": { ...declared["lf-chip"], asks: "choose" },
             $events: { handling: { whisper: [{ text: "Say what you did." }] } },
           }),
         );
-        const { findings } = yield* run(
-          "page",
-          "init",
-          "--package",
-          pathService.relative(process.cwd(), chip),
-          page,
+        const checked = yield* runMainCli(["package", "check", chip], {});
+        assert.strictEqual(checked.exitCode, 1, checked.stdout);
+        const said = (registry: string, { findings }: Told) =>
+          assert.deepStrictEqual(
+            findings?.map(({ code, values }) => [code, values["registry"]]),
+            [
+              ["unknown-key", registry],
+              ["undeclared-event-kind", registry],
+            ],
+          );
+        said(
+          file,
+          yield* run(
+            "page",
+            "init",
+            "--package",
+            pathService.relative(process.cwd(), chip),
+            page,
+          ),
         );
-        assert.deepStrictEqual(
-          findings?.map(({ code, values }) => [code, values["registry"]]),
-          [["undeclared-event-kind", file]],
+        yield* write(document("<p>Now.</p>"));
+        said(
+          pathService.join(page, "package-copies", "chip", "registry.json"),
+          yield* run("page", "publish", page, "--text", "Second"),
         );
       }),
     ),

@@ -22,7 +22,7 @@
  * margin row. The note is a proxy for its block (control-faces.js, `proxy`): focus on it
  * rings the block and brings it into view (features/aria-details-host.js).
  */
-import { Atom, Html, Option, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
+import { Atom, Html, Option, Schema, UiAtom, UiSchema } from "/vendor/effect.js";
 import { counted } from "../lib/text-format.js";
 import { inlineText } from "../lib/inline.js";
 import {

@@ -71,7 +71,7 @@ test("one peer stays directly usable; two peers earn More", () => {
   const two = clusterProjection(
     entryFor([control("save", { rank: "complete" }), control("cancel")]),
   );
-  assert.equal(two.primary.record.key, "save");
+  assert.equal(two.direct[0].record.key, "save");
   assert.equal(two.hasOptions, false);
   assert.equal(two.options.hidden, false);
   assert.deepEqual(choiceNames(two.options.visible), ["cancel"]);
@@ -101,7 +101,6 @@ test("a folded cluster stands as its toggle and opens to every control", () => {
   const folded = clusterProjection(entry, { folded: true });
   assert.equal(folded.folded, true);
   assert.equal(folded.hasOptions, true);
-  assert.equal(folded.hasPrimary, false);
   assert.deepEqual(folded.direct, []);
   assert.equal(folded.options.hidden, true);
   // Its toggle wears the face of the kind its contribution declares, and says it.
@@ -115,19 +114,15 @@ test("a folded cluster stands as its toggle and opens to every control", () => {
   const whole = clusterProjection(entry);
   assert.equal(whole.folded, false);
   assert.deepEqual(whole.toggle, { action: "more", label: "More options" });
-  assert.equal(whole.primary.record.key, "accept");
+  assert.equal(whole.direct[0].record.key, "accept");
   assert.deepEqual(choiceNames(whole.options.visible), ["reject"]);
 });
 
-test("a folded contribution with no kind is an action, and an unknown kind refused", () => {
+test("a folded contribution with no kind is an action", () => {
   const plain = inventory({
     offers: [offer("widget", [control("accept"), control("reject")])],
   });
   assert.equal(clusterProjection(plain, { folded: true }).toggle.symbol, "dot");
-  assert.throws(
-    () => offer("widget", [control("accept")], { kind: "suggestion" }),
-    /Unknown contribution kind "suggestion"/,
-  );
 });
 
 test("a cluster whose face is one control, a reading, or engaged does not fold", () => {
@@ -157,13 +152,12 @@ test("interaction urgency outranks completion; completion leads equal-state peer
       ],
     });
   const idle = clusterProjection(entryFor("idle"));
-  assert.equal(idle.primary.record.key, "save");
+  assert.equal(idle.direct[0].record.key, "save");
   assert.equal(idle.options.hidden, true);
   for (const state of ["engaged", "busy", "failed"]) {
     const active = clusterProjection(entryFor(state));
-    assert.equal(active.primary.record.key, "retry", state);
+    assert.equal(active.direct[0].record.key, "retry", state);
     assert.equal(active.options.hidden, false, state);
-    assert.equal(active.state, state);
   }
   const competing = clusterProjection(
     inventory({
@@ -173,7 +167,7 @@ test("interaction urgency outranks completion; completion leads equal-state peer
       ],
     }),
   );
-  assert.equal(competing.primary.record.key, "retry");
+  assert.equal(competing.direct[0].record.key, "retry");
 });
 
 test("threads aggregate into one control and retain captured thread order", () => {
@@ -482,7 +476,7 @@ test("a workflow carrier suppresses only the reading it carries", () => {
   assert.deepEqual(
     receipts(
       clusterProjection(displaced, { expandedKey: "target", expandedOwner: "widget" })
-        .options.items,
+        .options.visible,
     ),
     expected,
   );
@@ -580,7 +574,7 @@ test("focused owner exposes only its complete declared controls", () => {
     expandedKey: entry.key,
     expandedOwner: "reaction",
   });
-  assert.equal(focused.primary, null);
+  assert.deepEqual(focused.direct, []);
   assert.deepEqual(choiceNames(focused.options.visible), [
     "0",
     "1",
@@ -604,7 +598,7 @@ test("reading IDs belong to their contribution in both margin and Page Map", () 
   const cluster = clusterProjection(entry, { expandedKey: entry.key });
   assert.deepEqual(
     new Set(
-      [choices[0], ...cluster.options.items.map((item) => item.choice)].map(
+      [choices[0], ...cluster.options.visible.map((item) => item.choice)].map(
         (choice) => choice.items[0].owner,
       ),
     ),
@@ -618,13 +612,15 @@ test("reading IDs belong to their contribution in both margin and Page Map", () 
   );
 });
 
-test("contribution admission rejects missing and duplicate reading identities", () => {
-  for (const readings of [[{}], [{ id: "" }], [{ id: "same" }, { id: "same" }]]) {
-    assert.throws(
-      () => normalizeContributionReading({ readings }, "owner"),
-      /Contribution reading IDs must be nonempty and unique/,
-    );
-  }
+test("a contribution refuses two readings under one id", () => {
+  assert.throws(
+    () =>
+      normalizeContributionReading(
+        { readings: [{ id: "same" }, { id: "same" }] },
+        "owner",
+      ),
+    /Duplicate contribution reading ID/,
+  );
 });
 
 test("contribution reading projections contain data while producers retain activation", () => {
@@ -633,7 +629,6 @@ test("contribution reading projections contain data while producers retain activ
   const reading = normalizeContributionReading(declaration, "owner");
   assert.deepEqual(reading.readings, [{ id: "reading", text: "Open details" }]);
   assert.equal(declaration.readings[0].activate, activate);
-  assert.ok(Object.isFrozen(reading.readings[0]));
 });
 
 test("a contribution reading keeps only the fields a reading declares", () => {

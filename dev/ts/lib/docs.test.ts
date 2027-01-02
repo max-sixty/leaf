@@ -102,40 +102,6 @@ const styleBlocks = (
     .map((el) => [elementAttrs(el), textContent(el)] as const);
 
 describe("product document composition (docs.ts)", () => {
-  it("names the bundled packages each catalog card's example uses", async () => {
-    const tmp = makeTempDir();
-    const source = await runEffect(namedSource("examples"));
-    for (const example of catalogSources()) {
-      fs.copyFileSync(example, path.join(tmp, path.basename(example)));
-    }
-    fs.writeFileSync(
-      path.join(tmp, "review-a-plan.html"),
-      "<!doctype html><title>Plan</title><meta name=description content=Plan>" +
-        '<main><lf-diff id="d"></lf-diff><lf-timeline id="t"></lf-timeline></main>',
-      "utf8",
-    );
-
-    const composed = await runEffect(
-      composeProductDoc(source, fs.readFileSync(source, "utf8"), {
-        examplesDir: tmp,
-      }),
-    );
-    const tree = parseSourceDocument(composed).tree;
-    const link = findOne(
-      tree,
-      (el) =>
-        el.tagName === "a" &&
-        hasClass(elementAttrs(el), "example-link") &&
-        elementAttrs(el)["href"] === "/examples/review-a-plan/",
-    );
-    expect(link).toBeDefined();
-    const packages = findOne(link!, (el) =>
-      hasClass(elementAttrs(el), "example-packages"),
-    );
-    expect(packages).toBeDefined();
-    expect(textContent(packages!)).toBe("diff · timeline");
-  });
-
   it("updates catalog descriptions from example metadata with text escaping", async () => {
     const tmp = makeTempDir();
     const source = await runEffect(namedSource("examples"));

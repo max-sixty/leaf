@@ -8,7 +8,6 @@ description:
 allowed-tools:
   - Bash(leaf --version)
   - Bash(leaf page list:*)
-  - Bash(jq:*)
   - Read(~/.local/state/leaf/pages/**)
   - Read(/${CLAUDE_PLUGIN_ROOT}/**)
 ---

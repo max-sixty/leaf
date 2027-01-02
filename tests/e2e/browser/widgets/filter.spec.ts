@@ -399,6 +399,29 @@ test("a filtered list of names takes its ends from the names that show", async (
   expect(await readEnds("#three")).toEqual(last);
 });
 
+test(
+  "the words typed after a search is cleared go in the search",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Names",
+        `<p id="note">A note beside the names.</p>
+        <lf-filter id="names"><ul><li>Oak</li><li>Cedar</li></ul></lf-filter>`,
+      ),
+    );
+    await openPage(page, served.url);
+    const search = page.getByRole("searchbox", { name: "Find", exact: true });
+    await search.fill("oak");
+    await page.locator("#note").click();
+    await expect(search).not.toBeFocused();
+
+    await page.getByRole("button", { name: "Clear entry" }).click();
+    await page.keyboard.type("cedar");
+    await expect(search).toHaveValue("cedar");
+  },
+);
+
 test("a filter's clear stays whole beside a long field name", async ({
   page,
   serve,

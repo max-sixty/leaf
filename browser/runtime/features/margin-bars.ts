@@ -5,11 +5,10 @@
 
    A widget's question waiting on the user (its entry's `question` item) wears a bar in
    the user's green, in every layout, and beside the focus ring while they are in the
-   question. The bar is its only mark there: an entry in the margin as well would say the
-   same thing twice, and its press would go no further than the block it stands by. It
-   leaves in the task that answers the question. A question whose widget draws its own
-   margin entries, as a suggestion's Accept and Reject, has those instead, and a thread
-   waiting on the user has its marker.
+   question. The bar is the question's only mark in the margin (`browser/AGENTS.md`,
+   "Visual treatment carries meaning"), and leaves in the task that answers it. A
+   question whose widget draws its own margin entries, as a suggestion's Accept and
+   Reject, has those instead, and a thread waiting on the user has its marker.
 
    The server says what the agent has in hand: each workflow running on an update the
    user handed over, and each task with a start running on it. The annotation inventory
@@ -99,7 +98,7 @@ import {
   Subscription,
   UiAtom,
   UiSchema,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import { readAtom, type AtomRead } from "../base/state-atom.js";
 import { sameFields } from "../base/snapshot.js";

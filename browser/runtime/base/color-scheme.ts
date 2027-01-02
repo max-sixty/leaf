@@ -19,14 +19,12 @@ export function shownScheme(element: Element = document.documentElement) {
     : "light";
 }
 
-/** The ground the words `element` holds stand on, `dark` or `light`, where the author
- * painted it against the element's own scheme, as in a dark band on a light page; null
- * where the two agree. An author seldom gives such a band a `color-scheme`, so this reads
- * the paint: the backgrounds behind the words down to a solid one. Over a picture or a
- * gradient it goes by the words' own ink. */
-export function otherGround(element: Element) {
+/** Lays one color under those laid before it, and says whether that left no gap and
+ * whether the result is dark or light. */
+function painter() {
   const paint = canvas2D(new OffscreenCanvas(1, 1), { willReadFrequently: true });
-  const painted = (color: string) => {
+  paint.globalCompositeOperation = "destination-over";
+  return (color: string) => {
     paint.fillStyle = color;
     paint.fillRect(0, 0, 1, 1);
     const [r = 0, g = 0, b = 0, alpha = 0] = paint.getImageData(0, 0, 1, 1).data;
@@ -35,20 +33,39 @@ export function otherGround(element: Element) {
     // At 0.18 black and white stand out equally.
     return { solid: alpha === 255, reads: luminance < 0.18 ? "dark" : "light" };
   };
-  const unlessOwn = (ground: string) =>
-    ground === shownScheme(element) ? null : ground;
+}
+
+/** Whether `color`, as a style computes it, is a `dark` or a `light` ground, or null where
+ * it lets what is behind it through. */
+export function groundOf(color: string) {
+  const { solid, reads } = painter()(color);
+  return solid ? reads : null;
+}
+
+/** The ground `element`'s own ink reads on: `dark` under light words. */
+export const groundUnder = (element: Element) =>
+  painter()(getComputedStyle(element).color).reads === "dark" ? "light" : "dark";
+
+/** The ground the words `element` holds stand on, `dark` or `light`: the backgrounds
+ * behind the words down to a solid one, or null where none is. Over a picture or a
+ * gradient it goes by the words' own ink. */
+export function groundBehind(element: Element) {
+  const painted = painter();
   // Words straight inside a widget stand on what its shadow tree paints round its slot.
   const words = Array.from(element.childNodes).find(isText)?.assignedSlot ?? element;
-  paint.globalCompositeOperation = "destination-over";
   for (let at: Element | null = words; at; at = renderedParent(at)) {
     const { backgroundColor, backgroundImage } = getComputedStyle(at);
-    if (backgroundImage !== "none") {
-      paint.globalCompositeOperation = "copy";
-      const ink = painted(getComputedStyle(words).color).reads;
-      return unlessOwn(ink === "dark" ? "light" : "dark");
-    }
+    if (backgroundImage !== "none") return groundUnder(words);
     const { solid, reads } = painted(backgroundColor);
-    if (solid) return unlessOwn(reads);
+    if (solid) return reads;
   }
   return null;
+}
+
+/** `groundBehind`, where the author painted it against the element's own scheme, as in a
+ * dark band on a light page; null where the two agree. An author seldom gives such a band
+ * a `color-scheme`, so this reads the paint. */
+export function otherGround(element: Element) {
+  const ground = groundBehind(element);
+  return ground === shownScheme(element) ? null : ground;
 }

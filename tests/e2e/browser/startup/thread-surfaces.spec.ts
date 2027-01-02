@@ -17,9 +17,10 @@ import { inPage } from "../../harness/in-page.ts";
 import { mediaPath, solidSvg } from "../../harness/pages.ts";
 import { tokenColor } from "../../harness/rings.ts";
 import { leafPage, type ServeFixture } from "../../harness/serve.ts";
-import { openPage, rendered, roundTrip, told } from "../../harness/waits.ts";
+import { openPage, rendered, roundTrip, sending, told } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
 import { widgetFixture } from "../../harness/widget-fixture.ts";
+import { altClick, lastComment } from "../aim/helpers.ts";
 import { expectPreviewWords } from "./helpers.ts";
 
 test.use({ watchShifts: false });
@@ -302,6 +303,16 @@ test("moved and removed thread outlets preserve unsent replies", async ({
   );
 });
 
+const CARD_FILES = {
+  "page/registry.json": JSON.stringify({
+    "lf-test-card": {
+      description: "A card that seats the threads about it.",
+      attributes: { properties: {} },
+      example: '<lf-test-card id="card-example">A card.</lf-test-card>',
+    },
+  }),
+  "page/widgets/lf-test-card.js": widgetFixture("commentable-card"),
+};
 test("a thread surface without an id reports its failure", async ({ page, serve }) => {
   const served = await serve(
     leafPage(
@@ -309,16 +320,7 @@ test("a thread surface without an id reports its failure", async ({ page, serve 
       '<h1 id="title">Cards</h1><lf-test-card id="named">A card with an id.</lf-test-card><lf-test-card>A card without one.</lf-test-card>',
     ),
     {
-      files: {
-        "page/registry.json": JSON.stringify({
-          "lf-test-card": {
-            description: "A card that seats the threads about it.",
-            attributes: { properties: {} },
-            example: '<lf-test-card id="card-example">A card.</lf-test-card>',
-          },
-        }),
-        "page/widgets/lf-test-card.js": widgetFixture("commentable-card"),
-      },
+      files: CARD_FILES,
     },
   );
   await openPage(page, served.url);
@@ -689,6 +691,49 @@ test("widget comment buttons, headingless groups, and targeted compose stay clea
   await expect(copyBtn).toBeVisible();
   expect(await isUnobstructed(copyBtn)).toBe(true);
 });
+
+test(
+  "a comment on a picture that names no part stands in its widget's seat",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const picture = `<img src="${BEFORE_SRC}" alt="" width="200">`;
+    const served = await serve(
+      leafPage(
+        "Pictures",
+        `<h1>Pictures</h1>
+        <lf-shot id="pair" view="pixels" before="${BEFORE_SRC}" after="${AFTER_SRC}" alt="rail"></lf-shot>
+        <lf-group id="notes"><h2>Notes</h2><p>${picture}</p></lf-group>
+        <lf-test-card id="card">${picture}</lf-test-card>`,
+      ),
+      { files: { ...SHOT_FILES, ...CARD_FILES } },
+    );
+    await openPage(page, served.url);
+    for (const [id, pressed, mark] of [
+      ["pair", ".lf-shotpixels", ".lf-shot-comment"],
+      ["notes", "img", ".lf-group-comment"],
+      ["card", "img", null],
+    ] as const)
+      await test.step(id, async () => {
+        const widget = page.locator(`#${id}`);
+        await altClick(widget.locator(pressed));
+        await writeField(page.locator(".lf-response-control"), `About ${id}`);
+        await sending(page, "comment", () =>
+          page.keyboard.press("ControlOrMeta+Enter"),
+        );
+        const { anchor } = await lastComment(served);
+        expect(anchor).toEqual({
+          element: id,
+          shown: { excerpt: expect.stringMatching(/^Pressed at/) },
+        });
+        if (mark)
+          await expect(widget.locator(mark)).toHaveAttribute("data-lf-has-threads", "");
+        else
+          await expect(widget.locator(".lf-test-threads")).toContainText(`About ${id}`);
+        await expect(page.locator(`[data-lf-margin-for="${id}"]`)).toHaveCount(0);
+        await page.keyboard.press("Escape");
+      });
+  },
+);
 
 test("ThreadMark owns widget threads without a duplicate margin pin", async ({
   page,

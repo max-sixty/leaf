@@ -30,8 +30,7 @@
    `scrollable`, which the Mount holds as `bounds.js` says.
    `data-lf-scroll-host="<name>"` on a box around it makes that box the host. A box that
    carries a mount of its own holds its region through the `ReadingRegions` part, which
-   applies the same combinator from a layer of its own. An imperative owner no view
-   draws registers its region under an id it composes (`registerReadingRegion`).
+   applies the same combinator from a layer of its own.
 
    A region's id has to name it in the next document too, since that is where a revision
    restores its place, so it is composed from the id of an element that holds the region
@@ -72,13 +71,13 @@
    every other. Mechanical returns, programmatic arrivals and scrolling are not
    choices of another passage. Each consumer interprets that target in its own
    domain. */
-import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
+import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect.js";
 import type { View } from "effect/ui";
 import { browserScrolls, stageOf } from "../dom/arrivals.js";
 import { nextRender, sizeObserver } from "../lib/frame-pass.js";
 import { landingBand, nearObserver, shownRect } from "../dom/geometry.js";
 import { userScrollport } from "../shared/scroll-range.js";
-import { under } from "../lib/composed-tree.js";
+import { isWithin } from "../lib/composed-tree.js";
 import {
   closestAcross,
   isElement,
@@ -463,7 +462,7 @@ const compositionTransitions = new Map<Element, CompositionTransition>();
 export async function preserveReadingRegions(owner: Element, change: () => unknown) {
   const transition = {
     owner,
-    regions: readingRegions().filter((region) => under(region.host, owner)),
+    regions: readingRegions().filter((region) => isWithin(region.host, owner)),
   };
   // A second choice can supersede an unfinished layout. Its intermediate geometry
   // must not overwrite the reading captured before the first choice.

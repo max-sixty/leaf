@@ -54,14 +54,14 @@ import {
   Stream,
   UiAtom,
   UiSchema,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { threadCollectionAtom } from "./state.js";
 import { readAtom } from "../../base/state-atom.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
 import { sameFields } from "../../base/snapshot.js";
 import { drawingWidget } from "../../base/widget-roots.js";
 import { contents } from "../../lib/effect-helpers.js";
-import { under } from "../../lib/composed-tree.js";
+import { isWithin } from "../../lib/composed-tree.js";
 import { renderedUnder, treesUnder } from "../../shared/shadow-tree.js";
 import { isLocationWithin } from "../../dom/focus.js";
 import { REPLY_HINT } from "../../base/voice.js";
@@ -516,12 +516,12 @@ export function readerAt(owner: Element) {
     ownsDestination: (node: Element) =>
       cards().some(
         (card) =>
-          under(node, card) ||
+          isWithin(node, card) ||
           wholeThread(card) === node ||
           threadPart(card, "reply") === node,
       ) ||
       [...owner.querySelectorAll("[data-lf-part-of]")].some((part) =>
-        under(node, part),
+        isWithin(node, part),
       ),
   });
 }

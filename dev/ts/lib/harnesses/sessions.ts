@@ -231,7 +231,7 @@ export const runAgent = Effect.fn("sessions.runAgent")(function* (
 // ============================================================================
 
 const PageReading = Schema.Struct({
-  server: Schema.NullOr(Schema.Struct({ url: Schema.String })),
+  server: Schema.NullOr(Schema.Struct({ local_url: Schema.String })),
   active: Schema.Unknown,
   event_seq: Schema.Unknown,
   status: Schema.optional(Schema.Unknown),
@@ -304,7 +304,7 @@ export const liveSession = Effect.fn("sessions.liveSession")(function* <E, R>(
     ]);
     const page = yield* decodeJson(PageReading, said, "page state");
     if (url === null && page.server !== null) {
-      url = page.server.url;
+      url = page.server.local_url;
       const { active, event_seq } = page;
       yield* note({ type: "eval_served", url, active, event_seq });
     }

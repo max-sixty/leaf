@@ -45,6 +45,7 @@ import {
   renderHost,
   Kept,
   Leaf,
+  Tell,
   srOnly,
   type SourceElement,
   type SourceNode,
@@ -54,8 +55,8 @@ import {
   withKeys,
 } from "/runtime/leaf.js";
 import {
-  actionPress,
-  offerAttributes,
+  buttonView,
+  controlAttributes,
   selectableAttributes,
 } from "/runtime/lib/controls.js";
 import { nextPass, noop, observeSize } from "/runtime/lib/effect-helpers.js";
@@ -73,10 +74,12 @@ import {
   onCalendar,
   AXIS_EDGE as EDGE,
   AXIS_LABEL_GAP as LABEL_GAP,
-  AXIS_LABEL_CHROME as LABEL_CHROME,
 } from "/runtime/lib/time-axis.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
 import { counted } from "/runtime/lib/text-format.js";
+
+// What a mark's label adds to the width of its words: its padding and its stroke.
+const LABEL_CHROME = 12;
 
 type TimelineRun = {
   readonly label: string;
@@ -291,6 +294,10 @@ function stateAt(event: TimelineEvent, now: number) {
 const describe = (reading: TimelineReading, event: TimelineEvent) =>
   `${reading.lanes[event.lane]?.name}: ${wholeLabel(event)}`;
 
+/** What names a step to another widget: its first event. */
+const idOf = (reading: TimelineReading, step: TimelineReading["steps"][number]) =>
+  reading.events[step.events[0]!]!.id;
+
 const TimelineProps = Schema.Struct(widgetProps);
 type TimelineProps = typeof TimelineProps.Type;
 export const TimelineKept = Kept.atom({
@@ -316,6 +323,8 @@ const StepReach = Html.ref("Timeline.step-reach", "span");
 export const TimelineMessage = UiSchema.TaggedEnum({
   PressedStepControl: { step: Schema.Number },
   PickedStep: { step: Schema.Number },
+  /** Another widget asks for the step an event stands at, or for none. */
+  Asked: { event: Schema.String },
   RevealedEvent: { trip: Schema.Number, key: Schema.String },
   FocusedStep: { step: Schema.Number },
   BlurredStep: { step: Schema.Number },
@@ -516,7 +525,9 @@ export const Timeline = Html.component({
       onChange: (ask) =>
         ask?._tag === "Show"
           ? TimelineMessage.RevealedEvent({ trip: ask.id, key: ask.key })
-          : undefined,
+          : ask?._tag === "Invoke" && ask.command === "--set"
+            ? TimelineMessage.Asked({ event: ask.value })
+            : undefined,
       report: (model) => ({ shown: model.shown }),
     },
   },
@@ -539,6 +550,10 @@ export const Timeline = Html.component({
       $.model.focusedStep === step ? $.evolve({ focusedStep: null }) : $.model,
     PressedStepControl: ($, { step }) => selectStep($, step, true),
     PickedStep: ($, { step }) => selectStep($, step, false),
+    Asked: ($, { event: id }) => {
+      const event = readTimeline($.props).events.find((each) => each.id === id);
+      return event || !id ? selectStep($, event?.step ?? -1, false) : $.model;
+    },
     RevealedEvent: ($, { trip, key }) => {
       const event = readTimeline($.props).events.find(
         ({ id }) => `event:${id}` === key,
@@ -570,7 +585,7 @@ export const Timeline = Html.component({
         ? counted(reading.steps.length, "step")
         : "No events";
     const stepButton = (keys: WidgetKeys, action: "previous" | "next", row: StepRow) =>
-      actionPress(
+      buttonView(
         h,
         "symbol",
         `lf-timeline-${action}`,
@@ -662,15 +677,32 @@ export const Timeline = Html.component({
         )
         .children(
           withKeys(h, steps, (keys) => [
+            Tell(h, {
+              key: "choice",
+              props: {
+                outputs: {
+                  choice: {
+                    value: step ? idOf(reading, step) : "",
+                    options: reading.steps.map((each) => ({
+                      value: idOf(reading, each),
+                      label: each.events
+                        .map((index) => reading.events[index]!.label)
+                        .join(", "),
+                    })),
+                    disabled: false,
+                  },
+                },
+              },
+            }),
             h.div
-              .attrs(offerAttributes("div", "lf-timeline-controls"))
+              .attrs(controlAttributes("div", "lf-timeline-controls"))
               .attr("role", "group")
               .attr("aria-label", label)
               .children(
                 stepButton(keys, "previous", steps.previous),
                 stepButton(keys, "next", steps.next),
                 h.span
-                  .attrs(offerAttributes("span", "lf-timeline-position"))
+                  .attrs(controlAttributes("span", "lf-timeline-position"))
                   .children(position),
               ),
             h.div

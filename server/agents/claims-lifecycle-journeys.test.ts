@@ -72,6 +72,7 @@ import {
 } from "./journeys-test-helpers";
 import { writeRollout } from "./claims-wait-test-helpers";
 import { LIFECYCLE_SUFFIX } from "./schemas";
+import { queuedAgentLines } from "./agent-queue";
 import { Sessions, turnIdOf } from "./sessions";
 import {
   claimSession,
@@ -294,7 +295,8 @@ await Effect.runPromise(cmdInit(${JSON.stringify(page)}).pipe(Effect.provide(lay
             page,
             page_key: pageKeyOfCanonical(page),
             title,
-            url: null,
+            user_url: null,
+            local_url: null,
             lifetime: null,
             questions: null,
             threads: null,
@@ -308,7 +310,8 @@ await Effect.runPromise(cmdInit(${JSON.stringify(page)}).pipe(Effect.provide(lay
           const listed = yield* leafOk(["page", "list"], env);
           assert.deepStrictEqual(JSON.parse(listed.stdout)["pages"], [
             row(held, "Held page", {
-              url: heldUrl,
+              user_url: heldUrl,
+              local_url: heldUrl,
               lifetime: "session",
               questions: 0,
               threads: { open: 0, unread: 0 },
@@ -325,7 +328,8 @@ await Effect.runPromise(cmdInit(${JSON.stringify(page)}).pipe(Effect.provide(lay
               session_alive: false,
             }),
             row(unclaimed, "Unclaimed page", {
-              url: unclaimedUrl,
+              user_url: unclaimedUrl,
+              local_url: unclaimedUrl,
               lifetime: "session",
               questions: 0,
               threads: { open: 0, unread: 0 },
@@ -546,7 +550,7 @@ await Effect.runPromise(cmdInit(${JSON.stringify(page)}).pipe(Effect.provide(lay
           const claims = yield* Claims;
           yield* leafOk(["server", "start", page], env);
           yield* sessions.recordHookSeen("s1");
-          yield* sessions.takeQueuedLines("s1");
+          yield* sessions.takeQueuedLines("s1", yield* queuedAgentLines("s1"));
 
           for (const outage of ["first", "second"] as const) {
             yield* sessions.endHarnessInstance("s1");

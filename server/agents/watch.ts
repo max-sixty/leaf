@@ -19,7 +19,7 @@ import {
   type HeldLock,
 } from "../platform/file-lock";
 import { writeFdLineQuiet } from "../platform/fs-ops";
-import { shellQuote } from "../platform/util";
+import { shellJoin } from "../platform/util";
 import { Leases, WAITER_LOCK } from "../platform/leases";
 import {
   type RefusedError,
@@ -34,7 +34,7 @@ import {
   type PageTransactionHandle,
   withPageTransaction,
 } from "../records/transaction";
-import { openWatchFeed } from "../serving/page-inputs";
+import { IDLE_LOOK_INTERVAL, openWatchFeed } from "../serving/page-inputs";
 import { PageServices } from "../serving/service-record";
 import type { RevisionCache } from "../source/revisions";
 import { canonicalPath, isAbsentError } from "../storage/files";
@@ -131,9 +131,9 @@ export const waitAcknowledgement = (
   deliveryId: string,
   runAck: (command: string) => string,
 ): string => {
-  const rearm = harness !== null ? "leaf wait" : `leaf wait ${shellQuote(pageDir)}`;
+  const rearm = harness !== null ? "leaf wait" : shellJoin("leaf", "wait", pageDir);
   return (
-    `Before any other work, run \`leaf delivery ack ${deliveryId}\` to acknowledge ` +
+    `Before any other work, run \`${shellJoin("leaf", "delivery", "ack", deliveryId)}\` to acknowledge ` +
     `it. Once the batch is handled, ${runAck(rearm)}.`
   );
 };
@@ -304,6 +304,8 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
       const feed = yield* openWatchFeed({
         pageDirs: explicit,
         extraDirs: [home.claimsHome],
+        // Each pass below reads every page again.
+        lookEvery: Duration.infinity,
       });
 
       while (options?.maxPasses === undefined || passes < options.maxPasses) {
@@ -504,7 +506,7 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
         if (options?.maxPasses !== undefined && passes >= options.maxPasses) {
           return { exitCode: 2, findings };
         }
-        changed = yield* feed.awaitChange(REVIVAL_CHECK_INTERVAL);
+        changed = yield* feed.awaitChange(IDLE_LOOK_INTERVAL);
       }
       return { exitCode: 2, findings };
     }),
@@ -550,6 +552,8 @@ export const watchBetweenTurns = Effect.fn("watch.watchBetweenTurns")(function* 
 
   const interrupted = payload.hook_event_name === "Interrupt";
   const atPrompt = payload.hook_event_name === "UserPromptSubmit";
+  // The start hook takes a resumed session's pages up beside this one.
+  const atStart = payload.hook_event_name === "SessionStart";
   const nowMs = yield* Clock.currentTimeMillis;
   const beganEpochSeconds = Math.floor(nowMs) / 1000;
   const settledMs = nowMs + HOOK_TIMEOUT_SECONDS * 1000;
@@ -580,7 +584,11 @@ export const watchBetweenTurns = Effect.fn("watch.watchBetweenTurns")(function* 
         extraDirs: [home.claimsHome],
         files: [home.sessionFiles(harness.session)],
       };
-      const feed = yield* openWatchFeed(heard);
+      const feed = yield* openWatchFeed({
+        ...heard,
+        // Each pass below reads every page again.
+        lookEvery: Duration.infinity,
+      });
 
       while (
         (options?.maxPasses === undefined || passes < options.maxPasses) &&
@@ -597,6 +605,7 @@ export const watchBetweenTurns = Effect.fn("watch.watchBetweenTurns")(function* 
         yield* feed.sync({ ...heard, pageDirs: watchedPages });
 
         const livePages: Array<string> = [];
+        let holdsWake = false;
         for (const pageDir of watchedPages) {
           if (changed) yield* presence.readAhead(pageDir);
           const outcome = yield* withPageTransaction(pageDir, {}, (txn) =>
@@ -651,6 +660,7 @@ export const watchBetweenTurns = Effect.fn("watch.watchBetweenTurns")(function* 
                 const woken = wakeOpening(
                   holder.session,
                   state,
+                  live,
                   DateTime.makeUnsafe(curMs),
                 );
                 if (
@@ -688,6 +698,7 @@ export const watchBetweenTurns = Effect.fn("watch.watchBetweenTurns")(function* 
                     isLeft: true,
                   };
                 }
+                holdsWake = true;
               }
 
               return { kind: srv.lost ? ("lost" as const) : ("live" as const) };
@@ -727,14 +738,17 @@ export const watchBetweenTurns = Effect.fn("watch.watchBetweenTurns")(function* 
           ended = "superseded";
           return null;
         }
-        if (livePages.length === 0) {
+        if (livePages.length === 0 && !(atStart && watchedPages.length === 0)) {
           ended = watchedPages.length === 0 ? "no-pages" : "server-down";
           return null;
         }
         if (options?.maxPasses !== undefined && passes >= options.maxPasses) {
           return null;
         }
-        changed = yield* feed.awaitChange(REVIVAL_CHECK_INTERVAL);
+        // A wake held back by `shouldWake` comes due by the clock, which no file event tells.
+        changed = yield* feed.awaitChange(
+          holdsWake ? REVIVAL_CHECK_INTERVAL : IDLE_LOOK_INTERVAL,
+        );
       }
       ended = "harness-exited";
       return null;

@@ -11,7 +11,7 @@
    Rejected: each owner tracking presses itself, which left each to wait out a release's
    click its own way, by a timer the next press could outrun or a flag that a stopped
    release left standing. */
-import { Atom, AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
+import { Atom, AtomRegistry, Effect, Layer, Option } from "/vendor/effect.js";
 import { PRESSES } from "./control-selectors.js";
 import { hearInputs } from "./user-inputs.js";
 import { pressIsKeyboardActivation } from "../base/pointer.js";
@@ -72,6 +72,14 @@ export const pressHeld = (get: AtomRead) => get(presses.atom).held;
  *  `mousedown` moves focus: from the press's start, since Safari on iOS 27 can send the
  *  click before the release, until the click, or until the press is over without one. */
 export const clickOwed = (get: AtomRead) => get(presses.atom).owed;
+/** What `atom` says, kept as a press found it while the user holds it (`pressHeld`). Focus
+ *  moves as the button goes down, and the user may yet let go elsewhere, having pressed
+ *  nothing. */
+export const heldInPress = <A>(atom: Atom.Atom<A>) =>
+  Atom.make((get): A => {
+    const now = get(atom);
+    return pressHeld(get) ? Option.getOrElse(get.self<A>(), () => now) : now;
+  });
 // How many holds widgets say stand (`HOLD`, shared/widget-events.js), each until its promise
 // settles, as it must when the element leaves the page too: one left standing would hold
 // every waiter for the rest of the page's life.
@@ -178,6 +186,10 @@ export const claimReleaseClick = () => {
 // count as that press either. Tab and Shift+Tab also move focus into a frame, and a box
 // holding typed words closes only on a key or press meant to close it
 // (browser/AGENTS.md, "Typed words survive").
+//
+// The maintainer asked that the mouse press bringing the user back to a page, as from
+// Fleet's side panel, leave an open thread in place. Of what goes on a press away, only
+// menus go at that press, as the browser's own popovers do. A tap acts from the first.
 const standIns: WeakMap<Element, () => Element | null> = new WeakMap();
 export const standsFor = (control: Element, place: () => Element | null) => {
   standIns.set(control, place);
@@ -210,7 +222,10 @@ export const onMenuPressAway = (
   onPress((start, begun) => {
     const from = pressedAt(begun);
     if (start.button !== 0 || !away(from)) return null;
-    const claims = start.pointerType === "touch" && menu();
+    const isMenu = menu();
+    // Read as the press begins, before it brings focus in (dom/user-inputs.js).
+    if (!isMenu && start.pointerType === "mouse" && !document.hasFocus()) return null;
+    const claims = start.pointerType === "touch" && isMenu;
     if (claims) claimReleaseClick();
     if (!dismiss) return null;
     return (end, completed) => {

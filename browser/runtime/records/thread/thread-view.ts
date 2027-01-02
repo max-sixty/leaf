@@ -27,10 +27,11 @@ import {
   Schema,
   Stream,
   UiSchema,
-} from "/vendor/effect-ui.js";
-import { actionPress } from "../../lib/controls.js";
+} from "/vendor/effect.js";
+import { buttonView } from "../../lib/controls.js";
 import { objectSchema } from "../../lib/effect-helpers.js";
 import { renderInline, inlineText, type Inline } from "../../lib/inline.js";
+import { isFormulaAlone } from "../../shared/inline.js";
 import { voicedNodes, wordsText } from "../../base/voice.js";
 import { measure } from "../../lib/shown-box.js";
 import { sizeObserver, nextRender } from "../../lib/frame-pass.js";
@@ -236,7 +237,7 @@ function quoteView(
   const line =
     quote.words && quote.localReading && opens
       ? [
-          actionPress(
+          buttonView(
             h,
             "inline",
             "lf-quote-expand lf-disclosure-marker",
@@ -272,7 +273,10 @@ function quoteView(
       ? h.blockquote
           .key("words")
           .attr("id", quoteId)
-          .class("lf-thread-quote")
+          .class(
+            "lf-thread-quote",
+            isFormulaAlone(quote.quoteInline) && "lf-thread-formula",
+          )
           .attr("dir", "auto")
           .attr("data-lf-expanded", String(expanded))
           .onMount(MeasureQuote({ open: model.quoteOpen, words: quote.words }))
@@ -286,7 +290,7 @@ function quoteView(
 // in the thread's body and the end's after them, so in a box that scrolls the whole
 // thread, the start's sticks from the box's first scroll.
 const jump = (h: H, to: "start" | "end") =>
-  actionPress(
+  buttonView(
     h,
     "mark",
     "lf-thread-jump",
@@ -446,10 +450,10 @@ export const ThreadCardView = Html.component({
                   threadNavView(h, line, (delta) =>
                     ThreadCardMessage.ClickedStep({ delta }),
                   ),
-                  actionPress(
+                  buttonView(
                     h,
                     "symbol",
-                    "lf-margin-preview-expand lf-thread-move",
+                    "lf-margin-preview-expand",
                     undefined,
                     {
                       action: "open-in-panel",
@@ -461,7 +465,7 @@ export const ThreadCardView = Html.component({
                         .on("click", ThreadCardMessage.ClickedOpenInPanel()),
                   ),
                   resolutionControl,
-                  actionPress(
+                  buttonView(
                     h,
                     "symbol",
                     "lf-margin-preview-close",

@@ -21,12 +21,12 @@
  * (`drawnFrom`).
  *
  * Each reading has one implementation, which takes `get` and reads an element's words
- * through it (passages.js, `named`, `saysWith`). A reader that hands a Source
+ * through it (passages.js, `contentLabel`, `passageText`). A reader that hands a Source
  * element follows the page's Source, the settlements that take words off the page and
  * the modules' options, whatever the page draws: what the author's markup settles is a
  * fold of the Source. One that hands a drawn element reads what the page draws, as a
  * widget or a script may draw an element no Source holds, and follows what the walk
- * tells of the words it reads (`saysWith`), of how the elements it reads are put
+ * tells of the words it reads (`passageText`), of how the elements it reads are put
  * together (`followOwn`) and of what names a part (`followFiling`), as each naming it
  * reads does. A form without `get` reads once (`readAtom`), for a caller such as a
  * paint or a press. */
@@ -37,12 +37,18 @@ import {
   followFiling,
   followOwn,
   HEADING,
-  named,
+  contentLabel,
   saysInlineWith,
-  saysWith,
+  passageText,
   TEXT_BLOCK_TAGS,
 } from "./passages.js";
-import { excerptInline, inlineText, joinInline, type Inline } from "../lib/inline.js";
+import {
+  excerptInline,
+  inlineText,
+  joinInline,
+  quotedInline,
+  type Inline,
+} from "../lib/inline.js";
 import { PAGE_OUTPUT_SCOPE } from "../state/page-source.js";
 import { readSourceIndex, widgetMetaAtom } from "../state/widget-output.js";
 import { openingTitle } from "../lib/element-title.js";
@@ -64,21 +70,41 @@ const widgetSays = (get: AtomRead, node: Nameable) => {
   return source ? (get(widgetMetaAtom(source.tag))?.says?.(source, get) ?? "") : "";
 };
 
+/** A suggestion's slot of `tag` among its `children` in its Source. */
+export const slotIn = (children: SourceElement["children"], tag: "lf-old" | "lf-new") =>
+  children.find(
+    (child): child is SourceElement => typeof child !== "string" && child.tag === tag,
+  );
 const suggestionWord = (children: SourceElement["children"]) => {
-  const holds = (tag: string) =>
-    children.some((child) => typeof child !== "string" && child.tag === tag);
-  return holds("lf-old") && holds("lf-new")
-    ? "rewrite"
-    : holds("lf-new")
-      ? "insertion"
-      : "deletion";
+  if (!slotIn(children, "lf-new")) return "deletion";
+  return slotIn(children, "lf-old") ? "rewrite" : "insertion";
+};
+
+/** What a sentence calls an element: its label in quotes, else the word for its kind. */
+export const quotedName = (get: AtomRead, node: Nameable): Inline => {
+  const label = addressableLabelWith(get, node);
+  return label ? quotedInline(label) : `the ${kindWord(node)}`;
+};
+
+/** What deciding a suggestion is about, from its Source: the proposal where there is one,
+ *  since that is what accepting brings about. A deletion has only the words it would
+ *  remove, so it says it is one. */
+export const suggestedChange = (
+  get: AtomRead,
+  children: SourceElement["children"],
+  id: string,
+) => {
+  const put = slotIn(children, "lf-new");
+  const words = put ?? slotIn(children, "lf-old");
+  const text = (words && inlineText(contentLabel(get, words))) || id;
+  return `${put ? "change" : "deletion"}: ${text.length > 48 ? text.slice(0, 48) + "…" : text}`;
 };
 
 // The label is rooted at the addressable and reads its authored words. Generated annotation
 // chrome is excluded by the same passage reader used for anchor resolution. Display
 // surfaces constrain these complete words to their available space.
 const saysOf = (get: AtomRead, addressable: Element) =>
-  widgetSays(get, addressable) || saysWith(get, addressable);
+  widgetSays(get, addressable) || passageText(get, addressable);
 export const addressableSays = (addressable: Element | null | undefined) =>
   addressable ? saysOf(readAtom, addressable) : "";
 
@@ -107,7 +133,7 @@ export const kindWord = (node: Nameable | null | undefined) => {
 // for their sections" without saying which element is the section, and an element that
 // opens with its heading is the case where the two agree. No other element is named by
 // a heading inside it, and a <strong> names nothing. The words are the ones the author
-// wrote less a popover's and a tag chip's (the `named` reading), so neither a gloss's
+// wrote less a popover's and a tag chip's (the `contentLabel` reading), so neither a gloss's
 // explanation nor a "new" chip is part of a heading's name, and generated chrome names
 // nothing: chrome inside the element,
 // asked about the element's own insides, since a section an agent sent in a reply
@@ -190,7 +216,7 @@ export type Naming<N extends Nameable = Element> =
   | { by: N; inline: Inline };
 
 // Where a name comes from: an attribute's words, or an element whose words, in the
-// `named` reading, are the name (captured once by `namedBy`). A reader that reads names
+// `contentLabel` reading, are the name (captured once by `namedBy`). A reader that reads names
 // as something else draws them, as a preview reads them as the page draws them, reads
 // the same `by` element.
 const namingInline = (naming: Naming<Nameable> | null): Inline =>
@@ -207,7 +233,7 @@ const namedBy = (
   by: Nameable | null | undefined,
 ): Naming<Nameable> | null => {
   if (!by) return null;
-  const inline = named(get, by);
+  const inline = contentLabel(get, by);
   return inline ? { by, inline } : null;
 };
 export const addressableName = (node: Nameable | null | undefined) =>
@@ -308,7 +334,7 @@ const saysItself = (node: Nameable) =>
 // The label is read from the authored Source handed it, which a reader that takes `get`
 // follows with the settlements and the modules' options, or from a drawn element. A
 // drawn element's label follows the words it is read from, each reading following its
-// own (`saysWith`, `named`), and how the element and its holders are put together
+// own (`passageText`, `contentLabel`), and how the element and its holders are put together
 // (`followOwn`), which decides whether it holds words of its own and what names it: a
 // section named by its heading follows the heading and its own children, not a counter
 // a script rewrites in a paragraph further down, and a result its section names follows
@@ -328,7 +354,7 @@ export function addressableLabelWith(
   if (drawn(node)) followOwn(get, authoredHolder(node));
   const excerpt = () =>
     excerptInline(
-      drawn(node) ? saysInlineWith(get, node) : named(get, node),
+      drawn(node) ? saysInlineWith(get, node) : contentLabel(get, node),
       LABEL_WORDS,
     );
   if (saysItself(node)) {

@@ -84,7 +84,7 @@ const writeFakeRevision = (pageDir: string, revision: number, html: string) =>
     const htmlHash = sha256Hex(html);
     const manifest = JSON.stringify({
       html: `sha256:${htmlHash}`,
-      layer: {},
+      layer: { packages: [] },
       resources: {},
     });
     const manifestHash = sha256Hex(manifest);
@@ -245,7 +245,7 @@ describe("commands/page-list", () => {
           );
           assert.strictEqual(noKeyList.length, 1);
           assert.strictEqual(noKeyList[0]!.page, fresh);
-          assert.isNull(noKeyList[0]!.url);
+          assert.isNull(noKeyList[0]!.user_url);
           assert.isFalse(yield* fs.exists(home.accessPath));
 
           yield* ACCESS.write(home.accessPath, { token });
@@ -336,16 +336,19 @@ describe("commands/page-list", () => {
           assert.isTrue(yield* fs.exists(pListing));
 
           const fEntry = byPage.get(fresh)!;
-          assert.strictEqual(fEntry.url, pageUrl(fresh, "127.0.0.1", 59102, token));
+          assert.strictEqual(
+            fEntry.user_url,
+            pageUrl(fresh, "127.0.0.1", 59102, token),
+          );
           assert.isNull(fEntry.questions);
           assert.strictEqual(fEntry.lifetime, "session");
 
           const fMid = midScan.find((entry) => entry.page === fresh)!;
           assert.strictEqual(fMid.questions, 0);
-          assert.strictEqual(fMid.url, pageUrl(fresh, "127.0.0.1", 59102, token));
+          assert.strictEqual(fMid.user_url, pageUrl(fresh, "127.0.0.1", 59102, token));
 
           const oEntry = byPage.get(otherLeaf)!;
-          assert.strictEqual(oEntry.url, otherUrl);
+          assert.strictEqual(oEntry.user_url, otherUrl);
           assert.isNull(oEntry.lifetime);
           assert.strictEqual(oEntry.questions, 1);
           assert.deepStrictEqual(oEntry.threads, { open: 2, unread: 1 });
@@ -356,7 +359,7 @@ describe("commands/page-list", () => {
           const afterByPage = new Map(afterRelease.map((entry) => [entry.page, entry]));
           assert.isFalse(afterByPage.has(persistent));
           assert.isFalse(yield* fs.exists(pListing));
-          assert.isNull(afterByPage.get(fresh)!.url);
+          assert.isNull(afterByPage.get(fresh)!.user_url);
           assert.isNull(afterByPage.get(fresh)!.lifetime);
         }).pipe(Effect.provide(makeUnitLayer({ XDG_STATE_HOME: dir })));
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
@@ -578,7 +581,9 @@ describe("commands/page-list", () => {
 
         const heldPage = yield* canonicalPath(pathService.join(root, "held-page"));
         const codexPage = yield* canonicalPath(pathService.join(root, "codex-page"));
-        const deadPage = yield* canonicalPath(pathService.join(root, "dead-page"));
+        const deadPage = yield* canonicalPath(
+          pathService.join(stateRoot, "leaf", "pages", "dead-page"),
+        );
         const gonePage = yield* canonicalPath(pathService.join(root, "gone-page"));
         for (const [pageDir, title] of [
           [heldPage, "Alpha Held Page"],
@@ -672,11 +677,23 @@ describe("commands/page-list", () => {
 
         // Delete gonePage before running the CLI subprocess so page list retires it.
         yield* fs.remove(gonePage, { recursive: true });
+        // `deadPage`'s neighbours in Leaf's own folder, which no session holds.
+        const pagesDir = pathService.join(stateRoot, "leaf", "pages");
+        for (const name of ["closed-one", "closed-two"]) {
+          yield* fs.makeDirectory(pathService.join(pagesDir, name), {
+            recursive: true,
+          });
+        }
+        yield* fs.writeFileString(pathService.join(pagesDir, ".DS_Store"), "");
 
         const res = yield* runBunMainPageList();
         assert.strictEqual(res.exitCode, 0, res.stderr + res.stdout);
         assert.strictEqual(res.stderr, "");
-        const parsed = JSON.parse(res.stdout) as { pages: Array<PageListEntry> };
+        const parsed = JSON.parse(res.stdout) as {
+          pages: Array<PageListEntry>;
+          closed: unknown;
+        };
+        assert.deepStrictEqual(parsed.closed, { count: 2, directory: pagesDir });
         assert.deepStrictEqual(
           parsed.pages.map((p) => [
             p.title,

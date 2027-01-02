@@ -1090,7 +1090,9 @@ test("a diff draws or refuses each patch in the table, as text and as a stored f
     const drawn = { files, error: null, source: null };
     assert.deepEqual(
       text[id],
-      files ? drawn : { files: [], error: widget, source: patch || null },
+      files
+        ? drawn
+        : { files: [], error: `<lf-diff> failed: ${widget}`, source: patch || null },
       id,
     );
     if (files) assert.deepEqual(stored[id], drawn, id);

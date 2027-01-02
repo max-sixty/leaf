@@ -80,7 +80,7 @@ import {
   threadNames,
   threadWidgets,
 } from "../records/threads";
-import { type StoredData, dataErrors, dataRefused, readData } from "../source/data";
+import { type StoredData, dataErrors, readData } from "../source/data";
 import { type GrantedFileEntry, grantedFiles } from "../source/file-bindings";
 import type { LfElementRecord } from "../source/html";
 import { type LayerRecord, requireLayerRecord } from "../source/layer";
@@ -159,8 +159,9 @@ const ServerSchema = Schema.Struct({
   port: Schema.Int,
   enabled: Schema.Boolean,
   server_id: Schema.String,
-  url: Schema.String.annotateKey({
-    description: "openable URL for the running page server",
+  user_url: Schema.String.annotateKey({ description: "the link to give the user" }),
+  local_url: Schema.String.annotateKey({
+    description: "its address for a program on this machine",
   }),
   bind: Schema.optionalKey(Schema.Unknown),
   lifetime: Schema.optionalKey(Schema.Unknown),
@@ -656,12 +657,14 @@ const loadPageContext = Effect.fn("pageState.loadPageContext")(function* (
     const token = yield* pageServices.readHostKey;
     if (token === undefined) return null;
     const url = pageUrl(resolvedPageDir, running.host, running.port, token);
+    const { userUrl, localUrl } = yield* pageServices.pageLinks(url, running);
     return {
       host: running.host,
       port: running.port,
       enabled: running.enabled,
       server_id: running.serverId,
-      url,
+      user_url: userUrl,
+      local_url: localUrl,
       bind: running.bind,
       lifetime: running.lifetime,
       runtime: running.runtime,
@@ -737,9 +740,9 @@ const loadPageContext = Effect.fn("pageState.loadPageContext")(function* (
   let threadsList: Array<ThreadSummaryEntry> = [];
 
   if (activeLoaded !== null) {
-    const docReading = durable.document!;
-    const parser = docReading.document;
-    const docProjection = docReading.projection;
+    const page = durable.page!;
+    const parser = page.document;
+    const docProjection = page.projection;
     const threadReading = durable.thread;
     title = parser.title;
 
@@ -813,7 +816,7 @@ const loadPageContext = Effect.fn("pageState.loadPageContext")(function* (
       answered: answered(record),
     }));
     const allRecords: ReadonlyArray<WorkRecord> = [...allQuestions, ...allTasks];
-    lists = workLists(work.workflows, allRecords, durable.threads, docReading.within);
+    lists = workLists(work.workflows, allRecords, durable.threads, page.within);
 
     const unreadByThread = unreadContent(events, durable.threads, threadReading);
     const rawThreadSummaries = [...durable.threads.entries()].map(
@@ -897,10 +900,6 @@ const projectWholePage = Effect.fn("pageState.projectWholePage")(function* (
           registry: ctx.activeLoaded.reading.registry,
         }
       : null,
-  ).pipe(
-    Effect.mapError((err) =>
-      err._tag === "DataContractError" ? dataRefused(err) : err,
-    ),
   );
 
   return {
@@ -1209,7 +1208,7 @@ export const cmdPageState = Effect.fn("pageState.cmdPageState")(function* (
           }
           const projected = projectWidgetPage(ctx, subject.id, enclosing);
           if (projected.undrawn === "items")
-            yield* noteFindings(agentFindings.undrawnItems(subject.id));
+            yield* noteFindings(agentFindings.undrawnItems(ctx.pageDir, subject.id));
           return {
             state: projected.state,
             undrawnVisualRevision:

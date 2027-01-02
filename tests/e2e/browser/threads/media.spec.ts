@@ -427,9 +427,14 @@ test("original image link has a standalone target", async ({ browser, serve }) =
     leafPage(
       "Image",
       `<h1>Image</h1><a id="image" href="/media/${SAMPLE_PNG}"><img src="/media/${SAMPLE_PNG}" alt="Image"></a>` +
-        `<a href="/media/${SAMPLE_PNG}"><img src="/media/${SAMPLE_PNG}" alt="Another"></a>`,
+        `<a href="/page/another.png"><img src="/page/another.png" alt="Another"></a>`,
     ),
-    { files: { [`media/${SAMPLE_PNG}`]: examplePng(SAMPLE_PNG) } },
+    {
+      files: {
+        [`media/${SAMPLE_PNG}`]: examplePng(SAMPLE_PNG),
+        "page/another.png": examplePng(SAMPLE_PNG),
+      },
+    },
   );
   const page = await openSized(browser, served.url, 320, 720, { hasTouch: true });
   await page.locator("#image").click();
@@ -567,6 +572,118 @@ test("Left and Right step through the images the page opens", async ({
   await closeEsc(page, viewer);
   await expect(page.locator("#dark")).toBeFocused();
 });
+
+test(
+  "an image grows from its place on the page and goes back to it as the viewer closes",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    // A cropped picture, and moves that last a minute, so each reading places them.
+    const served = await serve(
+      leafPage(
+        "Images",
+        `<h1>Images</h1><p><img id="solo" src="${SHOT_SRC.after}" alt="Solo"></p>` +
+          `<p><img id="next" src="${SHOT_SRC.before}" width="120" height="60" alt="Next"></p>` +
+          `<div style="height:3000px"></div>`,
+        {
+          head: "<style>:root{--lf-motion-fold:60s}#solo{width:90px;height:90px;object-fit:cover}</style>",
+        },
+      ),
+      { files: shotFiles() },
+    );
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await openPage(page, served.url);
+    const solo = page.locator("#solo");
+    const next = page.locator("#next");
+    const viewer = viewerOf(page);
+    const shown = viewer.locator("img.pswp__img");
+    // The image on its way back, over the page.
+    const back = page.locator(".lf-chrome > img:popover-open");
+    const at = (moving: Locator, progress: number) =>
+      moving.evaluate((image, progress) => {
+        for (const played of document.getAnimations()) {
+          if (played.effect?.getTiming().duration !== 60_000) continue;
+          played.pause();
+          played.currentTime = progress * 60_000;
+        }
+        const { x, y, width, height } = image.getBoundingClientRect();
+        return { x, y, width, height };
+      }, progress);
+    const finish = (moving: Locator) =>
+      moving.evaluate((image) => {
+        for (const played of image.getAnimations()) played.finish();
+      });
+    type Place = Awaited<ReturnType<typeof at>>;
+    const expectAt = (drawn: Place, place: Place) => {
+      for (const side of ["x", "y", "width", "height"] as const)
+        expect(drawn[side]).toBeCloseTo(place[side], 0);
+    };
+    const place = (await solo.boundingBox())!;
+
+    await solo.click();
+    await expect(shown).toBeVisible();
+    await expect(btn(viewer, "Close image viewer")).toBeFocused();
+    expectAt(await at(shown, 0), place);
+    await expect(solo).toHaveCSS("filter", "opacity(0)");
+
+    await test.step("a close on the way turns it back from where it is", async () => {
+      const midway = await at(shown, 0.1);
+      expect(midway.width).toBeGreaterThan(place.width);
+      await page.keyboard.press("Escape");
+      expect(await viewer.count()).toBe(0);
+      expectAt(await at(back, 0), midway);
+      await expect(solo).toHaveCSS("filter", "opacity(0)");
+    });
+
+    await test.step("the next key is the page's, and opening again ends the move", async () => {
+      expect(await solo.evaluate((image) => image === document.activeElement)).toBe(
+        true,
+      );
+      await page.keyboard.press("Enter");
+      await expect(shown).toBeVisible();
+      await expect(back).toHaveCount(0);
+    });
+
+    await test.step("the page's copy is out of sight until the image is home", async () => {
+      await finish(shown);
+      await rendered(page);
+      const open = (await shown.boundingBox())!;
+      expect(open.width).toBeGreaterThan(place.width);
+      await expect(solo).toHaveCSS("filter", "opacity(0)");
+      await page.keyboard.press("Escape");
+      expectAt(await at(back, 0), open);
+      expectAt(await at(back, 0.9999), place);
+      await expect(solo).toHaveCSS("filter", "opacity(0)");
+      await finish(back);
+      await expect(back).toHaveCount(0);
+      await expect(solo).toHaveCSS("filter", "none");
+    });
+
+    await test.step("an image stepped to goes to its own place, and a scroll ends it", async () => {
+      await solo.click();
+      await expect(shown).toBeVisible();
+      await page.keyboard.press("ArrowRight");
+      await expect(shown).toHaveAttribute("alt", "Next");
+      await expect(solo).toHaveCSS("filter", "none");
+      await expect(next).toHaveCSS("filter", "opacity(0)");
+      await page.keyboard.press("Escape");
+      expectAt(await at(back, 0.9999), (await next.boundingBox())!);
+      await expect(next).toHaveCSS("filter", "opacity(0)");
+      await page.mouse.wheel(0, 40);
+      await expect(back).toHaveCount(0);
+      await expect(next).toHaveCSS("filter", "none");
+    });
+
+    await test.step("a user who asked for less motion sees it close at once", async () => {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await solo.click();
+      await expect(shown).toBeVisible();
+      await expect(solo).toHaveCSS("filter", "opacity(0)");
+      await page.keyboard.press("Escape");
+      expect(await back.count()).toBe(0);
+      await expect(solo).toHaveCSS("filter", "none");
+    });
+  },
+);
 
 test("a step to a captioned image clamps in the top bar with details popover", async ({
   browser,
@@ -1398,7 +1515,7 @@ test(
       ),
       { files: shotFiles() },
     );
-    const thread = await appendComment(served, "Too dark", {
+    await appendComment(served, "Too dark", {
       anchor: { element: "discussed" },
     });
     await openPage(page, served.url);
@@ -1471,7 +1588,72 @@ test(
     ).toBeVisible();
     await page.keyboard.press("Escape");
     await commentFromViewer();
-    expect((await storedDrafts(page))[`reply:${thread}`]?.text).toBe(words);
+    // The picture takes a thread of its own, past the one on the paragraph around it.
+    expect((await storedDrafts(page))['comment:[["element","third"]]']?.text).toBe(
+      words,
+    );
+  },
+);
+
+test(
+  "Comment in the viewer passes over the threads rings are drawn in",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Ringed pictures",
+        `<h1>Ringed pictures</h1><p><img id="wall" src="${SHOT_SRC.before}" width="300" height="150" alt="Wall"></p>` +
+          `<lf-shot id="pair" alt="the wall" before="${SHOT_SRC.before}" after="${SHOT_SRC.after}"></lf-shot>`,
+      ),
+      { files: shotFiles() },
+    );
+    const ring = (anchor: { element: string; part?: string }) =>
+      served.appendEvent({
+        kind: "comment",
+        author: "user",
+        revision: 1,
+        text: "Is this rotten?",
+        anchor,
+        drawing: {
+          strokes: [
+            [
+              [20, 20],
+              [50, 40],
+              [20, 20],
+            ],
+          ],
+          box: [300, 150],
+          viewport: [1280, 720],
+          scheme: "light",
+        },
+      });
+    await ring({ element: "wall" });
+    const whole = await appendComment(served, "Which wall is this?", {
+      anchor: { element: "wall" },
+    });
+    await ring({ element: "pair", part: "image:before" });
+    await openPage(page, served.url);
+    const fromViewer = async (picture: Locator, words: string) => {
+      await picture.click();
+      await viewerOf(page)
+        .getByRole("button", { name: "Comment on the image" })
+        .click();
+      await page.keyboard.type(words);
+      await sending(page, words, () => page.keyboard.press("Enter"));
+      return (await served.readEvents()).at(-1)!;
+    };
+
+    // The thread on the whole picture stands behind the ring's.
+    const reply = await fromViewer(page.locator("#wall"), "The north one?");
+    expect([reply.kind, reply["parent"]]).toEqual(["reply", whole]);
+    const pair = page.locator("#pair img").first();
+    const own = await fromViewer(pair, "And the crack?");
+    expect([own.kind, own["anchor"]]).toEqual([
+      "comment",
+      expect.objectContaining({ element: "pair", part: "image:before" }),
+    ]);
+    const next = await fromViewer(pair, "How long is it?");
+    expect([next.kind, next["parent"]]).toEqual(["reply", own["id"]]);
   },
 );
 
@@ -1497,10 +1679,9 @@ test(
     await expect(zoom).toHaveText("Fit");
     await zoom.tap();
     await expect(zoom).toHaveText("100%");
-    const beside = async () => {
-      const { x, y, height } = (await image.boundingBox())!;
-      await page.touchscreen.tap(x + 20, y + height + 60);
-    };
+    // One place for every tap, since an image just opened is still growing.
+    const { x, y, height } = (await image.boundingBox())!;
+    const beside = () => page.touchscreen.tap(x + 20, y + height + 60);
     await beside();
     await expect(viewer).toBeHidden();
     await page.locator("#shot").tap();

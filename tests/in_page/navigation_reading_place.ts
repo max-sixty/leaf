@@ -7,6 +7,7 @@ import {
   alreadyShown,
   capturePlace,
   fitsWhole,
+  scrollMargin,
   landingBand,
   readingBlock,
   readingRegionFor,
@@ -20,7 +21,7 @@ import {
   shownBox,
 } from "/runtime/check-api.js";
 import { scrollIntoView, shownWindow } from "/runtime/leaf.js";
-import { landOn, band as pageBand } from "./landing.js";
+import { landingTop, landOn, band as pageBand } from "./landing.js";
 
 type Region = NonNullable<ReturnType<typeof readingRegionFor>>;
 type Place = NonNullable<ReturnType<typeof capturePlace>>;
@@ -198,7 +199,7 @@ export function restoreConcealed(
 }
 
 /** Whether the opening of `target` clears the landing band of `scroller`, or the
- *  page's with none: at the band's top less its scroll margin with `exact`, or within
+ *  page's with none: at the band's top less the room it keeps with `exact`, or within
  *  that margin of it. */
 export function aligned(
   target: string,
@@ -209,7 +210,7 @@ export function aligned(
   const box = scroller ? find(scroller) : document.scrollingElement;
   if (!box) throw new Error("the page has no scroller");
   const offset = shownBox(item).top - bandOf(box).top;
-  const margin = Number.parseFloat(getComputedStyle(item).scrollMarginTop) || 0;
+  const margin = scrollMargin(item);
   return exact ? Math.abs(offset - margin) < 2 : offset > -2 && offset < margin + 2;
 }
 
@@ -243,7 +244,7 @@ export function landCarried() {
 
 /** Bring `#box`, then `#tall`, 30px into the window's foot, reading of each whether it
  *  fits whole and whether it already shows, then land `#tall`: whether it then shows,
- *  its top, and the top of the page's band. */
+ *  its top, and where the page lands it. */
 export function landPartlyShown() {
   const partly = (node: Element): [boolean, boolean] => {
     scrollBy({
@@ -259,7 +260,7 @@ export function landPartlyShown() {
     readings,
     landed: alreadyShown(tall),
     top: tall.getBoundingClientRect().top,
-    band: pageBand().top,
+    clear: landingTop(tall),
   };
 }
 
@@ -287,8 +288,9 @@ export function landWholeInPane() {
 }
 
 /** With `#short-pane` 100px above the band's top, land `#long`, longer than the pane:
- *  whether it showed, how much of it the user saw and its top before, then the pane's
- *  scroll, what the user sees, its top and whether it shows after. */
+ *  whether it showed, how much of it the user saw and its top before, the room it keeps
+ *  above it, then the pane's scroll, what the user sees, its top and whether it shows
+ *  after. */
 export function landLongerThanPane() {
   const pane = find("#short-pane");
   const box = find("#long");
@@ -304,6 +306,7 @@ export function landLongerThanPane() {
   landOn(box);
   return {
     before,
+    room: scrollMargin(box),
     pane: pane.scrollTop,
     seen: seenHeight(box),
     top: Math.round(box.getBoundingClientRect().top),
@@ -356,7 +359,7 @@ export function landBesideThePanel() {
   const stuck = document.createElement("button");
   stuck.textContent = "Stuck";
   stuck.style.cssText =
-    "position:absolute;left:20px;width:80px;height:30px;margin:0;scroll-margin-top:-12px";
+    "position:absolute;left:20px;width:80px;height:30px;margin:0;--lf-head-inset:0px";
   document.body.append(stuck);
   stuck.style.top = `${scrollY + band.bottom + 2 - 30}px`;
   stuck.focus({ preventScroll: true });

@@ -649,6 +649,80 @@ test("the second click on Resolve leaves the thread that comes into its place", 
   expect(events.filter(({ kind }) => kind === "resolve")).toHaveLength(1);
 });
 
+test("a double click on Resolve leaves the thread resolved while its card stays for unsent words", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage("Resolve", '<h1>Resolve</h1><p id="words">The bracket holds.</p>'),
+  );
+  await appendComment(served, "First.", {
+    anchor: { element: "words", quote: "bracket holds" },
+  });
+  await openPage(page, served.url);
+  await page.locator("#words").click({ position: { x: 60, y: 8 } });
+  const card = page.locator(".lf-margin-preview");
+  await expect(card.locator("leaf-text")).toBeFocused();
+  await page.keyboard.type("wren finch");
+  await card.getByRole("button", { name: "Resolve thread" }).dblclick();
+  await rendered(page);
+  await expect(card.getByRole("button", { name: "Reopen", exact: true })).toBeVisible();
+});
+
+test(
+  "each of six quick clicks turns a page's own toggle",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Toggle",
+        `<h1>Toggle</h1><button id="after" aria-pressed="false">After</button><p id="turns"></p>
+<script type="module">
+  const after = document.querySelector("#after");
+  after.addEventListener("click", () => {
+    after.setAttribute("aria-pressed", String(after.ariaPressed !== "true"));
+    document.querySelector("#turns").append(after.ariaPressed === "true" ? "1" : "0");
+  });
+</script>`,
+      ),
+    );
+    await openPage(page, served.url);
+    await page.locator("#after").click({ clickCount: 6 });
+    await expect(page.locator("#turns")).toHaveText("101010");
+  },
+);
+
+test("a double click on a page's own link is one press", async ({ page, serve }) => {
+  const option = (id: string) =>
+    `<lf-option id="${id}" label="${id}"><strong>${id}</strong><p style="height:200px">Its case.</p></lf-option>`;
+  const served = await serve(
+    leafPage(
+      "Link",
+      `<h1>Link</h1>
+<p><a href="#which" id="link">The question</a></p><div style="height:2000px"></div>
+<lf-group id="which"><h2>Which?</h2><lf-options id="pick">${["elm", "oak", "ash", "fir"].map(option).join("")}</lf-options></lf-group>`,
+    ),
+  );
+  await openPage(page, served.url);
+  const at = (await page.locator("#link").boundingBox())!;
+  const point = [at.x + 20, at.y + at.height / 2] as const;
+  await page.mouse.click(...point);
+  await scrollSettled(page);
+  const under = () =>
+    page.evaluate(
+      ([x, y]) => document.elementFromPoint(x!, y!)?.closest("lf-option")?.id,
+      point,
+    );
+  await expect.poll(under).toBeTruthy();
+  const picked = page.locator("#pick > lf-option[selected]");
+  await page.mouse.down({ clickCount: 2 });
+  await page.mouse.up({ clickCount: 2 });
+  await rendered(page);
+  await expect(picked).toHaveCount(0);
+  await page.mouse.click(...point);
+  await expect(picked).toHaveCount(1);
+});
+
 test("a double click on a widget's toggle is one press", async ({ page, serve }) => {
   const served = await serve(
     leafPage(

@@ -535,7 +535,7 @@ describe("records/vocabulary history, wakeups, and revised state definitions", (
           const dir = path.join(tmp, `${declares}-${declaration}`);
           yield* writePage(dir, {
             html,
-            files: { "page/widgets/lf-pick.js": "export function upgrade() {}\n" },
+            files: { "page/widgets/lf-pick.js": "export default null;\n" },
           });
           const publish = Effect.fnUntraced(function* (declared: boolean, ver: number) {
             const pick = stateful();
@@ -611,7 +611,7 @@ describe("records/vocabulary history, wakeups, and revised state definitions", (
         yield* writePage(renameDir, {
           html: localHtml,
           files: {
-            "page/widgets/lf-local.js": "export function upgrade() {}\n",
+            "page/widgets/lf-local.js": "export default null;\n",
             "page/registry.json": JSON.stringify({ "lf-local": local }),
           },
         });
@@ -655,7 +655,7 @@ describe("records/vocabulary history, wakeups, and revised state definitions", (
         yield* writePage(remDir, {
           html: localHtml,
           files: {
-            "page/widgets/lf-local.js": "export function upgrade() {}\n",
+            "page/widgets/lf-local.js": "export default null;\n",
             "page/registry.json": JSON.stringify({ "lf-local": stateful() }),
           },
         });
@@ -742,7 +742,7 @@ describe("records/vocabulary history, wakeups, and revised state definitions", (
           yield* writePage(dir, {
             html,
             files: {
-              "page/widgets/lf-local.js": "export function upgrade() {}\n",
+              "page/widgets/lf-local.js": "export default null;\n",
               "page/registry.json": JSON.stringify({ "lf-local": local }),
             },
           });

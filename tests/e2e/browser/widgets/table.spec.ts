@@ -355,6 +355,76 @@ test("rows marked invalidated ask again with the rest kept, and re-answering as 
   await expectQuestions(page, 0);
 });
 
+test("a row answered in a comment settles without moving the marks, and the user can still change it", async ({
+  page,
+  serve,
+}) => {
+  // Each row has two lines of facts, beside which the word for a settled row has room.
+  const source = branches(...FOUR).replaceAll(" commits<", " commits<br>by Ana<");
+  const served = await serve(source, { packages: ["table"] });
+  await openPage(page, served.baseUrl);
+  for (const row of ["nav", "pdf"]) {
+    await sending(page, `${row} kept`, () => answer(page, row, "Keep").click());
+  }
+  const count = page.locator(".lf-table-count");
+  const done = page.getByRole("button", { name: "Done" });
+  await sending(page, "Done with rows left", () => done.click());
+  await expect(count).toHaveText("Sent, 2 left");
+
+  // The agent settles the row the user never pressed, and their Done stands.
+  const settled = source.replace('<tr id="tax"', '<tr id="tax" settled');
+  await saveSource(served, page, settled);
+  await expect(count).toHaveText("Sent, 1 left");
+  await expect(done).toHaveAttribute("aria-pressed", "true");
+  await stands(page, { tax: ["settled", ""] });
+  await expectQuestions(page, 0);
+  await sending(page, "the last row", () => answer(page, "csv", "Keep").click());
+  await expect(count).toHaveText("None left: press Done");
+
+  // Marks that no Done has sent keep the question open, though no row is left.
+  await expectQuestions(page, 1);
+  await sending(page, "Done with no row left", () => done.click());
+  await expect(count).toHaveText("Sent, none left");
+  await expectQuestions(page, 0);
+
+  // Words replace a press, which leaves no mark of the user's on the row, and the Done that
+  // sent it no longer stands. The other marks do.
+  const replaced = settled.replace('<tr id="nav"', '<tr id="nav" invalidated settled');
+  await saveSource(served, page, replaced);
+  await stands(page, {
+    csv: ["answered", "Keep"],
+    nav: ["settled", ""],
+    tax: ["settled", ""],
+    pdf: ["answered", "Keep"],
+  });
+  await expect(done).toHaveAttribute("aria-pressed", "false");
+  await expect(count).toHaveText("None left: press Done");
+  await expectQuestions(page, 1);
+
+  // A settled table asks for nothing, and its Done still sends a change of mind.
+  await saveSource(
+    served,
+    page,
+    replaced.replace('<lf-table id="branches"', '<lf-table id="branches" settled'),
+  );
+  await expect(count).toHaveText("None left");
+  await expectQuestions(page, 0);
+  await sending(page, "a press on a settled row", () =>
+    answer(page, "tax", "Delete").click(),
+  );
+  await stands(page, { tax: ["answered", "Delete"] });
+  await sending(page, "Done on a settled table", () => done.click());
+  await expect(count).toHaveText("Sent, none left");
+  await sending(page, "the press again", () => answer(page, "tax", "Delete").click());
+  await stands(page, { tax: ["settled", ""] });
+  // The ring's key follows the count, whose words changed as Done was taken back and as
+  // the table settled.
+  drainBrowserErrors(page, {
+    code: "moved-without-input",
+    node: ["#text", "span.lf-table-key"],
+  });
+});
+
 test("a filter that swaps rows of one height moves the count", async ({
   page,
   serve,

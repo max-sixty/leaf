@@ -371,6 +371,7 @@ type JsLintCode =
   | "js-random-uuid"
   | "js-top-level-await"
   | "js-children-spread"
+  | "js-checked-attribute"
   | "js-focus-listener"
   | "js-widget-component"
   | "js-widget-state"
@@ -428,6 +429,8 @@ const formatJsLintText = (
       return `${file}:${line}: avoid top-level \`await\` in browser modules; await inside a function or Effect instead`;
     case "js-children-spread":
       return `${file}:${line}: pass the list as one argument, as in \`.children(head, rows)\`, rather than spreading it, since a long list overruns the browser's limit on arguments; it must be flat, as a list inside it fails the widget`;
+    case "js-checked-attribute":
+      return `${file}:${line}: draw a tick with \`.checked(ticked)\`: once the user has pressed the box, the \`checked\` attribute no longer changes what it shows, so an undo would leave the tick`;
     case "js-focus-listener":
       return `${file}:${line}: a \`${String(v["event"])}\` listener on the ${String(v["target"])} misses moves inside shadow trees; read where the user is from \`onLocationChange\` (\`/runtime/leaf.js\`), or hear focus on your own elements with the view's \`.on("${String(v["event"])}", …)\``;
     case "js-widget-component":
@@ -647,6 +650,18 @@ export const lintJs = (
             add("js-children-spread", lineOf(arg.start));
           }
         }
+      }
+
+      // --- js-checked-attribute ---
+      // HTML's `checked` attribute sets only how a box starts. A literal value asks for
+      // just that.
+      if (
+        propName === "attr" &&
+        stringValue(args[0]) === "checked" &&
+        isAstNode(args[1]) &&
+        stringValue(args[1]) === undefined
+      ) {
+        add("js-checked-attribute", lineOf((args[0] as AstNode).start));
       }
 
       // --- js-placement ---

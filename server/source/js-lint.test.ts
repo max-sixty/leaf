@@ -147,6 +147,12 @@ describe("source/js-lint", () => {
       ["js-children-spread"],
     );
     assert.deepStrictEqual(js("h.div.children(rows);"), []);
+    assert.deepStrictEqual(
+      js('h.input.attr("checked", picked ? "" : undefined);').map((f) => f.code),
+      ["js-checked-attribute"],
+    );
+    assert.deepStrictEqual(js('h.input.attr("checked", "");'), []);
+    assert.deepStrictEqual(js("h.input.checked(picked);"), []);
   });
 
   it("distinguishes page-wide focus listeners from element-local and window bubble listeners", () => {

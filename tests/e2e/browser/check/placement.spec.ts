@@ -365,6 +365,23 @@ test("the check tells words a narrow window loses from a crop and a carousel", a
   ]);
 });
 
+test("the check names the widths at which the page hides Leaf's controls", async ({
+  serve,
+  watchedBrowser,
+}) => {
+  for (const rule of ["display: none", "translate: 0 50vh"]) {
+    const served = await serve(
+      leafPage("Bare on a phone", "<h1>Bare on a phone</h1><p>Words.</p>", {
+        head: `<style>@media (max-width: 600px) { .lf-floating-panel { ${rule} !important } }</style>`,
+      }),
+    );
+    const { advice } = await renderRevision(watchedBrowser.unwatched, served.url);
+    expect(advice.map((f) => [f.code, f.widths])).toEqual([
+      ["controls-hidden", [360, 600]],
+    ]);
+  }
+});
+
 interface ClippedControl {
   readonly code: string;
   readonly id: string;

@@ -175,6 +175,18 @@ export function outOfReach() {
   return scrolls ? [scrolls, ...cut] : cut;
 }
 
+// Whether any control of Leaf's floating panel, which every page offers at rest, shows in
+// the window. Only the page's own CSS can hide them all.
+const controlsShow = (): boolean =>
+  [...document.querySelectorAll(".lf-floating-panel button")].some((button) => {
+    const { left, right, top, bottom } = button.getBoundingClientRect();
+    return (
+      button.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
+      Math.min(right, innerWidth) > Math.max(left, 0) &&
+      Math.min(bottom, innerHeight) > Math.max(top, 0)
+    );
+  });
+
 // One settled-size geometry sample: every reading that moves with the window, which the
 // gate takes only as these samples, across its sweep and at each render's own size
 // (server/render/version.ts), each field read by its own consumer in readings.ts. These
@@ -189,6 +201,7 @@ export function geometryReading(open: string[]) {
   const widest = overflow > 0 ? overflowCulprits(drawn, named) : null;
   return {
     overflow,
+    controls: controlsShow(),
     ...(widest ? { widest } : {}),
     misplaced,
     contained: containedSpace(),

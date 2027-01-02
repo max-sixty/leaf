@@ -141,6 +141,12 @@ const SPECS: Readonly<Record<string, RenderFindingSpec>> = {
       ` changed ${strList(v, "changed").join(", ")}. Draw the supplied values without` +
       " stepping from the DOM.",
   ),
+  "controls-hidden": advice(
+    () =>
+      "the page shows none of Leaf's controls, so the user has nothing to press to" +
+      " comment or to open a thread; a CSS rule of the page's hides them or moves them out" +
+      " of the window, so keep it to the page's own elements",
+  ),
   "page-scrolls": advice((_at, v) => {
     const widest = Array.isArray(v["widest"]) ? v["widest"] : [];
     const detail = widest

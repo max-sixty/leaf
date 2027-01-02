@@ -41,6 +41,8 @@ export type ArrangementChange = readonly [
 
 export interface GeometryReading {
   readonly overflow: number;
+  /** Whether the page shows any control of Leaf's floating panel. */
+  readonly controls: boolean;
   readonly widest?: ReadonlyArray<Readonly<Record<string, unknown>>> | undefined;
   readonly misplaced: ReadonlyArray<Readonly<Record<string, unknown>>>;
   readonly contained: ReadonlyArray<Readonly<Record<string, unknown>>>;
@@ -195,6 +197,7 @@ export const sweptFaults = (
 ): Array<RenderFinding> => {
   const extractOne = (reading: GeometryReading): Map<string, RenderFinding> => {
     const out = overflowFaults(reading.overflow, reading.misplaced, reading.widest);
+    if (!reading.controls) out.set("controls", makeFinding("controls-hidden"));
     for (const [k, v] of keyedRecords(reading.contained)) out.set(k, v);
     for (const [k, v] of keyedRecords(reading.clipped)) out.set(k, v);
     for (const [k, v] of keyedRecords(reading.covered)) out.set(k, v);

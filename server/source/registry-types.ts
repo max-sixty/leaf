@@ -184,7 +184,7 @@ function verbType(entry: ElementDeclaration, verb: string, spec: VerbSpec): stri
       : detail;
   const held = !spec.record
     ? [`Partial<${detail}>`, ...cleared]
-    : [kept, ...(spec.record.kind === "body" ? cleared : ['{ "value": null; }'])];
+    : [kept, ...(spec.record.kind === "value" ? ['{ "value": null; }'] : cleared)];
   return `{ kind: "widget"; detail: ${held.join(" | ")};${action} }`;
 }
 

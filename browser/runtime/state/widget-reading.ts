@@ -33,8 +33,7 @@ export const undoCandidates = (
 
 // A widget's reading as the immutable `state` prop Leaf hands a widget through its
 // seat (host/widget-host.js): each declared verb's folded state,
-// `null` in place of an empty list where the user has picked nothing and the markup marks
-// nothing, whether the user may act on it now (`available`), and whether the action in force can be
+// whether the user may act on it now (`available`), and whether the action in force can be
 // withdrawn (`undoable`), which a verb holding a state for each unit says on each unit; and
 // on the verb that answers the widget's question, whether the agent has the answer
 // (`delivered`).
@@ -75,9 +74,6 @@ const widgetState = ({ state, actions }: WidgetReading): WidgetState =>
               }
             : {
                 ...held,
-                ...(held.action === null &&
-                  Array.isArray(held.value) &&
-                  !held.value.length && { value: null, detail: { value: null } }),
                 undoable: undoable.size > 0,
                 ...(only !== null ? { event: only } : {}),
                 delivered: actions[verb]?.delivered ?? false,

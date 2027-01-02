@@ -576,7 +576,7 @@ leaf package check packages/signoff --render</code></pre>
                   <td><code>h.props.attrs?.low</code></td>
                 </tr>
                 <tr>
-                  <td>Read the answer, <code>null</code> before there is one</td>
+                  <td>Read the answer</td>
                   <td><code>h.props.state?.decide?.value</code></td>
                 </tr>
                 <tr>
@@ -696,8 +696,11 @@ leaf package check packages/signoff --render</code></pre>
             </table>
             <p id="record-members">
               In <code>state</code>, the module reads the <code>value</code> a verb
-              recorded. For a move, <code>value</code> maps each list’s id to its
-              elements’ ids in order. A verb with no <code>record</code> has a
+              recorded, which is <code>null</code> before the user picks one. Where they
+              can pick any number of elements, it is <code>[]</code> before they answer,
+              so they have answered only once <code>action</code> is set too. For a
+              move, <code>value</code> maps each list’s id to its elements’ ids in
+              order. A verb with no <code>record</code> has a
               <code>detail</code> instead, and its <code>action</code> is
               <code>null</code> until the user acts.
             </p>

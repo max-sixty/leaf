@@ -100,7 +100,6 @@ import { makeUndo } from "/runtime/records/undo.js";
 import { Sending, Undo } from "/runtime/records/app-services.js";
 import { readWork } from "/runtime/records/work/place.js";
 import { stageAuthoredStates } from "/runtime/records/projection/authored.js";
-import { widgetStateWith } from "/runtime/state/widget-reading.js";
 import {
   stageWidgetDescriptors,
   widgetDescriptorFor,
@@ -5710,11 +5709,6 @@ test("a press answers a single-choice question before the log admits it, while m
       };
     };
     assert.deepEqual(counts(), { open: 2, answered: 0 });
-    // A widget reads `null` where nothing is picked or marked, and the marks otherwise.
-    const values = (/** @type {string} */ id) =>
-      widgetStateWith(readAtom, id).choose?.value;
-    assert.equal(values("release-options"), null);
-    assert.deepEqual(values("extras"), ["extra-chat"]);
     // Single-choice pick answers optimistically before the log admits it.
     const ship = /** @type {HTMLElement} */ (
       mounted.host.querySelector("#release-ship .lf-pick")

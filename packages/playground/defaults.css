@@ -956,11 +956,11 @@ lf-playground[controls="rail"] {
       gap: var(--lf-sp-3);
       grid-area: 1 / 2 / span 100;
       inset-block-start: calc(var(--lf-playground-top) + var(--lf-sp-4));
-      /* No taller than stands over the room a page ends with, or at the page's end it
-       * would slide as a setting changes the preview's height. */
+      /* The column ends a step above the floating panel's row, so it fits over the room a
+       * page leaves below its last block. A taller one slides at the page's end when a
+       * setting changes the preview's height. */
       max-block-size: calc(
-        100dvh - var(--lf-playground-top) - var(--lf-sp-4) -
-          max(var(--lf-foot-room), var(--lf-page-pad-end))
+        100dvh - var(--lf-playground-top) - 2 * var(--lf-sp-4) - var(--lf-foot-room)
       );
       /* The buttons, and the fade over them, stand over a column's lower edge, so Tab brings
        * a setting out above them, and leaves one that is clear of them where it is. */

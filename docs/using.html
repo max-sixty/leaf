@@ -213,8 +213,9 @@
           </li>
           <li>
             <em>Stopped</em> or <em>Stopped — ask Claude to go on</em>: the agent’s turn
-            ended before it answered, as when you interrupt it or its connection drops.
-            Its own window may say why. Ask it to go on.
+            ended before it answered, as when you interrupt it, its connection drops or
+            its window closes. Ask it to go on, in a comment or in its own window, which
+            may say why it stopped.
           </li>
           <li>
             <em>Claude went quiet</em>: nothing has been heard from it for 15 minutes.
@@ -230,14 +231,21 @@
             it to take over the page.
           </li>
           <li>
-            <em>Page offline — ask Claude to bring it back</em> or
+            <em>Page offline — Claude or your connection stopped</em> or
             <em>Waiting to send</em>: Leaf hasn’t been able to send what you did, and
-            goes on trying while this browser tab is open. If the agent has quit, start
-            it and ask it to bring the page back. If you close the tab first, your
-            comments and edits go when you next open the page in the same browser, and
-            so does a reply, unless its thread has changed since. Leaf then keeps the
-            reply as a draft, and tells you that it or anything else, such as a choice,
-            wasn’t sent.
+            goes on trying while this browser tab is open. If you opened the page with
+            an <code>ssh</code> command, run that again first, since a laptop that
+            sleeps ends its connection. If the agent has quit, start it and ask it to
+            bring the page back. If you close the tab first, your comments and edits go
+            when you next open the page in the same browser, and so does a reply, unless
+            its thread has changed since. Leaf then keeps the reply as a draft, and
+            tells you that it or anything else, such as a choice, wasn’t sent.
+          </li>
+          <li>
+            <em>Page offline — check your connection</em>: the page comes from another
+            machine, and this computer can’t reach it. Once this computer is back on
+            that machine’s network or VPN, the page catches up by itself. If it doesn’t,
+            ask Claude to bring it back.
           </li>
           <li>
             <em>You’re offline</em>: the phone or computer you’re reading on has no

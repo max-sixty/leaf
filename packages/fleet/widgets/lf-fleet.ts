@@ -438,6 +438,7 @@ const FleetMessage = UiSchema.TaggedEnum({
   SummaryStood: { at: Schema.Number },
   SummaryThread: { shown: Schema.NullOr(Schema.String) },
   SetSearch: { query: Schema.String },
+  ClearedSearch: {},
   ClearFilter: {},
   Settle: {},
   LookedAway: { away: Schema.Boolean },
@@ -1975,6 +1976,8 @@ export const Fleet = Html.component({
     SummaryThread: ($, { shown }) =>
       $.run(FleetKept.set($.props, { ...$.reads.kept, summaryThread: shown })),
     SetSearch: ($, { query }) => $.evolve({ search: query, popover: null }),
+    ClearedSearch: ($) =>
+      $.evolve({ search: "", popover: null }).run(HtmlCommand.focus(SearchRef, noop)),
     // The rows held under the reader catch up, and hold again from where they now stand.
     Settle: ($) =>
       heldFor($.model) === null
@@ -2554,7 +2557,7 @@ export const Fleet = Html.component({
                             .on("input", ({ value }) =>
                               FleetMessage.SetSearch({ query: value }),
                             ),
-                        onClear: FleetMessage.SetSearch({ query: "" }),
+                        onClear: FleetMessage.ClearedSearch(),
                       }),
                     ),
                 )
@@ -2618,6 +2621,7 @@ export const Fleet = Html.component({
               listing
                 .scope(h.div)
                 .class("lf-fleet-list")
+                .attr("data-lf-one-mark", '[aria-current="page"]')
                 .pipe(asReadingRegion({ name: "fleet-pages" }))
                 .children(
                   rows.includes(SUMMARY) ? drawSummaryRow(shownRow) : null,

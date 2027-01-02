@@ -108,7 +108,8 @@ nudges, and `server/agents/agent-context.md` every path into an agent's context.
 | **Ack** | The confirmation that a whole delivery reached the agent's context | `ack`, `cursor`, `unacknowledged`, `leaf delivery ack`, `--no-ack` |
 | **Transport** | A route that hands a delivery into a turn: a hook, a watch, `leaf wait`, Codex's adapter or a host | |
 | **Adapter** | The detached process that carries updates into one Codex session's later turns | `agents/codex-adapter.ts`, `leaf codex run` |
-| **Follower** | The process that follows a session's held pages for its hooks module | `cmdPages`, `leaf hook --pages` |
+| **Follower** | What follows a session's held pages for its hooks module | `cmdPages`, `leaf hook --pages` |
+| **Session's process** | The one process that serves a session's pages and runs its follower and watch (`server/pages/session-process.ts`) | `leaf server _session` |
 | **Wake** | A line that starts a session's next turn between turns | `agents/wake.ts` |
 | **Reminder** | A wake about what the ended turn left owed | |
 | **Nudge** | A message through the harness that wakes a session no watch follows | `input_wakes` |
@@ -284,6 +285,8 @@ page's own boxes.
 | **Wording** | What a passage said from one revision until it was next rewritten | `PassageLife.wordings` |
 | **Unseen** | The page view of what has never been on the user's screen, and what was rewritten after it had been. It says “on your screen”, never “read” | “Unseen”; `PageUnseen`, `panel/page-views/unseen.ts` |
 | **Mark** (in Unseen) | A passage, a table's row, or all that one closed box hides, as `new`, `changed` or `seen` | “Never on your screen”, “Rewritten since”, “On your screen for 4 min”; `Mark` in `unseen-history.ts` |
+| **Playback** | The page view that draws the last half minute again, over a **strip** of what the user and Leaf did, here and in the file it downloads | “Playback”; `PagePlayback`, `panel/page-views/playback.ts` |
+| **Recording** | What Playback plays: the last half minute of what the page drew, kept in its tab. In `packages/playwright`, a trace | `Recording`, `recorderAtom` in `host/recorder.ts` |
 | **Comment box** | The box where the user writes a comment, reply or rewrite, wherever it stands | |
 | **Comment field** | The editor in every comment box, with its frame, shelf and Send | `CommentField` |
 | **Panel's comment field** | The comment field in the panel's row, for a page comment or the open thread's reply | |

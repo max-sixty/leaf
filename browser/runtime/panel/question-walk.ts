@@ -78,7 +78,7 @@ type PlacedStop = QuestionStop &
 const QUESTION: StopMark = Object.freeze({
   mark: "user",
   unread: false,
-  step: null,
+  working: false,
 });
 const QUESTION_NEWS: StopMark = Object.freeze({ ...QUESTION, unread: true });
 

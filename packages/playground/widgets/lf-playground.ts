@@ -1670,8 +1670,10 @@ const PressForm = Command.make(
       const host = Option.getOrNull(yield* (yield* Renderer.Refs).lookup(Root));
       const buttons = host ? ownIn<HTMLButtonElement>(host, `[${SUBMIT_ATTR}]`) : [];
       const form = buttons[0]?.form;
-      if (button !== null) buttons[button]?.click();
-      else if (form) window.HTMLFormElement.prototype.reset.call(form);
+      if (button !== null) {
+        buttons[button]?.click();
+        scrollIntoView(buttons[button], { block: "nearest" });
+      } else if (form) window.HTMLFormElement.prototype.reset.call(form);
       return Component.noop;
     }),
 );

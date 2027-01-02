@@ -18,6 +18,7 @@
    starts from the value as the reader binds). */
 import {
   Atom,
+  AtomRegistry,
   Command,
   Component,
   Effect,
@@ -53,6 +54,18 @@ const filedUnder = Atom.family((_name: string) =>
   Atom.make<ReadonlyMap<number, KeyScope>>(new Map()),
 );
 const pressedIn = Atom.family((_scope: string) => Atom.make<KeyPress | null>(null));
+/** Hears each command asked for in the scope named `scope` while the Effect's own scope
+ *  stands, in the task that asks and ahead of the draw that gives the owner its
+ *  `Pressed`. */
+export const onCommand = (scope: string, hear: (to: KeyAddress) => void) =>
+  Effect.gen(function* () {
+    const registry = yield* AtomRegistry.AtomRegistry;
+    yield* registered(() =>
+      registry.subscribe(pressedIn(scope), (press) => {
+        if (press) hear(press.to);
+      }),
+    );
+  });
 /** The scopes filed under `names`. */
 export const scopesNamed = (get: AtomRead, names: Iterable<string>) =>
   [...new Set(names)].flatMap((name) => [...get(filedUnder(name)).values()]);

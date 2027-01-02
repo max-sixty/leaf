@@ -548,7 +548,13 @@ export function withKeys<
         question &&
           AnswerDigits(h, {
             key: "digits",
-            props: { question, of: name, title, answers: answers.map(keyRow) },
+            props: {
+              question,
+              widget: asking!,
+              of: name,
+              title,
+              answers: answers.map(keyRow),
+            },
             onEmit: pressed,
           }),
         question && HostKeyScope(h, { key: "question", props: { keyScope: question } }),

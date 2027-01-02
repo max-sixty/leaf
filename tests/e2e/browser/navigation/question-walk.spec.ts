@@ -949,6 +949,47 @@ test("questions sharing context keep their source identity", async ({
   }
 });
 
+test(
+  "a digit brings the answer it picks into view, and moves nothing where that shows",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "An answer out of view",
+        '<h1>An answer out of view</h1><div style="height:600px">Before</div>' +
+          '<lf-group id="route" label="Which route?"><h2 id="route-h">Which route?</h2>' +
+          `<p id="why">${"The left route is longer and the right one is steep. ".repeat(12)}</p>` +
+          '<lf-options id="routes">' +
+          '<lf-option id="left">Take the left route</lf-option>' +
+          '<lf-option id="right">Take the right route</lf-option>' +
+          '</lf-options></lf-group><div style="height:2000px">After</div>',
+      ),
+    );
+    await openPage(page, served.url);
+    await resized(page, 640, 328);
+    await page.keyboard.press("q");
+    await scrollSettled(page);
+    const right = page.locator("#right");
+    await expect(right).not.toBeInViewport();
+
+    await sending(page, "the answer", () => page.keyboard.press("2"));
+    await scrollSettled(page);
+    await expect(right).toHaveAttribute("selected");
+    const clear = await right.evaluate((option) => {
+      const { top, bottom } = option.getBoundingClientRect();
+      const bar = document.querySelector(".lf-fp-card")!.getBoundingClientRect();
+      return top >= 0 && bottom <= bar.top;
+    });
+    expect(clear, "the picked option stands clear of the bar").toBe(true);
+
+    const at = await page.evaluate(() => scrollY);
+    await sending(page, "the other answer", () => page.keyboard.press("1"));
+    await scrollSettled(page);
+    await expect(page.locator("#left")).toHaveAttribute("selected");
+    expect(await page.evaluate(() => scrollY)).toBe(at);
+  },
+);
+
 test("digits leave a question the user scrolled away from", async ({ page, serve }) => {
   const served = await serve(
     leafPage(

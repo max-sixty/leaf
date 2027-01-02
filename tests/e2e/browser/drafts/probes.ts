@@ -85,7 +85,17 @@ export async function caretTruthfulProbe(
       ? after.prevWidth - before.prevWidth
       : 0;
   if (inCaretBand || before.blankLine || before.roomRight > 30) {
-    if (Math.abs(rect.left - (before.left + kernDelta)) > 1.5) {
+    const moved = rect.left - (before.left + kernDelta);
+    // Words right under a list or a quote join it, so the first one there can land right of
+    // an empty line's caret, or of one after a marker's first keys (PRINCIPLES.md, 6).
+    const lines = before.value.slice(0, before.head).split("\n");
+    const line = lines.pop()!;
+    const block = lines.slice(lines.findLastIndex((above) => !above.trim()) + 1);
+    const joins =
+      moved > 0 &&
+      block.some((above) => /^[ \t]*(?:[->+*]|\d{1,9}[.)])/.test(above)) &&
+      /^[ \t]*(?:[-+*]|\d{1,9}[.)]?)?$/.test(line);
+    if (Math.abs(moved) > 1.5 && !joins) {
       return `caret lied horizontally: caret left=${before.left.toFixed(1)}px vs typed 'Z' left=${rect.left.toFixed(1)}px (value=${JSON.stringify(before.value)} @${before.head})`;
     }
     if (plain && !inCaretBand) {

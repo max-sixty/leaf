@@ -50,7 +50,7 @@ export const createIcon = Effect.fnUntraced(function* (
 
   // What the icon draws. Its name carries the status's summary for a screen reader;
   // its tooltip says the status in full, folded, where neither the row nor the menu shows
-  // it, and stays away while a notice stands at the folded icon's side.
+  // it, and stays away while a notice or the status stands at the folded icon's side.
   function face(get: AtomRead) {
     const { anchored, folded } = panel.row(get);
     const { questions, news, kept } = get(marks);
@@ -72,7 +72,7 @@ export const createIcon = Effect.fnUntraced(function* (
       tone: status.tone || "",
       expanded: Boolean(panel.top(get)),
       says:
-        folded && field.passing(get)
+        folded && (field.passing(get) || field.unsaidStatus(get))
           ? null
           : { name, dot, status: folded ? status.explanationParts : null },
     };

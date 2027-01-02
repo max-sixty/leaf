@@ -377,7 +377,7 @@
     display: none;
     width: 7px;
     height: 7px;
-    border-radius: 50%;
+    border-radius: var(--lf-r-xs);
     background: var(--lf-danger);
     pointer-events: none;
   }
@@ -515,11 +515,13 @@
     .lf-fp-mode-symbol {
       display: block;
     }
-    /* A comparison's stops and Next change name its mode already, so on a phone the
-       count takes the name's room. */
+    /* A comparison's stops and Next change name its mode already, and the page search's
+       count and arrows name its own, so on a phone the count or the words being searched
+       for take the name's room. */
     .lf-floating-panel:not([data-lf-search])
       .lf-fp-field:has(.lf-stops[data-lf-walk="change"])
-      > .lf-fp-mode {
+      > .lf-fp-mode,
+    .lf-fp-field > .lf-page-search ~ .lf-fp-mode {
       display: none;
     }
   }
@@ -1746,6 +1748,11 @@
   .lf-fp-failed {
     padding: 6px 8px 8px;
     color: var(--lf-danger-ink);
+    > :is(p, details) {
+      margin: 4px 0 0;
+      color: var(--lf-ink);
+      font: var(--lf-font-small);
+    }
   }
   .lf-fp-failed-error {
     margin: 4px 0 0;
@@ -2262,6 +2269,9 @@
   .lf-fp-peek[data-lf-kind="error"] {
     color: var(--lf-danger-ink);
   }
+  .lf-floating-panel[data-lf-asks] .lf-fp-peek[data-lf-kind="status"] {
+    color: var(--lf-fp-asks);
+  }
   /* The press filling it where the notice opens something (transport/notifications.ts,
      `opens`). */
   .lf-fp-peek > .lf-fp-peek-press {
@@ -2477,7 +2487,11 @@
     .lf-floating-panel {
       --lf-fp-peek-room: 0px;
     }
-    .lf-fp-peek:is([data-lf-kind="ready"], [data-lf-kind="error"]) {
+    .lf-fp-peek:is(
+      [data-lf-kind="ready"],
+      [data-lf-kind="error"],
+      [data-lf-kind="status"]
+    ) {
       display: none;
     }
   }

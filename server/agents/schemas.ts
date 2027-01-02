@@ -74,6 +74,8 @@ const TurnStateSchema = Schema.Union([
     id: Schema.NullOr(Schema.String),
     openedAt: Schema.NullOr(AwareDateTimeUtc),
     closedAt: AwareDateTimeUtc,
+    /** Cut short, by the user's interrupt or a request that failed. */
+    cut: Schema.optionalKey(Schema.Literal(true)),
   }),
 ]);
 export type TurnState = typeof TurnStateSchema.Type;
@@ -243,6 +245,8 @@ export interface ResolvedClaim {
 const LiveTurnSchema = Schema.Struct({
   state: Schema.Literals(["busy", "awaiting_user", "idle"]),
   since: Schema.NonEmptyString,
+  /** The turn was cut short, from a harness whose hooks don't say so. */
+  cut: Schema.optionalKey(Schema.Literal(true)),
 });
 export type LiveTurn = typeof LiveTurnSchema.Type;
 

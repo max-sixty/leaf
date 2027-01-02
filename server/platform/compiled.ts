@@ -68,6 +68,14 @@ export const compiledFolder = (root: string) => {
 };
 
 /**
+ * Where `build.ts` puts the JavaScript of one of a copy's TypeScript files, in the folder
+ * of what is compiled from that copy. The name is the source's hash, so a file that
+ * changed has none.
+ */
+export const strippedFile = (folder: string, source: string) =>
+  path.join(folder, "stripped", `${sha256Bytes(new TextEncoder().encode(source))}.js`);
+
+/**
  * Map every kernel input under `browserDir` from its served logical path
  * (`leaf.js`, `runtime/kernel-registry.json`, and modules under `runtime/`,
  * `vendor/`, `widgets/`) to its on-disk source path (`.js` if present, else `.ts`).

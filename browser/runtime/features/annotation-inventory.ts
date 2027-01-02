@@ -102,6 +102,7 @@ import {
   comparisonChangesAtom,
   openedChangeAtom,
   toggleChangeCard,
+  versionToken,
 } from "./version.js";
 import { GENERATED, inChrome } from "../base/ui-marks.js";
 import { standsIn } from "../readings/anchor-resolution.js";
@@ -218,7 +219,7 @@ export class PageMapDoor extends Context.Service<
  * questions and tasks; the projection and its derived provenance
  * origins; the workflows, those in progress, and the revision shown; what the page
  * calls its agent; and the comparison's changes, the version they are against, the one
- * whose card stands open and the stamp of the revision shown, which a change's row says
+ * whose card stands open and the token of the revision shown, which a change's row says
  * (features/version.js, `Comparing`). */
 export const inventoryReading = (get: AtomRead) => {
   const threads = get(threadStateAtom);
@@ -241,7 +242,7 @@ export const inventoryReading = (get: AtomRead) => {
     changes: get(comparisonChangesAtom),
     comparison: get(comparisonAtom),
     openedChange: get(openedChangeAtom),
-    currentStamp: get(runtimeAtoms.currentStamp),
+    token: versionToken(get(runtimeAtoms.currentStamp), get(runtimeAtoms.showsActive)),
   };
 };
 export type InventoryReading = ReturnType<typeof inventoryReading>;
@@ -889,11 +890,11 @@ export function createAnnotationInventory({
     // a section rewritten whole gets one entry rather than one per paragraph. It says
     // what the change did in blocks (`changeAccount`): "2 paragraphs replaced by 3".
     // Its words and card read the comparison the reading holds (`changes`,
-    // `comparison`, `openedChange`, `currentStamp`).
+    // `comparison`, `openedChange`, `token`).
     const comparing = {
       comparison: reading.comparison,
       opened: reading.openedChange,
-      stamp: reading.currentStamp,
+      token: reading.token,
     };
     reading.changes.forEach((change, index) => {
       const target = change.at;

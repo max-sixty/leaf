@@ -383,7 +383,7 @@ test("playing a study in a form leaves the form's answer alone", async ({
   );
 
   await page.getByRole("button", { name: "Reset" }).click();
-  await expect(page.getByLabel("Calm")).toBeChecked();
+  await expect(page.getByLabel("Calm", { exact: true })).toBeChecked();
   await expect(time).toHaveValue("999");
   await page.keyboard.press("ControlOrMeta+z");
   await expect(page.getByLabel("Crisp")).toBeChecked();

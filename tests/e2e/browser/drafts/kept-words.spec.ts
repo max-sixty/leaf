@@ -633,7 +633,7 @@ test.describe("a form's changes left without a signal", () => {
     await context.clock.pauseAt(Date.now() + 1_000);
     await instead.pressSequentially("Two trays");
     for (const _ of "trays") await first.keyboard.press("ArrowLeft");
-    await other.getByLabel("Quantity").fill("3");
+    await other.getByLabel("Quantity", { exact: true }).fill("3");
     await other.getByRole("button", { name: "Order them" }).click();
     await expect
       .poll(async () => {
@@ -644,7 +644,7 @@ test.describe("a form's changes left without a signal", () => {
     await expect
       .poll(async () => {
         await first.clock.runFor(1);
-        return first.getByLabel("Quantity").inputValue();
+        return first.getByLabel("Quantity", { exact: true }).inputValue();
       })
       .toBe("3");
     await context.clock.resume();

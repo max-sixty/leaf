@@ -44,8 +44,9 @@ still has to be prevented. Score the old and new text on situations from those c
 instruction change"). The pull request gives the words before and after, the scores, and
 the dropped rule likeliest to be missed.
 
-An agent can lose the end of a long file without knowing, so some have a limit. Where a
-rewrite isn't enough, move out what few readers need, and update routing and citations.
+An agent can lose the end of a long file without knowing, so some have a limit, and one
+over it is brought under that night, whatever else waits. Where a rewrite isn't enough
+or has to wait, move out what few readers need, and update routing and citations.
 
 - **`SKILL.md` files that long sessions hold** (`developing-leaf`, `running-tend` and
   `skills/leaf/SKILL.md`): 18,000 bytes, as Claude Code cuts a skill off at 20,000

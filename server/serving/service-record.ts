@@ -50,7 +50,7 @@ import {
 export const SERVICE_FILE = "service.json";
 export const PREVIEW_FILE = "preview.json";
 
-const ServiceLifetimeSchema = Schema.Literals(["session", "persistent"]);
+export const ServiceLifetimeSchema = Schema.Literals(["session", "persistent"]);
 export type ServiceLifetime = typeof ServiceLifetimeSchema.Type;
 
 const ServiceRecordSchema = Schema.Struct({

@@ -49,7 +49,7 @@ export const rowWalkKeys = <Msg>(
   }));
 
 const DIGIT = /^\d$/u;
-const NUMBER = /^[-+−]?[\d.,]*\d$/u;
+const isNumber = (title: string) => title !== "" && !Number.isNaN(Number(title));
 
 /** The digit that gives each of `answers`, in the order they are listed, or undefined for
  *  one that has none. A digit never gives an answer named by another number, and the
@@ -62,7 +62,7 @@ export const answerDigits = (
 ): (string | undefined)[] => {
   const titles = answers.map(({ title }) => title.trim());
   const own = answers.map(({ keys = [] }, at) =>
-    NUMBER.test(titles[at]!)
+    isNumber(titles[at]!)
       ? titles[at]!
       : keys.find((key) => DIGIT.test(key) && !titles.includes(key)),
   );

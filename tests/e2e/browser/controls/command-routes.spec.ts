@@ -12,6 +12,7 @@ import {
   rendered,
 } from "../../harness/waits.ts";
 import { pageWidgets, widgetFixture } from "../../harness/widget-fixture.ts";
+import { consumeBrowserErrors } from "../../harness/watches.ts";
 import { goToAddress } from "../navigation/helpers.ts";
 
 test.use({ watchShifts: false });
@@ -403,6 +404,38 @@ test("a key pressed on one of several boxes drawn alike acts on that box alone",
   await expect(boxes).toHaveText(["b at 2", "c at 0"]);
   await page.keyboard.press("Delete");
   await expect(boxes).toHaveText(["c at 0"]);
+});
+
+test("a widget whose rows share one name for their keys fails alone, as it is drawn", async ({
+  page,
+  serve,
+}) => {
+  const forgotten = { ...KEYBOARD_HINT_REGISTRY["lf-keyboard-probe"] };
+  const served = await serve(
+    leafPage(
+      "forgotten key",
+      '<lf-row-keys id="forgot" settled></lf-row-keys>' +
+        '<lf-keyboard-probe id="probe" settled></lf-keyboard-probe>',
+    ),
+    {
+      files: pageWidgets(
+        { ...KEYBOARD_HINT_REGISTRY, "lf-row-keys": forgotten },
+        {
+          "lf-keyboard-probe.js": widgetFixture("row-keys-probe"),
+          "lf-row-keys.js": widgetFixture("row-keys-forgotten"),
+        },
+      ),
+    },
+  );
+  await openPage(page, served.url);
+  await expect(page.locator("#forgot")).toContainText("pass each `withKeys` a `key`");
+  const boxes = page.locator("#probe button");
+  await boxes.nth(1).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(boxes).toHaveText(["a at 0", "b at 1", "c at 0"]);
+  await page.keyboard.press("?");
+  await expect(page.locator(".lf-command-reference")).toBeVisible();
+  await consumeBrowserErrors(page, 'draw keys titled "On a box"');
 });
 
 test("a question's answers take digits in order, beside the keys their widget gives", async ({

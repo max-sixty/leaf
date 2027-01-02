@@ -159,7 +159,7 @@ export type RenderedKeys<Msg> = {
     readonly title: string | null;
     readonly rows: readonly RenderedRow<Msg>[];
     /** Tells these keys from others one view draws under the same title, as its row's id
-     *  does in a list. A press of a key that two share runs neither. */
+     *  does in a list. */
     readonly key?: string | undefined;
     readonly at?: "host" | undefined;
 };

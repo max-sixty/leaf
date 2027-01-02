@@ -1037,7 +1037,29 @@ test("an interval reads dates written as strings, as a scale does, and refuses a
     /an interval reads "week 9", which is not a date/,
   );
 
-  bars([...days, { day: null, n: 3 }]);
+  // A row with no date is left out, and the others stay where they were.
+  for (const mark of [Plot.rectY, Plot.dotY]) {
+    const drawnFrom = (/** @type {any[]} */ rows) =>
+      read({
+        x: { type: "utc" },
+        marks: [mark(rows, { x: "day", y: "n", interval: "week" })],
+      }).points.map(({ i, x, y }) => [i, x, y]);
+    for (const day of [null, undefined, NaN])
+      assert.deepEqual(drawnFrom([...days, { day, n: 3 }]), drawnFrom(days));
+  }
+
+  // An interval of the author's own gets the value as written.
+  const own = {
+    floor: (/** @type {any} */ day) => new Date(day.trim()),
+    offset: (/** @type {Date} */ day) => new Date(+day + 864e5),
+  };
+  const byOwn = (/** @type {any[]} */ rows, /** @type {any} */ interval) =>
+    read({ marks: [Plot.rectY(rows, { x: "day", y: "n", interval })] }).points.length;
+  assert.equal(byOwn(days, own), 2);
+  assert.throws(
+    () => byOwn(days, { ...own, floor: (/** @type {any} */ day) => new Date(+day) }),
+    /an interval reads "2026-03-02", a string where it takes a date/,
+  );
   Plot.plot({
     marks: [Plot.rectY([{ week: "2", n: 3 }], { x: "week", y: "n", interval: 1 })],
   });

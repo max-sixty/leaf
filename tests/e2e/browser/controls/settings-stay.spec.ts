@@ -307,3 +307,70 @@ test(
       });
   },
 );
+
+test(
+  "on a phone, what the user reads stays as a setting lays the preview out anew",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ browser, browserName, serve }) => {
+    const served = await serve(
+      leafPage(
+        "cards",
+        `<h1>Cards</h1><lf-playground id="cards" label="How tall?" controls="top">
+<form><fieldset>
+  <button id="small" type="button" commandfor="cards" command="--set" value="tall=200&amp;photo=true">Small</button>
+</fieldset><fieldset>
+  <label id="tall">Tall <input type="range" name="tall" min="200" max="380" value="260"></label>
+  <label id="photo"><input type="checkbox" name="photo" checked> Photo</label>
+</fieldset><footer><button>Use this</button></footer></form>
+<div>${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<article id="card-${n}"><div class="photo"></div><p>Recipe ${n}</p></article>`).join("")}</div></lf-playground>`,
+        {
+          head:
+            "<style>.photo { block-size: calc(var(--lf-playground-field-tall) * 1px) }" +
+            // Browsers keep no place where what holds it is laid out anew itself.
+            " #cards > div { padding-inline: calc(var(--lf-playground-field-tall) * 0.1px) }" +
+            " #cards:has([name=photo]:not(:checked)) .photo { block-size: 210px }" +
+            " #cards:has([name=photo]:not(:checked)) > div { padding-inline: 5px }" +
+            " article { margin-block-end: 20px }</style>",
+        },
+      ),
+      { packages: ["playground"] },
+    );
+    const page = await browser.newPage({
+      viewport: { width: 390, height: 664 },
+      hasTouch: true,
+      isMobile: browserName !== "firefox",
+    });
+    await openPage(page, served.url);
+    const card = page.locator("#card-3");
+    await page.evaluate(() => {
+      const { top } = document.getElementById("card-3")!.getBoundingClientRect();
+      scrollBy({ top: top - 60, behavior: "instant" });
+    });
+    await scrollSettled(page);
+    const top = await topOf(card);
+    for (const setting of ["#tall input", "#photo", "#small"])
+      await test.step(setting, async () => {
+        const control = page.locator(setting);
+        const { height } = (await page.locator(".photo").first().boundingBox()) ?? {};
+        // A key ends the hold the last press left, which would undo this script's scroll.
+        await page.keyboard.press("Shift");
+        // Playwright's own tap in WebKit scrolls the page to a control that sticks.
+        await control.evaluate((node) => {
+          const form = node.closest("form")!;
+          form.scrollTop +=
+            node.getBoundingClientRect().top - form.getBoundingClientRect().top - 40;
+        });
+        await scrollSettled(page);
+        const { x, y, width, height: tall } = (await control.boundingBox())!;
+        await page.touchscreen.tap(x + width / 2, y + tall / 2);
+        await expect
+          .poll(
+            async () => (await page.locator(".photo").first().boundingBox())?.height,
+          )
+          .not.toBe(height);
+        await scrollSettled(page);
+        // WebKit scrolls by whole pixels.
+        expect(Math.abs((await topOf(card)) - top)).toBeLessThanOrEqual(1);
+      });
+  },
+);

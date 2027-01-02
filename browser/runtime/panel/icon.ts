@@ -5,7 +5,7 @@
    module selects as `PanelAnchor` the first connected seat, in rendered order, that stands
    in the window the page is laid out in. That seat alone renders the real `.lf-fp-icon`
    button inside itself, wears `data-lf-panel-anchor` (claiming `--lf-icon`), and
-   mirrors `:state(open)`. Once the page scrolls or hides every seat away, `PanelAnchor`
+   mirrors `:state(open)`. Once the page scrolls or hides most of every seat away, `PanelAnchor`
    drops to `null` so the panel draws `.lf-fp-icon` back inside its own row at its
    ordinary placement. A panel over the seat, or an on-screen keyboard that slides the
    window up past it, leaves the icon where it is.
@@ -55,8 +55,8 @@ export function registerIcon(id: string, el: HTMLElement): () => void {
   };
   update(true);
   const observer = new IntersectionObserver(
-    (entries) => update(entries.at(-1)!.intersectionRatio > 0),
-    { root: document, threshold: Number.EPSILON },
+    (entries) => update(entries.at(-1)!.intersectionRatio >= 0.5),
+    { root: document, threshold: 0.5 },
   );
   observer.observe(el);
   return () => {

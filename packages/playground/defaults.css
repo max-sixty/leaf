@@ -177,6 +177,9 @@ lf-playground[controls] {
   & > :not(form) {
     isolation: isolate;
   }
+  & > form lf-icon[data-lf-gen] {
+    display: none;
+  }
   & > form ~ form,
   & > :not(form) {
     --lf-top: calc(var(--lf-playground-top, 0px) + var(--lf-playground-deck, 0px));
@@ -811,9 +814,10 @@ lf-playground[controls="rail"] {
 }
 
 /* Too narrow for the two side by side, as on a phone, the preview stands first and the
- * settings hold the window's lower half, so a finger on one never covers what it changes.
- * Under a tall strip of buttons they hold more, to leave the heading and a setting in view
- * over it. The deck's lower edge is as deep as the row Leaf's panel rests in. */
+ * settings hold the window's foot, so a finger on one never covers what it changes. They
+ * take three eighths of it, or more under a tall strip of buttons, to leave the heading and
+ * a setting in view over it. Leaf's own button stands in that strip (`lf-icon`), so they
+ * keep no room under it for the row Leaf's panel rests in. */
 @media screen and (height >= 30rem) {
   @container (width < 44rem) {
     lf-playground[controls] {
@@ -832,15 +836,15 @@ lf-playground[controls="rail"] {
         gap: var(--lf-sp-3);
       }
       & > form:first-of-type {
-        /* A keyboard typing elsewhere, as in a comment, covers the settings where they are. */
-        --lf-playground-foot: calc(var(--lf-foot-room) - var(--lf-keyboard, 0px));
+        --lf-playground-foot: var(--lf-inset-bottom);
         order: 1;
         margin-block-start: auto;
         inset-block: auto 0;
         --lf-playground-least: calc(
           var(--lf-playground-foot-height, 0px) + var(--lf-playground-foot) + 7.25rem
         );
-        max-block-size: max(50dvh, var(--lf-playground-least));
+        max-block-size: max(37.5dvh, var(--lf-playground-least));
+        overscroll-behavior: contain;
         scroll-padding-block-end: calc(7rem + var(--lf-playground-foot));
         /* A fade at its edge would show the preview under it. */
         mask-image: none;
@@ -849,6 +853,19 @@ lf-playground[controls="rail"] {
         border-block-end: 0;
         border-radius: var(--lf-r) var(--lf-r) 0 0;
         box-shadow: var(--lf-raise-2);
+
+        /* At the end of the buttons, or over the settings where they have no footer. */
+        & lf-icon[data-lf-gen] {
+          display: inline-flex;
+          flex: none;
+          align-self: end;
+          position: sticky;
+          inset-block-end: var(--lf-playground-foot);
+          z-index: 1;
+          margin-block: calc(-1 * var(--lf-sp-2));
+          margin-inline-start: auto;
+          border-radius: var(--lf-r);
+        }
       }
       & > form ~ form,
       & > :not(form) {
@@ -859,7 +876,7 @@ lf-playground[controls="rail"] {
     /* Long words after the buttons leave the settings their room, and scroll. A keyboard
      * leaves too little of the window for both them and the field it types in. */
     @scope (lf-playground[controls] > form:first-of-type > footer) to (lf-playground) {
-      :where(:scope > :not(button, input, [hidden])) {
+      :where(:scope > :not(button, input, lf-icon, [hidden])) {
         display: var(--lf-playground-after, block);
         max-block-size: 5lh;
         overflow-y: auto;

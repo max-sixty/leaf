@@ -2379,7 +2379,7 @@
     }
     .lf-fp-peek {
       inset: auto;
-      position-anchor: --lf-icon;
+      position-anchor: --lf-icon-clear;
       position-area: top span-all;
       position-try: most-block-size flip-block;
       justify-self: anchor-center;

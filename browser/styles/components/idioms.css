@@ -374,6 +374,15 @@
     display: none;
   }
   lf-icon[data-lf-panel-anchor] {
-    anchor-name: --lf-icon;
+    anchor-name: --lf-icon, --lf-icon-clear;
+  }
+  /* In a bar of controls, Leaf's passing notices stand clear of the whole bar
+     (floating-panel.css, `.lf-fp-peek`). */
+  [data-lf-scroll="controls"]:has(lf-icon[data-lf-panel-anchor]) {
+    anchor-name: --lf-icon-clear;
+
+    & lf-icon {
+      anchor-name: --lf-icon;
+    }
   }
 }

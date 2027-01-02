@@ -295,7 +295,7 @@ test.describe("phone touch and field sizing", () => {
         "Budget",
         `<h1>Budget</h1><lf-playground id="alerts" label="Which budget?" controls="top">
 <form><label>Budget <input type="range" name="budget" min="0" max="30" value="10"></label>
-<button type="submit">Apply</button></form><p>The preview.</p></lf-playground>
+${rep(9, (n) => `<label>Note ${n} <input name="n${n}"></label>`)}<button type="submit">Apply</button></form><p>The preview.</p></lf-playground>
 <div style="block-size: 200vh"></div><script src="page/held.js"></script>`,
       ),
       { files: { "page/held.js": "" } },
@@ -330,7 +330,11 @@ test.describe("phone touch and field sizing", () => {
     };
 
     await swipe(0.9, [0, -60]);
-    expect(await page.evaluate(() => scrollY)).toBeGreaterThan(0);
+    // It scrolls the settings, and never the page under them.
+    const form = playground.locator("form");
+    expect(await form.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+    await swipe(0.9, [0, 400]);
+    expect(await page.evaluate(() => scrollY)).toBe(0);
     await holds("10");
 
     await swipe(1 / 3, [80, 0]);
@@ -447,7 +451,7 @@ test("playground controls take focus from editors and keep candidate focus", asy
 });
 
 // As in the browser that an app such as X opens on an iPhone.
-test("on a short phone window the settings hold its lower half, and no more", async ({
+test("on a phone the settings leave the preview most of the window, and Leaf's button its place", async ({
   browser,
   serve,
 }) => {
@@ -459,7 +463,7 @@ test("on a short phone window the settings hold its lower half, and no more", as
     leafPage(
       "Settings",
       `<h1>Settings</h1><lf-playground id="many" label="Which settings?" controls="top">
-<form>${rows}<button type="submit">Send</button></form><p>The preview.</p></lf-playground>`,
+<form>${rows}<footer><button type="submit">Send</button></footer></form><p>The preview.</p></lf-playground>`,
     ),
   );
   const page = await browser.newPage({
@@ -467,9 +471,27 @@ test("on a short phone window the settings hold its lower half, and no more", as
     hasTouch: true,
   });
   await openPage(page, served.url);
-  const { y, height } = (await page.locator("#many > form").boundingBox())!;
-  expect(y).toBeCloseTo(310, 0);
-  expect(y + height).toBeCloseTo(620, 0);
+  const settings = await boxOf(page.locator("#many > form"));
+  expect(settings.y).toBeGreaterThan(620 * 0.6);
+  expect(settings.y + settings.height).toBeCloseTo(620, 0);
+
+  // Leaf's button stands beside Send, and no room is left empty under either.
+  const send = await boxOf(page.getByRole("button", { name: "Send" }));
+  const leaf = await boxOf(page.locator("#many lf-icon .lf-fp-icon"));
+  expect(leaf.x).toBeGreaterThanOrEqual(send.x + send.width);
+  expect(620 - (send.y + send.height)).toBeLessThan(send.height);
+  await page.locator("#many lf-icon .lf-fp-icon").tap();
+  await expect(page.locator(".lf-floating-panel")).toHaveAttribute("data-lf-open");
+  await page.getByText("The preview.").tap();
+
+  // Each setting can stand whole over the buttons.
+  for (const name of ["s0", "s6", "s11"]) {
+    await page.locator(`#many [name=${name}]`).focus();
+    await rendered(page);
+    const field = await boxOf(page.locator(`#many [name=${name}]`));
+    expect(field.y).toBeGreaterThanOrEqual(settings.y);
+    expect(field.y + field.height).toBeLessThanOrEqual(send.y);
+  }
 });
 
 test(

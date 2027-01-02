@@ -648,6 +648,22 @@ export function holdUserPlace(holds: (place: Element | Range) => boolean = () =>
   };
 }
 
+// What the user reads while they set what a stuck bar holds: the outermost box around the
+// reading line that begins in the window, so a preview laid out anew shows from where it
+// began, or the words on that line where every box around them began above it.
+const readingBegins = () => {
+  const reading = readingAt(document.body);
+  const { top } = shownWindow();
+  let begins = reading;
+  for (
+    let box = reading && placeHolder(reading);
+    box && box !== document.body;
+    box = upFrom(box)
+  )
+    if (stillDrawn(box) && edgeAt(box, "top") >= top) begins = box;
+  return begins;
+};
+
 // How long after a press first draws the page's code may still answer it by scrolling:
 // Firefox starts a smooth scroll some frames later, and code may wait on a message or a
 // short request. Short, since the page hears a wheel over an embedded frame, or a drag of
@@ -655,33 +671,45 @@ export function holdUserPlace(holds: (place: Element | Range) => boolean = () =>
 const ANSWER_MS = 300;
 // Keeps `control`, which the user is setting, where it stands on screen until `ANSWER_MS`
 // have passed, the user acts again, or Leaf or a change of the address's fragment takes
-// them somewhere. A control no scroll moves, as one in a stuck bar, or none, where Leaf set
-// it for them (lib/widget-events.js, `tellSet`), leaves what the user reads to be kept,
-// from a scroll alone, since what the setting itself lays out anew may move it. The
-// return ends the hold. Null where nothing is held.
+// them somewhere. Where no scroll of the page moves the control, as in a stuck bar, or Leaf
+// set it for them (lib/widget-events.js, `tellSet`), what the user reads is kept too
+// (`readingBegins`). The return ends the hold. Null where nothing is held.
 function holdSetting(control: Element | null, ended: () => void) {
   const rides = placeOf(control);
-  let place = rides ?? readingAt(document.body);
-  const boxes = [...scrollersOf(place)];
-  if (!place || boxes.some(browserScrolls)) return null;
+  const stuck = () => !rides || Boolean(stuckBox(control!));
   // A box the page's CSS makes scroll, or clips so that only code scrolls it, goes where
   // the page's code scrolls it, so the box is what stays (reading-regions.js). A box with
   // nowhere to go down, as a wrapper clipping only its width, carries nothing.
   const goesDown = (box: Element) => scrollContainer(box) && scrollLimit(box) > 0;
-  for (const box of scrollChainOf(placeHolder(place), goesDown)) {
-    if (box === boxes[0]) break;
-    place = box;
-  }
-  // Each region takes back its own scroll, outermost first: it holds the next one in, and
-  // the innermost holds the place.
-  const holds = [place, ...boxes.slice(0, -1)].map(holdPlaceOf).reverse();
+  const keeps = (at: Element | Range | null) => {
+    let place = at;
+    const boxes = [...scrollersOf(at)];
+    for (const box of at ? scrollChainOf(placeHolder(at), goesDown) : []) {
+      if (box === boxes[0]) break;
+      place = box;
+    }
+    // Each region takes back its own scroll, outermost first: it holds the next one in,
+    // and the innermost holds the place.
+    const holds = [place, ...boxes.slice(0, -1)].map(holdPlaceOf).reverse();
+    return { boxes, hold: () => holds.forEach((hold) => hold()) };
+  };
+  const [set, read] = [keeps(rides), keeps(stuck() ? readingBegins() : null)];
+  const boxes = [...set.boxes, ...read.boxes];
+  if (!boxes.length || boxes.some(browserScrolls)) return null;
   const choices = scrollChoices();
   const { hash } = location;
   let keeping = false;
   const keep = () => {
     keeping = true;
     if (location.hash !== hash || steeredSince(choices)) end();
-    else for (const hold of holds) hold();
+    else {
+      set.hold();
+      if (stuck()) {
+        read.hold();
+        // That can bring up the page's end, and the bar with it.
+        if (!stuck()) set.hold();
+      }
+    }
     keeping = false;
   };
   // A control under the press outranks the words that version continuity puts back as
@@ -689,16 +717,23 @@ function holdSetting(control: Element | null, ended: () => void) {
   // that scrolled to end, since a landing says only then that it took the user somewhere.
   const unwatch = watchScrolls((box) => {
     if (keeping || !box || !boxes.includes(box)) return;
-    if (!rides && !browserScrolls(box)) return;
+    if (!set.boxes.includes(box) && !browserScrolls(box)) return;
     keeping = true;
     queueMicrotask(keep);
   });
-  const unhear = onUserInput(({ type }) => type !== "input" && end());
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const frame = nextRender(() => {
-    timer = setTimeout(end, ANSWER_MS);
-    if (rides) keep();
-  });
+  let frame = 0;
+  // Each step of a drag along a slider draws anew.
+  const drawn = () => {
+    cancelRender(frame);
+    clearTimeout(timer);
+    frame = nextRender(() => {
+      timer = setTimeout(end, ANSWER_MS);
+      keep();
+    });
+  };
+  drawn();
+  const unhear = onUserInput(({ type }) => (type === "input" ? drawn() : end()));
   const end = () => {
     unwatch();
     unhear();

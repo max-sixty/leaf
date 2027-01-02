@@ -1115,6 +1115,25 @@ export async function threadsDrafts(
   await settle(page);
 }
 
+/** Threads with nothing open: the line that says so, over the folded Resolved. */
+export async function threadsNoneOpen(
+  page: Playwright.Page,
+  ctx: DriveContext,
+): Promise<void> {
+  const made = await asAgent(ctx, "thread", "create", [
+    "--title",
+    "Canary order",
+    "--text",
+    "Which canary should go first?",
+  ]);
+  const thread = decodeJsonSync(EventRecord, made.trim().split("\n").at(-1)!, "thread");
+  await asAgent(ctx, "thread", "resolve", [thread.id]);
+  await waitUntilReady(page, await ctx.requireServed().client.state());
+  await goToThreads(page);
+  await ctx.expect(page.locator(".lf-fp-list > .lf-rows-empty")).toBeVisible();
+  await settle(page);
+}
+
 export async function threadsReturning(
   page: Playwright.Page,
   ctx: DriveContext,

@@ -444,8 +444,8 @@ export function targetShown(target: LandingTarget, options?: ShownOptions): bool
 }
 // Whether the page keeps nothing in sight over either edge of `box`, where `shown` stands.
 const clear = (shown: Destination, { top, bottom }: Box) =>
-  pastKept(shown, null, "top", top) === top &&
-  pastKept(shown, null, "bottom", bottom) === bottom;
+  pastKept(shown, null, "top", top, bottom - top) === top &&
+  pastKept(shown, null, "bottom", bottom, bottom - top) === bottom;
 /** Whether the user sees where `where` starts, however much of the rest. */
 export function startShown(where: Element) {
   const { top } = placeBox(where);
@@ -700,22 +700,22 @@ export function landTarget(
   // Only a box that will move is asked to, as a first tab's ring room at its strip's
   // start moves nothing: a call that moves nothing still reads as a scroll the gesture
   // made (tests/shift_watch.js, "Scrolls a gesture makes").
-  const moveInner = (of: LandingTarget, across: boolean) => {
+  // A box inside the region that holds the alignment too, as a plain list that scrolls
+  // holds a question's title with its choices, shows where the alignment starts. It shows
+  // the target as well where the run between them fits.
+  const fitting = where instanceof Range || fitsRun(shown, where);
+  const moves = function* () {
+    const ends = aligned === intended || fitting ? targetScroller : placeHolder(shown);
+    yield* innerMoves(intended, ends, within, sideways);
+    if (aligned !== intended)
+      yield* innerMoves(aligned, targetScroller, within, false, true);
+  };
+  const inner = () => {
     let moving = false;
-    for (const { box, by } of innerMoves(of, targetScroller, within, across))
+    for (const { box, by } of moves())
       if (by.left || (block && by.top))
         moving = land(box, block ? by : { left: by.left }, { kept }) || moving;
     return moving;
-  };
-  // A box inside the region that holds the whole run shows where the alignment starts
-  // too, as a plain list that scrolls shows a question's title with its choices.
-  const starts =
-    aligned !== intended &&
-    where instanceof Element &&
-    fitsRun(landingNode(aligned), where);
-  const inner = () => {
-    const moving = moveInner(intended, sideways);
-    return (starts && moveInner(aligned, false)) || moving;
   };
   if (block && targetScroller && !popover) {
     const through = aligned === intended ? undefined : where;
@@ -732,13 +732,14 @@ export function landTarget(
 // The moves the walk before a destination's reading region makes (`scrollIntoView`),
 // each read when the caller asks for it, after it made the last: every box clipping the
 // destination reveals it across at the nearest edge, and each inside `targetScroller`
-// down too. A widget part longer than the scrollport reveals its beginning: nearest
-// would leave a reader deep inside it even after they explicitly chose that part.
+// down too. A widget part longer than the scrollport reveals its beginning (`opens`):
+// nearest would leave a reader deep inside it even after they explicitly chose that part.
 function* innerMoves(
   target: LandingTarget,
   targetScroller: Element | null | undefined,
   within: Element | null,
   sideways: boolean,
+  opens: boolean = partOwner(target) !== null,
 ) {
   const where = landingNode(target);
   // Horizontal inspection can belong to any ancestor, the owning region included.
@@ -770,9 +771,7 @@ function* innerMoves(
         ? placementBy(
             where,
             destination,
-            partOwner(target) && destination.height > band.bottom - band.top
-              ? "start"
-              : "nearest",
+            opens && destination.height > band.bottom - band.top ? "start" : "nearest",
             box,
             band,
             topMargin(where, box, band, start),

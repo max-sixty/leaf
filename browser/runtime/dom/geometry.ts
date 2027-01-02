@@ -671,14 +671,15 @@ function wordsX(where: Element | Range) {
 //
 // A sticky box counts out to where it ends once it sticks, which stays put however far
 // `where` still has to go. One that stands further from the edge than its own height isn't
-// kept at that edge, so the depths asked at double, and one that would leave no room is
-// passed over. Leaf's own boxes declare what they cover (`headerInset`), so its chrome
+// kept at that edge, so the depths asked at double, as far in as `size` reaches, and one
+// that would leave no room is passed over. Leaf's own boxes declare what they cover (`headerInset`), so its chrome
 // asks nothing here.
 export function pastKept(
   where: Element | Range,
   box: Element | null,
   edge: "top" | "bottom",
   at: number,
+  size: number = placeBox(where).height,
 ) {
   const holder = placeHolder(where);
   if (!holder || inChrome(holder)) return at;
@@ -699,12 +700,11 @@ export function pastKept(
     return standsOff || Number.isNaN(near) || far <= 0 || far >= foot ? null : far;
   };
   const x = wordsX(where);
-  const size = Math.min(placeBox(where).height, foot);
   const own = (el: Element) =>
     under(holder, el) ||
     (where instanceof Range ? where.intersectsNode(el) : under(el, where));
   let past = at;
-  for (let depth = 4; depth === 4 || depth < size; depth *= 2)
+  for (let depth = 4; depth === 4 || depth < Math.min(size, foot); depth *= 2)
     for (const el of elementsAt(x, past + inward * depth)) {
       if (own(el)) break;
       const far = reach(el, past);

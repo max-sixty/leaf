@@ -171,3 +171,19 @@ for (const [scrolls, html] of Object.entries(PAGES))
       expect.soft(await landed("#row-2-5")).toEqual([]);
     });
   });
+
+test("a question taller than its list arrives with its title below the heading", async ({
+  page,
+  serve,
+}) => {
+  const tall = `<style>h3 { margin-block-end: 400px; }</style>${LIST}`;
+  const served = await serve(keptPage("Tall", tall), { packages: ["default"] });
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await openPage(page, served.url);
+  for (const key of ["q", "q", "Shift+q", "q"]) {
+    await page.keyboard.press(key);
+    await scrollSettled(page);
+    await rendered(page);
+    expect.soft(await over(page, "lf-group:focus-within h3"), key).toEqual([]);
+  }
+});

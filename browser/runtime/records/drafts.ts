@@ -1053,9 +1053,8 @@ export const rewriteContext = (id: string) => PREFIX.rewrite + id;
 // Verbs of one widget that take `words` beside what they record share its question's
 // draft, so words half typed stay in their field as a revision has the widget record by
 // another of them, as a question that comes to take several answers does.
-const descriptorOf = (widget: string) => readAtom(descriptorsAtom).get(widget);
 export const widgetDraft = (widget: string, verb: string, unit?: string) => {
-  const { question, verbs } = descriptorOf(widget)?.declaration ?? {};
+  const { question, verbs } = readAtom(descriptorsAtom).get(widget)?.declaration ?? {};
   const shared = question && verbs?.[verb]?.words && verbs[question]?.words;
   return `${PREFIX.widget}${shared ? question : verb}:${widget}${unit === undefined ? "" : ` ${unit}`}`;
 };
@@ -1322,11 +1321,8 @@ export const draftsAtom = Atom.make((get) => {
 export const standsInWidget = (ctx: string) => {
   const { part, name } = draftSubject(undoneFrom(ctx) ?? ctx) ?? {};
   if (part !== "widget" || !name) return false;
-  const widget = descriptorOf(widgetIn(name));
-  return (
-    widget?.document.kind === "page" &&
-    Boolean(widget.declaration.verbs?.[name.split(":", 1)[0]!])
-  );
+  const widget = readAtom(widgets.atom)?.get(widgetIn(name));
+  return Boolean(widget?.specs.has(name.split(":", 1)[0]!));
 };
 /** The contexts of the drafts holding words the user wrote in widget `id`. */
 export const draftsOfWidget = (get: AtomRead, id: string) =>

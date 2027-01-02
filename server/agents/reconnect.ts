@@ -407,9 +407,13 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
             options?.startedMs !== undefined
               ? remainingFrom(options.startedMs, yield* Clock.currentTimeMillis)
               : undefined;
-          yield* serverControl
-            .revive(pageDir, harness, { deadline })
-            .pipe(Effect.ignore);
+          yield* renewLayer(pageDir, harness, { deadline }).pipe(
+            Effect.tap((unready) => {
+              if (unready !== null) untaken.push(unready);
+              return serverControl.revive(pageDir, harness, { deadline });
+            }),
+            Effect.ignore,
+          );
         }
         return untaken;
       }, provide);

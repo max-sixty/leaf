@@ -7,7 +7,6 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Locator, Page, Route } from "playwright/test";
 import { deriveEventId } from "../../../../browser/runtime/shared/event-id.ts";
-import type * as Posts from "../../../in_page/posts.ts";
 import type * as ThreadReading from "../../../in_page/thread_reading.ts";
 import {
   appendComment,
@@ -66,7 +65,6 @@ import {
 
 test.use({ watchShifts: false });
 
-const posts = inPage<typeof Posts>("tests/in_page/posts.js");
 const threadReading = inPage<typeof ThreadReading>("tests/in_page/thread_reading.js");
 
 const REPEATED_PAGE = leafPage(
@@ -123,7 +121,10 @@ async function openHeldPanelReply(page: Page, serve: ServeFixture) {
 test("a draft send owns the editor until its response", async ({ page, serve }) => {
   const served = await serve(JOURNEY_V1);
   await openPage(page, served.url);
-  await posts.call("holdAction", page, "edit");
+  const held = await holdMatching(
+    page,
+    (request) => (request.postDataJSON() as { verb?: string }).verb === "edit",
+  );
   const draft = page.locator("#draft-ops");
   const sent = "The first save still owns this body.";
   await draftControl(page, "edit", "draft-ops").click();
@@ -142,7 +143,7 @@ test("a draft send owns the editor until its response", async ({ page, serve }) 
   });
   await expect(draft.locator("leaf-text")).toHaveCount(0);
 
-  await posts.call("releaseHeldAction", page);
+  await held.release();
   await expect(draft).not.toHaveAttribute("aria-busy", "true");
   await untilDraftSettled(page, "widget:edit:draft-ops");
   const actions = (await served.readEvents()).filter(

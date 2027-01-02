@@ -10,7 +10,7 @@
  *
  * A page runs one Effect UI. The site knows every importer in a revision it publishes,
  * so it compiles Effect UI in and ships what they use. Where a page's own code imports
- * it (`EFFECT_UI` among the entries), its public URL answers with all of it.
+ * it (`EFFECT_UI` among the entries), its public URL answers with every name it passes on.
  */
 
 import { mkdir, readFile, readdir, realpath, rm, writeFile } from "node:fs/promises";
@@ -24,10 +24,10 @@ import { FIRST_PAINT } from "../server/platform/document-entries.ts";
 import { isNode } from "./browser/shipped.ts";
 import { applyEdits, effectUiAdaptations } from "./vendor.ts";
 
+/** The one copy, which the runtime imports, and what of it pages and packages may. */
+export const EFFECT = "vendor/effect.js";
 export const EFFECT_UI = "vendor/effect-ui.js";
-const effectUiEntry = fileURLToPath(
-  new URL("entries/effect-ui/entry.ts", import.meta.url),
-);
+const effectEntry = fileURLToPath(new URL("entries/effect/entry.ts", import.meta.url));
 
 function browserPath(filePath: string): string {
   return filePath.replaceAll("\\", "/");
@@ -41,9 +41,9 @@ function layerPath(filePath: string, assetRoot: string): string | null {
 }
 
 /** Whether a layer module is served as committed rather than compiled: page modules,
- * and vendor modules but for Effect UI. */
+ * and vendor modules but for Effect's. */
 function native(local: string): boolean {
-  if (local === EFFECT_UI) return false;
+  if (local === EFFECT || local === EFFECT_UI) return false;
   return local.startsWith("page/") || local.startsWith("vendor/");
 }
 
@@ -163,10 +163,10 @@ function effectUi(layerRoot: string): Plugin {
   const adaptations = effectUiAdaptations();
   return {
     name: "leaf-effect-ui",
-    resolveId: (specifier) => (specifier === effectUiEntry ? specifier : null),
+    resolveId: (specifier) => (specifier === effectEntry ? specifier : null),
     async load(filePath) {
-      if (filePath === join(layerRoot, EFFECT_UI))
-        return `export * from ${JSON.stringify(effectUiEntry)};`;
+      if (filePath === join(layerRoot, EFFECT))
+        return `export * from ${JSON.stringify(effectEntry)};`;
       const adaptation = adaptations.find(({ file }) => file.test(filePath));
       return adaptation
         ? applyEdits(await readFile(filePath, "utf8"), adaptation)
@@ -174,7 +174,7 @@ function effectUi(layerRoot: string): Plugin {
     },
     buildEnd(error) {
       const loaded = [...this.getModuleIds()];
-      if (error || !loaded.includes(effectUiEntry)) return;
+      if (error || !loaded.includes(effectEntry)) return;
       for (const { file } of adaptations)
         if (!loaded.some((filePath) => file.test(filePath)))
           throw new Error(`no module matches adaptation ${file}`);

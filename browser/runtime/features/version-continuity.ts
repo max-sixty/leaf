@@ -47,7 +47,7 @@ import {
   Option,
   Scheduler,
   Stream,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { syncScheduler, unhandledRunner } from "../base/effect-runtime.js";
 import { nativeModalAdmits } from "../dom/layer-stack.js";
 import { afterSettling, preparingAtom } from "../base/rendering.js";
@@ -151,6 +151,7 @@ import {
 } from "../records/history.js";
 import { type AtomRead, stateOf } from "../base/state-atom.js";
 import { runtimeAtoms } from "../state/context.js";
+import type { SourceIndex } from "../state/page-source.js";
 import { applicationState } from "../state/semantic-state.js";
 import { tabValue } from "../state/storage.js";
 import type { UserInputsService } from "../dom/user-inputs.js";
@@ -404,14 +405,17 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
   let endRevisionWait = () => {};
   // A revision can fold the passage the user points at, as a review's next round folds the
   // one before it, or the line at the window's top. One of them opens where they are, and
-  // what they weren't reading stays folded.
+  // what they weren't reading stays folded. So does one moved to another view of a switcher
+  // that `before`, the source the revision replaced, already had: opening it would take
+  // them off the view they are on.
   async function restoreThroughRevision(
     { pointed, ...view }: CapturedView & { pointed: ReadingPlace | null },
+    before: SourceIndex,
     currentIntent: UserIntent,
   ) {
     endRevisionWait();
     const [read] = [pointed, view.page].flatMap((page) => {
-      const folded = page && foldedPassage(page);
+      const folded = page && foldedPassage(page, before);
       return folded ? [{ page, folded }] : [];
     });
     if (!read) {

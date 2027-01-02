@@ -966,9 +966,15 @@ const siteUpdating = () => waitingPage("leaf.page is being updated.", 2);
 
 // A refusal that is final, so that a comment's words go back to their box rather than wait
 // for another answer.
-const refusal = (error: string, status: number): Response =>
+const refusal = (error: string, status: number, attempt?: string): Response =>
   Response.json(
-    { ok: false, final: true, error, findings: [] } satisfies ServedEventResponse,
+    {
+      ok: false,
+      final: true,
+      error,
+      findings: [],
+      ...(attempt !== undefined && { attempt }),
+    } satisfies ServedEventResponse,
     { status },
   );
 
@@ -1011,14 +1017,11 @@ function unrecordedRead(
   route: PageRoute,
   reference: string,
 ): Response {
-  const refusal: ServedEventResponse = {
-    ok: false,
-    final: true,
-    error: "A published page records no reads until you act on it",
-    findings: [],
-    ...(read.attempt !== undefined && { attempt: read.attempt }),
-  };
-  const answer = Response.json(refusal);
+  const answer = refusal(
+    "A published page records no reads until you act on it",
+    200,
+    read.attempt,
+  );
   stampPassive(answer.headers, route, manifest, reference);
   return answer;
 }

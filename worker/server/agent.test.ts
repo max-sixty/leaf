@@ -597,8 +597,8 @@ withWebsite("worker/server/agent", (it) => {
 
         const interrupts: Array<{ threadId: string; turnId: string }> = [];
         const toldFirst: Array<boolean> = [];
-        let mode: "drop" | "silent" | "spent" | "hang" = "drop";
-        let refused = "";
+        // What the server does with a turn, or the error it fails one with.
+        let mode: "drop" | "silent" | "hang" | { readonly refused: string } = "drop";
         const hangStarted = Promise.withResolvers<void>();
         const heldSockets: Array<MockAppServerSocket> = [];
 
@@ -626,14 +626,14 @@ withWebsite("worker/server/agent", (it) => {
             });
             sock.send({ id, result: {} });
           } else if (method === "turn/start") {
-            const turnId = `turn-${mode}${refused}`;
+            const turnId = `turn-${typeof mode === "string" ? mode : mode.refused}`;
             toldFirst.push(
               JSON.stringify(params["toolOutput"]).includes("visitor's first message"),
             );
             sock.send({ id, result: { turn: { id: turnId } } });
             if (mode === "drop") {
               sock.close();
-            } else if (mode === "spent") {
+            } else if (typeof mode === "object") {
               sock.send({
                 method: "turn/completed",
                 params: {
@@ -643,7 +643,7 @@ withWebsite("worker/server/agent", (it) => {
                     status: "failed",
                     error: {
                       message: "OpenAI refused the request.",
-                      codexErrorInfo: refused,
+                      codexErrorInfo: mode.refused,
                     },
                   },
                 },
@@ -702,8 +702,8 @@ withWebsite("worker/server/agent", (it) => {
 
         // OpenAI refuses the turn because the site's key has reached its spending limit, or
         // its account has no quota left.
-        mode = "spent";
-        for (refused of ["apiKeySpendLimitExceeded", "usageLimitExceeded"]) {
+        for (const refused of ["apiKeySpendLimitExceeded", "usageLimitExceeded"]) {
+          mode = { refused };
           const unpaid = yield* appendUserComment(pageDir, `A comment past ${refused}`);
           expect(yield* harness.attach(pageDir, unpaid.id)).toBe("thread-fail-1");
           yield* harness.awaitFollowers;

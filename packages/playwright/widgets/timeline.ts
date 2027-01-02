@@ -16,7 +16,7 @@ import {
 import { asReadingRegion } from "/runtime/leaf.js";
 import { observeSize } from "/runtime/lib/effect-helpers.js";
 import { clamp } from "/runtime/lib/rect.js";
-import { hold } from "/runtime/lib/widget-events.js";
+import { holdRevisions } from "/runtime/lib/widget-events.js";
 import {
   assignRows,
   axisLeft,
@@ -412,7 +412,7 @@ const FollowTimeline = Mount.makeStream(
             event.preventDefault();
             endScrub();
             const press = new AbortController();
-            const release = hold(node);
+            const release = holdRevisions(node);
             endScrub = () => {
               press.abort();
               release();

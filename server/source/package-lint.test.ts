@@ -6,7 +6,7 @@ import {
   packageLintContext,
   unsetProperties,
 } from "./package-lint";
-import { composeRegistry, declarationWarnings } from "./registry";
+import { composeRegistry, declarationFindings } from "./registry";
 
 const enc = (text: string) => new TextEncoder().encode(text);
 
@@ -137,7 +137,7 @@ describe("source/package-lint", () => {
     assert.isTrue(Result.isSuccess(composed));
     const { registry } = Result.getOrThrow(composed);
 
-    const advice = declarationWarnings(pkgDeclarations, registry, "test/registry.json");
+    const advice = declarationFindings(pkgDeclarations, registry, "test/registry.json");
     assert.deepStrictEqual(
       advice.map((f) => [f.code, f.at, f.severity]),
       [

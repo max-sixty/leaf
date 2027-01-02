@@ -33,14 +33,8 @@ export const pagePublishCommand = resultCommand(
       Argument.withDescription("Page directory or PAGE/index.html."),
     ),
     text: Flag.optional(
-      Flag.String("text").pipe(Flag.withDescription("The version note.")),
-    ),
-    file: Flag.optional(
-      Flag.String("file").pipe(
-        Flag.withMetavar("PATH"),
-        Flag.withDescription(
-          "Read the version note from PATH, - for stdin; with neither option, from piped stdin.",
-        ),
+      Flag.String("text").pipe(
+        Flag.withDescription("The version note; without it, from stdin."),
       ),
     ),
     replace: Flag.String("replace").pipe(
@@ -52,7 +46,7 @@ export const pagePublishCommand = resultCommand(
     ),
   },
   EventRecord,
-  ({ file, page, replace, text }) =>
+  ({ page, replace, text }) =>
     Effect.gen(function* () {
       const pageDir = yield* writablePageDir(page);
       let replacement: readonly [string, string] | undefined;
@@ -80,7 +74,7 @@ export const pagePublishCommand = resultCommand(
         replacement = [candidateDir, digest];
       }
 
-      const body = yield* readBodyInput(text, file);
+      const body = yield* readBodyInput(text);
       const harnesses = yield* Harnesses;
       const voice = yield* harnesses.messageIdentity;
       return yield* cmdStamp(pageDir, body, { replace: replacement, voice });

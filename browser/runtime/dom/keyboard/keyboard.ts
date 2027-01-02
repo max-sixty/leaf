@@ -93,8 +93,8 @@ const printedKey = ({ key, shift, ctrl, meta, alt }: Html.KeyPayload) => {
    own listener around the focused element, `body` among them, hears a key aimed at the
    page's content first, and one it prevents runs nothing of Leaf's. Leaf runs a page's
    scripts once it has drawn the page (records/leaf-root.ts, `runHeadScripts`), so the
-   page's listeners on the document and the window stand after this one, and hear only the
-   keys Leaf leaves (`hearing`). */
+   page's listeners in bubble on the document and the window stand after this one, and hear
+   only the keys Leaf leaves (`hearing`). */
 const KeyListener = Component.define({
   name: "KeyListener",
   props: Schema.Struct({

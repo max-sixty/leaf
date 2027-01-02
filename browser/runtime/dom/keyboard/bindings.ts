@@ -111,6 +111,7 @@ export const spokenBinding = (binding: string) => {
   const { key, mods } = parsed(binding);
   const spokenModifier = (mod: string) => {
     if (mod === "Mod") return MAC ? "Command" : "Control";
+    if (mod === "Alt" && MAC) return "Option";
     return mod;
   };
   const spokenKey = key === " " ? "Space" : key;

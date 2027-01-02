@@ -534,7 +534,7 @@ test("a question walk parks via seats and let-go without stands, survives ArrowD
   assert.equal(positionOf(questionWalk, readAtom)?.position, 1);
   assert.equal(positionOf(questionWalk, readAtom)?.total, 1);
   keep([]);
-  assert.equal(positionOf(questionWalk, readAtom), null);
+  assert.equal(positionOf(questionWalk, readAtom)?.total, 0);
 });
 
 test("closing a thread question parks the walk on it and the next step returns to that question", async (t) => {

@@ -2,8 +2,9 @@
 
    `reportFailure` dispatches the event. A widget's view draws its own box
    (`/runtime/leaf.js`, `Tell`; `failureView`), and `failureBox` is the same box for
-   code outside a view (host/pending-tasks.js). The box names the element and the
-   failure, with `source` beneath it when given.
+   code outside a view (host/pending-tasks.js). The box tells the user that this part
+   stopped. The element, the failure and any `source` stand small beneath that, for the
+   user to copy when they report it.
 
    The event is an `ErrorEvent` named `error`, bubbling and composed, on the element. An
    element out of the document, such as a cached message body while its thread is shut,
@@ -73,24 +74,27 @@ const widgetOf = (el: Element) => {
   return owner.localName.includes("-") ? owner : el;
 };
 
+/** What the box says to the user, over the error, which is for whoever mends it. */
+const STOPPED = "This part of the page stopped working";
+
+const errorLine = (tag: string, reason: unknown) =>
+  `<${tag}> failed: ${describeFailure(reason)}`;
+
 /** The box that shows `<tag>` failed with `err`, and `source` beneath it where there is
  *  any. Marked `data-lf-gen="1"` so reading-face rules skip it, matching `failureView`. */
 export function failureBox(tag: string, err: unknown, source = ""): HTMLDivElement {
   const box = document.createElement("div");
   box.className = "lf-callout lf-error";
-  box.setAttribute("data-lf-tone", "danger");
   box.setAttribute("data-lf-gen", "1");
   box.setAttribute("role", "alert");
   box.setAttribute("contenteditable", "false");
-  const head = document.createElement("div");
+  const head = document.createElement("span");
   head.className = "lf-error-head";
-  const tagEl = document.createElement("code");
-  tagEl.className = "lf-error-tag";
-  tagEl.textContent = `<${tag}>`;
-  head.append(tagEl, " failed");
+  head.setAttribute("data-lf-voice", "leaf");
+  head.textContent = STOPPED;
   const body = document.createElement("div");
   body.className = "lf-error-reason";
-  body.textContent = describeFailure(err);
+  body.textContent = errorLine(tag, err);
   box.append(head, body);
   if (source) {
     const pre = document.createElement("pre");
@@ -114,15 +118,12 @@ export const failureView = <Msg, R = never>(
 ) =>
   h.div
     .class("lf-callout lf-error")
-    .attr("data-lf-tone", "danger")
     .attr("data-lf-gen", "1")
     .attr("role", "alert")
     .attr("contenteditable", "false")
     .children(
-      h.div
-        .class("lf-error-head")
-        .children(h.code.class("lf-error-tag").children(`<${tag}>`), " failed"),
-      h.div.class("lf-error-reason").children(describeFailure(reason)),
+      h.span.class("lf-error-head").attr("data-lf-voice", "leaf").children(STOPPED),
+      h.div.class("lf-error-reason").children(errorLine(tag, reason)),
       source ? h.pre.class("lf-error-source").children(source) : null,
       below,
     );

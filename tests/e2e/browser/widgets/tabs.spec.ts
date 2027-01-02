@@ -7,6 +7,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Locator, Page } from "playwright/test";
+import type * as Landing from "../../../in_page/landing.ts";
 import type * as Revealing from "../../../in_page/revealing.ts";
 import type * as WalkWords from "../../../in_page/walk_words.ts";
 import type * as WidgetsTabs from "../../../in_page/widgets_tabs.ts";
@@ -48,6 +49,7 @@ import { scrollInstant } from "../margin/helpers.ts";
 import { waitNavIdle } from "../threads/support.ts";
 import { displayed, rep } from "./helpers.ts";
 
+const landingInPage = inPage<typeof Landing>("tests/in_page/landing.js");
 const revealing = inPage<typeof Revealing>("tests/in_page/revealing.js");
 const tabsInPage = inPage<typeof WidgetsTabs>("tests/in_page/widgets_tabs.js");
 const walkWords = inPage<typeof WalkWords>("tests/in_page/walk_words.js");
@@ -165,13 +167,9 @@ test("a URL into a hidden root view lands once the view is built", async ({
   await openPage(page, `${served.url}#evidence-sign-in`);
   await expect(page.locator("#evidence-tab")).not.toHaveAttribute("hidden", /.*/);
   await scrollSettled(page);
-  const landing = await page.evaluate(() => ({
-    target: document.querySelector("#evidence-sign-in")!.getBoundingClientRect().top,
-    edge: Number.parseFloat(
-      getComputedStyle(document.scrollingElement!).scrollPaddingTop,
-    ),
-  }));
-  expectNear(landing.target, landing.edge, 1);
+  const target = page.locator("#evidence-sign-in");
+  const top = await target.evaluate((el) => el.getBoundingClientRect().top);
+  expectNear(top, await landingInPage.call("landingTop", target), 1);
 });
 
 test("a stuck root tab strip hides what passes under it", async ({ page, serve }) => {
@@ -2612,8 +2610,10 @@ async function verifyViewsNavigationAndHistory(
           getComputedStyle(document.scrollingElement!).scrollPaddingTop,
         ),
     );
-  await passage.evaluate((element) => element.scrollIntoView({ block: "start" }));
-  await page.evaluate(() => scrollBy({ top: -40, behavior: "instant" }));
+  await page.evaluate(
+    (top) => scrollBy({ top, behavior: "instant" }),
+    (await belowLandingEdge()) - 40,
+  );
   await settled();
   const left = await belowLandingEdge();
   expectNear(left, 40, 2);

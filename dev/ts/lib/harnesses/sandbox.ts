@@ -15,7 +15,7 @@ import process from "node:process";
 import { Effect, FileSystem } from "effect";
 import { accountHomeDir } from "../../../../server/platform/fs-ops.ts";
 import { ProcessInfo } from "../../../../server/platform/process-info.ts";
-import { readEnv, shellQuote } from "../../../../server/platform/util.ts";
+import { readEnv, shellJoin, shellQuote } from "../../../../server/platform/util.ts";
 import { asUserError, checkFlag, requireValue, tryUser, userError } from "../errors.ts";
 import { resolvePath } from "../paths.ts";
 import { runProcess } from "../process.ts";
@@ -394,7 +394,7 @@ export const privateProgram = Effect.fnUntraced(function* (
   const prefix = yield* seatbelt([home, ...owned], hidden);
   if (prefix === null) return executable;
   const launcher = path.join(home, `${path.basename(executable)}-private-tmp`);
-  const command = [...prefix, executable].map(shellQuote).join(" ");
+  const command = shellJoin(...prefix, executable);
   fsSync.writeFileSync(launcher, `#!/bin/sh\nexec ${command} "$@"\n`, { mode: 0o700 });
   return launcher;
 });

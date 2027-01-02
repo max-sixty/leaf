@@ -26,7 +26,7 @@ import {
   type WidgetKeys,
   OpenThread,
 } from "/runtime/leaf.js";
-import { offerAttributes } from "/runtime/lib/controls.js";
+import { controlAttributes } from "/runtime/lib/controls.js";
 import { renderInline, InlineSchema, type Inline } from "/runtime/lib/inline.js";
 import { rowWalkKeys } from "/runtime/lib/keys.js";
 import { motionTime } from "/runtime/lib/motion-timing.js";
@@ -38,7 +38,7 @@ export const SECTION = "In the options";
 
 /** The face of an option's digit, which the group's keys fill (`withKeys`, `badge`). */
 export const KeyBadge = <Msg>(h: Html.H<Msg>) =>
-  h.span.attrs(offerAttributes("span", "lf-key-badge")).attr("part", "key");
+  h.span.attrs(controlAttributes("span", "lf-key-badge")).attr("part", "key");
 
 /** What an option shows of the group's state: its mark, as a press, an image of a
  *  pick, or nothing, with the mark's name, whether it is a pick the question still asks
@@ -250,7 +250,7 @@ const Reference = <Msg>(
     h,
     h.a
       .key("ref")
-      .attrs(offerAttributes("a", "lf-ref"))
+      .attrs(controlAttributes("a", "lf-ref"))
       .attr("part", "ref")
       .attr("href", `#${target}`),
     `${option}:${target}`,

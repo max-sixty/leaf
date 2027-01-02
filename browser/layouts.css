@@ -275,6 +275,14 @@
     --lf-breakout-start: 0px;
     --lf-breakout-end: 0px;
   }
+  /* A browser shrinks the page of an export's copy to fit a wide box, which no script
+   * there shrinks by itself (dom/printing.js). The column stands at the sheet's start, so
+   * the box has the rest. */
+  @media print {
+    :root:not([data-lf-interactive]) .layout-column {
+      margin-inline-start: 0;
+    }
+  }
   @media screen {
     [data-lf-layout-box].layout-column {
       anchor-name: --lf-column;

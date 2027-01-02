@@ -25,14 +25,18 @@ const parse = (html) => {
   return walkSource(tpl.content, { declarations: {} });
 };
 
-const tableChildren = (rows = FOUR, { detailsOnNav = false, grouped = false } = {}) => {
+const tableChildren = (
+  rows = FOUR,
+  { detailsOnNav = false, grouped = false, settled = [] } = {},
+) => {
   const tr = ([name, recommended], index) => {
     const rec = recommended ? ` data-recommended="${recommended}"` : "";
     const extra =
       detailsOnNav && name === "nav"
         ? "<details><summary>Which</summary>Move the bar</details>"
         : "";
-    return `<tr id="${name}"${rec}><td>${name}</td><td>${index} commits${extra}</td></tr>`;
+    const ends = settled.includes(name) ? " settled" : "";
+    return `<tr id="${name}"${rec}${ends}><td>${name}</td><td>${index} commits${extra}</td></tr>`;
   };
   const body = grouped
     ? `<tbody><tr><th colspan="2" scope="rowgroup">Old</th></tr>${rows.map(tr).join("")}</tbody>`
@@ -83,11 +87,12 @@ const makeProps = ({
   readonly = false,
   detailsOnNav = false,
   grouped = false,
+  settled = [],
 } = {}) => ({
   id: "branches",
-  attrs: { id: "branches", answers },
+  attrs: { id: "branches", answers, ...(settled === "all" && { settled: "" }) },
   readonly,
-  children: tableChildren(rows, { detailsOnNav, grouped }),
+  children: tableChildren(rows, { detailsOnNav, grouped, settled }),
   state: tableState({ marks, done, delivered, available }),
 });
 
@@ -114,6 +119,8 @@ const resolveWalk = (s, binding) => {
   assert.deepEqual(walk.command.args, { binding });
   return s.resolve(walk.command, Component.noop);
 };
+
+const nextLeft = Locator.className("lf-table-next");
 
 const ackMounts = (s) => {
   if (s.view.mount) s.expectMount(s.view.mount);
@@ -272,6 +279,36 @@ test("a second press clears a row's answer by pointer or key, taking back Done w
   );
 });
 
+test("a row settled in words isn't left: Enter passes it, Done leaves it out, and a press still answers it", () => {
+  const marks = { csv: "Delete", pdf: "Keep" };
+  storyTest(Table, makeProps({ marks, settled: ["nav", "tax"] }), (s) => {
+    s.send({ _tag: "Reached", row: "nav" }).expectNone();
+    s.send({ _tag: "Agreed" });
+    assert.equal(s.pending.length, 1);
+    resolveWalk(s, "Enter");
+    s.send({ _tag: "PressedDone" })
+      .expectExact(doneCmd(marks, [], {}, "1 Delete, 1 Keep"))
+      .resolve(RecordAction, Component.noop);
+    s.props(makeProps({ marks, done: marks, settled: ["nav", "tax"] }));
+    s.send({ _tag: "Answered", row: null, answer: "Keep" })
+      .expectExact(takeBackCmd(), markCmd("nav", "Keep"))
+      .resolve(RecordAction, Component.noop)
+      .resolve(RecordAction, Component.noop);
+  });
+  sceneTest(Table, makeProps({ marks, settled: "all" }), (s) => {
+    withKeysShown(s);
+    s.expect(Locator.className("lf-table-count")).toHaveText("None left");
+    s.expect(Locator.attr("id", "csv")).toHaveAttribute(
+      "data-lf-table-row",
+      "answered",
+    );
+    s.expect(Locator.attr("id", "nav")).toHaveAttribute("data-lf-table-row", "settled");
+    s.expect(
+      HtmlLocator.role("radio", { name: "Delete: nav, recommended" }),
+    ).toHaveAttribute("aria-checked", "false");
+  });
+});
+
 test("readonly or unavailable tables ignore answer, agree, and Done messages", () => {
   for (const extra of [{ readonly: true }, { available: false }]) {
     storyTest(Table, makeProps({ ...extra, marks: { csv: "Delete" } }), (s) => {
@@ -306,7 +343,7 @@ test("rows strip <details> from aria-label, describe recommendations and rulings
     s.expect(Locator.attr("data-lf-key-for", "table.agree")).toHaveCount(0);
     s.expect(tax).toHaveAttribute("tabindex", "0");
 
-    // Answering #nav updates its description, mark, and footer summary + links.
+    // Answering #nav updates its description, its mark, and the bar.
     s.props(makeProps({ detailsOnNav: true, grouped: true, marks: { nav: "Keep" } }));
     s.expect(nav).toHaveAttribute("data-lf-table-row", "answered");
     s.expect(nav).toHaveAttribute("aria-description", "answered Keep");
@@ -314,17 +351,8 @@ test("rows strip <details> from aria-label, describe recommendations and rulings
       "aria-checked",
       "true",
     );
-    s.expect(Locator.className("lf-table-sum")).toHaveText(
-      /1 answered: 1 Keep.*1 changed.*3 left/,
-    );
-    s.expect(HtmlLocator.role("link", { name: "1 changed" })).toHaveAttribute(
-      "href",
-      "#nav",
-    );
-    s.expect(HtmlLocator.role("link", { name: "3 left" })).toHaveAttribute(
-      "href",
-      "#csv",
-    );
+    s.expect(Locator.className("lf-table-count")).toHaveText("3 left");
+    s.expect(nextLeft).toHaveAttribute("href", "#pdf");
     s.expect(HtmlLocator.role("button", { name: "Done" })).toHaveAttribute(
       "aria-pressed",
       "false",
@@ -334,7 +362,7 @@ test("rows strip <details> from aria-label, describe recommendations and rulings
       false,
     );
 
-    // Done matching current rulings sets aria-pressed="true" and updates summary to "Done:".
+    // Done matching current rulings sets aria-pressed="true", says so, and goes on counting.
     s.props(
       makeProps({
         detailsOnNav: true,
@@ -347,7 +375,7 @@ test("rows strip <details> from aria-label, describe recommendations and rulings
       "aria-pressed",
       "true",
     );
-    s.expect(Locator.className("lf-table-sum")).toHaveText(/Done: 1 Keep.*3 left/);
+    s.expect(Locator.className("lf-table-count")).toHaveText("Sent, 3 left");
 
     // Clearing marks and Done restores the initial un-done state cleanly.
     s.props(makeProps({ detailsOnNav: true, grouped: true, marks: {} }));
@@ -479,15 +507,9 @@ test("hidden rows stay counted and sent by Done, split hidden unanswered from vi
     withKeysShown(s);
     s.given({ at: null, hidden: ["csv", "tax"] });
     ackMounts(s);
-    const sum = Locator.className("lf-table-sum");
-    s.expect(sum).toHaveText(/2 answered: 2 Keep.*1 changed.*1 left.*1 hidden/);
-    // Visible unanswered row gets a link; hidden unanswered and hidden changed do not.
-    s.expect(HtmlLocator.role("link", { name: "1 left" })).toHaveAttribute(
-      "href",
-      "#nav",
-    );
-    s.expect(HtmlLocator.role("link", { name: "1 hidden" })).toHaveCount(0);
-    s.expect(HtmlLocator.role("link", { name: "1 changed" })).toHaveCount(0);
+    // Next goes to a visible row, and the hidden ones are counted apart.
+    s.expect(Locator.className("lf-table-count")).toHaveText("1 left · 1 hidden");
+    s.expect(nextLeft).toHaveAttribute("href", "#nav");
     // Focus stop moves to the first visible unanswered row (#nav).
     s.expect(Locator.attr("id", "nav")).toHaveAttribute("tabindex", "0");
     s.expect(Locator.attr("id", "csv")).toHaveAttribute("tabindex", "-1");
@@ -503,6 +525,32 @@ test("hidden rows stay counted and sent by Done, split hidden unanswered from vi
         ),
       )
       .resolve(RecordAction, Component.noop);
+  }));
+
+test("the bar counts what is left, goes round to the next of them, and points to Done at none", () =>
+  sceneTest(Table, makeProps({ marks: { nav: "Delete" } }), (s) => {
+    withKeysShown(s);
+    const count = Locator.className("lf-table-count");
+    // From #tax the next row left is #pdf, and from #pdf it comes round to #csv.
+    s.given({ at: "tax", hidden: [] });
+    ackMounts(s);
+    s.expect(count).toHaveText("3 left");
+    s.expect(nextLeft).toHaveAttribute("href", "#pdf");
+    s.given({ at: "pdf", hidden: [] });
+    ackMounts(s);
+    s.expect(nextLeft).toHaveAttribute("href", "#csv");
+    // A screen reader hears the count rather than a mark for each row.
+    s.expect(Locator.className("lf-table-track")).toHaveAttribute(
+      "aria-hidden",
+      "true",
+    );
+
+    const marks = { csv: "Delete", nav: "Delete", tax: "Keep", pdf: "Keep" };
+    s.props(makeProps({ marks }));
+    s.expect(count).toHaveText("None left: press Done");
+    s.expect(nextLeft).toHaveCount(0);
+    s.props(makeProps({ marks, done: marks }));
+    s.expect(count).toHaveText("Sent, none left");
   }));
 
 // ---------- 3. HtmlPlay: real clicks wired to RecordAction ----------

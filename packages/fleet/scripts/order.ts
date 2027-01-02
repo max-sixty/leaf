@@ -337,7 +337,7 @@ function orderRequest(
 }
 
 async function rows(page: string): Promise<void> {
-  const { url } = fleetListing(page).own;
+  const { local_url: url } = fleetListing(page).own;
   const last = (await pageData<DataFleetOrder>(url, "fleet-order")) ?? null;
   const rank = new Map(last?.order.map(({ session }, index) => [session, index]));
   const place = ({ session }: Session) => rank.get(session) ?? rank.size;
@@ -375,7 +375,7 @@ async function set(page: string): Promise<void> {
     }[];
   };
   const last = await pageData<DataFleetOrder>(
-    fleetListing(page).own.url,
+    fleetListing(page).own.local_url,
     "fleet-order",
   );
   // What the agent leaves out of a goal stands as it was.
@@ -487,7 +487,7 @@ async function watch(page: string): Promise<void> {
       .map(({ page_key }) => page_key),
   );
   const { read = {} } = readState(page);
-  for await (const rows of pagesListings(fleet.url)) {
+  for await (const rows of pagesListings(fleet.local_url)) {
     const changed = changedRows(read, rows, own);
     if (![...changed].some((row) => newQuestions(read[row.page_key], row).length))
       continue;

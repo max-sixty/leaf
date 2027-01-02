@@ -60,7 +60,7 @@
      tabs.css).
      A box the user scrolls only sideways (`across`, dom/reach.js) lands nothing down, so
      what it holds stays under the headers standing over the box: the slot less what is
-     covered, which a landing's margin reads (surfaces.css), has to count them there. It
+     covered, which a landing's margin reads (element-marks.css), has to count them there. It
      restarts the slot only for what it holds, so the box itself still reads them and
      passes them on as `--lf-top-over`, which what it holds counts as covered less than
      nothing. A sideways box directly inside one keeps the value it met and passes it on
@@ -76,6 +76,12 @@
     --lf-top: var(--lf-top-start);
     --lf-top-covered: var(--lf-top-start);
     --lf-landing-room: 0px;
+  }
+  /* What sticks at the foot of such a box stands clear of Leaf's panel already, which
+     stands at the window's. The box itself may reach the window's foot, as a playground's
+     settings do, so it still reads the room. */
+  [data-lf-scrolls]:not([data-lf-scrolls="across"]) > * {
+    --lf-foot-room: 0px;
   }
 
   /* Paper takes no input, so what a widget injects to be worked goes: the control, and
@@ -100,6 +106,73 @@
       cursor: default !important;
       text-decoration: none !important;
       list-style: none !important;
+    }
+
+    /* A browser leaves grounds off paper to save ink, and with them a bar's length, a
+       legend's swatch or a tint that says which rows are free. So the page prints the
+       colors it is drawn in, on the sheet's own ground. A browser prints a page that has
+       both schemes in its light one, and code takes that one too (tokens.css, at
+       --lf-code-scheme). dom/paper-marks.js finds the large dark grounds, a dark
+       page's among them: there the browser saves ink as it always did, which also
+       darkens light words, while the marks that stand on one are kept. */
+    :root {
+      --lf-code-scheme: initial !important;
+    }
+    [data-lf-ground-on-paper="kept"] {
+      print-color-adjust: exact;
+    }
+    [data-lf-ground-on-paper="saved"] {
+      print-color-adjust: economy;
+    }
+    body {
+      background: none !important;
+    }
+
+    /* Paper can't scroll, so a box that scrolls shows all it holds: every marked scroll
+       surface, and each box of the author's that dom/paper-marks.js finds scrolling.
+       What it holds wraps to the sheet first. What is wider still takes the room its
+       box has and shrinks there, by the scale dom/printing.js measures, and the page's
+       other words keep their size. Where no script measures it, the browser shrinks the
+       whole page. */
+    .lf-scroll,
+    [data-lf-scroll],
+    [data-lf-scrolls],
+    [data-lf-opens-on-paper] {
+      overflow: visible !important;
+    }
+    .lf-scroll {
+      min-inline-size: auto !important;
+    }
+    [data-lf-scrolls]:not([data-lf-scrolls="across"]),
+    [data-lf-opens-on-paper]:not(.lf-scroll, [data-lf-scroll], [data-lf-scrolls]) {
+      block-size: auto !important;
+      max-block-size: none !important;
+    }
+    /* What holds it grows with it, or the words after would print over its own. A height
+       the author gave it stays for what its contents don't fill. */
+    [data-lf-grows-on-paper] {
+      min-block-size: max-content !important;
+    }
+    @supports (zoom: attr(data-lf-scale-on-paper type(<number>))) {
+      /* A browser shrinks the page for what overflows as it first lays out the sheet, so
+         a box holds its width in until it is measured, and gives way to what stands
+         beside it unless the author gave it a least width. It does so clipped: a box
+         that still scrolls as the sheets are counted leaves an empty one at the end. */
+      [data-lf-opens-on-paper="held"]:not([data-lf-scale-on-paper]) {
+        min-inline-size: 0;
+        overflow-x: clip !important;
+      }
+      [data-lf-scale-on-paper]:not([data-lf-scale-on-paper=""]) {
+        inline-size: auto !important;
+        min-inline-size: 0 !important;
+        max-inline-size: 100% !important;
+        zoom: attr(data-lf-scale-on-paper type(<number>)) !important;
+      }
+    }
+    .lf-scroll > :is(img, video, svg[viewBox]),
+    [data-lf-scroll] > :is(img, video, svg[viewBox]) {
+      max-inline-size: 100% !important;
+      block-size: auto !important;
     }
   }
 }

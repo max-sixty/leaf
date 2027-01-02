@@ -54,7 +54,10 @@ if (cached !== undefined) {
     if (file.endsWith(".d.ts")) continue;
     const source = fs.readFileSync(path.join(root, file), "utf8");
     const { code } = transformSync(source, { mode: "strip-only" });
-    fs.writeFileSync(strippedFile(cached, source), code);
+    // Whole before a server can find it, since a full disk can cut a write short.
+    const stripped = strippedFile(cached, source);
+    fs.writeFileSync(`${stripped}.tmp`, code);
+    fs.renameSync(`${stripped}.tmp`, stripped);
   }
 }
 

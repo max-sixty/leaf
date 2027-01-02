@@ -1692,8 +1692,8 @@ test("a failure a widget shows stands beside its drawing for as long as its view
         source: box.querySelector(".lf-error-source")?.textContent,
       }));
     const failure = {
-      head: `<${tag}> failed`,
-      reason: "cannot draw bad",
+      head: "This part of the page stopped working",
+      reason: `<${tag}> failed: cannot draw bad`,
       source: "row: bad",
     };
     assert.deepEqual(boxes(), [failure]);

@@ -54,6 +54,7 @@ export const ServerStartResultSchema = Schema.Struct({
 export const ServerRunLineSchema = Schema.Struct({
   url: Schema.NonEmptyString,
   lifetime: Schema.String,
+  stop: Schema.optionalKey(Schema.String),
 });
 
 const ServerStopResultSchema = Schema.Struct({
@@ -68,7 +69,7 @@ const decodeService = (service: string) =>
   );
 
 const HOST_HELP =
-  "Put this name in the URL and listen on every network, for a user the default address can't reach; localhost or a loopback address listens on this machine alone; kept for later starts. The default is `host` in ~/.config/leaf/config.toml, else the address an SSH session arrived at, else loopback.";
+  "Put this name in the URL and listen on every network, for a user the default address can't reach; localhost or a loopback address listens on this machine alone; kept for later starts. The default is `host` in ~/.config/leaf/config.toml, else the address an SSH session over a private network arrived at, else loopback.";
 const PORT_HELP =
   "Listen on this port instead of one the system picks; kept for later starts.";
 const LIFETIME_HELP =
@@ -140,7 +141,7 @@ const serverStartCommand = resultCommand(
   Command.withShortDescription("Start a page's server and print its URL."),
   Command.withDescription(
     "Start a page's server in the background and print its `url`.\n\n" +
-      "A page already served keeps its URL unless --host or --port changes it. Its server restarts only where --host, --port, or a different Leaf changes how it serves; changing --lifetime updates the running server in place.\n\n" +
+      "A page already served keeps its host and port unless --host or --port changes them. Its server restarts only where --host, --port, or a different Leaf changes how it serves; changing --lifetime updates the running server in place.\n\n" +
       "Refuses to take a page from another live session, which `leaf page claim` does. Otherwise this session claims the page and prints the counts that `leaf page claim` does. With --lifetime persistent it takes no claim, so also run `leaf page claim` for the page's updates to reach you. A claim it already has stands until `leaf page release`. Either way `source_error` says why the saved page isn't live, or is null.",
   ),
 );
@@ -164,7 +165,7 @@ const serverRunCommand = Command.make(
     ] as const).pipe(
       Flag.optional,
       Flag.withDescription(
-        `${LIFETIME_HELP}. temporary: a server of its own on loopback, claiming nothing, until interrupted or until the process that ran this command exits`,
+        `${LIFETIME_HELP}. temporary: a server of its own on loopback, claiming nothing, until its printed \`stop\` command, an interrupt, or the exit of the process that ran this command; \`leaf server stop\` doesn't reach it`,
       ),
     ),
   },
@@ -187,6 +188,7 @@ const serverRunCommand = Command.make(
           const line: typeof ServerRunLineSchema.Type = {
             url: handle.url,
             lifetime: "temporary",
+            stop: `kill ${process.pid}`,
           };
           yield* writeFdLineQuiet(1, jsonlLine(line));
           yield* handle.awaitShutdown;
@@ -321,7 +323,7 @@ const serverStopCommand = resultCommand(
 ).pipe(
   Command.withShortDescription("Stop a page's server."),
   Command.withDescription(
-    "Stop a page's server, leaving any claim on the page. `stopped` is false where none ran. `leaf server start` serves it again at the same URL.",
+    "Stop a page's server, leaving any claim on the page. `stopped` is false where none ran, and a server that `leaf server run --lifetime temporary` started ends by the `stop` command it printed instead. `leaf server start` serves it again at the same URL.",
   ),
 );
 

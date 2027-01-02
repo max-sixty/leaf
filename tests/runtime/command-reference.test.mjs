@@ -8,7 +8,7 @@ import test from "node:test";
 import { Locator, Story } from "effect/ui/testing";
 import { HtmlScene } from "effect/ui/html/testing";
 import { Component, Effect, HtmlCommand } from "/vendor/effect-ui.js";
-import { QuickShortcuts } from "/runtime/dom/keyboard/bindings.js";
+import { QuickShortcuts, spell } from "/runtime/dom/keyboard/bindings.js";
 import { Keyboard } from "/runtime/dom/keyboard/shown-keys.js";
 import { AskKey } from "/runtime/dom/keyboard/key-scopes.js";
 import { readKeys } from "/runtime/dom/keyboard/key-reading.js";
@@ -441,7 +441,7 @@ test("sections list innermost scope first, Escape last on the page, and quick sh
             command: "aim.comment",
             title: "Comment on passage",
             keys: [],
-            label: "⌥ click",
+            label: "Alt+click",
             does: "browser",
           },
           {
@@ -506,7 +506,7 @@ test("sections list innermost scope first, Escape last on the page, and quick sh
     ]);
     assert.deepEqual(keycaps(s, "option.choose-two"), ["2"]);
     assert.deepEqual(keycaps(s, "test.labeled"), ["z / F9"]);
-    assert.deepEqual(keycaps(s, "aim.comment"), ["⌥ click"]);
+    assert.deepEqual(keycaps(s, "aim.comment"), [spell("Alt+click")]);
 
     // Turning quick shortcuts off keeps headings and keyless labels, strips quick keys,
     // and drops composite labels whose quick key is off.
@@ -519,7 +519,7 @@ test("sections list innermost scope first, Escape last on the page, and quick sh
     ]);
     assert.deepEqual(keycaps(s, "option.choose-two"), []);
     assert.deepEqual(keycaps(s, "test.labeled"), ["F9"]);
-    assert.deepEqual(keycaps(s, "aim.comment"), ["⌥ click"]);
+    assert.deepEqual(keycaps(s, "aim.comment"), [spell("Alt+click")]);
 
     s.shared(QuickShortcuts, true);
     ackMounts(s);

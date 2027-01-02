@@ -62,7 +62,13 @@ import {
   parseByteRange,
   sampleCorsHeaders,
 } from "../../server/serving/http-policy";
-import { PORT, SITE_MANIFEST, SITE_ORIGIN, WEBSITE_AGENT } from "../server/constants";
+import {
+  PORT,
+  RATE_LIMITED,
+  SITE_MANIFEST,
+  SITE_ORIGIN,
+  WEBSITE_AGENT,
+} from "../server/constants";
 import {
   blobDigest,
   HEALTH_PATH,
@@ -113,6 +119,7 @@ import {
   sessionCookie,
   sessionFromCookie,
   sessionReference,
+  sourceOf,
 } from "./routing";
 import { runWorker, WorkerEnv, type Env } from "./services";
 
@@ -159,11 +166,20 @@ const CONTAINER_INSTANCE = { vcpu: 1, memoryMib: 3072, diskMb: 4000 };
 // timeout, which Cloudflare counts from when the object goes inactive, and without which
 // it stops the container soon after that.
 const CONTAINER_IDLE_MS = 10 * 60 * 1000;
+// How many containers the site may run at once, and how many of them for one source
+// (`ContainerSlots`). Each person behind an office's or a class's one address takes one
+// to comment or to read a page with a live sample.
+const SITE_CONTAINERS = 1000;
+const SOURCE_CONTAINERS = 300;
+// How often a container in use renews its slot among them, which lasts until the
+// container would stop, and this much longer.
+const SLOT_RENEWED_MS = 60 * 1000;
 // The session object's key for when its visitor last came, noted at most once an hour,
 // since each note is a write.
 const LAST_VISIT = "last-visit";
 const VISIT_NOTED_MS = 60 * 60 * 1000;
-// The session object's key for the release whose image its container runs.
+// The session object's key for the release whose image its container runs. An object
+// without it has had no container, so it holds no copy.
 const CONTAINER_RELEASE = "container-release";
 // A started container answers on its port within about 7 s. One that has not answered
 // in many times that is stuck, and the request that waits on it fails.
@@ -181,21 +197,24 @@ interface AcceptedEvent {
 
 // Why a container did not come to answer, in the platform's words, which the visitor's
 // response and the log give. The exit code is there where its process ran and exited.
+// One the site had no slot for (`ContainerSlots`) is from `capacity`, and never tried.
 class ContainerStartError extends Schema.TaggedError<
   ContainerStartError,
   { readonly brand: unique symbol }
 >()("ContainerStartError", {
+  source: Schema.Literals(["start", "capacity"]),
   message: Schema.String,
   exitCode: Schema.optionalKey(Schema.Finite),
 }) {}
 
 // An attempt at a request that ended with no answer to forward: the response the visitor
-// gets in its place (`summary: detail`, at `status`), and what the log says.
+// gets in its place (`summary: detail`, at `status`, or `atCapacity`), and what the log
+// says.
 class LostAttemptError extends Schema.TaggedError<
   LostAttemptError,
   { readonly brand: unique symbol }
 >()("LostAttemptError", {
-  source: Schema.Literals(["start", "disconnected", "corrupted"]),
+  source: Schema.Literals(["start", "capacity", "disconnected", "corrupted"]),
   summary: Schema.String,
   detail: Schema.String,
   status: Schema.Finite,
@@ -216,6 +235,7 @@ const decodeExitCode = Schema.decodeUnknownOption(
 function startError(cause: unknown): ContainerStartError {
   const decoded = decodeExitCode(cause);
   return new ContainerStartError({
+    source: "start",
     message: errorDetail(cause),
     ...(Option.isSome(decoded) && { exitCode: decoded.value.exitCode }),
   });
@@ -231,6 +251,61 @@ declare global {
     interface GlobalProps {
       mainModule: typeof import("./index");
     }
+  }
+}
+
+/** The slots of the containers the site runs, all in the object named `site`, so that one
+ * statement counts a source's and everyone's. While the object fails, no container starts,
+ * and each running one stops once the time it was last given ends. */
+export class ContainerSlots extends DurableObject<Env> {
+  private readonly sql = this.ctx.storage.sql;
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    this.sql.exec(
+      "CREATE TABLE IF NOT EXISTS slots (session TEXT PRIMARY KEY, source TEXT, ends INTEGER)",
+    );
+  }
+
+  /** Give a session's container a slot, or false where its source or the site has none
+   * free. */
+  take(session: string, source: string): boolean {
+    const now = Effect.runSync(Clock.currentTimeMillis);
+    this.sql.exec("DELETE FROM slots WHERE session = ? OR ends <= ?", session, now);
+    return (
+      this.sql
+        .exec(
+          `INSERT INTO slots SELECT ?1, ?2, ?3
+           WHERE (SELECT count(*) FROM slots) < ?4
+             AND (SELECT count(*) FROM slots WHERE source = ?2) < ?5 RETURNING session`,
+          session,
+          source,
+          now + CONTAINER_IDLE_MS + SLOT_RENEWED_MS,
+          SITE_CONTAINERS,
+          SOURCE_CONTAINERS,
+        )
+        .toArray().length > 0
+    );
+  }
+
+  /** Keep a running container's slot, or false where it has ended. */
+  renew(session: string): boolean {
+    const now = Effect.runSync(Clock.currentTimeMillis);
+    return (
+      this.sql
+        .exec(
+          "UPDATE slots SET ends = ? WHERE session = ? AND ends > ? RETURNING session",
+          now + CONTAINER_IDLE_MS + SLOT_RENEWED_MS,
+          session,
+          now,
+        )
+        .toArray().length > 0
+    );
+  }
+
+  /** Free the slot of a container that didn't start. */
+  release(session: string): void {
+    this.sql.exec("DELETE FROM slots WHERE session = ?", session);
   }
 }
 
@@ -253,6 +328,8 @@ export class VisitorSession extends DurableObject<Env> {
   private store: PageStore | null = null;
   // The start or recovery in progress, which every request arriving meanwhile waits on.
   private starting: Deferred.Deferred<void, ContainerStartError> | null = null;
+  // When the container's slot is next renewed.
+  private slotDue = 0;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -273,30 +350,52 @@ export class VisitorSession extends DurableObject<Env> {
     return (this.store ??= new PageStore(this.ctx.storage));
   }
 
-  // Every request from the visitor's browser is a visit, an open tab's own included.
+  /** Ask for this session's slot, as `ask` says. */
+  private slot<A>(
+    ask: (slots: DurableObjectStub<ContainerSlots>, session: string) => Promise<A>,
+  ): Effect.Effect<A, ContainerStartError> {
+    return Effect.tryPromise({
+      try: () => ask(this.env.SLOTS.getByName("site"), this.ctx.id.toString()),
+      catch: startError,
+    });
+  }
+
+  private get hasCopy(): boolean {
+    return this.ctx.storage.kv.get(CONTAINER_RELEASE) !== undefined;
+  }
+
+  // Every request from the visitor's browser is a visit, an open tab's own included, once
+  // there is a copy to keep for them.
   private visitedEffect(): Effect.Effect<void> {
     const self = this;
     return Effect.gen(function* () {
+      if (!self.hasCopy) return;
       const { kv } = self.ctx.storage;
       const now = yield* Clock.currentTimeMillis;
       if (now - (kv.get<number>(LAST_VISIT) ?? 0) < VISIT_NOTED_MS) return;
-      if ((yield* Effect.promise(() => self.ctx.storage.getAlarm())) === null) {
-        yield* Effect.promise(() => self.ctx.storage.setAlarm(now + CONTAINER_IDLE_MS));
-      }
       kv.put(LAST_VISIT, now);
     });
   }
 
+  // Let a running container run for `CONTAINER_IDLE_MS` from now, and its slot as long. One
+  // whose slot has ended, as where its alarm came late, may be one too many, and stops. One
+  // whose slot can't be asked about stops when it was due to.
   private stayEffect(): Effect.Effect<void> {
     const self = this;
     return Effect.gen(function* () {
-      const at = (yield* Clock.currentTimeMillis) + CONTAINER_IDLE_MS;
-      yield* Effect.promise(() => self.ctx.storage.setAlarm(at));
-    });
+      if (!self.ctx.container?.running) return;
+      const now = yield* Clock.currentTimeMillis;
+      if (now >= self.slotDue) {
+        if (!(yield* self.slot((slots, session) => slots.renew(session))))
+          return yield* self.destroyIfRunning();
+        self.slotDue = now + SLOT_RENEWED_MS;
+      }
+      yield* Effect.promise(() => self.ctx.storage.setAlarm(now + CONTAINER_IDLE_MS));
+    }).pipe(Effect.ignore);
   }
 
-  /** Run the container for `CONTAINER_IDLE_MS` from now: the visitor did something, if
-   * only scroll, or their agent asked the model something. */
+  /** Keep a running container for `CONTAINER_IDLE_MS` from now: the visitor did
+   * something, if only scroll, or their agent asked the model something. */
   stay(): Promise<void> {
     return runWorker(this.env, this.stayEffect());
   }
@@ -410,18 +509,50 @@ export class VisitorSession extends DurableObject<Env> {
     );
   }
 
-  private startEffect(): Effect.Effect<void, ContainerStartError, WorkerEnv> {
+  // Start the container in a slot of its source's, which one that doesn't come to run
+  // gives back.
+  private startEffect(
+    source: string,
+  ): Effect.Effect<void, ContainerStartError, WorkerEnv> {
+    const self = this;
+    return Effect.gen(function* () {
+      const now = yield* Clock.currentTimeMillis;
+      if (!(yield* self.slot((slots, session) => slots.take(session, source)))) {
+        return yield* new ContainerStartError({
+          source: "capacity",
+          message: "the site or this source runs as many containers as it may",
+        });
+      }
+      self.slotDue = now + SLOT_RENEWED_MS;
+      yield* self.slottedStartEffect().pipe(
+        Effect.onError(() =>
+          Effect.gen(function* () {
+            yield* self.destroyIfRunning();
+            if (!self.ctx.container!.running)
+              yield* Effect.ignore(
+                self.slot((slots, session) => slots.release(session)),
+              );
+          }),
+        ),
+      );
+    });
+  }
+
+  private slottedStartEffect(): Effect.Effect<void, ContainerStartError, WorkerEnv> {
     const self = this;
     const container = this.ctx.container!;
     return Effect.gen(function* () {
       const { release } = yield* ownRelease.pipe(Effect.mapError(startError));
       self.ctx.storage.kv.put(CONTAINER_RELEASE, release);
-      yield* self.stayEffect();
-      yield* Effect.tryPromise({
-        try: () => self.routeOutbound(),
-        catch: startError,
-      });
+      const stops = (yield* Clock.currentTimeMillis) + CONTAINER_IDLE_MS;
+      yield* Effect.promise(() => self.ctx.storage.setAlarm(stops));
+      yield* self.visitedEffect();
       const attemptStart = Effect.gen(function* () {
+        // The routes last until a container stops, so each one needs its own.
+        yield* Effect.tryPromise({
+          try: () => self.routeOutbound(),
+          catch: startError,
+        });
         container.start({
           image: container.images.leaf!,
           instance: CONTAINER_INSTANCE,
@@ -448,7 +579,6 @@ export class VisitorSession extends DurableObject<Env> {
           ),
           while: (error) => !container.running && error.exitCode === undefined,
         }),
-        Effect.tapError(() => self.destroyIfRunning()),
       );
     });
   }
@@ -515,6 +645,7 @@ export class VisitorSession extends DurableObject<Env> {
                 container.monitor().then(
                   () =>
                     new ContainerStartError({
+                      source: "start",
                       message: "the container exited",
                       exitCode: 0,
                     }),
@@ -536,10 +667,12 @@ export class VisitorSession extends DurableObject<Env> {
     });
   }
 
-  private runningEffect(): Effect.Effect<void, ContainerStartError, WorkerEnv> {
+  private runningEffect(
+    source: string,
+  ): Effect.Effect<void, ContainerStartError, WorkerEnv> {
     return Effect.suspend(() =>
       this.starting !== null || !this.ctx.container!.running
-        ? this.shareStart(this.startEffect())
+        ? this.shareStart(this.startEffect(source))
         : Effect.void,
     );
   }
@@ -550,11 +683,11 @@ export class VisitorSession extends DurableObject<Env> {
   ): Effect.Effect<Response, LostAttemptError, WorkerEnv> {
     const self = this;
     return Effect.gen(function* () {
-      yield* self.runningEffect().pipe(
+      yield* self.runningEffect(sourceOf(request.headers.get("CF-Connecting-IP"))).pipe(
         Effect.mapError(
-          ({ message, exitCode }) =>
+          ({ source, message, exitCode }) =>
             new LostAttemptError({
-              source: "start",
+              source,
               summary: "Failed to start container",
               detail: message,
               // One the platform couldn't place is a wait the tab sits out; one that ran
@@ -621,7 +754,8 @@ export class VisitorSession extends DurableObject<Env> {
 
       return yield* self.attemptEffect(request).pipe(
         Effect.catchIf(
-          ({ source }) => replay !== null && source !== "start",
+          ({ source }) =>
+            replay !== null && (source === "disconnected" || source === "corrupted"),
           (error) =>
             Effect.gen(function* () {
               yield* logHttpError(request, error.status, error, true);
@@ -649,9 +783,11 @@ export class VisitorSession extends DurableObject<Env> {
         Effect.catch((error) =>
           logHttpError(request, error.status, error, false).pipe(
             Effect.as(
-              new Response(`${error.summary}: ${error.detail}`, {
-                status: error.status,
-              }),
+              error.source === "capacity"
+                ? atCapacity(request)
+                : new Response(`${error.summary}: ${error.detail}`, {
+                    status: error.status,
+                  }),
             ),
           ),
         ),
@@ -709,12 +845,9 @@ export class VisitorSession extends DurableObject<Env> {
           }
           // A response saved under another release names that release's files, so the
           // deployed release's container answers in its place.
-          const response = yield* self.pages.response(
-            route.root,
-            path,
-            request,
-            manifest,
-          );
+          const response = self.hasCopy
+            ? yield* self.pages.response(route.root, path, request, manifest)
+            : null;
           if (response !== null) return response;
         }
       }
@@ -725,7 +858,7 @@ export class VisitorSession extends DurableObject<Env> {
 
 type HttpFailure =
   | { source: "adapter" | "unclassified" }
-  | { source: "start" | "disconnected" | "corrupted"; detail: string };
+  | { source: LostAttemptError["source"]; detail: string };
 
 function errorDetail(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -814,21 +947,37 @@ function randomSessionId(): string {
   return hex(crypto.getRandomValues(new Uint8Array(16)));
 }
 
-function siteUpdating(): Response {
+function waitingPage(reason: string, seconds: number): Response {
   return new Response(
     '<!doctype html><html lang="en"><meta name="viewport" content="width=device-width">' +
-      "<title>leaf.page</title><p>leaf.page is being updated. " +
-      "This page will open by itself.",
+      `<title>leaf.page</title><p>${reason} This page will open by itself.`,
     {
       status: 503,
       headers: {
         "Cache-Control": "no-store",
         "Content-Type": "text/html; charset=utf-8",
-        Refresh: "2",
+        Refresh: `${seconds}`,
       },
     },
   );
 }
+
+const siteUpdating = () => waitingPage("leaf.page is being updated.", 2);
+
+// The answer to a request whose container the site had no slot for. A write's is final, so
+// that a comment's words go back to their box rather than wait for a slot to end.
+const atCapacity = (request: Request): Response =>
+  request.headers.get("Sec-Fetch-Mode") === "navigate"
+    ? waitingPage("leaf.page is busy right now.", 10)
+    : Response.json(
+        {
+          ok: false,
+          final: true,
+          error: RATE_LIMITED,
+          findings: [],
+        } satisfies ServedEventResponse,
+        { status: 503 },
+      );
 
 // The events a passive session's runtime sends on its own, which the edge answers
 // rather than activating a private container to hold them. Null for any other event,
@@ -1357,6 +1506,7 @@ const handleEdgeFetch = (
     const sessionId = existing ?? randomSessionId();
     const privateContainer = containerId(sessionId, scope);
     const reference = sessionReference(sessionId);
+    const address = request.headers.get("CF-Connecting-IP");
     if (request.method === "POST" && route.inside === "api/interaction") {
       if (existing === null) {
         return new Response("interaction batch has no page session", { status: 400 });
@@ -1371,7 +1521,15 @@ const handleEdgeFetch = (
             ctx.waitUntil(env.PAGES.getByName(privateContainer).stay());
           if (startsTyping(batch))
             ctx.waitUntil(
-              runWorker(env, prewarmContainer(privateContainer, reference, route.root)),
+              runWorker(
+                env,
+                prewarmContainer({
+                  containerId: privateContainer,
+                  reference,
+                  route: route.root,
+                  address,
+                }),
+              ),
             );
         },
       );
@@ -1499,13 +1657,12 @@ const handleEdgeFetch = (
           recordAcceptedEvent(env, route, admitting, reference, accepted);
         }
         if (accepted?.needsReply) {
-          const sourceId = request.headers.get("CF-Connecting-IP") ?? sessionId;
           const params = {
             containerId: privateContainer,
             reference,
             route: route.root,
             eventId: accepted.event.id,
-            sourceId,
+            address,
           };
           yield* agentLog("event_accepted", params, {
             durationMs: (yield* Clock.currentTimeMillis) - requestStarted,

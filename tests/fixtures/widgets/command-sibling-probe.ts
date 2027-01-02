@@ -7,7 +7,7 @@ import {
   widgetProps,
   withKeys,
 } from "/runtime/leaf.js";
-import { offerAttributes } from "/runtime/lib/controls.js";
+import { controlAttributes } from "/runtime/lib/controls.js";
 
 const Message = UiSchema.TaggedEnum({ Applied: { which: Schema.String } });
 
@@ -53,7 +53,7 @@ const RouteProbe = Html.component({
                 ] as const
               ).map(([id, word]) =>
                 h.span
-                  .attrs(offerAttributes("span", ""))
+                  .attrs(controlAttributes("span", ""))
                   .style({
                     display: "inline-block",
                     position: "relative",
@@ -69,7 +69,7 @@ const RouteProbe = Html.component({
                     keys
                       .control(
                         h.button
-                          .attrs(offerAttributes("button", `${id}-btn`))
+                          .attrs(controlAttributes("button", `${id}-btn`))
                           .attr(
                             "disabled",
                             id === "first" && model.firstDisabled ? "" : undefined,
@@ -80,7 +80,7 @@ const RouteProbe = Html.component({
                       .children(`${word} action`),
                   ),
               ),
-              h.output.attrs(offerAttributes("output", "")).children(model.output),
+              h.output.attrs(controlAttributes("output", "")).children(model.output),
             ),
         ),
       ),

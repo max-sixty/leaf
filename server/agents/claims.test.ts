@@ -142,6 +142,7 @@ describe("agents/claims", () => {
           const refused = yield* claims.refuseHeld(pageA, harnessB).pipe(Effect.flip);
           assert.instanceOf(refused, RefusedError);
           assert.include(refused.reason, "held by session sess-a");
+          assert.include(refused.reason, "have the user ask for it first");
 
           assert.isTrue(yield* claims.mayReceive(pageA, "sess-a"));
           assert.isFalse(yield* claims.mayReceive(pageA, "sess-b"));

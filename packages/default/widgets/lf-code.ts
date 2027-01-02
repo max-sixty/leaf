@@ -3,14 +3,7 @@
  * row, including omitted lines, which address the elision that stands for them.
  * Notes inside a gap caption the elision; notes outside the excerpt stand at its
  * foot. Shiki colors the whole source before tokenLines cuts the tokens at newlines,
- * so a string or comment that spans lines keeps its color.
- *
- * Single-tree Effect UI: `Code` reads `widgetProps` (`id`, `attrs`, `children`,
- * `scope`), `value` (from `content: data`), and `playhead` (from `inputs.playhead`).
- * Authored `<lf-note>` children are drawn inline between lines via `renderSource` inside
- * `[data-lf-authored]` spans (zero `Outlet`), `wrap` and `notesShown` persist via
- * `CodeKept` (`Kept.atom`), and the view draws `<lf-code>` itself (`renderHost`), with
- * the keys and the toolbar on it. */
+ * so a string or comment that spans lines keeps its color. */
 import {
   AsyncResult,
   Command,
@@ -47,7 +40,7 @@ import {
 } from "/runtime/leaf.js";
 import { bodyText } from "/runtime/lib/data-body.js";
 import { listenEvents } from "/runtime/lib/effect-helpers.js";
-import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
+import { buttonView, controlAttributes } from "/runtime/lib/controls.js";
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
 import { upFrom } from "/runtime/lib/composed-tree.js";
 import {
@@ -560,11 +553,11 @@ export const Code = Html.component({
               ),
             // Notes first, then Copy, last in the block's toolbar.
             h.div
-              .attrs(offerAttributes("div", "lf-code-bar lf-mark-bar"))
+              .attrs(controlAttributes("div", "lf-code-bar lf-mark-bar"))
               .attr("data-lf-joined", "")
               .children(
                 hasNotes
-                  ? actionPress(
+                  ? buttonView(
                       h,
                       "mark",
                       "lf-code-notes-toggle",

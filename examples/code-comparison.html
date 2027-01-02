@@ -61,7 +61,9 @@
         border: 0;
       }
 
+      /* Safari gives the legend a cell of the grid. */
       #code-treatment > legend {
+        grid-column: 1 / -1;
         padding: 0 0 var(--lf-sp-2);
         font: var(--lf-font-ui);
         font-weight: 600;
@@ -181,6 +183,11 @@
             label="Which way of showing code should I keep?"
           >
             <h2>Which way of showing code should I keep?</h2>
+            <p id="code-comparison-premise">
+              In a narrow panel, a long line of code either runs out of sight to the
+              right or wraps onto a second line. Adjust A and B, and send the one you
+              would rather read.
+            </p>
             <lf-playground id="code-comparison-playground"
               ><form>
                 <label id="width"
@@ -231,7 +238,7 @@
                         id="compact-code-candidate"
                       >
                         <p class="code-measurement" aria-live="polite">Measuring…</p>
-                        <lf-code id="compact-built-code" highlight="2-4">
+                        <lf-code id="compact-built-code">
                           <pre><code class="language-javascript">export function releaseLabel(service, checks) {
   const detail = `${checks.passed} passed · ${checks.pending} pending · ${checks.failed} failed`;
   const state = checks.failed > 0 ? "blocked" : checks.pending > 0 ? "rolling" : "ready";
@@ -276,7 +283,7 @@ export function releaseLabels(releases) {
                         id="wrapped-code-candidate"
                       >
                         <p class="code-measurement" aria-live="polite">Measuring…</p>
-                        <lf-code id="wrapped-built-code" highlight="2-4">
+                        <lf-code id="wrapped-built-code">
                           <pre><code class="language-javascript">export function releaseLabel(service, checks) {
   const detail = `${checks.passed} passed · ${checks.pending} pending · ${checks.failed} failed`;
   const state = checks.failed > 0 ? "blocked" : checks.pending > 0 ? "rolling" : "ready";
@@ -293,7 +300,7 @@ export function releaseLabels(releases) {
                     </div>
                   </fieldset>
                 </div>
-                <button>Apply treatment</button>
+                <button>Use this version</button>
                 <button type="reset">Reset</button>
               </form>
               <details>
@@ -301,7 +308,7 @@ export function releaseLabels(releases) {
                 <output name="summary" id="code-comparison-instruction">
                   <p>
                     Give the built Leaf code reader in
-                    <code>packages/default/widgets/lf-code.ts</code> treatment
+                    <code>packages/default/widgets/lf-code.ts</code> version
                     <output for="chosen"></output>. Preserve syntax and line anchors,
                     then show the focused browser measurement test.
                   </p>
@@ -359,7 +366,7 @@ export function releaseLabels(releases) {
       </lf-tabs>
     </main>
     <script type="module">
-      // Each candidate's caption gives the size its reader draws at.
+      // Each candidate's caption says how tall its code stands and how much of it is hidden.
       const sizes = new ResizeObserver(() => {
         for (const candidate of document.querySelectorAll(
           ".treatment .code-candidate",
@@ -368,7 +375,8 @@ export function releaseLabels(releases) {
           const caption = candidate.querySelector(".code-measurement");
           if (!reader) continue;
           const height = Math.round(reader.getBoundingClientRect().height);
-          const words = `${height}px tall · ${reader.scrollWidth}px source width`;
+          const hidden = reader.scrollWidth - reader.clientWidth;
+          const words = `${height}px tall, ${hidden > 0 ? `${hidden}px of the longest line out of sight` : "every line in full"}`;
           if (caption.textContent !== words) caption.textContent = words;
         }
       });

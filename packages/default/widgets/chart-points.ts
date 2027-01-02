@@ -167,6 +167,8 @@ export type Point = {
 // data, or anything else, such as a dot per datum.
 type Kind = "box" | "line" | "area" | "other";
 type Rendered = { node: Element | null; kind: Kind };
+// What a text mark drew in one facet, and where its scales put each datum's words.
+type Printed = { node: Element | null; fi: number | undefined; values: Values };
 export type Reading = {
   points: Point[];
   series: Point[][];
@@ -174,6 +176,7 @@ export type Reading = {
   axis: "x" | "y";
   named?: Map<string, Point | null>;
   rendered: Map<number | undefined, Rendered>[];
+  printed: Printed[];
 };
 type Render = (
   this: Drawable,
@@ -253,6 +256,16 @@ export function readPoints(
   // be without it, names no drawing there.
   const boxes = [Plot.BarX, Plot.BarY, Plot.Cell, Plot.Rect];
   const rendered: Map<number | undefined, Rendered>[] = tipped.map(() => new Map());
+  const printed: Printed[] = [];
+  const texts: Drawable[] = all.filter((mark) => mark instanceof Plot.Text);
+  for (const mark of texts) {
+    const { render } = mark;
+    mark.render = function (index, ...rest) {
+      const node = render.call(this, index, ...rest);
+      printed.push({ node, fi: index?.fi, values: rest[1] as Values });
+      return node;
+    };
+  }
   // Each mark's tip as Plot builds it from the mark's `tip` option (`inferTips`): the
   // mark's data and, through an initializer, its channels; Plot's pointer's `px` and
   // `py` channels, without the pointer itself; and in place of its drawing, a reading.
@@ -428,7 +441,7 @@ export function readPoints(
         run.sort(order);
         run.forEach((point, n) => Object.assign(point, { series: s, n }));
       });
-      return { points, series: runs, frames, axis, rendered };
+      return { points, series: runs, frames, axis, rendered, printed };
     },
   };
 }
@@ -537,6 +550,27 @@ export const boxPoint = (reading: Reading, node: Element) =>
   reading.points.find(
     (point) => point.i === boundTo(node) && shapeOf(reading, point) === node,
   ) ?? null;
+
+/** The bar that `text`, drawn by a text mark, labels: the one that runs from zero to
+ * where the words stand, as an amount printed beside it does. Null for any other words,
+ * such as a total over stacked bars. */
+export function labeledBar({ points, printed, rendered }: Reading, text: Element) {
+  const at = printed.find(({ node }) => node?.contains(text));
+  const i = boundTo(text);
+  if (!at || typeof i !== "number") return null;
+  const bars = points.filter(({ i: bar, order, drawn: { fi, scales, values } }) =>
+    (["xy", "yx"] as const).some(
+      ([band, length]) =>
+        fi === at.fi &&
+        rendered[order]?.get(fi)?.kind === "box" &&
+        scales[band!]?.type === "band" &&
+        values[band!]?.[bar] === at.values[band!]?.[i] &&
+        values.channels[`${length}1`]?.value[bar] === 0 &&
+        values[`${length}2`]?.[bar] === at.values[length!]?.[i],
+    ),
+  );
+  return bars.length === 1 ? bars[0]! : null;
+}
 
 // Whether Plot bound `node` to datum `i`, or to a run of data holding it, as a line's
 // path is.

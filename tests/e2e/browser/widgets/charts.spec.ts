@@ -2082,6 +2082,48 @@ test("Alt takes a chart's axis, legend entry, or text", async ({ page, serve }) 
   );
 });
 
+test(
+  "Alt on an amount printed beside a bar takes the bar",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const body = `((cost) => ({ariaLabel: "Cost of each job", marks: [
+      Plot.barX(cost, {x: "gbp", y: "job"}),
+      Plot.text(cost, {x: "gbp", y: "job", text: "gbp", dx: 4, textAnchor: "start"})]}))(
+      [{job: "drain", gbp: 900}, {job: "plaster", gbp: 420}, {job: "skip", gbp: 420}])`;
+    const stack = `{ariaLabel: "Rain by week", marks: [
+      Plot.barY([{week: "one", side: "north", mm: 12}, {week: "one", side: "south", mm: 20}],
+        {x: "week", y: "mm", fill: "side"}),
+      Plot.text([{week: "one", mm: 32}], {x: "week", y: "mm", text: "mm", dy: -8})]}`;
+    const served = await serve(
+      leafPage(
+        "amounts",
+        chartMarkup("p-amounts", body) + chartMarkup("p-stack", stack),
+      ),
+    );
+    await openPage(page, served.url);
+    const quote = page.locator("#lf-anchored-comment-box-quote");
+    for (const [chart, nth, words] of [
+      // Two bars have this amount.
+      ["p-amounts", 2, "gbp 420, job skip"],
+      // The total of a stack is no one bar's.
+      ["p-stack", 0, "32"],
+    ] as const) {
+      const amount = page.locator(`#${chart} [data-lf-plot=text] text`).nth(nth);
+      await amount.scrollIntoViewIfNeeded();
+      const b = await boxOf(amount);
+      const [x, y] = [b.x + b.width / 2, b.y + b.height / 2];
+      await page.mouse.move(x, y);
+      await dwelt(page);
+      await page.keyboard.down("Alt");
+      await page.mouse.click(x, y);
+      await page.keyboard.up("Alt");
+      await expect(quote).toHaveText(`\u00a7 chart \u00b7 ${words}`);
+      await page.keyboard.press("Escape");
+      await expect(page.locator(".lf-anchored-comment-box-draft")).toBeHidden();
+    }
+  },
+);
+
 test("c after a click on a point takes that point", async ({ page, serve }) => {
   await openPage(page, (await serve(POINTS_PAGE)).url);
   const quote = page.locator("#lf-anchored-comment-box-quote");

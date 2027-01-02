@@ -19,7 +19,9 @@
  * name neither copy, as a passage quoted twice names neither (server/source/validation.md,
  * "Passages"), so a press on one takes the whole chart. A
  * pointer on a point's mark takes the point before a text, so a line's label within
- * the line's reach takes the line's point; the reach below a line along the x axis's
+ * the line's reach takes the line's point. Words printed at a bar's end take the bar
+ * (`labeledBar`): they are often its amount, and named by that a comment would move to
+ * whichever bar has the amount next. The reach below a line along the x axis's
  * box goes to the axis, since the box takes the pointer and the reach doesn't. Rules
  * and Plot's tick marks (`tickX`, `tickY`) say no words of their own and stay the
  * whole chart's. */
@@ -32,6 +34,7 @@ import {
   datumOf,
   datumPoint,
   drawnOf,
+  labeledBar,
   nearest,
   readPoints,
   runOf,
@@ -434,9 +437,11 @@ export class ChartDrawing {
     const listedPart = listed.find((part) => part.element.contains(node));
     if (listedPart) return listedPart;
     if (!this.nodes.svg.contains(node)) return null;
-    const point = at && this.pointAt(node, at.x, at.y, near);
-    if (point) return this.partAt(point);
     const text = node.closest("text");
+    const point =
+      (text && labeledBar(this.reading, text)) ||
+      (at && this.pointAt(node, at.x, at.y, near));
+    if (point) return this.partAt(point);
     const axis = axisGroup(node);
     return (
       texts.find((part) => part.element === text) ??

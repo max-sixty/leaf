@@ -177,6 +177,7 @@ import {
 } from "../dom/focus.js";
 import { eventInvalidation, readAtom, type AtomRead } from "../base/state-atom.js";
 import { landAtReading } from "../readings/focus-return.js";
+import { scrollIntoView } from "../readings/landing-scroll.js";
 import { restrictUserIntent, retainUserIntent } from "../dom/user-intent.js";
 import { isRestoredNavigation, readNavigationKind } from "./document-arrival.js";
 import type { NavigationKind } from "./document-arrival.js";
@@ -379,11 +380,12 @@ type HistoryHost = Readonly<{
     work: () => Promise<void>,
   ) => Promise<void>;
   // The thread view an entry names (thread/address.js): `claim` opens it or puts it away
-  // on a traversal, as it reads the entry's record, and resolves to false, since it places
-  // nothing; `open` is the thread view standing open, the floating panel's or a margin
-  // card's, and the reader it is; `focusTarget` is a part of a thread, its drawing or its
-  // reply, wherever the thread's route drew it (thread/destination.js); and `name` names
-  // the open thread in a URL this document writes.
+  // on a traversal, as it reads the entry's record, and resolves to whether it had a
+  // widget draw again the thread the user was in; `open` is the thread view standing
+  // open, the floating panel's or a margin card's, and the reader it is; `focusTarget` is
+  // a part of a thread, its drawing or its reply, wherever the thread's route drew it
+  // (thread/destination.js); and `name` names the open thread in a URL this document
+  // writes.
   thread: {
     claim: ThreadClaim;
     open: () => OpenThread | null;
@@ -554,6 +556,7 @@ export class History extends Context.Service<History, HistoryService>()(
       async function returnTo(
         record: EntryRecord,
         intent: ReturnType<typeof retainUserIntent>,
+        redrawn: boolean,
       ) {
         const open = host?.thread.open() ?? null;
         const drawing = open && host?.thread.focusTarget(open.id, "thread");
@@ -579,6 +582,7 @@ export class History extends Context.Service<History, HistoryService>()(
         // A field's caret is its whole selection, and clearing the document's would
         // collapse it, or in WebKit take it from a number or email field, which tells no
         // caret, and with it every key typed there.
+        if (redrawn && focus) scrollIntoView(focus, { block: "center" });
         if (typesText(focus)) return;
         if (!focus && !record.list) landAtReading();
         clearSelection(getSelection());
@@ -877,10 +881,10 @@ export class History extends Context.Service<History, HistoryService>()(
         intent.handoff(() => {
           work = host?.thread.claim(url, record, intent)?.();
         });
-        await work;
+        const redrawn = (await work) === true;
         if (!record || !intent()) return;
         intent.handoff(() => {
-          work = returnTo(record, intent);
+          work = returnTo(record, intent, redrawn);
         });
         await work;
       }

@@ -325,6 +325,8 @@ const drawnFor = (source: Element, key: string): Element | null =>
 // can differ from the key: a link names a diff's line by its number, and the diff draws
 // it under its words. Without it, Back to such a link would take the line for hidden.
 const answers = new WeakMap<Element, Map<string, Shown>>();
+// The key each widget was last asked for.
+const lastAsked = new WeakMap<Element, string>();
 export const addressedElement = (source: Element, key: string): Element | null => {
   const answer = answers.get(source)?.get(key);
   return drawnFor(source, key) ?? (answer ? drawnFor(source, answer) : null);
@@ -366,6 +368,7 @@ export function revealAddressed(
 ): Promise<void> | null {
   reveal(source, mayReveal);
   if (!answersShows(source) && revealVisualPart(source, key)) return null;
+  lastAsked.set(source, key);
   const release = holdRendering();
   return askWidget(widget, key).then((at) => {
     release();
@@ -1493,14 +1496,18 @@ export const fragmentShown = (address: ReturnType<typeof fragmentAddress>) =>
   );
 
 /** Shows the place a fragment names, asking its widget for a key's part, and answers what
- *  to wait for, or null for nothing. Moves no scroller. */
+ *  to wait for, or null for nothing. Moves no scroller. A widget that has since been asked
+ *  for another key is asked again though it draws this one, since what it draws may be the
+ *  key's row in a list where the key opens a page of its own. */
 export function revealFragment(
   fragment: string,
   mayReveal: () => boolean,
 ): Promise<unknown> | null {
   const named = fragmentAddress(fragment);
-  if (!named || fragmentShown(named)) return null;
+  if (!named) return null;
   const { id, element, key } = named;
+  const asked = lastAsked.get(element) ?? key;
+  if (asked === key && fragmentShown(named)) return null;
   return key === null
     ? reveal(element, mayReveal).ready
     : revealAddressed(element, { id, scope: PAGE_OUTPUT_SCOPE }, key, mayReveal);

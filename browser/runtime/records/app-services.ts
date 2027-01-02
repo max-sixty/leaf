@@ -86,6 +86,8 @@ export class AnchorTravel extends Context.Service<
       options?: { success?: string; missing?: string; focus?: boolean },
     ) => Promise<boolean>;
     openPageThread: OpenThread;
+    /** Has the widget holding a thread's target draw the part it is about. */
+    drawThread: (id: string, intent: UserIntent) => Promise<boolean>;
     showElement: ShowElement;
     moveThread: (id: string, to: "panel" | "page") => void;
   }>

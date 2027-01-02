@@ -795,3 +795,27 @@ test("a link into the orders log keeps the filters it showed across a reload", a
   await expect(log.getByRole("combobox", { name: "Shard" })).toHaveValue("s0");
   await expect(opened).toHaveAttribute("aria-expanded", "true");
 });
+
+test(
+  "Back from a link in a place's thread returns to that place, and Forward to the link's",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    await resized(page, 1440, 900);
+    await openPage(page, (await serve.authored("flat-hunt")).url);
+    const title = page.locator("#hunt .place h2");
+    await page.locator("#hunt .rows button", { hasText: "Green St" }).first().click();
+    await expect(title).toHaveText("Green St");
+    const link = page
+      .locator("#hunt [data-lf-thread='green-pumps'] a", { hasText: "Lee St" })
+      .first();
+    await link.click();
+    await expect(title).toHaveText("Lee St");
+    await expect(page.locator("#hunt .back")).toBeInViewport({ ratio: 1 });
+    await page.goBack();
+    await expect(title).toHaveText("Green St");
+    await expect(link).toBeFocused();
+    await expect(link).toBeInViewport({ ratio: 1 });
+    await page.goForward();
+    await expect(title).toHaveText("Lee St");
+  },
+);

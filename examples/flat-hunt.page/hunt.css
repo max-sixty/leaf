@@ -833,6 +833,10 @@ lf-flat-hunt .inline {
   margin: -8px 0 6px -4px;
   color: var(--quiet);
 }
+/* A link lands on what the column shows, and the way back out stays above it. */
+.side .back + * {
+  scroll-margin-top: 50px;
+}
 .side .back svg {
   width: 16px;
   height: 16px;

@@ -71,6 +71,7 @@ import { fragmentThread, threadFragment } from "../../base/anchor-coordinate.js"
 import { registered } from "../../lib/effect-helpers.js";
 import { History, type RecordList, type ThreadClaim } from "../history.js";
 import { Errors } from "../../transport/errors.js";
+import { outletThreadsAtom } from "./outlets.js";
 import { THREADS_OFFLINE, threadNamed, threadStateAtom } from "./state.js";
 import { hasDraftForEvent } from "../drafts.js";
 import type { ThreadArrival } from "../document-arrival.js";
@@ -101,6 +102,7 @@ export const createThreadAddress = Effect.fnUntraced(function* ({
   shown,
   putAway,
   openPageThread,
+  drawThread,
 }: {
   shown: Atom.Atom<OpenThread | null>;
   putAway: (
@@ -109,6 +111,7 @@ export const createThreadAddress = Effect.fnUntraced(function* ({
     intent: UserIntent,
   ) => unknown;
   openPageThread: ThreadRoute;
+  drawThread: (id: string, intent: UserIntent) => Promise<boolean>;
 }) {
   const registry = yield* AtomRegistry.AtomRegistry;
   const errors = yield* Errors;
@@ -169,13 +172,18 @@ export const createThreadAddress = Effect.fnUntraced(function* ({
     const open = registry.get(shown);
     const kept = record?.thread ?? null;
     const list = record?.list ?? null;
-    if (!id)
-      return open || list
-        ? async () => {
-            await putAway(list, open?.id ?? null, intent);
-            return false;
-          }
-        : null;
+    if (!id) {
+      const focus = list ? null : record?.focus;
+      const held = focus && "thread" in focus ? focus.thread : null;
+      if (!open && !list && !held) return null;
+      return async () => {
+        if (open || list) await putAway(list, open?.id ?? null, intent);
+        const seated = () => Boolean(held && registry.get(outletThreadsAtom).has(held));
+        if (!held || !intent() || seated()) return false;
+        await drawThread(held, intent);
+        return seated();
+      };
+    }
     if (open?.id === id && (!kept || open.reader === kept.reader)) return null;
     // Under the intent of the restoration that asks (records/history.js), which a newer
     // navigation or the user's own input ends.

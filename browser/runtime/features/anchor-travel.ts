@@ -885,6 +885,8 @@ function createAnchorTravel({
     returnUnder,
     navigateToDatum,
     openPageThread: threads.openPageThread,
+    drawThread: (id: string, intent: UserIntent) =>
+      travelTo(intent, (mayArrive) => drawThread(id, mayArrive), false),
     showElement: threads.showElement,
     moveThread: threads.moveThread,
     // Travel's passive moves and keys, for as long as the document's root stands.

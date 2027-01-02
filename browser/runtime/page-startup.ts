@@ -190,6 +190,7 @@ export const pageStartup = ({ scripts, bootIntent }: PageStartupOptions) =>
             return floatingPanel.putThreadAway(list, from);
           },
           openPageThread: anchorTravel.openPageThread,
+          drawThread: anchorTravel.drawThread,
         });
         yield* history.attach({
           followFragment: (url) =>

@@ -1410,6 +1410,15 @@ test("a chart says the value under the pointer and the keyboard", async ({
   await expect(details).toHaveText(["hours 9", "week w1"]);
   await page.keyboard.press("Escape");
   await expect(preview).toBeHidden();
+  // Focus coming back lands where Escape let go, and the chart says so beforehand.
+  await page.keyboard.press("Shift+Tab");
+  await expect(chart).toHaveAccessibleDescription(
+    `fixes, hours 9, week w1, Point 1 of 2. ${places}`,
+  );
+  await page.keyboard.press("Tab");
+  expect(await said(page)).toEqual(["fixes", "hours 9", "week w1"]);
+  await page.keyboard.press("Escape");
+  await expect(preview).toBeHidden();
   await expect(ring).toBeHidden();
   await expect(chart).toBeFocused();
 
@@ -1426,13 +1435,6 @@ test("a chart says the value under the pointer and the keyboard", async ({
   await page.keyboard.press("ArrowRight");
   await expect(preview).toBeVisible();
   await expect(ring).toBeVisible();
-  expect(await said(page)).toEqual(["fixes", "hours 14", "week w2"]);
-  await page.keyboard.press("Escape");
-  await expect(preview).toBeHidden();
-  // Focus coming back lands where Escape let go, and the chart says so beforehand.
-  await page.keyboard.press("Shift+Tab");
-  await expect(chart).toHaveAccessibleDescription(week2);
-  await page.keyboard.press("Tab");
   expect(await said(page)).toEqual(["fixes", "hours 14", "week w2"]);
   await page.keyboard.press("Escape");
   await expect(preview).toBeHidden();

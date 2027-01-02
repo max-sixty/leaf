@@ -516,7 +516,7 @@ a {
 }
 
 a[data-lf-external]::after {
-  content: "\200d";
+  content: "\200d" / "";
   white-space: nowrap;
   margin-inline-start: 0.24em;
   padding-inline-start: 0.75em;

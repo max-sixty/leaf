@@ -4,7 +4,8 @@
  * `hasOwnProperty`) add, modify, and delete cleanly in objects and list items.
  */
 import { describe, expect, it } from "vitest";
-import { type DeltaPatchOp, makeDeltaStore } from "./delta";
+import { makeDeltaStore } from "./delta";
+import type { ServedChange } from "./served-state";
 
 const withOwnKey = (key: string, value: unknown): Record<string, unknown> =>
   Object.defineProperty({}, key, {
@@ -25,7 +26,7 @@ const reading = (seq: number, value: Record<string, unknown>) => ({
   events: [{ id: `e${seq}`, seq }],
 });
 
-const patchKey = (patch: ReadonlyArray<DeltaPatchOp>): string =>
+const patchKey = (patch: ReadonlyArray<ServedChange>): string =>
   (
     patch.find((op) => "value" in op && op.at.join(".") === "browser.basis.key") as {
       readonly value: string;
@@ -48,7 +49,7 @@ describe("server/serving/delta prototype-key safety", () => {
       const step = (seq: number, value: Record<string, unknown>, stateKey: string) =>
         store.formatDelivery(reading(seq, value), { stateKey })[
           "patch"
-        ] as ReadonlyArray<DeltaPatchOp>;
+        ] as ReadonlyArray<ServedChange>;
 
       const addPatch = step(2, withOwnKey(key, { n: 1 }), key1);
       expect(addPatch).toContainEqual({

@@ -6,8 +6,7 @@ import { Effect, Layer } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FileLock } from "../../../server/platform/file-lock.ts";
 import { RevisionCache } from "../../../server/source/revisions.ts";
-import distributionPayload from "../../distribution-payload.json";
-import { armLeafRunner, copyWorkingTree } from "./arms.ts";
+import { armLeafRunner, copyWorkingTree, PAYLOAD } from "./arms.ts";
 import {
   dataOperations,
   type LeafRunner,
@@ -80,7 +79,7 @@ describe("reading a fixture", () => {
   it("captures a diff with the arm's own producer, wherever the source lives", async () => {
     const root = makeTemp();
     const runtime = path.join(root, "runtime");
-    await run(copyWorkingTree(runtime, distributionPayload));
+    await run(copyWorkingTree(runtime, PAYLOAD));
     const diff = path.join(runtime, "packages", "diff");
     const produce = (directory: string, producer: string) =>
       writeFileSync(

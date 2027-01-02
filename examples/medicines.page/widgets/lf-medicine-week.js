@@ -258,7 +258,8 @@ const showingNow = (page, showing) =>
 const firstName = (name) => name.split(/[\s,]/)[0];
 const whoSaid = (q) => (q.contact.pharmacist ? q.contact.person : q.contact.name);
 
-const act = (verb, detail) => RecordAction.make({ verb, detail });
+const act = (verb, detail) =>
+  RecordAction.make({ verb, detail, summary: detail.words });
 const record = ($, verb, detail) => $.run(act(verb, detail));
 const WEEK_KEPT = {
   // What stands under the box: `question/<id>` or `well/<time>/<day>`, else the first

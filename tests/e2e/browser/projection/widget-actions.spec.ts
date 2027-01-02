@@ -98,7 +98,7 @@ test("a self-contained sortable list keeps user order across reload and undo", a
 
   await undo(page);
   await expectSteps(["ship", "tag", "notes"]);
-  await expect(page.locator(".lf-live")).toContainText("Undone: recorded “move”");
+  await expect(page.locator(".lf-live")).toContainText("Undone: changed “");
 });
 
 test("page-at-rest probe sees finite animations inside a widget shadow root", async ({

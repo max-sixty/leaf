@@ -552,3 +552,45 @@ test("Escape on an input method's word leaves the words before it", async ({
   await page.keyboard.press("Escape");
   await expect(field).toHaveCount(0);
 });
+
+test(
+  "a match in a drawing's label is brought into view and marked on the label",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const label = (id: string, y: number) =>
+      `<text id="${id}" x="40" y="${y}" style="fill: #555">the needle's label</text>`;
+    const served = await serve(
+      leafPage(
+        "Drawing",
+        `<h1 id="t">Drawing</h1><svg id="drawing" width="600" height="3000" role="img" aria-label="A tall drawing">${label("near", 200)}${label("far", 2700)}</svg>`,
+      ),
+    );
+    await openPage(page, served.url);
+    await page.keyboard.press("/");
+    await page.getByRole("searchbox", { name: "Search page text" }).fill("needle");
+    const status = page.locator(".lf-page-search-status");
+    await expect(status).toHaveText("1 of 2");
+    const colors = (id: string) =>
+      page.locator(`#${id}`).evaluate((label) => {
+        const { fill, stroke } = getComputedStyle(label);
+        return `${fill} over ${stroke}`;
+      });
+    const [active, match] = [await colors("near"), await colors("far")];
+    expect(active).not.toBe(match);
+    await page.keyboard.press("Tab");
+    await expect(status).toHaveText("2 of 2");
+    // WebKit's IntersectionObserver, which `toBeInViewport` asks, never counts a label.
+    const shows = (id: string) =>
+      page.locator(`#${id}`).evaluate((label) => {
+        const { top, bottom } = label.getBoundingClientRect();
+        return top >= 0 && bottom <= innerHeight;
+      });
+    await expect.poll(() => shows("far")).toBe(true);
+    expect(await shows("near")).toBe(false);
+    expect([await colors("near"), await colors("far")]).toEqual([match, active]);
+
+    await page.keyboard.press("Escape");
+    for (const id of ["near", "far"])
+      await expect.poll(() => colors(id)).toBe("rgb(85, 85, 85) over none");
+  },
+);

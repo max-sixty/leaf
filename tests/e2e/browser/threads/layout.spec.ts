@@ -562,6 +562,42 @@ test("a head's words take its controls' room while they hide", async ({
   });
 });
 
+for (const [asked, text, lands] of [
+  ["in words", "Should it wait?", ".lf-msg"],
+  [
+    "by a choice",
+    'Should it wait?\n\n<lf-options id="wait"><lf-option id="wait-yes">Yes</lf-option><lf-option id="wait-no">No</lf-option></lf-options>',
+    "#wait",
+  ],
+] as const)
+  test(`a question asked ${asked} that a key lands on keeps its words clear of its controls`, async ({
+    browser,
+    serve,
+  }) => {
+    const served = await serve(PANEL_PAGE);
+    await served.appendEvent({
+      kind: "comment",
+      author: "agent",
+      agent: "Claude",
+      revision: 1,
+      text,
+      question: true,
+      anchor: { element: "lede" },
+    });
+    const page = await openPage(
+      await browser.newPage({ viewport: { width: 1440, height: 900 } }),
+      served.url,
+    );
+    await page.keyboard.press("q");
+    const card = page.locator(".lf-margin-preview");
+    await expect(card.locator(lands)).toBeFocused();
+    await expect(card.locator(".lf-msg-head")).toContainText("Waiting on me");
+    const copy = card.locator(".lf-msg-copy");
+    await expect(copy).toHaveCSS("opacity", "0");
+    await card.locator(".lf-msg").hover();
+    await expect(copy).toHaveCSS("opacity", "1");
+  });
+
 test("a margin message copy keeps its edge when send motion ends", async ({
   page,
   serve,

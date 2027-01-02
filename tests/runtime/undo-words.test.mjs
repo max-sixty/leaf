@@ -1,5 +1,5 @@
 /* What Undo says it took back for a widget's action: the words its widget gave it, else
-   its verb's own name (records/undo.js, `said`); and that the folded icon's peek leaves
+   the widget's own name (records/undo.js, `said`); and that the folded icon's peek leaves
    that notice out, since the widget shows what its own undo took back beside it
    (panel/field.js, `SHOWN_FOLDED`). */
 import assert from "node:assert/strict";
@@ -60,12 +60,15 @@ const undone = async (event, taken) => {
   return readAtom(noticeReadingAtom);
 };
 
-test("Undo says what the widget called an action, else its verb", async () => {
-  assert.match(String((await undone(event, 1)).message), /^Undone: recorded “set” /);
+test("Undo says in a few words what the widget called an action, else what it changed", async () => {
+  assert.match(String((await undone(event, 1)).message), /^Undone: changed a widget /);
   assert.match(
     String((await undone({ ...event, summary: "Set the level to 7" }, 2)).message),
     /^Undone: Set the level to 7 /,
   );
+  const instruction = `Set the level to 7.\n\n${"Then show the test. ".repeat(20)}`;
+  const { message } = await undone({ ...event, summary: instruction }, 3);
+  assert.match(String(message), /^Undone: Set the level to 7\. Then show .{0,40}… /);
 });
 
 test("the folded icon's peek stays silent over a widget's own undo", async () => {

@@ -19,11 +19,11 @@ Object.assign(script.dataset, {
   lfProbe: "/_leaf-release/release-1/registry.json",
 });
 document.head.append(script);
-window.BroadcastChannel = class extends window.BroadcastChannel {
-  /** @param {string} name */
-  constructor(name) {
-    super(name);
-    this.unref();
+// As Firefox does where the browser refuses the site's cookies: the page still opens, and
+// only its tabs go without hearing of each other.
+window.BroadcastChannel = class {
+  constructor() {
+    throw new DOMException("The operation is insecure.", "SecurityError");
   }
 };
 globalThis.fetch = async (url) =>

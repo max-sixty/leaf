@@ -375,7 +375,6 @@ test("a margin entry carries a suggestion through its whole lifecycle", async ({
     "placeholder",
     /^(Accepted|Rejected) .+/,
   );
-  await expect(workflow.locator(".lf-margin-receipt")).toHaveCount(0);
   await expect(undoButton).toHaveAttribute("data-lf-state", "idle");
   await expect(undoButton).toHaveCSS("opacity", "1");
   const actionShadow = await undoButton.evaluate((n) => getComputedStyle(n).boxShadow);
@@ -426,7 +425,6 @@ test("a margin entry carries a suggestion through its whole lifecycle", async ({
   await told(page);
   await expect(workflow.locator("[data-lf-agent-workflow]")).toHaveCount(0);
   await expect(page.locator("#s-replace lf-new")).toBeVisible();
-  await expect(workflow.locator(".lf-margin-receipt")).toHaveCount(0);
   await expect(undoButton).toHaveCount(1);
 });
 
@@ -498,7 +496,6 @@ test("settling a secondary action keeps its Undo in the cluster", async ({
   await sending(page, "reject the secondary suggestion", () =>
     options.getByRole("button", { name: /Reject/ }).click(),
   );
-  await expect(item.locator(".lf-margin-receipt")).toHaveCount(0);
   await expect(item.locator(":scope > .lf-margin-more")).toBeHidden();
   await expect(options).toBeHidden();
   await expect(

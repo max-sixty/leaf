@@ -457,6 +457,111 @@ test("a widget's Comment button opens the box on a part of its drawing", async (
   });
 });
 
+test("c on a part, a shape or a row comments on it, past the question's thread", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "room",
+      `<lf-group id="ask"><h2>Which piece goes first?</h2>
+<svg id="plan" viewBox="0 0 200 60" width="200" role="img" aria-label="Plan">
+<g id="door" tabindex="0" aria-label="Door"><rect width="60" height="60"/></g></svg>
+<table><tbody><tr id="rug" tabindex="0"><td>Rug</td></tr></tbody></table>
+<lf-picked-part id="room"></lf-picked-part></lf-group>
+<table id="paints"><tbody><tr id="ochre" tabindex="0"><td>Ochre</td></tr></tbody></table>`,
+    ),
+    {
+      files: widgetFiles(
+        "lf-picked-part",
+        {
+          description: "A drawing that asks the user to pick one of its parts.",
+          attributes: { required: ["id"] },
+          content: "empty",
+          visual: { prefixes: ["thing:"] },
+          verbs: {
+            pick: { detail: { properties: { value: { type: "string" } } } },
+          },
+          question: "pick",
+          example: '<lf-picked-part id="room"></lf-picked-part>',
+        },
+        "picked-part",
+      ),
+      events: [
+        { ...partComment("ask"), id: "ask-comment" },
+        partComment("room"),
+        { ...partComment("paints"), id: "paints-comment" },
+      ],
+    },
+  );
+  await openPage(page, served.url);
+  await resized(page, 1440, 900);
+  const card = page.locator(".lf-margin-preview");
+  const box = page.locator(DRAFT);
+  const sofa = page.locator('[data-lf-part="thing:sofa"]');
+  const onSofa = () => sofa.click({ position: { x: 20, y: 40 } });
+  const expectNew = async (named: string) => {
+    await page.keyboard.press("c");
+    await expect(box).toBeVisible();
+    await expect(page.locator(QUOTE)).toContainText(named);
+    await page.keyboard.press("Escape");
+    await expect(box).toBeHidden();
+  };
+
+  await test.step("by keyboard", async () => {
+    for (const [at, named] of [
+      ["#door", "Door"],
+      ["#rug", "Rug"],
+      ["#ochre", "Ochre"],
+      ['[data-lf-part="thing:sofa"]', "Sofa"],
+    ] as const) {
+      await page.keyboard.press("Tab");
+      await page.locator(at).focus();
+      await rendered(page);
+      await expect(card).toBeHidden();
+      await expectNew(named);
+    }
+  });
+  await test.step("by pointer, with the picture's card closed and open", async () => {
+    await onSofa();
+    await expectNew("Sofa");
+    await page.locator('[data-lf-margin-for="room"] .lf-margin-marker').click();
+    await expect(card).toBeVisible();
+    await onSofa();
+    await expectNew("Sofa");
+  });
+  await test.step("the part's own thread is the one c continues there", async () => {
+    await onSofa();
+    await page.keyboard.press("c");
+    await openCompactComment(page, "This one blocks the door.");
+    await sending(page, "the comment", () =>
+      page.keyboard.press("ControlOrMeta+Enter"),
+    );
+    const { id, anchor } = await lastComment(served);
+    expect(anchor).toMatchObject({ element: "room", part: "thing:sofa" });
+    await page.keyboard.press("Escape");
+    await expect(card).toBeHidden();
+    await onSofa();
+    await page.keyboard.press("c");
+    await expect(
+      page.locator(`[data-lf-thread="${id}"]`).locator("leaf-text"),
+    ).toBeFocused();
+  });
+  await test.step("a control of the widget goes on with its thread", async () => {
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    await page.locator('[data-lf-part="thing:table"]').focus();
+    await page.keyboard.press("Tab");
+    await expect(
+      page.getByRole("button", { name: "Comment on the sofa" }),
+    ).toBeFocused();
+    await page.keyboard.press("c");
+    await expect(
+      page.locator('[data-lf-thread="whole-comment"]').locator("leaf-text"),
+    ).toBeFocused();
+  });
+});
+
 test("a visual's HTML surface uses one box for aim and mark", async ({
   page,
   serve,

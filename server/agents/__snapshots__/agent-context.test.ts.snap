@@ -4,7 +4,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
 {
   "budget_summary": {
     "delivery_clauses_distinct_count": 38,
-    "delivery_clauses_distinct_total_chars": 12377,
+    "delivery_clauses_distinct_total_chars": 12560,
     "delivery_framing_chars": {
       "cut_short": 171,
       "inline_opening": 79,
@@ -16,8 +16,8 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "wait_ack_codex": 329,
     },
     "fork_prompts_static_chars": {
-      "line_fork_idle": 1606,
-      "line_fork_running": 1588,
+      "line_fork_idle": 1858,
+      "line_fork_running": 1839,
       "summary_fork": 2104,
       "turn_end_check_static_without_page_text": 6237,
     },
@@ -27,7 +27,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "summary_fork_handed": 170,
       "summary_fork_told": 281,
       "turn_end_check_found_fixed": 256,
-      "turn_end_check_found_overtaken": 1311,
+      "turn_end_check_found_overtaken": 1309,
       "turn_end_check_found_unfixed_current": 356,
       "turn_end_check_found_unfixed_earlier": 381,
       "turn_end_check_owed": 341,
@@ -366,7 +366,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "applies_to": [
         "handling.action",
       ],
-      "chars": 187,
+      "chars": 370,
       "opening": "Saved quietly (\`sent: false\`) without asking for a",
       "when": [
         {
@@ -834,13 +834,13 @@ This message comes from Leaf, not the user. The user just wrote in a thread on a
 
 Every tool call is denied here, so don't call tools, and reply straight away without thinking it over.
 
-The conversation above ends where the session last sent it to the model. The session may be writing a reply, or a call such as a long file, since then. The whole thread, as Leaf delivers it; "events" are the user's messages, oldest first:
+The conversation above ends where the session last sent it to the model. It may leave out the user's latest request and a step the session has under way, such as writing a file. The whole thread, as Leaf delivers it; "events" are the user's messages, oldest first:
 
 <thread-json>
 
-The agent hasn't seen the message yet. It sees it once the step it is on ends, and until then the work under way goes on as it was.
+The agent hasn't seen the message yet. It sees it once any step it is on is over, and until then the work under way goes on as it was.
 
-The line stands in the thread as the agent's until the agent's answer replaces it, so it has to be true all that time. Write what the agent will do about the message, in a few of the user's words, as the agent would before starting ("Reading the reconnect traces"; "Recording your choice and making that change"). Where the message is about the work under way, the step it is on has ended before the agent reads the message. So say what the agent will do from there ("Will go no further with the migration"; "Will use the new schema from here"), never that it is stopping or changing that step, or will. Leave out when, since Leaf shows the user what the message waits for. Leave the answer out of the line, even where the conversation above holds it.
+The line stands in the thread as the agent's until the agent's answer replaces it, so it has to be true all that time. Write what the agent will do about the message once any step under way is over, in the future tense and a few of the user's words ("Will read the reconnect traces"; "Will record your choice and make that change"). That step may be the very work the message withdraws, changes or puts off, and will have run to its end by then. So say what the agent does next ("Will move on to the release notes"; "Will stop there"), rather than what it skips or puts first or second. Only a subagent's work can still be stopped ("Will stop the migration subagent"). Where the message points to something without naming it, such as "the second one", don't name it either, since the request it points to may be missing above. Leave out when, since Leaf shows the user what the message waits for. Leave the answer out of the line, even where the conversation above holds it.
 
 Reply with this JSON alone: {"line": "<the line>"}
 </leaf-line-fork>",
@@ -849,13 +849,13 @@ This message comes from Leaf, not the user. The user just wrote in a thread on a
 
 Every tool call is denied here, so don't call tools, and reply straight away without thinking it over.
 
-The session is running a tool now, which the conversation above doesn't show, and whose result you can't see: Bash command: "pytest". The whole thread, as Leaf delivers it; "events" are the user's messages, oldest first:
+When Leaf last looked, the session was running a tool call, which the conversation above doesn't show, and whose result you can't see: Bash command: "pytest". The whole thread, as Leaf delivers it; "events" are the user's messages, oldest first:
 
 <thread-json>
 
-The agent hasn't seen the message yet. It sees it once the step it is on ends, and until then the work under way goes on as it was.
+The agent hasn't seen the message yet. It sees it once any step it is on is over, and until then the work under way goes on as it was.
 
-The line stands in the thread as the agent's until the agent's answer replaces it, so it has to be true all that time. Write what the agent will do about the message, in a few of the user's words, as the agent would before starting ("Reading the reconnect traces"; "Recording your choice and making that change"). Where the message is about the work under way, the step it is on has ended before the agent reads the message. So say what the agent will do from there ("Will go no further with the migration"; "Will use the new schema from here"), never that it is stopping or changing that step, or will. Leave out when, since Leaf shows the user what the message waits for. Leave the answer out of the line, even where the conversation above holds it.
+The line stands in the thread as the agent's until the agent's answer replaces it, so it has to be true all that time. Write what the agent will do about the message once any step under way is over, in the future tense and a few of the user's words ("Will read the reconnect traces"; "Will record your choice and make that change"). That step may be the very work the message withdraws, changes or puts off, and will have run to its end by then. So say what the agent does next ("Will move on to the release notes"; "Will stop there"), rather than what it skips or puts first or second. Only a subagent's work can still be stopped ("Will stop the migration subagent"). Where the message points to something without naming it, such as "the second one", don't name it either, since the request it points to may be missing above. Leave out when, since Leaf shows the user what the message waits for. Leave the answer out of the line, even where the conversation above holds it.
 
 Reply with this JSON alone: {"line": "<the line>"}
 </leaf-line-fork>",
@@ -949,7 +949,7 @@ the time, or for a correction that changes something the user has already answer
 settled exchanges under a summary ("Summarize a long discussion").
 
 \`\`\`bash
-leaf thread edit <page> <message> --text "The rollout reached 11 hosts."
+leaf thread edit <page> <message> --quote "12 hosts" --text "11 hosts"
 \`\`\`
 Leaf changed nothing for this; act on it if it still holds.",
     "turn_end_check_found_unfixed_current": "Leaf's turn-end check read your last turn and found the page holding what no longer fits the work on <page>: The page says the rollout ships dark, but your turn shipped it behind a flag.

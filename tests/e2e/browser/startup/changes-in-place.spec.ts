@@ -767,6 +767,10 @@ test("coming back offers the changes since the last visit, which g V v marks", a
   expect(await barredIds(page)).toEqual(["b", "d"]);
   await rendered(page);
   await expect(panelField(page)).not.toHaveAttribute("placeholder", /Show changes/);
+
+  // The row they last saw is a version too, and opens as it.
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/versions\/v1\.html/);
 });
 
 test("once the changes are seen, Versions opens on the version before this one", async ({
@@ -782,11 +786,21 @@ test("once the changes are seen, Versions opens on the version before this one",
   await waitForRevision(page, 3);
   await attention(page, true);
   await expectPanelSays(page, "2 changes since your last visit");
+  // Looking away from the changes they marked leaves the marks, and the row they're from.
+  const row = page.locator(".lf-fp-version > .lf-fp-item:focus");
+  await pressKeys(page, "g", "Shift+V", "v");
+  await expect(changeBars(page)).toHaveCount(2);
   await attention(page, false);
   await waitForSeen(served, [1, 3]);
   await attention(page, true);
+  await rendered(page);
+  await expect(changeBars(page)).toHaveCount(2);
+  await expect(row).toHaveAccessibleName(/^v1 \(your last visit\)/);
+  await pressKeys(page, "v", "Escape", "Escape");
+  await expect(changeBars(page)).toHaveCount(0);
+  await attention(page, false);
+  await attention(page, true);
   await pressKeys(page, "g", "Shift+V");
-  const row = page.locator(".lf-fp-version > .lf-fp-item:focus");
   await expect(row).toHaveAccessibleName(/^v2(?! \()/);
   await page.keyboard.press("ArrowDown");
   await expect(row).toHaveAccessibleName(/^v1(?! \()/);
@@ -954,7 +968,8 @@ test("an unpublished page the user saw is their last visit, which a comparison f
   await attention(page, false);
   await waitForSeen(served, [1, 2, 3]);
   await attention(page, true);
-  await expect(hide).toHaveAccessibleName("Hide changes since An earlier visit");
+  await rendered(page);
+  await expect(hide).toHaveAccessibleName("Hide changes since Your last visit");
   await hide.click();
   await expect(changeBars(page)).toHaveCount(0);
 });

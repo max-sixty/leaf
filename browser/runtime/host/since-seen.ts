@@ -22,7 +22,8 @@
    "Your last visit", or says so of the version it is. Once they have seen the live
    revision too, a page with no older version to compare with lists the one they saw
    before it (`last_visit`) as "An earlier visit". A comparison with a visit follows that
-   row, so coming back to a newer revision marks what changed since they left.
+   row, so coming back to a newer revision marks what changed since they left. Coming
+   back to the same one leaves the marks and the row as they were.
 
    What the user did themselves is no news to them, so what they saw is compared as the
    log stood then (`through`), with their edits and answers up to it. What they do after
@@ -152,6 +153,8 @@ export const sinceSeenLayer = ({
       // The newest live revision this tab showed the user, or the one a reload handed over.
       let shown: Seen | null = handed === "reload" ? null : handed;
       registry.set(handedOn, undefined);
+      // What the last arrival found changes counted from, as Versions lists it.
+      let since: BaseRevision | null = null;
       // The newest revision this tab has posted, so a blur and the hide after it send once.
       let posted = 0;
       // Counts arrivals, so a notice stands only until the next arrival
@@ -221,24 +224,28 @@ export const sinceSeenLayer = ({
           arrival.set(mine);
           const latestSeen = newestSeen(seen);
           const missed = latestSeen !== null && latestSeen.revision < current;
-          const versioned = read(runtimeAtoms.versions).some(({ revision }) =>
-            comparableAt(revision, current),
-          );
-          const left = missed ? latestSeen : versioned ? null : lastVisit;
-          const since: BaseRevision | null = left && {
-            ...left,
-            visit: missed ? "your last visit" : "an earlier visit",
-            through: read(runtimeAtoms.seq),
-          };
-          sawLast(since);
           const compared = read(selectedBaseAtom);
-          if (
-            compared?.visit &&
-            (compared.revision !== since?.revision || compared.visit !== since.visit)
-          )
-            if (since && comparableAt(since.revision, current))
-              versions.showComparison(revisionBase(since));
-            else versions.endComparison({ spoken: false });
+          const follows = compared?.visit && compared.revision === since?.revision;
+          // Back with nothing new, to changes still marked: they stay, with their row.
+          if (missed || !follows) {
+            const versioned = read(runtimeAtoms.versions).some(({ revision }) =>
+              comparableAt(revision, current),
+            );
+            const left = missed ? latestSeen : versioned ? null : lastVisit;
+            since = left && {
+              ...left,
+              visit: missed ? "your last visit" : "an earlier visit",
+              through: read(runtimeAtoms.seq),
+            };
+            sawLast(since);
+            if (
+              compared?.visit &&
+              (compared.revision !== since?.revision || compared.visit !== since.visit)
+            )
+              if (since && comparableAt(since.revision, current))
+                versions.showComparison(revisionBase(since));
+              else versions.endComparison({ spoken: false });
+          }
           const told = since && missed ? tell(revisionBase(since), mine) : Effect.void;
           runTell(
             told.pipe(

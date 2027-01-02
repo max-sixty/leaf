@@ -254,34 +254,40 @@ test.describe("kept unsent words and acts across outages", () => {
     },
   );
 
-  test(
-    "an answer in words its tab ended on is named as the page opens, and the press leads to it",
-    CLOSING_TAB,
-    ({ browser, serve }) =>
-      withContext(browser, async (user) => {
-        const served = await serve(
-          leafPage(
-            "Trip",
-            `<h1>Trip</h1>${"<p>A day out.</p>".repeat(60)}${choice("how", "Train", "Car")}`,
-          ),
-        );
-        const page = await openPage(await user.newPage(), served.baseUrl);
-        await loseSignal(page);
-        await page.locator("#how leaf-text").click();
-        await page.keyboard.type("By boat");
-        await page.keyboard.press("Enter");
-        await expect.poll(() => keptActs(page)).toBe(1);
-        await page.close();
-        takeBrowserErrors(page);
-        const reopened = await openPage(await user.newPage(), served.baseUrl);
-        const field = reopened.locator(".lf-fp-field");
-        await expect(field).toContainText("Not sent. Kept as a draft");
-        await field.getByRole("button", { name: "Resume writing" }).click();
-        await expect(reopened.locator("#how leaf-text")).toBeFocused();
-        await sending(reopened, "the answer", () => reopened.keyboard.press("Enter"));
-        await expect(field).not.toContainText("Not sent");
-      }),
-  );
+  // Leaf's panel is folded to its icon in a workspace, where the line stands over it.
+  for (const [layout, line] of [
+    ["column", ".lf-fp-field"],
+    ["workspace", ".lf-fp-peek"],
+  ] as const)
+    test(
+      `an answer in words its tab ended on is named as the ${layout} page opens, and the press leads to it`,
+      CLOSING_TAB,
+      ({ browser, serve }) =>
+        withContext(browser, async (user) => {
+          const served = await serve(
+            leafPage(
+              "Trip",
+              `<h1>Trip</h1>${"<p>A day out.</p>".repeat(60)}${choice("how", "Train", "Car")}`,
+              { layout },
+            ),
+          );
+          const page = await openPage(await user.newPage(), served.baseUrl);
+          await loseSignal(page);
+          await page.locator("#how leaf-text").click();
+          await page.keyboard.type("By boat");
+          await page.keyboard.press("Enter");
+          await expect.poll(() => keptActs(page)).toBe(1);
+          await page.close();
+          takeBrowserErrors(page);
+          const reopened = await openPage(await user.newPage(), served.baseUrl);
+          const said = reopened.locator(line);
+          await expect(said).toContainText("Not sent. Kept as a draft");
+          await said.getByRole("button", { name: "Resume writing" }).click();
+          await expect(reopened.locator("#how leaf-text")).toBeFocused();
+          await sending(reopened, "the answer", () => reopened.keyboard.press("Enter"));
+          await expect(said.getByText("Not sent")).toHaveCount(0);
+        }),
+    );
 
   test(
     "comment saved before the server goes, sent after, goes when its tab ended unheard",

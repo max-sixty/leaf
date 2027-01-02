@@ -1145,6 +1145,7 @@ const unsentLayer = Layer.effectDiscard(
               // goes unseen, so Leaf's own field says it and leads there.
               const { clear } = errors.raiseError("Not sent. Kept as a draft", {
                 press: RESUME_WRITING,
+                stays: true,
               });
               const { ctx } = same[0]!.draft!;
               void until((get) => !activeDraft(get, ctx) || null).then(clear);

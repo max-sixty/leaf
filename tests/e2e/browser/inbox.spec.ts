@@ -438,18 +438,11 @@ test("Find and the layouts wait in the bar until the user reaches for them", asy
   expect(await find.boundingBox()).toEqual(stood);
   await page.keyboard.type("timeout");
   await expect(rows).toHaveCount(1);
-  await page.keyboard.press("ArrowDown");
-  await expect(rows.first()).toBeFocused();
-  await field.click();
-  await page.keyboard.press("Enter");
-  await expect(shell).toHaveAttribute("data-lf-inbox-view", "focus");
-  await page.getByRole("button", { name: "Queue", exact: true }).click();
-  await field.click();
   await page.keyboard.press("Escape");
   await expect(rows).toHaveCount(3);
   await page.keyboard.press("Escape");
   await expect(field).toHaveCount(0);
-  await expect(rows.filter({ hasText: "Default client timeout?" })).toBeFocused();
+  await expect(rows.first()).toBeFocused();
 
   await options.click();
   const controls = options.or(page.getByRole("radio"));

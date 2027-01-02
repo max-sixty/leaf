@@ -57,7 +57,7 @@ import {
   listProcesses,
   ProcessInfo,
 } from "../../../../server/platform/process-info.ts";
-import { MODELS } from "../../lib/arms.ts";
+import { MODELS, runArmLeaf } from "../../lib/arms.ts";
 import { checkFlag, requireValue, userError } from "../../lib/errors.ts";
 import { holdsWithin } from "../../lib/harnesses/child.ts";
 import {
@@ -66,6 +66,7 @@ import {
   sendSignal,
 } from "../../lib/harnesses/sandbox.ts";
 import { runProcess } from "../../lib/process.ts";
+import { REPO_ROOT } from "../../lib/repo.ts";
 import {
   claudeCodeDebugRecords,
   claudeCodeRecords,
@@ -1078,6 +1079,8 @@ export const answeringClaudeCode = Effect.fn("journey.claudeCode.answering")(fun
       : {}),
   };
 
+  // The user's yes, which a sandboxed `leaf` waits for.
+  if (sandbox) yield* runArmLeaf(REPO_ROOT, null, ["sandbox", "allow"], place);
   const cc = makeClaudeCode(place, place.leaf);
   yield* Effect.addFinalizer(() => cc.close);
   yield* cc.launch(place.env, MODELS["claude-code"], settings);

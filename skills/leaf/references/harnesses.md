@@ -86,11 +86,17 @@ These settings are the user's to make. When a sandbox blocks `leaf`, tell the us
 settings below would let it run in your harness, and what each allows; don't edit these
 files yourself.
 
-**Claude Code:** Leaf's hooks module bridges sandboxed `leaf` commands over loopback, and
-Claude Code asks once a session whether to allow that connection. To allow it without
-asking, the user can add `127.0.0.1` to `~/.claude/settings.json`. Every sandboxed command
-can then reach any loopback server, and through Leaf's bridge run `leaf` commands with the
-user's access.
+**Claude Code:** Until the user types `! leaf sandbox allow` in Claude Code, once for the
+machine, every sandboxed `leaf` command refuses. Pass on what the refusal says and let them
+type it. Don't type it for them, write the file it writes
+(`~/.config/leaf/sandbox-helper-allowed`), or run `leaf` outside the sandbox instead. Leaf
+then carries each sandboxed `leaf` command to a helper outside the sandbox, which runs it
+with the user's access. Any other sandboxed command could use the helper too, to run any
+program as the user. `! leaf sandbox disallow` takes it back.
+
+A command reaches the helper at `127.0.0.1`, which Claude Code may ask the user to allow
+too. To allow it ahead of time, they can add it to `~/.claude/settings.json`. Every
+sandboxed command can then reach any server on their machine.
 
 ```json
 { "sandbox": { "network": { "allowedDomains": ["127.0.0.1"] } } }

@@ -1,7 +1,7 @@
 /**
  * End-to-end process tests for Claude Code's sandbox bridge through `bin/leaf`:
  * macOS `sandbox-exec` Seatbelt isolation, stdin/stdout/stderr separation,
- * dropped proxy connections executing at most once, stdin that never ends, and another
+ * the user's yes, dropped proxy connections executing at most once, stdin that never ends, and another
  * version's bridge already running.
  */
 import { assert, describe, it } from "@effect/vitest";
@@ -22,17 +22,20 @@ import { runScrubbed, SCRUBBED_ENV } from "./launcher-test-helpers";
 import { readLeaseRecord } from "./leases";
 
 /**
- * A sandboxed Claude Code session whose hook before a `leaf` command left a bridge
- * running, which ends with the test.
+ * A sandboxed Claude Code session, on a machine whose user has allowed the bridge, whose
+ * hook before a `leaf` command left one running, which ends with the test.
  */
-const bridged = Effect.fn("test.bridged")(function* (state: {
+const bridged = Effect.fn("test.bridged")(function* (given: {
   readonly XDG_STATE_HOME: string;
 }) {
+  const state = { ...given, XDG_CONFIG_HOME: `${given.XDG_STATE_HOME}/config` };
   const fs = yield* FileSystem.FileSystem;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const leafHome = `${state.XDG_STATE_HOME}/leaf`;
   yield* fs.makeDirectory(leafHome, { recursive: true });
   const leaf = yield* launcher();
+  const allowed = yield* runScrubbed(leaf, ["sandbox", "allow"], { env: state });
+  assert.strictEqual(allowed.exitCode, 0, allowed.stderr);
   const session = {
     ...state,
     CLAUDE_CODE_SESSION_ID: "bridged",
@@ -92,6 +95,48 @@ describe("platform/bridge-process (end-to-end bin/leaf through SandboxBridge)", 
           assert.strictEqual(holder?.claim.id, "bridged");
         }),
       ),
+  );
+
+  it.live(
+    "a sandboxed command names the line that allows it until the user types it",
+    () =>
+      inDirectory(agentsLayer, (_dir, state) =>
+        Effect.gen(function* () {
+          const { env, leaf } = yield* bridged(state);
+          const version = runScrubbed(leaf, ["--version"], { env });
+          assert.strictEqual((yield* version).exitCode, 0);
+          const takenBack = yield* runScrubbed(leaf, ["sandbox", "disallow"], { env });
+          assert.strictEqual(takenBack.exitCode, 0, takenBack.stderr);
+          const refused = yield* version;
+          assert.deepStrictEqual([refused.exitCode, refused.stdout], [1, ""]);
+          assert.include(refused.stderr, "\n  ! leaf sandbox allow\n");
+          // The bridge carries out no yes sent from inside the sandbox.
+          const forged = yield* runScrubbed(leaf, ["sandbox", "allow"], { env });
+          assert.strictEqual(forged.exitCode, 1);
+          assert.strictEqual((yield* version).exitCode, 1);
+        }),
+      ),
+  );
+
+  it.live("the yes is enough on a machine where Leaf has never run", () =>
+    inDirectory(agentsLayer, (dir) =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const env = {
+          XDG_STATE_HOME: `${dir}/unmade/state`,
+          XDG_CONFIG_HOME: `${dir}/unmade/config`,
+        };
+        const leaf = yield* launcher();
+        const refused = yield* runScrubbed(leaf, ["--version"], {
+          env: { ...env, SANDBOX_RUNTIME: "1" },
+        });
+        assert.include(refused.stderr, "! leaf sandbox allow");
+        assert.isFalse(yield* fs.exists(`${dir}/unmade`));
+        const allowed = yield* runScrubbed(leaf, ["sandbox", "allow"], { env });
+        assert.strictEqual(allowed.exitCode, 0, allowed.stderr);
+        assert.isTrue(yield* fs.exists(`${env.XDG_STATE_HOME}/leaf`));
+      }),
+    ),
   );
 
   it.live("a bridged command keeps its stdin, streams, and exit status", () =>

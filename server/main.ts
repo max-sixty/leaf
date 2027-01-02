@@ -40,8 +40,8 @@ const main = async () => {
   } else if (first === "_bridge-run" || first === "_bridge-serve") {
     const [
       { BunServices },
-      { Cause, Effect, Layer, References },
-      { runBridgeClient, runBridgeServe },
+      { Cause, Effect, References },
+      { refuseUnallowed, runBridgeClient, runBridgeServe },
       { LiveBridgeLayer },
       { runMain },
     ] = await Promise.all([
@@ -55,15 +55,22 @@ const main = async () => {
     const args = rawArgs.slice(1);
     runMain(
       Effect.gen(function* () {
-        if (first === "_bridge-serve") return yield* runBridgeServe(args);
-        const exitCode = yield* runBridgeClient(args);
-        if (exitCode !== 0) process.exitCode = exitCode;
+        // Before the layer, which makes the state home and so fails in a sandbox without one.
+        if (first === "_bridge-run" && (yield* refuseUnallowed)) {
+          process.exitCode = 1;
+          return;
+        }
+        yield* Effect.gen(function* () {
+          if (first === "_bridge-serve") return yield* runBridgeServe(args);
+          const exitCode = yield* runBridgeClient(args);
+          if (exitCode !== 0) process.exitCode = exitCode;
+        }).pipe(Effect.provide(LiveBridgeLayer));
       }).pipe(
         Effect.tapCause((cause) =>
           Cause.hasInterruptsOnly(cause) ? Effect.void : Effect.logError(cause),
         ),
         Effect.provideService(References.LogToStderr, true),
-        Effect.provide(LiveBridgeLayer.pipe(Layer.provideMerge(BunServices.layer))),
+        Effect.provide(BunServices.layer),
       ),
       { disableErrorReporting: true },
     );

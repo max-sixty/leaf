@@ -15,6 +15,12 @@
  * `/run` takes or streams that another copy couldn't follow renames the lease, and each
  * version's bridge then runs beside the other's.
  *
+ * The bridge runs programs with the user's own access, so it carries nothing out until the
+ * user allows it, once for the machine (`leaf sandbox allow`). Their yes is a file
+ * (`helperAllowedPath`) that a sandboxed command can't write, unless the session's folder
+ * holds `~/.config`, as the home folder does. The bridge itself looks for the file at
+ * every request, since a sandboxed command can send one without `bin/leaf`.
+ *
  * Proxy transport note (verified live against Claude Code 2.1.358 on macOS and
  * local proxies on Bun 1.4.5 + 1.5.0): plain Bun `fetch` / Effect `HttpClient`
  * streams straight through `HTTP_PROXY` and terminates the bridge child on
@@ -78,6 +84,7 @@ import {
 } from "../platform/util";
 import { pluginRoot } from "../storage/files";
 import { StateHome } from "../storage/state-home";
+import { settingsPath } from "../source/layer";
 import { BRIDGE_SESSION } from "./schemas";
 
 const DEFAULT_BRIDGE_KEY = "claude-code";
@@ -117,6 +124,19 @@ const BridgeAddressSchema = Schema.Struct({
   pid: Schema.Int,
 });
 const decodeAddress = Schema.decodeUnknownOption(BridgeAddressSchema);
+
+/** The file that stands while the user lets the bridge run `leaf` outside the sandbox. */
+export const helperAllowedPath = Effect.gen(function* () {
+  const pathService = yield* Path.Path;
+  return pathService.join(
+    pathService.dirname(yield* settingsPath()),
+    "sandbox-helper-allowed",
+  );
+});
+
+const helperAllowed = Effect.gen(function* () {
+  return yield* (yield* FileSystem.FileSystem).exists(yield* helperAllowedPath);
+});
 
 /** The address of the running bridge, where one runs that this copy of Leaf can use. */
 const readBridgeAddress = Effect.fn("bridge.readAddress")(function* (
@@ -183,7 +203,8 @@ export interface SandboxBridgeService {
   readonly run: (options: RunViaBridgeOptions) => Effect.Effect<number, BridgeError>;
   /**
    * Register `pid`, the process that has `sessionId` open, and report whether the
-   * caller should spawn a bridge, since none runs that this copy of Leaf can use.
+   * caller should spawn a bridge, since none runs that this copy of Leaf can use. Until
+   * the user allows the bridge, neither.
    */
   readonly ensureSession: (
     bridgeKey: string,
@@ -254,6 +275,11 @@ export class SandboxBridge extends Context.Service<
             const req = yield* HttpServerRequest.HttpServerRequest;
             if (!verifyBearer(req.headers["authorization"], token)) {
               return HttpServerResponse.text("unauthorized", { status: 401 });
+            }
+            if (!(yield* helperAllowed)) {
+              return HttpServerResponse.text("the user hasn't allowed this", {
+                status: 403,
+              });
             }
             const rawBody = yield* req.json.pipe(Effect.orElseSucceed(() => undefined));
             const parsed = yield* decodeRunRequest(rawBody).pipe(Effect.option);
@@ -372,6 +398,8 @@ export class SandboxBridge extends Context.Service<
         const server = yield* BunHttpServer.make({
           hostname: "127.0.0.1",
           port: 0,
+          // A bridge closes under a command only where the user took back their yes.
+          gracefulShutdownTimeout: 0,
         }).pipe(
           Effect.mapError(
             (cause) =>
@@ -480,6 +508,7 @@ export class SandboxBridge extends Context.Service<
       const ensureSession: SandboxBridgeService["ensureSession"] = Effect.fn(
         "SandboxBridge.ensureSession",
       )(function* (bridgeKey, sessionId, pid) {
+        if (!(yield* helperAllowed)) return false;
         yield* fs.makeDirectory(home.bridgeDir, { recursive: true, mode: 0o700 });
         yield* BRIDGE_SESSION.write(
           home.sessionFile(sessionId, `${bridgeKey}-${pid}.bridge.json`),
@@ -610,8 +639,9 @@ const parseBridgeServeArgs = (
  *
  * Binds the loopback server, takes over `bridge/<key>.lease` with its address in it
  * (exiting cleanly if another bridge has come up meanwhile), answers the starter on
- * FD 3, and retires once no command is running and either no registered session lives or
- * another bridge has taken the lease.
+ * FD 3, and retires once the user takes back their yes, which ends the commands it runs, or
+ * once no command is running and either no registered session lives or another bridge has
+ * taken the lease.
  */
 export const runBridgeServe = (
   args: ReadonlyArray<string>,
@@ -662,6 +692,7 @@ export const runBridgeServe = (
       let { lease } = started;
 
       const sweepOnce = Effect.gen(function* () {
+        if (!(yield* helperAllowed)) return true;
         if ((yield* handle.activeCount) > 0) return false;
         // Another bridge has taken over, or the state home is gone.
         if (!(yield* lease.stillNamed)) return true;
@@ -692,6 +723,21 @@ export const runBridgeServe = (
       );
     }),
   );
+
+const NOT_ALLOWED = `leaf: this command didn't run, because Claude Code's sandbox keeps Leaf from saving your pages and opening them. Only the user can change that. Tell them to type this line in Claude Code, once for this machine:
+
+  ! leaf sandbox allow
+
+Tell them what it allows, in these words: "Leaf will run outside Claude's sandbox, with your own access, so that it can keep your pages and open them. Any command Claude runs in the sandbox could use the same way out. \`! leaf sandbox disallow\` takes it back."
+
+Don't run that line for them or run \`leaf\` outside the sandbox yourself. Once they have typed it, run this command again and go on. If they are away, do what you can without Leaf.`;
+
+/** Until the user allows the bridge, tell the agent what to ask them, and report that. */
+export const refuseUnallowed = Effect.gen(function* () {
+  if (yield* helperAllowed) return false;
+  yield* writeFdLine(2, NOT_ALLOWED).pipe(Effect.ignore);
+  return true;
+});
 
 /**
  * Hidden `_bridge-run <rawArgs...>` client invoked by `bin/leaf` under

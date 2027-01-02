@@ -450,7 +450,8 @@ new copy can't serve stays with the server it has, and the prompt says why. A pa
 session holds stays on the Leaf that serves it until `leaf server start` or a session
 claims it.
 
-Claude Code's sandbox bridge (`bridge.ts`) serves every session on the machine, and runs
+Claude Code's sandbox bridge (`bridge.ts`) runs only while the user's yes stands
+(`leaf sandbox allow`). It serves every session on the machine, and runs
 each command with the copy that sent it, so an update needn't move it. Where a hook's
 copy can't read the running bridge's address, the hook starts another, which takes over
 new commands while the last one finishes those it has.

@@ -559,8 +559,12 @@
                     >bridge.ts</a
                   >
                 </th>
-                <td>The agent runs a <code>leaf</code> command</td>
-                <td>Every Claude Code that used it has closed</td>
+                <td>
+                  The agent runs a <code>leaf</code> command, once you have allowed it
+                </td>
+                <td>
+                  Every Claude Code that used it has closed, or you take that back
+                </td>
               </tr>
               <tr id="process-mcp">
                 <th scope="row">
@@ -661,8 +665,11 @@
           </p>
           <p id="access-bridge">
             The sandbox bridge and Antigravity’s side panel also listen, on
-            <code>127.0.0.1</code>. The bridge runs a <code>leaf</code> command for a
-            request that carries the bridge’s own token.
+            <code>127.0.0.1</code>. The bridge runs what a request asks for, with your
+            own access, if the request carries the bridge’s own token. A command in
+            Claude Code’s sandbox can read that token, so the bridge starts only after
+            you type <code>! leaf sandbox allow</code> in Claude Code, once for the
+            machine. <code>! leaf sandbox disallow</code> ends it.
           </p>
           <p id="access-grants">
             The agent can let a page edit a text file on your disk, with
@@ -771,7 +778,7 @@
                 </tr>
                 <tr>
                   <th scope="row">Before a <code>leaf</code> command</th>
-                  <td>Starts the sandbox bridge.</td>
+                  <td>Starts the sandbox bridge, if you have allowed it.</td>
                 </tr>
                 <tr>
                   <th scope="row">Tool call, or model call in Antigravity</th>
@@ -1081,7 +1088,8 @@
         </div>
         <p id="harness-sandbox">
           If your agent sandboxes commands, it may ask your permission before running
-          Leaf’s commands outside the sandbox. Claude Code asks once a session.
+          Leaf’s commands outside the sandbox. In Claude Code, they don’t run until you
+          type <code>! leaf sandbox allow</code>, once for the machine.
           <a
             href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/harnesses.md#sandboxes"
             >Sandbox settings</a

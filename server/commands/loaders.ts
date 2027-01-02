@@ -7,6 +7,7 @@ export const subcommandLoaders = {
   file: () => import("./file").then((m) => m.fileCommand),
   connection: () => import("./page-export").then((m) => m.connectionCommand),
   session: () => import("./session").then((m) => m.sessionCommand),
+  sandbox: () => import("./sandbox").then((m) => m.sandboxCommand),
   delivery: () => import("./delivery").then((m) => m.deliveryCommand),
   thread: () => import("./thread").then((m) => m.threadCommand),
   task: () => import("./task").then((m) => m.taskCommand),

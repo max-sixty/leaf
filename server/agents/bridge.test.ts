@@ -1,6 +1,15 @@
 import { BunHttpClient } from "@effect/platform-bun";
 import { assert, it } from "@effect/vitest";
-import { Deferred, Effect, Exit, Fiber, PlatformError, Scope } from "effect";
+import {
+  Deferred,
+  Effect,
+  Exit,
+  Fiber,
+  FileSystem,
+  Layer,
+  PlatformError,
+  Scope,
+} from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { TestClock } from "effect/testing";
 import { runMainProcess } from "../commands/cli-test-helpers";
@@ -9,7 +18,13 @@ import { openFileDescriptor } from "../platform/fs-ops";
 import { ProcessInfo } from "../platform/process-info";
 import { launcher } from "../storage/files";
 import { StateHome } from "../storage/state-home";
-import { BridgeError, runBridgeClient, runBridgeServe, SandboxBridge } from "./bridge";
+import {
+  BridgeError,
+  helperAllowedPath,
+  runBridgeClient,
+  runBridgeServe,
+  SandboxBridge,
+} from "./bridge";
 import { Hooks } from "./hooks";
 import { BRIDGE_SESSION } from "./schemas";
 import { Sessions } from "./sessions";
@@ -22,10 +37,24 @@ import {
   Workspace,
 } from "./test-helpers";
 
-const BridgeTestLayer = agentWorkspaceLayer({
-  prefix: "leaf-bridge-",
-  agentOpts: { http: BunHttpClient.layer },
-});
+/** A machine whose user has allowed the bridge. */
+const BridgeTestLayer = Layer.effectDiscard(
+  Effect.gen(function* () {
+    const { fs, path } = yield* Workspace;
+    const allowed = yield* helperAllowedPath;
+    yield* fs.makeDirectory(path.dirname(allowed), { recursive: true });
+    yield* fs.writeFileString(allowed, "");
+  }),
+).pipe(
+  Layer.provideMerge(
+    agentWorkspaceLayer({
+      prefix: "leaf-bridge-",
+      extraEnv: (dir, path) => ({ XDG_CONFIG_HOME: path.join(dir, "config") }),
+      agentOpts: { http: BunHttpClient.layer },
+    }),
+  ),
+  Layer.orDie,
+);
 
 /** Run `work` as the test clock passes, since its files and processes take real time. */
 const asTimePasses =
@@ -461,6 +490,26 @@ await Effect.runPromise(
       }),
   );
 
+  it.effect("carries nothing out once the user takes back their yes", () =>
+    Effect.gen(function* () {
+      const { at, dir, fs } = yield* Workspace;
+      const bridge = yield* SandboxBridge;
+      const server = yield* bridge.startServer();
+      yield* fs.remove(yield* helperAllowedPath);
+      const ran = at("must-not-exist");
+      const refused = yield* bridge
+        .run({
+          url: server.url,
+          token: server.token,
+          request: { executable: "touch", args: [ran], cwd: dir, env: {} },
+        })
+        .pipe(Effect.flip);
+      assert.include(refused.message, "(403)");
+      assert.isFalse(yield* fs.exists(ran));
+      assert.isFalse(yield* bridge.ensureSession(key, "unallowed", process.pid));
+    }),
+  );
+
   it.effect("only a process that has a session open keeps the bridge", () =>
     Effect.gen(function* () {
       const home = yield* StateHome;
@@ -655,6 +704,48 @@ it.layer(BridgeTestLayer, {
         );
         assert.strictEqual(code, 0);
         assert.strictEqual(probes, 3);
+      }),
+  );
+
+  it.effect(
+    "a bridge ends, a command it runs too, once the user takes back their yes",
+    () =>
+      Effect.gen(function* () {
+        const { at, dir, env, fs } = yield* Workspace;
+        const allowed = yield* helperAllowedPath;
+        const { bridgePath } = yield* StateHome;
+        const bridge = yield* SandboxBridge;
+        const pidFile = at("pid");
+        let running: Fiber.Fiber<unknown, unknown> | undefined;
+        const caller = yield* Scope.Scope;
+        const served = yield* serve(
+          dir,
+          Effect.fnUntraced(function* () {
+            const address = JSON.parse(
+              yield* fs.readFileString(bridgePath(key, "lease")),
+            ) as { port: number; token: string };
+            running ??= yield* bridge
+              .run({
+                url: `http://127.0.0.1:${address.port}`,
+                token: address.token,
+                request: {
+                  executable: "sh",
+                  args: ["-c", `echo $$ > ${pidFile}; exec sleep 60`],
+                  cwd: dir,
+                  env: { PATH: env["PATH"] ?? "" },
+                },
+              })
+              .pipe(Effect.forkIn(caller));
+            yield* waitForPidFile(pidFile).pipe(
+              Effect.provideService(FileSystem.FileSystem, fs),
+              TestClock.withLive,
+            );
+            yield* fs.remove(allowed);
+            return true;
+          }),
+        );
+        assert.isTrue(Exit.isSuccess(served));
+        yield* waitUntilDead(yield* waitForPidFile(pidFile)).pipe(TestClock.withLive);
       }),
   );
 

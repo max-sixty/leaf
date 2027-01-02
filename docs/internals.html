@@ -2043,9 +2043,10 @@ flowchart TD
                 <ul>
                   <li>
                     <strong>Claude Code:</strong> the hooks module starts a localhost
-                    bridge outside the sandbox before <code>leaf</code> runs (tunneled
-                    through Claude Code’s HTTP proxy once <code>127.0.0.1</code> is
-                    allowed), and the hooks module sets
+                    bridge outside the sandbox before <code>leaf</code> runs, once the
+                    user has typed <code>! leaf sandbox allow</code> (tunneled through
+                    Claude Code’s HTTP proxy once <code>127.0.0.1</code> is allowed),
+                    and the hooks module sets
                     <code>CLAUDE_CODE_AUTO_BACKGROUND_TIMEOUT_MS</code> to 90 s while
                     the session holds a page.
                   </li>

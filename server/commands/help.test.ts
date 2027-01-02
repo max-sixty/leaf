@@ -141,6 +141,8 @@ describe("leaf --help", () => {
           "leaf package types",
           "leaf page export",
           "leaf page try",
+          "leaf sandbox allow",
+          "leaf sandbox disallow",
         ]),
       );
 

@@ -192,15 +192,17 @@ export const barePassage = (get: AtomRead) => {
   const anchor = boxAnchor(get);
   return anchor?.quote && !boxHoldsUser(get) && !boxHoldsWork(get) ? anchor : null;
 };
-// Other words selected, or none, end a bare passage. A box that takes the selection, as
-// page search's does, ends it too, however soon focus leaves the box again. The passage's
-// own field took them if the caret is in it, though the browser can say so only once the
-// user has left it.
+// Other words selected, or a caret placed elsewhere, end a bare passage. A box that takes
+// the selection, as page search's does, ends it too, however soon focus leaves the box
+// again. The passage's own field took them if the caret is in it, though the browser can
+// say so only once the user has left it, or if there is no caret, since an editor the user
+// leaves takes its own away (annotations/editor-view.ts).
 const retireBarePassage = (get: AtomRead, comment: Comment) => {
   const passage = barePassage(get);
   if (!passage || (pageSelection() && !anchoringIsReady())) return;
   const box = boxElement(get);
-  if (box && isWithin(userCaret()?.element ?? null, box)) return;
+  const caret = userCaret();
+  if (box && (!caret || isWithin(caret.element, box))) return;
   if (!sameWords(selectedWords(get), passage)) comment.putAway();
 };
 /** The box, or the offer, for the words selected now, as a completed gesture leaves them.

@@ -171,6 +171,21 @@ test(
     await test.step("a drop on a field is the field's, and offered nowhere else", async () => {
       expect(await drop(page, "#words", held)).toEqual([false, false]);
     });
+    await test.step("a picture of the page's own is no new file, until its drag is over", async () => {
+      await page
+        .locator("#p0")
+        .evaluate((node) =>
+          node.dispatchEvent(new DragEvent("dragstart", { bubbles: true })),
+        );
+      const pictured = { files: [PICTURE] };
+      expect(await drop(page, "#p0", pictured)).toEqual([false, false]);
+      await page.mouse.move(6, 6);
+      await page.mouse.move(8, 8);
+      expect(await drop(page, "#p0", pictured)).toEqual([true, true]);
+      await expect(field).toBeFocused();
+      await expect(pictures).toHaveCount(2);
+      await leave(page);
+    });
     await test.step("nothing goes to the page behind a dialog", async () => {
       await page.evaluate(() =>
         document.querySelector<HTMLDialogElement>("#dialog")!.showModal(),
@@ -183,10 +198,10 @@ test(
       await expect(page.locator("#in-dialog")).not.toBeFocused();
     });
     // None of it went to the box the user had left, which takes the next.
-    await expect(pictures).toHaveCount(1);
+    await expect(pictures).toHaveCount(2);
     await paste(page, held);
     await expect(field).toBeFocused();
-    await expect(pictures).toHaveCount(2);
+    await expect(pictures).toHaveCount(3);
     await expect(field).toHaveJSProperty("value", "See this: door");
   },
 );

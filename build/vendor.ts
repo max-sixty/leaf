@@ -138,8 +138,9 @@ export function adapt(adaptations: readonly Adaptation[]): Plugin {
 }
 
 /**
- * Takes each Effect module that the page's one Effect exports whole from that bundle, so the
- * inspector reads the roots the page mounted and ships only the modules the page lacks.
+ * Takes each Effect module that the page's one Effect exports whole from that bundle, so
+ * the inspector reads the roots the page mounted and ships only the modules the page
+ * lacks.
  */
 const sharedEffect: Plugin = {
   name: "leaf-shared-effect",
@@ -1438,7 +1439,8 @@ const localDate = (x) => (typeof x === "string" ? parse(x) : coerceDate(x));
   }),
 } satisfies Record<string, () => BundleSpec>;
 
-/** One bundle's outputs, with the license notices of what it carries last, keyed by repository path. */
+/** One bundle's outputs, keyed by repository path, with the license notices of any
+ * packages it carries last. */
 async function bundle(spec: BundleSpec): Promise<Map<string, Buffer>> {
   const {
     out,

@@ -113,12 +113,17 @@ export const loadFormulas = (
   });
 };
 
+// LaTeX refuses a number on a formula among words, which is where Leaf echoes a numbered
+// one, as in the head of a thread about it, so an echo is drawn without.
+const unnumbered = () => ({ "\\tag@literal": { tokens: [], numArgs: 1 } });
+
 /** Typeset `latex` into a shadow-hosted `<span>` using the loaded Temml bundle.
  *  Returns `null` before Temml has loaded or when Temml refuses the source. */
 export function formulaElement(
   latex: string,
   display: boolean,
   onError?: (err: unknown) => void,
+  echo = false,
 ): HTMLSpanElement | null {
   if (!loadedTemml) return null;
   const { renderer, sheet } = loadedTemml;
@@ -129,6 +134,7 @@ export function formulaElement(
       displayMode: display,
       wrap: "tex",
       throwOnError: true,
+      macros: echo ? unnumbered() : {},
     });
   } catch (err) {
     onError?.(err);
@@ -160,14 +166,16 @@ const formulaWords = (code: Element) =>
   );
 
 /** Typeset `code`'s LaTeX in place into a shadow-hosted MathML span, keeping the raw
- *  source in light DOM and painting `data-lf-formula`. Restores raw source on refusal. */
+ *  source in light DOM and painting `data-lf-formula`. Restores raw source on refusal.
+ *  An `echo` repeats a formula the page writes elsewhere. */
 export function typesetFormula(
   code: Element,
   display: boolean,
   onError?: (err: unknown) => void,
+  echo = false,
 ): void {
   if (isFormulaCurrent(code, display)) return;
-  const host = formulaElement(code.textContent ?? "", display, onError);
+  const host = formulaElement(code.textContent ?? "", display, onError, echo);
   if (!host) {
     if (code.hasAttribute(FORMULA_PAINT)) {
       code.replaceChildren(...formulaWords(code));

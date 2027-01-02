@@ -103,10 +103,13 @@ test(
 
     // The term asked about is the last one selected, though both quote one formula.
     await highlight("c");
-    await highlight("h");
     await page.keyboard.press("c");
     await expect(field).toBeFocused();
     await page.keyboard.type("What is this?");
+    await highlight("h");
+    await expect(field).toHaveAccessibleName("Comment on “h”");
+    await page.keyboard.press("c");
+    await expect(field).toBeFocused();
     await page.keyboard.press("Enter");
     const asked = async () =>
       (await served.readEvents()).find((event) => event.kind === "comment");
@@ -143,6 +146,16 @@ test(
     );
     expect(gaps).toHaveLength(4);
     expect(Math.max(...gaps)).toBeLessThan(2);
+
+    // Echoed among words, where LaTeX allows no number, the formula is still drawn.
+    const { id } = await served.postEvent({
+      kind: "comment",
+      revision: 1,
+      text: "Why?",
+      anchor: { element: "short", quote: "a = b \\tag{1}" },
+    });
+    await openPanelThread(page, id);
+    await expect(page.locator(".lf-thread-quote math")).toBeVisible();
   },
 );
 

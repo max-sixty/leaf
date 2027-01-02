@@ -658,7 +658,9 @@ export const createField = Effect.fnUntraced(function* (
             ? pressReading(error.press, get)
             : null,
       },
-      selected: picked ? `“${excerptWords(picked.quote, 60)}”` : (held?.label ?? null),
+      selected: picked
+        ? `“${excerptWords(picked.shown?.excerpt ?? picked.quote, 60)}”`
+        : (held?.label ?? null),
       notice: notice && {
         message: notice.message,
         press:

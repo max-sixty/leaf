@@ -292,6 +292,25 @@
       background: color-mix(in srgb, var(--lf-accent) 16%, var(--lf-paper));
     }
   }
+  /* CANDIDATE `line`: a row as narrow as the margin is two lines tall, so what Claude is
+     running wraps rather than being cut. */
+  @media (width > 40rem) {
+    :root[data-lf-candidate~="line"]
+      &
+      .lf-floating-panel:not([data-lf-open], [data-lf-rest="mark"])
+      .lf-fp-field {
+      .lf-compose-field > leaf-text {
+        min-height: calc(2.5em + 12px);
+      }
+      .lf-compose-placeholder {
+        height: auto;
+        white-space: normal;
+      }
+      .lf-compose-placeholder-words {
+        line-height: 1.25;
+      }
+    }
+  }
   /* CANDIDATE `tall`: beside the column a thread covers nothing, so a long answer takes
      the window's height before it scrolls. */
   @media (width > 40rem) {

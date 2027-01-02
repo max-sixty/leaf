@@ -1,7 +1,7 @@
 /* lf-draft: one Markdown source, read as prose and edited in place.
  *
- * Words in another format, such as reStructuredText, are written as one fenced code block
- * (registry.json), which draws and edits them as they stand. The draft is then that
+ * Words the user will paste in another format, such as LaTeX, are written as one fenced
+ * code block (registry.json), which draws and edits them as they stand. The draft is then that
  * block's box: its toolbar takes the corner the block's own Copy would, and its Copy
  * gives the block's words without the fence (`soleCode`).
  *

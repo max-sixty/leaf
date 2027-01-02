@@ -815,7 +815,7 @@ summary {
       background: var(--lf-msg-ground);
     }
     & .lf-msg-controls::before {
-      block-size: calc(var(--lf-msg-head-height) - 3px);
+      block-size: calc(var(--lf-msg-head-height) - 4px);
     }
   }
   &:focus-within {

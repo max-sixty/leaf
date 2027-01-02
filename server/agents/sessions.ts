@@ -440,14 +440,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
         A,
         E | PlatformError.PlatformError | FileLockError | LockTimeoutError,
         R
-      > =>
-        fs
-          .makeDirectory(home.sessionsDir, { recursive: true })
-          .pipe(
-            Effect.andThen(
-              fileLock.withLock(home.sessionLockPath(sessionId), () => use(), options),
-            ),
-          );
+      > => fileLock.withLock(home.sessionLockPath(sessionId), () => use(), options);
 
       const readLifecycle: SessionsService["readLifecycle"] = Effect.fn(
         "Sessions.readLifecycle",

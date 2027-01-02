@@ -1032,10 +1032,7 @@ test("Fleet arrives at the first question in line, and the strip goes to the nex
   const stood = await boxes(notNow);
   await notNow.click();
   await expect(framed.locator("#pole-ask")).toBeFocused();
-  await expect(strip).toContainText("1 left");
-  await expect(
-    page.locator("lf-fleet .lf-fleet-band", { hasText: "Not now" }),
-  ).toBeVisible();
+  await expect(strip).toContainText("1 left · 1 put off");
 
   // The page's later news leaves the fold as the user puts it.
   const fold = framed.locator("#more");
@@ -1060,7 +1057,7 @@ test("Fleet arrives at the first question in line, and the strip goes to the nex
   await expect(strip).toContainText("No questions left");
 });
 
-test("going on from another page puts the user on a loaded page's thread", async ({
+test("Fleet arrives with the first question's thread open, and going on from another page returns to it", async ({
   page,
   serve,
 }) => {
@@ -1090,11 +1087,13 @@ test("going on from another page puts the user on a loaded page's thread", async
   ]);
   await openPage(page, served.url);
   const framed = page.locator("lf-fleet iframe:not([inert])").contentFrame();
-  await expect(framed.locator("#floor")).toBeVisible();
+  const thread = framed.locator(".lf-page-thread");
+  await expect(thread).toBeVisible();
   await page.keyboard.press("j");
   await expect(shownRow(page).last()).toContainText("Cut the film");
   await page.keyboard.press("s");
-  await expect(framed.locator(".lf-page-thread")).toBeFocused();
+  await expect(thread).toBeVisible();
+  await expect(page.locator("lf-fleet iframe:not([inert])")).toBeFocused();
 });
 
 test("a row's tooltip says what its session works on, beside the sidebar", async ({

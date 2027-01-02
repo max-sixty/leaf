@@ -710,7 +710,7 @@ lf-fleet {
     font: var(--lf-font-small);
   }
 
-  /* Once the question is answered, going on is all that is left to do. */
+  /* The question is answered, and another stands in line. */
   .lf-fleet-line-on[data-lf-next] {
     border-color: var(--lf-ok);
     background: var(--lf-ok-tint);

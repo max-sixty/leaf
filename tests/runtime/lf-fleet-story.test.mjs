@@ -1029,7 +1029,7 @@ test("Not now puts off what the strip names and goes on, and an answer turns it 
     const deferred = { defer: unitMap({ [args.detail.question]: args.detail }) };
     s.props(fleetProps({ state: deferred }));
     stands(s, "q2");
-    s.expect(Locator.inside(strip, Locator.text("2 left"))).toExist();
+    s.expect(Locator.inside(strip, Locator.text("2 left · 1 put off"))).toExist();
 
     // Answered, the same press goes on and puts nothing off.
     s.shared(FleetLivePages, asking(["q1"], ["q3"]));

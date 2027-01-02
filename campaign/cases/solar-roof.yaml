@@ -1,0 +1,20 @@
+# One of the playground campaign's requests: a person outside software, or a developer
+# with one setting to settle, wants to try values and send back the ones they choose.
+description: solar-roof
+metadata:
+  purpose: "Playground campaign, round 3: solar-roof."
+  authoring: true
+  conditions:
+    - leaf
+  tags:
+    - playground
+vars:
+  prompt: |
+    We're thinking about solar panels. Our roof faces a bit west of south and has a
+    chimney. Let me set how many panels, where they go and whether we buy a battery, and
+    see what we'd make each month against what we use. I'll send you the set-up and
+    you'll write the request for quotes.
+assert:
+  - type: contains
+    metric: has-playground
+    value: "<lf-playground"

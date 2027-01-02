@@ -1,0 +1,20 @@
+# One of the playground campaign's requests: a person outside software, or a developer
+# with one setting to settle, wants to try values and send back the ones they choose.
+description: front-page
+metadata:
+  purpose: "Playground campaign, round 3: front-page."
+  authoring: true
+  conditions:
+    - leaf
+  tags:
+    - playground
+vars:
+  prompt: |
+    I lay out our town's free paper. For next week's front page, invent the stories and
+    let me try how big the main headline is, how many columns, where the picture goes
+    and how many small stories fit under it. I'll send you the page to finish. Set it
+    out with Leaf's own layout for the settings.
+assert:
+  - type: contains
+    metric: has-playground
+    value: "<lf-playground"

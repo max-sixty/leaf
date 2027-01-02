@@ -1,0 +1,20 @@
+# One of the playground campaign's requests: a person outside software, or a developer
+# with one setting to settle, wants to try values and send back the ones they choose.
+description: bot-comment
+metadata:
+  purpose: "Playground campaign, round 3: bot-comment."
+  authoring: true
+  conditions:
+    - leaf
+  tags:
+    - playground
+vars:
+  prompt: |
+    Our test bot comments on every pull request and everyone ignores it. For one made-up
+    failing run, let me try how long the comment is, a table or sentences, what it opens
+    with and what's folded away, as it looks on the pull request page. I'll send you the
+    format. Set it out with Leaf's own layout for the settings.
+assert:
+  - type: contains
+    metric: has-playground
+    value: "<lf-playground"

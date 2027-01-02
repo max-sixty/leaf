@@ -1,0 +1,20 @@
+# One of the playground campaign's requests: a person outside software, or a developer
+# with one setting to settle, wants to try values and send back the ones they choose.
+description: sign-up-errors
+metadata:
+  purpose: "Playground campaign, round 3: sign-up-errors."
+  authoring: true
+  conditions:
+    - leaf
+  tags:
+    - playground
+vars:
+  prompt: |
+    People give up on our sign-up form at the password. Let me try when a mistake is
+    pointed out, whether the rules are listed or there's a strength bar, and how the
+    message is worded, and type in the form myself to feel it. I'll send you the version
+    to build. Set it out with Leaf's own layout for the settings.
+assert:
+  - type: contains
+    metric: has-playground
+    value: "<lf-playground"

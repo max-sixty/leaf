@@ -1,0 +1,20 @@
+# One of the playground campaign's requests: a person outside software, or a developer
+# with one setting to settle, wants to try values and send back the ones they choose.
+description: order-email
+metadata:
+  purpose: "Playground campaign, round 3: order-email."
+  authoring: true
+  conditions:
+    - leaf
+  tags:
+    - playground
+vars:
+  prompt: |
+    The email people get after ordering from my candle shop looks like a tax form. Let
+    me try what comes first, whether it shows pictures of what they bought, how it
+    greets them and the color of the button, in a mail window. I'll send you the one to
+    use. Set it out with Leaf's own layout for the settings.
+assert:
+  - type: contains
+    metric: has-playground
+    value: "<lf-playground"

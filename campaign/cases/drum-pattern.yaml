@@ -1,0 +1,19 @@
+# One of the playground campaign's requests: a person outside software, or a developer
+# with one setting to settle, wants to try values and send back the ones they choose.
+description: drum-pattern
+metadata:
+  purpose: "Playground campaign, round 3: drum-pattern."
+  authoring: true
+  conditions:
+    - leaf
+  tags:
+    - playground
+vars:
+  prompt: |
+    I teach drums to teenagers. Let me set a sixteen-step pattern for kick, snare and
+    hi-hat, the speed, how much swing and which hits are loud, and play it, with the
+    notes drawn. I'll send you the pattern and you'll make the worksheet.
+assert:
+  - type: contains
+    metric: has-playground
+    value: "<lf-playground"

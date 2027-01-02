@@ -1,0 +1,20 @@
+# One of the playground campaign's requests: a person outside software, or a developer
+# with one setting to settle, wants to try values and send back the ones they choose.
+description: support-chat
+metadata:
+  purpose: "Playground campaign, round 3: support-chat."
+  authoring: true
+  conditions:
+    - leaf
+  tags:
+    - playground
+vars:
+  prompt: |
+    The chat box on our shop's website covers the buy button. Let me try where it sits,
+    how big it is when closed, whether it shows a face, and how messages and times look
+    when it's open, on a product page on a laptop and a phone. I'll send you the one to
+    build. Set it out with Leaf's own layout for the settings.
+assert:
+  - type: contains
+    metric: has-playground
+    value: "<lf-playground"

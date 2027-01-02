@@ -1,0 +1,20 @@
+# One of the playground campaign's requests: a person outside software, or a developer
+# with one setting to settle, wants to try values and send back the ones they choose.
+description: who-is-here
+metadata:
+  purpose: "Playground campaign, round 3: who-is-here."
+  authoring: true
+  conditions:
+    - leaf
+  tags:
+    - playground
+vars:
+  prompt: |
+    Our shared document shows who else has it open as a row of faces. Let me try how big
+    they are, how much they overlap, how many show before it says how many more, and how
+    someone typing looks, with two people and with fourteen. I'll send you what to
+    build. Set it out with Leaf's own layout for the settings.
+assert:
+  - type: contains
+    metric: has-playground
+    value: "<lf-playground"

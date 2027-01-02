@@ -1,0 +1,20 @@
+# One of the playground campaign's requests: a person outside software, or a developer
+# with one setting to settle, wants to try values and send back the ones they choose.
+description: orders-table
+metadata:
+  purpose: "Playground campaign, round 3: orders-table."
+  authoring: true
+  conditions:
+    - leaf
+  tags:
+    - playground
+vars:
+  prompt: |
+    I spend all day in a table of orders and my eyes hurt. Make up forty orders. Let me
+    try how tall the rows are, lines or stripes, how late orders stand out, whether
+    amounts line up on the right and which columns I could lose. I'll send you the table
+    I want. Set it out with Leaf's own layout for the settings.
+assert:
+  - type: contains
+    metric: has-playground
+    value: "<lf-playground"

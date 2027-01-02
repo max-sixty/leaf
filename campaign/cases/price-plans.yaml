@@ -1,0 +1,21 @@
+# One of the playground campaign's requests: a person outside software, or a developer
+# with one setting to settle, wants to try values and send back the ones they choose.
+description: price-plans
+metadata:
+  purpose: "Playground campaign, round 3: price-plans."
+  authoring: true
+  conditions:
+    - leaf
+  tags:
+    - playground
+vars:
+  prompt: |
+    We sell three plans for our scheduling software and people email to ask which one
+    they need. Invent the plans. Let me try columns or rows, which plan is picked out
+    and how, monthly or yearly prices first and how many features each lists, on our
+    pricing page. I'll send you the one to publish. Set it out with Leaf's own layout
+    for the settings.
+assert:
+  - type: contains
+    metric: has-playground
+    value: "<lf-playground"

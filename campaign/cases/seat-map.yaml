@@ -1,0 +1,20 @@
+# One of the playground campaign's requests: a person outside software, or a developer
+# with one setting to settle, wants to try values and send back the ones they choose.
+description: seat-map
+metadata:
+  purpose: "Playground campaign, round 3: seat-map."
+  authoring: true
+  conditions:
+    - leaf
+  tags:
+    - playground
+vars:
+  prompt: |
+    Our little cinema is putting its seats online. We have ninety, in rows with an
+    aisle. Let me try the shape of a seat, how taken ones look, how the dearer rows show
+    and where the key goes, and pick some seats. I'll send you the one to build. Set it
+    out with Leaf's own layout for the settings.
+assert:
+  - type: contains
+    metric: has-playground
+    value: "<lf-playground"

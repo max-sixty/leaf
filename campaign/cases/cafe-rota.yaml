@@ -1,0 +1,20 @@
+# One of the playground campaign's requests: a person outside software, or a developer
+# with one setting to settle, wants to try values and send back the ones they choose.
+description: cafe-rota
+metadata:
+  purpose: "Playground campaign, round 3: cafe-rota."
+  authoring: true
+  conditions:
+    - leaf
+  tags:
+    - playground
+vars:
+  prompt: |
+    I own a café and the queue at ten is out of the door. Make up a Saturday. Let me set
+    how many people are on each hour, who's on the coffee machine and whether there's a
+    second till, and see how long people wait and what the day costs. I'll send you the
+    rota to write out.
+assert:
+  - type: contains
+    metric: has-playground
+    value: "<lf-playground"

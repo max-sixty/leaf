@@ -1,0 +1,20 @@
+# One of the playground campaign's requests: a person outside software, or a developer
+# with one setting to settle, wants to try values and send back the ones they choose.
+description: veg-bed
+metadata:
+  purpose: "Playground campaign, round 3: veg-bed."
+  authoring: true
+  conditions:
+    - leaf
+  tags:
+    - playground
+vars:
+  prompt: |
+    I have one raised bed, three metres by one and a half, and I plant too much every
+    year. Let me choose what goes in, how many of each and how far apart, and see the
+    bed in May and in August, and what I'd pick each month. I'll send you the plan and
+    you'll write my sowing dates.
+assert:
+  - type: contains
+    metric: has-playground
+    value: "<lf-playground"

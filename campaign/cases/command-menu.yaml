@@ -1,0 +1,20 @@
+# One of the playground campaign's requests: a person outside software, or a developer
+# with one setting to settle, wants to try values and send back the ones they choose.
+description: command-menu
+metadata:
+  purpose: "Playground campaign, round 3: command-menu."
+  authoring: true
+  conditions:
+    - leaf
+  tags:
+    - playground
+vars:
+  prompt: |
+    Our app has a menu that opens when you press a key and type. Invent thirty commands.
+    Let me try whether they're grouped, whether shortcuts show, whether the last ones I
+    used come first and how many fit, and type in it. I'll send you the one to build.
+    Set it out with Leaf's own layout for the settings.
+assert:
+  - type: contains
+    metric: has-playground
+    value: "<lf-playground"

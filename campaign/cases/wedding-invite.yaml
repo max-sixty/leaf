@@ -1,0 +1,20 @@
+# One of the playground campaign's requests: a person outside software, or a developer
+# with one setting to settle, wants to try values and send back the ones they choose.
+description: wedding-invite
+metadata:
+  purpose: "Playground campaign, round 3: wedding-invite."
+  authoring: true
+  conditions:
+    - leaf
+  tags:
+    - playground
+vars:
+  prompt: |
+    We're getting married in an orchard in September and printing our own invitations.
+    Make up our names. Let me try upright or sideways, a few typefaces, a color or two
+    and how formal the wording is, and see it as the card. I'll send you the one to
+    print. Set it out with Leaf's own layout for the settings.
+assert:
+  - type: contains
+    metric: has-playground
+    value: "<lf-playground"

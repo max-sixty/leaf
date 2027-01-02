@@ -1,0 +1,20 @@
+# One of the playground campaign's requests: a person outside software, or a developer
+# with one setting to settle, wants to try values and send back the ones they choose.
+description: empty-inbox
+metadata:
+  purpose: "Playground campaign, round 3: empty-inbox."
+  authoring: true
+  conditions:
+    - leaf
+  tags:
+    - playground
+vars:
+  prompt: |
+    When someone's read all their mail, our app shows a blank white page. Let me try
+    what it says, whether there's a picture, how big it is and whether it offers
+    something to do next, in the real window with its sidebar. I'll send you the version
+    to put in. Set it out with Leaf's own layout for the settings.
+assert:
+  - type: contains
+    metric: has-playground
+    value: "<lf-playground"

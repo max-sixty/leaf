@@ -1,0 +1,20 @@
+# One of the playground campaign's requests: a person outside software, or a developer
+# with one setting to settle, wants to try values and send back the ones they choose.
+description: fish-tank
+metadata:
+  purpose: "Playground campaign, round 3: fish-tank."
+  authoring: true
+  conditions:
+    - leaf
+  tags:
+    - playground
+vars:
+  prompt: |
+    My daughter wants a fish tank and the shop sold us too many fish last time. For a
+    60-litre tank, let me choose which fish and how many, the filter and how often we
+    change the water, and see whether it stays healthy over two months. I'll send you
+    the list and you'll write a care sheet for her.
+assert:
+  - type: contains
+    metric: has-playground
+    value: "<lf-playground"

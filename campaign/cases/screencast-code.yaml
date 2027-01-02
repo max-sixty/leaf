@@ -1,0 +1,20 @@
+# One of the playground campaign's requests: a person outside software, or a developer
+# with one setting to settle, wants to try values and send back the ones they choose.
+description: screencast-code
+metadata:
+  purpose: "Playground campaign, round 3: screencast-code."
+  authoring: true
+  conditions:
+    - leaf
+  tags:
+    - playground
+vars:
+  prompt: |
+    I record programming lessons and students say they can't read my code on their
+    phones. With a short Python file, let me try the type size, line spacing, a light or
+    dark theme and whether the line I'm talking about is lit, at the size a phone plays
+    it. I'll send you my settings. Set it out with Leaf's own layout for the settings.
+assert:
+  - type: contains
+    metric: has-playground
+    value: "<lf-playground"

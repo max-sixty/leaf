@@ -1,0 +1,21 @@
+# One of the playground campaign's requests: a person outside software, or a developer
+# with one setting to settle, wants to try values and send back the ones they choose.
+description: diff-colors
+metadata:
+  purpose: "Playground campaign, round 3: diff-colors."
+  authoring: true
+  conditions:
+    - leaf
+  tags:
+    - playground
+vars:
+  prompt: |
+    A colleague can't tell red from green and our code review tool relies on both. On a
+    made-up change, let me try other pairs of colors, how strong they are, whether plus
+    and minus signs show and whether we color whole lines or only the words that
+    changed. I'll send you the settings. Set it out with Leaf's own layout for the
+    settings.
+assert:
+  - type: contains
+    metric: has-playground
+    value: "<lf-playground"

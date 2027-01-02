@@ -1,0 +1,20 @@
+# One of the playground campaign's requests: a person outside software, or a developer
+# with one setting to settle, wants to try values and send back the ones they choose.
+description: recipe-card
+metadata:
+  purpose: "Playground campaign, round 3: recipe-card."
+  authoring: true
+  conditions:
+    - leaf
+  tags:
+    - playground
+vars:
+  prompt: |
+    My recipe site's front page is rows of cards and nobody clicks the good ones. Invent
+    the recipes. Let me try the shape of the photo, how big the name is, which details
+    show and where the save button goes, with nine cards on the page. I'll send you the
+    card I like. Set it out with Leaf's own layout for the settings.
+assert:
+  - type: contains
+    metric: has-playground
+    value: "<lf-playground"

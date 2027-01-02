@@ -1,0 +1,21 @@
+# One of the playground campaign's requests: a person outside software, or a developer
+# with one setting to settle, wants to try values and send back the ones they choose.
+description: tab-bar
+metadata:
+  purpose: "Playground campaign, round 3: tab-bar."
+  authoring: true
+  conditions:
+    - leaf
+  tags:
+    - playground
+vars:
+  prompt: |
+    Our phone app has five things in its bottom bar and testers keep missing two of
+    them. Invent the app. Let me try labels or icons alone, how the current one is
+    marked, how a count shows and how tall the bar is, on a phone with a screen behind
+    it. I'll send you the one to build. Set it out with Leaf's own layout for the
+    settings.
+assert:
+  - type: contains
+    metric: has-playground
+    value: "<lf-playground"

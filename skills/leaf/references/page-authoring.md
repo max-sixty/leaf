@@ -8,6 +8,20 @@ main finding, visual, comparison, or decision controls. Signal hierarchy with si
 weight, and spacing rather than colored left borders on boxes, and choose type, color,
 spacing, and tone that fit the subject.
 
+## The user's own page or document
+
+Where the original itself is what the user wants to look over, such as a report to
+comment on, show it as it is: its look, words, order and every part of it, with its
+controls working. Put what you notice about it in your message or in a thread on its
+words, and add nothing around it.
+
+- **HTML** becomes `index.html` with its own styles and scripts, changed only where Leaf
+  needs it, such as an `id` or a path.
+- **A file it loads or links to** goes under `page/`, and the link to it names
+  `/page/…`. Copy the whole folder where it links within itself.
+- **Markdown or text**: show each file with `leaf file bind` in a text document widget
+  (`authoring-evidence.md`, "Source files and media").
+
 ## Show the subject
 
 Show the real thing the user came to judge: an interactive prototype, a change on a

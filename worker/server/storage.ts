@@ -44,6 +44,7 @@ import {
   withActivatedPage,
 } from "../../server/records/activation";
 import { type EventRecord, readEvents } from "../../server/records/events";
+import { writeRefusal } from "../../server/records/admission";
 import { DRAFTS_RECORD } from "../../server/records/drafts-record";
 import { DraftsHost, DraftsHostError, readDrafts } from "../../server/serving/drafts";
 import type {
@@ -55,6 +56,7 @@ import { ServingRuntime } from "../../server/serving/runtime";
 import { SERVICE_FILE } from "../../server/serving/service-record";
 import type { WakeNotifier } from "../../server/serving/services";
 import { grantedFiles } from "../../server/source/file-bindings";
+import { readLayerPackagesRaw, writeLayerRecord } from "../../server/source/layer";
 import { RevisionCache, latestRevision } from "../../server/source/revisions";
 import { MEDIA_DIR } from "../../server/source/urls";
 import {
@@ -892,6 +894,12 @@ export const restorePublications = Effect.fn("storage.restorePublications")(func
       yield* fs.utimes(target, content.modified, content.modified);
       fileCount += 1;
     }
+    // The container is the page's one holder, so it renews a page that an earlier release
+    // saved. A page that a later one saved stays as it is (`http.ts`).
+    if ((yield* writeRefusal(directory))?.code === "older-protocol")
+      yield* writeLayerRecord(directory, {
+        packages: (yield* readLayerPackagesRaw(directory)) ?? [],
+      });
   }
 
   for (const [root, drafts] of Object.entries(snapshot.drafts)) {

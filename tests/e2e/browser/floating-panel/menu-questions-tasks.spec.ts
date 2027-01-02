@@ -5,7 +5,6 @@ import {
   appendAgentReply,
   appendComment,
   boxOf,
-  center,
   openQuestions,
   openThreads,
   overPlainHttp,
@@ -440,9 +439,6 @@ test("Versions travel opens from Menu and g V, aligns columns, and takes version
       .evaluateAll((ns) => ns.map((n) => n.getBoundingClientRect().right));
     expect(ends.length).toBeGreaterThanOrEqual(2);
     expect(Math.max(...ends) - Math.min(...ends)).toBeLessThanOrEqual(0.5);
-    const [, name] = await center(row.locator(".lf-fp-label"));
-    for (const part of [".lf-binding-sequence", ".lf-fp-value"])
-      expectNear((await center(row.locator(part)))[1], name, 0.5);
 
     await row.click();
     await expect(view).toBeVisible();

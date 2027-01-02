@@ -17,7 +17,7 @@ import { bodyIsData } from "../../browser/runtime/shared/declared-fact";
 import { givesAnswer, isQuiet } from "../../browser/runtime/shared/question";
 import browserRegistryJson from "../../browser/registry.json";
 import defaultKernelRegistry from "../../browser/runtime/kernel-registry.json";
-import { KERNEL_PROTOCOL } from "../platform/leases";
+import { KERNEL_PROTOCOL, protocolOrder } from "../platform/leases";
 import {
   RefusedError,
   type SourceFinding,
@@ -73,7 +73,7 @@ export interface StateDefinition {
 
 export interface ComposedRegistry {
   readonly $events: {
-    readonly protocol: number;
+    readonly protocol: string;
     readonly kinds: Readonly<Record<string, KernelEventKindSpec>>;
     readonly handling: Readonly<Record<string, ReadonlyArray<EventClause>>>;
     readonly answering: Readonly<Record<string, ReadonlyArray<EventClause>>>;
@@ -120,7 +120,7 @@ export interface PageRegistry {
 
 // --- Kernel facts & shared vocabulary constants ---
 
-export { KERNEL_PROTOCOL };
+export { KERNEL_PROTOCOL, protocolOrder };
 export const HTML_NAME: string = defaultKernelRegistry.$names.html;
 export const HTML_NAME_RE = new RegExp(`^${HTML_NAME}$`);
 export const WIDGET_NAME: string = defaultKernelRegistry.$names.widget;
@@ -603,7 +603,7 @@ const FINDING_TEMPLATES = {
   ),
   "no-layer": plain(
     (v: { readonly page: string }) =>
-      `${v.page} has no layer.json; run \`leaf page init ${v.page}\` first`,
+      `${v.page} has no layer.json this Leaf can read; run \`leaf page init ${v.page}\` first`,
     GUARANTEES.selected,
   ),
   "layer-unavailable": plain(
@@ -620,8 +620,8 @@ const FINDING_TEMPLATES = {
     (v: {
       readonly page: string;
       readonly leaf: string;
-      readonly protocol: number;
-      readonly recorded: number;
+      readonly protocol: string;
+      readonly recorded: string;
     }) =>
       `${v.page} was initialized by a Leaf at page protocol ${v.recorded},` +
       ` and this Leaf (${v.leaf}) speaks protocol ${v.protocol},` +
@@ -630,11 +630,16 @@ const FINDING_TEMPLATES = {
     GUARANTEES.readAsWritten,
   ),
   "newer-protocol": plain(
-    (v: { readonly page: string; readonly leaf: string; readonly protocol: number }) =>
-      `${v.page} was initialized by a Leaf newer than this one (${v.leaf},` +
-      ` at page protocol ${v.protocol}), so this Leaf can neither serve nor` +
-      " write the page. Use a newer Leaf; in Claude Code, /reload-plugins loads" +
-      " the installed copy.",
+    (v: {
+      readonly page: string;
+      readonly leaf: string;
+      readonly protocol: string;
+      readonly recorded: string;
+    }) =>
+      `a newer Leaf wrote ${v.page}, at page protocol ${v.recorded}, and this one` +
+      ` (${v.leaf}) opens pages up to ${v.protocol}, so it can't open this one.` +
+      " Use a newer Leaf: in Claude Code, run `claude plugin update" +
+      " leaf@leaf`, then /reload-plugins in each session left open.",
     GUARANTEES.readAsWritten,
   ),
   "layer-facts": declared(

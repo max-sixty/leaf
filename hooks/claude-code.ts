@@ -288,9 +288,10 @@ function toneOf({ presence, state, intervention }: Leaf["activity"]) {
 /** What a line says of the agent's work, in the band's own few words: its sentence while
  * it works, Stopped where its turn was cut short, Quiet or Away when it has gone silent,
  * and nothing while it is ready, the usual case, which the tone already says. */
-function statusOf({ presence, state, reason, detail }: Leaf["activity"]) {
-  // The agent's own sentence, or none: the tone of the word Leaf says it works.
-  if (state === "running") return detail;
+function statusOf({ presence, state, reason, detail, doing }: Leaf["activity"]) {
+  // The agent's own sentence, or none: the tone of the word Leaf says it works, and the
+  // window already shows a newer call.
+  if (state === "running") return doing ? "" : detail;
   if (presence === "here") {
     if (reason === "stopped") return "Stopped";
     return state === "stalled" ? (detail ? `Quiet — ${detail}` : "Quiet") : "";

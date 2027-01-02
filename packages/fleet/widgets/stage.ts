@@ -19,7 +19,11 @@
  * first page names the entry the user arrived on (`replaceEntry`), and each page they
  * move to adds one, which Back and Forward return to (`onAddress`). The browser keeps
  * one history for Fleet and all its frames, so without an entry between two pages,
- * Back on the second would change the first, out of the user's sight. */
+ * Back on the second would change the first, out of the user's sight.
+ *
+ * The tab names that page too, before Fleet, so a narrow tab and each entry in the
+ * browser's history tell one page from another. Writing a title that already stands
+ * would drop the count Leaf keeps in front of it, so only a new one is written. */
 import { Effect, Mount, Queue, Schema, Stream } from "/vendor/effect-ui.js";
 import { Focus, onLocationChange, replaceEntry } from "/runtime/leaf.js";
 import { createEmbedStagePool } from "/runtime/lib/embed-stage.js";
@@ -71,6 +75,7 @@ export function makeStageMount<Msg>(callbacks: {
           let lastFocusSeq = initial.focusSeq;
           let shownKey: string | null = null;
           let steppedFromPage = false;
+          let titled = "Fleet";
 
           const send = (message: Msg) => {
             Queue.offerUnsafe(queue, message);
@@ -84,10 +89,14 @@ export function makeStageMount<Msg>(callbacks: {
             focusFrame: (iframe) => Focus.to(iframe, "move"),
           });
 
+          const nameTab = (title: string) => {
+            if (title !== titled) document.title = titled = title;
+          };
           const sync = (args: StageArgsValue) => {
             const key = args.pageKey;
             if (key === SUMMARY) {
               if (key !== shownKey) nameShownPage(key, shownKey === null);
+              nameTab("Fleet");
               shownKey = key;
               pool.activate(null);
               return;
@@ -101,6 +110,7 @@ export function makeStageMount<Msg>(callbacks: {
 
             if (key !== shownKey) nameShownPage(key, shownKey === null);
             shownKey = key;
+            if (args.title) nameTab(`${args.title} · Fleet`);
 
             const initialUrl = buildPageTargetUrl(url, location, {
               target: args.target,

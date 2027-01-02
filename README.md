@@ -43,9 +43,10 @@ codex plugin marketplace add ~/.codex/leaf &&
 codex plugin add leaf@leaf
 ```
 
-When Codex next starts, choose “Trust all and continue”, so Leaf’s hooks can pass on
-your comments while the agent works. If it asks to run Leaf’s tool, choose “Allow for
-this session”, or it asks again at every step.
+Install Bun before you start Codex, or restart Codex afterwards, since Leaf’s tool
+starts with it. When Codex starts, choose “Trust all and continue”, so Leaf’s hooks can
+pass on your comments while the agent works. If it asks to run Leaf’s tool, choose
+“Allow for this session”, or it asks again at every step.
 
 The download leaves out Leaf’s tests, docs and examples. To update it, see
 [Using a page](https://leaf.page/using/#update).

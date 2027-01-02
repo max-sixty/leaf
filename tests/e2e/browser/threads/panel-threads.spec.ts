@@ -59,6 +59,7 @@ for (const replySize of ["short", "tall"] as const) {
       "reply",
       served.pageDir,
       root.id,
+      "--done",
       "--text",
       words,
     ]);
@@ -96,6 +97,7 @@ test.describe("panel thread navigation, titles, and rewrites", () => {
         text: `Thread ${i} opening. ${LANDING_WORDS}`,
       });
       roots.push(root.id);
+      let waiting = root.id;
       const turns = i === 3 ? 12 : 2;
       for (let turn = 1; turn < turns; turn += 1) {
         const text = `Turn ${turn} of thread ${i}. ${LANDING_WORDS}`;
@@ -104,17 +106,18 @@ test.describe("panel thread navigation, titles, and rewrites", () => {
             "thread",
             "reply",
             served.pageDir,
-            root.id,
+            waiting,
+            "--done",
             "--text",
             text,
           ]);
         } else {
-          await served.postEvent({
+          ({ id: waiting } = await served.postEvent({
             kind: "reply",
             parent: root.id,
             revision: 1,
             text,
-          });
+          }));
         }
       }
     }
@@ -232,7 +235,15 @@ test.describe("panel thread navigation, titles, and rewrites", () => {
       text: "Fit the north bracket.",
       anchor: { element: "cd-q" },
     });
-    await served.run(["thread", "reply", served.pageDir, mine.id, "--text", "Fitted."]);
+    await served.run([
+      "thread",
+      "reply",
+      served.pageDir,
+      mine.id,
+      "--done",
+      "--text",
+      "Fitted.",
+    ]);
 
     await openPage(page, served.url);
     await resized(page, 1200, 900);

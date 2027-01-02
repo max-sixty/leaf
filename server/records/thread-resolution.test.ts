@@ -277,7 +277,7 @@ describe("records/thread-resolution (accept/reject/resolve/undo/membership contr
           const note = yield* thread.postReply(
             pageDir,
             { parent: "question" },
-            { text: "The lede says." },
+            { text: "The lede says.", done: true },
           );
           yield* thread.cmdResolve(pageDir, "question");
           yield* appendCarriedLogRecord(pageDir, {

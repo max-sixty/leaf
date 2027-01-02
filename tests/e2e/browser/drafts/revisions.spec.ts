@@ -1111,7 +1111,7 @@ test("executable revision whose reply another tab cleared returns to the entry",
 
   // The reload's document waits until the words are cleared, so it is served the
   // drafts as they stand then (runtime/records/drafts.js, `lf-drafts`).
-  await holdRoutes(page, "**_leaf-revision**", async (held) => {
+  await holdRoutes(page, "**_leaf-reload**", async (held) => {
     await served.publish(2, editingSource("after"), "Change the module");
     await told(page);
     // Open latest returns without waiting on the reload it starts, which waits here on

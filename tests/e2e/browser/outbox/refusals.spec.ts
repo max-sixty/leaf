@@ -232,9 +232,9 @@ test("a refusal does not overlay an accepted attempt already in the log", async 
   });
   const failAnswer = async (route: Route) => {
     if (sentBy(route).kind !== "action") return route.continue();
-    const { response, body } = await fetchWholeState<{ state: { reading: string } }>(
-      route,
-    );
+    const { response, body } = await fetchWholeState<{
+      state: { reading: string };
+    }>(route);
     await failReadingCommit(page, body.state.reading, "injected event commit fault");
     await route.fulfill({ status: response.status(), json: body });
   };
@@ -397,32 +397,33 @@ for (const first of ["refusal", "poll"] as const) {
   });
 }
 
-test("a move on a version a newer one replaced is refused and restored", async ({
+test("a card held as a version lands stays where it is dropped", async ({
   page,
   serve,
 }) => {
-  // A move's rank lies among the cards of the version it was made on.
-  const served = await serve(BOARD_PAGE);
-  await openPage(page, `${served.url}&pin`);
-  await served.publish(
-    2,
+  const card = (id: string) =>
+    `<lf-card id="card-${id}" label="${id}"><strong>${id}</strong></lf-card>`;
+  const board = (done: readonly string[]) =>
     BOARD_PAGE.replace(
       '<lf-column id="col-done" label="Done"></lf-column>',
-      '<lf-column id="col-done" label="Done">' +
-        '<lf-card id="card-feeder" label="Feeder"><strong>Feeder</strong></lf-card></lf-column>',
-    ),
-    "v2",
+      `<lf-column id="col-done" label="Done">${done.map(card).join("")}</lf-column>`,
+    );
+  const served = await serve(board(["feeder", "camera"]));
+  await openPage(page, served.baseUrl);
+  await page.locator("#card-baffle .lf-grip").focus();
+  for (const key of ["Enter", "ArrowRight"]) await page.keyboard.press(key);
+  fs.writeFileSync(
+    path.join(served.pageDir, "index.html"),
+    board(["hopper", "feeder", "camera"]),
+    "utf8",
   );
-  await expect(page).toHaveURL(/v1/);
-  const refused = page.waitForResponse(
-    (response) => response.url().includes("/api/event") && response.status() === 400,
-  );
-  await moveCard(page, "card-baffle", "ArrowRight");
-  expect(((await (await refused).json()) as { error: string }).error).toBe(
-    "The page changed while I moved this; move it again",
-  );
+  await told(page);
+  await expect(page.locator("#card-hopper")).toHaveCount(0);
+  const landed = ["card-feeder", "card-baffle", "card-camera"];
+  await page.keyboard.press("Enter");
+  expect(await cardsIn(page, "col-done")).toEqual(landed);
+  await expect(page.locator("#card-hopper")).toBeVisible();
   await roundTrip(page);
-  await expect(page.locator("#col-todo #card-baffle")).toHaveCount(1);
-  expect(await actions(served)).toEqual([]);
-  await consumeBrowserErrors(page, httpErrorConsole(400));
+  expect(await cardsIn(page, "col-done")).toEqual(["card-hopper", ...landed]);
+  expect(await actions(served)).toHaveLength(1);
 });

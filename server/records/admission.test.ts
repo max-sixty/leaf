@@ -568,9 +568,9 @@ describe("Event admission refusal classes & enrichment", () => {
     expect(slotErrors.some((e) => e.code === "member-record-slot")).toBe(true);
   });
 
-  test("stale-move, stale-decision, and left-out-widget across revisions", () => {
+  test("stale-decision and left-out-widget across revisions", () => {
     const doc1 = parseSourceDocument(
-      `<main><lf-board id="b"><lf-column id="c1"><lf-card id="k1">1</lf-card><lf-card id="k2">2</lf-card></lf-column></lf-board><lf-draft id="d-invalidated"><pre>v1</pre></lf-draft><lf-draft id="d"><pre>v1</pre></lf-draft></main>`,
+      `<main><lf-board id="b"><lf-column id="c1"><lf-card id="k1">1</lf-card><lf-card id="k2">2</lf-card></lf-column><lf-column id="c2"></lf-column></lf-board><lf-draft id="d-invalidated"><pre>v1</pre></lf-draft><lf-draft id="d"><pre>v1</pre></lf-draft></main>`,
     );
     const doc2 = parseSourceDocument(
       `<main><lf-board id="b"><lf-column id="c1"><lf-card id="k2">2</lf-card><lf-card id="k1">1</lf-card></lf-column></lf-board><lf-draft id="d-invalidated" invalidated><pre>v2</pre></lf-draft></main>`,
@@ -600,9 +600,9 @@ describe("Event admission refusal classes & enrichment", () => {
         revision: 1,
         widget: "b",
         verb: "move",
-        detail: { unit: "k1", value: "c1", rank: "0i" },
+        detail: { unit: "k1", value: "c2", rank: "i" },
       }),
-      "stale-move",
+      "left-out-widget",
     );
     expectRefused(
       admit(multiView, rev2Log, {

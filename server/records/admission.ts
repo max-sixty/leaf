@@ -99,6 +99,7 @@ import {
   projectedActionHolders,
   recordMembers,
   recordedOwner,
+  translatedRanks,
 } from "./projection";
 import { questionsInWords } from "./questions";
 import { type DistributiveOmit, isOpen } from "./work-status";
@@ -143,6 +144,7 @@ interface AdmittedMeaning {
   readonly depends: ReadonlyArray<string>;
   readonly state: StateDefinition;
   answer?: string | null;
+  ranks?: Readonly<Record<string, string>>;
 }
 
 // ============================================================================
@@ -921,65 +923,7 @@ const datumAnchorError = (
   return null;
 };
 
-const staleMoveError = (
-  view: PageView,
-  event: WidgetCommand,
-  spec: VerbSpec,
-  events: ReadonlyArray<EventRecord>,
-): AdmissionFinding | null => {
-  const newest = view.revisions[view.revisions.length - 1]!;
-  if (event.revision === newest) return null;
-  const record = spec.record;
-  if (record?.kind !== "position") return null;
-  const owner = event.widget;
-  const container = String(event.detail["value"]);
-  const readOrder = (rev: number): ReadonlyArray<string> | undefined => {
-    const reg = view.registry(rev) ?? EMPTY_COMPOSED_REGISTRY;
-    return AuthoredOrders.read(view.reading(rev, reg)).of(owner, record).get(container);
-  };
-  const madeOn = readOrder(event.revision);
-  const nowOrder = readOrder(newest);
-
-  const into = new Set<string>();
-  for (const logged of events) {
-    if (
-      logged.kind === "action" &&
-      logged.widget === owner &&
-      logged.verb === event.verb &&
-      logged.detail["value"] === container
-    ) {
-      into.add(logged.id);
-    }
-  }
-  let translated = false;
-  for (const logged of events) {
-    if (
-      logged.replaced !== undefined &&
-      logged.revision !== undefined &&
-      logged.revision > event.revision
-    ) {
-      for (const identity of Object.keys(logged.replaced.ranks)) {
-        if (into.has(identity)) {
-          translated = true;
-          break;
-        }
-      }
-    }
-    if (translated) break;
-  }
-  if (Equal.equals(madeOn, nowOrder) && !translated) return null;
-  return makeFinding("stale-move", {
-    kind: event.kind,
-    verb: event.verb,
-    widget: owner,
-    revision: event.revision,
-    newest,
-    container,
-  });
-};
-
 const recordContractError = (
-  view: PageView,
   event: WidgetCommand,
   spec: VerbSpec,
   readings: AdmissionReadings,
@@ -992,10 +936,6 @@ const recordContractError = (
   let byId: ReadonlyMap<string, LfElementRecord>;
   if (pageOwned) {
     const reading = readings.page(event.revision);
-    if (recordKind === "position") {
-      const stale = staleMoveError(view, event, spec, readings.events);
-      if (stale !== null) return stale;
-    }
     projection = reading.projection;
     byId = reading.document.byId;
   } else {
@@ -1042,7 +982,7 @@ const actionContractError = (
   const pageRec = doc.byId.get(event.widget);
   const rec = pageRec ?? threadById.get(event.widget)!;
   const spec = elementDeclaration(registry, rec.tag)!.verbs![event.verb]!;
-  return recordContractError(view, event, spec, readings, pageRec !== undefined);
+  return recordContractError(event, spec, readings, pageRec !== undefined);
 };
 
 const staleDecisionError = (
@@ -1054,16 +994,18 @@ const staleDecisionError = (
   const action = event;
   const newest =
     view.revisions.length > 0 ? view.revisions[view.revisions.length - 1]! : null;
+  const moves = action.meaning.state?.record?.kind === "position";
+  const rests = moves ? String(action.detail["value"]) : action.widget;
   if (
-    rewrite(action) !== null &&
+    (moves || rewrite(action) !== null) &&
     action.meaning.scope === "page" &&
     newest !== null &&
-    !view.document(newest).byId.has(action.widget)
+    !view.document(newest).byId.has(rests)
   ) {
     return makeFinding("left-out-widget", {
       kind: action.kind,
       verb: action.verb,
-      widget: action.widget,
+      widget: rests,
       revision: action.revision,
       newest,
     });
@@ -1089,6 +1031,36 @@ const staleDecisionError = (
     revision: action.revision,
     invalidated,
   });
+};
+
+/**
+ * A move from a revision since replaced, with the rank it and each move standing beside
+ * it take in the newest, by the rule that moves the ones logged before it went live.
+ */
+const placedOnNewest = (
+  view: PageView,
+  event: EventRecord,
+  events: ReadonlyArray<EventRecord>,
+  registry: ComposedRegistry,
+): EventRecord => {
+  const newest = view.revisions[view.revisions.length - 1];
+  if (
+    event.kind !== "action" ||
+    event.meaning.scope !== "page" ||
+    event.meaning.state?.record?.kind !== "position" ||
+    event.revision === newest
+  ) {
+    return event;
+  }
+  const ranks = translatedRanks(
+    new AdmissionReadings(view, [...events, event], registry).page(event.revision),
+    view.reading(newest!, registry),
+    String(event.detail["value"]),
+  );
+  return {
+    ...event,
+    meaning: { ...event.meaning, ranks: Object.fromEntries(ranks) },
+  };
 };
 
 const unreadActionError = (
@@ -1641,6 +1613,7 @@ export const admitEvent = (
     unreadActionError(event, events, through);
   if (staleErr !== null) return Result.fail(eventRefused(staleErr, event));
 
+  event = placedOnNewest(view, event, events, registry);
   if (opensOnNewest(event) && view.revisions.length > 0) {
     event = Object.assign({}, event, {
       revision: view.revisions[view.revisions.length - 1]!,

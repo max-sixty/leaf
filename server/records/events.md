@@ -351,9 +351,11 @@ and no earlier move of it comes back. Leaf tells the agent, unless the revision 
 the child somewhere new (`unplacedDecisions`). A revision that brings the container back
 brings the move back with it.
 
-A move made on an older revision carries a rank read among that revision's units. It is
-refused if the newest revision orders the container differently, or if a revision since
-has given new ranks to moves into that container.
+A move made on an older revision lands between the same neighbors, as far as the newest
+revision still has them. Its `detail.rank` stays as the older revision's units gave it,
+and `meaning.ranks` holds its rank and those of the moves beside it in the newest. A
+reading of an earlier revision leaves `meaning.ranks` out. The move is refused if the
+newest revision no longer has the container (`left-out-widget`).
 
 ### Widget answers
 

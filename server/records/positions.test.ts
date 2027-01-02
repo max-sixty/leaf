@@ -7,16 +7,15 @@ import { pageLog } from "../pages/exporting";
 import { cmdPageCheck } from "../pages/page-check";
 import * as pageServer from "../serving/page-server";
 import type { PageSource } from "../serving/page-source";
-import { toStructuredFinding } from "../platform/refusals";
 import { parseSourceDocument } from "../source/html";
 import { createSourceReading } from "../source/reading";
 import { loadRevision } from "../source/revisions";
 import { makeServingTestLayer, makeTestPage } from "./contract-test-helpers";
 import { TEST_PAGE, appendEvent } from "./test-helpers";
 import { type EventRecord, readEvents } from "./events";
-import { personWords } from "./findings";
 import {
   AuthoredOrders,
+  type PageReading,
   foldedPositions,
   markupValue,
   pageReading,
@@ -35,6 +34,15 @@ const cardsHtml = (ids: string) =>
 const boardMarkup = (todo: string, done = "", boardId = "b1") =>
   `<lf-board id="${boardId}"><lf-column id="c-todo" label="To do">${cardsHtml(todo)}</lf-column>` +
   `<lf-column id="c-done" label="Done">${cardsHtml(done)}</lf-column></lf-board>`;
+
+const todoOn = (page: PageReading) =>
+  foldedPositions(
+    "b1",
+    "move",
+    { kind: "position", within: "lf-column" },
+    AuthoredOrders.read(page.reading),
+    page.projection,
+  ).get("c-todo");
 
 const makeBoardFixture = (options?: Parameters<typeof makeTestPage>[0]) =>
   Effect.gen(function* () {
@@ -265,49 +273,68 @@ describe("records/projection — board position folds across revisions, undo, ch
   );
 
   it.live(
-    "refuses stale moves on translated/changed columns with user message and admits moves when column held",
+    "places a move from a replaced revision between the neighbors it was dropped between",
     () =>
       Effect.gen(function* () {
-        yield* withBoard(function* (fx) {
-          yield* fx.dropXBetweenAAndB();
-          yield* fx.writeBoard("nabc", "x");
-          yield* fx.stamp();
-          yield* fx.writeBoard("abc", "x");
-          yield* fx.stamp();
-          assert.deepStrictEqual(yield* fx.todoOrder(), ["a", "x", "b", "c"]);
-          const err = yield* fx.move("c", "c-todo", "19", 1).pipe(Effect.flip);
-          assert.strictEqual(err._tag, "RefusedError");
-          if (err._tag === "RefusedError") {
-            assert.strictEqual(err.findings![0]!.code, "stale-move");
-          }
-        });
+        // Dropped between a and b, several revisions back, and logged before them or after.
+        for (const late of [false, true])
+          for (const [todo, order] of [
+            ["nabmc", "naxbmc"],
+            ["nbc", "nxbc"],
+            ["ac", "axc"],
+          ] as const)
+            yield* withBoard(function* (fx) {
+              yield* fx.writeBoard("abc", "x");
+              yield* fx.stamp();
+              if (!late) yield* fx.move("x", "c-todo", "1i");
+              yield* fx.writeBoard("nabc", "x");
+              yield* fx.stamp();
+              yield* fx.writeBoard(todo, "x");
+              yield* fx.stamp();
+              if (late) yield* fx.move("x", "c-todo", "1i", 1);
+              assert.strictEqual((yield* fx.todoOrder()).join(""), order);
+            });
 
+        // Beside a card an earlier move put there, whose rank each revision changed,
+        // and which keeps its side once that move or this one is undone.
+        for (const revisions of [["nabc"], ["nabc", "abc"]])
+          for (const [rank, order] of [
+            ["19", "ayxbc"],
+            ["1r", "axybc"],
+          ] as const)
+            yield* withBoard(function* (fx) {
+              yield* fx.writeBoard("abc", "xy");
+              yield* fx.stamp();
+              const earlier = yield* fx.move("x", "c-todo", "1i");
+              for (const todo of revisions) {
+                yield* fx.writeBoard(todo, "xy");
+                yield* fx.stamp();
+              }
+              const late = yield* fx.move("y", "c-todo", rank, 1);
+              const head = revisions.length === 1 ? ["n"] : [];
+              assert.deepStrictEqual(yield* fx.todoOrder(), [...head, ...order]);
+              yield* fx.undo(earlier);
+              assert.deepStrictEqual(yield* fx.todoOrder(), [...head, ..."aybc"]);
+              yield* fx.undo(late);
+              assert.deepStrictEqual(yield* fx.todoOrder(), [...head, ..."abc"]);
+            });
+
+        // The revision it was made on still shows it where it was dropped.
         yield* withBoard(function* (fx) {
           yield* fx.writeBoard("abc", "x");
           yield* fx.stamp();
           yield* fx.writeBoard("nabc", "x");
           yield* fx.stamp();
-          const err = yield* fx.move("x", "c-todo", "1i", 1).pipe(Effect.flip);
-          assert.strictEqual(err._tag, "RefusedError");
-          if (err._tag === "RefusedError") {
-            assert.strictEqual(err.findings![0]!.code, "stale-move");
-            assert.strictEqual(err.findings![0]!.values["container"], "c-todo");
-            assert.strictEqual(
-              personWords(toStructuredFinding(err.findings![0]!)),
-              "The page changed while I moved this; move it again",
-            );
-          }
-          yield* fx.move("x", "c-todo", "2i", 2);
+          yield* fx.move("x", "c-todo", "1i", 1);
+          const events = yield* readEvents(fx.pageDir);
+          const { reading } = yield* loadRevision(fx.pageDir, 1, events);
+          assert.deepStrictEqual(todoOn(pageReading(reading, events, 1)), [
+            "a",
+            "x",
+            "b",
+            "c",
+          ]);
           assert.deepStrictEqual(yield* fx.todoOrder(), ["n", "a", "x", "b", "c"]);
-          yield* fx.writeHtml(
-            (yield* fx.readText("index.html")).replace(
-              "<h2>Plan</h2>",
-              "<h2>Plans</h2>",
-            ),
-          );
-          yield* fx.stamp();
-          yield* fx.move("b", "c-done", "i", 2);
-          assert.deepStrictEqual(yield* fx.todoOrder(), ["n", "a", "x", "c"]);
         });
       }).pipe(Effect.provide(BunServices.layer)),
   );
@@ -347,13 +374,7 @@ describe("records/projection — board position folds across revisions, undo, ch
             candidate.registry,
           );
           const snapPage = pageReading(snapReading, yield* snapshot.events, revision!);
-          const shown = foldedPositions(
-            "b1",
-            "move",
-            { kind: "position", within: "lf-column" },
-            AuthoredOrders.read(snapPage.reading),
-            snapPage.projection,
-          ).get("c-todo");
+          const shown = todoOn(snapPage);
           yield* fx.stamp();
           assert.deepStrictEqual(shown, ["n", "a", "x", "b", "c"]);
           assert.deepStrictEqual(yield* fx.todoOrder(), ["n", "a", "x", "b", "c"]);
@@ -376,13 +397,7 @@ describe("records/projection — board position folds across revisions, undo, ch
           assert.notInclude(JSON.stringify(stripped), "REPLYWORD");
           const r2 = yield* loadRevision(fx.pageDir, 2, events);
           const exported = pageReading(r2.reading, stripped, 2);
-          const shown = foldedPositions(
-            "b1",
-            "move",
-            { kind: "position", within: "lf-column" },
-            AuthoredOrders.read(exported.reading),
-            exported.projection,
-          ).get("c-todo");
+          const shown = todoOn(exported);
           assert.deepStrictEqual(shown, ["n", "a", "x", "b", "c"]);
           assert.deepStrictEqual(yield* fx.todoOrder(), ["n", "a", "x", "b", "c"]);
         });

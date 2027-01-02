@@ -140,16 +140,17 @@ export const stateProjection = (
   const inForce = new InForce(enclosingOf(spoken));
   const definitions = new Map<string, readonly [VerbSpec, StateDefinition] | null>();
   const ranks = new Map<string, string>();
+  let live = 0;
 
   for (const event of events) {
     const rev = event.revision ?? 0;
+    if (event.replaced !== undefined) live = rev;
     if (upto !== null && rev > upto) continue;
 
-    if (event.replaced?.ranks !== undefined) {
-      for (const [moveId, rank] of Object.entries(event.replaced.ranks)) {
-        ranks.set(moveId, rank);
-      }
-    }
+    // A move's own ranks lie in the revision live as it arrived, which may be later.
+    const arrived = event.kind === "action" && (upto === null || live <= upto);
+    const given = arrived ? event.meaning.ranks : event.replaced?.ranks;
+    for (const [moveId, rank] of Object.entries(given ?? {})) ranks.set(moveId, rank);
 
     if (event.kind !== "action") {
       inForce.step(event);
@@ -463,9 +464,15 @@ const compareRankPair = (
   return aUnit < bUnit ? -1 : aUnit > bUnit ? 1 : 0;
 };
 
+/**
+ * The rank in `current` of each move in force on `previous`, by move id, for each
+ * container the two author differently. Named `into`, it gives that container's alone
+ * and whatever its order, since a revision between may have given its moves new ranks.
+ */
 export const translatedRanks = (
   previous: PageReading,
   current: SourceReading,
+  into?: string,
 ): Map<string, string> => {
   const projection = previous.projection;
   const thenOrders = AuthoredOrders.read(previous.reading);
@@ -484,7 +491,7 @@ export const translatedRanks = (
       readonly owner: string;
       readonly verb: string;
       readonly record: RecordSpec;
-      readonly into: Map<string, Array<WidgetEvent>>;
+      readonly moves: Map<string, Array<WidgetEvent>>;
     }
   >();
   for (const identity of projection.inForce.keys()) {
@@ -496,23 +503,25 @@ export const translatedRanks = (
       owner: event.widget,
       verb: event.verb,
       record: cls.spec.record!,
-      into: new Map(),
+      moves: new Map(),
     }));
     const dest = String(event.detail["value"]);
-    getOrInsert(group.into, dest, () => []).push(event);
+    getOrInsert(group.moves, dest, () => []).push(event);
   }
 
   const ranks = new Map<string, string>();
-  for (const [key, { owner, record, into }] of standing) {
+  for (const [key, { owner, record, moves }] of standing) {
     const before = thenOrders.of(owner, record);
     const after = nowOrders.of(owner, record);
     const moved = placed.get(key) ?? new Set<string>();
 
-    for (const [container, events] of into) {
+    for (const [container, events] of moves) {
+      if (into !== undefined && container !== into) continue;
       const units = after.get(container);
       if (units === undefined) continue;
       const beforeUnits = before.get(container) ?? units;
       if (
+        into === undefined &&
         beforeUnits.length === units.length &&
         beforeUnits.every((u, i) => u === units[i])
       ) {
@@ -523,11 +532,9 @@ export const translatedRanks = (
         const unit = units[i]!;
         if (!moved.has(unit)) kept.set(unit, i);
       }
-      const anchors: Array<readonly [string, string]> = [];
-      for (let i = 0; i < beforeUnits.length; i++) {
-        const unit = beforeUnits[i]!;
-        if (kept.has(unit)) anchors.push([authoredRank(i), unit]);
-      }
+      const stood = beforeUnits
+        .map((unit, i) => [authoredRank(i), unit] as const)
+        .filter(([, unit]) => !moved.has(unit));
       const sortedMoves = events
         .map((event) => ({
           rank: projection.ranks.get(event.id) ?? String(event.detail["rank"]),
@@ -542,21 +549,20 @@ export const translatedRanks = (
             (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
         );
 
+      const places = stood.map(([, unit]) => kept.get(unit));
+      const counts = new Map<number, number>();
       let at = 0;
-      let behind: string | null = null;
-      let count = 0;
-      for (const move of sortedMoves) {
-        while (
-          at < anchors.length &&
-          compareRankPair(anchors[at]![0], anchors[at]![1], move.rank, move.unit) < 0
-        ) {
-          behind = anchors[at]![1];
-          count = 0;
-          at += 1;
-        }
-        const floor = behind === null ? "" : authoredRank(kept.get(behind)!);
-        ranks.set(move.id, `${floor}0${authoredRank(count)}`);
-        count += 1;
+      for (const { id, rank, unit } of sortedMoves) {
+        while (at < stood.length && compareRankPair(...stood[at]!, rank, unit) < 0)
+          at++;
+        // After the nearest unit above it still here, or, where the one it followed has
+        // gone, before the one it preceded.
+        let gap = (places.slice(0, at).findLast((i) => i !== undefined) ?? -1) + 1;
+        if (at > 0 && places[at - 1] === undefined) gap = places[at] ?? gap;
+        const count = counts.get(gap) ?? 0;
+        counts.set(gap, count + 1);
+        const above = gap === 0 ? "" : authoredRank(gap - 1);
+        ranks.set(id, `${above}0${authoredRank(count)}`);
       }
     }
   }

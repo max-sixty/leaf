@@ -61,6 +61,12 @@ import { HookTransport } from "./hook-transport";
 import { recordFollower } from "./page-ops";
 import type { SessionState } from "./schemas";
 import { type LivePageListing, PRESENCE_CACHE_TTL, Presence } from "./presence";
+import {
+  awaitSentBack,
+  permissionAnswer,
+  planApproved,
+  writesPlanPage,
+} from "./plan-mode";
 import { Reconnect } from "./reconnect";
 import { ServerControl } from "./server-control";
 import { noteSessionMove } from "./session-changes";
@@ -188,6 +194,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
         ServerControl,
         Presence,
         Delivery,
+        HookTransport,
         Wake,
         Thread,
         ChildProcessSpawner.ChildProcessSpawner,
@@ -283,6 +290,18 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
         const payload = options?.normalized
           ? rawPayload
           : yield* harnesses.normalizeHookPayload(harnessName, rawPayload);
+        const emit = options?.emit ?? defaultEmitStdout;
+        // Claude writes a page before it serves and so claims it.
+        if (
+          payload.hook_event_name === "PermissionRequest" &&
+          (yield* writesPlanPage(
+            payload,
+            yield* harnesses.fromHook(harnessName, payload.session_id ?? ""),
+          ))
+        ) {
+          yield* emit(permissionAnswer({ behavior: "allow" }));
+          return;
+        }
         if (options?.unclaimed) return;
 
         const startedMs = yield* Clock.currentTimeMillis;
@@ -311,8 +330,6 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
         const event = payload.hook_event_name ?? "";
         if (event.length === 0) return;
 
-        const emit = options?.emit ?? defaultEmitStdout;
-
         if (moved && event !== "UserPromptSubmit") {
           yield* reconnect.moveServers(hooked);
         }
@@ -329,6 +346,24 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
             yield* confirmTranscript(hooked, payload);
           }
           return;
+        }
+
+        if (payload.tool_name === "ExitPlanMode") {
+          if (event === "PermissionRequest") {
+            const message = yield* Effect.scoped(awaitSentBack(hooked));
+            if (message !== null)
+              yield* emit(permissionAnswer({ behavior: "deny", message }));
+            return;
+          }
+          // Claude Code runs this hook once the user has approved the plan.
+          if (event === "PostToolUse") {
+            const told = yield* planApproved(sid);
+            if (told !== null)
+              yield* emit(
+                JSON.stringify(harnesses.formatHookContext(hooked.name, event, told)),
+              );
+            return;
+          }
         }
 
         // A subagent's call can come after its turn has closed, and opens none.

@@ -53,7 +53,7 @@ import {
 import { blurToReading } from "../readings/focus-return.js";
 import { readCaret } from "../dom/focus-targets.js";
 import { onUserInput } from "../dom/user-inputs.js";
-import { advertisesKeys, spell } from "../dom/keyboard/bindings.js";
+import { advertisesKeys } from "../dom/keyboard/bindings.js";
 import { runsIf, sameAddress } from "../dom/keyboard/key-reading.js";
 import { askKey } from "../dom/keyboard/key-scopes.js";
 import { keyReading, modeSays } from "../dom/keyboard/shown-keys.js";
@@ -538,7 +538,7 @@ export const createField = Effect.fnUntraced(function* (
         : false;
     return {
       word: actionName("close"),
-      keys: ends ? [spell("Escape")] : [],
+      keys: ends ? ["Escape"] : [],
       run: () => exit.press?.(null),
       hint: true,
     };

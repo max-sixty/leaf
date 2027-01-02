@@ -257,8 +257,7 @@ lf-fleet {
     );
   }
 
-  .lf-fleet-row-shell > .lf-fleet-row,
-  .lf-fleet-row-shell > .lf-fleet-parked-bar {
+  .lf-fleet-row-shell > .lf-fleet-row {
     anchor-name: --lf-fleet-popover-anchor;
   }
 
@@ -270,13 +269,6 @@ lf-fleet {
       :has(.lf-fleet-row[aria-current="page"])
     ) {
     background: color-mix(in srgb, var(--lf-ink) 7%, var(--lf-surface));
-  }
-
-  .lf-fleet-parked-bar {
-    flex: 1 1 0;
-    min-inline-size: 0;
-    display: flex;
-    align-items: center;
   }
 
   .lf-fleet-row {
@@ -474,12 +466,6 @@ lf-fleet {
     color: var(--lf-danger-ink);
   }
 
-  .lf-fleet-unpark-btn {
-    flex: none;
-    margin-inline-end: var(--lf-sp-1);
-    font: var(--lf-font-small);
-  }
-
   /* A finished row's × stands level with its title, where other rows show their counts,
    * and always shows, since ending sessions is what its band is for. */
   .lf-fleet-end-btn {
@@ -524,10 +510,6 @@ lf-fleet {
     opacity: 0;
     pointer-events: none;
     transition: opacity var(--lf-motion-disclosure);
-  }
-
-  .lf-fleet-row-shell[data-lf-has-unpark="1"] .lf-fleet-more-slot {
-    inset-inline-end: 4.5rem;
   }
 
   .lf-fleet-row-shell[data-lf-fleet-row="beneath"] .lf-fleet-more-slot {
@@ -749,7 +731,7 @@ lf-fleet {
     gap: var(--lf-sp-1);
   }
 
-  .lf-fleet-sweep-park {
+  .lf-fleet-sweep-not-now {
     font: var(--lf-font-small);
   }
 

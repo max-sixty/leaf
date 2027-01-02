@@ -255,19 +255,16 @@
       }
     },
     "verbs": {
-      "park": {
+      "defer": {
         "detail": {
           "properties": {
-            "entry": {
-              "type": "string"
-            },
-            "as": {
-              "type": ["string", "null"]
-            }
+            "question": { "type": "string" },
+            "says": { "type": "string" },
+            "unread": { "type": "array", "items": { "type": "string" } }
           },
-          "required": ["entry", "as"]
+          "required": ["question", "says", "unread"]
         },
-        "unit": "entry"
+        "unit": "question"
       },
       "launch": {
         "detail": {

@@ -1479,21 +1479,41 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
             </p>
             <pre
               id="shadow-module"
-            ><code class="language-ts">const Draw = Mount.make("DrawMap", { args: {} }, (element: Element) =&gt;
+            ><code class="language-ts">import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
+import {
+  mountShadowRoot,
+  renderHost,
+  type WidgetComponent,
+  widgetProps,
+} from "/runtime/leaf.js";
+import { drawMap } from "../vendor/map.js"; // the library
+
+const Draw = Mount.make("DrawMap", { args: {} }, (element: Element) =&gt;
   Effect.sync(() =&gt; {
     const box = document.createElement("div");
     mountShadowRoot(element, [box]);
-    drawMap(box); // the library’s call
+    drawMap(box);
     return Component.noop;
   }),
 );
-// in the component
-view: (h) =&gt; renderHost(h, (root) =&gt; root.onMount(Draw({}))),</code></pre>
+
+const Map = Html.component({
+  name: "Map",
+  props: Schema.Struct(widgetProps),
+  model: Schema.Struct({}),
+  message: Schema.Never,
+}).make({
+  init: () =&gt; ({}),
+  update: {},
+  view: (h) =&gt; renderHost(h, (root) =&gt; root.onMount(Draw({}))),
+});
+
+export default Map satisfies WidgetComponent;</code></pre>
             <p id="shadow-staged">
-              <code>mountShadowRoot</code> comes from <code>/runtime/leaf.js</code>. It
-              puts Leaf’s styles and <code>widget-shadow.css</code> in the root, and
-              lets the user comment on words there. A root that the library attaches
-              itself has neither. Mounted on an element inside the widget instead,
+              <code>mountShadowRoot</code> puts Leaf’s styles and
+              <code>widget-shadow.css</code> in the root, and lets the user comment on
+              words there. A root that the library attaches itself has neither. Mounted
+              on an element inside the widget instead,
               <code>:host(lf-signoff)</code> matches nothing.
             </p>
           </section></lf-tab

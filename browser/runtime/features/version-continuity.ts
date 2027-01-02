@@ -83,6 +83,7 @@ import {
   fragmentAddress,
   fragmentShown,
   fragmentTarget,
+  revealAnchor,
   revealFragment,
   elementOf,
 } from "../readings/anchor-resolution.js";
@@ -97,6 +98,7 @@ import { bringBackSurfaceOf } from "../readings/off-flow.js";
 import { deferredArrival } from "../readings/presentation.js";
 import {
   capturePlace,
+  foldedPassage,
   hasLandmark,
   leftPlace,
   pageReadingBlock,
@@ -394,6 +396,29 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
         if (scroller) recordPlaces([scroller], { currentLocation: located });
       }
     });
+  }
+
+  // A revision can fold the passage the user points at, as a review's next round folds the
+  // one before it, or the line at the window's top. One of them opens where they are, and
+  // what they weren't reading stays folded.
+  async function restoreThroughRevision(
+    { pointed, ...view }: CapturedView & { pointed: ReadingPlace | null },
+    currentIntent: UserIntent,
+  ) {
+    const [read] = [pointed, view.page].flatMap((page) => {
+      const folded = page && foldedPassage(page);
+      return folded ? [{ page, folded }] : [];
+    });
+    if (!read) return restoreView(view, currentIntent);
+    const { page, folded } = read;
+    const reading = { ...view, page };
+    const shown = folded.words && reveal(folded.words, currentIntent);
+    restoreView(reading, currentIntent);
+    // A widget draws what opens in it, such as a tab's view, after the reveal returns.
+    if (folded.widget) await revealAnchor(folded.widget, folded.anchor, currentIntent);
+    else if (shown?.pending) await shown.ready;
+    else return;
+    if (currentIntent()) restoreOnceDrawn(reading, currentIntent);
   }
 
   // An arrival's view can name words the page's own script has yet to draw, as one that
@@ -1321,7 +1346,7 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
   return {
     departing,
     captureView,
-    restoreView,
+    restoreThroughRevision,
     releaseHolds: () => holds.clear(),
     captureEditingContinuity,
     landContinuity,

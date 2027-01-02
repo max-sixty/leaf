@@ -451,7 +451,9 @@ export const makeUserPreview = Effect.fn("preview.makeUserPreview")(function* (
     reading: (url) =>
       Effect.gen(function* () {
         const { startFindings } = yield* Ref.get(stateRef);
-        const reading = yield* serverReading(page).pipe(Effect.mapError(asUserError));
+        const { reading } = yield* serverReading(page).pipe(
+          Effect.mapError(asUserError),
+        );
         const record: Record<string, unknown> = { url, ...reading };
         if (startFindings.length > 0) {
           record["findings"] = startFindings.map((f) =>

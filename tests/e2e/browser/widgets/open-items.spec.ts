@@ -75,6 +75,16 @@ test("unifies all categories, takes recommendations, acts without duplication, d
     await told(page);
   });
 
+  await test.step("a filter ends with its category's last item, so an item that returns hides nothing", async () => {
+    await oi.getByRole("radio", { name: /^Calls\s+2$/ }).click();
+    await oi.getByRole("button", { name: "Dismiss all" }).click();
+    await expect(oi.locator(".lf-oi-section")).toHaveCount(5);
+    await page.keyboard.press(process.platform === "darwin" ? "Meta+z" : "Control+z");
+    await expectCounts(oi, { call: 2 });
+    await expect(oi.locator(".lf-oi-section")).toHaveCount(6);
+    await told(page);
+  });
+
   await test.step("Decision row opens its question on click", async () => {
     const decisionSection = oi.locator('.lf-oi-section[data-lf-oi-kind="decision"]');
     await decisionSection

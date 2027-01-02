@@ -222,7 +222,6 @@ import type {
   Register,
   RenderElement,
   RenderSurface,
-  TurnCompleteEvent,
   UiPressArgument,
 } from "claude-code";
 
@@ -585,18 +584,6 @@ async function payloadOf($: EngineInterface, event: string, during = turnOf($)) 
   };
 }
 
-/** Whether a main-loop turn that the user didn't interrupt ended before the model was
- * done: on a request that failed or was refused, or at a tool call, as when the user
- * presses Esc at its permission prompt or at a question. Claude Code reports the last
- * as an answer with no words (measured at 2.1.358), as it does a turn whose last
- * message only thinks, and the calls of that message tell the two apart. */
-async function cutShort($: EngineInterface, e: TurnCompleteEvent) {
-  if (e.reason !== "answer") return e.reason !== "aborted";
-  if (e.answer !== "") return false;
-  const last = (await $.session.messages()).findLast((m) => m.role === "assistant");
-  return last !== undefined && last.toolUses.length > 0;
-}
-
 // The last handoff begun. They run one at a time, since Leaf reads what waits before
 // it records what it handed over, so two at once would hand over the same input, and
 // in the order of their events, since a turn's Stop run after the next turn's prompt
@@ -612,17 +599,16 @@ async function deliver(
   signal: AbortSignal | undefined,
   carried: readonly string[] = [],
   during?: typeof turning,
-  cut?: Promise<boolean>,
+  ending: { readonly turn_cut?: true } = {},
 ) {
   if (stopped(event)) return;
-  const run = Promise.all([payloadOf($, event, during), cut, handing]).then(
-    ([payload, turnCut]) =>
-      hook(
-        $,
-        ["hook", "--harness", "claude-code", "--if-claimed"],
-        turnCut ? { ...payload, turn_cut: true } : payload,
-        signal,
-      ),
+  const run = Promise.all([payloadOf($, event, during), handing]).then(([payload]) =>
+    hook(
+      $,
+      ["hook", "--harness", "claude-code", "--if-claimed"],
+      { ...payload, ...ending },
+      signal,
+    ),
   );
   handing = run.catch(() => {});
   const handed = await run;
@@ -994,6 +980,10 @@ const running = new Map<string, { tool: string; input: Record<string, string> }>
 // The arguments of a call a fork's prompt names, each cut to a line's worth.
 const NAMED = ["command", "description", "file_path", "pattern", "url", "prompt"];
 
+// The signal of the turn's latest call, which Claude Code aborts when the user presses Esc
+// or answers No at the call's permission prompt, or presses Esc at a question.
+let calling: AbortSignal | undefined;
+
 /** Make the completion `request`, as Leaf wrote it, on the session's own model client
  * (`server/agents/completions.ts`, whose header says how the request reaches the
  * module), and what it came to: the text or why there is none, with its usage. */
@@ -1112,6 +1102,7 @@ export const register: Register = (on, options) => {
       const value = (e as Record<string, unknown>)[name];
       if (typeof value === "string") input[name] = value.slice(0, 300);
     }
+    calling = next.signal;
     running.set(e.tool_use_id, { tool: e.tool, input });
     let result;
     try {
@@ -1133,6 +1124,7 @@ export const register: Register = (on, options) => {
   on("turn.start", ($, e, next) => {
     if (e.agentId !== undefined) return next(e);
     turning = turnOf($);
+    calling = undefined;
     void sessionOf($).then((session) => follow($, session));
     return next(e);
   });
@@ -1151,11 +1143,20 @@ export const register: Register = (on, options) => {
     }
     const during = turning;
     turning = undefined;
+    // Where the user stops the turn at a call, Claude Code gives the reason as an answer
+    // with no words (measured at 2.1.358), as it does where the model's last message has
+    // none. A call can also be cancelled in a turn that goes on to an answer.
+    const answered = e.reason === "answer" && !(calling?.aborted && e.answer === "");
     // The hook takes its place before anything is awaited, since Claude Code goes on at
     // once to a prompt queued behind the turn.
-    const cut = cutShort($, e);
-    const event = e.reason === "aborted" ? "Interrupt" : "Stop";
-    const stopped = deliver($, event, undefined, [], during, cut);
+    const stopped = deliver(
+      $,
+      e.reason === "aborted" ? "Interrupt" : "Stop",
+      undefined,
+      [],
+      during,
+      answered || e.reason === "aborted" ? {} : { turn_cut: true },
+    );
     const completed = await next(e);
     rename($);
     const session = await sessionOf($);
@@ -1165,7 +1166,7 @@ export const register: Register = (on, options) => {
     // Leaf, not the band, says whether the session holds a page: the band may not
     // yet list one the turn's last command claimed, and `--if-claimed` returns early
     // for a session holding none.
-    if (e.reason === "answer" && !(await cut)) void turnEnded($, session);
+    if (answered) void turnEnded($, session);
     return completed;
   });
 

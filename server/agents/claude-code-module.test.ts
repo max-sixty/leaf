@@ -873,38 +873,24 @@ withClaudeCode("agents/claude-code-module", (it) => {
     }),
   );
 
-  // Claude Code gives both as an answer with no words. The rows are as it lists them
-  // after Escape at a permission prompt, where the message that called comes before the
-  // call's result and a note of the interrupt.
-  it.effect.each([
-    [
-      "the user refused its last call",
-      true,
-      [
-        { role: "assistant", text: "Running it now.", toolUses: [] },
-        { role: "assistant", text: "", toolUses: [{ tool: "Bash", isError: true }] },
-        { role: "user", text: "", toolUses: [] },
-        { role: "user", text: "[Request interrupted by user]", toolUses: [] },
-      ],
-    ],
-    [
-      "its last message had no words",
-      false,
-      [
-        { role: "assistant", text: "", toolUses: [{ tool: "Bash" }] },
-        { role: "user", text: "", toolUses: [] },
-        { role: "assistant", text: "", toolUses: [] },
-      ],
-    ],
-  ] as const)("a turn that ended as %s is cut short: %s", ([, cut, messages]) =>
-    Effect.gen(function* () {
-      const { dir, cc } = yield* withPlugin("cc-refused", recordLauncher, { messages });
-      yield* cc.emit("turn.start");
-      yield* cc.emit("turn.complete", { ...ENDED, answer: "" });
-      const [launch] = yield* readLaunches(dir);
-      expect(launch![1]["hook_event_name"]).toBe("Stop");
-      expect(launch![1]["turn_cut"] ?? false).toBe(cut);
-    }),
+  it.effect(
+    "a turn the user stops at a call is cut short, and one that ends wordless is not",
+    () =>
+      Effect.gen(function* () {
+        const { dir, cc } = yield* withPlugin("cc-refused", recordLauncher);
+        const wordless = { ...ENDED, answer: "" };
+        yield* cc.emit("turn.start");
+        yield* cc.emit("tool.call", call("ls"));
+        yield* cc.send({ cancel: true });
+        yield* cc.emit("turn.complete", wordless);
+        yield* cc.emit("turn.start");
+        yield* cc.emit("tool.call", call("ls"));
+        yield* cc.emit("turn.complete", wordless);
+        expect((yield* readLaunches(dir)).map(([, p]) => p["turn_cut"])).toEqual([
+          true,
+          undefined,
+        ]);
+      }),
   );
 
   it.effect("a turn ends under its own prompt before the prompt queued behind it", () =>

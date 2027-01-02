@@ -15,8 +15,7 @@
 // processes inherit over the driver's own, which each `$.env.set` changes and prints
 // as `{"environ": {<name>: <value or null>}}`; `mode`, the permission mode the
 // engine's state holds, `default` where it isn't given; and `promptId`, the prompt
-// `$.session.info` says the session is on, none where it isn't given; `messages`,
-// what `$.session.messages` reads, none where it isn't given; and
+// `$.session.info` says the session is on, none where it isn't given; and
 // `old`, for a Claude Code without that call or `$.fs.remove`;
 // and `pluginOptions`, the values of the plugin's `userConfig` fields that
 // `register` takes, none where it isn't given; and `cwd`, the session's directory,
@@ -172,7 +171,6 @@ const $ = {
   session: {
     id: async () => session,
     cwd: async () => options.cwd ?? process.cwd(),
-    messages: async () => options.messages ?? [],
     info: options.old
       ? undefined
       : async () => ({

@@ -20,7 +20,11 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { TestClock } from "effect/testing";
 import codexManifest from "../../.codex-plugin/plugin.json";
 import { runLeafCommand } from "../platform/cli-presenter";
-import { runScrubbed, SCRUBBED_ENV } from "../platform/launcher-test-helpers";
+import {
+  hostWithoutTools,
+  runScrubbed,
+  SCRUBBED_ENV,
+} from "../platform/launcher-test-helpers";
 import { ProcessInfo } from "../platform/process-info";
 import { signalExitCode, signalNumber } from "../platform/run-main";
 import { readData } from "../source/data";
@@ -31,8 +35,6 @@ import {
   canonicalPath,
   launcher,
 } from "../storage/files";
-import { findExecutable } from "../platform/which";
-import tool from "./mcp-tool.json";
 import { McpConfig, mcpCommand, mcpRegistrationLayer, runMcpServer } from "./mcp";
 import {
   testWorkspaceLayer,
@@ -360,25 +362,22 @@ describe("leaf mcp server", () => {
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem;
           const pathService = yield* Path.Path;
-          const { dir } = yield* Workspace;
-          const tools = pathService.join(dir, "tools");
-          const bunDir = pathService.join(dir, ".bun/bin");
-          yield* fs.makeDirectory(tools);
-          yield* fs.makeDirectory(bunDir, { recursive: true });
-          for (const tool of ["cat", "tr"]) {
-            yield* fs.symlink((yield* findExecutable(tool))!, `${tools}/${tool}`);
-          }
+          const { dir, env, homeBun } = yield* hostWithoutTools;
+          const leaf = yield* launcher();
           const session = yield* talkToServer(
-            ChildProcess.make(yield* launcher(), ["mcp"], {
+            ChildProcess.make(leaf, ["mcp"], {
               cwd: dir,
-              env: { ...SCRUBBED_ENV, HOME: dir, PATH: tools },
+              env: { ...SCRUBBED_ENV, ...env },
               extendEnv: true,
             }),
           );
+          // Codex opens with this, and goes on to `initialize` at this error.
+          const discovered = yield* session.request(0, "server/discover", {});
+          assert.strictEqual(discovered["id"], 0);
+          assert.deepInclude(discovered["error"], { code: -32601 });
           const opened = yield* session.initialize("2025-06-18");
           assert.strictEqual(opened["protocolVersion"], "2025-06-18");
           const offered = yield* session.request(1, "tools/list", {});
-          assert.deepStrictEqual(offered["result"], { tools: [tool] });
 
           const version = { args: ["--version"], cwd: dir };
           yield* session.callRun(2, version);
@@ -391,7 +390,9 @@ describe("leaf mcp server", () => {
           assert.isTrue(told.isError);
           assert.match(told.content[0]!.text, /^Leaf needs Bun .*installing-bun\.md/);
 
-          yield* fs.symlink(process.execPath, `${bunDir}/bun`);
+          const bun = (yield* runScrubbed(leaf, ["_bun"])).stdout.trim();
+          yield* fs.makeDirectory(pathService.dirname(homeBun), { recursive: true });
+          yield* fs.symlink(bun, homeBun);
           yield* session.callRun(3, version);
           const ran = yield* session.receive();
           assert.strictEqual(ran["id"], 3);

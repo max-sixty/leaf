@@ -151,6 +151,15 @@ write the outcomes still needed and the open work into the new page's markup, si
 recorded widget state and threads don't carry over. Link the old page for its history,
 serve the new one with the same lifetime, and close and stop the old one.
 
+## Working on a page another session holds
+
+The user's input goes to the session that holds the page, and of any other session the
+page shows only the work it declares. So before you start your part, open a task for it
+on the page with `--status running` (`SKILL.md`, "Author the page"), and end the task when
+the part is up. Its line counts for 15 minutes, so write a new one as you go. Where the
+holder passes you an update, answer it by its `answer.ref`, a `--progress` line first.
+`activity.answers` in `leaf page state <page>` lists the reference.
+
 ## Taking up a page from another session
 
 1. Run `leaf page list` to find the page. It leaves out a page its session closed, whose

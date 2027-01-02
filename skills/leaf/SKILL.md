@@ -321,7 +321,7 @@ carry its rules.
 - `references/codex-cloud.md`: before serving a page in Codex Cloud.
 - `references/serving-pages.md`: for a copy of a page, a link for a phone or another
   computer, an unreachable URL, a persistent page, what changes a page's URL, a page that a
-  Leaf update broke, or taking up another session's page.
+  Leaf update broke, or to work on or take up another session's page.
 - `references/extending-leaf.md`: when writing a custom widget, page script helper, or
   package.
 - `references/extending-verbs.md`: when a widget records a verb, takes typed words, or

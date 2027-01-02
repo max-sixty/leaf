@@ -1001,7 +1001,10 @@ export class MarginOverlay extends Context.Service<
         // A card held where its thread's words were cut stands by words the thread isn't
         // about (features/annotation-inventory.js, `collect`).
         const cut =
-          entry && threadReading(entry)?.items.every(({ thread }) => !thread.anchor);
+          entry &&
+          threadReading(entry)?.items.every(
+            ({ thread }) => !placedThread(get, thread.id)?.place,
+          );
         const marked = !(
           changeItem ||
           cut ||
@@ -1371,6 +1374,13 @@ export class MarginOverlay extends Context.Service<
         togglePinned(entry, choice, button);
       }
 
+      // The element the card open on the thread `key` names stands by, while the page keeps
+      // it, or null.
+      const cardElement = (get: AtomRead, key: string) => {
+        const by = card.placeFor(get) === key ? get(card.placedBy) : null;
+        return by?.threadKey === key && by.target?.isConnected ? by.target : null;
+      };
+
       // `unfold: false` is a card that accompanies where the user is rather than one
       // they asked for: it hangs from the cluster's visible marker instead of unfolding the
       // cluster to reach the thread's own entry. Where the cluster shows but holds neither
@@ -1403,11 +1413,7 @@ export class MarginOverlay extends Context.Service<
         // Whether its passage shows is geometry, read again as the margin's layout passes,
         // as a layout shows or hides the passage at a width.
         get(marginLaidOut);
-        const by = held ? get(card.placedBy) : null;
-        const target =
-          by?.threadKey === key && by.target?.isConnected
-            ? by.target
-            : targetFor(found.entry);
+        const target = cardElement(get, key) ?? targetFor(found.entry);
         const passageDrawn = target !== null && visibleTargetParts(target).length > 0;
         if (held) return passageDrawn;
         const outlet = entryMarkOutlet(found.entry);
@@ -1986,10 +1992,7 @@ export class MarginOverlay extends Context.Service<
         focusTarget: card.focusTarget,
         accompanied: accompaniedThreadHere,
         stands: standsCard,
-        standsBy: (get: AtomRead, key: string) => {
-          const by = card.placeFor(get) === key ? get(card.placedBy) : null;
-          return by?.threadKey === key ? by.target : null;
-        },
+        standsBy: cardElement,
         standsFor: entryThread,
         openMark: (get: AtomRead) => {
           const shown = card.selection(get);

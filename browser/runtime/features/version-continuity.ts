@@ -83,9 +83,11 @@ import {
   fragmentAddress,
   fragmentShown,
   fragmentTarget,
+  revealAnchor,
   revealFragment,
   elementOf,
 } from "../readings/anchor-resolution.js";
+import type { CapturedAnchor } from "../readings/anchor-resolution.js";
 import { followingItsEnd } from "../readings/bounds.js";
 import {
   elementById,
@@ -97,6 +99,7 @@ import { bringBackSurfaceOf } from "../readings/off-flow.js";
 import { deferredArrival } from "../readings/presentation.js";
 import {
   capturePlace,
+  concealedPassage,
   hasLandmark,
   leftPlace,
   pageReadingBlock,
@@ -394,6 +397,33 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
         if (scroller) recordPlaces([scroller], { currentLocation: located });
       }
     });
+  }
+
+  // A revision can fold what the user is reading, as a review's next round folds the one
+  // before it. They were reading it as the revision came, so it opens where they are, and
+  // where the line at the window's top is gone, it is their place.
+  async function restoreThroughRevision(
+    { read, ...view }: CapturedView & { read: ReadingPlace | null },
+    currentIntent: UserIntent,
+  ) {
+    const places = [view.page, read].filter((place) => place != null);
+    for (const place of places) {
+      const words = concealedPassage(place);
+      if (words) reveal(words, currentIntent);
+    }
+    restoreView(view, currentIntent);
+    let asked = false;
+    for (const place of places) {
+      // A widget that the revision folded, or moved into a fold, draws its words again
+      // only once asked.
+      const widget = place.item && passageUndrawn(place) ? elementOf(place) : null;
+      if (!widget) continue;
+      asked = true;
+      await revealAnchor(widget, place as CapturedAnchor, currentIntent);
+    }
+    const stands = [view.page, read].find((place) => place && placeNode(place));
+    if (currentIntent() && (asked || stands !== view.page))
+      restoreOnceDrawn({ ...view, page: stands ?? view.page }, currentIntent);
   }
 
   // An arrival's view can name words the page's own script has yet to draw, as one that
@@ -1321,7 +1351,7 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
   return {
     departing,
     captureView,
-    restoreView,
+    restoreThroughRevision,
     releaseHolds: () => holds.clear(),
     captureEditingContinuity,
     landContinuity,

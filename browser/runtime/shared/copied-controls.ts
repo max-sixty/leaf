@@ -21,7 +21,7 @@ sheet.replaceSync(`
     transition: column-rule-color 50ms;
   }
   [data-lf-shut]:not([type=radio][checked]) { opacity: 0.5; }
-  [data-lf-shut]:is(label, .${actionClass("row")}, [type=checkbox][checked], [aria-checked="true"], [aria-pressed="true"]) { opacity: 1; }
+  [data-lf-shut]:is(label, [data-lf-said], [data-lf-echo], .${actionClass("row")}, [type=checkbox][checked], [aria-checked="true"], [aria-pressed="true"]) { opacity: 1; }
   label:has([data-lf-shut]:disabled) { color: var(--lf-muted) !important; }
   [data-lf-focus-face=""]:has([data-lf-focus-face="control"][data-lf-shut]:not([aria-checked="true"])) {
     background-color: var(--lf-chip) !important;

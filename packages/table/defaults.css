@@ -180,6 +180,17 @@ lf-table > table > tbody > tr[data-lf-table-row]:focus {
     border-color: var(--lf-ink);
   }
 }
+/* A row the user answered in words, by the agent's account, in the agent's blue. It comes
+ * in a revision, as the user may be about to press another row, so it takes a line of its
+ * own and gives its column no width, which would move the marks sideways. */
+tr[data-lf-table-row="settled"] > :first-child::after {
+  content: "settled";
+  display: block;
+  contain: inline-size;
+  white-space: nowrap;
+  color: var(--lf-accent);
+  font: var(--lf-font-small);
+}
 /* What the blue ring means, flush under the answer columns on the Done baseline. */
 .lf-table-key {
   color: var(--lf-muted);

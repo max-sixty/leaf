@@ -25,14 +25,18 @@ const parse = (html) => {
   return walkSource(tpl.content, { declarations: {} });
 };
 
-const tableChildren = (rows = FOUR, { detailsOnNav = false, grouped = false } = {}) => {
+const tableChildren = (
+  rows = FOUR,
+  { detailsOnNav = false, grouped = false, settled = [] } = {},
+) => {
   const tr = ([name, recommended], index) => {
     const rec = recommended ? ` data-recommended="${recommended}"` : "";
     const extra =
       detailsOnNav && name === "nav"
         ? "<details><summary>Which</summary>Move the bar</details>"
         : "";
-    return `<tr id="${name}"${rec}><td>${name}</td><td>${index} commits${extra}</td></tr>`;
+    const ends = settled.includes(name) ? " settled" : "";
+    return `<tr id="${name}"${rec}${ends}><td>${name}</td><td>${index} commits${extra}</td></tr>`;
   };
   const body = grouped
     ? `<tbody><tr><th colspan="2" scope="rowgroup">Old</th></tr>${rows.map(tr).join("")}</tbody>`
@@ -83,11 +87,12 @@ const makeProps = ({
   readonly = false,
   detailsOnNav = false,
   grouped = false,
+  settled = [],
 } = {}) => ({
   id: "branches",
-  attrs: { id: "branches", answers },
+  attrs: { id: "branches", answers, ...(settled === "all" && { settled: "" }) },
   readonly,
-  children: tableChildren(rows, { detailsOnNav, grouped }),
+  children: tableChildren(rows, { detailsOnNav, grouped, settled }),
   state: tableState({ marks, done, delivered, available }),
 });
 
@@ -272,6 +277,36 @@ test("a second press clears a row's answer by pointer or key, taking back Done w
       s.send({ _tag: "PressedDone" }).expectNone();
     },
   );
+});
+
+test("a row settled in words isn't left: Enter passes it, Done leaves it out, and a press still answers it", () => {
+  const marks = { csv: "Delete", pdf: "Keep" };
+  storyTest(Table, makeProps({ marks, settled: ["nav", "tax"] }), (s) => {
+    s.send({ _tag: "Reached", row: "nav" }).expectNone();
+    s.send({ _tag: "Agreed" });
+    assert.equal(s.pending.length, 1);
+    resolveWalk(s, "Enter");
+    s.send({ _tag: "PressedDone" })
+      .expectExact(doneCmd(marks, [], {}, "1 Delete, 1 Keep"))
+      .resolve(RecordAction, Component.noop);
+    s.props(makeProps({ marks, done: marks, settled: ["nav", "tax"] }));
+    s.send({ _tag: "Answered", row: null, answer: "Keep" })
+      .expectExact(takeBackCmd(), markCmd("nav", "Keep"))
+      .resolve(RecordAction, Component.noop)
+      .resolve(RecordAction, Component.noop);
+  });
+  sceneTest(Table, makeProps({ marks, settled: "all" }), (s) => {
+    withKeysShown(s);
+    s.expect(Locator.className("lf-table-count")).toHaveText("None left: press Done");
+    s.expect(Locator.attr("id", "csv")).toHaveAttribute(
+      "data-lf-table-row",
+      "answered",
+    );
+    s.expect(Locator.attr("id", "nav")).toHaveAttribute("data-lf-table-row", "settled");
+    s.expect(
+      HtmlLocator.role("radio", { name: "Delete: nav, recommended" }),
+    ).toHaveAttribute("aria-checked", "false");
+  });
 });
 
 test("readonly or unavailable tables ignore answer, agree, and Done messages", () => {

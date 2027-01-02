@@ -39,7 +39,12 @@
  * holds what was recommended as the user gave it, and an answered row goes on showing that,
  * since a later revision may recommend what they answered, and the row is still one they
  * changed. `done` carries
- * the answers as the user sent them, and holds until one differs from what it says. */
+ * the answers as the user sent them, and holds until one differs from what it says.
+ *
+ * A row the user answered in words has no press, and the agent can't make one for them. It
+ * writes `settled` on the row, or on the table for every row, which is then not left. The
+ * word that says so is in the agent's blue, no mark fills, and Done reports only presses.
+ * The user's own press on the row comes before it. */
 import {
   Command,
   Effect,
@@ -78,8 +83,16 @@ import { labelWords } from "/runtime/lib/text-format.js";
 
 // ---------- The table as its markup and the user's rulings leave it ----------
 
-/** `recommended` is what the user answered, or what the agent recommends until they do. */
-type Row = Readonly<{ id: string; name: string; recommended: string; ruling: string }>;
+/** `recommended` is what was recommended as the user answered, or what the agent
+ *  recommends until they do. `stands` is `answered` by the user's press, `settled` by the
+ *  agent's markup, or `left`. */
+type Row = Readonly<{
+  id: string;
+  name: string;
+  recommended: string;
+  ruling: string;
+  stands: "answered" | "settled" | "left";
+}>;
 
 const { props, RecordAction } = widgetContract<LfTable>();
 const TableProps = Schema.Struct(props);
@@ -128,7 +141,9 @@ function read(widget: Pick<TableProps, "attrs" | "children" | "state">) {
     const given = units[id]?.detail;
     const ruling = offered(given?.answer);
     const recommended = offered(ruling ? given?.recommended : advised);
-    rows.set(node, { id, name, recommended, ruling });
+    const settled = [widget, node].some(({ attrs }) => Object.hasOwn(attrs, "settled"));
+    const stands = ruling ? "answered" : settled ? "settled" : "left";
+    rows.set(node, { id, name, recommended, ruling, stands });
   }
   const list = [...rows.values()];
   const done = widget.state?.done;
@@ -139,7 +154,7 @@ function read(widget: Pick<TableProps, "attrs" | "children" | "state">) {
     rows,
     list,
     answered: list.filter(({ ruling }) => ruling),
-    left: list.filter(({ ruling }) => !ruling),
+    left: list.filter(({ stands }) => stands === "left"),
     changed: list.filter(
       ({ recommended, ruling }) => recommended && ruling && ruling !== recommended,
     ),
@@ -159,20 +174,21 @@ function read(widget: Pick<TableProps, "attrs" | "children" | "state">) {
   };
 }
 
-/** The track's fill: a band for each run of rows answered or left, as wide as its share of
+/** The track's fill: a band for each run of rows left or not, as wide as its share of
  *  them. A run left is at least 2px, so one row among hundreds still shows on a phone. */
 const marksOf = (list: readonly Row[]) => {
   const bands: string[] = [];
   let from = 0;
-  list.forEach(({ ruling }, index) => {
+  list.forEach(({ stands }, index) => {
+    const isLeft = stands === "left";
     const next = list[index + 1];
-    if (next && !next.ruling === !ruling) return;
+    if (next && (next.stands === "left") === isLeft) return;
     const at = (row: number) => `${((row / list.length) * 100).toFixed(3)}%`;
     const end = at(index + 1);
     bands.push(
-      ruling
-        ? `var(--lf-table-answered) 0 ${end}`
-        : `var(--lf-table-left) ${at(from)} max(${end}, ${at(from)} + 2px)`,
+      isLeft
+        ? `var(--lf-table-left) ${at(from)} max(${end}, ${at(from)} + 2px)`
+        : `var(--lf-table-answered) 0 ${end}`,
     );
     from = index + 1;
   });
@@ -367,9 +383,11 @@ export const Table = Html.component({
     Agreed: ($) => {
       const { at } = $.model;
       const row = read($.props).list.find(({ id }) => id === at);
-      if (!row?.ruling && !row?.recommended) return $.model;
+      if (!row) return $.model;
+      const asks = row.stands === "left";
+      if (asks && !row.recommended) return $.model;
       return $.run(
-        ...(row.ruling ? [] : rule($.props, row, row.recommended)),
+        ...(asks ? rule($.props, row, row.recommended) : []),
         Walk.make({ binding: "Enter" }).pipe(Command.asNoop),
       );
     },
@@ -435,7 +453,7 @@ export const Table = Html.component({
               picked
                 ? symbolSvg(h, delivered ? "delivered" : "check", "lf-picked")
                 : null,
-              takes && row === stop && recommended && !row.ruling
+              takes && row === stop && recommended && row.stands === "left"
                 ? keys.badge(h.kbd, "table.agree")
                 : null,
               h.span
@@ -466,14 +484,19 @@ export const Table = Html.component({
       return renderSource(h, node, {
         attrs: row
           ? {
-              "data-lf-table-row": row.ruling ? "answered" : "left",
+              "data-lf-table-row": row.stands,
               ...(!readonly && {
                 ...keys.field,
                 tabindex: row === stop ? "0" : "-1",
                 "aria-label": [row.name, ...says].filter(Boolean).join(", "),
                 "aria-description": row.ruling
                   ? `answered ${row.ruling}${delivered ? ", delivered" : ""}`
-                  : row.recommended && `recommended ${row.recommended}`,
+                  : [
+                      row.stands === "settled" && "settled",
+                      row.recommended && `recommended ${row.recommended}`,
+                    ]
+                      .filter(Boolean)
+                      .join(", "),
               }),
             }
           : {},
@@ -511,7 +534,8 @@ export const Table = Html.component({
     const open = left.filter(shows);
     const from = list.findIndex(({ id }) => id === at);
     const next =
-      list.find((row, index) => index > from && !row.ruling && shows(row)) ?? open[0];
+      list.find((row, index) => index > from && row.stands === "left" && shows(row)) ??
+      open[0];
     const hid = left.length - open.length;
     const count = open.length
       ? `${done ? "Sent, " : ""}${open.length} left`

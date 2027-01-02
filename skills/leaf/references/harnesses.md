@@ -122,9 +122,10 @@ command. To approve it without asking, the user can add `command(leaf)` to their
 Permissions** in the Desktop App, or in `~/.gemini/antigravity-cli/settings.json` for `agy`
 CLI. Every `leaf` command then runs outside the sandbox with the user's access.
 
-To let you edit page files without asking, the user can also allow writes to Leaf's `pages`
-directory (`/Users/<you>/.local/state/leaf/pages`, as an absolute path). You can then edit
-every page without asking.
+Antigravity asks about each edit you make to a page outside the project, and in its default
+mode about each edit anywhere. To let you edit page files without asking, the user can also
+allow writes to the directory that holds them, as an absolute path: the project's `.leaf`,
+or Leaf's `pages` directory (`/Users/<you>/.local/state/leaf/pages`) for every page there.
 
 ```json
 {

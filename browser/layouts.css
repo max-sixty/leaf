@@ -12,8 +12,14 @@
   inherits: false;
 }
 /* `--lf-natural-width`: the width past which a block with `available` space has nothing
- * more to draw, as two screenshots at the size they were captured at. */
+ * more to draw, as two screenshots at the size they were captured at.
+ * `--lf-media-width`: intrinsic width painted from markup by `declared-marks.ts` for
+ * native visual media, kept separate so page CSS setting `--lf-natural-width` still wins. */
 @property --lf-natural-width {
+  syntax: "*";
+  inherits: false;
+}
+@property --lf-media-width {
   syntax: "*";
   inherits: false;
 }
@@ -269,11 +275,11 @@
     --lf-breakout-start: 0px;
     --lf-breakout-end: 0px;
   }
-  /* The sheet is the column's width on paper. Its words keep their measure, and a table
-   * or a drawing takes the whole sheet, which the browser lays out wider than the
-   * column where it shrinks the page to fit one. */
+  /* A column that holds more than its measure takes the whole sheet, which the browser
+   * lays out wider than the column where it shrinks the page to fit a wide box
+   * (dom/printing.js marks it). Its words keep their measure. */
   @media print {
-    .layout-column {
+    .layout-column[data-lf-opens-on-paper] {
       max-inline-size: none;
     }
   }
@@ -331,8 +337,12 @@
     inherits: false;
     initial-value: 0;
   }
-  [data-lf-space] {
+  /* Replaced visual elements derive their auto height from their intrinsic ratio, which
+   * `contain: inline-size` zeroes out (falling back to 150px on bare SVGs). */
+  [data-lf-space]:not(img, svg, video, canvas) {
     contain: inline-size;
+  }
+  [data-lf-space] {
     inline-size: 100%;
     max-inline-size: 100%;
     box-sizing: border-box;
@@ -354,8 +364,8 @@
    * block's inline margins, such as `margin: 1rem 0`, replaces that margin, and the
    * block then spills past the window, which the render check reports. A box wider
    * than its holder stands at the holder's start edge whatever its own direction, so
-   * the margin is on the holder's start side. On paper the column fills the sheet,
-   * so there is no room past it to borrow.
+   * the margin is on the holder's start side. A sheet has no window margin to borrow,
+   * so on paper every block keeps the prose's measure.
    *
    * Each rule below is about a block standing in the column or in a flow. */
   .layout-column,
@@ -410,7 +420,7 @@
           );
           --lf-breakout-width: clamp(
             100%,
-            var(--lf-natural-width, var(--lf-available-width)),
+            var(--lf-natural-width, var(--lf-media-width, var(--lf-available-width))),
             var(--lf-available-width)
           );
           --lf-breakout-margin: min(

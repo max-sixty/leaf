@@ -9,7 +9,7 @@
      the browser lays the page out for the sheet.
    - whether an opened box still holds more than its room. Words wrap first. Then the
      browser shrinks the whole page, by a third at most in Chromium, to fit its widest
-     box. What is still too wide after that, or stands in a narrow column, shrinks by
+     box, and the column that holds the box takes the whole sheet. What is still too wide after that, or stands in a narrow column, shrinks by
      itself, once Chromium has the print layout and says so by the media query's `change`.
 
    The page prints its colors (state.css, "A browser leaves grounds"), apart from a dark
@@ -83,10 +83,13 @@ function saveInk() {
  *  zoom its author wrote. */
 function shrink() {
   const shrunk: (() => void)[] = [];
+  const spills = (el: Element) => el.scrollWidth - el.clientWidth > 1;
+  for (const column of everyBox(".layout-column").filter(spills))
+    column.setAttribute(opensOnPaper, "");
   // Innermost first, since a box whose contents now fit needs no more. The page comes
   // last, for what overflows it from a box that never scrolled, such as a bare formula.
   for (const el of [...everyBox(OPENED).reverse(), document.body]) {
-    if (el.scrollWidth - el.clientWidth <= 1) continue;
+    if (!spills(el)) continue;
     const written = el.style.zoom;
     const zoom = Number(getComputedStyle(el).zoom || 1);
     el.style.zoom = String((zoom * el.clientWidth) / el.scrollWidth);

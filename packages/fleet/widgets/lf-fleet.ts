@@ -2622,10 +2622,16 @@ export const Fleet = Html.component({
                 .children(
                   rows.includes(SUMMARY) ? drawSummaryRow(shownRow) : null,
                   // Where no page or request stands, the notice says so above the
-                  // sessions holding no page, the one band left.
-                  sections.every(
-                    (section) =>
-                      section.entries.length === 0 && section.requests.length === 0,
+                  // sessions holding no page, the one band left. A search that found
+                  // one of those did find something.
+                  (
+                    searching
+                      ? sections.length === 0
+                      : sections.every(
+                          (section) =>
+                            section.entries.length === 0 &&
+                            section.requests.length === 0,
+                        )
                   )
                     ? h.div.class("lf-fleet-list-empty").children(
                         h.p.class("lf-rows-empty").children(listEmpty),

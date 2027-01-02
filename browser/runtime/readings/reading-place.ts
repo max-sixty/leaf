@@ -246,6 +246,8 @@ function readingBounds(region: ReadingRegion | null | undefined) {
 
 // Less than the height of a line of words.
 const PROBE = 8;
+// How much of each column is asked before the next: a few lines of words.
+const STRIP = 8 * PROBE;
 // The page's elements a box of the window shows, asked down a few columns of it, so words
 // in a narrow box between two of them can go unfound.
 export function shownIn({ left, right, top, bottom }: Box): Set<Element> {
@@ -307,8 +309,9 @@ type Line = NonNullable<ReturnType<typeof lineAt>> & { block: Element };
 // whose words start more than a line above its own, and unless it is the reader's own, the
 // blocks on screen just before it in the document come ahead, as a row's first cells do.
 // Where a column's `xs` all miss, and behind a modal dialog, where the page answers no hit
-// test, there are none. A hit test can cost the browser a walk of the page, so a reader
-// takes only the lines it needs.
+// test, there are none. A hit test can cost the browser a walk of the page, as in a table
+// of thousands of rows, so the columns are asked a strip at a time, a blank one beside the
+// words no further down than they start, and a reader takes only the lines it needs.
 function* linesDown(
   column: Column,
   edge: number = column.top,
@@ -344,8 +347,8 @@ function* linesDown(
       }
     }
   }
-  function* down(x: number, bottom: number, known = new Set<Element>()) {
-    for (const hit of shownDown({ ...column, bottom }, x, edge, stuck)) {
+  function* down(x: number, top: number, bottom: number, known = new Set<Element>()) {
+    for (const hit of shownDown({ ...column, bottom }, x, top, stuck)) {
       const shown = new Map<Element, Element>();
       // An inline block's words share their line with those of the block around it.
       for (let block = blockAt(hit); block; block = blockAt(upFrom(block)))
@@ -361,14 +364,25 @@ function* linesDown(
       if (shown.size) yield* lines(shown);
     }
   }
-  let nearest: (Line & { x: number }) | null = null;
-  for (const x of column.xs) {
-    const [first]: Iterable<Line> = down(x, nearest?.box.top ?? column.bottom);
-    if (first && (!nearest || first.box.bottom + first.box.height <= nearest.box.top))
-      nearest = { ...first, x };
-  }
+  const isAbove = (a: Line, b: Line) => a.box.bottom + a.box.height <= b.box.top;
+  let nearest: (Line & { rank: number }) | undefined;
+  let bottom = column.bottom;
+  for (let top = edge; top < bottom; top += STRIP)
+    for (const [rank, x] of column.xs.entries()) {
+      if (rank === nearest?.rank) continue;
+      const [first]: Iterable<Line> = down(x, top, Math.min(top + STRIP, bottom));
+      if (!first) continue;
+      if (
+        nearest &&
+        (rank < nearest.rank ? isAbove(nearest, first) : !isAbove(first, nearest))
+      )
+        continue;
+      nearest = { ...first, rank };
+      bottom = Math.min(column.bottom, first.box.bottom + first.box.height);
+    }
   if (!nearest) return;
-  const { x, block } = nearest;
+  const { rank, block } = nearest;
+  const x = column.xs[rank]!;
   const before = new Map<Element, Element>();
   if (x !== column.own) {
     for (let i = runsAt.get(block)![0]! - 1; i >= 0; i--) {
@@ -379,7 +393,7 @@ function* linesDown(
     }
     yield* lines(before);
   }
-  yield* down(x, column.bottom, new Set(before.keys()));
+  yield* down(x, edge, column.bottom, new Set(before.keys()));
 }
 // The block the reader reads in a reading region, or with none given in the page outside
 // the regions that bound themselves, of those `within` an element where one is given: the

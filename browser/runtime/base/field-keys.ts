@@ -112,6 +112,20 @@ export const KeepChromeKeys = Mount.make("KeepChromeKeys", {}, (node: HTMLElemen
  *  editor prevents keys, such as ↑ on an empty reply, that Leaf still answers. */
 export function keepFieldKeys(host: HTMLElement) {
   const search = isHTML(host, "input");
+  // A key still held from the press that brought the user here, as `c` opens a comment,
+  // repeats as no words of theirs.
+  let begun = "";
+  host.addEventListener("focusin", () => (begun = ""));
+  host.addEventListener(
+    "keydown",
+    (event) => {
+      if (!event.repeat) begun = event.code;
+      if (begun === event.code) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    },
+    { capture: true },
+  );
   for (const type of ["keydown", "keypress", "keyup"] as const)
     host.addEventListener(type, (event) => {
       if (type === "keydown") {

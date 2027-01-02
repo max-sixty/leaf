@@ -14,7 +14,7 @@
    press and a dismissal. */
 import type { Html } from "/vendor/effect-ui.js";
 import { readAtom } from "../base/state-atom.js";
-import { actionPress } from "../lib/controls.js";
+import { buttonView } from "../lib/controls.js";
 import { timeOfDay } from "../state/clock.js";
 import { PresentCopy } from "../transport/copy-control.js";
 import { actionName } from "../shared/symbols.js";
@@ -45,7 +45,7 @@ const errorView = <Msg>(
         .attr("aria-hidden", "true")
         .children(h.b.children(row.message), h.span.class("lf-fp-note").children(at)),
       press
-        ? actionPress(
+        ? buttonView(
             h,
             "word",
             "lf-fp-error-press",
@@ -60,7 +60,7 @@ const errorView = <Msg>(
           )
         : null,
       copies
-        ? actionPress(
+        ? buttonView(
             h,
             "symbol",
             "lf-fp-error-copy",
@@ -75,7 +75,7 @@ const errorView = <Msg>(
               ),
           )
         : null,
-      actionPress(
+      buttonView(
         h,
         "symbol",
         "lf-fp-dismiss",

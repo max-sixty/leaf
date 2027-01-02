@@ -310,8 +310,8 @@ export function wordRuns(
   return { runs, painted };
 }
 
-// The smallest size the drawing idiom sets its labels at, in viewBox units
-// (`--lf-drawing-small-size`). A reading carries the threshold, which its finding states.
+// The smallest size, in viewBox units, that a figure sets words meant to be read at. A
+// reading carries the threshold, which its finding states.
 const SHRUNK_LABEL_THRESHOLD_PX = 10;
 // A label counts as shrunk only when scaled below 85% of its authored font-size.
 const SHRUNK_LABEL_MAX_SCALE = 0.85;

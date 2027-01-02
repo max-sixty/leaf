@@ -51,8 +51,8 @@
  *
  * A revision can fold what the user points at or has focus on, which the line at the edge
  * says nothing of. So a revision also takes that passage (`pointedPassage`), and where it
- * folds it, opens it and keeps it as their place, unless it is in a question that has ended
- * (features/version-continuity.js, `restoreThroughRevision`). Otherwise the place above
+ * folds it, opens it and keeps it as their place, but for a control they have just answered a
+ * question with (features/version-continuity.js, `restoreThroughRevision`). Otherwise the place above
  * stands and opens nothing: where its line is folded away, the fold stands for it.
  *
  * `capturePlace` reads one, of the page or of a reading region, and `restorePlace` returns
@@ -938,7 +938,7 @@ export function pointedPassage(page: ReadingPlace | null): ReadingPlace | null {
   const column = band && columnIn(null, body);
   if (!page || !band || !column) return null;
   const point = pointsInPage();
-  const held = point ? null : focusInSight();
+  const held = recentPlaceInput() === "focus" ? focusInSight() : null;
   const mark = held && (subjectOf(held) ?? held);
   const at = mark
     ? placeHolder(mark)

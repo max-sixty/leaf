@@ -108,7 +108,6 @@ import { foldedWidgetsAtom } from "../state/widget-reading.js";
 import { DocumentLayout } from "../readings/content-layout.js";
 import { elementById, leafSurface, pageDocument } from "../readings/passages.js";
 import { sameControl } from "../readings/control-name.js";
-import { pointedPassage } from "../readings/reading-place.js";
 import { recentPlaceInput, underPointer } from "../readings/user-place.js";
 import {
   captureCarry,
@@ -969,8 +968,7 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
         ): Install {
           latestAsked.set(false);
           const currentIntent = retainUserIntent();
-          const captured = continuity.captureView();
-          const view = { ...captured, pointed: pointedPassage(captured.page) };
+          const view = continuity.captureThroughRevision();
           const editingContinuity = continuity.captureEditingContinuity();
           const live = pageDocument();
           const outgoing = shown();

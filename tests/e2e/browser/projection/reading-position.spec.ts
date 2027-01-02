@@ -1115,35 +1115,36 @@ const threeQuestions = (settled = "") =>
     ).join("") + '<div style="height: 1400px"></div>',
   );
 
-for (const answered of [true, false])
+for (const { name, answers, reads } of [
+  { name: "left on the pick", answers: true, reads: false },
+  { name: "moved on to another option", answers: true, reads: true },
+  { name: "on an option, unanswered", answers: false, reads: true },
+])
   test(
-    `a version that settles the question under the pointer leaves it folded (${answered ? "answered" : "not answered"})`,
+    `a version that settles a question ${reads ? "keeps what the pointer rests on open" : "folds it"} (${name})`,
     { tag: ["@firefox", "@webkit"] },
     async ({ page, serve }) => {
       const served = await serve(threeQuestions());
       await openPage(page, served.baseUrl);
       await resized(page, 1000, 800);
-      if (answered)
-        for (const subject of SUBJECTS)
-          await sending(page, `the ${subject}`, () =>
-            page.locator(`#${subject}-2 strong`).click(),
-          );
-      await page.locator("#meal-3 p").first().hover();
-      await scrollSettled(page);
+      if (answers)
+        await sending(page, "the meal", () => page.locator("#meal-2 strong").click());
+      const read = page.locator("#meal-3 p").first();
+      if (reads) await read.hover();
+      const before = (await read.boundingBox())!.y;
       await served.publish(2, threeQuestions(" settled"), "settle the three questions");
       await waitForRevision(page, 2);
       await rendered(page);
-      const rows = page.locator(".lf-settled");
-      const folded = async () => {
-        await expect(rows).toHaveCount(3);
-        for (const row of await rows.all())
-          await expect(row).toHaveAttribute("aria-expanded", "false");
-      };
-      await folded();
-      if (answered) await expect(rows.nth(1)).toHaveText("Settled: meal 2");
-      await page.reload();
-      await waitUntilReady(page);
-      await folded();
+      const row = page.locator("#meal .lf-settled");
+      await expect(row).toHaveAttribute("aria-expanded", String(reads));
+      await expect(page.locator('.lf-settled[aria-expanded="true"]')).toHaveCount(
+        Number(reads),
+      );
+      if (reads)
+        await expect
+          .poll(async () => Math.abs((await read.boundingBox())!.y - before))
+          .toBeLessThanOrEqual(4);
+      else await expect(row).toHaveText("Settled: meal 2");
     },
   );
 
@@ -1252,6 +1253,42 @@ for (const { name, was } of [
         .toBeLessThanOrEqual(4);
     },
   );
+
+test(
+  "a round stays folded for someone who pressed a button in it and scrolled on",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const before = `<h2>Section A</h2>${Array.from({ length: 30 }, (_, i) => `<p id="a-${i}">Section A, line ${i} of what it says.</p>`).join("")}`;
+    const round =
+      '<h2>Round 2</h2><button id="press" type="button">Show costs</button><p>What round 2 asks.</p>';
+    const served = await serve(review(`${before}${round}${roundsEnd}`));
+    await openPage(page, served.baseUrl);
+    await resized(page, 1000, 800);
+    const button = page.locator("#press");
+    await button.scrollIntoViewIfNeeded();
+    await page.mouse.move(4, 400);
+    await page.mouse.wheel(0, (await button.boundingBox())!.y - 300);
+    await expect.poll(async () => (await button.boundingBox())!.y).toBeLessThan(310);
+    await scrollSettled(page);
+    await button.click();
+    await page.mouse.wheel(0, -250);
+    await expect.poll(async () => (await button.boundingBox())!.y).toBeGreaterThan(540);
+    await scrollSettled(page);
+    const read = page.locator("#a-25");
+    const stood = (await read.boundingBox())!.y;
+    await served.publish(
+      2,
+      review(
+        `${before}<details id="round-2"><summary>Round 2</summary>${round}</details>${roundsEnd}`,
+      ),
+      "fold round 2",
+    );
+    await waitForRevision(page, 2);
+    await rendered(page);
+    await expect(page.locator("#round-2")).not.toHaveAttribute("open");
+    expect(Math.abs((await read.boundingBox())!.y - stood)).toBeLessThanOrEqual(1);
+  },
+);
 
 test(
   "a version that closes a section over selected words waits for the selection to end",

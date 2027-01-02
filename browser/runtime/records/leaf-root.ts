@@ -92,23 +92,18 @@ export function planRevision(
     const next = drawnByKey.get(drawn.src.key);
     return drawn.at === element ? next !== undefined : next === drawn.src;
   };
-  // Whether the revision settles a question `node` stands in: a widget over it asks
-  // and won't as the revision writes it. Settled, a widget drops the
-  // fields that took its answer.
-  const settles = (node: Node) => {
+  // Whether the revision takes `node` from the user where it stands, by what it writes on
+  // something over it: it settles a question, whose widget then drops the fields that took
+  // its answer, or closes a disclosure.
+  const shuts = (node: Node) => {
     for (let at: Node | null = node; at; at = composedParentNode(at)) {
       const src = drawnFrom(at);
-      const next = src && registry[src.tag]?.question && drawnByKey.get(src.key);
-      if (next && stillAsks(src.attrs) && !stillAsks(next.attrs)) return true;
-    }
-    return false;
-  };
-  // Whether the revision closes a disclosure over `node`, which hides it where it stands.
-  const closes = (node: Node) => {
-    for (let at: Node | null = node; at; at = composedParentNode(at)) {
-      const src = drawnFrom(at);
-      const next = src?.tag === "details" && drawnByKey.get(src.key);
-      if (next && "open" in src.attrs && !("open" in next.attrs)) return true;
+      const next = src && drawnByKey.get(src.key);
+      if (!next) continue;
+      if (registry[src.tag]?.question && stillAsks(src.attrs) && !stillAsks(next.attrs))
+        return true;
+      if (src.tag === "details" && "open" in src.attrs && !("open" in next.attrs))
+        return true;
     }
     return false;
   };
@@ -121,7 +116,7 @@ export function planRevision(
     if (!node?.isConnected) return false;
     const drawn = drawnOver(node);
     if (!drawn) return true;
-    if (settles(node) || closes(node)) return false;
+    if (shuts(node)) return false;
     const { at, src } = drawn;
     const next = drawnByKey.get(src.key);
     if (next === src) return true;

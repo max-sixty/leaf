@@ -52,7 +52,12 @@ import { syncScheduler, unhandledRunner } from "../base/effect-runtime.js";
 import { nativeModalAdmits } from "../dom/layer-stack.js";
 import { afterSettling, preparingAtom } from "../base/rendering.js";
 import { drawLater, setScroll, watchScrollEnds } from "../dom/arrivals.js";
-import { focusDestination, focused, onLocationChange } from "../dom/focus.js";
+import {
+  focusDestination,
+  focused,
+  keysStartAt,
+  onLocationChange,
+} from "../dom/focus.js";
 import { seenRect } from "../dom/geometry.js";
 import { inputCount, onUserInput } from "../dom/user-inputs.js";
 import {
@@ -94,7 +99,7 @@ import {
   inPage,
   pageDocument,
 } from "../readings/passages.js";
-import { bringBackSurfaceOf } from "../readings/off-flow.js";
+import { bringBackSurfaceOf, subjectOf } from "../readings/off-flow.js";
 import { deferredArrival } from "../readings/presentation.js";
 import {
   capturePlace,
@@ -105,6 +110,7 @@ import {
   passageUndrawn,
   placeNode,
   placeOffset,
+  pointedPassage,
   rawOffsetFits,
   readingBlock,
   restorePlace,
@@ -130,7 +136,7 @@ import type {
   RegionShift,
 } from "../readings/reading-regions.js";
 import { inputScroller } from "../readings/scroll-containers.js";
-import { focusPlace } from "../readings/user-place.js";
+import { focusPlace, recentPlaceInput, underPointer } from "../readings/user-place.js";
 import { fieldFor, keepTyped, restoreCarry } from "../records/form-preservation.js";
 import type { CarryRecord, TypedWords } from "../records/form-preservation.js";
 import { keepOnPage } from "../records/draft-resume.js";
@@ -399,19 +405,36 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
     });
   }
 
+  // The view a revision restores, with the passage the user is at, and whether what they
+  // are at is the control they last pressed, as where their pointer still rests on Send.
+  function captureThroughRevision() {
+    const view = captureView();
+    const pressed = get(keysStartAt);
+    const control = recentPlaceInput() === "focus" ? pressed : underPointer();
+    return {
+      ...view,
+      pointed: pointedPassage(view.page),
+      onPressed: Boolean(
+        control && pressed && isWithin(pressed, control) && !subjectOf(pressed),
+      ),
+    };
+  }
+
   // A revision can fold the passage the user is at, as a review's next round folds the one
-  // before it. It opens where they are, with the control they were on, unless it is in a
-  // question that has ended, which folds to its outcome (the maintainer's pick, answered or
-  // not). The line at the window's top says only where the page stands, so it opens
-  // nothing: a round of work that is over would open again in front of them.
+  // before it. It opens where they are, with the control they were on, unless that is the
+  // control they last pressed, in a question that has now ended: they are waiting for its
+  // outcome, which its fold names. The line at the window's top says only where the page
+  // stands, so it opens nothing: a round of work that is over would open again in front of
+  // them.
   async function restoreThroughRevision(
-    { pointed, ...view }: CapturedView & { pointed: ReadingPlace | null },
+    { pointed, onPressed, ...view }: ReturnType<typeof captureThroughRevision>,
     currentIntent: UserIntent,
     restoreFocus: () => void,
   ) {
     const folded = pointed && foldedPassage(pointed);
-    if (!folded || questionAt(get, folded.widget ?? folded.words)?.state === "ended")
-      return restoreView(view, currentIntent);
+    const ended = () =>
+      questionAt(get, folded!.widget ?? folded!.words)?.state === "ended";
+    if (!folded || (onPressed && ended())) return restoreView(view, currentIntent);
     const reading = { ...view, page: pointed };
     const shown = folded.words && reveal(folded.words, currentIntent);
     currentIntent.handoff(restoreFocus);
@@ -1350,6 +1373,7 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
   return {
     departing,
     captureView,
+    captureThroughRevision,
     restoreThroughRevision,
     releaseHolds: () => holds.clear(),
     captureEditingContinuity,

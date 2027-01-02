@@ -16,7 +16,7 @@
  */
 import { Effect, Path } from "effect";
 import { authoredRoots } from "../../records/activation";
-import { canonicalPath, REVISIONS_DIR } from "../../storage/files";
+import { canonicalPath, expandHome, REVISIONS_DIR } from "../../storage/files";
 import { skillTools } from "./skill-tools";
 import type { HookPayload } from "./types";
 
@@ -95,6 +95,13 @@ export const permissionAnswer = Effect.fn("permissionAnswer")(function* (
         file.startsWith(companions + pathService.sep) ||
         (payload.tool_name === "Read" && file.startsWith(revisions + pathService.sep)),
     );
+    // The skill's own files, which Claude reads again after `/clear`, and its pictures.
+    for (const { toolName, ruleContent } of rules) {
+      if (toolName !== "Read" || payload.tool_name !== "Read") continue;
+      const listed = ruleContent.replace(/^\/\//, "/").replace(/\*\*$/, "");
+      const folder = yield* canonicalPath(expandHome(listed, pathService));
+      own ||= file.startsWith(folder + pathService.sep);
+    }
   }
   if (!own) return undefined;
 

@@ -1,6 +1,7 @@
 import { assert, it } from "@effect/vitest";
 import { Effect } from "effect";
 import { writeFile } from "../../platform/fs-test-helpers";
+import { pluginRoot } from "../../storage/files";
 import { agentWorkspaceLayer, Workspace } from "../test-helpers";
 import { permissionAnswer } from "./permission-answer";
 
@@ -82,6 +83,11 @@ it.layer(agentWorkspaceLayer({ prefix: "leaf-permission-answer-" }))(
           const file_path = path.join(page, file);
           assert.strictEqual(yield* allowed(tool, { file_path }), own, file);
         }
+
+        const skill = path.join(yield* pluginRoot(), "skills/leaf");
+        const reference = { file_path: path.join(skill, "references/threads.md") };
+        assert.isTrue(yield* allowed("Read", reference));
+        assert.isFalse(yield* allowed("Edit", reference));
 
         // A rule or a hook of the user's own asks, or a mode of its own.
         const command = "leaf page list";

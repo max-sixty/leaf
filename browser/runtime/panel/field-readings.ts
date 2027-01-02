@@ -45,31 +45,27 @@
  *   its walk would take the user anywhere (to a stop where they are on none, or to
  *   another, since on a walk's only stop its press leaves them where they are; field.ts,
  *   `pagePress`); else a quiet `commentPress` hint naming the ringed target `c` would
- *   open a box on (`Comment on <target>… c` / `Reply… c`, `targetCommentHint`) when keys
- *   are advertised; else Comment… and its key. The user chose Questions alone at rest over
+ *   open a box on (`Comment on <target>… c` / `Reply… c`, `targetCommentHint`) while `c`
+ *   shows; else Comment… and its key. The user chose Questions alone at rest over
  *   Next thread, which an active `t` walk and a Resolve's notice still offer. In a
  *   thread, in a mode its Close; else the thread's own press (Reopen and R on a resolved
  *   thread), else Reply… and its key, after whose turn it is or a notice's words;
  * - "none": nothing.
  *
  * External actions (`BoxPress` without `hint: true`) render as framed pointer controls
- * (`data-lf-control`). On every surface, a press stands only while one of its keys would
- * run from where focus sits right now (`pressesOf`, as the dispatcher reads it), and
- * otherwise the end clears (`stands`): a caret in a text box, a type-ahead widget, or a
- * modal clears the field end, and Send or Escape returning
- * focus restores it (`records/thread/landing.ts`). A press that acts the same wherever
- * the user stands (`anywhere`) stands even so, as its word alone: Open latest, which a
- * newer revision held out by the words in a box waits on, and a walk's press until the
- * user's next key, since a mouse's press of it can put the caret in a reply. Key caps paint only when the surface
- * advertises keys (`advertisesKeys`), so on touchscreens and unfocused windows the framed
- * control stays clickable without a key cap while focus sits between actions, and stays
- * hidden across window blur while the caret sits in a box. Self-entry strings
+ * (`data-lf-control`), which stand while pressing them does something
+ * (field.ts, `pressActs`), wherever focus is. One wears its key only
+ * while the key would run from there (`pressesOf`, as the dispatcher reads it) and the
+ * surface advertises keys (`advertisesKeys`), so it stands as its word alone on a
+ * touchscreen, in an unfocused window, while the caret is in a text box, and where the
+ * user turned quick keyboard shortcuts off. Self-entry strings
  * (`Comment… [c]`, `Reply… [c]`, `[⌘↩]`) and duplicate mode exits (`Close [esc]` beside
- * `✕`, marked `hint: true`) stay quiet placeholder/key hints shown only when keys are
- * advertised, since clicking the field or `✕` already performs them. Under a finger the
+ * `✕`, marked `hint: true`) stay quiet placeholder/key hints shown only with their key,
+ * since clicking the field or `✕` already performs them. Under a finger, or with quick
+ * keyboard shortcuts off (dom/keyboard/shown-keys.ts, `NamesByWord`), the
  * status is still followed by `Comment…`, without its key.
  *
- * Under a finger an open thread's field says at rest the words it says once tapped
+ * There an open thread's field says at rest the words it says once tapped
  * (`turn`): Reply…, or Reply to reopen… on a resolved thread, as a card's reply box
  * does. The user chose this over a field that showed a finger only a rule above blank
  * space until tapped. The page's field says Comment on before selected words the same way.
@@ -115,7 +111,6 @@ export type BoxPress = {
   word: string;
   keys: readonly string[];
   hint?: boolean;
-  anywhere?: boolean;
   tone?: "user" | "thread";
 } & ({ run: () => unknown } | { reopens: true });
 
@@ -126,8 +121,8 @@ type End = "key" | "comment" | "moment" | "none";
 export type FieldFacts = {
   /** whether the field is an open thread's reply box */
   thread: boolean;
-  /** whether the field is shown keys, which a finger is not
-   * (dom/keyboard/bindings.js, `advertisesKeys`) */
+  /** whether the field shows the key that enters it, which it doesn't to a finger or with
+   * quick keyboard shortcuts off */
   keys: boolean;
   /** whether the user writes in the field: focus in it, or a
    * dictation running there (records/comment-field.js, `writesIn`) */
@@ -346,21 +341,20 @@ function endOf(
   words: readonly WordPart[],
 ): BoxPress | string | null {
   const own = reading.press?.(f);
-  if (own) return stands(own);
+  if (own) return own;
   const kind = typeof reading.end === "function" ? reading.end(f) : reading.end;
   if (kind === "none") return null;
   if (kind === "comment") return f.keys ? COMMENT_HINT : "";
   if (kind === "moment" && !f.thread) {
-    const walk = stands(f.walkPress());
+    const walk = f.walkPress();
     if (walk) return walk;
   }
-  // A finger has the mode's ✕, so its end says that the field takes words.
-  const close = f.still && f.keys && stands(f.close());
+  const close = f.still && f.close();
   if (close) return close;
   if (kind === "key") return "";
   if (f.thread) {
     const reopen = f.threadPress?.();
-    if (reopen) return stands(reopen);
+    if (reopen) return reopen;
     return f.keys ? wordsText(f.destination()) : "";
   }
   // A notice passes in a moment, and under a finger keeps the whole line.
@@ -369,13 +363,8 @@ function endOf(
     wordsText(words) &&
     (f.keys || reading.says === "status");
   return (
-    (!f.still && stands(f.pagePress())) ||
-    (!f.still && stands(f.commentPress?.())) ||
+    (!f.still && f.pagePress()) ||
+    (!f.still && f.commentPress?.()) ||
     (says ? COMMENT_HINT : "")
   );
 }
-
-/** A press that stands at the field's end (the header): one a key of its would make from
- *  where focus sits now, or one that acts the same from anywhere; else nothing. */
-const stands = (press: BoxPress | null | undefined) =>
-  press && (press.keys.length > 0 || press.anywhere) ? press : null;

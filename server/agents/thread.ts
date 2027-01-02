@@ -125,7 +125,7 @@ export const threadQuestions = (
   return asked;
 };
 
-type ThreadError =
+export type ThreadError =
   | RefusedError
   | DeliveryRefusedError
   | OwedAnswerError

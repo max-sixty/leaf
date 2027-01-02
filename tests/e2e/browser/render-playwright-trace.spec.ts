@@ -863,7 +863,6 @@ test("a recording shows what plays it, and keeps the rest behind its ⋯", async
     const phone = await openNewPage(browser, url, {
       viewport: { width: 390, height: 844 },
       hasTouch: true,
-      isMobile: true,
     });
     const held = phone.locator("lf-trace");
     await expect(loc(held, "toolbar").getByRole("button")).toHaveCount(5);
@@ -882,6 +881,42 @@ test("a recording shows what plays it, and keeps the rest behind its ⋯", async
     expect(open.x + open.width).toBeLessThanOrEqual(390);
     expect(await rootOverflow(phone)).toBe(0);
   });
+});
+
+test("the picture keeps its box whether or not its capture has a caption", async ({
+  page,
+  serve,
+}) => {
+  await openPage(page, (await serveGallery(serve)).url);
+  const widget = page.locator("lf-trace");
+  const caption = loc(widget, "caption");
+  for (const [width, height] of [
+    [1280, 900],
+    [390, 844],
+  ] as const) {
+    await resized(page, width, height);
+    await timelineOf(widget).press("Home");
+    await expect(caption).toHaveText(
+      /^Image from .+ · Captured frame · First capture after this point$/,
+    );
+    await rendered(page);
+    const image = loc(widget, "image-viewport");
+    const size = async () => {
+      const { width, height } = await boxOf(image);
+      return { width, height };
+    };
+    const stands = await size();
+    await momentRow(widget, "Documentation reviewed").click();
+    await expect(caption).toHaveText("");
+    await rendered(page);
+    expect(await size()).toEqual(stands);
+    for (const words of ["Captured frame", ""]) {
+      await momentRow(widget, words ? "Last filmstrip image" : "API reviewed").click();
+      await expect(caption).toHaveText(words);
+      await rendered(page);
+      expect(await size()).toEqual(stands);
+    }
+  }
 });
 
 test("the timeline's ring stands clear of its heading", async ({ page, serve }) => {

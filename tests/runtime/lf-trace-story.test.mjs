@@ -575,40 +575,13 @@ test("an image away from the playhead says when it was taken", () =>
     s.send("DecodedPicture", { id: "i1", viewed: true });
     s.send("SeekedTimeline", { time: 900 });
     s.send("DecodedPicture", { id: "i3", viewed: true });
-    assert.equal(s.says("selection"), "Image from 0.310 s");
+    assert.equal(s.says("caption"), "Image from 0.310 s");
     s.send("SeekedTimeline", { time: 310 });
-    assert.equal(s.says("selection"), "");
+    assert.equal(s.says("caption"), "");
     s.send("PressedEnd", { end: "last" });
     s.send("DecodedPicture", { id: "i5", viewed: false });
     assert.equal(s.says("missing-image"), "Image couldn’t be loaded");
   }));
-
-test("a caption's row stands for the whole recording, or not at all", () => {
-  const rows = (/** @type {object} */ value) => {
-    /** @type {string[][]} */
-    const seen = [];
-    drawnStory(
-      (s) => {
-        s.send("PressedEnd", { end: "first" });
-        for (const { id } of recording.images) {
-          s.send("DecodedPicture", { id, viewed: true });
-          seen.push(s.drawn("caption").map(Locator.textOf));
-          s.send("Stepped", { delta: 1 });
-        }
-        s.send("PressedMoment", { index: 0 });
-        s.send("DecodedPicture", { id: "f1", viewed: true });
-        seen.push(s.drawn("caption").map(Locator.textOf));
-      },
-      { value: read(value), children: [bookmark({ target: image("f1") })] },
-    );
-    return seen;
-  };
-  assert.deepEqual(rows(recording).flat(), []);
-  const framed = rows({ ...recording, images: [...recording.images, frame] });
-  assert.ok(framed.every((row) => row.length === 1));
-  assert.deepEqual(framed[0], [""]);
-  assert.deepEqual(framed.at(-1), ["Captured frame"]);
-});
 
 test("moments number in time order across pages, and a page lists its own", () => {
   const pages = [...recording.pages, { id: "other", stream: "s", pageId: "q" }];

@@ -74,29 +74,10 @@ lf-trace-bookmark {
   gap: var(--lf-sp-1);
   min-block-size: var(--lf-trace-control-row);
 }
-.lf-trace-position-row {
-  display: flex;
-  align-items: baseline;
-  gap: var(--lf-sp-2);
-  min-inline-size: 0;
-  flex: 1;
-}
 .lf-trace-position {
-  flex: none;
   font-variant-numeric: tabular-nums;
   font-weight: 600;
 }
-.lf-trace-selection,
-.lf-trace-caption {
-  min-inline-size: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.lf-trace-selection {
-  unicode-bidi: plaintext;
-}
-.lf-trace-selection,
 .lf-trace-option,
 .lf-trace-note,
 .lf-trace-scale,
@@ -469,6 +450,10 @@ lf-trace-bookmark {
 .lf-trace-caption {
   min-block-size: 1lh;
   margin: var(--lf-sp-2) 0 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  unicode-bidi: plaintext;
 }
 .lf-trace-viewer,
 .lf-trace-full-image {
@@ -578,15 +563,6 @@ lf-trace-bookmark {
 }
 
 @container (width <= 30rem) {
-  /* Its own line, since the time leaves it no room beside the controls. */
-  .lf-trace-position-row {
-    display: contents;
-  }
-  .lf-trace-selection {
-    flex-basis: 100%;
-    order: 1;
-    min-block-size: 1lh;
-  }
   .lf-trace-timeline {
     grid-template-columns: minmax(0, 1fr);
   }

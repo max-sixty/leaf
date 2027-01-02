@@ -7,9 +7,10 @@
  * the image on screen would trail it by MAX_LAG. The image names and points at an input
  * from its Action checkpoint until its call has ended and INPUT_HOLD has passed; named
  * any sooner, it read as an input already sent. Each fact of where the playhead stands
- * has one label at rest, and on a phone the moments stand right under the image and its
- * caption. The toolbar holds only what plays the recording; Recording options holds its
- * speed, both zooms and the links out.
+ * has one label at rest. Everything said about the image stands in one line under it,
+ * which keeps its height without words so that a step never resizes the image, and on a
+ * phone the moments come next. The toolbar holds only what plays the recording;
+ * Recording options holds its speed, both zooms and the links out.
  *
  * The tab keeps how the user looks at the recording. A new archive starts it over, less
  * its pace and the moment a comparison paired. */
@@ -888,7 +889,7 @@ function drawOptions(
 function drawToolbar(drawing: Drawing) {
   const { h, model, stand, readonly } = drawing;
   const optionsId = h.id("options");
-  const { scope, time, displayed } = stand;
+  const { scope, time } = stand;
   const view = windowOf(scope, model);
   const has = scope.points.length;
   const { playing } = model;
@@ -903,7 +904,6 @@ function drawToolbar(drawing: Drawing) {
   const whole = view.zoom > 1 ? Message.PressedWhole() : null;
   const event = (delta: -1 | 1) =>
     stopBeside(stand, delta) ? Message.SteppedEvent({ delta }) : null;
-  const elsewhere = displayed && Math.abs(time - displayed.time) >= 0.5;
   const bar = h.div
     .class("lf-trace-toolbar")
     .attr("dir", "ltr")
@@ -917,16 +917,10 @@ function drawToolbar(drawing: Drawing) {
         press(h, "Previous capture", "previous", back, { readonly }),
         press(h, "Next capture", "next", on, { readonly }),
       ),
-      h.div.class("lf-trace-position-row").children(
-        h.span
-          .class("lf-trace-position")
-          .attr("style", `min-inline-size: ${clock(view.duration).length}ch`)
-          .children(has ? clock(time) : "No recorded points"),
-        h.span
-          .class("lf-trace-selection")
-          .onMount(TitleWhereCut({}))
-          .children(elsewhere ? `Image from ${clock(displayed.time)}` : ""),
-      ),
+      h.span
+        .class("lf-trace-position")
+        .attr("style", `min-inline-size: ${clock(view.duration).length}ch`)
+        .children(has ? clock(time) : "No recorded points"),
       actionPress(
         h,
         "symbol",
@@ -957,7 +951,7 @@ function drawToolbar(drawing: Drawing) {
 }
 
 function drawImage({ h, model, reading, stand, readonly, origin }: Drawing) {
-  const { scope, point, displayed, pending } = stand;
+  const { scope, point, time, displayed, pending } = stand;
   const { size } = scope;
   const { image } = model;
   const sent = inputAt(stand);
@@ -1047,7 +1041,7 @@ function drawImage({ h, model, reading, stand, readonly, origin }: Drawing) {
           ),
         ),
       ),
-    scope.captioned &&
+    size &&
       h.p
         .key("caption")
         .class("lf-trace-caption")
@@ -1055,6 +1049,8 @@ function drawImage({ h, model, reading, stand, readonly, origin }: Drawing) {
         .children(
           displayed &&
             joined([
+              Math.abs(time - displayed.time) >= 0.5 &&
+                `Image from ${clock(displayed.time)}`,
               reading.pageName(displayed.pageId),
               displayed.kind === "frame" && "Captured frame",
               point && displayed.time > point.time && "First capture after this point",

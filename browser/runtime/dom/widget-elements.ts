@@ -198,6 +198,18 @@ export function reveal(el: Element | null, mayReveal: () => boolean) {
   return { ready, pending };
 }
 
+/** Reveals `el`, then runs `go` while `intent` holds: at once, or where something has yet
+ *  to draw what the reveal opened, once it has. */
+export function revealThen(el: Element | null, intent: () => boolean, go: () => void) {
+  const { ready, pending } = reveal(el, intent);
+  const act = () => {
+    if (intent()) go();
+  };
+  if (pending) void ready.then(act, () => {});
+  else act();
+  return ready;
+}
+
 // A container that takes a gesture on its whole box has to tell one aimed at itself from
 // one aimed at what it holds or what holds it. This is the second: the nearest thing
 // between `node` and `container` that has a use for the gesture, else a press around the
@@ -282,16 +294,19 @@ export function worksInside(
 // Whether a container holds words of its own to press: some that stand in no picture, in
 // nothing that works, and in no disclosure, whose words the user may have yet to open.
 const hasOwnWords = (container: Element) => {
-  const texts = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
+  const texts = document.createTreeWalker(
+    container,
+    NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT,
+    (node) =>
+      !isElement(node)
+        ? NodeFilter.FILTER_ACCEPT
+        : node.matches(`details, ${PICTURES}`)
+          ? NodeFilter.FILTER_REJECT
+          : NodeFilter.FILTER_SKIP,
+  );
   while (texts.nextNode()) {
-    const parent = texts.currentNode.parentElement!;
-    const fold = parent.closest("details");
-    if (
-      texts.currentNode.nodeValue!.trim() &&
-      !(fold && fold !== container && container.contains(fold)) &&
-      !worksInside(parent, container)
-    )
-      return true;
+    const { nodeValue, parentElement } = texts.currentNode;
+    if (nodeValue!.trim() && !worksInside(parentElement!, container)) return true;
   }
   return false;
 };

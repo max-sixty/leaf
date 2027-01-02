@@ -52,6 +52,8 @@ import { KEY_SCOPE } from "./dom/keyboard/key-location.js";
 import type { KeyRow, KeyScope } from "./dom/keyboard/key-reading.js";
 import { KeyScopeRows } from "./dom/keyboard/key-scopes.js";
 import { ScopeKeys, type ScopeKeysParts } from "./dom/keyboard/shown-keys.js";
+import { retainUserIntent } from "./dom/user-intent.js";
+import { revealThen } from "./dom/widget-elements.js";
 import { AnswerDigits } from "./host/answer-digits.js";
 import type { InputReading as Reading } from "./host/data.js";
 import {
@@ -132,7 +134,7 @@ export { frameFor } from "./dom/arrivals.js";
 export { readAtom } from "./base/state-atom.js";
 export { mountShadowRoot } from "./shadow-root.js";
 export { heldSecret, onUserInput } from "./dom/user-inputs.js";
-export { retainUserIntent } from "./dom/user-intent.js";
+export { retainUserIntent };
 export { langForPath } from "./state/registry.js";
 // `replaceEntry(url)`: renames the entry the user is on to `url`, keeping where they were
 // on it, as a widget that names what it shows in the address does (Fleet's `?page=`).
@@ -227,6 +229,12 @@ export const highlightCode = (root: Document | DocumentFragment | Element) =>
     documentCapability("reportPageError")(err, context),
   );
 export { aimedAt } from "./dom/widget-elements.js";
+/** Open what holds `element` closed, such as a fold or a tab, as Leaf's own travel does,
+ *  then run `go`: at once, or where a widget has yet to draw what it opened, once it has,
+ *  unless the user has done something else by then. */
+export function reveal(element: Element, go: () => void) {
+  void revealThen(element, retainUserIntent(), go);
+}
 // The CodeMirror view class Leaf's own editors use, built over the CodeMirror module
 // the caller imported, so CodeMirror stays off a page's opening; the runtime loads it once
 // the page has presented.
@@ -405,9 +413,8 @@ export type RenderedRow<Msg> = {
    *  (lib/keys.ts, `answerDigits`), which gives it wherever the
    *  user is in the question, the widget's thread and Questions' card included
    *  (state/work/source.ts, `questionScope`). Its own `keys` work where the view's `scope`
-   *  stands. `"aside"` is one the widget adds beside the author's, as "Something else"
-   *  is, so it says nothing of whether they are amounts. */
-  readonly answer?: boolean | "aside" | undefined;
+   *  stands. */
+  readonly answer?: boolean | undefined;
 };
 
 /** A widget's keys: the heading `?` lists them under, and its commands. `at: "host"` puts
@@ -541,15 +548,7 @@ export function withKeys<
         asks &&
           AnswerDigits(h, {
             key: "digits",
-            props: {
-              id: asks,
-              of: name,
-              title,
-              answers: answers.map((row) => ({
-                ...keyRow(row),
-                aside: row.answer === "aside",
-              })),
-            },
+            props: { id: asks, of: name, title, answers: answers.map(keyRow) },
             onEmit: pressed,
           }),
         question && HostKeyScope(h, { key: "question", props: { keyScope: question } }),

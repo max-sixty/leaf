@@ -56,7 +56,7 @@ import {
 import type { LfOptions } from "../registry.js";
 import { buttonView, controlAttributes } from "/runtime/lib/controls.js";
 import { setAttrIfChanged } from "/runtime/lib/dom-diff.js";
-import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
+import { keepsFocus, listenEvents, noop } from "/runtime/lib/effect-helpers.js";
 import { addressableWord } from "/runtime/lib/element-label.js";
 import {
   inlineFromHtml,
@@ -473,7 +473,7 @@ const groupKeys = (
         ? [
             {
               id: "option.write",
-              answer: "aside" as const,
+              answer: true,
               title: ELSE,
               description: joinInline(ownWords(props).map(ownName), ", "),
               when: choosing,
@@ -486,7 +486,7 @@ const groupKeys = (
         ? [
             {
               id: "option.done",
-              answer: "aside" as const,
+              answer: true,
               title: "Done",
               when: available(props.state),
               message: OptionsMessage.PressedDone(),
@@ -925,6 +925,7 @@ export const Options = Html.component({
                       .key("circle")
                       .attr("part", "circle")
                       .attr("aria-hidden", "true")
+                      .on("mousedown", () => undefined, keepsFocus)
                       .on("click", OptionsMessage.Sent()),
                   )
               : null,
@@ -1050,6 +1051,15 @@ const ShowChoice = Mount.makeStream(
           if (!aimed) return;
           const picks = aimed === option || aimed === markOf(option);
           setAttrIfChanged(option, "data-lf-over", picks ? "press" : "other");
+        },
+        { signal },
+      );
+      host.addEventListener(
+        "pointerout",
+        ({ target, relatedTarget }) => {
+          const option = target instanceof Element ? target.closest("lf-option") : null;
+          if (option && !option.contains(relatedTarget as Node | null))
+            setAttrIfChanged(option, "data-lf-over", null);
         },
         { signal },
       );

@@ -16,7 +16,7 @@ import {
   ThreadMark,
 } from "/runtime/leaf.js";
 import { controlAttributes } from "/runtime/lib/controls.js";
-import { observeSize } from "/runtime/lib/effect-helpers.js";
+import { nextPass, observeSize } from "/runtime/lib/effect-helpers.js";
 import { openingTitle } from "/runtime/lib/element-title.js";
 
 // Hidden elements keep their slot as `""` so a hidden child ahead of a heading still
@@ -51,12 +51,13 @@ export const WatchHeading = Mount.makeStream(
         if (["absolute", "fixed"].includes(getComputedStyle(at).position)) return false;
       return true;
     };
-    return Stream.concat(
-      Stream.succeed(undefined),
-      observeSize(group, { box: "border-box" }),
-    ).pipe(
+    return observeSize(group).pipe(
       Stream.filter(() => group.checkVisibility()),
-      Stream.map(() => Message.HeadingStood({ inFlow: inFlow() })),
+      Stream.map(inFlow),
+      Stream.changes,
+      // Taking the button away resizes the group, which its own observer's pass can't take.
+      Stream.tap(() => nextPass),
+      Stream.map((inFlow) => Message.HeadingStood({ inFlow })),
     );
   },
 );
@@ -68,10 +69,7 @@ export const Group = Html.component({
   message: Message,
 }).make({
   init: () => ({ inFlow: true }),
-  update: {
-    HeadingStood: ($, { inFlow }) =>
-      inFlow === $.model.inFlow ? $ : $.set({ inFlow }),
-  },
+  update: { HeadingStood: ($, { inFlow }) => $.set({ inFlow }) },
   view: (h, { inFlow }) => {
     const children = h.props.children ?? [];
     const heading = openingHeading(children);

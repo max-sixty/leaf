@@ -24,9 +24,7 @@ import { pageQueryAll } from "../readings/passages.js";
 import { questionScope } from "../state/work/source.js";
 import { Announce } from "./leaf-services.js";
 
-const Answers = Schema.Array(
-  Schema.Struct({ ...KeyRow.fields, aside: Schema.optional(Schema.Boolean) }),
-);
+const Answers = Schema.Array(KeyRow);
 
 const Digits = Schema.Record(Schema.String, Schema.String);
 
@@ -153,7 +151,7 @@ export const AnswerDigits = Html.component({
   },
   view: (h, { digits }) => {
     const { id, of, title, answers } = h.props;
-    const rows = answers.map(({ aside: _, ...answer }) => {
+    const rows = answers.map((answer) => {
       const digit = digits[answer.command];
       return { ...answer, keys: digit === undefined ? [] : [digit] };
     });

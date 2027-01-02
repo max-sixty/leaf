@@ -33,36 +33,50 @@ test("beside an answer named by a digit, no digit picks another number, and word
     );
 });
 
-test("where every answer begins with an amount, a digit picks that whole amount or nothing", () => {
-  const all = (/** @type {readonly (readonly [string, string])[]} */ ...rows) => {
-    const titles = rows.map(([title]) => title);
-    assert.deepEqual(
-      of(...titles),
-      rows.map(([, digit]) => digit),
-      titles.join(", "),
-    );
-  };
-  all(["½ tablet", ""], ["1 tablet", "1"], ["1½ tablets", ""], ["2 tablets", "2"]);
-  all(["1 ½ cups", ""], ["1/2 cup", ""], ["2.5 cups", ""], ["1 cup", "1"]);
-  all(["0.5 mg", ""], ["1.0 mg", "1"], ["1.5 mg", ""], ["2.0 mg", "2"]);
-  all(["3 nights", "3"], ["4 nights", "4"], ["10 nights", ""], ["1 000 nights", ""]);
-  all(["−1", ""], ["$1", "1"], ["5%", "5"], ["1 pack", ""]);
-  all(["2小时", "2"], ["4小时", "4"]);
-  all(["10 mg", ""], ["25 mg", ""], ["50 mg", ""]);
-  assert.deepEqual(
-    answerDigits([
-      { title: "½ tablet" },
-      { title: "1 tablet" },
-      { title: "Something else", aside: true },
-    ]),
-    [undefined, "1", undefined],
-  );
-  assert.deepEqual(answerDigits([{ title: "Something else", aside: true }]), ["1"]);
+test("an amount has the digit that names it or none, and words take what is left", () => {
+  for (const [titles, digits] of /** @type {const} */ ([
+    [
+      ["½ tablet", "1 tablet", "1½ tablets", "2 tablets", "Something else", "Done"],
+      ["", "1", "", "2", "3", "4"],
+    ],
+    [
+      ["2 tablets", "4 tablets", "As needed"],
+      ["2", "4", "5"],
+    ],
+    [
+      ["None", "1 tablet", "2 tablets"],
+      ["3", "1", "2"],
+    ],
+    [
+      ["1. Keep", "2. Change", "3. Remove"],
+      ["1", "2", "3"],
+    ],
+    [
+      ["1 ½ cups", "1/2 cup", "2.5 cups", "1 cup"],
+      ["", "", "", "1"],
+    ],
+    [
+      ["0.5 mg", "1.0 mg", "1.5 mg", "2.0 mg"],
+      ["", "1", "", "2"],
+    ],
+    [
+      ["−1", "$1", "5%", "1 000 nights"],
+      ["", "1", "5", ""],
+    ],
+    [
+      ["2小时", "4小时"],
+      ["2", "4"],
+    ],
+  ]))
+    assert.deepEqual(of(...titles), digits, titles.join(", "));
 });
 
-test("where an answer begins with no amount, digits go by place", () => {
+test("numbers that name no digit, and digits that name no amount, go by place", () => {
   for (const titles of [
+    ["10", "25", "50"],
+    ["10 mg", "25 mg", "50 mg"],
     ["Keep the 2 files separate", "Merge them", "Delete both"],
+    ["2 files stay", "Merge them", "Delete both"],
     ["React 18", "React 19", "Vue 3"],
     ["9 am", "10 am", "11 am"],
     ["7:30", "8:00", "9:15"],
@@ -70,8 +84,6 @@ test("where an answer begins with no amount, digits go by place", () => {
     ["2–4 weeks", "4-6 weeks", "6 to 8 weeks"],
     ["2FA", "4K", "3D"],
     ["v2", "v3", "v4"],
-    ["2-step sign-in", "3 steps", "4 steps"],
-    ["2 tablets", "4 tablets", "As needed"],
   ])
     assert.deepEqual(of(...titles), ["1", "2", "3"], titles.join(", "));
 });

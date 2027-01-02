@@ -6,6 +6,7 @@ import { ThreadCards } from "./_internal/browser/runtime/annotations/thread-widg
 import { SampleHost, SampleMountOptions } from "./_internal/browser/runtime/base/sample-protocol.js";
 import { focusDestination } from "./_internal/browser/runtime/dom/focus.js";
 import { ScopeKeysParts } from "./_internal/browser/runtime/dom/keyboard/shown-keys.js";
+import { retainUserIntent } from "./_internal/browser/runtime/dom/user-intent.js";
 import { InputReading as Reading } from "./_internal/browser/runtime/host/data.js";
 import { RecordAction, LeafServices, PressMark } from "./_internal/browser/runtime/host/leaf-services.js";
 import { Inline } from "./lib/inline.js";
@@ -32,7 +33,7 @@ export { frameFor } from "./_internal/browser/runtime/dom/arrivals.js";
 export { readAtom } from "./_internal/browser/runtime/base/state-atom.js";
 export { mountShadowRoot } from "./_internal/browser/runtime/shadow-root.js";
 export { heldSecret, onUserInput } from "./_internal/browser/runtime/dom/user-inputs.js";
-export { retainUserIntent } from "./_internal/browser/runtime/dom/user-intent.js";
+export { retainUserIntent };
 export { langForPath } from "./_internal/browser/runtime/state/registry.js";
 export declare const replaceEntry: (url?: string | URL | null | undefined, state?: unknown) => void;
 export { elementNamed as elementById } from "./_internal/browser/runtime/readings/anchor-resolution.js";
@@ -62,6 +63,10 @@ export declare function PresentCopy({ value, noun, }: {
 }): Mount.Issued<Component.Noop, never, HTMLButtonElement, Component.Noop>;
 export declare const highlightCode: (root: Document | DocumentFragment | Element) => Promise<() => void>;
 export { aimedAt } from "./_internal/browser/runtime/dom/widget-elements.js";
+/** Open what holds `element` closed, such as a fold or a tab, as Leaf's own travel does,
+ *  then run `go`: at once, or where a widget has yet to draw what it opened, once it has,
+ *  unless the user has done something else by then. */
+export declare function reveal(element: Element, go: () => void): void;
 export { leafEditorView } from "./_internal/browser/runtime/annotations/editor-view.js";
 export declare function mountSample(frame: HTMLIFrameElement, options: SampleMountOptions): Promise<SampleHost>;
 export { placeOf } from "./_internal/browser/runtime/records/current-target.js";
@@ -149,9 +154,8 @@ export type RenderedRow<Msg> = {
      *  (lib/keys.ts, `answerDigits`), which gives it wherever the
      *  user is in the question, the widget's thread and Questions' card included
      *  (state/work/source.ts, `questionScope`). Its own `keys` work where the view's `scope`
-     *  stands. `"aside"` is one the widget adds beside the author's, as "Something else"
-     *  is, so it says nothing of whether they are amounts. */
-    readonly answer?: boolean | "aside" | undefined;
+     *  stands. */
+    readonly answer?: boolean | undefined;
 };
 /** A widget's keys: the heading `?` lists them under, and its commands. `at: "host"` puts
  *  them on the widget's own element, `<tag>`, so they work anywhere in the widget, its

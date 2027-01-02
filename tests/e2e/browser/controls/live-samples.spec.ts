@@ -1,7 +1,12 @@
 /** Live samples: inline interactive samples sharing parent state and undo,
  *  playground focus rings around sample frames, and annotation modes over live samples. */
 import type * as ControlsLiveSamples from "../../../in_page/controls_live_samples.ts";
-import { boxOf, openCaptureArea, openPanelThread, undo } from "../../harness/actions.ts";
+import {
+  boxOf,
+  openCaptureArea,
+  openPanelThread,
+  undo,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { currentLocationRing, tokenColor } from "../../harness/rings.ts";

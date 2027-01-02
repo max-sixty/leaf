@@ -24,7 +24,7 @@
    itself, it goes on from the seat the user last went to there, else from what they see.
 
    Experimental: change this freely. */
-import { Atom, Effect, Layer } from "/vendor/effect-ui.js";
+import { Atom, Effect, Layer } from "/vendor/effect.js";
 import { readAtom, weakFamily, type AtomRead } from "../base/state-atom.js";
 import { onLocationChange } from "../dom/focus.js";
 import { createQuestionArrival } from "../features/question-view.js";

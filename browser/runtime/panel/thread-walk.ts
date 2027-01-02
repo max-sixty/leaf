@@ -5,7 +5,7 @@
    A thread's stop opens the thread where it is read. A draft's opens where the draft is
    written, or its row in Threads where no box stands for it, with the user on that rather
    than in it, so the next `t` walks on and `c` or Enter acts on the draft. */
-import { Atom, AtomRegistry, Context, Effect, Layer } from "/vendor/effect-ui.js";
+import { Atom, AtomRegistry, Context, Effect, Layer } from "/vendor/effect.js";
 import type { AtomRead } from "../base/state-atom.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { byRenderedOrder } from "../shared/shadow-tree.js";

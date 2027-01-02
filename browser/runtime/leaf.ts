@@ -37,7 +37,7 @@ import {
   Renderer,
   Schema,
   Stream,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import type { ThreadCards } from "./annotations/thread-widgets.js";
 import {
   captureDocumentBoundary,

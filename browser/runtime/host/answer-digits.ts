@@ -18,7 +18,7 @@ import {
   Html,
   Schema,
   UiSchema,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { focusDestination } from "../dom/focus.js";
 import { placeBox } from "../dom/geometry.js";
 import { KeyRow } from "../dom/keyboard/key-reading.js";

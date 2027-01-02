@@ -730,18 +730,18 @@ export function placePins(
   };
   // The words the rows in each block are for (`passageBlock`, `runBlock`), read once a pass,
   // for the first pin there that finds no clear seat: the user is deciding on each of them.
+  let rowsIn: Map<Element | undefined, PinSeatingEntry[]> | undefined;
   const inBlock = new Map<Element, readonly Box[]>();
   const deciding = ({ read: { block, words } }: PinSeatingEntry): readonly Box[] => {
     if (!block) return words ?? [];
     let held = inBlock.get(block.node);
     if (!held) {
-      held = rows
-        .filter(({ read }) => read.block?.node === block.node)
-        .flatMap(({ read, dx = 0, dy = 0 }) =>
-          read.words
-            ? read.words.map((box) => shifted(box, dx, dy))
-            : partsOf(read.target),
-        );
+      rowsIn ??= Map.groupBy(rows, ({ read }) => read.block?.node);
+      held = (rowsIn.get(block.node) ?? []).flatMap(({ read, dx = 0, dy = 0 }) =>
+        read.words
+          ? read.words.map((box) => shifted(box, dx, dy))
+          : partsOf(read.target),
+      );
       inBlock.set(block.node, held);
     }
     return held;

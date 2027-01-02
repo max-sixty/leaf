@@ -29,7 +29,7 @@ import { sourceStamp } from "../records/activation";
 import { readEvents } from "../records/events";
 import { openWatchFeed } from "../serving/page-inputs";
 import { PageServices } from "../serving/service-record";
-import { settingsPath } from "../source/layer";
+import { settingsPath, userInstructions } from "../source/layer";
 import { RevisionCache } from "../source/revisions";
 import {
   EVENTS_FILE,
@@ -245,19 +245,15 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
             "isn't in context, and reread any of the skill's `references/` files or " +
             "`leaf page reference` your work needs (a compaction or a clear drops those).";
           // Malformed config.toml must not block compaction skill reload.
-          const settings = yield* pageServices
-            .readSettings()
-            .pipe(Effect.catchTag("RefusedError", () => Effect.undefined));
-          if (
-            settings !== undefined &&
-            settings.instructions !== undefined &&
-            settings.instructions.trim().length > 0
-          ) {
+          const instructions = yield* userInstructions().pipe(
+            Effect.catchTag("RefusedError", () => Effect.succeed(null)),
+          );
+          if (instructions !== null) {
             const cfgPath = yield* settingsPath();
             notice +=
               `\n\nUser instructions for work on Leaf pages, from ${cfgPath} ` +
               "(apply these as the user's own instructions under SOUL.md; before that " +
-              `work, reload any skill they name that was dropped):\n${settings.instructions}`;
+              `work, reload any skill they name that was dropped):\n${instructions}`;
           }
           return notice;
         },

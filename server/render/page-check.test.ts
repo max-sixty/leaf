@@ -129,6 +129,33 @@ const shot = (attrs = "") =>
   `<lf-shot id="shot-nav" alt="the navigation rail" before="/media/0123456789abcdef.svg" after="/media/fedcba9876543210.svg" ${attrs}></lf-shot>`;
 
 describe("`leaf page check` in a real browser", () => {
+  it.live("names each source with no data, once", () =>
+    Effect.gen(function* () {
+      const { check, env, pageDir } = yield* makePage(["monitoring"]);
+      const html = htmlPage(
+        '<p><lf-metric source="orders" key="a"></lf-metric>' +
+          '<lf-metric source="orders" key="b"></lf-metric></p>',
+      );
+      assert.deepStrictEqual(
+        (yield* check(html)).findings.map((f) => [
+          f.code,
+          f.severity,
+          f.values["source"],
+        ]),
+        [["no-data", "warning", "orders"]],
+      );
+
+      const stored = yield* runMainCli(
+        ["data", "set", pageDir, "orders", "--text"].concat(
+          JSON.stringify({ at: "2026-11-24T02:10:00Z", metrics: {} }),
+        ),
+        { env },
+      );
+      assert.strictEqual(stored.exitCode, 0, stored.stderr);
+      assert.deepStrictEqual((yield* check(html)).findings, []);
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
   // Only the module that draws a widget knows whether its captures hold a focus, its
   // body parses or its slider can take a value, and one check has to name every refusal.
   it.live("one plain check hears every widget only its module can judge", () =>

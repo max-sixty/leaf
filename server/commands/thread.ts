@@ -10,9 +10,9 @@ import { resultCommand } from "../platform/command-result";
 import type { FileLockError, LockTimeoutError } from "../platform/file-lock";
 import { RefusedError } from "../platform/refusals";
 import { NO_BODY } from "../platform/util";
-import { EventRecord, readEvents, withdrawnIds } from "../records/events";
+import { EventRecord, readEvents } from "../records/events";
+import { threadStructure } from "../records/threads";
 import { collapse, drawnMarkup } from "../source/passages";
-import { kindsDeclaring } from "../source/registry";
 import { readBodyInput } from "./body-input";
 
 type ThreadResultError =
@@ -430,17 +430,10 @@ const reworded = Effect.fnUntraced(function* (
   quote: string,
   words: string,
 ) {
-  const events = yield* readEvents(pageDir);
-  const withdrawn = withdrawnIds(events);
-  const messages = kindsDeclaring("message");
-  const latest = events.findLast((event) =>
-    event.kind === "edit"
-      ? event.message === message && !withdrawn.has(event.id)
-      : event.id === message && messages.has(event.kind),
-  );
+  const latest = threadStructure(yield* readEvents(pageDir)).wordedBy.get(message);
   const text = latest?.["text"];
   // Admission says why any other message can't be edited.
-  if (latest?.author !== "agent" || typeof text !== "string") return { text: words };
+  if (latest === undefined || typeof text !== "string") return { text: words };
   const at = quote === "" ? -1 : text.indexOf(quote);
   if (at === -1) {
     return yield* new RefusedError({

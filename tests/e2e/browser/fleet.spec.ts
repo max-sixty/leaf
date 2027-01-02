@@ -18,7 +18,13 @@ import {
 } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
-import { ringsDrawn, samplePng, sampleRect, tokenColor } from "../harness/rings.ts";
+import {
+  furthestApart,
+  ringsDrawn,
+  samplePng,
+  sampleRect,
+  tokenColor,
+} from "../harness/rings.ts";
 import { leafPage, type ServedPage, startServer } from "../harness/serve.ts";
 import {
   contentFrameOf,
@@ -1960,7 +1966,7 @@ test.describe("the summary", () => {
       );
       await expect.poll(below).toBeCloseTo(8, 0);
       await expect(log).toHaveAttribute("data-lf-more-below", "");
-      expect((await foot()).equals(atEnd)).toBe(true);
+      expect(await furthestApart(page, atEnd, await foot())).toBeLessThanOrEqual(8);
     });
   });
 

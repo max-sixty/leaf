@@ -932,6 +932,50 @@ test("a glide lands at its destination when a scroll moves the box meanwhile", a
   box.remove();
 });
 
+test("a glide whose destination turns out nearer than planned never leaves it", async (t) => {
+  let now = 0;
+  t.mock.method(performance, "now", () => now);
+  const frame = () => {
+    now += 16;
+    return renderFrame();
+  };
+  const box = document.createElement("div");
+  document.body.append(box);
+  Object.defineProperties(box, {
+    clientHeight: { value: 100 },
+    scrollHeight: { value: 1000 },
+  });
+  /** @type {number[]} */
+  const drawn = [];
+  box.scrollTo = (/** @type {ScrollToOptions} */ { top = 0 }) => {
+    box.scrollTop = top;
+    drawn.push(top);
+  };
+  // What the key does on arriving, as focus landing does, changes how far there is to go:
+  // for the first box nothing, for the second less than half.
+  for (const [standsAt, planned] of [
+    [300, 310],
+    [340, 400],
+  ]) {
+    setScroll(box, { top: 300 });
+    drawn.length = 0;
+    let to = planned;
+    glideTo(box, planned, () => to - box.scrollTop);
+    to = standsAt;
+    for (let at = 0; at < 14; at++) await frame();
+    assert.equal(box.scrollTop, standsAt);
+    assert.deepEqual(
+      drawn,
+      drawn.toSorted((a, b) => a - b),
+    );
+    assert.ok(
+      drawn.every((top) => top >= 300 && top <= standsAt),
+      String(drawn),
+    );
+  }
+  box.remove();
+});
+
 test("the runtime's own write is heard as it is made, and another script's by its events", () => {
   const box = document.createElement("div");
   document.body.append(box);

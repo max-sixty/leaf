@@ -32,10 +32,12 @@ your file tools; for a standalone draft outside a repository, keep the file unde
 `<page>/files/` so its grant moves with the page. A log shows without its terminal
 colors. Each write sends the whole file to the page again, so for a log that grows past
 a few megabytes, bind a short file that a loop keeps with `tail -n`. Any other file, such
-as a Word document, the page can only link for download (`authoring-files.md`). When the user should
-edit a bound file directly, select a file-editor package (`leaf package list`) and pair
-its editor with a text document bound to it by `for`. Page-owned drafts keep their own copy in the event log
-rather than reading the file on disk, so writes to the file never update them.
+as a Word document, the page can only link for download (`authoring-files.md`).
+
+Where the user may change a file's words, select a file-editor package
+(`leaf package list`) and pair its editor with a text document bound to it by `for`, which
+takes their comments. To change those words yourself, read the file again and edit it in
+place. The page needs no revision, and the user's own typing is merged with yours.
 
 Choose whether bound evidence tracks live edits or stays frozen for review: a bound widget
 always displays its source's current value across revisions and threads, so use embedded

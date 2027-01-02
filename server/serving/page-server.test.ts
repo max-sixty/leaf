@@ -2555,7 +2555,7 @@ it.layer(PageServerTestLayer, {
           `<meta name="lf-reload-digest" content="${executing.reloadDigest}" data-lf-runtime>` +
           `<meta name="lf-version" content="1" data-lf-runtime>`;
         const assetRoot = `${server.pageRoot}/revisions/${executing.identity}`;
-        const entry = `<script type="module" src="${assetRoot}/leaf.js" data-lf-runtime></script>`;
+        const entry = `<script type="module" data-lf-runtime>import { boot } from "${assetRoot}/leaf.js";`;
         expect(body.split(marker).length - 1).toBe(1);
         expect(body).toContain(`<head><meta charset="utf-8" data-lf-runtime>${marker}`);
         expect(body.indexOf(marker)).toBeLessThan(body.indexOf(entry));

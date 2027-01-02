@@ -511,23 +511,23 @@
             <tbody>
               <tr id="process-server">
                 <th scope="row">
-                  Page server
+                  Page server, one for all of a session’s pages
                   <a
                     class="source"
-                    href="https://github.com/max-sixty/leaf/blob/main/server/serving/lifetime.ts"
-                    >lifetime.ts</a
+                    href="https://github.com/max-sixty/leaf/blob/main/server/pages/session-process.ts"
+                    >session-process.ts</a
                   >
                 </th>
                 <td>The agent serves a page</td>
-                <td>Its session ends, or you have the agent close the page</td>
+                <td>The session ends, or you have the agent close its last page</td>
               </tr>
               <tr id="process-watch">
                 <th scope="row">
                   Comment watcher
                   <a
                     class="source"
-                    href="https://github.com/max-sixty/leaf/blob/main/server/agents/hooks.ts"
-                    >hooks.ts</a
+                    href="https://github.com/max-sixty/leaf/blob/main/hooks/scripts/session-client.ts"
+                    >session-client.ts</a
                   >
                   <a
                     class="source"
@@ -612,11 +612,12 @@
             a message, or until the agent serves it again.
           </p>
           <p id="machine-short">
-            The comment watcher passes on what you do on a page. It has two parts in
-            Claude Code and Pi, one in Codex, and none in Antigravity. In Claude Code it
-            ends with Claude Code’s own process, even where the page’s server goes on.
-            The headless browser is the one you have installed, with a new, empty
-            profile. In Codex and Antigravity, Leaf also runs
+            The comment watcher passes on what you do on a page. In Claude Code and Pi
+            it is two small processes that ask the page server to watch, in Codex it is
+            one process, and Antigravity has none. In Claude Code it ends with Claude
+            Code’s own process, even where the page server goes on. The headless browser
+            is the one you have installed, with a new, empty profile. In Codex and
+            Antigravity, Leaf also runs
             <code>codex app-server</code> or <code>agy</code> for a few seconds to name
             each comment thread. To wake an idle session it can run
             <code>claude --resume</code>, <code>codex queue</code> or Antigravity’s
@@ -968,6 +969,17 @@
             With <code>full_trace = true</code> in <code>config.toml</code> the record
             also keeps the words you type, paste and select, except in password fields,
             and Leaf deletes nothing.
+          </p>
+          <p id="page-recording">
+            An open page also keeps at least the last half minute of what it drew and of
+            the keys you pressed, so that Playback, which About this page leads to, can
+            show you something odd again
+            <a
+              class="source"
+              href="https://github.com/max-sixty/leaf/blob/main/browser/runtime/host/recorder.ts"
+              >recorder.ts</a
+            >. It stays in the tab unless you press Download there. The file holds the
+            whole page and what you typed, except in password and card fields.
           </p>
           <p id="config-keys">
             Leaf reads <code>config.toml</code> and never writes it. The other settings

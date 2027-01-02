@@ -11,6 +11,7 @@ import {
   Bytes,
   Effect,
   FileSystem,
+  Option,
   Path,
   type PlatformError,
   Result,
@@ -696,6 +697,43 @@ export const unbindFile = Effect.fn("fileBindings.unbindFile")(function* (
   );
 
   return { binding, bound: false };
+});
+
+/**
+ * Give `copy`, a copy of `pageDir`, a file of its own for each file bound to the page, so
+ * that it shows what the page shows and nothing saved on it reaches the user's file. The
+ * copies keep their folders under one made for them, and with them the names the page
+ * shows (`labels`). One the page can't read stays missing, and the copy says so.
+ */
+export const copyBoundFiles = Effect.fn("fileBindings.copyBoundFiles")(function* (
+  pageDir: string,
+  copy: string,
+): Effect.fn.Return<
+  void,
+  PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const bound = yield* boundPaths(pageDir);
+  if (bound.size === 0) return;
+  // A folder the page already has could be a link that leads out of the copy.
+  const folder = yield* fs.makeTempDirectory({
+    directory: copy,
+    prefix: "bound-files-",
+  });
+  const bindings: Record<string, string> = {};
+  for (const [binding, filePath] of bound) {
+    const target = pathService.join(folder, filePath);
+    bindings[binding] = pathService.relative(copy, target);
+    const read = yield* Effect.option(readBound(pageDir, filePath));
+    if (Option.isNone(read)) continue;
+    yield* fs.makeDirectory(pathService.dirname(target), { recursive: true });
+    yield* fs.writeFile(target, read.value.raw);
+  }
+  yield* FILE_BINDINGS_RECORD.write(pathService.join(copy, FILE_BINDINGS_FILE), {
+    bindings,
+  });
 });
 
 /** Remove every host file-binding grant for `pageDir`. */

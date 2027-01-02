@@ -11,7 +11,8 @@ import { test } from "vitest";
 import kernelRegistry from "../../browser/runtime/kernel-registry.json";
 import { ServingRuntime } from "../serving/runtime";
 import { hashKernelInputs } from "./compiled";
-import { OVERLAY, runtimeEntries } from "./runtime-entries";
+import { OVERLAY } from "./document-entries";
+import { runtimeEntries } from "./runtime-entries";
 
 const script = join(import.meta.dirname, "join-runtime.ts");
 

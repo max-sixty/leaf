@@ -987,7 +987,7 @@ export function readMarkRoom(boxes: Element[]) {
     return {
       box,
       side: left ? "left" : right ? "right" : null,
-      flush: flushAt(box, clips, Boolean(left || right)),
+      flush: flushAt(box, clips),
     };
   });
   return () =>
@@ -997,18 +997,18 @@ export function readMarkRoom(boxes: Element[]) {
     });
 }
 // Where the marks on `box` stand when they have no room at the gap its kind gives them,
-// or null where they have: `inside` its edge where a clip would cut them (`clipsMarks`),
-// or on its edge where they would cover the box before or after it (`neighborWithin`), as
-// between rows. Words that start at the box's edge, with no padding or frame between,
-// would touch marks standing on it, so there (`words`) the marks keep their gap at the
-// sides, where no neighbor stands. The start side says it for both, since words line up
-// at the start and end anywhere.
-function flushAt(box: Element, clips: ClipCache, reaches: boolean) {
+// or null where they have: `inside` its edge where its kind stands them there or a clip
+// would cut them (`clipsMarks`), or on its edge where they would cover the box before or
+// after it (`neighborWithin`), as between rows. Words that start at the box's edge, with
+// no padding or frame between, would touch marks standing on it, so there (`words`) the
+// marks keep their gap at the sides, where no neighbor stands. The start side says it
+// for both, since words line up at the start and end anywhere.
+function flushAt(box: Element, clips: ClipCache) {
   const room = bandRoom(box);
-  if (room <= 0 && !reaches) return null;
+  if (room <= 0) return insideAt(box);
   const scale = scaleOf(box);
   const marked = markedOf(box, room, scale);
-  if (clipsMarks(box, marked, scale, clips)) return "inside";
+  if (clipsMarks(box, marked, scale, clips)) return insideAt(box);
   const style = getComputedStyle(box);
   const px = (name: string) => Number.parseFloat(style.getPropertyValue(name));
   // An inline box stands among its line's words, and a kind that stands marks on the
@@ -1020,16 +1020,39 @@ function flushAt(box: Element, clips: ClipCache, reaches: boolean) {
   return neighbor === "above or below" &&
     !framed &&
     px("padding-inline-start") < px("--lf-focus-region-gap") &&
-    holdsWords(box)
+    firstWords(box)
     ? "words"
     : "edge";
 }
-// Whether `box` holds words, reading no further than the first.
-function holdsWords(box: Element) {
-  const words = document.createTreeWalker(box, NodeFilter.SHOW_TEXT, (text) =>
-    text.nodeValue?.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP,
+// How marks inside the edge of `box` are drawn: `open`, as brackets in a border image,
+// where what it holds stands off its top and foot, so nothing covers the brackets' lips:
+// its border and padding keep it off, or it lays out words in lines of its own, as a line
+// of a diff does, whose leading does. CSS draws no border image on a table, or on its
+// parts, where their borders collapse.
+function insideAt(box: Element) {
+  const style = getComputedStyle(box);
+  const px = (name: string) => Number.parseFloat(style.getPropertyValue(name));
+  const clear = ["top", "bottom"].every(
+    (edge) =>
+      px(`border-${edge}-width`) + px(`padding-${edge}`) >= px("--lf-focus-ring-w"),
   );
-  return words.nextNode() !== null;
+  if (style.display.startsWith("table")) return "inside";
+  return clear || laysOutWords(box) ? "inside open" : "inside";
+}
+// Whether the first words in `box` stand in a line of its own, not in a block it holds.
+function laysOutWords(box: Element) {
+  let at = firstWords(box)?.parentElement;
+  while (at && at !== box && getComputedStyle(at).display === "inline")
+    at = at.parentElement;
+  return at === box;
+}
+// The first words in `box`, reading no further.
+function firstWords(box: Element) {
+  return document
+    .createTreeWalker(box, NodeFilter.SHOW_TEXT, (text) =>
+      text.nodeValue?.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP,
+    )
+    .nextNode();
 }
 // Where a sibling of `box` stands that `marked`, the box its marks would take, covers
 // part of. Each way, the first such sibling answers, and the walk ends at one wholly past
@@ -1075,8 +1098,6 @@ function neighborWithin(box: Element, marked: Box) {
 // stands at the window's edge, as a full-height workspace's body, says where its marks
 // stand (layouts.css). Read half a pixel of the box's own short, for the whole pixels
 // of a scroll size.
-// A box whose kind stands its marks inside takes the stamp only to stop reaching over a
-// list marker, since the stamp stands them no further in.
 function clipsMarks(
   box: Element,
   marked: Box,

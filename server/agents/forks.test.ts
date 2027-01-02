@@ -292,7 +292,7 @@ const testLineRulesAndRaces = Effect.fnUntraced(function* ({ dir }: AgentsEnvCtx
     if (first === "answer")
       yield* thread.postReply(p, { responds: asked.id }, { text: "Five.", done: true });
     else if (first === "message")
-      yield* thread.postReply(p, { parent: asked.id }, { text: "Five." });
+      yield* thread.postReply(p, { parent: opened.id }, { text: "Five." });
     else if (first === "progress")
       yield* thread.postReply(
         p,
@@ -483,8 +483,8 @@ const testSummaryForks = Effect.fnUntraced(function* ({ dir }: AgentsEnvCtx) {
   const sumPrompt = forkPrompt(full.summaryF);
   assert.isTrue(sumPrompt.startsWith("<leaf-summary-fork>"));
   assert.include(sumPrompt, "Follow-up 1?");
-  assert.include(sumPrompt, "> Fold what compresses most");
-  assert.include(sumPrompt, "> A summary is what the user reads");
+  assert.include(sumPrompt, "> Fold settled detail and finished exchanges");
+  assert.include(sumPrompt, "> A summary replaces the folded messages");
 
   const outcome = yield* runSummary(full.summaryF!.basis, {
     ...hint,

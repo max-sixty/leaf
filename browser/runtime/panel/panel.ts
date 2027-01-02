@@ -320,12 +320,7 @@ import {
   noticeWords,
   peekPress,
 } from "../transport/notifications.js";
-import {
-  lastPlace,
-  onLocationChange,
-  PRESS_FOCUSES,
-  documentHoldsKeysAtom,
-} from "../dom/focus.js";
+import { lastPlace, onLocationChange, PRESS_FOCUSES } from "../dom/focus.js";
 import { contributionTakesUserFrom } from "../features/contribution-controls.js";
 import { onMenuPressAway } from "../dom/press.js";
 import { coarsePointer } from "../base/pointer.js";
@@ -435,7 +430,6 @@ const panelCore = Effect.gen(function* () {
       // The fold's corner mark, offered where the fold runs: not while a page mode holds
       // the row up (keys.js, the fold's row).
       corner: !anchored && !held && get(box.boxPointerAtom) === "corner",
-      unfocused: !get(documentHoldsKeysAtom),
       yields: get(typingElsewhereAtom),
       // The view's head line: the way back to the list it opened over, a ‹ alone that names
       // that list as its tooltip, and the view's name (`VIEWS`), with what the open thread
@@ -918,7 +912,6 @@ export const createPanel = Effect.gen(function* () {
                   icon: panel.icon,
                   badges: panel.badges,
                   seated: true,
-                  unfocused: panel.unfocused && panel.stage === null,
                   onPress: IconMessage.PressedIcon(),
                 }),
               ),

@@ -462,7 +462,7 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
       "/api/files/:name",
       Effect.gen(function* () {
         const ctx = yield* PageRequest;
-        if (!ctx.source.writable) {
+        if (!ctx.source.readsFiles) {
           return jsonFor(API_ENDPOINTS["GET /api/files/:name"].response, null);
         }
         const binding = (yield* HttpRouter.params)["name"] ?? "";
@@ -491,7 +491,8 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
       "/api/files/:name/relative",
       Effect.gen(function* () {
         const ctx = yield* PageRequest;
-        if (ctx.isSample || !ctx.keyed || !ctx.source.writable) return yield* notFound;
+        if (ctx.isSample || !ctx.keyed || !ctx.source.readsFiles)
+          return yield* notFound;
         const binding = (yield* HttpRouter.params)["name"] ?? "";
         const boundPath = (yield* boundPaths(ctx.source.pageDir)).get(binding);
         if (boundPath === undefined) return yield* notFound;

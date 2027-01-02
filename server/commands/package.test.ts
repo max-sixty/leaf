@@ -3,6 +3,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem, Path } from "effect";
 import {
   cmdPackageCheck,
+  type PackageListResult,
   starterElementDeclaration,
   starterWidgetModule,
   starterWidgetStyles,
@@ -42,16 +43,7 @@ describe("commands/package (CLI end-to-end, resultCommand help, passthrough, sta
         // 1. `package list` lists bundled packages including `default` (`always: true`).
         const list0 = yield* runMainCli(["package", "list"], { env });
         assert.strictEqual(list0.exitCode, 0, list0.stderr);
-        const listed0 = JSON.parse(list0.stdout.trim()) as {
-          packages: ReadonlyArray<{
-            name: string;
-            installed: boolean;
-            always: boolean;
-            description: string;
-            entries: ReadonlyArray<string>;
-            contracts: ReadonlyArray<string>;
-          }>;
-        };
+        const listed0 = JSON.parse(list0.stdout.trim()) as PackageListResult;
         const byName0 = new Map(listed0.packages.map((p) => [p.name, p]));
         assert.isTrue(byName0.has("reading"));
         assert.strictEqual(byName0.get("default")?.always, true);
@@ -162,16 +154,7 @@ describe("commands/package (CLI end-to-end, resultCommand help, passthrough, sta
         );
 
         const list1 = yield* runMainCli(["package", "list"], { env });
-        const listed1 = JSON.parse(list1.stdout.trim()) as {
-          packages: ReadonlyArray<{
-            name: string;
-            installed: boolean;
-            always: boolean;
-            description: string;
-            entries: ReadonlyArray<string>;
-            contracts: ReadonlyArray<string>;
-          }>;
-        };
+        const listed1 = JSON.parse(list1.stdout.trim()) as PackageListResult;
         const installedEntry = listed1.packages.find((p) => p.name === "team-kit");
         assert.deepStrictEqual(installedEntry, {
           name: "team-kit",
@@ -180,6 +163,7 @@ describe("commands/package (CLI end-to-end, resultCommand help, passthrough, sta
           description: "Use this kit for team cards.",
           entries: ["lf-alpha", "lf-beta"],
           contracts: [],
+          path: installedDir,
         });
 
         // 4. `package run` passes options and stdin verbatim and exports `LEAF_BIN`.
@@ -631,24 +615,22 @@ describe("commands/package (CLI end-to-end, resultCommand help, passthrough, sta
           "export const saved = localStorage.getItem('demo');\n",
         );
 
-        for (const command of ["check", "_lint-packages"]) {
-          const res = yield* runMainCli(["page", command, pageDir], { env });
-          assert.strictEqual(res.exitCode, 0, res.stdout + res.stderr);
-          const { findings } = JSON.parse(res.stdout) as {
-            findings: ReadonlyArray<{ code: string; text: string }>;
-          };
-          const codes = findings.map((f) => f.code);
-          assert.includeMembers(codes, [
-            "css-responsive-query",
-            "js-children-spread",
-            "js-widget-keyboard",
-          ]);
-          assert.notInclude(codes, "js-widget-state");
-          const keyFinding = findings.find((f) => f.code === "js-widget-keyboard");
-          assert.include(keyFinding!.text, "page/widgets/lf-local.ts:");
-        }
+        const res = yield* runMainCli(["page", "check", pageDir], { env });
+        assert.strictEqual(res.exitCode, 0, res.stdout + res.stderr);
+        const { findings } = JSON.parse(res.stdout) as {
+          findings: ReadonlyArray<{ code: string; text: string }>;
+        };
+        const codes = findings.map((f) => f.code);
+        assert.includeMembers(codes, [
+          "css-responsive-query",
+          "js-children-spread",
+          "js-widget-keyboard",
+        ]);
+        assert.notInclude(codes, "js-widget-state");
+        const keyFinding = findings.find((f) => f.code === "js-widget-keyboard");
+        assert.include(keyFinding!.text, "page/widgets/lf-local.ts:");
 
-        // Unstrippable TypeScript in `page/widgets/` surfaces once in both commands.
+        // Unstrippable TypeScript in `page/widgets/` surfaces once.
         yield* write(
           "demo-page/page/widgets/lf-local.ts",
           "enum Mode { Fast = 1 }\nexport default Mode.Fast;\n",
@@ -662,16 +644,6 @@ describe("commands/package (CLI end-to-end, resultCommand help, passthrough, sta
         ).findings.filter((f) => f.code === "js-syntax");
         assert.strictEqual(checkSyntax.length, 1);
         assert.include(checkSyntax[0]!.text, "lf-local.ts:1:");
-
-        const lintBad = yield* runMainCli(["page", "_lint-packages", pageDir], { env });
-        assert.strictEqual(lintBad.exitCode, 0, lintBad.stdout + lintBad.stderr);
-        const lintSyntax = (
-          JSON.parse(lintBad.stdout) as {
-            findings: ReadonlyArray<{ code: string; text: string }>;
-          }
-        ).findings.filter((f) => f.code === "js-syntax");
-        assert.strictEqual(lintSyntax.length, 1);
-        assert.include(lintSyntax[0]!.text, "lf-local.ts:1:");
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
     { tags: ["integration"] },
   );
@@ -785,7 +757,7 @@ describe("commands/package (CLI end-to-end, resultCommand help, passthrough, sta
           findings: ReadonlyArray<unknown>;
         };
         assert.deepStrictEqual(installJson.findings, []);
-        assert.include(installJson.error, "EPERM");
+        assert.include(installJson.error, "Operation not permitted");
         assert.include(installJson.error, "(CODEX_SANDBOX=seatbelt)");
 
         const page = pathService.join(deniedReal, "page");

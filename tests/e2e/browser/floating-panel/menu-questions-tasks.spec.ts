@@ -431,7 +431,7 @@ test("Versions travel opens from Menu and g V, aligns columns, and takes version
     await expect(row.locator(".lf-fp-value")).toHaveText(/^v\d+$/);
     const keys = row.locator(".lf-binding-sequence");
     await expect(keys.locator("kbd.lf-key-badge")).toHaveText(["g", "V"]);
-    await expect(keys).toHaveAttribute("aria-label", "g then V");
+    await expect(keys).toHaveAttribute("aria-label", "g then Shift+v");
 
     const ends = await menu
       .locator(".lf-fp-end > .lf-binding-sequence:visible")

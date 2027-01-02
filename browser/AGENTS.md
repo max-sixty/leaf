@@ -185,7 +185,9 @@ tooltip alone.
 - **A mark of work in progress is clear at a glance** (the maintainer's criterion). The
   user looks for a fraction of a second, too short to see a slow change. So any one
   instant of the mark, its faintest included, tells it from an idle mark and from an
-  unread dot. Motion may add to that, and never carries it alone.
+  unread dot. Motion may add to that, and never carries it alone. What sets it apart is
+  its light, never its size: the mark with its light looks as large as the marks it
+  stands among, and no larger (the maintainer's criterion too).
 
 ### Motion is brief and keeps the user oriented
 
@@ -193,10 +195,21 @@ tooltip alone.
   a walk to another place on the page scrolls smoothly, so the reader keeps their line
   and sees which way they went. Where the page stays put and the user steps in runs, as
   through a timeline, a card's threads or a diff's folds, each step shows its result at
-  once. What a user puts away may move as it goes, while what stays closes up at once.
+  once.
+- **A change moves whole or not at all.** Where one part of it travels, each part that
+  changes place with it travels too, over the same time and on the same curve. One part
+  that jumps into place spoils the motion beside it. So what leaves a row or a list gives
+  its room back as it goes, as `foldBlock` (`runtime/dom/motion.js`) and a walk's finished
+  pip (`styles/floating-panel.css`, `.lf-stop-left`) do, and the layout carries the rest.
+  A still can't show such a jump, so read `leaf-dev probe --animations`, whose `jumps`
+  lists each part that jumped beside one that moved.
 - Motion the user waits on stays under 300 ms. A result shows as soon as it is ready: a
   waiting indicator may be delayed, but never stays up for a minimum time. Typing never
   tweens the field, its box or a list it filters.
+- **The mark on a set's chosen one travels to the choice the user presses**, where the set
+  opts in (`data-lf-one-mark`, experimental), as choosers, strips of tabs and Fleet's
+  list do. The press's own result draws at once, so the user doesn't wait on the mark. A
+  choice that changes any other way, as by a stepping key, shows its mark in place.
 - An arriving message has its full height in its first frame, since the code that keeps
   the user's place measures it then (`runtime/dom/motion.js`).
 - An animation ends by itself. Only a mark of work in progress runs on while the agent

@@ -6,6 +6,7 @@ import type { Locator, Page, Route } from "playwright/test";
 import type * as Aims from "../../../in_page/aims.ts";
 import type * as Keyboard from "../../../in_page/keyboard.ts";
 import type * as ReadingRegions from "../../../in_page/reading_regions.ts";
+import type * as Recorder from "../../../in_page/recorder.ts";
 import type * as WorkLists from "../../../in_page/work_lists.ts";
 import {
   boxOf,
@@ -48,6 +49,7 @@ import {
   told,
   waitForRevision,
   waitUntilReady,
+  wordBox,
   wordPoint,
 } from "../../harness/waits.ts";
 import {
@@ -67,6 +69,7 @@ const keyboardInPage = inPage<typeof Keyboard>("tests/in_page/keyboard.js");
 const readingRegions = inPage<typeof ReadingRegions>(
   "tests/in_page/reading_regions.js",
 );
+const recorder = inPage<typeof Recorder>("tests/in_page/recorder.js");
 const workListsInPage = inPage<typeof WorkLists>("tests/in_page/work_lists.js");
 
 const PLAYGROUND_PAGE = cardPlaygroundPage("top", {
@@ -2165,7 +2168,7 @@ test("a preset under the pointer or the keys shows the settings and the preview 
         (
           controls,
         ) => `<lf-group id="${controls}-q" label="Which tone?"><lf-playground id="${controls}" controls="${controls}"><form>
-<button id="${controls}-loud" commandfor="${controls}" command="--set" value="size=large&amp;weight=light&amp;gap=7">Loud</button>
+<fieldset><button id="${controls}-loud" commandfor="${controls}" command="--set" value="size=large&amp;weight=light&amp;gap=7">Loud</button></fieldset>
 <fieldset><legend>Size</legend><label><input type="radio" name="size" value="small" checked> Small <small>Fits a card</small></label><label><input type="radio" name="size" value="large"> Large <small>Fills a page</small></label></fieldset>
 <fieldset><legend>Weight</legend><label><input type="radio" name="weight" value="light" checked> Light</label><label><input type="radio" name="weight" value="bold"> Bold</label></fieldset>
 <fieldset><legend>Face</legend><label><input type="radio" name="face" value="sans" checked> Sans</label><label><input type="radio" name="face" value="serif"> Serif</label></fieldset>
@@ -3799,7 +3802,9 @@ test(
       `<h1>Frost</h1><lf-playground id="frost" label="Which cover?"><form>
 <fieldset><legend>Cover</legend>
 <label id="fleece"><input type="radio" name="cover" value="fleece" checked> Fleece overnight</label>
-<label id="glass"><input type="radio" name="cover" value="glass"> Glass cloches</label></fieldset>
+<label id="glass"><input type="radio" name="cover" value="glass"> Glass cloches</label>
+<label id="straw"><input type="radio" name="cover" value="straw"> Straw
+  <small>Free from the farm</small></label></fieldset>
 <label id="water"><input type="checkbox" name="water"> Water first</label>
 <input type="radio" name="when" value="dusk" id="at-dusk"><label id="dusk" for="at-dusk">Before dusk</label>
 <input type="hidden" name="cost" value="4"><button>Use it</button></form></lf-playground>
@@ -3840,6 +3845,15 @@ test(
       await onWord("water", "Water", 1);
       await expect(page.getByLabel("Water first")).toBeChecked();
       await expect(page.getByLabel("Glass cloches")).toBeChecked();
+    });
+    await test.step("two clicks that select no word pick", async () => {
+      const straw = page.locator("#straw");
+      const word = await wordBox(straw, "Straw");
+      await page.mouse.dblclick(word.x + word.width - 1, word.y + word.height / 2);
+      // At a name's end Chromium selects the space after it, and the others the name.
+      const selected = await page.evaluate(() => getSelection()!.toString().trim());
+      await roundTrip(page);
+      await expect(straw.getByRole("radio")).toBeChecked({ checked: !selected });
     });
   },
 );
@@ -4832,6 +4846,7 @@ test(
           name: name && { middle: middle(name), left: name.left },
           top: track?.top ?? control.top,
           left: track?.left ?? (box ?? control).left,
+          right: control.right,
           middle: middle(control),
           words: words && { top: words.top, left: words.left },
           track,
@@ -4840,7 +4855,7 @@ test(
     for (const kind of Object.keys(SETTINGS))
       await test.step(kind, async () => {
         const [it, other] = await Promise.all([read(kind), read(`${kind} beside`)]);
-        expect(it.left, "they share a row").toBeLessThan(other.left);
+        expect(it.right, "they stand side by side").toBeLessThan(other.left);
         const level = TALL.includes(kind) ? "top" : "middle";
         expectNear(it[level], other[level], 1);
         if (it.name) expectNear(it.name.middle, other.name!.middle, 1);
@@ -5099,6 +5114,29 @@ test("an option's ⓘ pictures it alone, a press keeps it open, and neither chan
   await page.keyboard.press("Escape");
   await expect(shown).toHaveCount(0);
   await expect(infoOf(page, "calm")).toBeFocused();
+});
+
+test("a page whose script imports Leaf's has its pictures while it is recorded", async ({
+  page,
+  serve,
+}) => {
+  const look = lookPage('<p id="said"></p>', DRAWS, GOLD);
+  const served = await serve(
+    look.replace(
+      "<script>",
+      '<script type="module">import { Focus } from "/runtime/leaf.js";',
+    ),
+  );
+  await openPage(page, served.url);
+  await recorder.call("recording", page);
+  const visible = page.locator(PICTURES).filter({ visible: true });
+  // Chromium drew some of them all the same.
+  for (const option of ["loud", "plain", "loud", "plain"]) {
+    await infoOf(page, option).hover();
+    await expect(visible).toHaveCount(1);
+    await page.locator("h1").hover();
+    await expect(visible).toHaveCount(0);
+  }
 });
 
 test("Escape puts the picture away before it closes the panel", async ({
@@ -5796,7 +5834,11 @@ test("a second press of the ⓘ that kept a picture closes it", async ({
   await expect(shown).toHaveCount(0);
   await loud.click();
   await expect(shown).toBeVisible();
-  await loud.press("Enter");
+  await loud.focus();
+  await page.keyboard.down("Enter");
+  // Held, it repeats.
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
   await expect(shown).toHaveCount(0);
 });
 

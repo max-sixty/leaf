@@ -112,7 +112,7 @@ export const stopContinues = (
 };
 
 /** A page's log, and the user's updates on it that its session hasn't been handed. */
-export interface PageInput {
+interface PageInput {
   readonly log: PageLog;
   readonly pending: ReadonlyArray<EventRecord>;
 }

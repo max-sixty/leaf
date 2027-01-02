@@ -1718,6 +1718,25 @@ test.describe("the summary", () => {
       });
   };
 
+  test("a link the agent gives to a page Fleet lists opens it in Fleet", async ({
+    page,
+    serve,
+  }) => {
+    const served = await serveGoals(serve);
+    await askEarlier(served, ["who fits the baffles?"]);
+    await appendAgentReply(
+      served,
+      "asked-0",
+      `[Fit the baffles](?page=${POLES.slice(0, 12)}) does.`,
+    );
+    await listPages(page, PAGES);
+    await openPage(page, withPage(served.url, "summary"));
+    await summaryOf(page).row("who fits").click();
+    await page.getByRole("link", { name: "Fit the baffles" }).click();
+    await expect(shownRow(page)).toContainText("Fit the baffles");
+    expect(page.context().pages()).toHaveLength(1);
+  });
+
   test("a thread opens in place of the list, and the way back returns the user to its row", async ({
     page,
     serve,

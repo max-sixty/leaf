@@ -4,6 +4,7 @@ export {
   buttonFace,
   offerActionElement,
   offerAttributes,
+  optionsMenu,
   radioGroup,
   searchFieldMarks,
   searchFieldView,

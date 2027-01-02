@@ -578,6 +578,29 @@ for (const sig of ["SIGTERM", "SIGINT"]) process.on(sig, () => { log({ e: "stop"
     }),
   );
 
+  it.effect("a title is asked for beside the titles of the other open threads", () =>
+    Effect.gen(function* () {
+      const { at } = yield* Workspace;
+      const [thread, titles] = [yield* Thread, yield* ThreadTitles];
+      const page = yield* setupPage(at("page"), "s1", "claude-code", "Claude");
+      yield* cmdStamp(page, "v1");
+      const asked = Effect.fnUntraced(function* () {
+        const { id } = yield* appendComment(page, "What's causing it?");
+        return [id, (yield* titles.titleRequest(page, id))![1]] as const;
+      });
+      const [first, alone] = yield* asked();
+      assert.notInclude(alone, "<threads>");
+      yield* titles.writeTitle(page, first, "Cause of the errors", "s1");
+
+      const [second, beside] = yield* asked();
+      assert.include(beside, "<threads>\nCause of the errors\n</threads>");
+      yield* titles.writeTitle(page, second, "Cause after the rollback", "s1");
+      yield* thread.cmdResolve(page, first);
+      const [, last] = yield* asked();
+      assert.include(last, "<threads>\nCause after the rollback\n</threads>");
+    }),
+  );
+
   it.effect(
     "cross-harness prompt parity, <page> scoping, and strict Codex config",
     () =>

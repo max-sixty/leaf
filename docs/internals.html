@@ -4822,8 +4822,9 @@ leaf thread create ./review --title "Queue limit" --question --parent &lt;task> 
                 A title names a thread in Threads. The agent titles each thread it opens
                 (<code>leaf thread create --title</code>). When the user opens one, Leaf
                 asks the harness’s model for a title, passing only the passage or page
-                title and the first message, while the agent works. The agent can rename
-                any thread with <code>leaf thread edit --title</code>.
+                title, the first message and the titles of the other open threads, while
+                the agent works. The agent can rename any thread with
+                <code>leaf thread edit --title</code>.
               </p>
               <details id="title-prompt">
                 <summary>Title backends, fallback labels, and the prompt</summary>

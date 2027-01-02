@@ -233,3 +233,4 @@ where a package answers with the browser's own call instead.
 | The page's whole log and the server's reading of its turns, for a page view                                | `panel/page-views/page-history.js` `pageLogAtom`                                          |
 | Which of the page's passages have been on the user's screen, and in which wording                          | `panel/page-views/unseen-history.js` `unseenAtom`                                         |
 | What each revision of the page said, and which passages it kept, rewrote, moved, added or cut              | `panel/page-views/page-history.js` `historyAtom`                                          |
+| The last half minute of what the page drew                                                                 | `host/recorder.js` `recorderAtom`                                                         |

@@ -846,6 +846,8 @@ export const composeDocument = (options: {
   readonly revision: number;
   readonly version: number | null;
   readonly reloadDigest: string;
+  /** What a live page compares to tell which data files a revision changed. */
+  readonly dataDigests?: Readonly<Record<string, string>>;
   readonly resources: ReadonlyMap<string, ServingResource>;
   readonly registry: RegistryObject;
   readonly delivery: Delivery;
@@ -855,6 +857,7 @@ export const composeDocument = (options: {
     revision,
     version,
     reloadDigest,
+    dataDigests = {},
     resources,
     registry,
     delivery,
@@ -931,6 +934,12 @@ export const composeDocument = (options: {
   const identityMetas =
     runtimeElement("meta", { name: "lf-revision", content: String(revision) }) +
     runtimeElement("meta", { name: "lf-reload-digest", content: reloadDigest }) +
+    (Object.keys(dataDigests).length > 0
+      ? runtimeElement("meta", {
+          name: "lf-data-digests",
+          content: JSON.stringify(dataDigests),
+        })
+      : "") +
     (version !== null
       ? runtimeElement("meta", { name: "lf-version", content: String(version) })
       : "");

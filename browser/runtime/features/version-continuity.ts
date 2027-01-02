@@ -108,6 +108,7 @@ import {
   leftPlace,
   pageReadingBlock,
   placeUndrawn,
+  sectionUndrawn,
   placeNode,
   placeOffset,
   pointedPassage,
@@ -466,19 +467,35 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
   // fetches its data first does, or a section still too short to hold the place, as an empty
   // diagram's is, whose drawing anchoring would follow down the page. Each change of the
   // page's size until it stands looks for it, and the reader's own input ends the wait, as
-  // does what it returns.
+  // does what it returns. New data can have reworded the words, so their section stands for
+  // them once it has grown to hold the place.
   function restoreOnceDrawn(view: CapturedView, currentIntent: UserIntent) {
     restoreView(view, currentIntent);
     const { page } = view;
     const undrawn = () => currentIntent() && page && placeUndrawn(page);
     if (!undrawn()) return () => {};
-    const drawing = sizeObserver(() => {
-      if (undrawn()) return;
+    let stood = !page || !sectionUndrawn(page);
+    // Until the section stands the browser would hold still what follows it, and move the
+    // page as it fills, in WebKit after this has put it back.
+    const { style } = pageScroller as HTMLElement;
+    if (!stood) style.overflowAnchor = "none";
+    const end = () => {
       drawing.disconnect();
-      if (currentIntent()) restoreView(view, currentIntent);
+      unhear();
+      style.overflowAnchor = "";
+    };
+    const drawing = sizeObserver(() => {
+      if (!undrawn()) {
+        end();
+        if (currentIntent()) restoreView(view, currentIntent);
+      } else if (!stood && page && !sectionUndrawn(page)) {
+        stood = true;
+        restoreView(view, currentIntent);
+        style.overflowAnchor = "";
+      }
     });
+    const unhear = onUserInput(end);
     drawing.observe(pageDocument());
-    const end = () => drawing.disconnect();
     whileOpen(end);
     return end;
   }

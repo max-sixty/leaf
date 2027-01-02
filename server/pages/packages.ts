@@ -290,6 +290,8 @@ const Message = UiSchema.TaggedEnum({
 const Choice = Html.component({
   name: "Choice",
   props: Schema.Struct(props),
+  // A reload, as after each edit to this file, empties the model. Keep the tab, filter
+  // or item the user has open in \`Kept\`.
   model: Schema.Struct({}),
   message: Message,
 }).make({

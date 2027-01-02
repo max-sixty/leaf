@@ -197,9 +197,9 @@ Define tab-scoped state once with `Kept.atom({ key, schema, defaultValue })`, wh
 that drives `view` directly, list the atom under `reads` with
 `select: (_model, props) => props`, read `h.reads` in `view` and `$.reads` in `update`,
 and write it with `$.run(MyAtom.set($.props, next))`. Where `Model` owns the live value and
-writes it to `Kept` only on commit, read it once in `init` with `MyAtom.read(props)`. An
-open `<details>` needs only a `data-lf-open-key` that names it, and no `name`. Neither
-outlasts a reload unless the widget has an `id`.
+writes it to `Kept` only on commit, read it once in `init: ($) => …` with
+`MyAtom.read($.props)`. An open `<details>` needs only a `data-lf-open-key` that names it,
+and no `name`. Neither outlasts a reload unless the widget has an `id`.
 
 For other words that time changes, read `Clock` under `reads`.
 

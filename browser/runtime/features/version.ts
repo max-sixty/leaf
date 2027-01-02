@@ -29,8 +29,9 @@
  * Reload digest (`reloadDigest` in server/source/revisions.ts) selects the
  * install. An unchanged package selection, page declarations, module graph and script
  * elements permit an in-place revision, which Leaf's root draws; changed reload-digest
- * inputs require a fresh document. Prose, styles, and media can change without
- * reloading.
+ * inputs require a fresh document. So does a changed data file that the page's code read
+ * only as it loaded (`outdated`), since nothing tells the code to read it again. Prose,
+ * styles, and media can change without reloading.
  *
  * A revision waits while the user moves the pointer or presses (`handsUnderWay`), which
  * the panel says nothing of since the wait ends by itself, and while they are
@@ -137,6 +138,7 @@ import { warmWidgetModules } from "../records/widget-loader.js";
 import { LIVE_ROOT, PAGE_ROOT, pageUrl, runtimeAtoms } from "../state/context.js";
 import { Clock } from "../state/clock.js";
 import { servedReloadDigest } from "../state/document-identity.js";
+import { readOnlyAtLoad } from "../base/data-reads.js";
 import { runtimeRootState } from "../state/root-state.js";
 import {
   applicationState,
@@ -1123,6 +1125,23 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
           Effect.andThen(Effect.never),
         );
 
+        // Whether a revision changes a data file that this document's code still shows as it
+        // was when the page loaded.
+        const dataDigests = (source: HTMLElement): Record<string, string> =>
+          JSON.parse(
+            source.ownerDocument.querySelector<HTMLMetaElement>(
+              'meta[name="lf-data-digests"][data-lf-runtime]',
+            )?.content ?? "{}",
+          );
+        const outdated = (source: HTMLElement) => {
+          const was = dataDigests(shown().source);
+          const now = dataDigests(source);
+          const changed = Object.keys({ ...was, ...now }).filter(
+            (file) => was[file] !== now[file],
+          );
+          return changed.length > 0 && readOnlyAtLoad(changed);
+        };
+
         // The move a state asks of the live root, prepared ahead of the commit that
         // makes it: its admission, which answers the install and the revision that
         // leaves this document showing, or null while the move waits. State
@@ -1181,14 +1200,16 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
               registry.set(heldBy, holds ? hold : null);
               return holds ? null : { revision: target.revision, install };
             };
-          if (!servedReloadDigest || target.reload_digest !== servedReloadDigest)
-            return admitted(
+          const reloads = () =>
+            admitted(
               (get) =>
                 host.midComposition(get) ||
                 (typesText(focused(get)) && get(documentHoldsKeysAtom)),
               (get) => pressHeld(get) || handsBusy(get),
               reloadInto,
             );
+          if (!servedReloadDigest || target.reload_digest !== servedReloadDigest)
+            return reloads();
           const superseded = () => (arriving?.revision ?? 0) > target.revision;
           if (superseded()) return null;
           const exit = yield* Fiber.await(yield* revisionSource(target));
@@ -1220,6 +1241,7 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
           // install draws.
           return () => {
             if (superseded()) return null;
+            if (outdated(source)) return reloads()();
             const plan = planRevision(registry.get(pageSourceAtom), nodes, {
               held: shown().root,
               arriving: layerRoot(source.ownerDocument),

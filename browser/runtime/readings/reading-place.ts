@@ -906,6 +906,16 @@ export function capturePlace(region: ReadingRegion | null = null): ReadingPlace 
       landmark = quoted;
       break;
     }
+    // What the edge cuts in the reader's column is what they see there, ahead of the line
+    // below it. The section around a drawing stands for it where the node is gone, and the
+    // line only where no section does.
+    const x = column.xs[0] as number;
+    const cut = drawnAt(column, box, x, boxTop);
+    const around = cut && addressableAt(cut.box);
+    if (around && around !== box && isWithin(around, box)) {
+      section = around;
+      landmark = null;
+    }
     if (!section && !landmark) {
       const wordless = wordlessAt(column, box, boxTop);
       if (wordless) {
@@ -938,7 +948,7 @@ export function capturePlace(region: ReadingRegion | null = null): ReadingPlace 
       };
     }
     if (named) {
-      const cut = (at: Element) => ({
+      const stands = (at: Element) => ({
         node: new WeakRef(at),
         through: 0,
         below: boxTop - shownBox(at).top,
@@ -947,19 +957,16 @@ export function capturePlace(region: ReadingRegion | null = null): ReadingPlace 
       view[LINE_BLOCKS] = {
         // Only compared with what stands there later, so it counts though a closed box hides it.
         before: before && new WeakRef(before),
-        own: cut(named),
+        own: stands(named),
         // What a closed box holds stands nowhere, as the words after a closed summary.
-        next: next && !closedOver(next) ? cut(next) : null,
+        next: next && !closedOver(next) ? stands(next) : null,
       };
     }
-    // What the edge cuts in the reader's column is what they see there, ahead of the line
-    // below it, which stands for it where the node is gone.
-    const x = column.xs[0] as number;
-    const drawing = drawnAt(column, box, x, boxTop) ?? paneAbove(box, x, boxTop, foot);
+    const drawing = cut ?? paneAbove(box, x, boxTop, foot);
     if (drawing) {
-      const { box: node, ...cut } = drawing;
+      const { box: node, ...at } = drawing;
       named = node;
-      view[DRAWN_PLACE] = { node: new WeakRef(node), ...cut };
+      view[DRAWN_PLACE] = { node: new WeakRef(node), ...at };
     }
   }
   const holdsNamed = named && isWithin(named, currentLocation);
@@ -1141,9 +1148,11 @@ function landmarkOf(view: ReadingPlace) {
 // stood at the landing edge. What follows a picture can reach that far before the picture
 // has a size, so each picture starting above the edge needs one too. Every drawing Leaf
 // makes has an id of its own, so its own box says when it has drawn.
-export const placeUndrawn = (view: ReadingPlace) => {
-  if (focusedPlace(view) || passageOf(view)) return false;
-  if (view.quote) return true;
+export const placeUndrawn = (view: ReadingPlace) =>
+  !focusedPlace(view) &&
+  !passageOf(view) &&
+  (Boolean(view.quote) || sectionUndrawn(view));
+export const sectionUndrawn = (view: ReadingPlace) => {
   if (!view.element || standsWordless(view)) return false;
   const section = sectionOf(view);
   if (!section) return true;

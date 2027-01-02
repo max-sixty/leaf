@@ -7,6 +7,10 @@ import type {
 // The server places this script before any loadable page resource.
 // It must run even when the entry module or one of its dependencies cannot load.
 (() => {
+  // The browser lists what this document has read, which says whether a data file's change
+  // needs a reload (base/data-reads.ts). It stops at 250 entries otherwise, fewer than a
+  // page of photographs loads.
+  performance.setResourceTimingBufferSize(10_000);
   // The oldest browsers a page needs, as the notice to an older one names them. The site
   // (docs/how-it-works.html) and browser/browser-support.md name them too.
   const NEEDS =

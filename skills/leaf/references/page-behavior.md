@@ -23,14 +23,14 @@ file whose name a preview's script puts together, as in `` `row-${n}.svg` ``, st
 until the preview's own HTML changes. A picture or preview your page's script put there stays
 old until the script asks for it by another URL, such as one with a new query, so name it in
 the markup where you can.
-A change to the registry, to any captured JavaScript file under `page/` (a preview's or
-a stripped `page/widgets/*.ts` included), or to a data file on a page with a script
-reloads the page, which clears script variables but keeps reading position, drafts,
-focus, and the state of each `<details>`, form control, hidden inputs included, and
-`<video>` or `<audio>` with `controls`, that keeps its `id` in your markup. That state
-is back before your script runs, and each form control the reader set then sends
-`input`, so draw from them. A playground keeps a hidden input only as a named field of a
-form inside it, as its instructions say.
+A change to the registry, to any captured JavaScript file under `page/` (a preview's or a
+stripped `page/widgets/*.ts` included), or to a data file that the page's code read only
+as the page loaded, reloads the page, which clears script variables but keeps reading
+position, drafts, focus, and the state of each `<details>`, form control, hidden inputs
+included, and `<video>` or `<audio>` with `controls`, that keeps its `id` in your markup.
+That state is back before your script runs, and each form control the reader set then
+sends `input`, so draw from them. A playground keeps a hidden input only as a named field
+of a form inside it, as its instructions say.
 
 ## A page script
 

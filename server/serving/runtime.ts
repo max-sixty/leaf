@@ -58,6 +58,7 @@ import {
   cacheGetOrLast,
   type CapturedResource,
   keepSuccess,
+  dataDigests,
   reloadDigest,
   type RevisionArtifact,
 } from "../source/revisions";
@@ -123,6 +124,7 @@ export interface ExecutingArtifact {
   readonly identity: string;
   readonly layerIdentity: string;
   readonly reloadDigest: string;
+  readonly dataDigests: Readonly<Record<string, string>>;
   readonly registry: ComposedRegistry;
   readonly widgetAliases: Readonly<Record<string, string>>;
   readonly marks: Readonly<Record<string, string>>;
@@ -729,6 +731,7 @@ export class ServingRuntime extends Context.Service<
           identity: computeExecIdentity(layer.digest, browserRegistryBytes, artifact),
           layerIdentity: layer.identity,
           reloadDigest: reloadDigest(document, artifact),
+          dataDigests: dataDigests(artifact),
           registry,
           widgetAliases: widgetAliases(registry),
           marks: computeMarks(artifact),

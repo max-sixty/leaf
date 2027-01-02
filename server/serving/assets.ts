@@ -286,6 +286,7 @@ export const serveDocument = Effect.fn("assets.serveDocument")(function* (
       revision,
       version,
       reloadDigest: artifact.reloadDigest,
+      dataDigests: artifact.dataDigests,
       resources: artifact.resources,
       registry: artifact.registry,
       delivery: {

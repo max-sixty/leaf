@@ -299,9 +299,8 @@ describe("Revendoring & vocabulary journeys", () => {
             );
             yield* startPageServer({ pageDir: c.pageDir });
             const tx = { pageDir: c.pageDir, events: yield* c.events(), cursor: 0 };
-            const clauses = Object.values(
-              (yield* (yield* Delivery).batchData(c.pageDir, tx, [ev])).handling,
-            );
+            const batch = yield* (yield* Delivery).batchData(c.pageDir, tx, [ev]);
+            const clauses = batch.events[0]!["handling"];
             expect(clauses).toContain(pkgH);
             expect(clauses).toContain(valid ? cur : older);
             expect(clauses).not.toContain(valid ? older : cur);

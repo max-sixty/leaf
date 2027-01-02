@@ -42,7 +42,7 @@ import {
 import { ThreadOutlet, OutletThreads } from "../records/thread/inline.js";
 import { draftAtom, draftsAtom } from "../records/drafts.js";
 import { putAwayDraftsAtom } from "../records/draft-editors.js";
-import { standsFor } from "../dom/press.js";
+import { afterPress, standsFor } from "../dom/press.js";
 import { drawn, openMarkOutlet } from "../records/thread/destination.js";
 import { AnchoredCommentBox } from "./composing/box-view.js";
 import {
@@ -717,7 +717,8 @@ export const PrimaryThreadView = Mount.makeStream(
             hidden = next.hidden ?? false;
             if (next.release === release) return;
             release = next.release;
-            showReaderHeld(registry.get(readerPartsAtom(widget)));
+            // What the user is pressing stands still until its click arrives.
+            afterPress(() => showReaderHeld(registry.get(readerPartsAtom(widget))));
           }),
         );
       }),

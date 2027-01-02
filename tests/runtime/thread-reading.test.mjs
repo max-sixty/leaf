@@ -1541,7 +1541,7 @@ test("each surface's rule for what it holds", async () => {
 // What a place holds back is words, so nothing the reader reads moves. Whether the agent
 // is at work is a claim about now: a line held past its answer says it ended.
 test("a held working message says at once that its work ended", async () => {
-  const { shownIn, reading, measured } = await placesOf();
+  const { shownIn, reading, measured, MOVES } = await placesOf();
   const step = (id, seq, text, changes = {}) =>
     agent(id, { seq, parent: "opening", text, progress: true, ...changes });
   const running = (detail, input = "opening") => [
@@ -1594,6 +1594,34 @@ test("a held working message says at once that its work ended", async () => {
     "it took the next message and said no line",
   );
   assert.equal(unsaid?.working?.condition, null);
+
+  // So does the line under a message the agent has yet to see: held, it names no call,
+  // which one that has since changed would belie, and goes once the message is seen.
+  const waiting = (waits_on) =>
+    reading(
+      "On to it.",
+      [],
+      {},
+      [],
+      [servedWorkflow({ message: "opening", thread: "opening", waits_on })],
+    );
+  const line = (shown) => shown?.messages[0].waitWords?.text;
+  const busy = "Codex is busy and hasn’t seen this yet.";
+  const call = { call: "Run the tests" };
+  for (const [from, held] of [
+    [null, undefined],
+    [{ call: null }, busy],
+    [{ call: "Lint" }, busy],
+  ]) {
+    const first = measured(EMPTY_PLACES, "outlet", waiting(from));
+    const next = measured(first, "outlet", waiting(call));
+    assert.equal(line(shownIn(next, "outlet")), held);
+    assert.equal(shownIn(next, "outlet")?.news, null, "its notice doesn't say so");
+    const seen = shownIn(measured(next, "outlet", waiting(null)), "outlet");
+    assert.equal(line(seen), undefined);
+    const inside = measured(first, "outlet", waiting(call), { ...MOVES, inside: true });
+    assert.match(line(shownIn(inside, "outlet")), /^“Run the tests” is running/);
+  }
 });
 
 // A thread a card holds news of reads as it drew it (deferred-updates.js, `withheld`), so a

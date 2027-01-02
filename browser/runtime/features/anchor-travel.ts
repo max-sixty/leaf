@@ -93,7 +93,12 @@ import {
   targetShown,
 } from "../readings/landing-scroll.js";
 import { enclosingScroller } from "../readings/scroll-containers.js";
-import { browserRevealed, openedThisInput, reveal } from "../dom/widget-elements.js";
+import {
+  browserRevealed,
+  openedThisInput,
+  reveal,
+  revealThen,
+} from "../dom/widget-elements.js";
 import { askWidget } from "../readings/widget-reveals.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 import { AnchorPlacement } from "../records/thread/anchor-placement.js";
@@ -229,14 +234,9 @@ export function scrollToElement(
   block: ScrollLogicalPosition = "center",
 ) {
   if (!element) return;
-  const intent = retainUserIntent();
-  const { ready, pending } = reveal(element, intent);
-  const land = () => {
-    if (intent() && element.isConnected) placeScroll({ at: element, block });
-  };
-  if (pending) void ready.then(land);
-  else land();
-  return ready;
+  return revealThen(element, retainUserIntent(), () => {
+    if (element.isConnected) placeScroll({ at: element, block });
+  });
 }
 
 export function scrollToRange(where: Range, intent = retainUserIntent()) {
@@ -244,16 +244,9 @@ export function scrollToRange(where: Range, intent = retainUserIntent()) {
   // Reveal from where the words are drawn: text a host's slot takes stands in that slot,
   // inside the host's tree, which its light-tree holder (`placeHolder`) is outside.
   const start = where.startContainer;
-  const { ready, pending } = reveal(
-    isElement(start) ? start : renderedParent(start),
-    intent,
-  );
-  const land = () => {
-    if (intent() && placeHolder(where)) placeScroll({ at: where });
-  };
-  if (pending) void ready.then(land);
-  else land();
-  return ready;
+  return revealThen(isElement(start) ? start : renderedParent(start), intent, () => {
+    if (placeHolder(where)) placeScroll({ at: where });
+  });
 }
 
 // A passage is scrolled to where its words start (readings/passage-geometry.js,

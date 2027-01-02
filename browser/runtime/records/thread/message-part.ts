@@ -87,7 +87,9 @@ const partsMove = (
       (change.news.appended ||
         change.news.settled ||
         (message !== null &&
-          (change.changed.has(message) || change.folds.messages.includes(message))) ||
+          (change.changed.has(message) ||
+            change.waits.has(message) ||
+            change.folds.messages.includes(message))) ||
         Boolean(change.folds.summaries.length)) &&
       growthIsSeen(node),
   );

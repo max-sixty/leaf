@@ -61,7 +61,9 @@
    it shows by any route below but the notice. Its words alone wait: its line says at
    once when the work it names has ended (`heldWorking`). Rejected: counting each held
    step as "1 new message", and "Work in progress" or "Work changed" where the working
-   message changes alone, which repeat that receipt.
+   message changes alone, which repeat that receipt. The line under a message the agent has
+   yet to see (workflow.ts, `waitWords`) is held with the step's words, as it comes or
+   changes.
    A step goes when the message that ended it shows. Changes to other existing
    messages, reactions, folds and resolution use the same hold as a seat in page flow,
    and a notice calls a changed message an edit.
@@ -197,7 +199,7 @@ import { closestAcross, renderedUnder } from "../../shared/shadow-tree.js";
 import { threadReading, type ThreadReading, type ThreadRecord } from "./thread-card.js";
 import type { messageReading } from "./messages.js";
 import { summaryRanges } from "./summary-ranges.js";
-import { inHand } from "./workflow.js";
+import { busyWords, inHand } from "./workflow.js";
 
 type MessageReading = ReturnType<typeof messageReading>;
 
@@ -250,7 +252,9 @@ export type ChangeReading = Pick<
 // `folds` the keys of the messages a summary that
 // comes or goes covers, and the ids of those that go, whose checkpoints a summary's
 // change redraws from their tops. A step that comes, changes or ends is the working
-// message's news (`news.working`), which the notice doesn't say. `answers` is true where
+// message's news (`news.working`), which the notice doesn't say. So is a line saying what
+// a message waits for (`waitWords`) that comes or changes, at the messages `waits` names;
+// one that goes leaves its room, and the agent has seen its message. `answers` is true where
 // the agent owed the
 // thread an answer as drawn, to the user's words or their pick, or for work a reply
 // promised (its task has the reply's id, server/records/tasks.ts), where
@@ -278,9 +282,12 @@ export function threadChange(was: ChangeReading, now: ChangeReading) {
     appended: false,
   };
   const changed = new Set<string>();
+  const waits = new Set<string>();
   for (const message of now.messages) {
     if (message.progress) continue;
     const prior = drawn.get(message.id);
+    const { waitWords: wait } = message;
+    if (prior && wait && wait.text !== prior.waitWords?.text) waits.add(message.id);
     const change = messageChange(prior, message);
     if (change === "joined") {
       if (message.author === "agent") news.replies += 1;
@@ -300,6 +307,7 @@ export function threadChange(was: ChangeReading, now: ChangeReading) {
       }
     }
   }
+  news.working ||= waits.size > 0;
   const before = drawnFolds(was);
   const after = drawnFolds(now);
   const added = [...after].flatMap(([key, fold]) => (before.has(key) ? [] : [fold]));
@@ -340,7 +348,14 @@ export function threadChange(was: ChangeReading, now: ChangeReading) {
     !settled &&
     !changed.size &&
     !news.summaries;
-  return { news, changed, folds, appendedAtEnd: news.appended && below, answers };
+  return {
+    news,
+    changed,
+    waits,
+    folds,
+    appendedAtEnd: news.appended && below,
+    answers,
+  };
 }
 
 // The thread `now` with what `was`, the thread as the seat drew it, did not show held
@@ -590,7 +605,12 @@ export const transcriptFoot = (transcript: Element) =>
  *  coming or going over what is in sight. */
 export function transcriptChangeMoves(
   transcript: Element,
-  { news, changed, folds }: Pick<ThreadChange, "news" | "changed" | "folds">,
+  {
+    news,
+    changed,
+    waits,
+    folds,
+  }: Pick<ThreadChange, "news" | "changed" | "waits" | "folds">,
   { followed = null }: { followed?: Element | null } = {},
 ) {
   const clips: ClipCache = new Map();
@@ -603,7 +623,7 @@ export function transcriptChangeMoves(
   };
   return (
     [
-      ...[...changed].map((key) => transcriptMessage(transcript, key)),
+      ...[...changed, ...waits].map((key) => transcriptMessage(transcript, key)),
       (news.appended || news.settled || news.working) && transcriptFoot(transcript),
     ].some((node) => node && node !== followed && afterIsSeen(node)) ||
     [
@@ -697,7 +717,9 @@ const heldWorking = (
 // The thread as `drawn` shows it, holding back the news `change` of `reading`, read as
 // the page that calls its agent `agent` reads it: what the news changes stands as drawn
 // (`withheld`), the working message keeping its drawn words while a change of them is held
-// (`heldWorking`), and the summaries `drawn` kept open where they still stand.
+// (`heldWorking`), a message's line of what it waits for saying the least it can, which
+// stays true as the call changes, and the summaries `drawn` kept open where they still
+// stand.
 function heldReading(
   drawn: ShownThread,
   reading: ThreadReading,
@@ -705,8 +727,17 @@ function heldReading(
   agent: string,
 ): ShownThread {
   const held = threadReading(withheld(drawn.source, reading.source), agent);
+  const stood = new Map(drawn.messages.map((message) => [message.id, message]));
   return Object.freeze({
     ...held,
+    messages: held.messages.map((message) =>
+      change.waits.has(message.id)
+        ? Object.freeze({
+            ...message,
+            waitWords: stood.get(message.id)?.waitWords ? busyWords(agent) : null,
+          })
+        : message,
+    ),
     working: change.news.working
       ? heldWorking(drawn.working, reading)
       : reading.working,

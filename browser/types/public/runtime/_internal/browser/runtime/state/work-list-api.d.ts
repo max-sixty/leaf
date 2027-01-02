@@ -46,6 +46,10 @@ export declare const workListsAtom: Atom.Atom<{
                     readonly author: string;
                 } | null;
             } | null;
+            readonly unsent?: {
+                readonly value: readonly string[];
+                readonly words: readonly string[];
+            };
         } | {
             readonly id: string;
             readonly prompt: {
@@ -77,6 +81,10 @@ export declare const workListsAtom: Atom.Atom<{
                     readonly author: string;
                 } | null;
             } | null;
+            readonly unsent?: {
+                readonly value: readonly string[];
+                readonly words: readonly string[];
+            };
         } | {
             readonly id: string;
             readonly prompt: {
@@ -110,6 +118,10 @@ export declare const workListsAtom: Atom.Atom<{
                     readonly author: string;
                 } | null;
             } | null;
+            readonly unsent?: {
+                readonly value: readonly string[];
+                readonly words: readonly string[];
+            };
         };
         readonly workflow: {
             readonly id: string;
@@ -608,6 +620,10 @@ export declare const workListsAtom: Atom.Atom<{
                     readonly author: string;
                 } | null;
             } | null;
+            readonly unsent?: {
+                readonly value: readonly string[];
+                readonly words: readonly string[];
+            };
         } | {
             readonly id: string;
             readonly prompt: {
@@ -639,6 +655,10 @@ export declare const workListsAtom: Atom.Atom<{
                     readonly author: string;
                 } | null;
             } | null;
+            readonly unsent?: {
+                readonly value: readonly string[];
+                readonly words: readonly string[];
+            };
         } | {
             readonly id: string;
             readonly prompt: {
@@ -672,6 +692,10 @@ export declare const workListsAtom: Atom.Atom<{
                     readonly author: string;
                 } | null;
             } | null;
+            readonly unsent?: {
+                readonly value: readonly string[];
+                readonly words: readonly string[];
+            };
         };
         readonly workflow: {
             readonly id: string;
@@ -1170,6 +1194,10 @@ export declare const workListsAtom: Atom.Atom<{
                     readonly author: string;
                 } | null;
             } | null;
+            readonly unsent?: {
+                readonly value: readonly string[];
+                readonly words: readonly string[];
+            };
         } | {
             readonly id: string;
             readonly prompt: {
@@ -1201,6 +1229,10 @@ export declare const workListsAtom: Atom.Atom<{
                     readonly author: string;
                 } | null;
             } | null;
+            readonly unsent?: {
+                readonly value: readonly string[];
+                readonly words: readonly string[];
+            };
         } | {
             readonly id: string;
             readonly prompt: {
@@ -1234,6 +1266,10 @@ export declare const workListsAtom: Atom.Atom<{
                     readonly author: string;
                 } | null;
             } | null;
+            readonly unsent?: {
+                readonly value: readonly string[];
+                readonly words: readonly string[];
+            };
         };
         readonly workflow: {
             readonly id: string;

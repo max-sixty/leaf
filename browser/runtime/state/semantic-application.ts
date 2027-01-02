@@ -386,17 +386,20 @@ function normalizedQuestions(
   return (questions ?? []).map((item): Question => {
     if (!hasSource(item, "widget")) return item;
     const { id } = item.source;
-    const verb = descriptors.get(id)?.declaration.question;
+    const declaration = descriptors.get(id)?.declaration;
+    const verb = declaration?.question;
     if (!verb) return item;
     const coordinate = stateCoordinate(id, id, verb);
     const held = desired.get(coordinate);
     const pending = held !== undefined && !Number.isInteger(held.e.seq);
+    const unsent = unsentPicks(id, verb, declaration, desired);
+    const open = unsent ? { ...item, unsent } : item;
     // A question the server withdrew stays withdrawn.
     if (
       (!pending && !withdrawn.has(coordinate)) ||
       (item.state === "ended" && item.outcome !== "done")
     )
-      return item;
+      return item.state === "ended" ? item : open;
     if (held && answers(held))
       return {
         ...item,
@@ -409,12 +412,35 @@ function normalizedQuestions(
         },
       };
     return {
-      ...item,
+      ...open,
       ...(item.answered && on("user")),
       answered: false,
       answer: null,
     };
   });
+}
+
+/** What the user has picked on the widget `id` and not sent: the members and words
+ * standing at a verb that records the same set as `question`, the one that answers. */
+function unsentPicks(
+  id: string,
+  question: string,
+  { verbs = {} }: WidgetDescriptor["declaration"],
+  desired: ReturnType<typeof foldProjection>["desired"],
+): Question["unsent"] {
+  const answer = verbs[question]?.record;
+  if (answer?.kind !== "attribute") return undefined;
+  for (const [verb, { record }] of Object.entries(verbs)) {
+    if (verb === question || record?.kind !== "attribute") continue;
+    if (record.attr !== answer.attr) continue;
+    const held = desired.get(stateCoordinate(id, id, verb));
+    const { value, words } = (held?.e.detail ?? {}) as Partial<
+      NonNullable<Question["unsent"]>
+    >;
+    if (value?.length || words?.length)
+      return { value: value ?? [], words: words ?? [] };
+  }
+  return undefined;
 }
 
 const NO_WORK_LISTS: WireWorkLists = { questions: [], tasks: [], done: [] };

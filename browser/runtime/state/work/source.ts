@@ -12,8 +12,18 @@ import type {
 } from "../../../types/contract.js";
 
 /** A question on the user, which a widget or an agent's message asks
- * (server/records/questions.ts). */
-export type Question = ServedQuestion;
+ * (server/records/questions.ts). `unsent` is what the user has picked so far on a widget
+ * whose picks wait for a press of its own to answer, such as an `lf-options`' ticks for
+ * Done: the members' ids, and the answers in the user's own words. */
+export type Question = WithUnsent<ServedQuestion>;
+type WithUnsent<Q> = Q extends unknown
+  ? Q & {
+      readonly unsent?: {
+        readonly value: readonly string[];
+        readonly words: readonly string[];
+      };
+    }
+  : never;
 /** A task on the agent, which an update opened or the agent opened itself
  * (server/records/tasks.ts). */
 export type Task = CompleteUnion<ServedTask>;

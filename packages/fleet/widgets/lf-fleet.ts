@@ -195,7 +195,6 @@ import {
   railRows,
   type RailSection,
   requestJoins,
-  requestNeedsUser,
   type RowSubtitle,
   rowSubtitle,
   rowTooltipDetail,
@@ -273,11 +272,9 @@ const RailSlotSchema = Schema.Struct({
   band: RailBandSchema,
   seq: Schema.Number,
 });
-/** The rail as the reader found it on coming among the entries (`inEntries`), which the
- *  rows, their bands and the summary keep their places by while they stay: its entries,
- *  with those come since, its requests, the sessions without a page, and the agent's
- *  ranks and goals. `asked` is what the summary has shown since, or null before the
- *  listing came. */
+/** The rail as the reader found it on coming among the entries (`inEntries`), which keeps
+ *  every place while they stay, with the `entries` and the questions (`asked`) come since.
+ *  `asked` is null before the listing came. */
 type Held = Readonly<{
   entries: readonly RailEntry[];
   requests: readonly FleetRequest[];
@@ -1621,7 +1618,7 @@ function renderRequest(
       rowPress(
         h,
         id,
-        requestNeedsUser(request) || unread,
+        failed || userTurn || unread,
         FleetMessage.OpenAnswer({ thread }),
         lines,
         readonly,

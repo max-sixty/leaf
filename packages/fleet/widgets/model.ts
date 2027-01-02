@@ -100,7 +100,7 @@
  * maintainer's pick, 28 Dec 2026, over a row for every request; a page beneath its
  * session's row says it after the title, on its one line). A request
  * that failed or waits on the user leads Needs attention with a row of its own
- * (`requestNeedsUser`), moving by the same rule as a page's row (`leads`). */
+ * (`leads`), moving by the same rule as a page's row. */
 import type { ParkedMap } from "/runtime/lib/parked.js";
 import { counted } from "/runtime/lib/text-format.js";
 import {
@@ -261,7 +261,7 @@ export type FleetRequest = Readonly<{
   session: string | null;
   userTurn: boolean;
   unread: boolean;
-  /** Whether it stands in Needs attention, or did as the reader came among the rows. */
+  /** Whether it stands in Needs attention, as one does that failed or waits on the user. */
   leads: boolean;
 }>;
 
@@ -1047,8 +1047,8 @@ export const launchedSessions = (
 /** The user's requests whose answer stands unresolved or is still to come, newest first.
  *  A launch that started a session stands until that session is among `holding`, those
  *  that hold a page Fleet lists, or its answer loses its words for the row, as it does once
- *  the session has held a page or ended. `seen` are those the reader saw as they came
- *  among the rows. */
+ *  the session has held a page or ended. Those `seen` as the reader came among the rows
+ *  say which lead. */
 export function fleetRequests(
   state: FleetState | undefined,
   data: DataFleetAnswers | null | undefined,
@@ -1110,10 +1110,6 @@ export function fleetRequests(
   ];
   return requests.sort((a, b) => Date.parse(b.asked) - Date.parse(a.asked));
 }
-
-/** Whether a request failed or waits on the user. */
-export const requestNeedsUser = ({ failed, userTurn }: FleetRequest) =>
-  failed || userTurn;
 
 /** What waits on the user from a row, per the header's mark rules: in its `pages`, and
  *  in the window of their session's agent where the row is the session's (`entry`). */

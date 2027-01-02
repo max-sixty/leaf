@@ -287,7 +287,7 @@ export const DeckMessage = UiSchema.TaggedEnum({
   Revised: { before: Schema.Array(Schema.String) },
   Back: {},
   Forward: {},
-  Swiped: {},
+  Swiped: { direction: Schema.Literals([1, -1]) },
   Review: {},
   Jump: { card: Index },
   HeldFloor: { floor: Schema.NullOr(Schema.Number) },
@@ -370,7 +370,6 @@ interface DragState {
   dx: number;
   vx: number;
   moving: boolean;
-  stays: boolean;
   release: (() => void) | null;
 }
 
@@ -380,7 +379,6 @@ const WatchDeck = Mount.makeStream(
     args: {
       readonly: Schema.Boolean,
       open: Index,
-      waiting: Schema.Boolean,
       move: Schema.NullOr(MoveAt),
       moving: Schema.Boolean,
       floor: Schema.NullOr(Schema.Number),
@@ -407,9 +405,14 @@ const WatchDeck = Mount.makeStream(
             })();
             let lastBlock = 0;
             let handledMoveId = initial.move?.id ?? 0;
-            const noteIntent = () => {
-              intent = retainUserIntent({ source: host });
+            const noteIntent = (source: Element = host) => {
+              intent = retainUserIntent({ source });
             };
+            // A swipe steps the way Back and Next draw it: toward the line's start goes on.
+            const stepFor = (dx: number) =>
+              dx < 0 !== host.matches(":dir(rtl)") ? 1 : -1;
+            const canStep = (dx: number) =>
+              current.open !== (stepFor(dx) === 1 ? null : 0);
             const clearDrag = () => {
               const active = drag;
               if (!active) return;
@@ -420,19 +423,21 @@ const WatchDeck = Mount.makeStream(
               active.card.style.removeProperty("rotate");
               active.release?.();
             };
+            // The cards and the Summary, which move alike.
+            const faces = () =>
+              [...host.children].filter(
+                (child): child is HTMLElement =>
+                  child instanceof HTMLElement &&
+                  child.matches("[data-lf-view], .lf-deck-end"),
+              );
             const slideRunning = () =>
-              [...host.children].some(
-                (child) =>
-                  (child.hasAttribute("data-lf-view") ||
-                    child.classList.contains("lf-deck-end")) &&
-                  (child
-                    .getAnimations?.()
-                    .some(
-                      (animation) =>
-                        animation.playState === "running" ||
-                        animation.playState === "paused",
-                    ) ??
-                    false),
+              faces().some((face) =>
+                face
+                  .getAnimations?.()
+                  .some(
+                    ({ playState }) =>
+                      playState === "running" || playState === "paused",
+                  ),
               );
             const needsDisplayHold = !initial.readonly && !animatesDisplay();
             const reduced = matchMedia("(prefers-reduced-motion: reduce)");
@@ -540,7 +545,10 @@ const WatchDeck = Mount.makeStream(
                 window.addEventListener(
                   "click",
                   (event) => {
+                    // A suggestion's Accept stands in the margin, for a place in the card.
+                    const at = focused();
                     if (event.composedPath().includes(host)) noteIntent();
+                    else if (at && isWithin(placeOf(get, at), host)) noteIntent(at);
                   },
                   { signal, capture: true },
                 );
@@ -558,16 +566,16 @@ const WatchDeck = Mount.makeStream(
                       event.pointerType !== "touch" ||
                       !(target instanceof Element) ||
                       target.closest("lf-deck") !== host ||
-                      target.closest(TOUCH_CONTROLS) ||
                       drag?.moving
                     )
                       return;
-                    const cardIndex = views.members.findIndex((one) =>
-                      one.contains(target),
+                    const card = faces().find(
+                      (face) => !face.hidden && face.contains(target),
                     );
-                    if (cardIndex < 0 || cardIndex !== current.open) return;
-                    const card = views.members[cardIndex];
-                    if (!(card instanceof HTMLElement)) return;
+                    if (!card) return;
+                    // The Summary is itself an offer, though not a control to press.
+                    const control = target.closest(TOUCH_CONTROLS);
+                    if (control && control !== card) return;
                     // A box holding more than it shows sideways scrolls under the finger.
                     const path = event.composedPath();
                     if (
@@ -587,7 +595,6 @@ const WatchDeck = Mount.makeStream(
                       dx: 0,
                       vx: 0,
                       moving: false,
-                      stays: false,
                       release: null,
                     };
                   },
@@ -609,13 +616,14 @@ const WatchDeck = Mount.makeStream(
                         return;
                       }
                       if (Math.abs(dx) < 8) return;
-                      drag.stays = current.waiting;
                       drag.moving = true;
                       drag.card.style.transition = "none";
                       if (drag.card.isConnected) drag.card.setPointerCapture(drag.id);
                       drag.release = holdRevisions(host);
                     }
-                    const shown = dx > 0 && drag.stays ? 24 * Math.log1p(dx / 24) : dx;
+                    const shown = canStep(dx)
+                      ? dx
+                      : Math.sign(dx) * 24 * Math.log1p(Math.abs(dx) / 24);
                     drag.vx = (dx - drag.dx) / Math.max(1, event.timeStamp - drag.t);
                     drag.dx = dx;
                     drag.t = event.timeStamp;
@@ -653,12 +661,20 @@ const WatchDeck = Mount.makeStream(
                       (reach >= SWIPE / 4 &&
                         Math.sign(speed) === Math.sign(drag.dx) &&
                         Math.abs(speed) > FLICK);
-                    if (sent && (drag.dx < 0 || !current.waiting)) {
-                      clearDrag();
-                      send(Msg.Swiped());
-                      return;
-                    }
+                    const { dx } = drag;
                     clearDrag();
+                    if (sent && canStep(dx))
+                      send(Msg.Swiped({ direction: stepFor(dx) }));
+                  },
+                  { signal },
+                );
+                // A double click's second press falls through the card that just came up
+                // (defaults.css, `data-lf-deck-settling`), and takes focus nowhere.
+                host.addEventListener(
+                  "mousedown",
+                  (event) => {
+                    if (event.target === host && event.detail > 1)
+                      event.preventDefault();
                   },
                   { signal },
                 );
@@ -670,12 +686,7 @@ const WatchDeck = Mount.makeStream(
                 host.addEventListener(
                   "lostpointercapture",
                   (event) => {
-                    if (
-                      !views.members.some((card) =>
-                        card.hasPointerCapture(event.pointerId),
-                      )
-                    )
-                      cancel(event);
+                    if (!drag?.card.hasPointerCapture(event.pointerId)) cancel(event);
                   },
                   { signal },
                 );
@@ -740,7 +751,7 @@ const WatchDeck = Mount.makeStream(
                     hidden.some((node) => isWithin(selection.anchorNode, node))
                   )
                     selection.removeAllRanges();
-                  if (inside && (!isWithin(here, host) || !canMove())) {
+                  if (inside && !canMove()) {
                     if (here instanceof HTMLElement || here instanceof SVGElement)
                       here.blur();
                   }
@@ -755,8 +766,7 @@ const WatchDeck = Mount.makeStream(
                   const pips = [...host.querySelectorAll(PIP)];
                   if (here && pips.includes(here))
                     Focus.to(pips[move.next ?? pips.length - 1]!, "move");
-                  if (inside && isWithin(here, host) && canMove())
-                    send(Msg.FocusReady({ id: move.id }));
+                  if (inside && canMove()) send(Msg.FocusReady({ id: move.id }));
                   layoutChanged(host);
                   if (above && canMove())
                     scrollIntoView(host, {
@@ -986,8 +996,8 @@ export const Deck = Html.component({
       showCard($, card, "revealed", viewChildren($.props.children), $.reads.reading),
     Back: ($) => stepMove($, viewChildren($.props.children), $.reads.reading, -1),
     Forward: ($) => stepMove($, viewChildren($.props.children), $.reads.reading, 1),
-    Swiped: ($) =>
-      stepMove($, viewChildren($.props.children), $.reads.reading, 1, true),
+    Swiped: ($, { direction }) =>
+      stepMove($, viewChildren($.props.children), $.reads.reading, direction, true),
     Review: ($) =>
       requestMove(
         $,
@@ -1281,7 +1291,6 @@ export const Deck = Html.component({
           WatchDeck({
             readonly,
             open,
-            waiting: waitingIdsAt(reading, open).length > 0,
             move,
             moving,
             floor,

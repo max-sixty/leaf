@@ -362,13 +362,15 @@ const ScopeMsg = UiSchema.TaggedEnum({
   Collected: { reports: Schema.Array(CardChoiceReport) },
 });
 
+// Tells the board a card's choice only when it changes, and so nothing of a card that
+// mounts with none: the board places every card again for each message.
 const BoardCardScope = Html.component({
   name: "BoardCard",
   props: Schema.Struct({
     cardId: Schema.String,
     face: Schema.NullOr(CardFace),
   }),
-  model: Schema.Null,
+  model: Schema.Struct({ choice: Schema.NullOr(Choice) }),
   message: ScopeMsg,
   events: CardSlotEvent,
   shares: {
@@ -382,16 +384,13 @@ const BoardCardScope = Html.component({
     },
   },
 }).make({
-  init: () => null,
+  init: () => ({ choice: null }),
   update: ($, msg) => {
     if (msg._tag !== "Collected") return $.emit(msg);
-    const match = msg.reports.find((r) => r.id === $.props.cardId);
-    return $.emit(
-      CardSlotEvent.CardChoice({
-        card: $.props.cardId,
-        choice: match?.choice ?? null,
-      }),
-    );
+    const card = $.props.cardId;
+    const choice = msg.reports.find(({ id }) => id === card)?.choice ?? null;
+    if (JSON.stringify(choice) === JSON.stringify($.model.choice)) return $.model;
+    return $.evolve({ choice }).emit(CardSlotEvent.CardChoice({ card, choice }));
   },
 });
 
@@ -708,11 +707,8 @@ export const Board = Html.component({
     CompletedRecordAction: ($) =>
       $.model.landed ? $.evolve({ landed: null }) : $.model,
     LeftGrip: ($) => ($.model.drag?.pointer ? $.model : cancel($)),
-    CardChoice: ($, { card, choice }) => {
-      const prior = $.model.choices[card] ?? null;
-      if (JSON.stringify(prior) === JSON.stringify(choice ?? null)) return $.model;
-      return $.evolve({ choices: { ...$.model.choices, [card]: choice } });
-    },
+    CardChoice: ($, { card, choice }) =>
+      $.evolve({ choices: { ...$.model.choices, [card]: choice } }),
     MeasuredDirection: ($, { rtl }) =>
       $.model.rtl === rtl ? $.model : $.evolve({ rtl }),
   },

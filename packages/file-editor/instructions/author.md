@@ -5,6 +5,24 @@ Bind each file explicitly with `leaf file bind`; the browser receives each file'
 and contents, never its absolute path. The editor opens files of up to 256 KiB with one
 kind of line ending and no control characters, and says why it can't open another.
 
+## Words to read, comment on and change
+
+For a reply, a pull request's text, a commit message or a page of docs, show the words as they will read and
+fold the editor under them. The user comments on the reading. They open the editor with
+Edit, or by double-clicking a word:
+
+```html
+<lf-text-document id="reply" for="reply-editor" preview="markdown"></lf-text-document>
+<details>
+  <summary>Edit</summary>
+  <lf-file-editor id="reply-editor" source="reply-file"></lf-file-editor>
+</details>
+```
+
+Leave `preview` out for plain text. A Markdown file is edited in the page's interface
+type, with spelling checked and no line numbers. In flow, an editor of one file stands as
+tall as its words, up to `--lf-file-editor-height`.
+
 ## Multi-file navigation and deep links
 
 When an editor lists several bindings, the first opens first; pair it with `lf-file-tree`

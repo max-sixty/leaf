@@ -430,7 +430,7 @@ async function openLines(
   lines: readonly string[],
 ) {
   const served = await serve(NOTES, { packages: ["file-editor"] });
-  const file = path.join(session.dir, "a.md");
+  const file = path.join(session.dir, "a.txt");
   const write = (...lines: readonly string[]) => {
     fs.writeFileSync(`${file}.next`, `${lines.join("\n")}\n`, "utf8");
     fs.renameSync(`${file}.next`, file);

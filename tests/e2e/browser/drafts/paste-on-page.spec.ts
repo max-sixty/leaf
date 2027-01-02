@@ -1,10 +1,12 @@
 /** What the user pastes or drops on the page with no box open goes to the box `c` opens,
  *  as the same paste there would, unless something else on the page takes it. */
+import { pathToFileURL } from "node:url";
+import path from "node:path";
 import type { Page } from "playwright/test";
 import { panelField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
-import { LONG_PAGE } from "../../harness/serve.ts";
-import { openPage } from "../../harness/waits.ts";
+import { leafPage, LONG_PAGE, runLeaf } from "../../harness/serve.ts";
+import { openPage, waitUntilReady } from "../../harness/waits.ts";
 import { SAMPLE_PNG } from "./helpers.ts";
 
 test.use({ watchShifts: false });
@@ -128,10 +130,16 @@ test(
 );
 
 test(
-  "Leaf leaves what the page's own code takes",
+  "Leaf leaves what the page's own code, a field or a dialog takes",
   { tag: ["@firefox", "@webkit"] },
   async ({ page, serve }) => {
-    await openPage(page, (await serve(LONG_PAGE)).url);
+    const source = leafPage(
+      "takers",
+      `<h1 id="t">Takers</h1><p id="p0">Words.</p>
+<textarea id="words" aria-label="Notes"></textarea>
+<dialog id="dialog"><button id="in-dialog">Close</button></dialog>`,
+    );
+    await openPage(page, (await serve(source)).url);
     const field = panelField(page);
     const held = { files: [PICTURE] };
 
@@ -160,9 +168,36 @@ test(
         await heard.evaluate(({ off }) => off.abort());
       });
 
+    await test.step("a drop on a field is the field's, and offered nowhere else", async () => {
+      expect(await drop(page, "#words", held)).toEqual([false, false]);
+    });
+    await test.step("nothing goes to the page behind a dialog", async () => {
+      await page.evaluate(() =>
+        document.querySelector<HTMLDialogElement>("#dialog")!.showModal(),
+      );
+      expect(await drop(page, "#in-dialog", held)).toEqual([false, false]);
+      await paste(page, held);
+      await page.keyboard.press("Escape");
+      await expect(page.locator("#dialog")).toBeHidden();
+      // WebKit takes the focus out of a closed dialog after it has hidden it.
+      await expect(page.locator("#in-dialog")).not.toBeFocused();
+    });
     // What Leaf does take, after all of these, is the first picture in the box.
     await paste(page, held);
     await expect(field).toBeFocused();
     await expect(page.getByRole("button", { name: "Remove image" })).toHaveCount(1);
   },
 );
+
+test("a page exported with its runtime leaves a paste and a drop alone", async ({
+  page,
+  serve,
+  isolatedSession: session,
+}) => {
+  const { pageDir } = await serve(LONG_PAGE);
+  const out = path.join(session.dir, "export.html");
+  await runLeaf(["page", "export", pageDir, "--out", out, "--runtime"], session.env);
+  await page.goto(pathToFileURL(out).href);
+  await waitUntilReady(page);
+  expect(await drop(page, "#p0", { files: [PICTURE] })).toEqual([false, false]);
+});

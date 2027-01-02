@@ -88,6 +88,7 @@ import {
   pressSelecting,
 } from "./page-selection.js";
 import { ThreadDestinations } from "../../records/app-services.js";
+import { runtimeAtoms } from "../../state/context.js";
 
 type Here = ThreadDestinations["Service"];
 type Comment = Context.Service.Shape<typeof CommentBox>;
@@ -381,16 +382,20 @@ const lastDraft = Atom.make(
 );
 /** A paste on the page, and a file dropped there, that no text box, file input or code of
  *  the page's own takes, go to the box `c` opens from where the user is (`openBox`), which
- *  takes them as it takes its own (records/comment-field.ts, `takerAt`). */
-const hearPastes = (openBox: () => unknown, signal: AbortSignal) => {
+ *  takes them as it takes its own (records/comment-field.ts, `takerAt`). Where `c` opens
+ *  none, in an exported page or behind a modal, they are left to the browser. */
+const hearPastes = (get: AtomRead, openBox: () => unknown, signal: AbortSignal) => {
+  const opens = () =>
+    get(runtimeAtoms.hostAvailable) &&
+    !nativeLayers(get).some(({ kind }) => kind === "modal");
   const left = (event: Event, at: Node | null) =>
     !event.defaultPrevented &&
     !takesWords(at) &&
-    !(at instanceof HTMLInputElement && at.type === "file");
+    !(at instanceof HTMLInputElement && at.type === "file") &&
+    opens();
   const give = async (event: Event, given: Given) => {
     if (!given.files.length && !given.plain) return;
     event.preventDefault();
-    if (nativeLayers().some(({ kind }) => kind === "modal")) return;
     const since = inputCount();
     openBox();
     // Until the box stands, or the user has gone on to something else.
@@ -437,7 +442,8 @@ const hearPastes = (openBox: () => unknown, signal: AbortSignal) => {
   });
   // A browser drops a file only where `dragover` is cancelled, and otherwise opens it.
   hearLast("dragover", (event) => {
-    if (!own && event.dataTransfer?.types.includes("Files")) event.preventDefault();
+    const files = event.dataTransfer?.types.includes("Files");
+    if (!own && files && left(event, eventSource(event))) event.preventDefault();
   });
 };
 
@@ -463,7 +469,9 @@ export const commentLayer = (openPageField: () => unknown) =>
         openPageField,
         threads: yield* ThreadActions,
       };
+      const registry = yield* AtomRegistry.AtomRegistry;
       hearPastes(
+        (atom) => registry.get(atom),
         () => presses["comment.create"]!(here, acting),
         yield* Effect.abortSignal,
       );

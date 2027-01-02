@@ -50,10 +50,12 @@ import {
   alreadyShown,
   authoredPage,
   declare,
+  contentLabel,
   drawnFrom,
   heldSecret,
   motion,
   onPress,
+  type readAtom,
   reveal,
   passageText as wordsOf,
 } from "/runtime/leaf.js";
@@ -70,7 +72,7 @@ import {
 import { motionTime } from "/runtime/lib/motion-timing.js";
 import { answerDigits } from "/runtime/lib/keys.js";
 import { actionSymbol, symbolSvg } from "/runtime/lib/symbols.js";
-import { renderInline } from "/runtime/lib/inline.js";
+import { inlineText, renderInline } from "/runtime/lib/inline.js";
 import { declaresCustomProperty } from "/runtime/lib/css-property.js";
 import { elementChildren } from "/runtime/lib/source-nodes.js";
 import { setAttrIfChanged, setTextIfChanged } from "/runtime/lib/dom-diff.js";
@@ -342,6 +344,85 @@ const authored = (controls: readonly Control[]): Json => {
     : read(copies(controls));
 };
 
+// ---------- what the user reads of it ----------
+
+/** Whether a label or a group speaks for one field: it holds no other, but that a box for
+ *  words may stand beside options, as “Why?” does beside Pass and Fail. */
+const isAlone = (field: Control, holder: Element) =>
+  [
+    ...holder.querySelectorAll<Control>("input:not([type=hidden]), select, textarea"),
+  ].every(
+    (other) =>
+      other.name === field.name || (isOption(field) && kindOf([other]) === "text"),
+  );
+const SLOT = "\0";
+const isOption = ({ type }: Control) => type === "radio" || type === "checkbox";
+
+/** The name the page plainly gives a control or a group: the author's `aria-label`, which
+ *  the Source tells from Leaf's own, or the words of `caption`, its `<label>` or
+ *  `<legend>`, less what shows or explains a value there. Otherwise "", since a wrong name
+ *  is worse than the field's own. */
+function nameOn(
+  get: typeof readAtom,
+  field: Control,
+  named: Element,
+  caption: Element | null | undefined,
+) {
+  const label = drawnFrom(named)?.attrs["aria-label"]?.trim();
+  if (label || !caption || !isAlone(field, caption)) return label ?? "";
+  const words = caption.cloneNode(true) as Element;
+  for (const aside of words.querySelectorAll(
+    "small, select, textarea, datalist, [aria-hidden=true]",
+  ))
+    aside.remove();
+  for (const value of words.querySelectorAll("output")) value.replaceWith(SLOT);
+  return inlineText(contentLabel(get, words))
+    .replace(/\s+/g, " ")
+    .replace(/[\s\0]+$/, "")
+    .trim();
+}
+
+/** The page's own words for a field and for each value it can hold. A field the page gives
+ *  no name goes by its `name`, unless it is the `sole` one, which the playground's question
+ *  names. */
+const saysOf = (
+  get: typeof readAtom,
+  controls: readonly Control[],
+  sole: boolean,
+): Field["says"] => {
+  const first = controls[0]!;
+  if (first.type === "hidden") return null;
+  const ownName = (control: Control) =>
+    nameOn(get, control, control, control.labels?.[0]);
+  const group = first.closest("form :is(fieldset, [role=group], [role=radiogroup])");
+  const grouped = isOption(first) || controls.length > 1;
+  const boxes = first.type === "checkbox" && controls.length === 1;
+  const groupName =
+    grouped && group && (kindOf(controls) === "box" || isAlone(first, group))
+      ? nameOn(get, first, group, group.querySelector(":scope > legend"))
+      : "";
+  // A box by itself, such as “Ask again”, is its own question, whatever its `value`.
+  if (boxes && !groupName)
+    return {
+      name: ownName(first) || first.name,
+      options: { true: "on", [first.value]: "on", false: "off", "": "off" },
+    };
+  const options = controls.flatMap((control) =>
+    isSelect(control)
+      ? [...control.options].map(({ value, label }) => [value, value && label])
+      : isOption(control)
+        ? [[control.value, ownName(control) || control.value]]
+        : [],
+  );
+  return {
+    name: (grouped ? groupName : ownName(first)) || (sole ? "" : first.name),
+    options:
+      kindOf(controls) === "box"
+        ? { true: ownName(first), false: "" }
+        : Object.fromEntries(options),
+  };
+};
+
 const settingsOf = (
   query: string,
   fields: readonly Pick<Field, "name" | "kind" | "options">[],
@@ -407,51 +488,6 @@ const elementsOf = (form: HTMLFormElement) =>
     ) as HTMLFormControlsCollection),
   ].filter((each): each is Control => each.matches("input, select, textarea"));
 
-const SLOT = "\0";
-/** What an element says, less what explains or draws it. */
-const ownWords = (element: Element) => {
-  const copy = element.cloneNode(true) as Element;
-  for (const part of copy.querySelectorAll(
-    "small, svg, canvas, select, textarea, [aria-hidden=true]",
-  ))
-    part.remove();
-  for (const output of copy.querySelectorAll("output")) output.replaceWith(SLOT);
-  return copy.textContent.replace(/\s+/g, " ").trim();
-};
-/** What the author named a control or a group of them, as a screen reader finds it. */
-const nameOn = (element: Element) => {
-  const by = element.getAttribute("aria-labelledby")?.split(/\s+/) ?? [];
-  const source = drawnFrom(element);
-  const label = source ? source.attrs["aria-label"] : element.ariaLabel;
-  const named = by.length
-    ? by.flatMap((id) => document.getElementById(id) ?? [])
-    : ((element as Control).labels ?? element.querySelectorAll(":scope > legend"));
-  return (!by.length && label) || [...named].map(ownWords).join(" ");
-};
-const saysOf = (controls: readonly Control[]): Field["says"] => {
-  const [first] = controls as [Control];
-  if (first.type === "hidden") return null;
-  const picks = /^(radio|checkbox)$/.test(first.type);
-  const group = picks && first.closest("fieldset, [role=group], [role=radiogroup]");
-  const heading = group ? nameOn(group) : "";
-  const box = kindOf(controls) === "box";
-  const name = picks && !(box && !heading) ? heading : nameOn(first);
-  const options = box
-    ? heading
-      ? { true: nameOn(first), false: "" }
-      : { true: "on", false: "off" }
-    : Object.fromEntries(
-        controls.flatMap((control) =>
-          isSelect(control)
-            ? [...control.options].map(({ value, text }) => [value, text])
-            : picks
-              ? [[control.value, nameOn(control) || control.value]]
-              : [],
-        ),
-      );
-  return { name: name.replace(/:$/, "") || (picks ? "" : first.name), options };
-};
-
 const fieldsIn = (host: Element) => {
   const sent = sentForm(host);
   const controls = ownIn<HTMLFormElement>(host, "form").flatMap((form) =>
@@ -494,7 +530,7 @@ const reading = (
   Stream.callback<Msg, never, AtomRegistry.AtomRegistry>((queue) =>
     Effect.gen(function* () {
       const registry = yield* AtomRegistry.AtomRegistry;
-      const get: Parameters<typeof wordsOf>[0] = (atom) => registry.get(atom);
+      const get: typeof readAtom = (atom) => registry.get(atom);
       const send = (message: Msg) => {
         Queue.offerUnsafe(queue, message);
       };
@@ -634,9 +670,13 @@ const reading = (
       const report = (by: "user" | "script" | "page", hand: string | null = null) => {
         const sent = sentForm(host);
         const all = forms();
-        const fields = [...fieldsIn(host)].map(([name, controls]): Field => ({
+        const found = [...fieldsIn(host)];
+        const sole =
+          found.filter(([, [first]]) => first!.form === sent && enabled(first!))
+            .length === 1;
+        const fields = found.map(([name, controls]): Field => ({
           name,
-          says: saysOf(controls),
+          says: saysOf(get, controls, sole),
           kind: kindOf(controls),
           options: optionsIn(controls),
           value: read(controls),
@@ -1052,7 +1092,7 @@ const reading = (
           report("user");
           const at = document.activeElement;
           const entered = at instanceof HTMLInputElement && at.form === form;
-          const submitted = () =>
+          const submitted = () => {
             send(
               Message.Submitted({
                 button: ownIn(host, `[${SUBMIT_ATTR}]`).indexOf(button),
@@ -1075,6 +1115,7 @@ const reading = (
                 ),
               }),
             );
+          };
           if (!Object.keys(args.aimed).length) return submitted();
           // A key sent the form while the pointer rests on a preset, so the words sent
           // with it may say what that preset would set. A task after the preview lets go
@@ -1675,11 +1716,7 @@ const HeldBack = Schema.Struct({ says: Schema.String, at: Schema.String });
 const fieldWords = (field: Control) => {
   const group = field.type === "radio" && field.closest("fieldset");
   const named =
-    group &&
-    group.querySelector(":scope > legend") &&
-    [...group.querySelectorAll<Control>("input, select, textarea")].every(
-      ({ name }) => name === field.name,
-    );
+    group && group.querySelector(":scope > legend") && isAlone(field, group);
   if (named) return "fieldset:focus-within:not(:has(fieldset:focus-within)) > legend";
   const label = field.labels?.[0];
   if (!label) return ":focus";
@@ -2698,8 +2735,7 @@ export const Playground = Html.component({
 
 /** The value `held` of a field, in the page's words. */
 const valueSaid = ({ says }: Field, held: Json | undefined) =>
-  [held ?? ""]
-    .flat()
+  (Array.isArray(held) && held.length ? held : [words(held)])
     .map((each) => says?.options[words(each)] ?? words(each))
     .filter(Boolean)
     .join(", ");
@@ -2708,7 +2744,7 @@ const valueSaid = ({ says }: Field, held: Json | undefined) =>
 const settingSaid = (name: string, value: string) =>
   name.includes(SLOT)
     ? name.replace(SLOT, value)
-    : [name, value || "none"].filter(Boolean).join(": ");
+    : `${name}${!name || /[?:]$/.test(name) ? "" : ":"} ${value || "none"}`.trim();
 
 /** A field by itself, holding `value`: one box of several says only whether it is on. */
 const changeSaid = (field: Field, value = field.value, said?: string) => {

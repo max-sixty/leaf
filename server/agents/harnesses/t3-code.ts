@@ -22,7 +22,7 @@ import { homeDir, isExecutable } from "../../platform/fs-ops";
 import type { ProcessInfo } from "../../platform/process-info";
 import { RefusedError } from "../../platform/refusals";
 import { isRfc3339, parseRfc3339Utc } from "../../platform/rfc3339";
-import { readEnv } from "../../platform/util";
+import { readEnv, shellJoin } from "../../platform/util";
 import { findExecutable } from "../../platform/which";
 import type { TurnCut } from "../../records/served-readings";
 import { expandHome } from "../../storage/files";
@@ -709,7 +709,7 @@ export const makeT3CodeRuntime = (deps: T3CodeDeps) =>
       nudge,
       openPreview,
       inputUnpicked: (pageDir) =>
-        `Leaf wakes this T3 Code thread for new input once the turn ends, or run \`leaf page state ${pageDir}\` to read it now.`,
+        `Leaf wakes this T3 Code thread for new input once the turn ends, or run \`${shellJoin("leaf", "page", "state", pageDir)}\` to read it now.`,
     };
 
     return { runtime, ownerLives, providerFor };

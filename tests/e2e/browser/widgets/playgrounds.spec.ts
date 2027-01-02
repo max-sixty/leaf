@@ -4559,13 +4559,13 @@ test(
         .map((markup, at) =>
           bar(
             at,
-            `${markup}\n<footer><button>Use it</button><button>Change it</button></footer>`,
+            `${markup}\n<footer><button name="act" value="use">Use it</button><button name="act" value="change">Change it</button></footer>`,
           ),
         )
         .join(
           "",
         )}<lf-playground id="buttons" label="Which?" controls="top"><form><footer>
-<button>Approve the plan</button><button>Request changes</button><button>Hold for later</button>
+<button name="act" value="approve">Approve the plan</button><button name="act" value="change">Request changes</button><button name="act" value="hold">Hold for later</button>
 </footer></form><p>The preview.</p></lf-playground>`,
     );
     const middle = async (each: Locator) => {

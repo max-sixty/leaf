@@ -1512,10 +1512,10 @@ test(
           scheme: "light",
         },
       });
+    await ring({ element: "wall" });
     const whole = await appendComment(served, "Which wall is this?", {
       anchor: { element: "wall" },
     });
-    await ring({ element: "wall" });
     await ring({ element: "pair", part: "image:before" });
     await openPage(page, served.url);
     const fromViewer = async (picture: Locator, words: string) => {

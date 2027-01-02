@@ -680,6 +680,10 @@ export const createField = Effect.fnUntraced(function* (
     const picked = offers && (page || offersToFinger(get)) ? get(offeredWords) : null;
     const held = offers && !picked ? get(longPressTarget) : null;
     const pageOffer = page ? get(heldOfferAtom) : null;
+    const noticed =
+      notice?.press && noticeActs(notice.press, get, threadWalk)
+        ? pressReading(notice.press, get)
+        : null;
     const reading = readField({
       thread: !page,
       keys: advertisesKeys(get) && get(quickShortcutsAtom),
@@ -695,10 +699,7 @@ export const createField = Effect.fnUntraced(function* (
         : (held?.label ?? null),
       notice: notice && {
         message: notice.message,
-        press:
-          notice.press && noticeActs(notice.press, get, threadWalk)
-            ? { ...pressReading(notice.press, get), notice: true }
-            : null,
+        press: noticed && { ...noticed, notice: true },
         owned: notice.press !== null || notice.opens !== null,
         news: notice.news,
       },

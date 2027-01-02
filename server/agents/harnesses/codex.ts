@@ -17,11 +17,11 @@ import { homeDir } from "../../platform/fs-ops";
 import { readLeaseRecord } from "../../platform/leases";
 import type { ProcessInfo } from "../../platform/process-info";
 import { RefusedError } from "../../platform/refusals";
-import { readEnv } from "../../platform/util";
+import { providing, readEnv } from "../../platform/util";
 import { htmlElements, isHtmlText } from "../../source/html";
-import type { StateHomeService } from "../../storage/state-home";
+import { StateHome } from "../../storage/state-home";
 import { type LiveTurn, type SessionLifecycle, type SessionOwner } from "../schemas";
-import { isTurnOpen, type SessionsService } from "../sessions";
+import { isTurnOpen, Sessions } from "../sessions";
 import {
   defaultHookContext,
   HARNESS_CACHE_TTL,
@@ -90,15 +90,6 @@ const CodexIndexLineSchema = Schema.fromJsonString(
 );
 const decodeCodexIndexLine = Schema.decodeUnknownOption(CodexIndexLineSchema);
 
-export interface CodexDeps {
-  readonly fs: FileSystem.FileSystem;
-  readonly pathService: Path.Path;
-  readonly proc: ProcessInfo["Service"];
-  readonly sessions: SessionsService;
-  readonly fileLock: FileLock["Service"];
-  readonly home: StateHomeService;
-}
-
 /** Resolve `$CODEX_HOME`, defaulting to `~/.codex`. */
 export const codexHome: Effect.Effect<string, never, Path.Path> = Effect.gen(
   function* () {
@@ -107,11 +98,15 @@ export const codexHome: Effect.Effect<string, never, Path.Path> = Effect.gen(
   },
 );
 
-export const makeCodexRuntime = (deps: CodexDeps) =>
+export const makeCodexRuntime = (proc: ProcessInfo["Service"]) =>
   Effect.gen(function* () {
-    const { fs, pathService, proc, sessions, fileLock, home } = deps;
+    const fs = yield* FileSystem.FileSystem;
+    const pathService = yield* Path.Path;
+    const sessions = yield* Sessions;
+    const home = yield* StateHome;
+    const provide = yield* providing(FileSystem.FileSystem, Path.Path, FileLock);
 
-    const codexHomeDir = codexHome.pipe(Effect.provideService(Path.Path, pathService));
+    const codexHomeDir = codexHome.pipe(provide);
 
     const threadNamesCache = yield* Effect.cachedWithTTL(
       Effect.gen(function* () {
@@ -237,8 +232,7 @@ export const makeCodexRuntime = (deps: CodexDeps) =>
 
     const adapterLive = (sessionId: string): Effect.Effect<boolean> =>
       readLeaseRecord(home.sessionLeasePath(sessionId, "wait")).pipe(
-        Effect.provideService(FileLock, fileLock),
-        Effect.provideService(FileSystem.FileSystem, fs),
+        provide,
         Effect.map((leaf) => leaf !== undefined),
       );
 

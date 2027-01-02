@@ -10,16 +10,16 @@ import {
   Duration,
   Effect,
   Exit,
-  type FileSystem,
+  FileSystem,
   Option,
-  type Path,
+  Path,
   type PlatformError,
   Schema,
 } from "effect";
 import { ChildProcessSpawner } from "effect/process";
 import { spawnDetachedQuiet } from "../../platform/detached";
 import { homeDir, isExecutable } from "../../platform/fs-ops";
-import type { ProcessInfo } from "../../platform/process-info";
+import { ProcessInfo } from "../../platform/process-info";
 import { RefusedError } from "../../platform/refusals";
 import { isRfc3339, parseRfc3339Utc } from "../../platform/rfc3339";
 import { readEnv } from "../../platform/util";
@@ -31,7 +31,7 @@ import {
   type SessionLifecycle,
   type SessionOwner,
 } from "../schemas";
-import { isSessionLive, isTurnOpen, type SessionsService } from "../sessions";
+import { isSessionLive, isTurnOpen, Sessions } from "../sessions";
 import {
   HARNESS_CACHE_TTL,
   type HarnessInstance,
@@ -39,8 +39,8 @@ import {
   type HarnessSpec,
   type HookPayload,
   isRegularFile,
-  makeObservedSpawner,
   type NudgeOptions,
+  type SpawnObserved,
   SCRUBBED_IDENTITY_OVERLAY,
   withReadonlySqlite,
 } from "./types";
@@ -116,18 +116,13 @@ const normalizeInstant = (value: unknown): string | null => {
   return isRfc3339(candidate) ? candidate : null;
 };
 
-interface T3CodeDeps {
-  readonly fs: FileSystem.FileSystem;
-  readonly pathService: Path.Path;
-  readonly proc: ProcessInfo["Service"];
-  readonly sessions: SessionsService;
-  readonly spawner: ChildProcessSpawner.ChildProcessSpawner["Service"];
-}
-
-export const makeT3CodeRuntime = (deps: T3CodeDeps) =>
+export const makeT3CodeRuntime = (spawnObserved: SpawnObserved) =>
   Effect.gen(function* () {
-    const { fs, pathService, proc, sessions, spawner } = deps;
-    const { spawnObserved } = yield* makeObservedSpawner(spawner);
+    const fs = yield* FileSystem.FileSystem;
+    const pathService = yield* Path.Path;
+    const proc = yield* ProcessInfo;
+    const sessions = yield* Sessions;
+    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
 
     const readThreadSnapshotUncached = (
       threadId: string,

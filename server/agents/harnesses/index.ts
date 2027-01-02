@@ -14,10 +14,8 @@ import {
   Effect,
   FileSystem,
   Layer,
-  Option,
   Path,
   type PlatformError,
-  Schema,
   Struct,
 } from "effect";
 import { HttpClient } from "effect/http";
@@ -47,6 +45,7 @@ import {
   type HookHarnessName,
   type HookPayload,
   type LastAnswer,
+  makeObservedSpawner,
   type NudgeOptions,
   SCRUBBED_IDENTITY_OVERLAY,
 } from "./types";
@@ -83,30 +82,6 @@ export const detachedEnvOverlay = (
   }
   return overlay;
 };
-
-const HarnessArgumentSchema = Schema.fromJsonString(
-  Schema.Struct({
-    name: Schema.Literals([
-      "claude-code",
-      "codex",
-      "pi",
-      "antigravity",
-      "t3-code",
-      "embedded",
-    ]),
-    session: Schema.NonEmptyString,
-    agent: Schema.String,
-    appServerPid: Schema.optionalKey(Schema.Int),
-  }),
-);
-
-/** Serialize a `HarnessInstance` for `--harness` CLI handoff (`harness_argument`). */
-export const serializeHarnessArg = (harness: HarnessInstance): string =>
-  JSON.stringify(harness);
-
-/** Parse a `--harness` JSON argument back into a `HarnessInstance`, or `undefined`. */
-export const parseHarnessArg = (raw: string): HarnessInstance | undefined =>
-  Option.getOrUndefined(Schema.decodeOption(HarnessArgumentSchema)(raw));
 
 /** Whether `context` fits within `harnessName`'s UTF-8 hook context cap. */
 export const fitsHookContext = (harnessName: HarnessName, context: string): boolean => {
@@ -191,7 +166,6 @@ export interface HarnessesService {
   readonly transcriptPath: (
     harness: HarnessInstance,
   ) => Effect.Effect<string | undefined, PlatformError.PlatformError>;
-  readonly hooksCarry: (harness: HarnessInstance) => Effect.Effect<boolean>;
   readonly hooksSilent: (harness: HarnessInstance) => Effect.Effect<boolean>;
   readonly standsAside: (harness: HarnessInstance) => Effect.Effect<boolean>;
   readonly turnTakesInput: (harness: HarnessInstance) => Effect.Effect<boolean>;
@@ -238,52 +212,21 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
   > = Layer.effect(
     Harnesses,
     Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const pathService = yield* Path.Path;
       const proc = yield* ProcessInfo;
-      const client = yield* HttpClient.HttpClient;
-      const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-      const fileLock = yield* FileLock;
-      const home = yield* StateHome;
       const sessions = yield* Sessions;
 
-      const claude = yield* makeClaudeCodeRuntime({
-        fs,
-        pathService,
-        proc,
-        spawner,
-        sessions,
-      });
-      const codex = yield* makeCodexRuntime({
-        fs,
-        pathService,
-        proc,
-        sessions,
-        fileLock,
-        home,
-      });
-      const piRuntime = makePiRuntime(proc);
-      const antigravity = yield* makeAntigravityRuntime({
-        fs,
-        pathService,
-        proc,
-        client,
-        sessions,
-        spawner,
-        home,
-      });
-      const t3Code = yield* makeT3CodeRuntime({
-        fs,
-        pathService,
-        proc,
-        sessions,
-        spawner,
-      });
+      const spawnObserved = yield* makeObservedSpawner(
+        yield* ChildProcessSpawner.ChildProcessSpawner,
+      );
+      const claude = yield* makeClaudeCodeRuntime(spawnObserved);
+      const codex = yield* makeCodexRuntime(proc);
+      const antigravity = yield* makeAntigravityRuntime(spawnObserved);
+      const t3Code = yield* makeT3CodeRuntime(spawnObserved);
 
       const runtimes: Readonly<Record<HarnessName, HarnessRuntime>> = {
         "claude-code": claude.runtime,
         codex: codex.runtime,
-        pi: piRuntime,
+        pi: makePiRuntime(proc),
         antigravity: antigravity.runtime,
         "t3-code": t3Code.runtime,
         embedded: EMBEDDED_RUNTIME,
@@ -427,20 +370,15 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
         }
       });
 
-      const hooksCarry = (harness: HarnessInstance): Effect.Effect<boolean> => {
-        const mode = SPECS_BY_NAME[harness.name].deliveryAck;
-        return mode === "on_return" || mode === "transcript"
-          ? hooksRanFor(harness.session)
-          : Effect.succeed(false);
-      };
-
       const watcherLive = (
         harness: HarnessInstance,
         listening: boolean,
       ): Effect.Effect<boolean> => {
         const custom = runtimes[harness.name].watcherLive;
         if (custom !== undefined) return custom(harness, listening);
-        return listening ? Effect.succeed(true) : hooksCarry(harness);
+        const mode = SPECS_BY_NAME[harness.name].deliveryAck;
+        if (listening || mode === "none") return Effect.succeed(listening);
+        return hooksRanFor(harness.session);
       };
 
       const messageIdentity: Effect.Effect<
@@ -503,7 +441,6 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
           Effect.succeed([]),
         transcriptPath: (harness) =>
           runtimes[harness.name].transcriptPath?.(harness.session) ?? Effect.undefined,
-        hooksCarry,
         standsAside: (harness) =>
           runtimes[harness.name].standsAside?.(harness) ?? Effect.succeed(false),
         hooksSilent: (harness) =>
@@ -511,7 +448,9 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
         turnTakesInput: (harness) => hooksRanFor(harness.session),
         watcherLive,
         inputReaches: (harness) =>
-          runtimes[harness.name].inputReaches?.(harness) ?? Effect.succeed(true),
+          harness.name === "claude-code"
+            ? hooksRanFor(harness.session)
+            : Effect.succeed(true),
         processPid: (harness) =>
           runtimes[harness.name].processPid?.() ?? Effect.undefined,
         processRuns: (harness) =>
@@ -524,8 +463,7 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
         nothingListening: (harness, pageDir, listening) =>
           runtimes[harness.name].nothingListening?.(pageDir, listening) ??
           `no watcher listening on ${pageDir}.`,
-        retitle: (sessionId, questions) =>
-          claude.runtime.retitle?.(sessionId, questions) ?? Effect.succeed(null),
+        retitle: claude.retitle,
         retireDead: antigravity.retireDead,
       });
     }),

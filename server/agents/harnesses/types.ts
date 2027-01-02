@@ -251,15 +251,10 @@ export interface HarnessRuntime {
   readonly hooksSilent?: () => Effect.Effect<boolean>;
   /** Whether the process a hook runs for leaves the session's turn to another. */
   readonly standsAside?: (harness: HarnessInstance) => Effect.Effect<boolean>;
-  readonly inputReaches?: (harness: HarnessInstance) => Effect.Effect<boolean>;
   readonly processRuns?: () => Effect.Effect<boolean>;
   readonly runAck?: (command: string) => string;
   readonly inputUnpicked: (pageDir: string, listening: boolean) => string;
   readonly nothingListening?: (pageDir: string, listening: boolean) => string;
-  readonly retitle?: (
-    sessionId: string,
-    questions: number,
-  ) => Effect.Effect<string | null>;
 }
 
 /**
@@ -444,8 +439,9 @@ export const makeObservedSpawner = (
         );
       });
 
-    return { spawnObserved };
+    return spawnObserved;
   });
+export type SpawnObserved = Effect.Success<ReturnType<typeof makeObservedSpawner>>;
 
 /** The file a session's record says its conversation is saved in, while it is there. */
 export const savedTranscript = (

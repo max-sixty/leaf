@@ -38,12 +38,7 @@ import { Claims } from "./claims";
 import { needsTurn, recordTaken, waitingDelivery } from "./codex";
 import { makeCodexDialog } from "./codex-dialog";
 import { Delivery, deliveryPointerXml, type DeliveryPayload } from "./delivery";
-import {
-  detachedEnvOverlay,
-  Harnesses,
-  type HarnessInstance,
-  serializeHarnessArg,
-} from "./harnesses/index";
+import { detachedEnvOverlay, Harnesses, type HarnessInstance } from "./harnesses/index";
 import { agentFindings } from "./page-ops";
 import { Presence } from "./presence";
 import { sameSessionStamp } from "./schemas";
@@ -227,8 +222,10 @@ const startAdapter = Effect.fn("codexAdapter.startAdapter")(function* (
       "run",
       "--codex-path",
       codexPath,
-      "--harness",
-      serializeHarnessArg(harness),
+      "--session",
+      harness.session,
+      "--agent",
+      harness.agent,
     ],
     what: "Codex delivery",
     cwd: home.root,

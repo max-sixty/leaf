@@ -26,8 +26,8 @@ import {
 import { Presence } from "./presence";
 
 /**
- * Whether `batch` holds wakeable input that Codex's queue doesn't already hold for
- * `sessionId`, as its latest pickup says.
+ * Whether `batch` holds wakeable input that Codex's queue has not already
+ * recorded a `queued` pickup for in `sessionId`.
  */
 export const needsTurn = (
   events: ReadonlyArray<EventRecord>,
@@ -36,22 +36,21 @@ export const needsTurn = (
   sessionId: string,
 ): boolean => {
   const queued = new Set<string>();
-  for (const pickup of selectPickups(events, { phase: null })) {
+  for (const pickup of selectPickups(events, { phase: "queued" })) {
     if (pickup.session !== sessionId) continue;
-    for (const id of pickup.events) {
-      if (pickup.phase === "opened") queued.delete(id);
-      else queued.add(id);
-    }
+    for (const id of pickup.events) queued.add(id);
   }
   return wakeInputs(batch, work).some((ev) => !queued.has(ev.id));
 };
 
 /**
  * Record a delivery of what waits on every page `sessionId` holds, or `null`
- * where none of it needs a new turn (`needsTurn`).
+ * where none of it needs a new turn (`needsTurn`), or none waits where `again` says that
+ * what Codex's queue held has gone unread.
  */
 export const waitingDelivery = Effect.fn("codex.waitingDelivery")(function* (
   sessionId: string,
+  again = false,
 ): Effect.fn.Return<
   DeliveryPayload | null,
   PlatformError.PlatformError | FileLockError | LockTimeoutError,
@@ -83,7 +82,9 @@ export const waitingDelivery = Effect.fn("codex.waitingDelivery")(function* (
           const data = yield* delivery.batchData(txn.pageDir, txn, batch, {
             reading: pageWork,
           });
-          const wants = needsTurn(txn.events, batch, pageWork.work, sessionId);
+          const wants = again
+            ? wakeInputs(batch, pageWork.work).length > 0
+            : needsTurn(txn.events, batch, pageWork.work, sessionId);
           return { data, wants };
         }),
     ).pipe(Effect.orElseSucceed(() => undefined));
@@ -98,14 +99,13 @@ export const waitingDelivery = Effect.fn("codex.waitingDelivery")(function* (
 
 /**
  * Record on each page of `payload` that Codex has its batch (in `turn` as
- * `opened` + ack, or queued for the turn after `after` when `turn === null`). `unread`
- * leaves out the ack.
+ * `opened` + ack, or queued for the turn after `after` when `turn === null`).
  */
 export const recordTaken = Effect.fn("codex.recordTaken")(function* (
   payload: DeliveryPayload,
   sessionId: string,
   turn: string | null,
-  options?: { readonly after?: string | null; readonly unread?: boolean },
+  options?: { readonly after?: string | null },
 ): Effect.fn.Return<
   ReadonlyArray<string>,
   PlatformError.PlatformError | FileLockError | LockTimeoutError,
@@ -126,7 +126,7 @@ export const recordTaken = Effect.fn("codex.recordTaken")(function* (
         txn,
         { events: refs },
         sessionId,
-        turn !== null && options?.unread !== true,
+        turn !== null,
         (matched) =>
           delivery.recordPickup(txn, matched, {
             phase: turn !== null ? "opened" : "queued",

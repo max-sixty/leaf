@@ -145,19 +145,17 @@ export const makeOffers = (
   harness: HarnessInstance,
 ): OffersHandle => {
   const sessionId = harness.session;
-  let queued: {
-    readonly payload: DeliveryPayload;
-    readonly atMs: number;
-    /** The latest turn as Codex was handed it. */
-    readonly turn: string | null;
-  } | null = null;
-  let recorded = true;
+  let handed: DeliveryPayload | null = null;
+  /** The latest turn as Codex was handed a pointer, and when. */
+  let queued: { readonly atMs: number; readonly turn: string | null } | null = null;
+  /** The user stopped the turn that had the pointer, so its input is queued again. */
+  let stopped = false;
   let ended: string | null = null;
 
   const settle: OffersHandle["settle"] = Effect.gen(function* () {
-    if (queued !== null && !recorded) {
-      yield* recordTaken(queued.payload, sessionId, null, { after: queued.turn });
-      recorded = true;
+    if (handed !== null) {
+      yield* recordTaken(handed, sessionId, null, { after: queued?.turn ?? null });
+      handed = null;
     }
   });
 
@@ -187,14 +185,13 @@ export const makeOffers = (
         );
       }
       const turn = turnIdOf(observed);
-      if (isQueueHeld(observed) && queued !== null && queued.turn !== turn) {
-        // The turn the user stopped had the pointer, so its input goes again after the next.
-        yield* recordTaken(queued.payload, sessionId, turn, { unread: true });
+      if (queued !== null && queued.turn !== turn) {
+        stopped = isQueueHeld(observed);
+        queued = null;
       }
-      if (queued?.turn !== turn) queued = null;
       if (told) ended = turn;
     }
-    if (!waits) return false;
+    if (!waits && !stopped) return false;
 
     const state = yield* sessions.readState(sessionId);
     const hooksHaveRun = state?.hooksRan === true;
@@ -207,8 +204,11 @@ export const makeOffers = (
         turnIdOf(observed) === queued.turn &&
         nowMs - queued.atMs <= POINTER_WINDOW_MS;
       const current = yield* sessions.readLifecycle(sessionId);
+      // Without hooks, nothing closes a turn that only a claim opened.
       const running =
-        isTurnOpen(current) && (yield* presence.sessionTurnRunning(sessionId));
+        isTurnOpen(current) &&
+        (hooksHaveRun || current.providerNamedTurns) &&
+        (yield* presence.sessionTurnRunning(sessionId));
       if (pointerWaits || running) return false;
     }
 
@@ -219,7 +219,8 @@ export const makeOffers = (
     // The prompt that ends the hold hands over what waits, through its hook.
     if (isQueueHeld(observed)) return false;
 
-    const payload = yield* waitingDelivery(sessionId);
+    const payload = yield* waitingDelivery(sessionId, stopped);
+    stopped = false;
     const latest = yield* sessions.readLifecycle(sessionId);
     if (payload === null) return false;
     if (!sameSessionStamp(observed, latest)) {
@@ -228,8 +229,8 @@ export const makeOffers = (
 
     yield* queueDelivery(codexPath, sessionId, deliveryPointerXml(payload.id));
     const nowMs = yield* Clock.currentTimeMillis;
-    queued = { payload, atMs: nowMs, turn: turnIdOf(observed) };
-    recorded = false;
+    handed = payload;
+    queued = { atMs: nowMs, turn: turnIdOf(observed) };
     yield* settle;
     if (latest?.owner.kind === "codex-chat") yield* wakeDesktopQueue(sessionId);
     return true;

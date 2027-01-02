@@ -249,8 +249,7 @@ const handedOver = (params: {
     const delivery = deliveries.get(source.id);
     const opened = delivery?.get("opened");
     const queued = delivery?.get("queued");
-    const pickup =
-      opened !== undefined && opened.seq > (queued?.seq ?? 0) ? opened : queued;
+    const pickup = opened ?? queued;
     let start: ServedStart | null = taskReading.starts.get(source.id) ?? null;
     const handed = first.get(source.id);
     if (start === null && target.kind === "widget") {
@@ -274,11 +273,11 @@ const handedOver = (params: {
           : ["thread", thread ?? ""],
       task,
       pickup:
-        pickup === undefined
-          ? null
-          : pickup === opened
-            ? ("opened" as const)
-            : ("queued" as const),
+        opened !== undefined
+          ? ("opened" as const)
+          : queued !== undefined
+            ? ("queued" as const)
+            : null,
       ts: tsSource.ts ?? null,
       delivery_seq: pickup?.seq ?? null,
       delivery_session: pickup?.session ?? null,

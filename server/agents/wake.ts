@@ -825,10 +825,12 @@ export class Wake extends Context.Service<Wake, WakeService>()(
         const taken = answers.filter(({ input }) => {
           const last = handed.get(input);
           if (last === undefined) return false;
-          // Codex can fail a turn before Leaf has recorded what it queued for it.
-          if (last.phase === "queued") return last.turn !== turnIdOf(session);
-          const at = DateTime.toEpochMillis(DateTime.makeUnsafe(last.ts));
-          return at >= opened && at <= closed;
+          // What Codex queued names the turn before the one that it opened.
+          if (last.phase === "queued") return last.turn !== turn.id;
+          // A turn that ended with its process has no id left.
+          return turn.id === null
+            ? DateTime.toEpochMillis(DateTime.makeUnsafe(last.ts)) >= opened
+            : last.turn === turn.id;
         });
         if (taken.length === 0) return;
         const came = yield* harnesses.lastAnswer(harness, turn.openedAt, turn.closedAt);

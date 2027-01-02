@@ -1313,6 +1313,7 @@ describe("codex adapter contracts — hooks, crash/interrupt, pointers & races",
           assert.deepStrictEqual(yield* said, [told]);
           yield* t.begin("next-turn", deliveryPointerXml(t.queued.at(-1)!));
           yield* (yield* Delivery).cmdDeliveryRead(t.queued.at(-1)!);
+          yield* t.hook("PostToolUse", "next-turn");
           yield* failed("next-turn", "403 Forbidden: <html><style>");
           assert.isFalse(yield* t.adapterStep());
           const [, again] = yield* said;

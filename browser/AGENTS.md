@@ -185,9 +185,8 @@ tooltip alone.
   user looks for a fraction of a second, too short to see a slow change. So any one
   instant of the mark, its faintest included, tells it from an idle mark and from an
   unread dot. Motion may add to that, and never carries it alone. What sets it apart is
-  its light, never its size: its solid part is no larger than the marks it stands among,
-  so finished work doesn't look like the lesser thing beside it (the maintainer's
-  criterion too).
+  its light, never its size: the whole mark, its light included, is no larger than the
+  marks it stands among (the maintainer's criterion too).
 
 ### Motion is brief and keeps the user oriented
 

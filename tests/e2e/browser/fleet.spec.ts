@@ -18,7 +18,7 @@ import {
 } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
-import { ringsDrawn, samplePng, tokenColor } from "../harness/rings.ts";
+import { ringsDrawn, samplePng, sampleRect, tokenColor } from "../harness/rings.ts";
 import { leafPage, type ServedPage, startServer } from "../harness/serve.ts";
 import {
   openPage,
@@ -1426,21 +1426,32 @@ test("a working session wears a halo no larger than a finished one's mark, and i
     .locator(".lf-fleet-row", { hasText: "Campaign: prose" })
     .locator(".lf-fleet-mark");
   await expect(mark).toHaveAttribute("data-lf-mark-kind", "running");
-  // Halfway through a pulse, where it is brightest, its square still matches the mark of
-  // a session that waits on the user.
-  const size = (shape: Locator) =>
-    shape.evaluate((element) => {
-      const { width, height } = element.getBoundingClientRect();
-      return [width, height].map(Math.round);
-    });
+  // Halfway through a pulse, where it is brightest, the halo with all its light draws no
+  // larger than the mark of a session that waits on the user.
   await mark.locator("svg").evaluate((halo) => {
     const [pulse] = halo.getAnimations();
     pulse!.pause();
     pulse!.currentTime = Number(pulse!.effect!.getComputedTiming().duration) / 2;
   });
-  expect(await size(mark.locator("svg rect"))).toEqual(
-    await size(page.locator('.lf-fleet-mark[data-lf-mark-kind="waiting_me"]').first()),
-  );
+  const drawnSize = async (shape: Locator) => {
+    const box = (await shape.boundingBox())!;
+    const side = Math.round(box.width) + 12;
+    const clip = { x: box.x - 6, y: box.y - 6, width: side, height: side };
+    const shot = await page.screenshot({ clip, scale: "css" });
+    const { width, pixels } = await sampleRect(page, shot, [0, 0, side, side]);
+    const drawn = pixels.flatMap((pixel, at) =>
+      pixel.some((channel, n) => Math.abs(channel - pixels[0]![n]!) > 8) ? [at] : [],
+    );
+    const span = (along: number[]) => Math.max(...along) - Math.min(...along) + 1;
+    return Math.max(
+      span(drawn.map((at) => at % width)),
+      span(drawn.map((at) => Math.floor(at / width))),
+    );
+  };
+  const waiting = page.locator('.lf-fleet-mark[data-lf-mark-kind="waiting_me"]').first();
+  const halo = await drawnSize(mark);
+  expect(halo).toBeGreaterThan(4);
+  expect(halo).toBeLessThanOrEqual(await drawnSize(waiting));
   const minutesCount = page
     .locator(".lf-fleet-row", { hasText: "Draft the minutes" })
     .locator(".lf-fleet-count");

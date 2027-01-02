@@ -501,10 +501,10 @@ input[data-lf-voice="leaf"]::placeholder {
 .lf-unread-dot[data-lf-turn="user"] {
   background: var(--lf-ok);
 }
-/* The halo: the agent is at work here (shared/symbols.js, `halo`). A pale square in the
-   dot's box, so work draws no larger than news and nothing beside it moves as work
-   starts, with a soft round light about it. An unread reply's dot covers the square and
-   stands in the light. */
+/* The halo: the agent is at work here (shared/symbols.js, `halo`). A small pale square in
+   a soft round light, which fills the dot's box, so work draws no larger than news and
+   nothing beside it moves as work starts. An unread reply's dot covers the square, and
+   shrinks to leave the light showing round it. */
 .lf-halo {
   position: relative;
   flex: none;
@@ -517,20 +517,21 @@ input[data-lf-voice="leaf"]::placeholder {
   position: relative;
   width: 100%;
   height: 100%;
+  scale: 0.6;
 }
-/* The symbol's square, 6 of its 16 units (shared/svg-shapes.js), fills the box. */
+/* The symbol's light, 14 of its 16 units across, fills the box. */
 .lf-halo-symbol {
   position: absolute;
   place-self: center;
-  inline-size: calc(100% * 16 / 6);
+  inline-size: calc(100% * 16 / 14);
   block-size: auto;
 }
 svg[data-lf-symbol="activity"] {
-  fill-opacity: 0.6;
+  fill-opacity: 0.75;
   background: radial-gradient(
     closest-side,
-    color-mix(in srgb, currentColor 45%, transparent) 38%,
-    transparent 86%
+    color-mix(in srgb, currentColor 55%, transparent) 62%,
+    transparent 87.5%
   );
 }
 /* It pulses for as long as the agent is at work (the maintainer's choice), on a page that
@@ -543,13 +544,13 @@ svg[data-lf-symbol="activity"] {
    and at its strongest its square stays paler than a dot. */
 svg[data-lf-symbol="activity"],
 .lf-stop-halo {
-  opacity: 0.8;
+  opacity: 0.85;
   animation: lf-runtime-4f3c2a8d-halo var(--lf-motion-halo) steps(10) infinite;
 }
 @keyframes lf-runtime-4f3c2a8d-halo {
   from,
   to {
-    opacity: 0.6;
+    opacity: 0.7;
   }
   50% {
     opacity: 1;
@@ -641,12 +642,10 @@ svg[data-lf-symbol="activity"],
   width: var(--lf-badge-dot);
   height: var(--lf-badge-dot);
 }
-/* The halo covers what it stands over with paper, as a dot does, as far as its light
-   shows. */
+/* The halo covers what it stands over with paper, as a dot does. */
 .lf-badges > .lf-halo {
   border-radius: 50%;
   background: var(--lf-paper);
-  box-shadow: 0 0 0 4px var(--lf-paper);
 }
 /* The key that answers a margin entry's question with it where the user is
    (features/contribution-controls.js, `entryFace`) stands first, centered on the dots'

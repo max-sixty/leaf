@@ -140,8 +140,8 @@ const SOLID: SvgAttrs = { fill: "currentColor", stroke: "none" };
 const CHECK = "m3 8.25 3.15 3.15L13 4.75";
 
 const SYMBOLS: Record<string, readonly SvgShape[]> = {
-  // Work in hand: the small square at the center of the halo, which controls.css draws
-  // round it and sizes by its place here.
+  // Work in hand: the small square at the center of the halo, whose light controls.css
+  // draws round it.
   activity: [rect({ x: "5", y: "5", width: "6", height: "6", rx: "1", ...SOLID })],
   add: [path("M8 3v10M3 8h10")],
   change: [

@@ -345,7 +345,7 @@ and two views read it: the margin beside the page and the Page Map dialog.
 | **Walk** | Stepping in order through one kind of destination, such as Questions (`q`), threads (`t`) or changes (`h`) | `records/walks.ts` |
 | **Stop** | One destination of a walk | `Stop` |
 | **Unread dot** | Marks a thread that holds a reply the user hasn't read | `.lf-unread-dot`, `isNews` |
-| **Halo** | The pale light on a thread, task or session the agent is at work in: a soft glow round a walk's pip, and elsewhere round a small square, which an unread dot covers | `.lf-halo`, `.lf-stop-halo`, the `activity` symbol |
+| **Halo** | The pale light on a thread, task or session the agent is at work in: a soft glow inside a walk's pip, and elsewhere round a small square, which an unread dot covers | `.lf-halo`, `.lf-stop-halo`, the `activity` symbol |
 | **Pips** | The strip at the start of the panel's field that shows a walk's stops, one mark each | `records/walk-pips.ts` |
 | **Travel** | One move to a place on the page: reveal, scroll, focus and history | `features/anchor-travel.ts` |
 | **Arrival** | Where travel lands the user: focus, caret, selection and scroll | `dom/arrival-plan.ts` |

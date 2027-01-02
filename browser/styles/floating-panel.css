@@ -1084,17 +1084,14 @@
     block-size: clamp(0px, calc((var(--lf-stop-pitch) - 9px) * 0.67), 6px);
     box-shadow: 0 0 0 1.5px var(--lf-fp-surface);
   }
-  /* The halo of a stop the agent works on (controls.css, `.lf-halo`) is a soft light round
-     the stop, which keeps its neighbors' size and shade, so a dot stands out more than
-     work does (the maintainer's choice). It narrows with the stops, to fade out short of
-     the next. */
+  /* The halo of a stop the agent works on (controls.css, `.lf-halo`) is a soft light
+     inside the stop's edge. The stop keeps its neighbors' size and shade, so a dot stands
+     out more than work does (the maintainer's choice). */
   .lf-fp-field .lf-stop-halo {
-    --lf-halo-reach: calc(var(--lf-stop-pitch) / 18);
     position: absolute;
     inset: 0;
-    border-radius: var(--lf-r-s);
-    box-shadow: 0 0 calc(4 * var(--lf-halo-reach)) var(--lf-halo-reach)
-      color-mix(in srgb, var(--lf-accent) 42%, transparent);
+    border-radius: inherit;
+    box-shadow: inset 0 0 3px 1px color-mix(in srgb, var(--lf-accent) 70%, transparent);
   }
   .lf-floating-panel[data-lf-asks] {
     --lf-fp-asks: var(--lf-ink);

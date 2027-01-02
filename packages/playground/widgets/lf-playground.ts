@@ -2408,7 +2408,12 @@ export const Playground = Html.component({
               drawPreset({
                 tag: "button",
                 key: query,
-                attrs: { commandfor: props.id ?? "", command: "--set", value: query },
+                attrs: {
+                  class: buttonFace("word"),
+                  commandfor: props.id ?? "",
+                  command: "--set",
+                  value: query,
+                },
                 children: [name],
               }),
             ),

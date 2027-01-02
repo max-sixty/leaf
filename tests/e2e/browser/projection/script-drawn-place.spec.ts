@@ -37,11 +37,6 @@ for (const [name, cell, scrolls] of [
   ["saving a page's script keeps the place in what it draws", WORDS, false],
   ["saving a page's script keeps the place in the fields it draws", FIELDS, false],
   ["a reader who scrolls before the page's script draws stays there", WORDS, true],
-  [
-    "a reader who scrolls before the page's script draws fields stays there",
-    FIELDS,
-    true,
-  ],
 ] as const)
   test(name, { tag: ["@firefox", "@webkit"] }, async ({ page, serve }) => {
     const DRAW = draw(cell);

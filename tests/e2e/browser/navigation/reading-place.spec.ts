@@ -279,6 +279,27 @@ test.describe("a screen of no words", () => {
       expect(Math.abs((await topOf(page, "pictured")) - before)).toBeLessThanOrEqual(1);
     },
   );
+
+  test("a form a later revision brings back leaves the reader where they are", async ({
+    page,
+    serve,
+  }) => {
+    const words = times(40, (n) => `<p id="p${n}">${sentences(n, 4)}</p>`);
+    const form = (version: number) => leafPage("A form", words + FIELDS(version));
+    const served = await serve(leafPage("A form", FIELDS(1) + words));
+    await openPage(page, served.baseUrl);
+    await resized(page, 390, 700);
+    await scrollBy(page, (await topOf(page, "filled")) + 500);
+    await served.publish(2, leafPage("A form", words), "Removed the form");
+    await waitForRevision(page, 2);
+    await rendered(page);
+    const before = await topOf(page, "p10");
+    await served.publish(3, form(3), "Brought it back at the end");
+    await waitForRevision(page, 3);
+    await expect(page.locator("#filled")).toBeAttached();
+    await rendered(page);
+    expect(Math.abs((await topOf(page, "p10")) - before)).toBeLessThanOrEqual(1);
+  });
 });
 
 test(

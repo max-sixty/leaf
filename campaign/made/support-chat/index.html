@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Shop chat box design</title>
+<meta name="description" content="Try where the shop’s chat box sits, its size, face, messages and times on a product page, then pick the one to build.">
+<link rel="stylesheet" href="/page/styles.css">
+<script type="module" src="/page/preview.js"></script>
+</head>
+<body>
+<main class="layout-workspace">
+  <header>
+    <h1>A chat box that leaves the buy button clear</h1>
+    <p id="intro">The chat box on your product pages covers the buy button. Try a design below and press <b>Build this one</b>. I haven’t seen your site, so the product page and the Existing chat box are stand-ins, and I’ll need your site’s files to build it.</p>
+  </header>
+  <svg id="drawings" hidden width="0" height="0"><defs>
+    <symbol id="maya" viewBox="0 0 64 64"><rect width="64" height="64" fill="#f0c9a8"/><path d="M14 64V30C14 15 22 8 32 8s18 7 18 22v34Z" fill="#3a2620"/><path d="M8 64c1-10 9-14 18-15h12c9 1 17 5 18 15Z" fill="#2f7a68"/><path d="M26 42h12v8c0 4-12 4-12 0Z" fill="#b97a56"/><path d="M20 29c0-9 5-13 12-13s12 4 12 13c0 10-5 18-12 18s-12-8-12-18Z" fill="#cf8f69"/><path d="M19 31c0-12 6-17 14-17 7 0 12 5 12 17-3-3-5-6-6-10-5 5-13 5-20 10Z" fill="#3a2620"/><circle cx="27" cy="32" r="1.500" fill="#2a1a15"/><circle cx="37" cy="32" r="1.500" fill="#2a1a15"/><path d="M27 38.500c2.500 3.500 7.500 3.500 10 0Z" fill="#fff"/></symbol>
+    <symbol id="lamp" viewBox="0 0 620 540" preserveAspectRatio="xMidYMid slice"><rect width="620" height="540" fill="#d9dfe3"/><rect y="424" width="620" height="116" fill="#b9a48d"/><rect y="424" width="620" height="8" fill="#cdbaa5"/><ellipse cx="318" cy="452" rx="130" ry="12" fill="#8d7a66" opacity=".5"/><path d="M206 244 150 424h320l-56-180Z" fill="#fff3cf" opacity=".55"/><rect x="304" y="226" width="12" height="206" fill="#5b4636"/><rect x="238" y="426" width="144" height="24" rx="12" fill="#8c6239"/><path d="M250 112h120c26 24 46 76 50 134H200c4-58 24-110 50-134Z" fill="#5d7355"/><path d="M250 112h34c-18 30-30 78-32 134h-52c4-58 24-110 50-134Z" fill="#71886a"/><rect x="294" y="98" width="32" height="16" rx="5" fill="#46583f"/></symbol>
+  </defs></svg>
+  <lf-playground id="chat-box" label="Which chat box should I build?" controls="rail">
+    <form>
+      <fieldset id="presets">
+        <button id="preset-existing" commandfor="chat-box" command="--set" value="place=corner&amp;size=words&amp;face=none&amp;messages=bubbles&amp;times=every">Existing</button>
+        <button id="preset-above" commandfor="chat-box" command="--set" value="place=above&amp;size=medium&amp;face=open&amp;messages=bubbles&amp;times=turn"><span class="lf-recommended">Tucked above</span></button>
+        <button id="preset-beside" commandfor="chat-box" command="--set" value="place=beside&amp;size=small&amp;face=none&amp;messages=outline&amp;times=gaps">In the row</button>
+        <button id="preset-edge" commandfor="chat-box" command="--set" value="place=edge&amp;size=small&amp;face=both&amp;messages=plain&amp;times=inside">Side tab</button>
+      </fieldset>
+      <fieldset>
+        <fieldset id="set-place"><legend>Where it sits</legend>
+          <label id="place-corner"><input type="radio" name="place" value="corner"> Bottom right <small>The usual corner, on top of the buy button</small></label>
+          <label id="place-above"><input type="radio" name="place" value="above" checked> Above the button <small>Rests just over the buy button, and opens upward over the details</small></label>
+          <label id="place-beside"><input type="radio" name="place" value="beside"> Beside the button <small>Shares the row, so the buy button gets narrower</small></label>
+          <label id="place-left"><input type="radio" name="place" value="left"> Bottom left <small>Clear on a laptop, but a phone’s buy button runs the full width</small></label>
+          <label id="place-edge"><input type="radio" name="place" value="edge"> Right edge <small>A tab halfway up, which opens as a drawer over the buy button</small></label>
+        </fieldset>
+        <fieldset id="set-size"><legend>Size when closed</legend>
+          <label id="size-small"><input type="radio" name="size" value="small"> Small <small>44 px, about the smallest that is easy to tap</small></label>
+          <label id="size-medium"><input type="radio" name="size" value="medium" checked> Medium <small>56 px</small></label>
+          <label id="size-large"><input type="radio" name="size" value="large"> Large <small>68 px</small></label>
+          <label id="size-words"><input type="radio" name="size" value="words"> With words <small>“Chat with us”, 168 px long</small></label>
+        </fieldset>
+        <fieldset id="set-face"><legend>Face</legend>
+          <label id="face-none"><input type="radio" name="face" value="none"> No face <small>A speech bubble when closed, a name when open</small></label>
+          <label id="face-open"><input type="radio" name="face" value="open" checked> Only when open <small>A speech bubble when closed</small></label>
+          <label id="face-both"><input type="radio" name="face" value="both"> Always <small>On the closed button too</small></label>
+        </fieldset>
+        <fieldset id="set-messages"><legend>Messages when open</legend>
+          <label id="messages-bubbles"><input type="radio" name="messages" value="bubbles" checked> Filled bubbles <small>Yours on the right in color</small></label>
+          <label id="messages-outline"><input type="radio" name="messages" value="outline"> Outlined boxes <small>White boxes with a thin border</small></label>
+          <label id="messages-plain"><input type="radio" name="messages" value="plain"> Plain text <small>No boxes, a name over each turn</small></label>
+        </fieldset>
+        <fieldset id="set-times"><legend>Times when open</legend>
+          <label id="times-every"><input type="radio" name="times" value="every"> Under each message <small>The most exact, and the most to read</small></label>
+          <label id="times-turn"><input type="radio" name="times" value="turn" checked> Under each turn <small>Once after each person’s last message</small></label>
+          <label id="times-inside"><input type="radio" name="times" value="inside"> Inside the message <small>Small, at the end of the words</small></label>
+          <label id="times-gaps"><input type="radio" name="times" value="gaps"> Only after a pause <small>Centered, when the talk starts again</small></label>
+        </fieldset>
+      </fieldset>
+      <footer>
+        <button id="build">Build this one</button>
+        <button type="reset">Reset</button>
+      </footer>
+    </form>
+    <form>
+      <fieldset>
+        <fieldset id="set-chat"><legend>Chat</legend>
+          <label id="chat-closed"><input type="radio" name="chat" value="closed" checked> Closed</label>
+          <label id="chat-open"><input type="radio" name="chat" value="open"> Open</label>
+        </fieldset>
+        <fieldset id="set-screens"><legend>Screens</legend>
+          <label id="screens-both"><input type="radio" name="screens" value="both" checked> Both</label>
+          <label id="screens-laptop"><input type="radio" name="screens" value="laptop"> Laptop</label>
+          <label id="screens-phone"><input type="radio" name="screens" value="phone"> Phone</label>
+        </fieldset>
+      </fieldset>
+    </form>
+    <div id="stage">
+      <section class="design" id="proposed">
+        <h2>Proposed <small>follows your settings</small></h2>
+        <div class="screens">
+        <figure class="device laptop" id="proposed-laptop">
+          <figcaption><strong>Laptop</strong> <span class="verdict" id="proposed-laptop-verdict"></span></figcaption>
+          <div class="screen">
+            <div class="site-head"><b>Your shop</b><span>Lamps</span><span>Tables</span><span>Storage</span><span class="basket">Basket (0)</span></div>
+            <svg class="photo" id="proposed-laptop-photo" role="img" aria-label="A table lamp on a shelf" viewBox="0 0 620 540" preserveAspectRatio="xMidYMid slice"><use href="#lamp"/></svg>
+            <div class="details">
+              <h4>Arc table lamp</h4>
+              <p class="price">$84</p>
+              <p class="blurb">A spun steel shade on a solid oak base, with a dimmer on the cord.</p>
+              <p class="field">Color: moss</p>
+              <div class="swatches"><i></i><i></i><i></i></div>
+              <p class="field height">Height</p>
+              <div class="chips"><span>38 cm</span><span>52 cm</span></div>
+            </div>
+            <div class="buybar"></div>
+            <div class="buy" id="proposed-laptop-buy">Add to basket</div>
+            <button type="button" class="launcher" id="proposed-laptop-launcher" aria-label="Chat with us"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 4.5h16a1.5 1.5 0 0 1 1.5 1.5v10a1.5 1.5 0 0 1-1.5 1.5h-8.5L6.5 21.5v-4H4A1.5 1.5 0 0 1 2.500 16V6A1.5 1.5 0 0 1 4 4.500Z"/></svg><svg class="face" aria-hidden="true" viewBox="0 0 64 64"><use href="#maya"/></svg><span class="words">Chat with us</span></button>
+            <div class="panel" id="proposed-laptop-panel">
+              <div class="panel-head"><svg class="face" aria-hidden="true" viewBox="0 0 64 64"><use href="#maya"/></svg><b>Maya from Your shop</b><button type="button" class="shut" id="proposed-laptop-shut" aria-label="Close the chat">×</button></div>
+              <ol class="talk">
+            <li class="gap"><time>2:14 pm</time></li>
+            <li class="msg me first last" id="proposed-laptop-msg-1"><svg class="face" aria-hidden="true" viewBox="0 0 64 64"><use href="#maya"/></svg><span class="name">You</span><p class="text">Hi, does this lamp come with a bulb?<time class="inside">2:14 pm</time></p><time class="under">2:14 pm</time></li>
+            <li class="msg them first" id="proposed-laptop-msg-2"><svg class="face" aria-hidden="true" viewBox="0 0 64 64"><use href="#maya"/></svg><span class="name">Maya</span><p class="text">Hi! It does, a warm white LED.<time class="inside">2:15 pm</time></p><time class="under">2:15 pm</time></li>
+            <li class="msg them last" id="proposed-laptop-msg-3"><svg class="face" aria-hidden="true" viewBox="0 0 64 64"><use href="#maya"/></svg><span class="name">Maya</span><p class="text">It’s dimmable too.<time class="inside">2:15 pm</time></p><time class="under">2:15 pm</time></li>
+            <li class="msg me first last" id="proposed-laptop-msg-4"><svg class="face" aria-hidden="true" viewBox="0 0 64 64"><use href="#maya"/></svg><span class="name">You</span><p class="text">Great, will it arrive by Friday?<time class="inside">2:16 pm</time></p><time class="under">2:16 pm</time></li>
+            <li class="gap"><time>2:31 pm</time></li>
+            <li class="msg them first last" id="proposed-laptop-msg-5"><svg class="face" aria-hidden="true" viewBox="0 0 64 64"><use href="#maya"/></svg><span class="name">Maya</span><p class="text">Yes, it ships tomorrow morning.<time class="inside">2:31 pm</time></p><time class="under">2:31 pm</time></li>
+              </ol>
+              <div class="compose">Write a message</div>
+            </div>
+          </div>
+        </figure>
+        <figure class="device phone" id="proposed-phone">
+          <figcaption><strong>Phone</strong> <span class="verdict" id="proposed-phone-verdict"></span></figcaption>
+          <div class="screen">
+            <div class="site-head"><b>Your shop</b><span class="basket">Basket (0)</span></div>
+            <svg class="photo" id="proposed-phone-photo" role="img" aria-label="A table lamp on a shelf" viewBox="0 0 620 540" preserveAspectRatio="xMidYMid slice"><use href="#lamp"/></svg>
+            <div class="details">
+              <h4>Arc table lamp</h4>
+              <p class="price">$84</p>
+              <p class="blurb">A spun steel shade on a solid oak base, with a dimmer on the cord.</p>
+              <p class="field">Color: moss</p>
+              <div class="swatches"><i></i><i></i><i></i></div>
+              <p class="field height">Height</p>
+              <div class="chips"><span>38 cm</span><span>52 cm</span></div>
+            </div>
+            <div class="buybar"></div>
+            <div class="buy" id="proposed-phone-buy">Add to basket</div>
+            <button type="button" class="launcher" id="proposed-phone-launcher" aria-label="Chat with us"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 4.5h16a1.5 1.5 0 0 1 1.5 1.5v10a1.5 1.5 0 0 1-1.5 1.5h-8.5L6.5 21.5v-4H4A1.5 1.5 0 0 1 2.500 16V6A1.5 1.5 0 0 1 4 4.500Z"/></svg><svg class="face" aria-hidden="true" viewBox="0 0 64 64"><use href="#maya"/></svg><span class="words">Chat with us</span></button>
+            <div class="panel" id="proposed-phone-panel">
+              <div class="panel-head"><svg class="face" aria-hidden="true" viewBox="0 0 64 64"><use href="#maya"/></svg><b>Maya from Your shop</b><button type="button" class="shut" id="proposed-phone-shut" aria-label="Close the chat">×</button></div>
+              <ol class="talk">
+            <li class="gap"><time>2:14 pm</time></li>
+            <li class="msg me first last" id="proposed-phone-msg-1"><svg class="face" aria-hidden="true" viewBox="0 0 64 64"><use href="#maya"/></svg><span class="name">You</span><p class="text">Hi, does this lamp come with a bulb?<time class="inside">2:14 pm</time></p><time class="under">2:14 pm</time></li>
+            <li class="msg them first" id="proposed-phone-msg-2"><svg class="face" aria-hidden="true" viewBox="0 0 64 64"><use href="#maya"/></svg><span class="name">Maya</span><p class="text">Hi! It does, a warm white LED.<time class="inside">2:15 pm</time></p><time class="under">2:15 pm</time></li>
+            <li class="msg them last" id="proposed-phone-msg-3"><svg class="face" aria-hidden="true" viewBox="0 0 64 64"><use href="#maya"/></svg><span class="name">Maya</span><p class="text">It’s dimmable too.<time class="inside">2:15 pm</time></p><time class="under">2:15 pm</time></li>
+            <li class="msg me first last" id="proposed-phone-msg-4"><svg class="face" aria-hidden="true" viewBox="0 0 64 64"><use href="#maya"/></svg><span class="name">You</span><p class="text">Great, will it arrive by Friday?<time class="inside">2:16 pm</time></p><time class="under">2:16 pm</time></li>
+            <li class="gap"><time>2:31 pm</time></li>
+            <li class="msg them first last" id="proposed-phone-msg-5"><svg class="face" aria-hidden="true" viewBox="0 0 64 64"><use href="#maya"/></svg><span class="name">Maya</span><p class="text">Yes, it ships tomorrow morning.<time class="inside">2:31 pm</time></p><time class="under">2:31 pm</time></li>
+              </ol>
+              <div class="compose">Write a message</div>
+            </div>
+          </div>
+        </figure>
+        </div>
+      </section>
+      <section class="design" id="existing">
+        <h2>Existing <small>my sketch of it as you described it</small></h2>
+        <div class="screens">
+        <figure class="device laptop" id="existing-laptop">
+          <figcaption><strong>Laptop</strong> <span class="verdict" id="existing-laptop-verdict"></span></figcaption>
+          <div class="screen">
+            <div class="site-head"><b>Your shop</b><span>Lamps</span><span>Tables</span><span>Storage</span><span class="basket">Basket (0)</span></div>
+            <svg class="photo" id="existing-laptop-photo" role="img" aria-label="A table lamp on a shelf" viewBox="0 0 620 540" preserveAspectRatio="xMidYMid slice"><use href="#lamp"/></svg>
+            <div class="details">
+              <h4>Arc table lamp</h4>
+              <p class="price">$84</p>
+              <p class="blurb">A spun steel shade on a solid oak base, with a dimmer on the cord.</p>
+              <p class="field">Color: moss</p>
+              <div class="swatches"><i></i><i></i><i></i></div>
+              <p class="field height">Height</p>
+              <div class="chips"><span>38 cm</span><span>52 cm</span></div>
+            </div>
+            <div class="buybar"></div>
+            <div class="buy" id="existing-laptop-buy">Add to basket</div>
+            <button type="button" class="launcher" id="existing-laptop-launcher" aria-label="Chat with us"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 4.5h16a1.5 1.5 0 0 1 1.5 1.5v10a1.5 1.5 0 0 1-1.5 1.5h-8.5L6.5 21.5v-4H4A1.5 1.5 0 0 1 2.500 16V6A1.5 1.5 0 0 1 4 4.500Z"/></svg><svg class="face" aria-hidden="true" viewBox="0 0 64 64"><use href="#maya"/></svg><span class="words">Chat with us</span></button>
+            <div class="panel" id="existing-laptop-panel">
+              <div class="panel-head"><svg class="face" aria-hidden="true" viewBox="0 0 64 64"><use href="#maya"/></svg><b>Maya from Your shop</b><button type="button" class="shut" id="existing-laptop-shut" aria-label="Close the chat">×</button></div>
+              <ol class="talk">
+            <li class="gap"><time>2:14 pm</time></li>
+            <li class="msg me first last" id="existing-laptop-msg-1"><svg class="face" aria-hidden="true" viewBox="0 0 64 64"><use href="#maya"/></svg><span class="name">You</span><p class="text">Hi, does this lamp come with a bulb?<time class="inside">2:14 pm</time></p><time class="under">2:14 pm</time></li>
+            <li class="msg them first" id="existing-laptop-msg-2"><svg class="face" aria-hidden="true" viewBox="0 0 64 64"><use href="#maya"/></svg><span class="name">Maya</span><p class="text">Hi! It does, a warm white LED.<time class="inside">2:15 pm</time></p><time class="under">2:15 pm</time></li>
+            <li class="msg them last" id="existing-laptop-msg-3"><svg class="face" aria-hidden="true" viewBox="0 0 64 64"><use href="#maya"/></svg><span class="name">Maya</span><p class="text">It’s dimmable too.<time class="inside">2:15 pm</time></p><time class="under">2:15 pm</time></li>
+            <li class="msg me first last" id="existing-laptop-msg-4"><svg class="face" aria-hidden="true" viewBox="0 0 64 64"><use href="#maya"/></svg><span class="name">You</span><p class="text">Great, will it arrive by Friday?<time class="inside">2:16 pm</time></p><time class="under">2:16 pm</time></li>
+            <li class="gap"><time>2:31 pm</time></li>
+            <li class="msg them first last" id="existing-laptop-msg-5"><svg class="face" aria-hidden="true" viewBox="0 0 64 64"><use href="#maya"/></svg><span class="name">Maya</span><p class="text">Yes, it ships tomorrow morning.<time class="inside">2:31 pm</time></p><time class="under">2:31 pm</time></li>
+              </ol>
+              <div class="compose">Write a message</div>
+            </div>
+          </div>
+        </figure>
+        <figure class="device phone" id="existing-phone">
+          <figcaption><strong>Phone</strong> <span class="verdict" id="existing-phone-verdict"></span></figcaption>
+          <div class="screen">
+            <div class="site-head"><b>Your shop</b><span class="basket">Basket (0)</span></div>
+            <svg class="photo" id="existing-phone-photo" role="img" aria-label="A table lamp on a shelf" viewBox="0 0 620 540" preserveAspectRatio="xMidYMid slice"><use href="#lamp"/></svg>
+            <div class="details">
+              <h4>Arc table lamp</h4>
+              <p class="price">$84</p>
+              <p class="blurb">A spun steel shade on a solid oak base, with a dimmer on the cord.</p>
+              <p class="field">Color: moss</p>
+              <div class="swatches"><i></i><i></i><i></i></div>
+              <p class="field height">Height</p>
+              <div class="chips"><span>38 cm</span><span>52 cm</span></div>
+            </div>
+            <div class="buybar"></div>
+            <div class="buy" id="existing-phone-buy">Add to basket</div>
+            <button type="button" class="launcher" id="existing-phone-launcher" aria-label="Chat with us"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 4.5h16a1.5 1.5 0 0 1 1.5 1.5v10a1.5 1.5 0 0 1-1.5 1.5h-8.5L6.5 21.5v-4H4A1.5 1.5 0 0 1 2.500 16V6A1.5 1.5 0 0 1 4 4.500Z"/></svg><svg class="face" aria-hidden="true" viewBox="0 0 64 64"><use href="#maya"/></svg><span class="words">Chat with us</span></button>
+            <div class="panel" id="existing-phone-panel">
+              <div class="panel-head"><svg class="face" aria-hidden="true" viewBox="0 0 64 64"><use href="#maya"/></svg><b>Maya from Your shop</b><button type="button" class="shut" id="existing-phone-shut" aria-label="Close the chat">×</button></div>
+              <ol class="talk">
+            <li class="gap"><time>2:14 pm</time></li>
+            <li class="msg me first last" id="existing-phone-msg-1"><svg class="face" aria-hidden="true" viewBox="0 0 64 64"><use href="#maya"/></svg><span class="name">You</span><p class="text">Hi, does this lamp come with a bulb?<time class="inside">2:14 pm</time></p><time class="under">2:14 pm</time></li>
+            <li class="msg them first" id="existing-phone-msg-2"><svg class="face" aria-hidden="true" viewBox="0 0 64 64"><use href="#maya"/></svg><span class="name">Maya</span><p class="text">Hi! It does, a warm white LED.<time class="inside">2:15 pm</time></p><time class="under">2:15 pm</time></li>
+            <li class="msg them last" id="existing-phone-msg-3"><svg class="face" aria-hidden="true" viewBox="0 0 64 64"><use href="#maya"/></svg><span class="name">Maya</span><p class="text">It’s dimmable too.<time class="inside">2:15 pm</time></p><time class="under">2:15 pm</time></li>
+            <li class="msg me first last" id="existing-phone-msg-4"><svg class="face" aria-hidden="true" viewBox="0 0 64 64"><use href="#maya"/></svg><span class="name">You</span><p class="text">Great, will it arrive by Friday?<time class="inside">2:16 pm</time></p><time class="under">2:16 pm</time></li>
+            <li class="gap"><time>2:31 pm</time></li>
+            <li class="msg them first last" id="existing-phone-msg-5"><svg class="face" aria-hidden="true" viewBox="0 0 64 64"><use href="#maya"/></svg><span class="name">Maya</span><p class="text">Yes, it ships tomorrow morning.<time class="inside">2:31 pm</time></p><time class="under">2:31 pm</time></li>
+              </ol>
+              <div class="compose">Write a message</div>
+            </div>
+          </div>
+        </figure>
+        </div>
+      </section>
+    </div>
+  </lf-playground>
+</main>
+</body>
+</html>

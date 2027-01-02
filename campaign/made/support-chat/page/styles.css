@@ -1,0 +1,217 @@
+:root {
+  color-scheme: light dark;
+  --lf-paper: light-dark(#f4f6f8, #15181d);
+  --lf-ink: light-dark(#1b1f27, #e8ebf0);
+  --lf-accent: light-dark(#2b50c8, #93abff);
+}
+body { margin: 0; background: var(--lf-paper); color: var(--lf-ink); font: 15px/1.5 var(--lf-sans); }
+main > header { padding: 12px 2px 8px; }
+h1 { margin: 0 0 2px; font-size: 21px; line-height: 1.25; letter-spacing: -.01em; text-wrap: balance; }
+#intro { margin: 0; max-width: 100ch; color: var(--lf-muted); font-size: 14px; text-wrap: pretty; }
+#intro b { color: var(--lf-ink); }
+
+/* The preview: two designs, each on a laptop and a phone at one scale. */
+#stage { container: stage / inline-size; padding: 8px 20px 72px 2px; box-sizing: border-box; }
+.design + .design { margin-top: 28px; padding-top: 16px; border-top: 1px solid var(--lf-rule); }
+.design h2 { margin: 0 0 6px; font-size: 17px; line-height: 1.3; }
+.design h2 small { margin-left: 6px; font-size: 13px; font-weight: 400; color: var(--lf-muted); }
+.screens { display: grid; grid-template-columns: minmax(0, 1200fr) minmax(0, 375fr); gap: 24px; align-items: start; }
+.device { container-type: inline-size; margin: 0; min-width: 0; }
+.laptop { --full: 1200; }
+.phone { --full: 375; }
+figcaption { min-height: 60px; margin-bottom: 6px; font-size: 13px; line-height: 20px; }
+.verdict { color: var(--lf-muted); display: block; white-space: pre-line; }
+
+@container style(--lf-playground-field-screens: laptop) { .phone { display: none; } .screens { grid-template-columns: minmax(0, 1fr); } }
+@container style(--lf-playground-field-screens: phone) {
+  .laptop { display: none; }
+  .screens { grid-template-columns: minmax(0, 375px); }
+}
+/* One phone each leaves room to stand the two designs side by side, at real size. */
+#stage:has(.design) { display: flow-root; }
+@container stage (width >= 640px) {
+  @container style(--lf-playground-field-screens: phone) {
+    .design { float: left; width: min(375px, 50cqi - 16px); margin: 0 32px 0 0; padding: 0; border: 0; }
+    .design + .design { margin: 0; padding: 0; border: 0; }
+  }
+}
+@container stage (width < 640px) {
+  .screens { grid-template-columns: minmax(0, 1fr); }
+  .phone { order: -1; width: min(100%, 300px); margin-inline: auto; }
+  .design + .design { margin-top: 24px; }
+}
+
+/* ---- the shop ---- */
+.screen {
+  --u: calc(100cqw / var(--full)); /* not cqi: the side tab's words run vertically */
+ ;
+  --chat: #2b50c8;
+  color-scheme: light;
+  position: relative; overflow: clip; box-sizing: border-box;
+  height: calc(675 * var(--u)); border-radius: calc(10 * var(--u));
+  outline: 1px solid light-dark(#aeb6c1, #59616e);
+  background: #fff; color: #1b1f27;
+  font: 400 calc(15 * var(--u))/1.45 var(--lf-sans);
+}
+.phone .screen { height: calc(720 * var(--u)); border-radius: calc(28 * var(--u)); }
+.screen :is(p, h4, ol) { margin: 0; padding: 0; }
+.site-head { display: flex; align-items: center; gap: calc(28 * var(--u)); height: calc(64 * var(--u)); padding: 0 calc(40 * var(--u)); border-bottom: 1px solid #e3e6ea; }
+.site-head b { font-size: calc(20 * var(--u)); margin-right: calc(20 * var(--u)); }
+.site-head .basket { margin-left: auto; }
+.phone .site-head { height: calc(52 * var(--u)); padding: 0 calc(16 * var(--u)); }
+.phone .site-head b { font-size: calc(17 * var(--u)); }
+.photo { position: absolute; display: block; left: calc(40 * var(--u)); top: calc(96 * var(--u)); width: calc(620 * var(--u)); height: calc(539 * var(--u)); border-radius: calc(6 * var(--u)); }
+.phone .photo { left: 0; top: calc(52 * var(--u)); width: calc(375 * var(--u)); height: calc(290 * var(--u)); border-radius: 0; }
+.details { position: absolute; left: calc(700 * var(--u)); top: calc(96 * var(--u)); width: calc(460 * var(--u)); }
+.details h4 { font-size: calc(34 * var(--u)); line-height: 1.2; font-weight: 650; letter-spacing: -.01em; }
+.details .price { margin-top: calc(8 * var(--u)); font-size: calc(22 * var(--u)); }
+.details .blurb { margin-top: calc(16 * var(--u)); font-size: calc(16 * var(--u)); max-width: calc(400 * var(--u)); }
+.details .field { margin-top: calc(24 * var(--u)); font-weight: 600; }
+.swatches, .chips { display: flex; gap: calc(10 * var(--u)); margin-top: calc(8 * var(--u)); }
+.swatches i { width: calc(32 * var(--u)); height: calc(32 * var(--u)); border-radius: 50%; background: #5d7355; }
+.swatches i:first-child { box-shadow: 0 0 0 calc(2 * var(--u)) #fff, 0 0 0 calc(4 * var(--u)) #1b1f27; }
+.swatches i:nth-child(2) { background: #c9a24b; }
+.swatches i:nth-child(3) { background: #33415c; }
+.chips span { padding: calc(8 * var(--u)) calc(16 * var(--u)); border: 1px solid #b4bbc5; border-radius: calc(6 * var(--u)); }
+.chips span:first-child { border-color: #1b1f27; box-shadow: inset 0 0 0 1px #1b1f27; }
+.phone .details { left: calc(16 * var(--u)); top: calc(358 * var(--u)); width: calc(343 * var(--u)); }
+.phone .details h4 { font-size: calc(24 * var(--u)); }
+.phone .details .price { margin-top: calc(2 * var(--u)); font-size: calc(18 * var(--u)); }
+.phone .details .blurb { margin-top: calc(8 * var(--u)); font-size: calc(15 * var(--u)); }
+.phone .details .field { margin-top: calc(12 * var(--u)); }
+.phone .details :is(.height, .chips) { display: none; }
+.phone .buybar { position: absolute; inset: auto 0 0; height: calc(80 * var(--u)); background: #fff; border-top: 1px solid #e3e6ea; }
+.buy {
+  position: absolute; left: calc(700 * var(--u)); right: calc(40 * var(--u)); bottom: calc(40 * var(--u)); height: calc(56 * var(--u));
+  display: grid; place-items: center; border-radius: calc(8 * var(--u));
+  background: #1b1f27; color: #fff; font-size: calc(17 * var(--u)); font-weight: 600;
+}
+.phone .buy { left: calc(16 * var(--u)); right: calc(16 * var(--u)); bottom: calc(14 * var(--u)); height: calc(52 * var(--u)); }
+
+/* ---- the chat box, closed ---- */
+.screen { --w: 56; --h: 56; --in: 24; --foot: 24; }
+.phone .screen { --in: 16; --foot: 14; }
+.launcher, .shut { all: unset; box-sizing: border-box; cursor: pointer; }
+.launcher {
+  position: absolute; z-index: 1;
+  width: calc(var(--w) * var(--u)); height: calc(var(--h) * var(--u));
+  right: calc(var(--in) * var(--u)); bottom: calc(var(--foot) * var(--u));
+  display: flex; align-items: center; justify-content: center; gap: calc(8 * var(--u));
+  border-radius: calc(40 * var(--u)); overflow: clip;
+  background: var(--chat); color: #fff; white-space: nowrap;
+  font: 600 calc(16 * var(--u))/1 var(--lf-sans);
+  box-shadow: 0 calc(4 * var(--u)) calc(14 * var(--u)) rgb(20 30 60 / .28);
+}
+.launcher:focus-visible, .shut:focus-visible { outline: 2px solid var(--chat); outline-offset: 2px; }
+.launcher .icon { width: calc(var(--h) * .46 * var(--u)); flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
+.face { display: none; flex: none; border-radius: 50%; }
+.launcher .face { width: calc((var(--h) - 6) * var(--u)); height: calc((var(--h) - 6) * var(--u)); }
+.launcher .words { display: none; }
+@container style(--lf-playground-field-size: small) { .screen { --w: 44; --h: 44; } }
+@container style(--lf-playground-field-size: large) { .screen { --w: 68; --h: 68; } }
+@container style(--lf-playground-field-size: words) {
+  .screen { --w: 168; --h: 48; }
+  .launcher .words { display: inline; }
+}
+@container style(--lf-playground-field-face: both) {
+  .launcher .face { display: block; }
+  .launcher .icon { display: none; }
+}
+
+/* ---- open ---- */
+.panel {
+  position: absolute; z-index: 2; box-sizing: border-box;
+  right: calc(24 * var(--u)); bottom: calc(24 * var(--u)); width: calc(360 * var(--u)); height: calc(540 * var(--u));
+  display: flex; flex-direction: column;
+  background: #fff; border-radius: calc(14 * var(--u)); overflow: clip;
+  box-shadow: 0 0 0 1px #d3d8df, 0 calc(12 * var(--u)) calc(36 * var(--u)) rgb(20 30 60 / .24);
+  visibility: hidden;
+}
+.phone .panel { inset: 0; width: auto; height: auto; border-radius: 0; box-shadow: none; }
+.panel-head { display: flex; align-items: center; gap: calc(10 * var(--u)); height: calc(52 * var(--u)); padding: 0 calc(8 * var(--u)) 0 calc(16 * var(--u)); flex: none; border-bottom: 1px solid #e3e6ea; }
+.panel-head .face { width: calc(34 * var(--u)); height: calc(34 * var(--u)); }
+.shut { width: calc(40 * var(--u)); height: calc(40 * var(--u)); margin-left: auto; text-align: center; font-size: calc(26 * var(--u)); line-height: calc(40 * var(--u)); }
+.compose { flex: none; margin: 0 calc(12 * var(--u)) calc(12 * var(--u)); padding: calc(9 * var(--u)) calc(14 * var(--u)); border: 1px solid #b4bbc5; border-radius: calc(20 * var(--u)); color: #5b6472; }
+.talk { flex: 1; min-height: 0; overflow: auto; list-style: none; display: flex; flex-direction: column; }
+.screen .talk { padding: calc(12 * var(--u)) calc(14 * var(--u)); }
+.msg { --side: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); justify-items: start; margin-top: calc(4 * var(--u)); }
+.msg.first { margin-top: calc(12 * var(--u)); }
+.msg > :not(.face) { grid-column: 2; }
+.msg .text { max-width: calc(270 * var(--u)); padding: calc(8 * var(--u)) calc(12 * var(--u)); border-radius: calc(16 * var(--u)); background: #eceff3; }
+.msg.me { justify-items: end; }
+.msg.me .text { background: var(--chat); color: #fff; }
+.msg .face { width: calc(28 * var(--u)); height: calc(28 * var(--u)); margin-right: calc(8 * var(--u)); grid-row: 2; grid-column: 1; align-self: end; }
+.msg .name { display: none; font-weight: 650; font-size: calc(14 * var(--u)); grid-row: 1; }
+.msg .text { grid-row: 2; }
+.msg .under { grid-row: 3; margin: calc(2 * var(--u)) calc(4 * var(--u)) 0; }
+.talk time { display: none; color: #5b6472; font-size: calc(12.5 * var(--u)); line-height: 1.35; }
+.msg .inside { margin-left: calc(8 * var(--u)); color: inherit; opacity: .8; white-space: nowrap; }
+.gap { text-align: center; }
+
+@container style(--lf-playground-field-face: open) { .panel-head .face, .msg.them .face { display: block; } }
+@container style(--lf-playground-field-face: both) { .panel-head .face, .msg.them .face { display: block; } }
+.msg.them:not(.last) .face { visibility: hidden; }
+
+@container style(--lf-playground-field-messages: outline) {
+  .msg .text, .msg.me .text { background: #fff; color: inherit; border: 1px solid #b4bbc5; border-radius: calc(5 * var(--u)); }
+  .msg.me .text { border-color: var(--chat); }
+}
+@container style(--lf-playground-field-messages: plain) {
+  .msg, .msg.me { justify-items: start; margin-top: calc(2 * var(--u)); }
+  .msg.first { margin-top: calc(12 * var(--u)); }
+  .msg .text, .msg.me .text { background: none; color: inherit; padding: 0; border-radius: 0; max-width: none; }
+  .msg.first .name { display: block; }
+  .msg.me .name { color: var(--chat); }
+  .msg .under { margin-inline: 0; }
+  .msg.them .face { grid-row: 1 / 3; align-self: start; margin-top: calc(3 * var(--u)); visibility: visible; }
+  .msg.them:not(.first) .face { visibility: hidden; height: 0; }
+  /* With a face beside Maya's words, yours start on the same edge. */
+  @container style(--lf-playground-field-face: open) { .msg.me { padding-left: calc(36 * var(--u)); } }
+  @container style(--lf-playground-field-face: both) { .msg.me { padding-left: calc(36 * var(--u)); } }
+}
+@container style(--lf-playground-field-times: every) { .msg .under { display: block; } }
+@container style(--lf-playground-field-times: turn) { .msg.last .under { display: block; } }
+@container style(--lf-playground-field-times: inside) { .msg .inside { display: inline; } }
+@container style(--lf-playground-field-times: gaps) { .gap time { display: block; } .gap:not(:first-child) { margin-top: calc(14 * var(--u)); } }
+
+/* ---- where it sits ---- */
+@container style(--lf-playground-field-place: above) {
+  .screen { --in: 40; --foot: 108; }
+  .phone .screen { --in: 16; --foot: 92; }
+  .panel { right: calc(40 * var(--u)); bottom: calc(108 * var(--u)); height: calc(500 * var(--u)); }
+  .phone .panel { inset: 0 0 calc(80 * var(--u)); }
+}
+@container style(--lf-playground-field-place: beside) {
+  .screen { --in: 40; --foot: calc(68 - var(--h) / 2); }
+  .phone .screen { --in: 16; --foot: calc(40 - var(--h) / 2); }
+  .buy { right: calc((52 + var(--w)) * var(--u)); }
+  .phone .buy { right: calc((26 + var(--w)) * var(--u)); }
+  .launcher { box-shadow: none; }
+  .panel { right: calc(40 * var(--u)); bottom: calc(108 * var(--u)); height: calc(500 * var(--u)); }
+  .phone .panel { inset: 0 0 calc(80 * var(--u)); }
+}
+@container style(--lf-playground-field-place: left) {
+  .launcher { right: auto; left: calc(var(--in) * var(--u)); }
+  .laptop .panel { right: auto; left: calc(24 * var(--u)); }
+}
+@container style(--lf-playground-field-place: edge) {
+  .launcher { right: 0; bottom: auto; top: 44%; border-radius: calc(12 * var(--u)) 0 0 calc(12 * var(--u)); }
+  .laptop .panel { inset: 0 0 0 auto; height: auto; border-radius: 0; }
+  @container style(--lf-playground-field-size: words) {
+    .launcher { width: calc(48 * var(--u)); height: calc(168 * var(--u)); writing-mode: vertical-rl; }
+    .launcher .icon { width: calc(22 * var(--u)); }
+  }
+}
+@container style(--lf-playground-field-chat: open) {
+  .panel { visibility: visible; }
+  .launcher { visibility: hidden; }
+}
+
+/* Existing: one fixed design, drawn by the same rules. */
+#existing .screens {
+  --lf-playground-field-place: corner;
+  --lf-playground-field-size: words;
+  --lf-playground-field-face: none;
+  --lf-playground-field-messages: bubbles;
+  --lf-playground-field-times: every;
+}

@@ -134,6 +134,28 @@ test("each filter counts what a press leaves, and a comment brings its filters b
   });
 });
 
+test("the address and Back keep to what the explorer shows", async ({
+  page,
+  serve,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const served = await serve.authored("data-explorer");
+  await openPage(page, served.url);
+  const { explorer, showing } = explorerOn(page);
+  const callout = explorer.locator(".callout .card");
+  await page.locator("#explorer-lede a").click();
+  await expect(showing).toHaveText("12");
+  await page.evaluate(() => (location.hash = "#planets:HD%20137010%20b"));
+  await expect(callout).toBeInViewport({ ratio: 1 });
+  await expect(explorer.locator(".row.picked")).toBeInViewport({ ratio: 1 });
+  await page.goBack();
+  await expect(callout).toHaveCount(0);
+  await expect(showing).toHaveText("12");
+  await explorer.getByRole("button", { name: "Clear all" }).click();
+  await expect(showing).toHaveText(ALL);
+  await expect.poll(() => new URL(page.url()).hash).toBe("");
+});
+
 test("the filters take a press where a commented row's marker passes behind them", async ({
   page,
   serve,

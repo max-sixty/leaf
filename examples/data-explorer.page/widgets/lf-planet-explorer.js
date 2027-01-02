@@ -16,11 +16,20 @@
  * thread rests on every planet, which is the same line and always shows (`standIn`). Leaf
  * rests one that names its data's source on the whole widget instead, where its card
  * opens over the filters at each Tab, so the data here name none. The filters and the
- * order of the rows are this tab's (`kept`).
+ * order of the rows are this tab's (`kept`). An address that names one of its places goes
+ * on naming the filters that are on as they change (`Readdress`).
  *
  * What the page writes inside the element is its frame, in the classes drawn here, which
  * stands until the planets arrive. */
-import { Html, HtmlCommand, Mount, Schema, UiSchema } from "/vendor/effect-ui.js";
+import {
+  Command,
+  Effect,
+  Html,
+  HtmlCommand,
+  Mount,
+  Schema,
+  UiSchema,
+} from "/vendor/effect-ui.js";
 import {
   itemMarks,
   renderHost,
@@ -31,6 +40,7 @@ import {
   widgetProps,
   withKeys,
   ComposeThread,
+  replaceEntry,
 } from "/runtime/leaf.js";
 import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
@@ -112,6 +122,7 @@ const Msg = UiSchema.TaggedEnum({
   ShowedMore: {},
   Asked: { item: Schema.String },
   Travelled: { id: Schema.Number, key: Schema.String },
+  Returned: { planet: Schema.String },
 });
 
 const Model = Schema.Struct({
@@ -146,6 +157,23 @@ const readingOf = (planets, filters) => {
     held = { planets, filters, reading: read(planets, filters) };
   return held.reading;
 };
+
+// The place of the explorer's that the address names, if it names one.
+const placeIn = (id) =>
+  location.hash.startsWith(`#${id}:`)
+    ? decodeURIComponent(location.hash.slice(id.length + 2))
+    : null;
+const Readdress = Command.make(
+  "lf-planet-explorer/Readdress",
+  { args: { id: Schema.String, key: Schema.String } },
+  ({ id, key }) =>
+    Effect.sync(() => {
+      const url = new URL(location.href);
+      url.hash = key === ALL ? "" : encodeURI(`${id}:${key}`);
+      if (placeIn(id) !== null) replaceEntry(url);
+      return noop();
+    }),
+);
 
 // The facet the chart's dots take their colors from.
 const coloring = ({ attrs }) => (attrs?.color === "how" ? 1 : 0);
@@ -360,6 +388,15 @@ const Plot = Mount.makeStream("lf-planet-explorer/Plot", {}, (host) =>
   }),
 );
 
+// Back and Forward take a planet's callout off the chart, or bring it back, with the link
+// that put it there.
+const Returns = Mount.makeStream("lf-planet-explorer/Returns", {}, (host) =>
+  listenEvents((send, signal) => {
+    const returned = () => send(Msg.Returned({ planet: placeIn(host.id) ?? "" }));
+    addEventListener("popstate", returned, { signal });
+  }),
+);
+
 const Value = Html.ref("lf-planet-explorer/Value", "button");
 
 // ---- The widget ----------------------------------------------------------------------
@@ -393,10 +430,13 @@ const EXPLORER_KEPT = {
 
 const keep = ($, name, value) => EXPLORER_KEPT[name].set($.props, value);
 
-const filtered = ($, filters) =>
+const narrowed = ($, filters) =>
   $.evolve({ rows: PAGE, picked: null }).run(
     keep($, "filters", { over: opening($.props), filters }),
   );
+// The same as the user's own act, which the address follows.
+const filtered = ($, filters) =>
+  narrowed($, filters).run(Readdress.make({ id: $.props.id, key: spell(filters) }));
 
 const Explorer = Html.component({
   name: "lf-planet-explorer",
@@ -528,7 +568,7 @@ const Explorer = Html.component({
     Travelled: ($, { id, key }) => {
       const filters = key === ALL || key.includes("=") ? parse(key) : null;
       if (filters)
-        return filtered($, filters).evolve({
+        return narrowed($, filters).evolve({
           shown: () => ({ id, at: spell(filters) }),
         });
       const planet = planetsOf($.props).find(({ name }) => name === key);
@@ -540,10 +580,14 @@ const Explorer = Html.component({
           .reduce((rest, other) => drop(rest, other.key), open);
         if (!read([planet], alone).shown.length) open = drop(open, filter.key);
       }
-      return filtered($, open).evolve({
+      return narrowed($, open).evolve({
         picked: key,
         shown: () => ({ id, at: key }),
       });
+    },
+    Returned: ($, { planet }) => {
+      const known = planetsOf($.props).some(({ name }) => name === planet);
+      return $.evolve({ picked: known ? planet : null });
     },
   },
   view: (h, model) => {
@@ -556,7 +600,7 @@ const Explorer = Html.component({
         root.children((h.props.children ?? []).map((child) => renderSource(h, child))),
       );
     return renderHost(h, (root) =>
-      root.children(
+      root.onMount(Returns()).children(
         chart(h, model, activeFilters, reading, planets),
         planetSet(h.div, ALL)
           .key("summary")
@@ -1000,6 +1044,9 @@ function chart(h, { plot, aimed, picked }, filters, { shown }, planets) {
           "aria-label",
           `${counted(shown.length)} by ${RANGES[axes.y].name.toLowerCase()} and by ${RANGES[axes.x].name.toLowerCase()}. The table below lists them.`,
         )
+        // A link to a planet's row then lands with its dot on the chart in view too, where
+        // the window holds both.
+        .attr("aria-details", picked ? h.id("picked") : undefined)
         .attr("data-filters", spell(filters))
         .style({ "--dot": `${dot}px` })
         .onMount(Plot())
@@ -1171,6 +1218,7 @@ function table(h, { rows, picked, aimed }, sort, { shown }) {
 function row(h, { row, name, values }, { picked, aimed }) {
   const [star, how] = values;
   return itemMarks(h.div, name, null, { label: name })
+    .attr("id", picked === name ? h.id("picked") : undefined)
     .class(`row${picked === name ? " picked" : ""}${aimed === name ? " aimed" : ""}`)
     .attr("role", "row")
     .on("pointerenter", ({ pointerType }) =>

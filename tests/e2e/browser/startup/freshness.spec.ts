@@ -125,6 +125,21 @@ test("a page with a recording keeps no copy of it from earlier saves", async ({
   await expect.poll(documents).toBeLessThanOrEqual(kept);
 });
 
+test("a page shows its next save after the browser has collected its memory @firefox @webkit", async ({
+  page,
+  serve,
+}) => {
+  const source = (save: number) =>
+    leafPage("Saved", `<h1>Saved</h1><p id="stamp">Save ${save}.</p>`);
+  const served = await serve(source(0));
+  await openPage(page, served.baseUrl);
+  for (const count of [1, 2]) {
+    await page.requestGC();
+    await saveSource(served, page, source(count));
+    await expect(page.locator("#stamp")).toHaveText(`Save ${count}.`);
+  }
+});
+
 test("a quiet page hears changes on its news and pauses its stream while hidden", async ({
   page,
   serve,

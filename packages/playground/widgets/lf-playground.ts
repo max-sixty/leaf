@@ -1460,10 +1460,14 @@ function partsOf({ children = [], attrs = {}, readonly, id }: Props): Parts {
   };
 }
 
-// An option draws itself where it holds any element but its radio button and its `<small>`.
+// An option draws itself where it holds any element but its radio button, its `<small>`, and
+// its name where that wears the recommendation's chip.
 const drawsItself = ({ children }: SourceElement) =>
   children.some(
-    (each) => typeof each !== "string" && !["input", "small"].includes(each.tag),
+    (each) =>
+      typeof each !== "string" &&
+      !["input", "small"].includes(each.tag) &&
+      !(each.attrs.class ?? "").split(/\s+/).includes("lf-recommended"),
   );
 
 /** The options of `setting`, a fieldset of radios or presets, with what each sets, as form

@@ -239,8 +239,9 @@ over.
 The user is at the page, so a permission prompt in the terminal holds up the answer they
 are waiting for. Claude Code shows none for a Bash call that is a single `leaf` command
 with the page's path written out, nor for the Edit tool on the page's files. It shows one
-for a call with a variable, a `cd`, `sed` or Python. To save time, make several calls in
-one step instead of joining them.
+for a call with a variable, a `cd`, `sed` or Python, and for `leaf page try`, `media` and
+`publish`, so reply before you run those. To save time, make several calls in one step
+instead of joining them.
 
 Settle an answer the user gave in chat or another thread before starting the work it
 triggers (`references/authoring-revisions.md`, "Honor user state").

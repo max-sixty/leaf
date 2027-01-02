@@ -117,8 +117,9 @@ type RecordsById = ReadonlyMap<string, Held[number]>;
 type RecapEntry = Readonly<{
   name: Inline;
   href: string | null;
-  words: Inline;
-  voice?: "leaf" | undefined;
+  /** What the user answered, and what Leaf says of the rest. */
+  answers: Inline;
+  stands: string;
 }>;
 type CardReading = Readonly<{
   held: Held;
@@ -184,15 +185,21 @@ function readCard(
   };
 }
 
+// An answer stands beside what the card still waits for, such as another question on it
+// or one the agent asked about it since.
 function recapWords(held: Held, waiting: boolean, agent: string) {
-  if (waiting) return { words: "Waiting on me", voice: "leaf" } as const;
-  if (held.some((item) => item.state !== "ended"))
-    return { words: `Waiting on ${agent}`, voice: "leaf" } as const;
-  const words = joinInline(
+  const answers = joinInline(
     held.map((item) => item.answer?.summary ?? ""),
     "; ",
   );
-  return words ? { words } : ({ words: "Answered", voice: "leaf" } as const);
+  const stands = waiting
+    ? "Waiting on me"
+    : held.some((item) => item.state !== "ended")
+      ? `Waiting on ${agent}`
+      : answers
+        ? ""
+        : "Answered";
+  return { answers, stands };
 }
 
 type DeckReadingKey = Readonly<{
@@ -1125,7 +1132,7 @@ export const Deck = Html.component({
       const named = title
         ? `Card ${index + 1} of ${cards}: ${title}`
         : `Card ${index + 1} of ${cards}`;
-      const state = mark === "done" ? "Answered" : mark && inlineText(recap?.words);
+      const state = mark === "done" ? "Answered" : mark && recap?.stands;
       return state ? `${named} (${state})` : named;
     };
     const summaryPress = actionPress(
@@ -1223,9 +1230,12 @@ export const Deck = Html.component({
                   h.a
                     .attr("href", entry.href ?? undefined)
                     .children(renderInline(h, entry.name)),
-                  h.span
-                    .attr("data-lf-voice", entry.voice)
-                    .children(renderInline(h, entry.words)),
+                  h.span.children(
+                    renderInline(h, entry.answers),
+                    inlineText(entry.answers) && entry.stands && " · ",
+                    entry.stands &&
+                      h.span.attr("data-lf-voice", "leaf").children(entry.stands),
+                  ),
                 ),
             ];
           })

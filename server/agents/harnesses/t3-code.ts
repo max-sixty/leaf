@@ -59,7 +59,6 @@ export const T3_CODE_SPEC: HarnessSpec = {
     "T3_ACP_MCP_ENTRYPOINT",
   ],
   deliveryAck: "none",
-  updatesInPlace: true,
   adapter: false,
   stopContinues: false,
   hookContextBytes: null,

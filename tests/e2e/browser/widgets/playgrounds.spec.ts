@@ -673,12 +673,6 @@ test("a playground keeps one typed working state until the user chooses", async 
   await pg.getByLabel("Accent", { exact: true }).fill("#8B4A5F");
   await page.locator('input[name="title"]').fill("Ridge note; alert");
   await page.keyboard.press("Tab");
-  await roundTrip(page);
-
-  // Each committed edit records the settings, asking nothing of the agent.
-  const tunes = (await served.readEvents()).slice(before) as unknown as ActionEvent[];
-  expect(new Set(tunes.map((e) => e.verb))).toEqual(new Set(["tune"]));
-  expect(tunes.some((e) => e.attention)).toBe(false);
   const wanted = {
     accent: "#8b4a5f",
     compact: true,
@@ -686,10 +680,18 @@ test("a playground keeps one typed working state until the user chooses", async 
     title: "Ridge note; alert",
     tone: "bold",
   };
+  // The edit is sent frames after the key, so `roundTrip` could return before it.
+  await expect
+    .poll(() => lastValues(served), { message: "the typed settings were never saved" })
+    .toEqual([wanted]);
+
+  // Each committed edit records the settings, asking nothing of the agent.
+  const tunes = (await served.readEvents()).slice(before) as unknown as ActionEvent[];
+  expect(new Set(tunes.map((e) => e.verb))).toEqual(new Set(["tune"]));
+  expect(tunes.some((e) => e.attention)).toBe(false);
   const instruction =
     "Use a 17px radius, compact spacing set to on, a bold tone, #8b4a5f accents, and the title Ridge note; alert.";
   expect(await fieldValues(pg)).toEqual(wanted);
-  expect(tunes.at(-1)?.detail.values).toEqual(wanted);
   await expect(pg).toHaveAttribute(`${FIELD}title`, "Ridge note; alert");
   await expect(card).toHaveCSS("border-radius", "17px");
   await expect(card).toHaveCSS("padding", "8px");
@@ -2163,7 +2165,7 @@ test("a preset under the pointer or the keys shows the settings and the preview 
         (
           controls,
         ) => `<lf-group id="${controls}-q" label="Which tone?"><lf-playground id="${controls}" controls="${controls}"><form>
-<button id="${controls}-loud" commandfor="${controls}" command="--set" value="size=large&amp;weight=light&amp;gap=7">Loud</button>
+<fieldset><button id="${controls}-loud" commandfor="${controls}" command="--set" value="size=large&amp;weight=light&amp;gap=7">Loud</button></fieldset>
 <fieldset><legend>Size</legend><label><input type="radio" name="size" value="small" checked> Small <small>Fits a card</small></label><label><input type="radio" name="size" value="large"> Large <small>Fills a page</small></label></fieldset>
 <fieldset><legend>Weight</legend><label><input type="radio" name="weight" value="light" checked> Light</label><label><input type="radio" name="weight" value="bold"> Bold</label></fieldset>
 <fieldset><legend>Face</legend><label><input type="radio" name="face" value="sans" checked> Sans</label><label><input type="radio" name="face" value="serif"> Serif</label></fieldset>
@@ -2386,6 +2388,26 @@ test("an author's own button keeps the settings, and holds what it keeps beside 
   await expect(page.locator("#bare").getByRole("button")).toHaveCount(1);
 });
 
+test("a recommended preset whose words show under its setting is as wide as its name", async ({
+  page,
+  serve,
+}) => {
+  const preset = (id: string, name: string) =>
+    `<button id="${id}" commandfor="paint" command="--set" value="tone=calm">${name} <small>Quiet, for a bedroom</small></button>`;
+  await openDoc(
+    serve,
+    page,
+    "Recommended preset",
+    `<lf-playground id="paint" label="Which paint?" controls="top"><form>
+<fieldset>${preset("advised", '<span class="lf-recommended">Calm</span>')}${preset("twin", "Calm")}</fieldset>
+<fieldset><legend>Tone</legend><label><input type="radio" name="tone" value="calm"> Calm</label><label><input type="radio" name="tone" value="loud" checked> Loud</label></fieldset>
+<button>Use this paint</button></form><p>Preview</p></lf-playground>`,
+  );
+  const width = async (id: string) =>
+    (await page.locator(`#${id}`).boundingBox())!.width;
+  await expect.poll(() => width("advised")).toBeCloseTo(await width("twin"), 0);
+});
+
 test("a preset under the pointer is neither sent nor left over an undo", async ({
   page,
   serve,
@@ -2425,6 +2447,41 @@ test("a preset under the pointer is neither sent nor left over an undo", async (
   await sending(page, "Wide", () => wide.click());
   await expect(preview).toHaveText("Gap of 7");
   await undo(page);
+  await expect(preview).toHaveText("Gap of 4");
+  const { x, y } = await boxOf(wide);
+  await page.mouse.move(x + 4, y + 4);
+  await rendered(page);
+  await expect(preview).toHaveText("Gap of 4");
+});
+
+test("a preset scrolled under a still pointer leaves the preview alone until the pointer moves @firefox", async ({
+  page,
+  serve,
+}) => {
+  await openDoc(
+    serve,
+    page,
+    "Preset scrolled under the pointer",
+    `<h1>A card</h1><p style="block-size: 400px">Above</p>
+<lf-playground id="card" label="Which gap?"><form>
+<button id="wide" commandfor="card" command="--set" value="gap=7"
+  style="display: block; inline-size: 300px; block-size: 120px">Wide</button>
+<label for="gap">Gap</label><input id="gap" type="range" name="gap" min="1" max="9" value="4">
+<button>Use this gap</button></form><p>Gap of <output for="gap"></output></p></lf-playground>
+<p style="block-size: 1500px">Below</p>`,
+  );
+  const preview = page.locator("#card > p");
+  const wide = btn(page, "Wide", true);
+  const box = await boxOf(wide);
+  const [x, y] = [box.x + 40, box.y - 140];
+  await page.mouse.move(x, y);
+  await page.mouse.wheel(0, 200);
+  await expect.poll(() => wide.evaluate((node) => node.matches(":hover"))).toBe(true);
+  await rendered(page);
+  await expect(preview).toHaveText("Gap of 4");
+  await page.mouse.move(x + 3, y);
+  await expect(preview).toHaveText("Gap of 7");
+  await page.mouse.wheel(0, 200);
   await expect(preview).toHaveText("Gap of 4");
 });
 
@@ -2845,10 +2902,14 @@ test("plain choice sent marks track their input, stay together on hidden-input t
     position: relative;
     display: block;
     overflow: hidden;
-    inline-size: 120px;
-    block-size: 54px;
+    inline-size: 80px;
+    block-size: 33px;
     border: 1px solid var(--lf-border);
+    text-align: center;
   }
+  /* As wide in every font, and nearly as wide as the tile. */
+  .tile-choice b { display: inline-block; inline-size: 50px; overflow: hidden; }
+  .shrunk-choice input { appearance: none; inline-size: 0; block-size: 0; margin: 0; }
   .tile-choice input {
     position: absolute;
     inset: 0;
@@ -2870,8 +2931,9 @@ test("plain choice sent marks track their input, stay together on hidden-input t
     <fieldset>
       <legend>Tile radio</legend>
       <label id="tile-a" class="tile-choice"><input type="radio" name="tile" value="a" /><b>A</b></label>
-      <label id="tile-b" class="tile-choice"><input type="radio" name="tile" value="b" checked /><b>B</b></label>
+      <label id="tile-b" class="tile-choice"><input type="radio" name="tile" value="b" checked /><b>At once</b></label>
     </fieldset>
+    <label id="shrunk" class="shrunk-choice"><input type="radio" name="shrunk" value="a" checked />Shrunk</label>
     <button type="submit">Pick</button>
   </form>
 </lf-playground>`,
@@ -2935,6 +2997,9 @@ test("plain choice sent marks track their input, stay together on hidden-input t
     else expect(g.beforeRadius).toBe("50%");
   }
 
+  // An input that page CSS shrinks out of sight still carries a mark the user can see.
+  expect((await badgeGeometry("#shrunk")).beforeSize).toBe(12);
+
   // Unchecking a sent checkbox leaves its empty box uncovered and drops the tick badge so
   // it never reads as still checked or floats a badge over neighboring rows.
   await page.locator("#flag-on").click();
@@ -2944,14 +3009,20 @@ test("plain choice sent marks track their input, stay together on hidden-input t
   expect(uncheckedFlag.afterContent).toBe("none");
 
   // Hidden position:absolute radio tile falls back inside its trailing top corner with
-  // ::before and ::after locked together, staying clear of the top-left label.
+  // ::before and ::after locked together, clear of words that nearly fill the tile.
   await page.locator("#tile-a").click();
   await rendered(page);
   const tile = await badgeGeometry("#tile-b");
-  expect(tile.beforeSize).toBeGreaterThanOrEqual(16);
+  const wordsEnd = await page
+    .locator("#tile-b")
+    .evaluate(
+      (label) =>
+        label.querySelector("b")!.getBoundingClientRect().right -
+        label.getBoundingClientRect().left,
+    );
   expectNear(tile.afterLeft, tile.beforeLeft, 1);
   expectNear(tile.afterTop, tile.beforeTop, 1);
-  expect(tile.beforeLeft).toBeGreaterThan(tile.labelWidth / 2);
+  expect(tile.beforeLeft).toBeGreaterThanOrEqual(wordsEnd);
   expect(tile.beforeLeft + tile.beforeSize).toBeLessThanOrEqual(tile.labelWidth);
   expect(tile.beforeTop).toBeGreaterThanOrEqual(0);
 });
@@ -4263,6 +4334,10 @@ test("a setting tried is never marked as on its way to the agent", async ({
   await served.pickUp([(await lastAction(served)).id]);
   await told(page);
   await expect(send).toHaveAttribute("title", /^Delivered to /);
+  // Its tick is part of the button, so pointing there says the same.
+  const sendBox = await boxOf(send);
+  await page.mouse.move(sendBox.x - 4, sendBox.y - 4);
+  await expect.poll(() => send.evaluate((node) => node.matches(":hover"))).toBe(true);
   for (const marked of [send, preset, compact, bold])
     await expect(marked).toHaveAttribute("data-lf-playground-delivered", "");
 

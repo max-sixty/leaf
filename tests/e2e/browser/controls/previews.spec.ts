@@ -390,6 +390,72 @@ test(
   },
 );
 
+test(
+  "a recommended answer keeps its button's size, and says the word as the user points",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const answer = (name: string) => `<span class="lf-recommended">${name}</span>`;
+    const served = await serve(
+      leafPage(
+        "Recommended",
+        '<p id="away">Away.</p>' +
+          '<p><button id="twin">Merge</button> <button id="before">Before</button> ' +
+          `<button id="button">${answer("Merge")}</button> ` +
+          `<button id="titled" title="Once it passes">${answer("Wait")}</button> ` +
+          '<button id="itself" class="lf-recommended">Merge</button></p>' +
+          `<p><button id="described">${answer("Merge")}<br><small>Once it passes</small></button> ` +
+          `<button id="wrapped"><strong>${answer("Merge")}</strong><br><small>Once it passes</small></button></p>` +
+          '<fieldset class="lf-radio-group"><legend>Ring</legend>' +
+          `<label id="option"><input type="radio" name="ring" checked> ${answer("Still")}</label>` +
+          '<label id="option-twin"><input type="radio" name="ring"> Still</label></fieldset>' +
+          `<p><label id="plain"><input type="radio" name="plain"> ${answer("Slow")}</label></p>`,
+      ),
+    );
+    await page.clock.install();
+    await openPage(page, served.url);
+    const tip = page.locator(PREVIEW);
+    const at = (id: string) => page.locator(`#${id}`);
+    const width = async (id: string) => (await at(id).boundingBox())!.width;
+    const rests = async (id: string, words: string | null) => {
+      await at("away").hover();
+      await dwelt(page);
+      await expect(tip).toHaveCount(0);
+      await at(id).hover();
+      await dwelt(page);
+      if (words === null) await expect(tip).toHaveCount(0);
+      else await expect(tip).toHaveText(words);
+    };
+
+    expect(await width("button")).toBeCloseTo(await width("twin"), 0);
+    expect(await width("option")).toBeCloseTo(await width("option-twin"), 0);
+    await expect(at("button")).toHaveAccessibleName("Merge recommended");
+
+    await rests("button", "Recommended");
+    await rests("option", "Recommended");
+    await rests("titled", "Once it passesRecommended");
+    // Their chips already say the word.
+    await rests("plain", null);
+    await rests("itself", null);
+    // A notch under the name would cover the description.
+    await rests("described", null);
+    await rests("wrapped", null);
+    expect(await width("itself")).toBeGreaterThan((await width("twin")) + 40);
+    expect(await width("described")).toBeGreaterThan((await width("twin")) + 40);
+    expect(await width("wrapped")).toBeGreaterThan((await width("twin")) + 40);
+
+    await at("away").hover();
+    await tabOnto(at("button"));
+    await expect(tip).toHaveText("Recommended");
+    await page.keyboard.press("Escape");
+    await tabOnto(at("option").locator("input"));
+    await expect(tip).toHaveText("Recommended");
+
+    // Paper has no tooltip, so the word is on it.
+    await page.emulateMedia({ media: "print" });
+    expect(await width("button")).toBeGreaterThan((await width("twin")) + 40);
+  },
+);
+
 test("truncated panel rows expand in tooltips while untruncated menu rows stay quiet", async ({
   page,
   serve,

@@ -451,6 +451,20 @@ test("the check names the widths at which the page hides Leaf's controls", async
   }
 });
 
+test("the check finds Leaf's icon where the page seats it", async ({
+  serve,
+  watchedBrowser,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Seated icon",
+      "<header><h1>Seated icon</h1><lf-icon></lf-icon></header><p>Words.</p>",
+    ),
+  );
+  const { advice } = await renderRevision(watchedBrowser.unwatched, served.url);
+  expect(advice).toEqual([]);
+});
+
 interface ClippedControl {
   readonly code: string;
   readonly id: string;

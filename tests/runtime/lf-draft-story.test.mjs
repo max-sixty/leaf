@@ -1739,6 +1739,32 @@ test("kept words wait across versions, Resume writing saves on press-away, offer
   assert.equal(mergeApp.actionValues().length, 1);
   assert.notEqual(wordsText(readAtom(noticeReadingAtom).message ?? ""), "Draft kept");
 
+  // A refused save's error goes on saying why where Escape closes over its words.
+  await mergeApp.openEdit("email");
+  await mergeApp.write("email", "Hello Ana,\n\nOpen Sunday.");
+  mergeApp.setHoldEvents(true);
+  await mergeApp.pressEscape("email");
+  await mergeApp.refuseHeld();
+  mergeApp.setHoldEvents(false);
+  await mergeApp.pressEscape("email");
+  assert.equal(mergeApp.editorEl("email"), null);
+  assert.match(wordsText(readAtom(errorsAtom)[0].message), /refused/);
+  assert.notEqual(wordsText(readAtom(noticeReadingAtom).message ?? ""), "Draft kept");
+  await mergeApp.resume();
+  await mergeApp.write("email", "Hello Ana,\n\nOpen Tuesday.");
+  await mergeApp.pressEscape("email");
+
+  // Nor does it say so where the user put kept words back as they were and the agent has since rewritten
+  // them.
+  await mergeApp.openEdit("email");
+  await mergeApp.write("email", "Hello Ana,");
+  await mergeApp.write("email", "Hello Ana,\n\nOpen Tuesday.");
+  await mergeApp.publish({ email: "Hello all,\n\nOpen Friday." });
+  await mergeApp.pressEscape("email");
+  assert.equal(mergeApp.editorEl("email"), null);
+  assert.equal(mergeApp.actionValues().length, 1);
+  assert.notEqual(wordsText(readAtom(noticeReadingAtom).message ?? ""), "Draft kept");
+
   // 2. Press-away saves undone words Resume writing brought back; double-undo keeps offering RESUME_WRITING; Resume focuses caret at end so typing appends.
   const resApp = await mountDraftApp(t, { email: "Open Monday." });
   for (const words of ["Open Tuesday.", "Dear all.\n\nOpen Wednesday."]) {

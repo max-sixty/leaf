@@ -22,10 +22,10 @@
  * (`wrote`). Of words kept from an earlier one, a press away saves those in the window
  * where the draft hasn't changed since they were typed, by the agent or another window,
  * and Escape those that clash with no such change (`joined`). Otherwise, and after a
- * refused save, a press away leaves the editor open and Escape closes it, saying that the
- * words are kept. Words an undo took back wait for Resume writing, and Edit opens on what
- * the draft shows; once resumed they are kept words too, so Escape or a press away saves
- * them again, which ⌘Z takes back. Saving changed
+ * refused save, a press away leaves the editor open and Escape closes it, where Leaf says
+ * that the words are kept. Words an undo took back wait for Resume writing, and Edit opens
+ * on what the draft shows; once resumed they are kept words too, so Escape or a press away
+ * saves them again, which ⌘Z takes back. Saving changed
  * words shows a brief green Save symbol (`SAVED_MS`) in the corner — alone when the toolbar
  * is hidden, and inside `.lf-draft-tools` beside Edit and Copy while the toolbar shows
  * (Max's decision). ⌘Z takes a discard back (records/undo.js). An
@@ -912,7 +912,7 @@ const savesOnEscape = (
   available: boolean,
 ) => {
   if (!editing || !available || failed || text === null || text === saved) return false;
-  if (text === wrote) return true;
+  if (text === wrote || began.over === saved) return true;
   const save = joined(began.over, text, saved);
   return save.text !== saved && !save.unmerged.length;
 };
@@ -1158,17 +1158,16 @@ export const Draft = Html.component({
       const id = $.props.id ?? "";
       return $.run(SaveEdit.make({ id, fresh, began, kept: text !== wrote }));
     },
-    // The user is in the draft, whose key this is. Its unsent words stay for Edit.
+    // The user is in the draft, whose key this is. Its unsent words stay for Edit, unless
+    // a save of them would change nothing.
     PressedEscape: ($) => {
       if (!$.model.editing) return $;
       const closed = closeEditor($, true);
       const { id = "", draft } = $.props;
-      if (!draft) return closed;
-      return closed.run(
-        draft.text === readingOf($.props.state).saved
-          ? LeafDraft.set({ id, verb: "edit" }, null)
-          : LeafDraft.sayKept({ id, verb: "edit" }),
-      );
+      const { saved } = readingOf($.props.state);
+      return draft && joined($.model.began.over, draft.text, saved).text === saved
+        ? closed.run(LeafDraft.set({ id, verb: "edit" }, null))
+        : closed;
     },
     TypedInEditor: ($, { text }) =>
       $.model.editing && text !== $.model.text

@@ -129,10 +129,12 @@ const RowsMessage = UiSchema.TaggedEnum({
   HeardPress: { press: KeyPress },
 });
 const owners = objectIds();
-// Files `scope` for `owner`, and says whether another owner has filed one under its name.
+// Files `scope` for `owner`, and says whether another owner has filed one of the same
+// address, where a press would run in both. Undo's row in an untouched box stands under
+// the name of the box's own keys and has an address of its own (`of`).
 const file = (owner: number, scope: KeyScope) =>
   registry.modify(filedUnder(scope.scope), (filed) => [
-    [...filed.keys()].some((other) => other !== owner),
+    [...filed].some(([other, { of }]) => other !== owner && of === scope.of),
     new Map(filed).set(owner, scope),
   ]);
 // Files an owner's scope until its next one, or until the owner goes. The scope is
@@ -192,7 +194,7 @@ export const KeyScopeRows = Component.define({
   name: "KeyScopeRows",
   props: Schema.Struct({
     scope: KeyScope,
-    // No other owner files under the scope's name, and one that does fails this one.
+    // No other owner files a scope of this address, and one that does fails this one.
     sole: Schema.optional(Schema.Boolean),
   }),
   // The owner's number, under which it files its scope.

@@ -2782,6 +2782,22 @@ test("Escape saves words kept from an earlier visit", async ({ page, serve }) =>
   expect(await actionValues(served)).toEqual(["With good wishes"]);
 });
 
+test("an editor open on kept words stands as another window saves them", async ({
+  page,
+  serve,
+}) => {
+  const { served, editor } = await returnToKeptWords(page, serve);
+  const other = await openPage(await page.context().newPage(), served.baseUrl);
+  await saveLetter(other);
+  await page.bringToFront();
+  await told(page);
+  await expectVal(editor, "With good wishes");
+  await page.keyboard.press("Escape");
+  await expect(editor).toHaveCount(0);
+  await expect(page.locator("#email .lf-draft-body")).toHaveText("With good wishes");
+  expect(await actionValues(served)).toEqual(["With good wishes"]);
+});
+
 test("Escape keeps an earlier visit's words for Edit where the agent rewrote the draft", async ({
   page,
   serve,

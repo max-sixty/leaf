@@ -181,7 +181,10 @@ async function assertHeadLineWithNews(
       title: options.title,
     });
   }
-  const first = await appendAgentReply(served, root, "The status line can drop one.");
+  const replies = [
+    await appendAgentReply(served, root, "The status line can drop one."),
+    await appendAgentReply(served, root, "And the banner can keep its own."),
+  ];
   if (options.title) {
     await appendComment(served, "Make the banner quieter", {
       anchor: { element: "h-how" },
@@ -196,20 +199,20 @@ async function assertHeadLineWithNews(
   await page.keyboard.type("Also check the dark scheme");
   await rendered(page);
 
-  await served.appendEvent({
-    kind: "edit",
-    author: "agent",
-    agent: "Codex",
-    session: "playwright-summary",
-    message: first.id,
-    text: "The status line can drop one weight.",
-  });
-  await appendAgentReply(served, root, "And the banner can keep its own.");
+  for (const { id } of replies)
+    await served.appendEvent({
+      kind: "edit",
+      author: "agent",
+      agent: "Codex",
+      session: "playwright-summary",
+      message: id,
+      text: "One weight is enough.",
+    });
   await told(page);
 
   const line = preview.locator(".lf-margin-thread-controls");
   const notice = line.locator(".lf-thread-news");
-  expect((await previewParts(notice)).join(" ")).toMatch(/1 new reply/);
+  expect((await previewParts(notice)).join(" ")).toMatch(/2 messages edited/);
   await expect(notice).toHaveText("2 new");
   await rendered(page);
   expect(

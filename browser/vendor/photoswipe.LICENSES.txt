@@ -1,6 +1,8 @@
 Third-party licenses for photoswipe
 
 ===== photoswipe 5.4.4 (MIT) =====
+Source: https://github.com/dimsemenov/Photoswipe
+
 The MIT License (MIT)
 
 Copyright (c) 2014-2022 Dmitry Semenov, https://dimsemenov.com

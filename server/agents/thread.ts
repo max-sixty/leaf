@@ -351,6 +351,8 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
         eventFields: Readonly<Record<string, unknown>>,
         options?: {
           readonly question?: boolean | ReadonlyArray<string> | undefined;
+          /** The question that a bare `question` asks again, where no widget in the text asks. */
+          readonly again?: string | undefined;
           readonly follow?:
             | ReadonlyArray<Readonly<Record<string, unknown>>>
             | undefined;
@@ -400,8 +402,11 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
           return yield* refusedFromFindings([agentFindings.resolveWithOpenWork()]);
         }
 
-        if (options?.question && !hasAskingWidget) {
-          event["question"] = options.question;
+        if (options?.question && !(hasAskingWidget && options.question === true)) {
+          event["question"] =
+            options.question === true && options.again !== undefined
+              ? [options.again]
+              : options.question;
         }
         const sessionId =
           typeof event["session"] === "string" ? event["session"] : undefined;
@@ -558,7 +563,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
             txn,
             reading,
             { ...identity, parent: messageId, text: body },
-            { question: inWords ? [name] : true },
+            { question: true, again: inWords ? name : undefined },
           );
         },
         provide,

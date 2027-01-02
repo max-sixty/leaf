@@ -5,8 +5,8 @@
 
    A page prints its colors (state.css, "A browser leaves grounds"), apart from a dark
    page's ground and a dark panel's: one that is or holds prose, where a bar, a chip or a
-   heading cell is a mark. Their ink is saved and the browser darkens their words, while
-   the marks on them keep their colors. */
+   heading cell is a mark. Those go and their words print black, while the marks on
+   them keep their colors. */
 import { TEXT_BOX } from "./control-selectors.js";
 import { userScrollport } from "../shared/scroll-range.js";
 import { groundOf } from "../base/color-scheme.js";
@@ -62,7 +62,10 @@ export function grounds() {
   const sheet = ground(body) ?? ground(root) ?? (words === "light" ? "dark" : "light");
   marks.set(body, sheet === "dark" ? "saved" : "kept");
   for (const el of body.querySelectorAll("*")) {
-    const reads = ground(el);
+    // A picture or gradient behind a dark page's words goes too, as they print black.
+    const pictured =
+      sheet === "dark" && getComputedStyle(el).backgroundImage !== "none";
+    const reads = pictured && el.matches(PANEL) ? "dark" : ground(el);
     if (reads && isAuthoredNode(el))
       marks.set(el, reads === "dark" && el.matches(PANEL) ? "saved" : "kept");
   }

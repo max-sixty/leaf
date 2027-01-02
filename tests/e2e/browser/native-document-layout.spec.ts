@@ -841,7 +841,7 @@ test(
 );
 
 test(
-  "paper keeps the colors that say something and saves the ink of large grounds",
+  "paper keeps the colors that say something and prints words on large dark grounds black",
   ALL_ENGINES,
   async ({ page, serve }) => {
     const served = await serve(
@@ -850,7 +850,7 @@ test(
         `<style>body { background: #faf7ef; }</style>
       <p id="tint" style="background:#f6e2a8">Free</p>
       <p id="dark" style="background:#111;color:#fff">Dark words</p>
-      <div id="panel" style="background:#1d2b4a;color:#fff"><p>Words</p><i id="chip" style="background:#b33">Late</i></div>`,
+      <div id="panel" style="background:#1d2b4a;color:#fff"><p>Words <b style="color:#ffe08a">in gold</b></p><i id="chip" style="background:#b33">Late</i></div>`,
       ),
     );
     await openPage(page, served.url);
@@ -864,6 +864,19 @@ test(
     expect(await adjust("#dark")).toBe("economy");
     expect(await adjust("#panel")).toBe("economy");
     expect(await adjust("#chip")).toBe("exact");
+    const fill = (selector: string) =>
+      page
+        .locator(selector)
+        .evaluate((el) =>
+          getComputedStyle(el).getPropertyValue("-webkit-text-fill-color"),
+        );
+    expect(await fill("#panel b")).toBe("rgb(0, 0, 0)");
+    expect(await fill("#chip")).toBe("rgb(255, 255, 255)");
+    for (const gone of ["#dark", "#panel"])
+      await expect(page.locator(gone)).toHaveCSS(
+        "background-color",
+        "rgba(0, 0, 0, 0)",
+      );
     await expect(page.locator("body")).toHaveCSS(
       "background-color",
       "rgba(0, 0, 0, 0)",

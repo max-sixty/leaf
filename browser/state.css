@@ -113,18 +113,30 @@
        colors it is drawn in, on the sheet's own ground. A browser prints a page that has
        both schemes in its light one, and code takes that one too (tokens.css, at
        --lf-code-scheme). dom/paper-marks.js finds the large dark grounds, a dark
-       page's among them: there the browser saves ink as it always did, which also
-       darkens light words, while the marks that stand on one are kept. */
+       page's among them. Those go, and the words on them print black, since a browser
+       darkens light words only to a pale grey, or not at all where the user prints
+       backgrounds. The marks that stand on one keep their ground and their words. */
     :root {
       --lf-code-scheme: initial !important;
     }
     [data-lf-ground-on-paper="kept"] {
       print-color-adjust: exact;
+      -webkit-text-fill-color: currentcolor;
     }
     [data-lf-ground-on-paper="saved"] {
       print-color-adjust: economy;
+      -webkit-text-fill-color: black;
     }
-    body {
+    /* Chromium draws a highlight's words in their `color`, whatever fills them. */
+    [data-lf-ground-on-paper="saved"] [data-lf-marked-words],
+    [data-lf-ground-on-paper="saved"][data-lf-marked-words] {
+      &::highlight(lf-mark),
+      &::highlight(lf-pending) {
+        color: black;
+      }
+    }
+    body,
+    [data-lf-ground-on-paper="saved"] {
       background: none !important;
     }
 

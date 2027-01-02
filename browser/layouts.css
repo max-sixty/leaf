@@ -275,14 +275,6 @@
     --lf-breakout-start: 0px;
     --lf-breakout-end: 0px;
   }
-  /* A column that holds more than its measure takes the whole sheet, which the browser
-   * lays out wider than the column where it shrinks the page to fit a wide box
-   * (dom/printing.js marks it). Its words keep their measure. */
-  @media print {
-    .layout-column[data-lf-opens-on-paper] {
-      max-inline-size: none;
-    }
-  }
   @media screen {
     [data-lf-layout-box].layout-column {
       anchor-name: --lf-column;

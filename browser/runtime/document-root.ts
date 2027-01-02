@@ -457,26 +457,18 @@ const scriptsTitle = (waiting: number, written: string) => {
  *  says nothing. A script writing the page's current title again gives the head nothing
  *  new to draw, and Effect UI hands the document a head only when it changes
  *  (`effect/src/ui/internal/headRun.ts`, `Folding.run`), so the watch puts the count
- *  back itself. It also leaves the count out while the page prints, when a browser writes
- *  the title at the head of every sheet and names a saved PDF by it. */
+ *  back itself. It also takes the count off while the page prints, when a browser writes
+ *  the title at the head of every sheet and names a saved PDF by it, and hears a title
+ *  written meanwhile once the page is back. */
 const TitleWrites = (waiting: number, title: string) =>
   Subscription.make("leaf/TitleWrites", [waiting, title], ([waiting, title]) =>
     Stream.callback<typeof DocumentMessage.Type>((queue) =>
       Effect.acquireRelease(
         Effect.sync(() => {
-          let shown = tabTitle(waiting, title);
-          const show = (next: string) => {
-            shown = next;
-            if (document.title !== shown) document.title = shown;
-          };
-          const printing = new AbortController();
-          const { signal } = printing;
-          addEventListener("beforeprint", () => show(title), { signal });
-          addEventListener("afterprint", () => show(tabTitle(waiting, title)), {
-            signal,
-          });
-          const watch = new MutationObserver(() => {
-            if (document.title === shown) return;
+          const shown = tabTitle(waiting, title);
+          let printing = false;
+          const hear = () => {
+            if (printing || document.title === shown) return;
             const written = scriptsTitle(waiting, labelWords(document.title));
             if (written === title) document.title = shown;
             else
@@ -484,7 +476,20 @@ const TitleWrites = (waiting: number, title: string) =>
                 queue,
                 DocumentMessage.TitleWritten({ title: written }),
               );
-          });
+          };
+          const watch = new MutationObserver(hear);
+          const listening = new AbortController();
+          const { signal } = listening;
+          const beforePrint = () => {
+            printing = true;
+            if (document.title !== title) document.title = title;
+          };
+          const afterPrint = () => {
+            printing = false;
+            hear();
+          };
+          addEventListener("beforeprint", beforePrint, { signal });
+          addEventListener("afterprint", afterPrint, { signal });
           watch.observe(document.head, {
             childList: true,
             characterData: true,
@@ -492,7 +497,7 @@ const TitleWrites = (waiting: number, title: string) =>
           });
           return () => {
             watch.disconnect();
-            printing.abort();
+            listening.abort();
           };
         }),
         (end) => Effect.sync(end),

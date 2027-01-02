@@ -358,9 +358,9 @@ export const servePageFile = Effect.fn("assets.servePageFile")(function* (
     ctx,
     request.headers["referer"] ?? "",
   );
-  const revisions = latest ? [yield* ctx.source.activeRevision, asking] : [asking];
+  const active = latest ? yield* ctx.source.activeRevision : asking;
   return yield* Effect.gen(function* () {
-    for (const revision of revisions) {
+    for (const revision of new Set([active, asking])) {
       if (revision === null) continue;
       const artifact = yield* ctx.source.executingFor(revision);
       const customAssetRoot =
@@ -368,15 +368,15 @@ export const servePageFile = Effect.fn("assets.servePageFile")(function* (
       const assetRoot =
         customAssetRoot ??
         `${ctx.pageRoot.replace(/\/+$/, "")}/${revisionPath(artifact.identity)}`;
-      const resource = deliveredResource(
-        artifact,
-        logicalPath,
-        deliveryAddress(ctx.pageRoot, assetRoot),
-      );
-      if (resource !== undefined)
-        return yield* resourceResponse(resource, {
-          "Leaf-Layer": artifact.layerIdentity,
-        });
+      const address = deliveryAddress(ctx.pageRoot, assetRoot);
+      const resource = deliveredResource(artifact, logicalPath, address);
+      if (resource === undefined) continue;
+      // The linking revision's own address, which the files this one loads are beside.
+      if (revision !== active)
+        return HttpServerResponse.redirect(address(logicalPath), { status: 302 });
+      return yield* resourceResponse(resource, {
+        "Leaf-Layer": artifact.layerIdentity,
+      });
     }
     return yield* notFound;
   }).pipe(catchRefused(404));

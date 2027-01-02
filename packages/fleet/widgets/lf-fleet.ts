@@ -195,6 +195,7 @@ import {
   type KnownPage,
   repoLocation,
   needsAttention,
+  newsIn,
   nextInLine,
   normalizePages,
   pageMetaParts,
@@ -443,6 +444,7 @@ const FleetMessage = UiSchema.TaggedEnum({
   RequestReady: { request: Schema.String, asked: Schema.String, ...RequestFields },
   GoOn: {},
   PutOff: {},
+  CatchUp: {},
   FocusPage: {},
   FocusSearch: {},
   ToggledFind: {},
@@ -2165,6 +2167,11 @@ export const Fleet = Html.component({
         showRow(pageKey),
       );
     },
+    // The reader is still there, so the rows hold again where they now stand.
+    CatchUp: ($) =>
+      $.evolve({ ...holding($), popover: null, glide: $.model.glide + 1 }).run(
+        showRow(SUMMARY),
+      ),
     // Fleet keeps the keys as the press takes its button away.
     PutOff: ($) => {
       const { here, off } = railOf($);
@@ -2306,6 +2313,9 @@ export const Fleet = Html.component({
       rows,
       summary,
     } = railOf({ model, ...at });
+    const news =
+      heldFor(model) &&
+      newsIn(sections, railOf({ model: { ...model, held: null }, ...at }).sections);
     const onSummary = selectedKey === SUMMARY;
     const selected = pages.find((page) => page.page_key === selectedKey);
     const finding = model.search !== null;
@@ -2693,6 +2703,14 @@ export const Fleet = Html.component({
               .key("tools")
               .class("lf-fleet-tools")
               .children(
+                news && !finding
+                  ? h.button
+                      .key("news")
+                      .attrs(buttonAttributes("inline", "lf-fleet-news"))
+                      .attr("disabled", readonly ? "" : undefined)
+                      .on("click", FleetMessage.CatchUp())
+                      .children(news)
+                  : null,
                 symbolPress(
                   h,
                   "lf-fleet-find",

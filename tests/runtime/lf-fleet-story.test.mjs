@@ -873,6 +873,67 @@ test("an ended session's row holds its place until the reader leaves the sidebar
   });
 });
 
+test("the head of a held list says what waits to move, and a press there brings it", () => {
+  const [film, poles, visit] = ["a", "b", "c"].map((key) => key.repeat(32));
+  const ranked = (...keys) => ({
+    goals: [],
+    order: keys.map((key) => ({
+      session: `session-${key}`,
+      title: key,
+      why: "one pick",
+      turn: null,
+      waiting: { questions: [`${key}:widget:q1`], unread: [] },
+    })),
+  });
+  const asks = (key, title, questions = ["q1"]) => rawPage(key, title, { questions });
+  const quiet = rawPage(visit, "Count visitors", {
+    state: "running",
+    detail: "counting",
+  });
+  const first = [asks(film, "Cut the film"), asks(poles, "Mount the poles")];
+  sceneTest(Fleet, fleetProps({ order: ranked(film, poles) }), (s) => {
+    setupFleetScene(s, { pages: fleetPages(...first, quiet) });
+    const news = Locator.className("lf-fleet-news");
+    const titles = () =>
+      s.all(Locator.className("lf-fleet-row-title")).map((row) => Locator.textOf(row));
+    s.click(Locator.className("lf-fleet-ribbon-trigger"));
+    const stood = ["Summary", "Cut the film", "Mount the poles", "Count visitors"];
+    assert.deepEqual(titles(), stood);
+    const press = () =>
+      s.click(news).resolve(HtmlCommand.ScrollIntoView, { found: true });
+
+    // The agent ranks another first.
+    s.props(fleetProps({ order: ranked(poles, film) }));
+    assert.deepEqual(titles(), stood);
+    s.expect(news).toHaveText("New order");
+    press();
+    assert.deepEqual(titles().slice(1, 3), ["Mount the poles", "Cut the film"]);
+    s.expect(news).toHaveCount(0);
+
+    // One answered is no news, one that comes to ask is, and so is one just started.
+    s.shared(
+      FleetLivePages,
+      fleetPages(asks(film, "Cut the film", []), first[1], quiet),
+    );
+    s.expect(news).toHaveCount(0);
+    s.shared(
+      FleetLivePages,
+      fleetPages(
+        ...first,
+        asks(visit, "Count visitors"),
+        rawPage("d".repeat(32), "Paint the hide"),
+      ),
+    );
+    s.expect(news).toHaveText("2 new for you");
+    press();
+    assert.deepEqual(titles().slice(1, 4), [
+      "Mount the poles",
+      "Cut the film",
+      "Count visitors",
+    ]);
+  });
+});
+
 test("a reopened session keeps the row its Reopen stood in until the reader leaves the sidebar", () => {
   const film = "a".repeat(32);
   const end = (id, title, minute, extra = {}) => [

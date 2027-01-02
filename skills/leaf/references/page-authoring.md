@@ -170,8 +170,9 @@ Explain a change when the person asks how it works, as in “walk me through thi
 request”, even one that is waiting to be merged. Review it when they ask for a judgment,
 such as what is wrong with it or whether to merge it. When they ask for both, explain what
 you read in the code while the reviewer checks it, and keep the verdict for the review.
-Hand over an explanation once it rests on the code you have read, and give what is left to
-check to a worker (`SKILL.md`, "Stay responsive").
+For a walk-through, hand over the explanation once you can trace its example through the
+code, before you run the change yourself. Give any remaining checks to a worker (`SKILL.md`,
+"Stay responsive") and update the page with what they find.
 
 Review a change yourself only when you cannot start a subagent or every check runs at once
 from existing setup. Otherwise delegate fault-finding to a fresh background subagent

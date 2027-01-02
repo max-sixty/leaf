@@ -28,7 +28,7 @@ interface MotionWindow extends Window {
 }
 
 const CLIP_NAME = "2930ad3df7819c50.mp4";
-const DOT_SKETCH = widgetFixture("motion-dot-sketch");
+const MOTION_SKETCH = widgetFixture("motion-sketch");
 
 const sketchFiles = (
   tag: string,
@@ -121,7 +121,7 @@ test("motion views seek together and play only while requested", async ({
     ),
     {
       packages: ["motion"],
-      files: sketchFiles("lf-travel-sketch", widgetFixture("motion-travel-sketch")),
+      files: sketchFiles("lf-travel-sketch", MOTION_SKETCH),
     },
   );
   await openPage(page, served.url);
@@ -527,7 +527,7 @@ test("scrolling over motion previews keeps playback running", async ({
   </lf-dot-sketch>
 </lf-motion><div style="height: 1200px"></div>`,
     ),
-    { packages: ["motion"], files: sketchFiles("lf-dot-sketch", DOT_SKETCH) },
+    { packages: ["motion"], files: sketchFiles("lf-dot-sketch", MOTION_SKETCH) },
   );
   await openPage(page, served.url);
   await resized(page, 900, 600);
@@ -593,7 +593,7 @@ test("motion infers video duration and drives declared sketch", async ({
     ),
     {
       packages: ["motion"],
-      files: sketchFiles("lf-dot-sketch", DOT_SKETCH, {
+      files: sketchFiles("lf-dot-sketch", MOTION_SKETCH, {
         [`media/${CLIP_NAME}`]: fs.readFileSync(
           path.join(exampleMediaDir(), CLIP_NAME),
         ),

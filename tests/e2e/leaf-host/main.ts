@@ -250,12 +250,7 @@ const answer = (
     case "serve": {
       const scope = Scope.makeUnsafe();
       const start = renewForCommand(request.pageDir).pipe(
-        Effect.andThen(
-          startTemporaryPageServer(request.pageDir, {
-            token: request.token,
-            port: request.port,
-          }),
-        ),
+        Effect.andThen(startTemporaryPageServer(request.pageDir)),
       );
       // The page's services live in its server's scope, since a running page works on in
       // theirs, as when Leaf names a thread.

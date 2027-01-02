@@ -4542,8 +4542,8 @@ test("leafServicesLayer routes RecordAction, UndoAction, OpenThread, ComposeThre
               calls.push(["goTo", id, from]);
               return Promise.resolve(true);
             },
-            nextWithin: (region) => {
-              calls.push(["nextWithin", region]);
+            nextQuestion: (region, from) => {
+              calls.push(["nextQuestion", region, from]);
               return Promise.resolve(true);
             },
             navigateToDatum: (who, reference, datum, opts) => {
@@ -4634,7 +4634,7 @@ test("leafServicesLayer routes RecordAction, UndoAction, OpenThread, ComposeThre
       ["takeBack", identity, { verb: "choose" }],
       ["reply", ["t1", "ok", {}]],
       ["goTo", "work-1", identity],
-      ["nextWithin", queue],
+      ["nextQuestion", queue, identity],
       [
         "navigateToDatum",
         identity,

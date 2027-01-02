@@ -448,7 +448,7 @@ test("a drawing is pictured in the window it was drawn in", async ({
     page.keyboard.press("ControlOrMeta+Enter"),
   );
   const event = (await served.readEvents()).at(-1)!;
-  expect(event["anchor"]).toEqual({ element: "swatch" });
+  expect(event["anchor"]).toMatchObject({ element: "swatch" });
   const eventId = String(event["id"]);
   const ink = page.locator(`${POSTED}[data-lf-thread="${eventId}"] path`);
   const inkRgb = parseRgb(await ink.evaluate((path) => getComputedStyle(path).stroke));

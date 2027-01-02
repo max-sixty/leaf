@@ -248,6 +248,9 @@ const startCC = Effect.fn(function* (session: string, options: Obj = {}) {
       Effect.tap((ans) => Effect.sync(() => expect(ans).toEqual({ flushed: true }))),
       Effect.asVoid,
     );
+  /** End a main-loop turn the model answered, and leave the session quiet after it. */
+  const endTurn = () =>
+    emit("turn.complete", ENDED).pipe(Effect.andThen(send({ elapse: 60_000 })));
   const quit = () => emit("session.end", { reason: "other", sessionId: session });
 
   // Run `session.end` before `spawner.spawn`'s finalizer kills the driver so followers exit cleanly.
@@ -261,7 +264,7 @@ const startCC = Effect.fn(function* (session: string, options: Obj = {}) {
     CLAUDE_CODE_SESSION_ID: session,
     CLAUDE_PID: String(pid),
   });
-  return { ...q, session, pid, send, read, emit, settle, quit, env };
+  return { ...q, session, pid, send, read, emit, settle, endTurn, quit, env };
 });
 
 type CC = Effect.Success<ReturnType<typeof startCC>>;
@@ -1349,7 +1352,7 @@ withClaudeCode("agents/claude-code-module", (it) => {
         reason: "aborted",
         isAborted: true,
       });
-      yield* cc.emit("turn.complete", ENDED);
+      yield* cc.endTurn();
 
       const forked = yield* take(cc.forks);
       expect(String(forked["forked"])).toContain("<leaf-fork-check>");
@@ -1380,6 +1383,25 @@ withClaudeCode("agents/claude-code-module", (it) => {
     }),
   );
 
+  it.effect("turns that follow close on each other get one turn-end check", () =>
+    Effect.gen(function* () {
+      const { cc } = yield* withHeldPage("cc-check-quiet", {
+        forkAnswer: JSON.stringify({ asks: [], findings: [] }),
+      });
+      yield* cc.emit("turn.complete", ENDED);
+      yield* cc.send({ elapse: 59_000 });
+      yield* cc.emit("turn.start", {});
+      yield* cc.send({ elapse: 60_000 });
+      yield* cc.settle();
+      yield* expectEmpty(cc.forks);
+      yield* cc.endTurn();
+      yield* take(cc.forks);
+      yield* takeDebug(cc, "Leaf: the turn-end check");
+      yield* cc.settle();
+      yield* expectEmpty(cc.forks);
+    }),
+  );
+
   it.effect("a stale passage starts a spawn fork that repairs the page", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
@@ -1387,7 +1409,7 @@ withClaudeCode("agents/claude-code-module", (it) => {
         forkAnswer: JSON.stringify({ asks: [], findings: [staleFinding(page)] }),
         mode: "auto",
       }));
-      yield* cc.emit("turn.complete", ENDED);
+      yield* cc.endTurn();
       const started = yield* take(cc.spawns);
       expect(Object.keys(started).sort()).toEqual([
         "description",
@@ -1437,7 +1459,7 @@ withClaudeCode("agents/claude-code-module", (it) => {
         const { cc, queuedLines } = yield* withHeldPage("cc-repair-asks", (page) => ({
           forkAnswer: JSON.stringify({ asks: [], findings: [staleFinding(page)] }),
         }));
-        yield* cc.emit("turn.complete", ENDED);
+        yield* cc.endTurn();
         yield* takeDebug(cc, "Leaf: the page repair");
         yield* expectEmpty(cc.spawns);
         const line = expectOne(yield* queuedLines());
@@ -1453,9 +1475,8 @@ withClaudeCode("agents/claude-code-module", (it) => {
       const { pageDir, cc } = yield* withHeldPage("cc-fork-refused", {
         forkRejects: true,
       });
-      yield* cc.emit("turn.complete", { ...ENDED, turnId: "t1" });
-      yield* cc.emit("turn.complete", { ...ENDED, turnId: "t2" });
       for (let i = 0; i < 2; i += 1) {
+        yield* cc.endTurn();
         expect(String((yield* take(cc.forks))["forked"])).toContain(
           "<leaf-fork-check>",
         );
@@ -1707,7 +1728,7 @@ withClaudeCode("agents/claude-code-module", (it) => {
       const sub = { agentId: "a1" };
       yield* held.cc.emit("tool.call", call(LEAF_ENDED, "u", { runs: true, ...sub }));
       yield* held.cc.emit("turn.complete", { ...ENDED, ...sub });
-      yield* held.cc.emit("turn.complete", ENDED);
+      yield* held.cc.endTurn();
       expect((yield* take(held.cc.steps))["turn_end"]).toBe(true);
       yield* takeDebug(held.cc, "Leaf: the turn-end check");
       yield* held.cc.settle();

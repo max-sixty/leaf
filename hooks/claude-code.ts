@@ -923,6 +923,11 @@ async function timed(
 // was.
 let endReported = false;
 let endedAgain = false;
+// How long the session stays between turns before its turn-end check. A check sends the
+// whole conversation, and another turn makes it look again or drops what it found, so
+// where the user comments every half minute, one after each turn is mostly wasted.
+const QUIET_MS = 60_000;
+let quiet: { readonly cancel: () => void } | undefined;
 
 /** Tell Leaf that a main-loop turn the model answered has ended, and carry what it
  * answers with, such as the fork its turn-end check asks of the conversation
@@ -1113,6 +1118,7 @@ export const register: Register = (on, options) => {
   // A resumed or cleared session raises no session.start, so its first turn follows.
   on("turn.start", ($, e, next) => {
     if (e.agentId !== undefined) return next(e);
+    quiet?.cancel();
     turning = turnOf($);
     void sessionOf($).then((session) => follow($, session));
     return next(e);
@@ -1151,7 +1157,8 @@ export const register: Register = (on, options) => {
     // Leaf, not the band, says whether the session holds a page: the band may not
     // yet list one the turn's last command claimed, and `--if-claimed` returns early
     // for a session holding none.
-    if (e.reason === "answer") void turnEnded($, session);
+    if (e.reason === "answer" && !turning)
+      quiet = $.clock.after(QUIET_MS, () => void turnEnded($, session));
     return completed;
   });
 
@@ -1302,6 +1309,7 @@ export const register: Register = (on, options) => {
     if (holding || (await $.env.get("LEAF_CLEARED")))
       await $.env.set("LEAF_CLEARED", e.reason === "clear" ? e.sessionId : "");
     named = wanted = undefined;
+    quiet?.cancel();
     generation++;
     begun.clear();
     paused = ranLeaf = false;

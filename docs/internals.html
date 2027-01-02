@@ -4895,13 +4895,14 @@ leaf thread create ./review --title "Queue limit" --question --parent &lt;task> 
             <p id="forks-kinds">
               Leaf makes four kinds of fork, at two moments. When the user writes in a
               thread, Leaf makes a line fork and, on a long thread, a summary fork. When
-              the main thread ends a turn, it makes the turn-end check, which starts a
-              repair fork for a page whose stale passages Leaf can't fix itself. The
-              first three can't call tools, so each answers in text and Leaf acts on the
-              answer; the repair fork has the session's tools and rewrites the page's
-              source itself. The fork subagent is the main thread's own: it has the
-              session's tools, and the main thread spawns it where a message's work can
-              run beside its own. This tab follows a thread message, then the
+              the main thread has ended a turn and a minute passes without another, it
+              makes the turn-end check, which starts a repair fork for a page whose
+              stale passages Leaf can't fix itself. The first three can't call tools, so
+              each answers in text and Leaf acts on the answer; the repair fork has the
+              session's tools and rewrites the page's source itself. The fork subagent
+              is the main thread's own: it has the session's tools, and the main thread
+              spawns it where a message's work can run beside its own. This tab follows
+              a thread message, then the
               <a href="#turn-end-fork">turn-end check</a>.
             </p>
             <figure id="forks-map" class="diagram-figure gist">
@@ -4909,7 +4910,7 @@ leaf thread create ./review --title "Queue limit" --question --parent &lt;task> 
                 <pre>
 flowchart TD
   accTitle: Leaf's forks in Claude Code and what each does
-  accDescr: When the user writes in a thread, Leaf delivers the message to the main thread as it delivers any input, and beside that delivery a line fork without tools writes the agent's progress message, which Leaf posts unless the agent has spoken in the thread first. Where the work can run beside its own, the main thread starts the message and spawns a fork subagent with the session's tools, which answers in the thread, and can pass the thread's later messages on to it; Claude Code tells the main thread as the fork's run ends. On a long thread, a summary fork without tools starts beside the line fork, and Leaf posts its summary of the earlier messages. When the main thread ends a turn, the turn-end check, without tools, reads the conversation and the page. For each question the agent left the user only in chat it gives notes, from which a writer that sees only the notes writes the question, and Leaf posts it in Questions; Leaf swaps a few stale words itself; for any other stale passage it starts a repair fork with the session's tools, which rewrites the passage, and Leaf reports to the agent what changed or remains undone; and Leaf passes anything else to the agent in a note it reads at its next step.
+  accDescr: When the user writes in a thread, Leaf delivers the message to the main thread as it delivers any input, and beside that delivery a line fork without tools writes the agent's progress message, which Leaf posts unless the agent has spoken in the thread first. Where the work can run beside its own, the main thread starts the message and spawns a fork subagent with the session's tools, which answers in the thread, and can pass the thread's later messages on to it; Claude Code tells the main thread as the fork's run ends. On a long thread, a summary fork without tools starts beside the line fork, and Leaf posts its summary of the earlier messages. When the main thread has ended a turn and a minute passes without another, the turn-end check, without tools, reads the conversation and the page. For each question the agent left the user only in chat it gives notes, from which a writer that sees only the notes writes the question, and Leaf posts it in Questions; Leaf swaps a few stale words itself; for any other stale passage it starts a repair fork with the session's tools, which rewrites the passage, and Leaf reports to the agent what changed or remains undone; and Leaf passes anything else to the agent in a note it reads at its next step.
   msg["The user writes&lt;br/&gt;in a thread"] --&gt; line["Line fork&lt;br/&gt;no tools"]
   msg -. long thread .-&gt; sum["Summary fork&lt;br/&gt;no tools"]
   msg -- "delivered as any input" --&gt; main["Main thread"]
@@ -5647,10 +5648,10 @@ It loses no data, costs no money, affects no partner, and nothing else depends o
                 Late in a long session, the page can drift from the conversation: the
                 agent leaves something to the user only in its chat reply, so Questions
                 misses it, or a page goes on holding what no longer fits the work. So
-                when the agent finishes a reply in a session holding a page, Leaf's
-                hooks module forks the conversation, and the fork checks each of the
-                session's pages against it. The check is experimental. Leaf sends the
-                fork its
+                once the agent has finished a reply in a session holding a page and a
+                minute passes without another turn, Leaf's hooks module forks the
+                conversation, and the fork checks each of the session's pages against
+                it. The check is experimental. Leaf sends the fork its
                 <a
                   href="https://github.com/max-sixty/leaf/blob/main/server/agents/turn-end-check.md"
                   >turn-end check</a
@@ -5692,7 +5693,7 @@ It loses no data, costs no money, affects no partner, and nothing else depends o
                   <pre>
 sequenceDiagram
   accTitle: The turn-end check, from the turn's end to the main thread
-  accDescr: leaf hook is Leaf's server; the hooks module, the turn-end fork, the writer and the main thread run in Claude Code. The main thread ends a turn with a reply, and the hooks module tells leaf hook. leaf hook answers with a fork to make and the check's prompt, and the module makes the turn-end fork with $.model.fork, which answers in JSON with notes for each ask and with findings. The module hands that answer to leaf hook. Where the fork named asks, leaf hook answers with a completion to make from the notes. The module makes it with $.model.complete, and the writer answers with each ask's title and message, which the module hands to leaf hook, and leaf hook posts each ask in Questions as the agent's message. leaf hook swaps in any fix of a few stale words. It queues a line for the main thread for each record it wrote, each change it made and each finding the agent owes, and each waits for the main thread's next step.
+  accDescr: leaf hook is Leaf's server; the hooks module, the turn-end fork, the writer and the main thread run in Claude Code. The main thread ends a turn with a reply, and once a minute passes without another turn the hooks module tells leaf hook. leaf hook answers with a fork to make and the check's prompt, and the module makes the turn-end fork with $.model.fork, which answers in JSON with notes for each ask and with findings. The module hands that answer to leaf hook. Where the fork named asks, leaf hook answers with a completion to make from the notes. The module makes it with $.model.complete, and the writer answers with each ask's title and message, which the module hands to leaf hook, and leaf hook posts each ask in Questions as the agent's message. leaf hook swaps in any fix of a few stale words. It queues a line for the main thread for each record it wrote, each change it made and each finding the agent owes, and each waits for the main thread's next step.
   participant U as User
   box Leaf's server
     participant H as leaf hook
@@ -5704,7 +5705,7 @@ sequenceDiagram
     participant M as Main thread
   end
   M-&gt;&gt;K: ends a turn with a reply
-  K-&gt;&gt;H: the turn's end
+  K-&gt;&gt;H: the turn's end, a quiet minute later
   H-&gt;&gt;K: a fork, with its prompt
   K-&gt;&gt;C: $.model.fork
   C-&gt;&gt;K: notes for each ask, findings

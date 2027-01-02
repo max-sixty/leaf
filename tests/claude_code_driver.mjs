@@ -38,9 +38,9 @@
 // child and rejects, as Claude Code's does. A line `{"elapse": <ms>}`, read as early,
 // moves the clock `$.clock.now` reads on by that much and stops each `$.process.run`
 // whose timeout it passes in the same way; time alone stops none, so no result rests on
-// how fast a process started. Each `$.agent.spawn` prints its
-// request as `{"spawned": <request>}` and starts an agent whose id is `agent-<n>`,
-// counting from 1; a line emitting that agent's `turn.complete` ends it. A hook
+// how fast a process started. Only it fires what `$.clock.after` holds, once due. Each
+// `$.agent.spawn` prints its request as `{"spawned": <request>}` and starts an agent
+// whose id is `agent-<n>`, counting from 1; a line emitting that agent's `turn.complete` ends it. A hook
 // registered with a `.catch` handler answers, where it throws, with that handler's
 // answer over the same input. Each redraw the
 // module asks for prints `{"band": {terminal, desktop}}`, the band above
@@ -78,6 +78,7 @@ let cancelling = new AbortController();
 let ahead = 0;
 const now = () => Date.now() + ahead;
 const running = new Set();
+const timers = new Set();
 // How many agents the module has spawned.
 let agents = 0;
 
@@ -195,6 +196,11 @@ const $ = {
   },
   clock: {
     now: async () => now(),
+    after: (ms, fn) => {
+      const timer = { due: now() + ms, fn };
+      timers.add(timer);
+      return { cancel: () => timers.delete(timer) };
+    },
   },
   ui: {
     // A line for Claude Code's debug log prints as `{"debug": <text>}`.
@@ -390,6 +396,8 @@ lines.on("line", (line) => {
   if (elapse) {
     ahead += elapse;
     for (const run of running) if (run.due <= now()) run.stop("timed out");
+    for (const timer of timers)
+      if (timer.due <= now() && timers.delete(timer)) timer.fn();
   }
 });
 for await (const line of lines) {

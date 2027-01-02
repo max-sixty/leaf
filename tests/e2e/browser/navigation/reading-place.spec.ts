@@ -1760,17 +1760,12 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
       expect(await page.evaluate(() => history.length)).toBe(entries + 2);
 
       if (focusable) {
-        const preview = page.locator(".lf-margin-preview");
-        await expect(preview).toHaveCSS("opacity", "1");
-        await preview.evaluate((el) => {
-          el.addEventListener("transitionrun", (event) => {
-            if (
-              (event as TransitionEvent).propertyName === "opacity" &&
-              (el as HTMLElement).inert
-            ) {
-              el.getAnimations().forEach((a) => a.pause());
-            }
-          });
+        await expect(page.locator(".lf-margin-preview")).toHaveCSS("opacity", "1");
+        // The steps below land while the card still fades. A slow frame outlasts its
+        // whole fade, so the fade is held here rather than caught as it runs.
+        await page.addStyleTag({
+          content:
+            ".lf-margin-preview[inert] { transition-duration: 1000s !important }",
         });
       }
       await page.goBack();
@@ -1787,7 +1782,7 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
           const preview = document.querySelector<HTMLElement>(".lf-margin-preview");
           return (
             Boolean(preview?.inert) &&
-            preview!.getAnimations().some((a) => a.playState === "paused")
+            preview!.getAnimations().some((a) => a.playState === "running")
           );
         });
       }

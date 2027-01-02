@@ -36,7 +36,7 @@ import {
 } from "../annotations/composing/long-press.js";
 import { hint } from "../records/field-frame.js";
 import { holdsDraft, writesIn } from "../records/comment-field.js";
-import { readPageControls, registerPageControl } from "../base/page-controls.js";
+import { registerPageControl } from "../base/page-controls.js";
 import { pressIsKeyboardActivation } from "../base/pointer.js";
 import { type AtomRead, createStateAtom, readAtom, until } from "../base/state-atom.js";
 import {
@@ -482,7 +482,7 @@ export const createField = Effect.fnUntraced(function* (
   // The way out of the mode the user is in, as the field's end offers it while the
   // mode stands, on the page and in a thread (field-readings.js, `still`): Close, a
   // press that ends the mode at once, as the ✕ beside its name does
-  // (page-keys/touch-controls.js), with `esc`, the key that leaves it. It stands only
+  // (panel-nav.ts, `fieldExit`), with `esc`, the key that leaves it. It stands only
   // while Escape takes the mode off now, as the keyboard reads it (`closes`): its step
   // is the mode's way out. Where something stands over the mode, such as a thread
   // opened inside it or a widget's comment box in Design mode, Escape closes that first,
@@ -490,20 +490,13 @@ export const createField = Effect.fnUntraced(function* (
   // stands only where the page shows keys. It reads the mode from the keyboard's
   // reading, as `fieldExit` does.
   function modeClose(get: AtomRead): BoxPress | null {
-    const held = keyReading(get).reading.mode;
-    const exit = held
-      ? readPageControls(get, { exitOnly: true }).find((entry) => entry.exit)
-      : null;
-    if (!held || !exit) return null;
-    const reading = keyReading(get).reading;
-    const ends =
-      reading?.closes && reading.mode
-        ? sameAddress(reading.closes, reading.mode.exit)
-        : false;
+    const { mode, closes } = keyReading(get).reading;
+    if (!mode) return null;
+    const ends = closes ? sameAddress(closes, mode.exit) : false;
     return {
       word: actionName("close"),
       keys: ends ? ["Escape"] : [],
-      run: () => exit.press?.(null),
+      run: () => mode.runs && askKey(mode.exit),
       hint: true,
     };
   }

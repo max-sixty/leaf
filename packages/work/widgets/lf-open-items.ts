@@ -275,7 +275,10 @@ const WorkReading = UiAtom.share(
       };
     });
     const doneQuestions: WorkRowEntry[] = work.answered
-      .filter((question) => !openTaskQuestionIds.has(question.id))
+      // An answer on its way may yet become a task, which the server's reading says.
+      .filter(
+        ({ id, answer }) => answer?.event !== null && !openTaskQuestionIds.has(id),
+      )
       .map((question) => {
         const answerEvent = question.answer?.event;
         const dropped = question.outcome === "dropped";

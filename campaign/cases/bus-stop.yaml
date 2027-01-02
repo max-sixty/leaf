@@ -1,0 +1,20 @@
+# One of the playground campaign's requests: a person outside software, or a developer
+# with one setting to settle, wants to try values and send back the ones they choose.
+description: bus-stop
+metadata:
+  purpose: "Playground campaign, round 2: bus-stop."
+  authoring: true
+  conditions:
+    - leaf
+  tags:
+    - playground
+vars:
+  prompt: |
+    I work for a town's bus company and older passengers can't read our stop timetables.
+    For one stop with three routes, let me try how the times are grouped, the type size,
+    12 or 24 hour times and whether it shows a map, and see the poster as it looks from
+    an arm's length and from two metres. I'll send you the one to print.
+assert:
+  - type: contains
+    metric: has-playground
+    value: "<lf-playground"

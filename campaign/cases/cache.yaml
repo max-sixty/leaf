@@ -1,0 +1,21 @@
+# One of the playground campaign's requests: a person outside software, or a developer
+# with one setting to settle, wants to try values and send back the ones they choose.
+description: cache
+metadata:
+  purpose: "Playground campaign, round 2: cache."
+  authoring: true
+  conditions:
+    - leaf
+  tags:
+    - playground
+vars:
+  prompt: |
+    Our product pages are slow and we're adding a cache in front of the database. Invent
+    a day of traffic with a sale at noon. Let me change how long entries live, how many
+    it holds, and what happens when one expires while everyone wants it, and see the hit
+    rate, the database load and how stale a price can get. I'll send you the settings to
+    put in.
+assert:
+  - type: contains
+    metric: has-playground
+    value: "<lf-playground"

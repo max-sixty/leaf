@@ -1,0 +1,20 @@
+# One of the playground campaign's requests: a person outside software, or a developer
+# with one setting to settle, wants to try values and send back the ones they choose.
+description: bathroom
+metadata:
+  purpose: "Playground campaign, round 2: bathroom."
+  authoring: true
+  conditions:
+    - leaf
+  tags:
+    - playground
+vars:
+  prompt: |
+    We're redoing a small bathroom with no window. Let me try wall color, tile size and
+    how the tiles are laid, the grout, and brass or chrome taps, and see the room in the
+    morning and with the evening light on. I'll send you what we choose and you'll make
+    the shopping list.
+assert:
+  - type: contains
+    metric: has-playground
+    value: "<lf-playground"

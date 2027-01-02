@@ -509,11 +509,12 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
         });
         const tonePage = pathService.join(tmp, "page-tone");
         yield* makeMinimalPage(tonePage, ["../pkg-tone"]);
-        const toneRef = yield* cmdReference(tonePage);
-        const expectedTones = (toneRef["$tones"] as RegistryObject)["names"];
+        const toned = (yield* readPageCandidate(tonePage))!
+          .registry as unknown as RegistryObject;
+        const expectedTones = (toned["$tones"] as RegistryObject)["names"];
         const toneStateValue = (
           (
-            ((toneRef["$states"] as RegistryObject)["lf-tone"] as RegistryObject)[
+            ((toned["$states"] as RegistryObject)["lf-tone"] as RegistryObject)[
               "set"
             ] as RegistryObject
           )["detail"] as RegistryObject

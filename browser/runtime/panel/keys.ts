@@ -88,7 +88,11 @@ export const createPanelKeys = Effect.fnUntraced(function* (
     const top = panel.top(get);
     if (!top)
       return panel.row(get).overFold
-        ? step("panel.popover.close", "close comment field", leaving(blurToReading, panel.collapseRow))
+        ? step(
+            "panel.popover.close",
+            "close comment field",
+            leaving(blurToReading, panel.collapseRow),
+          )
         : null;
     // The field's search, the menu's or Threads', clears its words first; then, empty,
     // the menu's closes the menu and Threads' returns to Threads, as a find box returns

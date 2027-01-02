@@ -62,7 +62,7 @@ import {
   Subscription,
   UiAtom,
   UiSchema,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { sameAnchor } from "../base/anchor-coordinate.js";
 import { type AtomRead, readAtom } from "../base/state-atom.js";
 import { focused, onLocationChange, pressLed } from "../dom/focus.js";

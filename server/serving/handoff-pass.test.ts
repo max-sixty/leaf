@@ -595,17 +595,16 @@ describe("serving/handoff-pass contracts", () => {
           assert.strictEqual(failEv.attention, true);
           assert.deepStrictEqual(woke, [failEv.id]);
           assert.deepStrictEqual(yield* delIds(pFail), [failEv.id]);
-          const bFail = batch0((yield* cmdWait(pFail, { maxPasses: 1 })).delivery!);
-          const [shown] = bFail["events"] as Array<Obj>;
+          const wFail = yield* cmdWait(pFail, { maxPasses: 1 });
+          const [shown] = batch0(wFail.delivery!)["events"] as Array<Obj>;
           const shownF = shown!["findings"] as Array<Obj>;
           assert.deepStrictEqual(
             shownF.map((f) => f["text"]),
             [FAILURE.text, ADVICE.text],
           );
           assert.isTrue(shownF.every((f) => !("values" in f)));
-          const clause = (bFail["handling"] as Record<string, string>)[
-            (shown!["handling"] as Array<string>)[0]!
-          ]!;
+          const clause =
+            wFail.delivery!.handling[(shown!["handling"] as Array<string>)[0]!]!;
           assert.include(clause, "Fix each failure");
           assert.include(clause, "Weigh each warning");
           assert.isFalse("answer" in shown!);
@@ -620,14 +619,13 @@ describe("serving/handoff-pass contracts", () => {
           assert.deepStrictEqual(yield* delIds(pAdv), []);
           const c = yield* appendComment(pAdv, "looks good");
           const wAdv = yield* cmdWait(pAdv, { maxPasses: 1 });
-          const bAdv = batch0(wAdv.delivery!);
-          const advShown = bAdv["events"] as Array<Obj>;
+          const advShown = batch0(wAdv.delivery!)["events"] as Array<Obj>;
           assert.deepStrictEqual(
             advShown.map((e) => e["id"]),
             [advEv.id, c.id],
           );
           assert.isTrue(
-            (bAdv["handling"] as Record<string, string>)[
+            wAdv.delivery!.handling[
               (advShown[0]!["handling"] as Array<string>)[0]!
             ]!.startsWith("Leaf's render check"),
           );

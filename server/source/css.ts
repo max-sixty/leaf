@@ -4,7 +4,8 @@
  *
  * All parsing and analysis stay plain TypeScript functions with exact 1-based
  * `(row, column)` source locations derived from token offsets and zero `node:*`
- * imports.
+ * imports. ESLint's workers load this module (`.config/eslint-css-rules.mjs`), so it
+ * imports `effect/Result` alone, as all of `effect` would slow each one's start.
  */
 import {
   type ComponentValue,
@@ -28,34 +29,32 @@ import {
   isTokenString,
   tokenize,
 } from "@csstools/css-tokenizer";
-import { Result, Schema } from "effect";
+import * as Result from "effect/Result";
 
 export interface CssLocation {
   readonly row: number;
   readonly column: number;
 }
 
-export const CssFindingSchema = Schema.Struct({
-  code: Schema.Literals(["css-syntax", "css-dropped"]),
-  severity: Schema.Literals(["error", "warning"]),
-  values: Schema.Struct({
-    sheet: Schema.String,
-    row: Schema.Int,
-    column: Schema.Int,
-    message: Schema.String,
-  }),
-  text: Schema.String,
-}).annotate({ identifier: "CssFinding" });
-export type CssFinding = typeof CssFindingSchema.Type;
+export interface CssFinding {
+  readonly code: "css-syntax" | "css-dropped";
+  readonly severity: "error" | "warning";
+  readonly values: {
+    readonly sheet: string;
+    readonly row: number;
+    readonly column: number;
+    readonly message: string;
+  };
+  readonly text: string;
+}
 
-export const CssCountsSchema = Schema.Struct({
-  bytes: Schema.Int,
-  rules: Schema.Int,
-  declarations: Schema.Int,
-  inline_styles: Schema.Int,
-  important: Schema.Int,
-}).annotate({ identifier: "CssCounts" });
-export type CssCounts = typeof CssCountsSchema.Type;
+export interface CssCounts {
+  readonly bytes: number;
+  readonly rules: number;
+  readonly declarations: number;
+  readonly inline_styles: number;
+  readonly important: number;
+}
 
 interface CssQualifiedRule {
   readonly type: "qualified-rule";

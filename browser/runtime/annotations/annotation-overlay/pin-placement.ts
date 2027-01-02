@@ -52,7 +52,7 @@ import {
   slid,
 } from "./margin-placement.js";
 import { hasArea, shifted, union } from "../../lib/rect.js";
-import { contains, overlaps } from "../../shared/rect.js";
+import { overlaps } from "../../shared/rect.js";
 import { barLane } from "../../features/margin-bars.js";
 
 import type { Box } from "../../base/box.js";
@@ -75,8 +75,8 @@ type PinSeatingRead = {
   words: DOMRect[] | null;
   shownWords: Box[];
   preformatted: Box | null;
-  /** Whether the pin is for a part of a picture. */
-  pictured: boolean;
+  /** The row of words in the target that the comment points into, such as a table's. */
+  pointedRow: Element | null;
   block: { node: Element; box: Box } | null;
   scroller: Element;
   options: { fold: Fold };
@@ -391,8 +391,7 @@ function clearOf(box: Box, over: Box) {
 
 // `standing` is where the block controls stand (`blockControlBoxes`); `children` is the
 // pass's index of what each parent holds. What else scrolls beneath `sticky`, the sticky box
-// the target stands in, counts as far as it shows past that box. `seating` is where the
-// seats of a pin for a shape of a drawing can stand, or null for any other pin.
+// the target stands in, counts as far as it shows past that box.
 function coverIn(
   root: Element,
   band: Pick<Box, "top" | "bottom">,
@@ -402,7 +401,6 @@ function coverIn(
   standing: readonly DOMRect[],
   children: ReturnType<typeof childIndex>,
   sticky: ReturnType<typeof stickyAround>,
-  seating: Box | null,
 ) {
   const inSight = (shown: Box | null, node: Element): Box[] =>
     !shown
@@ -479,40 +477,6 @@ function coverIn(
       if (prev.checkVisibility() && renderedUnder(prev, holder)) return false;
     }
     return true;
-  };
-  // Reads into `cover` the shapes drawn beside `part` in its drawing: its siblings, and,
-  // for each group round it, that group's siblings opened as deep as the part stands in
-  // it, as the next row of a grid is. A seat on one reads as that shape's. Left out are
-  // what the part is drawn on or holds, and lines, which a diagram draws between its boxes.
-  // Only those in `seating`, where the pin's seats can stand, are read past their boxes.
-  const readShapes = (part: Element, seating: Box) => {
-    const own = part.getBoundingClientRect();
-    const read = (parent: Element, opens: number, within: Element | null) => {
-      for (const { node, box } of children(
-        parent,
-        () => drawnChildren(parent),
-        seating,
-      )) {
-        if (!overlaps(box, seating) || node === within || !(node instanceof SVGElement))
-          continue;
-        if (opens && node.matches("g, a, svg")) read(node, opens - 1, null);
-        else if (
-          !node.matches("text, line") &&
-          !contains(box, own) &&
-          !contains(own, box) &&
-          !(
-            node.matches("g, path, polyline") && getComputedStyle(node).fill === "none"
-          ) &&
-          node.checkVisibility()
-        )
-          cover.push(...shownOf(box, node));
-      }
-    };
-    let at = part;
-    for (let opens = 0; at.parentElement instanceof SVGElement; opens += 1) {
-      read(at.parentElement, opens, at);
-      at = at.parentElement;
-    }
   };
   const visit = (parent: Element, held: () => Iterable<Node>) => {
     for (const child of children(parent, held, band)) {
@@ -652,7 +616,6 @@ function coverIn(
     }
   };
   visit(root, () => drawnChildren(root));
-  if (seating) readShapes(target, seating);
   for (const box of standing)
     if (box.width && meets(box)) {
       cover.push(box);
@@ -726,11 +689,6 @@ export type Folds = ReturnType<typeof passFolds>;
 // keeps it: a passage's level with its line, inside the block, and the block's own
 // above its top-right corner, which keeps it apart from its lines' pins and clear of
 // Copy.
-//
-// The pin of a part of a picture (`pictured`) takes the seats any block's does, where one
-// that lands on a shape drawn beside the part isn't clear (`readShapes`), since there it
-// reads as that shape's. So by a diagram's box it stands in the gap. Where the neighbors
-// leave none, as on tiles that touch, it stands on its own part, whatever it covers of it.
 //
 // A row that can fold (its `fold.able()`, margin-projection.js) is seated at both sizes,
 // which are worked out rather than read, since only the one it stands at is drawn:
@@ -828,7 +786,7 @@ export function placePins(
     }
     shared ??= readShared();
     const { page, shown, rootBounds, children, standing } = shared;
-    const { target, point, words, row, preformatted, pictured } = read;
+    const { target, point, words, row, preformatted } = read;
     const height = entry.rect.bottom - entry.rect.top;
     const width = entry.rect.right - entry.rect.left;
     // The face's transparent reach already separates the ink from its target.
@@ -857,8 +815,7 @@ export function placePins(
             : preformatted.top - GAP - height,
           bottom: line ? (line.top + line.bottom + height) / 2 : preformatted.top - GAP,
         };
-    const fold =
-      !preformatted && !pictured && read.options.fold.able() ? read.options.fold : null;
+    const fold = !preformatted && read.options.fold.able() ? read.options.fold : null;
     if (!fold) folds.stand(row, false);
     entry.fold = fold;
     const dimensions = fold ? { fold, style: getComputedStyle(row) } : null;
@@ -867,11 +824,10 @@ export function placePins(
       (count - 1) * parseFloat(style.columnGap) +
       Math.max(0, parseFloat(style.paddingRight) - inset);
     const wide = dimensions ? across(2, dimensions.style) : width;
-    // A pin level with a pointed row, or by a part of a picture, keeps to that row or
-    // part, as any other pin keeps to its target, and the walk below reads the room
-    // around it, in a widget's shadow tree included.
-    const subject = point ?? target;
-    const parts = words ?? partsOf(subject);
+    // A pin level with a pointed row keeps to that row, as a pin keeps to its target;
+    // the row's boxes are read wherever it is drawn, a widget's shadow tree included,
+    // since the walk below reads the room around the target, which is the document's.
+    const parts = words ?? partsOf(point ?? target);
     // A passage's pin falls back to its block's own seats (`passageBlock`), which cover
     // nothing more often than the words' do, before it stands over words: the passage's
     // highlight already says which words it is about.
@@ -927,11 +883,7 @@ export function placePins(
     // that box, where the window shows it (`stillBox`).
     const still = stillBox(target);
     const sticky = still ? null : stickyAround(target);
-    const roomBy = (
-      node: Element,
-      across: Pick<Box, "top" | "bottom">,
-      seating: Box | null = null,
-    ) =>
+    const roomBy = (node: Element, across: Pick<Box, "top" | "bottom">) =>
       coverIn(
         still ?? (stop === pageScroller ? page : stop),
         across,
@@ -941,20 +893,10 @@ export function placePins(
         still ? [] : standing,
         children,
         sticky,
-        seating,
       );
-    const own = pictured && subject instanceof SVGElement ? union(parts) : null;
-    const reached = wide + ringRoom;
-    const room = roomBy(
-      subject,
-      band,
-      own && {
-        ...band,
-        left: own.left - reached,
-        right: own.right + reached,
-        bottom: Math.min(band.bottom, floor + reached),
-      },
-    );
+    // Round the row itself, so a row that takes focus isn't a control to keep off, and the
+    // rows beside it are its neighbors.
+    const room = roomBy(read.pointedRow ?? target, band);
     const { cover, controls } = room;
     const end = parts.at(-1);
     const inline =
@@ -1053,7 +995,6 @@ export function placePins(
       came: entry.came,
       seats: preformatted ? { before: [], home, after: [], along: [] } : seatsAt(wide),
       level: Boolean(preformatted),
-      pictured,
       floor,
       cover,
       words: room.words,

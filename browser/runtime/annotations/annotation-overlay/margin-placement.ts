@@ -54,8 +54,6 @@ export type Pin = {
   folds: { seats: SeatSet; open: number } | null;
   folded: boolean;
   level?: boolean;
-  /** Whether it is for a part of a picture, which it stands on where no seat is clear. */
-  pictured?: boolean;
   /** Vertical reach margin around the visible face (non-zero on coarse-pointer touch). */
   inset?: number;
 };
@@ -448,10 +446,6 @@ export function candidatesBy(
 // line's last ones, or where a control or a pin already seated stands there, slid left
 // past those alone, so a line's pin stays level with its line.
 //
-// A pin for a part of a picture (`pictured`) that finds no clear seat stands on the part,
-// at its corner, or past the controls and pins there: left of them over the part, else
-// below them.
-//
 // Each pin is `{ held, seats, floor, cover, words, controls, bounds, folds, folded,
 // level }`: `held` the rect it holds or null, `seats` its candidate rects, null where one
 // is not offered, `home` the nonnull one inside its target's corner, and `floor` the
@@ -595,11 +589,6 @@ export function placeRow(
   const { seats, bounds, folded } = posture;
   const choices = [...seats.before, seats.home, ...seats.after];
   const corner = boundedHome(seats.home, bounds);
-  if (!rect && pin.pictured)
-    rect =
-      asideOf(seats, bounds, pressed, cornerHit(seats)) ??
-      slid(corner, pressed, gap, "down", bounds.bottom) ??
-      corner;
   if (!rect) {
     const push = packRow({ rect: corner }, gap, occupied);
     const below = { ...corner, top: corner.top + push, bottom: corner.bottom + push };

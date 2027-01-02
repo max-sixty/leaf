@@ -1,6 +1,7 @@
 /**
  * Leaf's stdio MCP server for Codex (`leaf mcp`), whose one tool, `run`, runs a
- * `leaf` command outside Codex's sandbox.
+ * `leaf` command outside Codex's sandbox. Until the machine has a Bun to run this on,
+ * `mcp-before-bun.sh` stands in for it.
  *
  * Each call runs in its own process group (`ChildProcess.make` defaults to
  * `detached: true` on POSIX), ends before Codex's tool timeout so the agent
@@ -13,6 +14,7 @@ import {
   Duration,
   Effect,
   Fiber,
+  FileSystem,
   Layer,
   Option,
   Path,
@@ -31,6 +33,7 @@ import { STDERR_APART_ENV, errorMessage } from "../platform/refusals";
 import { signalNumber } from "../platform/run-main";
 import { STDIN_PIPED_ENV } from "../platform/util";
 import { launcher } from "../storage/files";
+import tool from "./mcp-tool.json";
 
 // Seconds before Codex gives up on a call that the server ends it, so the agent
 // reads the command's output and why it ended rather than Codex's timeout.
@@ -49,31 +52,17 @@ const MCP_PROTOCOLS = [
   McpProtocol.v2024_11_05,
 ] as const;
 
+// What `mcp-tool.json` tells the agent to pass.
 const RunArgumentsSchema = Schema.Struct({
-  args: Schema.Array(Schema.String).annotate({
-    description: 'The words after `leaf`, such as ["server", "start", "<page>"].',
-  }),
-  cwd: Schema.String.annotate({
-    description: "The absolute directory to run in: your working directory.",
-  }),
-  stdin: Schema.optionalKey(
-    Schema.String.annotate({
-      description: "Text to pipe to the command, as a heredoc would.",
-    }),
-  ),
+  args: Schema.Array(Schema.String),
+  cwd: Schema.String,
+  stdin: Schema.optionalKey(Schema.String),
+  stdin_file: Schema.optionalKey(Schema.String),
 });
 
 const decodeRunArguments = Schema.decodeUnknownResult(RunArgumentsSchema);
 
-const RUN_TOOL = new McpSchema.Tool({
-  name: "run",
-  description:
-    "Run a `leaf` command outside Codex's sandbox, which refuses what Leaf " +
-    "needs. Returns its stdout, its stderr and, when it fails, its exit status.",
-  inputSchema: Schema.decodeUnknownSync(McpSchema.ToolJson)(
-    Schema.toJsonSchemaDocument(RunArgumentsSchema).schema,
-  ),
-});
+const RUN_TOOL = new McpSchema.Tool(tool);
 
 export class McpConfig extends Context.Service<
   McpConfig,
@@ -128,12 +117,17 @@ const collectStream = (
 export const mcpRegistrationLayer: Layer.Layer<
   never,
   never,
-  McpServer.McpServer | McpConfig | ChildProcessSpawner.ChildProcessSpawner | Path.Path
+  | McpServer.McpServer
+  | McpConfig
+  | ChildProcessSpawner.ChildProcessSpawner
+  | FileSystem.FileSystem
+  | Path.Path
 > = Layer.effectDiscard(
   Effect.gen(function* () {
     const server = yield* McpServer.McpServer;
     const config = yield* McpConfig;
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+    const fs = yield* FileSystem.FileSystem;
     const pathService = yield* Path.Path;
 
     const run = Effect.fn("mcp.run")(
@@ -142,31 +136,37 @@ export const mcpRegistrationLayer: Layer.Layer<
         if (Result.isFailure(decoded)) {
           return textResult([decoded.failure.message], 2);
         }
-        const { args, cwd, stdin } = decoded.success;
+        const { args, cwd, stdin, stdin_file } = decoded.success;
         if (!pathService.isAbsolute(cwd)) {
           return textResult(
             [`cwd must be an absolute directory, not ${JSON.stringify(cwd)}`],
             2,
           );
         }
+        const input =
+          stdin_file !== undefined
+            ? yield* fs.readFile(pathService.resolve(cwd, stdin_file))
+            : stdin === undefined
+              ? undefined
+              : new TextEncoder().encode(stdin);
         const handle = yield* spawner.spawn(
           ChildProcess.make(config.launcher, args, {
             cwd,
             env: {
               ...STRIPPED_SANDBOX_ENV,
               [STDERR_APART_ENV]: "0",
-              [STDIN_PIPED_ENV]: stdin !== undefined ? "1" : undefined,
+              [STDIN_PIPED_ENV]: input !== undefined ? "1" : undefined,
               ...(typeof threadId === "string" && threadId.length > 0
                 ? { CODEX_THREAD_ID: threadId }
                 : {}),
             },
             extendEnv: true,
             stdin:
-              stdin === undefined
+              input === undefined
                 ? "ignore"
-                : stdin.length === 0
+                : input.length === 0
                   ? Stream.empty
-                  : Stream.make(new TextEncoder().encode(stdin)),
+                  : Stream.make(input),
             forceKillAfter: config.grace,
           }),
         );

@@ -964,6 +964,18 @@ WebKit on a Mac; Playwright's WebKit on Linux keeps the text still. Recheck on a
 page: scroll past a tall box, hide it, and read whether the text moved, with and without
 `<div style="position: fixed; left: anchor(--none, 50%)">`.
 
+### A layout during a scroll event in WebKit
+
+Once a layout runs while WebKit sends a box's `scroll` event, as one does where a listener
+reads `scrollTop`, WebKit holds nothing in that box still again: whatever grows above the
+reader moves the page under them. A comment in WebKit's own source says so
+([`adjustScrollPositionForAnchoring`](https://github.com/WebKit/WebKit/blob/main/Source/WebCore/page/scrolling/ScrollAnchoringController.cpp)).
+So in WebKit Leaf's page-wide listeners act in the frame's pass, after the event
+(`browser/runtime/dom/arrivals.ts`, `afterScrollEvent`). A page's own script that reads layout in
+a `scroll` listener still ends it. Recheck on a plain page: add
+`addEventListener("scroll", () => scrollY)`, scroll with the wheel past a box, make the
+box taller, and read whether the text moved.
+
 ### Scroll anchoring to a moving block in WebKit
 
 Where a script scrolls, reads the layout and then animates a block's `translate` with

@@ -84,6 +84,7 @@ import {
 } from "../shared/shadow-tree.js";
 import { cancelRender, nextFrame, nextRender } from "../lib/frame-pass.js";
 import { fromEnd, scrollMoves } from "../shared/scroll-range.js";
+import { WEBKIT } from "../shared/webkit.js";
 import { HOLD, LAYOUT } from "../shared/widget-events.js";
 import { reportFailure } from "../lib/failure.js";
 
@@ -602,6 +603,14 @@ export function stopWhereItStands(box: Element) {
   heardAt.set(box, standing(box));
   drawLater();
 }
+/** What a listener for `scroll` does, run where it may read the page. In WebKit, a layout
+ *  during the event ends the box's scroll anchoring for as long as the page stands
+ *  (browser-support.md, "A layout during a scroll event in WebKit"), so there it runs in
+ *  the same frame's pass, once the event is over. */
+export function afterScrollEvent(hear: () => void) {
+  if (WEBKIT) nextRender(hear);
+  else hear();
+}
 const hearing = new WeakSet<Document | ShadowRoot>();
 export function hearScrollsIn(root: Document | ShadowRoot) {
   if (hearing.has(root)) return;
@@ -616,8 +625,10 @@ export function hearScrollsIn(root: Document | ShadowRoot) {
           ? target
           : null;
     if (!box) return;
-    if (type === "scroll") announceScroll(box);
-    else if (!awaitsReader(box) && !sequences.get(box)?.glide) endSequence(box);
+    afterScrollEvent(() => {
+      if (type === "scroll") announceScroll(box);
+      else if (!awaitsReader(box) && !sequences.get(box)?.glide) endSequence(box);
+    });
   };
   root.addEventListener("scroll", heard, SCROLL);
   root.addEventListener("scrollend", heard, SCROLL);

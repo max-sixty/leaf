@@ -17,6 +17,7 @@ import {
   Semaphore,
 } from "/vendor/effect-ui.js";
 import { unhandledRunner } from "../base/effect-runtime.js";
+import { afterScrollEvent } from "../dom/arrivals.js";
 import { TEXT_BOX } from "../dom/control-selectors.js";
 import { deepFocus } from "../dom/focus-targets.js";
 import { COMMAND_INVOKED } from "../dom/keyboard/key-scopes.js";
@@ -394,7 +395,11 @@ export class InteractionLog extends Context.Service<
         enqueue({ type, ...detail });
       };
 
-      const onCapture = (event: Event) => enqueue(describe(root, event));
+      const capture = (event: Event) => enqueue(describe(root, event));
+      const onCapture = (event: Event) => {
+        if (event.type === "scroll") afterScrollEvent(() => capture(event));
+        else capture(event);
+      };
       const onCommandInvoked = (event: CustomEvent<Record<string, unknown>>) =>
         enqueue({ ...event.detail, type: "command" });
       const onPageHide = () => {

@@ -10,7 +10,7 @@ import {
   ThreadCards,
   readThreads,
 } from "/runtime/leaf.js";
-import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
+import { buttonView, controlAttributes } from "/runtime/lib/controls.js";
 
 type Seated = { commentable: boolean; writing: boolean };
 
@@ -71,7 +71,7 @@ const SeatedVerdict = Html.component({
         renderSource(h, h.props.children ?? []),
         h.button
           .key("press")
-          .attrs(offerAttributes("button", "lf-settle"))
+          .attrs(controlAttributes("button", "lf-settle"))
           .attr("aria-pressed", settled ? "true" : "false")
           .on("click", Message.PressedSettle())
           .children(settled ? "Accepted" : "Accept"),
@@ -79,7 +79,7 @@ const SeatedVerdict = Html.component({
           key: "threads",
           props: { class: "lf-test-threads lf-ui lf-ui-face" },
         }),
-        actionPress(
+        buttonView(
           h,
           "symbol",
           "lf-test-comment",

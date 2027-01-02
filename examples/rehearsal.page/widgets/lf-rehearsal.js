@@ -98,6 +98,7 @@ const Msg = UiSchema.TaggedEnum({
   Read: { book: Loose },
   Drew: { layout: Schema.String, drawings: Loose },
   Sized: { width: Schema.Number, room: Schema.Number, narrow: Schema.Boolean },
+  Covered: { foot: Schema.Number },
   Chose: {
     stretch: Stretch,
     show: Schema.Boolean,
@@ -174,6 +175,7 @@ const Model = Schema.Struct({
   width: Schema.Number,
   // How much of the music the window shows between the programme and the desk.
   room: Schema.Number,
+  foot: Schema.Number,
   narrow: Schema.Boolean,
   chosen: Stretch,
   anchor: Schema.Number,
@@ -708,6 +710,29 @@ function clearing() {
   return { head: box(".programme").bottom, foot: Math.min(box(".desk").top, ...fixed) };
 }
 
+// How much of the window the desk, and the dock or sheet over it, take from the music.
+// The dock comes and goes with the bars chosen on a phone (`docked`).
+const Cover = Mount.makeStream(
+  "lf-rehearsal/Cover",
+  { args: { docked: Schema.Boolean } },
+  (desk, _first, changes) =>
+    changes.pipe(
+      Stream.switchMap(() =>
+        listenEvents((send) => {
+          const sizes = sizeObserver(() =>
+            send(Msg.Covered({ foot: Math.round(innerHeight - clearing().foot) })),
+          );
+          sizes.observe(desk);
+          for (const part of desk.parentElement.querySelectorAll(".dock, .side"))
+            sizes.observe(part);
+          return () => sizes.disconnect();
+        }),
+      ),
+    ),
+);
+
+const dockStands = ({ tapped, narrow }) => tapped || !narrow;
+
 /* Ties the field to the words Leaf keeps for it, so that they come back after a reload, in
  * another tab, and where the user asks to go on writing. */
 const FieldDraft = Mount.makeStream(
@@ -1098,6 +1123,7 @@ const Rehearsal = Html.component({
       drawings: {},
       width: 0,
       room: 0,
+      foot: 0,
       take: 0,
       turns: [],
       narrow: false,
@@ -1169,6 +1195,7 @@ const Rehearsal = Html.component({
         ? next.run(Draw.make({ layout, pieces: Object.keys($.model.book) }))
         : next;
     },
+    Covered: ($, { foot }) => $.evolve({ foot }),
     Chose: ($, { stretch, show, bring, heard, speed }) => {
       const same = $.model.chosen;
       if (
@@ -1761,6 +1788,7 @@ const Rehearsal = Html.component({
               h.div
                 .key("scores")
                 .class("scores")
+                .style({ "--lf-bottom": `${model.foot}px` })
                 .onMount(Measure())
                 .children(
                   model.drawings[layoutOf(model)]
@@ -3114,8 +3142,9 @@ function desk(h, model, reading) {
   return h.div
     .key("desk")
     .class("desk")
+    .onMount(Cover({ docked: dockStands(model) }))
     .children(
-      model.tapped || !model.narrow ? dock(h, model, reading) : null,
+      dockStands(model) ? dock(h, model, reading) : null,
       evening(h, model, reading),
       phoneTabs(h, model, reading),
     );

@@ -1998,13 +1998,17 @@ it.layer(PageServerTestLayer, {
 
   it.effect("finds a file beside a bound file by its whole path", () =>
     onLivePage(
-      ({ ask, tempRoot }) =>
+      ({ ask, pageDir, tempRoot }) =>
         Effect.gen(function* () {
           const beside = (path: string) =>
             ask(`/api/files/note/relative?path=${encodeURIComponent(path)}`);
           const found = yield* beside(`${tempRoot}/tool.py`);
           expect(found.status).toBe(200);
           expect(yield* Effect.promise(() => found.text())).toBe("print(1)\n");
+          // A page's pictures load with it, so only one that failed is worth recording.
+          yield* beside(`${tempRoot}/gone.png`);
+          const requests = yield* readObservations(pageDir, { types: ["request"] });
+          expect(requests.map(({ status }) => status)).toEqual([404]);
         }),
       bindNote,
     ),

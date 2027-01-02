@@ -47,7 +47,7 @@ When Codex next starts, choose “Trust all and continue”, so Leaf’s hooks c
 your comments while the agent works. If it asks to run Leaf’s tool, choose “Allow for
 this session”, or it asks again at every step.
 
-The download holds only what Leaf runs. To update it, see
+The download leaves out Leaf’s tests, docs and examples. To update it, see
 [Using a page](https://leaf.page/using/#update).
 
 In Antigravity, for its desktop app and `agy`:

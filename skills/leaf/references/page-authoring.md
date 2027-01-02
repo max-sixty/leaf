@@ -142,7 +142,7 @@ and scripts in `page/`, linked as `/page/styles.css`, so later edits stay focuse
 - Put source code or runnable commands in `<pre><code class="language-…">` to get a Copy
   button; put logs and command output in a plain `<pre>`.
 - Put math formulas in `<code class="language-math">`, inside `<pre id="…">` for a display
-  formula.
+  formula, numbered by a `\tag{n}` you write.
 - Put a `data` or `markdown` widget body in `<script type="text/plain">` unescaped, or in
   `<pre>` with `&`, `<`, and `>` escaped. Use `<pre>` inside thread replies or when the
   text contains `</script>`.

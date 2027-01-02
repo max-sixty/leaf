@@ -180,6 +180,24 @@ export const statusNodes = <Msg>(
   return nodes;
 };
 
+/** Status words with what leads them drawn apart, so the ink of a status that asks stays
+ *  the status's (floating-panel.css, `.lf-fp-status-prefix`): the field's hint and the
+ *  peek. */
+export const ledStatusNodes = <Msg>(
+  h: Html.H<Msg>,
+  { lead, rest }: { lead: readonly StatusWord[]; rest: readonly StatusWord[] },
+): (string | View.Content<Msg, ReadTracking>)[] => [
+  ...(lead.length
+    ? [
+        h.span
+          .key("standing")
+          .class("lf-fp-status-prefix")
+          .children(statusNodes(h, lead)),
+      ]
+    : []),
+  ...statusNodes(h, rest),
+];
+
 /** An age the panel shows at a line's end, whose tooltip says the clock time behind it. */
 export const PanelAge = <Msg>(h: Html.H<Msg>, age: AgeProps) =>
   h.time.class("lf-fp-age").attr("datetime", age.datetime).children(age.text);

@@ -580,7 +580,7 @@ const panelCore = Effect.gen(function* () {
     const error = field.unsaidError(get);
     if (error) return { kind: "error" as const, ...error };
     const status = field.unsaidStatus(get);
-    if (status) return { kind: "status" as const, words: status };
+    if (status) return { kind: "status" as const, ...status };
     const ready = folded ? field.pageWaits(get) : field.unsaidReady(get);
     return ready ? { kind: "ready" as const, words: ready } : null;
   }

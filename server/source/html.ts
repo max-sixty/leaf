@@ -528,6 +528,11 @@ interface DocumentDeclarationRecord {
   readonly line: number;
 }
 
+interface LinkedRecord {
+  readonly href: string;
+  readonly line: number;
+}
+
 interface InvokerRecord {
   readonly tag: string;
   readonly line: number;
@@ -582,6 +587,8 @@ interface DocumentAuthoring {
   readonly headElements: ReadonlyArray<HeadElementRecord>;
   readonly bodyLines: ReadonlyArray<number>;
   readonly wrapperTags: WrapperTags;
+  /** Each place an `<a>` or `<area>` leads, as the author wrote it. */
+  readonly linked: ReadonlyArray<LinkedRecord>;
   readonly invokers: ReadonlyArray<InvokerRecord>;
   readonly authoredAllocations: ReadonlyArray<AuthoredAllocationRecord>;
   readonly reservedMarkers: ReadonlyArray<ReservedMarkersRecord>;
@@ -1065,6 +1072,7 @@ export const parseSourceDocument = (
     const unclosed: Array<UnclosedTagRecord> = [];
     const documentDeclarations: Array<DocumentDeclarationRecord> = [];
     const headElements: Array<HeadElementRecord> = [];
+    const linked: Array<LinkedRecord> = [];
     const invokers: Array<InvokerRecord> = [];
     const authoredAllocations: Array<AuthoredAllocationRecord> = [];
     const reservedMarkers: Array<ReservedMarkersRecord> = [];
@@ -1111,6 +1119,9 @@ export const parseSourceDocument = (
         (tag === "script" && scriptKind(attrs) === "importmap")
       ) {
         documentDeclarations.push({ tag, line });
+      }
+      if ((tag === "a" || tag === "area") && attrs.href) {
+        linked.push({ href: attrs.href, line });
       }
       if ("commandfor" in attrs) {
         invokers.push({
@@ -1241,6 +1252,7 @@ export const parseSourceDocument = (
       headElements,
       bodyLines,
       wrapperTags,
+      linked,
       invokers,
       authoredAllocations,
       reservedMarkers,

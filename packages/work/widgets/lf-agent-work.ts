@@ -63,17 +63,17 @@ export const AgentWork = Html.component({
                   ? Message.Conversation({ thread, message })
                   : Message.Show({ id }),
               )
-          : h.div.class("lf-agent-line");
+          : h.div.class("lf-agent-line lf-row-plain");
         return holder
           .key(id)
           .attr("data-lf-tone", row.tone)
           .children(
             h.span
-              .class("lf-agent-status")
+              .class("lf-row-lead lf-agent-status")
               .attr("data-lf-voice", row.voice)
               .children(status),
             h.span
-              .class("lf-agent-task")
+              .class("lf-row-main lf-agent-task")
               .children(
                 h.span.class("lf-agent-title").children(renderInline(h, title)),
                 answer
@@ -84,10 +84,10 @@ export const AgentWork = Html.component({
                   : null,
               ),
             h.span
-              .class("lf-agent-meta")
+              .class("lf-row-end")
               .children(
                 time ? h.el("lf-age").attr("datetime", time) : null,
-                row.linked ? h.span.attr("aria-hidden", "true").children("→") : null,
+                row.linked ? h.span.attr("aria-hidden", "true").children(" →") : null,
               ),
           );
       };

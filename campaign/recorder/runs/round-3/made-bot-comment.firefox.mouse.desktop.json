@@ -1,0 +1,874 @@
+{
+ "page": "made-bot-comment.firefox.mouse.desktop",
+ "route": "mouse",
+ "engine": "firefox",
+ "size": {
+  "width": 1440,
+  "height": 900
+ },
+ "elements": 231,
+ "frames": 0,
+ "holds": true,
+ "controls": 38,
+ "acts": [
+  {
+   "key": "#preset-fix",
+   "name": "Fix it Opens with something to do, and the failures fit on o",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "rail",
+   "ms": 1096,
+   "frames": 62,
+   "watched": 175,
+   "read": 117,
+   "worst": 11,
+   "found": []
+  },
+  {
+   "key": "#bot-comment>form:1>fieldset:1>button.lf-symbol-action:2",
+   "name": "Preview Fix it",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1863,
+   "frames": 99,
+   "watched": 182,
+   "read": 211,
+   "worst": 18,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      942,
+      1131
+     ],
+     "from": 300,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      718,
+      180.5,
+      384,
+      240
+     ],
+     "asked": true,
+     "share": 0.11,
+     "says": "something came to cover the preview",
+     "picture": "made-bot-comment.firefox.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#preset-brief",
+   "name": "Brief The result, with the test names one click away",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "rail",
+   "ms": 1230,
+   "frames": 62,
+   "watched": 178,
+   "read": 174,
+   "worst": 16,
+   "found": [
+    {
+     "kind": "dims",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      217,
+      390
+     ],
+     "from": 467,
+     "until": null,
+     "count": 2,
+     "to": 0.5,
+     "names": [
+      "Error output",
+      "Passed on retry"
+     ],
+     "through": true,
+     "box": [
+      1267,
+      639.5,
+      141,
+      30.5
+     ],
+     "says": "settings dimmed",
+     "picture": "made-bot-comment.firefox.mouse.desktop-001-dims.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#bot-comment>form:1>fieldset:1>button.lf-symbol-action:4",
+   "name": "Preview Brief",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1854,
+   "frames": 95,
+   "watched": 167,
+   "read": 235,
+   "worst": 19,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      938,
+      1129
+     ],
+     "from": 332,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      718,
+      180.5,
+      384,
+      240
+     ],
+     "asked": true,
+     "share": 0.11,
+     "says": "something came to cover the preview",
+     "picture": "made-bot-comment.firefox.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#preset-report",
+   "name": "Full Everything from the run, all in view",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "rail",
+   "ms": 1130,
+   "frames": 63,
+   "watched": 209,
+   "read": 129,
+   "worst": 11,
+   "found": []
+  },
+  {
+   "key": "#bot-comment>form:1>fieldset:1>button.lf-symbol-action:6",
+   "name": "Preview Full",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1835,
+   "frames": 94,
+   "watched": 212,
+   "read": 240,
+   "worst": 16,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      928,
+      1123
+     ],
+     "from": 289,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      718,
+      180.5,
+      384,
+      240
+     ],
+     "asked": true,
+     "share": 0.11,
+     "says": "something came to cover the preview",
+     "picture": "made-bot-comment.firefox.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#length-short",
+   "name": "Short",
+   "setting": "Length",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1191,
+   "frames": 62,
+   "watched": 206,
+   "read": 144,
+   "worst": 17,
+   "found": [
+    {
+     "kind": "dims",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      223,
+      394
+     ],
+     "from": 528,
+     "until": null,
+     "count": 3,
+     "to": 0.5,
+     "names": [
+      "Error output",
+      "Passed on retry",
+      "Results by suite"
+     ],
+     "through": true,
+     "box": [
+      1267,
+      639.5,
+      141,
+      30.5
+     ],
+     "says": "settings dimmed",
+     "picture": "made-bot-comment.firefox.mouse.desktop-002-dims.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#set-length>button.lf-symbol-action:1",
+   "name": "Preview Short",
+   "setting": "Length",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1793,
+   "frames": 97,
+   "watched": 168,
+   "read": 192,
+   "worst": 13,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      954,
+      1135
+     ],
+     "from": 255,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      718,
+      311,
+      384,
+      240
+     ],
+     "asked": true,
+     "share": 0.11,
+     "says": "something came to cover the preview",
+     "picture": "made-bot-comment.firefox.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#length-medium",
+   "name": "Mid",
+   "setting": "Length",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1085,
+   "frames": 62,
+   "watched": 179,
+   "read": 120,
+   "worst": 10,
+   "found": []
+  },
+  {
+   "key": "#set-length>button.lf-symbol-action:2",
+   "name": "Preview Mid",
+   "setting": "Length",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1795,
+   "frames": 94,
+   "watched": 186,
+   "read": 201,
+   "worst": 14,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      918,
+      1095
+     ],
+     "from": 310,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      718,
+      311,
+      384,
+      240
+     ],
+     "asked": true,
+     "share": 0.11,
+     "says": "something came to cover the preview",
+     "picture": "made-bot-comment.firefox.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#length-long",
+   "name": "Long",
+   "setting": "Length",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1181,
+   "frames": 64,
+   "watched": 206,
+   "read": 178,
+   "worst": 17,
+   "found": []
+  },
+  {
+   "key": "#set-length>button.lf-symbol-action:3",
+   "name": "Preview Long",
+   "setting": "Length",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1820,
+   "frames": 92,
+   "watched": 212,
+   "read": 214,
+   "worst": 16,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      954,
+      1128
+     ],
+     "from": 354,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      718,
+      311,
+      384,
+      240
+     ],
+     "asked": true,
+     "share": 0.11,
+     "says": "something came to cover the preview",
+     "picture": "made-bot-comment.firefox.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#format-table",
+   "name": "Table",
+   "setting": "Results as",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1087,
+   "frames": 65,
+   "watched": 205,
+   "read": 147,
+   "worst": 14,
+   "found": []
+  },
+  {
+   "key": "#set-format>button.lf-symbol-action:1",
+   "name": "Preview Table",
+   "setting": "Results as",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1841,
+   "frames": 94,
+   "watched": 210,
+   "read": 230,
+   "worst": 18,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      975,
+      1164
+     ],
+     "from": 314,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      718,
+      411,
+      384,
+      240
+     ],
+     "asked": true,
+     "share": 0.11,
+     "says": "something came to cover the preview",
+     "picture": "made-bot-comment.firefox.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#format-sentences",
+   "name": "Sentences",
+   "setting": "Results as",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1089,
+   "frames": 63,
+   "watched": 223,
+   "read": 139,
+   "worst": 15,
+   "found": []
+  },
+  {
+   "key": "#set-format>button.lf-symbol-action:2",
+   "name": "Preview Sentences",
+   "setting": "Results as",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1808,
+   "frames": 93,
+   "watched": 183,
+   "read": 244,
+   "worst": 21,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      952,
+      1144
+     ],
+     "from": 271,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      718,
+      411,
+      384,
+      240
+     ],
+     "asked": true,
+     "share": 0.11,
+     "says": "something came to cover the preview",
+     "picture": "made-bot-comment.firefox.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#opening-count",
+   "name": "Count",
+   "setting": "Opens with",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1063,
+   "frames": 64,
+   "watched": 178,
+   "read": 128,
+   "worst": 14,
+   "found": []
+  },
+  {
+   "key": "#set-opening>button.lf-symbol-action:1",
+   "name": "Preview Count",
+   "setting": "Opens with",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1770,
+   "frames": 93,
+   "watched": 187,
+   "read": 177,
+   "worst": 13,
+   "found": []
+  },
+  {
+   "key": "#opening-merge",
+   "name": "Can it merge",
+   "setting": "Opens with",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1114,
+   "frames": 65,
+   "watched": 179,
+   "read": 127,
+   "worst": 14,
+   "found": []
+  },
+  {
+   "key": "#set-opening>button.lf-symbol-action:2",
+   "name": "Preview Can it merge",
+   "setting": "Opens with",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1762,
+   "frames": 88,
+   "watched": 188,
+   "read": 165,
+   "worst": 11,
+   "found": []
+  },
+  {
+   "key": "#opening-fix",
+   "name": "First fix",
+   "setting": "Opens with",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1117,
+   "frames": 66,
+   "watched": 179,
+   "read": 130,
+   "worst": 12,
+   "found": []
+  },
+  {
+   "key": "#set-opening>button.lf-symbol-action:3",
+   "name": "Preview First fix",
+   "setting": "Opens with",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1828,
+   "frames": 88,
+   "watched": 188,
+   "read": 169,
+   "worst": 11,
+   "found": []
+  },
+  {
+   "key": "#opening-author",
+   "name": "Author",
+   "setting": "Opens with",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1138,
+   "frames": 63,
+   "watched": 180,
+   "read": 166,
+   "worst": 15,
+   "found": []
+  },
+  {
+   "key": "#set-opening>button.lf-symbol-action:4",
+   "name": "Preview Author",
+   "setting": "Opens with",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1793,
+   "frames": 90,
+   "watched": 189,
+   "read": 183,
+   "worst": 13,
+   "found": []
+  },
+  {
+   "key": "#folds-failures",
+   "name": "Failing tests",
+   "setting": "Folded away",
+   "tag": "label",
+   "type": "checkbox",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1167,
+   "frames": 66,
+   "watched": 181,
+   "read": 195,
+   "worst": 21,
+   "found": []
+  },
+  {
+   "key": "#folds-errors",
+   "name": "Error output",
+   "setting": "Folded away",
+   "tag": "label",
+   "type": "checkbox",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1148,
+   "frames": 62,
+   "watched": 182,
+   "read": 180,
+   "worst": 21,
+   "found": []
+  },
+  {
+   "key": "#folds-retries",
+   "name": "Passed on retry",
+   "setting": "Folded away",
+   "tag": "label",
+   "type": "checkbox",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1156,
+   "frames": 63,
+   "watched": 182,
+   "read": 190,
+   "worst": 29,
+   "found": []
+  },
+  {
+   "key": "#folds-suites",
+   "name": "Results by suite",
+   "setting": "Folded away",
+   "tag": "label",
+   "type": "checkbox",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1208,
+   "frames": 66,
+   "watched": 182,
+   "read": 176,
+   "worst": 16,
+   "found": []
+  },
+  {
+   "key": "#screen-desktop",
+   "name": "Desktop",
+   "setting": "Screen",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1115,
+   "frames": 67,
+   "watched": 181,
+   "read": 153,
+   "worst": 15,
+   "found": []
+  },
+  {
+   "key": "#screen-phone",
+   "name": "Phone",
+   "setting": "Screen",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1114,
+   "frames": 62,
+   "watched": 181,
+   "read": 141,
+   "worst": 13,
+   "found": []
+  },
+  {
+   "key": "#theme-light",
+   "name": "Light",
+   "setting": "GitHub theme",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1062,
+   "frames": 63,
+   "watched": 181,
+   "read": 153,
+   "worst": 15,
+   "found": []
+  },
+  {
+   "key": "#theme-dark",
+   "name": "Dark",
+   "setting": "GitHub theme",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1109,
+   "frames": 62,
+   "watched": 181,
+   "read": 156,
+   "worst": 31,
+   "found": []
+  },
+  {
+   "key": "#part-failures>summary:1",
+   "name": "3 failing tests",
+   "setting": "",
+   "tag": "summary",
+   "type": "",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1743,
+   "frames": 104,
+   "watched": 181,
+   "read": 181,
+   "worst": 12,
+   "found": []
+  },
+  {
+   "key": "#part-errors>summary:1",
+   "name": "Error output",
+   "setting": "",
+   "tag": "summary",
+   "type": "",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1810,
+   "frames": 105,
+   "watched": 181,
+   "read": 194,
+   "worst": 20,
+   "found": []
+  },
+  {
+   "key": "#part-retries>summary:1",
+   "name": "2 tests passed on retry",
+   "setting": "",
+   "tag": "summary",
+   "type": "",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1746,
+   "frames": 105,
+   "watched": 181,
+   "read": 208,
+   "worst": 15,
+   "found": []
+  },
+  {
+   "key": "#part-suites>summary:1",
+   "name": "Results by suite",
+   "setting": "",
+   "tag": "summary",
+   "type": "",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1809,
+   "frames": 105,
+   "watched": 181,
+   "read": 190,
+   "worst": 12,
+   "found": []
+  },
+  {
+   "key": "#bot-comment>form:1>footer:1>button.lf-symbol-action:2",
+   "name": "Reset",
+   "setting": "",
+   "tag": "button",
+   "type": "reset",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1796,
+   "frames": 102,
+   "watched": 184,
+   "read": 210,
+   "worst": 12,
+   "found": [
+    {
+     "kind": "dims",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      898,
+      1063
+     ],
+     "from": 1150,
+     "until": null,
+     "count": 1,
+     "to": 0.5,
+     "names": [
+      "Results by suite"
+     ],
+     "through": true,
+     "box": [
+      1267,
+      675.5,
+      141,
+      30.5
+     ],
+     "says": "settings dimmed",
+     "picture": "made-bot-comment.firefox.mouse.desktop-003-dims.jpg"
+    },
+    {
+     "kind": "focus-lost",
+     "sure": true,
+     "phase": "after",
+     "press": [
+      898,
+      1063
+     ],
+     "from": 1150,
+     "until": null,
+     "had": "Results by suite",
+     "says": "focus went to nothing",
+     "picture": "made-bot-comment.firefox.mouse.desktop-004-focus-lost.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#bot-comment>form:1>footer:1>button.lf-btn:1",
+   "name": "Send this format",
+   "setting": "",
+   "tag": "button",
+   "type": "submit",
+   "kind": "submit",
+   "layout": "rail",
+   "ms": 1153,
+   "frames": 62,
+   "watched": 176,
+   "read": 368,
+   "worst": 19,
+   "found": []
+  }
+ ],
+ "seconds": 60.1,
+ "perControl": 1432
+}

@@ -1,0 +1,609 @@
+{
+ "page": "made-sign-up-errors.chromium.touch.phone",
+ "route": "touch",
+ "engine": "chromium",
+ "size": {
+  "width": 390,
+  "height": 844
+ },
+ "elements": 165,
+ "frames": 0,
+ "holds": true,
+ "controls": 24,
+ "acts": [
+  {
+   "key": "#when-typing",
+   "name": "While typing",
+   "setting": "Point out a mistake",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 672,
+   "frames": 35,
+   "watched": 118,
+   "read": 38.7,
+   "worst": 1.8,
+   "found": []
+  },
+  {
+   "key": "#when>button.lf-symbol-action:1",
+   "name": "Preview While typing",
+   "setting": "Point out a mistake",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 778,
+   "frames": 41,
+   "watched": 125,
+   "read": 54.6,
+   "worst": 9,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      17,
+      200
+     ],
+     "from": 431,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178,
+      374,
+      240
+     ],
+     "asked": true,
+     "share": 0.29,
+     "says": "something came to cover the preview",
+     "picture": "made-sign-up-errors.chromium.touch.phone-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#when-leaving",
+   "name": "On leaving the field",
+   "setting": "Point out a mistake",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 657,
+   "frames": 38,
+   "watched": 118,
+   "read": 47,
+   "worst": 4,
+   "found": []
+  },
+  {
+   "key": "#when>button.lf-symbol-action:2",
+   "name": "Preview On leaving the field",
+   "setting": "Point out a mistake",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 747,
+   "frames": 40,
+   "watched": 124,
+   "read": 55.3,
+   "worst": 4.6,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      15,
+      194
+     ],
+     "from": 379,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178,
+      374,
+      240
+     ],
+     "asked": true,
+     "share": 0.29,
+     "says": "something came to cover the preview",
+     "picture": "made-sign-up-errors.chromium.touch.phone-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#when-submit",
+   "name": "On Create account",
+   "setting": "Point out a mistake",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 680,
+   "frames": 37,
+   "watched": 117,
+   "read": 47.4,
+   "worst": 4.3,
+   "found": []
+  },
+  {
+   "key": "#when>button.lf-symbol-action:3",
+   "name": "Preview On Create account",
+   "setting": "Point out a mistake",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 712,
+   "frames": 38,
+   "watched": 123,
+   "read": 43.8,
+   "worst": 6.1,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      19,
+      200
+     ],
+     "from": 392,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178,
+      374,
+      240
+     ],
+     "asked": true,
+     "share": 0.29,
+     "says": "something came to cover the preview",
+     "picture": "made-sign-up-errors.chromium.touch.phone-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#help-rules",
+   "name": "Rules listed",
+   "setting": "Password help",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 675,
+   "frames": 39,
+   "watched": 116,
+   "read": 49.1,
+   "worst": 3.8,
+   "found": []
+  },
+  {
+   "key": "#help>button.lf-symbol-action:1",
+   "name": "Preview Rules listed",
+   "setting": "Password help",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 694,
+   "frames": 39,
+   "watched": 123,
+   "read": 52.8,
+   "worst": 4.7,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      16,
+      183
+     ],
+     "from": 356,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      284.5,
+      374,
+      133.5
+     ],
+     "asked": true,
+     "share": 0.22,
+     "says": "something came to cover the preview",
+     "picture": "made-sign-up-errors.chromium.touch.phone-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#help-bar",
+   "name": "Strength bar",
+   "setting": "Password help",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 662,
+   "frames": 36,
+   "watched": 132,
+   "read": 63.8,
+   "worst": 10.9,
+   "found": []
+  },
+  {
+   "key": "#help>button.lf-symbol-action:2",
+   "name": "Preview Strength bar",
+   "setting": "Password help",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 786,
+   "frames": 38,
+   "watched": 115,
+   "read": 53.7,
+   "worst": 8,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      13,
+      181
+     ],
+     "from": 460,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      284.5,
+      374,
+      133.5
+     ],
+     "asked": true,
+     "share": 0.22,
+     "says": "something came to cover the preview",
+     "picture": "made-sign-up-errors.chromium.touch.phone-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#help-both",
+   "name": "Both",
+   "setting": "Password help",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 754,
+   "frames": 39,
+   "watched": 132,
+   "read": 44.8,
+   "worst": 2.7,
+   "found": []
+  },
+  {
+   "key": "#help>button.lf-symbol-action:3",
+   "name": "Preview Both",
+   "setting": "Password help",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 778,
+   "frames": 39,
+   "watched": 139,
+   "read": 49.8,
+   "worst": 4.4,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      18,
+      204
+     ],
+     "from": 451,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      284.5,
+      374,
+      133.5
+     ],
+     "asked": true,
+     "share": 0.22,
+     "says": "something came to cover the preview",
+     "picture": "made-sign-up-errors.chromium.touch.phone-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#message-fix",
+   "name": "“Add a number”",
+   "setting": "Message",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 675,
+   "frames": 37,
+   "watched": 132,
+   "read": 47.9,
+   "worst": 3,
+   "found": []
+  },
+  {
+   "key": "#message>button.lf-symbol-action:1",
+   "name": "Preview “Add a number”",
+   "setting": "Message",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 711,
+   "frames": 37,
+   "watched": 139,
+   "read": 43.4,
+   "worst": 3.2,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      18,
+      186
+     ],
+     "from": 383,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      337,
+      374,
+      81
+     ],
+     "asked": true,
+     "share": 0.13,
+     "says": "something came to cover the preview",
+     "picture": "made-sign-up-errors.chromium.touch.phone-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#message-rule",
+   "name": "“Must have a number”",
+   "setting": "Message",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 634,
+   "frames": 38,
+   "watched": 132,
+   "read": 51.6,
+   "worst": 4.5,
+   "found": []
+  },
+  {
+   "key": "#message>button.lf-symbol-action:2",
+   "name": "Preview “Must have a number”",
+   "setting": "Message",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 856,
+   "frames": 39,
+   "watched": 139,
+   "read": 59,
+   "worst": 8.2,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      18,
+      197
+     ],
+     "from": 504,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      337,
+      374,
+      81
+     ],
+     "asked": true,
+     "share": 0.13,
+     "says": "something came to cover the preview",
+     "picture": "made-sign-up-errors.chromium.touch.phone-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#message-generic",
+   "name": "“Invalid password”",
+   "setting": "Message",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 720,
+   "frames": 37,
+   "watched": 132,
+   "read": 46.9,
+   "worst": 3.5,
+   "found": []
+  },
+  {
+   "key": "#message>button.lf-symbol-action:3",
+   "name": "Preview “Invalid password”",
+   "setting": "Message",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 796,
+   "frames": 40,
+   "watched": 139,
+   "read": 58.7,
+   "worst": 5.5,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      16,
+      200
+     ],
+     "from": 469,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      337,
+      374,
+      81
+     ],
+     "asked": true,
+     "share": 0.13,
+     "says": "something came to cover the preview",
+     "picture": "made-sign-up-errors.chromium.touch.phone-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#email",
+   "name": "Email",
+   "setting": "",
+   "tag": "input",
+   "type": "text",
+   "kind": "",
+   "layout": "rail",
+   "ms": 828,
+   "frames": 49,
+   "watched": 132,
+   "read": 56.4,
+   "worst": 3.9,
+   "found": []
+  },
+  {
+   "key": "#password",
+   "name": "Password",
+   "setting": "",
+   "tag": "input",
+   "type": "password",
+   "kind": "",
+   "layout": "rail",
+   "ms": 894,
+   "frames": 49,
+   "watched": 133,
+   "read": 57,
+   "worst": 3.6,
+   "found": []
+  },
+  {
+   "key": "#create",
+   "name": "Create account",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 688,
+   "frames": 37,
+   "watched": 134,
+   "read": 42.7,
+   "worst": 2.6,
+   "found": [
+    {
+     "kind": "focus-elsewhere",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      17,
+      196
+     ],
+     "from": 231,
+     "until": null,
+     "to": "Email",
+     "had": "Password",
+     "says": "focus went somewhere else",
+     "picture": "made-sign-up-errors.chromium.touch.phone-001-focus-elsewhere.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#clear",
+   "name": "Clear and start again",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 810,
+   "frames": 37,
+   "watched": 135,
+   "read": 43.7,
+   "worst": 3.5,
+   "found": []
+  },
+  {
+   "key": "#password-step>form:1>footer:1>button.lf-symbol-action:2",
+   "name": "Reset",
+   "setting": "",
+   "tag": "button",
+   "type": "reset",
+   "kind": "",
+   "layout": "rail",
+   "ms": 598,
+   "frames": 36,
+   "watched": 133,
+   "read": 37.8,
+   "worst": 2.4,
+   "found": []
+  },
+  {
+   "key": "#password-step>form:1>footer:1>button.lf-btn:1",
+   "name": "Build this version",
+   "setting": "",
+   "tag": "button",
+   "type": "submit",
+   "kind": "submit",
+   "layout": "rail",
+   "ms": 613,
+   "frames": 36,
+   "watched": 117,
+   "read": 40.4,
+   "worst": 2.7,
+   "found": []
+  }
+ ],
+ "seconds": 21.7,
+ "perControl": 726
+}

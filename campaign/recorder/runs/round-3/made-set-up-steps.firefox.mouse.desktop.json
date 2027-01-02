@@ -1,0 +1,1009 @@
+{
+ "page": "made-set-up-steps.firefox.mouse.desktop",
+ "route": "mouse",
+ "engine": "firefox",
+ "size": {
+  "width": 1440,
+  "height": 900
+ },
+ "elements": 201,
+ "frames": 0,
+ "holds": true,
+ "controls": 41,
+ "acts": [
+  {
+   "key": "#show-bar",
+   "name": "Progress bar",
+   "setting": "How the steps are shown",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1240,
+   "frames": 64,
+   "watched": 160,
+   "read": 117,
+   "worst": 13,
+   "found": []
+  },
+  {
+   "key": "#set-show>button.lf-symbol-action:1",
+   "name": "Preview Progress bar",
+   "setting": "How the steps are shown",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 3937,
+   "frames": 141,
+   "watched": 160,
+   "read": 287,
+   "worst": 16,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      2521,
+      2836
+     ],
+     "from": 3233,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      716,
+      205,
+      384,
+      218
+     ],
+     "asked": true,
+     "share": 0.1,
+     "says": "something came to cover the preview",
+     "picture": "made-set-up-steps.firefox.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#show-row",
+   "name": "Numbered row",
+   "setting": "How the steps are shown",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1235,
+   "frames": 65,
+   "watched": 160,
+   "read": 131,
+   "worst": 12,
+   "found": []
+  },
+  {
+   "key": "#set-show>button.lf-symbol-action:2",
+   "name": "Preview Numbered row",
+   "setting": "How the steps are shown",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 3845,
+   "frames": 157,
+   "watched": 160,
+   "read": 317,
+   "worst": 32,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      2194,
+      2752
+     ],
+     "from": 3369,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      716,
+      241,
+      384,
+      218
+     ],
+     "asked": true,
+     "share": 0.1,
+     "says": "something came to cover the preview",
+     "picture": "made-set-up-steps.firefox.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#show-side",
+   "name": "Side list",
+   "setting": "How the steps are shown",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1173,
+   "frames": 67,
+   "watched": 151,
+   "read": 107,
+   "worst": 11,
+   "found": []
+  },
+  {
+   "key": "#set-show>button.lf-symbol-action:3",
+   "name": "Preview Side list",
+   "setting": "How the steps are shown",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 3333,
+   "frames": 156,
+   "watched": 160,
+   "read": 269,
+   "worst": 18,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      1963,
+      2246
+     ],
+     "from": 2737,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      716,
+      241,
+      384,
+      218
+     ],
+     "asked": true,
+     "share": 0.1,
+     "says": "something came to cover the preview",
+     "picture": "made-set-up-steps.firefox.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#show-page",
+   "name": "One page",
+   "setting": "How the steps are shown",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1225,
+   "frames": 64,
+   "watched": 153,
+   "read": 147,
+   "worst": 22,
+   "found": []
+  },
+  {
+   "key": "#set-show>button.lf-symbol-action:4",
+   "name": "Preview One page",
+   "setting": "How the steps are shown",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 4145,
+   "frames": 146,
+   "watched": 159,
+   "read": 349,
+   "worst": 45,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "left",
+     "press": [
+      2258,
+      2781
+     ],
+     "from": 3735,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      716,
+      277,
+      384,
+      232.5
+     ],
+     "asked": true,
+     "share": 0.11,
+     "says": "something came to cover the preview",
+     "picture": "made-set-up-steps.firefox.mouse.desktop-001-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#back-none",
+   "name": "Not allowed",
+   "setting": "Going back",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1201,
+   "frames": 63,
+   "watched": 152,
+   "read": 146,
+   "worst": 19,
+   "found": []
+  },
+  {
+   "key": "#set-back>button.lf-symbol-action:1",
+   "name": "Preview Not allowed",
+   "setting": "Going back",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 4637,
+   "frames": 168,
+   "watched": 157,
+   "read": 419,
+   "worst": 28,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      2532,
+      3285
+     ],
+     "from": 3931,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      716,
+      380,
+      384,
+      240
+     ],
+     "asked": true,
+     "share": 0.11,
+     "says": "something came to cover the preview",
+     "picture": "made-set-up-steps.firefox.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#back-one",
+   "name": "One step at a time",
+   "setting": "Going back",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1218,
+   "frames": 66,
+   "watched": 150,
+   "read": 151,
+   "worst": 19,
+   "found": []
+  },
+  {
+   "key": "#set-back>button.lf-symbol-action:2",
+   "name": "Preview One step at a time",
+   "setting": "Going back",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 3136,
+   "frames": 143,
+   "watched": 157,
+   "read": 287,
+   "worst": 13,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      1857,
+      2167
+     ],
+     "from": 2523,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      716,
+      416,
+      384,
+      240
+     ],
+     "asked": true,
+     "share": 0.11,
+     "says": "something came to cover the preview",
+     "picture": "made-set-up-steps.firefox.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#back-any",
+   "name": "To any finished step",
+   "setting": "Going back",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1183,
+   "frames": 65,
+   "watched": 152,
+   "read": 115,
+   "worst": 8,
+   "found": []
+  },
+  {
+   "key": "#set-back>button.lf-symbol-action:3",
+   "name": "Preview To any finished step",
+   "setting": "Going back",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 3179,
+   "frames": 140,
+   "watched": 157,
+   "read": 345,
+   "worst": 24,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      2082,
+      2382
+     ],
+     "from": 2731,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      716,
+      236,
+      384,
+      240
+     ],
+     "asked": true,
+     "share": 0.11,
+     "says": "something came to cover the preview",
+     "picture": "made-set-up-steps.firefox.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#skip-label-1",
+   "name": "Your details",
+   "setting": "Steps people can skip",
+   "tag": "label",
+   "type": "checkbox",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1130,
+   "frames": 64,
+   "watched": 150,
+   "read": 128,
+   "worst": 11,
+   "found": []
+  },
+  {
+   "key": "#skip-label-2",
+   "name": "Your business",
+   "setting": "Steps people can skip",
+   "tag": "label",
+   "type": "checkbox",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1174,
+   "frames": 65,
+   "watched": 150,
+   "read": 137,
+   "worst": 19,
+   "found": []
+  },
+  {
+   "key": "#skip-label-3",
+   "name": "Invite your team",
+   "setting": "Steps people can skip",
+   "tag": "label",
+   "type": "checkbox",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1212,
+   "frames": 67,
+   "watched": 150,
+   "read": 144,
+   "worst": 19,
+   "found": []
+  },
+  {
+   "key": "#skip-label-4",
+   "name": "Choose a plan",
+   "setting": "Steps people can skip",
+   "tag": "label",
+   "type": "checkbox",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1163,
+   "frames": 64,
+   "watched": 151,
+   "read": 152,
+   "worst": 13,
+   "found": []
+  },
+  {
+   "key": "#name-1",
+   "name": "Step 1",
+   "setting": "Step names (type your real ones)",
+   "tag": "input",
+   "type": "text",
+   "kind": "",
+   "layout": "rail",
+   "ms": 2284,
+   "frames": 117,
+   "watched": 151,
+   "read": 272,
+   "worst": 19,
+   "found": [
+    {
+     "kind": "aim-lost",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      906,
+      1178
+     ],
+     "from": 1649,
+     "until": null,
+     "by": [
+      0,
+      -44
+     ],
+     "on": "control Step 2",
+     "others": 22,
+     "most": 45,
+     "why": {
+      "inner": "0 → 44.5"
+     },
+     "box": [
+      1123,
+      696,
+      290,
+      38
+     ],
+     "says": "the pointer is no longer on what it pressed",
+     "picture": "made-set-up-steps.firefox.mouse.desktop-002-aim-lost.jpg",
+     "drew": [
+      0,
+      0
+     ],
+     "unseen": true
+    }
+   ]
+  },
+  {
+   "key": "#name-2",
+   "name": "Step 2",
+   "setting": "Step names (type your real ones)",
+   "tag": "input",
+   "type": "text",
+   "kind": "",
+   "layout": "rail",
+   "ms": 2331,
+   "frames": 115,
+   "watched": 151,
+   "read": 267,
+   "worst": 27,
+   "found": []
+  },
+  {
+   "key": "#name-3",
+   "name": "Step 3",
+   "setting": "Step names (type your real ones)",
+   "tag": "input",
+   "type": "text",
+   "kind": "",
+   "layout": "rail",
+   "ms": 2387,
+   "frames": 117,
+   "watched": 151,
+   "read": 243,
+   "worst": 22,
+   "found": []
+  },
+  {
+   "key": "#name-4",
+   "name": "Step 4",
+   "setting": "Step names (type your real ones)",
+   "tag": "input",
+   "type": "text",
+   "kind": "",
+   "layout": "rail",
+   "ms": 2494,
+   "frames": 125,
+   "watched": 151,
+   "read": 358,
+   "worst": 20,
+   "found": []
+  },
+  {
+   "key": "#set-step>label:1",
+   "name": "1",
+   "setting": "Customer is on step",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1492,
+   "frames": 58,
+   "watched": 155,
+   "read": 186,
+   "worst": 25,
+   "found": []
+  },
+  {
+   "key": "#set-step>label:2",
+   "name": "2",
+   "setting": "Customer is on step",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1275,
+   "frames": 65,
+   "watched": 154,
+   "read": 164,
+   "worst": 20,
+   "found": []
+  },
+  {
+   "key": "#set-step>label:3",
+   "name": "3",
+   "setting": "Customer is on step",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1367,
+   "frames": 65,
+   "watched": 153,
+   "read": 161,
+   "worst": 21,
+   "found": []
+  },
+  {
+   "key": "#set-step>label:4",
+   "name": "4",
+   "setting": "Customer is on step",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1293,
+   "frames": 63,
+   "watched": 153,
+   "read": 153,
+   "worst": 15,
+   "found": []
+  },
+  {
+   "key": "#set-step>label:5",
+   "name": "Finished",
+   "setting": "Customer is on step",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1327,
+   "frames": 69,
+   "watched": 149,
+   "read": 215,
+   "worst": 27,
+   "found": []
+  },
+  {
+   "key": "#set-window>label:1",
+   "name": "Computer",
+   "setting": "Screen",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1120,
+   "frames": 68,
+   "watched": 142,
+   "read": 121,
+   "worst": 13,
+   "found": []
+  },
+  {
+   "key": "#set-window>label:2",
+   "name": "Phone",
+   "setting": "Screen",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1144,
+   "frames": 62,
+   "watched": 142,
+   "read": 140,
+   "worst": 16,
+   "found": []
+  },
+  {
+   "key": "#start-again",
+   "name": "Start again from step 1",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1108,
+   "frames": 59,
+   "watched": 152,
+   "read": 116,
+   "worst": 16,
+   "found": [
+    {
+     "kind": "aim-lost",
+     "sure": true,
+     "phase": "after",
+     "press": [
+      203,
+      383
+     ],
+     "from": 454,
+     "until": null,
+     "by": [
+      0,
+      102
+     ],
+     "on": "none",
+     "others": 0,
+     "most": 0,
+     "why": {},
+     "box": [
+      12,
+      782,
+      179,
+      35
+     ],
+     "says": "the pointer is no longer on what it pressed",
+     "picture": "made-set-up-steps.firefox.mouse.desktop-003-aim-lost.jpg",
+     "drew": [
+      69.63,
+      69.63
+     ]
+    }
+   ]
+  },
+  {
+   "key": "#f-name",
+   "name": "Full name",
+   "setting": "",
+   "tag": "input",
+   "type": "text",
+   "kind": "",
+   "layout": "rail",
+   "ms": 2070,
+   "frames": 121,
+   "watched": 152,
+   "read": 233,
+   "worst": 14,
+   "found": []
+  },
+  {
+   "key": "#f-email",
+   "name": "Work email",
+   "setting": "",
+   "tag": "input",
+   "type": "text",
+   "kind": "",
+   "layout": "rail",
+   "ms": 2134,
+   "frames": 125,
+   "watched": 152,
+   "read": 248,
+   "worst": 21,
+   "found": []
+  },
+  {
+   "key": "#go-skip",
+   "name": "Skip for now",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1271,
+   "frames": 64,
+   "watched": 156,
+   "read": 149,
+   "worst": 16,
+   "found": [
+    {
+     "kind": "aim-lost",
+     "sure": true,
+     "phase": "after",
+     "press": [
+      218,
+      420
+     ],
+     "from": 517,
+     "until": null,
+     "by": [
+      0,
+      46
+     ],
+     "on": "none",
+     "others": 0,
+     "most": 0,
+     "why": {},
+     "box": [
+      142,
+      559,
+      120.5,
+      42
+     ],
+     "says": "the pointer is no longer on what it pressed",
+     "picture": "made-set-up-steps.firefox.mouse.desktop-004-aim-lost.jpg",
+     "drew": [
+      13.52,
+      13.52
+     ]
+    }
+   ]
+  },
+  {
+   "key": "#step-item-1>span.words:2>button.step-link:1",
+   "name": "Yoabur details",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1215,
+   "frames": 63,
+   "watched": 156,
+   "read": 122,
+   "worst": 12,
+   "found": [
+    {
+     "kind": "aim-gone",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      204,
+      380
+     ],
+     "from": 501,
+     "until": null,
+     "name": "Yoabur details",
+     "why": {},
+     "says": "the control went as it was used",
+     "picture": "made-set-up-steps.firefox.mouse.desktop-005-aim-gone.jpg"
+    },
+    {
+     "kind": "focus-elsewhere",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      204,
+      380
+     ],
+     "from": 501,
+     "until": null,
+     "to": "Yoabur details",
+     "had": "Skip for now",
+     "says": "focus went somewhere else",
+     "picture": "made-set-up-steps.firefox.mouse.desktop-006-focus-elsewhere.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#go-on",
+   "name": "Continue",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1205,
+   "frames": 64,
+   "watched": 155,
+   "read": 153,
+   "worst": 16,
+   "found": [
+    {
+     "kind": "aim-lost",
+     "sure": true,
+     "phase": "after",
+     "press": [
+      227,
+      430
+     ],
+     "from": 516,
+     "until": null,
+     "by": [
+      0,
+      29
+     ],
+     "on": "none",
+     "others": 0,
+     "most": 0,
+     "why": {},
+     "box": [
+      267,
+      542,
+      96,
+      42
+     ],
+     "says": "the pointer is no longer on what it pressed",
+     "picture": "made-set-up-steps.firefox.mouse.desktop-007-aim-lost.jpg",
+     "drew": [
+      75.07,
+      75.07
+     ]
+    }
+   ]
+  },
+  {
+   "key": "#f-biz",
+   "name": "Business name",
+   "setting": "",
+   "tag": "input",
+   "type": "text",
+   "kind": "",
+   "layout": "rail",
+   "ms": 2046,
+   "frames": 118,
+   "watched": 151,
+   "read": 209,
+   "worst": 18,
+   "found": []
+  },
+  {
+   "key": "#f-size",
+   "name": "People in the business",
+   "setting": "",
+   "tag": "input",
+   "type": "text",
+   "kind": "",
+   "layout": "rail",
+   "ms": 2062,
+   "frames": 122,
+   "watched": 151,
+   "read": 228,
+   "worst": 15,
+   "found": []
+  },
+  {
+   "key": "#go-back",
+   "name": "Back",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1207,
+   "frames": 59,
+   "watched": 154,
+   "read": 165,
+   "worst": 19,
+   "found": [
+    {
+     "kind": "aim-gone",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      232,
+      430
+     ],
+     "from": 548,
+     "until": null,
+     "name": "Back",
+     "why": {},
+     "says": "the control went as it was used",
+     "picture": "made-set-up-steps.firefox.mouse.desktop-005-aim-gone.jpg"
+    },
+    {
+     "kind": "focus-elsewhere",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      232,
+      430
+     ],
+     "from": 548,
+     "until": null,
+     "to": "Yoabur details",
+     "had": "People in the business",
+     "says": "focus went somewhere else",
+     "picture": "made-set-up-steps.firefox.mouse.desktop-006-focus-elsewhere.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#step-item-2>span.words:2>button.step-link:1",
+   "name": "Yoabur business",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1398,
+   "frames": 65,
+   "watched": 154,
+   "read": 207,
+   "worst": 40,
+   "found": [
+    {
+     "kind": "aim-gone",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      214,
+      423
+     ],
+     "from": 604,
+     "until": null,
+     "name": "Yoabur business",
+     "why": {},
+     "says": "the control went as it was used",
+     "picture": "made-set-up-steps.firefox.mouse.desktop-005-aim-gone.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#choices>footer:1>button.lf-symbol-action:2",
+   "name": "Reset",
+   "setting": "",
+   "tag": "button",
+   "type": "reset",
+   "kind": "",
+   "layout": "rail",
+   "ms": 2185,
+   "frames": 96,
+   "watched": 156,
+   "read": 189,
+   "worst": 13,
+   "found": []
+  },
+  {
+   "key": "#choices>footer:1>button.lf-btn:1",
+   "name": "Build this version",
+   "setting": "",
+   "tag": "button",
+   "type": "submit",
+   "kind": "submit",
+   "layout": "rail",
+   "ms": 1475,
+   "frames": 64,
+   "watched": 151,
+   "read": 436,
+   "worst": 24,
+   "found": []
+  }
+ ],
+ "seconds": 82,
+ "perControl": 1884
+}

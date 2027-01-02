@@ -1,0 +1,316 @@
+{
+ "page": "made-loading-feed.chromium.mouse.desktop",
+ "route": "mouse",
+ "engine": "chromium",
+ "size": {
+  "width": 1440,
+  "height": 900
+ },
+ "elements": 146,
+ "frames": 0,
+ "holds": true,
+ "controls": 13,
+ "acts": [
+  {
+   "key": "#first-shapes",
+   "name": "Gray shapes",
+   "setting": "At first",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1120,
+   "frames": 67,
+   "watched": 100,
+   "read": 75.7,
+   "worst": 5.9,
+   "found": []
+  },
+  {
+   "key": "#first-spinner",
+   "name": "Spinner",
+   "setting": "At first",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1395,
+   "frames": 81,
+   "watched": 101,
+   "read": 73.3,
+   "worst": 1.9,
+   "found": []
+  },
+  {
+   "key": "#first-nothing",
+   "name": "Nothing",
+   "setting": "At first",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1189,
+   "frames": 70,
+   "watched": 101,
+   "read": 65.7,
+   "worst": 3.7,
+   "found": [
+    {
+     "kind": "dims",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      207,
+      379
+     ],
+     "from": 414,
+     "until": null,
+     "count": 2,
+     "to": 0.45,
+     "names": [
+      "Shows after 200 ms",
+      "Each sweep or turn takes 1.5 s"
+     ],
+     "through": true,
+     "box": [
+      1035,
+      258.5,
+      378,
+      57.5
+     ],
+     "says": "settings dimmed",
+     "picture": "made-loading-feed.chromium.mouse.desktop-000-dims.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#arrive-appear",
+   "name": "At once",
+   "setting": "Posts arrive",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1046,
+   "frames": 63,
+   "watched": 101,
+   "read": 54.6,
+   "worst": 2.7,
+   "found": []
+  },
+  {
+   "key": "#arrive-fade",
+   "name": "Fade in",
+   "setting": "Posts arrive",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1045,
+   "frames": 63,
+   "watched": 101,
+   "read": 51.7,
+   "worst": 1.9,
+   "found": []
+  },
+  {
+   "key": "#arrive-slide",
+   "name": "Slide up",
+   "setting": "Posts arrive",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1048,
+   "frames": 63,
+   "watched": 101,
+   "read": 50.2,
+   "worst": 1.5,
+   "found": []
+  },
+  {
+   "key": "#arrive-one",
+   "name": "One by one",
+   "setting": "Posts arrive",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1068,
+   "frames": 64,
+   "watched": 101,
+   "read": 54.9,
+   "worst": 1.4,
+   "found": []
+  },
+  {
+   "key": "#load",
+   "name": "Load the feed",
+   "setting": "View",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1027,
+   "frames": 62,
+   "watched": 101,
+   "read": 54.3,
+   "worst": 2.7,
+   "found": []
+  },
+  {
+   "key": "#wait",
+   "name": "Load takes 2 s",
+   "setting": "View",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "rail",
+   "ms": 2217,
+   "frames": 133,
+   "watched": 101,
+   "read": 100.6,
+   "worst": 1.5,
+   "found": [
+    {
+     "kind": "preview-held",
+     "sure": false,
+     "phase": "held",
+     "press": [
+      885,
+      1555
+     ],
+     "from": 1365,
+     "until": 1607,
+     "for": 242,
+     "was": [],
+     "became": [
+      "N",
+      "Noor Haddad",
+      "12 min"
+     ],
+     "count": 5,
+     "where": [
+      "#post-noor>span.face:1",
+      "#post-noor>p.who:1>strong:1",
+      "#post-noor>p.who:1>span:1",
+      "#post-noor>p.words:2"
+     ],
+     "names": [],
+     "box": [
+      326,
+      239,
+      40,
+      40
+     ],
+     "says": "the preview differs only while the press lasts",
+     "picture": "made-loading-feed.chromium.mouse.desktop-001-preview-held.jpg",
+     "drew": [
+      60.89,
+      61.6
+     ]
+    },
+    {
+     "kind": "preview-held",
+     "sure": false,
+     "phase": "held",
+     "press": [
+      885,
+      1555
+     ],
+     "from": 1482,
+     "until": 1607,
+     "for": 125,
+     "was": [],
+     "became": [
+      "T",
+      "Theo Lindqvist",
+      "40 min"
+     ],
+     "count": 4,
+     "where": [
+      "#post-theo>span.face:1",
+      "#post-theo>p.who:1>strong:1",
+      "#post-theo>p.who:1>span:1",
+      "#post-theo>p.words:2"
+     ],
+     "names": [],
+     "box": [
+      326,
+      529.5,
+      40,
+      40
+     ],
+     "says": "the preview differs only while the press lasts",
+     "picture": "made-loading-feed.chromium.mouse.desktop-001-preview-held.jpg",
+     "drew": [
+      51.05,
+      55.15
+     ]
+    }
+   ]
+  },
+  {
+   "key": "#loading>form:1>footer:1>button.lf-symbol-action:2",
+   "name": "Reset",
+   "setting": "",
+   "tag": "button",
+   "type": "reset",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1733,
+   "frames": 104,
+   "watched": 103,
+   "read": 79.3,
+   "worst": 2.9,
+   "found": []
+  },
+  {
+   "key": "#delay",
+   "name": "Shows after 200 ms",
+   "setting": "Choices",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "rail",
+   "ms": 2177,
+   "frames": 131,
+   "watched": 101,
+   "read": 104.8,
+   "worst": 1.5,
+   "found": []
+  },
+  {
+   "key": "#speed",
+   "name": "Each sweep or turn takes 1.5 s",
+   "setting": "Choices",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "rail",
+   "ms": 2233,
+   "frames": 134,
+   "watched": 101,
+   "read": 108.1,
+   "worst": 3.4,
+   "found": []
+  },
+  {
+   "key": "#loading>form:1>footer:1>button.lf-btn:1",
+   "name": "Build this",
+   "setting": "",
+   "tag": "button",
+   "type": "submit",
+   "kind": "submit",
+   "layout": "rail",
+   "ms": 1047,
+   "frames": 62,
+   "watched": 101,
+   "read": 53.5,
+   "worst": 2.3,
+   "found": []
+  }
+ ],
+ "seconds": 19.7,
+ "perControl": 1411
+}

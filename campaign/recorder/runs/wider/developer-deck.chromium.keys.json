@@ -1,0 +1,1639 @@
+{
+ "page": "developer/deck",
+ "route": "keys",
+ "engine": "chromium",
+ "view": {
+  "width": 1440,
+  "height": 900
+ },
+ "hold": 650,
+ "acts": [
+  {
+   "key": "#deck-store-redis",
+   "name": "Keep Redis for 2.4 p99 41 ms no migration",
+   "sign": "lf-option.<lf-options.",
+   "kind": "press",
+   "act": "press",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "press",
+     "phase": "after",
+     "press": [
+      14,
+      812
+     ],
+     "from": 812,
+     "until": null,
+     "had": "choose one: Keep Redis for 2.4, recommended, 1 of 2",
+     "to": "proposed deletion Users upgrading from 2.2 or earlier should be aware ",
+     "key": "#deck-notes-suggestion",
+     "clear": true,
+     "inView": true,
+     "picture": "developer-deck.chromium.keys-000-focus-moved.jpg"
+    },
+    {
+     "kind": "scrolls",
+     "says": "the page scrolled",
+     "sure": false,
+     "act": "press",
+     "phase": "held",
+     "press": [
+      14,
+      812
+     ],
+     "from": 14,
+     "until": null,
+     "was": "0,0",
+     "became": "0,319",
+     "picture": "developer-deck.chromium.keys-001-scrolls.jpg"
+    }
+   ],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     98,
+     "go"
+    ],
+    [
+     112,
+     "down"
+    ],
+    [
+     910,
+     "up"
+    ],
+    [
+     1268,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 62,
+   "worst": 10,
+   "focus": [
+    "#deck-store-redis>span:2",
+    "#deck-notes-suggestion"
+   ],
+   "opened": [],
+   "changed": 23,
+   "ms": 1509,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#deck-notes-suggestion",
+     "#deck-store-choice"
+    ]
+   }
+  },
+  {
+   "key": "#deck-store-redis",
+   "name": "Keep Redis for 2.4 p99 41 ms no migration",
+   "sign": "lf-option.<lf-options.",
+   "kind": "press",
+   "act": "enter",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     102,
+     "go"
+    ],
+    [
+     111,
+     "down"
+    ],
+    [
+     788,
+     "up"
+    ],
+    [
+     1141,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 69,
+   "worst": 18,
+   "focus": [
+    "#deck-store-redis>span:2",
+    "#deck-store-redis>span:2"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1504
+  },
+  {
+   "key": "#deck-store-redis",
+   "name": "Keep Redis for 2.4 p99 41 ms no migration",
+   "sign": "lf-option.<lf-options.",
+   "kind": "press",
+   "act": "reply",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "reply",
+     "phase": "after",
+     "press": [
+      1,
+      746
+     ],
+     "agent": 221,
+     "from": 746,
+     "until": null,
+     "had": "choose one: Keep Redis for 2.4, recommended, 1 of 2",
+     "to": "proposed deletion Users upgrading from 2.2 or earlier should be aware ",
+     "key": "#deck-notes-suggestion",
+     "clear": true,
+     "inView": true,
+     "picture": "developer-deck.chromium.keys-002-focus-moved.jpg"
+    },
+    {
+     "kind": "scrolls",
+     "says": "the page scrolled",
+     "sure": false,
+     "act": "reply",
+     "phase": "held",
+     "press": [
+      1,
+      746
+     ],
+     "agent": 221,
+     "from": 1,
+     "until": null,
+     "was": "0,319",
+     "became": "0,214",
+     "picture": "developer-deck.chromium.keys-003-scrolls.jpg"
+    }
+   ],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     94,
+     "go"
+    ],
+    [
+     95,
+     "down"
+    ],
+    [
+     315,
+     "agent"
+    ],
+    [
+     840,
+     "up"
+    ],
+    [
+     1446,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 75,
+   "worst": 9,
+   "focus": [
+    "#deck-store-redis>span:2",
+    "#deck-notes-suggestion"
+   ],
+   "opened": [],
+   "changed": 23,
+   "ms": 1655,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#deck-notes-suggestion",
+     "#deck-store-choice"
+    ]
+   }
+  },
+  {
+   "key": "#deck-store-redis",
+   "name": "Keep Redis for 2.4 p99 41 ms no migration",
+   "sign": "lf-option.<lf-options.",
+   "kind": "press",
+   "act": "revise",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "revise",
+     "phase": "after",
+     "press": [
+      8,
+      802
+     ],
+     "agent": 287,
+     "from": 802,
+     "until": null,
+     "had": "choose one: Keep Redis for 2.4, recommended, 1 of 2",
+     "to": "proposed deletion Users upgrading from 2.2 or earlier should be aware ",
+     "key": "#deck-notes-suggestion",
+     "clear": true,
+     "inView": true,
+     "picture": "developer-deck.chromium.keys-004-focus-moved.jpg"
+    }
+   ],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     121,
+     "go"
+    ],
+    [
+     129,
+     "down"
+    ],
+    [
+     408,
+     "agent"
+    ],
+    [
+     923,
+     "up"
+    ],
+    [
+     1508,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 73,
+   "worst": 20,
+   "focus": [
+    "#deck-store-redis>span:2",
+    "#deck-notes-suggestion"
+   ],
+   "opened": [],
+   "changed": 23,
+   "ms": 1860,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#deck-notes-suggestion",
+     "#deck-store-choice"
+    ]
+   }
+  },
+  {
+   "key": "#deck-store-redis>span:2",
+   "name": "choose one: Keep Redis for 2.4, recommended, 1 of 2",
+   "sign": "span[checkbox].lf-pick<lf-option.",
+   "kind": "press",
+   "act": "press",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "press",
+     "phase": "after",
+     "press": [
+      3,
+      953
+     ],
+     "from": 953,
+     "until": null,
+     "had": "choose one: Keep Redis for 2.4, recommended, 1 of 2",
+     "to": "proposed deletion Users upgrading from 2.2 or earlier should be aware ",
+     "key": "#deck-notes-suggestion",
+     "clear": true,
+     "inView": true,
+     "picture": "developer-deck.chromium.keys-005-focus-moved.jpg"
+    },
+    {
+     "kind": "scrolls",
+     "says": "the page scrolled",
+     "sure": false,
+     "act": "press",
+     "phase": "held",
+     "press": [
+      3,
+      953
+     ],
+     "from": 3,
+     "until": null,
+     "was": "0,214",
+     "became": "0,319",
+     "picture": "developer-deck.chromium.keys-006-scrolls.jpg"
+    }
+   ],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     95,
+     "go"
+    ],
+    [
+     98,
+     "down"
+    ],
+    [
+     1048,
+     "up"
+    ],
+    [
+     1393,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 61,
+   "worst": 13,
+   "focus": [
+    "#deck-store-redis>span:2",
+    "#deck-notes-suggestion"
+   ],
+   "opened": [],
+   "changed": 23,
+   "ms": 1701,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#deck-notes-suggestion",
+     "#deck-store-choice"
+    ]
+   }
+  },
+  {
+   "key": "#deck-store-redis>span:2",
+   "name": "choose one: Keep Redis for 2.4, recommended, 1 of 2",
+   "sign": "span[checkbox].lf-pick<lf-option.",
+   "kind": "press",
+   "act": "enter",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     156,
+     "go"
+    ],
+    [
+     233,
+     "down"
+    ],
+    [
+     918,
+     "up"
+    ],
+    [
+     1259,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 76,
+   "worst": 15,
+   "focus": [
+    "#deck-store-redis>span:2",
+    "#deck-store-redis>span:2"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1664
+  },
+  {
+   "key": "#deck-store-redis>span:2",
+   "name": "choose one: Keep Redis for 2.4, recommended, 1 of 2",
+   "sign": "span[checkbox].lf-pick<lf-option.",
+   "kind": "press",
+   "act": "reply",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "reply",
+     "phase": "after",
+     "press": [
+      1,
+      752
+     ],
+     "agent": 238,
+     "from": 752,
+     "until": null,
+     "had": "choose one: Keep Redis for 2.4, recommended, 1 of 2",
+     "to": "proposed deletion Users upgrading from 2.2 or earlier should be aware ",
+     "key": "#deck-notes-suggestion",
+     "clear": true,
+     "inView": true,
+     "picture": "developer-deck.chromium.keys-007-focus-moved.jpg"
+    },
+    {
+     "kind": "scrolls",
+     "says": "the page scrolled",
+     "sure": false,
+     "act": "reply",
+     "phase": "held",
+     "press": [
+      1,
+      752
+     ],
+     "agent": 238,
+     "from": 1,
+     "until": null,
+     "was": "0,319",
+     "became": "0,214",
+     "picture": "developer-deck.chromium.keys-008-scrolls.jpg"
+    }
+   ],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     94,
+     "down"
+    ],
+    [
+     331,
+     "agent"
+    ],
+    [
+     845,
+     "up"
+    ],
+    [
+     1457,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 68,
+   "worst": 58,
+   "focus": [
+    "#deck-store-redis>span:2",
+    "#deck-notes-suggestion"
+   ],
+   "opened": [],
+   "changed": 23,
+   "ms": 1606,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#deck-notes-suggestion",
+     "#deck-store-choice"
+    ]
+   }
+  },
+  {
+   "key": "#deck-store-redis>span:2",
+   "name": "choose one: Keep Redis for 2.4, recommended, 1 of 2",
+   "sign": "span[checkbox].lf-pick<lf-option.",
+   "kind": "press",
+   "act": "revise",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "revise",
+     "phase": "after",
+     "press": [
+      42,
+      820
+     ],
+     "agent": 314,
+     "from": 820,
+     "until": null,
+     "had": "choose one: Keep Redis for 2.4, recommended, 1 of 2",
+     "to": "proposed deletion Users upgrading from 2.2 or earlier should be aware ",
+     "key": "#deck-notes-suggestion",
+     "clear": true,
+     "inView": true,
+     "picture": "developer-deck.chromium.keys-009-focus-moved.jpg"
+    }
+   ],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     142,
+     "go"
+    ],
+    [
+     184,
+     "down"
+    ],
+    [
+     456,
+     "agent"
+    ],
+    [
+     962,
+     "up"
+    ],
+    [
+     1549,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 66,
+   "worst": 17,
+   "focus": [
+    "#deck-store-redis>span:2",
+    "#deck-notes-suggestion"
+   ],
+   "opened": [],
+   "changed": 23,
+   "ms": 1867,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#deck-notes-suggestion",
+     "#deck-store-choice"
+    ]
+   }
+  },
+  {
+   "key": "#deck-store-ask>div:1>button:1",
+   "name": "Comment",
+   "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
+   "kind": "press",
+   "act": "press",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "press",
+     "phase": "after",
+     "press": [
+      1,
+      681
+     ],
+     "from": 681,
+     "until": null,
+     "had": "Comment",
+     "to": "Comment on group · Which session store ships in 2.4?",
+     "key": "#lf-comment-field",
+     "clear": true,
+     "inView": true,
+     "picture": "developer-deck.chromium.keys-010-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     99,
+     "go"
+    ],
+    [
+     100,
+     "down"
+    ],
+    [
+     780,
+     "up"
+    ],
+    [
+     1233,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 68,
+   "worst": 11,
+   "focus": [
+    "#deck-store-ask>div:1>button:1",
+    "#lf-comment-field"
+   ],
+   "opened": [
+    "div:1>div:1 «Comment… ⏎»"
+   ],
+   "changed": 1,
+   "ms": 1460,
+   "stayed": true
+  },
+  {
+   "key": "#deck-store-ask>div:1>button:1",
+   "name": "Comment",
+   "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
+   "kind": "press",
+   "act": "enter",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "enter",
+     "phase": "after",
+     "press": [
+      1,
+      774
+     ],
+     "from": 774,
+     "until": null,
+     "had": "Comment",
+     "to": "Comment on group · Which session store ships in 2.4?",
+     "key": "#lf-comment-field",
+     "clear": true,
+     "inView": true,
+     "picture": "developer-deck.chromium.keys-011-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     102,
+     "go"
+    ],
+    [
+     103,
+     "down"
+    ],
+    [
+     876,
+     "up"
+    ],
+    [
+     1232,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 68,
+   "worst": 5,
+   "focus": [
+    "#deck-store-ask>div:1>button:1",
+    "#lf-comment-field"
+   ],
+   "opened": [
+    "div:1>div:1 «Comment… ⏎»"
+   ],
+   "changed": 1,
+   "ms": 1574
+  },
+  {
+   "key": "#deck-store-ask>div:1>button:1",
+   "name": "Comment",
+   "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
+   "kind": "press",
+   "act": "reply",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "reply",
+     "phase": "after",
+     "press": [
+      2,
+      670
+     ],
+     "agent": 127,
+     "from": 670,
+     "until": null,
+     "had": "Comment",
+     "to": "Comment on group · Which session store ships in 2.4?",
+     "key": "#lf-comment-field",
+     "clear": true,
+     "inView": true,
+     "picture": "developer-deck.chromium.keys-012-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     96,
+     "go"
+    ],
+    [
+     98,
+     "down"
+    ],
+    [
+     223,
+     "agent"
+    ],
+    [
+     766,
+     "up"
+    ],
+    [
+     1543,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 72,
+   "worst": 15,
+   "focus": [
+    "#deck-store-ask>div:1>button:1",
+    "#lf-comment-field"
+   ],
+   "opened": [
+    "div:1>div:1 «Comment… ⏎»"
+   ],
+   "changed": 1,
+   "ms": 1704
+  },
+  {
+   "key": "#deck-store-ask>div:1>button:1",
+   "name": "Comment",
+   "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
+   "kind": "press",
+   "act": "revise",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "revise",
+     "phase": "after",
+     "press": [
+      2,
+      664
+     ],
+     "agent": 133,
+     "from": 664,
+     "until": null,
+     "had": "Comment",
+     "to": "Comment on group · Which session store ships in 2.4?",
+     "key": "#lf-comment-field",
+     "clear": true,
+     "inView": true,
+     "picture": "developer-deck.chromium.keys-013-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     96,
+     "go"
+    ],
+    [
+     98,
+     "down"
+    ],
+    [
+     229,
+     "agent"
+    ],
+    [
+     760,
+     "up"
+    ],
+    [
+     1601,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 80,
+   "worst": 20,
+   "focus": [
+    "#deck-store-ask>div:1>button:1",
+    "#lf-comment-field"
+   ],
+   "opened": [
+    "div:1>div:1 «Comment… ⏎»"
+   ],
+   "changed": 1,
+   "ms": 1837
+  },
+  {
+   "key": "#deck-catch-up>div:1>span:1>div:1>button:1",
+   "name": "Card 1 of 6: Which session store ships in 2.4? (Waiting on me)",
+   "sign": "button.lf-inline-action.lf-deck-pip<div.lf-deck-pips",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     95,
+     "go"
+    ],
+    [
+     112,
+     "down"
+    ],
+    [
+     800,
+     "up"
+    ],
+    [
+     1149,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 71,
+   "worst": 7,
+   "focus": [
+    "#deck-catch-up>div:1>span:1>div:1>button:1",
+    "#deck-catch-up>div:1>span:1>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1453
+  },
+  {
+   "key": "#deck-catch-up>div:1>span:1>div:1>button:1",
+   "name": "Card 1 of 6: Which session store ships in 2.4? (Waiting on me)",
+   "sign": "button.lf-inline-action.lf-deck-pip<div.lf-deck-pips",
+   "kind": "press",
+   "act": "enter",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     100,
+     "go"
+    ],
+    [
+     101,
+     "down"
+    ],
+    [
+     788,
+     "up"
+    ],
+    [
+     1187,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 72,
+   "worst": 8,
+   "focus": [
+    "#deck-catch-up>div:1>span:1>div:1>button:1",
+    "#deck-catch-up>div:1>span:1>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1368
+  },
+  {
+   "key": "#deck-catch-up>div:1>span:1>div:1>button:1",
+   "name": "Card 1 of 6: Which session store ships in 2.4? (Waiting on me)",
+   "sign": "button.lf-inline-action.lf-deck-pip<div.lf-deck-pips",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     106,
+     "go"
+    ],
+    [
+     108,
+     "down"
+    ],
+    [
+     246,
+     "agent"
+    ],
+    [
+     768,
+     "up"
+    ],
+    [
+     1474,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 64,
+   "worst": 32,
+   "focus": [
+    "#deck-catch-up>div:1>span:1>div:1>button:1",
+    "#deck-catch-up>div:1>span:1>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1651
+  },
+  {
+   "key": "#deck-catch-up>div:1>span:1>div:1>button:1",
+   "name": "Card 1 of 6: Which session store ships in 2.4? (Waiting on me)",
+   "sign": "button.lf-inline-action.lf-deck-pip<div.lf-deck-pips",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     95,
+     "down"
+    ],
+    [
+     225,
+     "agent"
+    ],
+    [
+     755,
+     "up"
+    ],
+    [
+     1341,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 81,
+   "worst": 9,
+   "focus": [
+    "#deck-catch-up>div:1>span:1>div:1>button:1",
+    "#deck-catch-up>div:1>span:1>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1489
+  },
+  {
+   "key": "#deck-catch-up>div:1>button:2",
+   "name": "Summary",
+   "sign": "button.lf-btn.lf-deck-summary<lf-deck.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     95,
+     "go"
+    ],
+    [
+     99,
+     "down"
+    ],
+    [
+     786,
+     "up"
+    ],
+    [
+     1479,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 75,
+   "worst": 17,
+   "focus": [
+    "#deck-catch-up>div:1>button:2",
+    "#deck-catch-up>div:1>button:2"
+   ],
+   "opened": [],
+   "changed": 29,
+   "ms": 1789
+  },
+  {
+   "key": "#deck-catch-up>div:1>button:2",
+   "name": "Summary",
+   "sign": "button.lf-btn.lf-deck-summary<lf-deck.",
+   "kind": "press",
+   "act": "enter",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     94,
+     "down"
+    ],
+    [
+     773,
+     "up"
+    ],
+    [
+     1111,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 68,
+   "worst": 5,
+   "focus": [
+    "#deck-catch-up>div:1>button:2",
+    "#deck-catch-up>div:1>button:2"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1279
+  },
+  {
+   "key": "#deck-catch-up>div:1>button:2",
+   "name": "Summary",
+   "sign": "button.lf-btn.lf-deck-summary<lf-deck.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     96,
+     "go"
+    ],
+    [
+     101,
+     "down"
+    ],
+    [
+     225,
+     "agent"
+    ],
+    [
+     780,
+     "up"
+    ],
+    [
+     1444,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 71,
+   "worst": 66,
+   "focus": [
+    "#deck-catch-up>div:1>button:2",
+    "#deck-catch-up>div:1>button:2"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1605
+  },
+  {
+   "key": "#deck-catch-up>div:1>button:2",
+   "name": "Summary",
+   "sign": "button.lf-btn.lf-deck-summary<lf-deck.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     93,
+     "down"
+    ],
+    [
+     219,
+     "agent"
+    ],
+    [
+     750,
+     "up"
+    ],
+    [
+     1335,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 81,
+   "worst": 6,
+   "focus": [
+    "#deck-catch-up>div:1>button:2",
+    "#deck-catch-up>div:1>button:2"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1482
+  },
+  {
+   "key": "#deck-catch-up>div:1>button:1",
+   "name": "Back",
+   "sign": "button.lf-symbol-action.lf-deck-back<lf-deck.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     100,
+     "go"
+    ],
+    [
+     110,
+     "down"
+    ],
+    [
+     798,
+     "up"
+    ],
+    [
+     1528,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 74,
+   "worst": 21,
+   "focus": [
+    "#deck-catch-up>div:1>button:1",
+    "#deck-catch-up>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 26,
+   "ms": 1859
+  },
+  {
+   "key": "#deck-catch-up>div:1>button:1",
+   "name": "Back",
+   "sign": "button.lf-symbol-action.lf-deck-back<lf-deck.",
+   "kind": "press",
+   "act": "enter",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     93,
+     "down"
+    ],
+    [
+     896,
+     "up"
+    ],
+    [
+     1238,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 47,
+   "worst": 8,
+   "focus": [
+    "#deck-catch-up>div:1>button:1",
+    "#deck-catch-up>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 25,
+   "ms": 1468
+  },
+  {
+   "key": "#deck-catch-up>div:1>button:1",
+   "name": "Back",
+   "sign": "button.lf-symbol-action.lf-deck-back<lf-deck.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     95,
+     "go"
+    ],
+    [
+     99,
+     "down"
+    ],
+    [
+     230,
+     "agent"
+    ],
+    [
+     792,
+     "up"
+    ],
+    [
+     1745,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 77,
+   "worst": 32,
+   "focus": [
+    "#deck-catch-up>div:1>button:1",
+    "#deck-catch-up>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 18,
+   "ms": 1897
+  },
+  {
+   "key": "#deck-catch-up>div:1>button:1",
+   "name": "Back",
+   "sign": "button.lf-symbol-action.lf-deck-back<lf-deck.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     96,
+     "down"
+    ],
+    [
+     218,
+     "agent"
+    ],
+    [
+     755,
+     "up"
+    ],
+    [
+     1661,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 87,
+   "worst": 12,
+   "focus": [
+    "#deck-catch-up>div:1>button:1",
+    "#deck-catch-up>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 20,
+   "ms": 1827
+  },
+  {
+   "key": "#deck-catch-up>div:1>button:3",
+   "name": "Next",
+   "sign": "button.lf-symbol-action.lf-deck-forward<lf-deck.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     96,
+     "go"
+    ],
+    [
+     99,
+     "down"
+    ],
+    [
+     769,
+     "up"
+    ],
+    [
+     1418,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 74,
+   "worst": 26,
+   "focus": [
+    "#deck-catch-up>div:1>button:3",
+    "#deck-catch-up>div:1>button:3"
+   ],
+   "opened": [],
+   "changed": 20,
+   "ms": 1660
+  },
+  {
+   "key": "#deck-catch-up>div:1>button:3",
+   "name": "Next",
+   "sign": "button.lf-symbol-action.lf-deck-forward<lf-deck.",
+   "kind": "press",
+   "act": "enter",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     96,
+     "go"
+    ],
+    [
+     97,
+     "down"
+    ],
+    [
+     798,
+     "up"
+    ],
+    [
+     1147,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 64,
+   "worst": 10,
+   "focus": [
+    "#deck-catch-up>div:1>button:3",
+    "#deck-catch-up>div:1>button:3"
+   ],
+   "opened": [],
+   "changed": 18,
+   "ms": 1449
+  },
+  {
+   "key": "#deck-catch-up>div:1>button:3",
+   "name": "Next",
+   "sign": "button.lf-symbol-action.lf-deck-forward<lf-deck.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     97,
+     "down"
+    ],
+    [
+     223,
+     "agent"
+    ],
+    [
+     757,
+     "up"
+    ],
+    [
+     1747,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 82,
+   "worst": 21,
+   "focus": [
+    "#deck-catch-up>div:1>button:3",
+    "#deck-catch-up>div:1>button:3"
+   ],
+   "opened": [],
+   "changed": 25,
+   "ms": 1911
+  },
+  {
+   "key": "#deck-catch-up>div:1>button:3",
+   "name": "Next",
+   "sign": "button.lf-symbol-action.lf-deck-forward<lf-deck.",
+   "kind": "press",
+   "act": "revise",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "revise",
+     "phase": "after",
+     "press": [
+      7,
+      659
+     ],
+     "agent": 129,
+     "from": 659,
+     "until": null,
+     "had": "Summary",
+     "to": "Review 5 remaining cards",
+     "key": "#deck-catch-up>div:2>button:1",
+     "clear": true,
+     "inView": true,
+     "picture": "developer-deck.chromium.keys-014-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     99,
+     "down"
+    ],
+    [
+     221,
+     "agent"
+    ],
+    [
+     751,
+     "up"
+    ],
+    [
+     1559,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 94,
+   "worst": 11,
+   "focus": [
+    "#deck-catch-up>div:1>button:3",
+    "#deck-catch-up>div:2>button:1"
+   ],
+   "opened": [],
+   "changed": 26,
+   "ms": 1730
+  },
+  {
+   "key": "#deck-catch-up>div:2>button:1",
+   "name": "Review 5 remaining cards",
+   "sign": "button.lf-btn.lf-deck-again<lf-deck.",
+   "kind": "press",
+   "act": "press",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "press",
+     "phase": "after",
+     "press": [
+      4,
+      674
+     ],
+     "from": 674,
+     "until": null,
+     "had": "Review 5 remaining cards",
+     "to": "Which session store ships in 2.4?",
+     "key": "#deck-store-ask",
+     "clear": true,
+     "inView": true,
+     "picture": "developer-deck.chromium.keys-015-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     96,
+     "down"
+    ],
+    [
+     766,
+     "up"
+    ],
+    [
+     1534,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 74,
+   "worst": 11,
+   "focus": [
+    "#deck-catch-up>div:2>button:1",
+    "#deck-store-ask"
+   ],
+   "opened": [],
+   "changed": 29,
+   "ms": 1875
+  },
+  {
+   "key": "#deck-store-choice>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+   "name": "Something else",
+   "sign": "leaf-text[group].<leaf-composition-field.",
+   "kind": "field",
+   "act": "field",
+   "found": [],
+   "steps": {
+    "typed": {
+     "value": " north wind blows",
+     "selected": "",
+     "caret": 17,
+     "focus": true,
+     "at": "#deck-store-choice>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      302,
+      593.5,
+      628,
+      43
+     ]
+    },
+    "reply": {
+     "value": " north wind blows",
+     "selected": "",
+     "caret": 17,
+     "focus": true,
+     "at": "#deck-store-choice>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      302,
+      593.5,
+      628,
+      43
+     ]
+    },
+    "revise": {
+     "value": " north wind blows",
+     "selected": "",
+     "caret": 17,
+     "focus": true,
+     "at": "#deck-store-choice>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      302,
+      593.5,
+      628,
+      43
+     ]
+    },
+    "chosen": {
+     "value": " north wind blows",
+     "selected": "blows",
+     "caret": 17,
+     "focus": true,
+     "at": "#deck-store-choice>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      302,
+      593.5,
+      628,
+      43
+     ]
+    },
+    "chosen+agent": {
+     "value": " north wind blows",
+     "selected": "blows",
+     "caret": 17,
+     "focus": true,
+     "at": "#deck-store-choice>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      302,
+      593.5,
+      628,
+      43
+     ]
+    },
+    "undone": {
+     "value": " north wind blows",
+     "selected": "blows",
+     "caret": 17,
+     "focus": true,
+     "at": "#deck-store-choice>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      302,
+      593.5,
+      628,
+      43
+     ]
+    },
+    "escape": {
+     "value": " north wind blows",
+     "selected": "blows",
+     "caret": 17,
+     "focus": false,
+     "at": "#deck-store-ask",
+     "box": [
+      302,
+      593.5,
+      628,
+      43
+     ]
+    },
+    "reload": {
+     "value": " north wind blows",
+     "selected": "blows",
+     "caret": 17,
+     "focus": false,
+     "at": "body",
+     "box": [
+      302,
+      593.5,
+      628,
+      43
+     ]
+    }
+   },
+   "posted": [],
+   "found_after_reload": true,
+   "ms": 9210
+  }
+ ],
+ "errors": [],
+ "elements": 455,
+ "reload": [],
+ "controls": 9,
+ "seconds": 72
+}

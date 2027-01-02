@@ -1,0 +1,863 @@
+{
+ "page": "made-recipe-card.chromium.touch.phone",
+ "route": "touch",
+ "engine": "chromium",
+ "size": {
+  "width": 390,
+  "height": 844
+ },
+ "elements": 268,
+ "frames": 0,
+ "holds": true,
+ "controls": 37,
+ "acts": [
+  {
+   "key": "#preset-reason",
+   "name": "Give a reason Says why to cook it, so a great recipe stands ",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "rail",
+   "ms": 712,
+   "frames": 36,
+   "watched": 196,
+   "read": 68.1,
+   "worst": 6.8,
+   "found": []
+  },
+  {
+   "key": "#card-design>form:1>fieldset:1>button.lf-symbol-action:2",
+   "name": "Preview Give a reason",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 855,
+   "frames": 43,
+   "watched": 203,
+   "read": 59.7,
+   "worst": 2.7,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      18,
+      197
+     ],
+     "from": 511,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178,
+      374,
+      240
+     ],
+     "asked": true,
+     "share": 0.32,
+     "says": "something came to cover the preview",
+     "picture": "made-recipe-card.chromium.touch.phone-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#preset-picture",
+   "name": "Picture first Tall photo, small name. Needs strong photos.",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "rail",
+   "ms": 654,
+   "frames": 38,
+   "watched": 196,
+   "read": 60.1,
+   "worst": 5,
+   "found": []
+  },
+  {
+   "key": "#card-design>form:1>fieldset:1>button.lf-symbol-action:4",
+   "name": "Preview Picture first",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 760,
+   "frames": 41,
+   "watched": 203,
+   "read": 55.5,
+   "worst": 2.9,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      18,
+      200
+     ],
+     "from": 417,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178,
+      374,
+      240
+     ],
+     "asked": true,
+     "share": 0.32,
+     "says": "something came to cover the preview",
+     "picture": "made-recipe-card.chromium.touch.phone-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#preset-tonight",
+   "name": "Can I cook it tonight? Every fact and a labelled Save. The b",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "rail",
+   "ms": 682,
+   "frames": 37,
+   "watched": 196,
+   "read": 57.8,
+   "worst": 3.6,
+   "found": []
+  },
+  {
+   "key": "#card-design>form:1>fieldset:1>button.lf-symbol-action:6",
+   "name": "Preview Can I cook it tonight?",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 782,
+   "frames": 40,
+   "watched": 203,
+   "read": 74.6,
+   "worst": 8.7,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      13,
+      180
+     ],
+     "from": 441,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178,
+      374,
+      240
+     ],
+     "asked": true,
+     "share": 0.32,
+     "says": "something came to cover the preview",
+     "picture": "made-recipe-card.chromium.touch.phone-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#shape-wide",
+   "name": "Wide",
+   "setting": "Photo shape",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 684,
+   "frames": 36,
+   "watched": 196,
+   "read": 59.3,
+   "worst": 4.7,
+   "found": []
+  },
+  {
+   "key": "#set-shape>button.lf-symbol-action:1",
+   "name": "Preview Wide",
+   "setting": "Photo shape",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 804,
+   "frames": 26,
+   "watched": 205,
+   "read": 41.1,
+   "worst": 3.9,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      18,
+      198
+     ],
+     "from": 669,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178,
+      374,
+      240
+     ],
+     "asked": true,
+     "share": 0.32,
+     "says": "something came to cover the preview",
+     "picture": "made-recipe-card.chromium.touch.phone-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#shape-square",
+   "name": "Square",
+   "setting": "Photo shape",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 647,
+   "frames": 37,
+   "watched": 196,
+   "read": 58.4,
+   "worst": 6.4,
+   "found": []
+  },
+  {
+   "key": "#set-shape>button.lf-symbol-action:2",
+   "name": "Preview Square",
+   "setting": "Photo shape",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 932,
+   "frames": 41,
+   "watched": 205,
+   "read": 74.4,
+   "worst": 9.7,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      21,
+      204
+     ],
+     "from": 607,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178,
+      374,
+      240
+     ],
+     "asked": true,
+     "share": 0.32,
+     "says": "something came to cover the preview",
+     "picture": "made-recipe-card.chromium.touch.phone-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#shape-tall",
+   "name": "Tall",
+   "setting": "Photo shape",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 686,
+   "frames": 36,
+   "watched": 196,
+   "read": 77.1,
+   "worst": 6.6,
+   "found": []
+  },
+  {
+   "key": "#set-shape>button.lf-symbol-action:3",
+   "name": "Preview Tall",
+   "setting": "Photo shape",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 966,
+   "frames": 41,
+   "watched": 205,
+   "read": 65.4,
+   "worst": 5.2,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      15,
+      195
+     ],
+     "from": 613,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178,
+      374,
+      240
+     ],
+     "asked": true,
+     "share": 0.32,
+     "says": "something came to cover the preview",
+     "picture": "made-recipe-card.chromium.touch.phone-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#shape-round",
+   "name": "Round",
+   "setting": "Photo shape",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 715,
+   "frames": 37,
+   "watched": 196,
+   "read": 59,
+   "worst": 4.2,
+   "found": []
+  },
+  {
+   "key": "#set-shape>button.lf-symbol-action:4",
+   "name": "Preview Round",
+   "setting": "Photo shape",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 761,
+   "frames": 38,
+   "watched": 205,
+   "read": 57.6,
+   "worst": 4.8,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      19,
+      199
+     ],
+     "from": 446,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178,
+      374,
+      240
+     ],
+     "asked": true,
+     "share": 0.32,
+     "says": "something came to cover the preview",
+     "picture": "made-recipe-card.chromium.touch.phone-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#size",
+   "name": "Name size, 20 px",
+   "setting": "Choices",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1265,
+   "frames": 68,
+   "watched": 196,
+   "read": 118.9,
+   "worst": 7.2,
+   "found": []
+  },
+  {
+   "key": "#show-why",
+   "name": "Why cook it",
+   "setting": "Details",
+   "tag": "label",
+   "type": "checkbox",
+   "kind": "",
+   "layout": "rail",
+   "ms": 606,
+   "frames": 36,
+   "watched": 196,
+   "read": 52.1,
+   "worst": 2.7,
+   "found": [
+    {
+     "kind": "focus-elsewhere",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      18,
+      203
+     ],
+     "from": 225,
+     "until": null,
+     "to": "Give a reason Says why to cook it, so a great recipe stands ",
+     "had": "Preview Round",
+     "says": "focus went somewhere else",
+     "picture": "made-recipe-card.chromium.touch.phone-001-focus-elsewhere.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#show-rating",
+   "name": "Rating",
+   "setting": "Details",
+   "tag": "label",
+   "type": "checkbox",
+   "kind": "",
+   "layout": "rail",
+   "ms": 622,
+   "frames": 37,
+   "watched": 196,
+   "read": 71.2,
+   "worst": 6.2,
+   "found": []
+  },
+  {
+   "key": "#show-time",
+   "name": "Time",
+   "setting": "Details",
+   "tag": "label",
+   "type": "checkbox",
+   "kind": "",
+   "layout": "rail",
+   "ms": 831,
+   "frames": 37,
+   "watched": 196,
+   "read": 59,
+   "worst": 4,
+   "found": []
+  },
+  {
+   "key": "#show-ingredients",
+   "name": "Ingredients",
+   "setting": "Details",
+   "tag": "label",
+   "type": "checkbox",
+   "kind": "",
+   "layout": "rail",
+   "ms": 611,
+   "frames": 37,
+   "watched": 196,
+   "read": 60.3,
+   "worst": 4.3,
+   "found": []
+  },
+  {
+   "key": "#show-level",
+   "name": "Difficulty",
+   "setting": "Details",
+   "tag": "label",
+   "type": "checkbox",
+   "kind": "",
+   "layout": "rail",
+   "ms": 640,
+   "frames": 37,
+   "watched": 196,
+   "read": 57.9,
+   "worst": 4.7,
+   "found": []
+  },
+  {
+   "key": "#save-photo",
+   "name": "On the photo",
+   "setting": "Save button",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 817,
+   "frames": 37,
+   "watched": 196,
+   "read": 64.3,
+   "worst": 7.8,
+   "found": []
+  },
+  {
+   "key": "#set-save>button.lf-symbol-action:1",
+   "name": "Preview On the photo",
+   "setting": "Save button",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 829,
+   "frames": 40,
+   "watched": 203,
+   "read": 75.6,
+   "worst": 8.3,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      19,
+      200
+     ],
+     "from": 496,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178,
+      374,
+      240
+     ],
+     "asked": true,
+     "share": 0.32,
+     "says": "something came to cover the preview",
+     "picture": "made-recipe-card.chromium.touch.phone-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#save-name",
+   "name": "By the name",
+   "setting": "Save button",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 666,
+   "frames": 38,
+   "watched": 196,
+   "read": 71,
+   "worst": 7.2,
+   "found": []
+  },
+  {
+   "key": "#set-save>button.lf-symbol-action:2",
+   "name": "Preview By the name",
+   "setting": "Save button",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 870,
+   "frames": 40,
+   "watched": 203,
+   "read": 77.5,
+   "worst": 6.3,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      29,
+      213
+     ],
+     "from": 539,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178,
+      374,
+      240
+     ],
+     "asked": true,
+     "share": 0.32,
+     "says": "something came to cover the preview",
+     "picture": "made-recipe-card.chromium.touch.phone-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#save-foot",
+   "name": "At the foot",
+   "setting": "Save button",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 665,
+   "frames": 37,
+   "watched": 196,
+   "read": 58.3,
+   "worst": 4.9,
+   "found": []
+  },
+  {
+   "key": "#set-save>button.lf-symbol-action:3",
+   "name": "Preview At the foot",
+   "setting": "Save button",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 733,
+   "frames": 41,
+   "watched": 203,
+   "read": 57.5,
+   "worst": 3.6,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      20,
+      202
+     ],
+     "from": 402,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178,
+      374,
+      240
+     ],
+     "asked": true,
+     "share": 0.32,
+     "says": "something came to cover the preview",
+     "picture": "made-recipe-card.chromium.touch.phone-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#card-gnocchi>button.save:1",
+   "name": "Save Brown butter gnocchi with crispy sage",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 664,
+   "frames": 37,
+   "watched": 196,
+   "read": 49.4,
+   "worst": 2.4,
+   "found": []
+  },
+  {
+   "key": "#card-aubergine>button.save:1",
+   "name": "Save Sticky miso aubergine on rice",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 804,
+   "frames": 36,
+   "watched": 196,
+   "read": 50.3,
+   "worst": 3,
+   "found": []
+  },
+  {
+   "key": "#card-toast>button.save:1",
+   "name": "Save Tuesday tomato toast",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 793,
+   "frames": 35,
+   "watched": 196,
+   "read": 46.8,
+   "worst": 4.1,
+   "found": []
+  },
+  {
+   "key": "#card-prawns>button.save:1",
+   "name": "Save Chilli garlic prawns",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 841,
+   "frames": 36,
+   "watched": 196,
+   "read": 57.8,
+   "worst": 4,
+   "found": []
+  },
+  {
+   "key": "#card-soup>button.save:1",
+   "name": "Save Lemon and white bean soup",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 816,
+   "frames": 36,
+   "watched": 196,
+   "read": 52.8,
+   "worst": 4.9,
+   "found": []
+  },
+  {
+   "key": "#card-galette>button.save:1",
+   "name": "Save Blackberry galette",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 795,
+   "frames": 36,
+   "watched": 196,
+   "read": 50.3,
+   "worst": 3.5,
+   "found": []
+  },
+  {
+   "key": "#card-leeks>button.save:1",
+   "name": "Save Charred leeks with almond romesco",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 785,
+   "frames": 34,
+   "watched": 196,
+   "read": 58.5,
+   "worst": 7.4,
+   "found": []
+  },
+  {
+   "key": "#card-shakshuka>button.save:1",
+   "name": "Save Green shakshuka",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 806,
+   "frames": 37,
+   "watched": 196,
+   "read": 55.3,
+   "worst": 5.4,
+   "found": []
+  },
+  {
+   "key": "#card-cake>button.save:1",
+   "name": "Save Olive oil chocolate cake",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 813,
+   "frames": 35,
+   "watched": 196,
+   "read": 77.1,
+   "worst": 12.1,
+   "found": []
+  },
+  {
+   "key": "#card-design>form:1>footer:1>button.lf-symbol-action:2",
+   "name": "Reset",
+   "setting": "",
+   "tag": "button",
+   "type": "reset",
+   "kind": "",
+   "layout": "rail",
+   "ms": 671,
+   "frames": 36,
+   "watched": 196,
+   "read": 55.7,
+   "worst": 5.7,
+   "found": [
+    {
+     "kind": "aim-moves",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      19,
+      202
+     ],
+     "from": 321,
+     "until": null,
+     "by": [
+      0,
+      -35
+     ],
+     "others": 17,
+     "most": 35,
+     "why": {
+      "scroll": "0,4321 → 0,3705",
+      "rest": "4537 → 3856"
+     },
+     "box": [
+      316,
+      686,
+      44,
+      28
+     ],
+     "says": "what the user is aiming at moved",
+     "picture": "made-recipe-card.chromium.touch.phone-002-aim-moves.jpg",
+     "drew": [
+      0,
+      0
+     ],
+     "unseen": true
+    }
+   ]
+  },
+  {
+   "key": "#card-design>form:1>footer:1>button.lf-btn:1",
+   "name": "Send this card",
+   "setting": "",
+   "tag": "button",
+   "type": "submit",
+   "kind": "submit",
+   "layout": "rail",
+   "ms": 705,
+   "frames": 33,
+   "watched": 196,
+   "read": 69.4,
+   "worst": 7.8,
+   "found": []
+  }
+ ],
+ "seconds": 33.1,
+ "perControl": 765
+}

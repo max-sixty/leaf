@@ -1,0 +1,723 @@
+{
+ "page": "made-order-email.chromium.touch.phone",
+ "route": "touch",
+ "engine": "chromium",
+ "size": {
+  "width": 390,
+  "height": 844
+ },
+ "elements": 221,
+ "frames": 0,
+ "holds": true,
+ "controls": 29,
+ "acts": [
+  {
+   "key": "#first-note",
+   "name": "Your note",
+   "setting": "What comes first",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 825,
+   "frames": 37,
+   "watched": 145,
+   "read": 52.9,
+   "worst": 4.5,
+   "found": []
+  },
+  {
+   "key": "#first>button.lf-symbol-action:1",
+   "name": "Preview Your note",
+   "setting": "What comes first",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 899,
+   "frames": 40,
+   "watched": 152,
+   "read": 67.6,
+   "worst": 8.5,
+   "found": [
+    {
+     "kind": "covers",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      15,
+      183
+     ],
+     "from": 547,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178,
+      374,
+      240
+     ],
+     "asked": true,
+     "mates": [],
+     "line": [],
+     "others": [
+      "Computer",
+      "Phone",
+      "Three candles",
+      "One candle"
+     ],
+     "says": "something came to cover what the user was comparing",
+     "picture": "made-order-email.chromium.touch.phone-000-covers.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#first-candles",
+   "name": "Their candles",
+   "setting": "What comes first",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 667,
+   "frames": 38,
+   "watched": 145,
+   "read": 60.5,
+   "worst": 6.3,
+   "found": []
+  },
+  {
+   "key": "#first>button.lf-symbol-action:2",
+   "name": "Preview Their candles",
+   "setting": "What comes first",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 768,
+   "frames": 39,
+   "watched": 152,
+   "read": 56,
+   "worst": 4.6,
+   "found": [
+    {
+     "kind": "covers",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      18,
+      200
+     ],
+     "from": 417,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178,
+      374,
+      240
+     ],
+     "asked": true,
+     "mates": [],
+     "line": [],
+     "others": [
+      "Computer",
+      "Phone",
+      "Three candles",
+      "One candle"
+     ],
+     "says": "something came to cover what the user was comparing",
+     "picture": "made-order-email.chromium.touch.phone-000-covers.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#first-delivery",
+   "name": "Delivery date",
+   "setting": "What comes first",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 691,
+   "frames": 38,
+   "watched": 145,
+   "read": 62.7,
+   "worst": 5.8,
+   "found": []
+  },
+  {
+   "key": "#first>button.lf-symbol-action:3",
+   "name": "Preview Delivery date",
+   "setting": "What comes first",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 781,
+   "frames": 40,
+   "watched": 152,
+   "read": 51.1,
+   "worst": 3.5,
+   "found": [
+    {
+     "kind": "covers",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      20,
+      198
+     ],
+     "from": 456,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178,
+      374,
+      240
+     ],
+     "asked": true,
+     "mates": [],
+     "line": [],
+     "others": [
+      "Computer",
+      "Phone",
+      "Three candles",
+      "One candle"
+     ],
+     "says": "something came to cover what the user was comparing",
+     "picture": "made-order-email.chromium.touch.phone-000-covers.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#pictures-yes",
+   "name": "Show",
+   "setting": "Pictures of what they bought",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 622,
+   "frames": 37,
+   "watched": 145,
+   "read": 51.2,
+   "worst": 3.3,
+   "found": []
+  },
+  {
+   "key": "#pictures>button.lf-symbol-action:1",
+   "name": "Preview Show",
+   "setting": "Pictures of what they bought",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 681,
+   "frames": 38,
+   "watched": 150,
+   "read": 53.2,
+   "worst": 5.5,
+   "found": [
+    {
+     "kind": "covers",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      15,
+      182
+     ],
+     "from": 342,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178,
+      374,
+      240
+     ],
+     "asked": true,
+     "mates": [],
+     "line": [],
+     "others": [
+      "Computer",
+      "Phone",
+      "Three candles",
+      "One candle"
+     ],
+     "says": "something came to cover what the user was comparing",
+     "picture": "made-order-email.chromium.touch.phone-000-covers.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#pictures-no",
+   "name": "Leave out",
+   "setting": "Pictures of what they bought",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 684,
+   "frames": 38,
+   "watched": 145,
+   "read": 51.5,
+   "worst": 4.8,
+   "found": []
+  },
+  {
+   "key": "#pictures>button.lf-symbol-action:2",
+   "name": "Preview Leave out",
+   "setting": "Pictures of what they bought",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 679,
+   "frames": 37,
+   "watched": 150,
+   "read": 48,
+   "worst": 4.1,
+   "found": [
+    {
+     "kind": "covers",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      21,
+      202
+     ],
+     "from": 364,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178,
+      374,
+      240
+     ],
+     "asked": true,
+     "mates": [],
+     "line": [],
+     "others": [
+      "Computer",
+      "Phone",
+      "Three candles",
+      "One candle"
+     ],
+     "says": "something came to cover what the user was comparing",
+     "picture": "made-order-email.chromium.touch.phone-000-covers.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#greeting-hi",
+   "name": "Hi Maya,",
+   "setting": "Greeting",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 741,
+   "frames": 38,
+   "watched": 145,
+   "read": 61.8,
+   "worst": 17.3,
+   "found": []
+  },
+  {
+   "key": "#greeting>button.lf-symbol-action:1",
+   "name": "Preview Hi Maya,",
+   "setting": "Greeting",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 802,
+   "frames": 41,
+   "watched": 154,
+   "read": 60.8,
+   "worst": 3.7,
+   "found": [
+    {
+     "kind": "covers",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      17,
+      197
+     ],
+     "from": 474,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      342,
+      374,
+      76
+     ],
+     "asked": true,
+     "mates": [],
+     "line": [],
+     "others": [
+      "Three candles",
+      "One candle"
+     ],
+     "says": "something came to cover what the user was comparing",
+     "picture": "made-order-email.chromium.touch.phone-000-covers.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#greeting-thanks",
+   "name": "Thank you, Maya",
+   "setting": "Greeting",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 658,
+   "frames": 37,
+   "watched": 145,
+   "read": 51.8,
+   "worst": 3.5,
+   "found": []
+  },
+  {
+   "key": "#greeting>button.lf-symbol-action:2",
+   "name": "Preview Thank you, Maya",
+   "setting": "Greeting",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 835,
+   "frames": 40,
+   "watched": 154,
+   "read": 54.7,
+   "worst": 3.1,
+   "found": [
+    {
+     "kind": "covers",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      16,
+      186
+     ],
+     "from": 497,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      342,
+      374,
+      76
+     ],
+     "asked": true,
+     "mates": [],
+     "line": [],
+     "others": [
+      "Three candles",
+      "One candle"
+     ],
+     "says": "something came to cover what the user was comparing",
+     "picture": "made-order-email.chromium.touch.phone-000-covers.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#greeting-choice",
+   "name": "Good choice, Maya",
+   "setting": "Greeting",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 655,
+   "frames": 37,
+   "watched": 145,
+   "read": 51.1,
+   "worst": 3,
+   "found": []
+  },
+  {
+   "key": "#greeting>button.lf-symbol-action:3",
+   "name": "Preview Good choice, Maya",
+   "setting": "Greeting",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 845,
+   "frames": 40,
+   "watched": 154,
+   "read": 58.5,
+   "worst": 4.7,
+   "found": [
+    {
+     "kind": "covers",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      23,
+      200
+     ],
+     "from": 516,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      342,
+      374,
+      76
+     ],
+     "asked": true,
+     "mates": [],
+     "line": [],
+     "others": [
+      "Three candles",
+      "One candle"
+     ],
+     "says": "something came to cover what the user was comparing",
+     "picture": "made-order-email.chromium.touch.phone-000-covers.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#greeting-in",
+   "name": "Your order is in",
+   "setting": "Greeting",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 735,
+   "frames": 35,
+   "watched": 145,
+   "read": 55,
+   "worst": 5.2,
+   "found": []
+  },
+  {
+   "key": "#greeting>button.lf-symbol-action:4",
+   "name": "Preview Your order is in",
+   "setting": "Greeting",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1084,
+   "frames": 44,
+   "watched": 154,
+   "read": 94.6,
+   "worst": 14.7,
+   "found": [
+    {
+     "kind": "covers",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      18,
+      201
+     ],
+     "from": 704,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      342,
+      374,
+      76
+     ],
+     "asked": true,
+     "mates": [],
+     "line": [],
+     "others": [
+      "Three candles",
+      "One candle"
+     ],
+     "says": "something came to cover what the user was comparing",
+     "picture": "made-order-email.chromium.touch.phone-000-covers.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#button-ember",
+   "name": "Ember",
+   "setting": "Button color",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 715,
+   "frames": 37,
+   "watched": 145,
+   "read": 63,
+   "worst": 7.3,
+   "found": []
+  },
+  {
+   "key": "#button-forest",
+   "name": "Forest",
+   "setting": "Button color",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 680,
+   "frames": 36,
+   "watched": 145,
+   "read": 50.1,
+   "worst": 4,
+   "found": []
+  },
+  {
+   "key": "#button-plum",
+   "name": "Plum",
+   "setting": "Button color",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 686,
+   "frames": 36,
+   "watched": 145,
+   "read": 60.3,
+   "worst": 5.3,
+   "found": []
+  },
+  {
+   "key": "#button-honey",
+   "name": "Honey",
+   "setting": "Button color",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 665,
+   "frames": 35,
+   "watched": 145,
+   "read": 54,
+   "worst": 3.7,
+   "found": []
+  },
+  {
+   "key": "#button-ink",
+   "name": "Ink",
+   "setting": "Button color",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 666,
+   "frames": 37,
+   "watched": 145,
+   "read": 59,
+   "worst": 8.1,
+   "found": []
+  },
+  {
+   "key": "#screen-computer",
+   "name": "Computer",
+   "setting": "Read on",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 604,
+   "frames": 36,
+   "watched": 145,
+   "read": 53.1,
+   "worst": 4.7,
+   "found": []
+  },
+  {
+   "key": "#screen-phone",
+   "name": "Phone",
+   "setting": "Read on",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 611,
+   "frames": 35,
+   "watched": 145,
+   "read": 55.3,
+   "worst": 3.7,
+   "found": []
+  },
+  {
+   "key": "#size-three",
+   "name": "Three candles",
+   "setting": "Order of",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 596,
+   "frames": 36,
+   "watched": 145,
+   "read": 56,
+   "worst": 5.3,
+   "found": []
+  },
+  {
+   "key": "#size-one",
+   "name": "One candle",
+   "setting": "Order of",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 647,
+   "frames": 36,
+   "watched": 145,
+   "read": 66.7,
+   "worst": 8,
+   "found": []
+  },
+  {
+   "key": "#order-email>form:1>footer:1>button.lf-symbol-action:2",
+   "name": "Reset",
+   "setting": "",
+   "tag": "button",
+   "type": "reset",
+   "kind": "",
+   "layout": "rail",
+   "ms": 643,
+   "frames": 36,
+   "watched": 145,
+   "read": 71.1,
+   "worst": 7.9,
+   "found": []
+  },
+  {
+   "key": "#order-email>form:1>footer:1>button.lf-btn:1",
+   "name": "Use this email",
+   "setting": "",
+   "tag": "button",
+   "type": "submit",
+   "kind": "submit",
+   "layout": "rail",
+   "ms": 623,
+   "frames": 35,
+   "watched": 145,
+   "read": 58.5,
+   "worst": 4.4,
+   "found": []
+  }
+ ],
+ "seconds": 25.2,
+ "perControl": 717
+}

@@ -1,0 +1,864 @@
+{
+ "page": "made-set-up-steps.chromium.mouse.desktop",
+ "route": "mouse",
+ "engine": "chromium",
+ "size": {
+  "width": 1440,
+  "height": 900
+ },
+ "elements": 201,
+ "frames": 0,
+ "holds": true,
+ "controls": 41,
+ "acts": [
+  {
+   "key": "#show-bar",
+   "name": "Progress bar",
+   "setting": "How the steps are shown",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1150,
+   "frames": 63,
+   "watched": 159,
+   "read": 90.7,
+   "worst": 4.6,
+   "found": []
+  },
+  {
+   "key": "#set-show>button.lf-symbol-action:1",
+   "name": "Preview Progress bar",
+   "setting": "How the steps are shown",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1975,
+   "frames": 77,
+   "watched": 159,
+   "read": 120.6,
+   "worst": 6.6,
+   "found": []
+  },
+  {
+   "key": "#show-row",
+   "name": "Numbered row",
+   "setting": "How the steps are shown",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1147,
+   "frames": 63,
+   "watched": 159,
+   "read": 116.8,
+   "worst": 8.3,
+   "found": []
+  },
+  {
+   "key": "#set-show>button.lf-symbol-action:2",
+   "name": "Preview Numbered row",
+   "setting": "How the steps are shown",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1723,
+   "frames": 103,
+   "watched": 150,
+   "read": 145.1,
+   "worst": 5.7,
+   "found": []
+  },
+  {
+   "key": "#show-side",
+   "name": "Side list",
+   "setting": "How the steps are shown",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1080,
+   "frames": 60,
+   "watched": 150,
+   "read": 98.8,
+   "worst": 12.3,
+   "found": []
+  },
+  {
+   "key": "#set-show>button.lf-symbol-action:3",
+   "name": "Preview Side list",
+   "setting": "How the steps are shown",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1777,
+   "frames": 105,
+   "watched": 150,
+   "read": 150.8,
+   "worst": 4.9,
+   "found": []
+  },
+  {
+   "key": "#show-page",
+   "name": "One page",
+   "setting": "How the steps are shown",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1100,
+   "frames": 65,
+   "watched": 152,
+   "read": 90.6,
+   "worst": 8,
+   "found": []
+  },
+  {
+   "key": "#set-show>button.lf-symbol-action:4",
+   "name": "Preview One page",
+   "setting": "How the steps are shown",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1726,
+   "frames": 104,
+   "watched": 149,
+   "read": 143.6,
+   "worst": 5.6,
+   "found": []
+  },
+  {
+   "key": "#back-none",
+   "name": "Not allowed",
+   "setting": "Going back",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1081,
+   "frames": 64,
+   "watched": 151,
+   "read": 85,
+   "worst": 4.5,
+   "found": []
+  },
+  {
+   "key": "#set-back>button.lf-symbol-action:1",
+   "name": "Preview Not allowed",
+   "setting": "Going back",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 2012,
+   "frames": 105,
+   "watched": 156,
+   "read": 164.2,
+   "worst": 8.3,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "left",
+     "press": [
+      884,
+      1056
+     ],
+     "from": 1771,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      716,
+      380,
+      384,
+      232.5
+     ],
+     "asked": true,
+     "share": 0.11,
+     "says": "something came to cover the preview",
+     "picture": "made-set-up-steps.chromium.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#back-one",
+   "name": "One step at a time",
+   "setting": "Going back",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1078,
+   "frames": 65,
+   "watched": 149,
+   "read": 81.2,
+   "worst": 3.8,
+   "found": []
+  },
+  {
+   "key": "#set-back>button.lf-symbol-action:2",
+   "name": "Preview One step at a time",
+   "setting": "Going back",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1796,
+   "frames": 96,
+   "watched": 156,
+   "read": 128.1,
+   "worst": 6.8,
+   "found": []
+  },
+  {
+   "key": "#back-any",
+   "name": "To any finished step",
+   "setting": "Going back",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1063,
+   "frames": 63,
+   "watched": 151,
+   "read": 82,
+   "worst": 6.3,
+   "found": []
+  },
+  {
+   "key": "#set-back>button.lf-symbol-action:3",
+   "name": "Preview To any finished step",
+   "setting": "Going back",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1713,
+   "frames": 103,
+   "watched": 149,
+   "read": 150,
+   "worst": 6.3,
+   "found": []
+  },
+  {
+   "key": "#skip-label-1",
+   "name": "Your details",
+   "setting": "Steps people can skip",
+   "tag": "label",
+   "type": "checkbox",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1109,
+   "frames": 65,
+   "watched": 149,
+   "read": 85.5,
+   "worst": 5.5,
+   "found": []
+  },
+  {
+   "key": "#skip-label-2",
+   "name": "Your business",
+   "setting": "Steps people can skip",
+   "tag": "label",
+   "type": "checkbox",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1084,
+   "frames": 62,
+   "watched": 149,
+   "read": 81.4,
+   "worst": 3.9,
+   "found": []
+  },
+  {
+   "key": "#skip-label-3",
+   "name": "Invite your team",
+   "setting": "Steps people can skip",
+   "tag": "label",
+   "type": "checkbox",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1106,
+   "frames": 62,
+   "watched": 149,
+   "read": 92.9,
+   "worst": 5.9,
+   "found": []
+  },
+  {
+   "key": "#skip-label-4",
+   "name": "Choose a plan",
+   "setting": "Steps people can skip",
+   "tag": "label",
+   "type": "checkbox",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1089,
+   "frames": 62,
+   "watched": 150,
+   "read": 93.9,
+   "worst": 5.1,
+   "found": []
+  },
+  {
+   "key": "#name-1",
+   "name": "Step 1",
+   "setting": "Step names (type your real ones)",
+   "tag": "input",
+   "type": "text",
+   "kind": "",
+   "layout": "rail",
+   "ms": 2047,
+   "frames": 118,
+   "watched": 150,
+   "read": 163,
+   "worst": 4.6,
+   "found": [
+    {
+     "kind": "aim-lost",
+     "sure": true,
+     "phase": "after",
+     "press": [
+      884,
+      1067
+     ],
+     "from": 1395,
+     "until": null,
+     "by": [
+      0,
+      -45
+     ],
+     "on": "control Step 2",
+     "others": 22,
+     "most": 45,
+     "why": {
+      "inner": "0 → 45"
+     },
+     "box": [
+      1123,
+      695.5,
+      275,
+      38
+     ],
+     "says": "the pointer is no longer on what it pressed",
+     "picture": "made-set-up-steps.chromium.mouse.desktop-001-aim-lost.jpg",
+     "drew": [
+      0.5,
+      0.5
+     ]
+    }
+   ]
+  },
+  {
+   "key": "#name-2",
+   "name": "Step 2",
+   "setting": "Step names (type your real ones)",
+   "tag": "input",
+   "type": "text",
+   "kind": "",
+   "layout": "rail",
+   "ms": 2149,
+   "frames": 120,
+   "watched": 150,
+   "read": 198.5,
+   "worst": 15,
+   "found": []
+  },
+  {
+   "key": "#name-3",
+   "name": "Step 3",
+   "setting": "Step names (type your real ones)",
+   "tag": "input",
+   "type": "text",
+   "kind": "",
+   "layout": "rail",
+   "ms": 2180,
+   "frames": 119,
+   "watched": 150,
+   "read": 205.2,
+   "worst": 5.4,
+   "found": []
+  },
+  {
+   "key": "#name-4",
+   "name": "Step 4",
+   "setting": "Step names (type your real ones)",
+   "tag": "input",
+   "type": "text",
+   "kind": "",
+   "layout": "rail",
+   "ms": 2172,
+   "frames": 120,
+   "watched": 150,
+   "read": 213.4,
+   "worst": 8.2,
+   "found": []
+  },
+  {
+   "key": "#set-step>label:1",
+   "name": "1",
+   "setting": "Customer is on step",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1177,
+   "frames": 64,
+   "watched": 154,
+   "read": 107.6,
+   "worst": 6,
+   "found": []
+  },
+  {
+   "key": "#set-step>label:2",
+   "name": "2",
+   "setting": "Customer is on step",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1229,
+   "frames": 63,
+   "watched": 153,
+   "read": 111.5,
+   "worst": 6.2,
+   "found": []
+  },
+  {
+   "key": "#set-step>label:3",
+   "name": "3",
+   "setting": "Customer is on step",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1147,
+   "frames": 64,
+   "watched": 152,
+   "read": 106.1,
+   "worst": 5.6,
+   "found": []
+  },
+  {
+   "key": "#set-step>label:4",
+   "name": "4",
+   "setting": "Customer is on step",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1111,
+   "frames": 63,
+   "watched": 152,
+   "read": 99.5,
+   "worst": 6.2,
+   "found": []
+  },
+  {
+   "key": "#set-step>label:5",
+   "name": "Finished",
+   "setting": "Customer is on step",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1132,
+   "frames": 64,
+   "watched": 148,
+   "read": 108.5,
+   "worst": 5.7,
+   "found": []
+  },
+  {
+   "key": "#set-window>label:1",
+   "name": "Computer",
+   "setting": "Screen",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1028,
+   "frames": 62,
+   "watched": 141,
+   "read": 99.1,
+   "worst": 3.2,
+   "found": []
+  },
+  {
+   "key": "#set-window>label:2",
+   "name": "Phone",
+   "setting": "Screen",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1081,
+   "frames": 62,
+   "watched": 141,
+   "read": 98.4,
+   "worst": 5.6,
+   "found": []
+  },
+  {
+   "key": "#start-again",
+   "name": "Start again from step 1",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1082,
+   "frames": 64,
+   "watched": 151,
+   "read": 99.9,
+   "worst": 4.6,
+   "found": [
+    {
+     "kind": "aim-lost",
+     "sure": true,
+     "phase": "after",
+     "press": [
+      199,
+      371
+     ],
+     "from": 423,
+     "until": null,
+     "by": [
+      0,
+      101
+     ],
+     "on": "none",
+     "others": 0,
+     "most": 0,
+     "why": {},
+     "box": [
+      12,
+      781.5,
+      179,
+      35
+     ],
+     "says": "the pointer is no longer on what it pressed",
+     "picture": "made-set-up-steps.chromium.mouse.desktop-002-aim-lost.jpg",
+     "drew": [
+      24.96,
+      24.96
+     ]
+    }
+   ]
+  },
+  {
+   "key": "#f-name",
+   "name": "Full name",
+   "setting": "",
+   "tag": "input",
+   "type": "text",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1947,
+   "frames": 117,
+   "watched": 151,
+   "read": 208.5,
+   "worst": 5.7,
+   "found": []
+  },
+  {
+   "key": "#f-email",
+   "name": "Work email",
+   "setting": "",
+   "tag": "input",
+   "type": "text",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1946,
+   "frames": 117,
+   "watched": 151,
+   "read": 213.2,
+   "worst": 4.7,
+   "found": []
+  },
+  {
+   "key": "#go-skip",
+   "name": "Skip for now",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1111,
+   "frames": 64,
+   "watched": 155,
+   "read": 108.9,
+   "worst": 5.9,
+   "found": [
+    {
+     "kind": "aim-lost",
+     "sure": true,
+     "phase": "after",
+     "press": [
+      200,
+      383
+     ],
+     "from": 450,
+     "until": null,
+     "by": [
+      0,
+      46
+     ],
+     "on": "none",
+     "others": 0,
+     "most": 0,
+     "why": {},
+     "box": [
+      142,
+      559,
+      120.5,
+      42
+     ],
+     "says": "the pointer is no longer on what it pressed",
+     "picture": "made-set-up-steps.chromium.mouse.desktop-003-aim-lost.jpg",
+     "drew": [
+      13.5,
+      13.5
+     ]
+    }
+   ]
+  },
+  {
+   "key": "#step-item-1>span.words:2>button.step-link:1",
+   "name": "abYour details",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1135,
+   "frames": 64,
+   "watched": 155,
+   "read": 119,
+   "worst": 9.2,
+   "found": [
+    {
+     "kind": "aim-gone",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      203,
+      382
+     ],
+     "from": 477,
+     "until": null,
+     "name": "abYour details",
+     "why": {},
+     "says": "the control went as it was used",
+     "picture": "made-set-up-steps.chromium.mouse.desktop-004-aim-gone.jpg"
+    },
+    {
+     "kind": "focus-elsewhere",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      203,
+      382
+     ],
+     "from": 477,
+     "until": null,
+     "to": "abYour details",
+     "had": "Skip for now",
+     "says": "focus went somewhere else",
+     "picture": "made-set-up-steps.chromium.mouse.desktop-005-focus-elsewhere.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#go-on",
+   "name": "Continue",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1158,
+   "frames": 65,
+   "watched": 154,
+   "read": 138.2,
+   "worst": 9.2,
+   "found": [
+    {
+     "kind": "aim-lost",
+     "sure": true,
+     "phase": "after",
+     "press": [
+      209,
+      407
+     ],
+     "from": 496,
+     "until": null,
+     "by": [
+      0,
+      29
+     ],
+     "on": "none",
+     "others": 0,
+     "most": 0,
+     "why": {},
+     "box": [
+      267,
+      542,
+      96,
+      42
+     ],
+     "says": "the pointer is no longer on what it pressed",
+     "picture": "made-set-up-steps.chromium.mouse.desktop-006-aim-lost.jpg",
+     "drew": [
+      74.79,
+      74.79
+     ]
+    }
+   ]
+  },
+  {
+   "key": "#f-biz",
+   "name": "Business name",
+   "setting": "",
+   "tag": "input",
+   "type": "text",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1942,
+   "frames": 116,
+   "watched": 150,
+   "read": 209.3,
+   "worst": 4.8,
+   "found": []
+  },
+  {
+   "key": "#f-size",
+   "name": "People in the business",
+   "setting": "",
+   "tag": "input",
+   "type": "text",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1933,
+   "frames": 116,
+   "watched": 150,
+   "read": 194.8,
+   "worst": 4.8,
+   "found": []
+  },
+  {
+   "key": "#go-back",
+   "name": "Back",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1125,
+   "frames": 63,
+   "watched": 153,
+   "read": 124.8,
+   "worst": 7.3,
+   "found": [
+    {
+     "kind": "aim-gone",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      195,
+      381
+     ],
+     "from": 460,
+     "until": null,
+     "name": "Back",
+     "why": {},
+     "says": "the control went as it was used",
+     "picture": "made-set-up-steps.chromium.mouse.desktop-004-aim-gone.jpg"
+    },
+    {
+     "kind": "focus-elsewhere",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      195,
+      381
+     ],
+     "from": 460,
+     "until": null,
+     "to": "abYour details",
+     "had": "People in the business",
+     "says": "focus went somewhere else",
+     "picture": "made-set-up-steps.chromium.mouse.desktop-005-focus-elsewhere.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#step-item-2>span.words:2>button.step-link:1",
+   "name": "Yoabur business",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1115,
+   "frames": 62,
+   "watched": 153,
+   "read": 132.3,
+   "worst": 15.6,
+   "found": [
+    {
+     "kind": "aim-gone",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      202,
+      371
+     ],
+     "from": 455,
+     "until": null,
+     "name": "Yoabur business",
+     "why": {},
+     "says": "the control went as it was used",
+     "picture": "made-set-up-steps.chromium.mouse.desktop-004-aim-gone.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#choices>footer:1>button.lf-symbol-action:2",
+   "name": "Reset",
+   "setting": "",
+   "tag": "button",
+   "type": "reset",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1815,
+   "frames": 103,
+   "watched": 155,
+   "read": 226,
+   "worst": 12.3,
+   "found": []
+  },
+  {
+   "key": "#choices>footer:1>button.lf-btn:1",
+   "name": "Build this version",
+   "setting": "",
+   "tag": "button",
+   "type": "submit",
+   "kind": "submit",
+   "layout": "rail",
+   "ms": 1310,
+   "frames": 56,
+   "watched": 150,
+   "read": 153.3,
+   "worst": 24.8,
+   "found": []
+  }
+ ],
+ "seconds": 60.7,
+ "perControl": 1436
+}

@@ -1,0 +1,742 @@
+{
+ "page": "made-sign-up-errors.webkit.touch.phone",
+ "route": "touch",
+ "engine": "webkit",
+ "size": {
+  "width": 390,
+  "height": 844
+ },
+ "elements": 165,
+ "frames": 0,
+ "holds": false,
+ "controls": 24,
+ "acts": [
+  {
+   "key": "#when-typing",
+   "name": "While typing",
+   "setting": "Point out a mistake",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 708,
+   "frames": 24,
+   "watched": 118,
+   "read": 54,
+   "worst": 16,
+   "found": []
+  },
+  {
+   "key": "#when>button.lf-symbol-action:1",
+   "name": "Preview While typing",
+   "setting": "Point out a mistake",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 882,
+   "frames": 14,
+   "watched": 125,
+   "read": 29,
+   "worst": 10,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      18,
+      29
+     ],
+     "from": 521,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178,
+      374,
+      240
+     ],
+     "asked": true,
+     "share": 0.29,
+     "says": "something came to cover the preview",
+     "picture": "made-sign-up-errors.webkit.touch.phone-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#when-leaving",
+   "name": "On leaving the field",
+   "setting": "Point out a mistake",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 555,
+   "frames": 24,
+   "watched": 118,
+   "read": 37,
+   "worst": 7,
+   "found": []
+  },
+  {
+   "key": "#when>button.lf-symbol-action:2",
+   "name": "Preview On leaving the field",
+   "setting": "Point out a mistake",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 772,
+   "frames": 24,
+   "watched": 124,
+   "read": 59,
+   "worst": 26,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      7,
+      14
+     ],
+     "from": 443,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178,
+      374,
+      240
+     ],
+     "asked": true,
+     "share": 0.29,
+     "says": "something came to cover the preview",
+     "picture": "made-sign-up-errors.webkit.touch.phone-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#when-submit",
+   "name": "On Create account",
+   "setting": "Point out a mistake",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 498,
+   "frames": 22,
+   "watched": 117,
+   "read": 51,
+   "worst": 17,
+   "found": []
+  },
+  {
+   "key": "#when>button.lf-symbol-action:3",
+   "name": "Preview On Create account",
+   "setting": "Point out a mistake",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 879,
+   "frames": 26,
+   "watched": 123,
+   "read": 46,
+   "worst": 8,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      5,
+      10
+     ],
+     "from": 541,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178,
+      374,
+      240
+     ],
+     "asked": true,
+     "share": 0.29,
+     "says": "something came to cover the preview",
+     "picture": "made-sign-up-errors.webkit.touch.phone-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#help-rules",
+   "name": "Rules listed",
+   "setting": "Password help",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 475,
+   "frames": 22,
+   "watched": 116,
+   "read": 34,
+   "worst": 5,
+   "found": [
+    {
+     "kind": "jiggle",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      16,
+      18
+     ],
+     "from": 76,
+     "until": 142,
+     "for": 66,
+     "was": [
+      "33,481.5,324,34"
+     ],
+     "became": [
+      "33,340.5,324,34"
+     ],
+     "count": 17,
+     "where": [
+      "#when-typing",
+      "#when>button.lf-symbol-action:1",
+      "#when-leaving",
+      "#when>button.lf-symbol-action:2"
+     ],
+     "names": [
+      "While typing",
+      "Preview While typing",
+      "On leaving the field",
+      "Preview On leaving the field",
+      "On Create account",
+      "Preview On Create account"
+     ],
+     "box": [
+      33,
+      481.5,
+      324,
+      34
+     ],
+     "says": "a control moved and moved back",
+     "unseen": true,
+     "picture": "made-sign-up-errors.webkit.touch.phone-001-jiggle.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#help>button.lf-symbol-action:1",
+   "name": "Preview Rules listed",
+   "setting": "Password help",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 681,
+   "frames": 25,
+   "watched": 123,
+   "read": 28,
+   "worst": 4,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      7,
+      10
+     ],
+     "from": 364,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      284.5,
+      374,
+      133.5
+     ],
+     "asked": true,
+     "share": 0.22,
+     "says": "something came to cover the preview",
+     "picture": "made-sign-up-errors.webkit.touch.phone-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#help-bar",
+   "name": "Strength bar",
+   "setting": "Password help",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 536,
+   "frames": 17,
+   "watched": 132,
+   "read": 64,
+   "worst": 23,
+   "found": [
+    {
+     "kind": "jiggle",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      13,
+      15
+     ],
+     "from": 101,
+     "until": 200,
+     "for": 99,
+     "was": [
+      "33,481.5,324,34"
+     ],
+     "became": [
+      "33,340.5,324,34"
+     ],
+     "count": 17,
+     "where": [
+      "#when-typing",
+      "#when>button.lf-symbol-action:1",
+      "#when-leaving",
+      "#when>button.lf-symbol-action:2"
+     ],
+     "names": [
+      "While typing",
+      "Preview While typing",
+      "On leaving the field",
+      "Preview On leaving the field",
+      "On Create account",
+      "Preview On Create account"
+     ],
+     "box": [
+      33,
+      481.5,
+      324,
+      34
+     ],
+     "says": "a control moved and moved back",
+     "picture": "made-sign-up-errors.webkit.touch.phone-001-jiggle.jpg",
+     "drew": [
+      0,
+      0
+     ],
+     "unseen": true
+    }
+   ]
+  },
+  {
+   "key": "#help>button.lf-symbol-action:2",
+   "name": "Preview Strength bar",
+   "setting": "Password help",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 803,
+   "frames": 25,
+   "watched": 115,
+   "read": 37,
+   "worst": 13,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      5,
+      11
+     ],
+     "from": 411,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      284.5,
+      374,
+      133.5
+     ],
+     "asked": true,
+     "share": 0.22,
+     "says": "something came to cover the preview",
+     "picture": "made-sign-up-errors.webkit.touch.phone-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#help-both",
+   "name": "Both",
+   "setting": "Password help",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 581,
+   "frames": 17,
+   "watched": 132,
+   "read": 38,
+   "worst": 14,
+   "found": []
+  },
+  {
+   "key": "#help>button.lf-symbol-action:3",
+   "name": "Preview Both",
+   "setting": "Password help",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 748,
+   "frames": 25,
+   "watched": 139,
+   "read": 35,
+   "worst": 3,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      8,
+      15
+     ],
+     "from": 421,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      284.5,
+      374,
+      133.5
+     ],
+     "asked": true,
+     "share": 0.22,
+     "says": "something came to cover the preview",
+     "picture": "made-sign-up-errors.webkit.touch.phone-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#message-fix",
+   "name": "“Add a number”",
+   "setting": "Message",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 811,
+   "frames": 17,
+   "watched": 139,
+   "read": 26,
+   "worst": 7,
+   "found": []
+  },
+  {
+   "key": "#message>button.lf-symbol-action:1",
+   "name": "Preview “Add a number”",
+   "setting": "Message",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 694,
+   "frames": 25,
+   "watched": 139,
+   "read": 28,
+   "worst": 2,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      5,
+      8
+     ],
+     "from": 370,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      337,
+      374,
+      81
+     ],
+     "asked": true,
+     "share": 0.13,
+     "says": "something came to cover the preview",
+     "picture": "made-sign-up-errors.webkit.touch.phone-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#message-rule",
+   "name": "“Must have a number”",
+   "setting": "Message",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 500,
+   "frames": 19,
+   "watched": 132,
+   "read": 35,
+   "worst": 8,
+   "found": [
+    {
+     "kind": "jiggle",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      14,
+      16
+     ],
+     "from": 101,
+     "until": 166,
+     "for": 65,
+     "was": [
+      "33,264.5,324,34"
+     ],
+     "became": [
+      "33,175.5,324,34"
+     ],
+     "count": 17,
+     "where": [
+      "#when-typing",
+      "#when>button.lf-symbol-action:1",
+      "#when-leaving",
+      "#when>button.lf-symbol-action:2"
+     ],
+     "names": [
+      "While typing",
+      "Preview While typing",
+      "On leaving the field",
+      "Preview On leaving the field",
+      "On Create account",
+      "Preview On Create account"
+     ],
+     "box": [
+      33,
+      264.5,
+      324,
+      34
+     ],
+     "says": "a control moved and moved back",
+     "unseen": true,
+     "picture": "made-sign-up-errors.webkit.touch.phone-001-jiggle.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#message>button.lf-symbol-action:2",
+   "name": "Preview “Must have a number”",
+   "setting": "Message",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 643,
+   "frames": 25,
+   "watched": 139,
+   "read": 25,
+   "worst": 3,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      4,
+      7
+     ],
+     "from": 324,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      337,
+      374,
+      81
+     ],
+     "asked": true,
+     "share": 0.13,
+     "says": "something came to cover the preview",
+     "picture": "made-sign-up-errors.webkit.touch.phone-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#message-generic",
+   "name": "“Invalid password”",
+   "setting": "Message",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 558,
+   "frames": 22,
+   "watched": 132,
+   "read": 29,
+   "worst": 7,
+   "found": []
+  },
+  {
+   "key": "#message>button.lf-symbol-action:3",
+   "name": "Preview “Invalid password”",
+   "setting": "Message",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 746,
+   "frames": 27,
+   "watched": 139,
+   "read": 36,
+   "worst": 5,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      6,
+      9
+     ],
+     "from": 419,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      337,
+      374,
+      81
+     ],
+     "asked": true,
+     "share": 0.13,
+     "says": "something came to cover the preview",
+     "picture": "made-sign-up-errors.webkit.touch.phone-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#email",
+   "name": "Email",
+   "setting": "",
+   "tag": "input",
+   "type": "text",
+   "kind": "",
+   "layout": "rail",
+   "ms": 754,
+   "frames": 37,
+   "watched": 132,
+   "read": 58,
+   "worst": 6,
+   "found": []
+  },
+  {
+   "key": "#password",
+   "name": "Password",
+   "setting": "",
+   "tag": "input",
+   "type": "password",
+   "kind": "",
+   "layout": "rail",
+   "ms": 801,
+   "frames": 37,
+   "watched": 133,
+   "read": 56,
+   "worst": 6,
+   "found": []
+  },
+  {
+   "key": "#create",
+   "name": "Create account",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 531,
+   "frames": 13,
+   "watched": 134,
+   "read": 24,
+   "worst": 7,
+   "found": [
+    {
+     "kind": "focus-elsewhere",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      10,
+      13
+     ],
+     "from": 73,
+     "until": null,
+     "to": "Email",
+     "had": "Password",
+     "says": "focus went somewhere else",
+     "picture": "made-sign-up-errors.webkit.touch.phone-002-focus-elsewhere.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#clear",
+   "name": "Clear and start again",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 657,
+   "frames": 21,
+   "watched": 135,
+   "read": 40,
+   "worst": 6,
+   "found": []
+  },
+  {
+   "key": "#password-step>form:1>footer:1>button.lf-symbol-action:2",
+   "name": "Reset",
+   "setting": "",
+   "tag": "button",
+   "type": "reset",
+   "kind": "",
+   "layout": "rail",
+   "ms": 449,
+   "frames": 23,
+   "watched": 133,
+   "read": 45,
+   "worst": 10,
+   "found": []
+  },
+  {
+   "key": "#password-step>form:1>footer:1>button.lf-btn:1",
+   "name": "Build this version",
+   "setting": "",
+   "tag": "button",
+   "type": "submit",
+   "kind": "submit",
+   "layout": "rail",
+   "ms": 483,
+   "frames": 20,
+   "watched": 117,
+   "read": 35,
+   "worst": 9,
+   "found": []
+  }
+ ],
+ "seconds": 20.3,
+ "perControl": 656
+}

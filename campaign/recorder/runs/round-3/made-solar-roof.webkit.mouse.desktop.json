@@ -1,0 +1,1936 @@
+{
+ "page": "made-solar-roof.webkit.mouse.desktop",
+ "route": "mouse",
+ "engine": "webkit",
+ "size": {
+  "width": 1440,
+  "height": 900
+ },
+ "elements": 294,
+ "frames": 0,
+ "holds": true,
+ "controls": 75,
+ "acts": [
+  {
+   "key": "#panels",
+   "name": "Number of panels",
+   "setting": "",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "",
+   "ms": 2740,
+   "frames": 114,
+   "watched": 223,
+   "read": 268,
+   "worst": 17,
+   "found": []
+  },
+  {
+   "key": "#turn-portrait",
+   "name": "Upright",
+   "setting": "Which way up",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "",
+   "ms": 1036,
+   "frames": 62,
+   "watched": 223,
+   "read": 102,
+   "worst": 3,
+   "found": []
+  },
+  {
+   "key": "#turn-landscape",
+   "name": "Sideways",
+   "setting": "Which way up",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "",
+   "ms": 1297,
+   "frames": 57,
+   "watched": 227,
+   "read": 112,
+   "worst": 14,
+   "found": [
+    {
+     "kind": "others-move",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      202,
+      384
+     ],
+     "from": 624,
+     "until": null,
+     "count": 6,
+     "most": 100,
+     "mates": 0,
+     "names": [
+      "Row 1 from the ridge, spot 1 from the left: 438 kWh a year",
+      "Row 1 from the ridge, spot 2 from the left: 432 kWh a year",
+      "Row 2 from the ridge, spot 1 from the left: 438 kWh a year",
+      "Row 2 from the ridge, spot 2 from the left: 434 kWh a year",
+      "Row 2 from the ridge, spot 3 from the left: 436 kWh a year"
+     ],
+     "below": false,
+     "why": {},
+     "box": [
+      182.5,
+      285.5,
+      74.5,
+      46
+     ],
+     "says": "other controls moved",
+     "picture": "made-solar-roof.webkit.mouse.desktop-000-others-move.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#sunniest",
+   "name": "Use the sunniest spots",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "",
+   "ms": 1022,
+   "frames": 61,
+   "watched": 221,
+   "read": 95,
+   "worst": 3,
+   "found": []
+  },
+  {
+   "key": "#spot-1-1",
+   "name": "Row 1 from the ridge, spot 1 from the left: 438 kWh a year",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "",
+   "ms": 1181,
+   "frames": 59,
+   "watched": 221,
+   "read": 111,
+   "worst": 15,
+   "found": []
+  },
+  {
+   "key": "#spot-1-2",
+   "name": "Row 1 from the ridge, spot 2 from the left: 432 kWh a year",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "",
+   "ms": 1158,
+   "frames": 59,
+   "watched": 221,
+   "read": 91,
+   "worst": 11,
+   "found": []
+  },
+  {
+   "key": "#spot-2-1",
+   "name": "Row 2 from the ridge, spot 1 from the left: 438 kWh a year",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "",
+   "ms": 1165,
+   "frames": 60,
+   "watched": 221,
+   "read": 113,
+   "worst": 18,
+   "found": []
+  },
+  {
+   "key": "#spot-2-2",
+   "name": "Row 2 from the ridge, spot 2 from the left: 434 kWh a year",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "",
+   "ms": 1162,
+   "frames": 60,
+   "watched": 221,
+   "read": 107,
+   "worst": 25,
+   "found": []
+  },
+  {
+   "key": "#spot-2-3",
+   "name": "Row 2 from the ridge, spot 3 from the left: 436 kWh a year",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "",
+   "ms": 1166,
+   "frames": 62,
+   "watched": 221,
+   "read": 101,
+   "worst": 11,
+   "found": []
+  },
+  {
+   "key": "#spot-2-4",
+   "name": "Row 2 from the ridge, spot 4 from the left: 439 kWh a year",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "",
+   "ms": 1173,
+   "frames": 60,
+   "watched": 221,
+   "read": 101,
+   "worst": 15,
+   "found": []
+  },
+  {
+   "key": "#spot-3-1",
+   "name": "Row 3 from the ridge, spot 1 from the left: 437 kWh a year",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "",
+   "ms": 1163,
+   "frames": 58,
+   "watched": 221,
+   "read": 104,
+   "worst": 11,
+   "found": []
+  },
+  {
+   "key": "#spot-3-2",
+   "name": "Row 3 from the ridge, spot 2 from the left: 438 kWh a year",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "",
+   "ms": 1130,
+   "frames": 58,
+   "watched": 219,
+   "read": 107,
+   "worst": 17,
+   "found": []
+  },
+  {
+   "key": "#spot-3-3",
+   "name": "Row 3 from the ridge, spot 3 from the left: 439 kWh a year",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "",
+   "ms": 1164,
+   "frames": 59,
+   "watched": 219,
+   "read": 121,
+   "worst": 16,
+   "found": []
+  },
+  {
+   "key": "#spot-3-4",
+   "name": "Row 3 from the ridge, spot 4 from the left: 439 kWh a year",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "",
+   "ms": 1250,
+   "frames": 60,
+   "watched": 221,
+   "read": 112,
+   "worst": 15,
+   "found": []
+  },
+  {
+   "key": "#month",
+   "name": "Chimney’s shadow in",
+   "setting": "",
+   "tag": "select",
+   "type": "select-one",
+   "kind": "",
+   "layout": "",
+   "ms": 1443,
+   "frames": 74,
+   "watched": 221,
+   "read": 128,
+   "worst": 15,
+   "found": []
+  },
+  {
+   "key": "#hour",
+   "name": "at",
+   "setting": "",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "",
+   "ms": 2729,
+   "frames": 113,
+   "watched": 221,
+   "read": 275,
+   "worst": 28,
+   "found": []
+  },
+  {
+   "key": "#battery-0",
+   "name": "Nonebuy 2,470",
+   "setting": "Battery size",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "",
+   "ms": 1041,
+   "frames": 62,
+   "watched": 221,
+   "read": 110,
+   "worst": 5,
+   "found": []
+  },
+  {
+   "key": "#battery-5",
+   "name": "5 kWhbuy 1,400",
+   "setting": "Battery size",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "",
+   "ms": 1130,
+   "frames": 60,
+   "watched": 221,
+   "read": 114,
+   "worst": 14,
+   "found": []
+  },
+  {
+   "key": "#battery-10",
+   "name": "10 kWhbuy 1,080",
+   "setting": "Battery size",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "",
+   "ms": 1128,
+   "frames": 61,
+   "watched": 221,
+   "read": 99,
+   "worst": 13,
+   "found": []
+  },
+  {
+   "key": "#battery-15",
+   "name": "15 kWhbuy 1,040",
+   "setting": "Battery size",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "",
+   "ms": 1245,
+   "frames": 58,
+   "watched": 221,
+   "read": 117,
+   "worst": 21,
+   "found": []
+  },
+  {
+   "key": "#place",
+   "name": "Nearest place for sunshine",
+   "setting": "",
+   "tag": "select",
+   "type": "select-one",
+   "kind": "",
+   "layout": "",
+   "ms": 1431,
+   "frames": 75,
+   "watched": 221,
+   "read": 146,
+   "worst": 19,
+   "found": []
+  },
+  {
+   "key": "#use",
+   "name": "Electricity you use in a year, kWh",
+   "setting": "",
+   "tag": "input",
+   "type": "number",
+   "kind": "",
+   "layout": "",
+   "ms": 2160,
+   "frames": 113,
+   "watched": 221,
+   "read": 223,
+   "worst": 14,
+   "found": []
+  },
+  {
+   "key": "#heating-plain",
+   "name": "No heating or cooling",
+   "setting": "Runs on electricity",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "",
+   "ms": 1045,
+   "frames": 62,
+   "watched": 221,
+   "read": 114,
+   "worst": 5,
+   "found": []
+  },
+  {
+   "key": "#heating-heat",
+   "name": "Heating",
+   "setting": "Runs on electricity",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "",
+   "ms": 1180,
+   "frames": 58,
+   "watched": 221,
+   "read": 131,
+   "worst": 15,
+   "found": []
+  },
+  {
+   "key": "#heating-cool",
+   "name": "Air conditioning",
+   "setting": "Runs on electricity",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "",
+   "ms": 1149,
+   "frames": 59,
+   "watched": 219,
+   "read": 142,
+   "worst": 18,
+   "found": []
+  },
+  {
+   "key": "#pattern-out",
+   "name": "Mostly out",
+   "setting": "On weekdays you’re",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "",
+   "ms": 1038,
+   "frames": 59,
+   "watched": 219,
+   "read": 130,
+   "worst": 7,
+   "found": []
+  },
+  {
+   "key": "#pattern-home",
+   "name": "Mostly home",
+   "setting": "On weekdays you’re",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "",
+   "ms": 1171,
+   "frames": 59,
+   "watched": 219,
+   "read": 129,
+   "worst": 13,
+   "found": []
+  },
+  {
+   "key": "#bills>summary:1",
+   "name": "Enter your monthly bills instead",
+   "setting": "",
+   "tag": "summary",
+   "type": "",
+   "kind": "",
+   "layout": "",
+   "ms": 1862,
+   "frames": 98,
+   "watched": 219,
+   "read": 256,
+   "worst": 19,
+   "found": []
+  },
+  {
+   "key": "#bill-1",
+   "name": "Jan",
+   "setting": "",
+   "tag": "input",
+   "type": "number",
+   "kind": "",
+   "layout": "",
+   "ms": 2172,
+   "frames": 119,
+   "watched": 219,
+   "read": 258,
+   "worst": 18,
+   "found": []
+  },
+  {
+   "key": "#bill-2",
+   "name": "Feb",
+   "setting": "",
+   "tag": "input",
+   "type": "number",
+   "kind": "",
+   "layout": "",
+   "ms": 2144,
+   "frames": 113,
+   "watched": 219,
+   "read": 257,
+   "worst": 25,
+   "found": []
+  },
+  {
+   "key": "#bill-3",
+   "name": "Mar",
+   "setting": "",
+   "tag": "input",
+   "type": "number",
+   "kind": "",
+   "layout": "",
+   "ms": 2113,
+   "frames": 116,
+   "watched": 219,
+   "read": 247,
+   "worst": 12,
+   "found": []
+  },
+  {
+   "key": "#bill-4",
+   "name": "Apr",
+   "setting": "",
+   "tag": "input",
+   "type": "number",
+   "kind": "",
+   "layout": "",
+   "ms": 2143,
+   "frames": 113,
+   "watched": 219,
+   "read": 242,
+   "worst": 14,
+   "found": []
+  },
+  {
+   "key": "#bill-5",
+   "name": "May",
+   "setting": "",
+   "tag": "input",
+   "type": "number",
+   "kind": "",
+   "layout": "",
+   "ms": 2097,
+   "frames": 115,
+   "watched": 219,
+   "read": 222,
+   "worst": 15,
+   "found": []
+  },
+  {
+   "key": "#bill-6",
+   "name": "Jun",
+   "setting": "",
+   "tag": "input",
+   "type": "number",
+   "kind": "",
+   "layout": "",
+   "ms": 2112,
+   "frames": 113,
+   "watched": 219,
+   "read": 258,
+   "worst": 12,
+   "found": []
+  },
+  {
+   "key": "#bill-7",
+   "name": "Jul",
+   "setting": "",
+   "tag": "input",
+   "type": "number",
+   "kind": "",
+   "layout": "",
+   "ms": 2079,
+   "frames": 116,
+   "watched": 219,
+   "read": 235,
+   "worst": 12,
+   "found": []
+  },
+  {
+   "key": "#bill-8",
+   "name": "Aug",
+   "setting": "",
+   "tag": "input",
+   "type": "number",
+   "kind": "",
+   "layout": "",
+   "ms": 2095,
+   "frames": 116,
+   "watched": 221,
+   "read": 222,
+   "worst": 11,
+   "found": []
+  },
+  {
+   "key": "#bill-9",
+   "name": "Sep",
+   "setting": "",
+   "tag": "input",
+   "type": "number",
+   "kind": "",
+   "layout": "",
+   "ms": 2096,
+   "frames": 118,
+   "watched": 221,
+   "read": 206,
+   "worst": 11,
+   "found": []
+  },
+  {
+   "key": "#bill-10",
+   "name": "Oct",
+   "setting": "",
+   "tag": "input",
+   "type": "number",
+   "kind": "",
+   "layout": "",
+   "ms": 2062,
+   "frames": 117,
+   "watched": 221,
+   "read": 184,
+   "worst": 12,
+   "found": []
+  },
+  {
+   "key": "#bill-11",
+   "name": "Nov",
+   "setting": "",
+   "tag": "input",
+   "type": "number",
+   "kind": "",
+   "layout": "",
+   "ms": 2133,
+   "frames": 115,
+   "watched": 221,
+   "read": 220,
+   "worst": 12,
+   "found": []
+  },
+  {
+   "key": "#bill-12",
+   "name": "Dec",
+   "setting": "",
+   "tag": "input",
+   "type": "number",
+   "kind": "",
+   "layout": "",
+   "ms": 2163,
+   "frames": 115,
+   "watched": 221,
+   "read": 229,
+   "worst": 10,
+   "found": []
+  },
+  {
+   "key": "#roof-facts>summary:1",
+   "name": "Roof and chimney 9.0 × 5.0 m, 35° steep, facing 20° west of ",
+   "setting": "",
+   "tag": "summary",
+   "type": "",
+   "kind": "",
+   "layout": "",
+   "ms": 1805,
+   "frames": 103,
+   "watched": 221,
+   "read": 190,
+   "worst": 6,
+   "found": []
+  },
+  {
+   "key": "#width",
+   "name": "Along the gutter, 9.0 m (29.5 ft)",
+   "setting": "",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "",
+   "ms": 2760,
+   "frames": 117,
+   "watched": 228,
+   "read": 253,
+   "worst": 19,
+   "found": [
+    {
+     "kind": "words",
+     "sure": true,
+     "phase": "held",
+     "press": [
+      889,
+      1970
+     ],
+     "from": 1191,
+     "until": 1369,
+     "for": 178,
+     "was": [
+      "403"
+     ],
+     "became": [
+      "406"
+     ],
+     "count": 1,
+     "where": [
+      "#spot-1-2"
+     ],
+     "names": [
+      "Row 1 from the ridge, spot 2 from the left: 400 kWh a year"
+     ],
+     "box": [
+      229,
+      173,
+      51.5,
+      31
+     ],
+     "says": "words or a part changed and changed back",
+     "picture": "made-solar-roof.webkit.mouse.desktop-001-words.jpg",
+     "drew": [
+      8.19,
+      10.01
+     ]
+    },
+    {
+     "kind": "words",
+     "sure": true,
+     "phase": "held",
+     "press": [
+      889,
+      1970
+     ],
+     "from": 1191,
+     "until": 1835,
+     "for": 644,
+     "was": [
+      "407"
+     ],
+     "became": [
+      "406"
+     ],
+     "count": 1,
+     "where": [
+      "#spot-2-3"
+     ],
+     "names": [
+      "Row 2 from the ridge, spot 3 from the left: 407 kWh a year"
+     ],
+     "box": [
+      281,
+      205,
+      51.5,
+      31
+     ],
+     "says": "words or a part changed and changed back",
+     "picture": "made-solar-roof.webkit.mouse.desktop-001-words.jpg",
+     "drew": [
+      15.48,
+      14.66
+     ]
+    },
+    {
+     "kind": "preview-plays",
+     "sure": false,
+     "phase": "held",
+     "press": [
+      889,
+      1970
+     ],
+     "from": 1191,
+     "until": 1369,
+     "for": 178,
+     "was": [
+      "Over the year, the chimney costs these panels about 15 kWh, or under 1% of what they’d make."
+     ],
+     "became": [
+      "Over the year, the chimney costs these panels about 13 kWh, or under 1% of what they’d make."
+     ],
+     "count": 1,
+     "where": [
+      "#shade-words"
+     ],
+     "names": [],
+     "box": [
+      124,
+      367.5,
+      418,
+      38.5
+     ],
+     "says": "the preview changed and changed back after the press",
+     "picture": "made-solar-roof.webkit.mouse.desktop-002-preview-plays.jpg",
+     "drew": [
+      18.43,
+      14.13
+     ]
+    },
+    {
+     "kind": "words",
+     "sure": true,
+     "phase": "held",
+     "press": [
+      889,
+      1970
+     ],
+     "from": 1520,
+     "until": 1680,
+     "for": 160,
+     "was": [
+      "405",
+      "404"
+     ],
+     "became": [
+      "406",
+      "401"
+     ],
+     "count": 2,
+     "where": [
+      "#spot-2-2",
+      "#spot-1-5"
+     ],
+     "names": [
+      "Row 2 from the ridge, spot 2 from the left: 405 kWh a year",
+      "Row 1 from the ridge, spot 5 from the left: 406 kWh a year"
+     ],
+     "box": [
+      229,
+      205,
+      51.5,
+      31
+     ],
+     "says": "words or a part changed and changed back",
+     "picture": "made-solar-roof.webkit.mouse.desktop-001-words.jpg",
+     "drew": [
+      13.64,
+      13.47
+     ]
+    },
+    {
+     "kind": "others-move",
+     "sure": false,
+     "phase": "held",
+     "press": [
+      889,
+      1970
+     ],
+     "from": 1191,
+     "until": null,
+     "count": 20,
+     "most": 75,
+     "mates": 0,
+     "names": [
+      "Row 1 from the ridge, spot 1 from the left: 408 kWh a year",
+      "Row 1 from the ridge, spot 2 from the left: 400 kWh a year",
+      "Row 2 from the ridge, spot 1 from the left: 407 kWh a year",
+      "Row 2 from the ridge, spot 2 from the left: 405 kWh a year",
+      "Row 2 from the ridge, spot 3 from the left: 407 kWh a year"
+     ],
+     "below": false,
+     "why": {},
+     "box": [
+      176.5,
+      173,
+      51.5,
+      31
+     ],
+     "says": "other controls moved",
+     "picture": "made-solar-roof.webkit.mouse.desktop-003-others-move.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#spot-1-5",
+   "name": "Row 1 from the ridge, spot 5 from the left: 406 kWh a year",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "",
+   "ms": 1178,
+   "frames": 57,
+   "watched": 227,
+   "read": 105,
+   "worst": 15,
+   "found": []
+  },
+  {
+   "key": "#spot-2-5",
+   "name": "Row 2 from the ridge, spot 5 from the left: 409 kWh a year",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "",
+   "ms": 1194,
+   "frames": 61,
+   "watched": 225,
+   "read": 110,
+   "worst": 18,
+   "found": []
+  },
+  {
+   "key": "#spot-3-5",
+   "name": "Row 3 from the ridge, spot 5 from the left: 409 kWh a year",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "",
+   "ms": 1161,
+   "frames": 61,
+   "watched": 225,
+   "read": 115,
+   "worst": 16,
+   "found": []
+  },
+  {
+   "key": "#spot-1-6",
+   "name": "Row 1 from the ridge, spot 6 from the left: 408 kWh a year",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "",
+   "ms": 1138,
+   "frames": 60,
+   "watched": 225,
+   "read": 97,
+   "worst": 10,
+   "found": []
+  },
+  {
+   "key": "#spot-2-6",
+   "name": "Row 2 from the ridge, spot 6 from the left: 409 kWh a year",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "",
+   "ms": 1153,
+   "frames": 61,
+   "watched": 227,
+   "read": 107,
+   "worst": 11,
+   "found": []
+  },
+  {
+   "key": "#spot-3-6",
+   "name": "Row 3 from the ridge, spot 6 from the left: 409 kWh a year",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "",
+   "ms": 1184,
+   "frames": 61,
+   "watched": 227,
+   "read": 113,
+   "worst": 11,
+   "found": []
+  },
+  {
+   "key": "#slope",
+   "name": "Gutter to ridge, up the slope, 5.0 m (16.4 ft)",
+   "setting": "",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "",
+   "ms": 2734,
+   "frames": 115,
+   "watched": 241,
+   "read": 262,
+   "worst": 19,
+   "found": [
+    {
+     "kind": "words",
+     "sure": true,
+     "phase": "held",
+     "press": [
+      905,
+      2040
+     ],
+     "from": 1213,
+     "until": 1906,
+     "for": 693,
+     "was": [
+      "405"
+     ],
+     "became": [
+      "403"
+     ],
+     "count": 1,
+     "where": [
+      "#spot-2-2"
+     ],
+     "names": [
+      "Row 2 from the ridge, spot 2 from the left: 405 kWh a year"
+     ],
+     "box": [
+      229,
+      207.5,
+      51.5,
+      32
+     ],
+     "says": "words or a part changed and changed back",
+     "picture": "made-solar-roof.webkit.mouse.desktop-001-words.jpg",
+     "drew": [
+      8.81,
+      11.11
+     ]
+    },
+    {
+     "kind": "words",
+     "sure": true,
+     "phase": "held",
+     "press": [
+      905,
+      2040
+     ],
+     "from": 1213,
+     "until": 1574,
+     "for": 361,
+     "was": [
+      "408"
+     ],
+     "became": [
+      "407"
+     ],
+     "count": 1,
+     "where": [
+      "#spot-3-1"
+     ],
+     "names": [
+      "Row 3 from the ridge, spot 1 from the left: 408 kWh a year"
+     ],
+     "box": [
+      176.5,
+      239.5,
+      51.5,
+      32
+     ],
+     "says": "words or a part changed and changed back",
+     "picture": "made-solar-roof.webkit.mouse.desktop-001-words.jpg",
+     "drew": [
+      9.08,
+      13.82
+     ]
+    },
+    {
+     "kind": "words",
+     "sure": true,
+     "phase": "held",
+     "press": [
+      905,
+      2040
+     ],
+     "from": 1213,
+     "until": 1751,
+     "for": 538,
+     "was": [
+      "13 panels (5.7 kW), sideways: row 1 from the ridge, spots 1, 2, 5, 6; row 2 from the ridge, spots 1, 2, 3, 5, 6; row 3 from the ridge, spots"
+     ],
+     "became": [
+      "13 panels (5.7 kW), sideways: row 1 from the ridge, spots 1, 2, 5, 6; row 2 from the ridge, spots 1, 2, 5, 6; row 3 from the ridge, spots 1,"
+     ],
+     "count": 1,
+     "where": [
+      "#summary"
+     ],
+     "names": [],
+     "box": [
+      1016,
+      928,
+      300,
+      142
+     ],
+     "says": "words or a part changed and changed back",
+     "picture": "made-solar-roof.webkit.mouse.desktop-001-words.jpg"
+    },
+    {
+     "kind": "words",
+     "sure": true,
+     "phase": "held",
+     "press": [
+      905,
+      2040
+     ],
+     "from": 1391,
+     "until": 1906,
+     "for": 515,
+     "was": [
+      "407"
+     ],
+     "became": [
+      "406"
+     ],
+     "count": 1,
+     "where": [
+      "#spot-2-5"
+     ],
+     "names": [
+      "Row 2 from the ridge, spot 5 from the left: 407 kWh a year"
+     ],
+     "box": [
+      385.5,
+      207.5,
+      51.5,
+      32
+     ],
+     "says": "words or a part changed and changed back",
+     "picture": "made-solar-roof.webkit.mouse.desktop-001-words.jpg",
+     "drew": [
+      10.16,
+      11.8
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "held",
+     "press": [
+      905,
+      2040
+     ],
+     "from": 1391,
+     "until": 1574,
+     "for": 183,
+     "was": [
+      "rgb(255, 255, 255)|rgba(0, 0, 0, 0)|rgba(255, 255, 255, 0.627)|none|none||"
+     ],
+     "became": [
+      "rgb(255, 255, 255)|rgba(0, 0, 0, 0)|rgb(109, 134, 179)|none|none||"
+     ],
+     "count": 1,
+     "where": [
+      "#spot-4-3"
+     ],
+     "names": [],
+     "box": [
+      281,
+      264.5,
+      51.5,
+      31.5
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-solar-roof.webkit.mouse.desktop-004-paint.jpg",
+     "drew": [
+      17.91,
+      7.18
+     ]
+    },
+    {
+     "kind": "words",
+     "sure": true,
+     "phase": "held",
+     "press": [
+      905,
+      2040
+     ],
+     "from": 1751,
+     "until": 1906,
+     "for": 155,
+     "was": [
+      "400"
+     ],
+     "became": [
+      "399"
+     ],
+     "count": 1,
+     "where": [
+      "#spot-3-2"
+     ],
+     "names": [
+      "Row 3 from the ridge, spot 2 from the left: 400 kWh a year"
+     ],
+     "box": [
+      229,
+      239.5,
+      51.5,
+      32
+     ],
+     "says": "words or a part changed and changed back",
+     "picture": "made-solar-roof.webkit.mouse.desktop-001-words.jpg",
+     "drew": [
+      12.12,
+      14.99
+     ]
+    },
+    {
+     "kind": "others-move",
+     "sure": false,
+     "phase": "held",
+     "press": [
+      905,
+      2040
+     ],
+     "from": 1213,
+     "until": null,
+     "count": 34,
+     "most": 71,
+     "mates": 0,
+     "names": [
+      "Row 1 from the ridge, spot 1 from the left: 409 kWh a year",
+      "Row 1 from the ridge, spot 2 from the left: 409 kWh a year",
+      "Row 2 from the ridge, spot 1 from the left: 408 kWh a year",
+      "Row 2 from the ridge, spot 2 from the left: 405 kWh a year",
+      "Row 2 from the ridge, spot 3 from the left: 358 kWh a year"
+     ],
+     "below": false,
+     "why": {},
+     "box": [
+      176.5,
+      175,
+      51.5,
+      32
+     ],
+     "says": "other controls moved",
+     "picture": "made-solar-roof.webkit.mouse.desktop-003-others-move.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#spot-1-3",
+   "name": "Row 1 from the ridge, spot 3 from the left: 409 kWh a year",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "",
+   "ms": 1184,
+   "frames": 62,
+   "watched": 237,
+   "read": 109,
+   "worst": 12,
+   "found": []
+  },
+  {
+   "key": "#spot-1-4",
+   "name": "Row 1 from the ridge, spot 4 from the left: 409 kWh a year",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "",
+   "ms": 1145,
+   "frames": 59,
+   "watched": 237,
+   "read": 100,
+   "worst": 13,
+   "found": []
+  },
+  {
+   "key": "#spot-4-1",
+   "name": "Row 4 from the ridge, spot 1 from the left: 407 kWh a year",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "",
+   "ms": 1163,
+   "frames": 58,
+   "watched": 237,
+   "read": 115,
+   "worst": 12,
+   "found": []
+  },
+  {
+   "key": "#spot-4-2",
+   "name": "Row 4 from the ridge, spot 2 from the left: 404 kWh a year",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "",
+   "ms": 1143,
+   "frames": 58,
+   "watched": 237,
+   "read": 98,
+   "worst": 12,
+   "found": []
+  },
+  {
+   "key": "#spot-4-5",
+   "name": "Row 4 from the ridge, spot 5 from the left: 409 kWh a year",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "",
+   "ms": 1147,
+   "frames": 59,
+   "watched": 237,
+   "read": 100,
+   "worst": 12,
+   "found": []
+  },
+  {
+   "key": "#spot-4-6",
+   "name": "Row 4 from the ridge, spot 6 from the left: 408 kWh a year",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "",
+   "ms": 1162,
+   "frames": 58,
+   "watched": 237,
+   "read": 123,
+   "worst": 18,
+   "found": []
+  },
+  {
+   "key": "#spot-5-1",
+   "name": "Row 5 from the ridge, spot 1 from the left: 407 kWh a year",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "",
+   "ms": 1144,
+   "frames": 60,
+   "watched": 235,
+   "read": 109,
+   "worst": 12,
+   "found": []
+  },
+  {
+   "key": "#spot-5-2",
+   "name": "Row 5 from the ridge, spot 2 from the left: 408 kWh a year",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "",
+   "ms": 1128,
+   "frames": 60,
+   "watched": 235,
+   "read": 105,
+   "worst": 12,
+   "found": []
+  },
+  {
+   "key": "#spot-5-3",
+   "name": "Row 5 from the ridge, spot 3 from the left: 409 kWh a year",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "",
+   "ms": 1199,
+   "frames": 59,
+   "watched": 235,
+   "read": 110,
+   "worst": 12,
+   "found": []
+  },
+  {
+   "key": "#spot-5-4",
+   "name": "Row 5 from the ridge, spot 4 from the left: 409 kWh a year",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "",
+   "ms": 1161,
+   "frames": 60,
+   "watched": 235,
+   "read": 99,
+   "worst": 14,
+   "found": []
+  },
+  {
+   "key": "#spot-5-5",
+   "name": "Row 5 from the ridge, spot 5 from the left: 409 kWh a year",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "",
+   "ms": 1159,
+   "frames": 60,
+   "watched": 235,
+   "read": 116,
+   "worst": 14,
+   "found": []
+  },
+  {
+   "key": "#spot-5-6",
+   "name": "Row 5 from the ridge, spot 6 from the left: 409 kWh a year",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "",
+   "ms": 1162,
+   "frames": 59,
+   "watched": 235,
+   "read": 118,
+   "worst": 14,
+   "found": []
+  },
+  {
+   "key": "#pitch",
+   "name": "Steepness, 35 °",
+   "setting": "",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "",
+   "ms": 2677,
+   "frames": 115,
+   "watched": 237,
+   "read": 260,
+   "worst": 17,
+   "found": []
+  },
+  {
+   "key": "#spot-4-3",
+   "name": "Row 4 from the ridge, spot 3 from the left: 393 kWh a year",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "",
+   "ms": 1177,
+   "frames": 58,
+   "watched": 237,
+   "read": 130,
+   "worst": 20,
+   "found": []
+  },
+  {
+   "key": "#spot-4-4",
+   "name": "Row 4 from the ridge, spot 4 from the left: 396 kWh a year",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "",
+   "ms": 1160,
+   "frames": 60,
+   "watched": 237,
+   "read": 105,
+   "worst": 12,
+   "found": []
+  },
+  {
+   "key": "#facing",
+   "name": "Facing 20° west of south",
+   "setting": "",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "",
+   "ms": 2694,
+   "frames": 111,
+   "watched": 237,
+   "read": 249,
+   "worst": 13,
+   "found": []
+  },
+  {
+   "key": "#chimney_x",
+   "name": "Chimney from the left end, 6.2 m (20.3 ft)",
+   "setting": "",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "",
+   "ms": 2765,
+   "frames": 115,
+   "watched": 239,
+   "read": 284,
+   "worst": 17,
+   "found": [
+    {
+     "kind": "words",
+     "sure": true,
+     "phase": "held",
+     "press": [
+      904,
+      2035
+     ],
+     "from": 1385,
+     "until": 1711,
+     "for": 326,
+     "was": [
+      "358"
+     ],
+     "became": [
+      "357"
+     ],
+     "count": 1,
+     "where": [
+      "#spot-1-5"
+     ],
+     "names": [
+      "Row 1 from the ridge, spot 5 from the left: 360 kWh a year"
+     ],
+     "box": [
+      385.5,
+      175,
+      51.5,
+      32
+     ],
+     "says": "words or a part changed and changed back",
+     "picture": "made-solar-roof.webkit.mouse.desktop-001-words.jpg",
+     "drew": [
+      1.14,
+      0.01
+     ]
+    },
+    {
+     "kind": "words",
+     "sure": true,
+     "phase": "held",
+     "press": [
+      904,
+      2035
+     ],
+     "from": 1385,
+     "until": 1908,
+     "for": 523,
+     "was": [
+      "359"
+     ],
+     "became": [
+      "358"
+     ],
+     "count": 1,
+     "where": [
+      "#spot-5-4"
+     ],
+     "names": [
+      "Row 5 from the ridge, spot 4 from the left: 359 kWh a year"
+     ],
+     "box": [
+      333.5,
+      304.5,
+      51.5,
+      32
+     ],
+     "says": "words or a part changed and changed back",
+     "picture": "made-solar-roof.webkit.mouse.desktop-001-words.jpg",
+     "drew": [
+      0.66,
+      0
+     ]
+    },
+    {
+     "kind": "words",
+     "sure": true,
+     "phase": "held",
+     "press": [
+      904,
+      2035
+     ],
+     "from": 1711,
+     "until": 1908,
+     "for": 197,
+     "was": [
+      "357"
+     ],
+     "became": [
+      "353"
+     ],
+     "count": 1,
+     "where": [
+      "#spot-5-5"
+     ],
+     "names": [
+      "Row 5 from the ridge, spot 5 from the left: 357 kWh a year"
+     ],
+     "box": [
+      385.5,
+      304.5,
+      51.5,
+      32
+     ],
+     "says": "words or a part changed and changed back",
+     "picture": "made-solar-roof.webkit.mouse.desktop-001-words.jpg",
+     "drew": [
+      1.01,
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "key": "#chimney_y",
+   "name": "Chimney above the gutter, up the slope, 3.5 m (11.5 ft)",
+   "setting": "",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "",
+   "ms": 2790,
+   "frames": 115,
+   "watched": 239,
+   "read": 284,
+   "worst": 18,
+   "found": [
+    {
+     "kind": "words",
+     "sure": true,
+     "phase": "held",
+     "press": [
+      938,
+      2118
+     ],
+     "from": 1307,
+     "until": 1984,
+     "for": 677,
+     "was": [
+      "356"
+     ],
+     "became": [
+      "354"
+     ],
+     "count": 1,
+     "where": [
+      "#spot-2-5"
+     ],
+     "names": [
+      "Row 2 from the ridge, spot 5 from the left: 356 kWh a year"
+     ],
+     "box": [
+      385.5,
+      207.5,
+      51.5,
+      32
+     ],
+     "says": "words or a part changed and changed back",
+     "picture": "made-solar-roof.webkit.mouse.desktop-001-words.jpg",
+     "drew": [
+      1.36,
+      0.36
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "held",
+     "press": [
+      938,
+      2118
+     ],
+     "from": 1307,
+     "until": 1492,
+     "for": 185,
+     "was": [
+      "rgb(255, 255, 255)|rgba(0, 0, 0, 0)|rgba(255, 255, 255, 0.627)|none|none||"
+     ],
+     "became": [
+      "rgb(255, 255, 255)|rgba(0, 0, 0, 0)|rgb(109, 134, 179)|none|none||"
+     ],
+     "count": 1,
+     "where": [
+      "#spot-3-4"
+     ],
+     "names": [
+      "Row 3 from the ridge, spot 4 from the left: 359 kWh a year"
+     ],
+     "box": [
+      333.5,
+      239.5,
+      51.5,
+      32
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-solar-roof.webkit.mouse.desktop-004-paint.jpg",
+     "drew": [
+      15.37,
+      0.02
+     ]
+    },
+    {
+     "kind": "preview-plays",
+     "sure": false,
+     "phase": "held",
+     "press": [
+      938,
+      2118
+     ],
+     "from": 1492,
+     "until": 1826,
+     "for": 334,
+     "was": [
+      "Over the year, the chimney costs these panels about 56 kWh, or under 1% of what they’d make.",
+      "Whole year: make 9,670, use 12. Of that, 7 comes straight from the panels, 5 from the battery and 0 from the grid. You’d send 9,657 out."
+     ],
+     "became": [
+      "Over the year, the chimney costs these panels about 44 kWh, or under 1% of what they’d make.",
+      "Whole year: make 9,682, use 12. Of that, 7 comes straight from the panels, 5 from the battery and 0 from the grid. You’d send 9,669 out."
+     ],
+     "count": 2,
+     "where": [
+      "#shade-words",
+      "#readout"
+     ],
+     "names": [],
+     "box": [
+      124,
+      437.5,
+      418,
+      38.5
+     ],
+     "says": "the preview changed and changed back after the press",
+     "picture": "made-solar-roof.webkit.mouse.desktop-002-preview-plays.jpg",
+     "drew": [
+      4.82,
+      0
+     ]
+    },
+    {
+     "kind": "paint",
+     "sure": false,
+     "phase": "held",
+     "press": [
+      938,
+      2118
+     ],
+     "from": 1648,
+     "until": 1826,
+     "for": 178,
+     "was": [
+      "rgb(255, 255, 255)|rgba(0, 0, 0, 0)|rgba(255, 255, 255, 0.627)|none|none||"
+     ],
+     "became": [
+      "rgb(255, 255, 255)|rgba(0, 0, 0, 0)|rgb(109, 134, 179)|none|none||"
+     ],
+     "count": 1,
+     "where": [
+      "#spot-3-4"
+     ],
+     "names": [
+      "Row 3 from the ridge, spot 4 from the left: 359 kWh a year"
+     ],
+     "box": [
+      333.5,
+      239.5,
+      51.5,
+      32
+     ],
+     "says": "another control's look changed and changed back",
+     "picture": "made-solar-roof.webkit.mouse.desktop-004-paint.jpg",
+     "drew": [
+      15.35,
+      0
+     ]
+    },
+    {
+     "kind": "words",
+     "sure": true,
+     "phase": "held",
+     "press": [
+      938,
+      2118
+     ],
+     "from": 1826,
+     "until": 1984,
+     "for": 158,
+     "was": [
+      "353"
+     ],
+     "became": [
+      "352"
+     ],
+     "count": 1,
+     "where": [
+      "#spot-1-5"
+     ],
+     "names": [
+      "Row 1 from the ridge, spot 5 from the left: 353 kWh a year"
+     ],
+     "box": [
+      385.5,
+      175,
+      51.5,
+      32
+     ],
+     "says": "words or a part changed and changed back",
+     "picture": "made-solar-roof.webkit.mouse.desktop-001-words.jpg",
+     "drew": [
+      1.18,
+      0.29
+     ]
+    }
+   ]
+  },
+  {
+   "key": "#chimney_tall",
+   "name": "Chimney’s height above the roof, 1.2 m (3.9 ft)",
+   "setting": "",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "",
+   "ms": 2679,
+   "frames": 111,
+   "watched": 238,
+   "read": 286,
+   "worst": 21,
+   "found": []
+  },
+  {
+   "key": "#home>label.tick:3",
+   "name": "These are now our real figures, roof included",
+   "setting": "",
+   "tag": "label",
+   "type": "checkbox",
+   "kind": "",
+   "layout": "",
+   "ms": 1196,
+   "frames": 53,
+   "watched": 238,
+   "read": 135,
+   "worst": 19,
+   "found": []
+  },
+  {
+   "key": "#town",
+   "name": "Your town",
+   "setting": "",
+   "tag": "input",
+   "type": "text",
+   "kind": "",
+   "layout": "",
+   "ms": 2306,
+   "frames": 115,
+   "watched": 238,
+   "read": 219,
+   "worst": 22,
+   "found": []
+  },
+  {
+   "key": "#notes",
+   "name": "Anything else they should know",
+   "setting": "",
+   "tag": "textarea",
+   "type": "textarea",
+   "kind": "",
+   "layout": "",
+   "ms": 2262,
+   "frames": 112,
+   "watched": 238,
+   "read": 233,
+   "worst": 19,
+   "found": []
+  },
+  {
+   "key": "#reset",
+   "name": "Start over",
+   "setting": "",
+   "tag": "button",
+   "type": "reset",
+   "kind": "",
+   "layout": "",
+   "ms": 1224,
+   "frames": 61,
+   "watched": 240,
+   "read": 125,
+   "worst": 15,
+   "found": [
+    {
+     "kind": "others-move",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      221,
+      402
+     ],
+     "from": 548,
+     "until": null,
+     "count": 22,
+     "most": 62,
+     "mates": 0,
+     "names": [
+      "Row 1 from the ridge, spot 1 from the left: 438 kWh a year",
+      "Row 1 from the ridge, spot 2 from the left: 438 kWh a year",
+      "Row 2 from the ridge, spot 1 from the left: 438 kWh a year",
+      "Row 2 from the ridge, spot 2 from the left: 437 kWh a year",
+      "Row 2 from the ridge, spot 5 from the left: 439 kWh a year"
+     ],
+     "below": false,
+     "why": {
+      "scroll": "0,1139 → 0,1097",
+      "forms": "1760,0 → 1719,0"
+     },
+     "box": [
+      163,
+      181,
+      48,
+      71.5
+     ],
+     "says": "other controls moved",
+     "picture": "made-solar-roof.webkit.mouse.desktop-005-others-move.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#spot-1-7",
+   "name": "Row 1 from the ridge, spot 7 from the left: 429 kWh a year",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "",
+   "ms": 1183,
+   "frames": 61,
+   "watched": 223,
+   "read": 128,
+   "worst": 12,
+   "found": []
+  },
+  {
+   "key": "#spot-2-7",
+   "name": "Row 2 from the ridge, spot 7 from the left: 439 kWh a year",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "",
+   "ms": 1162,
+   "frames": 59,
+   "watched": 223,
+   "read": 123,
+   "worst": 11,
+   "found": []
+  },
+  {
+   "key": "#submit",
+   "name": "Send this set-up",
+   "setting": "",
+   "tag": "button",
+   "type": "submit",
+   "kind": "submit",
+   "layout": "",
+   "ms": 1209,
+   "frames": 51,
+   "watched": 221,
+   "read": 124,
+   "worst": 17,
+   "found": []
+  }
+ ],
+ "seconds": 119.4,
+ "perControl": 1569
+}

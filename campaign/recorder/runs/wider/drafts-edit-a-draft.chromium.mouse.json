@@ -1,0 +1,725 @@
+{
+ "page": "edit-a-draft",
+ "route": "mouse",
+ "engine": "chromium",
+ "view": {
+  "width": 1440,
+  "height": 900
+ },
+ "hold": 650,
+ "acts": [
+  {
+   "key": "#ed-opening>div:2>button:1",
+   "name": "Edit (round 0)",
+   "sign": "button.lf-mark-action<lf-draft.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     227,
+     "down"
+    ],
+    [
+     891,
+     "up"
+    ],
+    [
+     1271,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 75,
+   "worst": 2,
+   "focus": [
+    "body",
+    "#ed-opening>leaf-text:1"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 1873
+  },
+  {
+   "key": "#ed-opening>div:2>button:2",
+   "name": "Save",
+   "sign": "button.lf-mark-action<lf-draft.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [
+    "action edit"
+   ],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     230,
+     "down"
+    ],
+    [
+     894,
+     "up"
+    ],
+    [
+     1258,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 77,
+   "worst": 2,
+   "focus": [
+    "#ed-opening>leaf-text:1",
+    "#ed-opening"
+   ],
+   "opened": [],
+   "changed": 3,
+   "ms": 1856,
+   "draft": {
+    "then": "Over six months our median CI build went from 2m 50s to 4m 36s. We did",
+    "holds": false,
+    "field": false
+   }
+  },
+  {
+   "key": "#ed-opening>div:2>button:1",
+   "name": "Edit (round 0)",
+   "sign": "button.lf-mark-action<lf-draft.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     228,
+     "down"
+    ],
+    [
+     356,
+     "agent"
+    ],
+    [
+     887,
+     "up"
+    ],
+    [
+     1507,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 91,
+   "worst": 4,
+   "focus": [
+    "body",
+    "#ed-opening>leaf-text:1"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 2060
+  },
+  {
+   "key": "#ed-opening>div:2>button:2",
+   "name": "Save",
+   "sign": "button.lf-mark-action<lf-draft.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [
+    "action edit"
+   ],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     230,
+     "down"
+    ],
+    [
+     361,
+     "agent"
+    ],
+    [
+     894,
+     "up"
+    ],
+    [
+     1493,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 91,
+   "worst": 2,
+   "focus": [
+    "#ed-opening>leaf-text:1",
+    "#ed-opening"
+   ],
+   "opened": [],
+   "changed": 3,
+   "ms": 2043,
+   "draft": {
+    "then": "Over six months our median CI build went from 2m 50s to 4m 36s. We did",
+    "holds": false,
+    "field": false
+   }
+  },
+  {
+   "key": "#ed-opening>div:2>button:1",
+   "name": "Edit (round 0)",
+   "sign": "button.lf-mark-action<lf-draft.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     226,
+     "down"
+    ],
+    [
+     885,
+     "up"
+    ],
+    [
+     1255,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 76,
+   "worst": 2,
+   "focus": [
+    "body",
+    "#ed-opening>leaf-text:1"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 1854
+  },
+  {
+   "key": "#ed-opening>div:2>button:3",
+   "name": "Discard",
+   "sign": "button.lf-mark-action<lf-draft.",
+   "kind": "press",
+   "act": "press",
+   "found": [
+    {
+     "kind": "film-held",
+     "sure": false,
+     "act": "press",
+     "phase": "held",
+     "from": 134,
+     "until": 797,
+     "box": [
+      690,
+      858,
+      99,
+      12
+     ],
+     "pixels": 243,
+     "says": "the picture differs only while the press lasts",
+     "picture": "drafts-edit-a-draft.chromium.mouse-000-film-held.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     227,
+     "down"
+    ],
+    [
+     890,
+     "up"
+    ],
+    [
+     1240,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 76,
+   "worst": 2,
+   "focus": [
+    "#ed-opening>leaf-text:1",
+    "#ed-opening"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 1829,
+   "draft": {
+    "then": "Edit the draft",
+    "holds": false,
+    "field": true
+   }
+  },
+  {
+   "key": "#ed-opening>div:2>button:1",
+   "name": "Edit (round 0)",
+   "sign": "button.lf-mark-action<lf-draft.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     227,
+     "down"
+    ],
+    [
+     355,
+     "agent"
+    ],
+    [
+     884,
+     "up"
+    ],
+    [
+     1507,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 91,
+   "worst": 2,
+   "focus": [
+    "body",
+    "#ed-opening>leaf-text:1"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 2053
+  },
+  {
+   "key": "#ed-opening>div:2>button:3",
+   "name": "Discard",
+   "sign": "button.lf-mark-action<lf-draft.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     229,
+     "down"
+    ],
+    [
+     360,
+     "agent"
+    ],
+    [
+     892,
+     "up"
+    ],
+    [
+     1495,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 90,
+   "worst": 2,
+   "focus": [
+    "#ed-opening>leaf-text:1",
+    "#ed-opening"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 2046,
+   "draft": {
+    "then": "Edit the draft",
+    "holds": false,
+    "field": true
+   }
+  },
+  {
+   "key": "#ed-measurements>div:2>button:1",
+   "name": "Edit (round 1)",
+   "sign": "button.lf-mark-action<lf-draft.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     226,
+     "down"
+    ],
+    [
+     885,
+     "up"
+    ],
+    [
+     1253,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 76,
+   "worst": 2,
+   "focus": [
+    "body",
+    "#ed-measurements>leaf-text:1"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 1836
+  },
+  {
+   "key": "#ed-measurements>div:2>button:2",
+   "name": "Save",
+   "sign": "button.lf-mark-action<lf-draft.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [
+    "action edit"
+   ],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     227,
+     "down"
+    ],
+    [
+     891,
+     "up"
+    ],
+    [
+     1257,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 77,
+   "worst": 2,
+   "focus": [
+    "#ed-measurements>leaf-text:1",
+    "#ed-measurements"
+   ],
+   "opened": [],
+   "changed": 2,
+   "ms": 1872,
+   "draft": {
+    "then": "We timed restoring, compiling and uploading separately in 1,400 builds",
+    "holds": true,
+    "field": false
+   }
+  },
+  {
+   "key": "#ed-measurements>div:2>button:1",
+   "name": "Edit (round 1)",
+   "sign": "button.lf-mark-action<lf-draft.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     227,
+     "down"
+    ],
+    [
+     355,
+     "agent"
+    ],
+    [
+     888,
+     "up"
+    ],
+    [
+     1507,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 92,
+   "worst": 2,
+   "focus": [
+    "body",
+    "#ed-measurements>leaf-text:1"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 2059
+  },
+  {
+   "key": "#ed-measurements>div:2>button:2",
+   "name": "Save",
+   "sign": "button.lf-mark-action<lf-draft.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [
+    "action edit"
+   ],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     229,
+     "down"
+    ],
+    [
+     360,
+     "agent"
+    ],
+    [
+     891,
+     "up"
+    ],
+    [
+     1495,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 91,
+   "worst": 2,
+   "focus": [
+    "#ed-measurements>leaf-text:1",
+    "#ed-measurements"
+   ],
+   "opened": [],
+   "changed": 2,
+   "ms": 2055,
+   "draft": {
+    "then": "We timed restoring, compiling and uploading separately in 1,400 builds",
+    "holds": true,
+    "field": false
+   }
+  },
+  {
+   "key": "#ed-measurements>div:2>button:1",
+   "name": "Edit (round 1)",
+   "sign": "button.lf-mark-action<lf-draft.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     226,
+     "down"
+    ],
+    [
+     885,
+     "up"
+    ],
+    [
+     1253,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 76,
+   "worst": 2,
+   "focus": [
+    "body",
+    "#ed-measurements>leaf-text:1"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 1840
+  },
+  {
+   "key": "#ed-measurements>div:2>button:3",
+   "name": "Discard",
+   "sign": "button.lf-mark-action<lf-draft.",
+   "kind": "press",
+   "act": "press",
+   "found": [
+    {
+     "kind": "film-held",
+     "sure": false,
+     "act": "press",
+     "phase": "held",
+     "from": 136,
+     "until": 801,
+     "box": [
+      690,
+      858,
+      99,
+      12
+     ],
+     "pixels": 243,
+     "says": "the picture differs only while the press lasts",
+     "picture": "drafts-edit-a-draft.chromium.mouse-000-film-held.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     227,
+     "down"
+    ],
+    [
+     892,
+     "up"
+    ],
+    [
+     1240,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 76,
+   "worst": 2,
+   "focus": [
+    "#ed-measurements>leaf-text:1",
+    "#ed-measurements"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 1859,
+   "draft": {
+    "then": "Edit “Where the time went”",
+    "holds": true,
+    "field": true
+   }
+  },
+  {
+   "key": "#ed-measurements>div:2>button:1",
+   "name": "Edit (round 1)",
+   "sign": "button.lf-mark-action<lf-draft.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     222,
+     "down"
+    ],
+    [
+     352,
+     "agent"
+    ],
+    [
+     883,
+     "up"
+    ],
+    [
+     1502,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 90,
+   "worst": 2,
+   "focus": [
+    "body",
+    "#ed-measurements>leaf-text:1"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 2046
+  },
+  {
+   "key": "#ed-measurements>div:2>button:3",
+   "name": "Discard",
+   "sign": "button.lf-mark-action<lf-draft.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     229,
+     "down"
+    ],
+    [
+     362,
+     "agent"
+    ],
+    [
+     892,
+     "up"
+    ],
+    [
+     1507,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 92,
+   "worst": 3,
+   "focus": [
+    "#ed-measurements>leaf-text:1",
+    "#ed-measurements"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 2069,
+   "draft": {
+    "then": "Edit “Where the time went”",
+    "holds": true,
+    "field": true
+   }
+  }
+ ],
+ "errors": [],
+ "elements": 523,
+ "reload": [],
+ "controls": 0,
+ "seconds": 67
+}

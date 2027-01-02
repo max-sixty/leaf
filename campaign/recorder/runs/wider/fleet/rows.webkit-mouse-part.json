@@ -1,0 +1,1349 @@
+[
+ {
+  "what": "a parked session stirs",
+  "when": "before",
+  "aimed": {
+   "control": "Number the nest boxes Why number the nest boxes is here",
+   "row": "Number the nest boxes",
+   "key": "0011001100110011001100110011001100110011001100110011001100110011",
+   "in": null
+  },
+  "took": {
+   "row": "Members' newsletter",
+   "control": "Members' newsletter Drafting"
+  },
+  "shown": "Members' newsletter",
+  "wrong": true,
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1",
+   "name": "Number the nest boxes Why number the nest boxes is here",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Number the nest boxes",
+   "box": [
+    6,
+    700.109375,
+    263,
+    52.96875
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 7546,
+   "control": "Members' newsletter Drafting",
+   "row": "Members' newsletter",
+   "key": "000e000e000e000e000e000e000e000e000e000e000e000e000e000e000e000e",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 8638,
+    "control": "Members' newsletter Drafting",
+    "row": "Members' newsletter",
+    "key": "000e000e000e000e000e000e000e000e000e000e000e000e000e000e000e000e",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    85
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "body",
+   "#fleet>div.lf-fleet-shell:1>div.lf-fleet-stage-col:3>div.lf-fleet-stage-wrap:2>div.lf-fleet-stage:1>iframe.lf-fleet-frame:2"
+  ],
+  "found": [
+   {
+    "kind": "taken-away",
+    "sure": false,
+    "phase": "pointing",
+    "press": [
+     1250,
+     2341
+    ],
+    "from": 113,
+    "until": 1513,
+    "for": 1400,
+    "was": [],
+    "became": [],
+    "count": 2,
+    "where": [
+     "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>span.lf-fleet-more-slot:1>button.lf-symbol-action:1",
+     "div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>span.lf-fleet-more-slot:1>button.lf-symbol-action:1>svg.lf-action-symbol:1"
+    ],
+    "names": [
+     "Details and actions for Number the nest boxes"
+    ],
+    "box": [
+     241,
+     812,
+     24,
+     24
+    ],
+    "says": "what pointing showed goes as the press starts"
+   },
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "held",
+    "press": [
+     1250,
+     2341
+    ],
+    "from": 1513,
+    "until": 1868,
+    "for": 355,
+    "was": [
+     0.45
+    ],
+    "became": [
+     0.4
+    ],
+    "count": 1,
+    "where": [
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:5>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1>div.lf-fleet-row-main:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1"
+    ],
+    "names": [],
+    "box": [
+     9,
+     542,
+     20.5,
+     20.5
+    ],
+    "says": "faded and came back"
+   },
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "held",
+    "press": [
+     1250,
+     2341
+    ],
+    "from": 2187,
+    "until": 3473,
+    "for": 1286,
+    "was": [
+     0.45
+    ],
+    "became": [
+     0.4
+    ],
+    "count": 1,
+    "where": [
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:5>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1>div.lf-fleet-row-main:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1"
+    ],
+    "names": [],
+    "box": [
+     9,
+     542,
+     20.5,
+     20.5
+    ],
+    "says": "faded and came back"
+   },
+   {
+    "kind": "aim-moves",
+    "sure": true,
+    "phase": "pointing",
+    "press": [
+     1250,
+     2341
+    ],
+    "from": 1117,
+    "until": null,
+    "by": [
+     0,
+     85
+    ],
+    "others": 16,
+    "most": 85,
+    "why": {},
+    "box": [
+     6,
+     785,
+     263,
+     53
+    ],
+    "says": "what the user is aiming at moved"
+   },
+   {
+    "kind": "aim-lost",
+    "sure": true,
+    "phase": "pointing",
+    "press": [
+     1250,
+     2341
+    ],
+    "from": 1117,
+    "until": null,
+    "on": "control Members' newsletter Drafting",
+    "by": [
+     0,
+     0
+    ],
+    "says": "the pointer is no longer on what it pressed"
+   },
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1250,
+     2341
+    ],
+    "from": 2797,
+    "until": null,
+    "to": "Members' newsletter",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 4138,
+  "point": [
+   96,
+   726.59375
+  ],
+  "marks": [
+   [
+    68,
+    "go"
+   ],
+   [
+    1318,
+    "down"
+   ],
+   [
+    2409,
+    "up"
+   ]
+  ],
+  "frames": 145,
+  "watched": 392,
+  "worst": 53,
+  "hit": [
+   [
+    146,
+    "target"
+   ],
+   [
+    1185,
+    "control Members' newsletter Drafting"
+   ]
+  ],
+  "picture": "15-before.jpg"
+ },
+ {
+  "what": "a parked session stirs",
+  "when": "held",
+  "aimed": {
+   "control": "Number the nest boxes Why number the nest boxes is here",
+   "row": "Number the nest boxes",
+   "key": "0011001100110011001100110011001100110011001100110011001100110011",
+   "in": null
+  },
+  "took": {
+   "row": null,
+   "control": null
+  },
+  "shown": "Ship the importer release",
+  "wrong": true,
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1",
+   "name": "Number the nest boxes Why number the nest boxes is here",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Number the nest boxes",
+   "box": [
+    6,
+    700.140625,
+    263,
+    52.96875
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 5968,
+   "control": "Number the nest boxes Why number the nest boxes is here",
+   "row": "Number the nest boxes",
+   "key": "0011001100110011001100110011001100110011001100110011001100110011",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 7030,
+    "control": null,
+    "row": null,
+    "key": null,
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    54
+   ]
+  },
+  "focus": [
+   "body",
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1"
+  ],
+  "found": [
+   {
+    "kind": "taken-away",
+    "sure": false,
+    "phase": "pointing",
+    "press": [
+     944,
+     2001
+    ],
+    "from": 74,
+    "until": 1451,
+    "for": 1377,
+    "was": [],
+    "became": [],
+    "count": 2,
+    "where": [
+     "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>span.lf-fleet-more-slot:1>button.lf-symbol-action:1",
+     "div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>span.lf-fleet-more-slot:1>button.lf-symbol-action:1>svg.lf-action-symbol:1"
+    ],
+    "names": [
+     "Details and actions for Number the nest boxes"
+    ],
+    "box": [
+     241,
+     781,
+     24,
+     24
+    ],
+    "says": "what pointing showed goes as the press starts"
+   },
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "held",
+    "press": [
+     944,
+     2001
+    ],
+    "from": 1475,
+    "until": 2209,
+    "for": 734,
+    "was": [
+     0.45
+    ],
+    "became": [
+     0.4
+    ],
+    "count": 1,
+    "where": [
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:5>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1>div.lf-fleet-row-main:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1"
+    ],
+    "names": [],
+    "box": [
+     9,
+     565,
+     20.5,
+     20.5
+    ],
+    "says": "faded and came back"
+   },
+   {
+    "kind": "aim-lost",
+    "sure": true,
+    "phase": "held",
+    "press": [
+     944,
+     2001
+    ],
+    "from": 1204,
+    "until": null,
+    "by": [
+     0,
+     54
+    ],
+    "on": "control Finished 2",
+    "others": 8,
+    "most": 54,
+    "why": {},
+    "box": [
+     6,
+     754,
+     263,
+     53
+    ],
+    "says": "the pointer is no longer on what it pressed"
+   }
+  ],
+  "ms": 2849,
+  "point": [
+   96,
+   726.625
+  ],
+  "marks": [
+   [
+    78,
+    "go"
+   ],
+   [
+    1022,
+    "down"
+   ],
+   [
+    2079,
+    "up"
+   ]
+  ],
+  "frames": 121,
+  "watched": 376,
+  "worst": 23,
+  "hit": [
+   [
+    152,
+    "target"
+   ],
+   [
+    1282,
+    "control Finished 2"
+   ]
+  ],
+  "picture": "15-held.jpg"
+ },
+ {
+  "what": "a session with no page starts",
+  "when": "before",
+  "aimed": {
+   "control": "Ask for a page",
+   "row": "Sort the ladders",
+   "key": "claude-code:loose-Sorttheladders",
+   "in": null
+  },
+  "took": null,
+  "shown": "Ship the importer release",
+  "wrong": true,
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:9>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:3>button.lf-inline-action:1",
+   "name": "Ask for a page",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Sort the ladders",
+   "box": [
+    169.453125,
+    813.984375,
+    93.546875,
+    24
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 5654,
+   "control": "Ask for a page",
+   "row": "Sort the ladders",
+   "key": "claude-code:loose-Sorttheladders",
+   "in": null
+  },
+  "clicks": [],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:9>div.lf-rows-head:1>button.lf-row:1",
+   "body"
+  ],
+  "found": [
+   {
+    "kind": "aim-gone",
+    "sure": false,
+    "phase": "held",
+    "press": [
+     1437,
+     2501
+    ],
+    "from": 1744,
+    "until": null,
+    "name": "Ask for a page",
+    "why": {},
+    "says": "the control went as it was used"
+   },
+   {
+    "kind": "focus-lost",
+    "sure": false,
+    "phase": "held",
+    "press": [
+     1437,
+     2501
+    ],
+    "from": 1744,
+    "until": null,
+    "had": "Sessions without a page 4",
+    "says": "focus went to nothing"
+   }
+  ],
+  "ms": 3100,
+  "point": [
+   216.2265625,
+   825.984375
+  ],
+  "marks": [
+   [
+    62,
+    "go"
+   ],
+   [
+    1499,
+    "down"
+   ],
+   [
+    2563,
+    "up"
+   ]
+  ],
+  "frames": 146,
+  "watched": 373,
+  "worst": 36,
+  "hit": [
+   [
+    7,
+    "none"
+   ],
+   [
+    75,
+    "target"
+   ],
+   [
+    1806,
+    "control Sessions without a page 5"
+   ]
+  ],
+  "picture": "16-before.jpg"
+ },
+ {
+  "what": "a session with no page starts",
+  "when": "held",
+  "aimed": {
+   "control": "Ask for a page",
+   "row": "Sort the ladders",
+   "key": "claude-code:loose-Sorttheladders",
+   "in": null
+  },
+  "took": null,
+  "shown": "Ship the importer release",
+  "wrong": true,
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:9>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:3>button.lf-inline-action:1",
+   "name": "Ask for a page",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Sort the ladders",
+   "box": [
+    169.453125,
+    813.984375,
+    93.546875,
+    24
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 5070,
+   "control": "Ask for a page",
+   "row": "Sort the ladders",
+   "key": "claude-code:loose-Sorttheladders",
+   "in": null
+  },
+  "clicks": [],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:9>div.lf-rows-head:1>button.lf-row:1",
+   "body"
+  ],
+  "found": [
+   {
+    "kind": "aim-gone",
+    "sure": false,
+    "phase": "held",
+    "press": [
+     847,
+     1880
+    ],
+    "from": 1661,
+    "until": null,
+    "name": "Ask for a page",
+    "why": {},
+    "says": "the control went as it was used"
+   },
+   {
+    "kind": "focus-lost",
+    "sure": false,
+    "phase": "held",
+    "press": [
+     847,
+     1880
+    ],
+    "from": 1661,
+    "until": null,
+    "had": "Sessions without a page 4",
+    "says": "focus went to nothing"
+   }
+  ],
+  "ms": 2469,
+  "point": [
+   216.2265625,
+   825.984375
+  ],
+  "marks": [
+   [
+    62,
+    "go"
+   ],
+   [
+    909,
+    "down"
+   ],
+   [
+    1942,
+    "up"
+   ]
+  ],
+  "frames": 116,
+  "watched": 373,
+  "worst": 44,
+  "hit": [
+   [
+    1,
+    "none"
+   ],
+   [
+    72,
+    "target"
+   ],
+   [
+    1723,
+    "control Sessions without a page 5"
+   ]
+  ],
+  "picture": "16-held.jpg"
+ },
+ {
+  "what": "a session with no page ends",
+  "when": "before",
+  "aimed": {
+   "control": "Ask for a page",
+   "row": "Sort the ladders",
+   "key": "claude-code:loose-Sorttheladders",
+   "in": null
+  },
+  "took": {
+   "row": "Sort the ladders",
+   "control": "Ask for a page"
+  },
+  "shown": "Ship the importer release",
+  "asked": {
+   "verb": "ask",
+   "detail": {
+    "request": "claude-code:loose-Sorttheladders@2027-01-02T08:14:08.735Z",
+    "asked": "2027-01-02T08:14:08.735Z",
+    "harness": "claude-code",
+    "session": "loose-Sorttheladders",
+    "name": "Sort the ladders"
+   }
+  },
+  "wrong": false,
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:9>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:3>button.lf-inline-action:1",
+   "name": "Ask for a page",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Sort the ladders",
+   "box": [
+    169.453125,
+    873.984375,
+    93.546875,
+    24
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 7286,
+   "control": "Ask for a page",
+   "row": "Sort the ladders",
+   "key": "claude-code:loose-Sorttheladders",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 8331,
+    "control": "Ask for a page",
+    "row": "Sort the ladders",
+    "key": "claude-code:loose-Sorttheladders",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:9>div.lf-rows-head:1>button.lf-row:1",
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:9>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:2"
+  ],
+  "found": [
+   {
+    "kind": "aim-gone",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1546,
+     2589
+    ],
+    "from": 2996,
+    "until": null,
+    "name": "Ask for a page",
+    "why": {},
+    "says": "the control went as it was used"
+   },
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     1546,
+     2589
+    ],
+    "from": 2996,
+    "until": null,
+    "to": "Sort the ladders Claude Code · aviary Ask for a page",
+    "had": "Sessions without a page 4",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 3778,
+  "point": [
+   216.2265625,
+   885.984375
+  ],
+  "marks": [
+   [
+    120,
+    "go"
+   ],
+   [
+    1666,
+    "down"
+   ],
+   [
+    2709,
+    "up"
+   ]
+  ],
+  "frames": 158,
+  "watched": 370,
+  "worst": 41,
+  "hit": [
+   [
+    2,
+    "none"
+   ],
+   [
+    147,
+    "target"
+   ],
+   [
+    3116,
+    "control Ask for a page"
+   ]
+  ],
+  "picture": "17-before.jpg"
+ },
+ {
+  "what": "a session with no page ends",
+  "when": "held",
+  "aimed": {
+   "control": "Ask for a page",
+   "row": "Sort the ladders",
+   "key": "claude-code:loose-Sorttheladders",
+   "in": null
+  },
+  "took": {
+   "row": "Sort the ladders",
+   "control": "Ask for a page"
+  },
+  "shown": "Ship the importer release",
+  "asked": {
+   "verb": "ask",
+   "detail": {
+    "request": "claude-code:loose-Sorttheladders@2027-01-02T08:14:18.898Z",
+    "asked": "2027-01-02T08:14:18.898Z",
+    "harness": "claude-code",
+    "session": "loose-Sorttheladders",
+    "name": "Sort the ladders"
+   }
+  },
+  "wrong": false,
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:9>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:3>button.lf-inline-action:1",
+   "name": "Ask for a page",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Sort the ladders",
+   "box": [
+    169.453125,
+    813.984375,
+    93.546875,
+    24
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 7265,
+   "control": "Ask for a page",
+   "row": "Sort the ladders",
+   "key": "claude-code:loose-Sorttheladders",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 8314,
+    "control": "Ask for a page",
+    "row": "Sort the ladders",
+    "key": "claude-code:loose-Sorttheladders",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    0
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:9>div.lf-rows-head:1>button.lf-row:1",
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:9>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:2"
+  ],
+  "found": [
+   {
+    "kind": "aim-gone",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     835,
+     1881
+    ],
+    "from": 2130,
+    "until": null,
+    "name": "Ask for a page",
+    "why": {},
+    "says": "the control went as it was used"
+   },
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     835,
+     1881
+    ],
+    "from": 2130,
+    "until": null,
+    "to": "Sort the ladders Claude Code · aviary Ask for a page",
+    "had": "Sessions without a page 4",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 2780,
+  "point": [
+   216.2265625,
+   825.984375
+  ],
+  "marks": [
+   [
+    78,
+    "go"
+   ],
+   [
+    913,
+    "down"
+   ],
+   [
+    1959,
+    "up"
+   ]
+  ],
+  "frames": 115,
+  "watched": 370,
+  "worst": 29,
+  "hit": [
+   [
+    1,
+    "none"
+   ],
+   [
+    105,
+    "target"
+   ],
+   [
+    2208,
+    "control Ask for a page"
+   ]
+  ],
+  "picture": "17-held.jpg"
+ },
+ {
+  "what": "a session with no page opens one",
+  "when": "before",
+  "aimed": {
+   "control": "Ask for a page",
+   "row": "Sort the ladders",
+   "key": "claude-code:loose-Sorttheladders",
+   "in": null
+  },
+  "took": {
+   "row": "Squirrel-proof the poles",
+   "control": null
+  },
+  "shown": "Ship the importer release",
+  "wrong": true,
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:9>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:3>button.lf-inline-action:1",
+   "name": "Ask for a page",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Sort the ladders",
+   "box": [
+    169.453125,
+    813.984375,
+    93.546875,
+    24
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 6309,
+   "control": null,
+   "row": "Squirrel-proof the poles",
+   "key": "claude-code:loose-Squirrelproofthepoles",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 7359,
+    "control": null,
+    "row": "Squirrel-proof the poles",
+    "key": "claude-code:loose-Squirrelproofthepoles",
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    87
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:9>div.lf-rows-head:1>button.lf-row:1",
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2"
+  ],
+  "found": [
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "held",
+    "press": [
+     1076,
+     2122
+    ],
+    "from": 2028,
+    "until": 2261,
+    "for": 233,
+    "was": [
+     0.45
+    ],
+    "became": [
+     0.5
+    ],
+    "count": 1,
+    "where": [
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1>div.lf-fleet-row-main:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1"
+    ],
+    "names": [],
+    "box": [
+     9.5,
+     537,
+     19,
+     19
+    ],
+    "says": "faded and came back"
+   },
+   {
+    "kind": "aim-lost",
+    "sure": true,
+    "phase": "held",
+    "press": [
+     1076,
+     2122
+    ],
+    "from": 1198,
+    "until": null,
+    "by": [
+     0,
+     87
+    ],
+    "on": "none",
+    "others": 16,
+    "most": 141,
+    "why": {},
+    "box": [
+     169.5,
+     901,
+     93.5,
+     24
+    ],
+    "says": "the pointer is no longer on what it pressed"
+   },
+   {
+    "kind": "focus-elsewhere",
+    "sure": false,
+    "phase": "held",
+    "press": [
+     1076,
+     2122
+    ],
+    "from": 1198,
+    "until": null,
+    "to": "Summary 4 Publish the winter survey 3 Importer release Ship ",
+    "had": "Sessions without a page 4",
+    "says": "focus went somewhere else"
+   }
+  ],
+  "ms": 2769,
+  "point": [
+   216.2265625,
+   825.984375
+  ],
+  "marks": [
+   [
+    65,
+    "go"
+   ],
+   [
+    1141,
+    "down"
+   ],
+   [
+    2187,
+    "up"
+   ]
+  ],
+  "frames": 124,
+  "watched": 385,
+  "worst": 31,
+  "hit": [
+   [
+    2,
+    "none"
+   ],
+   [
+    79,
+    "target"
+   ],
+   [
+    1263,
+    "none"
+   ]
+  ],
+  "picture": "18-before.jpg"
+ },
+ {
+  "what": "a session with no page opens one",
+  "when": "held",
+  "aimed": {
+   "control": "Ask for a page",
+   "row": "Sort the ladders",
+   "key": "claude-code:loose-Sorttheladders",
+   "in": null
+  },
+  "took": {
+   "row": null,
+   "control": null
+  },
+  "shown": "Ship the importer release",
+  "wrong": true,
+  "ctl": {
+   "key": "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:9>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:3>button.lf-inline-action:1",
+   "name": "Ask for a page",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "row": "Sort the ladders",
+   "box": [
+    169.453125,
+    813.984375,
+    93.546875,
+    24
+   ]
+  },
+  "style": "hold",
+  "route": "mouse",
+  "down": {
+   "type": "pointerdown",
+   "t": 5679,
+   "control": "Ask for a page",
+   "row": "Sort the ladders",
+   "key": "claude-code:loose-Sorttheladders",
+   "in": null
+  },
+  "clicks": [
+   {
+    "type": "click",
+    "t": 6731,
+    "control": null,
+    "row": null,
+    "key": null,
+    "in": null
+   }
+  ],
+  "slides": {
+   "aiming": [
+    0,
+    0
+   ],
+   "held": [
+    0,
+    87
+   ]
+  },
+  "focus": [
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:9>div.lf-rows-head:1>button.lf-row:1",
+   "#fleet>div.lf-fleet-shell:1>aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:9>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:3>button.lf-inline-action:1"
+  ],
+  "found": [
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "held",
+    "press": [
+     868,
+     1918
+    ],
+    "from": 1314,
+    "until": 1558,
+    "for": 244,
+    "was": [
+     0.4
+    ],
+    "became": [
+     0.35
+    ],
+    "count": 1,
+    "where": [
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1>div.lf-fleet-row-main:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1"
+    ],
+    "names": [],
+    "box": [
+     9.5,
+     537,
+     19,
+     19
+    ],
+    "says": "faded and came back"
+   },
+   {
+    "kind": "fade",
+    "sure": false,
+    "phase": "after",
+    "press": [
+     868,
+     1918
+    ],
+    "from": 2124,
+    "until": 2358,
+    "for": 234,
+    "was": [
+     0.45
+    ],
+    "became": [
+     0.5
+    ],
+    "count": 1,
+    "where": [
+     "aside.lf-fleet-rail:1>div.lf-fleet-list:2>div.lf-fleet-band:6>div.lf-fleet-band-rows:2>div.lf-fleet-row-shell:1>button.lf-row:1>div.lf-fleet-row-main:1>span.lf-fleet-mark:1>svg.lf-fleet-halo:1"
+    ],
+    "names": [],
+    "box": [
+     9.5,
+     537,
+     19,
+     19
+    ],
+    "says": "faded and came back"
+   },
+   {
+    "kind": "aim-lost",
+    "sure": true,
+    "phase": "held",
+    "press": [
+     868,
+     1918
+    ],
+    "from": 1254,
+    "until": null,
+    "by": [
+     0,
+     87
+    ],
+    "on": "none",
+    "others": 16,
+    "most": 141,
+    "why": {},
+    "box": [
+     169.5,
+     901,
+     93.5,
+     24
+    ],
+    "says": "the pointer is no longer on what it pressed"
+   }
+  ],
+  "ms": 2954,
+  "point": [
+   216.2265625,
+   825.984375
+  ],
+  "marks": [
+   [
+    62,
+    "go"
+   ],
+   [
+    930,
+    "down"
+   ],
+   [
+    1980,
+    "up"
+   ]
+  ],
+  "frames": 136,
+  "watched": 385,
+  "worst": 38,
+  "hit": [
+   [
+    3,
+    "none"
+   ],
+   [
+    76,
+    "target"
+   ],
+   [
+    1316,
+    "none"
+   ]
+  ],
+  "picture": "18-held.jpg"
+ }
+]

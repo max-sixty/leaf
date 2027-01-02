@@ -1,0 +1,1935 @@
+{
+ "page": "made-cottage-map.firefox.mouse.desktop",
+ "route": "mouse",
+ "engine": "firefox",
+ "size": {
+  "width": 1440,
+  "height": 900
+ },
+ "elements": 447,
+ "frames": 0,
+ "holds": true,
+ "controls": 63,
+ "acts": [
+  {
+   "key": "#preset-prices",
+   "name": "Prices first",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "rail",
+   "ms": 1088,
+   "frames": 64,
+   "watched": 185,
+   "read": 107,
+   "worst": 11,
+   "found": []
+  },
+  {
+   "key": "#cottage-map>form:1>fieldset:1>button.lf-symbol-action:2",
+   "name": "Preview Prices first",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 3245,
+   "frames": 100,
+   "watched": 192,
+   "read": 258,
+   "worst": 25,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      1741,
+      2178
+     ],
+     "from": 2561,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      704,
+      280.5,
+      384,
+      240
+     ],
+     "asked": true,
+     "share": 0.16,
+     "says": "something came to cover the preview",
+     "picture": "made-cottage-map.firefox.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#preset-quiet",
+   "name": "Quiet pins",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "rail",
+   "ms": 1478,
+   "frames": 65,
+   "watched": 195,
+   "read": 171,
+   "worst": 18,
+   "found": []
+  },
+  {
+   "key": "#cottage-map>form:1>fieldset:1>button.lf-symbol-action:4",
+   "name": "Preview Quiet pins",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 3070,
+   "frames": 119,
+   "watched": 198,
+   "read": 300,
+   "worst": 27,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      1778,
+      2052
+     ],
+     "from": 2430,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      704,
+      280.5,
+      384,
+      240
+     ],
+     "asked": true,
+     "share": 0.16,
+     "says": "something came to cover the preview",
+     "picture": "made-cottage-map.firefox.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#preset-every",
+   "name": "Every cottage",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "rail",
+   "ms": 1147,
+   "frames": 65,
+   "watched": 212,
+   "read": 116,
+   "worst": 10,
+   "found": []
+  },
+  {
+   "key": "#cottage-map>form:1>fieldset:1>button.lf-symbol-action:6",
+   "name": "Preview Every cottage",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 2626,
+   "frames": 120,
+   "watched": 207,
+   "read": 240,
+   "worst": 22,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      1580,
+      1789
+     ],
+     "from": 2011,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      704,
+      320.5,
+      384,
+      240
+     ],
+     "asked": true,
+     "share": 0.16,
+     "says": "something came to cover the preview",
+     "picture": "made-cottage-map.firefox.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#marker-pins",
+   "name": "Pin",
+   "setting": "Each cottage",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1179,
+   "frames": 67,
+   "watched": 210,
+   "read": 134,
+   "worst": 12,
+   "found": []
+  },
+  {
+   "key": "#set-marker>button.lf-symbol-action:1",
+   "name": "Preview Pin",
+   "setting": "Each cottage",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 2082,
+   "frames": 102,
+   "watched": 215,
+   "read": 178,
+   "worst": 17,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      1102,
+      1331
+     ],
+     "from": 1486,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      704,
+      421,
+      384,
+      240
+     ],
+     "asked": true,
+     "share": 0.16,
+     "says": "something came to cover the preview",
+     "picture": "made-cottage-map.firefox.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#marker-prices",
+   "name": "Price",
+   "setting": "Each cottage",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1253,
+   "frames": 67,
+   "watched": 210,
+   "read": 149,
+   "worst": 22,
+   "found": []
+  },
+  {
+   "key": "#set-marker>button.lf-symbol-action:2",
+   "name": "Preview Price",
+   "setting": "Each cottage",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 2141,
+   "frames": 112,
+   "watched": 205,
+   "read": 225,
+   "worst": 13,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      1222,
+      1414
+     ],
+     "from": 1520,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      704,
+      421,
+      384,
+      240
+     ],
+     "asked": true,
+     "share": 0.16,
+     "says": "something came to cover the preview",
+     "picture": "made-cottage-map.firefox.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#group-count",
+   "name": "Number",
+   "setting": "Close together",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1146,
+   "frames": 66,
+   "watched": 204,
+   "read": 130,
+   "worst": 17,
+   "found": []
+  },
+  {
+   "key": "#set-group>button.lf-symbol-action:1",
+   "name": "Preview Number",
+   "setting": "Close together",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 4056,
+   "frames": 151,
+   "watched": 194,
+   "read": 284,
+   "worst": 14,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      2391,
+      2933
+     ],
+     "from": 3652,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      704,
+      291.5,
+      384,
+      240
+     ],
+     "asked": true,
+     "share": 0.16,
+     "says": "something came to cover the preview",
+     "picture": "made-cottage-map.firefox.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#group-from",
+   "name": "Number and lowest price",
+   "setting": "Close together",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1135,
+   "frames": 65,
+   "watched": 187,
+   "read": 109,
+   "worst": 8,
+   "found": []
+  },
+  {
+   "key": "#set-group>button.lf-symbol-action:2",
+   "name": "Preview Number and lowest price",
+   "setting": "Close together",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 4039,
+   "frames": 174,
+   "watched": 198,
+   "read": 403,
+   "worst": 31,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      2544,
+      2976
+     ],
+     "from": 3610,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      704,
+      327.5,
+      384,
+      240
+     ],
+     "asked": true,
+     "share": 0.16,
+     "says": "something came to cover the preview",
+     "picture": "made-cottage-map.firefox.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#group-village",
+   "name": "Village name",
+   "setting": "Close together",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1159,
+   "frames": 64,
+   "watched": 191,
+   "read": 133,
+   "worst": 13,
+   "found": []
+  },
+  {
+   "key": "#set-group>button.lf-symbol-action:3",
+   "name": "Preview Village name",
+   "setting": "Close together",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 4301,
+   "frames": 139,
+   "watched": 192,
+   "read": 305,
+   "worst": 16,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "left",
+     "press": [
+      2373,
+      2856
+     ],
+     "from": 3887,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      704,
+      363.5,
+      384,
+      240
+     ],
+     "asked": true,
+     "share": 0.16,
+     "says": "something came to cover the preview",
+     "picture": "made-cottage-map.firefox.mouse.desktop-001-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#group-dots",
+   "name": "Dots",
+   "setting": "Close together",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1298,
+   "frames": 62,
+   "watched": 212,
+   "read": 125,
+   "worst": 9,
+   "found": []
+  },
+  {
+   "key": "#set-group>button.lf-symbol-action:4",
+   "name": "Preview Dots",
+   "setting": "Close together",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 4584,
+   "frames": 169,
+   "watched": 211,
+   "read": 353,
+   "worst": 20,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      2765,
+      3296
+     ],
+     "from": 4150,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      704,
+      363.5,
+      384,
+      240
+     ],
+     "asked": true,
+     "share": 0.16,
+     "says": "something came to cover the preview",
+     "picture": "made-cottage-map.firefox.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#group-none",
+   "name": "Not grouped",
+   "setting": "Close together",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1150,
+   "frames": 64,
+   "watched": 200,
+   "read": 123,
+   "worst": 10,
+   "found": []
+  },
+  {
+   "key": "#set-group>button.lf-symbol-action:5",
+   "name": "Preview Not grouped",
+   "setting": "Close together",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 4881,
+   "frames": 176,
+   "watched": 211,
+   "read": 371,
+   "worst": 21,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      2888,
+      3268
+     ],
+     "from": 4253,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      704,
+      399.5,
+      384,
+      240
+     ],
+     "asked": true,
+     "share": 0.16,
+     "says": "something came to cover the preview",
+     "picture": "made-cottage-map.firefox.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#gap",
+   "name": "Group when closer than 44 px",
+   "setting": "Choices",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "rail",
+   "ms": 2324,
+   "frames": 130,
+   "watched": 200,
+   "read": 278,
+   "worst": 17,
+   "found": []
+  },
+  {
+   "key": "#chosen-colour",
+   "name": "Turns orange",
+   "setting": "The one you’ve chosen",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1112,
+   "frames": 62,
+   "watched": 200,
+   "read": 126,
+   "worst": 14,
+   "found": []
+  },
+  {
+   "key": "#set-chosen>button.lf-symbol-action:1",
+   "name": "Preview Turns orange",
+   "setting": "The one you’ve chosen",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 3128,
+   "frames": 119,
+   "watched": 206,
+   "read": 293,
+   "worst": 17,
+   "found": []
+  },
+  {
+   "key": "#chosen-ring",
+   "name": "Grows, with a ring",
+   "setting": "The one you’ve chosen",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1130,
+   "frames": 64,
+   "watched": 199,
+   "read": 147,
+   "worst": 11,
+   "found": []
+  },
+  {
+   "key": "#set-chosen>button.lf-symbol-action:2",
+   "name": "Preview Grows, with a ring",
+   "setting": "The one you’ve chosen",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 2823,
+   "frames": 122,
+   "watched": 206,
+   "read": 297,
+   "worst": 18,
+   "found": []
+  },
+  {
+   "key": "#chosen-name",
+   "name": "Shows its name",
+   "setting": "The one you’ve chosen",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1115,
+   "frames": 65,
+   "watched": 200,
+   "read": 135,
+   "worst": 8,
+   "found": []
+  },
+  {
+   "key": "#set-chosen>button.lf-symbol-action:3",
+   "name": "Preview Shows its name",
+   "setting": "The one you’ve chosen",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 2727,
+   "frames": 116,
+   "watched": 207,
+   "read": 299,
+   "worst": 30,
+   "found": []
+  },
+  {
+   "key": "#booked-faded",
+   "name": "Faded",
+   "setting": "Booked",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1192,
+   "frames": 65,
+   "watched": 200,
+   "read": 105,
+   "worst": 10,
+   "found": []
+  },
+  {
+   "key": "#set-booked>button.lf-symbol-action:1",
+   "name": "Preview Faded",
+   "setting": "Booked",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 3291,
+   "frames": 148,
+   "watched": 209,
+   "read": 286,
+   "worst": 15,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      2130,
+      2426
+     ],
+     "from": 2865,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      704,
+      357,
+      384,
+      240
+     ],
+     "asked": true,
+     "share": 0.09,
+     "says": "something came to cover the preview",
+     "picture": "made-cottage-map.firefox.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#booked-struck",
+   "name": "Crossed out",
+   "setting": "Booked",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1223,
+   "frames": 64,
+   "watched": 200,
+   "read": 142,
+   "worst": 18,
+   "found": []
+  },
+  {
+   "key": "#set-booked>button.lf-symbol-action:2",
+   "name": "Preview Crossed out",
+   "setting": "Booked",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 6524,
+   "frames": 130,
+   "watched": 209,
+   "read": 307,
+   "worst": 19,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      2421,
+      2762
+     ],
+     "from": 3451,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      704,
+      357,
+      384,
+      240
+     ],
+     "asked": true,
+     "share": 0.09,
+     "says": "something came to cover the preview",
+     "picture": "made-cottage-map.firefox.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#booked-dot",
+   "name": "Small grey dot",
+   "setting": "Booked",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1519,
+   "frames": 68,
+   "watched": 200,
+   "read": 173,
+   "worst": 35,
+   "found": []
+  },
+  {
+   "key": "#set-booked>button.lf-symbol-action:3",
+   "name": "Preview Small grey dot",
+   "setting": "Booked",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 4570,
+   "frames": 73,
+   "watched": 209,
+   "read": 198,
+   "worst": 16,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "left",
+     "press": [
+      2917,
+      3102
+     ],
+     "from": 4245,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      704,
+      393,
+      384,
+      240
+     ],
+     "asked": true,
+     "share": 0.06,
+     "says": "something came to cover the preview",
+     "picture": "made-cottage-map.firefox.mouse.desktop-001-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#booked-hidden",
+   "name": "Left off",
+   "setting": "Booked",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1274,
+   "frames": 61,
+   "watched": 200,
+   "read": 131,
+   "worst": 15,
+   "found": []
+  },
+  {
+   "key": "#set-booked>button.lf-symbol-action:4",
+   "name": "Preview Left off",
+   "setting": "Booked",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 3259,
+   "frames": 153,
+   "watched": 200,
+   "read": 319,
+   "worst": 14,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      1936,
+      2188
+     ],
+     "from": 2599,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      704,
+      393,
+      384,
+      240
+     ],
+     "asked": true,
+     "share": 0.06,
+     "says": "something came to cover the preview",
+     "picture": "made-cottage-map.firefox.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#area",
+   "name": "Area",
+   "setting": "View",
+   "tag": "select",
+   "type": "select-one",
+   "kind": "",
+   "layout": "rail",
+   "ms": 2194,
+   "frames": 123,
+   "watched": 191,
+   "read": 216,
+   "worst": 19,
+   "found": []
+  },
+  {
+   "key": "#cottage-driftwood",
+   "name": "Driftwood, £78 a night",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "rail",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "ms": 70,
+   "found": [
+    {
+     "kind": "out-of-reach",
+     "sure": true,
+     "says": "no part of the control can be reached",
+     "over": "",
+     "box": [
+      -8,
+      722.5,
+      41,
+      25
+     ]
+    }
+   ]
+  },
+  {
+   "key": "#cottage-net-loft",
+   "name": "Net Loft, £84 a night",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1150,
+   "frames": 63,
+   "watched": 140,
+   "read": 118,
+   "worst": 9,
+   "found": [
+    {
+     "kind": "aim-moves",
+     "sure": true,
+     "phase": "after",
+     "press": [
+      234,
+      436
+     ],
+     "from": 486,
+     "until": null,
+     "by": [
+      -31,
+      -4
+     ],
+     "others": 0,
+     "most": 0,
+     "why": {},
+     "box": [
+      167,
+      486.5,
+      104.5,
+      29
+     ],
+     "says": "what the user is aiming at moved",
+     "picture": "made-cottage-map.firefox.mouse.desktop-002-aim-moves.jpg",
+     "drew": [
+      30.6,
+      30.6
+     ]
+    }
+   ]
+  },
+  {
+   "key": "#cottage-samphire",
+   "name": "Samphire, £112 a night",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1094,
+   "frames": 63,
+   "watched": 141,
+   "read": 116,
+   "worst": 19,
+   "found": [
+    {
+     "kind": "aim-moves",
+     "sure": true,
+     "phase": "after",
+     "press": [
+      219,
+      390
+     ],
+     "from": 438,
+     "until": null,
+     "by": [
+      -36,
+      -4
+     ],
+     "others": 0,
+     "most": 0,
+     "why": {},
+     "box": [
+      29,
+      676.5,
+      122.5,
+      29
+     ],
+     "says": "what the user is aiming at moved",
+     "picture": "made-cottage-map.firefox.mouse.desktop-003-aim-moves.jpg",
+     "drew": [
+      32.44,
+      32.44
+     ]
+    }
+   ]
+  },
+  {
+   "key": "#cottage-lamp-room",
+   "name": "Lamp Room, £118 a night",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1111,
+   "frames": 63,
+   "watched": 141,
+   "read": 114,
+   "worst": 10,
+   "found": [
+    {
+     "kind": "aim-moves",
+     "sure": true,
+     "phase": "after",
+     "press": [
+      235,
+      418
+     ],
+     "from": 455,
+     "until": null,
+     "by": [
+      -44,
+      -4
+     ],
+     "others": 0,
+     "most": 0,
+     "why": {},
+     "box": [
+      128,
+      396,
+      136.5,
+      29
+     ],
+     "says": "what the user is aiming at moved",
+     "picture": "made-cottage-map.firefox.mouse.desktop-004-aim-moves.jpg",
+     "drew": [
+      28.11,
+      28.11
+     ]
+    }
+   ]
+  },
+  {
+   "key": "#cottage-the-chandlery",
+   "name": "The Chandlery, £142 a night",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1081,
+   "frames": 63,
+   "watched": 141,
+   "read": 110,
+   "worst": 9,
+   "found": [
+    {
+     "kind": "aim-moves",
+     "sure": true,
+     "phase": "after",
+     "press": [
+      202,
+      374
+     ],
+     "from": 417,
+     "until": null,
+     "by": [
+      -53,
+      -4
+     ],
+     "others": 0,
+     "most": 0,
+     "why": {},
+     "box": [
+      289.5,
+      480,
+      156,
+      29
+     ],
+     "says": "what the user is aiming at moved",
+     "picture": "made-cottage-map.firefox.mouse.desktop-005-aim-moves.jpg",
+     "drew": [
+      33.93,
+      33.93
+     ]
+    }
+   ]
+  },
+  {
+   "key": "#back",
+   "name": "← Whole coast",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1125,
+   "frames": 62,
+   "watched": 191,
+   "read": 129,
+   "worst": 13,
+   "found": [
+    {
+     "kind": "aim-gone",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      225,
+      402
+     ],
+     "from": 483,
+     "until": null,
+     "name": "← Whole coast",
+     "why": {},
+     "says": "the control went as it was used",
+     "picture": "made-cottage-map.firefox.mouse.desktop-006-aim-gone.jpg"
+    },
+    {
+     "kind": "focus-elsewhere",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      225,
+      402
+     ],
+     "from": 483,
+     "until": null,
+     "to": "Driftwood, £78 a night",
+     "had": "The Chandlery, £142 a night",
+     "says": "focus went somewhere else",
+     "picture": "made-cottage-map.firefox.mouse.desktop-007-focus-elsewhere.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#cottage-the-old-forge",
+   "name": "The Old Forge, £124 a night",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1095,
+   "frames": 63,
+   "watched": 192,
+   "read": 126,
+   "worst": 11,
+   "found": [
+    {
+     "kind": "aim-moves",
+     "sure": true,
+     "phase": "after",
+     "press": [
+      210,
+      383
+     ],
+     "from": 430,
+     "until": null,
+     "by": [
+      -51,
+      -4
+     ],
+     "others": 0,
+     "most": 0,
+     "why": {},
+     "box": [
+      172.5,
+      400.5,
+      151.5,
+      29
+     ],
+     "says": "what the user is aiming at moved",
+     "picture": "made-cottage-map.firefox.mouse.desktop-008-aim-moves.jpg",
+     "drew": [
+      32.7,
+      32.7
+     ]
+    }
+   ]
+  },
+  {
+   "key": "#cottage-shell-cottage",
+   "name": "Shell Cottage, £92 a night",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1112,
+   "frames": 63,
+   "watched": 192,
+   "read": 119,
+   "worst": 12,
+   "found": [
+    {
+     "kind": "aim-moves",
+     "sure": true,
+     "phase": "after",
+     "press": [
+      208,
+      391
+     ],
+     "from": 449,
+     "until": null,
+     "by": [
+      -49,
+      -4
+     ],
+     "others": 0,
+     "most": 0,
+     "why": {},
+     "box": [
+      198,
+      417.5,
+      138.5,
+      29
+     ],
+     "says": "what the user is aiming at moved",
+     "picture": "made-cottage-map.firefox.mouse.desktop-009-aim-moves.jpg",
+     "drew": [
+      35.7,
+      35.7
+     ]
+    }
+   ]
+  },
+  {
+   "key": "#cottage-kittiwake",
+   "name": "Kittiwake, £128 a night",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1073,
+   "frames": 62,
+   "watched": 192,
+   "read": 124,
+   "worst": 8,
+   "found": [
+    {
+     "kind": "aim-moves",
+     "sure": true,
+     "phase": "after",
+     "press": [
+      202,
+      376
+     ],
+     "from": 424,
+     "until": null,
+     "by": [
+      -35,
+      -4
+     ],
+     "others": 0,
+     "most": 0,
+     "why": {},
+     "box": [
+      220,
+      438.5,
+      121,
+      29
+     ],
+     "says": "what the user is aiming at moved",
+     "picture": "made-cottage-map.firefox.mouse.desktop-010-aim-moves.jpg",
+     "drew": [
+      33.87,
+      33.87
+     ]
+    }
+   ]
+  },
+  {
+   "key": "#cottage-gorse-bank",
+   "name": "Gorse Bank, £98 a night",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1177,
+   "frames": 66,
+   "watched": 192,
+   "read": 150,
+   "worst": 21,
+   "found": [
+    {
+     "kind": "aim-moves",
+     "sure": true,
+     "phase": "after",
+     "press": [
+      256,
+      440
+     ],
+     "from": 500,
+     "until": null,
+     "by": [
+      -43,
+      -4
+     ],
+     "others": 0,
+     "most": 0,
+     "why": {},
+     "box": [
+      271,
+      485.5,
+      127,
+      29
+     ],
+     "says": "what the user is aiming at moved",
+     "picture": "made-cottage-map.firefox.mouse.desktop-011-aim-moves.jpg",
+     "drew": [
+      31.13,
+      31.13
+     ]
+    }
+   ]
+  },
+  {
+   "key": "#cottage-ferry-house",
+   "name": "Ferry House, £110 a night",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1091,
+   "frames": 62,
+   "watched": 192,
+   "read": 126,
+   "worst": 10,
+   "found": [
+    {
+     "kind": "aim-moves",
+     "sure": true,
+     "phase": "after",
+     "press": [
+      199,
+      369
+     ],
+     "from": 429,
+     "until": null,
+     "by": [
+      -45,
+      -4
+     ],
+     "others": 0,
+     "most": 0,
+     "why": {},
+     "box": [
+      147.5,
+      511,
+      140,
+      29
+     ],
+     "says": "what the user is aiming at moved",
+     "picture": "made-cottage-map.firefox.mouse.desktop-012-aim-moves.jpg",
+     "drew": [
+      28.53,
+      28.53
+     ]
+    }
+   ]
+  },
+  {
+   "key": "#cottage-curlew",
+   "name": "Curlew, £88 a night",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "rail",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "ms": 87,
+   "found": [
+    {
+     "kind": "out-of-reach",
+     "sure": true,
+     "says": "no part of the control can be reached",
+     "over": "#cottage-ferry-house",
+     "box": [
+      218,
+      512,
+      41,
+      25
+     ]
+    }
+   ]
+  },
+  {
+   "key": "#cottage-reedbed",
+   "name": "Reedbed, £72 a night",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1131,
+   "frames": 62,
+   "watched": 192,
+   "read": 135,
+   "worst": 16,
+   "found": [
+    {
+     "kind": "aim-moves",
+     "sure": true,
+     "phase": "after",
+     "press": [
+      226,
+      406
+     ],
+     "from": 464,
+     "until": null,
+     "by": [
+      -34,
+      -4
+     ],
+     "others": 0,
+     "most": 0,
+     "why": {},
+     "box": [
+      159.5,
+      553,
+      110,
+      29
+     ],
+     "says": "what the user is aiming at moved",
+     "picture": "made-cottage-map.firefox.mouse.desktop-013-aim-moves.jpg",
+     "drew": [
+      27.65,
+      27.65
+     ]
+    }
+   ]
+  },
+  {
+   "key": "#cottage-boat-shed",
+   "name": "Boat Shed, £68 a night",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "rail",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "ms": 91,
+   "found": [
+    {
+     "kind": "out-of-reach",
+     "sure": true,
+     "says": "no part of the control can be reached",
+     "over": "#cottage-reedbed",
+     "box": [
+      214.5,
+      563.5,
+      41,
+      25
+     ]
+    }
+   ]
+  },
+  {
+   "key": "#cottage-dune-end",
+   "name": "Dune End, £148 a night",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1190,
+   "frames": 67,
+   "watched": 192,
+   "read": 163,
+   "worst": 16,
+   "found": [
+    {
+     "kind": "aim-moves",
+     "sure": true,
+     "phase": "after",
+     "press": [
+      223,
+      400
+     ],
+     "from": 462,
+     "until": null,
+     "by": [
+      -36,
+      -4
+     ],
+     "others": 0,
+     "most": 0,
+     "why": {},
+     "box": [
+      219,
+      582,
+      123,
+      29
+     ],
+     "says": "what the user is aiming at moved",
+     "picture": "made-cottage-map.firefox.mouse.desktop-003-aim-moves.jpg",
+     "drew": [
+      34.9,
+      34.9
+     ]
+    }
+   ]
+  },
+  {
+   "key": "#cottage-marram",
+   "name": "Marram, £102 a night",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1188,
+   "frames": 65,
+   "watched": 192,
+   "read": 179,
+   "worst": 21,
+   "found": [
+    {
+     "kind": "aim-moves",
+     "sure": true,
+     "phase": "after",
+     "press": [
+      219,
+      404
+     ],
+     "from": 495,
+     "until": null,
+     "by": [
+      -31,
+      -4
+     ],
+     "others": 0,
+     "most": 0,
+     "why": {},
+     "box": [
+      205,
+      593.5,
+      111.5,
+      29
+     ],
+     "says": "what the user is aiming at moved",
+     "picture": "made-cottage-map.firefox.mouse.desktop-002-aim-moves.jpg",
+     "drew": [
+      33.46,
+      33.46
+     ]
+    }
+   ]
+  },
+  {
+   "key": "#cottage-windbreak",
+   "name": "Windbreak, £86 a night",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1113,
+   "frames": 61,
+   "watched": 192,
+   "read": 172,
+   "worst": 20,
+   "found": [
+    {
+     "kind": "aim-moves",
+     "sure": true,
+     "phase": "after",
+     "press": [
+      221,
+      398
+     ],
+     "from": 475,
+     "until": null,
+     "by": [
+      -41,
+      -4
+     ],
+     "others": 0,
+     "most": 0,
+     "why": {},
+     "box": [
+      204.5,
+      617.5,
+      123,
+      29
+     ],
+     "says": "what the user is aiming at moved",
+     "picture": "made-cottage-map.firefox.mouse.desktop-014-aim-moves.jpg",
+     "drew": [
+      34.62,
+      34.62
+     ]
+    }
+   ]
+  },
+  {
+   "key": "#cottage-the-salt-house",
+   "name": "The Salt House, £172 a night",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "form": false,
+   "layout": "rail",
+   "kind": "",
+   "worded": true,
+   "opens": false,
+   "ms": 111,
+   "found": [
+    {
+     "kind": "out-of-reach",
+     "sure": true,
+     "says": "no part of the control can be reached",
+     "over": "#cottage-windbreak",
+     "box": [
+      222,
+      615,
+      49.5,
+      25
+     ]
+    }
+   ]
+  },
+  {
+   "key": "#cottage-north-croft",
+   "name": "North Croft, £138 a night",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1315,
+   "frames": 70,
+   "watched": 192,
+   "read": 201,
+   "worst": 24,
+   "found": [
+    {
+     "kind": "aim-moves",
+     "sure": true,
+     "phase": "after",
+     "press": [
+      238,
+      428
+     ],
+     "from": 510,
+     "until": null,
+     "by": [
+      -42,
+      -4
+     ],
+     "others": 0,
+     "most": 0,
+     "why": {},
+     "box": [
+      383,
+      590,
+      134,
+      29
+     ],
+     "says": "what the user is aiming at moved",
+     "picture": "made-cottage-map.firefox.mouse.desktop-015-aim-moves.jpg",
+     "drew": [
+      30.39,
+      30.39
+     ]
+    }
+   ]
+  },
+  {
+   "key": "#cottage-orchard-barn",
+   "name": "Orchard Barn, £90 a night",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1465,
+   "frames": 65,
+   "watched": 192,
+   "read": 215,
+   "worst": 48,
+   "found": [
+    {
+     "kind": "aim-moves",
+     "sure": true,
+     "phase": "after",
+     "press": [
+      235,
+      478
+     ],
+     "from": 658,
+     "until": null,
+     "by": [
+      -48,
+      -4
+     ],
+     "others": 0,
+     "most": 0,
+     "why": {},
+     "box": [
+      104,
+      446.5,
+      138,
+      29
+     ],
+     "says": "what the user is aiming at moved",
+     "picture": "made-cottage-map.firefox.mouse.desktop-016-aim-moves.jpg",
+     "drew": [
+      29.82,
+      29.82
+     ]
+    }
+   ]
+  },
+  {
+   "key": "#cottage-high-pasture",
+   "name": "High Pasture, £76 a night",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1178,
+   "frames": 64,
+   "watched": 192,
+   "read": 180,
+   "worst": 17,
+   "found": [
+    {
+     "kind": "aim-moves",
+     "sure": true,
+     "phase": "after",
+     "press": [
+      235,
+      419
+     ],
+     "from": 511,
+     "until": null,
+     "by": [
+      -47,
+      -4
+     ],
+     "others": 0,
+     "most": 0,
+     "why": {},
+     "box": [
+      129.5,
+      338.5,
+      135.5,
+      29
+     ],
+     "says": "what the user is aiming at moved",
+     "picture": "made-cottage-map.firefox.mouse.desktop-017-aim-moves.jpg",
+     "drew": [
+      30.63,
+      30.63
+     ]
+    }
+   ]
+  },
+  {
+   "key": "#cottage-far-point",
+   "name": "Far Point, £108 a night",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1170,
+   "frames": 65,
+   "watched": 192,
+   "read": 170,
+   "worst": 25,
+   "found": [
+    {
+     "kind": "aim-moves",
+     "sure": true,
+     "phase": "after",
+     "press": [
+      235,
+      421
+     ],
+     "from": 493,
+     "until": null,
+     "by": [
+      -34,
+      -4
+     ],
+     "others": 0,
+     "most": 0,
+     "why": {},
+     "box": [
+      170.5,
+      680.5,
+      118.5,
+      29
+     ],
+     "says": "what the user is aiming at moved",
+     "picture": "made-cottage-map.firefox.mouse.desktop-013-aim-moves.jpg",
+     "drew": [
+      32.71,
+      32.71
+     ]
+    }
+   ]
+  },
+  {
+   "key": "#cottage-map>form:1>footer:1>button.lf-symbol-action:2",
+   "name": "Reset",
+   "setting": "",
+   "tag": "button",
+   "type": "reset",
+   "kind": "",
+   "layout": "rail",
+   "ms": 2064,
+   "frames": 98,
+   "watched": 204,
+   "read": 303,
+   "worst": 59,
+   "found": []
+  },
+  {
+   "key": "#group-of-harbour-row",
+   "name": "Saltby: 3 free, from £84. Go closer",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1531,
+   "frames": 64,
+   "watched": 192,
+   "read": 196,
+   "worst": 31,
+   "found": [
+    {
+     "kind": "aim-gone",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      254,
+      455
+     ],
+     "from": 710,
+     "until": null,
+     "name": "Saltby: 3 free, from £84. Go closer",
+     "why": {},
+     "says": "the control went as it was used",
+     "picture": "made-cottage-map.firefox.mouse.desktop-006-aim-gone.jpg"
+    },
+    {
+     "kind": "focus-elsewhere",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      254,
+      455
+     ],
+     "from": 710,
+     "until": null,
+     "to": "← Whole coast",
+     "had": "Far Point, £108 a night",
+     "says": "focus went somewhere else",
+     "picture": "made-cottage-map.firefox.mouse.desktop-007-focus-elsewhere.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#cottage-harbour-row",
+   "name": "Harbour Row, £96 a night, booked",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1264,
+   "frames": 64,
+   "watched": 141,
+   "read": 196,
+   "worst": 31,
+   "found": []
+  },
+  {
+   "key": "#cottage-pilots-house",
+   "name": "Pilot’s House, £165 a night, booked",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1188,
+   "frames": 64,
+   "watched": 141,
+   "read": 150,
+   "worst": 21,
+   "found": []
+  },
+  {
+   "key": "#cottage-map>form:1>footer:1>button.lf-btn:1",
+   "name": "Build this map",
+   "setting": "",
+   "tag": "button",
+   "type": "submit",
+   "kind": "submit",
+   "layout": "rail",
+   "ms": 1119,
+   "frames": 62,
+   "watched": 141,
+   "read": 313,
+   "worst": 16,
+   "found": []
+  }
+ ],
+ "seconds": 124.8,
+ "perControl": 1823
+}

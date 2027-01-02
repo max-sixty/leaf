@@ -1,0 +1,568 @@
+[
+ {
+  "what": "typing in a thread: its answer arrives",
+  "ok": true,
+  "words": "half of this, while it comes",
+  "moved": [
+   0,
+   0,
+   0
+  ],
+  "at": "leaf-text|Reply|",
+  "inner": null,
+  "thread": "why is the count so slow?",
+  "picture": "00.jpg"
+ },
+ {
+  "what": "typing in a thread: an answer arrives in another",
+  "ok": true,
+  "words": "half of this, while it comes",
+  "moved": [
+   0,
+   0,
+   0
+  ],
+  "at": "leaf-text|Reply|",
+  "inner": null,
+  "thread": "why is the count so slow?",
+  "picture": "01.jpg"
+ },
+ {
+  "what": "typing in a thread: the agent starts another",
+  "ok": true,
+  "words": "half of this, while it comes",
+  "moved": [
+   0,
+   0,
+   0
+  ],
+  "at": "leaf-text|Reply|",
+  "inner": null,
+  "thread": "did anything get merged without a review?",
+  "picture": "02.jpg"
+ },
+ {
+  "what": "typing in a thread: the listing changes",
+  "ok": true,
+  "words": "half of this, while it comes",
+  "moved": [
+   0,
+   0,
+   0
+  ],
+  "at": "leaf-text|Reply|",
+  "inner": null,
+  "thread": "did anything get merged without a review?",
+  "picture": "03.jpg"
+ },
+ {
+  "what": "typing in a thread: Fleet has a new revision",
+  "ok": true,
+  "words": "half of this, while it comes",
+  "moved": [
+   0,
+   0,
+   0
+  ],
+  "at": "leaf-text|Reply|",
+  "inner": null,
+  "thread": "did anything get merged without a review?",
+  "picture": "04.jpg"
+ },
+ {
+  "what": "typing a new thread: an answer arrives below",
+  "ok": true,
+  "words": "half of this, while it comes",
+  "moved": [
+   0,
+   0,
+   0
+  ],
+  "at": "leaf-text|New thread|",
+  "inner": null,
+  "thread": null,
+  "picture": "06.jpg"
+ },
+ {
+  "what": "typing a new thread: Fleet has a new revision",
+  "ok": true,
+  "words": "half of this, while it comes",
+  "moved": [
+   0,
+   0,
+   0
+  ],
+  "at": "leaf-text|New thread|",
+  "inner": null,
+  "thread": null,
+  "picture": "07.jpg"
+ },
+ {
+  "what": "typing in the framed page: it has a new revision",
+  "ok": true,
+  "words": "half of this, while it comes",
+  "moved": [
+   0,
+   0,
+   0
+  ],
+  "at": "iframe|Ship the importer release|lf-fleet-frame",
+  "inner": "another origin",
+  "thread": null,
+  "picture": "08.jpg"
+ },
+ {
+  "what": "typing in the framed page: a line is added above",
+  "ok": true,
+  "words": "half of this, while it comes",
+  "moved": [
+   0,
+   0,
+   0
+  ],
+  "at": "iframe|Ship the importer release|lf-fleet-frame",
+  "inner": "another origin",
+  "thread": null,
+  "picture": "09.jpg"
+ },
+ {
+  "what": "typing in the framed page: a session starts",
+  "ok": true,
+  "words": "half of this, while it comes",
+  "moved": [
+   0,
+   0,
+   0
+  ],
+  "at": "iframe|Ship the importer release|lf-fleet-frame",
+  "inner": "another origin",
+  "thread": null,
+  "picture": "10.jpg"
+ },
+ {
+  "what": "typing in the framed page: the order is given again",
+  "ok": true,
+  "words": "half of this, while it comes",
+  "moved": [
+   0,
+   0,
+   0
+  ],
+  "at": "iframe|Ship the importer release|lf-fleet-frame",
+  "inner": "another origin",
+  "thread": null,
+  "picture": "11.jpg"
+ },
+ {
+  "what": "typing in the framed page: its session leaves the list",
+  "ok": true,
+  "words": "half of this, while it comes",
+  "moved": [
+   0,
+   0,
+   0
+  ],
+  "at": "iframe|Ship the importer release|lf-fleet-frame",
+  "inner": "another origin",
+  "thread": null,
+  "picture": "12.jpg"
+ },
+ {
+  "what": "typing in the framed page: Fleet has a new revision",
+  "ok": true,
+  "words": "half of this, while it comes",
+  "moved": [
+   0,
+   0,
+   0
+  ],
+  "at": "iframe|Ship the importer release|lf-fleet-frame",
+  "inner": "another origin",
+  "thread": null,
+  "picture": "13.jpg"
+ },
+ {
+  "what": "typing in New session: a session starts",
+  "ok": true,
+  "words": "half of this, while it comes",
+  "moved": [
+   0,
+   0,
+   0
+  ],
+  "at": "leaf-text|Prompt|",
+  "inner": null,
+  "thread": null,
+  "picture": "14.jpg"
+ },
+ {
+  "what": "typing in New session: the running sessions change",
+  "ok": true,
+  "words": "half of this, while it comes",
+  "moved": [
+   0,
+   0,
+   0
+  ],
+  "at": "leaf-text|Prompt|",
+  "inner": null,
+  "thread": null,
+  "picture": "15.jpg"
+ },
+ {
+  "what": "typing in New session: Fleet has a new revision",
+  "ok": true,
+  "words": "half of this, while it comes",
+  "moved": [
+   0,
+   0,
+   0
+  ],
+  "at": "leaf-text|Prompt|",
+  "inner": null,
+  "thread": null,
+  "picture": "16.jpg"
+ },
+ {
+  "what": "typing in search: a session starts",
+  "ok": true,
+  "words": "photo",
+  "at": "input|Find a page|lf-search-input",
+  "moved": [
+   0,
+   0,
+   0
+  ],
+  "picture": "17.jpg"
+ },
+ {
+  "what": "reading up a long thread: its answer arrives",
+  "ok": true,
+  "was": [
+   98,
+   2594
+  ],
+  "became": [
+   98,
+   3133
+  ],
+  "picture": "18.jpg"
+ },
+ {
+  "what": "words selected in the reply box: its answer arrives",
+  "ok": false,
+  "words": "half of this, while it comeskeep these !",
+  "picture": "19.jpg"
+ },
+ {
+  "what": "words selected in a message: its answer arrives",
+  "ok": true,
+  "was": "Took 13 mi",
+  "became": "Took 13 mi",
+  "picture": "20.jpg"
+ },
+ {
+  "what": "words selected in the framed page: a sentence above changes",
+  "ok": true,
+  "was": "Release note 3",
+  "became": "Release note 3",
+  "lede": "The count takes 15 hours.",
+  "picture": "21.jpg"
+ },
+ {
+  "what": "scrolled down the framed page: a paragraph is added above",
+  "ok": true,
+  "was": 446,
+  "became": 446,
+  "lede": "The count takes 16 hours.",
+  "picture": "22.jpg"
+ },
+ {
+  "what": "an option pressed in the framed page: a sentence above changes",
+  "ok": true,
+  "moved": 0,
+  "stood": [],
+  "now": [
+   "ship-1"
+  ],
+  "lede": "The count takes 17 hours.",
+  "picture": "23.jpg"
+ },
+ {
+  "what": "an option pressed in the framed page: a paragraph is added above",
+  "ok": true,
+  "moved": 0,
+  "stood": [],
+  "now": [
+   "box-1"
+  ],
+  "lede": "Two boxes, 18 cameras.",
+  "picture": "24.jpg"
+ },
+ {
+  "what": "j, j, j as the order is given again between",
+  "ok": false,
+  "seen": [
+   "Seed order for spring",
+   "Count the winter visitors",
+   "Importer schema"
+  ],
+  "stood": [
+   "Seed order for spring",
+   "Count the winter visitors",
+   "Importer release"
+  ],
+  "picture": "25.jpg"
+ },
+ {
+  "what": "j as a session starts just above the next row",
+  "ok": true,
+  "due": "Flaky bench test",
+  "shown": "Flaky bench test",
+  "at": "button|Flaky bench test|lf-ui-face",
+  "picture": "26.jpg"
+ },
+ {
+  "what": "on a row by key: its session ends",
+  "ok": true,
+  "then": "button|Count the winter visitors|lf-ui-face",
+  "down": "button|Importer release|lf-ui-face",
+  "enter": "Importer schema",
+  "picture": "27.jpg"
+ },
+ {
+  "what": "on a row by key: its session opens a second page",
+  "ok": true,
+  "then": "button|Count the winter visitors|lf-ui-face",
+  "down": "button|Visitor charts|lf-ui-face",
+  "enter": "Visitor charts",
+  "picture": "28.jpg"
+ },
+ {
+  "what": "on a row by key: its session asks another",
+  "ok": true,
+  "then": "button|Count the winter visitors|lf-ui-face",
+  "down": "button|Importer release|lf-ui-face",
+  "enter": "Importer schema",
+  "picture": "29.jpg"
+ },
+ {
+  "what": "on a row by key: the session closes one of two pages",
+  "ok": false,
+  "then": "nothing",
+  "down": "button|Seed order for spring|lf-ui-face",
+  "opened": "Seed order for spring",
+  "picture": "30.jpg"
+ },
+ {
+  "what": "Enter on a row by key as a session starts above",
+  "ok": true,
+  "at": "iframe|Number the nest boxes|lf-fleet-frame",
+  "inner": "nothing",
+  "words": null,
+  "shown": "Number the nest boxes",
+  "frame": "Number the nest boxes",
+  "open": [],
+  "sel": "",
+  "thread": null,
+  "picture": "31.jpg"
+ },
+ {
+  "what": "search, then Enter as a match starts",
+  "ok": true,
+  "listed": [
+   "photos.w9",
+   "Migrate the photo store",
+   "Photo store: index",
+   "Thumbnail cache",
+   "Heron webcam"
+  ],
+  "shown": "Migrate the photo store",
+  "at": "iframe|Migrate the photo store|lf-fleet-frame",
+  "picture": "32.jpg"
+ },
+ {
+  "what": "search, down to a result, as a match starts",
+  "ok": true,
+  "was": "button|photos.w9|lf-ui-face",
+  "became": "button|photos.w9|lf-ui-face",
+  "shown": "Migrate the photo store",
+  "picture": "33.jpg"
+ },
+ {
+  "what": "search, Escape, then a key",
+  "ok": true,
+  "first": "input|Find a page|lf-search-input",
+  "left": "",
+  "second": "lf-fleet|",
+  "j": "Seed order for spring",
+  "picture": "34.jpg"
+ },
+ {
+  "what": "the ? list open as a session starts",
+  "ok": true,
+  "open": [
+   "Keyboard shortcuts"
+  ],
+  "back": "button|Docs sweep|lf-ui-face",
+  "picture": "35.jpg"
+ },
+ {
+  "what": "f, f from a row",
+  "ok": true,
+  "hid": "nothing",
+  "back": "lf-fleet|",
+  "j": "Seed order for spring",
+  "picture": "36.jpg"
+ },
+ {
+  "what": "into the page, out, and on by key, as it is revised",
+  "ok": true,
+  "in": "iframe|Ship the importer release|lf-fleet-frame",
+  "after": "iframe|Ship the importer release|lf-fleet-frame",
+  "out": "lf-fleet|",
+  "j": "Ring numbers import",
+  "picture": "37.jpg"
+ },
+ {
+  "what": "a Sweep as its question is answered elsewhere",
+  "ok": false,
+  "was": "Count the winter visitors",
+  "became": null,
+  "sweep": [
+   "1 of 2Count the winter visitors · Count by hour or by day?Park",
+   "1 of 2Count the winter visitors · Count by hour or by day?Left queuePark"
+  ],
+  "at": [
+   "iframe|Count the winter visitors|lf-fleet-frame",
+   "iframe|Count the winter visitors|lf-fleet-frame",
+   "iframe|Count the winter visitors|lf-fleet-frame"
+  ],
+  "picture": "38.jpg"
+ },
+ {
+  "what": "Back and Forward as sessions start",
+  "error": "TimeoutError: click: Timeout 6000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('.lf-fleet-row').filter({ has: locator('.lf-fleet-row-title').filter({ hasText: 'Nest box camera' }) }).first()\u001b[22m\n"
+ },
+ {
+  "what": "a row's menu open: its session opens a second page",
+  "ok": true,
+  "was": [
+   "Details and actions for Count the winter visitors"
+  ],
+  "became": [
+   "Details and actions for Count the winter visitors"
+  ],
+  "items": [
+   [
+    "↳Count by hour or by day?Answer",
+    "Park",
+    "End session",
+    "Open tab"
+   ],
+   [
+    "↳Count by hour or by day?Answer",
+    "Close page",
+    "Open tab"
+   ]
+  ],
+  "at": "button|Details and actions for Count the winter visitors|in Count the winter visitor|lf-ui-face",
+  "picture": "40.jpg"
+ },
+ {
+  "what": "New session's options open: the models change",
+  "ok": false,
+  "radio": "true",
+  "visible": true,
+  "moved": [
+   -102,
+   38,
+   0
+  ],
+  "offers": [
+   "Usual model",
+   "Astra 2, which thinks longer",
+   "Astra"
+  ],
+  "at": "leaf-text|Prompt|",
+  "inner": null,
+  "words": "half of this, while it comescount the nests",
+  "shown": "Fit the squirrel baffles",
+  "frame": "Fit the squirrel baffles",
+  "open": [
+   "New session",
+   ""
+  ],
+  "sel": "",
+  "thread": null,
+  "picture": "41.jpg"
+ },
+ {
+  "what": "New session: a picture, a session starts, Send",
+  "ok": true,
+  "pics": 1,
+  "launches": 1,
+  "left": "",
+  "at": "leaf-text|Prompt|",
+  "inner": null,
+  "words": "",
+  "shown": "Fit the squirrel baffles",
+  "frame": "Fit the squirrel baffles",
+  "open": [
+   "New session"
+  ],
+  "sel": "",
+  "thread": null,
+  "picture": "42.jpg"
+ },
+ {
+  "what": "New session: Escape, then open again",
+  "ok": true,
+  "closedOn": "button|New session|lf-ui-face",
+  "words": "kept words",
+  "picture": "43.jpg"
+ },
+ {
+  "what": "the sidebar's ⋯ open: a session starts",
+  "ok": true,
+  "was": [
+   "Sidebar options"
+  ],
+  "became": [
+   "Sidebar options"
+  ],
+  "at": "button|lf-ui-face",
+  "picture": "44.jpg"
+ },
+ {
+  "what": "Escape in a thread's box, twice, then j",
+  "ok": true,
+  "once": [
+   "div|Thread, why is the count so slow?|lf-ui",
+   "why is the count so slow?"
+  ],
+  "twice": [
+   "button|in why is the count so slow|lf-ui-face",
+   null
+  ],
+  "j": [
+   "button|in why is the count so slow|lf-ui-face",
+   "Summary"
+  ],
+  "picture": "45.jpg"
+ },
+ {
+  "what": "typing in a thread: the agent resolves it",
+  "ok": true,
+  "words": "half of this, while it comes",
+  "moved": [
+   0,
+   0,
+   0
+  ],
+  "at": "leaf-text|Reply|",
+  "inner": null,
+  "thread": "which bracket fits the thick poles?",
+  "picture": "05.jpg"
+ }
+]

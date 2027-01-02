@@ -1,0 +1,671 @@
+{
+ "page": "made-calendar-blocks.webkit.mouse.desktop",
+ "route": "mouse",
+ "engine": "webkit",
+ "size": {
+  "width": 1440,
+  "height": 900
+ },
+ "elements": 468,
+ "frames": 0,
+ "holds": true,
+ "controls": 26,
+ "acts": [
+  {
+   "key": "#overlap-columns",
+   "name": "Side by side",
+   "setting": "Overlapping meetings",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1135,
+   "frames": 59,
+   "watched": 249,
+   "read": 123,
+   "worst": 10,
+   "found": []
+  },
+  {
+   "key": "#set-overlap>button.lf-symbol-action:1",
+   "name": "Preview Side by side",
+   "setting": "Overlapping meetings",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1928,
+   "frames": 68,
+   "watched": 256,
+   "read": 152,
+   "worst": 8,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      1064,
+      1253
+     ],
+     "from": 716,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      704,
+      276.5,
+      384,
+      240
+     ],
+     "asked": true,
+     "share": 0.14,
+     "says": "something came to cover the preview",
+     "picture": "made-calendar-blocks.webkit.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#overlap-cascade",
+   "name": "Cascade",
+   "setting": "Overlapping meetings",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1379,
+   "frames": 61,
+   "watched": 250,
+   "read": 171,
+   "worst": 20,
+   "found": []
+  },
+  {
+   "key": "#set-overlap>button.lf-symbol-action:2",
+   "name": "Preview Cascade",
+   "setting": "Overlapping meetings",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1948,
+   "frames": 68,
+   "watched": 257,
+   "read": 152,
+   "worst": 7,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      1087,
+      1282
+     ],
+     "from": 711,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      704,
+      276.5,
+      384,
+      240
+     ],
+     "asked": true,
+     "share": 0.14,
+     "says": "something came to cover the preview",
+     "picture": "made-calendar-blocks.webkit.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#overlap-bars",
+   "name": "Bars",
+   "setting": "Overlapping meetings",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1184,
+   "frames": 59,
+   "watched": 278,
+   "read": 120,
+   "worst": 8,
+   "found": []
+  },
+  {
+   "key": "#set-overlap>button.lf-symbol-action:3",
+   "name": "Preview Bars",
+   "setting": "Overlapping meetings",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1911,
+   "frames": 77,
+   "watched": 285,
+   "read": 158,
+   "worst": 6,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      1057,
+      1239
+     ],
+     "from": 636,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      704,
+      312.5,
+      384,
+      240
+     ],
+     "asked": true,
+     "share": 0.14,
+     "says": "something came to cover the preview",
+     "picture": "made-calendar-blocks.webkit.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#color-full",
+   "name": "Full color",
+   "setting": "Color",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1087,
+   "frames": 61,
+   "watched": 278,
+   "read": 127,
+   "worst": 9,
+   "found": []
+  },
+  {
+   "key": "#set-color>button.lf-symbol-action:1",
+   "name": "Preview Full color",
+   "setting": "Color",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1915,
+   "frames": 84,
+   "watched": 283,
+   "read": 170,
+   "worst": 8,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      1070,
+      1251
+     ],
+     "from": 498,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      704,
+      399,
+      384,
+      233
+     ],
+     "asked": true,
+     "share": 0.14,
+     "says": "something came to cover the preview",
+     "picture": "made-calendar-blocks.webkit.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#color-edge",
+   "name": "Edge",
+   "setting": "Color",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1166,
+   "frames": 57,
+   "watched": 278,
+   "read": 123,
+   "worst": 9,
+   "found": []
+  },
+  {
+   "key": "#set-color>button.lf-symbol-action:2",
+   "name": "Preview Edge",
+   "setting": "Color",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1880,
+   "frames": 87,
+   "watched": 255,
+   "read": 156,
+   "worst": 6,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      1024,
+      1210
+     ],
+     "from": 444,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      704,
+      399,
+      384,
+      233
+     ],
+     "asked": true,
+     "share": 0.14,
+     "says": "something came to cover the preview",
+     "picture": "made-calendar-blocks.webkit.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#time-range",
+   "name": "Start and end",
+   "setting": "Time on the meeting",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1060,
+   "frames": 61,
+   "watched": 250,
+   "read": 110,
+   "worst": 5,
+   "found": []
+  },
+  {
+   "key": "#set-time>button.lf-symbol-action:1",
+   "name": "Preview Start and end",
+   "setting": "Time on the meeting",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1898,
+   "frames": 81,
+   "watched": 257,
+   "read": 132,
+   "worst": 5,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      1039,
+      1227
+     ],
+     "from": 561,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      704,
+      270,
+      384,
+      239.5
+     ],
+     "asked": true,
+     "share": 0.14,
+     "says": "something came to cover the preview",
+     "picture": "made-calendar-blocks.webkit.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#time-start",
+   "name": "Start",
+   "setting": "Time on the meeting",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1160,
+   "frames": 57,
+   "watched": 250,
+   "read": 124,
+   "worst": 14,
+   "found": []
+  },
+  {
+   "key": "#set-time>button.lf-symbol-action:2",
+   "name": "Preview Start",
+   "setting": "Time on the meeting",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1933,
+   "frames": 75,
+   "watched": 257,
+   "read": 148,
+   "worst": 8,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      1054,
+      1241
+     ],
+     "from": 689,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      704,
+      270,
+      384,
+      239.5
+     ],
+     "asked": true,
+     "share": 0.14,
+     "says": "something came to cover the preview",
+     "picture": "made-calendar-blocks.webkit.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#time-none",
+   "name": "Hidden",
+   "setting": "Time on the meeting",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1198,
+   "frames": 59,
+   "watched": 250,
+   "read": 110,
+   "worst": 10,
+   "found": []
+  },
+  {
+   "key": "#set-time>button.lf-symbol-action:3",
+   "name": "Preview Hidden",
+   "setting": "Time on the meeting",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1859,
+   "frames": 80,
+   "watched": 257,
+   "read": 126,
+   "worst": 6,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      1023,
+      1203
+     ],
+     "from": 521,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      704,
+      306,
+      384,
+      239.5
+     ],
+     "asked": true,
+     "share": 0.14,
+     "says": "something came to cover the preview",
+     "picture": "made-calendar-blocks.webkit.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#short-true",
+   "name": "True height",
+   "setting": "Fifteen-minute meeting",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1047,
+   "frames": 62,
+   "watched": 250,
+   "read": 95,
+   "worst": 5,
+   "found": []
+  },
+  {
+   "key": "#set-short>button.lf-symbol-action:1",
+   "name": "Preview True height",
+   "setting": "Fifteen-minute meeting",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1900,
+   "frames": 77,
+   "watched": 257,
+   "read": 120,
+   "worst": 5,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      1040,
+      1223
+     ],
+     "from": 536,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      704,
+      391.5,
+      384,
+      240
+     ],
+     "asked": true,
+     "share": 0.14,
+     "says": "something came to cover the preview",
+     "picture": "made-calendar-blocks.webkit.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#short-grow",
+   "name": "Taller",
+   "setting": "Fifteen-minute meeting",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1150,
+   "frames": 61,
+   "watched": 254,
+   "read": 112,
+   "worst": 8,
+   "found": []
+  },
+  {
+   "key": "#set-short>button.lf-symbol-action:2",
+   "name": "Preview Taller",
+   "setting": "Fifteen-minute meeting",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1879,
+   "frames": 84,
+   "watched": 257,
+   "read": 122,
+   "worst": 5,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      1039,
+      1219
+     ],
+     "from": 508,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      704,
+      391.5,
+      384,
+      240
+     ],
+     "asked": true,
+     "share": 0.14,
+     "says": "something came to cover the preview",
+     "picture": "made-calendar-blocks.webkit.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#short-dot",
+   "name": "Dot",
+   "setting": "Fifteen-minute meeting",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1133,
+   "frames": 60,
+   "watched": 250,
+   "read": 109,
+   "worst": 8,
+   "found": []
+  },
+  {
+   "key": "#set-short>button.lf-symbol-action:3",
+   "name": "Preview Dot",
+   "setting": "Fifteen-minute meeting",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1896,
+   "frames": 82,
+   "watched": 248,
+   "read": 126,
+   "worst": 5,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      1043,
+      1233
+     ],
+     "from": 495,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      704,
+      427.5,
+      384,
+      240
+     ],
+     "asked": true,
+     "share": 0.14,
+     "says": "something came to cover the preview",
+     "picture": "made-calendar-blocks.webkit.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#days-week",
+   "name": "Whole week",
+   "setting": "Days shown",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1043,
+   "frames": 58,
+   "watched": 241,
+   "read": 112,
+   "worst": 8,
+   "found": []
+  },
+  {
+   "key": "#days-phone",
+   "name": "Tuesday on a phone",
+   "setting": "Days shown",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1098,
+   "frames": 61,
+   "watched": 241,
+   "read": 95,
+   "worst": 10,
+   "found": []
+  },
+  {
+   "key": "#calendar>form:1>footer:1>button.lf-symbol-action:2",
+   "name": "Reset",
+   "setting": "",
+   "tag": "button",
+   "type": "reset",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1879,
+   "frames": 102,
+   "watched": 280,
+   "read": 144,
+   "worst": 12,
+   "found": []
+  },
+  {
+   "key": "#calendar>form:1>footer:1>button.lf-btn:1",
+   "name": "Build this design",
+   "setting": "",
+   "tag": "button",
+   "type": "submit",
+   "kind": "submit",
+   "layout": "rail",
+   "ms": 1164,
+   "frames": 54,
+   "watched": 250,
+   "read": 96,
+   "worst": 12,
+   "found": []
+  }
+ ],
+ "seconds": 44,
+ "perControl": 1493
+}

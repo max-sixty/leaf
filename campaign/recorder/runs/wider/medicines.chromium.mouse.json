@@ -1,0 +1,2465 @@
+{
+ "page": "medicines",
+ "route": "mouse",
+ "engine": "chromium",
+ "view": {
+  "width": 1440,
+  "height": 900
+ },
+ "hold": 650,
+ "acts": [
+  {
+   "key": "#pillbox>header:1>nav:1>a:1",
+   "name": "Daniel’s part",
+   "sign": "a.<header.top",
+   "kind": "press",
+   "act": "off",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     100,
+     "go"
+    ],
+    [
+     247,
+     "down"
+    ],
+    [
+     921,
+     "off"
+    ],
+    [
+     946,
+     "cancel"
+    ],
+    [
+     1671,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 100,
+   "worst": 17,
+   "focus": [
+    "body",
+    "#pillbox>header:1>nav:1>a:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 2120
+  },
+  {
+   "key": "#pillbox>header:1>nav:1>a:1",
+   "name": "Daniel’s part",
+   "sign": "a.<header.top",
+   "kind": "press",
+   "act": "press",
+   "found": [
+    {
+     "kind": "paint-return",
+     "says": "another thing's look changed and changed back",
+     "sure": false,
+     "act": "press",
+     "phase": "after",
+     "press": [
+      140,
+      799
+     ],
+     "from": 871,
+     "until": 2072,
+     "for": 1201,
+     "count": 1,
+     "was": [
+      "rgb(16, 35, 31)|rgba(0, 0, 0, 0)|rgb(16, 35, 31)|none|none|||"
+     ],
+     "became": [
+      "rgb(16, 35, 31)|oklab(0.929665 0.00178688 0.0323507 / 3.70389e-9)|rgb(16, 35, 31)|none|none|||"
+     ],
+     "where": [
+      "h2."
+     ],
+     "keys": [
+      "#pillbox-jobs>h2:1"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      32,
+      22.5,
+      1336,
+      29
+     ],
+     "picture": "medicines.chromium.mouse-000-paint-return.jpg"
+    },
+    {
+     "kind": "aim-shifts",
+     "says": "the control moved once the press was over",
+     "sure": false,
+     "act": "press",
+     "phase": "after",
+     "press": [
+      140,
+      799
+     ],
+     "from": 831,
+     "until": null,
+     "by": [
+      0,
+      -3668
+     ],
+     "scrolled": true,
+     "hit": "none",
+     "box": [
+      1150,
+      -3642,
+      88,
+      30.5
+     ],
+     "picture": "medicines.chromium.mouse-001-aim-shifts.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     95,
+     "go"
+    ],
+    [
+     235,
+     "down"
+    ],
+    [
+     894,
+     "up"
+    ],
+    [
+     2460,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 139,
+   "worst": 26,
+   "focus": [
+    "#pillbox>header:1>nav:1>a:1",
+    "#pillbox-jobs"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 2853
+  },
+  {
+   "key": "#pillbox>header:1>nav:1>a:1",
+   "name": "Daniel’s part",
+   "sign": "a.<header.top",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     107,
+     "go"
+    ],
+    [
+     264,
+     "down"
+    ],
+    [
+     356,
+     "up"
+    ],
+    [
+     488,
+     "down"
+    ],
+    [
+     555,
+     "up"
+    ],
+    [
+     1904,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 75,
+   "worst": 36,
+   "focus": [
+    "#pillbox-jobs",
+    "#pillbox-jobs"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 2333
+  },
+  {
+   "key": "#pillbox>header:1>nav:1>a:1",
+   "name": "Daniel’s part",
+   "sign": "a.<header.top",
+   "kind": "press",
+   "act": "reply",
+   "found": [
+    {
+     "kind": "paint-return",
+     "says": "another thing's look changed and changed back",
+     "sure": false,
+     "act": "reply",
+     "phase": "after",
+     "press": [
+      144,
+      831
+     ],
+     "agent": 300,
+     "from": 929,
+     "until": 2088,
+     "for": 1159,
+     "count": 1,
+     "was": [
+      "rgb(16, 35, 31)|rgba(0, 0, 0, 0)|rgb(16, 35, 31)|none|none|||"
+     ],
+     "became": [
+      "rgb(16, 35, 31)|oklab(0.929665 0.00178688 0.0323507 / 0.000104177)|rgb(16, 35, 31)|none|none|||"
+     ],
+     "where": [
+      "h2."
+     ],
+     "keys": [
+      "#pillbox-jobs>h2:1"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      32,
+      22.5,
+      1336,
+      29
+     ],
+     "picture": "medicines.chromium.mouse-002-paint-return.jpg"
+    },
+    {
+     "kind": "aim-shifts",
+     "says": "the control moved once the press was over",
+     "sure": false,
+     "act": "reply",
+     "phase": "after",
+     "press": [
+      144,
+      831
+     ],
+     "agent": 300,
+     "from": 891,
+     "until": null,
+     "by": [
+      0,
+      -3668
+     ],
+     "scrolled": true,
+     "hit": "none",
+     "box": [
+      1150,
+      -3642,
+      88,
+      30.5
+     ],
+     "picture": "medicines.chromium.mouse-003-aim-shifts.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     108,
+     "go"
+    ],
+    [
+     252,
+     "down"
+    ],
+    [
+     408,
+     "agent"
+    ],
+    [
+     939,
+     "up"
+    ],
+    [
+     2724,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 140,
+   "worst": 42,
+   "focus": [
+    "#pillbox-jobs",
+    "#pillbox-jobs"
+   ],
+   "opened": [],
+   "changed": 2,
+   "ms": 3100
+  },
+  {
+   "key": "#pillbox>header:1>nav:1>a:1",
+   "name": "Daniel’s part",
+   "sign": "a.<header.top",
+   "kind": "press",
+   "act": "revise",
+   "found": [
+    {
+     "kind": "paint-return",
+     "says": "another thing's look changed and changed back",
+     "sure": false,
+     "act": "revise",
+     "phase": "after",
+     "press": [
+      146,
+      816
+     ],
+     "agent": 284,
+     "from": 899,
+     "until": 2042,
+     "for": 1143,
+     "count": 1,
+     "was": [
+      "rgb(16, 35, 31)|rgba(0, 0, 0, 0)|rgb(16, 35, 31)|none|none|||"
+     ],
+     "became": [
+      "rgb(16, 35, 31)|oklab(0.929665 0.00178688 0.0323507 / 0.000104177)|rgb(16, 35, 31)|none|none|||"
+     ],
+     "where": [
+      "h2."
+     ],
+     "keys": [
+      "#pillbox-jobs>h2:1"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      32,
+      22.5,
+      1336,
+      29
+     ],
+     "picture": "medicines.chromium.mouse-004-paint-return.jpg"
+    },
+    {
+     "kind": "aim-shifts",
+     "says": "the control moved once the press was over",
+     "sure": false,
+     "act": "revise",
+     "phase": "after",
+     "press": [
+      146,
+      816
+     ],
+     "agent": 284,
+     "from": 846,
+     "until": null,
+     "by": [
+      0,
+      -3668
+     ],
+     "scrolled": true,
+     "hit": "none",
+     "box": [
+      1150,
+      -3642,
+      88,
+      30.5
+     ],
+     "picture": "medicines.chromium.mouse-005-aim-shifts.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     238,
+     "down"
+    ],
+    [
+     376,
+     "agent"
+    ],
+    [
+     908,
+     "up"
+    ],
+    [
+     2688,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 152,
+   "worst": 30,
+   "focus": [
+    "#pillbox-jobs",
+    "#pillbox-jobs"
+   ],
+   "opened": [],
+   "changed": 3,
+   "ms": 3096
+  },
+  {
+   "key": "#pillbox>section:1>p:1>a:1",
+   "name": "4 Birch, any hour",
+   "sign": "a.<lf-medicine-week.",
+   "kind": "press",
+   "act": "off",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     98,
+     "go"
+    ],
+    [
+     247,
+     "down"
+    ],
+    [
+     917,
+     "off"
+    ],
+    [
+     976,
+     "cancel"
+    ],
+    [
+     1847,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 109,
+   "worst": 33,
+   "focus": [
+    "#pillbox-jobs",
+    "#pillbox>section:1>p:1>a:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 2300
+  },
+  {
+   "key": "#pillbox>section:1>p:1>a:1",
+   "name": "4 Birch, any hour",
+   "sign": "a.<lf-medicine-week.",
+   "kind": "press",
+   "act": "press",
+   "found": [
+    {
+     "kind": "paint-return",
+     "says": "another thing's look changed and changed back",
+     "sure": false,
+     "act": "press",
+     "phase": "after",
+     "press": [
+      161,
+      821
+     ],
+     "from": 954,
+     "until": 2120,
+     "for": 1166,
+     "count": 1,
+     "was": [
+      "rgb(16, 35, 31)|rgba(0, 0, 0, 0)|rgb(16, 35, 31)|none|none|||"
+     ],
+     "became": [
+      "rgb(16, 35, 31)|oklab(0.929665 0.00178688 0.0323507 / 0.000950152)|rgb(16, 35, 31)|none|none|||"
+     ],
+     "where": [
+      "h2."
+     ],
+     "keys": [
+      "#pillbox-calls>h2:1"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      32,
+      22,
+      1336,
+      29
+     ],
+     "picture": "medicines.chromium.mouse-006-paint-return.jpg"
+    },
+    {
+     "kind": "aim-shifts",
+     "says": "the control moved once the press was over",
+     "sure": false,
+     "act": "press",
+     "phase": "after",
+     "press": [
+      161,
+      821
+     ],
+     "from": 870,
+     "until": null,
+     "by": [
+      0,
+      -1008
+     ],
+     "scrolled": true,
+     "hit": "none",
+     "box": [
+      1120,
+      -922,
+      119,
+      22.5
+     ],
+     "picture": "medicines.chromium.mouse-007-aim-shifts.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     102,
+     "go"
+    ],
+    [
+     263,
+     "down"
+    ],
+    [
+     923,
+     "up"
+    ],
+    [
+     2512,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 128,
+   "worst": 39,
+   "focus": [
+    "#pillbox>section:1>p:1>a:1",
+    "#pillbox-calls"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 2957
+  },
+  {
+   "key": "#pillbox>section:1>p:1>a:1",
+   "name": "4 Birch, any hour",
+   "sign": "a.<lf-medicine-week.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     101,
+     "go"
+    ],
+    [
+     239,
+     "down"
+    ],
+    [
+     302,
+     "up"
+    ],
+    [
+     406,
+     "down"
+    ],
+    [
+     469,
+     "up"
+    ],
+    [
+     1870,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 92,
+   "worst": 33,
+   "focus": [
+    "#pillbox-calls",
+    "#pillbox-calls"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 2271
+  },
+  {
+   "key": "#pillbox>section:1>p:1>a:1",
+   "name": "4 Birch, any hour",
+   "sign": "a.<lf-medicine-week.",
+   "kind": "press",
+   "act": "reply",
+   "found": [
+    {
+     "kind": "paint-return",
+     "says": "another thing's look changed and changed back",
+     "sure": false,
+     "act": "reply",
+     "phase": "after",
+     "press": [
+      156,
+      872
+     ],
+     "agent": 298,
+     "from": 1035,
+     "until": 2133,
+     "for": 1098,
+     "count": 1,
+     "was": [
+      "rgb(16, 35, 31)|rgba(0, 0, 0, 0)|rgb(16, 35, 31)|none|none|||"
+     ],
+     "became": [
+      "rgb(16, 35, 31)|oklab(0.929665 0.00178688 0.0323507 / 0.000104177)|rgb(16, 35, 31)|none|none|||"
+     ],
+     "where": [
+      "h2."
+     ],
+     "keys": [
+      "#pillbox-calls>h2:1"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      32,
+      22,
+      1336,
+      29
+     ],
+     "picture": "medicines.chromium.mouse-008-paint-return.jpg"
+    },
+    {
+     "kind": "aim-shifts",
+     "says": "the control moved once the press was over",
+     "sure": false,
+     "act": "reply",
+     "phase": "after",
+     "press": [
+      156,
+      872
+     ],
+     "agent": 298,
+     "from": 910,
+     "until": null,
+     "by": [
+      0,
+      -1008
+     ],
+     "scrolled": true,
+     "hit": "none",
+     "box": [
+      1120,
+      -922,
+      119,
+      22.5
+     ],
+     "picture": "medicines.chromium.mouse-009-aim-shifts.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     108,
+     "go"
+    ],
+    [
+     264,
+     "down"
+    ],
+    [
+     406,
+     "agent"
+    ],
+    [
+     980,
+     "up"
+    ],
+    [
+     2782,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 135,
+   "worst": 71,
+   "focus": [
+    "#pillbox-calls",
+    "#pillbox-calls"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 3197
+  },
+  {
+   "key": "#pillbox>section:1>p:1>a:1",
+   "name": "4 Birch, any hour",
+   "sign": "a.<lf-medicine-week.",
+   "kind": "press",
+   "act": "revise",
+   "found": [
+    {
+     "kind": "paint-return",
+     "says": "another thing's look changed and changed back",
+     "sure": false,
+     "act": "revise",
+     "phase": "after",
+     "press": [
+      137,
+      803
+     ],
+     "agent": 281,
+     "from": 881,
+     "until": 2062,
+     "for": 1181,
+     "count": 1,
+     "was": [
+      "rgb(16, 35, 31)|rgba(0, 0, 0, 0)|rgb(16, 35, 31)|none|none|||"
+     ],
+     "became": [
+      "rgb(16, 35, 31)|oklab(0.929665 0.00178688 0.0323507 / 3.70389e-9)|rgb(16, 35, 31)|none|none|||"
+     ],
+     "where": [
+      "h2."
+     ],
+     "keys": [
+      "#pillbox-calls>h2:1"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      32,
+      22,
+      1336,
+      29
+     ],
+     "picture": "medicines.chromium.mouse-010-paint-return.jpg"
+    },
+    {
+     "kind": "aim-shifts",
+     "says": "the control moved once the press was over",
+     "sure": false,
+     "act": "revise",
+     "phase": "after",
+     "press": [
+      137,
+      803
+     ],
+     "agent": 281,
+     "from": 835,
+     "until": null,
+     "by": [
+      0,
+      -1008
+     ],
+     "scrolled": true,
+     "hit": "none",
+     "box": [
+      1120,
+      -922,
+      119,
+      22.5
+     ],
+     "picture": "medicines.chromium.mouse-011-aim-shifts.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     98,
+     "go"
+    ],
+    [
+     235,
+     "down"
+    ],
+    [
+     379,
+     "agent"
+    ],
+    [
+     901,
+     "up"
+    ],
+    [
+     2683,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 154,
+   "worst": 27,
+   "focus": [
+    "#pillbox-calls",
+    "#pillbox-calls"
+   ],
+   "opened": [],
+   "changed": 3,
+   "ms": 3048
+  },
+  {
+   "key": "#pillbox-box>div:3>button:1",
+   "name": "Sick Thu & Sat",
+   "sign": "button.time-note<lf-medicine-week.",
+   "kind": "press",
+   "act": "off",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     236,
+     "down"
+    ],
+    [
+     895,
+     "off"
+    ],
+    [
+     1490,
+     "up"
+    ],
+    [
+     1841,
+     "leave"
+    ]
+   ],
+   "click": "#pillbox",
+   "frames": 110,
+   "worst": 23,
+   "focus": [
+    "#pillbox-calls",
+    "#pillbox-box>div:3>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 2265
+  },
+  {
+   "key": "#pillbox-box>div:3>button:1",
+   "name": "Sick Thu & Sat",
+   "sign": "button.time-note<lf-medicine-week.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     100,
+     "go"
+    ],
+    [
+     251,
+     "down"
+    ],
+    [
+     912,
+     "up"
+    ],
+    [
+     1320,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 80,
+   "worst": 33,
+   "focus": [
+    "#pillbox-box>div:3>button:1",
+    "#pillbox-box>div:3>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1757
+  },
+  {
+   "key": "#pillbox-box>div:3>button:1",
+   "name": "Sick Thu & Sat",
+   "sign": "button.time-note<lf-medicine-week.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     122,
+     "go"
+    ],
+    [
+     274,
+     "down"
+    ],
+    [
+     332,
+     "up"
+    ],
+    [
+     440,
+     "down"
+    ],
+    [
+     494,
+     "up"
+    ],
+    [
+     888,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 52,
+   "worst": 21,
+   "focus": [
+    "#pillbox-box>div:3>button:1",
+    "#pillbox-box>div:3>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1220
+  },
+  {
+   "key": "#pillbox-box>div:3>button:1",
+   "name": "Sick Thu & Sat",
+   "sign": "button.time-note<lf-medicine-week.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     98,
+     "go"
+    ],
+    [
+     234,
+     "down"
+    ],
+    [
+     360,
+     "agent"
+    ],
+    [
+     912,
+     "up"
+    ],
+    [
+     1696,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 78,
+   "worst": 42,
+   "focus": [
+    "#pillbox-box>div:3>button:1",
+    "#pillbox-box>div:3>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 2032
+  },
+  {
+   "key": "#pillbox-box>div:3>button:1",
+   "name": "Sick Thu & Sat",
+   "sign": "button.time-note<lf-medicine-week.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     100,
+     "go"
+    ],
+    [
+     284,
+     "down"
+    ],
+    [
+     456,
+     "agent"
+    ],
+    [
+     956,
+     "up"
+    ],
+    [
+     1636,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 95,
+   "worst": 28,
+   "focus": [
+    "#pillbox-box>div:3>button:1",
+    "#pillbox-box>div:3>button:1"
+   ],
+   "opened": [],
+   "changed": 3,
+   "ms": 1942
+  },
+  {
+   "key": "#pillbox-box>ul:1>li:2>button:1",
+   "name": "Levothyroxine 50 mcg × 7, 7 tablets, morning, in the box",
+   "sign": "button.name<lf-medicine-week.",
+   "kind": "press",
+   "act": "off",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     98,
+     "go"
+    ],
+    [
+     231,
+     "down"
+    ],
+    [
+     886,
+     "off"
+    ],
+    [
+     1705,
+     "up"
+    ],
+    [
+     2089,
+     "leave"
+    ]
+   ],
+   "click": "#pillbox-box",
+   "frames": 113,
+   "worst": 34,
+   "focus": [
+    "#pillbox-box>div:3>button:1",
+    "#pillbox-box>ul:1>li:2>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 2585
+  },
+  {
+   "key": "#pillbox-box>ul:1>li:2>button:1",
+   "name": "Levothyroxine 50 mcg × 7, 7 tablets, morning, in the box",
+   "sign": "button.name<lf-medicine-week.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [
+    "action put"
+   ],
+   "marks": [
+    [
+     101,
+     "go"
+    ],
+    [
+     230,
+     "down"
+    ],
+    [
+     883,
+     "up"
+    ],
+    [
+     1435,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 76,
+   "worst": 22,
+   "focus": [
+    "#pillbox-box>ul:1>li:2>button:1",
+    "#pillbox-box>ul:1>li:2>button:1"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 2000,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#pillbox-box>ul:1>li:2>button:1",
+     "#pillbox-box>ul:1>li:2>button:1"
+    ]
+   }
+  },
+  {
+   "key": "#pillbox-box>ul:1>li:2>button:1",
+   "name": "Levothyroxine 50 mcg × 7, 7 tablets, morning, in the box",
+   "sign": "button.name<lf-medicine-week.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [
+    "action put",
+    "action put"
+   ],
+   "marks": [
+    [
+     117,
+     "go"
+    ],
+    [
+     334,
+     "down"
+    ],
+    [
+     394,
+     "up"
+    ],
+    [
+     575,
+     "down"
+    ],
+    [
+     645,
+     "up"
+    ],
+    [
+     1183,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 54,
+   "worst": 48,
+   "focus": [
+    "#pillbox-box>ul:1>li:2>button:1",
+    "#pillbox-box>ul:1>li:2>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1755
+  },
+  {
+   "key": "#pillbox-box>ul:1>li:2>button:1",
+   "name": "Levothyroxine 50 mcg × 7, 7 tablets, morning, in the box",
+   "sign": "button.name<lf-medicine-week.",
+   "kind": "press",
+   "act": "reply",
+   "found": [
+    {
+     "kind": "undo-differs",
+     "says": "undo didn't put back what stood before",
+     "sure": false,
+     "act": "undo",
+     "phase": "after",
+     "from": 0,
+     "until": null,
+     "diff": [
+      [
+       "#pillbox-bench>div:1>div:1>figure:1>figcaption:1>button:1",
+       "Read thread (3)",
+       "Read thread (4)"
+      ],
+      [
+       "#pillbox-bench>div:1>div:1>figure:1>div:1>p:2",
+       "Reply 1: I looked at this again and it still holds.",
+       "Reply 7: I looked at this again and it still holds."
+      ]
+     ]
+    }
+   ],
+   "posted": [
+    "action put"
+   ],
+   "marks": [
+    [
+     113,
+     "go"
+    ],
+    [
+     259,
+     "down"
+    ],
+    [
+     390,
+     "agent"
+    ],
+    [
+     925,
+     "up"
+    ],
+    [
+     1920,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 67,
+   "worst": 75,
+   "focus": [
+    "#pillbox-box>ul:1>li:2>button:1",
+    "#pillbox-box>ul:1>li:2>button:1"
+   ],
+   "opened": [],
+   "changed": 3,
+   "ms": 2335,
+   "undo": {
+    "differs": 2,
+    "focus": [
+     "#pillbox-box>ul:1>li:2>button:1",
+     "#pillbox-box>ul:1>li:2>button:1"
+    ]
+   }
+  },
+  {
+   "key": "#pillbox-box>ul:1>li:2>button:1",
+   "name": "Levothyroxine 50 mcg × 7, 7 tablets, morning, in the box",
+   "sign": "button.name<lf-medicine-week.",
+   "kind": "press",
+   "act": "revise",
+   "found": [
+    {
+     "kind": "undo-differs",
+     "says": "undo didn't put back what stood before",
+     "sure": false,
+     "act": "undo",
+     "phase": "after",
+     "from": 0,
+     "until": null,
+     "diff": [
+      [
+       "#pillbox-jobs>ul:1>li:1>span:2>span:1",
+       "The agent cut this down. (6)",
+       "The agent cut this down. (8)"
+      ],
+      [
+       "#pillbox-jobs>ul:1>li:2>span:2>span:1",
+       "The agent cut this down. (6)",
+       "The agent cut this down. (8)"
+      ],
+      [
+       "#pillbox-letter-daniel>div:1>p:2",
+       "• Thu–Sun mornings: Weigh Dad. The agent cut this down. (6).",
+       "• Thu–Sun mornings: Weigh Dad. The agent cut this down. (8)."
+      ]
+     ]
+    }
+   ],
+   "posted": [
+    "action put"
+   ],
+   "marks": [
+    [
+     107,
+     "go"
+    ],
+    [
+     254,
+     "down"
+    ],
+    [
+     402,
+     "agent"
+    ],
+    [
+     915,
+     "up"
+    ],
+    [
+     1717,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 80,
+   "worst": 61,
+   "focus": [
+    "#pillbox-box>ul:1>li:2>button:1",
+    "#pillbox-box>ul:1>li:2>button:1"
+   ],
+   "opened": [],
+   "changed": 4,
+   "ms": 2171,
+   "undo": {
+    "differs": 3,
+    "focus": [
+     "#pillbox-box>ul:1>li:2>button:1",
+     "#pillbox-box>ul:1>li:2>button:1"
+    ]
+   }
+  },
+  {
+   "key": "#pillbox-box>div:5>button:1",
+   "name": "Monday morning: Levothyroxine, Amlodipine, Metoprolol ER, Apixaban",
+   "sign": "button.well<lf-medicine-week.",
+   "kind": "press",
+   "act": "off",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     119,
+     "go"
+    ],
+    [
+     302,
+     "down"
+    ],
+    [
+     993,
+     "off"
+    ],
+    [
+     1531,
+     "up"
+    ],
+    [
+     1894,
+     "leave"
+    ]
+   ],
+   "click": "#pillbox-box",
+   "frames": 111,
+   "worst": 22,
+   "focus": [
+    "#pillbox-box>ul:1>li:2>button:1",
+    "#pillbox-box>div:5>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 2657
+  },
+  {
+   "key": "#pillbox-box>div:5>button:1",
+   "name": "Monday morning: Levothyroxine, Amlodipine, Metoprolol ER, Apixaban",
+   "sign": "button.well<lf-medicine-week.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     99,
+     "go"
+    ],
+    [
+     264,
+     "down"
+    ],
+    [
+     923,
+     "up"
+    ],
+    [
+     1328,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 78,
+   "worst": 27,
+   "focus": [
+    "#pillbox-box>div:5>button:1",
+    "#pillbox-box>div:5>button:1"
+   ],
+   "opened": [],
+   "changed": 50,
+   "ms": 1794
+  },
+  {
+   "key": "#pillbox-box>div:5>button:1",
+   "name": "Monday morning: Levothyroxine, Amlodipine, Metoprolol ER, Apixaban",
+   "sign": "button.well<lf-medicine-week.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     106,
+     "go"
+    ],
+    [
+     239,
+     "down"
+    ],
+    [
+     292,
+     "up"
+    ],
+    [
+     395,
+     "down"
+    ],
+    [
+     452,
+     "up"
+    ],
+    [
+     835,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 51,
+   "worst": 14,
+   "focus": [
+    "#pillbox-box>div:5>button:1",
+    "#pillbox-box>div:5>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1155
+  },
+  {
+   "key": "#pillbox-box>div:5>button:1",
+   "name": "Monday morning: Levothyroxine, Amlodipine, Metoprolol ER, Apixaban",
+   "sign": "button.well<lf-medicine-week.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     220,
+     "down"
+    ],
+    [
+     342,
+     "agent"
+    ],
+    [
+     915,
+     "up"
+    ],
+    [
+     1775,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 87,
+   "worst": 33,
+   "focus": [
+    "#pillbox-box>div:5>button:1",
+    "#pillbox-box>div:5>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 2076
+  },
+  {
+   "key": "#pillbox-box>div:5>button:1",
+   "name": "Monday morning: Levothyroxine, Amlodipine, Metoprolol ER, Apixaban",
+   "sign": "button.well<lf-medicine-week.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     104,
+     "go"
+    ],
+    [
+     267,
+     "down"
+    ],
+    [
+     435,
+     "agent"
+    ],
+    [
+     926,
+     "up"
+    ],
+    [
+     1591,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 92,
+   "worst": 26,
+   "focus": [
+    "#pillbox-box>div:5>button:1",
+    "#pillbox-box>div:5>button:1"
+   ],
+   "opened": [],
+   "changed": 3,
+   "ms": 1907
+  },
+  {
+   "key": "#pillbox>section:3>button:1",
+   "name": "Not in the box Alendronate 70 mg once a week. Sunday or Monday?",
+   "sign": "button.cup-row<lf-medicine-week.",
+   "kind": "press",
+   "act": "off",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     123,
+     "go"
+    ],
+    [
+     273,
+     "down"
+    ],
+    [
+     938,
+     "off"
+    ],
+    [
+     1669,
+     "up"
+    ],
+    [
+     2117,
+     "leave"
+    ]
+   ],
+   "click": "#pillbox",
+   "frames": 112,
+   "worst": 36,
+   "focus": [
+    "#pillbox-box>div:5>button:1",
+    "#pillbox>section:3>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 2641
+  },
+  {
+   "key": "#pillbox>section:3>button:1",
+   "name": "Not in the box Alendronate 70 mg once a week. Sunday or Monday?",
+   "sign": "button.cup-row<lf-medicine-week.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     100,
+     "go"
+    ],
+    [
+     237,
+     "down"
+    ],
+    [
+     908,
+     "up"
+    ],
+    [
+     1318,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 77,
+   "worst": 19,
+   "focus": [
+    "#pillbox>section:3>button:1",
+    "#pillbox>section:3>button:1"
+   ],
+   "opened": [],
+   "changed": 65,
+   "ms": 1760
+  },
+  {
+   "key": "#pillbox>section:3>button:1",
+   "name": "Not in the box Alendronate 70 mg once a week. Sunday or Monday?",
+   "sign": "button.cup-row<lf-medicine-week.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     226,
+     "down"
+    ],
+    [
+     289,
+     "up"
+    ],
+    [
+     392,
+     "down"
+    ],
+    [
+     452,
+     "up"
+    ],
+    [
+     843,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 51,
+   "worst": 14,
+   "focus": [
+    "#pillbox>section:3>button:1",
+    "#pillbox>section:3>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1152
+  },
+  {
+   "key": "#pillbox>section:3>button:1",
+   "name": "Not in the box Alendronate 70 mg once a week. Sunday or Monday?",
+   "sign": "button.cup-row<lf-medicine-week.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     109,
+     "go"
+    ],
+    [
+     243,
+     "down"
+    ],
+    [
+     365,
+     "agent"
+    ],
+    [
+     918,
+     "up"
+    ],
+    [
+     1614,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 82,
+   "worst": 45,
+   "focus": [
+    "#pillbox>section:3>button:1",
+    "#pillbox>section:3>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1920
+  },
+  {
+   "key": "#pillbox>section:3>button:1",
+   "name": "Not in the box Alendronate 70 mg once a week. Sunday or Monday?",
+   "sign": "button.cup-row<lf-medicine-week.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     95,
+     "go"
+    ],
+    [
+     232,
+     "down"
+    ],
+    [
+     361,
+     "agent"
+    ],
+    [
+     892,
+     "up"
+    ],
+    [
+     1531,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 90,
+   "worst": 16,
+   "focus": [
+    "#pillbox>section:3>button:1",
+    "#pillbox>section:3>button:1"
+   ],
+   "opened": [],
+   "changed": 3,
+   "ms": 1830
+  },
+  {
+   "key": "#pillbox>nav:1>button:1",
+   "name": "Evening pills Sick Thu & Sat, no pill moved",
+   "sign": "button.choice<lf-medicine-week.",
+   "kind": "press",
+   "act": "off",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     97,
+     "go"
+    ],
+    [
+     237,
+     "down"
+    ],
+    [
+     926,
+     "off"
+    ],
+    [
+     1695,
+     "up"
+    ],
+    [
+     2058,
+     "leave"
+    ]
+   ],
+   "click": "#pillbox",
+   "frames": 115,
+   "worst": 44,
+   "focus": [
+    "#pillbox>section:3>button:1",
+    "#pillbox>nav:1>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 2497
+  },
+  {
+   "key": "#pillbox>nav:1>button:1",
+   "name": "Evening pills Sick Thu & Sat, no pill moved",
+   "sign": "button.choice<lf-medicine-week.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     101,
+     "go"
+    ],
+    [
+     240,
+     "down"
+    ],
+    [
+     899,
+     "up"
+    ],
+    [
+     1286,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 76,
+   "worst": 13,
+   "focus": [
+    "#pillbox>nav:1>button:1",
+    "#pillbox>nav:1>button:1"
+   ],
+   "opened": [],
+   "changed": 69,
+   "ms": 1728
+  },
+  {
+   "key": "#pillbox>nav:1>button:1",
+   "name": "Evening pills Sick Thu & Sat, no pill moved",
+   "sign": "button.choice<lf-medicine-week.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     96,
+     "go"
+    ],
+    [
+     232,
+     "down"
+    ],
+    [
+     287,
+     "up"
+    ],
+    [
+     383,
+     "down"
+    ],
+    [
+     438,
+     "up"
+    ],
+    [
+     815,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 49,
+   "worst": 12,
+   "focus": [
+    "#pillbox>nav:1>button:1",
+    "#pillbox>nav:1>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1119
+  },
+  {
+   "key": "#pillbox>nav:1>button:1",
+   "name": "Evening pills Sick Thu & Sat, no pill moved",
+   "sign": "button.choice<lf-medicine-week.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     96,
+     "go"
+    ],
+    [
+     257,
+     "down"
+    ],
+    [
+     413,
+     "agent"
+    ],
+    [
+     936,
+     "up"
+    ],
+    [
+     1673,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 85,
+   "worst": 38,
+   "focus": [
+    "#pillbox>nav:1>button:1",
+    "#pillbox>nav:1>button:1"
+   ],
+   "opened": [],
+   "changed": 2,
+   "ms": 1999
+  },
+  {
+   "key": "#pillbox>nav:1>button:1",
+   "name": "Evening pills Sick Thu & Sat, no pill moved",
+   "sign": "button.choice<lf-medicine-week.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     97,
+     "go"
+    ],
+    [
+     247,
+     "down"
+    ],
+    [
+     377,
+     "agent"
+    ],
+    [
+     912,
+     "up"
+    ],
+    [
+     1566,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 95,
+   "worst": 19,
+   "focus": [
+    "#pillbox>nav:1>button:1",
+    "#pillbox>nav:1>button:1"
+   ],
+   "opened": [],
+   "changed": 3,
+   "ms": 1894
+  },
+  {
+   "key": "#pillbox-bench>div:1>div:1>figure:1>figcaption:1>button:1",
+   "name": "Read thread (5)",
+   "sign": "button.whole<lf-medicine-week.",
+   "kind": "press",
+   "act": "off",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     100,
+     "go"
+    ],
+    [
+     258,
+     "down"
+    ],
+    [
+     935,
+     "off"
+    ],
+    [
+     1548,
+     "up"
+    ],
+    [
+     1899,
+     "leave"
+    ]
+   ],
+   "click": "#pillbox",
+   "frames": 115,
+   "worst": 19,
+   "focus": [
+    "#pillbox>nav:1>button:1",
+    "#pillbox-bench>div:1>div:1>figure:1>figcaption:1>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 2311
+  },
+  {
+   "key": "#pillbox-bench>div:1>div:1>figure:1>figcaption:1>button:1",
+   "name": "Read thread (5)",
+   "sign": "button.whole<lf-medicine-week.",
+   "kind": "press",
+   "act": "press",
+   "found": [
+    {
+     "kind": "aim-shifts",
+     "says": "the control moved once the press was over",
+     "sure": false,
+     "act": "press",
+     "phase": "after",
+     "press": [
+      131,
+      787
+     ],
+     "from": 1227,
+     "until": null,
+     "by": [
+      0,
+      -349
+     ],
+     "scrolled": true,
+     "hit": "none",
+     "box": [
+      396.5,
+      325.5,
+      98,
+      20
+     ],
+     "picture": "medicines.chromium.mouse-012-aim-shifts.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     95,
+     "go"
+    ],
+    [
+     226,
+     "down"
+    ],
+    [
+     882,
+     "up"
+    ],
+    [
+     1797,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 75,
+   "worst": 32,
+   "focus": [
+    "#pillbox-bench>div:1>div:1>figure:1>figcaption:1>button:1",
+    "#lf-margin-preview>div:2>div:1>div:1>div:1>div:1"
+   ],
+   "opened": [
+    "#lf-margin-preview «Sick after evening pills Next »"
+   ],
+   "changed": 21,
+   "ms": 2243,
+   "stayed": true
+  },
+  {
+   "key": "#pillbox-bench>div:1>div:1>figure:1>figcaption:1>button:1",
+   "name": "Read thread (5)",
+   "sign": "button.whole<lf-medicine-week.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     232,
+     "down"
+    ],
+    [
+     296,
+     "up"
+    ],
+    [
+     510,
+     "down"
+    ],
+    [
+     602,
+     "up"
+    ],
+    [
+     1028,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 47,
+   "worst": 19,
+   "focus": [
+    "body",
+    "#lf-margin-preview>div:2>div:1>div:1>div:1>div:1"
+   ],
+   "opened": [
+    "#lf-margin-preview «Sick after evening pills Next »"
+   ],
+   "changed": 21,
+   "ms": 1319
+  },
+  {
+   "key": "#pillbox-bench>div:1>div:1>figure:1>figcaption:1>button:1",
+   "name": "Read thread (5)",
+   "sign": "button.whole<lf-medicine-week.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     101,
+     "go"
+    ],
+    [
+     238,
+     "down"
+    ],
+    [
+     366,
+     "agent"
+    ],
+    [
+     901,
+     "up"
+    ],
+    [
+     1802,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 95,
+   "worst": 28,
+   "focus": [
+    "body",
+    "#lf-margin-preview>div:2>div:1>div:1>div:1>div:1"
+   ],
+   "opened": [
+    "#lf-margin-preview «Sick after evening pills Next »"
+   ],
+   "changed": 21,
+   "ms": 2097
+  },
+  {
+   "key": "#pillbox-bench>div:1>div:1>figure:1>figcaption:1>button:1",
+   "name": "Read thread (5)",
+   "sign": "button.whole<lf-medicine-week.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     228,
+     "down"
+    ],
+    [
+     361,
+     "agent"
+    ],
+    [
+     887,
+     "up"
+    ],
+    [
+     1863,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 97,
+   "worst": 26,
+   "focus": [
+    "body",
+    "#lf-margin-preview>div:2>div:1>div:1>div:1>div:1"
+   ],
+   "opened": [
+    "#lf-margin-preview «Sick after evening pills Next »"
+   ],
+   "changed": 24,
+   "ms": 2164
+  },
+  {
+   "key": "#pillbox-bench>div:1>div:2>div:1>details:1>summary:1",
+   "name": "Write down what Tom says",
+   "sign": "summary.<lf-medicine-week.",
+   "kind": "press",
+   "act": "off",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     96,
+     "go"
+    ],
+    [
+     250,
+     "down"
+    ],
+    [
+     923,
+     "off"
+    ],
+    [
+     1813,
+     "up"
+    ],
+    [
+     2212,
+     "leave"
+    ]
+   ],
+   "click": "#pillbox-bench>div:1>div:2>div:1",
+   "frames": 118,
+   "worst": 27,
+   "focus": [
+    "body",
+    "#pillbox-bench>div:1>div:2>div:1>details:1>summary:1"
+   ],
+   "opened": [
+    "div:1>div:1 «Comment… c»"
+   ],
+   "changed": 0,
+   "ms": 2525
+  },
+  {
+   "key": "#pillbox-bench>div:1>div:2>div:1>details:1>summary:1",
+   "name": "Write down what Tom says",
+   "sign": "summary.<lf-medicine-week.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     103,
+     "go"
+    ],
+    [
+     255,
+     "down"
+    ],
+    [
+     923,
+     "up"
+    ],
+    [
+     1280,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 76,
+   "worst": 17,
+   "focus": [
+    "#pillbox-bench>div:1>div:2>div:1>details:1>summary:1",
+    "#pillbox-bench>div:1>div:2>div:1>details:1>summary:1"
+   ],
+   "opened": [],
+   "changed": 15,
+   "ms": 1675
+  },
+  {
+   "key": "#pillbox-bench>div:1>div:2>div:1>details:1>summary:1",
+   "name": "Write down what Tom says",
+   "sign": "summary.<lf-medicine-week.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     100,
+     "go"
+    ],
+    [
+     269,
+     "down"
+    ],
+    [
+     330,
+     "up"
+    ],
+    [
+     411,
+     "down"
+    ],
+    [
+     464,
+     "up"
+    ],
+    [
+     854,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 50,
+   "worst": 19,
+   "focus": [
+    "#pillbox-bench>div:1>div:2>div:1>details:1>summary:1",
+    "#pillbox-bench>div:1>div:2>div:1>details:1>summary:1"
+   ],
+   "opened": [
+    "div:1>div:1 «Comment… c»"
+   ],
+   "changed": 0,
+   "ms": 1176
+  },
+  {
+   "key": "#pillbox-bench>div:1>div:2>div:1>details:1>summary:1",
+   "name": "Write down what Tom says",
+   "sign": "summary.<lf-medicine-week.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     235,
+     "down"
+    ],
+    [
+     365,
+     "agent"
+    ],
+    [
+     947,
+     "up"
+    ],
+    [
+     1644,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 88,
+   "worst": 39,
+   "focus": [
+    "#pillbox-bench>div:1>div:2>div:1>details:1>summary:1",
+    "#pillbox-bench>div:1>div:2>div:1>details:1>summary:1"
+   ],
+   "opened": [],
+   "changed": 17,
+   "ms": 1976
+  },
+  {
+   "key": "#pillbox-bench>div:1>div:2>div:1>details:1>summary:1",
+   "name": "Write down what Tom says",
+   "sign": "summary.<lf-medicine-week.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     97,
+     "go"
+    ],
+    [
+     228,
+     "down"
+    ],
+    [
+     351,
+     "agent"
+    ],
+    [
+     881,
+     "up"
+    ],
+    [
+     1510,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 91,
+   "worst": 16,
+   "focus": [
+    "#pillbox-bench>div:1>div:2>div:1>details:1>summary:1",
+    "#pillbox-bench>div:1>div:2>div:1>details:1>summary:1"
+   ],
+   "opened": [],
+   "changed": 18,
+   "ms": 1807
+  },
+  {
+   "key": "#pillbox>section:6>div:1>div:2>div:9>div:1",
+   "name": "Collect from Penrose Street",
+   "sign": "[role=slider]",
+   "kind": "drag",
+   "act": "drag",
+   "found": [],
+   "marks": [
+    [
+     112,
+     "go"
+    ],
+    [
+     115,
+     "down"
+    ],
+    [
+     1565,
+     "up"
+    ],
+    [
+     1978,
+     "leave"
+    ]
+   ],
+   "posted": [
+    "action collect"
+   ],
+   "end": "#pillbox>section:6>div:1>div:2>div:9>div:1"
+  },
+  {
+   "key": "#pillbox>section:6>div:1>div:2>div:9>div:1",
+   "name": "Collect from Penrose Street",
+   "sign": "[role=slider]",
+   "kind": "drag",
+   "act": "drag-reply",
+   "found": [],
+   "marks": [
+    [
+     96,
+     "go"
+    ],
+    [
+     102,
+     "down"
+    ],
+    [
+     683,
+     "agent"
+    ],
+    [
+     1348,
+     "up"
+    ],
+    [
+     1786,
+     "leave"
+    ]
+   ],
+   "posted": [
+    "action collect"
+   ],
+   "end": "#pillbox>section:6>div:1>div:2>div:9>div:1"
+  },
+  {
+   "key": "#pillbox>section:6>div:1>div:2>div:9>div:1",
+   "name": "Collect from Penrose Street",
+   "sign": "[role=slider]",
+   "kind": "drag",
+   "act": "drag-revise",
+   "found": [],
+   "marks": [
+    [
+     100,
+     "go"
+    ],
+    [
+     105,
+     "down"
+    ],
+    [
+     683,
+     "agent"
+    ],
+    [
+     1371,
+     "up"
+    ],
+    [
+     1750,
+     "leave"
+    ]
+   ],
+   "posted": [
+    "action collect"
+   ],
+   "end": "#pillbox>section:6>div:1>div:2>div:9>div:1"
+  }
+ ],
+ "errors": [],
+ "elements": 2012,
+ "reload": [],
+ "controls": 9,
+ "seconds": 115
+}

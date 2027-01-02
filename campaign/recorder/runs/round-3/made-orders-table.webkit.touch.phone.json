@@ -1,0 +1,747 @@
+{
+ "page": "made-orders-table.webkit.touch.phone",
+ "route": "touch",
+ "engine": "webkit",
+ "size": {
+  "width": 390,
+  "height": 844
+ },
+ "elements": 605,
+ "frames": 0,
+ "holds": false,
+ "controls": 22,
+ "acts": [
+  {
+   "key": "#height",
+   "name": "Row height, 34 px",
+   "setting": "Choices",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "rail",
+   "ms": 451,
+   "frames": 23,
+   "watched": 503,
+   "read": 53,
+   "worst": 4,
+   "found": []
+  },
+  {
+   "key": "#rows-lines",
+   "name": "Lines",
+   "setting": "Between rows",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 476,
+   "frames": 21,
+   "watched": 503,
+   "read": 53,
+   "worst": 15,
+   "found": [
+    {
+     "kind": "jiggle",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      9,
+      11
+     ],
+     "from": 76,
+     "until": 136,
+     "for": 60,
+     "was": [
+      "34,458.5,322,63.5"
+     ],
+     "became": [
+      "34,448.5,322,63.5"
+     ],
+     "count": 29,
+     "where": [
+      "#set-height",
+      "#height",
+      "#rows-stripes",
+      "#rows-plain"
+     ],
+     "names": [
+      "Row height, 34 px",
+      "Stripes",
+      "None",
+      "Days late",
+      "Tint",
+      "Dot"
+     ],
+     "box": [
+      34,
+      458.5,
+      322,
+      63.5
+     ],
+     "says": "a control moved and moved back",
+     "unseen": true,
+     "picture": "made-orders-table.webkit.touch.phone-000-jiggle.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#rows-stripes",
+   "name": "Stripes",
+   "setting": "Between rows",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 743,
+   "frames": 24,
+   "watched": 524,
+   "read": 80,
+   "worst": 25,
+   "found": [
+    {
+     "kind": "jiggle",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      3,
+      4
+     ],
+     "from": 116,
+     "until": 397,
+     "for": 281,
+     "was": [
+      "34,458.5,322,63.5"
+     ],
+     "became": [
+      "34,448.5,322,63.5"
+     ],
+     "count": 29,
+     "where": [
+      "#set-height",
+      "#height",
+      "#rows-lines",
+      "#rows-plain"
+     ],
+     "names": [
+      "Row height, 34 px",
+      "Lines",
+      "None",
+      "Days late",
+      "Tint",
+      "Dot"
+     ],
+     "box": [
+      34,
+      458.5,
+      322,
+      63.5
+     ],
+     "says": "a control moved and moved back",
+     "picture": "made-orders-table.webkit.touch.phone-000-jiggle.jpg",
+     "drew": [
+      0,
+      0
+     ],
+     "unseen": true
+    }
+   ]
+  },
+  {
+   "key": "#rows-plain",
+   "name": "None",
+   "setting": "Between rows",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 553,
+   "frames": 21,
+   "watched": 524,
+   "read": 49,
+   "worst": 10,
+   "found": [
+    {
+     "kind": "jiggle",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      6,
+      13
+     ],
+     "from": 164,
+     "until": 226,
+     "for": 62,
+     "was": [
+      "34,458.5,322,63.5"
+     ],
+     "became": [
+      "34,448.5,322,63.5"
+     ],
+     "count": 29,
+     "where": [
+      "#set-height",
+      "#height",
+      "#rows-lines",
+      "#rows-stripes"
+     ],
+     "names": [
+      "Row height, 34 px",
+      "Lines",
+      "Stripes",
+      "Days late",
+      "Tint",
+      "Dot"
+     ],
+     "box": [
+      34,
+      458.5,
+      322,
+      63.5
+     ],
+     "says": "a control moved and moved back",
+     "unseen": true,
+     "picture": "made-orders-table.webkit.touch.phone-000-jiggle.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#late-words",
+   "name": "Days late",
+   "setting": "Late orders",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 461,
+   "frames": 20,
+   "watched": 504,
+   "read": 48,
+   "worst": 6,
+   "found": [
+    {
+     "kind": "jiggle",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      2,
+      4
+     ],
+     "from": 85,
+     "until": 138,
+     "for": 53,
+     "was": [
+      "34,458.5,322,63.5"
+     ],
+     "became": [
+      "34,285.5,322,63.5"
+     ],
+     "count": 29,
+     "where": [
+      "#set-height",
+      "#height",
+      "#rows-lines",
+      "#rows-stripes"
+     ],
+     "names": [
+      "Row height, 34 px",
+      "Lines",
+      "Stripes",
+      "None",
+      "Tint",
+      "Dot"
+     ],
+     "box": [
+      34,
+      458.5,
+      322,
+      63.5
+     ],
+     "says": "a control moved and moved back",
+     "unseen": true,
+     "picture": "made-orders-table.webkit.touch.phone-000-jiggle.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#late-row",
+   "name": "Tint",
+   "setting": "Late orders",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 610,
+   "frames": 23,
+   "watched": 504,
+   "read": 71,
+   "worst": 11,
+   "found": [
+    {
+     "kind": "jiggle",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      2,
+      3
+     ],
+     "from": 135,
+     "until": 268,
+     "for": 133,
+     "was": [
+      "34,458.5,322,63.5"
+     ],
+     "became": [
+      "34,285.5,322,63.5"
+     ],
+     "count": 29,
+     "where": [
+      "#set-height",
+      "#height",
+      "#rows-lines",
+      "#rows-stripes"
+     ],
+     "names": [
+      "Row height, 34 px",
+      "Lines",
+      "Stripes",
+      "None",
+      "Days late",
+      "Dot"
+     ],
+     "box": [
+      34,
+      458.5,
+      322,
+      63.5
+     ],
+     "says": "a control moved and moved back",
+     "picture": "made-orders-table.webkit.touch.phone-000-jiggle.jpg",
+     "drew": [
+      0,
+      0
+     ],
+     "unseen": true
+    }
+   ]
+  },
+  {
+   "key": "#late-dot",
+   "name": "Dot",
+   "setting": "Late orders",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 556,
+   "frames": 22,
+   "watched": 511,
+   "read": 57,
+   "worst": 11,
+   "found": [
+    {
+     "kind": "jiggle",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      2,
+      8
+     ],
+     "from": 132,
+     "until": 201,
+     "for": 69,
+     "was": [
+      "34,458.5,322,63.5"
+     ],
+     "became": [
+      "34,285.5,322,63.5"
+     ],
+     "count": 29,
+     "where": [
+      "#set-height",
+      "#height",
+      "#rows-lines",
+      "#rows-stripes"
+     ],
+     "names": [
+      "Row height, 34 px",
+      "Lines",
+      "Stripes",
+      "None",
+      "Days late",
+      "Tint"
+     ],
+     "box": [
+      34,
+      458.5,
+      322,
+      63.5
+     ],
+     "says": "a control moved and moved back",
+     "unseen": true,
+     "picture": "made-orders-table.webkit.touch.phone-000-jiggle.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#amounts-right",
+   "name": "Right",
+   "setting": "Amounts",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 629,
+   "frames": 23,
+   "watched": 511,
+   "read": 56,
+   "worst": 6,
+   "found": [
+    {
+     "kind": "jiggle",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      3,
+      5
+     ],
+     "from": 48,
+     "until": 95,
+     "for": 47,
+     "was": [
+      "34,332.5,322,63.5"
+     ],
+     "became": [
+      "34,255.5,322,63.5"
+     ],
+     "count": 29,
+     "where": [
+      "#set-height",
+      "#height",
+      "#rows-lines",
+      "#rows-stripes"
+     ],
+     "names": [
+      "Row height, 34 px",
+      "Lines",
+      "Stripes",
+      "None",
+      "Days late",
+      "Tint"
+     ],
+     "box": [
+      34,
+      332.5,
+      322,
+      63.5
+     ],
+     "says": "a control moved and moved back",
+     "unseen": true,
+     "picture": "made-orders-table.webkit.touch.phone-000-jiggle.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#set-amounts>button.lf-symbol-action:1",
+   "name": "Preview Right",
+   "setting": "Amounts",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 898,
+   "frames": 11,
+   "watched": 516,
+   "read": 41,
+   "worst": 21,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      8,
+      11
+     ],
+     "from": 564,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178.5,
+      374,
+      239.5
+     ],
+     "asked": true,
+     "share": 0.59,
+     "says": "something came to cover the preview",
+     "picture": "made-orders-table.webkit.touch.phone-001-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#amounts-left",
+   "name": "Left",
+   "setting": "Amounts",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 532,
+   "frames": 22,
+   "watched": 511,
+   "read": 57,
+   "worst": 8,
+   "found": [
+    {
+     "kind": "jiggle",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      14,
+      16
+     ],
+     "from": 110,
+     "until": 202,
+     "for": 92,
+     "was": [
+      "34,332.5,322,63.5"
+     ],
+     "became": [
+      "34,255.5,322,63.5"
+     ],
+     "count": 29,
+     "where": [
+      "#set-height",
+      "#height",
+      "#rows-lines",
+      "#rows-stripes"
+     ],
+     "names": [
+      "Row height, 34 px",
+      "Lines",
+      "Stripes",
+      "None",
+      "Days late",
+      "Tint"
+     ],
+     "box": [
+      34,
+      332.5,
+      322,
+      63.5
+     ],
+     "says": "a control moved and moved back",
+     "unseen": true,
+     "picture": "made-orders-table.webkit.touch.phone-000-jiggle.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#set-amounts>button.lf-symbol-action:2",
+   "name": "Preview Left",
+   "setting": "Amounts",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 962,
+   "frames": 24,
+   "watched": 516,
+   "read": 51,
+   "worst": 10,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      5,
+      17
+     ],
+     "from": 648,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      178.5,
+      374,
+      239.5
+     ],
+     "asked": true,
+     "share": 0.59,
+     "says": "something came to cover the preview",
+     "picture": "made-orders-table.webkit.touch.phone-001-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#keep-customer",
+   "name": "Customer",
+   "setting": "Columns to keep with the order number",
+   "tag": "label",
+   "type": "checkbox",
+   "kind": "",
+   "layout": "rail",
+   "ms": 604,
+   "frames": 23,
+   "watched": 511,
+   "read": 53,
+   "worst": 7,
+   "found": []
+  },
+  {
+   "key": "#keep-city",
+   "name": "City",
+   "setting": "Columns to keep with the order number",
+   "tag": "label",
+   "type": "checkbox",
+   "kind": "",
+   "layout": "rail",
+   "ms": 483,
+   "frames": 23,
+   "watched": 511,
+   "read": 50,
+   "worst": 12,
+   "found": []
+  },
+  {
+   "key": "#keep-placed",
+   "name": "Placed",
+   "setting": "Columns to keep with the order number",
+   "tag": "label",
+   "type": "checkbox",
+   "kind": "",
+   "layout": "rail",
+   "ms": 519,
+   "frames": 22,
+   "watched": 511,
+   "read": 40,
+   "worst": 6,
+   "found": []
+  },
+  {
+   "key": "#keep-due",
+   "name": "Due",
+   "setting": "Columns to keep with the order number",
+   "tag": "label",
+   "type": "checkbox",
+   "kind": "",
+   "layout": "rail",
+   "ms": 473,
+   "frames": 23,
+   "watched": 511,
+   "read": 50,
+   "worst": 7,
+   "found": []
+  },
+  {
+   "key": "#keep-status",
+   "name": "Status",
+   "setting": "Columns to keep with the order number",
+   "tag": "label",
+   "type": "checkbox",
+   "kind": "",
+   "layout": "rail",
+   "ms": 742,
+   "frames": 11,
+   "watched": 511,
+   "read": 29,
+   "worst": 5,
+   "found": []
+  },
+  {
+   "key": "#keep-carrier",
+   "name": "Delivery",
+   "setting": "Columns to keep with the order number",
+   "tag": "label",
+   "type": "checkbox",
+   "kind": "",
+   "layout": "rail",
+   "ms": 478,
+   "frames": 23,
+   "watched": 511,
+   "read": 43,
+   "worst": 6,
+   "found": []
+  },
+  {
+   "key": "#keep-items",
+   "name": "Items",
+   "setting": "Columns to keep with the order number",
+   "tag": "label",
+   "type": "checkbox",
+   "kind": "",
+   "layout": "rail",
+   "ms": 478,
+   "frames": 23,
+   "watched": 511,
+   "read": 48,
+   "worst": 13,
+   "found": []
+  },
+  {
+   "key": "#keep-rep",
+   "name": "Owner",
+   "setting": "Columns to keep with the order number",
+   "tag": "label",
+   "type": "checkbox",
+   "kind": "",
+   "layout": "rail",
+   "ms": 465,
+   "frames": 24,
+   "watched": 511,
+   "read": 45,
+   "worst": 11,
+   "found": []
+  },
+  {
+   "key": "#keep-amount",
+   "name": "Amount",
+   "setting": "Columns to keep with the order number",
+   "tag": "label",
+   "type": "checkbox",
+   "kind": "",
+   "layout": "rail",
+   "ms": 686,
+   "frames": 12,
+   "watched": 511,
+   "read": 29,
+   "worst": 14,
+   "found": []
+  },
+  {
+   "key": "#orders>form:1>footer:1>button.lf-symbol-action:2",
+   "name": "Reset",
+   "setting": "",
+   "tag": "button",
+   "type": "reset",
+   "kind": "",
+   "layout": "rail",
+   "ms": 520,
+   "frames": 23,
+   "watched": 511,
+   "read": 97,
+   "worst": 24,
+   "found": []
+  },
+  {
+   "key": "#orders>form:1>footer:1>button.lf-btn:1",
+   "name": "Send this table",
+   "setting": "",
+   "tag": "button",
+   "type": "submit",
+   "kind": "submit",
+   "layout": "rail",
+   "ms": 609,
+   "frames": 20,
+   "watched": 504,
+   "read": 63,
+   "worst": 12,
+   "found": []
+  }
+ ],
+ "seconds": 15.2,
+ "perControl": 588
+}

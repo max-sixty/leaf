@@ -1,0 +1,440 @@
+{
+ "page": "made-retry-policy.webkit.mouse.desktop",
+ "route": "mouse",
+ "engine": "webkit",
+ "size": {
+  "width": 1440,
+  "height": 900
+ },
+ "elements": 1793,
+ "frames": 0,
+ "holds": true,
+ "controls": 13,
+ "acts": [
+  {
+   "key": "#preset-hard",
+   "name": "Retry hard",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "rail",
+   "ms": 1134,
+   "frames": 60,
+   "watched": 79,
+   "read": 140,
+   "worst": 9,
+   "found": []
+  },
+  {
+   "key": "#preset-none",
+   "name": "Don’t retry",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "rail",
+   "ms": 1364,
+   "frames": 61,
+   "watched": 80,
+   "read": 124,
+   "worst": 5,
+   "found": []
+  },
+  {
+   "key": "#preset-spread",
+   "name": "Few and spread out",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "rail",
+   "ms": 1261,
+   "frames": 63,
+   "watched": 80,
+   "read": 128,
+   "worst": 6,
+   "found": []
+  },
+  {
+   "key": "#retries",
+   "name": "Retries after the first try: 2",
+   "setting": "Choices",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "rail",
+   "ms": 2770,
+   "frames": 123,
+   "watched": 80,
+   "read": 284,
+   "worst": 9,
+   "found": []
+  },
+  {
+   "key": "#wait",
+   "name": "Wait before the first retry: 5 s",
+   "setting": "Choices",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "rail",
+   "ms": 2960,
+   "frames": 116,
+   "watched": 80,
+   "read": 295,
+   "worst": 27,
+   "found": []
+  },
+  {
+   "key": "#growth-same",
+   "name": "Stays the same",
+   "setting": "Each later wait",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1210,
+   "frames": 62,
+   "watched": 80,
+   "read": 130,
+   "worst": 6,
+   "found": []
+  },
+  {
+   "key": "#growth-double",
+   "name": "Doubles",
+   "setting": "Each later wait",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1224,
+   "frames": 63,
+   "watched": 80,
+   "read": 131,
+   "worst": 8,
+   "found": []
+  },
+  {
+   "key": "#vary",
+   "name": "Waits vary by up to ± 50 %",
+   "setting": "Choices",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "rail",
+   "ms": 2834,
+   "frames": 123,
+   "watched": 80,
+   "read": 271,
+   "worst": 11,
+   "found": [
+    {
+     "kind": "preview-plays",
+     "sure": false,
+     "phase": "held",
+     "press": [
+      885,
+      2164
+     ],
+     "from": 1222,
+     "until": 1794,
+     "for": 572,
+     "was": [
+      "The provider is fixed at 1:00 but turns some calls away until 1:22, while it works through the retries.",
+      "1:22"
+     ],
+     "became": [
+      "The provider is fixed at 1:00 but turns some calls away until 1:23, while it works through the retries.",
+      "1:23"
+     ],
+     "count": 2,
+     "where": [
+      "#verdict-why",
+      "#n-clear>dd:1"
+     ],
+     "names": [],
+     "box": [
+      110,
+      166,
+      903,
+      22.5
+     ],
+     "says": "the preview changed and changed back after the press",
+     "picture": "made-retry-policy.webkit.mouse.desktop-000-preview-plays.jpg",
+     "drew": [
+      1.36,
+      0.04
+     ]
+    },
+    {
+     "kind": "preview-plays",
+     "sure": false,
+     "phase": "held",
+     "press": [
+      885,
+      2164
+     ],
+     "from": 1222,
+     "until": 1416,
+     "for": 194,
+     "was": [
+      "✓ Payment taken",
+      "We call the provider 3 times for them. The last one goes through."
+     ],
+     "became": [
+      "✕ Payment failed",
+      "We call the provider 3 times for them. None goes through, so they’re told it failed."
+     ],
+     "count": 2,
+     "where": [
+      "#screen-end",
+      "#story-words"
+     ],
+     "names": [],
+     "box": [
+      124,
+      784.5,
+      222,
+      21
+     ],
+     "says": "the preview changed and changed back after the press",
+     "picture": "made-retry-policy.webkit.mouse.desktop-000-preview-plays.jpg",
+     "drew": [
+      7.17,
+      0.01
+     ]
+    },
+    {
+     "kind": "preview-plays",
+     "sure": false,
+     "phase": "held",
+     "press": [
+      885,
+      2164
+     ],
+     "from": 1603,
+     "until": 1794,
+     "for": 191,
+     "was": [
+      "✓ Payment taken",
+      "We call the provider 3 times for them. The last one goes through."
+     ],
+     "became": [
+      "✕ Payment failed",
+      "We call the provider 3 times for them. None goes through, so they’re told it failed."
+     ],
+     "count": 2,
+     "where": [
+      "#screen-end",
+      "#story-words"
+     ],
+     "names": [],
+     "box": [
+      124,
+      784.5,
+      222,
+      21
+     ],
+     "says": "the preview changed and changed back after the press",
+     "picture": "made-retry-policy.webkit.mouse.desktop-000-preview-plays.jpg",
+     "drew": [
+      7.15,
+      0.02
+     ]
+    }
+   ]
+  },
+  {
+   "key": "#giveup",
+   "name": "Give up 20 s after they press Pay",
+   "setting": "Choices",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "rail",
+   "ms": 2845,
+   "frames": 121,
+   "watched": 80,
+   "read": 265,
+   "worst": 7,
+   "found": [
+    {
+     "kind": "preview-plays",
+     "sure": false,
+     "phase": "held",
+     "press": [
+      885,
+      2167
+     ],
+     "from": 1226,
+     "until": 1623,
+     "for": 397,
+     "was": [
+      "✓ Payment taken",
+      "We call the provider 3 times for them. The last one goes through."
+     ],
+     "became": [
+      "✕ Payment failed",
+      "We call the provider 3 times for them. None goes through, so they’re told it failed."
+     ],
+     "count": 2,
+     "where": [
+      "#screen-end",
+      "#story-words"
+     ],
+     "names": [],
+     "box": [
+      124,
+      784.5,
+      222,
+      21
+     ],
+     "says": "the preview changed and changed back after the press",
+     "picture": "made-retry-policy.webkit.mouse.desktop-000-preview-plays.jpg",
+     "drew": [
+      7.15,
+      0
+     ]
+    },
+    {
+     "kind": "preview-plays",
+     "sure": false,
+     "phase": "held",
+     "press": [
+      885,
+      2167
+     ],
+     "from": 1816,
+     "until": 2036,
+     "for": 220,
+     "was": [
+      "after a spinner for 17 s",
+      "We call the provider 3 times for them. The last one goes through."
+     ],
+     "became": [
+      "after a spinner for 35 s",
+      "We call the provider 4 times for them. The last one goes through."
+     ],
+     "count": 2,
+     "where": [
+      "#screen-wait",
+      "#story-words"
+     ],
+     "names": [],
+     "box": [
+      124,
+      805.5,
+      222,
+      19.5
+     ],
+     "says": "the preview changed and changed back after the press",
+     "picture": "made-retry-policy.webkit.mouse.desktop-000-preview-plays.jpg",
+     "drew": [
+      1.82,
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "key": "#retry-settings>form:1>footer:1>div.lf-playground-more:1>button.lf-symbol-action:1",
+   "name": "What Agent gets",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1827,
+   "frames": 97,
+   "watched": 82,
+   "read": 260,
+   "worst": 18,
+   "found": []
+  },
+  {
+   "key": "#at",
+   "name": "Follow one customer who presses Pay at 0:45",
+   "setting": "",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "rail",
+   "ms": 2358,
+   "frames": 126,
+   "watched": 80,
+   "read": 346,
+   "worst": 13,
+   "found": [
+    {
+     "kind": "preview-plays",
+     "sure": false,
+     "phase": "held",
+     "press": [
+      903,
+      1686
+     ],
+     "from": 1152,
+     "until": 1263,
+     "for": 111,
+     "was": [
+      "✓ Payment taken"
+     ],
+     "became": [
+      "✕ Payment failed"
+     ],
+     "count": 1,
+     "where": [
+      "#screen-end"
+     ],
+     "names": [],
+     "box": [
+      124,
+      784.5,
+      222,
+      21
+     ],
+     "says": "the preview changed and changed back after the press",
+     "picture": "made-retry-policy.webkit.mouse.desktop-000-preview-plays.jpg",
+     "drew": [
+      7.2,
+      0.03
+     ]
+    }
+   ]
+  },
+  {
+   "key": "#retry-settings>form:1>footer:1>button.lf-symbol-action:2",
+   "name": "Reset",
+   "setting": "",
+   "tag": "button",
+   "type": "reset",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1981,
+   "frames": 102,
+   "watched": 82,
+   "read": 265,
+   "worst": 12,
+   "found": []
+  },
+  {
+   "key": "#retry-settings>form:1>footer:1>button.lf-btn:1",
+   "name": "Send these settings",
+   "setting": "",
+   "tag": "button",
+   "type": "submit",
+   "kind": "submit",
+   "layout": "rail",
+   "ms": 1637,
+   "frames": 46,
+   "watched": 80,
+   "read": 166,
+   "worst": 12,
+   "found": []
+  }
+ ],
+ "seconds": 27.2,
+ "perControl": 1954
+}

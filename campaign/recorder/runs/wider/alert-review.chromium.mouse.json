@@ -1,0 +1,2363 @@
+{
+ "page": "alert-review",
+ "route": "mouse",
+ "engine": "chromium",
+ "view": {
+  "width": 1440,
+  "height": 900
+ },
+ "hold": 650,
+ "acts": [
+  {
+   "key": "#ar-left>button:1",
+   "name": "Next question",
+   "sign": "button.lf-inline-action.lf-tally-next<lf-tally.",
+   "kind": "press",
+   "act": "off",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     99,
+     "go"
+    ],
+    [
+     240,
+     "down"
+    ],
+    [
+     896,
+     "off"
+    ],
+    [
+     1321,
+     "up"
+    ],
+    [
+     1703,
+     "leave"
+    ]
+   ],
+   "click": "#ar-workspace",
+   "frames": 103,
+   "worst": 10,
+   "focus": [
+    "body",
+    "body"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 2071
+  },
+  {
+   "key": "#ar-left>button:1",
+   "name": "Next question",
+   "sign": "button.lf-inline-action.lf-tally-next<lf-tally.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     95,
+     "go"
+    ],
+    [
+     221,
+     "down"
+    ],
+    [
+     875,
+     "up"
+    ],
+    [
+     1272,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 75,
+   "worst": 13,
+   "focus": [
+    "body",
+    "#ar-canary-decision"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1629
+  },
+  {
+   "key": "#ar-left>button:1",
+   "name": "Next question",
+   "sign": "button.lf-inline-action.lf-tally-next<lf-tally.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     96,
+     "go"
+    ],
+    [
+     239,
+     "down"
+    ],
+    [
+     292,
+     "up"
+    ],
+    [
+     423,
+     "down"
+    ],
+    [
+     484,
+     "up"
+    ],
+    [
+     2188,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 115,
+   "worst": 16,
+   "focus": [
+    "#ar-canary-decision",
+    "#ar-webhooks-decision"
+   ],
+   "opened": [],
+   "changed": 45,
+   "ms": 2486
+  },
+  {
+   "key": "#ar-left>button:1",
+   "name": "Next question",
+   "sign": "button.lf-inline-action.lf-tally-next<lf-tally.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     234,
+     "down"
+    ],
+    [
+     358,
+     "agent"
+    ],
+    [
+     903,
+     "up"
+    ],
+    [
+     2757,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 131,
+   "worst": 31,
+   "focus": [
+    "#ar-webhooks-decision",
+    "#ar-export-decision"
+   ],
+   "opened": [],
+   "changed": 40,
+   "ms": 3039
+  },
+  {
+   "key": "#ar-left>button:1",
+   "name": "Next question",
+   "sign": "button.lf-inline-action.lf-tally-next<lf-tally.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     228,
+     "down"
+    ],
+    [
+     350,
+     "agent"
+    ],
+    [
+     880,
+     "up"
+    ],
+    [
+     2679,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 159,
+   "worst": 15,
+   "focus": [
+    "#ar-export-decision",
+    "#ar-disk-decision"
+   ],
+   "opened": [],
+   "changed": 34,
+   "ms": 2975
+  },
+  {
+   "key": "#ar-disk-delete",
+   "name": "Delete it The capacity review and the 95% alert cover the disk.",
+   "sign": "lf-option.<lf-options.",
+   "kind": "press",
+   "act": "off",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     228,
+     "down"
+    ],
+    [
+     881,
+     "off"
+    ],
+    [
+     1276,
+     "up"
+    ],
+    [
+     1675,
+     "leave"
+    ]
+   ],
+   "click": "#ar-disk-choice",
+   "frames": 98,
+   "worst": 7,
+   "focus": [
+    "#ar-disk-decision",
+    "#ar-disk-decision"
+   ],
+   "opened": [
+    "div:1>div:1 «Comment… c»"
+   ],
+   "changed": 0,
+   "ms": 1951
+  },
+  {
+   "key": "#ar-disk-delete",
+   "name": "Delete it The capacity review and the 95% alert cover the disk.",
+   "sign": "lf-option.<lf-options.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     218,
+     "down"
+    ],
+    [
+     871,
+     "up"
+    ],
+    [
+     1436,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 85,
+   "worst": 6,
+   "focus": [
+    "#ar-disk-decision",
+    "#ar-disk-delete"
+   ],
+   "opened": [],
+   "changed": 4,
+   "ms": 1772,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#ar-disk-delete",
+     "#ar-disk-delete"
+    ]
+   }
+  },
+  {
+   "key": "#ar-disk-delete",
+   "name": "Delete it The capacity review and the 95% alert cover the disk.",
+   "sign": "lf-option.<lf-options.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [
+    "action choose",
+    "action choose"
+   ],
+   "marks": [
+    [
+     96,
+     "go"
+    ],
+    [
+     236,
+     "down"
+    ],
+    [
+     292,
+     "up"
+    ],
+    [
+     439,
+     "down"
+    ],
+    [
+     493,
+     "up"
+    ],
+    [
+     897,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 48,
+   "worst": 9,
+   "focus": [
+    "#ar-disk-delete",
+    "#ar-disk-delete"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 1232
+  },
+  {
+   "key": "#ar-disk-delete",
+   "name": "Delete it The capacity review and the 95% alert cover the disk.",
+   "sign": "lf-option.<lf-options.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     97,
+     "go"
+    ],
+    [
+     245,
+     "down"
+    ],
+    [
+     369,
+     "agent"
+    ],
+    [
+     898,
+     "up"
+    ],
+    [
+     1746,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 99,
+   "worst": 21,
+   "focus": [
+    "#ar-disk-delete",
+    "#ar-disk-delete"
+   ],
+   "opened": [],
+   "changed": 3,
+   "ms": 2050,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#ar-disk-delete",
+     "#ar-disk-delete"
+    ]
+   }
+  },
+  {
+   "key": "#ar-disk-delete",
+   "name": "Delete it The capacity review and the 95% alert cover the disk.",
+   "sign": "lf-option.<lf-options.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     240,
+     "down"
+    ],
+    [
+     369,
+     "agent"
+    ],
+    [
+     893,
+     "up"
+    ],
+    [
+     1738,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 99,
+   "worst": 11,
+   "focus": [
+    "#ar-disk-delete",
+    "#ar-disk-delete"
+   ],
+   "opened": [],
+   "changed": 3,
+   "ms": 2028,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#ar-disk-delete",
+     "#ar-disk-delete"
+    ]
+   }
+  },
+  {
+   "key": "#ar-disk-delete>span:2",
+   "name": "choose one: Delete it, recommended, 1 of 3",
+   "sign": "span[checkbox].lf-pick<lf-option.",
+   "kind": "press",
+   "act": "off",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     98,
+     "go"
+    ],
+    [
+     261,
+     "down"
+    ],
+    [
+     931,
+     "off"
+    ],
+    [
+     1340,
+     "up"
+    ],
+    [
+     1673,
+     "leave"
+    ]
+   ],
+   "click": "#ar-disk-choice",
+   "frames": 101,
+   "worst": 18,
+   "focus": [
+    "#ar-disk-delete",
+    "#ar-disk-delete>span:2"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 2019
+  },
+  {
+   "key": "#ar-disk-delete>span:2",
+   "name": "choose one: Delete it, recommended, 1 of 3",
+   "sign": "span[checkbox].lf-pick<lf-option.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     230,
+     "down"
+    ],
+    [
+     884,
+     "up"
+    ],
+    [
+     1493,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 81,
+   "worst": 20,
+   "focus": [
+    "#ar-disk-delete>span:2",
+    "#ar-disk-delete>span:2"
+   ],
+   "opened": [],
+   "changed": 3,
+   "ms": 1803,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#ar-disk-delete>span:2",
+     "#ar-disk-delete>span:2"
+    ]
+   }
+  },
+  {
+   "key": "#ar-disk-delete>span:2",
+   "name": "choose one: Delete it, recommended, 1 of 3",
+   "sign": "span[checkbox].lf-pick<lf-option.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [
+    "action choose",
+    "action choose"
+   ],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     225,
+     "down"
+    ],
+    [
+     278,
+     "up"
+    ],
+    [
+     404,
+     "down"
+    ],
+    [
+     463,
+     "up"
+    ],
+    [
+     937,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 44,
+   "worst": 14,
+   "focus": [
+    "#ar-disk-delete>span:2",
+    "#ar-disk-delete>span:2"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1227
+  },
+  {
+   "key": "#ar-disk-delete>span:2",
+   "name": "choose one: Delete it, recommended, 1 of 3",
+   "sign": "span[checkbox].lf-pick<lf-option.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     94,
+     "go"
+    ],
+    [
+     238,
+     "down"
+    ],
+    [
+     369,
+     "agent"
+    ],
+    [
+     896,
+     "up"
+    ],
+    [
+     1786,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 91,
+   "worst": 20,
+   "focus": [
+    "#ar-disk-delete>span:2",
+    "#ar-disk-delete>span:2"
+   ],
+   "opened": [],
+   "changed": 3,
+   "ms": 2084,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#ar-disk-delete>span:2",
+     "#ar-disk-delete>span:2"
+    ]
+   }
+  },
+  {
+   "key": "#ar-disk-delete>span:2",
+   "name": "choose one: Delete it, recommended, 1 of 3",
+   "sign": "span[checkbox].lf-pick<lf-option.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     115,
+     "go"
+    ],
+    [
+     291,
+     "down"
+    ],
+    [
+     432,
+     "agent"
+    ],
+    [
+     957,
+     "up"
+    ],
+    [
+     1762,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 98,
+   "worst": 22,
+   "focus": [
+    "#ar-disk-delete>span:2",
+    "#ar-disk-delete>span:2"
+   ],
+   "opened": [],
+   "changed": 3,
+   "ms": 2078,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#ar-disk-delete>span:2",
+     "#ar-disk-delete>span:2"
+    ]
+   }
+  },
+  {
+   "key": "#ar-disk-decision>div:1>button:1",
+   "name": "Comment",
+   "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
+   "kind": "press",
+   "act": "off",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     96,
+     "go"
+    ],
+    [
+     262,
+     "down"
+    ],
+    [
+     931,
+     "off"
+    ],
+    [
+     1339,
+     "up"
+    ],
+    [
+     1671,
+     "leave"
+    ]
+   ],
+   "click": "#ar-disk-decision",
+   "frames": 101,
+   "worst": 13,
+   "focus": [
+    "#ar-disk-delete>span:2",
+    "#ar-disk-decision>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 2048
+  },
+  {
+   "key": "#ar-disk-decision>div:1>button:1",
+   "name": "Comment",
+   "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     231,
+     "down"
+    ],
+    [
+     885,
+     "up"
+    ],
+    [
+     1330,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 75,
+   "worst": 9,
+   "focus": [
+    "#ar-disk-decision>div:1>button:1",
+    "#lf-comment-field"
+   ],
+   "opened": [
+    "div:1>div:1 «Comment… ⏎»"
+   ],
+   "changed": 1,
+   "ms": 1606,
+   "stayed": true
+  },
+  {
+   "key": "#ar-disk-decision>div:1>button:1",
+   "name": "Comment",
+   "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     239,
+     "down"
+    ],
+    [
+     302,
+     "up"
+    ],
+    [
+     445,
+     "down"
+    ],
+    [
+     520,
+     "up"
+    ],
+    [
+     915,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 53,
+   "worst": 11,
+   "focus": [
+    "#ar-disk-decision",
+    "#ar-disk-decision>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1190
+  },
+  {
+   "key": "#ar-disk-decision>div:1>button:1",
+   "name": "Comment",
+   "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     230,
+     "down"
+    ],
+    [
+     352,
+     "agent"
+    ],
+    [
+     882,
+     "up"
+    ],
+    [
+     1597,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 90,
+   "worst": 10,
+   "focus": [
+    "#ar-disk-decision>div:1>button:1",
+    "#lf-comment-field"
+   ],
+   "opened": [
+    "div:1>div:1 «Comment… ⏎»"
+   ],
+   "changed": 1,
+   "ms": 1895
+  },
+  {
+   "key": "#ar-disk-decision>div:1>button:1",
+   "name": "Comment",
+   "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     95,
+     "go"
+    ],
+    [
+     234,
+     "down"
+    ],
+    [
+     380,
+     "agent"
+    ],
+    [
+     911,
+     "up"
+    ],
+    [
+     1615,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 90,
+   "worst": 9,
+   "focus": [
+    "#ar-disk-decision",
+    "#lf-comment-field"
+   ],
+   "opened": [
+    "div:1>div:1 «Comment… ⏎»"
+   ],
+   "changed": 1,
+   "ms": 1906
+  },
+  {
+   "key": "#lf-tab-ar-canary",
+   "name": "Canary health check 0 of 47 were real",
+   "sign": "span[tab].lf-row<lf-tabs.",
+   "kind": "press",
+   "act": "off",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     233,
+     "down"
+    ],
+    [
+     910,
+     "off"
+    ],
+    [
+     1402,
+     "up"
+    ],
+    [
+     1762,
+     "leave"
+    ]
+   ],
+   "click": "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_9_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_tabs_1m_ar_19_queue_1m__3i_9_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_tabs_1m_0_2l__1b__2j_widget_2l__1b_lf_19_tabs_2j__2l__1b_leaf_1b_ReadingRegions_2j__2l__1b_TabViews_2j_views_2l_-strip>div:1",
+   "frames": 103,
+   "worst": 9,
+   "focus": [
+    "#ar-disk-decision",
+    "#lf-tab-ar-canary"
+   ],
+   "opened": [
+    "div:1>div:1 «Comment… c»"
+   ],
+   "changed": 0,
+   "ms": 2035
+  },
+  {
+   "key": "#lf-tab-ar-canary",
+   "name": "Canary health check 0 of 47 were real",
+   "sign": "span[tab].lf-row<lf-tabs.",
+   "kind": "press",
+   "act": "press",
+   "found": [
+    {
+     "kind": "words-return",
+     "says": "words or a mark changed and changed back",
+     "sure": true,
+     "act": "press",
+     "phase": "after",
+     "press": [
+      133,
+      785
+     ],
+     "from": 834,
+     "until": 839,
+     "for": 5,
+     "count": 1,
+     "was": [
+      "(a mark)"
+     ],
+     "became": [
+      "(nothing)"
+     ],
+     "where": [
+      "span.lf-question-bar"
+     ],
+     "keys": [
+      "div:1>div:3>div:1>div:1>span:1"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      301,
+      54,
+      3,
+      607.5
+     ],
+     "unseen": true,
+     "picture": "alert-review.chromium.mouse-000-words-return.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     96,
+     "go"
+    ],
+    [
+     229,
+     "down"
+    ],
+    [
+     881,
+     "up"
+    ],
+    [
+     1256,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 75,
+   "worst": 7,
+   "focus": [
+    "#lf-tab-ar-canary",
+    "#lf-tab-ar-canary"
+   ],
+   "opened": [],
+   "changed": 40,
+   "ms": 1586
+  },
+  {
+   "key": "#lf-tab-ar-canary",
+   "name": "Canary health check 0 of 47 were real",
+   "sign": "span[tab].lf-row<lf-tabs.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     229,
+     "down"
+    ],
+    [
+     281,
+     "up"
+    ],
+    [
+     362,
+     "down"
+    ],
+    [
+     415,
+     "up"
+    ],
+    [
+     759,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 46,
+   "worst": 7,
+   "focus": [
+    "#lf-tab-ar-canary",
+    "#lf-tab-ar-canary"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1031
+  },
+  {
+   "key": "#lf-tab-ar-canary",
+   "name": "Canary health check 0 of 47 were real",
+   "sign": "span[tab].lf-row<lf-tabs.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     217,
+     "down"
+    ],
+    [
+     339,
+     "agent"
+    ],
+    [
+     873,
+     "up"
+    ],
+    [
+     1485,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 89,
+   "worst": 21,
+   "focus": [
+    "#lf-tab-ar-canary",
+    "#lf-tab-ar-canary"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1776
+  },
+  {
+   "key": "#lf-tab-ar-canary",
+   "name": "Canary health check 0 of 47 were real",
+   "sign": "span[tab].lf-row<lf-tabs.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     230,
+     "down"
+    ],
+    [
+     352,
+     "agent"
+    ],
+    [
+     885,
+     "up"
+    ],
+    [
+     1479,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 90,
+   "worst": 7,
+   "focus": [
+    "#lf-tab-ar-canary",
+    "#lf-tab-ar-canary"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1767
+  },
+  {
+   "key": "#ar-canary-choice>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+   "name": "Something else",
+   "sign": "leaf-text[group].<leaf-composition-field.",
+   "kind": "field",
+   "act": "field",
+   "found": [],
+   "steps": {
+    "typed": {
+     "value": " north wind blows",
+     "selected": "",
+     "caret": 17,
+     "focus": true,
+     "at": "#ar-canary-choice>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      347,
+      620,
+      1046,
+      37
+     ]
+    },
+    "reply": {
+     "value": " north wind blows",
+     "selected": "",
+     "caret": 17,
+     "focus": true,
+     "at": "#ar-canary-choice>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      347,
+      620,
+      1046,
+      37
+     ]
+    },
+    "revise": {
+     "value": " north wind blows",
+     "selected": "",
+     "caret": 17,
+     "focus": true,
+     "at": "#ar-canary-choice>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      347,
+      620,
+      1046,
+      37
+     ]
+    },
+    "chosen": {
+     "value": " north wind blows",
+     "selected": "blows",
+     "caret": 17,
+     "focus": true,
+     "at": "#ar-canary-choice>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      347,
+      620,
+      1046,
+      37
+     ]
+    },
+    "chosen+agent": {
+     "value": " north wind blows",
+     "selected": "blows",
+     "caret": 17,
+     "focus": true,
+     "at": "#ar-canary-choice>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      347,
+      620,
+      1046,
+      37
+     ]
+    },
+    "undone": {
+     "value": " north wind blows",
+     "selected": "blows",
+     "caret": 17,
+     "focus": true,
+     "at": "#ar-canary-choice>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      347,
+      620,
+      1046,
+      37
+     ]
+    },
+    "escape": {
+     "value": " north wind blows",
+     "selected": "blows",
+     "caret": 17,
+     "focus": false,
+     "at": "#ar-canary-decision",
+     "box": [
+      347,
+      620,
+      1046,
+      37
+     ]
+    },
+    "reload": {
+     "value": " north wind blows",
+     "selected": "blows",
+     "caret": 17,
+     "focus": false,
+     "at": "body",
+     "box": [
+      347,
+      620,
+      1046,
+      37
+     ]
+    }
+   },
+   "posted": [],
+   "found_after_reload": true,
+   "ms": 8097
+  },
+  {
+   "key": "#ar-canary-choice>div:1>div:1>leaf-composition-field:1>div:1>button:1",
+   "name": "Answer",
+   "sign": "button.lf-symbol-action.lf-compose-submit<leaf-composition-field.",
+   "kind": "press",
+   "act": "off",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     230,
+     "down"
+    ],
+    [
+     885,
+     "off"
+    ],
+    [
+     1288,
+     "up"
+    ],
+    [
+     1621,
+     "leave"
+    ]
+   ],
+   "click": "#ar-canary-decision",
+   "frames": 98,
+   "worst": 7,
+   "focus": [
+    "body",
+    "body"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1961
+  },
+  {
+   "key": "#ar-canary-choice>div:1>div:1>leaf-composition-field:1>div:1>button:1",
+   "name": "Answer",
+   "sign": "button.lf-symbol-action.lf-compose-submit<leaf-composition-field.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     221,
+     "down"
+    ],
+    [
+     874,
+     "up"
+    ],
+    [
+     1283,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 74,
+   "worst": 10,
+   "focus": [
+    "body",
+    "#ar-canary-choice"
+   ],
+   "opened": [],
+   "changed": 4,
+   "ms": 1602,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#ar-canary-choice",
+     "#ar-canary-choice"
+    ]
+   }
+  },
+  {
+   "key": "#ar-canary-consecutive",
+   "name": "Wait for three failed probes in a row last week: 0 pages Pages when th",
+   "sign": "lf-option.<lf-options.",
+   "kind": "press",
+   "act": "off",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     231,
+     "down"
+    ],
+    [
+     883,
+     "off"
+    ],
+    [
+     1292,
+     "up"
+    ],
+    [
+     1658,
+     "leave"
+    ]
+   ],
+   "click": "#ar-canary-decision",
+   "frames": 97,
+   "worst": 8,
+   "focus": [
+    "#ar-canary-choice",
+    "#ar-canary-choice"
+   ],
+   "opened": [
+    "div:1>div:1 «Comment… c»"
+   ],
+   "changed": 0,
+   "ms": 1936
+  },
+  {
+   "key": "#ar-canary-consecutive",
+   "name": "Wait for three failed probes in a row last week: 0 pages Pages when th",
+   "sign": "lf-option.<lf-options.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     221,
+     "down"
+    ],
+    [
+     874,
+     "up"
+    ],
+    [
+     1338,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 80,
+   "worst": 5,
+   "focus": [
+    "#ar-canary-choice",
+    "#ar-canary-consecutive"
+   ],
+   "opened": [],
+   "changed": 4,
+   "ms": 1664,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#ar-canary-consecutive",
+     "#ar-canary-consecutive"
+    ]
+   }
+  },
+  {
+   "key": "#ar-canary-consecutive",
+   "name": "Wait for three failed probes in a row last week: 0 pages Pages when th",
+   "sign": "lf-option.<lf-options.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [
+    "action choose",
+    "action choose"
+   ],
+   "marks": [
+    [
+     95,
+     "go"
+    ],
+    [
+     228,
+     "down"
+    ],
+    [
+     282,
+     "up"
+    ],
+    [
+     409,
+     "down"
+    ],
+    [
+     462,
+     "up"
+    ],
+    [
+     864,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 48,
+   "worst": 11,
+   "focus": [
+    "#ar-canary-consecutive",
+    "#ar-canary-consecutive"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 1172
+  },
+  {
+   "key": "#ar-canary-consecutive",
+   "name": "Wait for three failed probes in a row last week: 0 pages Pages when th",
+   "sign": "lf-option.<lf-options.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     223,
+     "down"
+    ],
+    [
+     346,
+     "agent"
+    ],
+    [
+     876,
+     "up"
+    ],
+    [
+     1519,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 91,
+   "worst": 9,
+   "focus": [
+    "#ar-canary-consecutive",
+    "#ar-canary-consecutive"
+   ],
+   "opened": [],
+   "changed": 3,
+   "ms": 1800,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#ar-canary-consecutive",
+     "#ar-canary-consecutive"
+    ]
+   }
+  },
+  {
+   "key": "#ar-canary-consecutive",
+   "name": "Wait for three failed probes in a row last week: 0 pages Pages when th",
+   "sign": "lf-option.<lf-options.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     95,
+     "go"
+    ],
+    [
+     245,
+     "down"
+    ],
+    [
+     370,
+     "agent"
+    ],
+    [
+     903,
+     "up"
+    ],
+    [
+     1535,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 93,
+   "worst": 12,
+   "focus": [
+    "#ar-canary-consecutive",
+    "#ar-canary-consecutive"
+   ],
+   "opened": [],
+   "changed": 3,
+   "ms": 1882,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#ar-canary-consecutive",
+     "#ar-canary-consecutive"
+    ]
+   }
+  },
+  {
+   "key": "#ar-canary-consecutive>span:2",
+   "name": "choose one: Wait for three failed probes in a row, recommended, 1 of 3",
+   "sign": "span[checkbox].lf-pick<lf-option.",
+   "kind": "press",
+   "act": "off",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     115,
+     "go"
+    ],
+    [
+     261,
+     "down"
+    ],
+    [
+     960,
+     "off"
+    ],
+    [
+     1380,
+     "up"
+    ],
+    [
+     1712,
+     "leave"
+    ]
+   ],
+   "click": "#ar-canary-decision",
+   "frames": 101,
+   "worst": 24,
+   "focus": [
+    "#ar-canary-consecutive",
+    "#ar-canary-consecutive>span:2"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 2093
+  },
+  {
+   "key": "#ar-canary-consecutive>span:2",
+   "name": "choose one: Wait for three failed probes in a row, recommended, 1 of 3",
+   "sign": "span[checkbox].lf-pick<lf-option.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     230,
+     "down"
+    ],
+    [
+     883,
+     "up"
+    ],
+    [
+     1260,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 75,
+   "worst": 8,
+   "focus": [
+    "#ar-canary-consecutive>span:2",
+    "#ar-canary-consecutive>span:2"
+   ],
+   "opened": [],
+   "changed": 3,
+   "ms": 1583,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#ar-canary-consecutive>span:2",
+     "#ar-canary-consecutive>span:2"
+    ]
+   }
+  },
+  {
+   "key": "#ar-canary-consecutive>span:2",
+   "name": "choose one: Wait for three failed probes in a row, recommended, 1 of 3",
+   "sign": "span[checkbox].lf-pick<lf-option.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [
+    "action choose",
+    "action choose"
+   ],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     270,
+     "down"
+    ],
+    [
+     333,
+     "up"
+    ],
+    [
+     439,
+     "down"
+    ],
+    [
+     492,
+     "up"
+    ],
+    [
+     869,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 51,
+   "worst": 17,
+   "focus": [
+    "#ar-canary-consecutive>span:2",
+    "#ar-canary-consecutive>span:2"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1177
+  },
+  {
+   "key": "#ar-canary-consecutive>span:2",
+   "name": "choose one: Wait for three failed probes in a row, recommended, 1 of 3",
+   "sign": "span[checkbox].lf-pick<lf-option.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     227,
+     "down"
+    ],
+    [
+     351,
+     "agent"
+    ],
+    [
+     885,
+     "up"
+    ],
+    [
+     1595,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 89,
+   "worst": 21,
+   "focus": [
+    "#ar-canary-consecutive>span:2",
+    "#ar-canary-consecutive>span:2"
+   ],
+   "opened": [],
+   "changed": 3,
+   "ms": 1913,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#ar-canary-consecutive>span:2",
+     "#ar-canary-consecutive>span:2"
+    ]
+   }
+  },
+  {
+   "key": "#ar-canary-consecutive>span:2",
+   "name": "choose one: Wait for three failed probes in a row, recommended, 1 of 3",
+   "sign": "span[checkbox].lf-pick<lf-option.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     226,
+     "down"
+    ],
+    [
+     352,
+     "agent"
+    ],
+    [
+     878,
+     "up"
+    ],
+    [
+     1554,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 91,
+   "worst": 19,
+   "focus": [
+    "#ar-canary-consecutive>span:2",
+    "#ar-canary-consecutive>span:2"
+   ],
+   "opened": [],
+   "changed": 3,
+   "ms": 1850,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#ar-canary-consecutive>span:2",
+     "#ar-canary-consecutive>span:2"
+    ]
+   }
+  },
+  {
+   "key": "#ar-canary-decision>div:1>button:1",
+   "name": "Comment",
+   "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
+   "kind": "press",
+   "act": "off",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     97,
+     "go"
+    ],
+    [
+     250,
+     "down"
+    ],
+    [
+     947,
+     "off"
+    ],
+    [
+     1403,
+     "up"
+    ],
+    [
+     1760,
+     "leave"
+    ]
+   ],
+   "click": "#ar-canary-decision",
+   "frames": 105,
+   "worst": 21,
+   "focus": [
+    "#ar-canary-consecutive>span:2",
+    "#ar-canary-decision>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 2169
+  },
+  {
+   "key": "#ar-canary-decision>div:1>button:1",
+   "name": "Comment",
+   "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     229,
+     "down"
+    ],
+    [
+     885,
+     "up"
+    ],
+    [
+     1344,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 77,
+   "worst": 5,
+   "focus": [
+    "#ar-canary-decision>div:1>button:1",
+    "#lf-comment-field"
+   ],
+   "opened": [
+    "div:1>div:1 «Comment… ⏎»"
+   ],
+   "changed": 1,
+   "ms": 1635,
+   "stayed": true
+  },
+  {
+   "key": "#ar-canary-decision>div:1>button:1",
+   "name": "Comment",
+   "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     220,
+     "down"
+    ],
+    [
+     284,
+     "up"
+    ],
+    [
+     425,
+     "down"
+    ],
+    [
+     500,
+     "up"
+    ],
+    [
+     850,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 49,
+   "worst": 8,
+   "focus": [
+    "#ar-canary-decision",
+    "#ar-canary-decision>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1126
+  },
+  {
+   "key": "#ar-canary-decision>div:1>button:1",
+   "name": "Comment",
+   "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     228,
+     "down"
+    ],
+    [
+     351,
+     "agent"
+    ],
+    [
+     880,
+     "up"
+    ],
+    [
+     1544,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 91,
+   "worst": 6,
+   "focus": [
+    "#ar-canary-decision>div:1>button:1",
+    "#lf-comment-field"
+   ],
+   "opened": [
+    "div:1>div:1 «Comment… ⏎»"
+   ],
+   "changed": 1,
+   "ms": 1817
+  },
+  {
+   "key": "#ar-canary-decision>div:1>button:1",
+   "name": "Comment",
+   "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     94,
+     "go"
+    ],
+    [
+     228,
+     "down"
+    ],
+    [
+     357,
+     "agent"
+    ],
+    [
+     892,
+     "up"
+    ],
+    [
+     1571,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 92,
+   "worst": 8,
+   "focus": [
+    "#ar-canary-decision",
+    "#lf-comment-field"
+   ],
+   "opened": [
+    "div:1>div:1 «Comment… ⏎»"
+   ],
+   "changed": 1,
+   "ms": 1847
+  },
+  {
+   "key": "#lf-tab-ar-latency",
+   "name": "Checkout p99 latency 1 of 31 was real",
+   "sign": "span[tab].lf-row<lf-tabs.",
+   "kind": "press",
+   "act": "off",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     226,
+     "down"
+    ],
+    [
+     892,
+     "off"
+    ],
+    [
+     1331,
+     "up"
+    ],
+    [
+     1706,
+     "leave"
+    ]
+   ],
+   "click": "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_9_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_tabs_1m_ar_19_queue_1m__3i_9_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_tabs_1m_0_2l__1b__2j_widget_2l__1b_lf_19_tabs_2j__2l__1b_leaf_1b_ReadingRegions_2j__2l__1b_TabViews_2j_views_2l_-strip>div:1",
+   "frames": 100,
+   "worst": 9,
+   "focus": [
+    "#ar-canary-decision",
+    "#lf-tab-ar-latency"
+   ],
+   "opened": [
+    "div:1>div:1 «Comment… c»"
+   ],
+   "changed": 0,
+   "ms": 1982
+  },
+  {
+   "key": "#lf-tab-ar-latency",
+   "name": "Checkout p99 latency 1 of 31 was real",
+   "sign": "span[tab].lf-row<lf-tabs.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     228,
+     "down"
+    ],
+    [
+     881,
+     "up"
+    ],
+    [
+     1277,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 76,
+   "worst": 12,
+   "focus": [
+    "#lf-tab-ar-latency",
+    "#lf-tab-ar-latency"
+   ],
+   "opened": [],
+   "changed": 46,
+   "ms": 1618
+  },
+  {
+   "key": "#lf-tab-ar-latency",
+   "name": "Checkout p99 latency 1 of 31 was real",
+   "sign": "span[tab].lf-row<lf-tabs.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     231,
+     "down"
+    ],
+    [
+     287,
+     "up"
+    ],
+    [
+     369,
+     "down"
+    ],
+    [
+     424,
+     "up"
+    ],
+    [
+     770,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 47,
+   "worst": 4,
+   "focus": [
+    "#lf-tab-ar-latency",
+    "#lf-tab-ar-latency"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1048
+  },
+  {
+   "key": "#lf-tab-ar-latency",
+   "name": "Checkout p99 latency 1 of 31 was real",
+   "sign": "span[tab].lf-row<lf-tabs.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     96,
+     "go"
+    ],
+    [
+     243,
+     "down"
+    ],
+    [
+     370,
+     "agent"
+    ],
+    [
+     902,
+     "up"
+    ],
+    [
+     1491,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 90,
+   "worst": 11,
+   "focus": [
+    "#lf-tab-ar-latency",
+    "#lf-tab-ar-latency"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1775
+  },
+  {
+   "key": "#lf-tab-ar-latency",
+   "name": "Checkout p99 latency 1 of 31 was real",
+   "sign": "span[tab].lf-row<lf-tabs.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     224,
+     "down"
+    ],
+    [
+     349,
+     "agent"
+    ],
+    [
+     877,
+     "up"
+    ],
+    [
+     1476,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 89,
+   "worst": 12,
+   "focus": [
+    "#lf-tab-ar-latency",
+    "#lf-tab-ar-latency"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1772
+  },
+  {
+   "key": "#ar-latency-choice>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+   "name": "Something else",
+   "sign": "leaf-text[group].<leaf-composition-field.",
+   "kind": "field",
+   "act": "field",
+   "found": [],
+   "steps": {
+    "typed": {
+     "value": " north wind blows",
+     "selected": "",
+     "caret": 17,
+     "focus": true,
+     "at": "#ar-latency-choice>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      347,
+      511.5,
+      683,
+      37
+     ]
+    },
+    "reply": {
+     "value": " north wind blows",
+     "selected": "",
+     "caret": 17,
+     "focus": true,
+     "at": "#ar-latency-choice>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      347,
+      511.5,
+      683,
+      37
+     ]
+    },
+    "revise": {
+     "value": " north wind blows",
+     "selected": "",
+     "caret": 17,
+     "focus": true,
+     "at": "#ar-latency-choice>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      347,
+      511.5,
+      683,
+      37
+     ]
+    },
+    "chosen": {
+     "value": " north wind blows",
+     "selected": "blows",
+     "caret": 17,
+     "focus": true,
+     "at": "#ar-latency-choice>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      347,
+      511.5,
+      683,
+      37
+     ]
+    },
+    "chosen+agent": {
+     "value": " north wind blows",
+     "selected": "blows",
+     "caret": 17,
+     "focus": true,
+     "at": "#ar-latency-choice>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      347,
+      511.5,
+      683,
+      37
+     ]
+    },
+    "undone": {
+     "value": " north wind blows",
+     "selected": "blows",
+     "caret": 17,
+     "focus": true,
+     "at": "#ar-latency-choice>div:1>div:1>leaf-composition-field:1>div:1>leaf-text:1",
+     "box": [
+      347,
+      511.5,
+      683,
+      37
+     ]
+    },
+    "escape": {
+     "value": " north wind blows",
+     "selected": "blows",
+     "caret": 17,
+     "focus": false,
+     "at": "#ar-latency-decision",
+     "box": [
+      347,
+      511.5,
+      683,
+      37
+     ]
+    },
+    "reload": {
+     "value": " north wind blows",
+     "selected": "blows",
+     "caret": 17,
+     "focus": false,
+     "at": "body",
+     "box": [
+      347,
+      511.5,
+      683,
+      37
+     ]
+    }
+   },
+   "posted": [],
+   "found_after_reload": true,
+   "ms": 8426
+  }
+ ],
+ "errors": [],
+ "elements": 908,
+ "reload": [],
+ "controls": 12,
+ "seconds": 124
+}

@@ -1,0 +1,486 @@
+{
+ "page": "made-command-menu.webkit.mouse.desktop",
+ "route": "mouse",
+ "engine": "webkit",
+ "size": {
+  "width": 1440,
+  "height": 900
+ },
+ "elements": 209,
+ "frames": 0,
+ "holds": true,
+ "controls": 19,
+ "acts": [
+  {
+   "key": "#grouping-grouped",
+   "name": "Grouped",
+   "setting": "Order",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1076,
+   "frames": 62,
+   "watched": 143,
+   "read": 66,
+   "worst": 5,
+   "found": []
+  },
+  {
+   "key": "#grouping>button.lf-symbol-action:1",
+   "name": "Preview Grouped",
+   "setting": "Order",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1812,
+   "frames": 85,
+   "watched": 148,
+   "read": 99,
+   "worst": 3,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      972,
+      1157
+     ],
+     "from": 815,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      704,
+      168.5,
+      384,
+      237.5
+     ],
+     "asked": true,
+     "share": 0.14,
+     "says": "something came to cover the preview",
+     "picture": "made-command-menu.webkit.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#grouping-flat",
+   "name": "One list",
+   "setting": "Order",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1156,
+   "frames": 59,
+   "watched": 144,
+   "read": 75,
+   "worst": 7,
+   "found": []
+  },
+  {
+   "key": "#grouping>button.lf-symbol-action:2",
+   "name": "Preview One list",
+   "setting": "Order",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1874,
+   "frames": 87,
+   "watched": 143,
+   "read": 90,
+   "worst": 3,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      1021,
+      1202
+     ],
+     "from": 865,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      704,
+      168.5,
+      384,
+      237.5
+     ],
+     "asked": true,
+     "share": 0.14,
+     "says": "something came to cover the preview",
+     "picture": "made-command-menu.webkit.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#shortcuts-shown",
+   "name": "Shown",
+   "setting": "Shortcuts",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1051,
+   "frames": 62,
+   "watched": 138,
+   "read": 69,
+   "worst": 3,
+   "found": []
+  },
+  {
+   "key": "#shortcuts>button.lf-symbol-action:1",
+   "name": "Preview Shown",
+   "setting": "Shortcuts",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1829,
+   "frames": 84,
+   "watched": 143,
+   "read": 93,
+   "worst": 3,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      988,
+      1167
+     ],
+     "from": 782,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      704,
+      272,
+      384,
+      240
+     ],
+     "asked": true,
+     "share": 0.14,
+     "says": "something came to cover the preview",
+     "picture": "made-command-menu.webkit.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#shortcuts-hidden",
+   "name": "Hidden",
+   "setting": "Shortcuts",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1087,
+   "frames": 62,
+   "watched": 138,
+   "read": 74,
+   "worst": 6,
+   "found": []
+  },
+  {
+   "key": "#shortcuts>button.lf-symbol-action:2",
+   "name": "Preview Hidden",
+   "setting": "Shortcuts",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1912,
+   "frames": 85,
+   "watched": 121,
+   "read": 95,
+   "worst": 4,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      1071,
+      1258
+     ],
+     "from": 941,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      704,
+      272,
+      384,
+      240
+     ],
+     "asked": true,
+     "share": 0.14,
+     "says": "something came to cover the preview",
+     "picture": "made-command-menu.webkit.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#recent-0",
+   "name": "Off",
+   "setting": "Last used first",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1097,
+   "frames": 62,
+   "watched": 117,
+   "read": 67,
+   "worst": 5,
+   "found": []
+  },
+  {
+   "key": "#recent>button.lf-symbol-action:1",
+   "name": "Preview Off",
+   "setting": "Last used first",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1997,
+   "frames": 75,
+   "watched": 123,
+   "read": 76,
+   "worst": 4,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      1128,
+      1325
+     ],
+     "from": 1363,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      704,
+      358,
+      384,
+      237.5
+     ],
+     "asked": true,
+     "share": 0.14,
+     "says": "something came to cover the preview",
+     "picture": "made-command-menu.webkit.mouse.desktop-001-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#recent-3",
+   "name": "Last 3",
+   "setting": "Last used first",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1120,
+   "frames": 62,
+   "watched": 117,
+   "read": 90,
+   "worst": 15,
+   "found": []
+  },
+  {
+   "key": "#recent>button.lf-symbol-action:2",
+   "name": "Preview Last 3",
+   "setting": "Last used first",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 2132,
+   "frames": 86,
+   "watched": 123,
+   "read": 90,
+   "worst": 3,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      1139,
+      1326
+     ],
+     "from": 1006,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      704,
+      358,
+      384,
+      237.5
+     ],
+     "asked": true,
+     "share": 0.14,
+     "says": "something came to cover the preview",
+     "picture": "made-command-menu.webkit.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#recent-5",
+   "name": "Last 5",
+   "setting": "Last used first",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1128,
+   "frames": 58,
+   "watched": 116,
+   "read": 82,
+   "worst": 6,
+   "found": []
+  },
+  {
+   "key": "#recent>button.lf-symbol-action:3",
+   "name": "Preview Last 5",
+   "setting": "Last used first",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 2231,
+   "frames": 76,
+   "watched": 123,
+   "read": 77,
+   "worst": 3,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      1121,
+      1448
+     ],
+     "from": 1646,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      704,
+      358,
+      384,
+      237.5
+     ],
+     "asked": true,
+     "share": 0.14,
+     "says": "something came to cover the preview",
+     "picture": "made-command-menu.webkit.mouse.desktop-001-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#rows",
+   "name": "Commands that fit: 8",
+   "setting": "Choices",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "rail",
+   "ms": 2148,
+   "frames": 120,
+   "watched": 116,
+   "read": 151,
+   "worst": 7,
+   "found": []
+  },
+  {
+   "key": "#opener",
+   "name": "Commands Ctrl+K",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1775,
+   "frames": 99,
+   "watched": 116,
+   "read": 121,
+   "worst": 3,
+   "found": [
+    {
+     "kind": "focus-elsewhere",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      887,
+      1065
+     ],
+     "from": 1140,
+     "until": null,
+     "to": "Type a command",
+     "had": "Commands that fit: 6",
+     "says": "focus went somewhere else",
+     "picture": "made-command-menu.webkit.mouse.desktop-002-focus-elsewhere.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#query",
+   "name": "Type a command",
+   "setting": "",
+   "tag": "input",
+   "type": "text",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1981,
+   "frames": 118,
+   "watched": 117,
+   "read": 144,
+   "worst": 7,
+   "found": []
+  },
+  {
+   "key": "#menu>form:1>footer:1>button.lf-symbol-action:2",
+   "name": "Reset",
+   "setting": "",
+   "tag": "button",
+   "type": "reset",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1813,
+   "frames": 96,
+   "watched": 88,
+   "read": 129,
+   "worst": 9,
+   "found": []
+  },
+  {
+   "key": "#menu>form:1>footer:1>button.lf-btn:1",
+   "name": "Build this menu",
+   "setting": "",
+   "tag": "button",
+   "type": "submit",
+   "kind": "submit",
+   "layout": "rail",
+   "ms": 1155,
+   "frames": 47,
+   "watched": 86,
+   "read": 67,
+   "worst": 7,
+   "found": []
+  }
+ ],
+ "seconds": 34.1,
+ "perControl": 1599
+}

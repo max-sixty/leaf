@@ -1,0 +1,903 @@
+{
+ "page": "made-set-up-steps.webkit.touch.phone",
+ "route": "touch",
+ "engine": "webkit",
+ "size": {
+  "width": 390,
+  "height": 844
+ },
+ "elements": 201,
+ "frames": 0,
+ "holds": false,
+ "controls": 41,
+ "acts": [
+  {
+   "key": "#show-bar",
+   "name": "Progress bar",
+   "setting": "How the steps are shown",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 671,
+   "frames": 23,
+   "watched": 159,
+   "read": 56,
+   "worst": 13,
+   "found": []
+  },
+  {
+   "key": "#set-show>button.lf-symbol-action:1",
+   "name": "Preview Progress bar",
+   "setting": "How the steps are shown",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 867,
+   "frames": 9,
+   "watched": 159,
+   "read": 13,
+   "worst": 3,
+   "found": []
+  },
+  {
+   "key": "#show-row",
+   "name": "Numbered row",
+   "setting": "How the steps are shown",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 834,
+   "frames": 0,
+   "watched": 159,
+   "read": 0,
+   "worst": 0,
+   "found": []
+  },
+  {
+   "key": "#set-show>button.lf-symbol-action:2",
+   "name": "Preview Numbered row",
+   "setting": "How the steps are shown",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1064,
+   "frames": 4,
+   "watched": 159,
+   "read": 20,
+   "worst": 17,
+   "found": []
+  },
+  {
+   "key": "#show-side",
+   "name": "Side list",
+   "setting": "How the steps are shown",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 479,
+   "frames": 22,
+   "watched": 150,
+   "read": 53,
+   "worst": 10,
+   "found": []
+  },
+  {
+   "key": "#set-show>button.lf-symbol-action:3",
+   "name": "Preview Side list",
+   "setting": "How the steps are shown",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 847,
+   "frames": 10,
+   "watched": 159,
+   "read": 19,
+   "worst": 6,
+   "found": []
+  },
+  {
+   "key": "#show-page",
+   "name": "One page",
+   "setting": "How the steps are shown",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1307,
+   "frames": 19,
+   "watched": 161,
+   "read": 30,
+   "worst": 14,
+   "found": []
+  },
+  {
+   "key": "#set-show>button.lf-symbol-action:4",
+   "name": "Preview One page",
+   "setting": "How the steps are shown",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 920,
+   "frames": 10,
+   "watched": 158,
+   "read": 23,
+   "worst": 6,
+   "found": []
+  },
+  {
+   "key": "#back-none",
+   "name": "Not allowed",
+   "setting": "Going back",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 747,
+   "frames": 0,
+   "watched": 158,
+   "read": 0,
+   "worst": 0,
+   "found": []
+  },
+  {
+   "key": "#set-back>button.lf-symbol-action:1",
+   "name": "Preview Not allowed",
+   "setting": "Going back",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 983,
+   "frames": 7,
+   "watched": 158,
+   "read": 15,
+   "worst": 11,
+   "found": []
+  },
+  {
+   "key": "#back-one",
+   "name": "One step at a time",
+   "setting": "Going back",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 962,
+   "frames": 0,
+   "watched": 156,
+   "read": 0,
+   "worst": 0,
+   "found": []
+  },
+  {
+   "key": "#set-back>button.lf-symbol-action:2",
+   "name": "Preview One step at a time",
+   "setting": "Going back",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 1058,
+   "frames": 7,
+   "watched": 156,
+   "read": 20,
+   "worst": 10,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "pointing",
+     "press": [
+      52,
+      55
+     ],
+     "from": 1,
+     "until": 336,
+     "for": 335,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      8,
+      332,
+      374,
+      86
+     ],
+     "asked": true,
+     "share": 0.14,
+     "says": "something came to cover the preview",
+     "picture": "made-set-up-steps.webkit.touch.phone-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#back-any",
+   "name": "To any finished step",
+   "setting": "Going back",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1112,
+   "frames": 2,
+   "watched": 158,
+   "read": 22,
+   "worst": 21,
+   "found": []
+  },
+  {
+   "key": "#set-back>button.lf-symbol-action:3",
+   "name": "Preview To any finished step",
+   "setting": "Going back",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 841,
+   "frames": 10,
+   "watched": 156,
+   "read": 19,
+   "worst": 7,
+   "found": []
+  },
+  {
+   "key": "#skip-label-1",
+   "name": "Your details",
+   "setting": "Steps people can skip",
+   "tag": "label",
+   "type": "checkbox",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1285,
+   "frames": 11,
+   "watched": 156,
+   "read": 21,
+   "worst": 10,
+   "found": []
+  },
+  {
+   "key": "#skip-label-2",
+   "name": "Your business",
+   "setting": "Steps people can skip",
+   "tag": "label",
+   "type": "checkbox",
+   "kind": "",
+   "layout": "rail",
+   "ms": 500,
+   "frames": 21,
+   "watched": 149,
+   "read": 44,
+   "worst": 16,
+   "found": []
+  },
+  {
+   "key": "#skip-label-3",
+   "name": "Invite your team",
+   "setting": "Steps people can skip",
+   "tag": "label",
+   "type": "checkbox",
+   "kind": "",
+   "layout": "rail",
+   "ms": 672,
+   "frames": 21,
+   "watched": 149,
+   "read": 49,
+   "worst": 11,
+   "found": []
+  },
+  {
+   "key": "#skip-label-4",
+   "name": "Choose a plan",
+   "setting": "Steps people can skip",
+   "tag": "label",
+   "type": "checkbox",
+   "kind": "",
+   "layout": "rail",
+   "ms": 490,
+   "frames": 22,
+   "watched": 150,
+   "read": 38,
+   "worst": 9,
+   "found": []
+  },
+  {
+   "key": "#name-1",
+   "name": "Step 1",
+   "setting": "Step names (type your real ones)",
+   "tag": "input",
+   "type": "text",
+   "kind": "",
+   "layout": "rail",
+   "ms": 982,
+   "frames": 37,
+   "watched": 150,
+   "read": 57,
+   "worst": 12,
+   "found": []
+  },
+  {
+   "key": "#name-2",
+   "name": "Step 2",
+   "setting": "Step names (type your real ones)",
+   "tag": "input",
+   "type": "text",
+   "kind": "",
+   "layout": "rail",
+   "ms": 926,
+   "frames": 37,
+   "watched": 150,
+   "read": 82,
+   "worst": 17,
+   "found": [
+    {
+     "kind": "aim-moves",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      51,
+      55
+     ],
+     "from": 601,
+     "until": null,
+     "by": [
+      0,
+      -169
+     ],
+     "others": 6,
+     "most": 169,
+     "why": {
+      "inner": "419 → 588"
+     },
+     "box": [
+      26,
+      516.5,
+      338,
+      44
+     ],
+     "says": "what the user is aiming at moved",
+     "picture": "made-set-up-steps.webkit.touch.phone-001-aim-moves.jpg",
+     "drew": [
+      0,
+      0
+     ],
+     "unseen": true
+    }
+   ]
+  },
+  {
+   "key": "#name-3",
+   "name": "Step 3",
+   "setting": "Step names (type your real ones)",
+   "tag": "input",
+   "type": "text",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1003,
+   "frames": 38,
+   "watched": 150,
+   "read": 86,
+   "worst": 28,
+   "found": []
+  },
+  {
+   "key": "#name-4",
+   "name": "Step 4",
+   "setting": "Step names (type your real ones)",
+   "tag": "input",
+   "type": "text",
+   "kind": "",
+   "layout": "rail",
+   "ms": 950,
+   "frames": 36,
+   "watched": 150,
+   "read": 77,
+   "worst": 20,
+   "found": [
+    {
+     "kind": "aim-moves",
+     "sure": true,
+     "phase": "after",
+     "press": [
+      26,
+      29
+     ],
+     "from": 613,
+     "until": null,
+     "by": [
+      0,
+      -23
+     ],
+     "others": 6,
+     "most": 23,
+     "why": {
+      "inner": "588 → 611"
+     },
+     "box": [
+      26,
+      641,
+      338,
+      44
+     ],
+     "says": "what the user is aiming at moved",
+     "picture": "made-set-up-steps.webkit.touch.phone-002-aim-moves.jpg",
+     "drew": [
+      2.76,
+      2.76
+     ]
+    }
+   ]
+  },
+  {
+   "key": "#set-step>label:1",
+   "name": "1",
+   "setting": "Customer is on step",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 638,
+   "frames": 23,
+   "watched": 154,
+   "read": 51,
+   "worst": 16,
+   "found": []
+  },
+  {
+   "key": "#set-step>label:2",
+   "name": "2",
+   "setting": "Customer is on step",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 586,
+   "frames": 10,
+   "watched": 153,
+   "read": 46,
+   "worst": 23,
+   "found": []
+  },
+  {
+   "key": "#set-step>label:3",
+   "name": "3",
+   "setting": "Customer is on step",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 549,
+   "frames": 22,
+   "watched": 152,
+   "read": 51,
+   "worst": 21,
+   "found": []
+  },
+  {
+   "key": "#set-step>label:4",
+   "name": "4",
+   "setting": "Customer is on step",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 513,
+   "frames": 23,
+   "watched": 152,
+   "read": 53,
+   "worst": 14,
+   "found": []
+  },
+  {
+   "key": "#set-step>label:5",
+   "name": "Finished",
+   "setting": "Customer is on step",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 530,
+   "frames": 25,
+   "watched": 148,
+   "read": 38,
+   "worst": 9,
+   "found": []
+  },
+  {
+   "key": "#set-window>label:1",
+   "name": "Computer",
+   "setting": "Screen",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 423,
+   "frames": 24,
+   "watched": 141,
+   "read": 36,
+   "worst": 5,
+   "found": []
+  },
+  {
+   "key": "#set-window>label:2",
+   "name": "Phone",
+   "setting": "Screen",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 467,
+   "frames": 23,
+   "watched": 141,
+   "read": 50,
+   "worst": 13,
+   "found": []
+  },
+  {
+   "key": "#start-again",
+   "name": "Start again from step 1",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 712,
+   "frames": 22,
+   "watched": 151,
+   "read": 47,
+   "worst": 17,
+   "found": [
+    {
+     "kind": "aim-moves",
+     "sure": true,
+     "phase": "after",
+     "press": [
+      5,
+      7
+     ],
+     "from": 114,
+     "until": null,
+     "by": [
+      0,
+      101
+     ],
+     "others": 0,
+     "most": 0,
+     "why": {
+      "rest": "599 → 700"
+     },
+     "box": [
+      12,
+      487.5,
+      179,
+      35
+     ],
+     "says": "what the user is aiming at moved",
+     "picture": "made-set-up-steps.webkit.touch.phone-003-aim-moves.jpg",
+     "drew": [
+      18.5,
+      18.5
+     ]
+    }
+   ]
+  },
+  {
+   "key": "#f-name",
+   "name": "Full name",
+   "setting": "",
+   "tag": "input",
+   "type": "text",
+   "kind": "",
+   "layout": "rail",
+   "ms": 701,
+   "frames": 36,
+   "watched": 151,
+   "read": 61,
+   "worst": 4,
+   "found": []
+  },
+  {
+   "key": "#f-email",
+   "name": "Work email",
+   "setting": "",
+   "tag": "input",
+   "type": "text",
+   "kind": "",
+   "layout": "rail",
+   "ms": 671,
+   "frames": 39,
+   "watched": 151,
+   "read": 56,
+   "worst": 6,
+   "found": []
+  },
+  {
+   "key": "#go-skip",
+   "name": "Skip for now",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 499,
+   "frames": 22,
+   "watched": 155,
+   "read": 50,
+   "worst": 17,
+   "found": [
+    {
+     "kind": "aim-moves",
+     "sure": true,
+     "phase": "after",
+     "press": [
+      10,
+      13
+     ],
+     "from": 118,
+     "until": null,
+     "by": [
+      0,
+      46
+     ],
+     "others": 0,
+     "most": 0,
+     "why": {
+      "rest": "700 → 676"
+     },
+     "box": [
+      132,
+      264.5,
+      120.5,
+      42
+     ],
+     "says": "what the user is aiming at moved",
+     "picture": "made-set-up-steps.webkit.touch.phone-004-aim-moves.jpg",
+     "drew": [
+      13.96,
+      13.96
+     ]
+    }
+   ]
+  },
+  {
+   "key": "#step-item-1>span.words:2>button.step-link:1",
+   "name": "abYour details",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 727,
+   "frames": 21,
+   "watched": 155,
+   "read": 44,
+   "worst": 10,
+   "found": [
+    {
+     "kind": "aim-gone",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      4,
+      8
+     ],
+     "from": 141,
+     "until": null,
+     "name": "abYour details",
+     "why": {},
+     "says": "the control went as it was used",
+     "picture": "made-set-up-steps.webkit.touch.phone-005-aim-gone.jpg"
+    },
+    {
+     "kind": "focus-elsewhere",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      4,
+      8
+     ],
+     "from": 141,
+     "until": null,
+     "to": "abYour details",
+     "had": "Skip for now",
+     "says": "focus went somewhere else",
+     "picture": "made-set-up-steps.webkit.touch.phone-006-focus-elsewhere.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#go-on",
+   "name": "Continue",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 694,
+   "frames": 19,
+   "watched": 154,
+   "read": 47,
+   "worst": 21,
+   "found": [
+    {
+     "kind": "aim-moves",
+     "sure": true,
+     "phase": "after",
+     "press": [
+      4,
+      8
+     ],
+     "from": 130,
+     "until": null,
+     "by": [
+      0,
+      29
+     ],
+     "others": 0,
+     "most": 0,
+     "why": {
+      "rest": "700 → 659"
+     },
+     "box": [
+      257,
+      408.5,
+      96,
+      42
+     ],
+     "says": "what the user is aiming at moved",
+     "picture": "made-set-up-steps.webkit.touch.phone-007-aim-moves.jpg",
+     "drew": [
+      74.76,
+      74.76
+     ]
+    }
+   ]
+  },
+  {
+   "key": "#f-biz",
+   "name": "Business name",
+   "setting": "",
+   "tag": "input",
+   "type": "text",
+   "kind": "",
+   "layout": "rail",
+   "ms": 696,
+   "frames": 39,
+   "watched": 150,
+   "read": 57,
+   "worst": 4,
+   "found": []
+  },
+  {
+   "key": "#f-size",
+   "name": "People in the business",
+   "setting": "",
+   "tag": "input",
+   "type": "text",
+   "kind": "",
+   "layout": "rail",
+   "ms": 679,
+   "frames": 38,
+   "watched": 150,
+   "read": 58,
+   "worst": 7,
+   "found": []
+  },
+  {
+   "key": "#go-back",
+   "name": "Back",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 551,
+   "frames": 23,
+   "watched": 153,
+   "read": 45,
+   "worst": 9,
+   "found": [
+    {
+     "kind": "aim-gone",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      3,
+      5
+     ],
+     "from": 108,
+     "until": null,
+     "name": "Back",
+     "why": {
+      "rest": "659 → 700"
+     },
+     "says": "the control went as it was used",
+     "picture": "made-set-up-steps.webkit.touch.phone-005-aim-gone.jpg"
+    },
+    {
+     "kind": "focus-elsewhere",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      3,
+      5
+     ],
+     "from": 108,
+     "until": null,
+     "to": "abYour details",
+     "had": "People in the business",
+     "says": "focus went somewhere else",
+     "picture": "made-set-up-steps.webkit.touch.phone-006-focus-elsewhere.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#step-item-2>span.words:2>button.step-link:1",
+   "name": "abYour business",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 713,
+   "frames": 21,
+   "watched": 153,
+   "read": 34,
+   "worst": 9,
+   "found": [
+    {
+     "kind": "aim-gone",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      3,
+      5
+     ],
+     "from": 95,
+     "until": null,
+     "name": "abYour business",
+     "why": {},
+     "says": "the control went as it was used",
+     "picture": "made-set-up-steps.webkit.touch.phone-005-aim-gone.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#choices>footer:1>button.lf-symbol-action:2",
+   "name": "Reset",
+   "setting": "",
+   "tag": "button",
+   "type": "reset",
+   "kind": "",
+   "layout": "rail",
+   "ms": 465,
+   "frames": 21,
+   "watched": 153,
+   "read": 38,
+   "worst": 11,
+   "found": []
+  },
+  {
+   "key": "#choices>footer:1>button.lf-btn:1",
+   "name": "Build this version",
+   "setting": "",
+   "tag": "button",
+   "type": "submit",
+   "kind": "submit",
+   "layout": "rail",
+   "ms": 534,
+   "frames": 11,
+   "watched": 150,
+   "read": 40,
+   "worst": 20,
+   "found": []
+  }
+ ],
+ "seconds": 34.9,
+ "perControl": 752
+}

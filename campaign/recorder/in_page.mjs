@@ -407,6 +407,9 @@ export const install = () => {
         requestAnimationFrame(look);
       }),
     end() {
+      // WebKit can hold back every reading of a short act, as while the pictures an ⓘ
+      // opened are torn down. One reading then says where the act ended.
+      if (!act.frames) read();
       const a = act;
       act = null;
       const changed = [];

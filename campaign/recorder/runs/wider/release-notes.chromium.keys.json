@@ -1,0 +1,2694 @@
+{
+ "page": "release-notes",
+ "route": "keys",
+ "engine": "chromium",
+ "view": {
+  "width": 1440,
+  "height": 900
+ },
+ "hold": 650,
+ "acts": [
+  {
+   "key": "#rn-cli>div:2>button:1",
+   "name": "Edit",
+   "sign": "button.lf-mark-action<lf-draft.",
+   "kind": "press",
+   "act": "press",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "press",
+     "phase": "after",
+     "press": [
+      6,
+      697
+     ],
+     "from": 697,
+     "until": null,
+     "had": "Edit",
+     "to": "Edit “CLI”",
+     "key": "#rn-cli>leaf-text:1",
+     "clear": true,
+     "inView": true,
+     "picture": "release-notes.chromium.keys-000-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     98,
+     "down"
+    ],
+    [
+     789,
+     "up"
+    ],
+    [
+     1328,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 74,
+   "worst": 10,
+   "focus": [
+    "#rn-cli>div:2>button:1",
+    "#rn-cli>leaf-text:1"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 1575
+  },
+  {
+   "key": "#rn-cli>leaf-text:1",
+   "name": "Edit → its editor",
+   "sign": "button.lf-mark-action<lf-draft. → editor",
+   "kind": "field",
+   "act": "field",
+   "found": [],
+   "steps": {
+    "typed": {
+     "value": "Every command that changes something now takes `--dry-run`, which prints what it would do and stops. Existing scripts work as before. north wind blows",
+     "selected": "",
+     "caret": 150,
+     "focus": true,
+     "at": "#rn-cli>leaf-text:1",
+     "box": [
+      255,
+      315.5,
+      690,
+      54.5
+     ]
+    },
+    "reply": {
+     "value": "Every command that changes something now takes `--dry-run`, which prints what it would do and stops. Existing scripts work as before. north wind blows",
+     "selected": "",
+     "caret": 150,
+     "focus": true,
+     "at": "#rn-cli>leaf-text:1",
+     "box": [
+      255,
+      315.5,
+      690,
+      54.5
+     ]
+    },
+    "revise": {
+     "value": "Every command that changes something now takes `--dry-run`, which prints what it would do and stops. Existing scripts work as before. north wind blows",
+     "selected": "",
+     "caret": 150,
+     "focus": true,
+     "at": "#rn-cli>leaf-text:1",
+     "box": [
+      255,
+      315.5,
+      690,
+      54.5
+     ]
+    },
+    "chosen": {
+     "value": "Every command that changes something now takes `--dry-run`, which prints what it would do and stops. Existing scripts work as before. north wind blows",
+     "selected": "blows",
+     "caret": 150,
+     "focus": true,
+     "at": "#rn-cli>leaf-text:1",
+     "box": [
+      255,
+      315.5,
+      690,
+      54.5
+     ]
+    },
+    "chosen+agent": {
+     "value": "Every command that changes something now takes `--dry-run`, which prints what it would do and stops. Existing scripts work as before. north wind blows",
+     "selected": "blows",
+     "caret": 150,
+     "focus": true,
+     "at": "#rn-cli>leaf-text:1",
+     "box": [
+      255,
+      315.5,
+      690,
+      54.5
+     ]
+    },
+    "undone": {
+     "value": "Every command that changes something now takes `--dry-run`, which prints what it would do and stops. Existing scripts work as before. north wind blows",
+     "selected": "blows",
+     "caret": 150,
+     "focus": true,
+     "at": "#rn-cli>leaf-text:1",
+     "box": [
+      255,
+      315.5,
+      690,
+      54.5
+     ]
+    },
+    "escape": null,
+    "reload": null
+   },
+   "posted": [
+    "action"
+   ],
+   "found_after_reload": true,
+   "ms": 8627
+  },
+  {
+   "key": "#rn-cli>div:2>button:1",
+   "name": "Edit",
+   "sign": "button.lf-mark-action<lf-draft.",
+   "kind": "press",
+   "act": "enter",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "enter",
+     "phase": "after",
+     "press": [
+      2,
+      806
+     ],
+     "from": 806,
+     "until": null,
+     "had": "Edit",
+     "to": "Edit “CLI”",
+     "key": "#rn-cli>leaf-text:1",
+     "clear": true,
+     "inView": true,
+     "picture": "release-notes.chromium.keys-001-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     94,
+     "down"
+    ],
+    [
+     898,
+     "up"
+    ],
+    [
+     1237,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 65,
+   "worst": 14,
+   "focus": [
+    "#rn-cli>div:2>button:1",
+    "#rn-cli>leaf-text:1"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 1487
+  },
+  {
+   "key": "#rn-console-shot>div:1>div:1>div:2>button:1",
+   "name": "Comment",
+   "sign": "button.lf-margin-face.lf-shot-comment<lf-shot.lf-shotview",
+   "kind": "press",
+   "act": "press",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "press",
+     "phase": "after",
+     "press": [
+      2,
+      665
+     ],
+     "from": 665,
+     "until": null,
+     "had": "Comment",
+     "to": "Comment on shot · Console",
+     "key": "#lf-comment-field",
+     "clear": true,
+     "inView": true,
+     "picture": "release-notes.chromium.keys-002-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     93,
+     "down"
+    ],
+    [
+     756,
+     "up"
+    ],
+    [
+     1192,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 68,
+   "worst": 6,
+   "focus": [
+    "#rn-console-shot>div:1>div:1>div:2>button:1",
+    "#lf-comment-field"
+   ],
+   "opened": [
+    "div:1>div:1 «Comment… ⏎»"
+   ],
+   "changed": 1,
+   "ms": 1378,
+   "stayed": true
+  },
+  {
+   "key": "#rn-console-shot>div:1>div:1>div:2>button:1",
+   "name": "Comment",
+   "sign": "button.lf-margin-face.lf-shot-comment<lf-shot.lf-shotview",
+   "kind": "press",
+   "act": "enter",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "enter",
+     "phase": "after",
+     "press": [
+      2,
+      764
+     ],
+     "from": 764,
+     "until": null,
+     "had": "Comment",
+     "to": "Comment on shot · Console",
+     "key": "#lf-comment-field",
+     "clear": true,
+     "inView": true,
+     "picture": "release-notes.chromium.keys-003-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     94,
+     "down"
+    ],
+    [
+     856,
+     "up"
+    ],
+    [
+     1206,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 66,
+   "worst": 5,
+   "focus": [
+    "#rn-console-shot>div:1>div:1>div:2>button:1",
+    "#lf-comment-field"
+   ],
+   "opened": [
+    "div:1>div:1 «Comment… ⏎»"
+   ],
+   "changed": 1,
+   "ms": 1382
+  },
+  {
+   "key": "#rn-console-shot>div:1>div:1>div:2>button:1",
+   "name": "Comment",
+   "sign": "button.lf-margin-face.lf-shot-comment<lf-shot.lf-shotview",
+   "kind": "press",
+   "act": "reply",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "reply",
+     "phase": "after",
+     "press": [
+      4,
+      661
+     ],
+     "agent": 128,
+     "from": 661,
+     "until": null,
+     "had": "Comment",
+     "to": "Comment on shot · Console",
+     "key": "#lf-comment-field",
+     "clear": true,
+     "inView": true,
+     "picture": "release-notes.chromium.keys-004-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     106,
+     "go"
+    ],
+    [
+     110,
+     "down"
+    ],
+    [
+     234,
+     "agent"
+    ],
+    [
+     767,
+     "up"
+    ],
+    [
+     1491,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 80,
+   "worst": 12,
+   "focus": [
+    "#rn-console-shot>div:1>div:1>div:2>button:1",
+    "#lf-comment-field"
+   ],
+   "opened": [
+    "div:1>div:1 «Comment… ⏎»"
+   ],
+   "changed": 1,
+   "ms": 1662
+  },
+  {
+   "key": "#rn-console-shot>div:1>div:1>div:2>button:1",
+   "name": "Comment",
+   "sign": "button.lf-margin-face.lf-shot-comment<lf-shot.lf-shotview",
+   "kind": "press",
+   "act": "revise",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "revise",
+     "phase": "after",
+     "press": [
+      5,
+      657
+     ],
+     "agent": 132,
+     "from": 657,
+     "until": null,
+     "had": "Comment",
+     "to": "Comment on shot · Console",
+     "key": "#lf-comment-field",
+     "clear": true,
+     "inView": true,
+     "picture": "release-notes.chromium.keys-005-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     97,
+     "down"
+    ],
+    [
+     224,
+     "agent"
+    ],
+    [
+     749,
+     "up"
+    ],
+    [
+     1416,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 82,
+   "worst": 5,
+   "focus": [
+    "#rn-console-shot>div:1>div:1>div:2>button:1",
+    "#lf-comment-field"
+   ],
+   "opened": [
+    "div:1>div:1 «Comment… ⏎»"
+   ],
+   "changed": 1,
+   "ms": 1570
+  },
+  {
+   "key": "#rn-console-shot>div:1>div:1>div:2>div:1>button:1",
+   "name": "Image options",
+   "sign": "button.lf-symbol-action<lf-shot.lf-shotview",
+   "kind": "press",
+   "act": "press",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "press",
+     "phase": "after",
+     "press": [
+      2,
+      682
+     ],
+     "from": 682,
+     "until": null,
+     "had": "Image options",
+     "to": "Fit",
+     "key": "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_24_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_shot_1m_rn_19_console_19_shot_1m__3i_24_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_shot_1m_0_2l__1b__2j_widget_2l__1b_lf_19_shot_2j__2l_-options-Image_w_options>div:1>button:1",
+     "clear": true,
+     "inView": true,
+     "picture": "release-notes.chromium.keys-006-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     98,
+     "go"
+    ],
+    [
+     100,
+     "down"
+    ],
+    [
+     780,
+     "up"
+    ],
+    [
+     1170,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 70,
+   "worst": 6,
+   "focus": [
+    "#rn-console-shot>div:1>div:1>div:2>div:1>button:1",
+    "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_24_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_shot_1m_rn_19_console_19_shot_1m__3i_24_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_shot_1m_0_2l__1b__2j_widget_2l__1b_lf_19_shot_2j__2l_-options-Image_w_options>div:1>button:1"
+   ],
+   "opened": [
+    "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_24_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_shot_1m_rn_19_console_19_shot_1m__3i_24_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_shot_1m_0_2l__1b__2j_widget_2l__1b_lf_19_shot_2j__2l_-options-Image_w_options «Fit 100% Outline changes Chang»"
+   ],
+   "changed": 5,
+   "ms": 1344,
+   "stayed": true
+  },
+  {
+   "key": "#rn-console-shot>div:1>div:1>div:2>div:1>button:1",
+   "name": "Image options",
+   "sign": "button.lf-symbol-action<lf-shot.lf-shotview",
+   "kind": "press",
+   "act": "enter",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "enter",
+     "phase": "after",
+     "press": [
+      15,
+      720
+     ],
+     "from": 720,
+     "until": null,
+     "had": "Image options",
+     "to": "Fit",
+     "key": "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_24_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_shot_1m_rn_19_console_19_shot_1m__3i_24_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_shot_1m_0_2l__1b__2j_widget_2l__1b_lf_19_shot_2j__2l_-options-Image_w_options>div:1>button:1",
+     "clear": true,
+     "inView": true,
+     "picture": "release-notes.chromium.keys-007-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     96,
+     "go"
+    ],
+    [
+     111,
+     "down"
+    ],
+    [
+     816,
+     "up"
+    ],
+    [
+     1162,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 70,
+   "worst": 4,
+   "focus": [
+    "#rn-console-shot>div:1>div:1>div:2>div:1>button:1",
+    "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_24_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_shot_1m_rn_19_console_19_shot_1m__3i_24_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_shot_1m_0_2l__1b__2j_widget_2l__1b_lf_19_shot_2j__2l_-options-Image_w_options>div:1>button:1"
+   ],
+   "opened": [
+    "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_24_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_shot_1m_rn_19_console_19_shot_1m__3i_24_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_shot_1m_0_2l__1b__2j_widget_2l__1b_lf_19_shot_2j__2l_-options-Image_w_options «Fit 100% Outline changes Chang»"
+   ],
+   "changed": 5,
+   "ms": 1298
+  },
+  {
+   "key": "#rn-console-shot>div:1>div:1>div:2>div:1>button:1",
+   "name": "Image options",
+   "sign": "button.lf-symbol-action<lf-shot.lf-shotview",
+   "kind": "press",
+   "act": "reply",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "reply",
+     "phase": "after",
+     "press": [
+      1,
+      652
+     ],
+     "agent": 125,
+     "from": 652,
+     "until": null,
+     "had": "Image options",
+     "to": "Fit",
+     "key": "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_24_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_shot_1m_rn_19_console_19_shot_1m__3i_24_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_shot_1m_0_2l__1b__2j_widget_2l__1b_lf_19_shot_2j__2l_-options-Image_w_options>div:1>button:1",
+     "clear": true,
+     "inView": true,
+     "picture": "release-notes.chromium.keys-008-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     93,
+     "down"
+    ],
+    [
+     217,
+     "agent"
+    ],
+    [
+     744,
+     "up"
+    ],
+    [
+     1352,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 82,
+   "worst": 6,
+   "focus": [
+    "#rn-console-shot>div:1>div:1>div:2>div:1>button:1",
+    "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_24_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_shot_1m_rn_19_console_19_shot_1m__3i_24_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_shot_1m_0_2l__1b__2j_widget_2l__1b_lf_19_shot_2j__2l_-options-Image_w_options>div:1>button:1"
+   ],
+   "opened": [
+    "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_24_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_shot_1m_rn_19_console_19_shot_1m__3i_24_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_shot_1m_0_2l__1b__2j_widget_2l__1b_lf_19_shot_2j__2l_-options-Image_w_options «Fit 100% Outline changes Chang»"
+   ],
+   "changed": 5,
+   "ms": 1505
+  },
+  {
+   "key": "#rn-console-shot>div:1>div:1>div:2>div:1>button:1",
+   "name": "Image options",
+   "sign": "button.lf-symbol-action<lf-shot.lf-shotview",
+   "kind": "press",
+   "act": "revise",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "revise",
+     "phase": "after",
+     "press": [
+      1,
+      654
+     ],
+     "agent": 124,
+     "from": 654,
+     "until": null,
+     "had": "Image options",
+     "to": "Fit",
+     "key": "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_24_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_shot_1m_rn_19_console_19_shot_1m__3i_24_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_shot_1m_0_2l__1b__2j_widget_2l__1b_lf_19_shot_2j__2l_-options-Image_w_options>div:1>button:1",
+     "clear": true,
+     "inView": true,
+     "picture": "release-notes.chromium.keys-009-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     93,
+     "down"
+    ],
+    [
+     216,
+     "agent"
+    ],
+    [
+     746,
+     "up"
+    ],
+    [
+     1352,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 82,
+   "worst": 10,
+   "focus": [
+    "#rn-console-shot>div:1>div:1>div:2>div:1>button:1",
+    "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_24_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_shot_1m_rn_19_console_19_shot_1m__3i_24_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_shot_1m_0_2l__1b__2j_widget_2l__1b_lf_19_shot_2j__2l_-options-Image_w_options>div:1>button:1"
+   ],
+   "opened": [
+    "#_1b_leaf_1b_Document_2j_document_2l__1b_leaf_1b_Contents_2j__2l__1b__2j_content_2l__1b_leaf_1b_WidgetHost_2j__3i_24_2l__1b_leaf_1b_WidgetPresentation_2j_page_1m_lf_19_shot_1m_rn_19_console_19_shot_1m__3i_24_2l__1b_leaf_1b_WidgetHostRoot_2j_seat_2l__1b_ThreadOutlets_2j_outlets_2l__1b_leaf_1b_Leaf_2j_leaf_2l__1b_leaf_1b_WidgetHostInner_2j_inner_2l__1b_leaf_1b_Rooted_2j_lf_19_shot_1m_0_2l__1b__2j_widget_2l__1b_lf_19_shot_2j__2l_-options-Image_w_options «Fit 100% Outline changes Chang»"
+   ],
+   "changed": 5,
+   "ms": 1510
+  },
+  {
+   "key": "#rn-console-shot>div:2>div:1>div:1>div:2>a:1",
+   "name": "Open Before image — the run list with and without a status column",
+   "sign": "a.lf-shotimage.lf-shot-open<lf-shot.lf-shotview",
+   "kind": "press",
+   "act": "press",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "press",
+     "phase": "after",
+     "press": [
+      1,
+      737
+     ],
+     "from": 737,
+     "until": null,
+     "had": "Open Before image — the run list with and without a status column",
+     "to": "Close image viewer",
+     "key": "#lf-media-viewer>div:1>div:2>button:4",
+     "clear": true,
+     "inView": true,
+     "picture": "release-notes.chromium.keys-010-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     93,
+     "down"
+    ],
+    [
+     829,
+     "up"
+    ],
+    [
+     1169,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 66,
+   "worst": 5,
+   "focus": [
+    "#rn-console-shot>div:2>div:1>div:1>div:2>a:1",
+    "#lf-media-viewer>div:1>div:2>button:4"
+   ],
+   "opened": [
+    "#lf-media-viewer «Before: the run list with and »"
+   ],
+   "changed": 4,
+   "ms": 1338,
+   "stayed": true
+  },
+  {
+   "key": "#rn-console-shot>div:2>div:1>div:1>div:2>a:1",
+   "name": "Open Before image — the run list with and without a status column",
+   "sign": "a.lf-shotimage.lf-shot-open<lf-shot.lf-shotview",
+   "kind": "press",
+   "act": "enter",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "enter",
+     "phase": "after",
+     "press": [
+      1,
+      724
+     ],
+     "from": 724,
+     "until": null,
+     "had": "Open Before image — the run list with and without a status column",
+     "to": "Close image viewer",
+     "key": "#lf-media-viewer>div:1>div:2>button:4",
+     "clear": true,
+     "inView": true,
+     "picture": "release-notes.chromium.keys-011-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     93,
+     "down"
+    ],
+    [
+     816,
+     "up"
+    ],
+    [
+     1166,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 68,
+   "worst": 9,
+   "focus": [
+    "#rn-console-shot>div:2>div:1>div:1>div:2>a:1",
+    "#lf-media-viewer>div:1>div:2>button:4"
+   ],
+   "opened": [
+    "#lf-media-viewer «Before: the run list with and »"
+   ],
+   "changed": 4,
+   "ms": 1308
+  },
+  {
+   "key": "#rn-console-shot>div:2>div:1>div:1>div:2>a:1",
+   "name": "Open Before image — the run list with and without a status column",
+   "sign": "a.lf-shotimage.lf-shot-open<lf-shot.lf-shotview",
+   "kind": "press",
+   "act": "reply",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "reply",
+     "phase": "after",
+     "press": [
+      6,
+      726
+     ],
+     "agent": 170,
+     "from": 726,
+     "until": null,
+     "had": "Open Before image — the run list with and without a status column",
+     "to": "Close image viewer",
+     "key": "#lf-media-viewer>div:1>div:2>button:4",
+     "clear": true,
+     "inView": true,
+     "picture": "release-notes.chromium.keys-012-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     100,
+     "go"
+    ],
+    [
+     106,
+     "down"
+    ],
+    [
+     270,
+     "agent"
+    ],
+    [
+     826,
+     "up"
+    ],
+    [
+     1467,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 76,
+   "worst": 19,
+   "focus": [
+    "#rn-console-shot>div:2>div:1>div:1>div:2>a:1",
+    "#lf-media-viewer>div:1>div:2>button:4"
+   ],
+   "opened": [
+    "#lf-media-viewer «Before: the run list with and »"
+   ],
+   "changed": 4,
+   "ms": 1615
+  },
+  {
+   "key": "#rn-console-shot>div:2>div:1>div:1>div:2>a:1",
+   "name": "Open Before image — the run list with and without a status column",
+   "sign": "a.lf-shotimage.lf-shot-open<lf-shot.lf-shotview",
+   "kind": "press",
+   "act": "revise",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "revise",
+     "phase": "after",
+     "press": [
+      9,
+      742
+     ],
+     "agent": 213,
+     "from": 742,
+     "until": null,
+     "had": "Open Before image — the run list with and without a status column",
+     "to": "Close image viewer",
+     "key": "#lf-media-viewer>div:1>div:2>button:4",
+     "clear": true,
+     "inView": true,
+     "picture": "release-notes.chromium.keys-013-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     102,
+     "down"
+    ],
+    [
+     306,
+     "agent"
+    ],
+    [
+     835,
+     "up"
+    ],
+    [
+     1445,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 81,
+   "worst": 12,
+   "focus": [
+    "#rn-console-shot>div:2>div:1>div:1>div:2>a:1",
+    "#lf-media-viewer>div:1>div:2>button:4"
+   ],
+   "opened": [
+    "#lf-media-viewer «Before: the run list with and »"
+   ],
+   "changed": 4,
+   "ms": 1596
+  },
+  {
+   "key": "#rn-publication-hold",
+   "name": "Keep them as a draft",
+   "sign": "lf-option.<lf-options.",
+   "kind": "press",
+   "act": "press",
+   "found": [
+    {
+     "kind": "words-return",
+     "says": "words or a mark changed and changed back",
+     "sure": true,
+     "act": "press",
+     "phase": "held",
+     "press": [
+      1,
+      706
+     ],
+     "from": 46,
+     "until": 130,
+     "for": 84,
+     "count": 3,
+     "was": [
+      "(a mark)",
+      "(a mark)",
+      "(a mark)"
+     ],
+     "became": [
+      "(nothing)",
+      "(nothing)",
+      "(nothing)"
+     ],
+     "where": [
+      "svg.lf-margin-entry-symbol",
+      "span.lf-margin-face.lf-margin-marker",
+      "div.lf-ui.lf-margin-cluster"
+     ],
+     "keys": [
+      "div:1>nav:1>div:1>div:5>span:1>svg:1",
+      "div:1>nav:1>div:1>div:5>span:1",
+      "div:1>nav:1>div:1>div:5"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      1014,
+      533.5,
+      16,
+      16
+     ],
+     "picture": "release-notes.chromium.keys-014-words-return.jpg"
+    }
+   ],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     92,
+     "down"
+    ],
+    [
+     797,
+     "up"
+    ],
+    [
+     1140,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 68,
+   "worst": 3,
+   "focus": [
+    "#rn-publication-hold>span:2",
+    "#rn-publication-hold>span:2"
+   ],
+   "opened": [],
+   "changed": 2,
+   "ms": 1385,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#rn-publication-hold>span:2",
+     "#rn-publication-hold>span:2"
+    ]
+   }
+  },
+  {
+   "key": "#rn-publication-hold",
+   "name": "Keep them as a draft",
+   "sign": "lf-option.<lf-options.",
+   "kind": "press",
+   "act": "enter",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     100,
+     "go"
+    ],
+    [
+     110,
+     "down"
+    ],
+    [
+     776,
+     "up"
+    ],
+    [
+     1112,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 67,
+   "worst": 11,
+   "focus": [
+    "#rn-publication-hold>span:2",
+    "#rn-publication-hold>span:2"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1318
+  },
+  {
+   "key": "#rn-publication-hold",
+   "name": "Keep them as a draft",
+   "sign": "lf-option.<lf-options.",
+   "kind": "press",
+   "act": "reply",
+   "found": [
+    {
+     "kind": "words-return",
+     "says": "words or a mark changed and changed back",
+     "sure": true,
+     "act": "reply",
+     "phase": "held",
+     "press": [
+      1,
+      669
+     ],
+     "agent": 138,
+     "from": 22,
+     "until": 72,
+     "for": 50,
+     "count": 3,
+     "was": [
+      "(a mark)",
+      "(a mark)",
+      "(a mark)"
+     ],
+     "became": [
+      "(nothing)",
+      "(nothing)",
+      "(nothing)"
+     ],
+     "where": [
+      "svg.lf-margin-entry-symbol",
+      "span.lf-margin-face.lf-margin-marker",
+      "div.lf-ui.lf-margin-cluster"
+     ],
+     "keys": [
+      "div:1>nav:1>div:1>div:5>span:1>svg:1",
+      "div:1>nav:1>div:1>div:5>span:1",
+      "div:1>nav:1>div:1>div:5"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      1014,
+      533.5,
+      16,
+      16
+     ],
+     "picture": "release-notes.chromium.keys-015-words-return.jpg"
+    }
+   ],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     93,
+     "down"
+    ],
+    [
+     230,
+     "agent"
+    ],
+    [
+     761,
+     "up"
+    ],
+    [
+     1372,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 84,
+   "worst": 7,
+   "focus": [
+    "#rn-publication-hold>span:2",
+    "#rn-publication-hold>span:2"
+   ],
+   "opened": [],
+   "changed": 2,
+   "ms": 1526,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#rn-publication-hold>span:2",
+     "#rn-publication-hold>span:2"
+    ]
+   }
+  },
+  {
+   "key": "#rn-publication-hold",
+   "name": "Keep them as a draft",
+   "sign": "lf-option.<lf-options.",
+   "kind": "press",
+   "act": "revise",
+   "found": [
+    {
+     "kind": "words-return",
+     "says": "words or a mark changed and changed back",
+     "sure": true,
+     "act": "revise",
+     "phase": "held",
+     "press": [
+      36,
+      808
+     ],
+     "agent": 298,
+     "from": 171,
+     "until": 253,
+     "for": 82,
+     "count": 3,
+     "was": [
+      "(a mark)",
+      "(a mark)",
+      "(a mark)"
+     ],
+     "became": [
+      "(nothing)",
+      "(nothing)",
+      "(nothing)"
+     ],
+     "where": [
+      "svg.lf-margin-entry-symbol",
+      "span.lf-margin-face.lf-margin-marker",
+      "div.lf-ui.lf-margin-cluster"
+     ],
+     "keys": [
+      "div:1>nav:1>div:1>div:5>span:1>svg:1",
+      "div:1>nav:1>div:1>div:5>span:1",
+      "div:1>nav:1>div:1>div:5"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      1014,
+      533.5,
+      16,
+      16
+     ],
+     "picture": "release-notes.chromium.keys-016-words-return.jpg"
+    }
+   ],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     145,
+     "go"
+    ],
+    [
+     181,
+     "down"
+    ],
+    [
+     443,
+     "agent"
+    ],
+    [
+     953,
+     "up"
+    ],
+    [
+     1551,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 77,
+   "worst": 17,
+   "focus": [
+    "#rn-publication-hold>span:2",
+    "#rn-publication-hold>span:2"
+   ],
+   "opened": [],
+   "changed": 2,
+   "ms": 1873,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#rn-publication-hold>span:2",
+     "#rn-publication-hold>span:2"
+    ]
+   }
+  },
+  {
+   "key": "#rn-publication-hold>span:2",
+   "name": "choose one: Keep them as a draft, 1 of 2",
+   "sign": "span[checkbox].lf-pick<lf-option.",
+   "kind": "press",
+   "act": "press",
+   "found": [
+    {
+     "kind": "words-return",
+     "says": "words or a mark changed and changed back",
+     "sure": true,
+     "act": "press",
+     "phase": "held",
+     "press": [
+      10,
+      765
+     ],
+     "from": 121,
+     "until": 216,
+     "for": 95,
+     "count": 3,
+     "was": [
+      "(a mark)",
+      "(a mark)",
+      "(a mark)"
+     ],
+     "became": [
+      "(nothing)",
+      "(nothing)",
+      "(nothing)"
+     ],
+     "where": [
+      "svg.lf-margin-entry-symbol",
+      "span.lf-margin-face.lf-margin-marker",
+      "div.lf-ui.lf-margin-cluster"
+     ],
+     "keys": [
+      "div:1>nav:1>div:1>div:5>span:1>svg:1",
+      "div:1>nav:1>div:1>div:5>span:1",
+      "div:1>nav:1>div:1>div:5"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      1014,
+      533.5,
+      16,
+      16
+     ],
+     "picture": "release-notes.chromium.keys-017-words-return.jpg"
+    }
+   ],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     113,
+     "go"
+    ],
+    [
+     123,
+     "down"
+    ],
+    [
+     878,
+     "up"
+    ],
+    [
+     1224,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 62,
+   "worst": 20,
+   "focus": [
+    "#rn-publication-hold>span:2",
+    "#rn-publication-hold>span:2"
+   ],
+   "opened": [],
+   "changed": 2,
+   "ms": 1537,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#rn-publication-hold>span:2",
+     "#rn-publication-hold>span:2"
+    ]
+   }
+  },
+  {
+   "key": "#rn-publication-hold>span:2",
+   "name": "choose one: Keep them as a draft, 1 of 2",
+   "sign": "span[checkbox].lf-pick<lf-option.",
+   "kind": "press",
+   "act": "enter",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     108,
+     "go"
+    ],
+    [
+     110,
+     "down"
+    ],
+    [
+     800,
+     "up"
+    ],
+    [
+     1140,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 68,
+   "worst": 6,
+   "focus": [
+    "#rn-publication-hold>span:2",
+    "#rn-publication-hold>span:2"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1382
+  },
+  {
+   "key": "#rn-publication-hold>span:2",
+   "name": "choose one: Keep them as a draft, 1 of 2",
+   "sign": "span[checkbox].lf-pick<lf-option.",
+   "kind": "press",
+   "act": "reply",
+   "found": [
+    {
+     "kind": "words-return",
+     "says": "words or a mark changed and changed back",
+     "sure": true,
+     "act": "reply",
+     "phase": "held",
+     "press": [
+      1,
+      713
+     ],
+     "agent": 166,
+     "from": 65,
+     "until": 106,
+     "for": 41,
+     "count": 3,
+     "was": [
+      "(a mark)",
+      "(a mark)",
+      "(a mark)"
+     ],
+     "became": [
+      "(nothing)",
+      "(nothing)",
+      "(nothing)"
+     ],
+     "where": [
+      "svg.lf-margin-entry-symbol",
+      "span.lf-margin-face.lf-margin-marker",
+      "div.lf-ui.lf-margin-cluster"
+     ],
+     "keys": [
+      "div:1>nav:1>div:1>div:5>span:1>svg:1",
+      "div:1>nav:1>div:1>div:5>span:1",
+      "div:1>nav:1>div:1>div:5"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      1014,
+      533.5,
+      16,
+      16
+     ],
+     "picture": "release-notes.chromium.keys-018-words-return.jpg"
+    }
+   ],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     94,
+     "go"
+    ],
+    [
+     95,
+     "down"
+    ],
+    [
+     260,
+     "agent"
+    ],
+    [
+     807,
+     "up"
+    ],
+    [
+     1438,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 77,
+   "worst": 16,
+   "focus": [
+    "#rn-publication-hold>span:2",
+    "#rn-publication-hold>span:2"
+   ],
+   "opened": [],
+   "changed": 2,
+   "ms": 1577,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#rn-publication-hold>span:2",
+     "#rn-publication-hold>span:2"
+    ]
+   }
+  },
+  {
+   "key": "#rn-publication-hold>span:2",
+   "name": "choose one: Keep them as a draft, 1 of 2",
+   "sign": "span[checkbox].lf-pick<lf-option.",
+   "kind": "press",
+   "act": "revise",
+   "found": [
+    {
+     "kind": "words-return",
+     "says": "words or a mark changed and changed back",
+     "sure": true,
+     "act": "revise",
+     "phase": "held",
+     "press": [
+      3,
+      704
+     ],
+     "agent": 176,
+     "from": 62,
+     "until": 115,
+     "for": 53,
+     "count": 3,
+     "was": [
+      "(a mark)",
+      "(a mark)",
+      "(a mark)"
+     ],
+     "became": [
+      "(nothing)",
+      "(nothing)",
+      "(nothing)"
+     ],
+     "where": [
+      "svg.lf-margin-entry-symbol",
+      "span.lf-margin-face.lf-margin-marker",
+      "div.lf-ui.lf-margin-cluster"
+     ],
+     "keys": [
+      "div:1>nav:1>div:1>div:5>span:1>svg:1",
+      "div:1>nav:1>div:1>div:5>span:1",
+      "div:1>nav:1>div:1>div:5"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      1014,
+      533.5,
+      16,
+      16
+     ],
+     "picture": "release-notes.chromium.keys-019-words-return.jpg"
+    }
+   ],
+   "posted": [
+    "action choose"
+   ],
+   "marks": [
+    [
+     94,
+     "go"
+    ],
+    [
+     97,
+     "down"
+    ],
+    [
+     270,
+     "agent"
+    ],
+    [
+     798,
+     "up"
+    ],
+    [
+     1400,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 82,
+   "worst": 6,
+   "focus": [
+    "#rn-publication-hold>span:2",
+    "#rn-publication-hold>span:2"
+   ],
+   "opened": [],
+   "changed": 2,
+   "ms": 1592,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#rn-publication-hold>span:2",
+     "#rn-publication-hold>span:2"
+    ]
+   }
+  },
+  {
+   "key": "#rn-publication-decision>div:1>button:1",
+   "name": "Comment",
+   "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
+   "kind": "press",
+   "act": "press",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "press",
+     "phase": "after",
+     "press": [
+      3,
+      677
+     ],
+     "from": 677,
+     "until": null,
+     "had": "Comment",
+     "to": "Comment on group · Publish these release notes?",
+     "key": "#lf-comment-field",
+     "clear": true,
+     "inView": true,
+     "picture": "release-notes.chromium.keys-020-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     109,
+     "go"
+    ],
+    [
+     112,
+     "down"
+    ],
+    [
+     786,
+     "up"
+    ],
+    [
+     1236,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 68,
+   "worst": 10,
+   "focus": [
+    "#rn-publication-decision>div:1>button:1",
+    "#lf-comment-field"
+   ],
+   "opened": [
+    "div:1>div:1 «Comment… ⏎»"
+   ],
+   "changed": 1,
+   "ms": 1554,
+   "stayed": true
+  },
+  {
+   "key": "#rn-publication-decision>div:1>button:1",
+   "name": "Comment",
+   "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
+   "kind": "press",
+   "act": "enter",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "enter",
+     "phase": "after",
+     "press": [
+      1,
+      772
+     ],
+     "from": 772,
+     "until": null,
+     "had": "Comment",
+     "to": "Comment on group · Publish these release notes?",
+     "key": "#lf-comment-field",
+     "clear": true,
+     "inView": true,
+     "picture": "release-notes.chromium.keys-021-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     94,
+     "down"
+    ],
+    [
+     865,
+     "up"
+    ],
+    [
+     1241,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 72,
+   "worst": 5,
+   "focus": [
+    "#rn-publication-decision>div:1>button:1",
+    "#lf-comment-field"
+   ],
+   "opened": [
+    "div:1>div:1 «Comment… ⏎»"
+   ],
+   "changed": 1,
+   "ms": 1410
+  },
+  {
+   "key": "#rn-publication-decision>div:1>button:1",
+   "name": "Comment",
+   "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
+   "kind": "press",
+   "act": "reply",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "reply",
+     "phase": "after",
+     "press": [
+      1,
+      653
+     ],
+     "agent": 124,
+     "from": 653,
+     "until": null,
+     "had": "Comment",
+     "to": "Comment on group · Publish these release notes?",
+     "key": "#lf-comment-field",
+     "clear": true,
+     "inView": true,
+     "picture": "release-notes.chromium.keys-022-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     94,
+     "down"
+    ],
+    [
+     217,
+     "agent"
+    ],
+    [
+     746,
+     "up"
+    ],
+    [
+     1558,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 83,
+   "worst": 16,
+   "focus": [
+    "#rn-publication-decision>div:1>button:1",
+    "#lf-comment-field"
+   ],
+   "opened": [
+    "div:1>div:1 «Comment… ⏎»"
+   ],
+   "changed": 1,
+   "ms": 1721
+  },
+  {
+   "key": "#rn-publication-decision>div:1>button:1",
+   "name": "Comment",
+   "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
+   "kind": "press",
+   "act": "revise",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "revise",
+     "phase": "after",
+     "press": [
+      1,
+      655
+     ],
+     "agent": 124,
+     "from": 655,
+     "until": null,
+     "had": "Comment",
+     "to": "Comment on group · Publish these release notes?",
+     "key": "#lf-comment-field",
+     "clear": true,
+     "inView": true,
+     "picture": "release-notes.chromium.keys-023-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     94,
+     "go"
+    ],
+    [
+     95,
+     "down"
+    ],
+    [
+     218,
+     "agent"
+    ],
+    [
+     749,
+     "up"
+    ],
+    [
+     1464,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 82,
+   "worst": 8,
+   "focus": [
+    "#rn-publication-decision>div:1>button:1",
+    "#lf-comment-field"
+   ],
+   "opened": [
+    "div:1>div:1 «Comment… ⏎»"
+   ],
+   "changed": 1,
+   "ms": 1639
+  },
+  {
+   "key": "#lf-margin-control-%5B%22id%3Arn-sug-dry%22%2C%22suggestion%3Arn-sug-dry%22%2C%22accept%22%5D",
+   "name": "Accept the suggested deletion: Please refer to the migration guide for",
+   "sign": "button.lf-margin-face.lf-margin-entry<div.lf-margin-cluster",
+   "kind": "press",
+   "act": "press",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "press",
+     "phase": "after",
+     "press": [
+      1,
+      710
+     ],
+     "from": 710,
+     "until": null,
+     "had": "Accept the suggested deletion: Please refer to the migration guide for",
+     "to": "Undo accepting the suggested deletion: Please refer to the migration g",
+     "key": "#lf-margin-control-%5B%22id%3Arn-api-why%22%2C%22suggestion%3Arn-sug-dry%22%2C%22undo%22%5D",
+     "clear": true,
+     "inView": true,
+     "picture": "release-notes.chromium.keys-024-focus-moved.jpg"
+    }
+   ],
+   "posted": [
+    "action decide"
+   ],
+   "marks": [
+    [
+     102,
+     "go"
+    ],
+    [
+     103,
+     "down"
+    ],
+    [
+     812,
+     "up"
+    ],
+    [
+     1269,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 68,
+   "worst": 7,
+   "focus": [
+    "#lf-margin-control-%5B%22id%3Arn-sug-dry%22%2C%22suggestion%3Arn-sug-dry%22%2C%22accept%22%5D",
+    "#lf-margin-control-%5B%22id%3Arn-api-why%22%2C%22suggestion%3Arn-sug-dry%22%2C%22undo%22%5D"
+   ],
+   "opened": [],
+   "changed": 2,
+   "ms": 1552,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#lf-margin-control-%5B%22id%3Arn-api-why%22%2C%22suggestion%3Arn-sug-dry%22%2C%22undo%22%5D",
+     "#lf-margin-control-%5B%22id%3Arn-sug-dry%22%2C%22suggestion%3Arn-sug-dry%22%2C%22accept%22%5D"
+    ]
+   }
+  },
+  {
+   "key": "#lf-margin-control-%5B%22id%3Arn-sug-dry%22%2C%22suggestion%3Arn-sug-dry%22%2C%22accept%22%5D",
+   "name": "Accept the suggested deletion: Please refer to the migration guide for",
+   "sign": "button.lf-margin-face.lf-margin-entry<div.lf-margin-cluster",
+   "kind": "press",
+   "act": "enter",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "enter",
+     "phase": "after",
+     "press": [
+      1,
+      783
+     ],
+     "from": 783,
+     "until": null,
+     "had": "Accept the suggested deletion: Please refer to the migration guide for",
+     "to": "Undo accepting the suggested deletion: Please refer to the migration g",
+     "key": "#lf-margin-control-%5B%22id%3Arn-api-why%22%2C%22suggestion%3Arn-sug-dry%22%2C%22undo%22%5D",
+     "clear": true,
+     "inView": true,
+     "picture": "release-notes.chromium.keys-025-focus-moved.jpg"
+    }
+   ],
+   "posted": [
+    "action decide"
+   ],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     93,
+     "down"
+    ],
+    [
+     875,
+     "up"
+    ],
+    [
+     1220,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 62,
+   "worst": 6,
+   "focus": [
+    "#lf-margin-control-%5B%22id%3Arn-sug-dry%22%2C%22suggestion%3Arn-sug-dry%22%2C%22accept%22%5D",
+    "#lf-margin-control-%5B%22id%3Arn-api-why%22%2C%22suggestion%3Arn-sug-dry%22%2C%22undo%22%5D"
+   ],
+   "opened": [],
+   "changed": 2,
+   "ms": 1415,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#lf-margin-control-%5B%22id%3Arn-api-why%22%2C%22suggestion%3Arn-sug-dry%22%2C%22undo%22%5D",
+     "#lf-margin-control-%5B%22id%3Arn-sug-dry%22%2C%22suggestion%3Arn-sug-dry%22%2C%22accept%22%5D"
+    ]
+   }
+  },
+  {
+   "key": "#lf-margin-control-%5B%22id%3Arn-sug-dry%22%2C%22suggestion%3Arn-sug-dry%22%2C%22accept%22%5D",
+   "name": "Accept the suggested deletion: Please refer to the migration guide for",
+   "sign": "button.lf-margin-face.lf-margin-entry<div.lf-margin-cluster",
+   "kind": "press",
+   "act": "reply",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "reply",
+     "phase": "after",
+     "press": [
+      41,
+      745
+     ],
+     "agent": 187,
+     "from": 745,
+     "until": null,
+     "had": "Accept the suggested deletion: Please refer to the migration guide for",
+     "to": "Undo accepting the suggested deletion: Please refer to the migration g",
+     "key": "#lf-margin-control-%5B%22id%3Arn-api-why%22%2C%22suggestion%3Arn-sug-dry%22%2C%22undo%22%5D",
+     "clear": true,
+     "inView": true,
+     "picture": "release-notes.chromium.keys-026-focus-moved.jpg"
+    }
+   ],
+   "posted": [
+    "action decide"
+   ],
+   "marks": [
+    [
+     110,
+     "go"
+    ],
+    [
+     151,
+     "down"
+    ],
+    [
+     297,
+     "agent"
+    ],
+    [
+     855,
+     "up"
+    ],
+    [
+     1932,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 70,
+   "worst": 22,
+   "focus": [
+    "#lf-margin-control-%5B%22id%3Arn-sug-dry%22%2C%22suggestion%3Arn-sug-dry%22%2C%22accept%22%5D",
+    "#lf-margin-control-%5B%22id%3Arn-api-why%22%2C%22suggestion%3Arn-sug-dry%22%2C%22undo%22%5D"
+   ],
+   "opened": [],
+   "changed": 2,
+   "ms": 2155,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#lf-margin-control-%5B%22id%3Arn-api-why%22%2C%22suggestion%3Arn-sug-dry%22%2C%22undo%22%5D",
+     "#lf-margin-control-%5B%22id%3Arn-sug-dry%22%2C%22suggestion%3Arn-sug-dry%22%2C%22accept%22%5D"
+    ]
+   }
+  },
+  {
+   "key": "#lf-margin-control-%5B%22id%3Arn-sug-dry%22%2C%22suggestion%3Arn-sug-dry%22%2C%22accept%22%5D",
+   "name": "Accept the suggested deletion: Please refer to the migration guide for",
+   "sign": "button.lf-margin-face.lf-margin-entry<div.lf-margin-cluster",
+   "kind": "press",
+   "act": "revise",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "revise",
+     "phase": "after",
+     "press": [
+      4,
+      676
+     ],
+     "agent": 164,
+     "from": 676,
+     "until": null,
+     "had": "Accept the suggested deletion: Please refer to the migration guide for",
+     "to": "Undo accepting the suggested deletion: Please refer to the migration g",
+     "key": "#lf-margin-control-%5B%22id%3Arn-api-why%22%2C%22suggestion%3Arn-sug-dry%22%2C%22undo%22%5D",
+     "clear": true,
+     "inView": true,
+     "picture": "release-notes.chromium.keys-027-focus-moved.jpg"
+    }
+   ],
+   "posted": [
+    "action decide"
+   ],
+   "marks": [
+    [
+     116,
+     "go"
+    ],
+    [
+     120,
+     "down"
+    ],
+    [
+     280,
+     "agent"
+    ],
+    [
+     792,
+     "up"
+    ],
+    [
+     1649,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 54,
+   "worst": 26,
+   "focus": [
+    "#lf-margin-control-%5B%22id%3Arn-sug-dry%22%2C%22suggestion%3Arn-sug-dry%22%2C%22accept%22%5D",
+    "#lf-margin-control-%5B%22id%3Arn-api-why%22%2C%22suggestion%3Arn-sug-dry%22%2C%22undo%22%5D"
+   ],
+   "opened": [],
+   "changed": 2,
+   "ms": 1943,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#lf-margin-control-%5B%22id%3Arn-api-why%22%2C%22suggestion%3Arn-sug-dry%22%2C%22undo%22%5D",
+     "#lf-margin-control-%5B%22id%3Arn-sug-dry%22%2C%22suggestion%3Arn-sug-dry%22%2C%22accept%22%5D"
+    ]
+   }
+  },
+  {
+   "key": "#lf-margin-control-%5B%22id%3Arn-sug-dry%22%2C%22suggestion%3Arn-sug-dry%22%2C%22reject%22%5D",
+   "name": "Reject the suggested deletion: Please refer to the migration guide for",
+   "sign": "button.lf-margin-face.lf-margin-entry<div.lf-margin-options",
+   "kind": "press",
+   "act": "press",
+   "found": [
+    {
+     "kind": "box-return",
+     "says": "something moved and moved back",
+     "sure": false,
+     "act": "press",
+     "phase": "after",
+     "press": [
+      3,
+      733
+     ],
+     "from": 826,
+     "until": 1028,
+     "for": 202,
+     "count": 1,
+     "was": [
+      "1006,439.5,73,32"
+     ],
+     "became": [
+      "1006,439.5,37,32"
+     ],
+     "where": [
+      "div.lf-ui.lf-margin-cluster"
+     ],
+     "keys": [
+      "div:1>nav:1>div:1>div:2"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      1006,
+      439.5,
+      73,
+      32
+     ],
+     "picture": "release-notes.chromium.keys-028-box-return.jpg"
+    },
+    {
+     "kind": "words-return",
+     "says": "words or a mark changed and changed back",
+     "sure": true,
+     "act": "press",
+     "phase": "after",
+     "press": [
+      3,
+      733
+     ],
+     "from": 826,
+     "until": 1028,
+     "for": 202,
+     "count": 1,
+     "was": [
+      "(a mark)"
+     ],
+     "became": [
+      "(nothing)"
+     ],
+     "where": [
+      "div.lf-margin-options"
+     ],
+     "keys": [
+      "#lf-margin-options-id%3Arn-sug-dry"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      1042,
+      439.5,
+      32,
+      32
+     ],
+     "picture": "release-notes.chromium.keys-029-words-return.jpg"
+    },
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "press",
+     "phase": "after",
+     "press": [
+      3,
+      733
+     ],
+     "from": 733,
+     "until": null,
+     "had": "Reject the suggested deletion: Please refer to the migration guide for",
+     "to": "Undo rejecting the suggested deletion: Please refer to the migration g",
+     "key": "#lf-margin-control-%5B%22id%3Arn-sug-dry%22%2C%22suggestion%3Arn-sug-dry%22%2C%22undo%22%5D",
+     "clear": true,
+     "inView": true,
+     "picture": "release-notes.chromium.keys-030-focus-moved.jpg"
+    }
+   ],
+   "posted": [
+    "action decide"
+   ],
+   "marks": [
+    [
+     103,
+     "go"
+    ],
+    [
+     106,
+     "down"
+    ],
+    [
+     836,
+     "up"
+    ],
+    [
+     1458,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 50,
+   "worst": 32,
+   "focus": [
+    "#lf-margin-control-%5B%22id%3Arn-sug-dry%22%2C%22suggestion%3Arn-sug-dry%22%2C%22reject%22%5D",
+    "#lf-margin-control-%5B%22id%3Arn-sug-dry%22%2C%22suggestion%3Arn-sug-dry%22%2C%22undo%22%5D"
+   ],
+   "opened": [],
+   "changed": 2,
+   "ms": 1947,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#lf-margin-control-%5B%22id%3Arn-sug-dry%22%2C%22suggestion%3Arn-sug-dry%22%2C%22undo%22%5D",
+     "#lf-margin-control-%5B%22id%3Arn-sug-dry%22%2C%22suggestion%3Arn-sug-dry%22%2C%22accept%22%5D"
+    ]
+   }
+  },
+  {
+   "key": "#lf-margin-control-%5B%22id%3Arn-sug-dry%22%2C%22suggestion%3Arn-sug-dry%22%2C%22reject%22%5D",
+   "name": "Reject the suggested deletion: Please refer to the migration guide for",
+   "sign": "button.lf-margin-face.lf-margin-entry<div.lf-margin-options",
+   "kind": "press",
+   "act": "enter",
+   "found": [
+    {
+     "kind": "box-return",
+     "says": "something moved and moved back",
+     "sure": false,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      20,
+      911
+     ],
+     "from": 226,
+     "until": 324,
+     "for": 98,
+     "count": 1,
+     "was": [
+      "1006,439.5,73,32"
+     ],
+     "became": [
+      "1006,439.5,37,32"
+     ],
+     "where": [
+      "div.lf-ui.lf-margin-cluster"
+     ],
+     "keys": [
+      "div:1>nav:1>div:1>div:2"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      1006,
+      439.5,
+      73,
+      32
+     ],
+     "picture": "release-notes.chromium.keys-031-box-return.jpg"
+    },
+    {
+     "kind": "words-return",
+     "says": "words or a mark changed and changed back",
+     "sure": true,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      20,
+      911
+     ],
+     "from": 226,
+     "until": 324,
+     "for": 98,
+     "count": 1,
+     "was": [
+      "(a mark)"
+     ],
+     "became": [
+      "(nothing)"
+     ],
+     "where": [
+      "div.lf-margin-options"
+     ],
+     "keys": [
+      "#lf-margin-options-id%3Arn-sug-dry"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      1042,
+      439.5,
+      32,
+      32
+     ],
+     "picture": "release-notes.chromium.keys-032-words-return.jpg"
+    },
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "enter",
+     "phase": "after",
+     "press": [
+      20,
+      911
+     ],
+     "from": 911,
+     "until": null,
+     "had": "Reject the suggested deletion: Please refer to the migration guide for",
+     "to": "Undo rejecting the suggested deletion: Please refer to the migration g",
+     "key": "#lf-margin-control-%5B%22id%3Arn-sug-dry%22%2C%22suggestion%3Arn-sug-dry%22%2C%22undo%22%5D",
+     "clear": true,
+     "inView": true,
+     "picture": "release-notes.chromium.keys-033-focus-moved.jpg"
+    }
+   ],
+   "posted": [
+    "action decide"
+   ],
+   "marks": [
+    [
+     104,
+     "go"
+    ],
+    [
+     124,
+     "down"
+    ],
+    [
+     1015,
+     "up"
+    ],
+    [
+     1367,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 59,
+   "worst": 21,
+   "focus": [
+    "#lf-margin-control-%5B%22id%3Arn-sug-dry%22%2C%22suggestion%3Arn-sug-dry%22%2C%22reject%22%5D",
+    "#lf-margin-control-%5B%22id%3Arn-sug-dry%22%2C%22suggestion%3Arn-sug-dry%22%2C%22undo%22%5D"
+   ],
+   "opened": [],
+   "changed": 2,
+   "ms": 1804,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#lf-margin-control-%5B%22id%3Arn-sug-dry%22%2C%22suggestion%3Arn-sug-dry%22%2C%22undo%22%5D",
+     "#lf-margin-control-%5B%22id%3Arn-sug-dry%22%2C%22suggestion%3Arn-sug-dry%22%2C%22accept%22%5D"
+    ]
+   }
+  },
+  {
+   "key": "#lf-margin-control-%5B%22id%3Arn-sug-dry%22%2C%22suggestion%3Arn-sug-dry%22%2C%22reject%22%5D",
+   "name": "Reject the suggested deletion: Please refer to the migration guide for",
+   "sign": "button.lf-margin-face.lf-margin-entry<div.lf-margin-options",
+   "kind": "press",
+   "act": "reply",
+   "found": [
+    {
+     "kind": "box-return",
+     "says": "something moved and moved back",
+     "sure": false,
+     "act": "reply",
+     "phase": "after",
+     "press": [
+      8,
+      671
+     ],
+     "agent": 132,
+     "from": 907,
+     "until": 1060,
+     "for": 153,
+     "count": 1,
+     "was": [
+      "1006,439.5,73,32"
+     ],
+     "became": [
+      "1006,439.5,37,32"
+     ],
+     "where": [
+      "div.lf-ui.lf-margin-cluster"
+     ],
+     "keys": [
+      "div:1>nav:1>div:1>div:2"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      1006,
+      439.5,
+      73,
+      32
+     ],
+     "picture": "release-notes.chromium.keys-034-box-return.jpg"
+    },
+    {
+     "kind": "words-return",
+     "says": "words or a mark changed and changed back",
+     "sure": true,
+     "act": "reply",
+     "phase": "after",
+     "press": [
+      8,
+      671
+     ],
+     "agent": 132,
+     "from": 907,
+     "until": 1060,
+     "for": 153,
+     "count": 1,
+     "was": [
+      "(a mark)"
+     ],
+     "became": [
+      "(nothing)"
+     ],
+     "where": [
+      "div.lf-margin-options"
+     ],
+     "keys": [
+      "#lf-margin-options-id%3Arn-sug-dry"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      1042,
+      439.5,
+      32,
+      32
+     ],
+     "picture": "release-notes.chromium.keys-035-words-return.jpg"
+    },
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "reply",
+     "phase": "after",
+     "press": [
+      8,
+      671
+     ],
+     "agent": 132,
+     "from": 671,
+     "until": null,
+     "had": "Reject the suggested deletion: Please refer to the migration guide for",
+     "to": "Undo rejecting the suggested deletion: Please refer to the migration g",
+     "key": "#lf-margin-control-%5B%22id%3Arn-sug-dry%22%2C%22suggestion%3Arn-sug-dry%22%2C%22undo%22%5D",
+     "clear": true,
+     "inView": true,
+     "picture": "release-notes.chromium.keys-036-focus-moved.jpg"
+    }
+   ],
+   "posted": [
+    "action decide"
+   ],
+   "marks": [
+    [
+     104,
+     "go"
+    ],
+    [
+     112,
+     "down"
+    ],
+    [
+     236,
+     "agent"
+    ],
+    [
+     775,
+     "up"
+    ],
+    [
+     1699,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 39,
+   "worst": 19,
+   "focus": [
+    "#lf-margin-control-%5B%22id%3Arn-sug-dry%22%2C%22suggestion%3Arn-sug-dry%22%2C%22reject%22%5D",
+    "#lf-margin-control-%5B%22id%3Arn-sug-dry%22%2C%22suggestion%3Arn-sug-dry%22%2C%22undo%22%5D"
+   ],
+   "opened": [],
+   "changed": 2,
+   "ms": 1931,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#lf-margin-control-%5B%22id%3Arn-sug-dry%22%2C%22suggestion%3Arn-sug-dry%22%2C%22undo%22%5D",
+     "#lf-margin-control-%5B%22id%3Arn-sug-dry%22%2C%22suggestion%3Arn-sug-dry%22%2C%22accept%22%5D"
+    ]
+   }
+  },
+  {
+   "key": "#lf-margin-control-%5B%22id%3Arn-sug-dry%22%2C%22suggestion%3Arn-sug-dry%22%2C%22reject%22%5D",
+   "name": "Reject the suggested deletion: Please refer to the migration guide for",
+   "sign": "button.lf-margin-face.lf-margin-entry<div.lf-margin-options",
+   "kind": "press",
+   "act": "revise",
+   "found": [
+    {
+     "kind": "box-return",
+     "says": "something moved and moved back",
+     "sure": false,
+     "act": "revise",
+     "phase": "after",
+     "press": [
+      1,
+      656
+     ],
+     "agent": 144,
+     "from": 741,
+     "until": 853,
+     "for": 112,
+     "count": 1,
+     "was": [
+      "1006,439.5,73,32"
+     ],
+     "became": [
+      "1006,439.5,37,32"
+     ],
+     "where": [
+      "div.lf-ui.lf-margin-cluster"
+     ],
+     "keys": [
+      "div:1>nav:1>div:1>div:2"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      1006,
+      439.5,
+      73,
+      32
+     ],
+     "picture": "release-notes.chromium.keys-037-box-return.jpg"
+    },
+    {
+     "kind": "words-return",
+     "says": "words or a mark changed and changed back",
+     "sure": true,
+     "act": "revise",
+     "phase": "after",
+     "press": [
+      1,
+      656
+     ],
+     "agent": 144,
+     "from": 741,
+     "until": 853,
+     "for": 112,
+     "count": 1,
+     "was": [
+      "(a mark)"
+     ],
+     "became": [
+      "(nothing)"
+     ],
+     "where": [
+      "div.lf-margin-options"
+     ],
+     "keys": [
+      "#lf-margin-options-id%3Arn-sug-dry"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      1042,
+      439.5,
+      32,
+      32
+     ],
+     "picture": "release-notes.chromium.keys-038-words-return.jpg"
+    },
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "revise",
+     "phase": "after",
+     "press": [
+      1,
+      656
+     ],
+     "agent": 144,
+     "from": 656,
+     "until": null,
+     "had": "Reject the suggested deletion: Please refer to the migration guide for",
+     "to": "Undo rejecting the suggested deletion: Please refer to the migration g",
+     "key": "#lf-margin-control-%5B%22id%3Arn-sug-dry%22%2C%22suggestion%3Arn-sug-dry%22%2C%22undo%22%5D",
+     "clear": true,
+     "inView": true,
+     "picture": "release-notes.chromium.keys-039-focus-moved.jpg"
+    }
+   ],
+   "posted": [
+    "action decide"
+   ],
+   "marks": [
+    [
+     98,
+     "go"
+    ],
+    [
+     99,
+     "down"
+    ],
+    [
+     242,
+     "agent"
+    ],
+    [
+     754,
+     "up"
+    ],
+    [
+     1477,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 54,
+   "worst": 18,
+   "focus": [
+    "#lf-margin-control-%5B%22id%3Arn-sug-dry%22%2C%22suggestion%3Arn-sug-dry%22%2C%22reject%22%5D",
+    "#lf-margin-control-%5B%22id%3Arn-sug-dry%22%2C%22suggestion%3Arn-sug-dry%22%2C%22undo%22%5D"
+   ],
+   "opened": [],
+   "changed": 2,
+   "ms": 1739,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#lf-margin-control-%5B%22id%3Arn-sug-dry%22%2C%22suggestion%3Arn-sug-dry%22%2C%22undo%22%5D",
+     "#lf-margin-control-%5B%22id%3Arn-sug-dry%22%2C%22suggestion%3Arn-sug-dry%22%2C%22accept%22%5D"
+    ]
+   }
+  }
+ ],
+ "errors": [],
+ "elements": 414,
+ "reload": [],
+ "controls": 9,
+ "seconds": 90
+}

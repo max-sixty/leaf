@@ -1,0 +1,1189 @@
+{
+ "page": "developer/table",
+ "route": "mouse",
+ "engine": "firefox",
+ "view": {
+  "width": 1440,
+  "height": 900
+ },
+ "hold": 650,
+ "acts": [
+  {
+   "key": "#findings-ask>div:1>button:1",
+   "name": "Thread",
+   "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
+   "kind": "press",
+   "act": "off",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     245,
+     "down"
+    ],
+    [
+     927,
+     "off"
+    ],
+    [
+     1366,
+     "up"
+    ],
+    [
+     1710,
+     "leave"
+    ]
+   ],
+   "click": "#findings-ask",
+   "frames": 101,
+   "worst": 26,
+   "focus": [
+    "body",
+    "#findings-ask>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 2127
+  },
+  {
+   "key": "#findings-ask>div:1>button:1",
+   "name": "Thread",
+   "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     227,
+     "down"
+    ],
+    [
+     885,
+     "up"
+    ],
+    [
+     1439,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 76,
+   "worst": 16,
+   "focus": [
+    "#findings-ask>div:1>button:1",
+    "div:1>div:1>div:1>div:4>div:1>div:1>leaf-composition-field:1>div:2>leaf-text:1"
+   ],
+   "opened": [
+    "#lf-margin-preview «Untitled Me just now No agent »"
+   ],
+   "changed": 6,
+   "ms": 1723,
+   "stayed": true
+  },
+  {
+   "key": "#findings-ask>div:1>button:1",
+   "name": "Thread",
+   "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     230,
+     "down"
+    ],
+    [
+     299,
+     "up"
+    ],
+    [
+     523,
+     "down"
+    ],
+    [
+     620,
+     "up"
+    ],
+    [
+     1111,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 51,
+   "worst": 23,
+   "focus": [
+    "body",
+    "#findings-ask>div:1>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1403
+  },
+  {
+   "key": "#findings-ask>div:1>button:1",
+   "name": "Thread",
+   "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     92,
+     "go"
+    ],
+    [
+     228,
+     "down"
+    ],
+    [
+     353,
+     "agent"
+    ],
+    [
+     905,
+     "up"
+    ],
+    [
+     1693,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 93,
+   "worst": 17,
+   "focus": [
+    "#findings-ask>div:1>button:1",
+    "div:1>div:1>div:1>div:4>div:1>div:1>leaf-composition-field:1>div:2>leaf-text:1"
+   ],
+   "opened": [
+    "#lf-margin-preview «Untitled Next unread Me just n»"
+   ],
+   "changed": 15,
+   "ms": 1974
+  },
+  {
+   "key": "#findings-ask>div:1>button:1",
+   "name": "Thread",
+   "sign": "button.lf-margin-face.lf-group-comment<lf-group.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     95,
+     "go"
+    ],
+    [
+     231,
+     "down"
+    ],
+    [
+     374,
+     "agent"
+    ],
+    [
+     905,
+     "up"
+    ],
+    [
+     1674,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 92,
+   "worst": 23,
+   "focus": [
+    "body",
+    "div:1>div:1>div:1>div:4>div:1>div:1>leaf-composition-field:1>div:2>leaf-text:1"
+   ],
+   "opened": [
+    "#lf-margin-preview «Untitled Next unread Me just n»"
+   ],
+   "changed": 15,
+   "ms": 1961
+  },
+  {
+   "key": "#finding-date>td:4>span:1",
+   "name": "Fix now: The date picker can't be opened with a key, recommended",
+   "sign": "span[radio].lf-table-mark<lf-table.",
+   "kind": "press",
+   "act": "off",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     94,
+     "go"
+    ],
+    [
+     231,
+     "down"
+    ],
+    [
+     895,
+     "off"
+    ],
+    [
+     1287,
+     "up"
+    ],
+    [
+     1624,
+     "leave"
+    ]
+   ],
+   "click": "#findings>table:1",
+   "frames": 99,
+   "worst": 12,
+   "focus": [
+    "body",
+    "#finding-date"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1944
+  },
+  {
+   "key": "#finding-date>td:4>span:1",
+   "name": "Fix now: The date picker can't be opened with a key, recommended",
+   "sign": "span[radio].lf-table-mark<lf-table.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [
+    "action mark"
+   ],
+   "marks": [
+    [
+     97,
+     "go"
+    ],
+    [
+     234,
+     "down"
+    ],
+    [
+     895,
+     "up"
+    ],
+    [
+     1329,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 73,
+   "worst": 48,
+   "focus": [
+    "#finding-date",
+    "#finding-date"
+   ],
+   "opened": [],
+   "changed": 5,
+   "ms": 1706,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#finding-date",
+     "#finding-date"
+    ]
+   }
+  },
+  {
+   "key": "#finding-date>td:4>span:1",
+   "name": "Fix now: The date picker can't be opened with a key, recommended",
+   "sign": "span[radio].lf-table-mark<lf-table.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [
+    "action mark",
+    "action mark"
+   ],
+   "marks": [
+    [
+     134,
+     "go"
+    ],
+    [
+     320,
+     "down"
+    ],
+    [
+     380,
+     "up"
+    ],
+    [
+     563,
+     "down"
+    ],
+    [
+     624,
+     "up"
+    ],
+    [
+     1007,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 43,
+   "worst": 43,
+   "focus": [
+    "#finding-date",
+    "#finding-date"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1345
+  },
+  {
+   "key": "#finding-date>td:4>span:1",
+   "name": "Fix now: The date picker can't be opened with a key, recommended",
+   "sign": "span[radio].lf-table-mark<lf-table.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [
+    "action mark"
+   ],
+   "marks": [
+    [
+     94,
+     "go"
+    ],
+    [
+     239,
+     "down"
+    ],
+    [
+     361,
+     "agent"
+    ],
+    [
+     907,
+     "up"
+    ],
+    [
+     1604,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 83,
+   "worst": 37,
+   "focus": [
+    "#finding-date",
+    "#finding-date"
+   ],
+   "opened": [],
+   "changed": 5,
+   "ms": 1913,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#finding-date",
+     "#finding-date"
+    ]
+   }
+  },
+  {
+   "key": "#finding-date>td:4>span:1",
+   "name": "Fix now: The date picker can't be opened with a key, recommended",
+   "sign": "span[radio].lf-table-mark<lf-table.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [
+    "action mark"
+   ],
+   "marks": [
+    [
+     113,
+     "go"
+    ],
+    [
+     268,
+     "down"
+    ],
+    [
+     392,
+     "agent"
+    ],
+    [
+     925,
+     "up"
+    ],
+    [
+     1711,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 83,
+   "worst": 49,
+   "focus": [
+    "#finding-date",
+    "#finding-date"
+   ],
+   "opened": [],
+   "changed": 5,
+   "ms": 2086,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#finding-date",
+     "#finding-date"
+    ]
+   }
+  },
+  {
+   "key": "#findings>table:1>tfoot:1>tr:1>td:1>div:1>div:1>span:1>a:1",
+   "name": "8 left",
+   "sign": "a.<lf-table.",
+   "kind": "press",
+   "act": "off",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     118,
+     "go"
+    ],
+    [
+     322,
+     "down"
+    ],
+    [
+     1006,
+     "off"
+    ],
+    [
+     1027,
+     "cancel"
+    ],
+    [
+     1784,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 96,
+   "worst": 41,
+   "focus": [
+    "#finding-date",
+    "#findings>table:1>tfoot:1>tr:1>td:1>div:1>div:1>span:1>a:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 2169
+  },
+  {
+   "key": "#findings>table:1>tfoot:1>tr:1>td:1>div:1>div:1>span:1>a:1",
+   "name": "8 left",
+   "sign": "a.<lf-table.",
+   "kind": "press",
+   "act": "press",
+   "found": [
+    {
+     "kind": "paint-return",
+     "says": "another thing's look changed and changed back",
+     "sure": false,
+     "act": "press",
+     "phase": "after",
+     "press": [
+      146,
+      802
+     ],
+     "from": 859,
+     "until": 2053,
+     "for": 1194,
+     "count": 1,
+     "was": [
+      "rgb(28, 27, 24)|rgba(0, 0, 0, 0)|rgb(28, 27, 24)|none|none|||"
+     ],
+     "became": [
+      "rgb(28, 27, 24)|color(srgb 0.965981 0.925672 0.835153 / 0)|rgb(28, 27, 24)|none|none|||"
+     ],
+     "where": [
+      "tr."
+     ],
+     "keys": [
+      "#finding-date"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      240,
+      344.5,
+      960,
+      38
+     ],
+     "picture": "developer-table.firefox.mouse-000-paint-return.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     97,
+     "go"
+    ],
+    [
+     243,
+     "down"
+    ],
+    [
+     899,
+     "up"
+    ],
+    [
+     2416,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 124,
+   "worst": 54,
+   "focus": [
+    "#findings>table:1>tfoot:1>tr:1>td:1>div:1>div:1>span:1>a:1",
+    "#finding-date"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 2757
+  },
+  {
+   "key": "#findings>table:1>tfoot:1>tr:1>td:1>div:1>div:1>span:1>a:1",
+   "name": "8 left",
+   "sign": "a.<lf-table.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     101,
+     "go"
+    ],
+    [
+     245,
+     "down"
+    ],
+    [
+     368,
+     "up"
+    ],
+    [
+     542,
+     "down"
+    ],
+    [
+     682,
+     "up"
+    ],
+    [
+     2307,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 95,
+   "worst": 42,
+   "focus": [
+    "#finding-date",
+    "#finding-date"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 2605
+  },
+  {
+   "key": "#findings>table:1>tfoot:1>tr:1>td:1>div:1>div:1>span:1>a:1",
+   "name": "8 left",
+   "sign": "a.<lf-table.",
+   "kind": "press",
+   "act": "reply",
+   "found": [
+    {
+     "kind": "words-return",
+     "says": "words or a mark changed and changed back",
+     "sure": true,
+     "act": "reply",
+     "phase": "held",
+     "press": [
+      149,
+      845
+     ],
+     "agent": 309,
+     "from": 197,
+     "until": 872,
+     "for": 675,
+     "count": 4,
+     "was": [
+      "(a mark)",
+      "(a mark)",
+      "(a mark)"
+     ],
+     "became": [
+      "(nothing)",
+      "(nothing)",
+      "(nothing)"
+     ],
+     "where": [
+      "kbd.lf-key-badge.lf-binding-slot",
+      "kbd.lf-key-badge.lf-binding-slot",
+      "kbd.lf-key-badge.lf-binding-slot"
+     ],
+     "keys": [
+      "#findings>table:1>thead:1>tr:1>th:4>kbd:1",
+      "#findings>table:1>thead:1>tr:1>th:5>kbd:1",
+      "#findings>table:1>thead:1>tr:1>th:6>kbd:1"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      1032,
+      252,
+      16,
+      16
+     ],
+     "picture": "developer-table.firefox.mouse-001-words-return.jpg"
+    },
+    {
+     "kind": "paint-return",
+     "says": "another thing's look changed and changed back",
+     "sure": false,
+     "act": "reply",
+     "phase": "held",
+     "press": [
+      149,
+      845
+     ],
+     "agent": 309,
+     "from": 197,
+     "until": 872,
+     "for": 675,
+     "count": 1,
+     "was": [
+      "rgb(28, 27, 24)|rgba(0, 0, 0, 0)|rgb(28, 27, 24)|none|none||\"\" rgba(0, 0, 0, 0) 0|\"\" rgba(0, 0, 0, 0) 1"
+     ],
+     "became": [
+      "rgb(28, 27, 24)|rgba(0, 0, 0, 0)|rgb(28, 27, 24)|none|none||\"\" rgba(0, 0, 0, 0) 1|\"\" rgba(0, 0, 0, 0) 1"
+     ],
+     "where": [
+      "span.lf-table-mark.lf-ui"
+     ],
+     "keys": [
+      "#finding-date>td:4>span:1"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      1031,
+      344.5,
+      18,
+      36.5
+     ],
+     "picture": "developer-table.firefox.mouse-002-paint-return.jpg"
+    },
+    {
+     "kind": "paint-return",
+     "says": "another thing's look changed and changed back",
+     "sure": false,
+     "act": "reply",
+     "phase": "after",
+     "press": [
+      149,
+      845
+     ],
+     "agent": 309,
+     "from": 883,
+     "until": 2072,
+     "for": 1189,
+     "count": 2,
+     "was": [
+      "rgb(28, 27, 24)|oklab(0.936954 -0.00142848 0.0167463)|oklab(0.87542 -0.00139363 0.0174247)|none|none||\"⏎\" rgba(0, 0, 0, 0) 1|",
+      "rgb(28, 27, 24)|rgba(0, 0, 0, 0)|rgb(28, 27, 24)|none|none|||"
+     ],
+     "became": [
+      "rgb(28, 27, 24)|color(srgb 0.931206 0.918688 0.87019)|oklab(0.87542 -0.00139363 0.0174247)|none|none||\"⏎\" rgba(0, 0, 0, 0) 1|",
+      "rgb(28, 27, 24)|color(srgb 0.965981 0.925672 0.835153 / 0)|rgb(28, 27, 24)|none|none|||"
+     ],
+     "where": [
+      "kbd.lf-key-badge.lf-binding-slot",
+      "tr."
+     ],
+     "keys": [
+      "#finding-date>td:4>span:1>kbd:1",
+      "#finding-date"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      1032,
+      354.5,
+      16,
+      16
+     ],
+     "picture": "developer-table.firefox.mouse-003-paint-return.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     98,
+     "go"
+    ],
+    [
+     247,
+     "down"
+    ],
+    [
+     407,
+     "agent"
+    ],
+    [
+     943,
+     "up"
+    ],
+    [
+     2691,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 154,
+   "worst": 37,
+   "focus": [
+    "#finding-date",
+    "#finding-date"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 2982
+  },
+  {
+   "key": "#findings>table:1>tfoot:1>tr:1>td:1>div:1>div:1>span:1>a:1",
+   "name": "8 left",
+   "sign": "a.<lf-table.",
+   "kind": "press",
+   "act": "revise",
+   "found": [
+    {
+     "kind": "words-return",
+     "says": "words or a mark changed and changed back",
+     "sure": true,
+     "act": "revise",
+     "phase": "held",
+     "press": [
+      137,
+      814
+     ],
+     "agent": 285,
+     "from": 163,
+     "until": 871,
+     "for": 708,
+     "count": 4,
+     "was": [
+      "(a mark)",
+      "(a mark)",
+      "(a mark)"
+     ],
+     "became": [
+      "(nothing)",
+      "(nothing)",
+      "(nothing)"
+     ],
+     "where": [
+      "kbd.lf-key-badge.lf-binding-slot",
+      "kbd.lf-key-badge.lf-binding-slot",
+      "kbd.lf-key-badge.lf-binding-slot"
+     ],
+     "keys": [
+      "#findings>table:1>thead:1>tr:1>th:4>kbd:1",
+      "#findings>table:1>thead:1>tr:1>th:5>kbd:1",
+      "#findings>table:1>thead:1>tr:1>th:6>kbd:1"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      1032,
+      252,
+      16,
+      16
+     ],
+     "picture": "developer-table.firefox.mouse-004-words-return.jpg"
+    },
+    {
+     "kind": "paint-return",
+     "says": "another thing's look changed and changed back",
+     "sure": false,
+     "act": "revise",
+     "phase": "held",
+     "press": [
+      137,
+      814
+     ],
+     "agent": 285,
+     "from": 163,
+     "until": 871,
+     "for": 708,
+     "count": 1,
+     "was": [
+      "rgb(28, 27, 24)|rgba(0, 0, 0, 0)|rgb(28, 27, 24)|none|none||\"\" rgba(0, 0, 0, 0) 0|\"\" rgba(0, 0, 0, 0) 1"
+     ],
+     "became": [
+      "rgb(28, 27, 24)|rgba(0, 0, 0, 0)|rgb(28, 27, 24)|none|none||\"\" rgba(0, 0, 0, 0) 1|\"\" rgba(0, 0, 0, 0) 1"
+     ],
+     "where": [
+      "span.lf-table-mark.lf-ui"
+     ],
+     "keys": [
+      "#finding-date>td:4>span:1"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      1031,
+      344.5,
+      18,
+      36.5
+     ],
+     "picture": "developer-table.firefox.mouse-005-paint-return.jpg"
+    },
+    {
+     "kind": "paint-return",
+     "says": "another thing's look changed and changed back",
+     "sure": false,
+     "act": "revise",
+     "phase": "after",
+     "press": [
+      137,
+      814
+     ],
+     "agent": 285,
+     "from": 903,
+     "until": 2107,
+     "for": 1204,
+     "count": 2,
+     "was": [
+      "rgb(28, 27, 24)|oklab(0.936954 -0.00142848 0.0167463)|oklab(0.87542 -0.00139363 0.0174247)|none|none||\"⏎\" rgba(0, 0, 0, 0) 1|",
+      "rgb(28, 27, 24)|rgba(0, 0, 0, 0)|rgb(28, 27, 24)|none|none|||"
+     ],
+     "became": [
+      "rgb(28, 27, 24)|color(srgb 0.931203 0.918687 0.870193)|oklab(0.87542 -0.00139363 0.0174247)|none|none||\"⏎\" rgba(0, 0, 0, 0) 1|",
+      "rgb(28, 27, 24)|color(srgb 0.965981 0.925672 0.835153 / 0)|rgb(28, 27, 24)|none|none|||"
+     ],
+     "where": [
+      "kbd.lf-key-badge.lf-binding-slot",
+      "tr."
+     ],
+     "keys": [
+      "#finding-date>td:4>span:1>kbd:1",
+      "#finding-date"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      1032,
+      354.5,
+      16,
+      16
+     ],
+     "picture": "developer-table.firefox.mouse-006-paint-return.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     97,
+     "go"
+    ],
+    [
+     234,
+     "down"
+    ],
+    [
+     382,
+     "agent"
+    ],
+    [
+     911,
+     "up"
+    ],
+    [
+     2730,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 159,
+   "worst": 28,
+   "focus": [
+    "#finding-date",
+    "#finding-date"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 3031
+  },
+  {
+   "key": "#finding-date>td:5>span:1",
+   "name": "Later: The date picker can't be opened with a key",
+   "sign": "span[radio].lf-table-mark<lf-table.",
+   "kind": "press",
+   "act": "off",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     233,
+     "down"
+    ],
+    [
+     888,
+     "off"
+    ],
+    [
+     1292,
+     "up"
+    ],
+    [
+     1622,
+     "leave"
+    ]
+   ],
+   "click": "#findings>table:1",
+   "frames": 99,
+   "worst": 14,
+   "focus": [
+    "#finding-date",
+    "#finding-date"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1927
+  },
+  {
+   "key": "#finding-date>td:5>span:1",
+   "name": "Later: The date picker can't be opened with a key",
+   "sign": "span[radio].lf-table-mark<lf-table.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [
+    "action mark"
+   ],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     223,
+     "down"
+    ],
+    [
+     877,
+     "up"
+    ],
+    [
+     1237,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 76,
+   "worst": 9,
+   "focus": [
+    "#finding-date",
+    "#finding-date"
+   ],
+   "opened": [],
+   "changed": 6,
+   "ms": 1547,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#finding-date",
+     "#finding-date"
+    ]
+   }
+  },
+  {
+   "key": "#finding-date>td:5>span:1",
+   "name": "Later: The date picker can't be opened with a key",
+   "sign": "span[radio].lf-table-mark<lf-table.",
+   "kind": "press",
+   "act": "double",
+   "found": [],
+   "posted": [
+    "action mark",
+    "action mark"
+   ],
+   "marks": [
+    [
+     95,
+     "go"
+    ],
+    [
+     248,
+     "down"
+    ],
+    [
+     308,
+     "up"
+    ],
+    [
+     397,
+     "down"
+    ],
+    [
+     453,
+     "up"
+    ],
+    [
+     821,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 49,
+   "worst": 29,
+   "focus": [
+    "#finding-date",
+    "#finding-date"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1112
+  },
+  {
+   "key": "#finding-date>td:5>span:1",
+   "name": "Later: The date picker can't be opened with a key",
+   "sign": "span[radio].lf-table-mark<lf-table.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [
+    "action mark"
+   ],
+   "marks": [
+    [
+     95,
+     "go"
+    ],
+    [
+     232,
+     "down"
+    ],
+    [
+     356,
+     "agent"
+    ],
+    [
+     899,
+     "up"
+    ],
+    [
+     1522,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 92,
+   "worst": 16,
+   "focus": [
+    "#finding-date",
+    "#finding-date"
+   ],
+   "opened": [],
+   "changed": 6,
+   "ms": 1817,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#finding-date",
+     "#finding-date"
+    ]
+   }
+  },
+  {
+   "key": "#finding-date>td:5>span:1",
+   "name": "Later: The date picker can't be opened with a key",
+   "sign": "span[radio].lf-table-mark<lf-table.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [
+    "action mark"
+   ],
+   "marks": [
+    [
+     96,
+     "go"
+    ],
+    [
+     231,
+     "down"
+    ],
+    [
+     353,
+     "agent"
+    ],
+    [
+     885,
+     "up"
+    ],
+    [
+     1530,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 89,
+   "worst": 16,
+   "focus": [
+    "#finding-date",
+    "#finding-date"
+   ],
+   "opened": [],
+   "changed": 6,
+   "ms": 1836,
+   "undo": {
+    "differs": 0,
+    "focus": [
+     "#finding-date",
+     "#finding-date"
+    ]
+   }
+  }
+ ],
+ "errors": [],
+ "elements": 265,
+ "reload": [],
+ "controls": 4,
+ "seconds": 57
+}

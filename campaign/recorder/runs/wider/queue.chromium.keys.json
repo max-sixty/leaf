@@ -1,0 +1,2660 @@
+{
+ "page": "queue",
+ "route": "keys",
+ "engine": "chromium",
+ "view": {
+  "width": 1440,
+  "height": 900
+ },
+ "hold": 650,
+ "acts": [
+  {
+   "key": "#settings>fieldset:1>label:1",
+   "name": "Random",
+   "sign": "label.<fieldset.",
+   "kind": "press",
+   "act": "press",
+   "found": [
+    {
+     "kind": "film-held",
+     "sure": false,
+     "act": "press",
+     "phase": "held",
+     "from": 15,
+     "until": 848,
+     "box": [
+      738,
+      255,
+      609,
+      345
+     ],
+     "pixels": 16902,
+     "says": "the picture differs only while the press lasts",
+     "picture": "queue.chromium.keys-000-film-held.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     122,
+     "go"
+    ],
+    [
+     137,
+     "down"
+    ],
+    [
+     970,
+     "up"
+    ],
+    [
+     1352,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 70,
+   "worst": 21,
+   "focus": [
+    "#t-random",
+    "#t-random"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1786
+  },
+  {
+   "key": "#settings>fieldset:1>label:1",
+   "name": "Random",
+   "sign": "label.<fieldset.",
+   "kind": "press",
+   "act": "enter",
+   "found": [
+    {
+     "kind": "film-held",
+     "sure": false,
+     "act": "enter",
+     "phase": "held",
+     "from": 5,
+     "until": 746,
+     "box": [
+      747,
+      498,
+      597,
+      102
+     ],
+     "pixels": 3816,
+     "says": "the picture differs only while the press lasts",
+     "picture": "queue.chromium.keys-001-film-held.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     99,
+     "go"
+    ],
+    [
+     104,
+     "down"
+    ],
+    [
+     845,
+     "up"
+    ],
+    [
+     1215,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 74,
+   "worst": 9,
+   "focus": [
+    "#t-random",
+    "#t-random"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 1515
+  },
+  {
+   "key": "#settings>fieldset:1>label:1",
+   "name": "Random",
+   "sign": "label.<fieldset.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     91,
+     "go"
+    ],
+    [
+     92,
+     "down"
+    ],
+    [
+     217,
+     "agent"
+    ],
+    [
+     751,
+     "up"
+    ],
+    [
+     1591,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 72,
+   "worst": 25,
+   "focus": [
+    "#t-random",
+    "#t-random"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 1808
+  },
+  {
+   "key": "#settings>fieldset:1>label:1",
+   "name": "Random",
+   "sign": "label.<fieldset.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     98,
+     "go"
+    ],
+    [
+     114,
+     "down"
+    ],
+    [
+     266,
+     "agent"
+    ],
+    [
+     790,
+     "up"
+    ],
+    [
+     1485,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 78,
+   "worst": 16,
+   "focus": [
+    "#t-random",
+    "#t-random"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 1836
+  },
+  {
+   "key": "#t-random",
+   "name": "Random",
+   "sign": "input:radio.<fieldset.",
+   "kind": "press",
+   "act": "press",
+   "found": [
+    {
+     "kind": "state-return",
+     "says": "a control's state changed and changed back",
+     "sure": true,
+     "act": "press",
+     "phase": "held",
+     "press": [
+      9,
+      990
+     ],
+     "from": 154,
+     "until": 639,
+     "for": 485,
+     "count": 2,
+     "was": [
+      "checked=true",
+      "checked=false"
+     ],
+     "became": [
+      "checked=false",
+      "checked=true"
+     ],
+     "where": [
+      "input.",
+      "input."
+     ],
+     "keys": [
+      "#t-random",
+      "#t-even"
+     ],
+     "chrome": false,
+     "own": true,
+     "box": [
+      166.5,
+      191,
+      18,
+      18
+     ],
+     "picture": "queue.chromium.keys-002-state-return.jpg"
+    },
+    {
+     "kind": "paint-return",
+     "says": "another thing's look changed and changed back",
+     "sure": false,
+     "act": "press",
+     "phase": "held",
+     "press": [
+      9,
+      990
+     ],
+     "from": 154,
+     "until": 639,
+     "for": 485,
+     "count": 2,
+     "was": [
+      "rgba(0, 0, 0, 0)|oklab(0.952028 -0.000531702 -0.00706111)|oklab(0.610659 -0.000668648 -0.0169585)|none|none|||",
+      "rgb(21, 23, 28)|rgba(0, 0, 0, 0)|rgb(21, 23, 28)|none|none|||"
+     ],
+     "became": [
+      "rgb(47, 84, 128)|oklab(0.952028 -0.000531702 -0.00706111)|rgb(47, 84, 128)|none|none|||\"\" rgb(47, 84, 128) 1",
+      "rgb(21, 23, 28)|rgba(0, 0, 0, 0)|rgb(21, 23, 28)|none|none|rgb(63, 125, 78) 2px||"
+     ],
+     "where": [
+      "input.",
+      "label."
+     ],
+     "keys": [
+      "#t-even",
+      "#settings>fieldset:1>label:2"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      273.5,
+      191,
+      18,
+      18
+     ],
+     "picture": "queue.chromium.keys-003-paint-return.jpg"
+    },
+    {
+     "kind": "box-return",
+     "says": "something moved and moved back",
+     "sure": false,
+     "act": "press",
+     "phase": "held",
+     "press": [
+      9,
+      990
+     ],
+     "from": 154,
+     "until": 639,
+     "for": 485,
+     "count": 34,
+     "was": [
+      "1084,458,18,2",
+      "602.5,450,14,14",
+      "1327,449.5,17,16"
+     ],
+     "became": [
+      "1092.5,458,18,2",
+      "602.5,504.5,14,14",
+      "1335.5,449.5,8.5,16"
+     ],
+     "where": [
+      "i.dash",
+      "span.",
+      "span."
+     ],
+     "keys": [
+      "#queue>div:3>span:1>i:1",
+      "#marker",
+      "#trace-peak"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      1084,
+      458,
+      18,
+      2
+     ],
+     "picture": "queue.chromium.keys-004-box-return.jpg"
+    },
+    {
+     "kind": "words-return",
+     "says": "words or a mark changed and changed back",
+     "sure": true,
+     "act": "press",
+     "phase": "held",
+     "press": [
+      9,
+      990
+     ],
+     "from": 154,
+     "until": 639,
+     "for": 485,
+     "count": 15,
+     "was": [
+      "18",
+      "4.8",
+      "283 ms"
+     ],
+     "became": [
+      "0",
+      "0.0",
+      "0.0 ms"
+     ],
+     "where": [
+      "span.",
+      "span.",
+      "span."
+     ],
+     "keys": [
+      "#trace-peak",
+      "#line-mean",
+      "#wait-part"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      1327,
+      449.5,
+      17,
+      16
+     ],
+     "picture": "queue.chromium.keys-005-words-return.jpg"
+    },
+    {
+     "kind": "words-return",
+     "says": "words or a mark changed and changed back",
+     "sure": true,
+     "act": "press",
+     "phase": "held",
+     "press": [
+      9,
+      990
+     ],
+     "from": 639,
+     "until": 701,
+     "for": 62,
+     "count": 1,
+     "was": [
+      "1 worker, random"
+     ],
+     "became": [
+      "(nothing)"
+     ],
+     "where": [
+      "span."
+     ],
+     "keys": [
+      "#ghost-label"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      500.5,
+      353,
+      97,
+      18
+     ],
+     "picture": "queue.chromium.keys-005-words-return.jpg"
+    },
+    {
+     "kind": "state-return",
+     "says": "a control's state changed and changed back",
+     "sure": true,
+     "act": "press",
+     "phase": "held",
+     "press": [
+      9,
+      990
+     ],
+     "from": 701,
+     "until": 768,
+     "for": 67,
+     "count": 2,
+     "was": [
+      "checked=true",
+      "checked=false"
+     ],
+     "became": [
+      "checked=false",
+      "checked=true"
+     ],
+     "where": [
+      "input.",
+      "input."
+     ],
+     "keys": [
+      "#t-random",
+      "#t-even"
+     ],
+     "chrome": false,
+     "own": true,
+     "box": [
+      166.5,
+      191,
+      18,
+      18
+     ],
+     "picture": "queue.chromium.keys-002-state-return.jpg"
+    },
+    {
+     "kind": "paint-return",
+     "says": "another thing's look changed and changed back",
+     "sure": false,
+     "act": "press",
+     "phase": "held",
+     "press": [
+      9,
+      990
+     ],
+     "from": 701,
+     "until": 768,
+     "for": 67,
+     "count": 2,
+     "was": [
+      "rgba(0, 0, 0, 0)|oklab(0.952028 -0.000531702 -0.00706111)|oklab(0.610659 -0.000668648 -0.0169585)|none|none|||",
+      "rgb(21, 23, 28)|rgba(0, 0, 0, 0)|rgb(21, 23, 28)|none|none|||"
+     ],
+     "became": [
+      "rgb(47, 84, 128)|oklab(0.952028 -0.000531702 -0.00706111)|rgb(47, 84, 128)|none|none|||\"\" rgb(47, 84, 128) 1",
+      "rgb(21, 23, 28)|rgba(0, 0, 0, 0)|rgb(21, 23, 28)|none|none|rgb(63, 125, 78) 2px||"
+     ],
+     "where": [
+      "input.",
+      "label."
+     ],
+     "keys": [
+      "#t-even",
+      "#settings>fieldset:1>label:2"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      273.5,
+      191,
+      18,
+      18
+     ],
+     "picture": "queue.chromium.keys-003-paint-return.jpg"
+    },
+    {
+     "kind": "box-return",
+     "says": "something moved and moved back",
+     "sure": false,
+     "act": "press",
+     "phase": "held",
+     "press": [
+      9,
+      990
+     ],
+     "from": 701,
+     "until": 768,
+     "for": 67,
+     "count": 34,
+     "was": [
+      "1084,458,18,2",
+      "602.5,450,14,14",
+      "1327,449.5,17,16"
+     ],
+     "became": [
+      "1092.5,458,18,2",
+      "602.5,504.5,14,14",
+      "1335.5,449.5,8.5,16"
+     ],
+     "where": [
+      "i.dash",
+      "span.",
+      "span."
+     ],
+     "keys": [
+      "#queue>div:3>span:1>i:1",
+      "#marker",
+      "#trace-peak"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      1084,
+      458,
+      18,
+      2
+     ],
+     "picture": "queue.chromium.keys-004-box-return.jpg"
+    },
+    {
+     "kind": "words-return",
+     "says": "words or a mark changed and changed back",
+     "sure": true,
+     "act": "press",
+     "phase": "held",
+     "press": [
+      9,
+      990
+     ],
+     "from": 701,
+     "until": 768,
+     "for": 67,
+     "count": 15,
+     "was": [
+      "18",
+      "4.8",
+      "283 ms"
+     ],
+     "became": [
+      "0",
+      "0.0",
+      "0.0 ms"
+     ],
+     "where": [
+      "span.",
+      "span.",
+      "span."
+     ],
+     "keys": [
+      "#trace-peak",
+      "#line-mean",
+      "#wait-part"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      1327,
+      449.5,
+      17,
+      16
+     ],
+     "picture": "queue.chromium.keys-005-words-return.jpg"
+    },
+    {
+     "kind": "words-return",
+     "says": "words or a mark changed and changed back",
+     "sure": true,
+     "act": "press",
+     "phase": "held",
+     "press": [
+      9,
+      990
+     ],
+     "from": 768,
+     "until": 843,
+     "for": 75,
+     "count": 1,
+     "was": [
+      "1 worker, random"
+     ],
+     "became": [
+      "(nothing)"
+     ],
+     "where": [
+      "span."
+     ],
+     "keys": [
+      "#ghost-label"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      500.5,
+      353,
+      97,
+      18
+     ],
+     "picture": "queue.chromium.keys-005-words-return.jpg"
+    },
+    {
+     "kind": "state-return",
+     "says": "a control's state changed and changed back",
+     "sure": true,
+     "act": "press",
+     "phase": "held",
+     "press": [
+      9,
+      990
+     ],
+     "from": 843,
+     "until": 960,
+     "for": 117,
+     "count": 2,
+     "was": [
+      "checked=true",
+      "checked=false"
+     ],
+     "became": [
+      "checked=false",
+      "checked=true"
+     ],
+     "where": [
+      "input.",
+      "input."
+     ],
+     "keys": [
+      "#t-random",
+      "#t-even"
+     ],
+     "chrome": false,
+     "own": true,
+     "box": [
+      166.5,
+      191,
+      18,
+      18
+     ],
+     "picture": "queue.chromium.keys-002-state-return.jpg"
+    },
+    {
+     "kind": "paint-return",
+     "says": "another thing's look changed and changed back",
+     "sure": false,
+     "act": "press",
+     "phase": "held",
+     "press": [
+      9,
+      990
+     ],
+     "from": 843,
+     "until": 960,
+     "for": 117,
+     "count": 2,
+     "was": [
+      "rgba(0, 0, 0, 0)|oklab(0.952028 -0.000531702 -0.00706111)|oklab(0.610659 -0.000668648 -0.0169585)|none|none|||",
+      "rgb(21, 23, 28)|rgba(0, 0, 0, 0)|rgb(21, 23, 28)|none|none|||"
+     ],
+     "became": [
+      "rgb(47, 84, 128)|oklab(0.952028 -0.000531702 -0.00706111)|rgb(47, 84, 128)|none|none|||\"\" rgb(47, 84, 128) 1",
+      "rgb(21, 23, 28)|rgba(0, 0, 0, 0)|rgb(21, 23, 28)|none|none|rgb(63, 125, 78) 2px||"
+     ],
+     "where": [
+      "input.",
+      "label."
+     ],
+     "keys": [
+      "#t-even",
+      "#settings>fieldset:1>label:2"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      273.5,
+      191,
+      18,
+      18
+     ],
+     "picture": "queue.chromium.keys-003-paint-return.jpg"
+    },
+    {
+     "kind": "box-return",
+     "says": "something moved and moved back",
+     "sure": false,
+     "act": "press",
+     "phase": "held",
+     "press": [
+      9,
+      990
+     ],
+     "from": 843,
+     "until": 960,
+     "for": 117,
+     "count": 34,
+     "was": [
+      "1084,458,18,2",
+      "602.5,450,14,14",
+      "1327,449.5,17,16"
+     ],
+     "became": [
+      "1092.5,458,18,2",
+      "602.5,504.5,14,14",
+      "1335.5,449.5,8.5,16"
+     ],
+     "where": [
+      "i.dash",
+      "span.",
+      "span."
+     ],
+     "keys": [
+      "#queue>div:3>span:1>i:1",
+      "#marker",
+      "#trace-peak"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      1084,
+      458,
+      18,
+      2
+     ],
+     "picture": "queue.chromium.keys-004-box-return.jpg"
+    },
+    {
+     "kind": "words-return",
+     "says": "words or a mark changed and changed back",
+     "sure": true,
+     "act": "press",
+     "phase": "held",
+     "press": [
+      9,
+      990
+     ],
+     "from": 843,
+     "until": 960,
+     "for": 117,
+     "count": 15,
+     "was": [
+      "18",
+      "4.8",
+      "283 ms"
+     ],
+     "became": [
+      "0",
+      "0.0",
+      "0.0 ms"
+     ],
+     "where": [
+      "span.",
+      "span.",
+      "span."
+     ],
+     "keys": [
+      "#trace-peak",
+      "#line-mean",
+      "#wait-part"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      1327,
+      449.5,
+      17,
+      16
+     ],
+     "picture": "queue.chromium.keys-005-words-return.jpg"
+    },
+    {
+     "kind": "film-held",
+     "sure": false,
+     "act": "press",
+     "phase": "held",
+     "from": 9,
+     "until": 990,
+     "box": [
+      738,
+      495,
+      603,
+      105
+     ],
+     "pixels": 4572,
+     "says": "the picture differs only while the press lasts",
+     "picture": "queue.chromium.keys-006-film-held.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     105,
+     "go"
+    ],
+    [
+     114,
+     "down"
+    ],
+    [
+     1095,
+     "up"
+    ],
+    [
+     1526,
+     "leave"
+    ]
+   ],
+   "click": "#t-even",
+   "frames": 67,
+   "worst": 15,
+   "focus": [
+    "#t-random",
+    "#t-random"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 2031
+  },
+  {
+   "key": "#t-random",
+   "name": "Random",
+   "sign": "input:radio.<fieldset.",
+   "kind": "press",
+   "act": "enter",
+   "found": [
+    {
+     "kind": "film-held",
+     "sure": false,
+     "act": "enter",
+     "phase": "held",
+     "from": 22,
+     "until": 820,
+     "box": [
+      738,
+      495,
+      600,
+      105
+     ],
+     "pixels": 4257,
+     "says": "the picture differs only while the press lasts",
+     "picture": "queue.chromium.keys-007-film-held.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     119,
+     "go"
+    ],
+    [
+     141,
+     "down"
+    ],
+    [
+     939,
+     "up"
+    ],
+    [
+     1436,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 73,
+   "worst": 26,
+   "focus": [
+    "#t-random",
+    "#t-random"
+   ],
+   "opened": [],
+   "changed": 1,
+   "ms": 1950
+  },
+  {
+   "key": "#t-random",
+   "name": "Random",
+   "sign": "input:radio.<fieldset.",
+   "kind": "press",
+   "act": "reply",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "reply",
+     "phase": "after",
+     "press": [
+      5,
+      717
+     ],
+     "agent": 193,
+     "from": 717,
+     "until": null,
+     "had": "Random",
+     "to": "Perfectly even",
+     "key": "#t-even",
+     "clear": true,
+     "inView": true,
+     "picture": "queue.chromium.keys-008-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     118,
+     "go"
+    ],
+    [
+     123,
+     "down"
+    ],
+    [
+     311,
+     "agent"
+    ],
+    [
+     835,
+     "up"
+    ],
+    [
+     1442,
+     "leave"
+    ]
+   ],
+   "click": "#t-even",
+   "frames": 72,
+   "worst": 19,
+   "focus": [
+    "#t-random",
+    "#t-even"
+   ],
+   "opened": [],
+   "changed": 18,
+   "ms": 1797
+  },
+  {
+   "key": "#t-random",
+   "name": "Random",
+   "sign": "input:radio.<fieldset.",
+   "kind": "press",
+   "act": "revise",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "revise",
+     "phase": "after",
+     "press": [
+      9,
+      674
+     ],
+     "agent": 140,
+     "from": 674,
+     "until": null,
+     "had": "Random",
+     "to": "Perfectly even",
+     "key": "#t-even",
+     "clear": true,
+     "inView": true,
+     "picture": "queue.chromium.keys-009-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     109,
+     "go"
+    ],
+    [
+     118,
+     "down"
+    ],
+    [
+     249,
+     "agent"
+    ],
+    [
+     783,
+     "up"
+    ],
+    [
+     1441,
+     "leave"
+    ]
+   ],
+   "click": "#t-even",
+   "frames": 85,
+   "worst": 10,
+   "focus": [
+    "#t-random",
+    "#t-even"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1645
+  },
+  {
+   "key": "#work-ms",
+   "name": "Average work per request ms",
+   "sign": "input:number.<.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     125,
+     "go"
+    ],
+    [
+     155,
+     "down"
+    ],
+    [
+     925,
+     "up"
+    ],
+    [
+     1283,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 63,
+   "worst": 29,
+   "focus": [
+    "#work-ms",
+    "#work-ms"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1661
+  },
+  {
+   "key": "#work-ms",
+   "name": "Average work per request ms",
+   "sign": "input:number.<.",
+   "kind": "press",
+   "act": "enter",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     109,
+     "down"
+    ],
+    [
+     916,
+     "up"
+    ],
+    [
+     1392,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 55,
+   "worst": 14,
+   "focus": [
+    "#work-ms",
+    "#work-ms"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1859
+  },
+  {
+   "key": "#work-ms",
+   "name": "Average work per request ms",
+   "sign": "input:number.<.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     111,
+     "go"
+    ],
+    [
+     112,
+     "down"
+    ],
+    [
+     246,
+     "agent"
+    ],
+    [
+     764,
+     "up"
+    ],
+    [
+     1389,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 82,
+   "worst": 12,
+   "focus": [
+    "#work-ms",
+    "#work-ms"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1643
+  },
+  {
+   "key": "#work-ms",
+   "name": "Average work per request ms",
+   "sign": "input:number.<.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     101,
+     "go"
+    ],
+    [
+     102,
+     "down"
+    ],
+    [
+     224,
+     "agent"
+    ],
+    [
+     760,
+     "up"
+    ],
+    [
+     1355,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 78,
+   "worst": 19,
+   "focus": [
+    "#work-ms",
+    "#work-ms"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1540
+  },
+  {
+   "key": "#load",
+   "name": "Load: how busy the workers are, in percent",
+   "sign": "input:range.<.",
+   "kind": "slider",
+   "act": "press",
+   "found": [
+    {
+     "kind": "film-held",
+     "sure": false,
+     "act": "press",
+     "phase": "held",
+     "from": 49,
+     "until": 886,
+     "box": [
+      633,
+      279,
+      501,
+      360
+     ],
+     "pixels": 108,
+     "says": "the picture differs only while the press lasts",
+     "picture": "queue.chromium.keys-010-film-held.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     142,
+     "go"
+    ],
+    [
+     191,
+     "down"
+    ],
+    [
+     1028,
+     "up"
+    ],
+    [
+     1415,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 72,
+   "worst": 21,
+   "focus": [
+    "#load",
+    "#load"
+   ],
+   "opened": [],
+   "changed": 4,
+   "ms": 1818
+  },
+  {
+   "key": "#load",
+   "name": "Load: how busy the workers are, in percent",
+   "sign": "input:range.<.",
+   "kind": "slider",
+   "act": "enter",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     96,
+     "go"
+    ],
+    [
+     160,
+     "down"
+    ],
+    [
+     938,
+     "up"
+    ],
+    [
+     1300,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 75,
+   "worst": 18,
+   "focus": [
+    "#load",
+    "#load"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1557
+  },
+  {
+   "key": "#load",
+   "name": "Load: how busy the workers are, in percent",
+   "sign": "input:range.<.",
+   "kind": "slider",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     96,
+     "go"
+    ],
+    [
+     118,
+     "down"
+    ],
+    [
+     275,
+     "agent"
+    ],
+    [
+     808,
+     "up"
+    ],
+    [
+     1456,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 83,
+   "worst": 28,
+   "focus": [
+    "#load",
+    "#load"
+   ],
+   "opened": [],
+   "changed": 4,
+   "ms": 1633
+  },
+  {
+   "key": "#load",
+   "name": "Load: how busy the workers are, in percent",
+   "sign": "input:range.<.",
+   "kind": "slider",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     105,
+     "go"
+    ],
+    [
+     107,
+     "down"
+    ],
+    [
+     243,
+     "agent"
+    ],
+    [
+     771,
+     "up"
+    ],
+    [
+     1367,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 81,
+   "worst": 11,
+   "focus": [
+    "#load",
+    "#load"
+   ],
+   "opened": [],
+   "changed": 4,
+   "ms": 1588
+  },
+  {
+   "key": "#axis>button:1",
+   "name": "Set load to 50%",
+   "sign": "button.act<.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     99,
+     "go"
+    ],
+    [
+     105,
+     "down"
+    ],
+    [
+     877,
+     "up"
+    ],
+    [
+     1376,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 71,
+   "worst": 21,
+   "focus": [
+    "#axis>button:1",
+    "#axis>button:1"
+   ],
+   "opened": [],
+   "changed": 4,
+   "ms": 2033
+  },
+  {
+   "key": "#axis>button:1",
+   "name": "Set load to 50%",
+   "sign": "button.act<.",
+   "kind": "press",
+   "act": "enter",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     122,
+     "go"
+    ],
+    [
+     125,
+     "down"
+    ],
+    [
+     1219,
+     "up"
+    ],
+    [
+     1872,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 41,
+   "worst": 50,
+   "focus": [
+    "#axis>button:1",
+    "#axis>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 2936
+  },
+  {
+   "key": "#axis>button:1",
+   "name": "Set load to 50%",
+   "sign": "button.act<.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     150,
+     "go"
+    ],
+    [
+     156,
+     "down"
+    ],
+    [
+     364,
+     "agent"
+    ],
+    [
+     832,
+     "up"
+    ],
+    [
+     1589,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 44,
+   "worst": 41,
+   "focus": [
+    "#axis>button:1",
+    "#axis>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 2006
+  },
+  {
+   "key": "#axis>button:1",
+   "name": "Set load to 50%",
+   "sign": "button.act<.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     114,
+     "go"
+    ],
+    [
+     155,
+     "down"
+    ],
+    [
+     354,
+     "agent"
+    ],
+    [
+     914,
+     "up"
+    ],
+    [
+     1642,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 46,
+   "worst": 32,
+   "focus": [
+    "#axis>button:1",
+    "#axis>button:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 2050
+  },
+  {
+   "key": "#queue>div:7>label:1",
+   "name": "Fast: watch the line swell",
+   "sign": "label.<.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     257,
+     "go"
+    ],
+    [
+     325,
+     "down"
+    ],
+    [
+     1226,
+     "up"
+    ],
+    [
+     1709,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 48,
+   "worst": 23,
+   "focus": [
+    "#s-fast",
+    "#s-fast"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 2920
+  },
+  {
+   "key": "#queue>div:7>label:1",
+   "name": "Fast: watch the line swell",
+   "sign": "label.<.",
+   "kind": "press",
+   "act": "enter",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     130,
+     "go"
+    ],
+    [
+     132,
+     "down"
+    ],
+    [
+     1079,
+     "up"
+    ],
+    [
+     1620,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 43,
+   "worst": 46,
+   "focus": [
+    "#s-fast",
+    "#s-fast"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 2791
+  },
+  {
+   "key": "#queue>div:7>label:1",
+   "name": "Fast: watch the line swell",
+   "sign": "label.<.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     111,
+     "go"
+    ],
+    [
+     113,
+     "down"
+    ],
+    [
+     270,
+     "agent"
+    ],
+    [
+     803,
+     "up"
+    ],
+    [
+     1664,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 42,
+   "worst": 37,
+   "focus": [
+    "#s-fast",
+    "#s-fast"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 2210
+  },
+  {
+   "key": "#queue>div:7>label:1",
+   "name": "Fast: watch the line swell",
+   "sign": "label.<.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     138,
+     "go"
+    ],
+    [
+     267,
+     "down"
+    ],
+    [
+     404,
+     "agent"
+    ],
+    [
+     969,
+     "up"
+    ],
+    [
+     1792,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 62,
+   "worst": 56,
+   "focus": [
+    "#s-fast",
+    "#s-fast"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 2281
+  },
+  {
+   "key": "#s-fast",
+   "name": "Fast: watch the line swell",
+   "sign": "input:radio.<.",
+   "kind": "press",
+   "act": "press",
+   "found": [
+    {
+     "kind": "state-return",
+     "says": "a control's state changed and changed back",
+     "sure": true,
+     "act": "press",
+     "phase": "held",
+     "press": [
+      33,
+      905
+     ],
+     "from": 52,
+     "until": 553,
+     "for": 501,
+     "count": 2,
+     "was": [
+      "checked=true",
+      "checked=false"
+     ],
+     "became": [
+      "checked=false",
+      "checked=true"
+     ],
+     "where": [
+      "input.",
+      "input."
+     ],
+     "keys": [
+      "#s-fast",
+      "#s-slow"
+     ],
+     "chrome": false,
+     "own": true,
+     "box": [
+      813,
+      663,
+      18,
+      18
+     ],
+     "picture": "queue.chromium.keys-011-state-return.jpg"
+    },
+    {
+     "kind": "paint-return",
+     "says": "another thing's look changed and changed back",
+     "sure": false,
+     "act": "press",
+     "phase": "held",
+     "press": [
+      33,
+      905
+     ],
+     "from": 52,
+     "until": 553,
+     "for": 501,
+     "count": 2,
+     "was": [
+      "rgba(0, 0, 0, 0)|oklab(0.952028 -0.000531702 -0.00706111)|oklab(0.610659 -0.000668648 -0.0169585)|none|none|||",
+      "rgb(21, 23, 28)|rgba(0, 0, 0, 0)|rgb(21, 23, 28)|none|none|||"
+     ],
+     "became": [
+      "rgb(47, 84, 128)|oklab(0.952028 -0.000531702 -0.00706111)|rgb(47, 84, 128)|none|none|||\"\" rgb(47, 84, 128) 1",
+      "rgb(21, 23, 28)|rgba(0, 0, 0, 0)|rgb(21, 23, 28)|none|none|rgb(63, 125, 78) 2px||"
+     ],
+     "where": [
+      "input.",
+      "label."
+     ],
+     "keys": [
+      "#s-slow",
+      "#queue>div:7>label:2"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      1020,
+      663,
+      18,
+      18
+     ],
+     "picture": "queue.chromium.keys-012-paint-return.jpg"
+    },
+    {
+     "kind": "state-return",
+     "says": "a control's state changed and changed back",
+     "sure": true,
+     "act": "press",
+     "phase": "held",
+     "press": [
+      33,
+      905
+     ],
+     "from": 621,
+     "until": 671,
+     "for": 50,
+     "count": 2,
+     "was": [
+      "checked=true",
+      "checked=false"
+     ],
+     "became": [
+      "checked=false",
+      "checked=true"
+     ],
+     "where": [
+      "input.",
+      "input."
+     ],
+     "keys": [
+      "#s-fast",
+      "#s-slow"
+     ],
+     "chrome": false,
+     "own": true,
+     "box": [
+      813,
+      663,
+      18,
+      18
+     ],
+     "picture": "queue.chromium.keys-011-state-return.jpg"
+    },
+    {
+     "kind": "paint-return",
+     "says": "another thing's look changed and changed back",
+     "sure": false,
+     "act": "press",
+     "phase": "held",
+     "press": [
+      33,
+      905
+     ],
+     "from": 621,
+     "until": 671,
+     "for": 50,
+     "count": 2,
+     "was": [
+      "rgba(0, 0, 0, 0)|oklab(0.952028 -0.000531702 -0.00706111)|oklab(0.610659 -0.000668648 -0.0169585)|none|none|||",
+      "rgb(21, 23, 28)|rgba(0, 0, 0, 0)|rgb(21, 23, 28)|none|none|||"
+     ],
+     "became": [
+      "rgb(47, 84, 128)|oklab(0.952028 -0.000531702 -0.00706111)|rgb(47, 84, 128)|none|none|||\"\" rgb(47, 84, 128) 1",
+      "rgb(21, 23, 28)|rgba(0, 0, 0, 0)|rgb(21, 23, 28)|none|none|rgb(63, 125, 78) 2px||"
+     ],
+     "where": [
+      "input.",
+      "label."
+     ],
+     "keys": [
+      "#s-slow",
+      "#queue>div:7>label:2"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      1020,
+      663,
+      18,
+      18
+     ],
+     "picture": "queue.chromium.keys-012-paint-return.jpg"
+    },
+    {
+     "kind": "state-return",
+     "says": "a control's state changed and changed back",
+     "sure": true,
+     "act": "press",
+     "phase": "held",
+     "press": [
+      33,
+      905
+     ],
+     "from": 755,
+     "until": 857,
+     "for": 102,
+     "count": 2,
+     "was": [
+      "checked=true",
+      "checked=false"
+     ],
+     "became": [
+      "checked=false",
+      "checked=true"
+     ],
+     "where": [
+      "input.",
+      "input."
+     ],
+     "keys": [
+      "#s-fast",
+      "#s-slow"
+     ],
+     "chrome": false,
+     "own": true,
+     "box": [
+      813,
+      663,
+      18,
+      18
+     ],
+     "picture": "queue.chromium.keys-011-state-return.jpg"
+    },
+    {
+     "kind": "paint-return",
+     "says": "another thing's look changed and changed back",
+     "sure": false,
+     "act": "press",
+     "phase": "held",
+     "press": [
+      33,
+      905
+     ],
+     "from": 755,
+     "until": 857,
+     "for": 102,
+     "count": 2,
+     "was": [
+      "rgba(0, 0, 0, 0)|oklab(0.952028 -0.000531702 -0.00706111)|oklab(0.610659 -0.000668648 -0.0169585)|none|none|||",
+      "rgb(21, 23, 28)|rgba(0, 0, 0, 0)|rgb(21, 23, 28)|none|none|||"
+     ],
+     "became": [
+      "rgb(47, 84, 128)|oklab(0.952028 -0.000531702 -0.00706111)|rgb(47, 84, 128)|none|none|||\"\" rgb(47, 84, 128) 1",
+      "rgb(21, 23, 28)|rgba(0, 0, 0, 0)|rgb(21, 23, 28)|none|none|rgb(63, 125, 78) 2px||"
+     ],
+     "where": [
+      "input.",
+      "label."
+     ],
+     "keys": [
+      "#s-slow",
+      "#queue>div:7>label:2"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      1020,
+      663,
+      18,
+      18
+     ],
+     "picture": "queue.chromium.keys-012-paint-return.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     133,
+     "go"
+    ],
+    [
+     166,
+     "down"
+    ],
+    [
+     1038,
+     "up"
+    ],
+    [
+     1446,
+     "leave"
+    ]
+   ],
+   "click": "#s-slow",
+   "frames": 61,
+   "worst": 28,
+   "focus": [
+    "#s-fast",
+    "#s-fast"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 2191
+  },
+  {
+   "key": "#s-fast",
+   "name": "Fast: watch the line swell",
+   "sign": "input:radio.<.",
+   "kind": "press",
+   "act": "enter",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     233,
+     "go"
+    ],
+    [
+     285,
+     "down"
+    ],
+    [
+     1174,
+     "up"
+    ],
+    [
+     1698,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 47,
+   "worst": 23,
+   "focus": [
+    "#s-fast",
+    "#s-fast"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 2865
+  },
+  {
+   "key": "#s-fast",
+   "name": "Fast: watch the line swell",
+   "sign": "input:radio.<.",
+   "kind": "press",
+   "act": "reply",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "reply",
+     "phase": "after",
+     "press": [
+      26,
+      752
+     ],
+     "agent": 231,
+     "from": 752,
+     "until": null,
+     "had": "Fast: watch the line swell",
+     "to": "Slow: follow single requests",
+     "key": "#s-slow",
+     "clear": true,
+     "inView": true,
+     "picture": "queue.chromium.keys-013-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     129,
+     "go"
+    ],
+    [
+     155,
+     "down"
+    ],
+    [
+     360,
+     "agent"
+    ],
+    [
+     881,
+     "up"
+    ],
+    [
+     1864,
+     "leave"
+    ]
+   ],
+   "click": "#s-slow",
+   "frames": 47,
+   "worst": 39,
+   "focus": [
+    "#s-fast",
+    "#s-slow"
+   ],
+   "opened": [],
+   "changed": 2,
+   "ms": 2225
+  },
+  {
+   "key": "#s-fast",
+   "name": "Fast: watch the line swell",
+   "sign": "input:radio.<.",
+   "kind": "press",
+   "act": "revise",
+   "found": [
+    {
+     "kind": "focus-moved",
+     "says": "focus went to another control",
+     "sure": false,
+     "act": "revise",
+     "phase": "after",
+     "press": [
+      60,
+      758
+     ],
+     "agent": 258,
+     "from": 758,
+     "until": null,
+     "had": "Fast: watch the line swell",
+     "to": "Slow: follow single requests",
+     "key": "#s-slow",
+     "clear": true,
+     "inView": true,
+     "picture": "queue.chromium.keys-014-focus-moved.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     136,
+     "go"
+    ],
+    [
+     196,
+     "down"
+    ],
+    [
+     394,
+     "agent"
+    ],
+    [
+     894,
+     "up"
+    ],
+    [
+     1590,
+     "leave"
+    ]
+   ],
+   "click": "#s-slow",
+   "frames": 47,
+   "worst": 35,
+   "focus": [
+    "#s-fast",
+    "#s-slow"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 2017
+  },
+  {
+   "key": "#model>summary:1",
+   "name": "What the simulation assumes",
+   "sign": "summary.<.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     103,
+     "go"
+    ],
+    [
+     149,
+     "down"
+    ],
+    [
+     1134,
+     "up"
+    ],
+    [
+     1684,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 57,
+   "worst": 47,
+   "focus": [
+    "#model>summary:1",
+    "#model>summary:1"
+   ],
+   "opened": [],
+   "changed": 2,
+   "ms": 2437
+  },
+  {
+   "key": "#model>summary:1",
+   "name": "What the simulation assumes",
+   "sign": "summary.<.",
+   "kind": "press",
+   "act": "enter",
+   "found": [
+    {
+     "kind": "words-return",
+     "says": "words or a mark changed and changed back",
+     "sure": true,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      1,
+      828
+     ],
+     "from": 67,
+     "until": 635,
+     "for": 568,
+     "count": 1,
+     "was": [
+      "Random arrivals are independent of each other (Poisson), and work times vary around their average (exponential), so some requests take sever"
+     ],
+     "became": [
+      "(nothing)"
+     ],
+     "where": [
+      "p."
+     ],
+     "keys": [
+      "#model>p:1"
+     ],
+     "chrome": false,
+     "own": false,
+     "box": [
+      740,
+      826,
+      604,
+      126
+     ],
+     "picture": "queue.chromium.keys-015-words-return.jpg"
+    },
+    {
+     "kind": "aim-moves",
+     "says": "what the person is pressing moved",
+     "sure": true,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      1,
+      828
+     ],
+     "from": 67,
+     "until": null,
+     "by": [
+      0,
+      138
+     ],
+     "scrolled": true,
+     "box": [
+      740,
+      799,
+      604,
+      21
+     ],
+     "picture": "queue.chromium.keys-016-aim-moves.jpg"
+    },
+    {
+     "kind": "scrolls",
+     "says": "the page scrolled",
+     "sure": false,
+     "act": "enter",
+     "phase": "held",
+     "press": [
+      1,
+      828
+     ],
+     "from": 1,
+     "until": null,
+     "was": "0,889",
+     "became": "0,751",
+     "picture": "queue.chromium.keys-017-scrolls.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     93,
+     "go"
+    ],
+    [
+     94,
+     "down"
+    ],
+    [
+     921,
+     "up"
+    ],
+    [
+     1428,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 43,
+   "worst": 17,
+   "focus": [
+    "#model>summary:1",
+    "#model>summary:1"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1714
+  },
+  {
+   "key": "#model>summary:1",
+   "name": "What the simulation assumes",
+   "sign": "summary.<.",
+   "kind": "press",
+   "act": "reply",
+   "found": [
+    {
+     "kind": "aim-shifts",
+     "says": "the control moved once the press was over",
+     "sure": false,
+     "act": "reply",
+     "phase": "after",
+     "press": [
+      122,
+      819
+     ],
+     "agent": 384,
+     "from": 881,
+     "until": null,
+     "by": [
+      0,
+      138
+     ],
+     "scrolled": true,
+     "box": [
+      740,
+      799,
+      604,
+      21
+     ],
+     "picture": "queue.chromium.keys-018-aim-shifts.jpg"
+    },
+    {
+     "kind": "scrolls",
+     "says": "the page scrolled",
+     "sure": false,
+     "act": "reply",
+     "phase": "held",
+     "press": [
+      122,
+      819
+     ],
+     "agent": 384,
+     "from": 122,
+     "until": null,
+     "was": "0,889",
+     "became": "0,751",
+     "picture": "queue.chromium.keys-019-scrolls.jpg"
+    }
+   ],
+   "posted": [],
+   "marks": [
+    [
+     108,
+     "go"
+    ],
+    [
+     230,
+     "down"
+    ],
+    [
+     492,
+     "agent"
+    ],
+    [
+     927,
+     "up"
+    ],
+    [
+     1652,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 57,
+   "worst": 20,
+   "focus": [
+    "#model>summary:1",
+    "#model>summary:1"
+   ],
+   "opened": [],
+   "changed": 2,
+   "ms": 1876
+  },
+  {
+   "key": "#model>summary:1",
+   "name": "What the simulation assumes",
+   "sign": "summary.<.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     116,
+     "go"
+    ],
+    [
+     120,
+     "down"
+    ],
+    [
+     248,
+     "agent"
+    ],
+    [
+     778,
+     "up"
+    ],
+    [
+     1392,
+     "leave"
+    ]
+   ],
+   "click": "target",
+   "frames": 77,
+   "worst": 16,
+   "focus": [
+    "#model>summary:1",
+    "#model>summary:1"
+   ],
+   "opened": [],
+   "changed": 2,
+   "ms": 1600
+  },
+  {
+   "key": "#settings>fieldset:1>label:2",
+   "name": "Perfectly even",
+   "sign": "label.<fieldset.",
+   "kind": "press",
+   "act": "press",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     94,
+     "go"
+    ],
+    [
+     98,
+     "down"
+    ],
+    [
+     867,
+     "up"
+    ],
+    [
+     1271,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 66,
+   "worst": 16,
+   "focus": [
+    "#t-even",
+    "#t-even"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1623
+  },
+  {
+   "key": "#settings>fieldset:1>label:2",
+   "name": "Perfectly even",
+   "sign": "label.<fieldset.",
+   "kind": "press",
+   "act": "enter",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     162,
+     "go"
+    ],
+    [
+     164,
+     "down"
+    ],
+    [
+     901,
+     "up"
+    ],
+    [
+     1388,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 73,
+   "worst": 23,
+   "focus": [
+    "#t-even",
+    "#t-even"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 2050
+  },
+  {
+   "key": "#settings>fieldset:1>label:2",
+   "name": "Perfectly even",
+   "sign": "label.<fieldset.",
+   "kind": "press",
+   "act": "reply",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     126,
+     "go"
+    ],
+    [
+     225,
+     "down"
+    ],
+    [
+     373,
+     "agent"
+    ],
+    [
+     902,
+     "up"
+    ],
+    [
+     1623,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 75,
+   "worst": 23,
+   "focus": [
+    "#t-even",
+    "#t-even"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1934
+  },
+  {
+   "key": "#settings>fieldset:1>label:2",
+   "name": "Perfectly even",
+   "sign": "label.<fieldset.",
+   "kind": "press",
+   "act": "revise",
+   "found": [],
+   "posted": [],
+   "marks": [
+    [
+     94,
+     "go"
+    ],
+    [
+     96,
+     "down"
+    ],
+    [
+     223,
+     "agent"
+    ],
+    [
+     754,
+     "up"
+    ],
+    [
+     1406,
+     "leave"
+    ]
+   ],
+   "click": null,
+   "frames": 79,
+   "worst": 12,
+   "focus": [
+    "#t-even",
+    "#t-even"
+   ],
+   "opened": [],
+   "changed": 0,
+   "ms": 1681
+  }
+ ],
+ "errors": [],
+ "elements": 354,
+ "reload": [
+  [
+   "#t-random",
+   " {checked=false}",
+   " {checked=true}"
+  ],
+  [
+   "#t-even",
+   " {checked=true}",
+   " {checked=false}"
+  ],
+  [
+   "#load-out",
+   "50% busy",
+   "85% busy"
+  ],
+  [
+   "#ghost-label",
+   "1 worker, random",
+   null
+  ],
+  [
+   "#load",
+   " {value=50}",
+   " {value=85}"
+  ],
+  [
+   "#mean",
+   "50 ms",
+   "333 ms"
+  ],
+  [
+   "#multiple",
+   "1.0×",
+   "6.7×"
+  ],
+  [
+   "#p95",
+   "50 ms",
+   "999 ms"
+  ],
+  [
+   "#wait-part",
+   "0.0 ms",
+   "283 ms"
+  ],
+  [
+   "#line-now",
+   "0",
+   "4"
+  ],
+  [
+   "#line-mean",
+   "0.0",
+   "4.8"
+  ],
+  [
+   "#trace-peak",
+   "0",
+   "18"
+  ],
+  [
+   "#trace-top",
+   "10 waiting",
+   "20 waiting"
+  ],
+  [
+   "#burst-clear",
+   "1.95 s",
+   "6.62 s"
+  ],
+  [
+   "#s-fast",
+   " {checked=false}",
+   " {checked=true}"
+  ],
+  [
+   "#s-slow",
+   " {checked=true}",
+   " {checked=false}"
+  ],
+  [
+   "#two-load",
+   "at 50% busy, perfectly even arrivals",
+   "at 85% busy, random arrivals"
+  ],
+  [
+   "#two-one>td:1",
+   "50 ms",
+   "333 ms"
+  ],
+  [
+   "#two-one>td:3",
+   "0.0 ms",
+   "283 ms"
+  ],
+  [
+   "#two-shared>td:1",
+   "100 ms",
+   "360 ms"
+  ],
+  [
+   "#two-shared>td:3",
+   "0.0 ms",
+   "260 ms"
+  ],
+  [
+   "#two-split>td:1",
+   "100 ms",
+   "667 ms"
+  ],
+  [
+   "#two-split>td:3",
+   "0.0 ms",
+   "567 ms"
+  ],
+  [
+   "#model",
+   " {open=}",
+   null
+  ],
+  [
+   "#model>p:1",
+   "Random arrivals are independent of each other (Poisson), and work times vary around their average (exponential), so some requests take sever",
+   null
+  ]
+ ],
+ "controls": 9,
+ "seconds": 83
+}

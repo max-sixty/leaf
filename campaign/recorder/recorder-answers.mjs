@@ -28,7 +28,8 @@ const PLANT = opt("plant");
 const HOLD = Number(opt("hold", 650));
 const ACTS = opt("acts")?.split(",") ?? { mouse: ["off", "press", "double", "reply", "revise"], keys: ["press", "enter", "reply", "revise"], touch: ["off", "press", "double", "reply", "revise"] }[ROUTE];
 const VIEW = ROUTE === "touch" ? { width: 390, height: 844 } : { width: 1440, height: 900 };
-const TAG = `${PAGE.replace("/", "-")}.${ENGINE}.${ROUTE}${PLANT ? `.plant-${PLANT}` : ""}${opt("tag") ? `.${opt("tag")}` : ""}`;
+const DRAFTS = args.includes("--drafts") ? "drafts-" : "";
+const TAG = `${DRAFTS}${PAGE.replace("/", "-")}.${ENGINE}.${ROUTE}${PLANT ? `.plant-${PLANT}` : ""}${opt("tag") ? `.${opt("tag")}` : ""}`;
 mkdirSync(OUT, { recursive: true });
 
 // A widget that is a whole page has no sentence of its own above it, so its data changes.
@@ -108,7 +109,7 @@ const start = async () => {
   await page.evaluate(install);
   if (PLANT) await page.evaluate(plant, PLANT);
   await call("begin", null, { rest: true });
-  await wait(700);
+  await wait(PAGE === "queue" ? 3000 : 700);
   await call("end");
 };
 
@@ -216,6 +217,13 @@ const typedIn = new Set();
 /** One act on one control, recorded and judged. */
 async function one(ctl, act) {
   const started = Date.now();
+  // A draft shows its marks once the pointer has come to it.
+  const draft = ROUTE === "mouse" && (await call("draftOf", ctl.key));
+  if (draft) {
+    await page.mouse.move(draft[0] - 9, draft[1]);
+    await page.mouse.move(...draft);
+    await wait(250);
+  }
   const spot = await call("reach", ctl.key, { sign: ctl.sign, name: ctl.name });
   if (spot.gone) return { gone: true };
   const entry = { key: ctl.key, name: ctl.name, sign: ctl.sign, kind: ctl.kind, act, found: [] };
@@ -249,15 +257,15 @@ async function one(ctl, act) {
   const hold = ROUTE === "touch" && act !== "off" ? (during ? 420 : 160) : HOLD;
   const key = act === "enter" ? "Enter" : ctl.kind === "slider" ? "ArrowRight" : ctl.type === "radio" && ctl.tag === "input" ? "ArrowDown" : ctl.tag.startsWith("a") ? "Enter" : "Space";
   const press = {
-    down: async () => {
+    down: async (clickCount = 1) => {
       if (ROUTE === "keys") await page.keyboard.down(key);
       else if (finger) await finger.down(x, y);
-      else await page.mouse.down();
+      else await page.mouse.down({ clickCount });
     },
-    up: async () => {
+    up: async (clickCount = 1) => {
       if (ROUTE === "keys") await page.keyboard.up(key);
       else if (finger) await finger.up();
-      else await page.mouse.up();
+      else await page.mouse.up({ clickCount });
     },
   };
   await press.down();
@@ -265,9 +273,11 @@ async function one(ctl, act) {
     await wait(50);
     await press.up();
     await wait(70);
-    await press.down();
+    // Counted as the second of a double click, which a browser tells the page of and
+    // Leaf reads (annotations/composing/pointer-claim.ts).
+    await press.down(2);
     await wait(50);
-    await press.up();
+    await press.up(2);
   } else {
     const until = Date.now() + hold;
     if (during) {
@@ -352,11 +362,12 @@ async function one(ctl, act) {
   }
   const undoable = posted.filter((e) => e.kind === "action" || e.kind === "undo");
   // A press that opened an editor is there for its words.
-  if (act === "press" && after.focus?.field && !before.focus?.field && !typedIn.has(ctl.sign)) {
+  if (act === "press" && !typedIn.has("drafts") && after.focus?.field && !before.focus?.field && !typedIn.has(ctl.sign)) {
     typedIn.add(ctl.sign);
     await field({ key: after.focus.key, name: `${ctl.name} → its editor`, sign: `${ctl.sign} → editor`, kind: "field", opened: ctl });
     return entry;
   }
+  if (typedIn.has("drafts")) return entry;
   if (act === "press" || undoable.length % 2) await undo(ctl, entry, undoable.length, stood);
   return entry;
 }
@@ -449,7 +460,7 @@ async function field(ctl) {
   await page.keyboard.press("Backspace");
   await wait(100);
   const cut = await call("field", ctl.key);
-  if (chosen.selected.trim() && cut && cut.value.includes(chosen.selected.trim())) say("selection-lost", { step: "delete the selection", was: chosen.selected, became: cut.value.slice(-60) });
+  if (chosen.selected && cut && cut.value.length >= chosen.value.length) say("selection-lost", { step: "delete the selection", was: chosen.selected, became: cut.value.slice(-60) });
   await page.keyboard.press(UNDO);
   await wait(200);
   const undone = await call("field", ctl.key);
@@ -487,7 +498,9 @@ async function drag(ctl, act, by = [90, 0]) {
   const spot = await call("reach", ctl.key, { sign: ctl.sign, name: ctl.name });
   if (spot.gone || spot.hidden) return;
   ctl.box = spot.box;
-  const { x, y } = spot;
+  const { y } = spot;
+  const x = spot.thumb || spot.x;
+  if (spot.thumb && spot.thumb > spot.box[0] + spot.box[2] / 2) by = [-by[0], by[1]];
   const entry = { key: ctl.key, name: ctl.name, sign: ctl.sign, kind: "drag", act, found: [] };
   const events = (await log()).length;
   const before = { focus: await call("focused") };
@@ -525,6 +538,39 @@ async function drag(ctl, act, by = [90, 0]) {
   report.acts.push(entry);
 }
 
+/** A draft's own round: open it, type, have the agent act as Save or Discard goes down, and
+ *  take each back. */
+async function drafts() {
+  for (let at = 0; at < 2; at++)
+    for (const [name, act] of [["Save", "press"], ["Save", "revise"], ["Discard", "press"], ["Discard", "reply"]]) {
+      const edit = (await call("list")).filter((c) => c.kind === "press" && /^(Edit|Resume)/.test(c.name) && c.tag === "button")[at];
+      if (!edit) return;
+      await one({ ...edit, name: `${edit.name} (round ${at})` }, act);
+      const opened = await call("focused");
+      if (!opened?.field) {
+        report.acts.push({ name: edit.name, act: "draft", skip: `no editor: focus on ${opened?.name}`, found: [] });
+        continue;
+      }
+      await page.keyboard.press("Control+End");
+      await page.keyboard.type(" north wind", { delay: 15 });
+      await wait(200);
+      const mark = (await call("list")).find((c) => c.kind === "press" && c.name.startsWith(name));
+      if (!mark) {
+        report.acts.push({ name, act: "draft", skip: "no such mark while it is edited", found: [] });
+        continue;
+      }
+      await one(mark, act);
+      await page.keyboard.press(UNDO);
+      await wait(500);
+      const now = await call("settled");
+      const entry = report.acts.at(-1);
+      entry.draft = { then: (await call("focused"))?.name ?? "body", holds: await page.evaluate(() => document.querySelector("main").innerText.includes("north wind")), field: (await call("focused"))?.field ?? false };
+      await page.keyboard.press("Escape");
+      await wait(300);
+      await start();
+    }
+}
+
 // ---------- the run ----------
 const DRAGS = { queue: [["#plot", [120, 0]]], "flat-hunt": [["canvas", [120, 40]]], letters: [["[role=slider]", [-140, 0]]], medicines: [["[role=slider]", [90, 0]]], rehearsal: [[".block:not(.plain)", [0, 70]], [".block.on", [80, 0]], [".sheet", [120, 0]]], "catch-up": [["lf-group", [-160, 0]]], "developer/deck": [["lf-group", [-160, 0]]] };
 const began = Date.now();
@@ -533,7 +579,11 @@ report.elements = await call("count");
 const tried = new Map();
 const done = new Set();
 const order = (c) => (c.kind === "field" ? 2 : /tab|deck|lf-btn|hand-over|send/.test(c.sign) ? 1 : 0);
-while (done.size < MAX && Date.now() - began < BUDGET) {
+if (args.includes("--drafts")) {
+  typedIn.add("drafts");
+  await drafts().catch((error) => report.acts.push({ name: "drafts", error: String(error).slice(0, 400), found: [] }));
+}
+while (!args.includes("--drafts") && done.size < MAX && Date.now() - began < BUDGET) {
   const all = (await call("list")).filter((c) => !ONLY || ONLY.test(`${c.name} ${c.sign}`));
   const ctl = all.filter((c) => !done.has(c.key) && (tried.get(c.sign) ?? 0) < PER).sort((a, b) => (tried.get(a.sign) ?? 0) - (tried.get(b.sign) ?? 0) || order(a) - order(b))[0];
   if (!ctl) break;
@@ -554,7 +604,7 @@ while (done.size < MAX && Date.now() - began < BUDGET) {
     await start();
   }
 }
-if (ROUTE !== "keys" && !(finger && !finger.holds) && !ONLY && !PLANT)
+if (!args.includes("--drafts") && ROUTE !== "keys" && !(finger && !finger.holds) && !ONLY && !PLANT)
   for (const [selector, by] of DRAGS[PAGE] ?? [])
     for (const act of ["drag", "drag-reply", "drag-revise"])
       try {

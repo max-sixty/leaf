@@ -1,0 +1,486 @@
+{
+ "page": "made-command-menu.firefox.mouse.desktop",
+ "route": "mouse",
+ "engine": "firefox",
+ "size": {
+  "width": 1440,
+  "height": 900
+ },
+ "elements": 209,
+ "frames": 0,
+ "holds": true,
+ "controls": 19,
+ "acts": [
+  {
+   "key": "#grouping-grouped",
+   "name": "Grouped",
+   "setting": "Order",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1122,
+   "frames": 65,
+   "watched": 143,
+   "read": 97,
+   "worst": 6,
+   "found": []
+  },
+  {
+   "key": "#grouping>button.lf-symbol-action:1",
+   "name": "Preview Grouped",
+   "setting": "Order",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 2009,
+   "frames": 93,
+   "watched": 148,
+   "read": 137,
+   "worst": 12,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      1113,
+      1321
+     ],
+     "from": 1398,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      704,
+      169,
+      384,
+      237.5
+     ],
+     "asked": true,
+     "share": 0.14,
+     "says": "something came to cover the preview",
+     "picture": "made-command-menu.firefox.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#grouping-flat",
+   "name": "One list",
+   "setting": "Order",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1171,
+   "frames": 61,
+   "watched": 144,
+   "read": 125,
+   "worst": 13,
+   "found": []
+  },
+  {
+   "key": "#grouping>button.lf-symbol-action:2",
+   "name": "Preview One list",
+   "setting": "Order",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 2117,
+   "frames": 84,
+   "watched": 143,
+   "read": 149,
+   "worst": 8,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      1184,
+      1423
+     ],
+     "from": 1502,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      704,
+      169,
+      384,
+      237.5
+     ],
+     "asked": true,
+     "share": 0.14,
+     "says": "something came to cover the preview",
+     "picture": "made-command-menu.firefox.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#shortcuts-shown",
+   "name": "Shown",
+   "setting": "Shortcuts",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1063,
+   "frames": 65,
+   "watched": 138,
+   "read": 88,
+   "worst": 7,
+   "found": []
+  },
+  {
+   "key": "#shortcuts>button.lf-symbol-action:1",
+   "name": "Preview Shown",
+   "setting": "Shortcuts",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 2229,
+   "frames": 98,
+   "watched": 143,
+   "read": 149,
+   "worst": 12,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      1281,
+      1483
+     ],
+     "from": 1617,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      704,
+      272,
+      384,
+      240
+     ],
+     "asked": true,
+     "share": 0.14,
+     "says": "something came to cover the preview",
+     "picture": "made-command-menu.firefox.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#shortcuts-hidden",
+   "name": "Hidden",
+   "setting": "Shortcuts",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1152,
+   "frames": 65,
+   "watched": 138,
+   "read": 91,
+   "worst": 8,
+   "found": []
+  },
+  {
+   "key": "#shortcuts>button.lf-symbol-action:2",
+   "name": "Preview Hidden",
+   "setting": "Shortcuts",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 2000,
+   "frames": 105,
+   "watched": 121,
+   "read": 138,
+   "worst": 6,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      1109,
+      1321
+     ],
+     "from": 1335,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      704,
+      272,
+      384,
+      240
+     ],
+     "asked": true,
+     "share": 0.14,
+     "says": "something came to cover the preview",
+     "picture": "made-command-menu.firefox.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#recent-0",
+   "name": "Off",
+   "setting": "Last used first",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1117,
+   "frames": 66,
+   "watched": 117,
+   "read": 99,
+   "worst": 10,
+   "found": []
+  },
+  {
+   "key": "#recent>button.lf-symbol-action:1",
+   "name": "Preview Off",
+   "setting": "Last used first",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 2693,
+   "frames": 127,
+   "watched": 123,
+   "read": 188,
+   "worst": 10,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      1605,
+      1833
+     ],
+     "from": 2059,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      704,
+      358,
+      384,
+      237.5
+     ],
+     "asked": true,
+     "share": 0.14,
+     "says": "something came to cover the preview",
+     "picture": "made-command-menu.firefox.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#recent-3",
+   "name": "Last 3",
+   "setting": "Last used first",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1134,
+   "frames": 66,
+   "watched": 117,
+   "read": 89,
+   "worst": 5,
+   "found": []
+  },
+  {
+   "key": "#recent>button.lf-symbol-action:2",
+   "name": "Preview Last 3",
+   "setting": "Last used first",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 2812,
+   "frames": 150,
+   "watched": 123,
+   "read": 249,
+   "worst": 7,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      1790,
+      2007
+     ],
+     "from": 2188,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      704,
+      358,
+      384,
+      237.5
+     ],
+     "asked": true,
+     "share": 0.14,
+     "says": "something came to cover the preview",
+     "picture": "made-command-menu.firefox.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#recent-5",
+   "name": "Last 5",
+   "setting": "Last used first",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1097,
+   "frames": 64,
+   "watched": 116,
+   "read": 114,
+   "worst": 14,
+   "found": []
+  },
+  {
+   "key": "#recent>button.lf-symbol-action:3",
+   "name": "Preview Last 5",
+   "setting": "Last used first",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 2727,
+   "frames": 120,
+   "watched": 123,
+   "read": 170,
+   "worst": 9,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      1664,
+      1921
+     ],
+     "from": 2100,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      704,
+      358,
+      384,
+      237.5
+     ],
+     "asked": true,
+     "share": 0.14,
+     "says": "something came to cover the preview",
+     "picture": "made-command-menu.firefox.mouse.desktop-000-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#rows",
+   "name": "Commands that fit: 8",
+   "setting": "Choices",
+   "tag": "input",
+   "type": "range",
+   "kind": "",
+   "layout": "rail",
+   "ms": 2164,
+   "frames": 128,
+   "watched": 116,
+   "read": 172,
+   "worst": 11,
+   "found": []
+  },
+  {
+   "key": "#opener",
+   "name": "Commands Ctrl+K",
+   "setting": "",
+   "tag": "button",
+   "type": "button",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1743,
+   "frames": 102,
+   "watched": 116,
+   "read": 136,
+   "worst": 9,
+   "found": [
+    {
+     "kind": "focus-elsewhere",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      886,
+      1061
+     ],
+     "from": 1111,
+     "until": null,
+     "to": "Type a command",
+     "had": "Commands that fit: 6",
+     "says": "focus went somewhere else",
+     "picture": "made-command-menu.firefox.mouse.desktop-001-focus-elsewhere.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#query",
+   "name": "Type a command",
+   "setting": "",
+   "tag": "input",
+   "type": "text",
+   "kind": "",
+   "layout": "rail",
+   "ms": 2010,
+   "frames": 118,
+   "watched": 135,
+   "read": 132,
+   "worst": 6,
+   "found": []
+  },
+  {
+   "key": "#menu>form:1>footer:1>button.lf-symbol-action:2",
+   "name": "Reset",
+   "setting": "",
+   "tag": "button",
+   "type": "reset",
+   "kind": "",
+   "layout": "rail",
+   "ms": 1775,
+   "frames": 103,
+   "watched": 88,
+   "read": 134,
+   "worst": 9,
+   "found": []
+  },
+  {
+   "key": "#menu>form:1>footer:1>button.lf-btn:1",
+   "name": "Build this menu",
+   "setting": "",
+   "tag": "button",
+   "type": "submit",
+   "kind": "submit",
+   "layout": "rail",
+   "ms": 1096,
+   "frames": 62,
+   "watched": 86,
+   "read": 169,
+   "worst": 8,
+   "found": []
+  }
+ ],
+ "seconds": 37.1,
+ "perControl": 1749
+}

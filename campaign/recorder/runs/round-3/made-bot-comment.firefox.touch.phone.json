@@ -1,0 +1,1210 @@
+{
+ "page": "made-bot-comment.firefox.touch.phone",
+ "route": "touch",
+ "engine": "firefox",
+ "size": {
+  "width": 390,
+  "height": 844
+ },
+ "elements": 231,
+ "frames": 0,
+ "holds": true,
+ "controls": 38,
+ "acts": [
+  {
+   "key": "#preset-fix",
+   "name": "Fix it Opens with something to do, and the failures fit on o",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "rail",
+   "ms": 621,
+   "frames": 34,
+   "watched": 175,
+   "read": 60,
+   "worst": 13,
+   "found": []
+  },
+  {
+   "key": "#bot-comment>form:1>fieldset:1>button.lf-symbol-action:2",
+   "name": "Preview Fix it",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 809,
+   "frames": 34,
+   "watched": 182,
+   "read": 72,
+   "worst": 13,
+   "found": [
+    {
+     "kind": "covers",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      4,
+      167
+     ],
+     "from": 468,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      6,
+      179,
+      378,
+      240
+     ],
+     "asked": true,
+     "mates": [],
+     "line": [],
+     "others": [
+      "Desktop",
+      "Phone",
+      "Light",
+      "Dark"
+     ],
+     "says": "something came to cover what the user was comparing",
+     "picture": "made-bot-comment.firefox.touch.phone-000-covers.jpg"
+    },
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      4,
+      167
+     ],
+     "from": 468,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      6,
+      179,
+      378,
+      240
+     ],
+     "asked": true,
+     "share": 0.21,
+     "says": "something came to cover the preview",
+     "picture": "made-bot-comment.firefox.touch.phone-001-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#preset-brief",
+   "name": "Brief The result, with the test names one click away",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "rail",
+   "ms": 677,
+   "frames": 35,
+   "watched": 178,
+   "read": 80,
+   "worst": 12,
+   "found": [
+    {
+     "kind": "dims",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      6,
+      171
+     ],
+     "from": 253,
+     "until": null,
+     "count": 2,
+     "to": 0.5,
+     "names": [
+      "Error output",
+      "Passed on retry"
+     ],
+     "through": true,
+     "box": [
+      194,
+      922.5,
+      165,
+      44
+     ],
+     "says": "settings dimmed",
+     "picture": "made-bot-comment.firefox.touch.phone-002-dims.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#bot-comment>form:1>fieldset:1>button.lf-symbol-action:4",
+   "name": "Preview Brief",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 791,
+   "frames": 35,
+   "watched": 167,
+   "read": 76,
+   "worst": 12,
+   "found": [
+    {
+     "kind": "covers",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      4,
+      168
+     ],
+     "from": 450,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      6,
+      179,
+      378,
+      240
+     ],
+     "asked": true,
+     "mates": [],
+     "line": [],
+     "others": [
+      "Desktop",
+      "Phone",
+      "Light",
+      "Dark"
+     ],
+     "says": "something came to cover what the user was comparing",
+     "picture": "made-bot-comment.firefox.touch.phone-000-covers.jpg"
+    },
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      4,
+      168
+     ],
+     "from": 450,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      6,
+      179,
+      378,
+      240
+     ],
+     "asked": true,
+     "share": 0.21,
+     "says": "something came to cover the preview",
+     "picture": "made-bot-comment.firefox.touch.phone-001-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#preset-report",
+   "name": "Full Everything from the run, all in view",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "rail",
+   "ms": 631,
+   "frames": 33,
+   "watched": 209,
+   "read": 57,
+   "worst": 9,
+   "found": []
+  },
+  {
+   "key": "#bot-comment>form:1>fieldset:1>button.lf-symbol-action:6",
+   "name": "Preview Full",
+   "setting": "Presets",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 789,
+   "frames": 36,
+   "watched": 212,
+   "read": 62,
+   "worst": 8,
+   "found": [
+    {
+     "kind": "covers",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      6,
+      169
+     ],
+     "from": 440,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      6,
+      179,
+      378,
+      240
+     ],
+     "asked": true,
+     "mates": [],
+     "line": [],
+     "others": [
+      "Desktop",
+      "Phone",
+      "Light",
+      "Dark"
+     ],
+     "says": "something came to cover what the user was comparing",
+     "picture": "made-bot-comment.firefox.touch.phone-000-covers.jpg"
+    },
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      6,
+      169
+     ],
+     "from": 440,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      6,
+      179,
+      378,
+      240
+     ],
+     "asked": true,
+     "share": 0.21,
+     "says": "something came to cover the preview",
+     "picture": "made-bot-comment.firefox.touch.phone-001-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#length-short",
+   "name": "Short",
+   "setting": "Length",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 675,
+   "frames": 36,
+   "watched": 206,
+   "read": 76,
+   "worst": 11,
+   "found": [
+    {
+     "kind": "dims",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      4,
+      171
+     ],
+     "from": 258,
+     "until": null,
+     "count": 3,
+     "to": 0.5,
+     "names": [
+      "Error output",
+      "Passed on retry",
+      "Results by suite"
+     ],
+     "through": true,
+     "box": [
+      194,
+      922.5,
+      165,
+      44
+     ],
+     "says": "settings dimmed",
+     "picture": "made-bot-comment.firefox.touch.phone-003-dims.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#set-length>button.lf-symbol-action:1",
+   "name": "Preview Short",
+   "setting": "Length",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 811,
+   "frames": 36,
+   "watched": 168,
+   "read": 85,
+   "worst": 14,
+   "found": [
+    {
+     "kind": "covers",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      4,
+      168
+     ],
+     "from": 448,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      6,
+      179,
+      378,
+      240
+     ],
+     "asked": true,
+     "mates": [],
+     "line": [],
+     "others": [
+      "Desktop",
+      "Phone",
+      "Light",
+      "Dark"
+     ],
+     "says": "something came to cover what the user was comparing",
+     "picture": "made-bot-comment.firefox.touch.phone-000-covers.jpg"
+    },
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      4,
+      168
+     ],
+     "from": 448,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      6,
+      179,
+      378,
+      240
+     ],
+     "asked": true,
+     "share": 0.21,
+     "says": "something came to cover the preview",
+     "picture": "made-bot-comment.firefox.touch.phone-001-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#length-medium",
+   "name": "Mid",
+   "setting": "Length",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 652,
+   "frames": 34,
+   "watched": 179,
+   "read": 60,
+   "worst": 10,
+   "found": []
+  },
+  {
+   "key": "#set-length>button.lf-symbol-action:2",
+   "name": "Preview Mid",
+   "setting": "Length",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 709,
+   "frames": 33,
+   "watched": 186,
+   "read": 46,
+   "worst": 8,
+   "found": [
+    {
+     "kind": "covers",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      3,
+      168
+     ],
+     "from": 398,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      6,
+      179,
+      378,
+      240
+     ],
+     "asked": true,
+     "mates": [],
+     "line": [],
+     "others": [
+      "Desktop",
+      "Phone",
+      "Light",
+      "Dark"
+     ],
+     "says": "something came to cover what the user was comparing",
+     "picture": "made-bot-comment.firefox.touch.phone-000-covers.jpg"
+    },
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      3,
+      168
+     ],
+     "from": 398,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      6,
+      179,
+      378,
+      240
+     ],
+     "asked": true,
+     "share": 0.21,
+     "says": "something came to cover the preview",
+     "picture": "made-bot-comment.firefox.touch.phone-001-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#length-long",
+   "name": "Long",
+   "setting": "Length",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 622,
+   "frames": 34,
+   "watched": 206,
+   "read": 55,
+   "worst": 9,
+   "found": []
+  },
+  {
+   "key": "#set-length>button.lf-symbol-action:3",
+   "name": "Preview Long",
+   "setting": "Length",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 707,
+   "frames": 34,
+   "watched": 212,
+   "read": 50,
+   "worst": 8,
+   "found": [
+    {
+     "kind": "covers",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      3,
+      166
+     ],
+     "from": 383,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      6,
+      179,
+      378,
+      240
+     ],
+     "asked": true,
+     "mates": [],
+     "line": [],
+     "others": [
+      "Desktop",
+      "Phone",
+      "Light",
+      "Dark"
+     ],
+     "says": "something came to cover what the user was comparing",
+     "picture": "made-bot-comment.firefox.touch.phone-000-covers.jpg"
+    },
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      3,
+      166
+     ],
+     "from": 383,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      6,
+      179,
+      378,
+      240
+     ],
+     "asked": true,
+     "share": 0.21,
+     "says": "something came to cover the preview",
+     "picture": "made-bot-comment.firefox.touch.phone-001-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#format-table",
+   "name": "Table",
+   "setting": "Results as",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 603,
+   "frames": 36,
+   "watched": 205,
+   "read": 74,
+   "worst": 13,
+   "found": []
+  },
+  {
+   "key": "#set-format>button.lf-symbol-action:1",
+   "name": "Preview Table",
+   "setting": "Results as",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 676,
+   "frames": 33,
+   "watched": 210,
+   "read": 59,
+   "worst": 8,
+   "found": [
+    {
+     "kind": "covers",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      3,
+      168
+     ],
+     "from": 354,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      6,
+      179,
+      378,
+      240
+     ],
+     "asked": true,
+     "mates": [],
+     "line": [],
+     "others": [
+      "Desktop",
+      "Phone",
+      "Light",
+      "Dark"
+     ],
+     "says": "something came to cover what the user was comparing",
+     "picture": "made-bot-comment.firefox.touch.phone-000-covers.jpg"
+    },
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      3,
+      168
+     ],
+     "from": 354,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      6,
+      179,
+      378,
+      240
+     ],
+     "asked": true,
+     "share": 0.21,
+     "says": "something came to cover the preview",
+     "picture": "made-bot-comment.firefox.touch.phone-001-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#format-sentences",
+   "name": "Sentences",
+   "setting": "Results as",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 601,
+   "frames": 34,
+   "watched": 223,
+   "read": 61,
+   "worst": 8,
+   "found": []
+  },
+  {
+   "key": "#set-format>button.lf-symbol-action:2",
+   "name": "Preview Sentences",
+   "setting": "Results as",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 659,
+   "frames": 33,
+   "watched": 183,
+   "read": 59,
+   "worst": 8,
+   "found": [
+    {
+     "kind": "covers",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      3,
+      166
+     ],
+     "from": 337,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      6,
+      179,
+      378,
+      240
+     ],
+     "asked": true,
+     "mates": [],
+     "line": [],
+     "others": [
+      "Desktop",
+      "Phone",
+      "Light",
+      "Dark"
+     ],
+     "says": "something came to cover what the user was comparing",
+     "picture": "made-bot-comment.firefox.touch.phone-000-covers.jpg"
+    },
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      3,
+      166
+     ],
+     "from": 337,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      6,
+      179,
+      378,
+      240
+     ],
+     "asked": true,
+     "share": 0.21,
+     "says": "something came to cover the preview",
+     "picture": "made-bot-comment.firefox.touch.phone-001-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#opening-count",
+   "name": "Count",
+   "setting": "Opens with",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 646,
+   "frames": 35,
+   "watched": 178,
+   "read": 46,
+   "worst": 7,
+   "found": []
+  },
+  {
+   "key": "#set-opening>button.lf-symbol-action:1",
+   "name": "Preview Count",
+   "setting": "Opens with",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 796,
+   "frames": 34,
+   "watched": 187,
+   "read": 67,
+   "worst": 8,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      3,
+      166
+     ],
+     "from": 471,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      6,
+      278,
+      378,
+      141
+     ],
+     "asked": true,
+     "share": 0.21,
+     "says": "something came to cover the preview",
+     "picture": "made-bot-comment.firefox.touch.phone-001-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#opening-merge",
+   "name": "Can it merge",
+   "setting": "Opens with",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 636,
+   "frames": 33,
+   "watched": 179,
+   "read": 67,
+   "worst": 11,
+   "found": []
+  },
+  {
+   "key": "#set-opening>button.lf-symbol-action:2",
+   "name": "Preview Can it merge",
+   "setting": "Opens with",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 773,
+   "frames": 35,
+   "watched": 188,
+   "read": 68,
+   "worst": 12,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      3,
+      165
+     ],
+     "from": 442,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      6,
+      278,
+      378,
+      141
+     ],
+     "asked": true,
+     "share": 0.21,
+     "says": "something came to cover the preview",
+     "picture": "made-bot-comment.firefox.touch.phone-001-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#opening-fix",
+   "name": "First fix",
+   "setting": "Opens with",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 583,
+   "frames": 34,
+   "watched": 179,
+   "read": 56,
+   "worst": 8,
+   "found": []
+  },
+  {
+   "key": "#set-opening>button.lf-symbol-action:3",
+   "name": "Preview First fix",
+   "setting": "Opens with",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 777,
+   "frames": 34,
+   "watched": 188,
+   "read": 55,
+   "worst": 8,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      5,
+      169
+     ],
+     "from": 463,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      6,
+      278,
+      378,
+      141
+     ],
+     "asked": true,
+     "share": 0.21,
+     "says": "something came to cover the preview",
+     "picture": "made-bot-comment.firefox.touch.phone-001-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#opening-author",
+   "name": "Author",
+   "setting": "Opens with",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 613,
+   "frames": 34,
+   "watched": 180,
+   "read": 62,
+   "worst": 9,
+   "found": []
+  },
+  {
+   "key": "#set-opening>button.lf-symbol-action:4",
+   "name": "Preview Author",
+   "setting": "Opens with",
+   "tag": "button",
+   "type": "button",
+   "kind": "info",
+   "layout": "rail",
+   "ms": 797,
+   "frames": 36,
+   "watched": 189,
+   "read": 74,
+   "worst": 11,
+   "found": [
+    {
+     "kind": "covers-preview",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      5,
+      168
+     ],
+     "from": 467,
+     "until": null,
+     "by": "",
+     "face": "lf-ui lf-playground-pictures",
+     "box": [
+      6,
+      278,
+      378,
+      141
+     ],
+     "asked": true,
+     "share": 0.21,
+     "says": "something came to cover the preview",
+     "picture": "made-bot-comment.firefox.touch.phone-001-covers-preview.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#folds-failures",
+   "name": "Failing tests",
+   "setting": "Folded away",
+   "tag": "label",
+   "type": "checkbox",
+   "kind": "",
+   "layout": "rail",
+   "ms": 671,
+   "frames": 34,
+   "watched": 181,
+   "read": 62,
+   "worst": 11,
+   "found": []
+  },
+  {
+   "key": "#folds-errors",
+   "name": "Error output",
+   "setting": "Folded away",
+   "tag": "label",
+   "type": "checkbox",
+   "kind": "",
+   "layout": "rail",
+   "ms": 628,
+   "frames": 33,
+   "watched": 182,
+   "read": 77,
+   "worst": 14,
+   "found": []
+  },
+  {
+   "key": "#folds-retries",
+   "name": "Passed on retry",
+   "setting": "Folded away",
+   "tag": "label",
+   "type": "checkbox",
+   "kind": "",
+   "layout": "rail",
+   "ms": 621,
+   "frames": 33,
+   "watched": 182,
+   "read": 66,
+   "worst": 13,
+   "found": []
+  },
+  {
+   "key": "#folds-suites",
+   "name": "Results by suite",
+   "setting": "Folded away",
+   "tag": "label",
+   "type": "checkbox",
+   "kind": "",
+   "layout": "rail",
+   "ms": 652,
+   "frames": 35,
+   "watched": 182,
+   "read": 98,
+   "worst": 24,
+   "found": []
+  },
+  {
+   "key": "#screen-desktop",
+   "name": "Desktop",
+   "setting": "Screen",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 577,
+   "frames": 34,
+   "watched": 181,
+   "read": 54,
+   "worst": 11,
+   "found": []
+  },
+  {
+   "key": "#screen-phone",
+   "name": "Phone",
+   "setting": "Screen",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 597,
+   "frames": 32,
+   "watched": 181,
+   "read": 73,
+   "worst": 12,
+   "found": []
+  },
+  {
+   "key": "#theme-light",
+   "name": "Light",
+   "setting": "GitHub theme",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 561,
+   "frames": 33,
+   "watched": 181,
+   "read": 65,
+   "worst": 9,
+   "found": []
+  },
+  {
+   "key": "#theme-dark",
+   "name": "Dark",
+   "setting": "GitHub theme",
+   "tag": "label",
+   "type": "radio",
+   "kind": "",
+   "layout": "rail",
+   "ms": 608,
+   "frames": 34,
+   "watched": 181,
+   "read": 80,
+   "worst": 17,
+   "found": []
+  },
+  {
+   "key": "#part-failures>summary:1",
+   "name": "3 failing tests",
+   "setting": "",
+   "tag": "summary",
+   "type": "",
+   "kind": "",
+   "layout": "rail",
+   "ms": 796,
+   "frames": 35,
+   "watched": 181,
+   "read": 106,
+   "worst": 21,
+   "found": []
+  },
+  {
+   "key": "#part-errors>summary:1",
+   "name": "Error output",
+   "setting": "",
+   "tag": "summary",
+   "type": "",
+   "kind": "",
+   "layout": "rail",
+   "ms": 802,
+   "frames": 35,
+   "watched": 181,
+   "read": 62,
+   "worst": 13,
+   "found": []
+  },
+  {
+   "key": "#part-retries>summary:1",
+   "name": "2 tests passed on retry",
+   "setting": "",
+   "tag": "summary",
+   "type": "",
+   "kind": "",
+   "layout": "rail",
+   "ms": 787,
+   "frames": 35,
+   "watched": 181,
+   "read": 66,
+   "worst": 11,
+   "found": []
+  },
+  {
+   "key": "#part-suites>summary:1",
+   "name": "Results by suite",
+   "setting": "",
+   "tag": "summary",
+   "type": "",
+   "kind": "",
+   "layout": "rail",
+   "ms": 766,
+   "frames": 34,
+   "watched": 181,
+   "read": 59,
+   "worst": 10,
+   "found": []
+  },
+  {
+   "key": "#bot-comment>form:1>footer:1>button.lf-symbol-action:2",
+   "name": "Reset",
+   "setting": "",
+   "tag": "button",
+   "type": "reset",
+   "kind": "",
+   "layout": "rail",
+   "ms": 602,
+   "frames": 32,
+   "watched": 182,
+   "read": 127,
+   "worst": 11,
+   "found": [
+    {
+     "kind": "dims",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      3,
+      167
+     ],
+     "from": 229,
+     "until": null,
+     "count": 1,
+     "to": 0.5,
+     "names": [
+      "Results by suite"
+     ],
+     "through": true,
+     "box": [
+      194,
+      666,
+      165,
+      44
+     ],
+     "says": "settings dimmed",
+     "picture": "made-bot-comment.firefox.touch.phone-004-dims.jpg"
+    },
+    {
+     "kind": "focus-lost",
+     "sure": true,
+     "phase": "after",
+     "press": [
+      3,
+      167
+     ],
+     "from": 229,
+     "until": null,
+     "had": "Results by suite",
+     "says": "focus went to nothing",
+     "picture": "made-bot-comment.firefox.touch.phone-005-focus-lost.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#bot-comment>form:1>footer:1>button.lf-btn:1",
+   "name": "Send this format",
+   "setting": "",
+   "tag": "button",
+   "type": "submit",
+   "kind": "submit",
+   "layout": "rail",
+   "ms": 662,
+   "frames": 35,
+   "watched": 176,
+   "read": 208,
+   "worst": 18,
+   "found": []
+  }
+ ],
+ "seconds": 31.5,
+ "perControl": 684
+}

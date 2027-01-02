@@ -24,7 +24,10 @@ import {
 import { pointAt } from "../../readings/segment-text.js";
 import { sentenceUnits, textUnits } from "../../shared/text-alignment.js";
 import { excerptWords } from "../../shared/text-format.js";
-import { anchorForSelection, anchoringIsReady } from "../../readings/anchor-resolution.js";
+import {
+  anchorForSelection,
+  anchoringIsReady,
+} from "../../readings/anchor-resolution.js";
 import { takesLetters } from "../../dom/focus-targets.js";
 import { focused } from "../../dom/focus.js";
 import { createStateAtom, readAtom, type AtomRead } from "../../base/state-atom.js";

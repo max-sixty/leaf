@@ -1228,6 +1228,7 @@ describe("source/runtime-styles (stylesheets, faces, marks, delivery markers, an
           "data-code",
           "data-final-focus",
           "data-line-type",
+          "rr-block",
           "task-list-item-checkbox",
         ]);
         const allMarks: Array<readonly [where: string, kind: string, name: string]> =

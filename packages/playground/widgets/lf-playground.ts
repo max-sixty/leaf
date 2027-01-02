@@ -80,10 +80,13 @@ import {
 } from "/widgets/lf-sample.js";
 import {
   type Appearance,
-  differs,
-  framePreviews,
+  type Look,
+  changesBetween,
+  lookAt,
+  matchPage,
   openPages,
-  picturesRoom,
+  picturable,
+  show,
 } from "./pictures.js";
 
 type Json = Schema.Json;
@@ -382,8 +385,6 @@ const fieldsIn = (host: Element) => {
 
 const FormArgs = Schema.Struct({
   interactive: Schema.Boolean,
-  /** Whether a setting would take an ⓘ where its pictures can open (`partsOf`, `plain`). */
-  infos: Schema.Boolean,
   /** The author's nodes, so a revision is read and filled again. */
   children: Schema.Any,
   mine: Settings,
@@ -393,12 +394,10 @@ const FormArgs = Schema.Struct({
   sampleFocused: Schema.Boolean,
   sent: Schema.NullOr(Values),
   delivered: Schema.Boolean,
-  /** What each option of the setting whose ⓘ the user aims at sets, as form data. */
-  outcomes: Schema.NullOr(Schema.Array(Schema.String)),
-  /** Index of the option whose picture shows, or -1 for none. */
-  pointed: Schema.Number,
-  /** Index of the currently selected option, or -1 if none of them is selected. */
-  selectedAt: Schema.Number,
+  /** What each option that may take an ⓘ sets, as form data. */
+  options: Schema.Array(Schema.String),
+  /** The one whose ⓘ the user aims at. */
+  pointed: Schema.NullOr(Schema.String),
   aimed: Values,
 });
 type FormArgs = typeof FormArgs.Type;
@@ -573,7 +572,9 @@ const reading = (
           sent: controls[0]!.form === sent,
           disabled: !controls.some(enabled),
         }));
-        last = valuesOf(fields);
+        const now = valuesOf(fields);
+        if (loaded && !same(now, last)) recheck();
+        last = now;
         // What the user sets before the page's scripts have run is read as the page's.
         owed ||= by !== "script";
         say();
@@ -625,8 +626,7 @@ const reading = (
         if (!moved.length) return;
         const before = values();
         telling = true;
-        const heard = moved.filter((control) => !unpicked(control));
-        for (const control of heard.length ? heard : moved) tellSet(control);
+        hear(moved);
         telling = false;
         answered(before);
       };
@@ -644,109 +644,122 @@ const reading = (
         answering = true;
       };
 
-      // How many pictures can open, measured as the page loads, runs its scripts and is
-      // revised, and again where a picture found no room. It copies the whole page, so
-      // only a playground that would draw an ⓘ measures.
-      const measure = () => {
-        if (args.infos)
-          send(Message.MeasuredRoom({ room: picturesRoom(authoredPage(get), host) }));
+      // Two copies of the page, one as it stands and one to set each option in. They open
+      // once, as a page may take seconds to start, and wait hidden, where the browser
+      // draws nothing for them, until the user is on an ⓘ or the settings change.
+      let open: Promise<HTMLElement[]> | null = null;
+      // Work on them has a number, and stops once any later work begins.
+      let turn = 0;
+      const start = () => {
+        clearTimeout(due);
+        now = null;
+        return ++turn;
       };
-      // Open iframe copies for the hovered setting, reused when moving across its options.
-      let open: {
-        frames: HTMLElement[];
-        copies: HTMLElement[];
-        live: HTMLElement | null;
-        room: { inner: number | null };
-      } | null = null;
-      const show = (pointed: number) => {
-        if (!open || pointed < 0) return;
-        const { frames, copies, live, room } = open;
-        try {
-          const base =
-            args.selectedAt >= 0 ? copies[args.selectedAt] : (live ?? undefined);
-          const shows = framePreviews(
-            [frames[pointed]!],
-            [copies[pointed]!],
-            pointed === args.selectedAt || !base ? copies : [base, copies[pointed]!],
-            room,
+      let due = 0;
+      // How the preview stands, for one piece of work.
+      let now: Look | null = null;
+      // Whether the options are yet to be tried against the page as it stands.
+      let untried = true;
+      const frames = () => [
+        ...host.querySelectorAll<HTMLElement>(".lf-playground-picture"),
+      ];
+      const hide = (hidden: boolean) => {
+        for (const frame of frames())
+          if (frame.hidden !== hidden) frame.hidden = hidden;
+      };
+      const setIn = (copy: HTMLElement, ...steps: readonly Values[]) => {
+        const fields = fieldsIn(copy);
+        for (const next of steps)
+          hear(
+            [...fields].flatMap(([name, all]) =>
+              name in next ? write(all, next[name]!) : [],
+            ),
           );
-          if (shows) {
-            send(Message.Pictured({ state: "shown" }));
+        const { attributes, properties } = appearanceOf(
+          kindsIn(fields),
+          Object.fromEntries([...fields].map(([name, all]) => [name, read(all)])),
+        );
+        for (const [name, value] of Object.entries(attributes))
+          setAttrIfChanged(copy, name, value);
+        for (const [name, value] of Object.entries(properties))
+          if (copy.style.getPropertyValue(name) !== value)
+            copy.style.setProperty(name, value);
+        // A script may draw from those attributes, as it hears that Leaf has drawn the
+        // page.
+        copy.ownerDocument.dispatchEvent(new Event("lf-page-interface"));
+      };
+      // Sets a copy as the page stands, twice since a script may answer one setting by
+      // changing another.
+      const settle = (copy: HTMLElement) => {
+        matchPage(copy.ownerDocument.documentElement, host);
+        setIn(copy, values(), values());
+      };
+      // What setting `query` would change, or null once later work has begun.
+      const impactOf = async (query: string, mine: number) => {
+        open ??= openPages(authoredPage(get), host, frames());
+        const [still, copy] = (await open) as [HTMLElement, HTMLElement];
+        if (mine !== turn) return null;
+        hide(false);
+        if (!now) settle(still);
+        settle(copy);
+        // The page's observers hear of each before the next.
+        await null;
+        if (mine !== turn) return null;
+        setIn(copy, settingsOf(query, kindsIn(fieldsIn(copy))));
+        // A script may draw in the next frame.
+        await new Promise((next) => nextFrame(() => setTimeout(next)));
+        if (mine !== turn) return null;
+        now ??= lookAt(still);
+        const looks = [now, lookAt(copy)] as const;
+        return { looks, changes: changesBetween(...looks) };
+      };
+      const picture = async (query: string) => {
+        const impact = await impactOf(query, start());
+        if (!impact) return;
+        if (impact.changes.length) show(frames(), impact.looks, impact.changes);
+        send(Message.Pictured({ option: impact.changes.length ? query : null }));
+      };
+      const findImpacts = async () => {
+        const mine = start();
+        const changing: string[] = [];
+        for (const query of args.options) {
+          const impact = await impactOf(query, mine);
+          if (!impact) return;
+          if (impact.changes.length) changing.push(query);
+        }
+        untried = false;
+        hide(true);
+        send(Message.Checked({ changing }));
+      };
+      const failed = (error: unknown) => {
+        reportError(error);
+        send(Message.Checked({ changing: [] }));
+      };
+      // Waits for a pause, as the form may be changing under a drag or as the user types.
+      const recheck = (revised = false) => {
+        if (revised) open = null;
+        untried = true;
+        start();
+        if (!args.options.length) return;
+        due = window.setTimeout(() => {
+          const able = picturable(authoredPage(get), host);
+          if (able && frames().length) {
+            (args.pointed ? picture(args.pointed) : findImpacts()).catch(failed);
             return;
           }
-          const sameAll = pointed === args.selectedAt || !differs(copies);
+          // The frames come and go with the ⓘs.
           open = null;
-          send(Message.Pictured({ state: sameAll ? "same" : "empty" }));
-        } catch (error) {
-          reportError(error);
-          open = null;
-          send(Message.Pictured({ state: "same" }));
-        }
+          send(Message.Checked({ changing: able ? [] : null }));
+          if (able) recheck();
+        }, 400);
       };
-      // Pictures the preview with each of `outcomes` set, plus a live-settings copy when
-      // no option of the setting is currently selected.
-      const picture = async (outcomes: readonly string[]) => {
-        open = null;
-        const frames = [
-          ...host.querySelectorAll<HTMLElement>(".lf-playground-picture"),
-        ];
-        const liveBox = host.querySelector<HTMLElement>(".lf-playground-live");
-        const pages = await openPages(
-          authoredPage(get),
-          host,
-          liveBox ? [...frames, liveBox] : frames,
-        );
-        // The user may have gone on to another setting.
-        if (!frames.every(({ isConnected }) => isConnected)) return;
-        const copies = pages.slice(0, frames.length);
-        const live = liveBox ? (pages[frames.length] ?? null) : null;
-        const currentValues = values();
-        for (const [at, copy] of pages.entries()) {
-          const fields = fieldsIn(copy);
-          const kinds = [...fields].map(([name, all]) => ({
-            name,
-            kind: kindOf(all),
-            options: optionsIn(all),
-          }));
-          // Apply the current values first, twice since a script may answer one setting by
-          // changing another, so that the option moves only what selecting it would.
-          const steps =
-            at < outcomes.length
-              ? [currentValues, currentValues, settingsOf(outcomes[at]!, kinds)]
-              : [currentValues, currentValues];
-          for (const next of steps)
-            tell(
-              [...fields].flatMap(([name, all]) =>
-                name in next ? write(all, next[name]!) : [],
-              ),
-            );
-          const { attributes, properties } = appearanceOf(
-            kinds,
-            Object.fromEntries([...fields].map(([name, all]) => [name, read(all)])),
-          );
-          for (const [name, value] of Object.entries(attributes))
-            copy.setAttribute(name, value);
-          for (const [name, value] of Object.entries(properties))
-            copy.style.setProperty(name, value);
-          // A script may draw from those attributes, as it hears that Leaf has drawn the
-          // page or in an observer, which hears of them before the next line.
-          copy.ownerDocument.dispatchEvent(new Event("lf-page-interface"));
-        }
-        await null;
-        if (!frames.every(({ isConnected }) => isConnected)) return;
-        if (!copies.length) {
-          measure();
-          send(Message.Pictured({ state: "same" }));
-          return;
-        }
-        open = { frames, copies, live, room: { inner: null } };
-        show(args.pointed);
-      };
+      yield* Effect.addFinalizer(() => Effect.sync(start));
 
       let shown = args.mine;
       fill();
       report("page");
-      measure();
+      if (args.options.length && picturable(authoredPage(get), host))
+        send(Message.Checked({ changing: [] }));
       if (args.interactive) {
         const signal = yield* Effect.abortSignal;
         const on = <K extends string>(
@@ -1016,7 +1029,7 @@ const reading = (
           );
           replayed();
           report("script");
-          measure();
+          recheck();
           check(host);
         };
         on(document, ["lf-page-interface"], () => queueMicrotask(ran));
@@ -1034,14 +1047,10 @@ const reading = (
       yield* Stream.runForEach(changes, (next) =>
         Effect.sync(() => {
           const redrawn = next.children !== args.children;
-          const remeasure = redrawn || next.infos !== args.infos;
           const sentMoved =
             !same(next.sent, args.sent) || next.delivered !== args.delivered;
-          const aimed = !same(next.outcomes, args.outcomes) && next.outcomes;
+          const aimed = next.pointed !== args.pointed;
           const previewed = !same(next.aimed, args.aimed);
-          const flipped =
-            !aimed && next.pointed !== args.pointed && next.outcomes !== null;
-          if (!next.outcomes) open = null;
           args = next;
           if (previewed) say();
           if (onceUnaimed && !Object.keys(next.aimed).length) {
@@ -1049,15 +1058,14 @@ const reading = (
             onceUnaimed = null;
           }
           if (redrawn || sentMoved) markSent();
-          if (remeasure) measure();
-          if (aimed) {
-            open = null;
-            void picture(aimed).catch((error: unknown) => {
-              // Such as a canvas that holds another site's picture, which can't be read.
-              reportError(error);
-              if (same(args.outcomes, aimed)) send(Message.Pictured({ state: "same" }));
-            });
-          } else if (flipped) show(next.pointed);
+          if (redrawn && loaded) recheck(true);
+          if (aimed && args.pointed) {
+            picture(args.pointed).catch(failed);
+          } else if (aimed) {
+            start();
+            hide(true);
+            if (untried) recheck();
+          }
           if (!redrawn && (next.seen !== count || same(next.mine, shown))) return;
           const writing = document.activeElement;
           const caret =
@@ -1095,7 +1103,20 @@ const reading = (
   );
 
 const unpicked = (control: Control) =>
-  control instanceof HTMLInputElement && control.type === "radio" && !control.checked;
+  control.type === "radio" && !(control as HTMLInputElement).checked;
+
+// Has the page's scripts hear what moved, as `tell` says.
+const hear = (moved: readonly Control[]) => {
+  const heard = moved.filter((control) => !unpicked(control));
+  for (const control of heard.length ? heard : moved) tellSet(control);
+};
+
+const kindsIn = (fields: ReadonlyMap<string, readonly Control[]>) =>
+  [...fields].map(([name, all]) => ({
+    name,
+    kind: kindOf(all),
+    options: optionsIn(all),
+  }));
 
 const labelOn = (button: HTMLButtonElement) =>
   (button.ariaLabel || button.innerText || button.value).replace(/\s+/g, " ").trim();
@@ -1145,11 +1166,7 @@ function check(host: HTMLElement) {
         `<output for="${key}"> stands in an <output name>, which is sent, and names a field of a view form, which isn't`,
       );
   }
-  const known = [...fields].map(([name, all]) => ({
-    name,
-    kind: kindOf(all),
-    options: optionsIn(all),
-  }));
+  const known = kindsIn(fields);
   for (const preset of document.querySelectorAll<HTMLButtonElement>(
     `button[commandfor="${CSS.escape(host.id)}"][command="--set"]`,
   )) {
@@ -1464,8 +1481,6 @@ const Buttons = Schema.Array(
   Schema.Struct({ says: Schema.String, value: Schema.String, shut: Schema.Boolean }),
 );
 
-const PictureState = Schema.Literals(["shown", "empty", "same"]);
-
 export const PlaygroundMessage = UiSchema.TaggedEnum({
   /** `by` is whose what has moved is: the user's, a script's that worked it out from what is
    *  theirs, which was then `over`, or the page's own. The user set `hand` themselves,
@@ -1490,15 +1505,17 @@ export const PlaygroundMessage = UiSchema.TaggedEnum({
   LeftPreset: { query: Schema.String },
   StoppedAiming: {},
   AimedOption: { option: Schema.NullOr(Schema.String) },
-  LeftSetting: {},
-  /** The pointer or the keys reached an option's ⓘ, or left it. */
-  AimedInfo: { tip: Schema.NullOr(Tip) },
+  /** The pointer or the keys reached an option's ⓘ, or left it, the pointer for the option
+   *  around it (`near`). */
+  AimedInfo: { tip: Schema.NullOr(Tip), near: Schema.NullOr(Schema.String) },
   /** A press on an ⓘ, which keeps its picture open, or closes the one it kept. */
   PressedInfo: { tip: Tip },
   PutAway: { below: Schema.Number },
-  /** Outcome of framing the setting aimed at: shown, no diff for this choice, or none at all. */
-  Pictured: { state: PictureState },
-  MeasuredRoom: { room: Schema.Number },
+  /** The option whose picture is drawn, as form data. */
+  Pictured: { option: Schema.NullOr(Schema.String) },
+  /** Which options would change what the preview shows, as form data, or null where no
+   *  copy of the page can say. */
+  Checked: { changing: Schema.NullOr(Schema.Array(Schema.String)) },
   /** Enter in a field submits by the first button. `spoken` is what each `<output name>`
    *  said. */
   Submitted: {
@@ -1533,18 +1550,16 @@ const Model = Schema.Struct({
   aimed: Schema.NullOr(Schema.String),
   shown: Schema.Boolean,
   near: Schema.NullOr(Schema.String),
-  /** The ⓘ whose frames are open, and how its picture stands: while the pointer or the
-   *  keys are on it (`aimed`), kept by a press (`pinned`), hidden once they left it but
-   *  kept for the setting's next ⓘ while they are on its options (`left`), or put away by
-   *  Escape, a press elsewhere or a second press of the ⓘ that kept it while they are
-   *  still on it (`away`). */
+  /** The ⓘ the user is on, and how its picture stands: while the pointer or the keys are
+   *  on it (`aimed`), kept by a press (`pinned`), or put away by Escape, a press elsewhere
+   *  or a second press of the ⓘ that kept it while they are still on it (`away`). */
   tip: Schema.NullOr(Tip),
-  held: Schema.Literals(["aimed", "pinned", "left", "away"]),
-  /** Outcome of picturing the setting aimed at, once drawn. */
-  pictured: Schema.NullOr(PictureState),
+  held: Schema.Literals(["aimed", "pinned", "away"]),
+  /** The option whose picture is drawn. */
+  pictured: Schema.NullOr(Schema.String),
   heldBack: Schema.NullOr(HeldBack),
-  /** How many pictures of the preview can open at once, or null until it is measured. */
-  room: Schema.NullOr(Schema.Number),
+  /** The options that take an ⓘ (`Checked`). */
+  changing: Schema.NullOr(Schema.Array(Schema.String)),
   deck: Schema.NullOr(Schema.Struct({ height: Schema.Number, foot: Schema.Number })),
   sampleFocused: Schema.Boolean,
 });
@@ -1651,23 +1666,6 @@ const record = ($: Step) => {
   );
 };
 
-/** The picture of `tip`'s option, over what stood. Frames stay open across the options of
- *  one setting, and so does "same" where nothing in the setting differs; "empty" goes, so
- *  that the next option tries again. */
-const opening = (model: Model, tip: typeof Tip.Type, held: Model["held"]) => ({
-  tip,
-  held,
-  pictured:
-    tip.setting === model.tip?.setting &&
-    (model.pictured === "shown" || model.pictured === "same")
-      ? model.pictured
-      : null,
-});
-
-/** Closes the frames kept for the next ⓘ of a setting whose ⓘ was left. */
-const letGo = ({ held }: Model) =>
-  held === "left" ? { tip: null, pictured: null } : {};
-
 /** Whether the picture of the ⓘ stands. */
 const stands = (held: Model["held"]) => held === "aimed" || held === "pinned";
 
@@ -1761,8 +1759,7 @@ export const Playground = Html.component({
     putAway: {
       provider: OpenTooltips,
       optional: true,
-      report: ({ tip, pictured, held }) =>
-        (stands(held) && pictured === "shown" && tip?.turn) || 0,
+      report: ({ tip, held }) => (stands(held) && tip?.turn) || 0,
       onChange: (below) => Message.PutAway({ below }),
     },
   },
@@ -1785,10 +1782,10 @@ export const Playground = Html.component({
       shown: false,
       near: null,
       tip: null,
-      held: "left",
+      held: "aimed",
       pictured: null,
       heldBack: null,
-      room: null,
+      changing: null,
       deck: null,
     };
   },
@@ -1831,8 +1828,7 @@ export const Playground = Html.component({
       };
       if (by === "script") return { ...model, mine };
       if (same(mine, model.mine)) return model;
-      // The kept frames hold the values the user has now changed.
-      return set($, { ...model, ...letGo(model) }, mine, acting);
+      return set($, model, mine, acting);
     },
     Paused: ($) => {
       const { props, model } = $;
@@ -1903,37 +1899,36 @@ export const Playground = Html.component({
     LeftPreset: ($, { query }) =>
       $.model.aimed === query ? $.evolve({ aimed: null, shown: false }) : $,
     StoppedAiming: ($) => $.evolve({ shown: false }),
-    // Leaving the setting whose ⓘ was left closes its frames.
-    AimedOption: ($, { option }) =>
-      $.evolve({ near: option, ...(!option && letGo($.model)) }),
-    LeftSetting: ($) => $.evolve(letGo($.model)),
+    AimedOption: ($, { option }) => $.evolve({ near: option }),
     // A picture that a press keeps stays until Escape or a press elsewhere, though the
     // pointer crosses another ⓘ on its way. One put away stays so while the user is still
     // on its ⓘ.
-    AimedInfo: ($, { tip }) => {
-      const { held } = $.model;
-      if (held === "pinned") return $;
-      if (!tip) return $.evolve({ held: "left" });
-      if (tip.option === $.model.tip?.option && held === "away") return $;
-      return $.evolve({ ...opening($.model, tip, "aimed"), near: null });
+    AimedInfo: ($, { tip, near }) => {
+      const { held, tip: last } = $.model;
+      if (last && held === "pinned") return $;
+      if (!tip) return $.evolve({ tip, pictured: null, ...(near && { near }) });
+      if (tip.option === last?.option && held === "away") return $;
+      return $.evolve({ tip, held: "aimed", near });
     },
     // A press keeps the picture open, and a second on the same ⓘ closes it.
-    PressedInfo: ($, { tip }) =>
-      $.evolve(
-        $.model.held === "pinned" && tip.option === $.model.tip?.option
-          ? { held: "away" }
-          : opening($.model, tip, "pinned"),
-      ),
+    PressedInfo: ($, { tip }) => {
+      const { held, tip: last } = $.model;
+      return tip.option === last?.option && held === "pinned"
+        ? $.evolve({ held: "away" })
+        : $.evolve({ tip, held: "pinned" });
+    },
     // One a press kept may be far from the pointer, so it closes.
     PutAway: ($, { below }) => {
       const { tip, held } = $.model;
       if (!tip || !stands(held) || tip.turn >= below) return $;
       return held === "pinned"
-        ? $.evolve({ tip: null, held: "left", pictured: null })
+        ? $.evolve({ tip: null, pictured: null })
         : $.evolve({ held: "away" });
     },
-    Pictured: ($, { state }) => $.evolve({ pictured: state }),
-    MeasuredRoom: ($, { room }) => $.evolve({ room }),
+    Pictured: ($, { option }) =>
+      $.evolve({ pictured: option, ...(option === null && { tip: null }) }),
+    Checked: ($, { changing }) =>
+      same(changing, $.model.changing) ? $ : $.evolve({ changing }),
     WasReset: ($, { form }) => {
       const { props, model } = $;
       const starts = Object.fromEntries(
@@ -2115,38 +2110,40 @@ export const Playground = Html.component({
 
     const selectedIn = (options: Options, held = values) =>
       options.findIndex(({ query }) => holds(held, settingsOf(query, model.fields)));
-    // The option whose ⓘ the user aims at, its setting, and its picture, which shows the
-    // preview with that option set. The others' wait behind it, so moving to one keeps
-    // the open frames.
-    const { tip, pictured } = model;
+    const { tip, pictured, changing } = model;
     const setting = [...settings.keys()].find(({ key }) => key === tip?.setting);
-    const options = (setting && settings.get(setting)) ?? [];
-    const pointed = options.findIndex(({ node }) => node.key === tip?.option);
-    const selectedAt = selectedIn(options);
-    const drawPictures = () =>
-      h.div
-        .class("lf-ui lf-playground-pictures")
-        .attr("data-lf-runtime", "")
-        .attr("aria-hidden", "true")
-        .attr(
-          "data-lf-playground-drawn",
-          pictured === "shown" && stands(model.held) ? "" : undefined,
-        )
-        .popover("manual", true)
-        .children([
-          ...options.map(({ node }) =>
-            h.div
-              .key(node.key)
-              .class("lf-playground-outcome")
-              .attr("data-lf-pointed", node.key === tip?.option ? "" : undefined)
-              .children(h.div.class("lf-playground-picture")),
-          ),
-          selectedAt < 0 && h.div.key("live").class("lf-playground-live"),
-        ]);
+    const option =
+      setting && settings.get(setting)!.find(({ node }) => node.key === tip?.option);
+    const pointed = option?.query ?? null;
     const nameOf = ({ node, small }: Options[number]) =>
       sourceText({ ...node, children: node.children.filter((each) => each !== small) })
         .replace(/\s+/g, " ")
         .trim();
+    const drawPictures = () =>
+      h.div
+        .class("lf-ui lf-playground-pictures")
+        .attr("data-lf-gen", "1")
+        .attr("data-lf-runtime", "")
+        .attr("aria-hidden", "true")
+        .attr(
+          "data-lf-playground-drawn",
+          pointed && pictured === pointed && stands(model.held) ? "" : undefined,
+        )
+        .popover("manual", tip !== null)
+        // The recorder passes over what has the class `rr-block`. A copy of the page isn't
+        // the user's page, and one that runs Leaf's modules fails when read as it loads.
+        .children(
+          ["now", "then"].map((half) =>
+            h.div
+              .key(half)
+              .children([
+                h.small
+                  .attr("data-lf-echo", "")
+                  .children([half === "now" ? "Now" : option && nameOf(option)]),
+                h.div.class("lf-playground-picture rr-block"),
+              ]),
+          ),
+        );
     const drawInfo = (option: Options[number], of: SourceElement) => {
       const aim = () => ({
         setting: of.key,
@@ -2160,27 +2157,33 @@ export const Playground = Html.component({
           type: "button",
           "data-lf-offer": "button",
           "aria-label": `Preview ${nameOf(option)}`,
-          // The picture stands beside the ⓘ it is of.
-          "data-lf-pointed": option.node.key === tip?.option ? "" : undefined,
+          "data-lf-playground-idle":
+            changing!.includes(option.query) &&
+            !holds(values, settingsOf(option.query, model.fields))
+              ? undefined
+              : "",
           ...(option.node.key === tip?.option && stands(model.held) && ofTooltip),
         })
         .children(symbolSvg(h, actionSymbol("preview"), "lf-action-symbol"))
         .on("pointerenter", ({ pointerType }) =>
-          pointerType === "touch" ? undefined : Message.AimedInfo({ tip: aim() }),
+          pointerType === "touch"
+            ? undefined
+            : Message.AimedInfo({ tip: aim(), near: null }),
         )
-        .on("pointerleave", () => Message.AimedInfo({ tip: null }))
+        .on("pointerleave", () =>
+          Message.AimedInfo({ tip: null, near: option.node.key }),
+        )
         .on("focus", ({ focusVisible }) =>
-          focusVisible ? Message.AimedInfo({ tip: aim() }) : undefined,
+          focusVisible ? Message.AimedInfo({ tip: aim(), near: null }) : undefined,
         )
-        .on("blur", () => Message.AimedInfo({ tip: null }))
+        .on("blur", () => Message.AimedInfo({ tip: null, near: null }))
         .on("click", () => Message.PressedInfo({ tip: aim() }));
     };
     // An option that says the pointer or the keys are on it. Pressing one takes focus from
     // another, which ends no aim but its own.
     const drawOption = (node: SourceElement) => {
       const here = Message.AimedOption({ option: node.key });
-      const points = ({ pointerType }: { pointerType: string }) =>
-        pointerType === "touch" || model.near === node.key ? undefined : here;
+      const points = () => (model.near === node.key ? undefined : here);
       const button = asButton(draw(node));
       // A preset's own move says this too, and a second handler would replace it.
       return (isPreset(node, props.id) ? button : button.on("pointermove", points))
@@ -2250,9 +2253,7 @@ export const Playground = Html.component({
       if (node.tag === "button")
         return renderSource(h, node, { attrs: interactive ? {} : { disabled: true } });
       const own = (laidOut && settings.get(node)) || [];
-      // One picture for each option, and one of the live settings, which shows while none
-      // of them stands.
-      const infos = plain.has(node) && own.length + 1 <= (model.room ?? Infinity);
+      const infos = plain.has(node) && changing !== null;
       const box = renderSource(h, node, {
         attrs: {
           ...attrs,
@@ -2269,9 +2270,7 @@ export const Playground = Html.component({
         ],
       });
       if (!own.length) return box;
-      return asButton(box)
-        .on("pointerleave", AWAY)
-        .on("focusout", ({ within }) => (within ? undefined : Message.LeftSetting()));
+      return asButton(box).on("pointerleave", AWAY);
     };
 
     const { attributes, properties } = appearanceOf(model.fields, then);
@@ -2311,13 +2310,11 @@ export const Playground = Html.component({
       });
 
     const { mine, acted, seen, sampleFocused } = model;
-    const outcomes =
-      (pictured === null || pictured === "shown") && pointed >= 0
-        ? options.map(({ query }) => query)
-        : null;
     const args = {
       interactive,
-      infos: laidOut && plain.size > 0,
+      options: laidOut
+        ? [...plain].flatMap((node) => settings.get(node)!.map(({ query }) => query))
+        : [],
       children,
       mine,
       acted,
@@ -2325,9 +2322,7 @@ export const Playground = Html.component({
       sampleFocused,
       sent: marked ? sent : null,
       delivered,
-      outcomes,
       pointed,
-      selectedAt,
       aimed,
     };
     return renderHost(h, (root) => {
@@ -2355,7 +2350,7 @@ export const Playground = Html.component({
             view: () =>
               contents(h, [
                 ...children.map(draw),
-                outcomes && drawPictures(),
+                changing !== null && drawPictures(),
                 model.heldBack &&
                   placedTip(h, {
                     at: model.heldBack.at,

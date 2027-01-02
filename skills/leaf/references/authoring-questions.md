@@ -80,7 +80,7 @@ action, naming the exact action in the heading and what it covers in the prose:
 <lf-group id="publish-report-question">
   <h2>Publish this report to the team workspace?</h2>
   <p>The report shown above, including the revised cost estimate.</p>
-  <lf-options id="publish-report" no-other>
+  <lf-options id="publish-report">
     <lf-option id="publish-report-keep" label="Keep it private"
       ><strong>Keep it private</strong></lf-option
     >

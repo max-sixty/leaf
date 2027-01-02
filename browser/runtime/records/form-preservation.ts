@@ -467,7 +467,7 @@ export const keepFocusAcross = () => {
   const control = sameControl(held?.node ?? null);
   return () => {
     const now = control();
-    if (now !== held?.node) void held?.restore(now);
+    if (now !== held?.node) held?.restore(now);
   };
 };
 

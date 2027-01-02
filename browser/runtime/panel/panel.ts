@@ -695,7 +695,7 @@ const panelCore = Effect.gen(function* () {
         const keep = contributionTakesUserFrom(lastPlace().node) ? null : keeping;
         keeping = null;
         const { fresh, leavesReply } = drawing;
-        void keep?.(
+        keep?.(
           () => (panel.peek().opening === drawnOpening ? shownView() : null),
           () =>
             leavesReply || lastPlace().node?.matches(".lf-fp-peek-press")

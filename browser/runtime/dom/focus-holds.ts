@@ -18,8 +18,6 @@
    to, is the caller's own landing: it puts the user there its own way, takes no caret,
    and returns `true` where it did. Restoring answers whether the user is now on one
    of them.
-   An asynchronous stand-in returns its actual landed element. Only that still-focused
-   destination can receive the held caret; its owner retains permission across the wait.
 
    Nothing is owed while the user is still on the held node and it is drawn, nor once
    the last place they were put (dom/focus.js, `lastPlace`) is no longer the held one:
@@ -58,7 +56,6 @@ import {
   activeIn,
   deepFocus,
   drawn,
-  landedOn,
   likeSelector,
   placeable,
   readCaret,
@@ -66,10 +63,9 @@ import {
 import { inputCount } from "./user-inputs.js";
 import { focusDestination, lastPlace, userAt } from "./focus.js";
 
-type StandInDestination = Element | boolean | null | void;
-type StandInResult = StandInDestination | PromiseLike<StandInDestination>;
+type StandInResult = Element | boolean | null | void;
 type StandIn = StandInResult | (() => StandInResult);
-type FocusRestore = (...standIns: StandIn[]) => boolean | PromiseLike<boolean>;
+type FocusRestore = (...standIns: StandIn[]) => boolean;
 
 // The node hidden or removed by a change that left the user with no current location.
 const dropped = () => {
@@ -155,12 +151,6 @@ export const carriedFrom = (node: Element) => {
   return held && inputs !== undefined ? { from: held, inputs } : null;
 };
 
-const isCompletion = (value: StandInResult): value is PromiseLike<StandInDestination> =>
-  value !== null &&
-  typeof value === "object" &&
-  "then" in value &&
-  typeof value.then === "function";
-
 function holdOn(held: Element): FocusRestore {
   const caret = readCaret(held);
   const first = (node: Element) => carriedFrom(node)?.from ?? node;
@@ -193,20 +183,6 @@ function holdOn(held: Element): FocusRestore {
       // lands over it.
       if (!stands()) return false;
       const place = typeof standIn === "function" ? standIn() : standIn;
-      // An asynchronous owner lands under its original input intent before returning
-      // the destination. Continue its caret only while that exact editor still holds
-      // focus; a Promise is never permission to find or focus another stand-in.
-      if (isCompletion(place))
-        return place.then((destination) => {
-          if (
-            !isElement(destination) ||
-            !drawn(destination) ||
-            deepFocus() !== destination
-          )
-            return false;
-          focusDestination(destination, "return", { caret });
-          return landedOn(destination);
-        });
       if (place === true) return true;
       if (!isElement(place) || !placeable(place)) continue;
       if (place === held && (deepFocus() === held || pressed)) return true;

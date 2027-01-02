@@ -21,8 +21,8 @@
  *
  * A card with `for` is the board's view of another widget's pick, such as a
  * proposal's answer in its own section, and the pick stays that widget's. The card's
- * WidgetHost binds that widget's `choice` output and reports it up to its enclosing
- * `BoardCardShare` scope (`lf-card.js`), so the board draws the card in the column
+ * WidgetHost binds that widget's `choice` output and reports it up to the collector
+ * around the board (`CardChoices`), so the board draws the card in the column
  * whose `value` the pick names, or in the first column without a `value` where the
  * pick names none or no column holds it. Dropping the card in another column asks its
  * owner, the widget whose choice it shows, to pick that column's value (`Invoke`, with
@@ -72,8 +72,10 @@ import { Choice } from "./choice-schema.js";
 import {
   BOARD_CARD_MESSAGES,
   BOARD_CARD_TAGS,
+  BoardCardMessage,
   BoardCardShare,
   CardChoiceReport,
+  CardChoiceShare,
   CardFace,
 } from "./lf-card.js";
 
@@ -99,7 +101,11 @@ type ParsedCard = {
 type CardView = ParsedCard & { readonly choice: Choice | null };
 
 const { props: boardProps, RecordAction } = widgetContract<LfBoard>();
-const BoardProps = Schema.Struct(boardProps);
+const BoardProps = Schema.Struct({
+  ...boardProps,
+  // The choice each card with one shows, by the card's id (`CardChoices`).
+  choices: Schema.Record(Schema.String, Choice),
+});
 type Props = typeof BoardProps.Type;
 
 /** A card's place: its column, and its index among that column's cards. */
@@ -130,23 +136,13 @@ const BoardModel = Schema.Struct({
       reading: Schema.Unknown,
     }),
   ),
-  // Latest `choice` value reported by each `<lf-card>` carrying `for`.
-  choices: Schema.Record(Schema.String, Schema.NullOr(Choice)),
   // The board's writing direction, read once on `<lf-board>` and passed to its cards.
   rtl: Schema.Boolean,
 });
 type Model = typeof BoardModel.Type;
 
-// What a card's slot tells the board: the card's own messages, and the `choice` a card
-// with `for` currently reports.
-const SLOT_MESSAGES = {
-  ...BOARD_CARD_MESSAGES,
-  CardChoice: { card: Schema.String, choice: Schema.NullOr(Choice) },
-};
-const CardSlotEvent = UiSchema.TaggedEnum(SLOT_MESSAGES);
-
 export const BoardMessage = UiSchema.TaggedEnum({
-  ...SLOT_MESSAGES,
+  ...BOARD_CARD_MESSAGES,
   Dragged: { event: Sortable.Event },
   LeftGrip: {},
   // The move's record settled, admitted, refused or unrecorded (`landed`).
@@ -178,7 +174,7 @@ const LeavingGrip = Subscription.make("BoardLeftGrip", null, () =>
 
 function parseBoard(
   children: readonly SourceNode[] | undefined,
-  choices: Readonly<Record<string, Choice | null>>,
+  choices: Readonly<Record<string, Choice>>,
 ): { columns: readonly ParsedColumn[]; cards: readonly CardView[] } {
   const columns: ParsedColumn[] = [];
   const cards: CardView[] = [];
@@ -357,41 +353,23 @@ const markOf = ({ card, to, placement, pointer }: Drag) => {
 
 // ---------- Per-card share scope & childMany slot ----------
 
-const ScopeMsg = UiSchema.TaggedEnum({
-  ...BOARD_CARD_MESSAGES,
-  Collected: { reports: Schema.Array(CardChoiceReport) },
-});
-
-// Tells the board a card's choice only when it changes, and so nothing of a card that
-// mounts with none: the board places every card again for each message.
 const BoardCardScope = Html.component({
   name: "BoardCard",
   props: Schema.Struct({
-    cardId: Schema.String,
     face: Schema.NullOr(CardFace),
   }),
-  model: Schema.Struct({ choice: Schema.NullOr(Choice) }),
-  message: ScopeMsg,
-  events: CardSlotEvent,
+  model: Schema.Null,
+  message: BoardCardMessage,
+  events: BoardCardMessage,
   shares: {
     key: BoardCardShare,
     schema: Schema.NullOr(CardFace),
     value: ({ props }) => props.face,
     receives: BOARD_CARD_TAGS,
-    collects: {
-      schema: CardChoiceReport,
-      onChange: (reports) => ScopeMsg.Collected({ reports }),
-    },
   },
 }).make({
-  init: () => ({ choice: null }),
-  update: ($, msg) => {
-    if (msg._tag !== "Collected") return $.emit(msg);
-    const card = $.props.cardId;
-    const choice = msg.reports.find(({ id }) => id === card)?.choice ?? null;
-    if (JSON.stringify(choice) === JSON.stringify($.model.choice)) return $.model;
-    return $.evolve({ choice }).emit(CardSlotEvent.CardChoice({ card, choice }));
-  },
+  init: () => null,
+  update: ($, msg) => $.emit(msg),
 });
 
 const BoardCardSlot = Html.component({
@@ -404,8 +382,8 @@ const BoardCardSlot = Html.component({
     hand: Schema.UndefinedOr(Schema.String),
   }),
   model: Schema.Null,
-  message: CardSlotEvent,
-  events: CardSlotEvent,
+  message: BoardCardMessage,
+  events: BoardCardMessage,
 }).make({
   init: () => null,
   update: ($, msg) => $.emit(msg),
@@ -413,7 +391,7 @@ const BoardCardSlot = Html.component({
     const { cardId, node, face, wears, hand } = h.props;
     return BoardCardScope(h, {
       key: "scope",
-      props: { cardId, face },
+      props: { face },
       onEmit: (event) => event,
       view: () =>
         renderSource(h, node, {
@@ -497,7 +475,7 @@ function drop(
 function cancel($: Step) {
   const { drag } = $.model;
   if (!drag) return $.model;
-  const { cards } = parseBoard($.props.children, $.model.choices);
+  const { cards } = parseBoard($.props.children, $.props.choices);
   return $.evolve({ drag: null }).run(
     Announce.make({ words: `${titleOf(cards, drag.card)} — move cancelled` }),
   );
@@ -570,7 +548,7 @@ export const Board = Html.component({
   model: BoardModel,
   message: BoardMessage,
   children: ({ model, props }) => {
-    const { columns, cards } = parseBoard(props.children, model.choices);
+    const { columns, cards } = parseBoard(props.children, props.choices);
     const placement =
       (model.drag && drawn(model.drag)) ??
       placementOf(props, columns, cards, model.landed);
@@ -607,7 +585,6 @@ export const Board = Html.component({
   init: () => ({
     drag: null,
     landed: null,
-    choices: {},
     rtl: false,
   }),
   subscriptions: ({ model }) => [
@@ -617,7 +594,7 @@ export const Board = Html.component({
   update: {
     PressedGrab: ($, { card }) => {
       const { props, model } = $;
-      const { columns, cards } = parseBoard(props.children, model.choices);
+      const { columns, cards } = parseBoard(props.children, props.choices);
       const grab = !model.drag && taken(props, model.landed, columns, cards, card);
       if (!grab) return model;
       return $.evolve({ drag: { ...grab, pointer: false } }).run(
@@ -633,7 +610,7 @@ export const Board = Html.component({
     // where it holds fewer.
     PressedStep: ($, { column: dCol, row: dRow, crosses }) => {
       const { drag } = $.model;
-      const { columns, cards } = parseBoard($.props.children, $.model.choices);
+      const { columns, cards } = parseBoard($.props.children, $.props.choices);
       const shown = drag && !drag.pointer && cardOf(cards, drag.card);
       const at = drag?.to;
       if (!drag || !shown || !at) return $.model;
@@ -660,13 +637,13 @@ export const Board = Html.component({
     PressedDrop: ($) => {
       const { drag } = $.model;
       if (!drag || drag.pointer) return $.model;
-      const { columns, cards } = parseBoard($.props.children, $.model.choices);
+      const { columns, cards } = parseBoard($.props.children, $.props.choices);
       return drop($, columns, cards, drag);
     },
     PressedCancel: ($) => cancel($),
     Dragged: ($, { event }) => {
       const { drag } = $.model;
-      const { columns, cards } = parseBoard($.props.children, $.model.choices);
+      const { columns, cards } = parseBoard($.props.children, $.props.choices);
       if (event._tag === "Started") {
         const held =
           drag?.card === event.id
@@ -687,7 +664,7 @@ export const Board = Html.component({
     // A phone's button moves the card to the end of the column it names.
     PressedDestination: ($, { card, column }) => {
       const { props, model } = $;
-      const { columns, cards } = parseBoard(props.children, model.choices);
+      const { columns, cards } = parseBoard(props.children, props.choices);
       const target = columns.find((c) => c.id === column);
       const held = !model.drag && taken(props, model.landed, columns, cards, card);
       if (!held || !target || held.from.column === column) return model;
@@ -707,14 +684,12 @@ export const Board = Html.component({
     CompletedRecordAction: ($) =>
       $.model.landed ? $.evolve({ landed: null }) : $.model,
     LeftGrip: ($) => ($.model.drag?.pointer ? $.model : cancel($)),
-    CardChoice: ($, { card, choice }) =>
-      $.evolve({ choices: { ...$.model.choices, [card]: choice } }),
     MeasuredDirection: ($, { rtl }) =>
       $.model.rtl === rtl ? $.model : $.evolve({ rtl }),
   },
   view: (h, model) => {
     const props = h.props;
-    const { columns, cards } = parseBoard(props.children, model.choices);
+    const { columns, cards } = parseBoard(props.children, props.choices);
     const placement =
       (model.drag && drawn(model.drag)) ??
       placementOf(props, columns, cards, model.landed);
@@ -852,4 +827,50 @@ const TrackCards = Mount.makeStream(
     ),
 );
 
-export default Board satisfies WidgetComponent;
+// What the cards report of the choices they show, collected around the board, so the
+// board places its cards once for all that arrive together.
+const CardChoices = Html.component({
+  name: "BoardCardChoices",
+  props: Schema.Struct({}),
+  model: Schema.Null,
+  message: Schema.Never,
+  shares: {
+    key: CardChoiceShare,
+    schema: Schema.Null,
+    value: () => null,
+    collects: { schema: CardChoiceReport },
+  },
+}).make({
+  init: () => null,
+  update: {},
+  parts: ({ collected }) => ({ collected }),
+});
+
+const ChoosingBoard = Html.component({
+  name: "ChoosingBoard",
+  props: Schema.Struct(boardProps),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) =>
+    CardChoices(h, {
+      key: "choices",
+      props: {},
+      view: ({ collected }) =>
+        Board(h, {
+          key: "board",
+          props: {
+            ...h.props,
+            choices: Object.fromEntries(
+              collected.flatMap(({ id, choice }) =>
+                choice ? [[id, choice] as const] : [],
+              ),
+            ),
+          },
+        }),
+    }),
+});
+
+export default ChoosingBoard satisfies WidgetComponent;

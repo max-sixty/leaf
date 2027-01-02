@@ -23,6 +23,8 @@ import { POPOVER_OPEN, ROWS } from "./shared.js";
 export { STATES } from "./shared.js";
 
 const STEP_MS = 100;
+// It opens standing this long before the end, with what came before there to drag back to.
+const OPENS_MS = 30_000;
 // Moves, scrolls or letters this close together are one stretch.
 const GAP_MS = 700;
 
@@ -33,8 +35,7 @@ type Cast = {
 };
 type Mark = { row: Row; at: number; until: number; label: string; runs: boolean };
 
-/** What the strip shows, at its time in ms from the start. What stands at the very start
- *  happened before it. */
+/** What the strip shows, at its time in ms from the start. */
 function marksOf(events: readonly eventWithTime[]) {
   const start = events[0]!.timestamp;
   const marks: Mark[] = [];
@@ -75,7 +76,7 @@ const element = <K extends keyof HTMLElementTagNameMap>(
   return node;
 };
 
-/** Opens `events` in `box`, standing at their start. Returns the step that closes it. */
+/** Opens `events` in `box`. Returns the step that closes it. */
 export async function openPlayer(box: HTMLElement, events: eventWithTime[]) {
   const length = events.at(-1)!.timestamp - events[0]!.timestamp;
   const marks = marksOf(events);
@@ -134,8 +135,9 @@ export async function openPlayer(box: HTMLElement, events: eventWithTime[]) {
   iframe.title = "The page as it was";
   iframe.tabIndex = -1;
 
+  let at = 0;
   const show = (now: number) => {
-    const at = Math.min(now, length);
+    at = Math.min(now, length);
     time.value = String(at);
     const seconds = (at / 1000).toFixed(1);
     const says = `${seconds} / ${(length / 1000).toFixed(1)} s`;
@@ -167,9 +169,9 @@ export async function openPlayer(box: HTMLElement, events: eventWithTime[]) {
   };
   const toggle = () => {
     if (playing) return pause();
-    if (Number(time.value) >= length) stand(0);
+    if (at >= length) stand(0);
     setPlaying(true);
-    replayer.play(Number(time.value));
+    replayer.play(at);
     tick();
   };
   press.addEventListener("click", toggle);
@@ -212,7 +214,7 @@ export async function openPlayer(box: HTMLElement, events: eventWithTime[]) {
     if (ranges?.length === 0) iframe.contentDocument?.getSelection()?.removeAllRanges();
   });
   await new Promise((resolve) => replayer.on("fullsnapshot-rebuilded", resolve));
-  stand(0);
+  stand(Math.max(0, length - OPENS_MS));
   return () => {
     setPlaying(false);
     sizes.disconnect();

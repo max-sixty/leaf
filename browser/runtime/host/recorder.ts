@@ -10,8 +10,8 @@
    A new picture takes the place of the changes before it, so that what is kept stays
    small. On a very long page drawing one holds the main thread for a fifth of a second, so
    it waits until the user's hands have rested, and a page that hasn't changed takes none.
-   Until the next picture, what came up to a picture's length before the half minute is
-   still held, and is in the recording at its first moment.
+   So a recording starts at the last picture before the half minute, and holds more than
+   that, commonly up to a minute. All of it plays, so the user can see what they pass on.
 
    It runs only on a page the user's own Leaf serves, in the window itself: a published
    page, an exported one and a sample in a frame keep no recording. The recording stays in
@@ -205,11 +205,14 @@ export const recorderLayer = Layer.effectDiscard(
         recorder.set(() => {
           const now = Date.now();
           const held = since(now - WINDOW_MS).flat();
-          const from = Math.max(now - WINDOW_MS, held[0]!.timestamp);
-          // What came before the half minute happens at its first moment.
+          const drawn = held[0]!.timestamp;
+          const changed = held.find(({ timestamp }) => timestamp > drawn)?.timestamp;
+          // A page may have stood still for hours since its picture, which leaves out all
+          // but what falls in the half minute.
+          const from = Math.max(drawn, Math.min(changed ?? now, now - WINDOW_MS));
           return [
             ...held.map((event) =>
-              event.timestamp < from ? { ...event, timestamp: from } : event,
+              event.timestamp === drawn ? { ...event, timestamp: from } : event,
             ),
             {
               type: EventType.Custom,

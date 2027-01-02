@@ -162,7 +162,7 @@ test(
   },
 );
 
-test("a recording is the last half minute, and lets go of what came long before", async ({
+test("a recording opens at the last half minute, and holds nothing it doesn't play", async ({
   page,
   serve,
 }, testInfo) => {
@@ -172,8 +172,9 @@ test("a recording is the last half minute, and lets go of what came long before"
   await page.clock.install();
   await openPage(page, served.baseUrl);
   await recorder.call("recording", page);
+  const shown = page.locator("#p");
   const say = (words: string) =>
-    page.locator("#p").evaluate((p, words) => (p.textContent = words), words);
+    shown.evaluate((p, words) => (p.textContent = words), words);
   for (const words of ["two", "three", "four"]) {
     await say(`${words} words`);
     await page.clock.runFor(40_000);
@@ -182,11 +183,20 @@ test("a recording is the last half minute, and lets go of what came long before"
   await page.clock.runFor(1_000);
 
   const window = await openPlayback(page);
-  await expect(window.getByLabel("Time")).toHaveAttribute("max", /^30[01]00$/);
-  await expect(stageOf(page).locator("#p")).toHaveText("four words");
-  await window.getByLabel("Time").press("End");
-  await expect(stageOf(page).locator("#p")).toHaveText("five words");
+  const time = window.getByLabel("Time");
+  const played = stageOf(page).locator("#p");
+  await expect(played).toHaveText("four words");
+  await time.press("End");
+  await expect(played).toHaveText("five words");
+  // What it holds from before the half minute plays too.
+  await time.press("Home");
+  const first = await played.textContent();
   const file = fs.readFileSync(await download(page, testInfo), "utf8");
-  expect(file).toContain("four words");
-  expect(file).not.toContain("two words");
+  for (const words of ["two words", "three words"])
+    expect(file.includes(words), words).toBe(words === first);
+
+  // From its end, which may fall between the slider's steps, it plays from the start.
+  await time.press("End");
+  await window.getByRole("button", { name: "Play", exact: true }).click();
+  await expect(played).toHaveText(first!);
 });

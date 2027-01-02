@@ -72,7 +72,6 @@ import {
   pageSubject,
   parseAnswerRef,
   refusedFromFindings,
-  threadMessage,
   widgetAsks,
 } from "./page-ops";
 import { Presence } from "./presence";
@@ -353,6 +352,8 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
         eventFields: Readonly<Record<string, unknown>>,
         options?: {
           readonly question?: boolean | ReadonlyArray<string> | undefined;
+          /** The question that a bare `question` asks again, where no widget in the text asks. */
+          readonly again?: string | undefined;
           readonly follow?:
             | ReadonlyArray<Readonly<Record<string, unknown>>>
             | undefined;
@@ -389,10 +390,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
             "reply",
             bodyText,
             txn.events,
-            {
-              threadId,
-              active: markupSource,
-            },
+            { threadId, active: markupSource },
           );
           if (event["progress"] && checked.hasLfElement) {
             return yield* refusedFromFindings([agentFindings.progressContent()]);
@@ -406,7 +404,10 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
         }
 
         if (options?.question && !(hasAskingWidget && options.question === true)) {
-          event["question"] = options.question;
+          event["question"] =
+            options.question === true && options.again !== undefined
+              ? [options.again]
+              : options.question;
         }
         const sessionId =
           typeof event["session"] === "string" ? event["session"] : undefined;
@@ -559,21 +560,11 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
             });
           }
 
-          const checked = yield* checkMessageMarkup(
-            txn.pageDir,
-            "reply",
-            body,
-            txn.events,
-            {
-              threadId,
-              active: reading.active,
-            },
-          );
           return yield* appendReplyLocked(
             txn,
             reading,
             { ...identity, parent: messageId, text: body },
-            { question: inWords && !checked.hasAskingWidget ? [name] : true },
+            { question: true, again: inWords ? name : undefined },
           );
         },
         provide,
@@ -765,7 +756,11 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
                 ]);
               }
 
-              const parent = threadMessage(txn.events, threadId, named);
+              // A name other than one of the thread's messages hangs from its opening one.
+              const parent =
+                work.durable.thread.threadByName.get(named) === threadId
+                  ? named
+                  : threadId;
               const eventFields: Record<string, unknown> = {
                 ...identity,
                 parent,

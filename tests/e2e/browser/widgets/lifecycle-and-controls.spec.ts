@@ -641,7 +641,7 @@ test("a control a widget built is told from a label it wrote", async ({
   ).toBe(true);
 });
 
-test("diagram unifies edge tone, node vars, and dispatches node click", async ({
+test("diagram unifies edge tone, node vars, and lets a page hear a click on a box", async ({
   page,
   serve,
 }) => {
@@ -705,9 +705,13 @@ test("diagram unifies edge tone, node vars, and dispatches node click", async ({
   });
   expect(styles.hollowMarkerFill).not.toBe("rgb(220, 38, 38)");
 
-  await lifecycleInPage.call("hearNodeClicks", page);
+  // A page script hears a click on a box as the diagram's instructions say.
+  await page.evaluate(() => {
+    document.body.addEventListener("click", ({ target }) => {
+      const box = (target as Element).closest<SVGElement>("#flow .pele-node[data-id]");
+      document.body.dataset["clicked"] = box?.dataset["id"] ?? "";
+    });
+  });
   await page.locator('#flow .pele-node[data-id="beta"]').click();
-  expect(await lifecycleInPage.call("nodeClicks", page)).toEqual([
-    { id: "beta", target: "flow" },
-  ]);
+  await expect(page.locator("body")).toHaveAttribute("data-clicked", "beta");
 });

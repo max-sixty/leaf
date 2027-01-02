@@ -110,7 +110,5 @@ module's side of the call. A module follows them, though the checks don't all ho
 - A name a module matches or dispatches, such as a message type or an event, comes
   from its owner rather than a string literal: imported (`LAYOUT`, through
   `layout_passes.layoutChanged`), its type imported where loading the owner would
-  change the page (`NODE_CLICK` from the `lf-diagram` widget, in
-  `widgets_lifecycle_and_controls`), or, for a name only
-  `browser/types/runtime-globals.ts` declares, `satisfies` that declaration
-  (`commands_ran`), which also types the event's `detail`.
+  change the page, or, for a name only `browser/types/runtime-globals.ts` declares,
+  `satisfies` that declaration (`commands_ran`), which also types the event's `detail`.

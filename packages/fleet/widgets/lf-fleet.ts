@@ -33,9 +33,11 @@
  *   shows the page it names (`addressed`), else the rail's first. From then on
  *   `selectedKey` changes only as the user moves: a page leaves the list while its
  *   server restarts, and the user may be writing in it.
- * - Rows hold their places while the reader is in the sidebar
- *   (`inEntries`), and move once they are out of it, or while they have left the window
- *   or hidden the tab. The rows that move as they leave glide (`GlideRows`). A press on
+ * - Rows hold their places while the reader may be about to press one (`inEntries`):
+ *   while the pointer is in the sidebar or its drawer is open, and for a moment after
+ *   focus moves there (`KeysRest`), until they leave the window or hide the tab. Focus alone holds
+ *   nothing, since it goes with its row and can rest there for hours. The rows that move
+ *   as they leave glide (`GlideRows`). A press on
  *   a row or an arrow moves focus into the framed page, and the rows go on holding
  *   while the pointer stays on the sidebar.
  *
@@ -45,6 +47,7 @@
  * names and goes on, and once the user has answered it, Next goes on. So a press made as
  * the answer lands does the same under either name. The strip stands while something
  * waits on the page or did as the user came to it (`at`), and on no other page.
+ * Summary always has it, since its counts go nowhere.
  * It is no mode: nothing starts or ends it, and the list, `j`/`k` and Back work
  * as they do without it.
  *
@@ -377,7 +380,9 @@ const FleetModel = Schema.Struct({
   railOrder: Schema.Record(Schema.String, RailSlotSchema),
   railSeq: Schema.Number,
   pointerInRail: Schema.Boolean,
-  focusInRail: Schema.Boolean,
+  // Whether focus has just moved in the sidebar, and how many times it has.
+  keysInRail: Schema.Boolean,
+  keysSeq: Schema.Number,
   // Whether the reader has left the window or hidden the tab.
   away: Schema.Boolean,
   held: Schema.NullOr(HeldSchema),
@@ -442,7 +447,8 @@ const FleetMessage = UiSchema.TaggedEnum({
   OpenOverlayForSearch: {},
   FocusChanged: { surface: FocusSurfaceSchema },
   PointerInRail: { inside: Schema.Boolean },
-  FocusInRail: { inside: Schema.Boolean },
+  KeysInRail: { inside: Schema.Boolean },
+  KeysRested: { seq: Schema.Number, row: Schema.NullOr(Schema.String) },
   ReturnedFromPage: {},
   AddressChanged: { id: Schema.String, fromPage: Schema.Boolean },
   DismissOverlayOrSearch: {},
@@ -492,6 +498,20 @@ const focusRow = (key: string) => [
 // Shows the row of a page the user picked elsewhere, as by the strip.
 const showRow = (key: string) =>
   HtmlCommand.scrollIntoView(RowRef.at(key), noop, { block: "nearest" });
+
+// Ends the hold that a move of focus put on the rows, unless another has come since. Focus
+// goes with its row (`row`), which is drawn anew where it moves to another band.
+const KeysRest = Command.make(
+  "Fleet.keysRest",
+  { args: { seq: Schema.Number } },
+  ({ seq }) =>
+    Effect.sleep("3 seconds").pipe(
+      Effect.map(() => {
+        const on = document.activeElement?.closest(".lf-fleet-row")?.parentElement;
+        return FleetMessage.KeysRested({ seq, row: on?.dataset["lfGlide"] ?? null });
+      }),
+    ),
+);
 
 // Moves focus along the rows the rail shows (`keys`, in order) from the row the user is
 // on, wrapping at either end, except that ArrowUp from the first row returns to a filter
@@ -776,14 +796,14 @@ function railOf(
 
 type RailPresence = Pick<
   FleetModel,
-  "pointerInRail" | "focusInRail" | "railOverlayOpen" | "away"
+  "pointerInRail" | "keysInRail" | "railOverlayOpen" | "away"
 >;
 
 /** Whether the reader is in the sidebar. An open drawer counts, since a finger rests
  *  nowhere between the look that finds a row and the tap on it. One who has left the
  *  window aims at no row, wherever the pointer rests. */
 const inEntries = (at: RailPresence) =>
-  !at.away && (at.pointerInRail || at.focusInRail || at.railOverlayOpen);
+  !at.away && (at.pointerInRail || at.keysInRail || at.railOverlayOpen);
 
 /** What the rows go on showing while the reader is among them, from the
  *  first listing they see there. */
@@ -1722,11 +1742,13 @@ function renderLine(
     off,
     line,
     shown,
+    loading,
   }: {
     readonly here: Waits | null;
     readonly off: PutOff;
     readonly line: ReturnType<typeof waitingLine>;
     readonly shown: string | null;
+    readonly loading: boolean;
   },
   keys: WidgetKeys,
   readonly: boolean,
@@ -1775,12 +1797,14 @@ function renderLine(
             .children(here.label)
         : says(
             left === 0
-              ? ["No questions left", more].filter(Boolean).join(" · ")
+              ? [loading ? "" : "No questions left", more].filter(Boolean).join(" · ")
               : now.length === 0
                 ? more || "Nothing else waits on you"
-                : now.some(({ pageKey }) => pageKey === shown)
-                  ? "More on this page"
-                  : "Done here",
+                : shown === SUMMARY
+                  ? now[0]!.label
+                  : now.some(({ pageKey }) => pageKey === shown)
+                    ? "More on this page"
+                    : "Done here",
           ),
       again
         ? says("Put off")
@@ -1884,7 +1908,8 @@ export const Fleet = Html.component({
     railOrder: {},
     railSeq: 0,
     pointerInRail: false,
-    focusInRail: false,
+    keysInRail: false,
+    keysSeq: 0,
     away: false,
     held: null,
     glide: 0,
@@ -2158,7 +2183,7 @@ export const Fleet = Html.component({
       return $.evolve({
         // Focus on the framed page is outside the sidebar, which also lets go of a hold
         // whose focused row was removed without a `focusout`.
-        ...inRail($, { focusInRail: false }),
+        ...inRail($, { keysInRail: false }),
         focusSurface: surface,
         entered: () =>
           shown && needsAttention(shown)
@@ -2167,7 +2192,22 @@ export const Fleet = Html.component({
       });
     },
     PointerInRail: ($, { inside }) => $.evolve(inRail($, { pointerInRail: inside })),
-    FocusInRail: ($, { inside }) => $.evolve(inRail($, { focusInRail: inside })),
+    KeysInRail: ($, { inside }) => {
+      if (!inside) return $.evolve(inRail($, { keysInRail: false }));
+      const seq = $.model.keysSeq + 1;
+      return $.evolve({ ...inRail($, { keysInRail: true }), keysSeq: seq }).run(
+        KeysRest.make({ seq }),
+      );
+    },
+    KeysRested: ($, { seq, row }) => {
+      if (seq !== $.model.keysSeq) return $.model;
+      // An open menu stands on its row, and focus on one that would go.
+      const { rows } = railOf({ ...$, model: { ...$.model, held: null } });
+      if ($.model.popover || (row && !rows.includes(row)))
+        return $.run(KeysRest.make({ seq }));
+      const rested = $.evolve(inRail($, { keysInRail: false }));
+      return row ? rested.run(HtmlCommand.focus(RowRef.at(row), noop)) : rested;
+    },
     AddressChanged: ($, { id, fromPage }) => {
       if (id === SUMMARY) return $.evolve(showing($, SUMMARY));
       const named = addressedPage($.reads.pages ?? NO_PAGES, id);
@@ -2576,11 +2616,9 @@ export const Fleet = Html.component({
             ? undefined
             : FleetMessage.PointerInRail({ inside: true }),
         )
-        .on("focusin", ({ within }) =>
-          within ? undefined : FleetMessage.FocusInRail({ inside: true }),
-        )
+        .on("focusin", () => FleetMessage.KeysInRail({ inside: true }))
         .on("focusout", ({ within }) =>
-          within ? undefined : FleetMessage.FocusInRail({ inside: false }),
+          within ? undefined : FleetMessage.KeysInRail({ inside: false }),
         )
         .children(
           h.div.class("lf-fleet-rail-head").children(
@@ -2767,7 +2805,7 @@ export const Fleet = Html.component({
                       ),
                     // What waits on the user across the rail the bar stands for, which
                     // the strip says where there is one.
-                    questions > 0 && !here && !model.at
+                    questions > 0 && !here && !model.at && !onSummary
                       ? h.span
                           .class("lf-badge-count")
                           .attr("title", counted(questions, "question"))
@@ -2794,10 +2832,10 @@ export const Fleet = Html.component({
                           )
                       : null,
                   ),
-                  here || model.at
+                  here || model.at || onSummary
                     ? renderLine(
                         h,
-                        { here, off, line, shown: selectedKey },
+                        { here, off, line, shown: selectedKey, loading },
                         keys,
                         readonly,
                       )
@@ -2807,26 +2845,21 @@ export const Fleet = Html.component({
                   h.div
                     .key("stage")
                     .class("lf-fleet-stage-wrap")
+                    .on("pointerenter", FleetMessage.PointerInRail({ inside: false }))
                     .children(
                       readonly
                         ? null
-                        : h.div
-                            .class("lf-fleet-stage")
-                            .on(
-                              "pointerenter",
-                              FleetMessage.PointerInRail({ inside: false }),
-                            )
-                            .onMount(
-                              StageMount({
-                                pageKey: selectedKey,
-                                title: selected?.title ?? "",
-                                url: selected?.url ?? "",
-                                target: model.target,
-                                thread: model.thread,
-                                isGone: selected?.activity.presence === "gone",
-                                focusSeq: model.focusSeq,
-                              }),
-                            ),
+                        : h.div.class("lf-fleet-stage").onMount(
+                            StageMount({
+                              pageKey: selectedKey,
+                              title: selected?.title ?? "",
+                              url: selected?.url ?? "",
+                              target: model.target,
+                              thread: model.thread,
+                              isGone: selected?.activity.presence === "gone",
+                              focusSeq: model.focusSeq,
+                            }),
+                          ),
                       onSummary && !readonly && h.props.id
                         ? h.div
                             .key("summary")

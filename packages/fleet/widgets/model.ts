@@ -31,7 +31,7 @@
  * a session's agent is at work moves no row there, since the rank weighs that beside
  * how much the user's answer matters. One move rule covers both: a change of an
  * existing entry's band, like a new order, applies whenever the reader is
- * outside the sidebar, and while their pointer or focus is in it, or it stands open
+ * outside the sidebar, and while their pointer or keys are in it, or it stands open
  * over the page as on a phone, the rows stand as the reader found them (`asSeen`) until
  * they leave or look away (`lf-fleet.ts`), so what they aimed at is what they press.
  * An entry held above its own band draws a muted title (`isHeld`), and one held in a

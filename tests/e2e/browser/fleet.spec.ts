@@ -1566,6 +1566,54 @@ test.describe("the summary", () => {
     says: "Two bags are left. More come on Friday.",
   };
 
+  test.describe("as the rows settle", () => {
+    // They settle a moment after the last key there, with no input.
+    test.use({ watchShifts: false });
+
+    test(
+      "the list moves on once the pointer has gone to Summary, and its strip goes to what waits",
+      { tag: "@firefox" },
+      async ({ page, serve }) => {
+        const served = await serve(ORDERED, ON_FLEET);
+        const pages = [listed(POLES, "Fit the baffles", { state: "running" })];
+        await listPages(page, pages);
+        await openPage(page, served.url);
+        const band = page.locator("lf-fleet .lf-fleet-band", {
+          hasText: "Needs attention",
+        });
+        await page.getByRole("button", { name: /^Summary/ }).click();
+        const strip = page.getByRole("region", { name: "Waiting on you" });
+        await expect(strip).toHaveText("No questions left");
+        await page.mouse.move(900, 400);
+        pages[0] = listed(POLES, "Fit the baffles", { questions: ["Which bracket?"] });
+        await expect(band).toContainText("Fit the baffles");
+
+        // A press that leaves focus in the sidebar holds the rows for a moment only.
+        const find = page.getByRole("button", { name: "Find a page" });
+        await find.click();
+        await find.click();
+        await page.mouse.move(900, 400);
+        pages.push(listed(CENSUS, "Winter visitors", { questions: ["Which feeder?"] }));
+        await expect(band).toContainText("Winter visitors");
+
+        // Focus goes with its row to another band.
+        const baffles = page.locator("lf-fleet .lf-fleet-row", {
+          hasText: "Fit the baffles",
+        });
+        await baffles.focus();
+        pages[0] = listed(POLES, "Fit the baffles", { state: "running" });
+        await expect(band).not.toContainText("Fit the baffles");
+        await expect(baffles).toBeFocused();
+        pages[0] = listed(POLES, "Fit the baffles", { questions: ["Which bracket?"] });
+        await expect(band).toContainText("Fit the baffles");
+
+        await expect(strip).toContainText("Which bracket?");
+        await strip.getByRole("button", { name: "Next" }).click();
+        await expect(shownRow(page)).toContainText("Fit the baffles");
+      },
+    );
+  });
+
   /** Fleet with the agent's goals, each session under its own. Nothing serves the first,
    *  so it has nothing to decide. */
   const serveGoals = async (

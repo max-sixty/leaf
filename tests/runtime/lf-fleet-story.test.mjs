@@ -982,7 +982,8 @@ test("open drawer, pointer, and focus hold rows still until released, then settl
 
   // 1. Folded Quiet page that gains a question appears at end while pointer/focus holds rail,
   //    then moves above Draft once focus/pointer leaves.
-  for (const mode of ["pointer", "focus"]) {
+  //    A key there holds them for a moment, and the focus it leaves behind holds nothing.
+  for (const mode of ["pointer", "focus", "rested"]) {
     sceneTest(Fleet, fleetProps(), (s) => {
       const initial = fleetPages(
         rawPage(cut, "Cut the importer over", { questions: ["q1"], session: "s1" }),
@@ -1004,6 +1005,10 @@ test("open drawer, pointer, and focus hold rows still until released, then settl
       const rail = Locator.className("lf-fleet-rail");
       if (mode === "pointer") s.fire(rail, "pointerenter", { pointerType: "mouse" });
       else s.fire(rail, "focusin", { within: false });
+      if (mode !== "pointer") {
+        const rest = s.pending.find(({ command }) => command.name === "Fleet.keysRest");
+        s.keepPending(rest.command);
+      }
 
       // Survey notes wakes up with a question -> appended at end while held.
       const updated = fleetPages(
@@ -1032,17 +1037,27 @@ test("open drawer, pointer, and focus hold rows still until released, then settl
           "Draft the minutes",
           "Survey notes",
         ]);
-        s.fire(Locator.className("lf-fleet-stage"), "pointerenter", {
+        s.fire(Locator.className("lf-fleet-stage-wrap"), "pointerenter", {
           pointerType: "mouse",
         });
-      } else {
-        s.fire(rail, "focusout", { within: false });
-      }
+      } else if (mode === "focus") s.fire(rail, "focusout", { within: false });
+      else
+        resolveCmd(s, "Fleet.keysRest", (args) => ({
+          _tag: "KeysRested",
+          row: null,
+          ...args,
+        }));
       assert.deepEqual(titles(), [
         "Cut the importer over",
         "Survey notes",
         "Draft the minutes",
       ]);
+      if (mode === "focus")
+        resolveCmd(s, "Fleet.keysRest", (args) => ({
+          _tag: "KeysRested",
+          row: null,
+          ...args,
+        }));
     });
   }
 

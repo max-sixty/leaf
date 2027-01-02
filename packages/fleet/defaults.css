@@ -710,7 +710,7 @@ lf-fleet {
     font: var(--lf-font-small);
   }
 
-  /* Once nothing on the page waits, going on is all that is left to do there. */
+  /* Once the question is answered, going on is all that is left to do. */
   .lf-fleet-line-on[data-lf-next] {
     border-color: var(--lf-ok);
     background: var(--lf-ok-tint);
@@ -729,6 +729,13 @@ lf-fleet {
   .lf-fleet-line-says {
     flex: none;
     color: var(--lf-muted);
+
+    /* The button's name tells it too, and the question needs the room. */
+    @media (width < 40rem) {
+      .lf-fleet-line-text + & {
+        display: none;
+      }
+    }
   }
 
   .lf-fleet-line-count {

@@ -1644,10 +1644,12 @@ function renderLine(
     here,
     off,
     line: { now, later },
+    shown,
   }: {
     readonly here: Waits | null;
     readonly off: PutOff;
     readonly line: ReturnType<typeof waitingLine>;
+    readonly shown: string | null;
   },
   keys: WidgetKeys,
   readonly: boolean,
@@ -1685,7 +1687,13 @@ function renderLine(
               }),
             )
             .children(here.label)
-        : says(left > 0 ? "Done here" : "Nothing waits on you"),
+        : says(
+            left === 0
+              ? "No questions left"
+              : now.some(({ pageKey }) => pageKey === shown)
+                ? "More on this page"
+                : "Done here",
+          ),
       again
         ? says("Put off")
         : here && off[here.key]
@@ -1695,9 +1703,7 @@ function renderLine(
         ? h.span
             .class("lf-fleet-line-count")
             .children(
-              now.length > 0
-                ? `${now.length} left`
-                : says(`Only what you put off is left · ${later.length}`),
+              now.length > 0 ? `${now.length} left` : says(`${later.length} put off`),
             )
         : null,
     );
@@ -1798,8 +1804,6 @@ export const Fleet = Html.component({
     PagesChanged: ($) => {
       const { order, seq, sections, selectedKey, here, summary } = railOf($);
       const held = heldFor($.model);
-      // Clear popover tracking if the row moved sections or left the tree, since
-      // detached popover elements do not fire `toggle(open: false)`.
       // The user arrives at what the strip names, and Fleet keeps the keys.
       const arrived = $.model.selectedKey === null ? here : null;
       return $.evolve({
@@ -1811,10 +1815,13 @@ export const Fleet = Html.component({
             : inEntries($.model)
               ? holding($).held()
               : null,
+        // Clear popover tracking if the row moved sections or left the tree, since
+        // detached popover elements do not fire `toggle(open: false)`.
         popover: () => openPopover(sections, $.model),
         selectedKey,
+        // What a page comes to ask as the user reads it is theirs to answer there.
+        at: $.model.at ?? here?.key ?? null,
         ...(arrived && {
-          at: arrived.key,
           target: arrived.target,
           thread: arrived.thread,
         }),
@@ -1823,9 +1830,23 @@ export const Fleet = Html.component({
     SelectPage: ($, { pageKey, target, thread }) => {
       const pages = $.reads.pages ?? NO_PAGES;
       if (!pages.some((entry) => entry.page_key === pageKey)) return $.model;
-      return $.evolve(showing($.model, pageKey, { target, thread, focus: true })).run(
-        showRow(pageKey),
+      const { now, later } = railOf($).line;
+      // The question they picked, which needn't be the page's first.
+      const picked = [...now, ...later].find(
+        (one) =>
+          one.item !== null &&
+          one.pageKey === pageKey &&
+          one.target === target &&
+          one.thread === thread,
       );
+      return $.evolve(
+        showing($.model, pageKey, {
+          target,
+          thread,
+          focus: true,
+          ...(picked && { at: picked.key }),
+        }),
+      ).run(showRow(pageKey));
     },
     ShowSummary: ($) => $.evolve(showing($.model, SUMMARY)).run(focusSummary()),
     StepPage: ($, { delta, enter }) => {
@@ -2617,7 +2638,7 @@ export const Fleet = Html.component({
                       ),
                     // What waits on the user across the rail the bar stands for, which
                     // the strip says where there is one.
-                    questions > 0 && !here
+                    questions > 0 && !here && !model.at
                       ? h.span
                           .class("lf-badge-count")
                           .attr("title", counted(questions, "question"))
@@ -2645,7 +2666,12 @@ export const Fleet = Html.component({
                       : null,
                   ),
                   here || model.at
-                    ? renderLine(h, { here, off, line }, keys, readonly)
+                    ? renderLine(
+                        h,
+                        { here, off, line, shown: selectedKey },
+                        keys,
+                        readonly,
+                      )
                     : null,
                   // Keyed, so the strip coming and going above it keeps the loaded
                   // pages.

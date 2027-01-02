@@ -1499,6 +1499,7 @@ export default [
       "dev/scripts/main_thread.js",
       "dev/scripts/frames.js",
       "dev/scripts/animations.js",
+      "dev/scripts/jumps.js",
       "dev/scripts/person.js",
     ],
     languageOptions: { globals: globals.browser },

@@ -277,14 +277,16 @@ function passingFacts(
   };
 }
 
-// Only the folded icon needs words for a walk. The open field has the strip.
+// Only the folded icon needs words for a walk, and only while the walk has a stop left.
+// The open field has the strip.
 export function passing(
   get: AtomRead = readAtom,
   threadWalk?: Omit<Walk<Stop>, "arrive">,
 ) {
+  const walk = get(answeringStepAtom) ? activeWalk(get) : null;
   return (
     passingWords(passingFacts(SHOWN_FOLDED, get, { pressless: true, threadWalk })) ??
-    (get(answeringStepAtom) ? (activeWalk(get)?.text ?? null) : null)
+    (walk?.total ? walk.text : null)
   );
 }
 

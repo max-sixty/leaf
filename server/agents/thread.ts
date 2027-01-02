@@ -187,7 +187,7 @@ export interface ThreadService {
     text: string,
     options: {
       readonly session: string;
-      readonly fence: (txn: PageTransactionHandle) => Effect.Effect<boolean>;
+      readonly fence: (reading: PageWorkReading) => boolean;
     },
   ) => Effect.Effect<EventRecord | null, ThreadError>;
   readonly failAnswer: (
@@ -980,7 +980,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
               const reading = yield* presence.readWork(txn.pageDir, txn.events);
               const owed = reading.work.replyOwed(threadId);
               if (owed === null || owed.kind !== "reply") return null;
-              if (!(yield* options.fence(txn))) return null;
+              if (!options.fence(reading)) return null;
               return yield* appendReplyLocked(txn, reading, {
                 agent: current.claim.agent,
                 session: current.claim.id,

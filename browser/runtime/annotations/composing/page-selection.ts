@@ -49,7 +49,12 @@ import {
   rangeHoldsWords,
   visualAt,
 } from "../../readings/anchor-resolution.js";
-import { leafSurface, pageWords } from "../../readings/passages.js";
+import {
+  leafSurface,
+  leftThePage,
+  pageSelection,
+  pageWords,
+} from "../../readings/passages.js";
 import {
   Atom,
   AtomRegistry,
@@ -71,8 +76,6 @@ import {
 } from "./box.js";
 import {
   hasQuote,
-  leftThePage,
-  pageSelection,
   type Quoted,
   rememberPassage,
   sameWords,

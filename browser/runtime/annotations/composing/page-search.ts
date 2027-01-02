@@ -234,6 +234,19 @@ const sentence = (words: string) => (/[.!?…]$/u.test(words) ? words : `${words
 
 // ---------- what follows the search ----------
 
+// WebKit walks a highlight's ranges for each one added, so a letter found 90,000 times held
+// the page for ten seconds. It takes them all at once, where Chromium, which adds quickly,
+// refuses a call of so many arguments.
+function highlightOf(ranges: readonly AbstractRange[]) {
+  try {
+    return new Highlight(...ranges);
+  } catch {
+    const all = new Highlight();
+    for (const range of ranges) all.add(range);
+    return all;
+  }
+}
+
 type Marks = Pick<Search, "found" | "active">;
 /** Marks an open search's matches, for as long as the document's root stands. */
 export const searchMarksLayer = Layer.effectDiscard(
@@ -257,40 +270,38 @@ export const searchMarksLayer = Layer.effectDiscard(
         for (const range of undrawn.get(target) ?? []) due.add(range);
         undrawn.delete(target);
       }
-      if (due.size) mark(due);
+      if (!due.size) return;
+      for (const range of due) if (marksNow(range)) all.add(range);
+      holders(holding);
     });
-    const mark = (ranges: Iterable<StaticRange>) => {
-      for (const range of ranges) {
-        const element = holdingElement(range.startContainer);
-        if (!element || !skipped(element)) {
-          all.add(range);
-          if (element) holding.set(element, "");
-          continue;
-        }
-        let outermost = element;
-        for (
-          let at = renderedParent(element);
-          at && !drawn(at);
-          at = renderedParent(at)
-        )
-          outermost = at;
-        for (const box of new Set([outermost, element])) {
-          if (undrawn.has(box)) undrawn.get(box)!.push(range);
-          else {
-            undrawn.set(box, [range]);
-            near.observe(box);
-          }
+    // Whether the browser draws the words of `range`, which otherwise waits.
+    const marksNow = (range: StaticRange) => {
+      const element = holdingElement(range.startContainer);
+      if (!element) return true;
+      if (!skipped(element)) {
+        holding.set(element, "");
+        return true;
+      }
+      let outermost = element;
+      for (let at = renderedParent(element); at && !drawn(at); at = renderedParent(at))
+        outermost = at;
+      for (const box of new Set([outermost, element])) {
+        if (undrawn.has(box)) undrawn.get(box)!.push(range);
+        else {
+          undrawn.set(box, [range]);
+          near.observe(box);
         }
       }
-      holders(holding);
+      return false;
     };
     const paint = ({ found, active }: Marks) => {
       if (found !== painted.found) {
         near.disconnect();
         undrawn.clear();
         holding.clear();
-        all = Object.assign(new Highlight(), { priority: 4 });
-        mark(found.flatMap(matchRanges));
+        const ranges = found.flatMap(matchRanges).filter(marksNow);
+        all = Object.assign(highlightOf(ranges), { priority: 4 });
+        holders(holding);
         if (found.length) CSS.highlights.set(SEARCH_MATCH, all);
         else CSS.highlights.delete(SEARCH_MATCH);
       }

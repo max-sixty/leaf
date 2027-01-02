@@ -89,14 +89,17 @@ export type BaseRevision = Pick<ServedRevision, "revision" | "version" | "url"> 
   /** On the revision being read, as the user last saw it, where a data source has been
    *  set since: only its values can differ. */
   moved?: boolean;
+  /** On the version the user last saw, what they had on screen after it, published or
+   *  not: what changed since that is new to them (`diffSince`). */
+  lastVisit?: ComparisonBase;
 };
 
 /** A comparison's base: the revision the page is compared with, its document's address,
  *  and its name in what the comparison says. */
-export const revisionBase = ({ version, ...base }: BaseRevision) =>
+export const revisionBase = ({ version, ...base }: BaseRevision): ComparisonBase =>
   Object.freeze({ ...base, name: base.visit ?? `v${version}` });
 
-export type ComparisonBase = ReturnType<typeof revisionBase>;
+export type ComparisonBase = Readonly<Omit<BaseRevision, "version"> & { name: string }>;
 
 /** A block a hunk took out of the base: the words it said, its element's name and its
  * word for the reader (lib/element-label.js), the id it had, and the nearest id it stood
@@ -121,6 +124,8 @@ export type Change = Readonly<{
   removed: readonly Removed[];
   at: Element;
   gap: "before" | "after" | "in" | null;
+  /** The visit it changed since, where the comparison's base is older (`diffSince`). */
+  since?: ComparisonBase;
 }>;
 
 /** What the comparison holds of a marked block: what it said at the base and says now, or
@@ -1000,6 +1005,48 @@ export function diffWith(
   return { paired, words, changes };
 }
 
+type LoadedRevision = Readonly<{
+  source: HTMLElement;
+  baseDocument: ServedViewResponse["document"];
+  baseAuthored: Parameters<typeof foldWidgetStates>[0];
+  values: ServedViewResponse["values"];
+}>;
+export type LoadedBase = LoadedRevision & Readonly<{ visited: LoadedRevision | null }>;
+
+/** What changed since `base`, and apart from it since the user's last visit
+ *  (`lastVisit`): each change since the visit as that comparison reads it, with what the
+ *  user had on screen as its earlier words, then what the base's own comparison marks
+ *  beside those. */
+export function diffSince(
+  base: ComparisonBase,
+  { visited, ...loaded }: LoadedBase,
+  currentVersion: VersionSource,
+  widgets: ReturnType<typeof readApplication>["effective"]["widgets"],
+) {
+  const diffOf = ({ source, baseAuthored, baseDocument, values }: LoadedRevision) =>
+    diffWith(source, baseAuthored, baseDocument, currentVersion, widgets, values);
+  const diff = diffOf(loaded);
+  const since = base.lastVisit;
+  if (!visited || !since) return diff;
+  const news = diffOf(visited);
+  const fresh = new Set(news.changes.flatMap(({ blocks }) => blocks));
+  const gaps = new Set(news.changes.map(changeKey));
+  const known = diff.changes.flatMap((change) => {
+    const blocks = change.blocks.filter((block) => !fresh.has(block));
+    const [at] = blocks;
+    if (at) return [Object.freeze({ ...change, blocks: Object.freeze(blocks), at })];
+    return change.blocks.length || gaps.has(changeKey(change)) ? [] : [change];
+  });
+  return {
+    paired: new Map([...diff.paired, ...news.paired]),
+    words: new Map([...diff.words, ...news.words]),
+    changes: byRenderedOrder(
+      [...known, ...news.changes.map((change) => Object.freeze({ ...change, since }))],
+      ({ at }) => at,
+    ),
+  };
+}
+
 // A base's document and the server's projection of it, which `diffWith` reads: the one the
 // user last saw as they left it (`through`), so what they did there is no change since it,
 // and any other as it stood when it was stamped. Interrupting the fiber aborts any
@@ -1009,8 +1056,11 @@ export function loadBase(
   fetchDocument: (
     url: string,
   ) => Effect.Effect<HTMLElement, VersionLoadError, ServerClient>,
-) {
+): Effect.Effect<LoadedBase, VersionLoadError | LayerRefused, ServerClient> {
   return Effect.gen(function* () {
+    const visited = base.lastVisit
+      ? yield* loadBase(base.lastVisit, fetchDocument)
+      : null;
     const [source, { document, values }] = yield* Effect.all(
       [fetchDocument(base.url), baseReading(base)],
       { concurrency: 2 },
@@ -1020,6 +1070,7 @@ export function loadBase(
       baseDocument: document,
       values,
       baseAuthored: stageAuthoredStates(source),
+      visited,
     };
   });
 }
@@ -1149,7 +1200,7 @@ export function buildChangeRedline(
   ];
   return {
     account: formatChangeAccount(change, diffPaired, diffWordsOf),
-    versions: `${base.name} → ${currentToken}`,
+    versions: `${(change.since ?? base).name} → ${currentToken}`,
     blocks,
   };
 }

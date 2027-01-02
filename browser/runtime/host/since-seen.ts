@@ -25,6 +25,13 @@
    visit". A comparison with a visit follows that row, so coming back to a newer
    revision marks what changed since they left.
 
+   An agent can go days without publishing, so most of what changed since that version may
+   be what the user has read since. Where they had a later revision on screen, the
+   comparison also says what is new since that one (`lastVisit`,
+   features/version-comparison.js, `diffSince`): the notice counts it first ("1 change
+   since your last visit, 40 since v2"), its bars stand darker than the rest, and `h`
+   walks it alone.
+
    A data source moves no revision, so `seen` is posted too where one was set since the
    last, and a return to new values alone counts from that visit (`moved`). A comparison
    reads the values as that event found them (server/records/page-data.ts, `valuesAt`).
@@ -91,16 +98,16 @@ import { Notifications } from "../transport/notifications.js";
 import {
   Versions,
   changesSince,
+  countSince,
   sawLast,
   selectedBaseAtom,
 } from "../features/version.js";
-import { sinceSeen } from "../features/version-picker.js";
+import { comparableAt, sinceSeen } from "../features/version-picker.js";
 import {
   type BaseRevision,
   type ComparisonBase,
   revisionBase,
 } from "../features/version-comparison.js";
-import { counted } from "../lib/text-format.js";
 import type { ServedReading, ServedRevision } from "../../types/contract.js";
 
 // The newest revision a tab showed as its page left, which the tab keeps for the page
@@ -194,9 +201,9 @@ export const sinceSeenLayer = ({
           if (!pagePresented())
             yield* Effect.promise(() => afterPresentation(() => undefined));
           if (!holds(read)) return;
-          const n = yield* changesSince(base);
-          if (n && holds(read))
-            notifications.notice(`${counted(n, "change")} since ${base.name}`, {
+          const changes = yield* changesSince(base);
+          if (changes.length && holds(read))
+            notifications.notice(countSince(changes, base), {
               background: true,
               stands: holds,
               press: {
@@ -239,19 +246,31 @@ export const sinceSeenLayer = ({
             !newer && dataMoved && shown?.data !== read(runtimeAtoms.data).version;
           const missed = newer || moved;
           const left = missed ? latestSeen : lastVisit;
-          const last: BaseRevision | null =
-            (moved ? null : versionAt(latestSeen, versionEntries)) ??
-            (left && {
-              ...left,
-              visit: missed ? "your last visit" : "an earlier visit",
-              moved,
-            });
-          const since = last && { ...last, through: read(runtimeAtoms.seq) };
+          const through = read(runtimeAtoms.seq);
+          const visited: BaseRevision | null = left && {
+            ...left,
+            visit: missed ? "your last visit" : "an earlier visit",
+            moved,
+            through,
+          };
+          const version = versionAt(latestSeen, versionEntries);
+          const since: BaseRevision | null =
+            version && comparableAt(version.revision, current)
+              ? {
+                  ...version,
+                  through,
+                  ...(visited && visited.revision > version.revision
+                    ? { lastVisit: revisionBase(visited) }
+                    : {}),
+                }
+              : visited;
           sawLast(since);
           const compared = read(selectedBaseAtom);
           if (
-            compared?.visit &&
-            (compared.revision !== since?.revision || compared.visit !== since.visit)
+            (compared?.visit || compared?.lastVisit) &&
+            (compared.revision !== since?.revision ||
+              compared.visit !== since.visit ||
+              compared.lastVisit?.revision !== since.lastVisit?.revision)
           )
             if (since && sinceSeen(since, current))
               versions.showComparison(revisionBase(since));

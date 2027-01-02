@@ -689,8 +689,10 @@ test("returning after working elsewhere counts unseen changes once, even during 
       await revise(served, DELTA);
       await waitForRevision(page, 3);
       await attention(page, true);
-      await expect(page.locator(".lf-live")).toHaveText("2 changes since v1");
-      expect(counts).toHaveLength(1);
+      await expect(page.locator(".lf-live")).toHaveText(
+        "1 change since your last visit, 2 since v1",
+      );
+      expect(counts).toHaveLength(2);
     } finally {
       page.off("request", onReq);
     }
@@ -759,6 +761,34 @@ test("coming back offers the changes since the version last seen, which g V v ma
   expect(await barredIds(page)).toEqual(["b", "d"]);
   await rendered(page);
   await expect(panelField(page)).not.toHaveAttribute("placeholder", /Show changes/);
+});
+
+test("what is new since the last visit stands apart from what is new since the version", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(PAGE);
+  await openPage(page, served.baseUrl);
+  await revise(served, BETA);
+  await waitForRevision(page, 2);
+  await attention(page, false);
+  await waitForSeen(served, [2]);
+  await revise(served, DELTA);
+  await waitForRevision(page, 3);
+  await attention(page, true);
+  await expect(page.locator(".lf-live")).toHaveText(
+    "1 change since your last visit, 2 since v1",
+  );
+  await pressKeys(page, "g", "Shift+V", "v");
+  await expect(changeBars(page)).toHaveCount(2);
+  const known = page.locator(".lf-change-bar[data-lf-known]");
+  await expect(known).toHaveCount(1);
+  await expect(known).toHaveAttribute("data-lf-for", "b");
+  await pressKeys(page, "Escape", "Escape");
+  for (const step of ["h", "h"]) {
+    await page.keyboard.press(step);
+    await expect(page.locator("#d")).toBeFocused();
+  }
 });
 
 test("the news's press leaves with its words under a resting pointer", async ({

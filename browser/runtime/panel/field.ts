@@ -62,10 +62,11 @@ import {
   Versions,
   comparisonBaseAtom,
   comparisonChangesAtom,
+  countSince,
 } from "../features/version.js";
 import { actionName } from "../shared/symbols.js";
 import { quotedWords } from "../shared/thread-readings.js";
-import { counted, excerptWords } from "../lib/text-format.js";
+import { excerptWords } from "../lib/text-format.js";
 import { sectionsInView } from "../readings/reading-place.js";
 import type { Hint } from "../records/field-frame.js";
 import type { BoxPress } from "./field-readings.js";
@@ -412,11 +413,7 @@ export const createField = Effect.fnUntraced(function* (
       "comparison",
       (get) => {
         const base = get(comparisonBaseAtom);
-        return base
-          ? leafText(
-              `${counted(get(comparisonChangesAtom).length, "change")} since ${base.name}`,
-            )
-          : null;
+        return base ? leafText(countSince(get(comparisonChangesAtom), base)) : null;
       },
     ],
     [

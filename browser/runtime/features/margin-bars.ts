@@ -306,6 +306,7 @@ const tracedExtent = (change: Change, rect: Box): Box =>
 const Face = Schema.Struct({
   key: Schema.String,
   className: Schema.String,
+  known: Schema.Boolean,
   for: Schema.NullOr(Schema.String),
   gap: Schema.NullOr(Schema.String),
   traced: Schema.Boolean,
@@ -384,6 +385,7 @@ const bar = (
   face: {
     key: `${kind} ${elementKey(target)}`,
     className: BAR_CLASS[kind],
+    known: false,
     for: builtIn(target, "id") || null,
     gap: null,
     traced: false,
@@ -411,6 +413,11 @@ const foldBar = (line: Element): Item => {
     watches: [fold],
   };
 };
+// A bar for a change the user had on screen before, where others are new to them.
+const asKnown = (item: Item): Item => ({
+  ...item,
+  face: { ...item.face!, known: true },
+});
 // The line of each disclosure holding `change`.
 function foldLines(change: Change) {
   const lines: Element[] = [];
@@ -428,6 +435,7 @@ const gapBar = (change: Change): Item => ({
   face: {
     key: `gap ${changeKey(change)}`,
     className: "lf-change-bar",
+    known: false,
     for: builtIn(change.at, "id") || null,
     gap: change.gap ?? "",
     traced: false,
@@ -453,6 +461,7 @@ const round = (key: "outline" | "ring", change: Change): Item => ({
     key,
     className:
       key === "ring" ? "lf-change-outline lf-change-ring" : "lf-change-outline",
+    known: false,
     for: null,
     gap: key === "outline" && !change.blocks.length ? "" : null,
     traced: key === "outline",
@@ -476,12 +485,20 @@ const paintAtom = Atom.family((ringed: string | null) =>
     const card = opened && redline ? { change: opened, redline } : null;
     const gaps = changes.filter((change) => !change.blocks.length);
     const ringedChange = gaps.find((change) => changeKey(change) === ringed) ?? null;
+    const fresh = changes.filter(({ since }) => since);
+    const shade = (isKnown: boolean) =>
+      isKnown && fresh.length ? asKnown : (item: Item) => item;
+    const freshFolds = new Set(fresh.flatMap(foldLines));
     const items: Item[] = [
       ...changes.flatMap((change) =>
-        change.blocks.map((block) => bar("change", block, ownRange(block))),
+        change.blocks
+          .map((block) => bar("change", block, ownRange(block)))
+          .map(shade(!change.since)),
       ),
-      ...gaps.map(gapBar),
-      ...[...new Set(changes.flatMap(foldLines))].map(foldBar),
+      ...gaps.map((change) => shade(!change.since)(gapBar(change))),
+      ...[...new Set(changes.flatMap(foldLines))].map((line) =>
+        shade(!freshFolds.has(line))(foldBar(line)),
+      ),
       ...get(atWorkAtom).map((target) => bar("work", target)),
       ...get(waitingAtom).map((target) => bar("question", target)),
       ...(pointed ? [round("outline", pointed)] : []),
@@ -715,6 +732,7 @@ const Stands = Html.component({
             .attrs({
               class: face.className,
               "data-lf-for": face.for ?? undefined,
+              "data-lf-known": face.known ? "" : undefined,
               "data-lf-gap": face.gap ?? undefined,
               "data-lf-traced": face.traced ? "" : undefined,
             })

@@ -6,7 +6,7 @@
  * publication and comparison signals. The picker owns the complete version list,
  * where each version older than the one shown offers a Compare that marks what
  * changed since it, and names the version the user last saw (host/since-seen.js)
- * "last seen" while the page has changed since it, or lists the unpublished revision they left as "Your
+ * "last seen" while the page has changed since it and they have seen nothing newer, or lists the unpublished revision they left as "Your
  * last visit" where no version is that old. Versions opens on the revision it
  * offers (`selection.offered`), whose Compare Versions' `v` presses
  * (panel/keys.ts). A lit Compare clears the comparison. The
@@ -195,7 +195,7 @@ function menuRows(
     version: entry.version,
     name: `v${entry.version}${parenthesized([
       entry.version === latest && entry.revision === active.revision && "latest",
-      entry.revision === seen?.revision && "last seen",
+      entry.revision === seen?.revision && !seen.lastVisit && "last seen",
     ])}`,
     note: notes[entry.version] ?? null,
     ts: entry.ts,

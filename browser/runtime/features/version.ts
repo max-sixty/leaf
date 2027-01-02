@@ -17,7 +17,7 @@
  * `features/version-continuity.js` owns reading/editing continuity and document arrival.
  *
  * `changeCard` / `toggleChangeCard` open what a change replaced on request.
- * `changesSince` counts a comparison's changes without marking them.
+ * `changesSince` reads a comparison's changes without marking them.
  * `comparisonAtom` is the comparison standing, and `comparisonBaseAtom` names its base; a
  * base asked for and still loading is `selectedBaseAtom` alone. `comparisonChanges(get,
  * owner)` selects the changes inside `owner` from the same reading. The base asked for
@@ -153,7 +153,7 @@ import {
   buildChangeRedline,
   changeKey,
   changedSince,
-  diffWith,
+  diffSince,
   formatChangeAccount,
   gapHolder,
   hasChangeWords,
@@ -440,7 +440,7 @@ export const versionToken = (currentStamp: number | null, live: boolean) =>
 // reads there is its module's rendering, which the comparison can't draw as it was.
 export type Comparison = Readonly<
   { base: ComparisonBase } & Pick<
-    ReturnType<typeof diffWith>,
+    ReturnType<typeof diffSince>,
     "changes" | "paired" | "words"
   >
 >;
@@ -466,10 +466,12 @@ const loadedAtom = Atom.make((get) => {
   get(runtimeAtoms.data);
   if (!request || !drawn) return Effect.succeed(null);
   return Effect.gen(function* () {
-    const { source, baseAuthored, baseDocument, values } = yield* get.result(
-      request.load,
+    const diff = diffSince(
+      request.base,
+      yield* get.result(request.load),
+      drawn,
+      widgets,
     );
-    const diff = diffWith(source, baseAuthored, baseDocument, drawn, widgets, values);
     return Object.freeze<Comparison>({ base: request.base, ...diff });
   }).pipe(withRenderingHold);
 });
@@ -537,9 +539,7 @@ const tellComparison = ({
         // starts ("5 changes since v2", panel/field.ts, `standing`), so it shows where
         // they don't, as on the folded icon, and while this comparison stands.
         notifications.notice(
-          changes.length
-            ? `${counted(changes.length, "change")} since ${base.name}`
-            : `No changes since ${base.name}`,
+          changes.length ? countSince(changes, base) : `No changes since ${base.name}`,
           {
             about: "comparison",
             stands: (get) => get(comparisonBaseAtom) === base,
@@ -586,7 +586,16 @@ export const comparingWith = (get: AtomRead): Comparing => ({
 
 /** What a change did and since which version: "1 paragraph removed since v1". */
 export const changeSince = (change: Change, comparing: Comparing) =>
-  `${changeAccount(change, comparing)}${comparing.comparison ? ` since ${comparing.comparison.base.name}` : ""}`;
+  `${changeAccount(change, comparing)}${comparing.comparison ? ` since ${(change.since ?? comparing.comparison.base).name}` : ""}`;
+
+/** The changes since `base`, in words, those new to the user said first: "1 change since
+ *  your last visit, 40 since v2". */
+export const countSince = (changes: readonly Change[], base: ComparisonBase) => {
+  const fresh = changes.filter(({ since }) => since).length;
+  return fresh && base.lastVisit
+    ? `${counted(fresh, "change")} since ${base.lastVisit.name}, ${changes.length} since ${base.name}`
+    : `${counted(changes.length, "change")} since ${base.name}`;
+};
 
 /** What a change's card reads, or null where it has nothing to show. */
 export function changeRedline(change: Change, { comparison, token }: Comparing) {
@@ -601,7 +610,7 @@ export const changeCard = (change: Change, { comparison, opened, token }: Compar
     ? {
         id: CHANGE_CARD,
         open: opened === change,
-        offer: `${comparison.base.name} → ${token}`,
+        offer: `${(change.since ?? comparison.base).name} → ${token}`,
       }
     : null;
 
@@ -626,7 +635,7 @@ const compareWith = (request: ComparisonRequest | null) =>
     openedKey.set(null);
   });
 
-/** How many changes a comparison with `base` would mark, read without marking any, for
+/** The changes a comparison with `base` would mark, read without marking any, for
  * the revision being read when the count is in. */
 export function changesSince(base: ComparisonBase) {
   return Effect.gen(function* () {
@@ -634,14 +643,12 @@ export function changesSince(base: ComparisonBase) {
       const revision = yield* Atom.get(runtimeAtoms.revision);
       const loaded = yield* loadBase(base, authoredDocument);
       if ((yield* Atom.get(runtimeAtoms.revision)) === revision)
-        return diffWith(
-          loaded.source,
-          loaded.baseAuthored,
-          loaded.baseDocument,
+        return diffSince(
+          base,
+          loaded,
           yield* Atom.get(pageSourceAtom),
           yield* Atom.get(foldedWidgetsAtom),
-          loaded.values,
-        ).changes.length;
+        ).changes;
     }
   });
 }

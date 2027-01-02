@@ -27,8 +27,12 @@ type ChangeStop = Stop & Readonly<{ change: Change }>;
 // Each comparison makes its changes afresh, so two gaps at one block stay apart.
 const changeId = objectIds();
 
-const stopsAtom = Atom.make((get): readonly ChangeStop[] =>
-  get(comparisonChangesAtom).map((change) => ({
+// Where some changes are new since the user's last visit, the walk is of those alone, and
+// of every change where none is.
+const stopsAtom = Atom.make((get): readonly ChangeStop[] => {
+  const changes = get(comparisonChangesAtom);
+  const fresh = changes.filter(({ since }) => since);
+  return (fresh.length ? fresh : changes).map((change) => ({
     key: String(changeId(change)),
     change,
     place: change.at,
@@ -37,8 +41,8 @@ const stopsAtom = Atom.make((get): readonly ChangeStop[] =>
       change.blocks.length
         ? addressableLabelWith(read, change.blocks[0]) || "Changed block"
         : "Removed block",
-  })),
-);
+  }));
+});
 
 // The block a change starts with, or the stand-in of a gap, which opens what folds its
 // gap away and shows it as it takes focus. A new version can replace either meanwhile.
@@ -58,7 +62,7 @@ export const createChangeWalk = (arrive: Arrive): Walk<ChangeStop> => ({
   stops: stopsAtom,
   names: (get) => ({
     noun: "Change",
-    qualifier: `since ${get(comparisonBaseAtom)?.name ?? ""}`,
+    qualifier: `since ${(get(stopsAtom)[0]?.change.since ?? get(comparisonBaseAtom))?.name ?? ""}`,
   }),
   // The innermost change where they nest.
   on: (get, at) =>

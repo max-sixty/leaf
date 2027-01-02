@@ -1776,6 +1776,10 @@ body:has(> .lf-chrome[data-lf-presses-mark])
   .lf-change-bar {
     background: var(--lf-muted);
   }
+  /* What the user has already had on screen, beside what is new to them. */
+  .lf-change-bar[data-lf-known] {
+    opacity: 0.35;
+  }
   /* A change's mark is an annotation, so hiding annotations (`g H`, annotations/annotation-layer.js)
      hides its bar too. */
   &.lf-chrome[data-lf-annotations-hidden] .lf-change-bar {

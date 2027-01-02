@@ -112,6 +112,45 @@ test(
   },
 );
 
+// The rows share one Tab stop, so a user left at nothing by a row finds the arrows dead and
+// Done the next Tab, where the Enter meant for a row sends the answers.
+test(
+  "a comment whose thread opens in the panel goes back to the row",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(branches(...FOUR), { packages: ["table"] });
+    await openPage(page, served.baseUrl);
+    const view = page.locator(".lf-fp-view");
+    const comment = async () => {
+      await page.keyboard.press("c");
+      await page.keyboard.type("only if cheap");
+      await sending(page, "the comment", () => page.keyboard.press("Enter"));
+      await expect(view).toBeFocused();
+      await page.keyboard.press("Escape");
+      await expect(view).toBeHidden();
+    };
+
+    await test.step("from an answer clicked, which comments on the page", async () => {
+      await answer(page, "nav", "Keep").locator(".lf-table-mark").click();
+      await stands(page, { nav: ["answered", "Keep"] });
+      await comment();
+      await expect(page.locator("#nav")).toBeFocused();
+      await page.keyboard.press("ArrowDown");
+      await expect(page.locator("#tax")).toBeFocused();
+    });
+
+    await test.step("from an answer keyed, in a window with no room for a card", async () => {
+      await resized(page, 600, 800);
+      await page.keyboard.press("1");
+      await stands(page, { tax: ["answered", "Delete"] });
+      await comment();
+      await expect(page.locator("#tax")).toBeFocused();
+      await page.keyboard.press("ArrowDown");
+      await expect(page.locator("#pdf")).toBeFocused();
+    });
+  },
+);
+
 test(
   "Escape goes back to the row once its thread has moved to other words",
   { tag: ["@firefox", "@webkit"] },

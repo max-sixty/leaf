@@ -133,6 +133,24 @@ test(
       await pressed(`${++count}`);
     });
 
+    await test.step("the page's comment field, from a press on the widget's button", async () => {
+      const button = page.getByRole("button", { name: "Count", exact: true });
+      const body = page.locator("body");
+      await button.click();
+      await expect(probe.locator("output")).toHaveText(`${++count}`);
+      await page.keyboard.press("c");
+      await page.keyboard.press("Escape");
+      await pressed(`${++count}`);
+      // A press on the page's words since leaves the widget for good.
+      await page.getByRole("heading", { name: "Counter" }).click();
+      await expect(body).toBeFocused();
+      await page.keyboard.press("c");
+      await expect(body).not.toBeFocused();
+      await page.keyboard.press("Escape");
+      await expect(body).toBeFocused();
+      await pressed(`${count}`);
+    });
+
     // With a thread about the widget, `c` opens that thread's reply box, which steps back
     // to the thread first.
     await probe.focus();

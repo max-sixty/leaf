@@ -18,7 +18,6 @@ import { Atom, AtomRegistry, Effect, Equal } from "/vendor/effect-ui.js";
 import type { AtomRead } from "../base/state-atom.js";
 import { type Arrival, landingNode } from "../dom/arrival-plan.js";
 import { isLocationWithin, onLocationChange } from "../dom/focus.js";
-import { blurToReading } from "../readings/focus-return.js";
 import { focusElement, typesText } from "../dom/focus-targets.js";
 import {
   clippedPlace,
@@ -91,7 +90,7 @@ export const createPanelKeys = Effect.fnUntraced(function* (
         ? step(
             "panel.popover.close",
             "close comment field",
-            leaving(blurToReading, panel.collapseRow),
+            leaving(nav.leavePanel, panel.collapseRow),
           )
         : null;
     // The field's search, the menu's or Threads', clears its words first; then, empty,

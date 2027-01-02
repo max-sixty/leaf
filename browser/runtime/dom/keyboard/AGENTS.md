@@ -115,9 +115,9 @@ press there is no last step, so back leaves the page.
 - An anchored comment box returns to its element, a reply box to its thread, a find box to its panel,
   and a layer opened from the floating panel's menu to the panel. Send leaves a box for
   its thread as Escape does (`records/thread/landing.ts`).
-- A view of the floating panel returns to the page: to the widget whose keys the user was
-  using as the view opened, while it is in view, so those keys go on
-  (`panel/panel-nav.ts`, `leavePanel`), else to where they read.
+- The floating panel, whether a view or its field, returns to the page: to the widget
+  whose keys the user was using as they left the page for Leaf's chrome, while it is in
+  view, so those keys go on (`panel/panel-nav.ts`, `leavePanel`), else to where they read.
 - A selected destination, such as a thread, a question or a heading, steps back to the
   document through `blurToReading` (`readings/focus-return.ts`), landing beside it while it is in
   view, else on the visible block, not on the control that opened it, so Tab carries on

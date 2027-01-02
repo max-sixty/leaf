@@ -892,3 +892,40 @@ test("a comment on a dot says which one, and keeps its words as the drawing gain
   });
   await expect(icon).toHaveAccessibleName(/1 draft unsent/);
 });
+
+test("a comment on a control a widget drew says which one, the last the user pointed at", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Rota",
+      '<h1 id="t">Rota</h1><lf-rota id="rota" style="display:block;padding:20px"></lf-rota>',
+    ),
+    {
+      files: widgetFiles(
+        "lf-rota",
+        { description: "A rota.", content: "empty" },
+        "undeclared-buttons",
+      ),
+    },
+  );
+  await openPage(page, served.baseUrl);
+  await altClick(page.getByRole("button", { name: "Amara" }));
+  const field = await openCompactComment(page, "New here");
+  await page.keyboard.press("Escape");
+  // A press on the widget that lands on none of them leaves the comment on the first.
+  await page.locator("#rota").click({ modifiers: ["Alt"], position: { x: 2, y: 2 } });
+  await openCompactComment(page);
+  await expect(field).toHaveAttribute("aria-label", /Amara/);
+  await page.keyboard.press("Escape");
+  await altClick(page.getByRole("button", { name: "Dev" }));
+  await openCompactComment(page);
+  await expect(field).toHaveJSProperty("value", "New here");
+  await expect(field).toHaveAttribute("aria-label", /Dev/);
+  await sending(page, "the comment", () => page.keyboard.press("ControlOrMeta+Enter"));
+  expect((await lastComment(served))["anchor"]).toEqual({
+    element: "rota",
+    shown: { label: "Dev" },
+  });
+});

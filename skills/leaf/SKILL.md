@@ -216,6 +216,15 @@ page up when its work is finished, even after "that's all for this one", because
 it kills the link the user may come back to. Close it only when they ask for the page
 itself to go (`references/page-checkpoints.md`, "Ending").
 
+## While planning
+
+In Claude Code's plan mode you can make a page in the default pages directory, since that
+changes nothing in the project. End your turn while a choice the plan rests on waits for
+the user. When none does, end the plan's page with a question whose one option is “Send it
+back”, its widget's `id` starting `send-plan-back-` and new each time, and, in the same
+turn, ask to leave plan mode. They approve in the terminal, or press that to hand you their
+comments on that page.
+
 ## Respond to input
 
 User input arrives as a delivery whose `handling` clauses state how to answer and which

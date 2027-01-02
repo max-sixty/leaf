@@ -289,6 +289,11 @@ const INSPECTS =
   ".lf-media-open[data-lf-media-url], .lf-media-open[data-lf-media-canvas]";
 const OPENS = `${INSPECTS}, a[href]:has(img), img[src]`;
 
+// Which file an address names. A page's own has one address that the page loads, in the
+// revision that names it, and another that a link opens, as the file stands now.
+const fileOf = (address: string): string =>
+  address.replace(/^(https?:\/\/[^/]+)\/(?:.*?\/)?(page\/[^?#]*).*$/, "$1/$2");
+
 // What the viewer shows for a press on `el`, or null where the press keeps its own
 // meaning, as a link to another destination does.
 const openingOf = (
@@ -310,11 +315,11 @@ const openingOf = (
   if (el instanceof HTMLAnchorElement) {
     // Only an image link to its own file opens inspection.
     const image = el.querySelector("img");
-    return image &&
-      !el.hasAttribute("download") &&
-      (el.href === image.src || el.href === image.currentSrc)
-      ? { source: el.href, alt: image.alt || DEFAULT_IMAGE_ALT }
-      : null;
+    if (!image || el.hasAttribute("download")) return null;
+    const source = [image.src, image.currentSrc].find(
+      (url) => fileOf(url) === fileOf(el.href),
+    );
+    return source ? { source, alt: image.alt || DEFAULT_IMAGE_ALT } : null;
   }
   return isZoomableImage(el)
     ? { source: el.currentSrc || el.src, alt: el.alt || DEFAULT_IMAGE_ALT }

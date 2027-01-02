@@ -8,7 +8,10 @@
  * CSS scroll-padding and the destination's scroll-margin state landing room. The
  * destination's inherited header slot also clears headers over only its own region,
  * such as an embedded tab strip; a declared margin and that slot are alternative
- * readings of the same clearance, never added twice. A nearest landing takes its
+ * readings of the same clearance, never added twice. A box the page keeps in sight
+ * without declaring it, such as a sticky heading written in plain CSS, is found where the
+ * destination lands (dom/geometry.js, `pastKept`), so a landing that moved a box is made
+ * once more from there (`untilClear`). A nearest landing takes its
  * bottom margin too, which clears a pinned foot such as a long thread's reply row.
  * Sideways it takes the destination's inline margins, so a focused control brought in
  * from a sideways scroller's end keeps its ring's room there as it does at a foot.
@@ -118,6 +121,7 @@ import {
   clippedPlace,
   fixedInWindow,
   landingBand,
+  pastKept,
   placeBox,
   placeHolder,
   scrollContainer,
@@ -217,10 +221,13 @@ const land = (
   const { scrollTop, scrollLeft } = box;
   const asked = scrollTop + (by.top ?? 0);
   const top = held ? snappedToward(scrollTop, asked) : asked;
-  if (!setScroll(box, { top, left: scrollLeft + (by.left ?? 0) })) return;
+  if (!setScroll(box, { top, left: scrollLeft + (by.left ?? 0) })) return false;
   if (kept) placeKept(box);
   else startScroll(box);
+  return true;
 };
+// Make a landing, and where it moved a box, once more from there (see the header).
+const untilClear = (move: () => boolean) => void (move() && move());
 
 // A destination's landing margin on one side. A range has none of its own and takes the
 // larger of those of the elements it starts and ends with, or whose words it does, so a
@@ -289,6 +296,18 @@ function topMargin(
 ) {
   return Math.max(scrollMargin(where), readingTop(holder, box, band) - band.top);
 }
+
+// The same clearances where `where` lands in `box`, past what the page keeps in sight, or
+// with null only what is declared.
+const clearTop = (where: Destination, box: Element | null, band: Box, margin: number) =>
+  box ? pastKept(where, box, "top", band.top + margin) - band.top : margin;
+const clearFoot = (
+  where: Destination,
+  box: Element | null,
+  band: Box & { covered: number },
+  margin: number = footMargin(where, band),
+) =>
+  box ? band.bottom - pastKept(where, box, "bottom", band.bottom - margin) : margin;
 
 // The room a landing has for `where`, as a width and a height (see the header). Each box
 // bounds the axes it clips. Each region the landing moves also takes the clearance the
@@ -464,6 +483,18 @@ export function targetShown(target: LandingTarget, options?: ShownOptions): bool
   const stand = pageStand(shownFor(landingNode(target)));
   return (!stand || shownHere(stand)) && shownHere(target, options);
 }
+// Whether the page keeps nothing in sight over either edge of `box`, where `shown` stands.
+const clear = (shown: Destination, { top, bottom }: Box) =>
+  pastKept(shown, null, "top", top, bottom - top) === top &&
+  pastKept(shown, null, "bottom", bottom, bottom - top) === bottom;
+/** Whether the user sees where `where` starts, however much of the rest. */
+export function startShown(where: Element) {
+  const { top } = placeBox(where);
+  const seen = seenRect(where, new Map());
+  return (
+    seen !== null && seen.top - top < 1 && pastKept(where, null, "top", top) === top
+  );
+}
 // Whether `target` shows where it stands, its popover's place in the page aside.
 function shownHere(
   target: LandingTarget,
@@ -497,12 +528,13 @@ function shownHere(
   if (!fits(box.width, room.width) && !fits(room.width, seen.right - seen.left))
     return false;
   const tall = !fits(box.height, room.height);
-  if (!tall && (out === box || sees(landable(shown, out)))) return true;
+  if (!tall && (out === box || sees(landable(shown, out))) && clear(shown, out))
+    return true;
   // A box longer than its room is shown where the landing would bring no more of it in,
   // by its own moves: a nearest landing filling its boxes, or as far as they can scroll,
   // and one at its start or center with its opening at the band's top. One whose ring's
-  // room the user doesn't see is shown where a nearest landing would move nothing (see
-  // the header).
+  // room the user doesn't see, or with something kept in sight over it, is shown where a
+  // nearest landing would move nothing (see the header).
   return landsStill(target, tall ? block : "nearest");
 }
 
@@ -512,34 +544,31 @@ function placementBy(
   where: Destination,
   box: Box & { height: number },
   block: ScrollLogicalPosition,
+  scroller: Element | null,
   band: Box & { covered: number },
   margin: number,
 ) {
-  const room = band.bottom - band.top;
-  const place =
-    block === "start"
-      ? margin
-      : block === "end"
-        ? room - box.height - footMargin(where, band)
-        : Math.max((room - box.height) / 2, margin);
-  return block === "nearest"
-    ? nearestScrollBy(
-        box.top - margin,
-        box.bottom + footMargin(where, band),
-        band.top,
-        band.bottom,
-      )
-    : box.top - band.top - place;
+  const top = clearTop(where, scroller, band, margin);
+  if (block === "start") return box.top - band.top - top;
+  const foot = clearFoot(where, scroller, band);
+  if (block === "nearest")
+    return nearestScrollBy(box.top - top, box.bottom + foot, band.top, band.bottom);
+  const last = band.bottom - band.top - box.height - foot;
+  const middle = (band.bottom - band.top - box.height) / 2;
+  const place = block === "end" ? last : Math.max(Math.min(middle, last), top);
+  return box.top - band.top - place;
 }
 
 // Work out the moves from the innermost reading region out, for both the
 // actual landing and the panel's clearance check (`landedBox`). Each region
 // sees only the distance the inner ones can carry the target. A sticky
 // aside stops at its line even when the surrounding page can scroll further.
+// The panel's check runs as each press focuses, so it `asks` the browser nothing.
 function readingBandMoves(
   target: LandingTarget,
   block: ScrollLogicalPosition,
   through?: Destination,
+  asks: boolean = true,
 ): { moves: ScrollMove[]; moved: number } {
   const where = landingNode(target);
   const shown = shownFor(where);
@@ -559,11 +588,13 @@ function readingBandMoves(
     let by;
     if (!inner) {
       margin = Math.max(exterior, topMargin(where, box, band));
-      by = placementBy(where, rect, block, band, margin);
+      by = placementBy(where, rect, block, asks ? box : null, band, margin);
     } else {
       // An inner scroller restarts its own header slot. Read what covers its box
       // from the enclosing region, rather than reading the destination's reset slot.
-      band.top = Math.max(band.top + exterior, readingTop(inner, box, band));
+      const over = Math.max(exterior, readingTop(inner, box, band) - band.top);
+      band.top += clearTop(where, asks ? box : null, band, over);
+      band.bottom -= clearFoot(where, asks ? box : null, band, 0);
       let { top, bottom } = rect;
       bottom += tail;
       if (block === "start") top -= margin;
@@ -591,7 +622,7 @@ function readingBandMoves(
 export function landedBox(target: LandingTarget) {
   const where = landingNode(target);
   const rect = destinationBox(where);
-  let { moved } = readingBandMoves(target, "center");
+  let { moved } = readingBandMoves(target, "center", undefined, false);
   const own = new Set(scrollersOf(where));
   for (const box of carriersOf(where))
     if (!own.has(box)) moved += (glideGoal(box) ?? box.scrollTop) - box.scrollTop;
@@ -606,28 +637,36 @@ function scrollIntoReadingBand(
     kept = false,
     held = false,
     through,
+    within = () => false,
   }: {
     walk?: boolean;
     kept?: boolean;
     held?: boolean;
     through?: Destination | undefined;
+    /** Lands the target in the boxes inside its region, saying whether one moved. */
+    within?: () => boolean;
   } = {},
 ) {
-  const { moves } = readingBandMoves(target, block, through);
   const glides = walk && motionPlays();
-  for (const { box, local, moved } of moves) {
-    if (Math.abs(moved) < 1) continue;
-    if (glides) {
-      const aim = () =>
-        holderOf(landingNode(target))?.isConnected
-          ? (readingBandMoves(target, block, through).moves.find((m) => m.box === box)
-              ?.local ?? null)
-          : null;
-      glideTo(box, box.scrollTop + local, aim);
-      startScroll(box);
-    } else {
+  untilClear(() => {
+    let moving = within();
+    const { moves } = readingBandMoves(target, block, through);
+    for (const { box, local, moved } of moves) {
+      if (Math.abs(moved) < 1) continue;
+      if (glides) {
+        // A box inside the region can come into the window only as the glide goes on.
+        const aim = () => {
+          if (!holderOf(landingNode(target))?.isConnected) return null;
+          within();
+          const { moves } = readingBandMoves(target, block, through);
+          return moves.find((m) => m.box === box)?.local ?? null;
+        };
+        glideTo(box, box.scrollTop + local, aim);
+        startScroll(box);
+        continue;
+      }
       const top = box.scrollTop + local;
-      land(box, { top: local }, { kept, held });
+      moving = land(box, { top: local }, { kept, held }) || moving;
       // Past the page's end, what an on-screen keyboard covers comes into sight only as the
       // browser pans the visible window. Safari does that for any scroll and Chrome only
       // for a reveal of its own. A box a pixel short of the aim was cut off by its range
@@ -639,7 +678,8 @@ function scrollIntoReadingBand(
           inline: "nearest",
         });
     }
-  }
+    return moving;
+  });
 }
 
 // Reveal inner overflow before aligning its owning reading region. The ancestry
@@ -703,32 +743,46 @@ export function landTarget(
   // Only a box that will move is asked to, as a first tab's ring room at its strip's
   // start moves nothing: a call that moves nothing still reads as a scroll the gesture
   // made (tests/shift_watch.js, "Scrolls a gesture makes").
-  for (const { box, by } of innerMoves(intended, targetScroller, within, sideways))
-    if (by.left || (block && by.top))
-      land(box, block ? by : { left: by.left }, { kept });
-  if (!block) return;
-  if (popover) {
-    // The box it stands at stands in no page popover, so its own landing goes no
-    // further than the page.
-    const stand = pageStand(shown);
-    if (stand && !shownHere(stand)) landTarget(stand, { block, kept, walk });
+  // A box inside the region that holds the alignment too, as a plain list that scrolls
+  // holds a question's title with its choices, shows where the alignment starts. It shows
+  // the target as well where the run between them fits.
+  const fitting = where instanceof Range || fitsRun(shown, where);
+  const moves = function* () {
+    const ends = aligned === intended || fitting ? targetScroller : placeHolder(shown);
+    yield* innerMoves(intended, ends, within, sideways);
+    if (aligned !== intended)
+      yield* innerMoves(aligned, targetScroller, within, false, true);
+  };
+  const inner = () => {
+    let moving = false;
+    for (const { box, by } of moves())
+      if (by.left || (block && by.top))
+        moving = land(box, block ? by : { left: by.left }, { kept }) || moving;
+    return moving;
+  };
+  if (block && targetScroller && !popover) {
+    const through = aligned === intended ? undefined : where;
+    scrollIntoReadingBand(aligned, block, { kept, through, walk, within: inner });
     return;
   }
-  if (!targetScroller) return;
-  const through = aligned === intended ? undefined : where;
-  scrollIntoReadingBand(aligned, block, { kept, through, walk });
+  untilClear(inner);
+  // The box a popover stands at stands in no page popover, so its own landing goes no
+  // further than the page.
+  const stand = block && popover && pageStand(shown);
+  if (stand && !shownHere(stand)) landTarget(stand, { block, kept, walk });
 }
 
 // The moves the walk before a destination's reading region makes (`scrollIntoView`),
 // each read when the caller asks for it, after it made the last: every box clipping the
 // destination reveals it across at the nearest edge, and each inside `targetScroller`
-// down too. A widget part longer than the scrollport reveals its beginning: nearest
-// would leave a reader deep inside it even after they explicitly chose that part.
+// down too. A widget part longer than the scrollport reveals its beginning (`opens`):
+// nearest would leave a reader deep inside it even after they explicitly chose that part.
 function* innerMoves(
   target: LandingTarget,
   targetScroller: Element | null | undefined,
   within: Element | null,
   sideways: boolean,
+  opens: boolean = partOwner(target) !== null,
 ) {
   const where = landingNode(target);
   // Horizontal inspection can belong to any ancestor, the owning region included.
@@ -760,9 +814,8 @@ function* innerMoves(
         ? placementBy(
             where,
             destination,
-            partOwner(target) && destination.height > band.bottom - band.top
-              ? "start"
-              : "nearest",
+            opens && destination.height > band.bottom - band.top ? "start" : "nearest",
+            box,
             band,
             topMargin(where, box, band, start),
           )

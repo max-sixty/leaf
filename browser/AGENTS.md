@@ -109,10 +109,11 @@ they are in and the secondary controls named below.
   Send that waits for the user's own picture to upload has sent nothing yet, so it does
   show as busy.
 - **A panel, dialog or popover stays open over a press that changes a setting it
-  shows**, such as Turn on inspector in About this page, and the control then shows the
-  new state. It closes on a press that takes the user out of it: to a place or a mode on
-  the page, or to another surface. A list opened to pick one thing, such as a reaction,
-  closes on the pick.
+  shows**, such as Turn on inspector in About this page or Compare in Versions, and the
+  control then shows the new state. It closes on a press that takes the user out of it:
+  to a place on the page, to a mode that changes what a press there does, such as Draw,
+  or to another surface. A list opened to pick one thing, such as a reaction, closes on
+  the pick.
 - **A widget's Undo takes back only the act it stands beside** (the maintainer's choice),
   as a decided suggestion's does. ⌘Z and the Leaf menu take back everything else, so no
   other control, such as Reset, turns into an Undo.
@@ -184,7 +185,9 @@ tooltip alone.
 - **A mark of work in progress is clear at a glance** (the maintainer's criterion). The
   user looks for a fraction of a second, too short to see a slow change. So any one
   instant of the mark, its faintest included, tells it from an idle mark and from an
-  unread dot. Motion may add to that, and never carries it alone.
+  unread dot. Motion may add to that, and never carries it alone. What sets it apart is
+  its light, never its size: the mark with its light looks as large as the marks it
+  stands among, and no larger (the maintainer's criterion too).
 
 ### Motion is brief and keeps the user oriented
 
@@ -196,6 +199,10 @@ tooltip alone.
 - Motion the user waits on stays under 300 ms. A result shows as soon as it is ready: a
   waiting indicator may be delayed, but never stays up for a minimum time. Typing never
   tweens the field, its box or a list it filters.
+- **The mark on a set's chosen one travels to the choice the user presses**, where the set
+  opts in (`data-lf-one-mark`, experimental), as choosers, strips of tabs and Fleet's
+  list do. The press's own result draws at once, so the user doesn't wait on the mark. A
+  choice that changes any other way, as by a stepping key, shows its mark in place.
 - An arriving message has its full height in its first frame, since the code that keeps
   the user's place measures it then (`runtime/dom/motion.js`).
 - An animation ends by itself. Only a mark of work in progress runs on while the agent

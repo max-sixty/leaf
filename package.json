@@ -105,6 +105,7 @@
     "jsdom": "31.3.0",
     "lightningcss": "1.33.0",
     "markdown-it": "15.2.2",
+    "markdown-it-cjk-friendly": "3.0.0",
     "markdown-it-task-lists": "2.1.1",
     "node-diff3": "4.0.0",
     "oxc-parser": "0.165.1",

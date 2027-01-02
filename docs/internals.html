@@ -47,7 +47,6 @@
         color: var(--lf-ink);
       }
       .revision-pair svg {
-        font-size: 14px;
         max-width: 320px;
         margin-inline: auto;
       }
@@ -835,10 +834,9 @@ leaf task status ./review &lt;task-id&gt; running --text "Checking the importer 
 # Run the check and put its result on the page.
 leaf task status ./review &lt;task-id&gt; done --text "The load check is recorded on the page"</code></pre>
                   <p id="own-task-completion">
-                    A task of the agent's own ends as <code>done</code>,
-                    <code>failed</code>, or <code>dropped</code>, with a note saying
-                    where its result is or why there is none. Until then it stays on the
-                    agent's list, Tasks.
+                    A task stays in Tasks until the agent marks it <code>done</code>,
+                    <code>failed</code> or <code>dropped</code>. The last two need a
+                    reason, and <code>done</code> can say where the result is.
                   </p>
                 </details>
                 <details id="turn-end">
@@ -1201,15 +1199,17 @@ flowchart TD
                     <tr>
                       <td>
                         <strong>Extend the vocabulary</strong><br />Create, validate,
-                        install or list packages, or run one of a package’s scripts
-                        through stdin and stdout.
+                        install or list packages, generate a registry’s types, or run
+                        one of a package’s scripts through stdin and stdout.
                       </td>
                       <td>
                         <code>leaf package init</code><br /><code
                           >leaf package check</code
-                        ><br /><code>leaf package install</code><br /><code
-                          >leaf package list</code
-                        ><br /><code>leaf package run</code>
+                        ><br /><code>leaf package types</code><br /><code
+                          >leaf package install</code
+                        ><br /><code>leaf package list</code><br /><code
+                          >leaf package run</code
+                        >
                       </td>
                     </tr>
                   </tbody>
@@ -1244,12 +1244,11 @@ flowchart TD
                   acknowledges it.
                 </li>
                 <li>
-                  <strong>Direct waits confirm on the next call.</strong> A loop without
-                  hooks runs
-                  <code
-                    >leaf delivery ack &lt;delivery-id&gt; &amp;&amp; leaf wait</code
-                  >
-                  so lost output can be re-read.
+                  <strong>Confirm a direct wait yourself.</strong> A direct
+                  <code>leaf wait</code> prints the same updates again until the
+                  delivery is acknowledged, so that lost output can be read again. Run
+                  the command in its <code>acknowledge</code> field before waiting
+                  again.
                 </li>
               </ol>
               <table id="host-routes" class="site-compact gist">
@@ -3071,7 +3070,7 @@ flowchart TD
                   <pre><code class="language-json">{"author": "user", "kind": "action", "revision": 1, "widget": "ship", "verb": "choose",
  "detail": {"value": [], "words": ["After the canary is healthy"]},
  "summary": "After the canary is healthy", "attempt": "1f82bf7ba6828718a418aa6076e29c63",
- "id": "f541943a", "ts": "2026-09-23T22:09:53-07:00",
+ "id": "a418aa6076e29c63", "ts": "2026-09-23T22:09:53-07:00",
  "meaning": {"scope": "page",
    "unit": "ship",
    "depends": ["ship"],
@@ -3094,7 +3093,7 @@ flowchart TD
 {"author": "user", "kind": "action", "revision": 1, "widget": "ship", "verb": "choose",
  "detail": {"value": ["ship-later"]},
  "summary": "Later", "attempt": "26e7a30143df35cda03ec8b7b164f2b6",
- "id": "0450d79c", "ts": "2026-09-23T22:09:54-07:00",
+ "id": "a03ec8b7b164f2b6", "ts": "2026-09-23T22:09:54-07:00",
  "meaning": {"scope": "page",
    "unit": "ship",
    "depends": ["ship", "ship-later"],
@@ -3115,10 +3114,10 @@ flowchart TD
  "facts": {"excerpts": {"ship-later": "Later Next week, after the load test."},
    "names": {"ship-later": "Later"}},
  "seq": 3}
-{"author": "user", "kind": "undo", "attempt": "abec07d894a0444733756c659d4edafe", "undoes": "0450d79c",
- "id": "6d9e1f06", "ts": "2026-09-23T22:09:54-07:00", "attention": true, "seq": 4}
-{"author": "user", "kind": "undo", "attempt": "5a3b1fb07f32ba1933b472b288a03e36", "undoes": "f541943a",
- "id": "935db19d", "ts": "2026-09-23T22:09:55-07:00", "attention": true, "seq": 5}</code></pre>
+{"author": "user", "kind": "undo", "attempt": "abec07d894a0444733756c659d4edafe", "undoes": "a03ec8b7b164f2b6",
+ "id": "33756c659d4edafe", "ts": "2026-09-23T22:09:54-07:00", "attention": true, "seq": 4}
+{"author": "user", "kind": "undo", "attempt": "5a3b1fb07f32ba1933b472b288a03e36", "undoes": "a418aa6076e29c63",
+ "id": "33b472b288a03e36", "ts": "2026-09-23T22:09:55-07:00", "attention": true, "seq": 5}</code></pre>
                   <lf-note at="1"
                     >The browser sent <code>kind</code>, <code>revision</code>,
                     <code>widget</code>, <code>verb</code>, <code>detail</code>,
@@ -3145,8 +3144,9 @@ flowchart TD
                     later changes nothing the user chose.</lf-note
                   >
                   <lf-note at="4"
-                    >Leaf generates the eight-hex <code>id</code>; <code>seq</code> is
-                    the record's line in the log.</lf-note
+                    >The <code>id</code> is the last 16 characters of
+                    <code>attempt</code>, and <code>seq</code> is the record's line in
+                    the log.</lf-note
                   >
                   <lf-note at="20"
                     >The widget said this action answers its question, so it completes
@@ -3171,7 +3171,8 @@ flowchart TD
                 <li>
                   <strong>The user's <code>undo</code></strong> withdraws one event of
                   their own: a comment or reply, a reaction, an action or edit, or a
-                  resolve or reopen. An undo can't be undone.
+                  resolve or reopen. An undo can't be undone, and nor can an action that
+                  ran a package's script.
                 </li>
                 <li>
                   <strong>The author's <code>invalidated</code></strong
@@ -3369,9 +3370,11 @@ flowchart TD
             </p>
             <p id="gate-render">
               These checks open no browser. <code>leaf page check</code> runs them, and
-              then opens the page once in a browser, with the engine, window and color
-              scheme the page was last read in. It catches the errors the page raises,
-              and saves a picture of the page as it opens.
+              then opens the page in a browser, in the window and color scheme it was
+              last read in and at a phone's width. That browser is Firefox if the page
+              was last read there and the machine has Playwright's build of it, and
+              otherwise Chrome or another browser the machine has. The check catches the
+              errors the page raises, and saves pictures at both sizes.
               <code>leaf page check --render</code> also checks the drawn page for
               invisible widgets, horizontal overflow and similar faults, at a sweep of
               window sizes. If the agent ends its turn on a revision it hasn't checked
@@ -4288,9 +4291,10 @@ leaf thread create ./review --title "Queue limit" --question --parent &lt;task> 
                   its element, or to Threads.
                 </p>
                 <p id="passage-refusals">
-                  Only the browser reads rendered widget words; the server checks the
-                  file only as a warning and reports where the page will show the thread
-                  when the quote matches zero or several times.
+                  Only the browser reads rendered widget words, so the server only warns
+                  about a quote the file lacks, and reports where the page will show the
+                  thread. It refuses a quote that stands more than once in the element
+                  you named, or in the file if you named none.
                 </p>
               </details>
             </section>
@@ -4724,7 +4728,7 @@ leaf thread create ./review --title "Queue limit" --question --parent &lt;task> 
                       rx="2"
                     />
                     <circle class="ghost" cx="146" cy="118" r="3" />
-                    <text x="154" y="115">Not on the</text>
+                    <text x="154" y="111">Not on the</text>
                     <text x="154" y="128">page now</text>
                   </svg>
                   <figcaption id="cap-anchor-detached">
@@ -6333,11 +6337,11 @@ sequenceDiagram
           <section id="navigation-resolution">
             <h2>Resolving and replying</h2>
             <p id="navigation-resolve-rule">
-              <kbd>r</kbd> resolves the focused open thread. A thread in the panel moves
-              on to the next open thread <kbd>t</kbd> would come to, which opens where
-              every thread opens; with none left, it goes back as its ‹ does. A margin
-              card moves on to the next thread at its passage, or the one before, and
-              closes with none left there. An embedded thread folds in place.
+              <kbd>r</kbd> resolves the focused open thread. If you came to it by
+              <kbd>t</kbd>, <kbd>q</kbd> or a row of a list, it goes on to the next one
+              there. Otherwise a margin card moves on to the next thread at its passage,
+              or the one before, and closes with none left there, and a thread in the
+              panel goes back as its ‹ does. An embedded thread folds in place.
             </p>
             <details id="navigation-resolution-cases">
               <summary>Search, replies, and undo</summary>
@@ -6352,8 +6356,9 @@ sequenceDiagram
                   <tr>
                     <td>Resolve the only shown thread</td>
                     <td>
-                      The next destination comes from all open threads, independently of
-                      a search. When no open threads remain, the panel goes back as the
+                      After <kbd>t</kbd> or a list’s row, the panel goes on to the next
+                      open thread or unsent comment in page order, independently of a
+                      search. When no open threads remain, the panel goes back as the
                       thread’s ‹ does.
                     </td>
                   </tr>
@@ -6361,8 +6366,8 @@ sequenceDiagram
                     <td>Resolve a thread found by search</td>
                     <td>
                       The search can show both open and resolved threads. Resolving one
-                      read in the panel moves on to the open thread <kbd>t</kbd> would
-                      come to; a margin card moves on only at its passage.
+                      goes on to the next open thread or unsent comment in page order,
+                      as <kbd>t</kbd> does.
                     </td>
                   </tr>
                   <tr>
@@ -6584,7 +6589,9 @@ flowchart TD
           <section id="browser-startup">
             <h2>Loading the runtime</h2>
             <p id="browser-startup-lede">
-              The runtime draws the page from the source the server delivers.
+              The runtime draws the page from the source the server delivers. A small
+              script that loads ahead of it shows a copy of that source, so the user can
+              read while the runtime loads.
               <a href="#loading-stages">Page loading</a> distinguishes usable controls
               from the arrival of the widgets.
             </p>
@@ -6593,8 +6600,9 @@ flowchart TD
                 <pre>
 flowchart TD
   accTitle: The runtime draws the page from its source
-  accDescr: The server delivers the page's body inside a template, which shows nothing. The runtime loads the registry, captures each widget's authored values from the template and applies the saved state the document carries. It then draws the page and Leaf's controls together, and each widget as its module arrives.
-  Served["Page arrives&lt;br/&gt;Body held in a template"] --&gt; Capture["Load registry&lt;br/&gt;Capture authored values"]
+  accDescr: The server delivers the page's body inside a template, which shows nothing. A small script shows a copy of it to read and scroll. The runtime loads the registry, captures each widget's authored values from the template and applies the saved state the document carries. It then draws the page and Leaf's controls together, and each widget as its module arrives.
+  Served["Page arrives&lt;br/&gt;Body held in a template"] --&gt; Early["Show a copy&lt;br/&gt;Read and scroll"]
+  Early --&gt; Capture["Load registry&lt;br/&gt;Capture authored values"]
   Capture --&gt; Apply["Apply the saved state&lt;br/&gt;the page carries"]
   Apply --&gt; Draw["Draw page and controls&lt;br/&gt;Import widget modules"]
 </pre>
@@ -6627,14 +6635,16 @@ flowchart TD
                   <pre>
 flowchart TD
   accTitle: The page draws with its saved state
-  accDescr: The page's document carries its saved state. The runtime applies that state and then draws the page, which the user can read and scroll. Each widget shows its saved choices as its module arrives, and comments are ready once the page's widgets are drawn.
-  Document["Page arrives&lt;br/&gt;with its saved state"] --&gt; Draw["Draw page&lt;br/&gt;Read and scroll"]
+  accDescr: The page's words show first, to read and scroll. The page's document carries its saved state, which the runtime applies before it draws the page. Each widget shows its saved choices as its module arrives, and comments are ready once the page's widgets are drawn.
+  Document["Page arrives&lt;br/&gt;with its saved state"] --&gt; Words["Words show&lt;br/&gt;Read and scroll"]
+  Words --&gt; Draw["Draw page&lt;br/&gt;Select, press and type"]
   Draw --&gt; Widgets["Widgets drawn&lt;br/&gt;Saved choices, threads&lt;br/&gt;and comments ready"]
 </pre>
                 </lf-diagram>
                 <figcaption>
                   <span id="loading-document"
-                    >The page and the panel appear together, once the runtime has
+                    >The words show first, where the drawn page will have them. The
+                    panel and the page’s controls work once the runtime has
                     started.</span
                   >
                   <span id="loading-state"
@@ -6643,6 +6653,12 @@ flowchart TD
                   >
                 </figcaption>
               </figure>
+              <p id="loading-place">
+                A page opened at a place in it, such as a linked section or a thread,
+                shows nothing until the runtime takes the user there. So does one that
+                its tab has shown before, where Leaf puts back the open tabs and the
+                user’s place.
+              </p>
               <p id="loading-order">
                 Each later change comes from the server as it happens. A copy of the
                 page that the browser stored, which it reopens to restore a tab, carries
@@ -7104,6 +7120,7 @@ flowchart LR
               <figure id="interface-drawing">
                 <svg
                   class="lf-drawing"
+                  style="--lf-drawing-size: 11.5px; --lf-drawing-small-size: 10px"
                   viewBox="0 0 360 412"
                   role="img"
                   aria-label="The widget's element stands in the middle. Above it, Leaf's runtime passes props to the component that draws the element, and the component issues Commands to the runtime. Below it are the package's three files: the declaration describes the element, the module draws it and the stylesheet styles it. Leaf's server reads the declaration and runs no module. The module may use Leaf's functions and Leaf's elements, and the stylesheet uses Leaf's custom properties and classes."

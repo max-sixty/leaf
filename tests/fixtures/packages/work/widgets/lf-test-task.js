@@ -9,7 +9,7 @@ import {
   ThreadCards,
   readThreads,
 } from "/runtime/leaf.js";
-import { actionPress } from "/runtime/lib/controls.js";
+import { buttonView } from "/runtime/lib/controls.js";
 
 /** @typedef {import("/runtime/leaf.js").SourceNode} SourceNode */
 
@@ -89,7 +89,7 @@ const TestTask = Html.component({
               })
             : null,
           talk
-            ? actionPress(
+            ? buttonView(
                 h,
                 "symbol",
                 "lf-test-comment",

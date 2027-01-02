@@ -1412,6 +1412,7 @@ export default [
     files: [
       "examples/**/*.js",
       "docs/**/*.js",
+      "skills/**/*.js",
       "evals/**/fixtures/**/*.js",
       "sidecars/**/*.js",
       "tests/fixtures/**/*.js",

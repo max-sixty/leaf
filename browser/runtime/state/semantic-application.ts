@@ -851,6 +851,7 @@ export function createSemanticApplication({
         state: "waiting",
         reason: null,
         delivered: false,
+        waits_on: null,
         ts: turn.ts ?? null,
         detail: null,
         agent: null,

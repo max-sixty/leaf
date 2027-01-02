@@ -173,13 +173,13 @@ import {
 // under the user's press before.
 const quoteAtom = Atom.family(([surface, key]: readonly [string, string]) =>
   Atom.make((get): ReturnType<typeof quoteReading> => {
-    const record = get(threadRecordAtom(key));
-    if (!record) return null;
+    const reading = get(threadReadingAtom(key));
+    if (!reading) return null;
     const shown = shownIn(get(placesAtom(key)), surface);
     const drawn = get.self<ReturnType<typeof quoteReading>>();
-    return shown && shown.source !== record && Option.isSome(drawn)
+    return shown && shown.source !== reading.source && Option.isSome(drawn)
       ? drawn.value
-      : quoteReading(get, record);
+      : quoteReading(get, reading.source);
   }).pipe(Atom.withEquality(Equal.equals)),
 );
 const CardQuote = UiAtom.family(quoteAtom, { name: "ThreadCardQuote" });

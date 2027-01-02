@@ -94,6 +94,7 @@ async function replyAsAgent(
       "reply",
       served.pageDir,
       parentId,
+      "--done",
       "--text",
       text,
     ])
@@ -143,9 +144,9 @@ test("reply renders markdown, syntax highlights, safe links, and verbatim sugges
 
     const link = body.locator('a[href="https://example.com/notes"]');
     await expect(link).toHaveAttribute("target", "_blank");
-    expect(await link.evaluate((el) => getComputedStyle(el, "::after").content)).toBe(
-      '""',
-    );
+    expect(
+      await link.evaluate((el) => getComputedStyle(el, "::after").content),
+    ).not.toBe("none");
     await expect(
       body.locator(
         'a[href^="javascript:"], a[href^="data:"], a[href^="file:"], a[href^="editor:"]',

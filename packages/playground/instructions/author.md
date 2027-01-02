@@ -3,12 +3,12 @@ round an ordinary `<form>` and whatever follows its values, in the page's own la
 with its own script. `lf-options` suits one question the reader can judge from all
 options shown together as still pictures, drawings or words.
 
-## Choices and scene
+## Choices and view
 
 Write what the reader is deciding in a form with a submit button: those are the choices,
 and a press sends them to you. Write how the preview is seen, such as its width, its
 theme, which case it shows or whether all candidates appear together, in a second form
-with no submit button: that is the scene. It is recorded, so `leaf page state` has it,
+with no submit button: that is the view. It is recorded, so `leaf page state` has it,
 and it is never part of the answer. A playground that only explores has no submit button
 at all: mark it `settled`, so that it asks nothing. In page state, `scripted` names the
 settings of either form that your script worked out, not the reader.
@@ -24,7 +24,7 @@ example of `lf-playground` has all of these.
 Mark the answer you advise as in any question, with `lf-recommended` round its name: an
 option's, or a preset's where you advise the whole bundle.
 
-Put a one-shot action on the preview, such as replaying an animation, in the scene too, as
+Put a one-shot action on the preview, such as replaying an animation, in the view too, as
 an unstyled `<button type="button">` after its settings. To head such buttons, give them a
 `<fieldset>` with its own `<legend>`, and put it and the settings' fieldsets inside one
 outer `<fieldset>`, which keeps them on one row.

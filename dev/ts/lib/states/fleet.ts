@@ -388,7 +388,7 @@ const openSummary = async (
   const reply = (to: string, text: string, ...more: ReadonlyArray<string>) =>
     asAgent(ctx, "thread", "reply", [to, "--text", text, ...more]);
   const seed = await ask("stills-asked-seed", "how much seed is left?");
-  await reply(seed, "Two bags, enough for a fortnight.");
+  await reply(seed, "Two bags, enough for a fortnight.", "--done");
   await served.client.post({
     kind: "resolve",
     attempt: "stills-settled-seed",
@@ -404,6 +404,7 @@ const openSummary = async (
     "It counts every photo twice. The camera started saving a thumbnail beside each " +
       "photo on Friday, and the count reads both.\n\nSkipping the thumbnails would " +
       "halve what's left, to about an hour.",
+    "--done",
   );
   const answered = (attempt: string, text: string) =>
     served.client.post({ kind: "reply", attempt, parent: slow, text });
@@ -427,6 +428,7 @@ const openSummary = async (
     merged,
     "One was: the importer's new column names, last night. Its tests passed.\n\n" +
       `The count has its own thread: [Why the count is slow](#thread=${slow}).`,
+    "--done",
   );
   await served.client.post({
     kind: "reply",
@@ -603,5 +605,7 @@ export async function fleetSessions(
     .first();
   await first.hover();
   await first.getByRole("button", { name: "Ask for a page" }).click();
+  await openRowMenu(page, ctx, "Schema review");
+  await page.getByRole("button", { name: "Close page" }).click();
   await settle(page);
 }

@@ -9,6 +9,10 @@
  * rather see a fault in the map than have core or a Layout do anything for its sake, so
  * the map makes way for the page and changes only itself.
  *
+ * On a phone, a page's own list stands folded at the window's top as a strip, which
+ * opens over the page, so the next section is two presses from anywhere. What sticks
+ * after it stops below it.
+ *
  * The maintainer chose these: a question's marker has a halo and a thread's has none, so
  * they differ by more than color; only the section being read fills its marker in the
  * lens's color; and every marker is an odd number of pixels wide, so it centers on the
@@ -345,6 +349,38 @@ html:not([data-lf-interactive]) [data-lf-view] {
           pointer-events: auto;
           transition: none;
         }
+      }
+    }
+  }
+}
+@media screen and (hover: none) and (pointer: coarse) {
+  @container (width <= 40rem) {
+    html[data-lf-interactive] main:has(> lf-toc:not([data-lf-toc-empty])) {
+      --lf-top: calc(var(--lf-head-room) + var(--lf-target-min) + 1px);
+    }
+    html[data-lf-interactive] main > lf-toc {
+      position: sticky;
+      top: var(--lf-head-room);
+      z-index: 5;
+      &,
+      .lf-toc-rows {
+        background: var(--lf-surface);
+        border-block-end: 1px solid var(--lf-rule);
+        /* Over the page's gutter, whatever its width, without widening the page. */
+        box-shadow:
+          calc(-1 * var(--lf-col-pad)) 0 var(--lf-surface),
+          var(--lf-col-pad) 0 var(--lf-surface);
+      }
+      .lf-toc-rows {
+        position: absolute;
+        /* The marks hang into the margin, which this box would cut. */
+        inset-inline: -8px 0;
+        padding-inline-start: 8px;
+        top: 100%;
+        max-block-size: 60dvh;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        padding-block-end: var(--lf-sp-3);
       }
     }
   }

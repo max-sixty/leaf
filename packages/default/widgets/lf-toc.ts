@@ -6,7 +6,8 @@
  * destination's place on the document's scale, moved only as far as its neighbors'
  * labels need (the maintainer rejected even spacing). Where the labels don't fit, the
  * deepest levels leave the map, then all but a spread of the top one, and the row above
- * each counts its marks. */
+ * each counts its marks. Where the style sheet sticks the list to the window's top, it is
+ * one of the document's headers, which landings clear, and a row pressed folds it. */
 import {
   Atom,
   AtomRegistry,
@@ -444,8 +445,9 @@ function follow(
       const on = new Set(kept.map(({ row }) => row));
       off = links.flatMap((_, row) => (on.has(row) ? [] : [row]));
     }
-    const now = `${mapped} ${off}`;
-    if (now !== fitted) tell(TocMessage.Fitted({ mapped, off }));
+    const stuck = getComputedStyle(box.closest("lf-toc")!).position === "sticky";
+    const now = `${mapped} ${stuck} ${off}`;
+    if (now !== fitted) tell(TocMessage.Fitted({ mapped, stuck, off }));
     fitted = now;
     read();
   };
@@ -479,11 +481,16 @@ function follow(
 
 export const TocMessage = UiSchema.TaggedEnum({
   Read: { current: Schema.Number, covered: Schema.Boolean },
-  Fitted: { mapped: Schema.Boolean, off: Schema.Array(Schema.Number) },
+  Fitted: {
+    mapped: Schema.Boolean,
+    stuck: Schema.Boolean,
+    off: Schema.Array(Schema.Number),
+  },
   Entered: {},
   Left: {},
   Folded: { open: Schema.Boolean },
   Chose: { row: Schema.Number },
+  Went: {},
 });
 
 const keyArgs = { id: Schema.String, maxLevel: Schema.Number };
@@ -538,7 +545,7 @@ const GoToSection = Command.make(
           at.dispatchEvent(new Event("beforematch", { bubbles: true }));
       scrollIntoView(target, { block: "start" });
       Focus.to(target, "move");
-      return Component.noop;
+      return TocMessage.Went();
     }),
 );
 
@@ -575,6 +582,7 @@ export const Toc = Html.component({
     current: Schema.Number,
     covered: Schema.Boolean,
     mapped: Schema.Boolean,
+    stuck: Schema.Boolean,
     off: Schema.Array(Schema.Number),
   }),
   message: TocMessage,
@@ -588,11 +596,12 @@ export const Toc = Html.component({
     current: 0,
     covered: false,
     mapped: false,
+    stuck: false,
     off: [],
   }),
   update: {
     Read: ($, { current, covered }) => $.evolve({ current, covered }),
-    Fitted: ($, { mapped, off }) => $.evolve({ mapped, off }),
+    Fitted: ($, { mapped, stuck, off }) => $.evolve({ mapped, stuck, off }),
     // Focus entering the map opens the list, so a window narrowed around it keeps it.
     Entered: ($) => $.evolve({ held: true }),
     Left: ($) => ($.model.mapped ? $.evolve({ held: false }) : $),
@@ -600,6 +609,8 @@ export const Toc = Html.component({
       open === (openOf($.reads.fold, $.props.attrs) || $.model.held)
         ? $
         : $.evolve({ held: false }).run(TocKept.set($.props, open)),
+    Went: ($) =>
+      $.model.stuck ? $.evolve({ held: false }).run(TocKept.set($.props, false)) : $,
     Chose: ($, { row }) => $.run(GoToSection.make({ ...keyOf($.props), row })),
   },
   view: (h, model) => {
@@ -639,7 +650,7 @@ export const Toc = Html.component({
           tooltip(
             h,
             (href
-              ? link
+              ? link.on("click", () => TocMessage.Went())
               : link.on("click", () => TocMessage.Chose({ row: index }), {
                   preventDefault: "always",
                 })
@@ -652,6 +663,7 @@ export const Toc = Html.component({
     const marked = {
       "data-lf-toc-empty": rows.length ? undefined : "",
       "data-lf-toc-covered": model.covered ? "" : undefined,
+      "data-lf-root-header": model.stuck ? "" : undefined,
     };
     return renderHost(h, (root) =>
       root.attrs(marked).children(

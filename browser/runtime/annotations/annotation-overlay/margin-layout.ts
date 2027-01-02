@@ -75,7 +75,7 @@
    listener. While no rail stands, a row registers nowhere, nothing is withheld, there is
    no spot and nothing to flush. */
 import { createStateAtom, invalidate } from "../../base/state-atom.js";
-import { Atom, Effect, Equal } from "/vendor/effect-ui.js";
+import { Atom, Effect, Equal } from "/vendor/effect.js";
 import { onLocationChange } from "../../dom/focus.js";
 import { afterScript } from "../../base/rendering.js";
 import {

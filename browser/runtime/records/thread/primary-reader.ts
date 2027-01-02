@@ -54,7 +54,7 @@ import {
   Stream,
   UiAtom,
   UiSchema,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { threadCollectionAtom } from "./state.js";
 import { readAtom } from "../../base/state-atom.js";
 import { documentRuntime } from "../../base/effect-runtime.js";

@@ -1,6 +1,6 @@
 /* What a key pressed on any keyboard says to a binding. It imports nothing at run time, so
    the selector modules the build reads can ask it too. */
-import type { Html } from "/vendor/effect-ui.js";
+import type { Html } from "/vendor/effect.js";
 
 // A character of a script Latin keyboards don't type, as Arabic ؤ and ؟ and Japanese た are
 // and é, £ and § aren't.

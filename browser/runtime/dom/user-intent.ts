@@ -8,7 +8,7 @@
    takes it as a required argument, so no delayed caller can take a fresh one after its
    wait. Which inputs supersede it is the root's input count (user-inputs.js,
    `inputCount`), the one reading of the user's inputs. */
-import { Cause, Effect } from "/vendor/effect-ui.js";
+import { Cause, Effect } from "/vendor/effect.js";
 import { carriedFrom } from "./focus-holds.js";
 import { focused, userAt } from "./focus.js";
 import { readAtom } from "../base/state-atom.js";

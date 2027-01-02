@@ -52,7 +52,7 @@ import {
   firstEditorForContext,
   registerDraftEditor,
 } from "./draft-editors.js";
-import type { DraftPayload, DraftReading } from "./drafts.js";
+import type { ActiveDraft, DraftPayload, DraftReading } from "./drafts.js";
 import type { DraftField, EditorDestination } from "./draft-editors.js";
 
 export type Discarded = {
@@ -168,7 +168,8 @@ function giveBackRefused(attempt: string) {
   if (now?.attempt === attempt || now?.parts?.some((part) => part.attempt === attempt))
     return ctx;
   if (!apart) return null;
-  giveBackWords(ctx, words.text, words.payload);
+  // The log can still take the send, and then only its own words leave the draft.
+  giveBackWords(ctx, words.text, words.payload, null, words);
   return ctx;
 }
 
@@ -248,6 +249,7 @@ export function giveBackWords(
   text: string,
   payload?: DraftPayload,
   under: string | null = null,
+  from?: ActiveDraft,
 ) {
   const current = activeDraftRecord(ctx);
   // Any text counts here, whitespace included, so a box the user has begun keeps
@@ -265,7 +267,7 @@ export function giveBackWords(
   const kept = joinedDraftPayload(own?.payload, payload);
   // The box the user writes in takes the words in ahead of its own (`ahead`).
   const ahead = own?.text ? words.slice(0, words.length - own.text.length) : undefined;
-  saveDraft(ctx, words, kept, { ahead });
+  saveDraft(ctx, words, kept, { ahead, from });
   if (reply && under !== null) clearDraft(under);
   keepWritingPlace({ context: ctx, selection: atEnd(ctx), generation: randomId() });
 }

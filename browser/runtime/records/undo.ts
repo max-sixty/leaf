@@ -982,15 +982,15 @@ const unsentLayer = Layer.effectDiscard(
     const { show } = yield* Undo;
     const registry = yield* AtomRegistry.AtomRegistry;
     const errors = yield* Errors;
-    const { stands } = yield* Drafts;
+    const { stands, sentBefore } = yield* Drafts;
+    const { resumeDraft } = yield* WritingResume;
     const { sessionIsActive, requestJson } = yield* ServerClient;
     const browser = KeyValueStore.toSchemaStore(
       yield* KeyValueStore.KeyValueStore,
       Unsent,
     );
     const run = yield* FiberSet.makeRuntime<never>();
-    const attempts = yield* browser.keys.pipe(Effect.orElseSucceed(() => []));
-    let left = (yield* Effect.forEach(attempts, (attempt) =>
+    let left = (yield* Effect.forEach(sentBefore, (attempt) =>
       browser.get(attempt).pipe(Effect.orElseSucceed(() => Option.none<NotSent>())),
     ))
       .flatMap(Option.toArray)
@@ -1135,20 +1135,30 @@ const unsentLayer = Layer.effectDiscard(
         });
         // Each comes back ahead of what its draft holds, so the last goes first.
         const giveBack = () => {
-          for (const same of Map.groupBy(unsent, (one) => one.draft!.ctx).values())
+          for (const [ctx, same] of Map.groupBy(unsent, (one) => one.draft!.ctx))
             Atom.batch(() => {
               const attempts = same.map(({ attempt }) => attempt).reverse();
               for (const { draft } of same) startSending(draft!);
               attempts.forEach(forget);
               keepRefusedWords(attempts);
               // Their box may be off screen as the page opens, where an error over it
-              // goes unseen, so Leaf's own field says it and leads there.
-              const { clear } = errors.raiseError("Not sent. Kept as a draft", {
-                press: RESUME_WRITING,
+              // goes unseen, so Leaf's own field says it and leads to these words,
+              // whatever the user has written since.
+              const stands = (get: AtomRead) => activeDraft(get, ctx) !== null;
+              const { id, clear } = errors.raiseError("Not sent. Kept as a draft", {
                 stays: true,
+                press: {
+                  action: "show",
+                  command: null,
+                  anywhere: true,
+                  stands,
+                  run: () => {
+                    errors.passErrors([id]);
+                    return resumeDraft(ctx);
+                  },
+                },
               });
-              const { ctx } = same[0]!.draft!;
-              void until((get) => !activeDraft(get, ctx) || null).then(clear);
+              void until((get) => !stands(get) || null).then(clear);
             });
         };
         run(

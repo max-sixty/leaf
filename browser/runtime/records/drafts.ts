@@ -388,6 +388,9 @@ export type DraftsService = Readonly<{
   /** Whether `words`, sent from `ctx`, still stand, asking the server: not where the log
    *  holds them, or another document discarded or rewrote them since. */
   stands: (ctx: string, words: ActiveDraft) => Effect.Effect<boolean>;
+  /** The sends a page before this one kept until the log answers (records/undo.js,
+   *  `Unsent`), by attempt, each until the server says whether its words stand. */
+  sentBefore: ReadonlySet<string>;
 }>;
 
 export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Drafts") {
@@ -675,9 +678,7 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
       // found there on opening and has yet to take in, by draft.
       const kept = new Map<string, Pick<UnsentEntry, "ctx" | "at">>();
       const left = new Map<string, UnsentEntry[]>();
-      // The sends a page before this one kept until the log answers (records/undo.js,
-      // `Unsent`), by attempt, each until the server says whether its words stand. The
-      // words written after one reach the server before that page's send does.
+      // Words written after one of these reach the server before that page's send does.
       const sentBefore = new Set(
         yield* KeyValueStore.KeyValueStore.use(({ keys }) => keys).pipe(
           Effect.provide(unsentActStore),
@@ -970,6 +971,7 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
       return {
         syncDrafts: syncDraftsInLayer,
         catchUp,
+        sentBefore,
         stands: (ctx, words) =>
           postDraft(ctx, [], [], words).pipe(
             Effect.map(({ written, settled, store, version, record }) => {
@@ -1194,7 +1196,11 @@ export const saveDraft = (
     held = activeDraftRecord(ctx)?.held,
     ahead,
     from,
-  }: { held?: string | null; ahead?: string | undefined; from?: ActiveDraft } = {},
+  }: {
+    held?: string | null;
+    ahead?: string | undefined;
+    from?: ActiveDraft | undefined;
+  } = {},
 ) => {
   const previous = activeDraftRecord(ctx);
   const parts = [

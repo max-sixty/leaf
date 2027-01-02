@@ -1,0 +1,66 @@
+# The page to revise selects only `reading`, and the guides name no form for a
+# sequence across several actors, so an author can draw it by hand in SVG or list it
+# in a table without looking for a package that draws one.
+description: Revision adds a multi-actor retry-storm sequence
+metadata:
+  purpose: "Revising a reading page to show a multi-actor sequence of overlapping
+    events discovers the timeline package and renders it in <lf-timeline>."
+  authoring: true
+  seed:
+    html: revision-draws-event-timeline/initial.html
+  tags:
+    - packages
+    - revisions
+    - widgets
+vars:
+  prompt: |
+    Reviewers of the checkout duplicate-charges postmortem can't see how the second
+    charge got through while the first was still in flight. Here is one representative
+    duplicate charge (offsets from the initial request at 0 ms):
+
+    - **Checkout API**: sends `POST /charge` (attempt 1) from 0 ms to 1,800 ms, hits
+      its client timeout at 1,800 ms, sends retry attempt 2 from 1,850 ms to 2,900 ms,
+      and returns `200 OK` at 2,900 ms.
+    - **Payment Worker**: Worker A picks up attempt 1 from 100 ms to 2,400 ms and
+      commits charge #1 at 2,400 ms. Meanwhile Worker B receives attempt 2 at 1,900 ms,
+      checks the idempotency table at 1,900 ms (miss, because Worker A has not
+      committed yet), processes attempt 2 from 1,900 ms to 2,850 ms, and commits
+      duplicate charge #2 at 2,850 ms.
+    - **Payment Gateway**: processes charge #1 slowly from 300 ms to 2,300 ms, and
+      processes charge #2 from 2,000 ms to 2,800 ms.
+
+    Revise the existing postmortem page to show this, so a reader can see what
+    overlapped. Keep the incident summary, root cause and remediation sections intact.
+assert:
+  - type: javascript
+    metric: uses-timeline-widget
+    value: |
+      return (async () => {
+        const fs = await import("node:fs");
+        const { packages = [] } = JSON.parse(
+          fs.readFileSync(
+            `${context.providerResponse.metadata.work}/page/layer.json`,
+            "utf8",
+          ),
+        );
+        const lanes = (output.match(/<lf-lane\b/gi) ?? []).length;
+        const hasMoments =
+          /<lf-event\b[^>]*(?:at|end)=["']1900["']/.test(output) &&
+          /<lf-event\b[^>]*(?:at|end)=["']2400["']/.test(output);
+        const kept = ["incident-summary", "root-cause", "remediation"].every((id) =>
+          output.includes(`id="${id}"`),
+        );
+        const pass =
+          packages.includes("reading") &&
+          /<lf-timeline\b/i.test(output) &&
+          lanes >= 3 &&
+          hasMoments &&
+          kept;
+        return {
+          pass,
+          score: Number(pass),
+          reason: pass
+            ? `selected [${packages.join(", ")}] with <lf-timeline> (${lanes} lanes)`
+            : `packages=[${packages.join(", ")}], lanes=${lanes}, moments=${hasMoments}, kept=${kept}`,
+        };
+      })();

@@ -343,7 +343,16 @@ const EXISTING_MAP = {
   resolve: "nod",
 };
 
-const FULL_ONLY_MOMENTS = new Set([
+const EXISTING_LABELS = {
+  nod: "nods",
+  shake: "shakes",
+  perk: "hops",
+  sway: "sways",
+  twirl: "spins round",
+  beckon: "leans twice",
+};
+
+export const FULL_ONLY_MOMENTS = new Set([
   "delivered",
   "awaiting-user",
   "draft-kept",
@@ -423,14 +432,14 @@ export function playGesture(
         easing: "ease-out",
       });
     }
-    return { animations, duration: 150, label: "reduced-motion fade", loop: false };
+    return { animations, duration: 150, label: "fades in", loop: false };
   }
 
   const { articulation, personality, coverage, glimmer } = config;
   const wholeTarget = getPart(svg, "whole");
 
   if (coverage !== "full" && FULL_ONLY_MOMENTS.has(moment)) {
-    return { animations, duration: 0, label: "silent", loop: false };
+    return { animations, duration: 0, label: "doesn’t move", loop: false };
   }
 
   const effectiveMoment = (() => {
@@ -447,16 +456,26 @@ export function playGesture(
     return playWorkingLoop(svg, config, { run, animations });
   }
   if (effectiveMoment === "away" || effectiveMoment === "blocked") {
-    return { animations, duration: 0, label: effectiveMoment, loop: false };
+    return {
+      animations,
+      duration: 0,
+      label: effectiveMoment === "away" ? "droops" : "turns red",
+      loop: false,
+    };
   }
 
   if (articulation === "whole" || personality === "existing") {
     const key = EXISTING_MAP[moment];
-    if (!key) return { animations, duration: 0, label: "silent", loop: false };
+    if (!key) return { animations, duration: 0, label: "doesn’t move", loop: false };
     const def = EXISTING_MOTIONS[key];
     const target = wholeTarget ?? getPart(svg, "leaf") ?? svg;
     run(target, def.frames, { duration: def.duration, easing: "linear" });
-    return { animations, duration: def.duration, label: `whole · ${key}`, loop: false };
+    return {
+      animations,
+      duration: def.duration,
+      label: EXISTING_LABELS[key],
+      loop: false,
+    };
   }
 
   const feel = FEEL[personality] ?? FEEL.living;
@@ -545,7 +564,7 @@ export function playGesture(
   switch (key) {
     case "delivery": {
       total = Math.round(520 * t);
-      label = useVeins ? "unfurl · wake" : "stem lift";
+      label = useVeins ? "unfurls" : "lifts on its stem";
       run(
         leaf,
         [
@@ -636,7 +655,7 @@ export function playGesture(
 
     case "version": {
       total = Math.round(640 * t);
-      label = useVeins ? "lines rewrite off margin" : "poised stem bow";
+      label = useVeins ? "lines are rewritten" : "bows";
       run(
         leaf,
         [
@@ -712,7 +731,7 @@ export function playGesture(
 
     case "reply": {
       total = Math.round(500 * t);
-      label = useVeins ? "breeze sway + new line" : "stem breeze sway";
+      label = useVeins ? "sways, a line writes in" : "sways";
       run(
         leaf,
         [
@@ -794,7 +813,7 @@ export function playGesture(
 
     case "new-question": {
       total = Math.round(580 * t);
-      label = useVeins ? "double lean + prompt tap" : "double stem lean";
+      label = useVeins ? "leans twice, a line taps" : "leans twice";
       run(
         leaf,
         [
@@ -867,7 +886,7 @@ export function playGesture(
     case "questions-empty": {
       if (personality === "expressive") {
         total = Math.round(720 * t);
-        label = "joyful flutter-spin + unfurl";
+        label = "spins round";
         run(
           leaf,
           [
@@ -882,7 +901,7 @@ export function playGesture(
         );
       } else if (personality === "quiet") {
         total = Math.round(520 * t);
-        label = "calm vein align";
+        label = "opens a little";
         run(
           leaf,
           [
@@ -894,7 +913,7 @@ export function playGesture(
         );
       } else {
         total = Math.round(680 * t);
-        label = useVeins ? "unfurl + bottom-up check" : "tall stem unfurl";
+        label = useVeins ? "opens wide" : "stands tall";
         run(
           leaf,
           [
@@ -954,7 +973,7 @@ export function playGesture(
 
     case "notice": {
       total = Math.round(260 * t);
-      label = useVeins ? "stem nod + ink stamp" : "crisp stem nod";
+      label = "small nod";
       run(
         leaf,
         [
@@ -996,7 +1015,7 @@ export function playGesture(
     case "walk": {
       total = Math.round(240 * t);
       const activeIdx = walkStep % LINES.length;
-      label = useVeins ? `line ${activeIdx + 1} of 3 tick` : "tiny step nod";
+      label = useVeins ? `line ${activeIdx + 1} of 3 ticks` : "tiny nod";
       run(
         leaf,
         [
@@ -1031,7 +1050,7 @@ export function playGesture(
 
     case "error": {
       total = Math.round(440 * t);
-      label = useVeins ? "stem recoil + line stagger" : "pivoted recoil";
+      label = useVeins ? "recoils, lines slip" : "recoils";
       run(
         leaf,
         [
@@ -1095,7 +1114,7 @@ export function playGesture(
 
     case "miss": {
       total = Math.round(230 * t);
-      label = "light tip flick";
+      label = "tip flicks";
       run(
         blade,
         [
@@ -1119,7 +1138,7 @@ export function playGesture(
 
     case "send": {
       total = Math.round(360 * t);
-      label = useVeins ? "dispatch upward off blade" : "upward tip lift";
+      label = useVeins ? "lines fly off" : "tip lifts";
       run(
         leaf,
         [
@@ -1163,7 +1182,7 @@ export function playGesture(
 
     case "resolve": {
       total = Math.round(350 * t);
-      label = useVeins ? "line tucks shut + calm bow" : "calm closing bow";
+      label = useVeins ? "bows, a line closes" : "bows";
       run(
         leaf,
         [
@@ -1204,7 +1223,7 @@ export function playGesture(
 
     case "delivered": {
       total = Math.round(300 * t);
-      label = useVeins ? "double-vein receipt" : "double micro-nod";
+      label = useVeins ? "nods twice, lines blink" : "nods twice";
       run(
         leaf,
         [
@@ -1233,7 +1252,7 @@ export function playGesture(
 
     case "draft-kept": {
       total = Math.round(310 * t);
-      label = "bookmark line tuck";
+      label = useVeins ? "a line half closes" : "leans";
       if (useVeins) {
         run(
           lines[2],
@@ -1263,7 +1282,7 @@ export function playGesture(
 
     case "awaiting-user": {
       total = Math.round(520 * t);
-      label = "double margin knock";
+      label = "knocks twice";
       run(
         leaf,
         [
@@ -1292,7 +1311,7 @@ export function playGesture(
 
     case "press": {
       total = Math.round(240 * t);
-      label = "tactile press + release";
+      label = "squeezes";
       run(
         leaf,
         [
@@ -1336,7 +1355,7 @@ function playWorkingLoop(svg, config, { run, animations }) {
   const midribGlint = getPart(svg, "midrib-glint");
 
   if (working === "still" || articulation === "whole") {
-    return { animations, duration: 0, label: "still (sheen on words)", loop: false };
+    return { animations, duration: 0, label: "stays still", loop: false };
   }
   if (working === "sap" && articulation === "veins") {
     if (glimmer === "channel" && midribGlint) {
@@ -1358,7 +1377,12 @@ function playWorkingLoop(svg, config, { run, animations }) {
         ],
         { duration: 2200, iterations: Infinity, easing: "steps(24)" },
       );
-      return { animations, duration: 2200, label: "midrib sap pulse", loop: true };
+      return {
+        animations,
+        duration: 2200,
+        label: "light climbs the middle",
+        loop: true,
+      };
     }
     const purePulse = [{ opacity: 1 }, { opacity: 0.72 }, { opacity: 1 }];
     run(lobeL, purePulse, {
@@ -1372,7 +1396,7 @@ function playWorkingLoop(svg, config, { run, animations }) {
       iterations: Infinity,
       easing: "ease-in-out",
     });
-    return { animations, duration: 2200, label: "pure-mask vein pulse", loop: true };
+    return { animations, duration: 2200, label: "fades in and out", loop: true };
   }
   if (working === "scan" && articulation === "veins") {
     lines.forEach((line, i) => {
@@ -1399,7 +1423,7 @@ function playWorkingLoop(svg, config, { run, animations }) {
         );
       }
     });
-    return { animations, duration: 2400, label: "reading lines 1→3", loop: true };
+    return { animations, duration: 2400, label: "lines swell in turn", loop: true };
   }
   const target = leaf ?? svg;
   run(target, [{ transform: "rotate(-2.2deg)" }, { transform: "rotate(2.2deg)" }], {
@@ -1423,7 +1447,7 @@ function playWorkingLoop(svg, config, { run, animations }) {
       easing: "ease-in-out",
     });
   }
-  return { animations, duration: 2300, label: "soft stem breathe", loop: true };
+  return { animations, duration: 2300, label: "sways slowly", loop: true };
 }
 
 export function applyPose(svg, moment, config) {
@@ -1466,45 +1490,22 @@ export function applyPose(svg, moment, config) {
 }
 
 export const MOMENTS = [
-  { id: "delivery", name: "Work starts", note: "Agent takes up work" },
-  { id: "version", name: "Version", note: "New revision landed" },
-  { id: "reply", name: "Reply", note: "Unread agent message" },
-  { id: "new-question", name: "New question", note: "Waits on you + count" },
-  { id: "questions-empty", name: "Questions empty", note: "Rare peak + green check" },
-  { id: "notice", name: "Notice", note: "Copy, undo, saved" },
-  { id: "walk", name: "Walk step", note: "q / n / j stepping stops" },
-  { id: "send", name: "Send", note: "Comment posted" },
-  { id: "resolve", name: "Resolve", note: "Thread closed" },
-  { id: "miss", name: "Shortcut miss", note: "Unmatched key" },
-  { id: "error", name: "Error", note: "Failed save / refused" },
-  { id: "working", name: "Working", note: "Loop · pauses off-screen" },
-  { id: "away", name: "Away / stalled", note: "Pose · droops on stem" },
-  { id: "blocked", name: "Blocked", note: "Offline / refused pose" },
-  { id: "delivered", name: "Delivered", note: "Full · two-tick receipt" },
-  { id: "awaiting-user", name: "Awaiting you", note: "Full · held in terminal" },
-  { id: "draft-kept", name: "Draft kept", note: "Full · bookmark line" },
-  { id: "press", name: "Press", note: "Full · tactile tap" },
-];
-
-export const REEL_SEQUENCE = [
-  { id: "working", hold: 1700 },
-  { id: "delivery", hold: 850 },
-  { id: "version", hold: 1000 },
-  { id: "reply", hold: 850 },
-  { id: "new-question", hold: 950 },
-  { id: "walk", hold: 480 },
-  { id: "walk", hold: 480 },
-  { id: "send", hold: 700 },
-  { id: "resolve", hold: 700 },
-  { id: "questions-empty", hold: 1300 },
-  { id: "miss", hold: 550 },
-  { id: "error", hold: 900 },
-];
-
-export const NOT_ANIMATED = [
-  { event: "Typing", why: "100+/min — never moves under your caret" },
-  { event: "Scrolling", why: "Logo stays calm while you read" },
-  { event: "Reconnect while working", why: "No fake wake gesture on dropped network" },
-  { event: "Clock ticks", why: "Age updates carry zero news" },
-  { event: "Unclaimed idle", why: "Still gray accurately means nobody home" },
+  { id: "delivery", name: "Work starts", note: "Claude picks up what you asked for" },
+  { id: "version", name: "New version", note: "Claude has changed the page" },
+  { id: "reply", name: "Reply", note: "Claude has answered a comment" },
+  { id: "new-question", name: "New question", note: "Claude needs an answer" },
+  { id: "questions-empty", name: "All answered", note: "No questions are left" },
+  { id: "notice", name: "Copied", note: "You copied a link" },
+  { id: "walk", name: "Next change", note: "You step through what changed" },
+  { id: "send", name: "Send", note: "You post a comment" },
+  { id: "resolve", name: "Resolve", note: "You close a thread" },
+  { id: "draft-kept", name: "Draft kept", note: "You leave a comment half written" },
+  { id: "miss", name: "Wrong key", note: "You press a key that does nothing" },
+  { id: "press", name: "Press", note: "You press the logo itself" },
+  { id: "working", name: "Working", note: "Claude is at work; this one repeats" },
+  { id: "awaiting-user", name: "Approval", note: "Claude needs a yes in the terminal" },
+  { id: "delivered", name: "Delivered", note: "Your message reached Claude" },
+  { id: "away", name: "Gone quiet", note: "Nothing from Claude for a while" },
+  { id: "blocked", name: "Offline", note: "The page can’t reach its server" },
+  { id: "error", name: "Not saved", note: "A save failed" },
 ];

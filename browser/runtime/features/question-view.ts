@@ -29,7 +29,7 @@
    "Accept all" accepts each open suggestion by the suggestion's own method, so the log
    holds one action for each rather than one page-wide answer. */
 
-import { fitsRun } from "../readings/landing-scroll.js";
+import { fitsRun, startShown } from "../readings/landing-scroll.js";
 import { windowHoldsCard } from "../readings/content-layout.js";
 import { offFlow } from "../readings/off-flow.js";
 import { elementById, followDrawn, PageWalk } from "../readings/passages.js";
@@ -377,6 +377,7 @@ export function createQuestionArrival({
     return (
       top >= band.top &&
       (!within || top < band.bottom) &&
+      startShown(region) &&
       (within ||
         (readable(item) && readable(source) && sourceControls(source).every(readable)))
     );

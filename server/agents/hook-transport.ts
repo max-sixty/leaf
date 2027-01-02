@@ -163,7 +163,7 @@ export interface HookTransportService {
   ) => Effect.Effect<boolean, LockedRecordError>;
 }
 
-const turnOpenedOf = (lifecycle: SessionLifecycle | null): DateTime.Utc | null =>
+export const turnOpenedOf = (lifecycle: SessionLifecycle | null): DateTime.Utc | null =>
   lifecycle !== null && lifecycle.turn.kind !== "unstarted"
     ? lifecycle.turn.openedAt
     : null;

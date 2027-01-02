@@ -144,6 +144,16 @@
     color: var(--lf-mark-ink-text-on-light);
   }
 }
+/* Where a page puts one element in full screen, as slides do, Leaf's margin and panel
+   stand outside it, and the words in it drop their comments' marks too. */
+@media screen {
+  :fullscreen:not(:root) [data-lf-marked-words]::highlight(lf-mark),
+  :fullscreen:not(:root) [data-lf-marked-words]::highlight(lf-mark-lit),
+  :fullscreen:not(:root) [data-lf-marked-words]::highlight(lf-pending) {
+    background-color: transparent;
+    color: currentcolor;
+  }
+}
 /* Page search matches (annotations/composing/page-search.js): every match on the page
    takes a warm highlight wash (`lf-search-match`, priority 4), and the match the search
    currently stands on paints above it in the user's green (`lf-search-active`,

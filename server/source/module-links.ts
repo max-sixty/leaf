@@ -36,19 +36,21 @@ export const scriptUse = (attrs: Readonly<Record<string, string>>): ScriptUse | 
       ? "module"
       : "classic";
 
-/** The names a module exports, or null where its file doesn't settle them: an `export *`
- *  adds names of another's, or Bun can't read what acorn could. */
-const exportsOf = (source: string, program?: AstNode): ReadonlySet<string> | null => {
-  const open = (program?.["body"] as ReadonlyArray<AstNode> | undefined)?.some(
-    (node) => node.type === "ExportAllDeclaration" && node["exported"] === null,
+/** The names a module's file exports itself, and whether an `export *` adds any of
+ *  another's but `default`. Null where Bun can't read what acorn could. */
+interface Exports {
+  readonly names: ReadonlySet<string>;
+  readonly more: boolean;
+}
+const exportsOf = (source: string, program?: AstNode): Exports | null =>
+  Result.getOrNull(
+    Result.try(() => ({
+      names: new Set(new Bun.Transpiler({ loader: "js" }).scan(source).exports),
+      more: ((program?.["body"] ?? []) as ReadonlyArray<AstNode>).some(
+        (node) => node.type === "ExportAllDeclaration" && node["exported"] === null,
+      ),
+    })),
   );
-  if (open) return null;
-  return Result.getOrNull(
-    Result.try(
-      () => new Set(new Bun.Transpiler({ loader: "js" }).scan(source).exports),
-    ),
-  );
-};
 
 export const moduleFaults = Effect.fn("moduleLinks.moduleFaults")(function* (page: {
   readonly scripts: ReadonlyArray<RunScript>;
@@ -66,21 +68,21 @@ export const moduleFaults = Effect.fn("moduleLinks.moduleFaults")(function* (pag
   const pathService = yield* Path.Path;
   const browser = pathService.join(yield* pluginRoot(), "browser");
   const faults: Array<StructuredFinding> = [];
-  const exported = new Map<string, ReadonlySet<string> | null>();
+  const exported = new Map<string, Exports | null>();
 
   const exportsAt = Effect.fnUntraced(function* (path: string) {
     const known = exported.get(path);
     if (known !== undefined) return known;
     const held = page.held.get(path);
-    let names: ReadonlySet<string> | null = null;
+    let found: Exports | null = null;
     if (page.publicModules.has(path)) {
       const bytes = yield* readShipped(pathService.join(browser, path));
-      names = exportsOf(new TextDecoder().decode(bytes));
+      found = exportsOf(new TextDecoder().decode(bytes));
     } else if (held?.parsed.program !== undefined) {
-      names = exportsOf(held.source, held.parsed.program);
+      found = exportsOf(held.source, held.parsed.program);
     }
-    exported.set(path, names);
-    return names;
+    exported.set(path, found);
+    return found;
   });
   const checkNames = Effect.fnUntraced(function* (
     path: string,
@@ -91,7 +93,8 @@ export const moduleFaults = Effect.fn("moduleLinks.moduleFaults")(function* (pag
     const has = yield* exportsAt(path);
     if (has === null) return;
     for (const name of names)
-      if (!has.has(name)) faults.push(captureFinding("import-name", { ...at, name }));
+      if (!has.names.has(name) && (name === "default" || !has.more))
+        faults.push(captureFinding("import-name", { ...at, name }));
   });
 
   const pending = [...page.scripts];
@@ -123,11 +126,15 @@ export const moduleFaults = Effect.fn("moduleLinks.moduleFaults")(function* (pag
       );
       continue;
     }
-    for (const { specifier, target, names } of imports) {
+    for (const { specifier, target, names, json } of imports) {
       if (names === null) continue;
       const path = target === null ? null : (page.aliases[target] ?? target);
       if (path === null || (/^\/widgets\//.test(path) && !page.layerPaths.has(path))) {
         faults.push(captureFinding("import-unserved", { file, specifier }));
+        continue;
+      }
+      if (path.endsWith(".json")) {
+        if (!json) faults.push(captureFinding("module-type", { file, specifier }));
         continue;
       }
       pending.push({ script: path, use: "module" });

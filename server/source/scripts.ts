@@ -107,6 +107,7 @@ type JsImportSpan = readonly [
   start: number,
   end: number,
   names: ReadonlyArray<string> | null,
+  json: boolean,
 ];
 
 const nameOf = (node: unknown): string =>
@@ -120,10 +121,16 @@ const takenNames = (node: AstNode): ReadonlyArray<string> =>
     return taken.type === "ExportSpecifier" ? [nameOf(taken["local"])] : [];
   });
 
+const asksForJson = (node: AstNode): boolean =>
+  ((node["attributes"] ?? []) as ReadonlyArray<AstNode>).some(
+    ({ key, value }) => nameOf(key) === "type" && nameOf(value) === "json",
+  );
+
 /**
- * Extract literal import/export specifier spans `[start, end, names]` from JavaScript
- * source in document order for static imports and re-exports, with the names each takes,
- * and for literal dynamic `import("...")` expressions, whose `names` is null.
+ * Extract literal import/export specifier spans `[start, end, names, json]` from
+ * JavaScript source in document order for static imports and re-exports, with the names
+ * each takes and whether it asks for JSON (`with { type: "json" }`), and for literal
+ * dynamic `import("...")` expressions, whose `names` is null.
  */
 export const extractJsImportSpans = (
   source: string,
@@ -146,6 +153,7 @@ export const extractJsImportSpans = (
           node.source.start,
           node.source.end,
           node.type === "ImportExpression" ? null : takenNames(node),
+          asksForJson(node),
         ]);
       }
     }

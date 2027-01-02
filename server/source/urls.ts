@@ -269,11 +269,13 @@ export const resolveDependency = (
 };
 
 /** One import of a page's script: the module it names here, or null for a package's name,
- *  which the page serves nothing by, and the names it takes, or null for a dynamic one. */
+ *  which the page serves nothing by, the names it takes, or null for a dynamic one, and
+ *  whether it asks for JSON. */
 interface AuthoredImport {
   readonly specifier: string;
   readonly target: string | null;
   readonly names: ReadonlyArray<string> | null;
+  readonly json: boolean;
 }
 
 /** An authored JavaScript file or inline script, as read. */
@@ -303,13 +305,13 @@ export const readScript = (
   const parsed = parseProgramResult(source, use);
   const findings: Array<StructuredFinding> = [];
   const imports: Array<AuthoredImport> = [];
-  for (const [start, end, names] of extractJsImportSpans(source, parsed)) {
+  for (const [start, end, names, json] of extractJsImportSpans(source, parsed)) {
     const raw = source.slice(start + 1, end - 1);
     const specifier = fileSpecifier(raw);
     if (specifier === null) {
       // The browser reads an escaped name or a `data:` module.
       if (!/^data:|\\/i.test(raw))
-        imports.push({ specifier: raw, target: null, names });
+        imports.push({ specifier: raw, target: null, names, json });
       continue;
     }
     const resolved = resolveDependency(specifier, file, publicModules, {
@@ -317,7 +319,7 @@ export const readScript = (
     });
     if (Result.isFailure(resolved)) findings.push(resolved.failure);
     else if (resolved.success !== null)
-      imports.push({ specifier, target: resolved.success, names });
+      imports.push({ specifier, target: resolved.success, names, json });
   }
   return { script: { file, source, parsed, imports }, findings };
 };

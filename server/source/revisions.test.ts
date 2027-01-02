@@ -255,6 +255,7 @@ describe("source/revisions — capture, delivery rebasing, and cold reads", () =
     Effect.gen(function* () {
       const module = (code: string) => `<script type="module">${code}</script>`;
       const own = '<script src="/page/app.js"></script>';
+      const everything = 'export * from "/widgets/lf-own.js";';
       const ownModule = '<script type="module" src="/page/app.js"></script>';
       for (const [scripts, app, codes] of [
         [module('try { await import("/page/app.js"); } catch {}'), "const = 1;", []],
@@ -269,6 +270,8 @@ describe("source/revisions — capture, delivery rebasing, and cold reads", () =
         [module('import "/page/app.js";'), "with ({}) {}", ["js-syntax"]],
         [module('import { b } from "/widgets/lf-own.js";'), "", ["import-name"]],
         [module('import { a } from "/widgets/lf-own.js";'), "", []],
+        [module('import { b } from "/page/app.js";'), everything, []],
+        [module('import b from "/page/app.js";'), everything, ["import-name"]],
       ] as const) {
         const p = yield* makeTestPage({
           prefix: "leaf-revisions-",
@@ -340,6 +343,7 @@ describe("source/revisions — capture, delivery rebasing, and cold reads", () =
             ['import "/widgets/lf-none.js";', "import-unserved"],
             ['import { noSuchName } from "/runtime/leaf.js";', "import-name"],
             ['export { value } from "./empty.js";', "import-name"],
+            ['import value from "./data.json";', "module-type"],
             ['import "./escape.js";', "dependency-symlink"],
             ["export {};", "dependency-symlink"],
           ] as const) {

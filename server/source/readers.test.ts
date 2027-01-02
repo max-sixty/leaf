@@ -128,8 +128,8 @@ describe("source/urls", () => {
     );
     assert.deepStrictEqual(bare.findings, []);
     assert.deepStrictEqual(bare.script?.imports, [
-      { specifier: "lodash", target: null, names: [] },
-      { specifier: "node:fs", target: null, names: null },
+      { specifier: "lodash", target: null, names: [], json: false },
+      { specifier: "node:fs", target: null, names: null, json: false },
     ]);
 
     const nonUtf8 = readScript(

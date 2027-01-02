@@ -609,7 +609,9 @@ const CAPTURE_FINDING_TEMPLATES = {
   "module-type": capture((v: { readonly specifier?: string }) =>
     v.specifier !== undefined && /\.[cm]?tsx?$/i.test(v.specifier)
       ? "a module dependency must be JavaScript or JSON. A `.ts` file works only under widgets/, imported by its `.js` path"
-      : "a module dependency must be JavaScript or JSON",
+      : v.specifier?.endsWith(".json")
+        ? 'a browser reads JSON as a module only where the import says so: `import data from "./data.json" with { type: "json" }`'
+        : "a module dependency must be JavaScript or JSON",
   ),
   "module-outside-page": capture(
     () =>

@@ -105,7 +105,7 @@ import {
   Layer,
   Schema,
   Semaphore,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { runtimeAtoms } from "../state/context.js";
 import { ServerClient, RequestError } from "../transport/server-client.js";
 import { drawnDescriptor } from "../records/widget-descriptors.js";

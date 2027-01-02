@@ -138,7 +138,8 @@ clockTest("a moment ahead reads how long until it", () =>
     assert.equal(ahead(10 * 1000), "just now");
     assert.equal(ahead(12 * MINUTE), "in 12m");
     assert.equal(ahead(3 * 60 * MINUTE), "in 3h");
-    assert.equal(ahead(40 * 24 * 60 * MINUTE), "in 40d");
+    assert.equal(ahead(29 * 24 * 60 * MINUTE), "in 29d");
+    assert.equal(ahead(40 * 24 * 60 * MINUTE), "Feb 19");
   }),
 );
 

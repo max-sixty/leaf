@@ -87,7 +87,7 @@ export const Clock: UiAtom.Shared<"Clock", number> = UiAtom.share(clockAtom, {
 });
 // How long ago a server timestamp was, rounded to its nearest unit, or how long until a
 // moment ahead. `ago` formats for a sentence (and for `lf-age`, age.js), switching to
-// its calendar date (`dayWords`) once it reaches 30 days so old timestamps stay readable
+// its calendar date (`dayWords`) at 30 days either way, so a distant one stays readable
 // instead of counting days indefinitely. `shortAgo` keeps the compact elapsed figure
 // (`45d`) where a seat has room for the figure alone or reads as a duration ("the
 // longest for 45d"), rounding the same way under 30 days so two seats never give one
@@ -98,12 +98,12 @@ const DATE_AFTER_DAYS = 30;
 const formatAge = (ts: string | null | undefined, now: number, compact: boolean) => {
   const then = Date.parse(ts ?? "");
   if (Number.isNaN(then)) return "";
-  const until = compact ? null : elapsed(now, then);
-  if (until) return `in ${until[0]}${until[1]}`;
-  const span = elapsed(then, now);
-  if (!compact && span?.[1] === "d" && span[0] >= DATE_AFTER_DAYS)
+  if (compact) return ageWords(elapsed(then, now), compact);
+  const until = elapsed(now, then);
+  const span = until ?? elapsed(then, now);
+  if (span?.[1] === "d" && span[0] >= DATE_AFTER_DAYS)
     return dayWords(new Date(then), dayOf(new Date(now)));
-  return ageWords(span, compact);
+  return until ? `in ${until[0]}${until[1]}` : ageWords(span, compact);
 };
 export const agoAt = (ts: string | null | undefined, now: number) =>
   formatAge(ts, now, false);

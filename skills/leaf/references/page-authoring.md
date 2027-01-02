@@ -71,8 +71,8 @@ when it stays in view.
 The user may read the page days after you write it, or in a tab left open overnight. A
 “Today” or “23 days to go” that you typed, or that your script drew once, is then wrong.
 So type neither, even over the list of what to do today. Name the day by its date, and let
-an `lf-age` say how far off it is, in a label as much as in a heading. A copy without
-scripts shows only the words you wrote, so the date stands beside the `lf-age` or in it:
+an `lf-age` beside it or around it say how far off it is, in a label as much as in a
+heading:
 
 ```html
 <h2>Sunday 10 January <lf-age datetime="2027-01-10"></lf-age></h2>

@@ -98,6 +98,7 @@ import {
 } from "../storage/files";
 import type { LockedRecordError } from "../storage/records";
 import { StateHome, stateHomeRoot } from "../storage/state-home";
+import { writeStateHomeReadme } from "../storage/state-home-readme";
 
 const SpawnAnswerSchema = Schema.Struct({
   url: Schema.optionalKey(Schema.NonEmptyString),
@@ -881,6 +882,7 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
         .pipe(Effect.andThen(harnesses.retireDead), Effect.asVoid, Effect.ignore),
       scope,
     );
+    yield* writeStateHomeReadme.pipe(Effect.ignore);
     yield* Effect.forkIn(
       delivery.retireGoneDeliveries.pipe(Effect.asVoid, Effect.ignore),
       scope,

@@ -491,10 +491,16 @@
         </details>
         <details id="remove">
           <summary>Remove Leaf</summary>
+          <p id="removal-export">
+            First ask the agent to export every page to a file you can keep, with its
+            comments in another file. Your edits to a page are not in its
+            <code>index.html</code>, so without Leaf that file shows the agent’s words
+            where you had replaced them.
+          </p>
           <p id="removal-stop">
-            First ask the agent to stop the server of each page that
+            Then ask the agent to stop the server of each page that
             <code>leaf page list</code> gives a <code>persistent</code> lifetime, since
-            removing the plugin leaves that server running. Then remove the plugin:
+            removing the plugin leaves that server running. Now remove the plugin:
           </p>
           <lf-tabs id="remove-tabs">
             <lf-tab id="remove-claude" label="Claude Code">
@@ -515,10 +521,9 @@
             </lf-tab>
           </lf-tabs>
           <p id="removal-files">
-            Your pages and their comments are in
-            <code>~/.local/state/leaf/pages</code> and in a project’s
-            <code>.leaf</code>, so copy out any you want to keep. Then delete Leaf’s
-            files, and any project’s <code>.leaf</code>:
+            Your original pages are in <code>~/.local/state/leaf/pages</code> and in a
+            project’s <code>.leaf</code>. Once you have the copies you want, delete
+            Leaf’s files, and any project’s <code>.leaf</code>:
           </p>
           <pre><code class="language-bash">rm -rf ~/.local/state/leaf ~/.config/leaf ~/.cache/leaf</code></pre>
         </details>

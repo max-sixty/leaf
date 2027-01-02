@@ -30,7 +30,6 @@ export declare const PageHistory: UiAtom.Shared<"leaf/PageHistory", {
             readonly shown?: {
                 readonly label?: string;
                 readonly excerpt?: string;
-                readonly pixel?: string;
             };
         } | {
             readonly element?: string | null;
@@ -49,7 +48,6 @@ export declare const PageHistory: UiAtom.Shared<"leaf/PageHistory", {
             readonly shown?: {
                 readonly label?: string;
                 readonly excerpt?: string;
-                readonly pixel?: string;
             };
         } | {
             readonly element?: string | null;
@@ -68,7 +66,6 @@ export declare const PageHistory: UiAtom.Shared<"leaf/PageHistory", {
             readonly shown?: {
                 readonly label?: string;
                 readonly excerpt?: string;
-                readonly pixel?: string;
             };
         } | {
             readonly element: string;
@@ -87,7 +84,6 @@ export declare const PageHistory: UiAtom.Shared<"leaf/PageHistory", {
             readonly shown?: {
                 readonly label?: string;
                 readonly excerpt?: string;
-                readonly pixel?: string;
             };
         } | {
             readonly element?: string | null;
@@ -106,7 +102,6 @@ export declare const PageHistory: UiAtom.Shared<"leaf/PageHistory", {
             readonly shown?: {
                 readonly label?: string;
                 readonly excerpt?: string;
-                readonly pixel?: string;
             };
         } | {
             readonly element?: string | null;
@@ -125,7 +120,6 @@ export declare const PageHistory: UiAtom.Shared<"leaf/PageHistory", {
             readonly shown?: {
                 readonly label?: string;
                 readonly excerpt?: string;
-                readonly pixel?: string;
             };
         } | {
             readonly element: string;
@@ -144,7 +138,6 @@ export declare const PageHistory: UiAtom.Shared<"leaf/PageHistory", {
             readonly shown?: {
                 readonly label?: string;
                 readonly excerpt?: string;
-                readonly pixel?: string;
             };
         } | {
             readonly element?: string | null;
@@ -163,7 +156,6 @@ export declare const PageHistory: UiAtom.Shared<"leaf/PageHistory", {
             readonly shown?: {
                 readonly label?: string;
                 readonly excerpt?: string;
-                readonly pixel?: string;
             };
         } | {
             readonly element?: string | null;
@@ -182,7 +174,6 @@ export declare const PageHistory: UiAtom.Shared<"leaf/PageHistory", {
             readonly shown?: {
                 readonly label?: string;
                 readonly excerpt?: string;
-                readonly pixel?: string;
             };
         } | null;
         readonly about: Exclude<import("../../types/kernel.js").EventMap["comment"]["about"], undefined> | null;
@@ -255,7 +246,6 @@ export declare const PageHistory: UiAtom.Shared<"leaf/PageHistory", {
             readonly shown?: {
                 readonly label?: string;
                 readonly excerpt?: string;
-                readonly pixel?: string;
             };
         } | {
             readonly element?: string | null;
@@ -274,7 +264,6 @@ export declare const PageHistory: UiAtom.Shared<"leaf/PageHistory", {
             readonly shown?: {
                 readonly label?: string;
                 readonly excerpt?: string;
-                readonly pixel?: string;
             };
         } | {
             readonly element?: string | null;
@@ -293,7 +282,6 @@ export declare const PageHistory: UiAtom.Shared<"leaf/PageHistory", {
             readonly shown?: {
                 readonly label?: string;
                 readonly excerpt?: string;
-                readonly pixel?: string;
             };
         } | {
             readonly element: string;
@@ -312,7 +300,6 @@ export declare const PageHistory: UiAtom.Shared<"leaf/PageHistory", {
             readonly shown?: {
                 readonly label?: string;
                 readonly excerpt?: string;
-                readonly pixel?: string;
             };
         } | {
             readonly element?: string | null;
@@ -331,7 +318,6 @@ export declare const PageHistory: UiAtom.Shared<"leaf/PageHistory", {
             readonly shown?: {
                 readonly label?: string;
                 readonly excerpt?: string;
-                readonly pixel?: string;
             };
         } | {
             readonly element?: string | null;
@@ -350,7 +336,6 @@ export declare const PageHistory: UiAtom.Shared<"leaf/PageHistory", {
             readonly shown?: {
                 readonly label?: string;
                 readonly excerpt?: string;
-                readonly pixel?: string;
             };
         } | {
             readonly element: string;
@@ -369,7 +354,6 @@ export declare const PageHistory: UiAtom.Shared<"leaf/PageHistory", {
             readonly shown?: {
                 readonly label?: string;
                 readonly excerpt?: string;
-                readonly pixel?: string;
             };
         } | {
             readonly element?: string | null;
@@ -388,7 +372,6 @@ export declare const PageHistory: UiAtom.Shared<"leaf/PageHistory", {
             readonly shown?: {
                 readonly label?: string;
                 readonly excerpt?: string;
-                readonly pixel?: string;
             };
         } | {
             readonly element?: string | null;
@@ -407,7 +390,6 @@ export declare const PageHistory: UiAtom.Shared<"leaf/PageHistory", {
             readonly shown?: {
                 readonly label?: string;
                 readonly excerpt?: string;
-                readonly pixel?: string;
             };
         } | null;
         readonly about?: Exclude<import("../../types/kernel.js").EventMap["comment"]["about"], undefined> | null;
@@ -480,7 +462,6 @@ export declare const PageHistory: UiAtom.Shared<"leaf/PageHistory", {
             readonly shown?: {
                 readonly label?: string;
                 readonly excerpt?: string;
-                readonly pixel?: string;
             };
         } | {
             readonly element?: string | null;
@@ -499,7 +480,6 @@ export declare const PageHistory: UiAtom.Shared<"leaf/PageHistory", {
             readonly shown?: {
                 readonly label?: string;
                 readonly excerpt?: string;
-                readonly pixel?: string;
             };
         } | {
             readonly element?: string | null;
@@ -518,7 +498,6 @@ export declare const PageHistory: UiAtom.Shared<"leaf/PageHistory", {
             readonly shown?: {
                 readonly label?: string;
                 readonly excerpt?: string;
-                readonly pixel?: string;
             };
         } | {
             readonly element: string;
@@ -537,7 +516,6 @@ export declare const PageHistory: UiAtom.Shared<"leaf/PageHistory", {
             readonly shown?: {
                 readonly label?: string;
                 readonly excerpt?: string;
-                readonly pixel?: string;
             };
         } | {
             readonly element?: string | null;
@@ -556,7 +534,6 @@ export declare const PageHistory: UiAtom.Shared<"leaf/PageHistory", {
             readonly shown?: {
                 readonly label?: string;
                 readonly excerpt?: string;
-                readonly pixel?: string;
             };
         } | {
             readonly element?: string | null;
@@ -575,7 +552,6 @@ export declare const PageHistory: UiAtom.Shared<"leaf/PageHistory", {
             readonly shown?: {
                 readonly label?: string;
                 readonly excerpt?: string;
-                readonly pixel?: string;
             };
         } | {
             readonly element: string;
@@ -594,7 +570,6 @@ export declare const PageHistory: UiAtom.Shared<"leaf/PageHistory", {
             readonly shown?: {
                 readonly label?: string;
                 readonly excerpt?: string;
-                readonly pixel?: string;
             };
         } | {
             readonly element?: string | null;
@@ -613,7 +588,6 @@ export declare const PageHistory: UiAtom.Shared<"leaf/PageHistory", {
             readonly shown?: {
                 readonly label?: string;
                 readonly excerpt?: string;
-                readonly pixel?: string;
             };
         } | {
             readonly element?: string | null;
@@ -632,7 +606,6 @@ export declare const PageHistory: UiAtom.Shared<"leaf/PageHistory", {
             readonly shown?: {
                 readonly label?: string;
                 readonly excerpt?: string;
-                readonly pixel?: string;
             };
         } | null;
         readonly about?: Exclude<import("../../types/kernel.js").EventMap["comment"]["about"], undefined> | null;
@@ -705,7 +678,6 @@ export declare const PageHistory: UiAtom.Shared<"leaf/PageHistory", {
             readonly shown?: {
                 readonly label?: string;
                 readonly excerpt?: string;
-                readonly pixel?: string;
             };
         } | {
             readonly element?: string | null;
@@ -724,7 +696,6 @@ export declare const PageHistory: UiAtom.Shared<"leaf/PageHistory", {
             readonly shown?: {
                 readonly label?: string;
                 readonly excerpt?: string;
-                readonly pixel?: string;
             };
         } | {
             readonly element?: string | null;
@@ -743,7 +714,6 @@ export declare const PageHistory: UiAtom.Shared<"leaf/PageHistory", {
             readonly shown?: {
                 readonly label?: string;
                 readonly excerpt?: string;
-                readonly pixel?: string;
             };
         } | {
             readonly element: string;
@@ -762,7 +732,6 @@ export declare const PageHistory: UiAtom.Shared<"leaf/PageHistory", {
             readonly shown?: {
                 readonly label?: string;
                 readonly excerpt?: string;
-                readonly pixel?: string;
             };
         } | {
             readonly element?: string | null;
@@ -781,7 +750,6 @@ export declare const PageHistory: UiAtom.Shared<"leaf/PageHistory", {
             readonly shown?: {
                 readonly label?: string;
                 readonly excerpt?: string;
-                readonly pixel?: string;
             };
         } | {
             readonly element?: string | null;
@@ -800,7 +768,6 @@ export declare const PageHistory: UiAtom.Shared<"leaf/PageHistory", {
             readonly shown?: {
                 readonly label?: string;
                 readonly excerpt?: string;
-                readonly pixel?: string;
             };
         } | {
             readonly element: string;
@@ -819,7 +786,6 @@ export declare const PageHistory: UiAtom.Shared<"leaf/PageHistory", {
             readonly shown?: {
                 readonly label?: string;
                 readonly excerpt?: string;
-                readonly pixel?: string;
             };
         } | {
             readonly element?: string | null;
@@ -838,7 +804,6 @@ export declare const PageHistory: UiAtom.Shared<"leaf/PageHistory", {
             readonly shown?: {
                 readonly label?: string;
                 readonly excerpt?: string;
-                readonly pixel?: string;
             };
         } | {
             readonly element?: string | null;
@@ -857,7 +822,6 @@ export declare const PageHistory: UiAtom.Shared<"leaf/PageHistory", {
             readonly shown?: {
                 readonly label?: string;
                 readonly excerpt?: string;
-                readonly pixel?: string;
             };
         } | null;
         readonly about?: Exclude<import("../../types/kernel.js").EventMap["comment"]["about"], undefined> | null;

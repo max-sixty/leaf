@@ -224,8 +224,10 @@ export class Aim extends Context.Service<Aim, AimService>()("leaf/Aim") {
         press: (event) => {
           const source = eventSource(event);
           const choosing = choosingTarget(readAtom);
+          const taken = (target: AimTarget | null, hit: Node | null) =>
+            target && pressedAt((atom) => registry.get(atom), captured(target), hit);
           if (!choosing && takesDesignPress(source, margin)) {
-            const target = captured(designTarget(source, margin));
+            const target = taken(designTarget(source, margin), source);
             return { act: () => target && commentOn(target), draws: false };
           }
           const on = isDesignModeActive()
@@ -235,7 +237,7 @@ export class Aim extends Context.Service<Aim, AimService>()("leaf/Aim") {
           if (!aims(readAtom) || !takes || !on) return null;
           const { x, y } = pointerAt();
           const found = armedTarget(readAtom, elementFromPointAcross(x, y));
-          const target = found && pressedAt(captured(found.target), found.at, { x, y });
+          const target = found && taken(found.target, found.at);
           const draws = !choosing && event.button === 0 && !leafSurface(source);
           if (!target) return { act: () => {}, draws };
           // The row pressed inside a target taller than the window, where its comment

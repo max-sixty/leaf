@@ -128,10 +128,11 @@ An anchor on something other than authored words uses other fields:
   `excerpt` is an item's words, where they quoted none, or the words they selected
   inside an open shadow tree, as drawn, where `quote` holds all the tree stands for, as
   a typeset formula's LaTeX. An item's words leave out hidden ones and what a widget
-  inside draws, and are left off where the user can edit them in place. `pixel` is where
-  they pressed on a photo, canvas or video, in its own pixels from its top left corner,
-  as `412, 88 of 1200 × 800`. A draft returned to keeps `shown`, so it can be older than
-  the `source_revision` beside it.
+  inside draws, and are left off where the user can edit them in place. On a photo,
+  canvas or video, `excerpt` ends with where they pressed, in its own pixels from its
+  top left corner, as `Pressed at (412, 88) of 1200 × 800 on revision 3`. A draft
+  returned to keeps `shown`, so it can be older than the event's `revision` and the
+  `source_revision` beside it.
 - **`name`** says what inside `element` the user pressed. In a design comment it is the
   accessible name of a control, region or picture. In any other it describes a mark that
   has no id, by its words, `title` or `data-` values and, where those don't tell it

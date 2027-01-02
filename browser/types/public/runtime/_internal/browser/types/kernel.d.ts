@@ -28,7 +28,6 @@ export interface EventMap {
             "shown"?: {
                 "label"?: string;
                 "excerpt"?: string;
-                "pixel"?: string;
             };
         } | {
             "element"?: string | null;
@@ -47,7 +46,6 @@ export interface EventMap {
             "shown"?: {
                 "label"?: string;
                 "excerpt"?: string;
-                "pixel"?: string;
             };
         } | {
             "element"?: string | null;
@@ -66,7 +64,6 @@ export interface EventMap {
             "shown"?: {
                 "label"?: string;
                 "excerpt"?: string;
-                "pixel"?: string;
             };
         };
         "drawing"?: {
@@ -138,7 +135,6 @@ export interface EventMap {
             "shown"?: {
                 "label"?: string;
                 "excerpt"?: string;
-                "pixel"?: string;
             };
         } | {
             "element"?: string | null;
@@ -157,7 +153,6 @@ export interface EventMap {
             "shown"?: {
                 "label"?: string;
                 "excerpt"?: string;
-                "pixel"?: string;
             };
         } | {
             "element"?: string | null;
@@ -176,7 +171,6 @@ export interface EventMap {
             "shown"?: {
                 "label"?: string;
                 "excerpt"?: string;
-                "pixel"?: string;
             };
         };
         "drawing"?: {
@@ -248,7 +242,6 @@ export interface EventMap {
             "shown"?: {
                 "label"?: string;
                 "excerpt"?: string;
-                "pixel"?: string;
             };
         } | {
             "element"?: string | null;
@@ -267,7 +260,6 @@ export interface EventMap {
             "shown"?: {
                 "label"?: string;
                 "excerpt"?: string;
-                "pixel"?: string;
             };
         } | {
             "element"?: string | null;
@@ -286,7 +278,6 @@ export interface EventMap {
             "shown"?: {
                 "label"?: string;
                 "excerpt"?: string;
-                "pixel"?: string;
             };
         };
         "drawing": {
@@ -764,7 +755,6 @@ export interface BrowserCommandMap {
             "shown"?: {
                 "label"?: string;
                 "excerpt"?: string;
-                "pixel"?: string;
             };
         } | {
             "element"?: string | null;
@@ -783,7 +773,6 @@ export interface BrowserCommandMap {
             "shown"?: {
                 "label"?: string;
                 "excerpt"?: string;
-                "pixel"?: string;
             };
         } | {
             "element"?: string | null;
@@ -802,7 +791,6 @@ export interface BrowserCommandMap {
             "shown"?: {
                 "label"?: string;
                 "excerpt"?: string;
-                "pixel"?: string;
             };
         };
         "drawing"?: {
@@ -851,7 +839,6 @@ export interface BrowserCommandMap {
             "shown"?: {
                 "label"?: string;
                 "excerpt"?: string;
-                "pixel"?: string;
             };
         } | {
             "element"?: string | null;
@@ -870,7 +857,6 @@ export interface BrowserCommandMap {
             "shown"?: {
                 "label"?: string;
                 "excerpt"?: string;
-                "pixel"?: string;
             };
         } | {
             "element"?: string | null;
@@ -889,7 +875,6 @@ export interface BrowserCommandMap {
             "shown"?: {
                 "label"?: string;
                 "excerpt"?: string;
-                "pixel"?: string;
             };
         };
         "drawing"?: {
@@ -938,7 +923,6 @@ export interface BrowserCommandMap {
             "shown"?: {
                 "label"?: string;
                 "excerpt"?: string;
-                "pixel"?: string;
             };
         } | {
             "element"?: string | null;
@@ -957,7 +941,6 @@ export interface BrowserCommandMap {
             "shown"?: {
                 "label"?: string;
                 "excerpt"?: string;
-                "pixel"?: string;
             };
         } | {
             "element"?: string | null;
@@ -976,7 +959,6 @@ export interface BrowserCommandMap {
             "shown"?: {
                 "label"?: string;
                 "excerpt"?: string;
-                "pixel"?: string;
             };
         };
         "drawing": {

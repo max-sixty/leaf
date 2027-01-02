@@ -100,7 +100,10 @@ const firstWords = (thread: FoldedThread): string | null =>
  */
 const passageWords = (thread: FoldedThread): string | null => {
   const { shown, name } = thread.anchor ?? {};
-  const item = [shown?.label, shown?.excerpt].filter(Boolean).join("\n");
+  // A press on a picture shows its place alone, which the picture's name goes before.
+  const item = [shown?.label || (shown?.excerpt && name), shown?.excerpt]
+    .filter(Boolean)
+    .join("\n");
   return (
     thread.root.drawing?.excerpt ||
     quotedWords(thread.anchor) ||

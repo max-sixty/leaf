@@ -33,6 +33,7 @@ import {
   builtIn,
   closedOver,
   closestAcross,
+  isElement,
   viewHolder,
 } from "../shared/shadow-tree.js";
 import {
@@ -85,6 +86,8 @@ import {
 import { rangeOf } from "./passage-geometry.js";
 import { AROUND, contextAround } from "./passage-search.js";
 import { SHOWN_WORDS } from "../state/kernel-facts.js";
+import { applicationState } from "../state/semantic-state.js";
+import { pointerAt } from "../base/pointer.js";
 import { registry, tagsDeclaring } from "../state/registry.js";
 import { authoredElement } from "./references.js";
 import { askWidget, type Shown, type TraveledWidget } from "./widget-reveals.js";
@@ -246,25 +249,34 @@ export function itemLabel(get: AtomRead, anchor: Anchor | null | undefined) {
   return first && last ? `${first} – ${last}` : last;
 }
 
-/** `target` as a press at `x`, `y` on the element `hit` takes it. A photo, a canvas or a
- *  video holds things the page can't name, so the anchor says which of its own pixels
- *  was pressed. Two presses on one picture still share its draft, since the pixel
- *  identifies nothing. */
+/** `target` as a press at the pointer on the element `hit` takes it. A photo, a canvas
+ *  or a video holds things the page can't name, so what the anchor shows ends with which
+ *  of its pixels was pressed, and on which revision, since a later one may hold another
+ *  picture. Words an anchor quotes already say the place. */
 export function pressedAt(
+  get: AtomRead,
   target: AimTarget,
-  hit: Element | null,
-  { x, y }: { x: number; y: number },
+  hit: Node | null,
 ): AimTarget {
-  if (!hit?.matches("img, canvas, video") || !under(hit, target.element)) return target;
+  if (
+    target.anchor.quote ||
+    !isElement(hit) ||
+    !hit.matches("img, canvas, video") ||
+    !under(hit, target.element)
+  )
+    return target;
   const frame = elementFrame(hit);
   if (!frame) return target;
   const { width, height } = frame;
-  const at = frame.matrix.inverse().transformPoint({ x, y });
-  const [across, down] = [Math.floor(at.x), Math.floor(at.y)];
-  if (across < 0 || down < 0 || across >= width || down >= height) return target;
-  const pixel = `${across}, ${down} of ${width} × ${height}`;
-  const { anchor } = target;
-  return { ...target, anchor: { ...anchor, shown: { ...anchor.shown, pixel } } };
+  const at = frame.matrix.inverse().transformPoint(pointerAt());
+  const [x, y] = [Math.floor(at.x), Math.floor(at.y)];
+  if (x < 0 || y < 0 || x >= width || y >= height) return target;
+  const { revision } = get(applicationState.atom).document;
+  const place = `Pressed at (${x}, ${y}) of ${width} × ${height} on revision ${revision}`;
+  const anchor = withShown(get, target.anchor);
+  const says = excerptWords(anchor.shown?.excerpt, SHOWN_WORDS - place.length - 1);
+  const excerpt = says ? `${says}\n${place}` : place;
+  return { ...target, anchor: { ...anchor, shown: { ...anchor.shown, excerpt } } };
 }
 
 /** `anchor` with what only the page can tell the agent about the item or part it names,

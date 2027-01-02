@@ -78,7 +78,7 @@ export const heldLayer = Layer.effectDiscard(
       // Read before the page answers the finger, as a chart covers its bar with figures.
       const hit = elementFromPointAcross(from.x, from.y);
       const target = captured(aimTargetAt(hit));
-      const under = target && pressedAt(target, hit, from);
+      const under = target && pressedAt((atom) => registry.get(atom), target, hit);
       timer = window.setTimeout(() => {
         if (registry.get(box.atom).on) return;
         clearSelection(getSelection());

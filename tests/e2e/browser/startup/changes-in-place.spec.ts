@@ -29,6 +29,7 @@ import {
   expectPanelSays,
   oneFrame,
   openPage,
+  PANEL,
   panelTab,
   panelView,
   rendered,
@@ -787,7 +788,7 @@ test("the news's press leaves with its words under a resting pointer", async ({
 
 test(
   "the news's press stays under a pointer resting on it, and goes once the pointer does",
-  { tag: "@webkit" },
+  { tag: ["@firefox", "@webkit"] },
   async ({ page, serve }) => {
     const served = await serve(PAGE);
     await page.clock.install();
@@ -811,6 +812,37 @@ test(
     await show.hover();
     await page.clock.runFor(2 * noticeMs);
     await show.click();
+    await expect(changeBars(page)).not.toHaveCount(0);
+  },
+);
+
+test(
+  "the news beside the folded icon stays under a pointer resting on it",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(PAGE);
+    await page.clock.install();
+    await openPage(page, served.baseUrl);
+    await page.keyboard.press(".");
+    await expect(page.locator(PANEL)).toHaveAttribute("data-lf-rest", "mark");
+    await leaveWhileRevised(page, served);
+    const noticeMs = await floatingPanelInPage.call("noticeMs", page);
+    const pill = page.locator(".lf-fp-peek-press", { hasText: "2 changes since v1" });
+    await attention(page, true);
+    await pill.hover();
+    await page.clock.runFor(2 * noticeMs);
+    await expect(pill).toHaveCount(1);
+    await page.mouse.move(5, 5);
+    await expect(pill).toHaveCount(0);
+
+    await attention(page, false);
+    await revise(served, GAMMA);
+    await waitForRevision(page, 4);
+    await attention(page, true);
+    const news = page.locator(".lf-fp-peek-press");
+    await news.hover();
+    await page.clock.runFor(2 * noticeMs);
+    await news.click();
     await expect(changeBars(page)).not.toHaveCount(0);
   },
 );

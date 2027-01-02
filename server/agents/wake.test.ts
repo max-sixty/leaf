@@ -1,6 +1,15 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
-import { Clock, Deferred, Effect, Fiber, FileSystem, Path } from "effect";
+import {
+  Clock,
+  DateTime,
+  Deferred,
+  Duration,
+  Effect,
+  Fiber,
+  FileSystem,
+  Path,
+} from "effect";
 import { FileLock } from "../platform/file-lock";
 import { Leases, WAITER_LOCK } from "../platform/leases";
 import { retryDelaySeconds } from "../platform/util";
@@ -542,5 +551,41 @@ describe("agents/wake", () => {
           assert.include((yield* Fiber.join(watching)) ?? "", "Shorten this.");
         }),
     ),
+  );
+
+  it.live(
+    "rests between looks, unless it holds a wake back until the clock allows",
+    () =>
+      withAgentEnv(
+        { prefix: "leaf-wake-test-", harness: "claude-code", sid: "sess-rests" },
+        ({ dir, path }) =>
+          Effect.gen(function* () {
+            const sessions = yield* Sessions;
+            const page = yield* initPage(path.join(dir, "page"));
+            yield* claimSession(page, { id: "sess-rests" });
+            yield* fakeServing(page);
+            const harness = (yield* (yield* Harnesses).fromEnv)!;
+            const rests: Array<number> = [];
+            const restAfterOnePass = forkWatchUntilParked(
+              watchBetweenTurns(harness, { hook_event_name: "Stop" }),
+              (rest) => rests.push(Duration.toSeconds(rest)),
+            ).pipe(Effect.flatMap(Fiber.interrupt));
+
+            yield* sessions.promptTurn("sess-rests", "t-1");
+            yield* sessions.closeTurn("sess-rests");
+            yield* restAfterOnePass;
+            assert.deepStrictEqual(rests, [10]);
+
+            // Its turn is still open, so the comment may yet reach the agent in it.
+            yield* sessions.promptTurn("sess-rests", "t-2");
+            yield* appendComment(page, "Shorten this.", {
+              ts: DateTime.formatIso(
+                DateTime.subtract(yield* DateTime.now, { seconds: 1 }),
+              ),
+            });
+            yield* restAfterOnePass;
+            assert.deepStrictEqual(rests, [10, 5]);
+          }),
+      ),
   );
 });

@@ -40,6 +40,7 @@ import {
   providing,
   randomBase64Url,
   readEnv,
+  shellJoin,
   shellQuote,
 } from "../platform/util";
 import { SERVER_LOCK } from "../platform/leases";
@@ -111,16 +112,7 @@ interface PageAddress {
   readonly port?: number | undefined;
 }
 
-interface MachineSettings {
-  readonly host?: string | undefined;
-  readonly instructions?: string | undefined;
-  readonly fullTrace?: boolean | undefined;
-}
-
 const HOSTNAME_RE = /^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$/;
-
-/** Whether `host` is a loopback IP address (not a hostname like `"localhost"`). */
-export const isLoopback = (host: string): boolean => isLoopbackIp(host);
 
 /** `host:port`, bracketing IPv6 addresses. */
 const authority = (host: string, port: number): string =>
@@ -148,7 +140,7 @@ export const pageUrl = (
 /** The command that carries a browser on another computer to a server listening on `bind`
  *  here, in which `HOST` stands for what its user gives `ssh` to reach this machine. */
 export const tunnelCommand = (bind: string, port: number): string =>
-  `ssh -N -L ${shellQuote(`127.0.0.1:${port}:${authority(bind, port)}`)} HOST`;
+  shellJoin("ssh", "-N", "-L", `127.0.0.1:${port}:${authority(bind, port)}`, "HOST");
 
 /** Where a served page opens, each with the page's key. */
 export interface PageLinks {
@@ -180,9 +172,6 @@ export const formatLinkCommand = (
 };
 
 export interface PageServicesService {
-  readonly readSettings: (
-    configPath?: string,
-  ) => Effect.Effect<MachineSettings, RefusedError | PlatformError.PlatformError>;
   readonly readService: (
     pageDir: string,
   ) => Effect.Effect<ServiceRecord | undefined, PlatformError.PlatformError>;
@@ -237,17 +226,6 @@ export class PageServices extends Context.Service<PageServices, PageServicesServ
       const home = yield* StateHome;
 
       const withFsPath = yield* providing(FileSystem.FileSystem, Path.Path);
-
-      const readSettings: PageServicesService["readSettings"] = Effect.fn(
-        "PageServices.readSettings",
-      )(function* (explicitPath) {
-        const raw = yield* readMachineSettings(explicitPath);
-        return {
-          ...(raw.host !== undefined ? { host: raw.host } : {}),
-          ...(raw.instructions !== undefined ? { instructions: raw.instructions } : {}),
-          ...(raw.full_trace !== undefined ? { fullTrace: raw.full_trace } : {}),
-        };
-      }, withFsPath);
 
       const readService: PageServicesService["readService"] = Effect.fn(
         "PageServices.readService",
@@ -312,13 +290,10 @@ export class PageServices extends Context.Service<PageServices, PageServicesServ
         }),
       );
 
-      /** Whether this is a container, whose loopback no browser outside it reaches. VS
-       *  Code forwards the ports it finds there to the user's computer itself. */
+      /** Whether this is a container, whose loopback no browser outside it reaches. */
       const contained = Effect.gen(function* () {
         return (
-          (yield* readEnv("TERM_PROGRAM")) !== "vscode" &&
-          ((yield* fs.exists("/.dockerenv")) ||
-            (yield* fs.exists("/run/.containerenv")))
+          (yield* fs.exists("/.dockerenv")) || (yield* fs.exists("/run/.containerenv"))
         );
       });
 
@@ -331,17 +306,21 @@ export class PageServices extends Context.Service<PageServices, PageServicesServ
         // The user, or the agent for them, named the address their browser reaches.
         if (bind === "::") return { userUrl: url, localUrl: near };
         const here = { userUrl: url, localUrl: url };
+        // VS Code forwards the loopback ports it finds, in a container or over SSH, to
+        // the user's computer itself.
+        if (isLoopbackIp(bind) && (yield* readEnv("TERM_PROGRAM")) === "vscode")
+          return here;
         const ssh = yield* sshConnection;
         if (ssh !== undefined) {
           const tunnel = {
             command: tunnelCommand(bind, port),
             url: bind === "127.0.0.1" ? url : near,
           };
-          return !isLoopback(bind) && isPrivateIp(ssh.client)
+          return !isLoopbackIp(bind) && isPrivateIp(ssh.client)
             ? { ...here, tunnel }
             : { ...here, userUrl: tunnel.url, tunnel };
         }
-        return isLoopback(bind) && (yield* contained)
+        return isLoopbackIp(bind) && (yield* contained)
           ? { ...here, contained: true as const }
           : here;
       });
@@ -361,7 +340,7 @@ export class PageServices extends Context.Service<PageServices, PageServicesServ
           };
         }
 
-        const machineSettings = requestedHost ? {} : yield* readSettings();
+        const machineSettings = requestedHost ? {} : yield* readMachineSettings();
         const stated = requestedHost || machineSettings.host;
 
         let access: PageAddress;
@@ -377,7 +356,7 @@ export class PageServices extends Context.Service<PageServices, PageServicesServ
             });
           }
           const address = stated.toLowerCase() === "localhost" ? "127.0.0.1" : stated;
-          const bind = isLoopback(address) ? address : "::";
+          const bind = isLoopbackIp(address) ? address : "::";
           access = {
             host: stated,
             bind,
@@ -420,7 +399,6 @@ export class PageServices extends Context.Service<PageServices, PageServicesServ
       });
 
       return PageServices.of({
-        readSettings,
         readService,
         writeService,
         readHostKey,

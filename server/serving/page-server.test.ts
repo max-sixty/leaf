@@ -1348,7 +1348,6 @@ it.layer(PageServerTestLayer, {
       const taken: Array<string> = [];
 
       yield* capturePageSnapshot(pageDir, parseSourceDocument(SAMPLE_PAGE_HTML), 1, {
-        url: "/",
         process: false,
       }).pipe(
         Effect.provideService(ServingRuntime, {
@@ -1391,7 +1390,7 @@ it.layer(PageServerTestLayer, {
           pageDir,
           parseSourceDocument(html),
           revision!,
-          { url: "/", process: false },
+          { process: false },
         );
         yield* fs.remove(pathService.join(pageDir, "data"), { recursive: true });
 
@@ -1429,7 +1428,6 @@ it.layer(PageServerTestLayer, {
 
         const doc = parseSourceDocument(r2Html);
         const captured = yield* capturePageSnapshot(pageDir, doc, 2, {
-          url: "/",
           process: false,
         });
 
@@ -2001,13 +1999,17 @@ it.layer(PageServerTestLayer, {
 
   it.effect("finds a file beside a bound file by its whole path", () =>
     onLivePage(
-      ({ ask, tempRoot }) =>
+      ({ ask, pageDir, tempRoot }) =>
         Effect.gen(function* () {
           const beside = (path: string) =>
             ask(`/api/files/note/relative?path=${encodeURIComponent(path)}`);
           const found = yield* beside(`${tempRoot}/tool.py`);
           expect(found.status).toBe(200);
           expect(yield* Effect.promise(() => found.text())).toBe("print(1)\n");
+          // A page's pictures load with it, so only one that failed is worth recording.
+          yield* beside(`${tempRoot}/gone.png`);
+          const requests = yield* readObservations(pageDir, { types: ["request"] });
+          expect(requests.map(({ status }) => status)).toEqual([404]);
         }),
       bindNote,
     ),
@@ -2244,6 +2246,71 @@ it.layer(PageServerTestLayer, {
             yield* fs.writeFile(`${tempRoot}/clip.mov`, CLIP);
           }),
       ),
+  );
+
+  it.effect("opens a link to a page's file at one address, as it stands now", () =>
+    onLivePage(
+      ({ ask, server, pageDir }) =>
+        Effect.gen(function* () {
+          const text = (response: Response) => Effect.promise(() => response.text());
+          const opened = Effect.fnUntraced(function* () {
+            const html = yield* text(yield* ask("/"));
+            const link = /href="([^"]*planner\.html)"/.exec(html)![1]!;
+            const frame = /<iframe src="([^"]*)"/.exec(html)![1]!;
+            // A browser sends a link's `Referer` again as the user reloads what it opened.
+            const at = (address: string) =>
+              ask(address.slice(server.pageRoot.length), {
+                headers: {
+                  Referer: `${server.origin}${server.pageRoot}/versions/v1.html`,
+                },
+              }).pipe(Effect.flatMap(text));
+            return { link, frame, tool: yield* at(link), framed: yield* at(frame), at };
+          });
+          yield* cmdStamp(pageDir, "First version");
+          const first = yield* opened();
+          expect(first.tool).toBe("15 days");
+
+          yield* writePageFile(pageDir, "planner.html", "23 days");
+          yield* activateSource(pageDir);
+          const second = yield* opened();
+          expect(second.link).toBe(first.link);
+          expect(second.tool).toBe("23 days");
+          // What the page loads stays with the revision that names it.
+          expect(second.frame).not.toBe(first.frame);
+          expect(second.framed).toBe("23 days");
+          expect(yield* second.at(first.frame)).toBe("15 days");
+
+          // The version that links to a file the page has dropped still opens its own.
+          const fs = yield* FileSystem.FileSystem;
+          yield* fs.remove(`${pageDir}/page/planner.html`);
+          yield* fs.writeFileString(`${pageDir}/index.html`, SAMPLE_PAGE_HTML);
+          yield* activateSource(pageDir);
+          // It goes to that version's own address, which its other files stand beside.
+          const dropped = yield* ask(
+            `${first.link.slice(server.pageRoot.length)}?plan=b`,
+            {
+              headers: {
+                Referer: `${server.origin}${server.pageRoot}/versions/v1.html`,
+              },
+            },
+          );
+          expect(dropped.headers.get("location")).toBe(
+            `${first.frame.split("?")[0]}?plan=b`,
+          );
+        }),
+      (pageDir) =>
+        Effect.gen(function* () {
+          yield* writePageFile(pageDir, "planner.html", "15 days");
+          const fs = yield* FileSystem.FileSystem;
+          yield* fs.writeFileString(
+            `${pageDir}/index.html`,
+            SAMPLE_PAGE_HTML.replace(
+              "</main>",
+              '<a href="/page/planner.html">Try it</a><iframe src="/page/planner.html" title="Planner"></iframe></main>',
+            ),
+          );
+        }),
+    ),
   );
 
   // Real TCP server proves `BunHttpServer.make`'s `maxRequestBodySize` overrides Bun's 128 MiB default.
@@ -2809,7 +2876,7 @@ it.layer(PageServerTestLayer, {
           pageDir,
           parseSourceDocument(html),
           1,
-          { url: "/", process: false },
+          { process: false },
         );
 
         // Mutate the copied package on disk before the preview's first request.

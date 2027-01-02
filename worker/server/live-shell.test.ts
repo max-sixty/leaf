@@ -195,7 +195,7 @@ withWebsite("worker/server/live-shell revision binding", (it) => {
             yield* readOut(`${relative}/registry.json`),
           ) as Record<string, Record<string, unknown>>;
           expect(publishedRegistry).toEqual(
-            JSON.parse(textDecoder.decode(exec.browserRegistryBytes)),
+            JSON.parse(textDecoder.decode(exec.resources.get("/registry.json")!.data)),
           );
           expect(publishedRegistry["lf-options"]?.["space"]).toBe(
             version === 1 ? "wide" : "available",

@@ -24,11 +24,7 @@ import { type ExecutingArtifact, ServingRuntime } from "../../server/serving/run
 import { makeSampleRegistry } from "../../server/serving/samples";
 import { shouldCarryDeliveryHeaders } from "../../server/serving/security";
 import { grantedFiles } from "../../server/source/file-bindings";
-import {
-  revisionDocument,
-  revisionPath,
-  versionDocument,
-} from "../../server/source/page-paths";
+import { revisionPath, versionDocument } from "../../server/source/page-paths";
 import { latestRevision, loadRevision } from "../../server/source/revisions";
 import { MEDIA_DIR, safeUnquote } from "../../server/source/urls";
 import { canonicalPath, isAbsentError } from "../../server/storage/files";
@@ -167,7 +163,6 @@ export const publishPage = Effect.fn("liveShell.publishPage")(function* (
     latest.reading.document,
     active,
     {
-      url: `/${revisionDocument(latest.name)}`,
       process: false,
       data: yield* boundData(canonicalDir, latest.reading.registry, events),
       publication: PUBLICATION,

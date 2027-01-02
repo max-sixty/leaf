@@ -985,6 +985,10 @@ const running = new Map<string, { tool: string; input: Record<string, string> }>
 // The arguments of a call a fork's prompt names, each cut to a line's worth.
 const NAMED = ["command", "description", "file_path", "pattern", "url", "prompt"];
 
+// The signal of the turn's latest call, which Claude Code aborts when the user presses Esc
+// or answers No at the call's permission prompt, or presses Esc at a question.
+let calling: AbortSignal | undefined;
+
 /** Make the completion `request`, as Leaf wrote it, on the session's own model client
  * (`server/agents/completions.ts`, whose header says how the request reaches the
  * module), and what it came to: the text or why there is none, with its usage. */
@@ -1103,6 +1107,7 @@ export const register: Register = (on, options) => {
       const value = (e as Record<string, unknown>)[name];
       if (typeof value === "string") input[name] = value.slice(0, 300);
     }
+    calling = next.signal;
     running.set(e.tool_use_id, { tool: e.tool, input });
     let result;
     try {
@@ -1124,6 +1129,7 @@ export const register: Register = (on, options) => {
   on("turn.start", ($, e, next) => {
     if (e.agentId !== undefined) return next(e);
     turning = turnOf($);
+    calling = undefined;
     void sessionOf($).then((session) => follow($, session));
     return next(e);
   });
@@ -1142,6 +1148,10 @@ export const register: Register = (on, options) => {
     }
     const during = turning;
     turning = undefined;
+    // Where the user stops the turn at a call, Claude Code gives the reason as an answer
+    // with no words (measured at 2.1.358), as it does where the model's last message has
+    // none. A call can also be cancelled in a turn that goes on to an answer.
+    const answered = e.reason === "answer" && !(calling?.aborted && e.answer === "");
     // The hook takes its place before anything is awaited, since Claude Code goes on at
     // once to a prompt queued behind the turn.
     const stopped = deliver(
@@ -1150,18 +1160,18 @@ export const register: Register = (on, options) => {
       undefined,
       [],
       during,
-      e.reason === "error" || e.reason === "refusal" ? { turn_cut: true } : {},
+      answered || e.reason === "aborted" ? {} : { turn_cut: true },
     );
     const completed = await next(e);
     rename($);
     const session = await sessionOf($);
     await stopped;
     follow($, session);
-    // Only a turn the model answered: an interrupted one has no reply to read.
+    // Only a turn the model answered: one cut short has no reply to read.
     // Leaf, not the band, says whether the session holds a page: the band may not
     // yet list one the turn's last command claimed, and `--if-claimed` returns early
     // for a session holding none.
-    if (e.reason === "answer") void turnEnded($, session);
+    if (answered) void turnEnded($, session);
     return completed;
   });
 

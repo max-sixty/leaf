@@ -2516,6 +2516,29 @@ test("a preset under the pointer is neither sent nor left over an undo", async (
   await expect(preview).toHaveText("Gap of 4");
 });
 
+test("Undo after a preset takes the preset back, not what was typed before it", async ({
+  page,
+  serve,
+}) => {
+  await openDoc(
+    serve,
+    page,
+    "A field that joins the form from outside it",
+    `<lf-group id="gap-q" label="How wide a gap?"><lf-playground id="gaps" controls="top"><form id="gap-form">
+<button id="wide" commandfor="gaps" command="--set" value="gap=7">Wide</button>
+<label for="gap">Gap</label><input id="gap" type="range" name="gap" min="1" max="9" value="4">
+<button>Use this gap</button></form>
+<label>Shop <input id="shop" name="shop" form="gap-form"></label></lf-playground></lf-group>`,
+  );
+  const shop = page.locator("#shop");
+  await shop.fill("Harbour Books");
+  await btn(page, "Wide", true).click();
+  await expect(page.locator("#gap")).toHaveValue("7");
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(page.locator("#gap")).toHaveValue("4");
+  await expect(shop).toHaveValue("Harbour Books");
+});
+
 test("a preset scrolled under a still pointer leaves the preview alone until the pointer moves @firefox", async ({
   page,
   serve,
@@ -6031,6 +6054,30 @@ test("a second press of the ⓘ that kept a picture closes it", async ({
   await page.keyboard.down("Enter");
   await page.keyboard.up("Enter");
   await expect(shown).toHaveCount(0);
+});
+
+test("an ⓘ held down keeps its picture and words, whichever ⓘ was pressed before", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(lookPage('<p id="said"></p>', DRAWS, GOLD));
+  await openPage(page, served.url);
+  const shown = page.locator(SHOWN);
+  const words = wordsOf(page.locator("#look fieldset").first());
+  const loud = infoOf(page, "loud");
+  await loud.click();
+  await expect(shown).toBeVisible();
+  await loud.click();
+  await expect(shown).toHaveCount(0);
+  await infoOf(page, "plain").hover();
+  await expect(shown).toBeVisible();
+  const said = await words.textContent();
+  await page.mouse.down();
+  await rendered(page);
+  await expect(shown).toBeVisible();
+  await expect(words).toHaveText(said!);
+  await page.mouse.up();
+  await expect(shown).toBeVisible();
 });
 
 test("an option's long words wrap under a setting in a bar, rather than widen it", async ({

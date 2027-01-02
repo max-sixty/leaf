@@ -4,11 +4,11 @@
    change's card.
 
    A widget's question waiting on the user (its entry's `question` item) wears a bar in
-   the user's green, in every layout, while its margin row stands only where the rail has
-   room. The user chose the bar beside the row, and beside the focus ring while they are in
-   the question. It leaves in the task that answers the question. A question whose widget
-   draws its own margin entries, as a suggestion's Accept and Reject, has those instead,
-   and a thread waiting on the user has its marker.
+   the user's green, in every layout, and beside the focus ring while they are in the
+   question. The bar is the question's only mark in the margin (`browser/AGENTS.md`,
+   "Visual treatment carries meaning"), and leaves in the task that answers it. A
+   question whose widget draws its own margin entries, as a suggestion's Accept and
+   Reject, has those instead, and a thread waiting on the user has its marker.
 
    The server says what the agent has in hand: each workflow running on an update the
    user handed over, and each task with a start running on it. The annotation inventory

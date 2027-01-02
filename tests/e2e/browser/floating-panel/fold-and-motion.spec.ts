@@ -15,6 +15,7 @@ import {
   writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
+import { decodePngRgba, furthestApart } from "../../harness/rings.ts";
 import {
   leafPage,
   LONG_PAGE,
@@ -41,7 +42,6 @@ import { solidPng } from "../drafts/helpers.ts";
 import { LONG_THREAD_ROOT, LOW_PASSAGE_PAGE } from "../margin/helpers.ts";
 import {
   commandsRan,
-  decodePngRgba,
   type EditorRootsWindow,
   expectRest,
   expectSays,
@@ -1007,19 +1007,10 @@ test("folded Leaf keeps its badge and resting contour through motion", async ({
     await seekPanelFrac(page, 1 - 1e-4, true);
     await expectAttached(offset);
     const clip = await boxOf(leafBtn(page));
-    const beforePng = await decodePngRgba(page, await page.screenshot({ clip }));
+    const before = await page.screenshot({ clip });
     await finishPanelTransitions(page);
-    const afterPng = await decodePngRgba(page, await page.screenshot({ clip }));
-    let maxDiff = 0;
-    for (let i = 0; i < beforePng.data.length; i += 4) {
-      for (let c = 0; c < 3; c += 1) {
-        maxDiff = Math.max(
-          maxDiff,
-          Math.abs(beforePng.data[i + c]! - afterPng.data[i + c]!),
-        );
-      }
-    }
-    expect(maxDiff).toBeLessThanOrEqual(8);
+    const after = await page.screenshot({ clip });
+    expect(await furthestApart(page, before, after)).toBeLessThanOrEqual(8);
   } finally {
     await cdp.detach().catch(() => {});
   }

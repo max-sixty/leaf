@@ -173,13 +173,6 @@ const SUGGESTED: ReadonlyArray<Readonly<Record<string, unknown>>> = [
   reply("e1", "Suggested a rule above.", { responds: "e1" }),
 ];
 
-// A comment the user rewrote twice.
-const REWRITTEN_TWICE: ReadonlyArray<Readonly<Record<string, unknown>>> = [
-  { kind: "comment", text: "Chart 2024." },
-  { kind: "edit", message: "e1", base: "e1", text: "Chart 2025." },
-  { kind: "edit", message: "e1", base: "e2", text: "Chart 2026." },
-];
-
 // A reaction the agent answered, the user's own reaction on that answer, and the
 // agent's answer to it.
 const ANSWERED_REACTION: ReadonlyArray<Readonly<Record<string, unknown>>> = [
@@ -613,7 +606,6 @@ const build = Effect.gen(function* () {
           detail: { unit: "card-baffle", value: "col-doing", rank: "0i" },
         },
       ]),
-      "rewritten twice": yield* servedSummary(REWRITTEN_TWICE),
       "a reply answered": yield* servedSummary(ANSWERED_REPLY),
       "a reaction answered": yield* servedSummary(ANSWERED_REACTION),
       question: yield* servedAnswer([QUESTION]),

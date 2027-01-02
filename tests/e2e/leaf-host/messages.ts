@@ -26,8 +26,6 @@ export type HostOperation =
       readonly op: "serve";
       readonly pageDir: string;
       readonly env: HostSessionEnv;
-      readonly token?: string | undefined;
-      readonly port?: number | undefined;
     }
   | {
       readonly op: "outputFindings";

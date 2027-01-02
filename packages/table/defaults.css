@@ -220,19 +220,16 @@ lf-table > table > tbody > tr[data-lf-table-row]:focus {
  * window. The rows keep clear of it for the keys, Next, a link and find-in-page, and none
  * shows under it, where a user reading down would take it for the next one. */
 .lf-table-foot > tr > td {
-  padding: 0;
-  /* The page's own cells may be given room, which would make the bar taller than the
-   * room the rows keep for it. */
-  padding-block: 0 !important;
+  /* The page's own cells may be given room, which would make the bar larger than the room
+   * the rows keep for it. */
+  padding: 0 !important;
   border-block-width: 0 !important;
 }
 .lf-table-bar {
   /* Its words change with each answer, so they give the columns no width. A table of a few
    * narrow columns is still wide enough to show the track. */
   contain: inline-size;
-  @container style(--lf-table-short: 0px) {
-    min-inline-size: 28rem;
-  }
+  min-inline-size: min(100cqi, 28rem);
   display: flex;
   align-items: center;
   gap: var(--lf-sp-3);
@@ -279,7 +276,6 @@ lf-table > table > tbody > tr[data-lf-table-row]:focus {
   --lf-table-share: calc(100% / var(--lf-table-rows));
   position: relative;
   flex: 1;
-  min-inline-size: 0;
   cursor: pointer;
   &::before {
     content: "";
@@ -299,7 +295,6 @@ lf-table > table > tbody > tr[data-lf-table-row]:focus {
   box-sizing: content-box;
   block-size: 8px;
   border-block: 12px solid transparent;
-  background-clip: padding-box;
   &[style*="--lf-table-at"]::after {
     content: "";
     position: absolute;

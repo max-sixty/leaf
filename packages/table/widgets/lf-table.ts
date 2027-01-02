@@ -200,9 +200,10 @@ const Walk = Command.make(
         );
       const from = document.activeElement?.closest<HTMLElement>(ROW) ?? null;
       const done = root.querySelector<HTMLElement>(".lf-table-done");
-      if (binding === "Enter" && done && rows().at(-1) === from) {
+      const shown = binding === "Enter" ? rows() : [];
+      if (done && from && shown.at(-1) === from) {
         const end =
-          rows().find((row) => row !== from && row.dataset["lfTableRow"] === "left") ??
+          shown.find((row) => row !== from && row.dataset["lfTableRow"] === "left") ??
           done;
         Focus.to(end, "move");
         scrollIntoView(end, { block: "nearest" });
@@ -507,7 +508,8 @@ export const Table = Html.component({
     // stands over the bar's end for a moment, so the track ends it and no press does.
     const open = left.filter(shows);
     const from = list.findIndex(({ id }) => id === at);
-    const next = open.find((row) => list.indexOf(row) > from) ?? open[0];
+    const next =
+      list.find((row, index) => index > from && !row.ruling && shows(row)) ?? open[0];
     const hid = left.length - open.length;
     const count = open.length
       ? `${done ? "Sent, " : ""}${open.length} left`

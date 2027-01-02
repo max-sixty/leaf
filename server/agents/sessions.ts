@@ -839,7 +839,11 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
         yield* withSessionLock(sessionId, () =>
           Effect.gen(function* () {
             const record = yield* readLifecycle(sessionId);
-            if (record !== null && record.owner.kind === "app-server") {
+            // Codex says it of each thread as its background process restarts too.
+            if (
+              record?.owner.kind === "app-server" ||
+              record?.owner.kind === "codex-thread"
+            ) {
               return;
             }
             if (inOtherTerminal(record?.owner, options?.owner)) return;

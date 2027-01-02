@@ -1812,6 +1812,15 @@ for (const focusBack of [false, true]) {
     };
     const publishFourth = () =>
       served.publish(4, executableRevision(reworded, "fourth"), "Fourth");
+    // A widget still downloading as the page goes hasn't failed, so nothing says so.
+    const stopped: string[] = [];
+    await page.exposeFunction("widgetStopped", (words: string) => stopped.push(words));
+    await page.addInitScript(() =>
+      new MutationObserver(() => {
+        const box = document.querySelector(".lf-error");
+        if (box) Reflect.get(window, "widgetStopped")(box.textContent);
+      }).observe(document, { subtree: true, childList: true }),
+    );
     await holdRoutes(page, HELD_WIDGET_MODULE, async (held) => {
       await revise(page, served, 3, reworded, "third");
       await held;
@@ -1832,6 +1841,7 @@ for (const focusBack of [false, true]) {
     }
     await waitForRevision(page, 4);
     await editingBack();
+    expect(stopped).toEqual([]);
   });
 }
 

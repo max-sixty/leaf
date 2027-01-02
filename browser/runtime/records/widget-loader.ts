@@ -105,6 +105,12 @@ const locatedSyntaxErrors = new Set<string>();
 const importWidget = (tag: string) => {
   const url = widgetUrl(tag);
   return import(url).catch((reason: unknown) => {
+    // Firefox fails a download that a reload cuts short while this page is still on
+    // screen, where the widget would say it had stopped working. So it stays loading once
+    // the address holds the mark of Leaf's reload (transport/server-client.js,
+    // `reloadDocument`).
+    if (new URL(location.href).searchParams.has("_leaf-reload"))
+      return new Promise<never>(() => {});
     if (reason instanceof SyntaxError && !locatedSyntaxErrors.has(url)) {
       locatedSyntaxErrors.add(url);
       const script = document.createElement("script");

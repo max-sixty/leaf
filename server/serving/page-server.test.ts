@@ -2255,7 +2255,9 @@ it.layer(PageServerTestLayer, {
             // A browser sends a link's `Referer` again as the user reloads what it opened.
             const at = (address: string) =>
               ask(address.slice(server.pageRoot.length), {
-                headers: { Referer: `${server.origin}${server.pageRoot}/versions/v1.html` },
+                headers: {
+                  Referer: `${server.origin}${server.pageRoot}/versions/v1.html`,
+                },
               }).pipe(Effect.flatMap(text));
             return { link, frame, tool: yield* at(link), framed: yield* at(frame), at };
           });

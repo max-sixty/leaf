@@ -861,39 +861,41 @@ describe("agents/warnings", () => {
     ),
   );
 
-  it.live("names a link to a bound file until the page is given it, and once it is moved", () =>
-    scoped(
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const pathService = yield* Path.Path;
-        const { page, run, write } = yield* makePage("<p>Soon.</p>");
-        const href = "/files/letter";
-        yield* write(
-          document(
-            `<p><a href="${href}">The letter</a>, or <a href="/files/own">mine</a>.</p>`,
-          ),
-        );
-        const own = pathService.join(page, "page", "files");
-        yield* fs.makeDirectory(own, { recursive: true });
-        yield* fs.writeFileString(pathService.join(own, "own"), "Mine");
-        const dead = [["dead-link", { links: [{ href, line: 1 }] }]];
-        const found = run("page", "check", page).pipe(
-          Effect.map(({ findings }) =>
-            findings?.map(({ code, values }) => [code, values]),
-          ),
-        );
-        assert.deepStrictEqual(yield* found, dead);
-        const letter = pathService.join(pathService.dirname(page), "letter.docx");
-        yield* fs.writeFile(letter, Uint8Array.of(0x50, 0x4b, 0, 0xff));
-        yield* run("file", "bind", page, "letter", letter);
-        assert.deepStrictEqual(yield* found, []);
-        yield* fs.rename(letter, `${letter}.old`);
-        assert.deepStrictEqual(yield* found, dead);
-        yield* fs.rename(`${letter}.old`, letter);
-        yield* run("file", "unbind", page, "letter");
-        assert.deepStrictEqual(yield* found, dead);
-      }),
-    ),
+  it.live(
+    "names a link to a bound file until the page is given it, and once it is moved",
+    () =>
+      scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const { page, run, write } = yield* makePage("<p>Soon.</p>");
+          const href = "/files/letter";
+          yield* write(
+            document(
+              `<p><a href="${href}">The letter</a>, or <a href="/files/own">mine</a>.</p>`,
+            ),
+          );
+          const own = pathService.join(page, "page", "files");
+          yield* fs.makeDirectory(own, { recursive: true });
+          yield* fs.writeFileString(pathService.join(own, "own"), "Mine");
+          const dead = [["dead-link", { links: [{ href, line: 1 }] }]];
+          const found = run("page", "check", page).pipe(
+            Effect.map(({ findings }) =>
+              findings?.map(({ code, values }) => [code, values]),
+            ),
+          );
+          assert.deepStrictEqual(yield* found, dead);
+          const letter = pathService.join(pathService.dirname(page), "letter.docx");
+          yield* fs.writeFile(letter, Uint8Array.of(0x50, 0x4b, 0, 0xff));
+          yield* run("file", "bind", page, "letter", letter);
+          assert.deepStrictEqual(yield* found, []);
+          yield* fs.rename(letter, `${letter}.old`);
+          assert.deepStrictEqual(yield* found, dead);
+          yield* fs.rename(`${letter}.old`, letter);
+          yield* run("file", "unbind", page, "letter");
+          assert.deepStrictEqual(yield* found, dead);
+        }),
+      ),
   );
 
   it.live("says why a widget can't show a bound file that isn't UTF-8", () =>

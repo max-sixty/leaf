@@ -298,8 +298,7 @@ const deadLinks = (
     if (/^\s*file:/i.test(href)) return true;
     if (BOUND_FILE_RE.test(href))
       return (
-        !bound.has(href.slice("/files/".length)) &&
-        !resources.has(pageFilePath(href))
+        !bound.has(href.slice("/files/".length)) && !resources.has(pageFilePath(href))
       );
     const reference = resourceReference(href, "/");
     if (href.trim().startsWith("/") || Result.isFailure(reference)) return false;

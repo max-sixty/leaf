@@ -197,17 +197,18 @@ export const pointerClaimLayer = Layer.effect(
     // What the first press of a double or triple click fell on. Held weakly, since a
     // revision may take it away before the next press.
     let first: WeakRef<Element> | string | null = null;
-    const firstPlace = () => (first instanceof WeakRef ? (first.deref() ?? null) : first);
+    const firstPlace = () =>
+      first instanceof WeakRef ? (first.deref() ?? null) : first;
     let finger = false;
-    let tapped: MouseEvent | null = null;
+    let tapped: Readonly<{ x: number; y: number; at: number }> | null = null;
     // Whether a press is a later one of a double click. A finger's is told by its click
     // before it, with no key between, not by its count: Safari leaves out the first tap's
     // click when the second comes fast, or sends it after the second's.
     const later = (event: MouseEvent) =>
       finger
         ? tapped !== null &&
-          event.timeStamp - tapped.timeStamp < DOUBLE_TAP_MS &&
-          Math.hypot(event.clientX - tapped.clientX, event.clientY - tapped.clientY) <
+          event.timeStamp - tapped.at < DOUBLE_TAP_MS &&
+          Math.hypot(event.clientX - tapped.x, event.clientY - tapped.y) <
             DOUBLE_TAP_SLOP
         : event.detail > 1 && first !== null;
     const finish = () => {
@@ -305,7 +306,10 @@ export const pointerClaimLayer = Layer.effect(
         const at = registry.get(box.atom);
         if (at.on && at.arriving) comment.enter();
       }
-      if (event.type === "click") tapped = finger ? event : null;
+      if (event.type === "click")
+        tapped = finger
+          ? { x: event.clientX, y: event.clientY, at: event.timeStamp }
+          : null;
       if (press && (event.type === "click" || event.type === "auxclick"))
         press.done = true;
       const modes = standing === "capture-area" || (standing && event.type === "click");

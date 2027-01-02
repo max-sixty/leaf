@@ -2071,6 +2071,10 @@
     font: var(--lf-font-small);
     margin-right: 4px;
   }
+  .lf-fp-work-body .lf-fp-said {
+    flex-basis: 100%;
+    white-space: normal;
+  }
   /* The thread, drawn as a card's (records/thread/thread-card.js), stands on the view's
      padding, as the quote's rule does, and its tasks and transcript inset their words
      onto the thread's edge. The transcript runs to the view's padding at its end, as a

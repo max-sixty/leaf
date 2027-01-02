@@ -107,6 +107,31 @@ lf-playground {
     mask-position: right 2.5px top 2.5px;
   }
 }
+/* What became of the last send, on a line of its own under the buttons, whatever row the
+ * author stood them in, which its words never widen. */
+.lf-playground-status {
+  box-sizing: border-box;
+  flex: none;
+  grid-column: 1 / -1;
+  inline-size: 100%;
+  contain: inline-size;
+  margin: 0;
+  color: var(--lf-muted);
+  font: italic var(--lf-font-small);
+}
+:where(:has(> .lf-playground-status)) {
+  flex-wrap: wrap;
+}
+/* Where the buttons stand at the foot of the window, it stands over them, so they stay
+ * under the finger that pressed them. */
+form:is([data-lf-more-above], [data-lf-more-below]) > footer > .lf-playground-status {
+  order: -1;
+}
+@container (width < 44rem) {
+  lf-playground[controls] > form:first-of-type > footer > .lf-playground-status {
+    order: -1;
+  }
+}
 /* Plain radios and checked checkboxes outside segmented groups place an opaque sent mark
  * directly over their input: solid green while checked, and green-ringed on a deselected
  * radio, matching the submit button's chosen and edited faces. An unchecked sent checkbox

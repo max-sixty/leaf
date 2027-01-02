@@ -112,7 +112,7 @@ export type WorkLine = Readonly<{
   list: PanelWorkList;
   opened: boolean;
   /** Whether its press goes to the question rather than opening the line, which one that
-   *  carries a message asked about it does. */
+   *  is answered, or carries a message asked about it, does. */
   goes: boolean;
   questionId: string | null;
   walked: boolean;
@@ -441,8 +441,7 @@ export const createWorkLists = Effect.gen(function* () {
     const record = asksQuestion(item) ? item.record : null;
     const onPage = record?.source.kind === "widget" && record.thread === null;
     const answered = record?.state === "ended";
-    const goes =
-      record !== null && ((onPage && !also.length) || (inTasks && !answered));
+    const goes = record !== null && !answered && ((onPage && !also.length) || inTasks);
     const opened = !goes && open.has(id);
     // A question asked in a thread opens to its whole message (work-list-view.js,
     // `askedMessage`), images and live widgets included, when Leaf's reader owns

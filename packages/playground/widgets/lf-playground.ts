@@ -73,7 +73,12 @@ import type { LfPlayground } from "../registry.js";
 import { actionPress, buttonFace, type PressButton } from "/runtime/lib/controls.js";
 import { contents, listenEvents, registered } from "/runtime/lib/effect-helpers.js";
 import { reportFailure } from "/runtime/lib/failure.js";
-import { cancelRender, nextFrame, sizeObserver } from "/runtime/lib/frame-pass.js";
+import {
+  cancelRender,
+  nextFrame,
+  nextRender,
+  sizeObserver,
+} from "/runtime/lib/frame-pass.js";
 import { answerDigits } from "/runtime/lib/keys.js";
 import { actionSymbol, symbolSvg } from "/runtime/lib/symbols.js";
 import { renderInline } from "/runtime/lib/inline.js";
@@ -1368,10 +1373,18 @@ const sticking = (host: HTMLElement, changes: Stream.Stream<FormArgs>) =>
         };
         // A form deeper in the author's own layout sticks as their CSS says.
         if (!deck) return measure();
-        const observer = sizeObserver(measure);
+        // The height of the buttons sets the form's, which a size delivery can't change.
+        let frame = 0;
+        const observer = sizeObserver(() => {
+          cancelRender(frame);
+          frame = nextRender(measure);
+        });
         observer.observe(deck);
         if (foot) observer.observe(foot);
-        return () => observer.disconnect();
+        return () => {
+          cancelRender(frame);
+          observer.disconnect();
+        };
       }),
     ),
   );
@@ -2257,16 +2270,20 @@ export const Playground = Html.component({
           "aria-pressed": String(state === "chosen"),
           ...sentAttrs(Boolean(state)),
           "aria-disabled": ready ? undefined : "true",
-          title:
-            state === "chosen"
-              ? `${delivered ? "Delivered" : "Sent"} to ${h.reads.agent}`
-              : state
-                ? `Changed since you sent it to ${h.reads.agent}`
-                : undefined,
           ...(laidOut && { class: buttonFace("commit", node.attrs.class) }),
         },
       });
     };
+    const drawStatus = () =>
+      h.p
+        .key("status")
+        .class("lf-playground-status")
+        .attrs({ role: "status", "data-lf-gen": "1" })
+        .children(
+          matchesSubmitted
+            ? `${delivered ? "Delivered" : "Sent"} to ${h.reads.agent}`
+            : `Changed since you sent it to ${h.reads.agent}`,
+        );
     // In Leaf's layout it wears Leaf's mark, with the author's words as its name.
     const drawReset = (node: SourceElement) => {
       const name = sourceText(node).trim() || "Reset";
@@ -2521,6 +2538,14 @@ export const Playground = Html.component({
       if (node.tag === "button")
         return renderSource(h, node, { attrs: interactive ? {} : { disabled: true } });
       const own = laidOut && node.tag === "fieldset" ? optionsOf(node, props.id) : [];
+      // What was sent stands after the buttons beside the one that sends.
+      const sends = marked && node.children.includes(submits.at(-1)!);
+      const last = node.children.findLast(
+        (each) =>
+          sends &&
+          typeof each !== "string" &&
+          (each.tag === "button" || submits.includes(each)),
+      );
       // One picture for each option, and one of the live settings, which shows while none
       // of them stands.
       const infos = plain.has(node) && own.length + 1 <= (model.room ?? Infinity);
@@ -2533,6 +2558,7 @@ export const Playground = Html.component({
         children: [
           ...node.children.flatMap((each) => {
             if (typeof each === "string") return [each];
+            if (each === last) return [draw(each), drawStatus()];
             const option = own.find((one) => one.node === each);
             if (!option) return [draw(each)];
             return [drawOption(each), ...(infos ? [drawInfo(option, node)] : [])];

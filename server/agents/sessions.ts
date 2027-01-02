@@ -375,9 +375,9 @@ export interface SessionsService {
     pages: Readonly<Record<string, number>>,
     options?: { readonly deadline?: Duration.Input | undefined },
   ) => Effect.Effect<boolean, PlatformError.PlatformError | FileLockError>;
-  readonly noteDialog: (
+  readonly noteTurnSaid: (
     sessionId: string,
-    shown: boolean,
+    said: LiveTurn["state"] | null,
   ) => Effect.Effect<void, LockedRecordError>;
   readonly queueLines: (
     sessionId: string,
@@ -1043,16 +1043,22 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
         ).pipe(Effect.catchTag("LockTimeoutError", () => Effect.succeed(false)));
       });
 
-      const noteDialog = Effect.fn("Sessions.noteDialog")(function* (
+      const noteTurnSaid = Effect.fn("Sessions.noteTurnSaid")(function* (
         sessionId: string,
-        shown: boolean,
+        said: LiveTurn["state"] | null,
       ): Effect.fn.Return<void, LockedRecordError> {
         const existing = yield* readState(sessionId);
-        if (shown === (existing?.dialogSince !== undefined)) return;
+        if (said === (existing?.turnSaid?.state ?? null)) return;
         yield* updateState(sessionId, (cur) =>
           Effect.gen(function* () {
             return [
-              { ...cur, dialogSince: shown ? yield* DateTime.now : undefined },
+              {
+                ...cur,
+                turnSaid:
+                  said === null
+                    ? undefined
+                    : { state: said, since: yield* DateTime.now },
+              },
               undefined,
             ] as const;
           }),
@@ -1291,7 +1297,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
         recordHookSeen,
         hooksBehind,
         notePointed,
-        noteDialog,
+        noteTurnSaid,
         queueLines,
         takeQueuedLines,
         listChanges,

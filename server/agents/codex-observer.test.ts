@@ -84,19 +84,19 @@ describe("agents/codex-observer & agents/app-server", () => {
         const pathService = yield* Path.Path;
         const root = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-dialog-" });
 
-        // 1. Missing control socket -> false without throwing.
+        // 1. Missing control socket -> null without throwing.
         const missingEnv = ConfigProvider.layer(
           ConfigProvider.fromEnvRecord({
             CODEX_HOME: pathService.join(root, "absent"),
           }),
         );
-        const missingShown = yield* Effect.scoped(
+        const missing = yield* Effect.scoped(
           Effect.gen(function* () {
             const observer = yield* makeCodexObserver("codex-thread");
-            return yield* observer.dialogShown;
+            return yield* observer.turnState;
           }),
         ).pipe(Effect.provide(missingEnv));
-        assert.isFalse(missingShown);
+        assert.isNull(missing);
 
         // 2. Bad / silent server replies: null (silent timeout via TestClock), {},
         //    and { thread: { status: "active" } }.
@@ -130,15 +130,13 @@ describe("agents/codex-observer & agents/app-server", () => {
               const observer = yield* makeCodexObserver("codex-thread");
               if (answer === null) {
                 const fiber = yield* Effect.forkChild(
-                  observer.dialogShown.pipe(Effect.provide(envLayer)),
+                  observer.turnState.pipe(Effect.provide(envLayer)),
                 );
                 yield* Deferred.await(readReceived);
                 yield* TestClock.adjust(Duration.seconds(5));
-                assert.isFalse(yield* Fiber.join(fiber));
+                assert.isNull(yield* Fiber.join(fiber));
               } else {
-                assert.isFalse(
-                  yield* observer.dialogShown.pipe(Effect.provide(envLayer)),
-                );
+                assert.isNull(yield* observer.turnState.pipe(Effect.provide(envLayer)));
               }
             }),
           );
@@ -188,43 +186,66 @@ describe("agents/codex-observer & agents/app-server", () => {
         );
         const observer = yield* makeCodexObserver("codex-thread-42");
 
-        assert.isTrue(yield* observer.dialogShown.pipe(Effect.provide(envLayer)));
+        assert.strictEqual(
+          yield* observer.turnState.pipe(Effect.provide(envLayer)),
+          "awaiting_user",
+        );
         assert.strictEqual(initCount, 1);
 
         nextReply = {
           ok: { thread: { status: { activeFlags: ["waitingOnUserInput"] } } },
         };
-        assert.isTrue(yield* observer.dialogShown.pipe(Effect.provide(envLayer)));
+        assert.strictEqual(
+          yield* observer.turnState.pipe(Effect.provide(envLayer)),
+          "awaiting_user",
+        );
         assert.strictEqual(initCount, 1);
 
-        nextReply = { ok: { thread: { status: { activeFlags: ["otherFlag"] } } } };
-        assert.isFalse(yield* observer.dialogShown.pipe(Effect.provide(envLayer)));
+        nextReply = { ok: { thread: { status: { type: "active", activeFlags: [] } } } };
+        assert.strictEqual(
+          yield* observer.turnState.pipe(Effect.provide(envLayer)),
+          "busy",
+        );
+        nextReply = { ok: { thread: { status: { type: "idle" } } } };
+        assert.strictEqual(
+          yield* observer.turnState.pipe(Effect.provide(envLayer)),
+          "idle",
+        );
         assert.strictEqual(initCount, 1);
 
-        // Rejected thread/read drops the connection and returns false; next call reconnects.
+        // Rejected thread/read drops the connection and returns null; next call reconnects.
         nextReply = { err: "thread busy" };
-        assert.isFalse(yield* observer.dialogShown.pipe(Effect.provide(envLayer)));
+        assert.isNull(yield* observer.turnState.pipe(Effect.provide(envLayer)));
 
         nextReply = {
           ok: { thread: { status: { activeFlags: ["waitingOnApproval"] } } },
         };
-        assert.isTrue(yield* observer.dialogShown.pipe(Effect.provide(envLayer)));
+        assert.strictEqual(
+          yield* observer.turnState.pipe(Effect.provide(envLayer)),
+          "awaiting_user",
+        );
         assert.strictEqual(initCount, 2);
 
         // A connection lost as Codex restarts doesn't say that the thread is unloaded,
         // even once another client is connected again.
         const other = yield* makeCodexObserver("codex-thread-42");
-        assert.isTrue(yield* other.dialogShown.pipe(Effect.provide(envLayer)));
+        assert.strictEqual(
+          yield* other.turnState.pipe(Effect.provide(envLayer)),
+          "awaiting_user",
+        );
         server.closeAllConnections();
         const first = yield* Effect.raceFirst(
           observer.unloaded.pipe(Effect.as("unloaded")),
-          other.dialogShown.pipe(
+          other.turnState.pipe(
             Effect.repeat({ until: () => initCount === 4 }),
             Effect.as("reconnected"),
           ),
         ).pipe(Effect.provide(envLayer));
         assert.strictEqual(first, "reconnected");
-        assert.isTrue(yield* observer.dialogShown.pipe(Effect.provide(envLayer)));
+        assert.strictEqual(
+          yield* observer.turnState.pipe(Effect.provide(envLayer)),
+          "awaiting_user",
+        );
         assert.strictEqual(initCount, 5);
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );

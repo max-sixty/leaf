@@ -272,16 +272,16 @@ export const makeCodexRuntime = (proc: ProcessInfo["Service"]) =>
           sessions.readLifecycle(sessionId),
           adapterLive(sessionId),
         ]);
-        const dialogSince = state?.dialogSince;
-        if (dialogSince === undefined || !isTurnOpen(record) || !hasAdapter) {
-          return null;
-        }
-        const since = DateTime.formatIso(
-          DateTime.isGreaterThan(record.turn.openedAt, dialogSince)
-            ? record.turn.openedAt
-            : dialogSince,
-        );
-        return { state: "awaiting_user", since };
+        const said = state?.turnSaid;
+        if (said === undefined || !isTurnOpen(record) || !hasAdapter) return null;
+        const { openedAt } = record.turn;
+        // An "idle" from before this turn opened says nothing of it, and keeps its date
+        // so that `claimantTurn` can tell.
+        const since =
+          said.state !== "idle" && DateTime.isGreaterThan(openedAt, said.since)
+            ? openedAt
+            : said.since;
+        return { state: said.state, since: DateTime.formatIso(since) };
       });
 
     const transcriptPath = (

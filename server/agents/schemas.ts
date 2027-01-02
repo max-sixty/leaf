@@ -210,6 +210,8 @@ const HeldCallSchema = Schema.Struct({
 });
 export type HeldCall = typeof HeldCallSchema.Type;
 
+const LiveTurnStateSchema = Schema.Literals(["busy", "awaiting_user", "idle"]);
+
 const SessionStateSchema = Schema.Struct({
   /** The last two calls dialogs asked about, and when (`askedCall` in `presence.ts`). */
   asks: tolerantOptional(
@@ -220,7 +222,10 @@ const SessionStateSchema = Schema.Struct({
   hooksRan: tolerantOptional(Schema.Boolean),
   hookRoot: tolerantOptional(Schema.String),
   pointed: tolerantOptional(PointedPagesSchema),
-  dialogSince: tolerantOptional(AwareDateTimeUtc),
+  /** What Codex last said of the thread's turn, and since when (`codex-observer.ts`). */
+  turnSaid: tolerantOptional(
+    Schema.Struct({ state: LiveTurnStateSchema, since: AwareDateTimeUtc }),
+  ),
   queuedLines: tolerantOptional(Schema.Array(Schema.String)),
   endpointAskedPid: tolerantOptional(Schema.Int),
   t3CliPath: tolerantOptional(Schema.NonEmptyString),
@@ -263,7 +268,7 @@ export interface ResolvedClaim {
 }
 
 const LiveTurnSchema = Schema.Struct({
-  state: Schema.Literals(["busy", "awaiting_user", "idle"]),
+  state: LiveTurnStateSchema,
   since: Schema.NonEmptyString,
   /** The turn was cut short, from a harness whose hooks don't say so. */
   cut: Schema.optionalKey(Schema.Literal(true)),

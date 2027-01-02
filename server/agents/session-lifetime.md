@@ -75,8 +75,8 @@ paints it without deciding again. It weighs the agent's own word against evidenc
   it. An open turn is believed for 15 minutes after its last prompt, handoff or start of
   the session's own, and on Codex after each tool call. Past that, Leaf reads the turn as
   not running but doesn't say it ended.
-- **The harness's own record**, read live (`liveTurn`; a Codex terminal's dialog is what
-  the session's adapter last heard, and T3 Code's turns and pending runtime requests come
+- **The harness's own record**, read live (`liveTurn`; a Codex terminal's is what the
+  session's adapter last heard, and T3 Code's turns and pending runtime requests come
   from its `statev2.sqlite`), which adds what no hook sees: a dialog open in the agent's
   terminal or T3 Code thread, and a session still busy after its turn
   closed. No harness says which page or input a step was for, so

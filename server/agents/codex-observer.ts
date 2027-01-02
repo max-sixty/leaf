@@ -1,7 +1,8 @@
 /**
  * What Codex's background process says of one thread, over a connection of Leaf's own:
- * whether its turn waits on the user in the terminal, and that Codex has unloaded it. The
- * connection subscribes to no thread, so it keeps none loaded and holds up no restart.
+ * whether it is at work, idle, or waiting on the user in the terminal, and that Codex has
+ * unloaded it. The connection subscribes to no thread, so it keeps none loaded and holds
+ * up no restart.
  */
 import { Duration, Effect, Exit, FileSystem, Option, Path, Scope } from "effect";
 import {
@@ -15,6 +16,7 @@ import {
 } from "./app-server";
 import { codexHome } from "./harnesses/codex";
 import { parseJsonObject } from "../platform/util";
+import type { LiveTurn } from "./schemas";
 
 const WAITS_ON_USER: ReadonlySet<string> = new Set([
   "waitingOnApproval",
@@ -24,8 +26,9 @@ const WAITS_ON_USER: ReadonlySet<string> = new Set([
 const REPLY_SILENCE: Duration.Duration = Duration.seconds(5);
 
 export interface CodexObserver {
-  /** Whether the thread's turn waits on the user's approval or answer. */
-  readonly dialogShown: Effect.Effect<boolean>;
+  /** Whether the thread is at work, waits on the user's approval or answer, or is idle.
+   *  Null where Codex doesn't say, as with no background process. */
+  readonly turnState: Effect.Effect<LiveTurn["state"] | null>;
   /**
    * Ends once Codex says it has unloaded the thread. Codex says nothing as its background
    * process is replaced, and drops the connection, so this then waits on.
@@ -105,9 +108,9 @@ export const makeCodexObserver = Effect.fn("codexObserver.make")(function* (
     );
   });
 
-  const dialogShown: Effect.Effect<boolean> = Effect.gen(function* () {
+  const turnState: CodexObserver["turnState"] = Effect.gen(function* () {
     const conn = yield* connected;
-    if (conn === undefined) return false;
+    if (conn === undefined) return null;
     const reply = yield* appServerRequest(
       conn,
       "thread/read",
@@ -115,13 +118,16 @@ export const makeCodexObserver = Effect.fn("codexObserver.make")(function* (
       { threadId },
       { silence: REPLY_SILENCE, onNotification },
     ).pipe(Effect.catch(() => close.pipe(Effect.as(undefined))));
-    if (reply === undefined) return false;
+    if (reply === undefined) return null;
 
     const decoded = decodeThreadStatusResult(reply);
-    const flags = Option.isSome(decoded)
-      ? (decoded.value.thread?.status?.activeFlags ?? [])
-      : [];
-    return flags.some((flag) => typeof flag === "string" && WAITS_ON_USER.has(flag));
+    const status = Option.getOrUndefined(decoded)?.thread?.status;
+    const waits = (status?.activeFlags ?? []).some(
+      (flag) => typeof flag === "string" && WAITS_ON_USER.has(flag),
+    );
+    if (waits) return "awaiting_user";
+    if (status?.type === "active") return "busy";
+    return status?.type === "idle" ? "idle" : null;
   });
 
   const unloaded: Effect.Effect<void> = Effect.gen(function* () {
@@ -134,5 +140,5 @@ export const makeCodexObserver = Effect.fn("codexObserver.make")(function* (
     saidUnloaded = false;
   }).pipe(Effect.catch(() => close.pipe(Effect.andThen(Effect.never))));
 
-  return { dialogShown, unloaded };
+  return { turnState, unloaded };
 });

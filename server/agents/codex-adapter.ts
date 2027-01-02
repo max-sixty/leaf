@@ -333,7 +333,7 @@ export const ensureAdapter = Effect.fn("codexAdapter.ensureAdapter")(function* <
 
 /**
  * Run the long-lived Codex delivery adapter loop, superseding any earlier wait
- * lease with adapter provenance, tracking terminal dialogs, offering waiting
+ * lease with adapter provenance, tracking what Codex says of its turn, offering waiting
  * deliveries between turns, and ending the session once Codex unloads its thread.
  * Retires as soon as no live claims remain, rechecking once after releasing `.wait`
  * so a concurrent claim-first start cannot miss a retiring adapter.
@@ -490,9 +490,9 @@ export const runAdapter = Effect.fn("codexAdapter.runAdapter")(function* (
         if (pass.value === "resumed") continue;
 
         const turnOpen = isTurnOpen(yield* sessions.readLifecycle(harness.session));
-        yield* sessions.noteDialog(
+        yield* sessions.noteTurnSaid(
           harness.session,
-          turnOpen && (yield* observer.dialogShown),
+          turnOpen ? yield* observer.turnState : null,
         );
 
         if (pass.value === "quiet") {

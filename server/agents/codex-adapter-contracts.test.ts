@@ -2275,6 +2275,7 @@ describe("codex adapter contracts — approval wait, Stop policy race & reminder
         const controlDir = pathService.join(sockRoot, "app-server-control");
         yield* fs.makeDirectory(controlDir, { recursive: true });
         const activeFlags: Array<string> = ["waitingOnApproval"];
+        let type = "active";
         yield* startMockUnixAppServer(
           pathService.join(controlDir, "app-server-control.sock"),
           (msg, sock) => {
@@ -2282,7 +2283,7 @@ describe("codex adapter contracts — approval wait, Stop policy race & reminder
               sock.send({
                 id: msg["id"],
                 result: {
-                  thread: { status: { type: "active", activeFlags: [...activeFlags] } },
+                  thread: { status: { type, activeFlags: [...activeFlags] } },
                 },
               });
             }
@@ -2341,10 +2342,15 @@ describe("codex adapter contracts — approval wait, Stop policy race & reminder
             ]);
 
             activeFlags.length = 0;
-            yield* waitForStanding([null, "waiting", null]);
+            yield* waitForStanding(["working", "waiting", null]);
 
             activeFlags.push("waitingOnUserInput");
             yield* waitForStanding(["awaiting_user", "waiting", "awaiting_user"]);
+
+            // A turn that a killed Codex never closed isn't at work once it is resumed.
+            activeFlags.length = 0;
+            type = "idle";
+            yield* waitForStanding([null, "stalled", "stopped"]);
 
             yield* Fiber.interrupt(adapterFiber);
             assert.deepStrictEqual(yield* standing(), [null, "waiting", null]);

@@ -226,7 +226,7 @@ describe("agents/sessions", () => {
           assert.isNotNull(raced);
           assert.strictEqual(raced!.revision, started!.revision);
 
-          // Queue lines + record changes + ephemeral wake/dialog before endSession on a claimed session.
+          // Queue lines + record changes + ephemeral wake/turn before endSession on a claimed session.
           yield* sessions.queueLines("s1", ["queued-before-end"]);
           yield* sessions.updateChanges("s1", () => ({
             session: "s1",
@@ -234,7 +234,7 @@ describe("agents/sessions", () => {
             branches: [{ repository: "/repo", branch: "feat-1" }],
             seen: null,
           }));
-          yield* sessions.noteDialog("s1", true);
+          yield* sessions.noteTurnSaid("s1", "awaiting_user");
           yield* sessions.updateState("s1", (cur) =>
             Effect.succeed([
               {
@@ -273,7 +273,7 @@ describe("agents/sessions", () => {
           assert.deepStrictEqual(afterEndState!.queuedLines, ["queued-before-end"]);
           const kept = yield* sessions.readChanges("s1");
           assert.strictEqual(kept?.branches[0]?.branch, "feat-1");
-          assert.isUndefined(afterEndState!.dialogSince);
+          assert.isUndefined(afterEndState!.turnSaid);
           assert.isUndefined(afterEndState!.lastWake);
           assert.isUndefined(afterEndState!.pointed);
 
@@ -390,10 +390,10 @@ describe("agents/sessions", () => {
           assert.isUndefined(tolerant?.lastWake);
           yield* sessions.recordHookSeen("s-job", "/kept/root");
 
-          yield* sessions.noteDialog("s-job", true);
-          assert.isDefined((yield* sessions.readState("s-job"))?.dialogSince);
-          yield* sessions.noteDialog("s-job", false);
-          assert.isUndefined((yield* sessions.readState("s-job"))?.dialogSince);
+          yield* sessions.noteTurnSaid("s-job", "awaiting_user");
+          assert.isDefined((yield* sessions.readState("s-job"))?.turnSaid);
+          yield* sessions.noteTurnSaid("s-job", null);
+          assert.isUndefined((yield* sessions.readState("s-job"))?.turnSaid);
 
           // Setting optional fields to undefined omits them cleanly on disk.
           yield* sessions.updateState("s-job", (cur) =>

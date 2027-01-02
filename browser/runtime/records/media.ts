@@ -370,8 +370,7 @@ const surfaceOf = (el: Element) =>
 
 // The picture a press on `el` shows, since a link may draw no box of its own around one,
 // and whether the browser draws it.
-const pictureOf = (el: Element) =>
-  el instanceof HTMLImageElement ? el : (el.querySelector("img, canvas") ?? el);
+const pictureOf = (el: Element) => el.querySelector("img, canvas") ?? el;
 const drawn = (el: Element) =>
   pictureOf(el).checkVisibility({ visibilityProperty: true });
 
@@ -551,8 +550,6 @@ const MediaViewerMessage = UiSchema.TaggedEnum({
 });
 type Msg = (typeof MediaViewerMessage)["Type"];
 
-// Stands on the dialog as the viewer's own draw closes it.
-const CLOSING = "data-lf-closing";
 const DETAILS_POPOVER_ID = "lf-media-viewer-details";
 
 const DialogRef = Html.ref("MediaViewer.dialog", "dialog");
@@ -783,30 +780,25 @@ const onPage = (image: Element, picture: Element) => {
 // The crop of an image in the viewer, outside its box, which shows its shadow.
 const UNCROPPED = "inset(-100px)";
 
-// Play `image` from one keyframe to another while its `picture` on the page stays out of
-// sight, so the user sees one picture move, and return what plays. The picture stays so
-// until the caller cancels it, since the page shows through the viewer's ground.
-//
-// Experimental: change this freely, or take it out. Without it the image shows at its
-// full size at once, and goes at once as the viewer closes.
-const travel = (image: Element, picture: Element, frames: Keyframe[]) => {
-  const ms = motionTime("--lf-motion-fold");
-  // By a filter, since a reading of what the page shows, as Go-to's is, leaves out an
-  // element with no opacity, and the user can act on the picture already.
-  const hidden = motion(picture, { filter: ["opacity(0)", "opacity(0)"] }, ms);
-  hidden?.pause();
-  return [motion(image, frames, ms), hidden];
-};
+// Keep `picture` out of sight on the page until the caller cancels this, so the user sees
+// one copy of it, since the page shows through the viewer's ground. By a filter, since a
+// reading of what the page shows, as Go-to's is, leaves out an element with no opacity,
+// and the user can act on the picture already.
+const hide = (picture: Element) =>
+  picture.animate({ filter: ["opacity(0)", "opacity(0)"] }, { fill: "forwards" });
 
 // Grow the viewer's `image` from its `picture`. It plays over an image already open at its
 // fit, so a key or press on the way does what it always does, where PhotoSwipe's own
 // opening leaves taps and its close unheard until it ends.
+//
+// Experimental, as `goBack` is: change them freely, or take them out. Without them the
+// image shows at its full size at once, and goes at once as the viewer closes.
 const grow = (image: Element, picture: Element) => {
   const start = onPage(image, picture);
-  if (!start) return [];
+  if (!start) return;
   const { objectFit, objectPosition } = start;
   const end = { objectFit, objectPosition, clipPath: UNCROPPED };
-  return travel(image, picture, [start, end]);
+  motion(image, [start, end], motionTime("--lf-motion-fold"));
 };
 
 // Take `image` from the closing viewer back to its `picture`, from where and as it is
@@ -829,11 +821,12 @@ const goBack = (image: HTMLImageElement, picture: Element, chrome: Element) => {
   image.popover = "manual";
   chrome.append(image);
   showNativeLayer(image);
-  const played = travel(image, picture, [start, end]);
+  const hidden = hide(picture);
+  const played = motion(image, [start, end], motionTime("--lf-motion-fold"));
   const ended = new AbortController();
   const arrive = () => {
     ended.abort();
-    played.forEach((one) => one?.cancel());
+    hidden.cancel();
     image.remove();
   };
   const heard = { capture: true, signal: ended.signal };
@@ -843,7 +836,7 @@ const goBack = (image: HTMLImageElement, picture: Element, chrome: Element) => {
     ({ target }) => target instanceof HTMLDialogElement && arrive(),
     heard,
   );
-  played[0]?.finished.then(arrive, noop);
+  played?.finished.then(arrive, arrive);
 };
 
 // Show a prepared image in a PhotoSwipe of its own, which fits it to the stage the
@@ -862,16 +855,7 @@ const Inspect = Mount.makeStream(
       zoom: Schema.Number,
     },
   },
-  (
-    node: HTMLElement,
-    {
-      step,
-      url,
-      alt,
-      size,
-    }: { step: number; url: string; alt: string; size: typeof SizeSchema.Type },
-    changes: Stream.Stream<{ zoom: number }>,
-  ) =>
+  (node: HTMLElement, { step, url, alt, size }, changes) =>
     Stream.callback<Msg, never, Renderer.Refs>((queue) =>
       Effect.gen(function* () {
         const tell = (message: Msg) => void Queue.offerUnsafe(queue, message);
@@ -977,20 +961,17 @@ const Inspect = Mount.makeStream(
         pswp.element?.removeAttribute("aria-modal");
         tellZoom(pswp.currSlide);
         const picture = pictureOf(itemAt(step)!.from);
+        yield* Effect.acquireRelease(
+          Effect.sync(() => hide(picture)),
+          (hidden) => Effect.sync(() => hidden.cancel()),
+        );
         // A step shows its image at once.
-        if (step === 0)
-          yield* Effect.acquireRelease(
-            Effect.sync(() => grow(content!.element!, picture)),
-            (played) => Effect.sync(() => played.forEach((one) => one?.cancel())),
-          );
-        // A close the user didn't ask of the viewer, by a navigation or a script, is at
-        // once.
+        if (step === 0) grow(content!.element!, picture);
         dialog.addEventListener(
           "beforetoggle",
           ({ newState }) => {
             const image = content?.element;
-            if (newState !== "closed" || !dialog.hasAttribute(CLOSING)) return;
-            if (!(image instanceof HTMLImageElement)) return;
+            if (newState !== "closed" || !(image instanceof HTMLImageElement)) return;
             // PhotoSwipe removes the image it holds as it ends.
             content!.element = undefined;
             goBack(image, picture, dialog.closest(".lf-chrome")!);
@@ -1234,7 +1215,6 @@ const viewerView = (
     place: KeepPlace({ key }),
   })
     .attr("id", "lf-media-viewer")
-    .attr(CLOSING, model.closing ? "" : undefined)
     .children(
       KeyScopeRows(h, {
         key: "keys",

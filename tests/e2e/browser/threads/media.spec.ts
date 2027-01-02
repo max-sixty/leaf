@@ -664,6 +664,7 @@ test(
       await page.keyboard.press("ArrowRight");
       await expect(shown).toHaveAttribute("alt", "Next");
       await expect(solo).toHaveCSS("filter", "none");
+      await expect(next).toHaveCSS("filter", "opacity(0)");
       await page.keyboard.press("Escape");
       expectAt(await at(back, 0.9999), (await next.boundingBox())!);
       await expect(next).toHaveCSS("filter", "opacity(0)");
@@ -676,6 +677,7 @@ test(
       await page.emulateMedia({ reducedMotion: "reduce" });
       await solo.click();
       await expect(shown).toBeVisible();
+      await expect(solo).toHaveCSS("filter", "opacity(0)");
       await page.keyboard.press("Escape");
       expect(await back.count()).toBe(0);
       await expect(solo).toHaveCSS("filter", "none");

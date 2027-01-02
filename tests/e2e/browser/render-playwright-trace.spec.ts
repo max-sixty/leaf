@@ -42,6 +42,7 @@ import {
   RULER,
   said,
   serveGallery,
+  servePaired,
   stopTime,
   switchRadio,
   timelineOf,
@@ -1023,16 +1024,7 @@ test("trace comparison shows each wrapped recording in one place", async ({
   page,
   serve,
 }) => {
-  const rec = recorded();
-  const mark = [bookmark("Opening result", part(rec, "image", rec.images[0]!.id))];
-  const wrapped = ["before", "after"].map(
-    (name) =>
-      `<figure>${trace(name, mark)}<figcaption>The ${name} run.</figcaption></figure>`,
-  );
-  const { served } = await tracePage(serve, compared(...wrapped), {
-    sources: { recording: rec },
-  });
-  await openPage(page, served.url);
+  await openPage(page, (await servePaired(serve)).url);
   const pair = page.locator("lf-trace-compare");
   const shown = () =>
     pair.evaluate((n) => {
@@ -1044,7 +1036,7 @@ test("trace comparison shows each wrapped recording in one place", async ({
 
   const [top, foot] = await shown();
   await switchRadio(page, "After");
-  await expect(page.locator("#after")).toBeVisible();
+  await expect(page.locator("#paired-after")).toBeVisible();
   await waitUntilReady(page);
   const [afterTop, afterFoot] = await shown();
   expectNear(foot, 0, 0.01);
@@ -1052,16 +1044,16 @@ test("trace comparison shows each wrapped recording in one place", async ({
   expectNear(afterFoot, 0, 0.01);
 
   await resized(page, 320, 520);
-  await page.locator("#after .lf-trace-bookmark").click();
+  await page.locator("#paired-after .lf-trace-bookmark").click();
   await waitUntilReady(page);
   const controls = loc(pair, "compare-controls");
   const before = radio(page, "Before");
   await before.click();
-  await expect(page.locator("#before")).toBeVisible();
+  await expect(page.locator("#paired-before")).toBeVisible();
   await expect(before).toBeFocused();
   await expect(controls).toBeInViewport();
   await before.press("ArrowRight");
-  await expect(page.locator("#after")).toBeVisible();
+  await expect(page.locator("#paired-after")).toBeVisible();
   await expect(radio(page, "After")).toBeFocused();
   await expect(controls).toBeInViewport();
 });

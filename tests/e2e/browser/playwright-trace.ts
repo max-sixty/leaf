@@ -115,6 +115,8 @@ export async function tracePage(
 
 export const serveGallery = (serve: ServeFixture) =>
   serve.authored("playwright-trace-gallery");
+export const servePaired = (serve: ServeFixture) =>
+  serve.authored("playwright-paired-results");
 
 export const loc = (w: Locator, cls: string) => w.locator(`.lf-trace-${cls}`);
 export const btn = (w: Locator, name: string) =>

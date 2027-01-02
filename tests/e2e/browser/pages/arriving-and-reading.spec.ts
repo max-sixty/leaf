@@ -1,8 +1,11 @@
 /** Arriving at a page and staying put in it: the link that opens it, the passage a
  *  reader keeps, the views they move between and the controls the page draws. */
+import fs from "node:fs";
+import path from "node:path";
 import type { Locator, Page } from "playwright/test";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage } from "../../harness/serve.ts";
+import { REPO_ROOT } from "../../harness/session.ts";
 import {
   expectNear,
   openPage,
@@ -12,7 +15,6 @@ import {
   waitForRevision,
   waitUntilReady,
 } from "../../harness/waits.ts";
-import { compared, trace } from "../playwright-trace.ts";
 import { consumeBrowserErrors, httpErrorConsole } from "../../harness/watches.ts";
 import { askedAgain } from "../startup/helpers.ts";
 import { pagesInPage, show } from "./helpers.ts";
@@ -165,27 +167,29 @@ test("a revision that reorders a comparison keeps the recording chosen", async (
   page,
   serve,
 }) => {
-  const figures = ["before", "after"].map(
-    (name) =>
-      `<figure>${trace(name)}<figcaption>The ${name} run.</figcaption></figure>`,
+  const source = fs.readFileSync(
+    path.join(REPO_ROOT, "tests/fixtures/pages/playwright-paired-results.html"),
+    "utf8",
   );
-  const source = leafPage("Two runs", `<h1>Two runs</h1>${compared(...figures)}`);
   const served = await serve(source, { packages: ["playwright"] });
   await openPage(page, served.baseUrl);
   const first = await page.locator("lf-trace-compare").elementHandle();
   const after = page.getByRole("radio", { name: "After", exact: true });
   await after.click();
-  await expect(page.locator("#after")).toBeVisible();
+  await expect(page.locator("#paired-after")).toBeVisible();
 
+  const figures = source.match(/<figure>.*?<\/figure>/gs)!;
+  expect(figures).toHaveLength(2);
+  const reordered = [...figures].reverse();
   await served.publish(
     2,
-    source.replace(compared(...figures), compared(...figures.toReversed())),
+    source.replace(/<figure>.*?<\/figure>/gs, () => reordered.shift()!),
     "put After first",
   );
   await waitForRevision(page, 2);
   expect(await first!.evaluate((node) => node.isConnected)).toBe(true);
-  await expect(page.locator("#after")).toBeVisible();
-  await expect(page.locator("#before")).toBeHidden();
+  await expect(page.locator("#paired-after")).toBeVisible();
+  await expect(page.locator("#paired-before")).toBeHidden();
   await expect(after).toBeChecked();
 });
 

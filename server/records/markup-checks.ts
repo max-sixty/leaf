@@ -231,6 +231,49 @@ const literalMarkdown = (document: SourceDocument): Array<CheckFinding> => {
     : [];
 };
 
+const FORMULA = /(?:^|\s)language-math(?:\s|$)/;
+// The environments of Temml's that number each of their rows.
+const NUMBERING =
+  /\\begin\{(equation|align|alignat|gather|multline)\}([^]*?)\\end\{\1\}/g;
+const INNER_ROWS = /\\begin\{([^}]*)\}[^]*?\\end\{\1\}/g;
+
+/**
+ * Formulas LaTeX numbers by itself on a page that numbers others, since Temml counts
+ * each formula's alone, and references to one, which Temml leaves empty.
+ */
+const unnumberedFormulas = (document: SourceDocument): Array<CheckFinding> => {
+  const counted: Array<{ readonly tag: string; readonly line: number }> = [];
+  const references: Array<{ readonly tag: string; readonly line: number }> = [];
+  let numbered = 0;
+  const visit = (node: AuthoringNode): void => {
+    if (Predicate.isString(node)) return;
+    if (node.tag !== "code" || !FORMULA.test(node.attrs["class"] ?? "")) {
+      node.content.forEach(visit);
+      return;
+    }
+    const latex = node.content.filter(Predicate.isString).join("");
+    const block = { tag: "code", line: node.line };
+    const automatic = [...latex.matchAll(NUMBERING)].some(([, , body]) =>
+      body!
+        .replace(INNER_ROWS, "x")
+        .split("\\\\")
+        .some((row) => row.trim() && !/\\(?:tag|notag|nonumber)\b/.test(row)),
+    );
+    if (automatic) counted.push(block);
+    if (automatic || /\\tag\b/.test(latex)) numbered += 1;
+    if (/\\(?:eq)?ref\b/.test(latex)) references.push(block);
+  };
+  document.authoring.content.forEach(visit);
+  return [
+    ...(counted.length > 0 && numbered > 1
+      ? [makeCheckFinding("formula-numbers", "", { elements: counted })]
+      : []),
+    ...(references.length > 0
+      ? [makeCheckFinding("formula-references", "", { elements: references })]
+      : []),
+  ];
+};
+
 const WHOLE_BLOCK_TAGS: ReadonlySet<string> = new Set([
   "aside",
   "pre",
@@ -874,6 +917,7 @@ export const markupFindings = (
     ...idErrors(document),
     ...(registry !== null ? instanceErrors(document, registry) : []),
     ...literalMarkdown(document),
+    ...unnumberedFormulas(document),
     ...own(),
   ];
 };

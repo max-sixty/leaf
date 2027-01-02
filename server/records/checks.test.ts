@@ -674,6 +674,52 @@ describe("records/markup-checks & records/source-checks", () => {
           ),
         ).toEqual(["h3", "p", "strong"]);
 
+        // Numbers LaTeX gives by itself advise where a page's numbers would clash
+        const math = (...sources: ReadonlyArray<string>) =>
+          checkHtml(
+            TEST_PAGE.replace(
+              "<h2>Plan</h2>",
+              "<h2>Plan</h2>" +
+                sources
+                  .map(
+                    (latex, i) =>
+                      `\n<pre id="f${i}"><code class="language-math">${latex}</code></pre>`,
+                  )
+                  .join(""),
+            ),
+          );
+        const equation = "\\begin{equation} a = b \\end{equation}";
+        const matrix = "\\begin{pmatrix} 1 \\\\ 2 \\end{pmatrix}";
+        const counts = [
+          [equation],
+          ["\\begin{align} a \\\\ b \\end{align}"],
+          [equation, equation, "a \\tag{3}"],
+          [
+            `\\begin{align} a &amp;= ${matrix} \\tag{1} \\\\ c &amp;= d \\notag \\\\ \\end{align}`,
+            equation.replace("b", "b \\tag{4}"),
+            "\\begin{align*} a \\\\ b \\end{align*}",
+          ],
+          ["\\begin{align} a \\\\ b \\tag{2} \\end{align}", equation, "see \\eqref{x}"],
+        ].map((sources) =>
+          Effect.map(math(...sources), ({ notes }) =>
+            ["formula-numbers", "formula-references"].map(
+              (code) =>
+                (
+                  matchFindings(notes, code)[0]?.values["elements"] as
+                    | ReadonlyArray<unknown>
+                    | undefined
+                )?.length ?? 0,
+            ),
+          ),
+        );
+        expect(yield* Effect.all(counts)).toEqual([
+          [0, 0],
+          [0, 0],
+          [2, 0],
+          [0, 0],
+          [2, 1],
+        ]);
+
         // 6. Loose content in items container, tabs structural violations, suggestion shapes
         const looseContainer = yield* checkHtml(
           TEST_PAGE.replace(

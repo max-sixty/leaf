@@ -843,6 +843,14 @@ const CHECK_TEMPLATES = {
     (_at, v: { readonly elements: ReadonlyArray<AuthoredBlock> }) =>
       `Markdown shown as typed \u2014 HTML reads no Markdown, so the page shows the backticks, ** or brackets of a code span, bold or link in ${authoredBlocks(v.elements)}; write each as <code>, <strong> or <a href>, or, where the syntax is itself the text, put it in <code>, <samp> or <pre>`,
   ),
+  "formula-numbers": defineTemplate(
+    (_at, v: { readonly elements: ReadonlyArray<AuthoredBlock> }) =>
+      `a number LaTeX gives by itself starts again at (1) in each formula, so the numbers in ${authoredBlocks(v.elements)} don't follow on; write each as \\tag{n}, which also shows you the number the user reads`,
+  ),
+  "formula-references": defineTemplate(
+    (_at, v: { readonly elements: ReadonlyArray<AuthoredBlock> }) =>
+      `\\ref and \\eqref draw nothing in ${authoredBlocks(v.elements)}; write the number in words, as a link to the formula's id`,
+  ),
   "unpointable-section": defineTemplate(
     (_at, v: { readonly elements: ReadonlyArray<AuthoredBlock> }) =>
       `unpointable \u2014 a reader cannot point at a whole section with no id: ${authoredBlocks(v.elements)}; give each an id`,

@@ -946,6 +946,36 @@ test("questions sharing context keep their source identity", async ({
   }
 });
 
+test("a digit whose option is out of sight shows it first, and the next press picks it", async ({
+  page,
+  serve,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const served = await serve(
+    leafPage(
+      "which fix",
+      '<h1 id="h">Base image</h1><lf-group id="ask"><h2 id="ask-h">Which fix?</h2>' +
+        "<p>The build log says the base image is old.</p>".repeat(40) +
+        '<lf-options id="fix"><lf-option id="hold">Hold</lf-option>' +
+        '<lf-option id="Upgrade_All">Upgrade everything</lf-option></lf-options></lf-group>',
+    ),
+  );
+  await openPage(page, served.url);
+  await page.keyboard.press("q");
+  await expect(page.locator("#ask")).toBeFocused();
+  const option = page.locator("#Upgrade_All");
+  await expect(option).not.toBeInViewport();
+
+  await page.keyboard.press("2");
+  await expect(option).toBeInViewport({ ratio: 1 });
+  await expect(page.locator("#ask")).toBeFocused();
+  await roundTrip(page);
+  await expect(page.locator("#fix [selected]")).toHaveCount(0);
+
+  await page.keyboard.press("2");
+  await expect(option).toHaveAttribute("selected", "");
+});
+
 test("digits leave a question the user scrolled away from", async ({ page, serve }) => {
   const served = await serve(
     leafPage(
@@ -1568,6 +1598,9 @@ test("walking to a question on a phone continues its discussion in the panel", a
   await page.keyboard.press("q");
   await expect(page.locator("#cache-ask")).toBeFocused();
   await expect(page.locator(".lf-margin-preview .lf-page-thread")).toHaveCount(0);
+  // The first press brings the option, below the window, into view.
+  await page.keyboard.press("1");
+  await expect(page.locator("#cache-disk")).toBeInViewport();
   await page.keyboard.press("1");
   await expect(page.locator("#cache-disk")).toHaveAttribute("selected", "");
   await page.keyboard.press("c");
@@ -1931,6 +1964,10 @@ test("a question in a reply is where the user stands once answered", async ({
   await expect(option).not.toHaveAttribute("selected", "");
   await contributed.focus();
   await expect(page.locator("#follow-ask")).toHaveAttribute("data-lf-in-question", "1");
+  // The thread has scrolled its option out of sight, so the first press shows it.
+  await page.keyboard.press("1");
+  await rendered(page);
+  await expect(option).not.toHaveAttribute("selected", "");
   await page.keyboard.press("1");
   await roundTrip(page);
   await expect(option).toHaveAttribute("selected", "");

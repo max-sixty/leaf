@@ -1354,7 +1354,6 @@ describe("source/runtime-styles (stylesheets, faces, marks, delivery markers, an
           "controller.js": 2,
           "keyboard.js": 1,
           "keys.js": 1,
-          "user-inputs.js": 1,
           "native-selection.js": 1,
           "prepaint.js": 1,
           "text-field.js": 1,

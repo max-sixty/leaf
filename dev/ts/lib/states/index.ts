@@ -162,6 +162,9 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
   makeState("page-life", "feature-gallery", panel.pageLife, {
     region: ".lf-page-views",
   }),
+  makeState("page-unseen", "feature-gallery", panel.pageUnseen, {
+    region: ".lf-page-views",
+  }),
   makeState("authored-timeline-keyboard", "lost-update", widgets.authoredTimelineStep, {
     region: "#race",
   }),
@@ -241,6 +244,7 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
   makeState("threads-on-it", "ship-review", panel.threadsOnIt, {
     region: ".lf-fp-opened",
   }),
+  makeState("threads-walked", "ship-review", panel.threadsWalked),
   makeState("floating-thread-expanded", "ship-review", panel.floatingThreadExpanded, {
     region: ".lf-floating-panel",
   }),

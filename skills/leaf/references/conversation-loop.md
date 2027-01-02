@@ -92,15 +92,15 @@ A status line stays on the page across turns, with its age beside it, until you 
 the update, end its task or run `leaf wait`. So before you end a turn, mark as `running`
 each item that you or your workers are still carrying.
 
-When an update asks for work that will outlast the turn, reply with `--task` rather than
-`--done`. The reply opens the task. Add one of two flags. `--running` says that you are
-on it now, or that something of yours carries the work, such as a worker, a build or a
-watch on CI.
-`--on-hold` says that it waits on anything else, such as another session, a review or a
-person. The task persists under the reply's id even if the user resolves the thread or
-the session ends. Where the answer to a question has to wait for
-the task, such as one whose options it redraws, `--blocks <id>` keeps that question out of
-Questions until the task ends.
+Where the work an update asks for outlasts the turn, leave the update unanswered and keep
+its status line current until you have something to tell the user. Where you can answer
+now and owe more, reply with `--task` rather than `--done`. The reply opens the task. Add one of two flags.
+`--running` says that you are on it now, or that something of yours carries the work,
+such as a worker, a build or a watch on CI. `--on-hold` says that it waits on anything
+else, such as another session, a review or a person. The task persists under the reply's
+id even if the user resolves the thread or the session ends. Where the answer to a
+question has to wait for the task, such as one whose options it redraws, `--blocks <id>`
+keeps that question out of Questions until the task ends.
 
 When your work waits on another session's page, `leaf page list` gives the session that
 holds it (`claim_session`). Ask its agent through your harness for a message when the

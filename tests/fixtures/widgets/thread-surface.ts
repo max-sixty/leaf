@@ -61,18 +61,15 @@ const TestSurface = Html.component({
           .onMount(SurfaceControl({}))
           .children(
             ["first", "second"].map((key) =>
-              h.section
-                .key(key)
-                .attrs(itemMarks(key, null))
-                .children(
-                  h.p.key("words").children(`${h.props.id ?? ""} ${key} datum`),
-                  model.seated
-                    ? ThreadCards(h, {
-                        key: `cards-${key}`,
-                        props: { item: key, class: "test-outlet" },
-                      })
-                    : null,
-                ),
+              itemMarks(h.section, key, null).children(
+                h.p.key("words").children(`${h.props.id ?? ""} ${key} datum`),
+                model.seated
+                  ? ThreadCards(h, {
+                      key: `cards-${key}`,
+                      props: { item: key, class: "test-outlet" },
+                    })
+                  : null,
+              ),
             ),
           ),
       ),

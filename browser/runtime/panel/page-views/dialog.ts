@@ -49,6 +49,10 @@ import {
 } from "../../records/dialog-opening.js";
 import { readDocumentConfig } from "../../state/context.js";
 import {
+  InteractionLog,
+  type InteractionLogService,
+} from "../../transport/interaction-log.js";
+import {
   ServerClient,
   type ServerClientService,
 } from "../../transport/server-client.js";
@@ -80,6 +84,13 @@ export const VIEWS = [
     label: "Life",
     View: Component.lazy("PageLife", () =>
       import("./life.js").then(({ PageLifeView }) => PageLifeView),
+    ),
+  },
+  {
+    key: "unseen",
+    label: "Unseen",
+    View: Component.lazy("PageUnseen", () =>
+      import("./unseen.js").then(({ PageUnseen }) => PageUnseen),
     ),
   },
 ] as const;
@@ -137,6 +148,10 @@ class Dismiss extends Command.Service<Dismiss>()("PageViews.dismiss", {
   },
 }) {}
 
+/** The tab's interaction log, which a view that reads the page's trace sends first. */
+export const interactionLogAtom = Atom.make<InteractionLogService | null>(null).pipe(
+  Atom.keepAlive,
+);
 /** The page's server, which the views' atoms ask, each as it is first read. */
 export const pageServerAtom = Atom.make<ServerClientService | null>(null).pipe(
   Atom.keepAlive,
@@ -147,6 +162,7 @@ export const pageViewsLayer = Dismiss.toLayer(
     const registry = yield* AtomRegistry.AtomRegistry;
     const { arrive, openPageThread } = yield* AnchorTravel;
     registry.set(pageServerAtom, yield* ServerClient);
+    registry.set(interactionLogAtom, yield* InteractionLog);
     const read: AtomRead = (atom) => registry.get(atom);
     return ({ returnTo, to }) =>
       handOn(read, DialogRef, () => {

@@ -50,7 +50,6 @@ const QUESTION_MARK = "🍃";
 const PROMPT_TURN_MARK = "#";
 
 export const CLAUDE_CODE_SPEC: HarnessSpec = {
-  name: "claude-code",
   defaultAgent: "Claude",
   deliveryAck: "transcript",
   adapter: false,
@@ -893,7 +892,6 @@ export const makeClaudeCodeRuntime = (spawnObserved: SpawnObserved) =>
       });
 
     const runtime: HarnessRuntime = {
-      spec: CLAUDE_CODE_SPEC,
       processPid,
       fromClaim,
       owner,

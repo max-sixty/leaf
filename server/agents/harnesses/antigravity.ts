@@ -53,7 +53,6 @@ import {
 } from "./types";
 
 export const ANTIGRAVITY_SPEC: HarnessSpec = {
-  name: "antigravity",
   defaultAgent: "Antigravity",
   deliveryAck: "on_return",
   adapter: false,
@@ -737,7 +736,6 @@ export const makeAntigravityRuntime = (spawnObserved: SpawnObserved) =>
     }).pipe(Effect.ignore);
 
     const runtime: HarnessRuntime = {
-      spec: ANTIGRAVITY_SPEC,
       processPid,
       refreshFromEnv,
       owner,

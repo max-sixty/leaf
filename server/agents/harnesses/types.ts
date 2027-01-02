@@ -125,7 +125,6 @@ export const decodeHookPayloadJson = (
   );
 
 export interface HarnessSpec {
-  readonly name: HarnessName;
   readonly defaultAgent?: string | undefined;
   readonly deliveryAck: DeliveryAckMode;
   readonly adapter: boolean;
@@ -171,7 +170,6 @@ export interface LastAnswer {
 }
 
 export interface HarnessRuntime {
-  readonly spec: HarnessSpec;
   readonly processPid?: () => Effect.Effect<number | undefined>;
   readonly refreshFromEnv?: () => Effect.Effect<void>;
   readonly ownsChild?: (

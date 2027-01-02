@@ -355,10 +355,6 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
             | ReadonlyArray<Readonly<Record<string, unknown>>>
             | undefined;
           readonly checked?: SourceCheck | null | undefined;
-          /** What `checkMessageMarkup` found in the text, where the caller has checked it. */
-          readonly markup?:
-            | Effect.Success<ReturnType<typeof checkMessageMarkup>>
-            | undefined;
         },
       ) {
         const work = reading.work;
@@ -386,12 +382,13 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
                   revision: options.checked.revision.candidate,
                 }
               : reading.active;
-          const checked =
-            options?.markup ??
-            (yield* checkMessageMarkup(txn.pageDir, "reply", bodyText, txn.events, {
-              threadId,
-              active: markupSource,
-            }));
+          const checked = yield* checkMessageMarkup(
+            txn.pageDir,
+            "reply",
+            bodyText,
+            txn.events,
+            { threadId, active: markupSource },
+          );
           if (event["progress"] && checked.hasLfElement) {
             return yield* refusedFromFindings([agentFindings.progressContent()]);
           }
@@ -403,7 +400,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
           return yield* refusedFromFindings([agentFindings.resolveWithOpenWork()]);
         }
 
-        if (options?.question && !(hasAskingWidget && options.question === true)) {
+        if (options?.question && !hasAskingWidget) {
           event["question"] = options.question;
         }
         const sessionId =
@@ -557,21 +554,11 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
             });
           }
 
-          const markup = yield* checkMessageMarkup(
-            txn.pageDir,
-            "reply",
-            body,
-            txn.events,
-            {
-              threadId,
-              active: reading.active,
-            },
-          );
           return yield* appendReplyLocked(
             txn,
             reading,
             { ...identity, parent: messageId, text: body },
-            { question: inWords && !markup.hasAskingWidget ? [name] : true, markup },
+            { question: inWords ? [name] : true },
           );
         },
         provide,
@@ -763,7 +750,9 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
 
               // A name other than one of the thread's messages hangs from its opening one.
               const parent =
-                threadNames(txn.events).get(named) === threadId ? named : threadId;
+                work.durable.thread.threadByName.get(named) === threadId
+                  ? named
+                  : threadId;
               const eventFields: Record<string, unknown> = {
                 ...identity,
                 parent,

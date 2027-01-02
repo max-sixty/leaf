@@ -801,18 +801,6 @@ describe("delivery contracts — attention & eligibility rules", () => {
             assert.include(ids, undone.id);
             assert.notInclude(ids, changed.id); // #11749: taken back unread by undoChanged
             assert.include(ids, undoChanged.id);
-
-            // A read that also brings a quiet act made since is acknowledged once.
-            const asked = yield* p.comment("Which room?");
-            const { id } = yield* p.freeze([asked]);
-            const since = yield* p.act("draft", "edit", { value: "Grey room." });
-            yield* p.readBatchLate(id);
-            assert.deepStrictEqual(
-              (yield* readEvents(p.pageDir))
-                .filter((e) => e.seq > since.seq && e.kind === "ack")
-                .map((e) => e["through"]),
-              [since.seq],
-            );
           }),
       ),
   );
@@ -2990,6 +2978,12 @@ describe("delivery contracts — unacknowledged changes & late readings", () => 
             f1.id,
             f2.id,
           ]);
+          assert.deepStrictEqual(
+            (yield* readEvents(p.pageDir))
+              .filter((e) => e.seq > f2.seq && e.kind === "ack")
+              .map((e) => e["through"]),
+            [f2.seq],
+          );
           assert.deepStrictEqual(yield* p.deliverable, []);
 
           // 4. A tick after Done replaces the one before it and leaves Done to answer.

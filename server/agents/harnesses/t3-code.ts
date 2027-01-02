@@ -46,7 +46,6 @@ import {
 } from "./types";
 
 export const T3_CODE_SPEC: HarnessSpec = {
-  name: "t3-code",
   defaultAgent: "T3 Code",
   deliveryAck: "none",
   adapter: false,
@@ -678,7 +677,6 @@ export const makeT3CodeRuntime = (spawnObserved: SpawnObserved) =>
       });
 
     const runtime: HarnessRuntime = {
-      spec: T3_CODE_SPEC,
       processPid,
       ownsChild,
       owner,

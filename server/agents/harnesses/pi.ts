@@ -12,7 +12,6 @@ import {
 } from "./types";
 
 export const PI_SPEC: HarnessSpec = {
-  name: "pi",
   defaultAgent: "Pi",
   deliveryAck: "on_return",
   adapter: false,
@@ -44,7 +43,6 @@ export const makePiRuntime = (proc: ProcessInfo["Service"]): HarnessRuntime => {
     readEnv("LEAF_PI_WATCH").pipe(Effect.map((v) => v === "1"));
 
   return {
-    spec: PI_SPEC,
     processPid,
     owner,
     watchesBetweenTurns,

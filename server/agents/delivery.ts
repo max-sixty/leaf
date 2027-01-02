@@ -985,7 +985,10 @@ export interface DeliveryService {
     },
     sessionId: string | null,
     confirm: boolean,
-    body: (events: ReadonlyArray<EventRecord>) => Effect.Effect<A, E, R>,
+    body: (
+      events: ReadonlyArray<EventRecord>,
+      through: number,
+    ) => Effect.Effect<A, E, R>,
   ) => Effect.Effect<A, E | DeliveryRefusedError | DeliveryWriteError, R>;
   readonly receiveOne: (
     txn: PageTransactionHandle,
@@ -1648,7 +1651,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
             if (seq > maxSeq) maxSeq = seq;
           }
 
-          const result = yield* body(matched);
+          const result = yield* body(matched, maxSeq);
           if (confirm) {
             yield* recordAck(txn, maxSeq);
           }
@@ -1669,12 +1672,12 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
           }
         }
 
-        const [resultBatch, passedIds] = yield* receiveBatch(
+        return yield* receiveBatch(
           txn,
           { events: batchRefs },
           sessionId,
           confirm && !reads,
-          (matchedEvents) =>
+          (matchedEvents, through) =>
             Effect.gen(function* () {
               let outBatch: DeliveryBatch | DeliveryBatchRecord = batch;
               let eventsToPickup: ReadonlyArray<EventRecord> = matchedEvents;
@@ -1720,20 +1723,14 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
                 session: sessionId,
                 turn,
               });
-              const ids = new Set(eventsToPickup.map((e) => e.id));
-              return [outBatch, ids] as const;
+              if (reads) {
+                // One ack for the delivery and for what the read found beyond it.
+                const passed = new Set(eventsToPickup.map((e) => e.id));
+                yield* receivePassed(txn, passed, through);
+              }
+              return outBatch;
             }),
         );
-
-        if (reads) {
-          // One ack for the delivery and for what the read found beyond it.
-          yield* receivePassed(
-            txn,
-            passedIds,
-            Math.max(...batchRefs.map(({ seq }) => seq)),
-          );
-        }
-        return resultBatch;
       });
 
       const earlierPickup = Effect.fn("Delivery.earlierPickup")(function* (

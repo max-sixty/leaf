@@ -10,7 +10,6 @@ import type { PageClaim, SessionLifecycle, SessionOwner } from "../schemas";
 import type { HarnessInstance, HarnessRuntime, HarnessSpec } from "./types";
 
 export const EMBEDDED_SPEC: HarnessSpec = {
-  name: "embedded",
   deliveryAck: "none",
   adapter: false,
   stopContinues: true,
@@ -46,7 +45,6 @@ const embeddedOwner = (
       );
 
 export const EMBEDDED_RUNTIME: HarnessRuntime = {
-  spec: EMBEDDED_SPEC,
   fromClaim: embeddedFromClaim,
   owner: embeddedOwner,
   watcherLive: () => Effect.succeed(true),

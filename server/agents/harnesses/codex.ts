@@ -72,7 +72,6 @@ const unwrapHookPrompts = (text: string): string => {
 };
 
 export const CODEX_SPEC: HarnessSpec = {
-  name: "codex",
   defaultAgent: "Codex",
   deliveryAck: "transcript",
   adapter: true,
@@ -336,7 +335,6 @@ export const makeCodexRuntime = (proc: ProcessInfo["Service"]) =>
       listening ? adapterLive(harness.session) : Effect.succeed(false);
 
     const runtime: HarnessRuntime = {
-      spec: CODEX_SPEC,
       processPid,
       owner,
       sessionName,

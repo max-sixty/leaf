@@ -778,11 +778,12 @@ export class PageFinder extends Context.Service<PageFinder, PageFinderService>()
           say.announce((get) => `${said} ${sayKeys(get, SELECTED_SAID)}`);
         };
         accepted = { query, index: active };
-        search.set(now);
-        // A match the page drew since the words were typed hasn't been shown.
-        const here = show(standing, arrive);
         keeps = true;
+        let here = false;
         Atom.batch(() => {
+          search.set(now);
+          // A match the page drew since the words were typed hasn't been shown.
+          here = show(standing, arrive);
           modes.leave("page-search");
           modes.leave("select-mode");
         });

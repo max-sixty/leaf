@@ -1,0 +1,182 @@
+[
+ {
+  "slug": "tab-bar",
+  "leaf": true,
+  "ask": "Our phone app has five things in its bottom bar and testers keep missing two of them. Invent the app. Let me try labels or icons alone, how the current one is marked, how a count shows and how tall the bar is, on a phone with a screen behind it. I'll send you the one to build. Set it out with Leaf's own layout for the settings."
+ },
+ {
+  "slug": "empty-inbox",
+  "leaf": true,
+  "ask": "When someone's read all their mail, our app shows a blank white page. Let me try what it says, whether there's a picture, how big it is and whether it offers something to do next, in the real window with its sidebar. I'll send you the version to put in. Set it out with Leaf's own layout for the settings."
+ },
+ {
+  "slug": "diff-colors",
+  "leaf": true,
+  "ask": "A colleague can't tell red from green and our code review tool relies on both. On a made-up change, let me try other pairs of colors, how strong they are, whether plus and minus signs show and whether we color whole lines or only the words that changed. I'll send you the settings. Set it out with Leaf's own layout for the settings."
+ },
+ {
+  "slug": "date-picker",
+  "leaf": true,
+  "ask": "People booking our holiday cottage pick the wrong nights. Let me try one month or two side by side, which day the week starts on, whether each night shows its price and how the chosen nights are marked, on the booking page. I'll send you the one to build. Set it out with Leaf's own layout for the settings."
+ },
+ {
+  "slug": "cli-progress",
+  "leaf": true,
+  "ask": "Our command-line tool copies a lot of files and prints far too much. In a drawn terminal, let me try a bar, a spinner or a line per file, whether it shows times, how much color it uses and what it says at the end, and watch a copy run. I'll send you what to build. Set it out with Leaf's own layout for the settings."
+ },
+ {
+  "slug": "price-plans",
+  "leaf": true,
+  "ask": "We sell three plans for our scheduling software and people email to ask which one they need. Invent the plans. Let me try columns or rows, which plan is picked out and how, monthly or yearly prices first and how many features each lists, on our pricing page. I'll send you the one to publish. Set it out with Leaf's own layout for the settings."
+ },
+ {
+  "slug": "who-is-here",
+  "leaf": true,
+  "ask": "Our shared document shows who else has it open as a row of faces. Let me try how big they are, how much they overlap, how many show before it says how many more, and how someone typing looks, with two people and with fourteen. I'll send you what to build. Set it out with Leaf's own layout for the settings."
+ },
+ {
+  "slug": "support-chat",
+  "leaf": true,
+  "ask": "The chat box on our shop's website covers the buy button. Let me try where it sits, how big it is when closed, whether it shows a face, and how messages and times look when it's open, on a product page on a laptop and a phone. I'll send you the one to build. Set it out with Leaf's own layout for the settings."
+ },
+ {
+  "slug": "orders-table",
+  "leaf": true,
+  "ask": "I spend all day in a table of orders and my eyes hurt. Make up forty orders. Let me try how tall the rows are, lines or stripes, how late orders stand out, whether amounts line up on the right and which columns I could lose. I'll send you the table I want. Set it out with Leaf's own layout for the settings."
+ },
+ {
+  "slug": "sign-up-errors",
+  "leaf": true,
+  "ask": "People give up on our sign-up form at the password. Let me try when a mistake is pointed out, whether the rules are listed or there's a strength bar, and how the message is worded, and type in the form myself to feel it. I'll send you the version to build. Set it out with Leaf's own layout for the settings."
+ },
+ {
+  "slug": "cottage-map",
+  "leaf": true,
+  "ask": "Our map of holiday cottages is a mess of red pins. Invent a coast with thirty cottages. Let me try pins or prices, how ones close together are grouped, and how the one I've chosen and the ones that are booked look. I'll send you what to build. Set it out with Leaf's own layout for the settings."
+ },
+ {
+  "slug": "set-up-steps",
+  "leaf": true,
+  "ask": "New customers get lost in our four-step set-up. Let me try how the steps are shown, whether they can go back, whether a step can be skipped and what each step is called, and click through it. I'll send you the version to build. Set it out with Leaf's own layout for the settings."
+ },
+ {
+  "slug": "recipe-card",
+  "leaf": true,
+  "ask": "My recipe site's front page is rows of cards and nobody clicks the good ones. Invent the recipes. Let me try the shape of the photo, how big the name is, which details show and where the save button goes, with nine cards on the page. I'll send you the card I like. Set it out with Leaf's own layout for the settings."
+ },
+ {
+  "slug": "screencast-code",
+  "leaf": true,
+  "ask": "I record programming lessons and students say they can't read my code on their phones. With a short Python file, let me try the type size, line spacing, a light or dark theme and whether the line I'm talking about is lit, at the size a phone plays it. I'll send you my settings. Set it out with Leaf's own layout for the settings."
+ },
+ {
+  "slug": "front-page",
+  "leaf": true,
+  "ask": "I lay out our town's free paper. For next week's front page, invent the stories and let me try how big the main headline is, how many columns, where the picture goes and how many small stories fit under it. I'll send you the page to finish. Set it out with Leaf's own layout for the settings."
+ },
+ {
+  "slug": "order-email",
+  "leaf": true,
+  "ask": "The email people get after ordering from my candle shop looks like a tax form. Let me try what comes first, whether it shows pictures of what they bought, how it greets them and the color of the button, in a mail window. I'll send you the one to use. Set it out with Leaf's own layout for the settings."
+ },
+ {
+  "slug": "workout-timer",
+  "leaf": true,
+  "ask": "I run circuit classes and project a timer on the wall. Let me try how big the numbers are, how work and rest look different, whether the next exercise shows and how the last three seconds look, and run a short round. I'll send you the one to project. Set it out with Leaf's own layout for the settings."
+ },
+ {
+  "slug": "bot-comment",
+  "leaf": true,
+  "ask": "Our test bot comments on every pull request and everyone ignores it. For one made-up failing run, let me try how long the comment is, a table or sentences, what it opens with and what's folded away, as it looks on the pull request page. I'll send you the format. Set it out with Leaf's own layout for the settings."
+ },
+ {
+  "slug": "podcast-player",
+  "leaf": true,
+  "ask": "I make a podcast and I'm redoing the player on my website. Let me try how big the cover is, whether chapters show, how far the skip buttons jump and what's on the bar when it sticks to the bottom of the page. I'll send you the one to build. Set it out with Leaf's own layout for the settings."
+ },
+ {
+  "slug": "wedding-invite",
+  "leaf": true,
+  "ask": "We're getting married in an orchard in September and printing our own invitations. Make up our names. Let me try upright or sideways, a few typefaces, a color or two and how formal the wording is, and see it as the card. I'll send you the one to print. Set it out with Leaf's own layout for the settings."
+ },
+ {
+  "slug": "calendar-blocks",
+  "leaf": true,
+  "ask": "In our calendar app, two meetings at the same time are impossible to read. Make up a busy week. Let me try how overlapping meetings are drawn, full color or an edge, whether the time shows and what a fifteen-minute meeting looks like. I'll send you what to build. Set it out with Leaf's own layout for the settings."
+ },
+ {
+  "slug": "command-menu",
+  "leaf": true,
+  "ask": "Our app has a menu that opens when you press a key and type. Invent thirty commands. Let me try whether they're grouped, whether shortcuts show, whether the last ones I used come first and how many fit, and type in it. I'll send you the one to build. Set it out with Leaf's own layout for the settings."
+ },
+ {
+  "slug": "loading-feed",
+  "leaf": true,
+  "ask": "Our feed takes two seconds to load and feels like ten. Let me try gray shapes, a spinner or nothing at first, how long before it shows, how fast it moves and how the posts arrive, and load it as often as I like. I'll send you what to build. Set it out with Leaf's own layout for the settings."
+ },
+ {
+  "slug": "seat-map",
+  "leaf": true,
+  "ask": "Our little cinema is putting its seats online. We have ninety, in rows with an aisle. Let me try the shape of a seat, how taken ones look, how the dearer rows show and where the key goes, and pick some seats. I'll send you the one to build. Set it out with Leaf's own layout for the settings."
+ },
+ {
+  "slug": "veg-bed",
+  "leaf": false,
+  "ask": "I have one raised bed, three metres by one and a half, and I plant too much every year. Let me choose what goes in, how many of each and how far apart, and see the bed in May and in August, and what I'd pick each month. I'll send you the plan and you'll write my sowing dates."
+ },
+ {
+  "slug": "overpay",
+  "leaf": false,
+  "ask": "We have 180,000 left on our mortgage at 4.6% with 22 years to go. Let me try paying a bit extra each month, a lump sum now, or both, and see when we'd finish and what we'd save, and what happens if the rate goes up. I'll send you the plan and you'll write to the bank."
+ },
+ {
+  "slug": "quiz-night",
+  "leaf": false,
+  "ask": "I run a pub quiz and the same table always wins by round three. Make up eight teams. Let me change how many rounds, what each question's worth, whether there's a joker and a bonus for the bottom half, and see how the night would go. I'll send you the rules to print."
+ },
+ {
+  "slug": "home-brew",
+  "leaf": false,
+  "ask": "I brew beer in my garage and my pale ales come out too bitter. Let me change how much of two hops goes in and when, how strong the beer is and the batch size, and see how bitter and how dark it would be beside three beers people know. I'll send you the recipe to write up."
+ },
+ {
+  "slug": "heating",
+  "leaf": false,
+  "ask": "Our heating bill is ridiculous. For a made-up three-bed house, let me set what times it comes on, how warm, and which rooms, on a weekday and a weekend in January, and see the temperature through the day and the cost. I'll send you the schedule and you'll tell me how to set the thermostat."
+ },
+ {
+  "slug": "drum-pattern",
+  "leaf": false,
+  "ask": "I teach drums to teenagers. Let me set a sixteen-step pattern for kick, snare and hi-hat, the speed, how much swing and which hits are loud, and play it, with the notes drawn. I'll send you the pattern and you'll make the worksheet."
+ },
+ {
+  "slug": "retry-policy",
+  "leaf": false,
+  "ask": "Our service calls a payment provider that sometimes falls over, and our retries make it worse. Make up an outage. Let me change how many times we retry, how long we wait, how much the wait varies and when we give up, and see the load on them and what customers see. I'll send you the settings."
+ },
+ {
+  "slug": "cafe-rota",
+  "leaf": false,
+  "ask": "I own a caf\u00e9 and the queue at ten is out of the door. Make up a Saturday. Let me set how many people are on each hour, who's on the coffee machine and whether there's a second till, and see how long people wait and what the day costs. I'll send you the rota to write out."
+ },
+ {
+  "slug": "fair-poster",
+  "leaf": false,
+  "ask": "I'm making the poster for our school's summer fair. It goes on lampposts and in the newsletter. Let me try the headline, a few color pairs, a big drawing or none, and how much detail goes on it, and see it from across the road and in the hand. I'll send you the one to print."
+ },
+ {
+  "slug": "fish-tank",
+  "leaf": false,
+  "ask": "My daughter wants a fish tank and the shop sold us too many fish last time. For a 60-litre tank, let me choose which fish and how many, the filter and how often we change the water, and see whether it stays healthy over two months. I'll send you the list and you'll write a care sheet for her."
+ },
+ {
+  "slug": "solar-roof",
+  "leaf": false,
+  "ask": "We're thinking about solar panels. Our roof faces a bit west of south and has a chimney. Let me set how many panels, where they go and whether we buy a battery, and see what we'd make each month against what we use. I'll send you the set-up and you'll write the request for quotes."
+ },
+ {
+  "slug": "wallpaper",
+  "leaf": false,
+  "ask": "I print wallpaper by hand and I'm planning a new pattern of swallows and reeds. Let me change how big the birds are, how the pattern repeats, how close together it is and three sets of inks, and see it on a whole wall with a chair in front. I'll send you the version to cut."
+ }
+]

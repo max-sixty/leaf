@@ -52,6 +52,9 @@
       "effect/socket": [
         "./effect.js"
       ],
+      "image-size": [
+        "./effect.js"
+      ],
       "js-yaml": [
         "./effect.js"
       ],

@@ -6,7 +6,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import kernel from "../../browser/runtime/kernel-registry.json" with { type: "json" };
-import { documentEntries } from "./document-entries.ts";
+import { documentEntries, FIRST_PAINT } from "./document-entries.ts";
 import { servedNames } from "./ts-names.ts";
 
 const browser = path.resolve(import.meta.dirname, "../../browser");
@@ -26,6 +26,7 @@ export const publicRuntimeEntries = [
   .map((name) => name.slice(1));
 
 export const runtimeEntries = [
+  FIRST_PAINT,
   ...documentEntries("overlay"),
   "runtime/transport/server-client.js",
   "runtime/records/media.js",

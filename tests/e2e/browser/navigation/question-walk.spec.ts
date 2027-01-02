@@ -9,6 +9,7 @@ import type * as Revealing from "../../../in_page/revealing.ts";
 import type * as WidgetPreparation from "../../../in_page/widget_preparation.ts";
 import type * as WorkItems from "../../../in_page/work_items.ts";
 import {
+  commentOn,
   marginControl,
   openPanelThread,
   openQuestions,
@@ -32,7 +33,9 @@ import { leafPage, LONG_PAGE, runLeaf, type ServedPage } from "../../harness/ser
 import {
   compareWith,
   expectKeyFaces,
+  expectPanelSays,
   heldFrames,
+  nextControl,
   openPage,
   panelSettled,
   paneScrollBehavior,
@@ -703,6 +706,83 @@ test("a selected tab activates digits for a single question only", async ({
   await expect(page.locator("#q-two-a")).not.toHaveAttribute("selected", "");
 });
 
+test(
+  "digits answer the one question in sight from the bar of a deck, or of tabs on a phone",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const ask = (key: string) =>
+      `<lf-group id="g-${key}" label="${key}?"><h2>${key}?</h2><lf-options id="q-${key}">` +
+      `<lf-option id="${key}-a">Yes</lf-option><lf-option id="${key}-b">No</lf-option>` +
+      "</lf-options></lf-group>";
+    const picked = (key: string) =>
+      expect(page.locator(`#${key}`)).toHaveAttribute("selected", "");
+    const served = await serve(
+      leafPage(
+        "Bars",
+        `<lf-deck id="deck">${["one", "two", "three", "four"].map(ask).join("")}` +
+          `<section id="pair">${ask("five")}${ask("six")}</section></lf-deck>` +
+          `<lf-tabs id="views" list="side"><lf-tab id="first" label="First">${ask("seven")}</lf-tab>` +
+          `<lf-tab id="second" label="Second">${ask("eight")}</lf-tab></lf-tabs>`,
+        { layout: null },
+      ),
+      {
+        events: [
+          {
+            kind: "comment",
+            author: "agent",
+            agent: "Claude",
+            revision: 1,
+            question: true,
+            text: "For how long?",
+            anchor: { element: "q-two" },
+          },
+        ],
+      },
+    );
+    await openPage(page, served.url);
+    const next = page.locator(".lf-deck-forward");
+    const pips = page.locator(".lf-deck-pip");
+    const badges = page.locator("#q-two lf-option .lf-key-badge");
+
+    // A click on Next, to a card the agent asks about too, opens nothing over the bar.
+    await next.click();
+    await expectKeyFaces(badges, "1", "2");
+    await expect(page.locator(".lf-margin-card:visible")).toHaveCount(0);
+    await sending(page, "a number after a click", () => page.keyboard.press("1"));
+    await picked("two-a");
+    await expect(page.locator("#g-three")).toBeVisible();
+    await page.keyboard.press("ArrowRight");
+    await expect(page.locator("#g-four")).toBeVisible();
+    await page.keyboard.press("ArrowLeft");
+    await expect(page.locator("#g-three")).toBeVisible();
+    await sending(page, "a number after an arrow", () => page.keyboard.press("2"));
+    await picked("three-b");
+
+    await pips.nth(0).click();
+    await sending(page, "a number after a dot", () => page.keyboard.press("2"));
+    await picked("one-b");
+
+    await pips.nth(2).click();
+    await tabOnto(next);
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#g-four")).toBeVisible();
+    await sending(page, "a number after Enter", () => page.keyboard.press("1"));
+    await picked("four-a");
+
+    // A card of two questions takes no number from the bar.
+    await pips.nth(4).click();
+    await expectKeyFaces(page.locator("#pair lf-option .lf-key-badge"), "", "", "", "");
+
+    await resized(page, 543, 996);
+    const toggle = page.locator("#views > .lf-tabbar .lf-tabbar-toggle");
+    await toggle.click();
+    await page.keyboard.press("Escape");
+    await expect(toggle).toBeFocused();
+    await sending(page, "a number on the tab bar", () => page.keyboard.press("1"));
+    await picked("seven-a");
+  },
+);
+
 test("a question's digits are drawn whole", async ({ page, serve }) => {
   const served = await serve(BINDING_BADGE_PAGE);
   await openPage(page, served.url);
@@ -1173,6 +1253,32 @@ test("keys pressed while the page moves act as if it had landed", async ({
   await rendered(page);
   expect(await settledScrollY(page)).toBe(0);
 });
+
+test(
+  "q reaches the questions the user has commented on while the agent owes its replies",
+  { tag: ["@webkit", "@firefox"] },
+  async ({ page, serve }) => {
+    const served = await serve(BINDING_BADGE_PAGE, {
+      events: [commentOn("cards"), commentOn("rows")],
+    });
+    await openPage(page, served.url);
+    const answer = (id: string) =>
+      sending(page, `the pick on ${id}`, () => page.keyboard.press("1"));
+
+    await page.keyboard.press("q");
+    await expect(page.locator("#cards-decision")).toBeFocused();
+    await page.keyboard.press("q");
+    await expect(page.locator("#rows-decision")).toBeFocused();
+    await answer("rows");
+    await expect(page.locator("#r-now")).toHaveAttribute("selected", "");
+
+    await page.keyboard.press("q");
+    await expect(page.locator("#cards-decision")).toBeFocused();
+    await answer("cards");
+    await page.keyboard.press("q");
+    await expectPanelSays(page, "No questions");
+  },
+);
 
 test("q after repeated steps uses the current view", async ({ page, serve }) => {
   const asks = Array.from(
@@ -1733,6 +1839,7 @@ test("an answer given from a thread leaves the Questions walk standing", async (
 });
 
 test("q leaves an enclosing section's thread card behind and comments on the question", async ({
+  browserName,
   page,
   serve,
 }) => {
@@ -1802,7 +1909,7 @@ test("q leaves an enclosing section's thread card behind and comments on the que
 
   await test.step("desktop non-question control in the section still accompanies and continues on c", async () => {
     await page.locator("h1").click();
-    await page.keyboard.press("Tab");
+    await page.keyboard.press(nextControl(browserName));
     await expect(page.locator("#calls-action")).toBeFocused();
     await expect(thread).toBeVisible();
     await page.keyboard.press("c");

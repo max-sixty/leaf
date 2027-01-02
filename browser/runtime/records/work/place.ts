@@ -81,7 +81,7 @@ import {
 import { agentAtom, selectPart } from "../../state/semantic-state.js";
 import { outletThreadsAtom } from "../thread/outlets.js";
 import type { AtomRead } from "../../base/state-atom.js";
-import { Atom, UiAtom } from "/vendor/effect-ui.js";
+import { Atom, UiAtom } from "/vendor/effect.js";
 import { readPageSourceIndex, readSourceIndex } from "../../state/widget-output.js";
 import {
   filedForRegions,

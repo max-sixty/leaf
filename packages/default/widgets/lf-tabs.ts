@@ -37,6 +37,8 @@ import {
   readPageSource,
   sourceById,
   AgentName,
+  Leaf,
+  Tell,
   type WidgetComponent,
   type WidgetKeys,
   type RenderedKeys,
@@ -44,6 +46,7 @@ import {
   renderSource,
   Focus,
   ReadingRegions,
+  scrollerFor,
   scrollIntoView,
   type SourceElement,
   type SourceNode,
@@ -289,12 +292,15 @@ export const OpenPanel = Command.make(
       const [panel, left] = [panelOf(id), panelOf(from)];
       const switched = panel !== left;
       const bar = yield* drawn(BarRef);
-      const pinned =
-        switched &&
-        !flow &&
-        (how === "press" || how === "step") &&
-        host.getBoundingClientRect().top <
-          (bar?.checkVisibility() ? bar : strip).getBoundingClientRect().top - 1;
+      const top = (box: Element) => box.getBoundingClientRect().top;
+      const pastStart = (at: number) => at - top(host) - host.clientTop;
+      const head = bar?.checkVisibility() ? bar : strip;
+      const headTop =
+        switched && !flow && (how === "press" || how === "step") ? top(head) : null;
+      // Read before `showTab`, whose own scroll to a tab is no sticking to take back.
+      const stuck = headTop !== null && pastStart(headTop) >= 1;
+      const pushedUp =
+        pastStart(head.getBoundingClientRect().bottom) > host.clientHeight - 1;
       if (switched && how !== "reveal") yield* views.show(panel);
       const tab = yield* drawn(TabRef.at(id));
       if (switched) flashes.get(host)?.cancel();
@@ -310,7 +316,14 @@ export const OpenPanel = Command.make(
         if (flash) flashes.set(host, flash);
       }
       if (how !== "step" && strip.matches(":popover-open")) strip.hidePopover();
-      if (pinned) scrollIntoView(host, { block: "start" });
+      // Under a stuck head the new panel opens at its start, and the head stays where it
+      // was pressed. A landing would keep room above the set and carry the head down. A
+      // head the set's end had pushed up must come down for the start to show, so it lands.
+      if (stuck && pushedUp) scrollIntoView(host, { block: "start" });
+      else if (stuck) {
+        const past = pastStart(headTop);
+        if (past >= 1) scrollerFor(host).scrollBy({ top: -past, behavior: "instant" });
+      }
       if (switched) layoutChanged(host);
       return Component.noop;
     }),
@@ -383,7 +396,10 @@ const TabViewsProps = Schema.Struct({
 });
 type TabViewsProps = typeof TabViewsProps.Type;
 
-const openIn = ({ facts, activeView }: TabViewsProps, open: string) =>
+const openIn = (
+  { facts, activeView }: Pick<TabViewsProps, "facts" | "activeView">,
+  open: string,
+) =>
   [activeView, open].find((id) => facts.panels.some((panel) => panel.id === id)) ??
   facts.panels[0]?.id ??
   "";
@@ -795,12 +811,37 @@ export function inlineTabs<Msg, const C extends View.Input<Msg, unknown>>(
     );
 }
 
+const TabsRoot = Renderer.ref<HTMLElement>("Tabs.root");
+const HostMessage = UiSchema.TaggedEnum({ Asked: { tab: Schema.String } });
+
+/** Opens the panel another widget asks for (`--set`). */
+const ShowPanel = Command.make(
+  "ShowPanel",
+  { args: { tab: Schema.String } },
+  ({ tab }) =>
+    Effect.gen(function* () {
+      const host = yield* drawn(TabsRoot);
+      const views = host && viewsOf(host);
+      const panel = views?.members.find(({ id }) => id === tab);
+      if (views && panel) yield* views.show(panel);
+      return Component.noop;
+    }),
+);
+
 export const Tabs = Html.component({
   name: "Tabs",
   props: Schema.Struct(widgetProps),
   model: Schema.Null,
-  message: Schema.Never,
+  message: HostMessage,
   reads: {
+    leaf: {
+      provider: Leaf,
+      optional: true,
+      onChange: (ask) =>
+        ask?._tag === "Invoke" && ask.command === "--set"
+          ? HostMessage.Asked({ tab: ask.value })
+          : undefined,
+    },
     facts: {
       provider: TabFacts,
       select: (_, { id, scope, attrs, children }) => ({
@@ -819,21 +860,42 @@ export const Tabs = Html.component({
   },
 }).make({
   init: () => null,
-  update: {},
+  update: { Asked: ($, { tab }) => $.run(ShowPanel.make({ tab })) },
   view: (h) =>
     renderHost(h, (host) =>
-      host.attr("data-lf-focus-face", "over").children(
-        TabViews(h, {
-          key: "views",
-          props: {
-            facts: h.reads.facts,
-            side: h.props.attrs.list === "side",
-            activeView: h.props.activeView ?? null,
-            search: h.reads.search,
-            children: h.props.children ?? [],
-          },
-        }),
-      ),
+      host
+        .ref(TabsRoot)
+        .attr("data-lf-focus-face", "over")
+        .children(
+          Tell(h, {
+            key: "choice",
+            props: {
+              outputs: {
+                choice: {
+                  value: openIn(
+                    { facts: h.reads.facts, activeView: h.props.activeView ?? null },
+                    "",
+                  ),
+                  options: h.reads.facts.panels.map(({ id, label }) => ({
+                    value: id,
+                    label,
+                  })),
+                  disabled: false,
+                },
+              },
+            },
+          }),
+          TabViews(h, {
+            key: "views",
+            props: {
+              facts: h.reads.facts,
+              side: h.props.attrs.list === "side",
+              activeView: h.props.activeView ?? null,
+              search: h.reads.search,
+              children: h.props.children ?? [],
+            },
+          }),
+        ),
     ),
 });
 

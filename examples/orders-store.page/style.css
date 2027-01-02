@@ -721,13 +721,6 @@ lf-orders-shards.hover .now {
   line-height: 1.35;
   margin-bottom: 6px;
 }
-/* Where the note fills the panel, Leaf seats the question's marker at its top right
-   corner, so the heading leaves that corner clear. */
-@container shards (width < 47.5rem) {
-  .note h3 {
-    padding-inline-end: 3.25rem;
-  }
-}
 .note-text p {
   margin-bottom: 8px;
   max-width: 68ch;

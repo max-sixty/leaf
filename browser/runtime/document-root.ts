@@ -62,7 +62,7 @@ import {
   Subscription,
   UiAtom,
   UiSchema,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { labelWords } from "./lib/text-format.js";
 import { FloatingPanel } from "./panel/panel-view.js";
 import { KeepChromeKeys } from "./base/field-keys.js";
@@ -70,6 +70,7 @@ import { hostMessages } from "./base/sample-port.js";
 import type { SampleConnection } from "./base/sample-protocol.js";
 import { Appearance, appearanceHead, HearHost } from "./host/sample-child.js";
 import { currentLocationLayer, steppedOnto } from "./dom/focus.js";
+import { keysLeftLayer } from "./readings/keys-left.js";
 import { chosenMarkLayer } from "./dom/chosen-mark.js";
 import { pressLayer } from "./dom/press.js";
 import { placeInputLayer, recentPlaceInput } from "./readings/user-place.js";
@@ -688,6 +689,7 @@ export const coreServicesLayer = Layer.mergeAll(
 const pageInputsLayer = Layer.mergeAll(
   pressLayer,
   currentLocationLayer,
+  keysLeftLayer,
   placeInputLayer,
   userInputsLayer,
   scrollAimLayer,

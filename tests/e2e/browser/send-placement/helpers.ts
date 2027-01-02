@@ -189,6 +189,7 @@ export const firstSlot = (page: Page): Promise<number> =>
 
 interface DrawnLine {
   readonly words: string;
+  readonly top: number;
   readonly width: number;
   readonly height: number;
 }
@@ -224,6 +225,7 @@ export const linesOf = (node: Locator): Promise<DrawnLine[]> =>
     }
     return lines.map(({ words, box }) => ({
       words: words.join(" "),
+      top: box.top,
       width: box.width,
       height: box.height,
     }));

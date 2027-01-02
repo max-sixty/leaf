@@ -122,6 +122,8 @@ export interface PresenceReading {
   readonly turn_opened?: string | null;
   readonly turn_closed?: string | null;
   readonly turn_cut?: boolean;
+  readonly cut_turns?: ReadonlyArray<string>;
+  readonly failure?: string | null;
   readonly held?: Readonly<{
     readonly call: ServedCall;
     readonly refused_turn?: string | null;
@@ -237,6 +239,7 @@ export const startHolds = (
   ) {
     return true;
   }
+  if (start.turn && present.cut_turns?.includes(start.turn)) return false;
   const began = parseMoment(present.session_began);
   const startTs = parseMoment(start.ts);
   return (
@@ -849,6 +852,7 @@ export const canonicalActivity = (
       nextTransition !== null ? DateTime.formatIsoOffset(nextTransition) : null,
     step: turn.step,
     refused: unanswered.length > 0 ? present.held!.call : null,
+    failure: reason === "stopped" ? (present.failure ?? null) : null,
     workflows: servedWorkflowsList,
     own_tasks: ownTasks,
     records: resolveRecordStatuses(updates, servedWorkflowsList),

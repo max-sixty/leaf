@@ -49,12 +49,14 @@ your script worked out, not the reader.
 The reader compares drawings, so draw each option where they pick it: in its own
 `<label>`, and in a preset's button. In Leaf's layout (`controls`) only a small one fits
 there, such as a color, a typeface or a line of text. Leave the rest to the preview, or
-set the options out in a layout of your own. The reader should be able to see the
+set the options out in a layout of your own. Mark a drawing that holds words
+`aria-hidden="true"`, or they read as part of the option's name in the answer. The reader should be able to see the
 settings and the preview together.
 
 CSS reads a setting from `--lf-playground-field-NAME`, which holds the value set nearest
 the drawing, so one set of rules draws the preview, every option and a part that shows
-one state, such as Existing. A script draws the preview from the
+one state, such as Existing. An `lf-chart` whose `for` names the playground draws from
+its settings with no script of yours, and follows a preset once it is pressed. A script draws any other preview from the
 `data-lf-playground-field-NAME` attributes (`references/page-behavior.md`, "Follow
 widget state"). While the reader points at a preset, these hold what it would set and
 the form's controls keep their own values, so a script that edits a field starts from

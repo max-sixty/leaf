@@ -3,6 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { type Browser, devices, type Locator, type Page } from "playwright/test";
+import type { Anchor } from "../../../browser/types/domain.ts";
 import type * as RenderDrawing from "../../in_page/render_drawing.ts";
 import {
   type Box,
@@ -298,7 +299,10 @@ test("a drawing uses its anonymous SVG inside its semantic figure", async ({
   await sendDrawing(page, "the second anonymous sketch");
   const event = await lastEvent(served);
   const drawing = event["drawing"] as DrawingPayload;
-  expect(event["anchor"]).toEqual({ element: "visuals" });
+  expect(event["anchor"]).toEqual({
+    element: "visuals",
+    shown: { label: "Two independently framed sketches." },
+  });
   expect(drawing.box).toEqual([400, 160]);
   expect(drawing.frame).toEqual({
     root: "figure",
@@ -2196,4 +2200,57 @@ test("hiding annotations hides sent ink and no other", async ({ page, serve }) =
   await page.keyboard.press("g");
   await page.keyboard.press("Shift+H");
   await expect(posted).toHaveCount(1);
+});
+
+test("a comment on a picture says which picture it is on", async ({ page, serve }) => {
+  const picture = (attributes = "") =>
+    `<svg ${attributes} viewBox="0 0 300 90" width="300" height="90">` +
+    '<rect width="300" height="90" fill="teal" /><text x="4" y="86">0 10</text></svg>';
+  const served = await openServed(
+    page,
+    serve,
+    leafPage(
+      "Figure 1 fits best",
+      `<h1 id="title">Figure 1 fits best</h1><section id="results"><h2>Results</h2>
+        <figure class="bare">
+          ${picture()}
+        </figure>
+        <figure class="named">${picture('role="img" aria-label="Residuals"')}</figure>
+        <figure class="caption">${picture()}<figcaption>Rentals</figcaption></figure>
+        <figure class="pair">${picture('aria-label="Before"')}${picture('aria-label="After"')}
+          <figcaption>Option cards</figcaption></figure>
+        <figure class="tick"><svg viewBox="0 0 300 90" width="300" height="90">
+          <text x="20" y="60" font-size="40">1</text></svg>
+          <figcaption>Figure 1: rentals</figcaption></figure></section>`,
+    ),
+  );
+  for (const [at, label] of [
+    [".bare svg", undefined],
+    [".named svg", "Residuals"],
+    [".caption svg", "Rentals"],
+    [".pair svg:nth-of-type(2)", "Option cards · After"],
+  ] as const)
+    for (const how of ["stroke", "press"]) {
+      const picture = page.locator(at);
+      if (how === "press") await picture.click({ modifiers: ["Alt"] });
+      else {
+        await page.keyboard.down("Alt");
+        await strokeOver(page, picture);
+        await page.keyboard.up("Alt");
+      }
+      await expect(page.locator(FIELD)).toBeFocused();
+      await page.keyboard.type("What is this point?");
+      await sendDrawing(page, "the comment");
+      await page.keyboard.press("Escape");
+      const anchor = (await lastEvent(served))["anchor"] as Anchor;
+      expect([at, how, anchor.element, anchor.shown?.label]).toEqual([
+        at,
+        how,
+        "results",
+        label,
+      ]);
+    }
+  // A mark keeps its own name where the picture's only holds its letters.
+  await page.locator(".tick text").click({ modifiers: ["Alt"] });
+  await expect(page.locator(FIELD)).toHaveAttribute("aria-label", /^Comment on 1 · /);
 });

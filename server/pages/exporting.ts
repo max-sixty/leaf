@@ -25,7 +25,7 @@ import { noteFindings } from "../platform/command-result";
 import { documentEntries } from "../platform/document-entries";
 import { launchBrowser } from "../platform/playwright";
 import { RefusedError, type StructuredFinding } from "../platform/refusals";
-import { activateSource } from "../records/activation";
+import { withActivatedPage } from "../records/activation";
 import type { EventRecord } from "../records/events";
 import { withPageTransaction } from "../records/transaction";
 import {
@@ -879,11 +879,14 @@ export const cmdExport = Effect.fn("exporting.cmdExport")(function* (
   // The saved source goes live first, so the file holds what the page then shows.
   let active: number | null = null;
   if (asked === undefined) {
-    const activated = yield* activateSource(canonicalDir);
-    if (activated.error !== null) {
-      return yield* new RefusedError({ reason: activated.error });
+    const { activation, checked } = yield* withActivatedPage(canonicalDir, (page) =>
+      Effect.succeed(page),
+    );
+    if (activation.error !== null) {
+      return yield* new RefusedError({ reason: activation.error });
     }
-    active = activated.revision;
+    yield* noteFindings(...(checked?.broken ?? []));
+    active = activation.revision;
   }
   const rawEvents: ReadonlyArray<EventRecord> = yield* withPageTransaction(
     canonicalDir,

@@ -6,15 +6,17 @@
 
 > **Early days, not yet officially launched, but ready to experiment with.**
 
-**A living page between you and your agent**
+**Get on the same page as your agent**
 
-<!-- This line, which the home page (docs/index.html) shares, still isn't great: it isn't
-     expansive enough. A better one would sell the practicality but also the dream. -->
+<!-- The home page (docs/index.html) has the same headline and line under it. They have to
+     be concrete, saying what someone does on a page, and visionary, saying what that opens
+     up. -->
 
-Explorable plans, reviews and designs, composed by your agent and revised live as you
-think them through. Leaf works with Claude Code, Codex and Antigravity.
+An interface for every piece of work. Ask your coding agent for a plan, a review or a
+design, and it builds a live web page around it. Point at anything, try things out, and
+the page changes with you. Leaf works with Claude Code, Codex and Antigravity.
 
-<p align="center"><img width="456" alt="A sentence in a step of a plan is selected and commented on. 20 seconds later the step says what the comment asked for, and the agent’s answer is under it." src="https://raw.githubusercontent.com/max-sixty/leaf-assets/c14d8bba7a19fe3a5ad4022801dc216d3cd9fe4a/demo/demo.gif"></p>
+<p align="center"><img width="456" alt="A sentence in a step of a plan is selected and commented on. 20 seconds later the step says what the comment asked for, and the agent’s answer is under it." src="https://raw.githubusercontent.com/max-sixty/leaf-assets/732bc118600efc4e39093792a5b1e50554f3dc0b/demo/demo.gif"></p>
 
 [Try it on the home page](https://leaf.page/): comment on a sentence there, and a small
 demo agent revises your own copy in about 15 seconds.
@@ -76,15 +78,15 @@ Agents built these pages, and you can use each one, or any in the
 <table>
   <tr>
     <td width="33%" valign="top">
-      <a href="https://leaf.page/examples/course-page/"><img alt="A course page for a print studio beside presets and choices for its layout, inks, type and picture" src="https://raw.githubusercontent.com/max-sixty/leaf-assets/c14d8bba7a19fe3a5ad4022801dc216d3cd9fe4a/examples/example-course-page.jpg"></a><br>
+      <a href="https://leaf.page/examples/course-page/"><img alt="A course page for a print studio beside presets and choices for its layout, inks, type and picture" src="https://raw.githubusercontent.com/max-sixty/leaf-assets/732bc118600efc4e39093792a5b1e50554f3dc0b/examples/example-course-page.jpg"></a><br>
       Try each layout, ink and typeface on a course page, and send the agent the design you chose
     </td>
     <td width="33%" valign="top">
-      <a href="https://leaf.page/examples/wt-merge/"><img alt="Interactive git merge explainer with commit graph, simulated terminal, and live flag toggles" src="https://raw.githubusercontent.com/max-sixty/leaf-assets/c14d8bba7a19fe3a5ad4022801dc216d3cd9fe4a/examples/example-wt-merge.jpg"></a><br>
+      <a href="https://leaf.page/examples/wt-merge/"><img alt="Interactive git merge explainer with commit graph, simulated terminal, and live flag toggles" src="https://raw.githubusercontent.com/max-sixty/leaf-assets/732bc118600efc4e39093792a5b1e50554f3dc0b/examples/example-wt-merge.jpg"></a><br>
       Flip the flags of a merge command and replay each step it runs
     </td>
     <td width="33%" valign="top">
-      <a href="https://leaf.page/examples/pr-walkthrough/"><img alt="Pull request review page with findings, status pills, and approval decision" src="https://raw.githubusercontent.com/max-sixty/leaf-assets/c14d8bba7a19fe3a5ad4022801dc216d3cd9fe4a/examples/example-pr-walkthrough.jpg"></a><br>
+      <a href="https://leaf.page/examples/pr-walkthrough/"><img alt="Pull request review page with findings, status pills, and approval decision" src="https://raw.githubusercontent.com/max-sixty/leaf-assets/732bc118600efc4e39093792a5b1e50554f3dc0b/examples/example-pr-walkthrough.jpg"></a><br>
       Review a pull request with the findings, the diff and the approval on one page
     </td>
   </tr>

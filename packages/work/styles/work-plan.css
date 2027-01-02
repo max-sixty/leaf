@@ -111,9 +111,9 @@ button.lf-plan-line .lf-plan-status {
 }
 @container (width < 32rem) {
   .lf-plan-end {
-    display: flex;
+    grid-template-columns: auto minmax(5.5rem, 1fr);
     grid-column: main / -1;
-    justify-self: start;
+    justify-self: stretch;
     margin-inline-start: 0;
   }
   .lf-plan-status {

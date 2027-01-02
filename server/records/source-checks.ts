@@ -1019,9 +1019,9 @@ export const checkSource = Effect.fn("sourceChecks.checkSource")(function* (
   if (pageCandidate !== null) {
     const { declarations, packages, registry: composed } = pageCandidate;
     const path = pathService.join(pageDir, "page", "registry.json");
-    // The maintainer's choice: a change to the page is refused while it declares a name
-    // Leaf doesn't know, and a revision that already stands, as on a page opened after
-    // Leaf was updated, goes on without it.
+    // A change to the page is refused while it declares a name Leaf doesn't know. A
+    // revision that already stands, as on a page opened after Leaf was updated, goes on
+    // without it.
     for (const finding of declarationFindings(declarations, composed, path))
       allFindings.push(
         toStructuredFinding(

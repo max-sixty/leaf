@@ -2989,6 +2989,8 @@ test(
         await waitDiffsRendered(page);
 
         const head = await page.evaluate(() => {
+          const landingRoom = (el: Element) =>
+            Number.parseFloat(getComputedStyle(el).scrollMarginTop);
           const summary = document.querySelector("lf-diff summary")!;
           const pathEl = summary.querySelector(".lf-diff-path")!;
           const arrowRect = pathEl
@@ -2997,10 +2999,10 @@ test(
           const pathRect = pathEl.getBoundingClientRect();
           return {
             height: summary.getBoundingClientRect().height,
-            reserved: Number.parseFloat(
-              getComputedStyle(summary.parentElement!.querySelector("[data-line]")!)
-                .scrollMarginTop,
-            ),
+            // What a landing keeps above a line past what it keeps above the page's title.
+            reserved:
+              landingRoom(summary.parentElement!.querySelector("[data-line]")!) -
+              landingRoom(document.querySelector("h1")!),
             bases: [...pathEl.querySelectorAll(".lf-diff-base")].map((base) => ({
               text: base.textContent ?? "",
               cut: base.scrollWidth > base.clientWidth,

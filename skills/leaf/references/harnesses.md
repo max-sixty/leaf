@@ -115,16 +115,17 @@ already have one. Every sandboxed command can then write every page.
 writable_roots = ["~/.local/state/leaf/pages"]
 ```
 
-**Antigravity:** When the terminal sandbox is on, you run `leaf` with `BypassSandbox: true`
-on `run_command`, and outside Auto mode Antigravity asks the user to approve each such
+**Antigravity:** Leaf can't serve or write a page inside the terminal sandbox, so `leaf`
+runs outside it, and outside Auto mode Antigravity asks the user to approve each such
 command. To approve it without asking, the user can add `command(leaf)` to their allow list
 (`unsandboxed(leaf)` on enterprise accounts): under **Settings > General > Global
 Permissions** in the Desktop App, or in `~/.gemini/antigravity-cli/settings.json` for `agy`
 CLI. Every `leaf` command then runs outside the sandbox with the user's access.
 
-To let you edit page files without asking, the user can also allow writes to Leaf's `pages`
-directory (`/Users/<you>/.local/state/leaf/pages`, as an absolute path). You can then edit
-every page without asking.
+Antigravity also asks about each edit to a file outside the project, and in its default mode
+about each edit anywhere. To let you edit pages without asking, the user can allow writes to
+the directory that holds them, as an absolute path: the project's `.leaf`, or Leaf's `pages`
+directory for every page there.
 
 ```json
 {

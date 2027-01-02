@@ -604,9 +604,10 @@ test("the field's end offers a walk's press while it would move the user", async
   await expect(thread).toBeFocused();
   await expectPress("Next question", "q");
 
+  // In a text box `q` types, so the press stands without it.
   await page.keyboard.press("c");
   await expect(box).toBeFocused();
-  await expect(press).toHaveCount(0);
+  await expect(press).toHaveText("Next question");
   await page.keyboard.press("Escape");
   await expect(thread).toBeFocused();
   await expectPress("Next question", "q");

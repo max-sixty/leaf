@@ -8,7 +8,7 @@ import type { Types } from "effect";
 import { followStarts, startEntry } from "../../browser/runtime/shared/task-starts";
 import { ended, on } from "../../browser/runtime/shared/work-status";
 import { quotePath } from "../source/urls";
-import { sessionKey } from "../storage/state-home";
+import { sessionKey } from "../platform/session-paths";
 import type { EventMap, EventRecord } from "./events";
 import type {
   ServedEventReference,

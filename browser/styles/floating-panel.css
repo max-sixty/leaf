@@ -900,6 +900,8 @@
     --lf-stop-ink-draft: var(--lf-faint);
     --lf-stop-ink-settled: var(--lf-muted);
     --lf-stop-ink-plain: var(--lf-muted);
+    /* Material's standard curve, for what moves within the strip. */
+    --lf-stop-ease: cubic-bezier(0.2, 0, 0, 1);
     display: inline-flex;
     align-items: center;
     align-self: center;
@@ -957,16 +959,16 @@
     block-size: 10px;
     border-radius: var(--lf-r-s);
   }
-  /* The stop's fill fades apart from the stop, so its mark keeps its full strength. */
-  .lf-fp-field .lf-stop:not([data-lf-current])::before {
-    opacity: 0.4;
-  }
+  /* The stop's fill fades apart from the stop, so its mark keeps its full strength. It
+     gains strength as the stop widens into the one the user is at. */
   .lf-fp-field .lf-stop::before {
+    --lf-stop-here: inherit;
     content: "";
     position: absolute;
     inset: 0;
     border-radius: inherit;
     background: var(--lf-stop-ink);
+    opacity: calc(0.4 + 0.6 * var(--lf-stop-here));
   }
   .lf-fp-field .lf-stop {
     --lf-stop-ink: var(--lf-stop-ink-thread);
@@ -994,14 +996,17 @@
   }
   /* A stop that has just left the walk (walk-pips.ts, `leftBar`). Its pip drops out of the
      strip from where it stood, while the room it took closes, so the pips and the words
-     after it slide into its place, and the pip the user goes on to widens on its way. */
+     after it slide into its place. It fades from its first frame and is gone in about
+     130ms, while the pip the user goes on to widens and gains strength on its way
+     (`--lf-stop-here`), so one pip at a time reads as where they are. */
   .lf-fp-field .lf-stop-left {
     --lf-stop-room: var(--lf-stop-pitch);
+    --lf-stop-leaving: calc(var(--lf-motion-fold) * 0.6);
     position: relative;
     flex: none;
     inline-size: 0;
     pointer-events: none;
-    animation: lf-stop-close var(--lf-motion-fold) var(--lf-motion-ease);
+    animation: lf-stop-close var(--lf-motion-fold) var(--lf-stop-ease);
     &[data-lf-current] {
       --lf-stop-room: calc(22px + var(--lf-stop-pitch) * 0.45);
     }
@@ -1010,25 +1015,27 @@
       inset-block-start: -5px;
       inset-inline-start: 0;
       opacity: 0;
-      animation: lf-stop-leave var(--lf-motion-fold) var(--lf-motion-ease);
+      animation:
+        lf-stop-leave var(--lf-stop-leaving) var(--lf-motion-ease),
+        lf-stop-fade var(--lf-stop-leaving) linear;
     }
     .lf-stop-press ~ & > .lf-stop {
       inset-inline-start: calc(var(--lf-stop-pitch) * 0.225);
     }
     /* The walk came round to a stop ahead of this one, whose widening pushes it along. */
-    .lf-stop-press[aria-current] ~ &[data-lf-current] > .lf-stop {
+    .lf-stop-press[aria-current] ~ &[data-lf-current] {
       --lf-stop-pushed: calc(22px - var(--lf-stop-pitch) * 0.55);
     }
   }
   /* On a long walk one stop fewer spreads the rest, so the pitch moves too. */
   .lf-fp-field .lf-stops[data-lf-leaving] {
-    transition: --lf-stop-pitch var(--lf-motion-fold) var(--lf-motion-ease);
+    transition: --lf-stop-pitch var(--lf-motion-fold) var(--lf-stop-ease);
     > .lf-stop-press > .lf-stop {
-      transition: --lf-stop-here var(--lf-motion-fold) var(--lf-motion-ease);
+      transition: --lf-stop-here var(--lf-motion-fold) var(--lf-stop-ease);
     }
     /* The walk's last stop takes the strip with it. */
     &[aria-hidden] {
-      animation: lf-stops-end var(--lf-motion-fold) var(--lf-motion-ease) forwards;
+      animation: lf-stops-end var(--lf-motion-fold) var(--lf-stop-ease) forwards;
       > .lf-stop-left[data-lf-current] {
         --lf-stop-room: calc(22px + var(--lf-stop-pitch) * 0.225);
       }
@@ -2531,6 +2538,9 @@
   from {
     inline-size: var(--lf-stop-room);
   }
+  to {
+    translate: calc(-1 * var(--lf-stop-pushed, 0px));
+  }
 }
 @keyframes lf-stops-end {
   to {
@@ -2540,17 +2550,13 @@
   }
 }
 @keyframes lf-stop-leave {
-  35% {
-    opacity: 1;
-    animation-timing-function: linear;
+  to {
+    translate: 0 14px;
   }
+}
+@keyframes lf-stop-fade {
   from {
     opacity: 1;
-  }
-  to {
-    opacity: 0;
-    translate: 0 14px;
-    margin-inline-start: calc(-1 * var(--lf-stop-pushed, 0px));
   }
 }
 @keyframes lf-runtime-4f3c2a8d-icon-sap {

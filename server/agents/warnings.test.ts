@@ -752,7 +752,9 @@ describe("agents/warnings", () => {
         const href = "./src/main.html#L10";
         const home = "index.html";
         yield* write(
-          document(`<p>See <a href="${href}">line 10</a>, or <a href="${home}">all</a>.</p>`),
+          document(
+            `<p>See <a href="${href}">line 10</a>, or <a href="${home}">all</a>.</p>`,
+          ),
         );
         const dead = yield* run("page", "check", page);
         assert.deepStrictEqual(

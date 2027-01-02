@@ -17,8 +17,13 @@ export default {
       "tests/e2e/harness/browser-install.ts",
     ],
     // A page server asks a harness's program to title threads, so ones that fail at once
-    // come ahead of the developer's own.
-    env: { PATH: `${failing}:${process.env.PATH ?? ""}` },
+    // come ahead of the developer's own. How a page's link opens depends on whether
+    // Leaf runs over SSH or in a container (`pageLinks`), so these tests read as neither.
+    env: {
+      PATH: `${failing}:${process.env.PATH ?? ""}`,
+      SSH_CONNECTION: "",
+      TERM_PROGRAM: "vscode",
+    },
     testTimeout: 300_000,
     tags: [{ name: "integration" }],
   },

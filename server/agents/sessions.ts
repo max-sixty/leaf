@@ -25,6 +25,7 @@ import {
 } from "../platform/file-lock";
 import { parseRfc3339Utc } from "../platform/rfc3339";
 import { providing, randomHex } from "../platform/util";
+import { PICKUP_GRACE } from "../records/activity";
 import {
   canonicalPath,
   installedProtocol,
@@ -85,43 +86,62 @@ export const isTurnClosed = (
   record.turn.kind === "closed" &&
   (turnId === undefined || record.turn.id === turnId);
 
-/** Whether `record`'s latest turn closed cut short, by the user's interrupt or a request
- *  that failed. */
+/** Whether `record`'s latest turn closed cut short, by the user's interrupt, a request
+ *  that failed or the end of the process that ran it. */
 export const isTurnCut = (record: SessionLifecycle | null | undefined): boolean =>
   record?.turn.kind === "closed" && record.turn.cut === true;
 
 /** How long a wake may take to open its turn before the session may be woken again. */
 export const SUCCESSOR_SECONDS = 5;
 
+const openedSince = (record: SessionLifecycle, at: DateTime.Utc): boolean => {
+  const opened = record.turn.kind === "unstarted" ? null : record.turn.openedAt;
+  return opened !== null && DateTime.isGreaterThan(opened, at);
+};
+
 /** When the session was last woken, where no turn of its has opened since. */
 const wakeWithoutTurn = (
   session: SessionLifecycle | null,
   state: SessionState | null | undefined,
 ): DateTime.Utc | undefined => {
-  const wake = state?.lastWake;
-  if (wake === undefined) return undefined;
-  const opened =
-    session === null || session.turn.kind === "unstarted"
-      ? null
-      : session.turn.openedAt;
-  return opened !== null && DateTime.isGreaterThan(opened, wake.at)
+  const at = state?.lastWake?.at;
+  return at === undefined || (session !== null && openedSince(session, at))
     ? undefined
-    : wake.at;
+    : at;
 };
 
 /**
- * Whether a wake went out in the last few seconds and may still open its turn. It gets
- * no longer: Claude Code can hold the message for the user to allow, and nothing says so.
+ * Whether the wake sent at `at` started the process that runs the session, which has yet
+ * to take its prompt. Claude Code says such a process is idle while it loads the
+ * conversation, so that idle doesn't mean the wake came to nothing. It has as long as an
+ * update has to be picked up.
+ */
+const startedByWake = (
+  live: LiveTurn | null,
+  at: DateTime.Utc,
+  now: DateTime.Utc,
+): boolean =>
+  live?.starting !== undefined &&
+  live.starting > DateTime.toEpochMillis(at) &&
+  DateTime.isLessThan(now, DateTime.addDuration(at, PICKUP_GRACE));
+
+/**
+ * Whether the last wake may still open its turn: while the process it started loads, and
+ * otherwise for a few seconds. A running process gets no longer, since Claude Code can
+ * hold the message for the user to allow, and nothing says so.
  */
 export const wakeOpening = (
   session: SessionLifecycle | null,
   state: SessionState | null | undefined,
+  live: LiveTurn | null,
   now: DateTime.Utc,
 ): boolean => {
   const at = wakeWithoutTurn(session, state);
   return (
     at !== undefined &&
-    DateTime.toEpochMillis(now) - DateTime.toEpochMillis(at) < SUCCESSOR_SECONDS * 1000
+    (startedByWake(live, at, now) ||
+      DateTime.toEpochMillis(now) - DateTime.toEpochMillis(at) <
+        SUCCESSOR_SECONDS * 1000)
   );
 };
 
@@ -130,9 +150,12 @@ export const unansweredWake = (
   session: SessionLifecycle,
   state: SessionState | null | undefined,
   live: LiveTurn | null,
+  now: DateTime.Utc,
 ): string | undefined => {
   const at = wakeWithoutTurn(session, state);
-  if (at === undefined || live === null || live.state !== "idle") return undefined;
+  if (at === undefined || live?.state !== "idle" || startedByWake(live, at, now)) {
+    return undefined;
+  }
   const liveSince = parseRfc3339Utc(live.since);
   return Option.isSome(liveSince) && DateTime.isGreaterThan(liveSince.value, at)
     ? DateTime.formatIso(at)
@@ -174,16 +197,6 @@ export const pointedPages = (
   return { ...entry.pages };
 };
 
-const openedSince = (record: SessionLifecycle, at: DateTime.Utc): boolean => {
-  const opened =
-    record.turn.kind === "open"
-      ? record.turn.openedAt
-      : record.turn.kind === "closed"
-        ? record.turn.openedAt
-        : null;
-  return opened !== null && DateTime.isGreaterThan(opened, at);
-};
-
 const closedTurnFor = (
   turn: TurnState,
   at: DateTime.Utc,
@@ -194,8 +207,9 @@ const closedTurnFor = (
       ? { kind: "closed", id: turn.id, openedAt: turn.openedAt, closedAt: at }
       : { kind: "closed", id: null, openedAt: null, closedAt: at };
 
-/** `record` as its process leaves it: what that process had started has stopped. */
-const leftByProcess = (record: SessionLifecycle, at: DateTime.Utc) => ({
+/** `record` as its process leaves it: what that process had started has stopped, however
+ *  it ended, since a lost connection and a closed window end it alike. */
+const leftByProcess = (record: SessionLifecycle, at: DateTime.Utc, cut = true) => ({
   ...record,
   beganAt: at,
   turn: {
@@ -203,6 +217,7 @@ const leftByProcess = (record: SessionLifecycle, at: DateTime.Utc) => ({
     id: null,
     openedAt: record.turn.kind === "unstarted" ? null : record.turn.openedAt,
     closedAt: at,
+    ...(cut && { cut: true as const }),
   },
 });
 
@@ -324,9 +339,12 @@ export interface SessionsService {
       readonly transcriptPath?: string | undefined;
     },
   ) => Effect.Effect<void, LockedRecordError>;
+  /** Give the session to `owner`. `running` says that the process it had still runs, as
+   *  where a second terminal resumes the conversation, so that its work hasn't stopped. */
   readonly takeUp: (
     over: SessionLifecycle,
     owner: SessionOwner,
+    options?: { readonly running?: boolean | undefined },
   ) => Effect.Effect<SessionLifecycle | null, LockedRecordError>;
   readonly carryOn: (
     over: SessionLifecycle,
@@ -858,6 +876,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
       const takeUp = Effect.fn("Sessions.takeUp")(function* (
         over: SessionLifecycle,
         owner: SessionOwner,
+        options?: { readonly running?: boolean | undefined },
       ): Effect.fn.Return<SessionLifecycle | null, LockedRecordError> {
         return yield* withSessionLock(over.id, () =>
           Effect.gen(function* () {
@@ -872,7 +891,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
             const now = yield* DateTime.now;
             yield* pruneStateForRestartLocked(over.id);
             return yield* writeLifecycleLocked({
-              ...leftByProcess(current, now),
+              ...leftByProcess(current, now, !options?.running),
               owner,
               endedAt: null,
             });

@@ -310,7 +310,7 @@ describe("packages/fleet/scripts/order.ts", () => {
 
         const listed = {
           page: canonFleet,
-          url: `${fleetServer.origin}${fleetServer.pageRoot}/?t=${fleetServer.token}`,
+          local_url: `${fleetServer.origin}${fleetServer.pageRoot}/?t=${fleetServer.token}`,
           claim_session: null,
         };
         const door = yield* writeStub(

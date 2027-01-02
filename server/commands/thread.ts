@@ -10,8 +10,9 @@ import { resultCommand } from "../platform/command-result";
 import type { FileLockError, LockTimeoutError } from "../platform/file-lock";
 import { RefusedError } from "../platform/refusals";
 import { NO_BODY } from "../platform/util";
-import { EventRecord } from "../records/events";
+import { EventRecord, readEvents, withdrawnIds } from "../records/events";
 import { collapse, drawnMarkup } from "../source/passages";
+import { kindsDeclaring } from "../source/registry";
 import { readBodyInput } from "./body-input";
 
 type ThreadResultError =
@@ -421,6 +422,43 @@ const threadReplyCommand = resultCommand(
   Command.withShortDescription("Answer an update, or add a message to a thread."),
 );
 
+/** The message's whole text with `words` in place of the one `quote` in it, and the
+ *  record that text was read from, as an edit's `base`. */
+const reworded = Effect.fnUntraced(function* (
+  pageDir: string,
+  message: string,
+  quote: string,
+  words: string,
+) {
+  const events = yield* readEvents(pageDir);
+  const withdrawn = withdrawnIds(events);
+  const messages = kindsDeclaring("message");
+  const latest = events.findLast((event) =>
+    event.kind === "edit"
+      ? event.message === message && !withdrawn.has(event.id)
+      : event.id === message && messages.has(event.kind),
+  );
+  const text = latest?.["text"];
+  // Admission says why any other message can't be edited.
+  if (latest?.author !== "agent" || typeof text !== "string") return { text: words };
+  const at = quote === "" ? -1 : text.indexOf(quote);
+  if (at === -1) {
+    return yield* new RefusedError({
+      reason: `--quote isn't in the message, whose text as written is ${JSON.stringify(text)}`,
+    });
+  }
+  if (text.indexOf(quote, at + 1) !== -1) {
+    return yield* new RefusedError({
+      reason:
+        "--quote stands more than once in the message; quote more of the words around the one to replace",
+    });
+  }
+  return {
+    text: text.slice(0, at) + words + text.slice(at + quote.length),
+    base: latest.id,
+  };
+});
+
 const threadEditCommand = resultCommand(
   "edit",
   {
@@ -454,22 +492,28 @@ const threadEditCommand = resultCommand(
       const pageDir = yield* writablePageDir(page);
       const renamesOnly =
         Option.isSome(title) && Option.isNone(text) && Option.isNone(quote);
-      const words = renamesOnly ? undefined : yield* readBodyInput(text);
-      const thread = yield* Thread;
-      let body = words;
+      let body = renamesOnly ? undefined : yield* readBodyInput(text);
       let base: string | undefined;
       if (Option.isSome(quote)) {
-        if (Option.isNone(text) && !words) {
+        // A heredoc ends its words with a line end that the sentence around them lacks.
+        if (Option.isNone(text) && !quote.value.endsWith("\n")) {
+          body = body?.replace(/\r?\n$/, "");
+        }
+        if (Option.isNone(text) && !body) {
           return yield* new RefusedError({
             reason: `empty text (${NO_BODY}; pass --text '' to cut the quoted words)`,
             exitCode: 2,
           });
         }
-        ({ text: body, base } = yield* mapThreadErrors(
-          thread.reworded(pageDir, message, quote.value, words ?? ""),
+        ({ text: body, base } = yield* reworded(
+          pageDir,
+          message,
+          quote.value,
+          body ?? "",
         ));
       }
       yield* checkDraws(pageDir, "edit", body);
+      const thread = yield* Thread;
       const records = yield* mapThreadErrors(
         thread.cmdEdit(pageDir, message, body, {
           title: Option.getOrUndefined(title),

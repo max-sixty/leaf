@@ -370,23 +370,25 @@ withAgentsCli(SUITE, (it) => {
         assert.strictEqual(editedJson.records[0]!.kind, "thread_title");
         assert.strictEqual(editedJson.records[0]!.title, "Service Shape");
 
-        // `--quote` rewrites those words alone, where the message holds them once.
-        const editRoot = (...args: ReadonlyArray<string>) =>
-          runMainCli(["thread", "edit", pageDir, createdRecord.id, ...args], {
-            env: baseEnv,
-          });
-        const reworded = yield* editRoot("--quote", "Effect Context", "--text", "a");
+        // `--quote` rewrites those words alone, where the message holds them once. A
+        // heredoc's last line end isn't among them.
+        const edit = ["thread", "edit", pageDir, createdRecord.id];
+        const reworded = yield* runMainCliWithStdin(
+          [...edit, "--quote", "Effect Context"],
+          "1000ms\n",
+          { env: baseEnv },
+        );
         assert.strictEqual(reworded.exitCode, 0, reworded.stderr || reworded.stdout);
         assert.strictEqual(
           JSON.parse(reworded.stdout).records[0].text,
-          "Should we use a.Service?",
+          "Should we use 1000ms.Service?",
         );
         for (const [refusal, ...args] of [
           ["isn't in the message", "--quote", "Layer", "--text", "b"],
-          ["stands 4 times", "--quote", "e", "--text", "b"],
+          ["stands more than once", "--quote", "00", "--text", "50"],
           ["empty text", "--quote", "Should"],
         ]) {
-          const refused = yield* editRoot(...args);
+          const refused = yield* runMainCli([...edit, ...args], { env: baseEnv });
           assert.notStrictEqual(refused.exitCode, 0);
           assert.include(refused.stdout + refused.stderr, refusal!);
         }

@@ -836,7 +836,7 @@ lf-playground[controls="rail"] {
         gap: var(--lf-sp-3);
       }
       & > form:first-of-type {
-        --lf-playground-foot: var(--lf-inset-bottom);
+        --lf-playground-foot: env(safe-area-inset-bottom, 0px);
         order: 1;
         margin-block-start: auto;
         inset-block: auto 0;

@@ -46,7 +46,7 @@ import { Effect } from "effect";
 import type * as Playwright from "playwright";
 import { INLINE_OPENING, inlineDelivery } from "../../../../server/agents/delivery.ts";
 import {
-  LIVE_STATUS_MAP,
+  liveState,
   readClaudeCodeRegistry,
 } from "../../../../server/agents/harnesses/claude-code.ts";
 import { NUDGE_OPENING } from "../../../../server/agents/harnesses/types.ts";
@@ -161,7 +161,7 @@ export const readClaudeCodeState = (configDir: string, sessionId: string) =>
             each.sessionId === sessionId && each.status && sendSignal(each.pid, 0),
         )
         .sort((a, b) => (b.statusUpdatedAt ?? 0) - (a.statusUpdatedAt ?? 0));
-      return LIVE_STATUS_MAP[newest?.status ?? ""] ?? null;
+      return liveState(newest) ?? null;
     }),
   );
 

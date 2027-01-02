@@ -1347,7 +1347,6 @@ it.layer(PageServerTestLayer, {
       const taken: Array<string> = [];
 
       yield* capturePageSnapshot(pageDir, parseSourceDocument(SAMPLE_PAGE_HTML), 1, {
-        url: "/",
         process: false,
       }).pipe(
         Effect.provideService(ServingRuntime, {
@@ -1390,7 +1389,7 @@ it.layer(PageServerTestLayer, {
           pageDir,
           parseSourceDocument(html),
           revision!,
-          { url: "/", process: false },
+          { process: false },
         );
         yield* fs.remove(pathService.join(pageDir, "data"), { recursive: true });
 
@@ -1428,7 +1427,6 @@ it.layer(PageServerTestLayer, {
 
         const doc = parseSourceDocument(r2Html);
         const captured = yield* capturePageSnapshot(pageDir, doc, 2, {
-          url: "/",
           process: false,
         });
 
@@ -1998,13 +1996,17 @@ it.layer(PageServerTestLayer, {
 
   it.effect("finds a file beside a bound file by its whole path", () =>
     onLivePage(
-      ({ ask, tempRoot }) =>
+      ({ ask, pageDir, tempRoot }) =>
         Effect.gen(function* () {
           const beside = (path: string) =>
             ask(`/api/files/note/relative?path=${encodeURIComponent(path)}`);
           const found = yield* beside(`${tempRoot}/tool.py`);
           expect(found.status).toBe(200);
           expect(yield* Effect.promise(() => found.text())).toBe("print(1)\n");
+          // A page's pictures load with it, so only one that failed is worth recording.
+          yield* beside(`${tempRoot}/gone.png`);
+          const requests = yield* readObservations(pageDir, { types: ["request"] });
+          expect(requests.map(({ status }) => status)).toEqual([404]);
         }),
       bindNote,
     ),
@@ -2871,7 +2873,7 @@ it.layer(PageServerTestLayer, {
           pageDir,
           parseSourceDocument(html),
           1,
-          { url: "/", process: false },
+          { process: false },
         );
 
         // Mutate the copied package on disk before the preview's first request.

@@ -115,7 +115,7 @@ import {
   runFacts,
   spawnFork,
 } from "./instructions";
-import { type PageWorkReading, editedTexts, passagesLines } from "./page-ops";
+import { type PageWorkReading, passagesLines } from "./page-ops";
 import {
   RepairAnswer,
   type RepairFindingItem,
@@ -302,10 +302,11 @@ export const pageFacts = Effect.fn("turnEndCheck.pageFacts")(function* (
     return title ? `"${title}"` : "an untitled thread";
   };
 
-  const edited = editedTexts(reading.events);
-
   const questionWords = (q: QuestionRecord, limit = 300): string => {
-    const said = q.source.kind === "message" ? edited.get(q.message!) : undefined;
+    const said =
+      q.source.kind === "message"
+        ? durable.threads.get(q.thread!)?.msgs.find(({ id }) => id === q.message)?.text
+        : undefined;
     return [...collapse(said || (q.prompt.text ?? ""))].slice(0, limit).join("");
   };
 

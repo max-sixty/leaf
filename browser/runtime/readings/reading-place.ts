@@ -28,6 +28,10 @@
  *   card are, the top of what that surface is about (off-flow.js, `subjectOf`). That marks
  *   no place once a version removes it, while it is out of sight, or where it is the block
  *   being read and starts above the edge.
+ * - The words the user has selected, by their top, through a revision, while it is in
+ *   sight and no control above marks the place. Focus on what holds the words, as a press in a code pane leaves
+ *   it, gives way to them, and focus moved elsewhere ends them. At the box's start, the
+ *   start stands ahead of them, by the same choice as for the first line.
  * - What the edge cuts where no words stand: a drawing, by how far through its height the
  *   edge cuts it, or a box scrolling its words on its own, by its top, so it keeps its
  *   place as it grows to show every line it holds. A pane that ends between the edge and
@@ -97,7 +101,14 @@ import {
 } from "../shared/shadow-tree.js";
 import { DIRECT_PRESSES } from "../dom/control-selectors.js";
 import { inUi, inChrome } from "../base/ui-marks.js";
-import { blockAt, layoutBox, pageBlocks, pageDocument, pageRuns } from "./passages.js";
+import {
+  blockAt,
+  layoutBox,
+  pageBlocks,
+  pageDocument,
+  pageRuns,
+  pageSelection,
+} from "./passages.js";
 import { segmentsBox } from "./passage-geometry.js";
 import {
   ADDRESSABLE,
@@ -130,6 +141,7 @@ import {
 import { runtimeAtoms } from "../state/context.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { focused } from "../dom/focus.js";
+import { pageRange } from "../dom/native-selection.js";
 import { typesText } from "../dom/focus-targets.js";
 import { readAtom } from "../base/state-atom.js";
 import {
@@ -165,7 +177,7 @@ export type ReadingPlace = Partial<Anchor> & {
   [READ_BOX]?: WeakRef<Element>;
   [FOCUSED_PLACE]?: {
     on: () => Element | null;
-    // What marks it, or null for the words a surface is about.
+    // What marks it, or null for words: those a surface is about, or those selected.
     mark: (() => Element | null) | null;
     surface: WeakRef<Element>;
     intent: UserIntent;
@@ -190,18 +202,30 @@ const rests = ({ x, y }: ReturnType<typeof pointerAt>) =>
   pointerAt().x === x && pointerAt().y === y;
 const surfaceOf = (node: Element) =>
   containingReadingRegionFor(node)?.host ?? pageDocument();
+const focusedNow = () => focused(readAtom);
+// The words the user has selected in the page while focus is on `on`, where it holds
+// either end of them.
+function selectedOn(on: Element | null) {
+  const selection = pageSelection();
+  const words = selection && pageRange(selection);
+  return words &&
+    [words.startContainer, words.endContainer].some((end) => under(end, on))
+    ? words
+    : null;
+}
 const focusedPlace = (reading: ReadingPlace | null | undefined) => {
   const place = reading?.[FOCUSED_PLACE];
   const on = place?.on();
   if (!place || !on) return null;
-  const mark = subjectOf(on) ?? on;
+  const mark = subjectOf(on) ?? (place.mark ? on : selectedOn(on));
+  if (!mark) return null;
   if (place.mark ? mark !== place.mark() : mark instanceof Element) return null;
   const node = placeHolder(mark);
   const { pointer, top: was } = place;
   return node &&
     showsContents(node) &&
     !stuckBox(node) &&
-    (pointer ? rests(pointer) : on === focused(readAtom)) &&
+    (pointer ? rests(pointer) : on === focusedNow()) &&
     surfaceOf(node) === place.surface.deref() &&
     place.intent()
     ? { node, on, mark, pointer, was, top: () => placeBox(mark).top }
@@ -773,28 +797,50 @@ export function capturePlace(region: ReadingRegion | null = null): ReadingPlace 
     held &&
     (recentPlaceInput() === "focus" || (typesText(held) && !scrolledSinceFocus(box)));
   const onHeld = byFocus || (held && pointsAt(held));
-  const at = onHeld ? held : recentPlaceInput() === "pointer" ? underPointer() : null;
-  const about = byFocus ? subjectOf(held) : null;
+  const control = onHeld
+    ? held
+    : recentPlaceInput() === "pointer"
+      ? underPointer()
+      : null;
+  const subject = byFocus ? subjectOf(held) : null;
+  const body = region?.body ?? pageDocument();
+  const rides = (place: Element | Range) => {
+    const node = placeHolder(place);
+    return (
+      node &&
+      under(node, body) &&
+      !stuckBox(node) &&
+      !closestAcross(node, MARGIN_ROW) &&
+      [...scrollersOf(place)].includes(box)
+    );
+  };
+  const on = focusedNow();
+  const selected =
+    !view.start && !subject && (!control || control === on || !rides(control))
+      ? selectedOn(on)
+      : null;
+  const words =
+    selected && placeBox(selected).top >= boxTop && seenAtRest(selected)
+      ? selected
+      : null;
+  const at = words ? on : control;
+  const about = subject ?? words;
   const mark = about ?? at;
   const currentLocation = mark && placeHolder(mark);
-  const body = region?.body ?? pageDocument();
   const currentLocationBody = readingRegionFor(currentLocation)?.body ?? body;
   const focusedRecord =
     at &&
     mark &&
     currentLocation &&
-    !stuckBox(currentLocation) &&
-    (!about || seenAtRest(about)) &&
-    [...scrollersOf(mark)].includes(box) &&
-    !closestAcross(currentLocation, MARGIN_ROW) &&
-    under(currentLocation, body) &&
+    rides(mark) &&
+    (!subject || seenAtRest(subject)) &&
     !under(currentLocationBody, currentLocation)
       ? {
           on: sameControl(at),
           mark: mark instanceof Element ? sameControl(mark) : null,
           surface: new WeakRef(surfaceOf(currentLocation)),
           intent: retainUserIntent(onHeld ? { source: at } : {}),
-          pointer: onHeld ? null : pointerAt(),
+          pointer: onHeld || words ? null : pointerAt(),
           top: placeBox(mark).top - boxTop,
         }
       : null;

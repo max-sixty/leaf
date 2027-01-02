@@ -72,7 +72,8 @@ export function contentsReading(target: Element): AnchorReading & { exact: boole
  *  lies in nothing a comment can be about. */
 export function selectedPassage(): (AnchorReading & { anchor: Anchor }) | null {
   const selection = getSelection();
-  if (!selection?.rangeCount || pageRange(selection).collapsed) return null;
+  if (!selection || selection.type === "None" || pageRange(selection).collapsed)
+    return null;
   const anchor = selectionAnchor(selection);
   return anchor && { ...reading(anchor), anchor };
 }

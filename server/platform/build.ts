@@ -28,7 +28,16 @@ const root = path.resolve(import.meta.dirname, "../..");
 const cached = process.argv[2] === "cached" ? compiledFolder(root) : undefined;
 const to = cached ?? root;
 
-if (cached !== undefined) fs.symlinkSync(root, path.join(cached, "copy"));
+if (cached !== undefined) {
+  // Drop what was compiled from copies that have been updated or removed since.
+  const all = path.dirname(cached);
+  for (const link of fs.globSync("*/copy", { cwd: all })) {
+    const folder = path.join(all, path.dirname(link));
+    if (compiledFolder(fs.readlinkSync(path.join(all, link))) !== folder)
+      fs.rmSync(folder, { recursive: true, force: true });
+  }
+  fs.symlinkSync(root, path.join(cached, "copy"));
+}
 
 // leaf.page's image comes with the copy its pages were published with.
 const kernel = path.join(to, "dist/kernel");
@@ -90,16 +99,7 @@ if (process.argv[2] === "executable") {
 }
 
 // Last, since the first build after many updates has thousands of files to delete.
-if (cached !== undefined) {
-  dropReplacedCopies();
-  // Drop what was compiled from copies that have been updated or removed since.
-  const all = path.dirname(cached);
-  for (const link of fs.globSync("*/copy", { cwd: all })) {
-    const folder = path.join(all, path.dirname(link));
-    if (compiledFolder(fs.readlinkSync(path.join(all, link))) !== folder)
-      fs.rmSync(folder, { recursive: true, force: true });
-  }
-}
+if (cached !== undefined) dropReplacedCopies();
 
 /**
  * Delete each copy of Leaf that Claude Code has replaced and nothing uses. Claude Code
@@ -124,10 +124,11 @@ function dropReplacedCopies() {
   const ps = Bun.spawnSync(["ps", "-axww", "-o", "args="]);
   if (!ps.success) return;
   const running = ps.stdout.toString();
-  for (const copy of unleased) {
-    if (running.includes(`/${path.basename(copy)}/`)) continue;
-    fs.rmSync(copy, { recursive: true, force: true });
-  }
+  const unused = unleased.filter(
+    (copy) => !running.includes(`/${path.basename(copy)}/`),
+  );
+  // `rm` goes on past a file it can't delete.
+  if (unused.length > 0) Bun.spawnSync(["rm", "-rf", ...unused]);
 }
 
 function isLeased(copy: string) {

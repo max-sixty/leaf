@@ -181,9 +181,6 @@ describe("an installed copy", () => {
       await built();
 
       expect((await leaf("--help")).out).toContain(words);
-      await vi.waitUntil(() => fs.readdirSync(compiled).length === 1, {
-        timeout: 60_000,
-      });
       expect(fs.readdirSync(compiled)).toEqual([path.basename(folder())]);
     },
   );

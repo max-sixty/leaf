@@ -239,13 +239,6 @@ lf-fleet {
     inset-inline-start: calc(2 * var(--lf-sp-2) + (var(--lf-fleet-lead) - 0.8em) / 2);
   }
 
-  .lf-fleet-band-label {
-    min-inline-size: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
   .lf-fleet-band-count,
   .lf-fleet-summary-count {
     min-inline-size: var(--lf-fleet-count-size);

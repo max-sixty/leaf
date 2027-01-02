@@ -19,12 +19,16 @@ export const MARKED = `.lf-scroll, [${scrollSurface}], [${scrolls}]`;
 const PROSE = ":is(h1, h2, h3, h4, h5, h6, p, li, dd, pre)";
 const PANEL = `${PROSE}, :has(${PROSE})`;
 
-/** The author's boxes that scroll and carry no scroll mark. */
+/** The author's boxes that scroll and carry no scroll mark, but for those placed out of the
+ *  flow: what holds one can't grow for it, so opened it would print over what follows. */
 export const unmarkedScrollers = () =>
   [...document.body.querySelectorAll(`:not(${TEXT_BOX}, ${MARKED})`)].filter((el) => {
-    const { overflowX, overflowY } = getComputedStyle(el);
+    const { overflowX, overflowY, position } = getComputedStyle(el);
     return (
-      (userScrollport(overflowX) || userScrollport(overflowY)) && isAuthoredNode(el)
+      (userScrollport(overflowX) || userScrollport(overflowY)) &&
+      position !== "absolute" &&
+      position !== "fixed" &&
+      isAuthoredNode(el)
     );
   });
 

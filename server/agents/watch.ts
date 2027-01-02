@@ -133,7 +133,7 @@ export const waitAcknowledgement = (
 ): string => {
   const rearm = harness !== null ? "leaf wait" : `leaf wait ${shellQuote(pageDir)}`;
   return (
-    `Before any other work, run \`leaf delivery ack ${deliveryId}\` to acknowledge ` +
+    `Before any other work, run \`leaf delivery ack ${shellQuote(deliveryId)}\` to acknowledge ` +
     `it. Once the batch is handled, ${runAck(rearm)}.`
   );
 };

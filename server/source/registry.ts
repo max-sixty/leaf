@@ -25,7 +25,7 @@ import {
   formatFindingText,
   formatQuoted,
 } from "../platform/refusals";
-import { getOrInsert } from "../platform/util";
+import { getOrInsert, shellQuote } from "../platform/util";
 import {
   checkSchema,
   dereferenceSchema,
@@ -603,7 +603,7 @@ const FINDING_TEMPLATES = {
   ),
   "no-layer": plain(
     (v: { readonly page: string }) =>
-      `${v.page} has no layer.json this Leaf can read; run \`leaf page init ${v.page}\` first`,
+      `${v.page} has no layer.json this Leaf can read; run \`leaf page init ${shellQuote(v.page)}\` first`,
     GUARANTEES.selected,
   ),
   "layer-unavailable": plain(
@@ -626,7 +626,7 @@ const FINDING_TEMPLATES = {
       `${v.page} was initialized by a Leaf at page protocol ${v.recorded},` +
       ` and this Leaf (${v.leaf}) speaks protocol ${v.protocol},` +
       ` so it cannot serve the page or write its log. Update the page's Leaf runtime` +
-      ` with \`leaf page init ${v.page}\`.`,
+      ` with \`leaf page init ${shellQuote(v.page)}\`.`,
     GUARANTEES.readAsWritten,
   ),
   "newer-protocol": plain(

@@ -1420,10 +1420,9 @@ export const cmdReference = Effect.fn("layer.cmdReference")(function* (
     const lines = unknown.map((name) => {
       const providers = available.filter(({ entries }) => entries.includes(name));
       const cmds = providers.map((pkg) => {
-        const flags = [...selected, pkg.name]
-          .map((each) => `--package ${shellQuote(each)}`)
-          .join(" ");
-        return `\`leaf page init ${flags} ${shellQuote(pageDir)}\``;
+        const flags = [...selected, pkg.name].flatMap((each) => ["--package", each]);
+        const init = ["leaf", "page", "init", ...flags, pageDir];
+        return `\`${init.map(shellQuote).join(" ")}\``;
       });
       return cmds.length > 0
         ? `${formatQuoted(name)} is not in this page's reference; add it with ${cmds.join(" or ")}`

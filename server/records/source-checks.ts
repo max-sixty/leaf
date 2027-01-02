@@ -14,7 +14,7 @@ import {
 } from "effect";
 import { RefusedError, localNowIso, toStructuredFinding } from "../platform/refusals";
 import { isRfc3339 } from "../platform/rfc3339";
-import { NO_BODY } from "../platform/util";
+import { NO_BODY, shellQuote } from "../platform/util";
 import {
   type AnchorCaptureError,
   captureAnchor,
@@ -1060,7 +1060,7 @@ export const loggedId = (
         ) {
           return `${held}; the agent resolved the thread at ${resolution.ts}, so no reply is owed`;
         }
-        return `${held}, and nothing is owed for it \u2014 \`leaf thread reply <page> ${value}\` replies to it`;
+        return `${held}, and nothing is owed for it \u2014 \`leaf thread reply <page> ${shellQuote(value)}\` replies to it`;
       }
       return `${held}, and its thread is owed a reply \u2014 ${answerCommand(owed, pageDir, mayReceive)} answers it`;
     }

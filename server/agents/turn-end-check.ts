@@ -87,7 +87,7 @@ import {
   Schema,
 } from "effect";
 import type { FileLock } from "../platform/file-lock";
-import { randomHex } from "../platform/util";
+import { randomHex, shellQuote } from "../platform/util";
 import { type StructuredFinding, errorMessage } from "../platform/refusals";
 import { withActivatedPage } from "../records/activation";
 import { workLists } from "../records/activity";
@@ -660,7 +660,7 @@ export const toldAskLine = (
   return (
     `From your last reply, Leaf's turn-end check asked the user "${title}" in Questions${put}:\n` +
     `${quoted}\n${noted}It is yours like any message you write: ${answer}; edit it, ask it another way, ` +
-    `or resolve its thread with \`leaf thread resolve ${pagePath} ${record.id}\` if it isn't theirs to decide.`
+    `or resolve its thread with \`leaf thread resolve ${shellQuote(pagePath)} ${shellQuote(record.id)}\` if it isn't theirs to decide.`
   );
 };
 

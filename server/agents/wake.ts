@@ -21,7 +21,7 @@ import {
   type FileLockError,
   type LockTimeoutError,
 } from "../platform/file-lock";
-import { providing, retryDelaySeconds } from "../platform/util";
+import { providing, retryDelaySeconds, shellQuote } from "../platform/util";
 import { Leases } from "../platform/leases";
 import { type RefusedError, errorMessage } from "../platform/refusals";
 import {
@@ -206,7 +206,7 @@ const deliveryWakeLine = (
   deliveryId: string,
 ): string => {
   const head =
-    `${pageDir} has new input — run \`leaf delivery read ${deliveryId}\` ` +
+    `${pageDir} has new input — run \`leaf delivery read ${shellQuote(deliveryId)}\` ` +
     "to read and acknowledge it.";
   const quoted = quotedInput(events, inputs);
   return quoted.length > 0 ? `${head} ${quoted}` : head;
@@ -407,16 +407,16 @@ export class Wake extends Context.Service<Wake, WakeService>()(
             harness !== null &&
             harnesses.specFor(harness.name).deliveryAck === "none"
           ) {
-            arrives = `which \`leaf page state ${pageDir}\` shows`;
+            arrives = `which \`leaf page state ${shellQuote(pageDir)}\` shows`;
           } else if (!reaches) {
-            arrives = `which \`leaf wait ${pageDir}\` hands you`;
+            arrives = `which \`leaf wait ${shellQuote(pageDir)}\` hands you`;
           } else if (
             reopens ||
             (holder !== null &&
               holder.session !== null &&
               unansweredWake(holder.session, state, live) !== undefined)
           ) {
-            arrives += `; if it didn't, \`leaf wait ${pageDir}\` hands it to you`;
+            arrives += `; if it didn't, \`leaf wait ${shellQuote(pageDir)}\` hands it to you`;
           }
 
           let line = `${pageDir} has new input, ${arrives}.`;

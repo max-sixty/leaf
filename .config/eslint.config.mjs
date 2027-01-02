@@ -1396,6 +1396,19 @@ export default [
     },
   },
   {
+    files: [
+      "{server,hooks,packages,browser,sidecars,worker,libraries}/**/*.{js,mjs,ts}",
+    ],
+    ignores: [
+      "**/*.test.ts",
+      "**/vendor/**",
+      // Its commands hold only the ids a harness mints, which need no quoting.
+      "packages/fleet/scripts/end.ts",
+    ],
+    plugins: { architecture: architecturePlugin },
+    rules: { "architecture/quoted-commands": "error" },
+  },
+  {
     files: ["**/*.{js,mjs,cjs,ts}"],
     rules: {
       "array-callback-return": ["error", { allowImplicit: true }],

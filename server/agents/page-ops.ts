@@ -15,7 +15,7 @@ import {
 import { type CommandObservationSummary } from "../platform/cli-presenter";
 import { noteFindings } from "../platform/command-result";
 import { FileLock } from "../platform/file-lock";
-import { getOrInsert, randomHex } from "../platform/util";
+import { getOrInsert, randomHex, shellQuote } from "../platform/util";
 import {
   RefusedError,
   type StructuredFinding,
@@ -180,28 +180,28 @@ export const agentFindings = {
     makeStructuredFinding(
       "server-down",
       "warning",
-      `${page}: server is not running; restart it with \`leaf server start ${page}\``,
+      `${page}: server is not running; restart it with \`leaf server start ${shellQuote(page)}\``,
       { page },
     ),
   notTakenUp: (page: string, error: string): StructuredFinding =>
     makeStructuredFinding(
       "not-taken-up",
       "warning",
-      `${page}: this session held the page before and couldn't take it up again: ${error}. \`leaf server start ${page}\` serves and holds it`,
+      `${page}: this session held the page before and couldn't take it up again: ${error}. \`leaf server start ${shellQuote(page)}\` serves and holds it`,
       { page, error },
     ),
   notOwned: (pages: ReadonlyArray<string>): StructuredFinding =>
     makeStructuredFinding(
       "not-owned",
       "warning",
-      `not watching ${pages.join(", ")}: this session doesn't hold ${pages.length === 1 ? "it" : "them"}; \`leaf page claim ${pages.length === 1 ? pages[0] : "<page>"}\` takes ${pages.length === 1 ? "it" : "one"}`,
+      `not watching ${pages.join(", ")}: this session doesn't hold ${pages.length === 1 ? "it" : "them"}; \`leaf page claim ${pages.length === 1 ? shellQuote(pages[0]!) : "<page>"}\` takes ${pages.length === 1 ? "it" : "one"}`,
       { pages },
     ),
   heldForSession: (page: string, holder: string): StructuredFinding =>
     makeStructuredFinding(
       "held-for-a-session",
       "warning",
-      `not watching ${page}: ${holder} holds it, and this command runs outside any agent session; \`leaf page claim ${page}\` in one takes it over`,
+      `not watching ${page}: ${holder} holds it, and this command runs outside any agent session; \`leaf page claim ${shellQuote(page)}\` in one takes it over`,
       { page, holder },
     ),
   nothingToWatch: (page: string | null): StructuredFinding =>
@@ -269,14 +269,14 @@ export const agentFindings = {
     makeStructuredFinding(
       "unchecked-part",
       "warning",
-      `nothing has drawn #${element} as the page now stands, so Leaf didn't check part ${formatQuoted(part)}; \`leaf page state <page> ${element}\` draws it and lists its parts`,
+      `nothing has drawn #${element} as the page now stands, so Leaf didn't check part ${formatQuoted(part)}; \`leaf page state <page> ${shellQuote(element)}\` draws it and lists its parts`,
       { element, part },
     ),
   undrawnItems: (element: string): StructuredFinding =>
     makeStructuredFinding(
       "undrawn-items",
       "warning",
-      `nothing has drawn #${element} as the page now stands; \`leaf page check <page> --render\` draws it, and then \`leaf page state <page> ${element}\` lists any items of its data that --part takes`,
+      `nothing has drawn #${element} as the page now stands; \`leaf page check <page> --render\` draws it, and then \`leaf page state <page> ${shellQuote(element)}\` lists any items of its data that --part takes`,
       { element },
     ),
   partOnWhole: (
@@ -302,7 +302,7 @@ export const agentFindings = {
     makeStructuredFinding(
       "open-own-task",
       "warning",
-      `your task ${formatQuoted(title)} is still open, since a reply ends no task; \`leaf task status ${page} ${task} done --text "<where the result is>"\` ends it`,
+      `your task ${formatQuoted(title)} is still open, since a reply ends no task; \`leaf task status ${shellQuote(page)} ${shellQuote(task)} done --text "<where the result is>"\` ends it`,
       { page, task, title },
     ),
   // Which to hold is the rule that a delivery's `questions` carry
@@ -448,7 +448,7 @@ export const agentFindings = {
         ]
           .filter((part) => part.length > 0)
           .join(", ") +
-        ` still on it; run \`leaf page claim ${v.page}\` to take it back`,
+        ` still on it; run \`leaf page claim ${shellQuote(v.page)}\` to take it back`,
       v,
     ),
   reviveRefused: (page: string, error: string): StructuredFinding =>
@@ -498,7 +498,7 @@ export const agentFindings = {
     makeStructuredFinding(
       "server-stays-down",
       "warning",
-      `${page}'s server stays down; \`leaf server start ${page}\` serves it again.`,
+      `${page}'s server stays down; \`leaf server start ${shellQuote(page)}\` serves it again.`,
       { page },
     ),
   deliveryPartlyAcknowledged: (delivery: string, refusal: string): StructuredFinding =>
@@ -1032,7 +1032,7 @@ export const capturePageAnchor = Effect.fn("pageOps.capturePageAnchor")(function
     return yield* unanchorable(
       drawn === undefined
         ? agentFindings.undrawnItems(element!).text
-        : `#${element} drew no part or item ${formatQuoted(part!)} when the page was last drawn; \`leaf page state <page> ${element}\` lists what it drew`,
+        : `#${element} drew no part or item ${formatQuoted(part!)} when the page was last drawn; \`leaf page state <page> ${shellQuote(element!)}\` lists what it drew`,
     );
   }
   const findings: Array<StructuredFinding> = [];
@@ -1357,7 +1357,7 @@ export const formatOwnTaskChoices = (
   return (
     `Leaf sees no work of yours going on for ${tasks.length} waiting ` +
     `task${tasks.length !== 1 ? "s" : ""}: ${named}. Set each with ` +
-    `\`leaf task status ${pageDir} <id> ...\`: ` +
+    `\`leaf task status ${shellQuote(pageDir)} <id> ...\`: ` +
     '`running --text "<what you are doing>"` if you go on with it; ' +
     '`on_hold --text "<what it waits on>"` if it waits on anything else; `later` to defer it; ' +
     'or `done|dropped --text "<detail>"` to end it'

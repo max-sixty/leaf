@@ -18,6 +18,7 @@ import {
   Result,
   Schema,
 } from "effect";
+import { shellQuote } from "../platform/util";
 import { isExecutableScript } from "../../browser/runtime/shared/script-kind";
 import { fsyncDirectories, systemErrorMessage } from "../platform/fs-ops";
 import {
@@ -173,7 +174,7 @@ export const requireRevision = Effect.fn("revisions.requireRevision")(function* 
   return yield* new RefusedError({
     reason:
       `${pageDir} has no live revision yet: its index.html is missing or has an error, ` +
-      `which \`leaf page state ${pageDir}\` prints as \`source.error\``,
+      `which \`leaf page state ${shellQuote(pageDir)}\` prints as \`source.error\``,
   });
 });
 
@@ -318,16 +319,16 @@ export const pageUnreadable = Effect.fn("revisions.pageUnreadable")(function* (
       "whatever pick the page shows, until you retire it " +
       "(`references/authoring-questions.md`). Start no thread for one they " +
       `resolved. Move ${pageDir} to an unused name, which ends its server. Run ` +
-      `\`leaf page init ${pageDir}\` and write the page there, ` +
+      `\`leaf page init ${shellQuote(pageDir)}\` and write the page there, ` +
       draftsStep +
-      `run \`leaf server start ${pageDir} --port PORT\`, with the port in the old ` +
+      `run \`leaf server start ${shellQuote(pageDir)} --port PORT\`, with the port in the old ` +
       "`service.json`, and check that `leaf page state` lists under " +
       "`questions` only what is still open.";
   }
   return yield* new RefusedError({
     reason:
       `Leaf can't read the page: ${reason}. ` +
-      `\`leaf page events ${pageDir}\` still prints its log. ${repair}`,
+      `\`leaf page events ${shellQuote(pageDir)}\` still prints its log. ${repair}`,
   });
 });
 

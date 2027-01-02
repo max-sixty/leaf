@@ -9,7 +9,7 @@ import { DateTime, Duration, Option, Predicate, type Types } from "effect";
 import { isReactionChip } from "../../browser/runtime/shared/thread-readings";
 import { isTask, rowList, waitsOnStep } from "../../browser/runtime/shared/work-status";
 import { parseRfc3339DateTime } from "../platform/rfc3339";
-import { getOrInsert } from "../platform/util";
+import { getOrInsert, shellQuote } from "../platform/util";
 import type { SourceReading } from "../source/reading";
 import { EMPTY_COMPOSED_REGISTRY } from "../source/registry";
 import { type EventRecord, type FoldedMessage, acknowledged } from "./events";
@@ -195,13 +195,14 @@ const replyCommand = (
   pageDir: string,
   mayReceive: boolean,
 ): string => {
-  if (answer.ref !== undefined) return `\`leaf thread reply ${answer.ref}\``;
+  if (answer.ref !== undefined)
+    return `\`leaf thread reply ${shellQuote(answer.ref)}\``;
   const claim = mayReceive
     ? ""
-    : ` (\`leaf page claim ${pageDir}\` first, since this session does not hold the page)`;
+    : ` (\`leaf page claim ${shellQuote(pageDir)}\` first, since this session does not hold the page)`;
   return (
     "`leaf thread reply <answer.ref>` with the `answer.ref` that " +
-    `\`leaf wait ${pageDir}\` delivers for ${answer.responds}${claim}`
+    `\`leaf wait ${shellQuote(pageDir)}\` delivers for ${answer.responds}${claim}`
   );
 };
 
@@ -212,7 +213,7 @@ export const answerCommand = (
 ): string =>
   answer.kind === "reply"
     ? replyCommand(answer, pageDir, mayReceive)
-    : `\`leaf task status ${pageDir} ${answer.action} done\``;
+    : `\`leaf task status ${shellQuote(pageDir)} ${shellQuote(answer.action)} done\``;
 
 export const startHolds = (
   start: Readonly<{ readonly ts: string; readonly turn?: string | null }>,

@@ -356,7 +356,7 @@ export class Claims extends Context.Service<Claims, ClaimsService>()(
           reason:
             `${pageDir} is held by session ${current.claim.id}, and only that session serves it or changes ` +
             "its layer. Work on the page through that session, or take it over first by " +
-            `running \`leaf page claim ${pageDir}\` in an agent session`,
+            `running \`leaf page claim ${shellQuote(pageDir)}\` in an agent session`,
         });
       });
 

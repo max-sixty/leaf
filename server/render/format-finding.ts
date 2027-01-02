@@ -4,6 +4,7 @@
  * imports so Node Playwright tests can load it directly.
  */
 import { Predicate } from "effect";
+import { shellQuote } from "../platform/util";
 import { excerptWords } from "../../browser/runtime/lib/text-format";
 import type { ServedAnchor } from "../../browser/types/contract";
 import {
@@ -342,7 +343,7 @@ const SPECS: Readonly<Record<string, RenderFindingSpec>> = {
     const drew = strList(v, "drew");
     const element = str(v, "element");
     const thread = str(v, "thread");
-    const move = `Move the thread with \`leaf thread reply PAGE ${thread} --element ${element}`;
+    const move = `Move the thread with \`leaf thread reply PAGE ${shellQuote(thread)} --element ${shellQuote(element)}`;
     return (
       `open thread ${thread} stands on part ${formatQuoted(str(v, "part"))} of` +
       ` #${element}, which the visual didn't draw, so the page shows no marker for it; ` +
@@ -361,7 +362,7 @@ const SPECS: Readonly<Record<string, RenderFindingSpec>> = {
       ` ${was}. That label is now on part ${str(v, "to")}, and ${str(v, "part")} is` +
       ` ${formatQuoted(str(v, "now"))}. Is the comment about ${str(v, "part")}, where it` +
       ` still stands, or about ${was}? If it is about ${was}, move it with` +
-      ` \`leaf thread reply PAGE ${thread} --element ${element} --part ${str(v, "to")}` +
+      ` \`leaf thread reply PAGE ${shellQuote(thread)} --element ${shellQuote(element)} --part ${shellQuote(str(v, "to"))}` +
       " --text TEXT`"
     );
   }),

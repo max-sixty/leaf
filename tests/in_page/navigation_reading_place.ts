@@ -493,8 +493,8 @@ export async function renameDuringNavigation(): Promise<void> {
   await slow.finished.catch(() => {});
 }
 
-/** Start a push navigation that never ends, then, in a later task, reload at the
- *  page's address marked as revision `revision`, as a revision's reload does. */
+/** Start a push navigation that never ends, then, in a later task, reload as Leaf does
+ *  for a revision. */
 export function reloadDuringNavigation(): void {
   navigation.addEventListener("navigate", (event) => {
     if (event.navigationType === "push")

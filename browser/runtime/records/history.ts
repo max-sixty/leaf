@@ -835,9 +835,11 @@ export class History extends Context.Service<History, HistoryService>()(
             : null;
         const restoration = beginRestoration(record, 0);
         // Just after `load`, Chromium puts the page back at the offset the entry saved,
-        // whatever has changed above it, so it leaves alone a page the record has placed by
-        // then. The mode lasts for that moment only, since an entry added later takes it on
-        // and may have no record.
+        // whatever has changed above it, and the record may have placed the page by then.
+        // So every arrival with a record, by a reload or a step from another document, turns
+        // that restoration off for the one moment. An entry added while it was off would keep
+        // it off, and Firefox would put a later return to one with no record at the top (the
+        // header's "Rejected").
         if (record && document.readyState !== "complete")
           addEventListener(
             "load",

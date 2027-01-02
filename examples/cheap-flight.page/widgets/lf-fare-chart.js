@@ -36,6 +36,7 @@ const plotOf = (flights) => {
   const most = dearest + spread * 0.25;
   const step = [25, 50, 100, 250].find((each) => (most - least) / each <= 4) ?? 500;
   return {
+    opens,
     across: (at) => part(at, opens, closes),
     up: (fare) => part(fare, least, most),
     hours: marks(opens, closes, 180),
@@ -72,7 +73,7 @@ const FareChart = Html.component({
     if (!plans) return renderHost(h, (root) => root.children());
 
     const flight = picked(plans, choice);
-    const { across, up, hours, fares } = plotOf(plans.flights);
+    const { opens, across, up, hours, fares } = plotOf(plans.flights);
     const served = minutes(plans.firstTrain.reaches) + plans.airportBy;
     return renderHost(h, (root) =>
       root.children(
@@ -91,11 +92,12 @@ const FareChart = Html.component({
               .style({ left: across(at) })
               .children(at === 720 ? "noon" : clock(at).replace(":00", "")),
           ),
-          h.span
-            .key("unserved")
-            .class("unserved")
-            .style({ width: across(served) })
-            .children("No train in time"),
+          served > opens &&
+            h.span
+              .key("unserved")
+              .class("unserved")
+              .style({ width: across(served) })
+              .children("No train in time"),
           plans.flights.map((each) =>
             itemMarks(h.button, each.id, origin, {
               label: `Ticket for the ${each.name}`,

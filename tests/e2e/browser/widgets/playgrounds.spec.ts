@@ -6803,12 +6803,18 @@ for (const controls of ["", ' controls="top"', ' controls="rail"']) {
       const line = page.locator("#design > .lf-settled");
       await expect(line).toHaveText("Settled: Summary rows");
       await expect(build).toBeHidden();
-      await expect(page.locator("#preview")).toHaveCSS("opacity", "0");
+      expect((await boxOf(page.locator("#preview"))).height).toBe(0);
       await expect(page.locator("#design-q")).toBeFocused();
       expect(Math.abs((await boxOf(above)).y - before)).toBeLessThanOrEqual(1);
       const row = await boxOf(line);
       const { y } = await boxOf(page.locator("#result"));
       expect(y - row.y - row.height).toBeLessThan(40);
+      // Nor does a phone's stacked layout keep its height under the line.
+      await resized(page, 390, 844);
+      const narrow = await boxOf(line);
+      const under = (await boxOf(page.locator("#result"))).y;
+      expect(under - narrow.y - narrow.height).toBeLessThan(40);
+      await resized(page, 1200, 900);
 
       // A link into the fold opens it, and so does its line, and the user can send another.
       await page.evaluate(() => (location.hash = "#preview"));
@@ -6825,7 +6831,7 @@ for (const controls of ["", ' controls="top"', ' controls="rail"']) {
   );
 }
 
-test("a playground settled over words the user has yet to send stands open on them", async ({
+test("a playground settled over words the user has yet to send stays open until they fold it", async ({
   page,
   serve,
 }) => {
@@ -6837,15 +6843,47 @@ test("a playground settled over words the user has yet to send stands open on th
   const served = await serve(version());
   await openPage(page, served.baseUrl);
   const box = page.getByRole("textbox", { name: "Material" });
+  await box.fill("Copper");
+  await sending(page, "the material", () => page.locator(SUBMIT).click());
   await box.click();
-  await page.keyboard.type("Copper");
+  await page.keyboard.press("End");
+  await page.keyboard.type(" roof");
   await page.locator("#h").click();
   await served.publish(2, version(" settled"), "Settled it");
   await waitForRevision(page, 2);
-  await expect(box).toBeVisible();
+  const line = page.locator("#roof > .lf-settled");
+  await expect(line).toHaveAttribute("aria-expanded", "true");
+
+  // Taking the words out again leaves what was sent, and the field they are in.
+  await box.click();
+  await page.keyboard.press("End");
+  for (const _ of " roof") await page.keyboard.press("Backspace");
   await expect(box).toHaveValue("Copper");
-  await expect(page.locator("#roof > .lf-settled")).toHaveAttribute(
-    "aria-expanded",
-    "true",
+  await page.keyboard.type(" tiles");
+  await expect(box).toHaveValue("Copper tiles");
+  await expect(box).toBeFocused();
+
+  await line.click();
+  await expect(box).toBeHidden();
+  await expect(line).toHaveText("Settled: material: Copper");
+});
+
+test("a settled playground names its answer in the page's words", async ({
+  page,
+  serve,
+}) => {
+  const version = (settled = "") =>
+    leafPage(
+      "Rooms",
+      `<h1>Rooms</h1><lf-playground id="room" label="Which room?"${settled}><form><label><input type="radio" name="room" value="b"> Sea view <small>£140</small></label><button name="act" value="b">Book it</button></form></lf-playground>`,
+    );
+  const served = await serve(version());
+  await openPage(page, served.baseUrl);
+  await page.getByLabel("Sea view").check();
+  await sending(page, "the room", () => page.locator(SUBMIT).click());
+  await served.publish(2, version(" settled"), "Booked it");
+  await waitForRevision(page, 2);
+  await expect(page.locator("#room > .lf-settled")).toHaveText(
+    "Settled: Book it · Sea view",
   );
 });

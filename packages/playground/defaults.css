@@ -6,8 +6,7 @@ lf-playground {
   accent-color: var(--lf-accent);
 }
 
-/* Settled, it folds to one line (`SettledRow`). What is folded leaves the page's layout,
- * and draws none of the edges or ground a `hidden="until-found"` box still has. */
+/* Settled, it folds to one line (`SettledRow`), and draws no box round it. */
 lf-playground[settled] > [part~="settled"] {
   grid-column: 1 / -1;
   margin: 0;
@@ -19,15 +18,10 @@ lf-playground[settled] > [part~="settled"] {
     white-space: nowrap;
   }
 }
-lf-playground[settled]:has(> [part~="settled"]:not([part~="open"])) {
-  border-color: transparent;
-  background: none;
-}
-lf-playground[settled] > [hidden="until-found"] {
-  display: block !important;
-  position: absolute !important;
-  opacity: 0 !important;
-  pointer-events: none !important;
+@media screen {
+  lf-playground[settled]:has(> [part~="settled"]:not([part~="open"])) {
+    display: contents !important;
+  }
 }
 
 /* Weighs nothing, so a button that sticks in reach still does. */

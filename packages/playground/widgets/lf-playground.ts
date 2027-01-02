@@ -1475,6 +1475,12 @@ const sentIn = (state: Props["state"]): Values | null => {
   return isRecord(values) ? values : null;
 };
 
+const saidIn = (state: Props["state"]) =>
+  (state?.choose?.detail &&
+    "says" in state.choose.detail &&
+    state.choose.detail.says) ||
+  {};
+
 // ---------- messages & model ----------
 
 // The option whose ⓘ the user aims at, and its setting, by the keys of the author's nodes,
@@ -1742,6 +1748,17 @@ function submissionState(
 const sending = ({ fields }: Model): Values =>
   valuesOf(fields.filter(({ sent, disabled }) => sent && !disabled));
 
+const hasUnsentWords = ({ state }: Props, { fields, mine }: Model) => {
+  const sent = sentIn(state);
+  return fields.some(
+    ({ name, kind, sent: sends, start, value }) =>
+      sends &&
+      (kind === "text" || kind === "texts") &&
+      name in mine &&
+      !same(value, sent?.[name] ?? start),
+  );
+};
+
 const settled = ({ attrs }: Props) => Object.hasOwn(attrs, "settled");
 
 // ---------- Playground component ----------
@@ -1999,7 +2016,7 @@ export const Playground = Html.component({
     Submitted: ($, { button: at, entered, spoken }) => {
       const { props, model } = $;
       if (!props.state?.choose?.available) return $;
-      const { submits } = partsOf(props);
+      const { submits, picks } = partsOf(props);
       const { sent, sender, matchesSubmitted } = submissionState(props, model, submits);
       // Enter in a field sends the answer the user gave again.
       const button = (entered && sender) || submits[at]!;
@@ -2025,7 +2042,7 @@ export const Playground = Html.component({
             }),
             ...(Object.keys(says).length && { says }),
           },
-          summary: answerIn(values, says) || said,
+          summary: answerIn(values, says, picks) || said,
         }),
       );
     },
@@ -2050,6 +2067,14 @@ export const Playground = Html.component({
       () => Stream.make(Message.ReadLog()),
     ),
     !props.readonly && model.unsent && leaving,
+    // It opens for words the user has yet to send, and then stays open until they fold it,
+    // as where they take those words out again.
+    settled(props) &&
+      model.open === null &&
+      hasUnsentWords(props, model) &&
+      Subscription.make("PlaygroundUnsentWords", [], () =>
+        Stream.make(Message.Opened({ open: true })),
+      ),
   ],
   view: (h, model) => {
     const { props } = h;
@@ -2078,15 +2103,7 @@ export const Playground = Html.component({
     const marked = sent !== null && (matchesSubmitted || !settled(props));
     const delivered = Boolean(choose?.delivered);
     const folds = settled(props) && submits.length > 0;
-    // Words the user typed and has yet to send keep it open until they fold it.
-    const typed = model.fields.some(
-      ({ name, kind, sent: sends, start, value }) =>
-        sends &&
-        (kind === "text" || kind === "texts") &&
-        name in model.mine &&
-        !same(value, sent?.[name] ?? start),
-    );
-    const folded = folds && !(model.open ?? typed);
+    const folded = folds && !(model.open ?? hasUnsentWords(props, model));
     const sentAttrs = (on: boolean) => ({
       "data-lf-playground-sent": on ? "" : undefined,
       "data-lf-playground-delivered": on && delivered ? "" : undefined,
@@ -2481,7 +2498,9 @@ export const Playground = Html.component({
                 folds &&
                   SettledRow(h, {
                     open: !folded,
-                    names: answerNames(sent ?? {}, picks),
+                    names: [answerIn(sent ?? {}, saidIn(props.state), picks)].filter(
+                      Boolean,
+                    ),
                     changes: 0,
                     controls: children.flatMap((node) =>
                       typeof node !== "string" && node.attrs.id ? [node.attrs.id] : [],
@@ -2510,24 +2529,22 @@ export const Playground = Html.component({
   },
 });
 
-/** What was sent, for the line a settled playground folds to: the picked option's name, as
- *  its label reads without the `<small>` words, or a field's name and value. */
-const answerNames = (
+/** An answer in the page's own words: those sent with it, then each field, a radio's by the
+ *  name of the option picked. */
+const answerIn = (
   values: Values,
+  says: Readonly<Record<string, string>>,
   picks: ReadonlyMap<SourceElement, SourceElement>,
-): string[] =>
-  Object.entries(values).flatMap(([name, item]) => {
-    const [label] =
-      [...picks].find(([, { attrs }]) => attrs.name === name && attrs.value === item) ??
-      [];
-    const title = label && optionName(label);
-    return title ? [title] : words(item) ? [`${name}: ${words(item, ", ")}`] : [];
-  });
-
-const answerIn = (values: Values, says: Readonly<Record<string, string>>) => {
+) => {
   const rest = Object.entries(values)
     .filter(([name, item]) => !(name in says) && words(item))
-    .map(([name, item]) => `${name}: ${words(item, ", ")}`);
+    .map(([name, item]) => {
+      const [label] =
+        [...picks].find(
+          ([, { attrs }]) => attrs.name === name && attrs.value === item,
+        ) ?? [];
+      return (label && optionName(label)) || `${name}: ${words(item, ", ")}`;
+    });
   return [...Object.values(says).map((said) => words(said)), rest.join(", ")]
     .filter(Boolean)
     .join(" · ");

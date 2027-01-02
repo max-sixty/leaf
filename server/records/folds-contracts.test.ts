@@ -11,7 +11,6 @@ import type { PagePresence } from "../agents/presence";
 import { buildServedReading } from "../serving/served-page";
 import type { ServedReading, ServedDelta, ServedThread } from "../serving/served-state";
 import { REMEMBERED, makeDeltaStore } from "../serving/delta";
-import type { ServedChange } from "../serving/served-state";
 import { type StoredData, dataVersion, valueRevision } from "../source/data";
 import { parseSourceDocument } from "../source/html";
 import { createSourceReading } from "../source/reading";
@@ -879,7 +878,7 @@ describe("served-state tail patches and per-page memory isolation", () => {
             ),
             (tail) =>
               new Map(
-                (tail.patch as ReadonlyArray<ServedChange>).map((op) => [
+                tail.patch.map((op) => [
                   op.at.join("."),
                   "value" in op ? op.value : undefined,
                 ]),

@@ -394,11 +394,8 @@ export const serveMedia = Effect.fn("assets.serveMedia")(function* (
     Effect.catchIf(isAbsentError, () => Effect.undefined),
   );
   if (resolved !== undefined && isWithinDir(resolved, ctx.source.pageDir)) {
-    const info = yield* statIfExists(resolved);
-    if (info?.type === "File") {
-      const mime = resourceType(pathName);
-      return yield* diskFileResponse(resolved, mime, mediaPolicyHeaders(mime));
-    }
+    const mime = resourceType(pathName);
+    return yield* diskFileResponse(resolved, mime, mediaPolicyHeaders(mime));
   }
   return yield* notFound;
 });

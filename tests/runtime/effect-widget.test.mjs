@@ -2934,7 +2934,7 @@ const Listed = Html.component({
     ),
 });
 
-test("an answer keeps its digit as others come and go, and one that arrives takes the first digit no other has", async () => {
+test("an answer keeps its digit as others come and go, and one that arrives takes a digit no other has", async () => {
   const tag = registerWidget(`lf-listed-${++tags}`, Listed);
   const id = `listed-${tags}`;
   const digits = () =>

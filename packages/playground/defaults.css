@@ -280,6 +280,9 @@ lf-playground[controls] {
   }
   & > :not(form) {
     isolation: isolate;
+  }
+  & > form ~ form,
+  & > :not(form) {
     --lf-top: calc(var(--lf-playground-top, 0px) + var(--lf-playground-deck, 0px));
   }
   & > form {
@@ -951,6 +954,7 @@ lf-playground[controls="rail"] {
     }
     & > form ~ form {
       grid-area: 1 / 1 / auto / -1;
+      --lf-top: var(--lf-playground-top);
       margin-block-end: var(--lf-sp-3);
     }
     & > :not(form, [data-lf-gen]) ~ :not(form, [data-lf-gen]) {
@@ -1011,6 +1015,7 @@ lf-playground[controls="rail"] {
           0 0 0 1px var(--lf-rule),
           var(--lf-raise-2);
       }
+      & > form ~ form,
       & > :not(form) {
         --lf-top: var(--lf-playground-top);
         --lf-bottom: var(--lf-playground-deck, 0px);

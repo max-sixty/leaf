@@ -34,11 +34,12 @@ stdin.
 
 To show only what a round of work changed, keep the version the user saw before you change
 the code. Run from the repository, `--snapshot` prints an id for its files as they stand,
-committed or not, new ones included, and `--since` compares them with it:
+committed or not, new ones included. Take one before the work and one after, and give the
+script both:
 
 ```bash
 leaf package run diff patch_manifest.ts --snapshot
-leaf package run diff patch_manifest.ts --since <id> | leaf data set <page> round-2 --contract unified-diff
+leaf package run diff patch_manifest.ts <before> <after> | leaf data set <page> round-2 --contract unified-diff
 ```
 
 Rerun the pipeline to refresh the open page. A widget shows its source's current value in

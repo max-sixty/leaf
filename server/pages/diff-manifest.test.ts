@@ -83,7 +83,8 @@ describe("packages/diff/scripts/patch_manifest.ts", () => {
             }),
           );
         const since = (id: string) =>
-          script("--since", id).pipe(
+          script("--snapshot").pipe(
+            Effect.flatMap((now) => script(id, now)),
             Effect.map((out) =>
               (JSON.parse(out) as PatchManifest).files.map((file) => [
                 file.path,
@@ -120,10 +121,6 @@ describe("packages/diff/scripts/patch_manifest.ts", () => {
           ["added.py", ["-new", "+newer"]],
         ]);
         assert.strictEqual(yield* git(repo, "status", "--porcelain"), status);
-
-        const empty = yield* runScript(["--since", ""], { cwd: repo });
-        assert.strictEqual(empty.exitCode, 1);
-        assert.include(empty.stderr, "--since needs the id");
       }).pipe(Effect.provide(BunServices.layer)),
   );
 

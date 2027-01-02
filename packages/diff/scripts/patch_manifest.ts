@@ -7,11 +7,11 @@
  *     leaf package run diff patch_manifest.ts main... | leaf data set PAGE SOURCE --contract unified-diff
  *     gh pr diff 123 | leaf package run diff patch_manifest.ts | leaf data set PAGE SOURCE --contract unified-diff
  *
- * To show what a round of work changed, keep the working tree as it stands before the
- * round, and compare with it after. `snapshot` says what one holds.
+ * To show what a round of work changed, take a snapshot of the working tree before it and
+ * one after, and give both ids. `snapshot` says what one holds.
  *
  *     leaf package run diff patch_manifest.ts --snapshot
- *     leaf package run diff patch_manifest.ts --since ID | leaf data set PAGE SOURCE --contract unified-diff
+ *     leaf package run diff patch_manifest.ts BEFORE AFTER | leaf data set PAGE SOURCE --contract unified-diff
  *
  * It runs Git itself because a user's settings change what `git diff` prints, a pipe
  * included: `diff.external` (difftastic) prints no patch, `color.ui=always` colors its
@@ -269,20 +269,12 @@ function snapshot(): string | undefined {
   }
 }
 
-async function main(given: readonly string[]): Promise<number> {
-  let args = given;
-  if (given[0] === "--snapshot" || given[0] === "--since") {
-    if (given[0] === "--since" && !given[1]) {
-      console.error("patch_manifest: --since needs the id that --snapshot printed");
-      return 1;
-    }
-    const now = snapshot();
-    if (now === undefined) return 1;
-    if (given[0] === "--snapshot") {
-      console.log(now);
-      return 0;
-    }
-    args = [given[1]!, now];
+async function main(args: readonly string[]): Promise<number> {
+  if (args[0] === "--snapshot") {
+    const id = snapshot();
+    if (id === undefined) return 1;
+    console.log(id);
+    return 0;
   }
   let source: Uint8Array;
   if (args.length) {

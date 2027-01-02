@@ -25,12 +25,12 @@ put this in a `<main>` with no Layout class, with your slides:
     <p>Half of the week's late parcels arrive before noon on Monday.</p>
     <aside>Ask who has waited in on a Monday.</aside>
   </section>
-  <section id="slide-ask" hidden="until-found">…</section>
+  <section id="slide-ask" inert>…</section>
 </div>
 ```
 
 - **Each slide** is a `<section>` with an `id`, which you keep when you move or reword
-  it. Every one but the first is `hidden="until-found"`. Its design is yours: style
+  it. Every one but the first is `inert`, which the script turns into the slide shown. Its design is yours: style
   sections in CSS of your own as boxes of 1280 by 720 pixels, with body text of 28px or
   more.
 - **Everything has to fit its box**, since full screen and paper cut off the rest. So

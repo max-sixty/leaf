@@ -22,6 +22,7 @@
     box-sizing: border-box;
     /* The margins of what it holds stay in it, and no sheet of paper cuts it. */
     contain: layout;
+    font-family: var(--lf-sans);
     background: var(--lf-paper);
   }
 }
@@ -38,7 +39,15 @@
 }
 @media screen {
   #talk > section {
+    inline-size: 100cqi;
     outline: 1px solid var(--lf-rule);
+
+    /* Laid out for its chart to draw, and not yet hidden (slides.js). */
+    &[inert] {
+      position: fixed;
+      inset: 0 auto auto 0;
+      visibility: hidden;
+    }
   }
   @container (width >= 40rem) {
     #talk > section {

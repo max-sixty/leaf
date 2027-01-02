@@ -1,8 +1,9 @@
 // A talk's slides, one at a time: slides.md says what markup this expects.
-import { Focus } from "/runtime/leaf.js";
+import { afterPresentation, Focus } from "/runtime/leaf.js";
 
 const talk = () => document.getElementById("talk");
 let order = [];
+let laid = new Set();
 let shown = sessionStorage.getItem("talk-slide");
 
 function draw() {
@@ -14,12 +15,29 @@ function draw() {
       order.slice(order.indexOf(shown) + 1).find((id) => ids.includes(id)) ??
       ids.at(order.length ? -1 : 0);
   order = ids;
-  for (const slide of slides)
-    if (slide.id === shown) slide.removeAttribute("hidden");
+  for (const slide of slides) {
+    slide.toggleAttribute("inert", slide.id !== shown && !laid.has(slide.id));
+    if (slide.id === shown || !laid.has(slide.id)) slide.removeAttribute("hidden");
     else slide.setAttribute("hidden", "until-found");
+  }
   document.getElementById("talk-count").textContent =
     `${ids.indexOf(shown) + 1} of ${ids.length}`;
   sessionStorage.setItem("talk-slide", shown);
+  if (ids.some((id) => !laid.has(id))) layOut(ids);
+}
+// A chart draws once it has a box on screen, and would print blank from a slide that
+// never had one. So each slide is laid out, out of sight, until what it holds has drawn,
+// and hidden then.
+async function layOut(ids) {
+  const frame = () => new Promise(requestAnimationFrame);
+  await afterPresentation(async () => {
+    await frame();
+    do await frame();
+    while (talk().querySelector('[aria-busy="true"]'));
+  });
+  if (ids.every((id) => laid.has(id))) return;
+  laid = new Set(ids);
+  draw();
 }
 function step(by) {
   shown = order[order.indexOf(shown) + by] ?? shown;

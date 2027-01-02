@@ -2,7 +2,7 @@
  * window the page shows, where sticky boxes stand and how far a scroll carries what
  * they hold (`carried`), and the one conversion from viewport boxes to
  * document-positioned chrome. */
-import { under } from "../lib/composed-tree.js";
+import { isWithin } from "../lib/composed-tree.js";
 import {
   excludedByInert,
   renderedParent,
@@ -202,7 +202,7 @@ export const coverBoxes = (
   isElement(item) && nativeLayerHolding(item)
     ? []
     : [...covers].flatMap((cover) => {
-        if (item && under(item, cover.surface)) return [];
+        if (item && isWithin(item, cover.surface)) return [];
         const at = rest ? cover.rest() : cover.box();
         return at && hasArea(at) ? [at] : [];
       });
@@ -706,8 +706,8 @@ export function pastKept(
   };
   const x = wordsX(where);
   const own = (el: Element) =>
-    under(holder, el) ||
-    (where instanceof Range ? where.intersectsNode(el) : under(el, where));
+    isWithin(holder, el) ||
+    (where instanceof Range ? where.intersectsNode(el) : isWithin(el, where));
   let past = at;
   for (let depth = 4; depth === 4 || depth < Math.min(size, foot); depth *= 2)
     for (const el of elementsAt(x, past + inward * depth)) {
@@ -1001,9 +1001,14 @@ function drawnFrame(part: Element): Element | null {
 // the drawing's edge. An element with no shown part has none. A level or upright line's
 // box has no height or no width, and is a pixel there, since a clip leaves nothing of a
 // box without area (`clippedRect`).
-export const shownExtent = (el: Element) =>
+export const shownExtent = (el: Element) => extentOf(shownParts(el));
+// Where an element stands though it draws nothing, as a suggestion does once a decision
+// takes its words away. One that generates no box stands nowhere.
+export const emptyExtent = (el: Element) =>
+  extentOf(el.getClientRects().length ? [el] : []);
+const extentOf = (parts: readonly Element[]) =>
   union(
-    shownParts(el).map((part) => {
+    parts.map((part) => {
       const { x, y, width, height } = part.getBoundingClientRect();
       return new DOMRect(x, y, Math.max(width, 1), Math.max(height, 1));
     }),

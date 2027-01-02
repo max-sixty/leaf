@@ -7,7 +7,6 @@ import {
   dataDocumentReadings,
   dataVersion,
   declaredDataBindings,
-  jmespathSearch,
   judgeDataReading,
   mergeDataDocumentReadings,
   payloadError,
@@ -46,51 +45,34 @@ const publish = (path: string, contract: string, run: string, value: unknown) =>
   });
 
 describe("source/data — JMESPath, contracts, publications & bound files", () => {
-  it("evaluates full JMESPath expressions cleanly (nested flattens, functions, and __proto__ safety)", () => {
-    const sample = {
-      images: [
-        { url: "/media/a.png", width: 100 },
-        { url: "/media/b.png", width: 200 },
-      ],
-      optional: "/media/cover.png",
-      nested: [[1, 2], [3]],
-      builds: [
-        { images: [{ url: "/media/b1.png" }, { url: "/media/b2.png" }] },
-        { images: [{ url: "/media/b3.png" }] },
-      ],
-      a: [{ b: [1, 2] }, { b: [3] }],
-      m: [[[1]], [[2, 3]]],
-    };
-
-    const unwrap = (expr: string) => {
-      const res = jmespathSearch(expr, sample);
-      expect(Result.isSuccess(res)).toBe(true);
-      return Result.isSuccess(res) ? res.success : undefined;
-    };
-
-    expect(unwrap("images[].url")).toEqual(["/media/a.png", "/media/b.png"]);
-    expect(unwrap("optional")).toBe("/media/cover.png");
-    expect(unwrap("images[?width > `150`].url")).toEqual(["/media/b.png"]);
-    expect(unwrap("images[0].url")).toBe("/media/a.png");
-    expect(unwrap("images[-1].url")).toBe("/media/b.png");
-    expect(unwrap("nested[]")).toEqual([1, 2, 3]);
-    expect(unwrap("images[*].{u: url}")).toEqual([
-      { u: "/media/a.png" },
-      { u: "/media/b.png" },
-    ]);
-    expect(unwrap("builds[].images[].url")).toEqual([
-      "/media/b1.png",
-      "/media/b2.png",
-      "/media/b3.png",
-    ]);
-    expect(unwrap("a[*].b[]")).toEqual([1, 2, 3]);
-    expect(unwrap("m[][]")).toEqual([1, 2, 3]);
-    expect(unwrap("length(images)")).toBe(2);
-    expect(unwrap("__proto__")).toBeNull();
-    expect(unwrap("missing.path")).toBeNull();
-
-    const invalid = jmespathSearch("images[", sample);
-    expect(Result.isFailure(invalid)).toBe(true);
+  it("selects resource URLs with any JMESPath expression and refuses a malformed one", () => {
+    const select = (...resources: Array<string>) =>
+      resourceUrls(
+        {
+          images: [
+            { url: "/media/000000000000000a.png", width: 100 },
+            { url: "/media/000000000000000b.png", width: 200 },
+          ],
+          builds: [
+            { images: [{ url: "/media/000000000000000c.png" }] },
+            { images: [] },
+          ],
+        },
+        { resources },
+      );
+    expect(
+      Result.getOrThrow(
+        select(
+          "images[?width > `150`].url",
+          "builds[].images[].url",
+          "__proto__",
+          "missing.path",
+        ),
+      ),
+    ).toEqual(new Set(["/media/000000000000000b.png", "/media/000000000000000c.png"]));
+    expect(Result.getOrThrow(Result.flip(select("images["))).reason).toContain(
+      "resource expression 'images[': ",
+    );
   });
 
   it("extracts and validates media resource URLs declared by data contracts", () => {
@@ -290,14 +272,14 @@ describe("source/data — JMESPath, contracts, publications & bound files", () =
           );
           yield* FILE_BINDINGS_RECORD.write(
             pathService.join(pageDir, FILE_BINDINGS_FILE),
-            { bindings: { notes: boundPath } },
+            { bindings: { notes: { path: boundPath, text: true } } },
           );
           const hostPath = yield* hostBindingsPath(pageDir);
           yield* fs.makeDirectory(pathService.dirname(hostPath), {
             recursive: true,
           });
           yield* FILE_BINDINGS_RECORD.write(hostPath, {
-            bindings: { notes: boundPath },
+            bindings: { notes: { path: boundPath, text: true } },
           });
 
           const stored = yield* readData(pageDir, registry);

@@ -1,6 +1,8 @@
 Third-party licenses for codemirror
 
 ===== @codemirror/commands 6.11.2 (MIT) =====
+Source: https://code.haverbeke.berlin/codemirror/commands
+
 MIT License
 
 Copyright (C) 2018-2021 by Marijn Haverbeke <marijn@haverbeke.berlin> and others
@@ -24,6 +26,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ===== @codemirror/language 6.13.1 (MIT) =====
+Source: https://code.haverbeke.berlin/codemirror/language
+
 MIT License
 
 Copyright (C) 2018-2021 by Marijn Haverbeke <marijn@haverbeke.berlin> and others
@@ -47,6 +51,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ===== @codemirror/state 6.7.6 (MIT) =====
+Source: https://code.haverbeke.berlin/codemirror/state
+
 MIT License
 
 Copyright (C) 2018-2021 by Marijn Haverbeke <marijn@haverbeke.berlin> and others
@@ -70,6 +76,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ===== @codemirror/view 6.44.5 (MIT) =====
+Source: https://code.haverbeke.berlin/codemirror/view
+
 MIT License
 
 Copyright (C) 2018-2021 by Marijn Haverbeke <marijn@haverbeke.berlin> and others
@@ -93,6 +101,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ===== @lezer/common 1.5.7 (MIT) =====
+Source: https://code.haverbeke.berlin/lezer/common
+
 MIT License
 
 Copyright (C) 2018 by Marijn Haverbeke <marijn@haverbeke.berlin> and others
@@ -116,6 +126,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ===== @lezer/highlight 1.2.5 (MIT) =====
+Source: https://code.haverbeke.berlin/lezer/highlight
+
 MIT License
 
 Copyright (C) 2018 by Marijn Haverbeke <marijn@haverbeke.berlin> and others
@@ -139,6 +151,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ===== @marijn/find-cluster-break 1.0.4 (MIT) =====
+Source: https://code.haverbeke.berlin/marijn/find-cluster-break
+
 MIT License
 
 Copyright (C) 2024 by Marijn Haverbeke <marijn@haverbeke.berlin>
@@ -162,6 +176,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ===== style-mod 4.1.4 (MIT) =====
+Source: https://code.haverbeke.berlin/marijn/style-mod
+
 Copyright (C) 2018 by Marijn Haverbeke <marijn@haverbeke.berlin> and others
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -183,6 +199,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ===== w3c-keyname 2.2.8 (MIT) =====
+Source: https://github.com/marijnh/w3c-keyname
+
 Copyright (C) 2016 by Marijn Haverbeke <marijn@haverbeke.berlin> and others
 
 Permission is hereby granted, free of charge, to any person obtaining a copy

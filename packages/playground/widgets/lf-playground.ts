@@ -76,6 +76,7 @@ import { actionPress, buttonFace, type PressButton } from "/runtime/lib/controls
 import { contents, listenEvents, registered } from "/runtime/lib/effect-helpers.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import { cancelRender, nextFrame, sizeObserver } from "/runtime/lib/frame-pass.js";
+import { answerDigits } from "/runtime/lib/keys.js";
 import { actionSymbol, symbolSvg } from "/runtime/lib/symbols.js";
 import { renderInline } from "/runtime/lib/inline.js";
 import { declaresCustomProperty } from "/runtime/lib/css-property.js";
@@ -1198,6 +1199,13 @@ function check(host: HTMLElement) {
     if (ownIn(host, `[${SUBMIT_ATTR}][name="${CSS.escape(name)}"]`).length)
       wrong(`${name} names both a field and a submit button`);
   }
+  const unnamed = ownIn<HTMLButtonElement>(host, `[${SUBMIT_ATTR}]`).filter(
+    ({ name }) => !name,
+  );
+  if (unnamed.length > 1)
+    wrong(
+      `submit buttons ${unnamed.map(labelOn).join(" and ")} have no name, so the answer can't say which was pressed; give them one name, and each a value of its own`,
+    );
   for (const { name } of ownIn<Control>(host, 'input[type="file"][name]'))
     wrong(`field ${name} is a file, which a choice can't hold`);
   for (const slot of ownIn(host, "output[for]")) {
@@ -1460,10 +1468,14 @@ function partsOf({ children = [], attrs = {}, readonly, id }: Props): Parts {
   };
 }
 
-// An option draws itself where it holds any element but its radio button and its `<small>`.
+// An option draws itself where it holds any element but its radio button, its `<small>`, and
+// its name where that wears the recommendation's chip.
 const drawsItself = ({ children }: SourceElement) =>
   children.some(
-    (each) => typeof each !== "string" && !["input", "small"].includes(each.tag),
+    (each) =>
+      typeof each !== "string" &&
+      !["input", "small"].includes(each.tag) &&
+      !(each.attrs.class ?? "").split(/\s+/).includes("lf-recommended"),
   );
 
 /** The options of `setting`, a fieldset of radios or presets, with what each sets, as form
@@ -2491,19 +2503,23 @@ export const Playground = Html.component({
       !model.needs &&
       own.every(({ start }) => !words(start === false ? null : start).trim());
     const offered = submits.every(({ attrs }) => (attrs.name ? empty : !own.length));
-    const rows: RenderedRow<Msg>[] = submits.map((node, button): RenderedRow<Msg> => {
-      const { says = sourceText(node).trim(), shut = false } =
-        model.buttons[button] ?? {};
-      return {
-        id: button ? `playground.choose-${button + 1}` : "playground.choose",
-        ...(offered
-          ? { answer: true }
-          : { keys: button < 9 ? [String(button + 1)] : [] }),
-        title: says,
-        when: ready && !shut,
-        message: Message.PressedKey({ button }),
-      };
-    });
+    const titles = submits.map((node, button) => ({
+      title: model.buttons[button]?.says ?? sourceText(node).trim(),
+    }));
+    const digits = answerDigits(titles);
+    const rows: RenderedRow<Msg>[] = titles.map(
+      ({ title }, button): RenderedRow<Msg> => {
+        return {
+          id: button ? `playground.choose-${button + 1}` : "playground.choose",
+          ...(offered
+            ? { answer: true }
+            : { keys: digits[button] ? [digits[button]] : [] }),
+          title,
+          when: ready && !model.buttons[button]?.shut,
+          message: Message.PressedKey({ button }),
+        };
+      },
+    );
     if (submits.length)
       rows.push({
         id: "playground.reset",

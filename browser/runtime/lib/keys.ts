@@ -1,6 +1,6 @@
 /* Public keyboard and pointer predicates and vertical-list walk helpers for controls
    and widgets. Runtime-internal keyboard helpers live in `shared/keys.js`. */
-import type { Html } from "/vendor/effect-ui.js";
+import type { Html } from "/vendor/effect.js";
 import { walkStepRows } from "../shared/keys.js";
 import { latinDigits } from "../shared/latin-key.js";
 

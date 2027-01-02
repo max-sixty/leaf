@@ -767,7 +767,10 @@ test(
         const { anchor } = await lastComment(served);
         expect(anchor).toEqual({
           element: id,
-          shown: { excerpt: expect.stringMatching(/^Pressed at/) },
+          shown: {
+            ...(id === "pair" && { label: "rail" }),
+            excerpt: expect.stringMatching(/^Pressed at/),
+          },
         });
         if (mark)
           await expect(widget.locator(mark)).toHaveAttribute("data-lf-has-threads", "");
@@ -813,7 +816,7 @@ test("ThreadMark owns widget threads without a duplicate margin pin", async ({
   await expect(notesMark).not.toHaveAttribute("data-lf-has-threads", "");
   await expect(page.locator('[data-lf-margin-for="notes-g"]')).toHaveCount(0);
   await expect(page.locator('[data-lf-margin-for="shot-compare"]')).toHaveCount(0);
-  await expect(page.locator('[data-lf-margin-for="ship-q"]')).toHaveCount(1);
+  await expect(page.locator('[data-lf-margin-for="ship-q"]')).toHaveCount(0);
 
   // Opening an empty comment box expands the mark (blue border) while keeping the
   // start-a-thread bubble faint — even with the pointer still on the button — and
@@ -907,13 +910,7 @@ test("ThreadMark owns widget threads without a duplicate margin pin", async ({
   });
   await told(page);
   await expect(shipMark).toHaveAttribute("data-lf-has-threads", "");
-  const shipRow = page.locator('[data-lf-margin-for="ship-q"]');
-  await expect(shipRow).toHaveCount(1);
-  await expect(shipRow.locator(".lf-margin-marker")).toHaveAttribute(
-    "data-lf-kinds",
-    "question",
-  );
-  await expect(shipRow.locator(".lf-margin-more")).not.toBeVisible();
+  await expect(page.locator('[data-lf-margin-for="ship-q"]')).toHaveCount(0);
 
   await served.appendEvent({
     kind: "comment",

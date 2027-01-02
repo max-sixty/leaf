@@ -374,6 +374,7 @@ const optionsFilterReport = (
     }
     return {
       key: node.key,
+      id: option.id,
       selected: picked.has(option.id),
       attrs,
       text: `${option.name} ${sourceText(node)}`,
@@ -641,7 +642,7 @@ export const Options = Html.component({
       provider: Leaf,
       optional: true,
       onChange: (ask) =>
-        ask?._tag === "Invoke" && ask.command === "--choose"
+        ask?._tag === "Invoke" && ask.command === "--set"
           ? OptionsMessage.Asked({ value: ask.value, words: ask.label })
           : undefined,
     },
@@ -722,7 +723,7 @@ export const Options = Html.component({
       );
     },
     Walked: ($, { binding }) => $.run(WalkMarks.make({ binding }).pipe(Command.asNoop)),
-    // `--choose`: the pick of the one option carrying `value`, or the empty pick. A
+    // `--set`: the pick of the one option carrying `value`, or the empty pick. A
     // value two options carry doesn't say which the user picks, so it picks nothing.
     Asked: ($, { value, words }) => {
       const config = groupConfig($.props);

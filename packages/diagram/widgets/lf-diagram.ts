@@ -131,18 +131,23 @@ function wordsOf(box: Element) {
 // `accTitle` and `accDescr` name and describe the drawing for a reader who can't see it.
 // Mermaid's grammar takes them in most kinds of diagram, but a mindmap, a block and a
 // sankey diagram refuse them, and a kanban and a C4 diagram draw them as words. So they
-// are read here for every kind, and Pele never sees them. Pele would also write the name
-// as the drawing's `<title>`, a tooltip over every part of it that usually repeats the
+// are read here for every kind, and Pele gets a comment in place of each line of them,
+// which keeps the line its errors name right. Every kind takes a comment with a word in
+// it, where some refuse a blank line or a bare `%%`. Pele would also write the name as
+// the drawing's `<title>`, a tooltip over every part of it that usually repeats the
 // caption or heading beside it.
-const SPOKEN = /^[ \t]*acc(Title|Descr)[ \t]*(?::([^\n]*)|\{([^}]*)\})[^\n]*(?:\n|$)/gm;
+const SPOKEN =
+  /^[ \t]*acc(?:Title[ \t]*:([^\n]*)|Descr[ \t]*(?::([^\n]*)|\{([^}]*)\}[ \t]*))$/gm;
 /** The Mermaid source Pele draws, and what its author says of the drawing. */
 export function spokenWords(source: string) {
-  const words: { Title?: string; Descr?: string } = {};
-  const drawn = source.replace(SPOKEN, (_, name: "Title" | "Descr", line, block) => {
-    words[name] = labelWords(line ?? block);
-    return "";
+  let title: string | undefined;
+  let description: string | undefined;
+  const drawn = source.replace(SPOKEN, (lines: string, name, line, block) => {
+    if (name === undefined) description = labelWords(line ?? block);
+    else title = labelWords(name);
+    return lines.replace(/^.*$/gm, "%% .");
   });
-  return { drawn, title: words.Title, description: words.Descr };
+  return { drawn, title, description };
 }
 
 /** The room a drawing was laid out for, and the width it came to. */

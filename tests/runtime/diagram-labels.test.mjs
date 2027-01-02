@@ -47,3 +47,27 @@ test("a diagram of any kind takes the title and description Leaf asks for", () =
     assert.doesNotMatch(svg, /The name|What it/, kind);
   }
 });
+
+test("the line a diagram's error names is the author's, whatever Leaf read before it", () => {
+  const { drawn } = spokenWords(
+    "flowchart LR\n  accTitle: The name\n  accDescr {\n    What it\n\n    shows\n  }\n  A --> B\n  C[x (y)]\n",
+  );
+  assert.throws(() => parse(drawn), /Parse error on line 9:/);
+});
+
+test("a node that shares the name of a diagram's title stays in the drawing", () => {
+  const source = "flowchart LR\n  accTitle{Ready?} --> B\n";
+  assert.deepEqual(spokenWords(source), {
+    drawn: source,
+    title: undefined,
+    description: undefined,
+  });
+});
+
+test("a description with a brace inside it is refused rather than cut short", () => {
+  const { drawn, description } = spokenWords(
+    "flowchart LR\n  accDescr {Call {id} now}\n  A --> B\n",
+  );
+  assert.equal(description, undefined);
+  assert.throws(() => parse(drawn), /error on line 2\./);
+});

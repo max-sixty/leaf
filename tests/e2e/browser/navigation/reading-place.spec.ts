@@ -195,6 +195,47 @@ test("the edge holds the part of a tall picture it cuts", async ({ page, serve }
   }
 });
 
+// Each fills a phone's screen with nothing whose words can name a place.
+const FIELDS = (version: number) =>
+  `<form id="filled">${times(40, (n) => `<p><input aria-label="Field ${n}, version ${version}"></p>`)}</form>`;
+test.describe("a screen of no words", () => {
+  // A frame shows the page with its new diagram still empty.
+  test.use({ watchShifts: false });
+  for (const [fills, filled, packages] of [
+    ["a form", FIELDS, []],
+  ] as const)
+    test(
+      `a revision that replaces ${fills} filling the screen keeps the place in it`,
+      { tag: ["@firefox", "@webkit"] },
+      async ({ page, serve }) => {
+        const words = (from: number) =>
+          times(15, (n) => `<p>${sentences(from + n, 4)}</p>`);
+        const plan = (version: number, added: string, holder: string) =>
+          leafPage(
+            "A plan on a phone",
+            `<h1>A plan</h1>${added}${words(0)}<${holder}>${filled(version)}</${holder}>${words(15)}`,
+          );
+        const served = await serve(plan(1, "", "div"), { packages });
+        await openPage(page, served.baseUrl);
+        await resized(page, 390, 700);
+        await scrollBy(page, (await topOf(page, "filled")) + 500);
+        const before = await topOf(page, "filled");
+        const height = () =>
+          page
+            .locator("#filled")
+            .evaluate((node) => node.getBoundingClientRect().height);
+        const tall = await height();
+        const added = times(5, (n) => `<p>${sentences(n + 50, 4)}</p>`);
+        await served.publish(2, plan(2, added, "section"), "Replaced it");
+        await waitForRevision(page, 2);
+        await expect.poll(height).toBeCloseTo(tall, 0);
+        await waitUntilReady(page);
+        await rendered(page);
+        expect(Math.abs((await topOf(page, "filled")) - before)).toBeLessThanOrEqual(1);
+      },
+    );
+});
+
 test(
   "a reload keeps a line inside a wrapped paragraph",
   { tag: "@firefox" },

@@ -495,7 +495,7 @@ export function isAddressable(at: Element) {
   return !(visual && at.parentElement && closestAcross(at.parentElement, visual));
 }
 
-function addressableAt(node: Node | null): Element | null {
+export function addressableAt(node: Node | null): Element | null {
   let at = node instanceof Element ? node : node?.parentElement;
   for (; at; at = upFrom(at)) if (isAddressable(at)) return at;
   return null;

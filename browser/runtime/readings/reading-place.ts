@@ -44,7 +44,9 @@
  *   in a box scrolling on its own name no place.
  * - The line's block, by its top, where a revision rewrote its words, or the element after
  *   it where the revision took the block out and put nothing in its place.
- * - The section around the first block read, and failing that the raw offset, which only the
+ * - The section around the first block read, or, where no words on screen name a place, as
+ *   in a chart or a form that fills a phone, around what stands at the edge, once a revision
+ *   or a reload has replaced that. Failing that, the raw offset, which only the
  *   same scroller can take back, at the same width and, where it shows the document, in the
  *   same revision. Leaf's own interface draws the log rather than the revision, so the box
  *   that replaces one of its boxes takes the offset back too.
@@ -111,6 +113,7 @@ import {
 import { segmentsBox } from "./passage-geometry.js";
 import {
   ADDRESSABLE,
+  addressableAt,
   anchorForPassage,
   awaitsDrawing,
   quoteRepeats,
@@ -184,6 +187,7 @@ export type ReadingPlace = Partial<Anchor> & {
     top: number;
   };
   [DRAWN_PLACE]?: LiveCut;
+  [WORDLESS]?: WeakRef<Element>;
   [LINE_BLOCKS]?: (LiveCut | null)[];
   [REGION_BAND]?: number;
 };
@@ -240,6 +244,10 @@ const READ_BOX = Symbol("box that read the offset");
 // that keeps the node keeps the place; one that replaces it leaves its section to stand
 // for it.
 const DRAWN_PLACE = Symbol("live drawn place");
+// What stood at the edge of a screen whose words name no place. While it stands, the
+// browser's anchoring keeps it better than the top of its section would, which can be far
+// above it, so the section stands for it only once it is gone.
+const WORDLESS = Symbol("live element of a place without words");
 // The element before the block whose line names the place, that block, and the one after.
 const LINE_BLOCKS = Symbol("live blocks of the line");
 // Where a region's landing band stood in the window, so the words or the control that the
@@ -771,6 +779,18 @@ function paneAbove(box: Element, x: number, edge: number, foot: number) {
   }
   return first;
 }
+// What stands nearest below the edge inside an element of `box` with an id, and that
+// element, for a screen whose words name no place: a picture, a form, or a box scrolling on
+// its own.
+function wordlessAt(column: Column, box: Element, edge: number) {
+  for (const x of column.xs)
+    for (const hit of shownDown(column, x, edge, false)) {
+      const node = scrollsAlone(hit, box) ?? hit;
+      const section = addressableAt(node);
+      if (section && section !== box && under(section, box)) return { node, section };
+    }
+  return null;
+}
 export function capturePlace(region: ReadingRegion | null = null): ReadingPlace | null {
   const box = region ? effectiveScroller(region) : pageScroller;
   // Places are measured from the top of the box's landing band, below whatever covers
@@ -871,6 +891,13 @@ export function capturePlace(region: ReadingRegion | null = null): ReadingPlace 
       if (!namesOneCopy(quoted.anchor)) continue;
       landmark = quoted;
       break;
+    }
+    if (!section) {
+      const wordless = wordlessAt(column, box, boxTop);
+      if (wordless) {
+        section = wordless.section;
+        view[WORDLESS] = new WeakRef(wordless.node);
+      }
     }
     // The section the first block stands in, kept only until a line supplies its own: a
     // page with nothing quotable on screen still has somewhere to land.
@@ -1022,6 +1049,7 @@ function passageOf(view: ReadingPlace, body: Element = pageDocument()) {
     : live(closedUp ? next : own);
 }
 function sectionOf(view: ReadingPlace) {
+  if (view[WORDLESS]?.deref()?.isConnected) return null;
   const section =
     view.element && targetElement(resolveAnchor({ element: view.element }));
   return section && drawsTextInView(section)

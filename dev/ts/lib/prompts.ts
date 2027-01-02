@@ -285,7 +285,7 @@ export const renderPrompts: Effect.Effect<
   };
 
   return {
-    line: linePrompt(threadJson(JOURNEY.line.batch), JOURNEY.line.running, true),
+    line: linePrompt(threadJson(JOURNEY.line.batch), JOURNEY.line.running),
     delivery: inlineContext({
       id: JOURNEY.delivery.id,
       batches: [

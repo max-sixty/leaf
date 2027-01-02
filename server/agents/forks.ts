@@ -26,11 +26,9 @@
  *   for a message the fork didn't see. A line that fails the check is dropped.
  * - While the line shows, the waiting messages show as **On it** (`lined` in
  *   `records/activity.ts`), as the maintainer chose. The line starts no work on them,
- *   so the session is still nudged about messages it hasn't picked up.
- * - The session reads the message only once the step it is on has run to its end, so the
- *   line says what the agent will do, never that it is doing it. Leaf tells the fork
- *   what the session is on (`sessionNow`), since the conversation the fork resends
- *   doesn't show it.
+ *   so the session is still nudged about messages it hasn't picked up, and until it
+ *   picks one up Leaf says on the message what it waits for (`waitWords` in
+ *   `browser/runtime/records/thread/workflow.ts`).
  * - The page's diagnostics record each question asked (`fork_asked`) and what came of
  *   it (`fork_outcome`), so a fork that never answers shows. `leaf-dev logs timeline`
  *   shows them beside the session's transcript.
@@ -64,20 +62,9 @@
  * `leaf-dev eval run 'line-fork*' --harness claude-code --base` scores a change to the
  * prompt (`dev/ts/commands/_eval/fork.ts`).
  */
-import {
-  DateTime,
-  Effect,
-  FileSystem,
-  Option,
-  Path,
-  Predicate,
-  Result,
-  Schema,
-} from "effect";
+import { Effect, FileSystem, Path, Predicate, Result, Schema } from "effect";
 import { errorMessage } from "../platform/refusals";
 import { FileLock } from "../platform/file-lock";
-import { parseRfc3339DateTime } from "../platform/rfc3339";
-import type { WorkState } from "../records/activity";
 import { type EventRecord, type PageLog, readPageLog } from "../records/events";
 import { noteObservation } from "../records/observations";
 import { unansweredUpdates, unlinedTurns } from "../records/threads";
@@ -198,33 +185,14 @@ export const threadJson = (data: DeliveryBatch): string =>
     }),
   });
 
-/** Whether the session was partway through a turn when the user wrote at `ts`. A turn that
- *  opened since has the message already. */
-const midTurnAt = ({ presence, turn }: WorkState, ts: string): boolean => {
-  const opened = parseRfc3339DateTime(presence.turn_opened ?? "");
-  const wrote = parseRfc3339DateTime(ts);
-  return (
-    turn.ended === null &&
-    Option.isSome(opened) &&
-    Option.isSome(wrote) &&
-    DateTime.isLessThan(opened.value, wrote.value)
-  );
-};
-
-/** What the session is doing as the fork writes, which the conversation it resends may
- *  not show, and so when it reads the message. */
-const sessionNow = (
+const runningLine = (
   running: ReadonlyArray<Readonly<Record<string, unknown>>>,
-  midTurn: boolean,
 ): string => {
   if (running.length === 0) {
-    return midTurn
-      ? "The session is partway through a turn, on a step the conversation above doesn't " +
-          "show, such as writing a file. What the user asked for in the turn may not be " +
-          "shown either, but the session knows it, so where you can't tell what the message " +
-          "refers to, say it in the user's words. It reads the message once that step has " +
-          "run to its end, so whatever it does about the message comes after that step."
-      : "The session's turn has ended, and it reads the message now.";
+    return (
+      "The conversation above ends where the session last sent it to the model. " +
+      "The session may be writing a reply, or a call such as a long file, since then."
+    );
   }
   const calls = running
     .map((call) => {
@@ -240,8 +208,7 @@ const sessionNow = (
     .join("; ");
   return (
     "The session is running a tool now, which the conversation above doesn't " +
-    `show, and whose result you can't see: ${calls}. It reads the message once that ` +
-    "call has run to its end."
+    `show, and whose result you can't see: ${calls}.`
   );
 };
 
@@ -249,17 +216,18 @@ const sessionNow = (
 export const linePrompt = (
   threadBlock: string,
   running: ReadonlyArray<Readonly<Record<string, unknown>>>,
-  midTurn: boolean,
 ): string => `${LINE_OPENING}
 This message comes from Leaf, not the user. The user just wrote in a thread on a Leaf page this session holds. You are a fork of the session, and Leaf asks you for the one-line progress message it posts in the thread at once, saying what the agent will do about the message.
 
 Every tool call is denied here, so don't call tools, and reply straight away without thinking it over.
 
-${sessionNow(running, midTurn)} The whole thread, as Leaf delivers it; "events" are the user's messages, oldest first:
+${runningLine(running)} The whole thread, as Leaf delivers it; "events" are the user's messages, oldest first:
 
 ${threadBlock}
 
-The line stands in the thread as the agent's until the agent's answer replaces it, and has to be true all that time. Write what the agent will do once it has read the message, in the future tense and a few of the user's words ("Will read the reconnect traces"; "Will record your choice and make that change"). Leave the answer out of the line, even where the conversation above holds it.
+The agent hasn't seen the message yet. It sees it once the step it is on ends, and until then the work under way goes on as it was.
+
+The line stands in the thread as the agent's until the agent's answer replaces it, so it has to be true all that time. Write what the agent will do about the message, in a few of the user's words, as the agent would before starting ("Reading the reconnect traces"; "Recording your choice and making that change"). Where the message is about the work under way, the step it is on has ended before the agent reads the message. So say what the agent will do from there ("Will go no further with the migration"; "Will use the new schema from here"), never that it is stopping or changing that step, or will. Leave out when, since Leaf shows the user what the message waits for. Leave the answer out of the line, even where the conversation above holds it.
 
 Reply with this JSON alone: {"line": "<the line>"}
 </leaf-line-fork>`;
@@ -296,9 +264,7 @@ export const lineAsk = Effect.fn("forks.ask")(function* (
       whole: true,
     });
     const summary = yield* summaryDue(log, basis);
-    const newest = events[events.length - 1]!;
-    const midTurn = midTurnAt(reading.work, newest.ts);
-    return { awaits, data, summary, midTurn };
+    return { awaits, data, summary };
   }).pipe(Effect.orElseSucceed(() => undefined));
 
   if (snapshot === undefined || (!snapshot.awaits && snapshot.summary === null)) {
@@ -323,10 +289,7 @@ export const lineAsk = Effect.fn("forks.ask")(function* (
   });
 
   const forked = { kind: "line", thread: basis, running };
-  return [
-    lightFork(`fork:${named}`, linePrompt(whole, running, snapshot.midTurn), forked),
-    ...beside,
-  ];
+  return [lightFork(`fork:${named}`, linePrompt(whole, running), forked), ...beside];
 });
 
 /** Route a completed line fork answer to `Thread.postLine` and record outcome. */

@@ -3,7 +3,7 @@
 
    A thread that fits lands whole. A longer one lands its reply area, Send and Resolve
    with it, or the focused control alone where the editor is too tall for both. A reply
-   row pinned to its scroller's foot (the panel card's) reads as
+   row pinned to its scroller's foot, as a chat's is (surfaces.css), reads as
    shown wherever the transcript stands, so a landing on it lands the thread's end
    instead. The margin card's reply stands outside its transcript scroll and a reply
    landing reveals that transcript's end directly. The row is not declared a cover of
@@ -39,7 +39,7 @@ import { userScrollport } from "../../shared/scroll-range.js";
 import { clamp } from "../../lib/rect.js";
 import { scrollerFor } from "../../readings/reading-regions.js";
 import { edgeAt, returnTo } from "../../readings/scroll-containers.js";
-import { under } from "../../lib/composed-tree.js";
+import { isWithin } from "../../lib/composed-tree.js";
 import { bringBackSurfaceOf } from "../../readings/off-flow.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
 import { standsAt } from "../../readings/user-place.js";
@@ -72,7 +72,7 @@ const replyRowOf = (held: Element, control: Element) => {
   const row = control.closest(SAY_ROW);
   return row && ownSayRow(held, row) ? row : null;
 };
-// A reply row pinned to its scroller's foot (a panel card's) stands in the band
+// A reply row pinned to its scroller's foot (a chat's) stands in the band
 // while the thread's end lies below it, so aiming a scroll at it moves nothing: its place
 // in the transcript is the thread's end. Pinned is the row itself stuck, which includes
 // the row standing on its foot line at the thread's very end (dom/geometry.js, `stuckBox`).
@@ -256,7 +256,7 @@ export function scrollThreadIntoView(
   block: ScrollLogicalPosition = "nearest",
 ) {
   const mayLand = retainUserIntent({
-    available: () => held.isConnected && control.isConnected && under(control, held),
+    available: () => held.isConnected && control.isConnected && isWithin(control, held),
   });
   landings.set(held, { control, block, mayLand });
   landThread(held, control, block);
@@ -361,8 +361,8 @@ export function landAnswer(held: Element, answer: Element | null) {
 // controls in the band, and the words just above it where they were beside it. A row in
 // flow grows downward, so the words above stay put and only its foot can leave the band,
 // which the landing brings back. A pinned row keeps its foot and grows upward: into the
-// room between it and the words above it first (the panel card's, standing at the list's
-// foot), then over those words, so the transcript moves by the part of the growth that
+// room between it and the words above it first, then over those
+// words, so the transcript moves by the part of the growth that
 // now covers them. A row that shrinks uncovers words and moves none. The cover is read now
 // and the row's growth from its height, since only the user's words change a row's
 // height: a scroll or a reply arriving between keystrokes moves the cover and must not be
@@ -478,6 +478,6 @@ standsAt(THREAD, (thread) => {
   if (!box) return null;
   const send = box.closest(".lf-compose-seat")?.querySelector(".lf-compose-submit");
   if (send && !send.hasAttribute("data-lf-empty")) return box;
-  const above = drawingsBeside(thread).filter((one) => !under(thread, one));
+  const above = drawingsBeside(thread).filter((one) => !isWithin(thread, one));
   return above.findLast(onScreen) ?? null;
 });

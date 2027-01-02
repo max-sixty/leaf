@@ -353,7 +353,7 @@ export const PRESSABLE = '[data-lf-offer]:not([data-lf-offer=""])';
 // A drag that ends on a control is that selection's mouseup, not a press: the
 // user was reaching for the words, and a control whose label is one of the
 // page's own words is exactly where they reach. Here rather than in each widget,
-// because `offerAttributes` is what made the thing pressable — the same reason the
+// because `controlAttributes` is what made the thing pressable — the same reason the
 // markers live there. A keyboard activation (detail 0) is never a drag.
 //
 // The question is whether *this* click's mouseup is where the selection stopped, so

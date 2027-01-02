@@ -9,8 +9,8 @@
    (transcript.ts, `foldsAtom`); and what each place drawing the thread shows
    (deferred-updates.ts, `placesAtom`), a card being the place its surface names. A card
    drawn anew starts from a hold the card it takes over from left, so a hold survives a
-   move. What dies with the node stays in the card's Model: its helpers, and whether New
-   reply stands (answers.ts).
+   move. What dies with the node stays in the card's Model, as whether New reply stands
+   does (answers.ts).
 
    Each surface arranges the card its own way, by the name it gives (`surface`):
    - a seat (inline.ts, `outlet`) draws its notice and resolution in its body, Next
@@ -57,12 +57,7 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import {
-  type AtomRead,
-  invalidate,
-  invalidation,
-  readAtom,
-} from "../../base/state-atom.js";
+import { invalidate, invalidation, readAtom } from "../../base/state-atom.js";
 import { randomId } from "../../base/ids.js";
 import { sameFields } from "../../base/snapshot.js";
 import {
@@ -99,7 +94,6 @@ import {
   resolutionProps,
   threadReadingAtom,
   threadRecordAtom,
-  type ThreadCommands,
   type ThreadReading,
 } from "./thread-card.js";
 import { ThreadCardView, type HeadLine, type ThreadCardEvent } from "./thread-view.js";
@@ -330,7 +324,7 @@ function floatingMoves(
   drawn: ShownThread,
   floating: Floating,
 ) {
-  const { news, changed, appendedAtEnd } = change;
+  const { news, changed, waits, appendedAtEnd } = change;
   const last = lastMessage(drawn);
   const list = node.querySelector(".lf-thread-transcript");
   const follows = Boolean(
@@ -339,7 +333,7 @@ function floatingMoves(
   const atEnd =
     (!news.appended || appendedAtEnd) &&
     !news.summaries &&
-    [...changed].every((key) => key === last && follows);
+    [...changed, ...waits].every((key) => key === last && follows);
   return growthIsSeen(node) && (!atEnd || floating.endNewsMoves());
 }
 
@@ -377,12 +371,6 @@ const boxed = (args: { readonly region: string | null; readonly surface: string 
 /* The card's work on its own node, as it stands:
    - it names the key scopes its node stands for, which the thread's keys and its
      messages' report under (thread-keys.ts), where its surface names none of its own;
-   - it holds its reply box and its rewrites of the user's own messages, with the page's
-     thread acts (`ThreadActions`). The reply's words, caret and history go back to the
-     thread's reply record as the card ends (replies.ts), and its thread, leaving a seat,
-     goes on being written where it stands next. The box's empty words say the thread as
-     the card draws it, held news included. In the panel's view the box stands in the
-     field and says what the field says (`PanelThread`);
    - it measures each reading against what the card draws (the header) and tells the
      thread's places (deferred-updates.ts, `Measured`). It measures a reading as it comes, as
      a view's message parts are measured (message-part.ts, `MeasureParts`), so the draw
@@ -400,7 +388,7 @@ const boxed = (args: { readonly region: string | null; readonly surface: string 
      whether this opening offers Next unread; the panel's view once the card has drawn a
      reading and the view has landed it (`PanelThread`, `drawn`). A floating card reads
      the surface's growth rule as it measures.
-   One Mount does all four, since an element takes one Mount. */
+   One Mount does all three, since an element takes one Mount. */
 const CardWork = Mount.makeStream(
   "ThreadCard",
   {
@@ -792,9 +780,10 @@ export class AlreadyResolved extends Command.Service<AlreadyResolved>()(
 function pressResolution(
   { id, reopen, surface }: Readonly<{ id: string; reopen: boolean; surface: string }>,
   { node, landing }: { node: HTMLElement | null; landing: Landing | null },
-  commands: ThreadCommands["resolution"],
-  notifications: Context.Service.Shape<typeof Notifications>,
-  read: AtomRead,
+  services: Pick<
+    Parameters<typeof changeResolution>[0],
+    "actions" | "undo" | "notifications" | "scope" | "read"
+  >,
 ) {
   showHeld(id);
   const floats = surface === FLOATING;
@@ -831,9 +820,7 @@ function pressResolution(
     key: id,
     resolved: reopen,
     prepareLanding: () => landing ?? ownLanding(),
-    notifications,
-    read,
-    ...commands,
+    ...services,
   });
 }
 /** A press of the resolution drawn for the thread `id` on the surface
@@ -861,7 +848,7 @@ export class ResolutionPress extends Command.Service<ResolutionPress>()(
 export const threadResolution = Layer.mergeAll(
   ResolutionPress.toLayer(
     Effect.gen(function* () {
-      const { commands } = yield* ThreadActions;
+      const { threadActions: actions, resolution } = yield* ThreadActions;
       const notifications = yield* Notifications;
       const registry = yield* AtomRegistry.AtomRegistry;
       return (press) =>
@@ -876,9 +863,12 @@ export const threadResolution = Layer.mergeAll(
               node: yield* cardNode,
               landing: null,
             },
-            commands.resolution,
-            notifications,
-            (atom) => registry.get(atom),
+            {
+              actions,
+              ...resolution,
+              notifications,
+              read: (atom) => registry.get(atom),
+            },
           );
         });
     }),

@@ -4982,7 +4982,10 @@ flowchart TD
                 Every thread message reaches the main thread as ordinary input; in
                 parallel, a tool-less <dfn>line fork</dfn> resends the main thread’s
                 last request and returns a <dfn>progress message</dfn> within seconds,
-                moving the message to <a href="#stages-working">On it</a>.
+                moving the message to <a href="#stages-working">On it</a>. Until the
+                main thread takes the message in, the message says what it waits for:
+                <em>“Run the tests” is running. Claude hasn’t seen this yet.</em> A page
+                with no work in hand says only that Claude is busy.
               </p>
               <figure id="states-figure" class="diagram-figure gist">
                 <lf-diagram id="states-diagram">

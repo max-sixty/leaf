@@ -85,7 +85,9 @@ import { capturePageSnapshot } from "./snapshot";
 
 const textEncoder = new TextEncoder();
 
-const DRAWING_ORIGIN = "https://leaf.invalid";
+// Chrome connects to an address as it navigates there, before `page.route` answers, so
+// this names the machine itself: any other name goes to the DNS server or the proxy.
+const DRAWING_ORIGIN = "http://leaf.localhost";
 const DRAWING_EMBEDDED = `${DRAWING_ORIGIN}/embedded/`;
 
 const PUT_LIVE_FIELDS: ReadonlySet<string> = new Set([

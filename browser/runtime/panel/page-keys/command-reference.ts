@@ -87,7 +87,9 @@ import { QuickShortcuts, spell, spokenBinding } from "../../dom/keyboard/binding
 import { beginWalk, listWalkPosition } from "../../records/walk-position.js";
 import {
   bindingStep,
-  keySequenceModel,
+  sequenceLabel,
+  stepText,
+  type KeySequenceStep,
   neutralSteps,
   KeySequence,
 } from "../../dom/keyboard/key-sequence.js";
@@ -103,7 +105,7 @@ import {
 } from "../../base/saved-position.js";
 import { chosenMatch, steppedMatch, wireCombobox } from "../panel-helpers.js";
 import {
-  offerAttributes,
+  controlAttributes,
   buttonAttributes,
   searchFieldMarks,
   searchFieldView,
@@ -118,11 +120,11 @@ import { AskKey, KeyScopeRows, pageCommand } from "../../dom/keyboard/key-scopes
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 import {
   KeyAddress,
-  KeyReading,
+  KeyCommand,
   readKeys,
   runsIf,
   sameAddress,
-  type KeyCommand,
+  type KeyReading,
   type KeyRow,
   type KeyScope,
 } from "../../dom/keyboard/key-reading.js";
@@ -147,44 +149,27 @@ import { AnchorTravel } from "../../records/app-services.js";
 // The catalog: what works where `?` was pressed
 // ---------------------------------------------------------------------------
 
-const KeySequenceSchema = Schema.Struct({
-  label: Schema.String,
-  steps: Schema.Array(
-    Schema.Struct({
-      text: Schema.String,
-      keys: Schema.Array(Schema.String),
-      spoken: Schema.String,
-      state: Schema.Literals(["neutral", "pressed"]),
-    }),
-  ),
-});
-const ReferenceEntrySchema = Schema.Struct({
-  id: Schema.String,
-  sectionId: Schema.String,
-  sectionTitle: Schema.String,
-  keySequence: Schema.NullOr(KeySequenceSchema),
-  title: Schema.String,
-  description: Schema.String,
+type ReferenceEntry = {
+  readonly id: string;
+  readonly sectionId: string;
+  readonly sectionTitle: string;
+  readonly steps: readonly KeySequenceStep[];
+  readonly title: string;
+  readonly description: string;
   // Whether the reference runs it: a key the browser owns, or a gesture, is listed for
   // its keys alone.
-  actionable: Schema.Boolean,
-  bindingForms: Schema.Array(
-    Schema.Struct({ display: Schema.String, spoken: Schema.String }),
-  ),
-  words: Schema.String,
-});
-type ReferenceEntry = typeof ReferenceEntrySchema.Type;
-const CatalogSchema = Schema.Struct({
-  sections: Schema.Array(
-    Schema.Struct({
-      id: Schema.String,
-      title: Schema.String,
-      words: Schema.String,
-      entries: Schema.Array(ReferenceEntrySchema),
-    }),
-  ),
-});
-type ReferenceCatalog = typeof CatalogSchema.Type;
+  readonly actionable: boolean;
+  readonly bindingForms: readonly { display: string; spoken: string }[];
+  readonly words: string;
+};
+type ReferenceCatalog = {
+  readonly sections: readonly {
+    readonly id: string;
+    readonly title: string;
+    readonly words: string;
+    readonly entries: readonly ReferenceEntry[];
+  }[];
+};
 
 const commandReferenceWords = (value: string | null | undefined) =>
   labelWords(value).toLocaleLowerCase();
@@ -226,13 +211,13 @@ function readingCatalog(commands: readonly KeyCommand[]): ReferenceCatalog {
             // together, the reference starts every one with a capital, as a menu does.
             const name = capitalized(command.title);
             const words = commandReferenceWords(
-              `${at.command} ${title} ${steps.map(({ text }) => text).join(" ")} ${name} ${description}`,
+              `${at.command} ${title} ${steps.map(stepText).join(" ")} ${name} ${description}`,
             );
             return {
               id: at.command,
               sectionId,
               sectionTitle: title,
-              keySequence: steps.length ? keySequenceModel(steps) : null,
+              steps,
               title: name,
               description,
               actionable: runs,
@@ -244,7 +229,7 @@ function readingCatalog(commands: readonly KeyCommand[]): ReferenceCatalog {
                 ...(through.length
                   ? [
                       {
-                        display: steps.map(({ text }) => text).join(" "),
+                        display: steps.map(stepText).join(" "),
                         spoken: steps.map(({ spoken }) => spoken).join(" "),
                       },
                     ]
@@ -273,11 +258,13 @@ const commandItem = (entry: ReferenceEntry, promoted: boolean) =>
 
 // What the meta line says of the row ↑↓ selects, which already shows its title, and what
 // a listener hears of it.
-const selectionMeta = ({ description, title, keySequence }: ReferenceEntry) => {
-  const keys = keySequence?.steps.map(({ text }) => text).join(" ");
-  const said = (words: string | undefined) =>
+const selectionMeta = ({ description, title, steps }: ReferenceEntry) => {
+  const said = (words: string) =>
     [description || title, words].filter(Boolean).join(" · ");
-  return { shown: said(keys), said: said(keySequence?.label) };
+  return {
+    shown: said(steps.map(stepText).join(" ")),
+    said: said(sequenceLabel(steps)),
+  };
 };
 
 // The frozen catalog ranked by the search's words, without reading its rendered rows:
@@ -460,8 +447,8 @@ const CommandReferenceProps = Schema.Struct({
 });
 // What the keyboard lists where the reference opened, with quick shortcuts on and off.
 const Standing = Schema.Struct({
-  on: KeyReading.fields.commands,
-  off: KeyReading.fields.commands,
+  on: Schema.Array(KeyCommand),
+  off: Schema.Array(KeyCommand),
 });
 const CommandReferenceModel = Schema.Struct({
   // What it lists, read once the place it opened on has drawn (`Read`), before the
@@ -864,7 +851,7 @@ const EntryView = (
       ),
     h.span
       .class("lf-row-lead lf-command-reference-key")
-      .children(entry.keySequence ? KeySequence(h, entry.keySequence) : null),
+      .children(entry.steps.length ? KeySequence(h, entry.steps) : null),
     entry.description
       ? h.span
           .class("lf-row-end lf-command-reference-description")
@@ -891,7 +878,7 @@ const EntryView = (
         { key: entry.id, side: "inline-end" },
       )
     : h.div
-        .attrs(offerAttributes("div", actionClass("row", "lf-command-reference-row")))
+        .attrs(controlAttributes("div", actionClass("row", "lf-command-reference-row")))
         .attr("role", "option")
         .attr("data-lf-command", entry.id)
         .attr("aria-disabled", "true")

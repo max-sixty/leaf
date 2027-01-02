@@ -5,11 +5,7 @@
    holds after its item left offer stands disabled. While the menu's search holds the
    field, the rows are its options. */
 import { Html, Mount, Effect, Schema, UiSchema } from "/vendor/effect-ui.js";
-import {
-  KeySequence,
-  keySequenceModel,
-  neutralSteps,
-} from "../dom/keyboard/key-sequence.js";
+import { KeySequence, neutralSteps } from "../dom/keyboard/key-sequence.js";
 import { keepsFocus } from "../lib/effect-helpers.js";
 import { actionName, actionSvg, symbolSvg } from "../shared/symbols.js";
 import { buttonAttributes } from "../lib/controls.js";
@@ -150,9 +146,7 @@ const itemView = <Msg>(
       .key(key)
       .class("lf-fp-rule")
       .attr("role", combobox ? "none" : undefined);
-  const caps = keys?.length
-    ? KeySequence(h, keySequenceModel(neutralSteps(keys)))
-    : null;
+  const caps = keys?.length ? KeySequence(h, neutralSteps(keys)) : null;
   const row = (
     tool === undefined
       ? menuRow(

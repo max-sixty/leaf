@@ -19,6 +19,12 @@ export function band(): { top: number; bottom: number } {
   return { top: shown.top, bottom: shown.bottom };
 }
 
+/** Where the page lands the top of `target` in the window: the top of its band, past the
+ *  room `target` keeps above it. */
+export function landingTop(target: Element): number {
+  return band().top + Number.parseFloat(getComputedStyle(target).scrollMarginTop);
+}
+
 /** Run `then` once, before the next trip's first frame. A trip adds its return stop and
  *  sets off its landing in one task, and the landing moves nothing until its first
  *  frame, so `then`, or a microtask it queues, runs while the page still stands where

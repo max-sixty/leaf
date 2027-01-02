@@ -392,23 +392,22 @@
     inset: -1px -1px 50% calc(50% - var(--lf-icon-at));
     --lf-badge-reach: 0px;
   }
-  :is(
-      .lf-floating-panel:not([data-lf-rest="mark"]) .lf-fp-icon,
-      .lf-fp-icon[data-lf-anchored]
-    )
-    > .lf-badges
-    > :not(.lf-fp-badge) {
-    align-self: end;
-    margin-block-end: calc(var(--lf-icon-at) - var(--lf-badge-dot));
+  @container not style(--lf-badge-corner) {
+    .lf-fp-icon > .lf-badges > :not(.lf-fp-badge) {
+      align-self: end;
+      margin-block-end: calc(var(--lf-icon-at) - var(--lf-badge-dot));
+    }
+    /* An error's dot stands beside news's, outside the leaf, so news keeps its corner. */
+    .lf-fp-icon > .lf-badges > .lf-fp-error-dot:has(+ [data-lf-shown]) {
+      margin-inline-start: -9px;
+    }
   }
-  /* An error's dot stands beside news's, outside the leaf, so news keeps its corner. */
-  :is(
-      .lf-floating-panel:not([data-lf-rest="mark"]) .lf-fp-icon,
-      .lf-fp-icon[data-lf-anchored]
-    )
-    > .lf-badges
-    > .lf-fp-error-dot:has(+ [data-lf-shown]) {
-    margin-inline-start: -9px;
+  /* On a box, an error and news together: the dot beside the corner's stands centered on
+     the box's top edge. */
+  @container style(--lf-badge-corner) {
+    .lf-fp-icon > .lf-badges > [data-lf-shown] ~ [data-lf-shown]:not(.lf-fp-badge) {
+      margin-block-start: calc(-1 * var(--lf-badge-arc));
+    }
   }
   /* On a right-to-left page the row's icon stands at the panel's left edge, so badges
      wider than the icon run past its right end, into the panel, rather than its left. */
@@ -1084,19 +1083,21 @@
     block-size: clamp(0px, calc((var(--lf-stop-pitch) - 9px) * 0.67), 6px);
     box-shadow: 0 0 0 1.5px var(--lf-fp-surface);
   }
-  /* The halo of a stop the agent works on (controls.css, `.lf-halo`) is a band round the
-     stop, paler than the stop throughout its pulse, which also parts it from the stop as
-     it swells. The stop keeps its neighbors' shade, so a dot stands out more than work
-     does (the maintainer's choice). It takes at most a quarter of the gap to the next
-     stop, and the swell a tenth more. */
+  /* The halo of a stop the agent works on (controls.css, `.lf-halo`) is a soft light
+     inside the stop's edge. The stop keeps its neighbors' size and shade, so a dot stands
+     out more than work does (the maintainer's choice). */
   .lf-fp-field .lf-stop-halo {
-    --lf-halo-band: min(2px, calc(var(--lf-stop-pitch) * 0.12));
-    --lf-halo-swell: 1.12;
     position: absolute;
-    inset: calc(-1 * var(--lf-halo-band));
-    border-radius: calc(var(--lf-r-s) + var(--lf-halo-band));
-    border: var(--lf-halo-band) solid
-      color-mix(in srgb, var(--lf-accent) 50%, transparent);
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inset 0 0 3px 1px
+      color-mix(in srgb, var(--lf-halo-ink, var(--lf-accent)) 70%, transparent);
+  }
+  /* The stop the user is at is filled at full strength, which the accent wouldn't show
+     against. */
+  .lf-fp-field
+    .lf-stop[data-lf-current]:not([data-lf-stop="draft"], [data-lf-stop="settled"]) {
+    --lf-halo-ink: var(--lf-fp-surface);
   }
   .lf-floating-panel[data-lf-asks] {
     --lf-fp-asks: var(--lf-ink);
@@ -1169,6 +1170,7 @@
 
   /* ---------- folded to the icon, in the window's corner ---------- */
   .lf-floating-panel[data-lf-rest="mark"] {
+    --lf-badge-corner: var(--lf-r-l);
     --lf-fp-fold-pad-inline: calc((var(--lf-fp-folded) - var(--lf-fp-aim)) / 2);
     --lf-fp-width: var(--lf-fp-folded);
     --lf-fp-left: calc(
@@ -1193,14 +1195,8 @@
     /* The card is the icon's tile, and its badges stand on the tile's corners, as on any
        symbol's (`.lf-badges`, controls.css). */
     .lf-fp-icon > .lf-badges {
-      --lf-badge-corner: var(--lf-r-l);
       inset: calc(-1 * (var(--lf-thread-pad) + var(--lf-badge-seat) + 1px))
         calc(-1 * (var(--lf-fp-fold-pad-inline) + var(--lf-badge-seat) + 1px)) auto;
-    }
-    /* An error and news together: the dot beside the corner's stands centered on the
-       tile's top edge. */
-    .lf-fp-icon > .lf-badges > [data-lf-shown] ~ [data-lf-shown]:not(.lf-fp-badge) {
-      margin-block-start: calc(-1 * var(--lf-badge-arc));
     }
     /* When folded, the card itself is the icon's tile, so the brief cleared confirmation
        washes the tile rather than drawing a second frame inside it. */
@@ -1674,10 +1670,6 @@
      does. The name reads over its note in weight and ink. */
   .lf-fp-version > .lf-fp-item {
     grid-row: 1;
-    align-items: baseline;
-  }
-  .lf-fp-version > .lf-fp-item > .lf-fp-end {
-    display: none;
   }
   .lf-fp-version > .lf-fp-item > .lf-fp-label {
     display: grid;
@@ -1844,16 +1836,11 @@
   .lf-fp-view[data-lf-route="work-list"] {
     scrollbar-gutter: stable;
   }
-  .lf-fp-work-list {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .lf-fp-work-item {
-    display: block;
-  }
-  .lf-fp-work-line {
-    grid-template-columns: [lead] auto [main] minmax(0, 1fr) [end] auto;
-    /* Two lines fit a finger's row, so an answer arriving under a title moves nothing. */
-    @media (pointer: coarse) {
+  /* Each line ends where its own words do, so the list shares no columns (`.lf-rows`)
+     among them. Two lines fit a finger's row, so an answer arriving under a title moves
+     nothing. */
+  @media (pointer: coarse) {
+    .lf-fp-work-line {
       padding-block: 4px;
     }
   }
@@ -1947,9 +1934,12 @@
       }
     }
   }
+  .lf-fp-work {
+    --lf-fp-work-mark: 16px;
+  }
   .lf-fp-work-mark {
     place-items: center;
-    inline-size: 16px;
+    inline-size: var(--lf-fp-work-mark);
   }
   /* The mark of a goal that waits on a question is the way to it, by a press over it. */
   .lf-fp-work-item:has(> .lf-fp-work-waits) {
@@ -1966,7 +1956,9 @@
   .lf-fp-work-waits {
     z-index: 1;
     height: auto;
-    margin-inline-start: calc(16px - var(--lf-symbol-action-hit) / 2);
+    margin-inline-start: calc(
+      var(--lf-row-pad) + (var(--lf-fp-work-mark) - var(--lf-symbol-action-hit)) / 2
+    );
     > svg {
       visibility: hidden;
     }
@@ -1984,7 +1976,7 @@
   /* What a line opens to starts under its title. A card has a ground, which a message in
      it stands its controls on. */
   .lf-fp-work-steps {
-    padding: 0 0 8px 24px;
+    padding: 0 0 8px calc(var(--lf-fp-work-mark) + var(--lf-row-pad));
   }
   .lf-fp-work-item:has(> .lf-fp-work-body) {
     --lf-surface: color-mix(in srgb, var(--lf-ink) 4%, var(--lf-fp-surface));
@@ -2002,10 +1994,10 @@
     }
   }
   .lf-fp-work-body {
-    padding: 0 8px max(4px, var(--lf-reach-room));
+    padding: 0 var(--lf-row-pad) max(4px, var(--lf-reach-room));
   }
   .lf-fp-work-item:has(> .lf-row > .lf-fp-work-mark) > .lf-fp-work-body {
-    padding-inline-start: 32px;
+    padding-inline-start: calc(2 * var(--lf-row-pad) + var(--lf-fp-work-mark));
   }
   .lf-fp-work-words {
     flex: 1 1 10em;
@@ -2329,12 +2321,21 @@
   .lf-fp-icon[data-lf-anchored][data-lf-cleared] > .lf-badges > .lf-fp-badge {
     box-shadow: 0 0 0 2px var(--lf-ok-tint);
   }
+  /* A press on the seat's border is the icon's too, past the button's own 1px. */
   .lf-fp-icon[data-lf-anchored]::after {
-    inset: 0;
+    inset: -2px;
   }
   .lf-fp-icon[data-lf-anchored] > .lf-badges {
-    inset: var(--lf-clear) var(--lf-clear) 50% calc(50% - var(--lf-icon-at));
-    --lf-badge-reach: 0px;
+    inset: calc(-1 * (var(--lf-badge-seat) + 1px))
+      calc(-1 * (var(--lf-badge-seat) + 1px)) auto;
+  }
+  /* A seat its page draws without the box, as one that fills a bar's corner, keeps them
+     clear inside it. */
+  @container not style(--lf-badge-corner) {
+    .lf-fp-icon[data-lf-anchored] > .lf-badges {
+      inset: var(--lf-clear) var(--lf-clear) 50% calc(50% - var(--lf-icon-at));
+      --lf-badge-reach: 0px;
+    }
   }
   .lf-fp-icon[data-lf-anchored] > .lf-badges > * {
     box-shadow: none;

@@ -628,10 +628,11 @@
 
         <h3 id="access">What listens, and the key</h3>
         <p id="access-network">
-          A page’s server listens on <code>127.0.0.1</code>. In an SSH session it
-          listens instead on the network address you connected to. If you set a
-          hostname, with <code>--host</code> or as <code>host</code> in Leaf’s config
-          file, it listens on every network the machine is on. It serves plain HTTP.
+          A page’s server listens on <code>127.0.0.1</code>. In an SSH session over a
+          private network, such as an office’s or Tailscale’s, it listens instead on the
+          address you connected to. If you set a hostname, with <code>--host</code> or
+          as <code>host</code> in Leaf’s config file, it listens on every network the
+          machine is on. It serves plain HTTP.
           <a
             class="source"
             href="https://github.com/max-sixty/leaf/blob/main/server/serving/service-record.ts"
@@ -662,9 +663,7 @@
           </p>
           <p id="access-bridge">
             The sandbox bridge and Antigravity’s side panel also listen, on
-            <code>127.0.0.1</code>, and so does each page check while it runs. The
-            bridge runs a <code>leaf</code> command for a request that carries the
-            bridge’s own token.
+            <code>127.0.0.1</code>, and so does each page check while it runs.
           </p>
           <p id="access-grants">
             The agent can let a page edit a text file on your disk, with
@@ -799,6 +798,16 @@
                   <th scope="row">Permission asked for or refused, in Claude Code</th>
                   <td>Notes which call it was, for a session with a page.</td>
                 </tr>
+                <tr id="hooks-plan-mode">
+                  <th scope="row">Permission asked for in Claude Code’s plan mode</th>
+                  <td>
+                    Lets Claude write a page’s <code>index.html</code> in Leaf’s own
+                    pages directory. Once Claude asks to leave plan mode, sends the plan
+                    back if you press <em>Send it back</em> on its page. Only you can
+                    approve it, in the terminal. Once you do, Leaf has Claude take that
+                    question off the page.
+                  </td>
+                </tr>
                 <tr>
                   <th scope="row">Interrupt, in Codex</th>
                   <td>Notes that the turn is over.</td>
@@ -815,7 +824,8 @@
           </div>
           <p id="hooks-time">
             A prompt’s hook took about 0.5 seconds in a session with a page. The agent
-            waits at most 20 seconds for a hook, and less at the session’s end. Part of
+            waits at most 20 seconds for a hook, and less at the session’s end. The hook
+            on a plan runs beside Claude Code’s question until you answer. Part of
             Claude Code’s comment watcher is a background hook, which can run for a
             week. In a Codex session with no page, Leaf keeps a small record of the
             session and deletes it when the session ends.

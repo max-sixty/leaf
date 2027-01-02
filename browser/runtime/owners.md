@@ -85,7 +85,7 @@ where a package answers with the browser's own call instead.
 | Which keys move a caret, and whether a key is Select All                                                   | `dom/control-selectors.js` `CARET_KEYS`, `selectsAll`                                     |
 | Native and ARIA press selectors (all presses, or directly operable controls without wrappers)              | `dom/control-selectors.js` `PRESSES`, `DIRECT_PRESSES`                                    |
 | The text of a control's `<label>` and `aria-labelledby` labels, excluding the control's own options        | `dom/control-labels.js` `labelText`                                                       |
-| The keys that would make a command's press now, as a chip shows them                                       | `panel/page-keys/touch-controls.js` `pressesOf`                                           |
+| The keys that would make a command's press now                                                             | `panel/page-keys/touch-controls.js` `pressesOf`                                           |
 | A hint map's walk and choose rows                                                                          | `readings/key-badges/hints.js` `createHintSession`                                        |
 | Which control is the same one once a version draws it anew                                                 | `readings/control-name.js` `sameControl`                                                  |
 | Whether focus is in view or sliding into view                                                              | `readings/user-place.js` `focusPlace`                                                     |
@@ -112,6 +112,8 @@ where a package answers with the browser's own call instead.
 | Where an element or Range destination is, and how much of it survives clipping                             | `dom/geometry.js` `placeBox`, `clippedPlace`                                              |
 | What a target draws, its list marker included, where the marks round it stand, and what draws them         | `dom/geometry.js` `inkedBox`, `markedBox`, `markedParts`, `markerReach`                   |
 | Declared sticky header/footer insets and whether a sticky element is currently stuck                       | `dom/geometry.js` `headerInset`, `footerInset`, `sticks`                                  |
+| What the page keeps in sight over a landing's destination, declared or not                                 | `dom/geometry.js` `pastKept`                                                              |
+| Every element drawn at a point, shadow trees included                                                      | `dom/geometry.js` `elementsAt`                                                            |
 | Paint over the page's targets, carried by scrolls                                                          | `readings/target-paint-geometry.js` `paintHomes`                                          |
 | The room the marks round a target take beside it, a named box's round it included                          | `readings/mark-room.js` `markRoom`                                                        |
 | Where the bars beside a target stand, which a pin beside it keeps clear of                                 | `features/margin-bars.js` `barLane`                                                       |

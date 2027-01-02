@@ -162,11 +162,8 @@ function seatAt(get: AtomRead, at: WalkOrigin | null) {
 }
 
 type ActiveWalk = Omit<Walk<PlacedStop>, "arrive" | "landed">;
-// The walk, or as much of it as `region` holds, over the seats that `stands` names.
-const walkOver = (
-  region: Element | null,
-  stands: "waits" | "open" = "waits",
-): ActiveWalk => {
+// The walk, or as much of it as `region` holds.
+const walkOver = (region: Element | null): ActiveWalk => {
   const seats = Atom.make((get) => {
     const all = get(seatsAtom);
     if (!region) return all;
@@ -176,7 +173,7 @@ const walkOver = (
       ({ record, place }) => held.has(record.id) || (place && under(place, region)),
     );
   });
-  const stops = Atom.make((get) => get(seats).filter((seat) => seat[stands]));
+  const stops = Atom.make((get) => get(seats).filter(({ waits }) => waits));
   return {
     id: "question",
     keys: region ? [] : ["q", "Shift+q"],
@@ -267,7 +264,10 @@ export const pageNavigationLayer = Layer.effect(
         }),
     });
     const questions = arriving(QUESTION_WALK);
-    const openQuestions = arriving(walkOver(null, "open"));
+    const openQuestions = {
+      ...questions,
+      stops: Atom.make((get) => get(seatsAtom).filter(({ open }) => open)),
+    };
     const within = weakFamily((region: Element) => arriving(walkOver(region)));
 
     // A question that waits says where it stands in the walk only where the user is then

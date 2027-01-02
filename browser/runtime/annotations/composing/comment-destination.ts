@@ -8,7 +8,8 @@
    thread leaves `c` on the page rather than hijacking it invisibly. Every destination is
    a box to write in and says so in the same sentence; the word is what varies. The thread
    the user is in is one place with its box wherever it is drawn, in the panel, a card or
-   a widget's outlet, so one reading answers for all of them.
+   a widget's outlet, so one reading answers for all of them. Words selected in its
+   messages are no target of their own: the reply quotes them (records/thread/landing.js).
 
    Where a widget is the chat the page's threads are read in (`chatNow`), the page's own
    box is the chat's: a comment on the page, or on that widget whole, is written there,
@@ -54,7 +55,7 @@ import { EditorSessions } from "../../records/editor-sessions.js";
 import { ThreadActions } from "../../records/thread/actions.js";
 import { chatNow } from "../../records/thread/destination.js";
 import { heldThread } from "../../records/thread/focus.js";
-import { landInThread, threadInput } from "../../records/thread/landing.js";
+import { enterReplyBox, threadInput } from "../../records/thread/landing.js";
 import { placedThread } from "../../records/thread/placement.js";
 import { drawnThreadId } from "../../records/thread/selectors.js";
 import { threadNamed, threadStateAtom } from "../../records/thread/state.js";
@@ -210,7 +211,7 @@ function commentDestination(get: AtomRead, threads: Here, now = false): Destinat
           }));
         if (!at) return;
         comment.dismiss();
-        landInThread(at);
+        enterReplyBox(at);
       },
     };
   if (here) {
@@ -231,7 +232,7 @@ function commentDestination(get: AtomRead, threads: Here, now = false): Destinat
       box: chat,
       go: ({ comment }) => {
         comment.dismiss();
-        landInThread(chat);
+        enterReplyBox(chat);
       },
     };
   return {

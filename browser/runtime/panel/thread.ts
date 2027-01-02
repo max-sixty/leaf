@@ -21,7 +21,7 @@ import { threadQuestion } from "../records/thread/thread-keys.js";
 import { threadHeadingWords } from "../records/thread/messages.js";
 import { resolutionProps } from "../records/thread/thread-card.js";
 import { panelDrawnAtom } from "../records/thread/card.js";
-import { landInThread, landSent } from "../records/thread/landing.js";
+import { enterReplyBox, landSent } from "../records/thread/landing.js";
 import { dismissReply } from "../records/thread/replies.js";
 import { PanelStore } from "./panel-state.js";
 import { Atom, AtomRegistry, Effect } from "/vendor/effect.js";
@@ -543,7 +543,7 @@ export const createPanelThread = Effect.gen(function* () {
   }
   // Enter on the open thread lands the user in its reply as a card's does.
   function enterReply() {
-    landInThread(fieldEditor(REPLY));
+    enterReplyBox(fieldEditor(REPLY));
   }
   return {
     head,

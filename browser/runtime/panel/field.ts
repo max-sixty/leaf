@@ -33,8 +33,9 @@ import {
 } from "../annotations/composing/long-press.js";
 import { hint } from "../records/field-frame.js";
 import { holdsDraft, writesIn } from "../records/comment-field.js";
+import { wordsSelected } from "../records/thread/landing.js";
 import { registerPageControl } from "../base/page-controls.js";
-import { pressIsKeyboardActivation } from "../base/pointer.js";
+import { coarsePointer, pressIsKeyboardActivation } from "../base/pointer.js";
 import { type AtomRead, createStateAtom, readAtom, until } from "../base/state-atom.js";
 import {
   COMMENT_HINT,
@@ -47,6 +48,7 @@ import {
   wordsText,
 } from "../base/voice.js";
 import { readCaret } from "../dom/focus-targets.js";
+import { selectionAtom } from "../dom/native-selection.js";
 import { onUserInput } from "../dom/user-inputs.js";
 import { advertisesKeys, quickShortcutsAtom } from "../dom/keyboard/bindings.js";
 import { runsIf, sameAddress } from "../dom/keyboard/key-reading.js";
@@ -60,7 +62,8 @@ import {
 } from "../features/version.js";
 import { actionName } from "../shared/symbols.js";
 import { isNews, quotedWords } from "../shared/thread-readings.js";
-import { counted, excerptWords } from "../lib/text-format.js";
+import { quotedInline } from "../lib/inline.js";
+import { counted } from "../lib/text-format.js";
 import { sectionsInView } from "../readings/reading-place.js";
 import type { Hint } from "../records/field-frame.js";
 import type { BoxPress } from "./field-readings.js";
@@ -326,6 +329,13 @@ const ABSENT: FieldReading = Object.freeze({
 // goes with the caret.
 const whereTo = (thread: { resolved: unknown } | null) =>
   leafText(!thread ? COMMENT_HINT : thread.resolved ? REOPEN_HINT : REPLY_HINT);
+
+// The words a finger has selected in the open thread's messages, which a tap in its
+// reply quotes (records/thread/landing.js).
+const fingerWordsAtom = Atom.make((get) => {
+  get(selectionAtom);
+  return coarsePointer.matches ? wordsSelected(fieldEditor()) : "";
+});
 
 export const createField = Effect.fnUntraced(function* (
   // The thread a page comment starts, shown in the panel (threads.js).
@@ -680,6 +690,7 @@ export const createField = Effect.fnUntraced(function* (
     // (`sayable`), with what it adds there.
     const error = fault && errorFace(fault, fault.draft !== null);
     const offers = page || !holdsDraft(get, replyContext(key));
+    const said = !page && offers ? get(fingerWordsAtom) : "";
     const picked = offers && (page || offersToFinger(get)) ? get(offeredWords) : null;
     const held = offers && !picked ? get(longPressTarget) : null;
     const pageOffer = page ? get(heldOfferAtom) : null;
@@ -697,9 +708,11 @@ export const createField = Effect.fnUntraced(function* (
         message: error.message,
         press: error.press?.stands(get) ? pressReading(error.press, get) : null,
       },
-      selected: picked
-        ? `“${excerptWords(quotedWords(picked), 60)}”`
-        : (held?.label ?? null),
+      selected:
+        said || picked
+          ? quotedInline(said || quotedWords(picked!))
+          : (held?.label ?? null),
+      replies: said !== "",
       notice: notice && {
         message: notice.message,
         press: noticed && { ...noticed, notice: true },

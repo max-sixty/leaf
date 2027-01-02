@@ -1136,9 +1136,12 @@ const beforePoint = (node: Node, container: Node, offset: number) => {
 // its end, and that one too where it is the end's own text node. A walk from the range's
 // own root would read whatever that root holds: select-all beside a `shadow` widget
 // composes a range over <html>, and the reading has no position for its <title>.
-export function segmentsIn(range: AbstractRange) {
+// `segments` names others to search, as a message's, which the page's reading leaves out.
+export function segmentsIn(
+  range: AbstractRange,
+  segments: readonly Segment[] = pageWalk().page().segments,
+) {
   const { startContainer, startOffset, endContainer, endOffset } = range;
-  const { segments } = pageWalk().page();
   const first = firstPassing(
     segments,
     ({ node }) => !beforePoint(node, startContainer, startOffset),

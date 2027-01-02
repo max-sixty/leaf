@@ -1108,7 +1108,7 @@ class LeafText extends HTMLElement {
     if (!this.#view && this.isConnected) this.#build();
     this.#change(
       () => ({
-        changes: { from: 0, to: this.#length, insert: text },
+        changes: differing(this.value, text),
         selection: { anchor: text.length },
         userEvent: "input.dictation",
       }),

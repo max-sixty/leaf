@@ -57,7 +57,7 @@ import {
 import { drawingLink } from "./message-links.js";
 import { messageReading } from "./messages.js";
 import { declareThreadParts, drawnParts, threadPart } from "./selectors.js";
-import { landInThread } from "./landing.js";
+import { enterReplyBox } from "./landing.js";
 import {
   askedQuestion,
   drawingScopes,
@@ -234,7 +234,7 @@ const LandInReply = Command.make(
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
       const box = Option.getOrNull(yield* refs.lookup(BoxRef));
-      if (box) landInThread(partsReply(drawingWidget(box) ?? document, thread));
+      if (box) enterReplyBox(partsReply(drawingWidget(box) ?? document, thread));
       return Component.noop;
     }),
 );

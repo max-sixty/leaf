@@ -2,6 +2,8 @@
 import { devices, type Page } from "playwright/test";
 import type * as RenderFloatingPanel from "../../in_page/render_floating_panel.ts";
 import {
+  appendAgentReply,
+  appendComment,
   openPanelThread,
   PANEL_THREAD,
   panelField,
@@ -237,6 +239,53 @@ test("words a finger selects beside an open thread take a comment of their own",
   await page.keyboard.type(" two?");
   await expect(thread).toBeVisible();
   await expect(field).toHaveJSProperty("value", "And for two?");
+});
+
+test("words a finger selects in an open thread's message are quoted in its reply", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(HARBOUR);
+  const id = await appendComment(served, "How did it go?");
+  await appendAgentReply(served, id, "Berths let: 41,210\n\nFuel sold: 8,655");
+  await page.addInitScript(HELD_RELEASE);
+  await openPage(page, served.url);
+  await openPanelThread(page, id);
+  const field = panelField(page);
+  await expect(field).toHaveAttribute("placeholder", "Reply…");
+  await page
+    .locator(".lf-msg-body p:visible", { hasText: "8,655" })
+    .evaluate((line) =>
+      getSelection()!.setBaseAndExtent(line.firstChild!, 11, line.firstChild!, 16),
+    );
+  await expect(field).toHaveAttribute("placeholder", "Reply to “8,655”");
+  await nextTapIsHeld(page);
+  await field.tap();
+  await expect(field).toBeFocused();
+  await expect(field).toHaveJSProperty("value", "> 8,655\n\n");
+  await page.keyboard.type("Where from?");
+  await expect(field).toHaveJSProperty("value", "> 8,655\n\nWhere from?");
+});
+
+test("words a finger selects in a chat a widget draws are quoted in its reply", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve.authored("lunch-chat");
+  await appendAgentReply(served, "lc-main", "Fuel sold: 8,655");
+  await page.addInitScript(HELD_RELEASE);
+  await openPage(page, served.url);
+  const chat = page.locator("#chat");
+  const reply = chat.locator('leaf-text[name="reply"]');
+  await chat
+    .locator(".lf-msg-body p", { hasText: "8,655" })
+    .evaluate((line) =>
+      getSelection()!.setBaseAndExtent(line.firstChild!, 11, line.firstChild!, 16),
+    );
+  await nextTapIsHeld(page);
+  await reply.tap();
+  await expect(reply).toBeFocused();
+  await expect(reply).toHaveJSProperty("value", "> 8,655\n\n");
 });
 
 const HELD_QUESTION = leafPage(

@@ -126,7 +126,12 @@ import { dismissReply } from "./replies.js";
 import { replyShrink } from "./reply-box.js";
 import { openRewrite } from "./message-edit.js";
 import { changeResolution, type Landing } from "./folding.js";
-import { landInThread, PANEL_MESSAGES_SCOPE, sayAlreadyResolved } from "./landing.js";
+import {
+  enterReplyBox,
+  landInThread,
+  PANEL_MESSAGES_SCOPE,
+  sayAlreadyResolved,
+} from "./landing.js";
 import { Notifications } from "../../transport/notifications.js";
 import {
   inUse,
@@ -766,7 +771,7 @@ const EditMessage = Command.make(
 const LandInReply = Command.make("ThreadCard.landInReply", { args: {} }, () =>
   Effect.gen(function* () {
     const node = yield* cardNode;
-    landInThread(node?.querySelector(SAY_BOX) ?? null);
+    enterReplyBox(node?.querySelector(SAY_BOX) ?? null);
     return Component.noop;
   }),
 );

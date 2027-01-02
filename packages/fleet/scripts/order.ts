@@ -96,8 +96,7 @@ nothing in hand may still have a pull request in review, and look at its page wh
 listing doesn't say. The "why" of a finished session says what came of it, such as "your
 pick, merged". An order that leaves the mark out takes it away.
 
-Group the sessions under "goals", which the sidebar and Fleet's summary show them by: a
-few broad things the user is working towards, that someone who has forgotten the sessions
+Name the "goals" the sessions serve, which Fleet's summary shows: a few broad things the user is working towards, that someone who has forgotten the sessions
 would recognize as theirs. A goal outlives the sessions under it, so keep the last ones,
 with their ids, while they fit, and add, split or drop one when the work changes. The user's
 own words for a goal win over yours. Each has:
@@ -106,11 +105,11 @@ own words for a goal win over yours. Each has:
 - "title": what the user wants, in a few words, for example "Make checkout faster";
 - "says": where it stands now across its sessions, in at most 100 characters, such as
   "Checkout takes two seconds, down from five. The coupon check is being moved." The
-  summary shows it on one line while nothing under the goal waits on the user, and under
-  the goal's title otherwise. Its questions show beside it, so leave them out.
+  summary counts its questions beside it, so leave them out.
 
-Give each session the id of its "goal", or null for a session that serves none. Fleet
-puts the goals with a question first, in the order you rank the sessions asking.
+Give each session the id of its "goal", or null for a session that serves none. The
+summary shows the goals in the order you give them, so put those that matter most first
+and move one only when that changes.
 
 Return every session exactly once.`;
 

@@ -353,13 +353,17 @@ export async function fleetAgentOrder(
   await serveFleetListing(page, ctx, await rankedRows(page));
 }
 
-/** The sidebar with the choices behind its ⋯ open. */
-export async function fleetSidebarOptions(
+/** The strip over a page whose question waits, with one put off before it. */
+export async function fleetLine(
   page: Playwright.Page,
   ctx: DriveContext,
 ): Promise<void> {
   await fleetAgentOrder(page, ctx);
-  await page.getByRole("button", { name: "Sidebar options" }).click();
+  const strip = page.getByRole("region", { name: "Waiting on you" });
+  await strip.getByRole("button", { name: "Not now" }).click();
+  await ctx
+    .expect(page.locator("lf-fleet .lf-fleet-band", { hasText: "Not now" }))
+    .toBeVisible();
   await settle(page);
 }
 
@@ -477,7 +481,7 @@ const showChat = async (page: Playwright.Page) => {
   await page.keyboard.press("Escape");
 };
 
-/** The Summary with nothing to decide, each goal a line. */
+/** The Summary with nothing to decide. */
 export async function fleetSummaryClear(
   page: Playwright.Page,
   ctx: DriveContext,
@@ -489,7 +493,9 @@ export async function fleetSummaryClear(
     rows.map((row) => ({ ...row, questions: [] })),
   );
   await ctx.expect(page.locator(".lf-fleet-goal")).toHaveCount(3);
-  await ctx.expect(page.locator(".lf-fleet-asks")).toHaveCount(0);
+  await ctx
+    .expect(page.locator(".lf-fleet-goal .lf-badge-count:visible"))
+    .toHaveCount(0);
   await settle(page);
 }
 
@@ -533,21 +539,6 @@ export async function fleetChat(
   const slow = await openSummary(page, ctx);
   await showChat(page);
   await openCount(page, ctx, slow);
-}
-
-/** The Summary once one of its questions is answered there. */
-export async function fleetSummaryAnswered(
-  page: Playwright.Page,
-  ctx: DriveContext,
-): Promise<void> {
-  await fleetSummary(page, ctx);
-  await page.route("**/api/pages/*/answer", (route) =>
-    route.fulfill({ body: '{"ok":true}', contentType: "application/json" }),
-  );
-  const choice = page.getByRole("button", { name: "Hold it until the count is quick" });
-  await choice.click();
-  await ctx.expect(choice).toHaveAttribute("aria-pressed", "true");
-  await settle(page);
 }
 
 export async function fleetRowTooltip(

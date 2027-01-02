@@ -98,8 +98,8 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
   makeState("fleet-agent-order", "fleet", fleet.fleetAgentOrder, {
     region: ".lf-fleet-rail",
   }),
-  makeState("fleet-sidebar-options", "fleet", fleet.fleetSidebarOptions, {
-    region: ".lf-fleet-rail",
+  makeState("fleet-line", "fleet", fleet.fleetLine, {
+    region: "lf-fleet",
   }),
   makeState("fleet-sidebar-find", "fleet", fleet.fleetSidebarFind, {
     region: ".lf-fleet-rail",
@@ -121,9 +121,6 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
     region: "lf-fleet",
   }),
   makeState("fleet-chat", "fleet", fleet.fleetChat, {
-    region: "lf-fleet",
-  }),
-  makeState("fleet-summary-answered", "fleet", fleet.fleetSummaryAnswered, {
     region: "lf-fleet",
   }),
   makeState("fleet-session-menu", "fleet", fleet.fleetSessionMenu, {

@@ -1,4 +1,4 @@
-/* `GlideRows`: the rows of `<lf-fleet>`'s rail, or of its summary's goals, sliding to
+/* `GlideRows`: the rows of `<lf-fleet>`'s rail, or of its summary's chat, sliding to
  * where a settle puts them.
  *
  * When the reader leaves the rail or looks away from it, the rows held there while they
@@ -26,7 +26,7 @@ type Places = ReadonlyMap<string, Place>;
 
 const NOWHERE: Places = new Map();
 
-// What glides: each row and each band's or goal's head, named by `data-lf-glide`.
+// What glides: each row and each band's head, named by `data-lf-glide`.
 const rowsIn = (rail: HTMLElement) => [
   ...rail.querySelectorAll<HTMLElement>("[data-lf-glide]"),
 ];

@@ -19,7 +19,6 @@ import { servedState, servedThread } from "../served.mjs";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import {
   Announce,
-  AnswerQuestion,
   Focus,
   RecordAction,
   OpenThread,
@@ -119,13 +118,12 @@ const unitMap = (records = {}) => ({
 
 const defaultFleetKept = {
   railHidden: false,
-  railGroup: null,
   summaryShows: "both",
   summaryThread: null,
   finishedOpen: true,
   quietOpen: false,
   strandedOpen: false,
-  parkedOpen: false,
+  putOffOpen: false,
   sessionsOpen: false,
 };
 
@@ -141,7 +139,7 @@ const fleetProps = ({
   attrs: { id },
   readonly,
   state: {
-    park: unitMap(),
+    defer: unitMap(),
     launch: unitMap(),
     end: unitMap(),
     close: unitMap(),
@@ -993,57 +991,65 @@ test("open drawer, pointer, and focus hold rows still until released, then settl
   });
 });
 
-test("per-unit Park/Unpark handles concurrent parked entries, moves to pageAfterPark, and announces resurfacing", () => {
+test("Not now puts off what the strip names and goes on, and an answer turns it to Next", () => {
   const film = "a".repeat(32);
   const poles = "b".repeat(32);
-  const pages = fleetPages(
-    rawPage(film, "Cut the film", { questions: ["q1"] }),
-    rawPage(poles, "Mount the poles", { questions: ["q2"] }),
-  );
-  storyTest(Fleet, fleetProps(), (s) => {
-    setupFleet(s, { pages });
-    assert.equal(s.model.selectedKey, film);
-
-    // Parking shown entry records per-entry park and advances selection + focus to Mount the poles.
-    s.send({ _tag: "TogglePark", key: `session-${film}` });
-    const record = s.pending.find(({ command }) => command.name === RecordAction.key);
-    assert.ok(record);
-    assert.equal(record.command.args.verb, "park");
-    assert.equal(record.command.args.detail.entry, `session-${film}`);
-    const sigFilm = record.command.args.detail.as;
-    assert.ok(typeof sigFilm === "string" && sigFilm.length > 0);
-    s.resolve(RecordAction, Component.noop)
-      .resolve(HtmlCommand.Focus, { found: true })
-      .resolve(HtmlCommand.ScrollIntoView, { found: true });
-    assert.equal(s.model.selectedKey, poles);
-
-    // Resurfacing: when parked film's standing changes in LivePages, Fleet announces it!
-    s.props(
-      fleetProps({
-        state: {
-          park: unitMap({
-            [`session-${film}`]: {
-              entry: `session-${film}`,
-              as: sigFilm,
-            },
-          }),
-        },
-      }),
+  const asking = (films, others) =>
+    fleetPages(
+      rawPage(film, "Cut the film", { questions: films }),
+      rawPage(poles, "Mount the poles", { questions: others }),
     );
-    s.shared(
-      FleetLivePages,
-      fleetPages(
-        rawPage(film, "Cut the film", { questions: ["q1", "q-new"] }),
-        rawPage(poles, "Mount the poles", { questions: ["q2"] }),
-      ),
-    );
-    s.expectExact(
-      Announce.make({ words: "“Cut the film” changed — resurfaced", shown: true }),
-    ).resolve(Announce, Component.noop);
+  const strip = Locator.className("lf-fleet-line");
+  const on = Locator.inside(strip, Locator.className("lf-fleet-line-on"));
+  const stands = (s, name) =>
+    s
+      .expect(Locator.inside(strip, Locator.className("lf-fleet-line-text")))
+      .toHaveText(name);
+  sceneTest(Fleet, fleetProps(), (s) => {
+    setupFleetScene(s, { pages: asking(["q1", "q2"], ["q3"]) });
+    // They arrive at the first in line, at its question.
+    stands(s, "q1");
+    s.expect(on).toHaveText("Not now");
+    s.expect(Locator.inside(strip, Locator.text("3 left"))).toExist();
+
+    s.click(on);
+    const { args } = s.pending.find(
+      ({ command }) => command.name === RecordAction.key,
+    ).command;
+    assert.equal(args.verb, "defer");
+    assert.deepEqual(args.detail, {
+      question: `${film}:widget:q1`,
+      says: "q1|",
+      unread: [],
+      turn: 1,
+    });
+    s.resolve(RecordAction, Component.noop).resolve(HtmlCommand.ScrollIntoView, {
+      found: true,
+    });
+    const deferred = { defer: unitMap({ [args.detail.question]: args.detail }) };
+    s.props(fleetProps({ state: deferred }));
+    stands(s, "q2");
+    s.expect(Locator.inside(strip, Locator.text("2 left"))).toExist();
+
+    // Answered, the same press goes on and puts nothing off.
+    s.shared(FleetLivePages, asking(["q1"], ["q3"]));
+    s.expect(on).toHaveText("Next");
+    s.expect(Locator.inside(strip, Locator.text("Done here"))).toExist();
+    s.click(on);
+    assert.ok(!s.pending.some(({ command }) => command.name === RecordAction.key));
+    s.resolve(HtmlCommand.ScrollIntoView, { found: true });
+    stands(s, "q3");
+    s.shared(FleetLivePages, asking(["q1"], []));
+    s.expect(
+      Locator.text("Only what you put off is left · 1", { exact: false }),
+    ).toExist();
+    s.shared(FleetLivePages, asking([], []));
+    s.expect(Locator.inside(strip, Locator.text("Nothing waits on you"))).toExist();
+    s.expect(on).toHaveCount(0);
   });
 });
 
-test("addressed arrival, Sweep stepping + Escape, and sessions without a page ask for one", () => {
+test("an addressed page keeps its place over the line, and sessions without a page ask for one", () => {
   const importer = "a".repeat(32);
   const baffles = "b".repeat(32);
   const survey = "c".repeat(32);
@@ -1055,31 +1061,16 @@ test("addressed arrival, Sweep stepping + Escape, and sessions without a page as
     rawPage(survey, "Survey notes", { state: "running", detail: "counting" }),
   );
 
-  // 1. Addressed page & Sweep stepping.
+  // 1. The address opens its own page, which waits on nothing and so has no strip, and
+  //    the line starts from there.
   storyTest(Fleet, fleetProps(), (s) => {
     s.given({ ...s.model, addressed: survey.slice(0, 12) });
     setupFleet(s, { pages });
     assert.equal(s.model.selectedKey, survey);
-
-    // ToggleSweep opens most urgent stop first (terminal wait on Fit the baffles).
-    s.send({ _tag: "ToggleSweep" }).resolve(HtmlCommand.ScrollIntoView, {
-      found: true,
-    });
-    assert.equal(s.model.sweep?.stops.length, 3);
-    assert.equal(s.model.sweep?.index, 0);
+    assert.equal(s.model.at, null);
+    s.send({ _tag: "GoOn" }).resolve(HtmlCommand.ScrollIntoView, { found: true });
     assert.equal(s.model.selectedKey, baffles);
-
-    // StepSweep(+1) advances to Cut the importer over · q1 with target="q1".
-    s.send({ _tag: "StepSweep", delta: 1 }).resolve(HtmlCommand.ScrollIntoView, {
-      found: true,
-    });
-    assert.equal(s.model.sweep?.index, 1);
-    assert.equal(s.model.selectedKey, importer);
-    assert.equal(s.model.target, "q1");
-
-    // DismissOverlayOrSearch ends Sweep cleanly.
-    s.send({ _tag: "DismissOverlayOrSearch" }).expectNone();
-    assert.equal(s.model.sweep, null);
+    assert.equal(s.model.at, `${baffles}:awaiting_user`);
   });
 
   // 2. Sessions without a page: folded band, search filter, and AskForPage, which keeps
@@ -1180,298 +1171,36 @@ test("addressed arrival, Sweep stepping + Escape, and sessions without a page as
   });
 });
 
-// ---------- 5. Fleet + Summary: goals, held questions, inline choice answering, narrow switch ----------
+// ---------- 5. Summary: goals with their counts, narrow switch ----------
 
-test("Fleet groups by goals, holds summary questions under pointer until the reader looks away, and switches to Attention", () => {
-  const POLES = "a".repeat(32);
-  const CENSUS = "b".repeat(32);
-  const SQUIRRELS = {
-    id: "squirrels",
-    title: "Keep squirrels off",
-    says: "Eleven of 14 poles are fitted.",
-  };
-  const SURVEY = {
-    id: "survey",
-    title: "Publish the survey",
-    says: "The photos are counted.",
-  };
-  const order = {
-    goals: [SQUIRRELS, SURVEY],
-    order: [
-      {
-        session: `session-${CENSUS}`,
-        title: "Winter visitors",
-        why: "One pick",
-        goal: SURVEY.id,
-        waiting: { questions: [`${CENSUS}:widget:Which feeder?`], unread: [] },
-      },
-      {
-        session: `session-${POLES}`,
-        title: "Fit the baffles",
-        why: "One pick",
-        goal: SQUIRRELS.id,
-        waiting: { questions: [`${POLES}:widget:Which bracket?`], unread: [] },
-      },
-    ],
-  };
-  const pages1 = fleetPages(
-    rawPage(POLES, "Fit the baffles", { questions: ["Which bracket?"] }),
-    rawPage(CENSUS, "Winter visitors", { questions: ["Which feeder?"] }),
-  );
-  const pages2 = fleetPages(
-    rawPage(POLES, "Fit the baffles", { questions: ["Which ladder?"] }),
-    rawPage(CENSUS, "Winter visitors", { questions: ["Which feeder?"] }),
-  );
-  const pages0 = fleetPages(
-    rawPage(POLES, "Fit the baffles", { questions: ["Which bracket?"] }),
-    rawPage(CENSUS, "Winter visitors", { state: "running", detail: "counting" }),
-  );
-
-  // 1. Sidebar groups by goals, which hold their order under the pointer as a question
-  //    comes, and switching to Attention persists via Kept.
-  sceneTest(Fleet, fleetProps({ order }), (s) => {
-    setupFleetScene(s, { pages: pages0 });
-    const labels = () =>
-      s.all(Locator.className("lf-fleet-band-label")).map((n) => Locator.textOf(n));
-    const rail = Locator.className("lf-fleet-rail");
-    assert.deepEqual(labels(), [SQUIRRELS.title, SURVEY.title]);
-    s.fire(rail, "pointerenter", { pointerType: "mouse" });
-    s.shared(FleetLivePages, pages1);
-    assert.deepEqual(labels(), [SQUIRRELS.title, SURVEY.title]);
-    s.fire(Locator.className("lf-fleet-shell"), "pointerleave", {
-      pointerType: "mouse",
-    });
-    assert.deepEqual(labels(), [SURVEY.title, SQUIRRELS.title]);
-  });
-  sceneTest(Fleet, fleetProps({ order }), (s) => {
-    setupFleetScene(s, { pages: pages1, kept: { railGroup: "attention" } });
-    assert.deepEqual(
-      s.all(Locator.className("lf-fleet-band-label")).map((n) => Locator.textOf(n)),
-      ["Needs attention"],
-    );
-  });
-  storyTest(Fleet, fleetProps({ order }), (s) => {
-    setupFleet(s, { pages: pages1 });
-    s.send({ _tag: "SetGroup", group: "attention" })
-      .expectExact(keepCmd({ railGroup: "attention" }))
-      .resolve(keepCmd({ railGroup: "attention" }), Component.noop);
-  });
-
-  // 2. While pointer is in Summary, or crosses to it from the sidebar with the change
-  //    already come, replaced question stays under SQUIRRELS (`left: true`),
-  //    new question joins under "Just asked", and the reader leaving the window moves it
-  //    under SQUIRRELS.
-  storyTest(Fleet, fleetProps({ order }), (s) => {
-    setupFleet(s, { pages: pages1 });
-    s.send({ _tag: "ShowSummary" }).resolve(Focus, Component.noop);
-    assert.equal(s.model.selectedKey, SUMMARY);
-    s.send({ _tag: "Pointed", at: "rail" }).expectNone();
-    assert.equal(s.model.held?.asked?.length, 2);
-
-    s.shared(FleetLivePages, pages2);
-    s.send({ _tag: "Pointed", at: "summary" }).expectNone();
-    assert.equal(s.model.glide, 0);
-    const heldGoalIds = s.model.held?.asked?.map((g) => g.id);
-    assert.deepEqual(heldGoalIds, ["survey", "squirrels", "_since"]);
-    assert.equal(s.model.held?.asked?.[2].title, "Just asked");
-    const squirrelQ = s.model.held?.asked?.[1].questions[0];
-    assert.equal(squirrelQ?.label, "Which bracket?");
-    assert.equal(squirrelQ?.left, true);
-    assert.equal(s.model.held?.asked?.[2].questions[0].label, "Which ladder?");
-
-    // Out of the window, the pointer resting in the summary holds nothing, so what comes
-    // meanwhile is in its place too when the reader is back.
-    const goals = () =>
-      s.model.held?.asked?.map(({ id, questions }) => [
-        id,
-        questions.map(({ label }) => label),
-      ]);
-    s.send({ _tag: "LookedAway", away: true }).expectNone();
-    assert.equal(s.model.glide, 1);
-    s.shared(FleetLivePages, pages1);
-    s.send({ _tag: "LookedAway", away: false }).expectNone();
-    const back = [
-      ["survey", ["Which feeder?"]],
-      ["squirrels", ["Which bracket?"]],
-    ];
-    assert.deepEqual(goals(), back);
-    s.shared(FleetLivePages, pages2);
-    assert.deepEqual(goals(), [...back, ["_since", ["Which ladder?"]]]);
-
-    // An answer the server refused lets the rows catch up under the reader.
-    s.send({ _tag: "Settle" }).expectNone();
-    assert.deepEqual(goals(), [back[0], ["squirrels", ["Which ladder?"]]]);
-  });
-
-  // 3. A reader already in the summary as the first listing comes sees its questions first.
-  storyTest(Fleet, fleetProps({ order }), (s) => {
-    setupFleet(s, { pages: null });
-    s.send({ _tag: "ShowSummary" }).resolve(Focus, Component.noop);
-    s.send({ _tag: "Pointed", at: "summary" }).expectNone();
-    s.shared(
-      FleetLivePages,
-      fleetPages(
-        rawPage(POLES, "Fit the baffles"),
-        rawPage(CENSUS, "Winter visitors", { questions: ["Which feeder?"] }),
-      ),
-    );
-    assert.deepEqual(
-      s.model.held?.asked?.map(({ id }) => id),
-      ["survey", "squirrels"],
-    );
-  });
-
-  // 4. Focus in the summary holds it with the pointer elsewhere, until focus leaves.
-  storyTest(Fleet, fleetProps({ order }), (s) => {
-    setupFleet(s, { pages: pages1 });
-    s.send({ _tag: "ShowSummary" }).resolve(Focus, Component.noop);
-    s.send({ _tag: "FocusChanged", surface: "page" }).expectNone();
-    s.shared(FleetLivePages, pages2);
-    assert.equal(s.model.held?.asked?.length, 3);
-    s.send({ _tag: "FocusChanged", surface: "hub" }).expectNone();
-    assert.equal(s.model.glide, 1);
-  });
-});
-
-test("Summary answers choices inline, ignores double-click, toggles back, rolls back on error, and adapts when narrow", () => {
-  const BOAT = "a".repeat(32);
-  const goals = [
-    {
-      id: "trip",
-      title: "Sunday’s boat",
-      says: "Two choices.",
-      questions: [
-        {
-          key: `${BOAT}:widget:sail`,
-          pageKey: BOAT,
-          pageTitle: "Sunday’s boat",
-          item: "widget:sail",
-          label: "Which boat home on Sunday?",
-          target: "boat",
-          thread: null,
-          offer: {
-            choices: [
-              { id: "two", name: "The 2 pm", recommended: false },
-              { id: "late", name: "The 5:30", recommended: true },
-            ],
-            reading: "r1",
-          },
-          left: false,
-        },
-        {
-          key: `${BOAT}:widget:bag`,
-          pageKey: BOAT,
-          pageTitle: "Sunday’s boat",
-          item: "widget:bag",
-          label: "Which bags are coming?",
-          target: "bags",
-          thread: null,
-          offer: null,
-          left: false,
-        },
-      ],
-    },
-  ];
+test("Summary counts what waits under each goal, and adapts when narrow", () => {
   const summaryProps = (overrides = {}) => ({
     widget: "fleet",
     source: "fleet-order",
-    goals,
+    goals: [
+      { id: "trip", title: "Sunday’s boat", says: "Two choices.", count: 2 },
+      { id: "survey", title: "Publish the survey", says: null, count: 0 },
+    ],
     shows: "both",
     thread: null,
     at: 0,
-    held: true,
+    held: false,
     glide: 0,
     ...overrides,
   });
 
-  // 1. Scene: renders goal itemMarks, choices, double-click guard, toggle off, error rollback + Outdated,
-  //    narrow drops "Both" and shows chat unread badge on "Chat" when showing Goals.
+  // 1. Scene: a goal takes comments and shows its count; Goals alone moves the chat's news
+  //    to its radio.
   sceneTest(Summary, summaryProps(), (s) => {
     s.shared(ScopeBindings, {});
     s.shared(AdvertisesKeys, true);
     s.shared(ChatNews, { count: 1, userTurn: true });
     s.shared(ChatOpened, null);
     ackMounts(s);
-
-    s.expect(Locator.attr("aria-label", "2 questions")).toExist();
     s.expect(Locator.attr("data-lf-item", "trip")).toExist();
-    const lateBtn = HtmlLocator.role("button", { name: "The 5:30" });
-    const twoBtn = HtmlLocator.role("button", { name: "The 2 pm" });
-
-    // Double-click (clickCount: 2) does nothing.
-    s.fire(lateBtn, "click", { clickCount: 2 }).expectIgnored();
-
-    // Single click answers with "late", marks aria-pressed="true", drops count to 1.
-    s.click(lateBtn)
-      .expectExact(
-        AnswerQuestion.make({
-          page: BOAT,
-          question: "widget:sail",
-          choice: "late",
-          reading: "r1",
-        }),
-      )
-      .resolve(AnswerQuestion, Component.noop);
-    s.expect(lateBtn).toHaveAttribute("aria-pressed", "true");
-    s.expect(Locator.attr("aria-label", "1 question")).toExist();
-
-    // Second click on same choice takes answer back (`choice: null`) -> back to 2 things.
-    s.click(lateBtn)
-      .expectExact(
-        AnswerQuestion.make({
-          page: BOAT,
-          question: "widget:sail",
-          choice: null,
-          reading: "r1",
-        }),
-      )
-      .resolve(AnswerQuestion, Component.noop);
-    s.expect(lateBtn).toHaveAttribute("aria-pressed", "false");
-    s.expect(Locator.attr("aria-label", "2 questions")).toExist();
-
-    // Server error on AnswerQuestion reverts pressed state, announces reason, and emits Outdated.
-    s.click(twoBtn).fail(AnswerQuestion, new Error("The question has changed"));
-    s.emitted({ _tag: "Outdated" })
-      .expectExact(
-        Announce.make({
-          words: "Not answered: The question has changed",
-          shown: true,
-        }),
-      )
-      .resolve(Announce, Component.noop);
-    s.expect(twoBtn).toHaveAttribute("aria-pressed", "false");
-
-    // Clicking page/question opens its page.
-    s.click(HtmlLocator.role("button", { name: "Which bags are coming?" })).emitted({
-      _tag: "Opened",
-      pageKey: BOAT,
-      target: "bags",
-      thread: null,
-    });
-
-    // When showing Goals alone, Chat radio displays "1 thread for you" badge.
+    s.expect(Locator.attr("aria-label", "2 questions")).toHaveCount(1);
     s.props(summaryProps({ shows: "goals" }));
     s.expect(Locator.attr("aria-label", "1 thread for you")).toExist();
-
-    // A held question whose `left: true` shows "Off your list" description and disables its choices.
-    s.props(
-      summaryProps({
-        goals: [
-          {
-            ...goals[0],
-            questions: [
-              { ...goals[0].questions[0], left: true },
-              goals[0].questions[1],
-            ],
-          },
-        ],
-      }),
-    );
-    s.expect(
-      HtmlLocator.role("button", { name: "Which boat home on Sunday?" }),
-    ).toHaveAttribute("aria-description", "Off your list");
-    s.expect(lateBtn).toHaveAttribute("disabled", "");
-    s.expect(twoBtn).toHaveAttribute("disabled", "");
   });
 
   // 2. Story: Narrowed hides "Both" (mapping both -> goals, or chat with a thread open),
@@ -1903,9 +1632,9 @@ test("the chat reads whose turn a thread is, the agent's line in it and what is 
   }
 });
 
-// ---------- 7. Exhaustive Story.explore state-space invariants across Fleet and Summary ----------
+// ---------- 7. Exhaustive Story.explore state-space invariants of Fleet ----------
 
-test("Story.explore: Fleet Sweep bounds, focusSeq monotonicity, and transition invariants", () => {
+test("Story.explore: what the strip stands on, focusSeq monotonicity, and transition invariants", () => {
   const p1 = "a".repeat(32);
   const p2 = "b".repeat(32);
   const pages = fleetPages(
@@ -1926,21 +1655,17 @@ test("Story.explore: Fleet Sweep bounds, focusSeq monotonicity, and transition i
       { _tag: "SelectPage", pageKey: p1, target: null, thread: null },
       { _tag: "ShowSummary" },
       { _tag: "StepPage", delta: 1, enter: false },
-      { _tag: "SetGroup", group: "repo" },
-      { _tag: "SetGroup", group: "attention" },
       { _tag: "SetSearch", query: "film" },
       { _tag: "ClearFilter" },
       { _tag: "ToggledFind" },
       { _tag: "FocusSearch" },
       { _tag: "ToggleRailOverlay", open: null },
-      { _tag: "ToggleSection", section: "parked" },
+      { _tag: "ToggleSection", section: "putOff" },
       { _tag: "PopoverToggled", key: p1, open: true },
       { _tag: "PopoverToggled", key: p1, open: false },
-      { _tag: "TogglePark", key: `session-${p1}` },
-      { _tag: "ToggleSweep" },
-      { _tag: "StepSweep", delta: 1 },
-      { _tag: "Pointed", at: "rail" },
-      { _tag: "Pointed", at: null },
+      { _tag: "GoOn" },
+      { _tag: "PointerInRail", inside: true },
+      { _tag: "PointerInRail", inside: false },
       { _tag: "OpenComposer" },
       { _tag: "CloseComposer" },
       { _tag: "SendLaunch", prompt: PROMPT, attempt: "a1" },
@@ -1966,97 +1691,14 @@ test("Story.explore: Fleet Sweep bounds, focusSeq monotonicity, and transition i
       assert.ok(after.focusSeq >= before.focusSeq, "focusSeq must not decrease");
     },
     invariant: ({ model }) => {
-      if (model.sweep !== null) {
-        assert.ok(model.sweep.stops.length > 0);
+      if (model.at !== null)
         assert.ok(
-          model.sweep.index >= 0 && model.sweep.index < model.sweep.stops.length,
-          "sweep index stays within stops bounds",
+          model.at.startsWith(model.selectedKey),
+          "the strip is of the shown page",
         );
-      }
     },
     depth: 3,
     states: 15_000,
   });
   assert.ok(explored.states > 200, `explored ${explored.states} Fleet states`);
-});
-
-test("Story.explore: Summary choice toggle, error rollback, and narrow-switch invariants", () => {
-  const BOAT = "a".repeat(32);
-  const qKey = `${BOAT}:widget:sail`;
-  const props = {
-    widget: "fleet",
-    source: "fleet-order",
-    goals: [
-      {
-        id: "trip",
-        title: "Sunday’s boat",
-        says: "Two choices.",
-        questions: [
-          {
-            key: qKey,
-            pageKey: BOAT,
-            pageTitle: "Sunday’s boat",
-            item: "widget:sail",
-            label: "Which boat?",
-            target: "boat",
-            thread: null,
-            offer: {
-              choices: [
-                { id: "two", name: "The 2 pm", recommended: false },
-                { id: "late", name: "The 5:30", recommended: true },
-              ],
-              reading: "r1",
-            },
-            left: false,
-          },
-        ],
-      },
-    ],
-    shows: "both",
-    thread: null,
-    at: 0,
-    held: true,
-    glide: 0,
-  };
-  const explored = Story.explore(Summary, props, {
-    shared: [
-      [ChatNews, emptyChatNews],
-      [ChatOpened, null],
-    ],
-    messages: [
-      { _tag: "Answered", key: qKey, choice: "two" },
-      { _tag: "Answered", key: qKey, choice: "late" },
-      { _tag: "Listed" },
-      { _tag: "PickedShows", shows: "goals" },
-      { _tag: "PickedShows", shows: "chat" },
-      { _tag: "Narrowed", narrow: true },
-      { _tag: "Narrowed", narrow: false },
-      { _tag: "Reached" },
-      { _tag: "OpenedQuestion", pageKey: BOAT, target: "boat", thread: null },
-    ],
-    commands: [
-      [
-        AnswerQuestion,
-        {
-          success: () => [Component.noop],
-          error: () => [new Error("changed")],
-        },
-      ],
-      [Announce, { success: () => [Component.noop] }],
-    ],
-    transition: ({ before, message, after }) => {
-      if (message._tag === "NotAnswered") {
-        assert.equal(after.given[message.key], undefined, "NotAnswered clears given");
-      }
-      if (
-        message._tag === "Answered" &&
-        before.given[qKey]?.choice === message.choice
-      ) {
-        assert.equal(after.given[qKey]?.choice, null, "repeat press clears choice");
-      }
-    },
-    depth: 4,
-    states: 15_000,
-  });
-  assert.ok(explored.states > 80, `explored ${explored.states} Summary states`);
 });

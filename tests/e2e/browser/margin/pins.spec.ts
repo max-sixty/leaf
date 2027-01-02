@@ -1568,21 +1568,20 @@ test.describe("pin seating, folding, and controls", () => {
       await marginsLaidOut(page);
       const entry = (id: string, key: string) =>
         rowFor(page, id).locator(`[data-lf-margin-entry-key="${key}"]`);
-      await expect(rowFor(page, "swap")).toHaveCSS("opacity", "0");
-      await expect(rowFor(page, "roomy")).toHaveCSS("opacity", "1");
+      for (const id of ["swap", "cut", "roomy"])
+        await expect(rowFor(page, id)).toHaveCSS("opacity", "0");
       // The question walk lands on a change with its controls in sight.
       await page.keyboard.press("q");
       await expect(page.locator("#swap")).toBeFocused();
       await expect(entry("swap", "accept")).toBeVisible();
       await expect(rowFor(page, "swap")).toHaveCSS("opacity", "1");
-      // Clicks on the controls, since two quick taps side by side are one double tap.
       for (const id of ["swap", "cut", "roomy"]) {
         const row = rowFor(page, id);
         await page.locator("#top").tap();
         await expect(rowFor(page, "swap")).toHaveCSS("opacity", "0");
         await page.locator(`#${id} > *`).last().tap();
         await expect(row).toHaveCSS("opacity", "1");
-        await sending(page, "the decision", () => entry(id, "accept").click());
+        await sending(page, "the decision", () => entry(id, "accept").tap());
         await expect(row).toHaveCSS("opacity", "0");
         await page.locator("#top").tap();
         // A cut leaves no words, and a caret stands where they were.
@@ -1591,7 +1590,7 @@ test.describe("pin seating, folding, and controls", () => {
           .evaluate((el) => el.getClientRects()[0]!.toJSON() as DOMRect);
         await page.touchscreen.tap(at.x + at.width / 2, at.y + at.height / 2);
         await expect(row).toHaveCSS("opacity", "1");
-        await sending(page, "the undo", () => entry(id, "undo").click());
+        await sending(page, "the undo", () => entry(id, "undo").tap());
         await expect(page.locator(`#${id}`)).not.toHaveAttribute("data-lf-state");
       }
       // A link's words open it, so its change keeps its button.

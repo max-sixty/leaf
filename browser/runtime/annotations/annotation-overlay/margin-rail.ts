@@ -133,6 +133,8 @@ export type RowReading = {
   // The card's thread stands inline in this row (`forcedInlineKey`).
   readonly forced: boolean;
   readonly folded: boolean;
+  // Whether the row stays out of sight until its words are tapped (`byWords`).
+  readonly waits: boolean;
   readonly agent: string;
   // Which of this row's controls the card hangs from (`controlId`), if any.
   readonly opener: string | null;
@@ -887,6 +889,7 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
           "aria-label": cluster.label,
           "data-lf-options-open": cluster.optionsOpen ? "" : undefined,
           "data-lf-folded": cluster.folded ? "" : undefined,
+          "data-lf-waits": reading.waits ? "" : undefined,
         })
         .on("focusout", ({ within }) => (within ? undefined : RowMessage.Left()))
         .onMount(

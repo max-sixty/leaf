@@ -65,32 +65,34 @@ lf-new {
   border-radius: var(--lf-r-s);
   padding: 0 3px;
 }
-/* On a phone a tap on a change's words shows its controls (margin-layout.js, `pinWaits`).
- * Firefox sends no click for a tap on a span that draws no box, as the one around an
- * author's text. A decided change wears a wash, its controls being out of sight, and where
- * the decision left no words, a caret under the line, no wider than the gap between two
- * words. */
-[data-lf-carries] {
-  border-radius: var(--lf-r-s);
-  cursor: pointer;
-}
-[data-lf-carries] [data-lf-authored="text"] {
-  display: inline !important;
-}
-[data-lf-carries="settled"] {
-  background: color-mix(in srgb, var(--lf-muted) 14%, transparent);
-}
-[data-lf-carries="settled"]:not(
-    :has(> :is(lf-old, lf-new):not([data-lf-retired]))
-  )::after {
-  content: "";
-  position: absolute;
-  inline-size: 8px;
-  block-size: var(--lf-cut-room, 1lh);
-  margin-inline-start: -4px;
-  background: conic-gradient(from 153deg at 50% 0, var(--lf-muted) 54deg, transparent 0)
-    50% 100% / 8px 6px no-repeat;
-  translate: var(--lf-cut-at, 0);
+/* Under a finger a tap on a change's words shows its controls (margin-projection.js,
+ * `byWords`). Firefox sends no click for a tap on a span that draws no box, as the one
+ * around an author's text. A decided change wears a wash, and where the decision left no
+ * words, a caret under the line, no wider than the gap between two words. */
+@media (pointer: coarse) {
+  lf-suggestion [data-lf-authored="text"] {
+    display: inline !important;
+  }
+  lf-suggestion[data-lf-undoable] {
+    border-radius: var(--lf-r-s);
+    background: color-mix(in srgb, var(--lf-muted) 14%, transparent);
+  }
+  lf-suggestion[data-lf-undoable]:not(
+      :has(> :is(lf-old, lf-new):not([data-lf-retired]))
+    )::after {
+    content: "";
+    position: absolute;
+    inline-size: 8px;
+    block-size: var(--lf-cut-room, 1lh);
+    margin-inline-start: -4px;
+    background: conic-gradient(
+        from 153deg at 50% 0,
+        var(--lf-muted) 54deg,
+        transparent 0
+      )
+      50% 100% / 8px 6px no-repeat;
+    translate: var(--lf-cut-at, 0);
+  }
 }
 /* The words an edit drops and adds, wherever Leaf's core shows one: in a suggestion's
  * slots, and in the `del` and `ins` of a box that wears `.lf-redline`. As in a word

@@ -137,11 +137,7 @@ import {
   sameSegments,
 } from "../../readings/resolved-target.js";
 import { proseMeasure, proseRect, railStands } from "../../readings/content-layout.js";
-import { inlineStyle, layoutPx, syncAttrMap } from "../../shared/dom-diff.js";
-import { overlaps } from "../../shared/rect.js";
-import { windowHoldsCard } from "../../readings/content-layout.js";
-import { RUNTIME_PAINT_ATTRIBUTE } from "../../base/page-paint.js";
-import { setAttrIfChanged } from "../../lib/dom-diff.js";
+import { inlineStyle, layoutPx } from "../../shared/dom-diff.js";
 import { setButtonAttributes } from "../../shared/controls.js";
 import { LAYOUT } from "../../shared/widget-events.js";
 import { registry } from "../../state/registry.js";
@@ -197,8 +193,6 @@ type RowOptions = {
   // Whether the row's own state holds it (`HOLDS_ROW`).
   held: boolean;
   answers: RowAnswers;
-  // Whether a tap on the row's words does all its pin does at rest (`pinWaits`).
-  wordsAnswer: () => boolean;
 };
 type TargetRead = CarriedTargetRead & {
   options: RowOptions;
@@ -1654,14 +1648,8 @@ function standLayout(
         top,
       };
     });
-    const carrying = new Map<Element, string>();
     for (const { entry, row, rect, read, push, left, top } of seated) {
       const { kept, dy = 0 } = entry;
-      const waits = pinWaits(entry);
-      setAttrIfChanged(row, "data-lf-waits", waits ? "" : null);
-      const { answers } = read.options;
-      if (answers && entry.pin && !windowHoldsCard())
-        carrying.set(read.target, waits ? answers : "");
       if (kept?.moved) {
         // The pass this asks for reads the row afresh, since it finds the row's record
         // standing by the window (`keptSeating`). So each pass it asks for carries fewer
@@ -1682,24 +1670,9 @@ function standLayout(
       setStyle(row, "margin-top", layoutPx(top - lane.top));
     }
 
-    markCarriers(carrying);
     readWindow = checked;
     foldsState.set(context.folds.publish());
   }
-
-  // On a phone a pin can hide the text, so words that answer a tap stand for it: a decided
-  // change's always, and any other's where the pin has no clear seat. The row isn't painted
-  // and takes no press until the user opens it or reaches it by the keyboard
-  // (annotation-theme.css, `data-lf-waits`).
-  function pinWaits({ rect, pin, read: { options } }: PlacedRow) {
-    if (!pin || windowHoldsCard()) return false;
-    // The tap's reach round the face counts, since a tap on words under it would press the
-    // pin. One pushed below the room it read (`placeRow`) stands over what nobody has read.
-    const clear =
-      rect.top <= pin.floor && !pin.cover.some((box) => overlaps(box, rect));
-    return (options.answers === "settled" || !clear) && options.wordsAnswer();
-  }
-  const markCarriers = syncAttrMap(RUNTIME_PAINT_ATTRIBUTE.carries);
 
   // A pass prepares fresh seats only where a row has no usable record (`seatings`).
   // It still walks and packs every row, including rows carried from their records, and

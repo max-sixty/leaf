@@ -82,13 +82,9 @@
   .lf-margin-cluster[data-lf-place="pin"]:not([data-lf-revealed]) {
   visibility: hidden;
 }
-/* On a phone, a pin isn't painted while its words stand for it (margin-layout.js,
- * `pinWaits`). Transparent rather than hidden, so the keyboard and
- * a screen reader reach its controls as they reach any other's. */
-.lf-margin-cluster[data-lf-waits]:not(
-    :focus-within,
-    [data-lf-folded][data-lf-options-open]
-  ) {
+/* A change's pin under a finger, until a tap on its words opens it (margin-projection.js,
+ * `byWords`). Transparent rather than hidden, so a screen reader and Tab reach it. */
+.lf-margin-cluster[data-lf-place="pin"][data-lf-waits] {
   opacity: 0;
   &,
   & .lf-margin-entry {

@@ -315,23 +315,28 @@ const markIndexAtom = Atom.make((get): MarkIndex => {
   return { hidden: reading.hidden, inText, roots: [...roots] };
 }).pipe(Atom.keepAlive);
 
-/** Whether a tap on some word `element` draws opens nothing else, as a link or a thread,
- *  or `element` draws no word. */
+/** Whether a tap on some word `element` says opens nothing else, as a link or a thread
+ *  does, or it says none. */
 export const wordsFree = (get: AtomRead, element: Element) => {
+  followDrawn(get, element);
   const { hidden, inText } = get(markIndexAtom);
-  const words = textNodesUnder(element, "says", null, "prose", { drawn: true }).filter(
-    ({ node, start, end }) => node.data.slice(start, end).trim(),
+  const words = textNodesUnder(element).filter(({ node, start, end }) =>
+    node.data.slice(start, end).trim(),
   );
+  const marked = ({ node, start, end }: Segment) =>
+    !hidden &&
+    inText
+      .get(node)
+      ?.some(
+        (piece) =>
+          !node.data.slice(start, piece.start).trim() &&
+          !node.data.slice(piece.end, end).trim(),
+      );
   return (
     !words.length ||
-    words.some(({ node, start, end }) => {
-      if (closestAcross(node.parentElement, CONTROLS)) return false;
-      const pieces = (!hidden && inText.get(node)) || [];
-      for (let at = start; at < end; at += 1)
-        if (node.data[at]!.trim() && !pieces.some((p) => p.start <= at && at < p.end))
-          return true;
-      return false;
-    })
+    words.some(
+      (word) => !closestAcross(word.node.parentElement, CONTROLS) && !marked(word),
+    )
   );
 };
 

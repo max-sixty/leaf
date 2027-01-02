@@ -305,8 +305,9 @@ export const FOLDING_PAGE = leafPage(
     '<p id="p" style="width: 308px; text-align: justify">The survey covered the north ' +
     "field, the south field and the orchard, and found the same two dead zones in " +
     "each of them over the three weeks it ran. The status column is the " +
-    '<lf-suggestion id="s"><lf-old>release\'s only visual change</lf-old>' +
-    "<lf-new>only change anyone will notice in the run list</lf-new></lf-suggestion>" +
+    // Links, whose words take a finger's taps, so the change keeps its pin under one.
+    '<lf-suggestion id="s"><lf-old><a href="#t" tabindex="-1">release\'s only visual change</a></lf-old>' +
+    '<lf-new><a href="#t" tabindex="-1">only change anyone will notice in the run list</a></lf-new></lf-suggestion>' +
     ", and the rest of the release is internal work that nobody should see at all, " +
     "so the notes say nothing about it beyond the one line in the changelog that " +
     "links the pull request for anyone who wants to read the diff.</p>",

@@ -64,7 +64,6 @@ import {
   focused,
   onLocationChange,
 } from "../runtime/dom/focus.js";
-import { blurFocused } from "../runtime/dom/focus-targets.js";
 import { foldBlock, motionPlays } from "../runtime/dom/motion.js";
 import { registerContribution } from "../runtime/features/contributions.js";
 import {
@@ -515,10 +514,6 @@ const SuggestionMount = Mount.makeStream(
             const held =
               changing &&
               (pendingFocus || Boolean(margin?.hasCurrentLocation() || wasInGoing));
-            // A finger's press leaves them on nothing, since the words show the result and a
-            // control left open would cover those that follow.
-            const byFinger = held && fingerLed((atom) => registry.get(atom));
-            if (byFinger) blurFocused();
             if (changing) pendingFocus = false;
             if (changing) {
               lastFocusedSlot = null;
@@ -537,7 +532,9 @@ const SuggestionMount = Mount.makeStream(
                 syncEmphasis();
               }
             }
-            margin?.update({ focus: held && !byFinger ? focusKey() : null });
+            // A finger's decision leaves the controls out of sight.
+            const moves = held && !fingerLed((atom) => registry.get(atom));
+            margin?.update({ focus: moves ? focusKey() : null });
             if (asked) margin?.activate(asked);
           }),
         );
@@ -593,6 +590,7 @@ export const Suggestion = Html.component({
     return withKeys(h, { title: "On a suggested change", rows: answers }, (keys) =>
       renderHost(h, (root) =>
         root
+          .attrs({ "data-lf-undoable": decided && undoable ? "" : undefined })
           .onMount(
             SuggestionMount({
               id: h.props.id ?? "",

@@ -368,7 +368,7 @@ export const makeCodexRuntime = (deps: CodexDeps) =>
       nothingListening: (pageDir, listening) =>
         listening
           ? `the Codex page is still live. Keep this turn active and poll ${POLL_UNIFIED_EXEC}.`
-          : `no delivery adapter. Start \`${shellJoin("leaf", "page", "claim", pageDir)}\` so this turn can finish and later updates start new turns; or run \`${shellJoin("leaf", "page", "close", pageDir)}\` if the page is done.`,
+          : `no delivery adapter. Start \`${shellJoin("leaf", "page", "claim", pageDir)}\` so this turn can finish and later updates start new turns.`,
     };
 
     return { runtime, chatExists };

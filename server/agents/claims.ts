@@ -354,9 +354,10 @@ export class Claims extends Context.Service<Claims, ClaimsService>()(
         if (!(yield* sessionOpen(current))) return;
         return yield* new RefusedError({
           reason:
-            `${pageDir} is held by session ${current.claim.id}, and only that session serves it or changes ` +
-            "its layer. Work on the page through that session, or take it over first by " +
-            `running \`${shellJoin("leaf", "page", "claim", pageDir)}\` in an agent session`,
+            `${pageDir} is held by session ${current.claim.id}, which is open, so only ` +
+            "that session serves it or changes its layer. Put other work in a new " +
+            "directory. To go on with this page, have the user ask for it first, since " +
+            `\`${shellJoin("leaf", "page", "claim", pageDir)}\` takes their input from that session`,
         });
       });
 

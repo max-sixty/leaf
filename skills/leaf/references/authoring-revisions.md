@@ -43,9 +43,10 @@ Change only what the user asked for, leaving everything else—including options
 still pick—in place. Say explicitly if a change had to move something else.
 
 Reflect answers promptly. A press on a widget shows immediately, while an answer given in
-chat or another thread leaves the widget asking or showing an old pick until you settle it
-in a revision as its registry instructions describe. If work follows, save that settling
-revision by itself first and say beside the answer that the work is still to come.
+chat or a thread instead leaves the widget asking or showing the pick their answer
+replaces until you settle it in a revision as its registry instructions describe. If work
+follows, save that settling revision by itself first and say beside the answer that the
+work is still to come.
 
 Follow a widget answer's `handling` clause for page updates and settling, fold decided
 suggestions into prose, keep element `id`s stable, and preserve the meaning of user

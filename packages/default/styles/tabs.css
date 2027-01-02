@@ -527,11 +527,12 @@ lf-tabs[data-lf-views] > lf-tab {
         & > lf-tab:not([hidden]) {
           flex: 1 0 auto;
         }
+        /* `:nth-child(1 of …)` inside this `:has()` has WebKit read the whole page again at each
+         * change to it (browser/browser-support.md, "`:nth-child(1 of …)` inside `:has()` in
+         * WebKit"). */
         &
-          > lf-tab:has(
-            > :nth-child(1 of :not(script, style, template)):nth-last-child(
-              1 of :not(script, style, template)
-            )
+          > lf-tab:has(> :not(script, style, template)):not(
+            :has(> :not(script, style, template) ~ :not(script, style, template))
           ) {
           --lf-full-height: inherit;
           &:not([hidden]) {

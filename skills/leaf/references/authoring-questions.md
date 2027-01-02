@@ -37,8 +37,7 @@ or blind comparisons.
 ## Asking and retiring
 
 Match the control to the answer: a widget declaring `question` (such as `lf-options`) for
-choices, or `--question` on a thread message for words (ask thread-born choices inside the
-reply—`threads.md`, "Ask for a pick").
+a choice, and a thread message with `--question` for words.
 
 Time questions to minimize user effort: pair a quick follow-on with the decision it
 depends on, hold questions that depend on an open answer, give independent proposals their

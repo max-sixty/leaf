@@ -2264,7 +2264,7 @@ test("settings the user keeps come back whole, over a reload and a new version",
   page,
   serve,
 }) => {
-  // A script picks a size for each style, and works out a field of its own from both.
+  // A script writes a note for each style, which the user may clear.
   const html = (heading: string) =>
     leafPage(
       "Kept settings",
@@ -2272,15 +2272,16 @@ test("settings the user keeps come back whole, over a reload and a new version",
 <fieldset><fieldset><legend>Style</legend><label><input type="radio" name="style" value="plain" checked> Plain <small>No frame</small></label><label><input type="radio" name="style" value="framed"> <b aria-hidden="true">▢</b> Framed <small>A thin line</small></label></fieldset>
 <fieldset><legend>Mood</legend><label><input type="radio" name="mood" value="calm"> Calm</label><label><input type="radio" name="mood" value="loud"> Loud</label></fieldset>
 <label for="size">Size, <output for="size"></output> px<input id="size" type="range" name="size" min="10" max="30" value="12"></label>
-<label><input type="checkbox" name="photo" checked> Photo</label></fieldset>
-<input type="hidden" name="area" value="0">
+<label><input type="checkbox" name="photo" checked> Photo</label>
+<label for="note">Note<input id="note" name="note"></label></fieldset>
 <footer><button>Use this card</button><button type="reset">Reset</button></footer></form>
+<form><fieldset><legend>Window</legend><label><input type="radio" name="window" value="wide" checked> Wide</label><label><input type="radio" name="window" value="narrow"> Narrow</label></fieldset></form>
 <p>Card at <output for="size"></output></p></lf-playground></lf-group>
 <script>
   const [form] = document.querySelector("#card").children;
   form.addEventListener("input", ({ target }) => {
-    if (target.name === "style") form.size.value = target.value === "framed" ? 20 : 12;
-    form.area.value = form.size.value ** 2;
+    if (target.name === "style")
+      form.note.value = target.value === "framed" ? "In a thin line" : "";
   });
 </script>`,
       { layout: "workspace" },
@@ -2290,84 +2291,90 @@ test("settings the user keeps come back whole, over a reload and a new version",
   const keep = btn(pg, "Keep these settings");
   const stop = btn(pg, "Stop keeping these settings");
   const kept = pg.getByRole("group", { name: "Kept settings" }).getByRole("button");
+  const shown = pg.locator(":scope > p");
   const held = () =>
     pg
       .locator("form")
-      .evaluate((form) =>
-        new URLSearchParams(
-          [...new FormData(form as HTMLFormElement)].map(([name, value]) => [
-            name,
-            String(value),
-          ]),
-        ).toString(),
+      .evaluateAll((forms) =>
+        forms
+          .map((form) =>
+            new URLSearchParams(
+              [...new FormData(form as HTMLFormElement)].map(([name, value]) => [
+                name,
+                String(value),
+              ]),
+            ).toString(),
+          )
+          .join("&"),
       );
   const pick = (name: string) => pg.getByRole("radio", { name }).click();
   await expect(kept).toHaveCount(0);
 
+  const note = pg.getByRole("textbox", { name: "Note" });
   await pick("Framed");
+  await expect(note).toHaveValue("In a thin line");
+  await note.fill("");
   await pg.getByRole("slider").focus();
-  for (let size = 20; size < 26; size++) await page.keyboard.press("ArrowRight");
+  for (let size = 12; size < 26; size++) await page.keyboard.press("ArrowRight");
   await sending(page, "the first kept", () => keep.click());
-  await expect(kept).toHaveText(["Framed · size 26"]);
+  await expect(kept).toHaveText(["1"]);
   await expect(stop).toBeVisible();
-  const first = "style=framed&size=26&photo=on&area=676";
-  expect(await held()).toBe(first);
 
   await pick("Plain");
   await pick("Loud");
+  await pick("Narrow");
+  await pg.getByRole("slider").focus();
+  await page.keyboard.press("Home");
   await pg.getByRole("checkbox").click();
   await expect(stop).toHaveCount(0);
   await sending(page, "the second kept", () => keep.click());
-  await expect(kept).toHaveText(["Framed · size 26", "Loud · no photo"]);
-  const second = "style=plain&mood=loud&size=12&area=144";
-
-  // Pointing at one shows it, and leaves the form as it is.
-  await kept.first().hover();
-  await expect(pg.locator(":scope > p")).toHaveText("Card at 26");
+  await expect(kept).toHaveText(["1", "2"]);
+  const second = "style=plain&mood=loud&size=10&note=&window=narrow";
   expect(await held()).toBe(second);
-  await page.mouse.move(0, 0);
-  await expect(pg.locator(":scope > p")).toHaveText("Card at 12");
 
-  // The size the first was kept at stands over the one the script gives its style, and the
-  // mood it had none of is unpicked.
-  await sending(page, "the first again", () => kept.first().click());
+  // Pointing at one or stepping onto it shows nothing, so nothing moves before a press.
+  await kept.first().hover();
+  await rendered(page);
+  await expect(shown).toHaveText("Card at 10");
+  await page.mouse.move(0, 0);
+  await tabOnto(kept.first());
+  await rendered(page);
+  await expect(shown).toHaveText("Card at 10");
+
+  // The mood the first had none of is unpicked, the note the user cleared stays clear of
+  // what the script writes, and the window, which is how the preview is seen, stays.
+  const first = "style=framed&size=26&photo=on&note=&window=narrow";
+  await sending(page, "the first again", () => page.keyboard.press("Enter"));
   expect(await held()).toBe(first);
+  await expect(shown).toHaveText("Card at 26");
   await expect(kept.first()).toHaveAttribute("aria-pressed", "true");
 
   await reloadReady(page);
   await saveSource(served, page, html("New cards"));
   await expect(page.getByRole("heading", { name: "New cards" })).toBeVisible();
   expect(await held()).toBe(first);
-  await tabOnto(kept.last());
-  await sending(page, "the second again", () => page.keyboard.press("Enter"));
+  await sending(page, "the second again", () => kept.last().click());
   expect(await held()).toBe(second);
-
-  // Pressed on a kept one, the button takes it away, which Undo takes back.
-  await sending(page, "one taken away", () => stop.click());
-  await expect(kept).toHaveText(["Framed · size 26"]);
-  expect(await held()).toBe(second);
-  await undo(page);
-  await expect(kept).toHaveCount(2);
-
   await sending(page, "the card", () => btn(pg, "Use this card").click());
   expect((await lastAction(served)).detail).toEqual({
-    values: { style: "plain", mood: "loud", size: 12, photo: false, area: "144" },
-    changed: ["mood", "photo", "area"],
+    values: { style: "plain", mood: "loud", size: 10, photo: false, note: "" },
+    changed: ["mood", "size", "photo"],
   });
-  await expect(kept.last()).toHaveAttribute("data-lf-playground-sent", "");
 
-  // What the script set names none, on one brought back and then changed too.
-  await pick("Framed");
-  await sending(page, "a third kept", () => keep.click());
-  await expect(kept.last()).toHaveText("Framed · Loud · no photo");
+  // Pressed on kept settings, the button stops keeping them, which Undo takes back.
+  await sending(page, "the first once more", () => kept.first().click());
+  await sending(page, "one no longer kept", () => stop.click());
+  await expect(kept).toHaveText(["2"]);
+  expect(await held()).toBe(first);
+  await undo(page);
+  await expect(kept).toHaveText(["1", "2"]);
+  await sending(page, "it again no longer kept", () => stop.click());
   await pick("Calm");
-  await sending(page, "the third again", () => kept.last().click());
-  await pg.getByRole("checkbox").click();
-  await sending(page, "a fourth kept", () => keep.click());
-  await expect(kept.last()).toHaveText("Framed · Loud");
+  await sending(page, "a third kept", () => keep.click());
+  await expect(kept).toHaveText(["2", "3"]);
 });
 
-test("an author's own button keeps the settings, and holds what it keeps beside it", async ({
+test("an author's own button keeps the settings, on a line under its row", async ({
   page,
   serve,
 }) => {
@@ -2375,16 +2382,31 @@ test("an author's own button keeps the settings, and holds what it keeps beside 
     serve,
     page,
     "Own layout",
-    `<lf-group id="own-q" label="Which ink?"><lf-playground id="own"><form>
-<label><input type="radio" name="ink" value="red" checked> Red</label><label><input type="radio" name="ink" value="blue"> Blue</label>
-<p><button type="button" commandfor="own" command="--keep">Keep</button></p><button>Use it</button></form></lf-playground></lf-group>
+    `<style>#own p { display: flex; gap: 8px; inline-size: 20rem; }</style>
+<lf-group id="own-q" label="Which ink?"><lf-playground id="own"><form>
+<label><input type="radio" name="ink" value="red" checked> Red</label><label><input type="radio" name="ink" value="blue"> <span>Blue<small>3 × 6 in</small></span></label>
+<label><input type="checkbox" name="off_wed" aria-label="Wednesday"> W</label><label><input type="checkbox" name="off_fri"> Friday <small>A half day</small></label>
+<p><button>Use this ink on the sign</button><button type="button" commandfor="own" command="--keep">Keep</button></p></form></lf-playground></lf-group>
 <lf-group id="bare-q" label="Which paper?"><lf-playground id="bare"><form>
 <label><input type="radio" name="paper" value="thin" checked> Thin</label><button>Use this paper</button></form></lf-playground></lf-group>`,
   );
-  await page.getByRole("radio", { name: "Blue" }).click();
-  await sending(page, "the ink", () => btn(page, "Keep", true).click());
-  await expect(btn(page.locator("#own p"), "Blue", true)).toBeVisible();
-  await expect(btn(page, "Keep", true)).toHaveAttribute("aria-pressed", "true");
+  const own = page.locator("#own");
+  const send = btn(own, "Use this ink on the sign");
+  const keep = btn(own, "Keep", true);
+  const kept = own.getByRole("group", { name: "Kept settings" });
+  await own.getByRole("radio", { name: "Blue" }).click();
+  for (const day of ["Wednesday", "Friday"])
+    await own.getByRole("checkbox", { name: day }).click();
+  const row = { send: await send.boundingBox(), keep: await keep.boundingBox() };
+  await sending(page, "the ink", () => keep.click());
+  await expect(keep).toHaveAttribute("aria-pressed", "true");
+  await expect(kept.getByRole("button")).toHaveText(["1"]);
+  expect({ send: await send.boundingBox(), keep: await keep.boundingBox() }).toEqual(
+    row,
+  );
+  expect((await kept.boundingBox())!.y).toBeGreaterThanOrEqual(
+    row.send!.y + row.send!.height,
+  );
   await expect(page.locator("#bare").getByRole("button")).toHaveCount(1);
 });
 

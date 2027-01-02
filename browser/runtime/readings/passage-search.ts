@@ -24,22 +24,41 @@ import { EDGE, neighborhood, spanOf, unparted } from "./segment-text.js";
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-// Search finds a word however its letters are written, as the browser's own find does:
-// in either case, in full or half width, and with or without its accents or vowel
-// points. The collator says which marks only accent a letter, since a Hindi vowel sign
-// is a letter of its own. A kana's voicing mark makes another letter, which only the
-// Japanese reader's find, and no collator, says.
-const letters = new Intl.Collator("und", { sensitivity: "base" });
+// Search finds a word however its letters are written, as the browser's own find does.
+// The collator that Chromium's and Safari's find asks says which letters are one: in
+// either case, in full or half width, with or without accents or vowel points, and in any
+// script's digits. It also says which characters are no letter at all, such as the tatweel
+// that stretches an Arabic word or a soft hyphen, while a Hindi vowel sign is a letter of
+// its own. It reads a small, voiced or katakana kana as the plain one, which no reader's
+// find does for all three, so kana stay as written.
+const letters = new Intl.Collator("und", { usage: "search", sensitivity: "base" });
+const KANA = /[\p{scx=Hira}\p{scx=Kana}]/u;
+// The first letter met of each that the collator reads as one, in its order, and ""
+// for what is no letter. ASCII comes first, since `foldLetters` takes it as it is.
+const met = [""];
+function firstMet(letter: string) {
+  let low = 0;
+  let high = met.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    const order = letters.compare(letter, met[middle] as string);
+    if (!order) return met[middle] as string;
+    if (order < 0) high = middle;
+    else low = middle + 1;
+  }
+  met.splice(low, 0, letter);
+  return letter;
+}
+for (let code = 32; code < 127; code++) firstMet(String.fromCharCode(code));
 const MARKED = /\P{ASCII}\p{M}*|\p{ASCII}\p{M}+/gu;
 const folds = new Map<string, string>();
 function foldLetter(written: string) {
   let folded = folds.get(written);
   if (folded === undefined) {
-    folded = written
-      .normalize("NFKD")
-      .replace(/(?![\u3099\u309a])\p{M}/gu, (mark) =>
-        letters.compare("a", `a${mark}`) ? mark : "",
-      )
+    folded = Array.from(written.normalize("NFKD"), (letter) =>
+      KANA.test(letter) ? letter : firstMet(letter),
+    )
+      .join("")
       .normalize("NFC")
       .toUpperCase();
     folds.set(written, folded);

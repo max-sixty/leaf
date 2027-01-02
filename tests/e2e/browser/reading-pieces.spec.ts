@@ -24,6 +24,14 @@ const WRITTEN: ReadonlyArray<readonly [string, string, readonly string[]]> = [
   ["Le Cafe\u0301 ferme", "café", ["Cafe\u0301"]],
   ["ثم وصُحّحت القائمة", "وصححت", ["وصُحّحت"]],
   ["زر إلغاء الطلب", "الغاء", ["إلغاء"]],
+  ["بقي ٩٩٩ مقعدًا", "999", ["٩٩٩"]],
+  ["अब ४२ बचे", "42", ["४२"]],
+  ["Gate 731 opens", "٧٣١", ["731"]],
+  ["هذا كتـــاب جديد", "كتاب", ["كتـــاب"]],
+  ["هذا كتـــاب جديد", "كتـاب", ["كتـــاب"]],
+  ["a co\u00adoperative in København", "cooperative", ["co\u00adoperative"]],
+  ["a co\u00adoperative in København", "kobenhavn", ["København"]],
+  ["It doesn’t open", "doesn't", ["doesn’t"]],
   ["send an SMS by 24 May", "ＳＭＳ", ["SMS"]],
   ["send an SMS by 24 May", "２４\u3000ｍａｙ", ["24 May"]],
   ["予約カード", "ｶｰﾄ", []],
@@ -76,7 +84,7 @@ test("a search finds each match in prose and every part in reading order", async
 
 test(
   "a search finds a word however its letters are written",
-  { tag: "@webkit" },
+  { tag: ["@firefox", "@webkit"] },
   async ({ page, serve }) => {
     const served = await serve(PAGE);
     await openPage(page, served.baseUrl);

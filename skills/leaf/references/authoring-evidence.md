@@ -34,9 +34,9 @@ colors. Each write sends the whole file to the page again, so for a log that gro
 a few megabytes, bind a short file that a loop keeps with `tail -n`. Any other file, such
 as a Word document, the page can only link for download (`authoring-files.md`).
 
-Where the user may change a file's words, select a file-editor package
-(`leaf package list`) and show the file under its editor in a text document, which
-takes their comments. To change those words yourself, read the file again and edit it in
+Where the user may change a file's words, or will post or copy them out, select a
+file-editor package (`leaf package list`) and show the file under its folded editor in a
+text document, which takes their comments and has Copy. To change those words yourself, read the file again and edit it in
 place. The page needs no revision, and the user's own typing is merged with yours.
 
 Choose whether bound evidence tracks live edits or stays frozen for review: a bound widget

@@ -156,10 +156,14 @@ selected themes. Beyond a short draft, put CSS and scripts in `page/`, linked as
 - Put whatever the user will print, send or hand over on the page itself, even when they
   ask for a file or ask in a thread. Keep one copy of its words, where they are used from:
   - **In a file**, where the user can edit that file themselves, such as a Word document,
-    or the words are posted, committed or published, such as a reply to post, a pull
-    request's text, a commit message or a page of docs. Write the file first, and have
-    the page show it (`authoring-files.md`).
-  - **In an editable draft**, for words the user copies out of the page, such as an email.
+    where the words are posted, committed or published, such as a reply to post, a pull
+    request's text, a commit message or a page of docs, or where they are in a format
+    other than Markdown, whoever sends them, such as LaTeX, wiki markup for Jira or a
+    config block, which go under the page's `files/` if no file holds them yet. Write the
+    file first, and have the page show it (`authoring-files.md`): a text file live, in a
+    text document under its folded editor, where the user reads, changes and copies it.
+  - **In an editable draft**, for other words the user copies out of the page, such as an
+    email.
   - **In the page's HTML**, for a laid-out piece, as it will print, rather than in a
     picture, so that they can comment on its words. Make a PDF or picture of it from that
     copy, and again after each change.

@@ -140,20 +140,28 @@ export function succeeded(step: string, ran: Ran): Ran {
   throw new FleetError(`${step} failed: ${detail}`);
 }
 
-/** What a command of the Leaf running this one prints, run in `env` and `cwd` and given `stdin`,
- *  which `args` name with `--file -`: Bun hands it over as a socket on macOS, and Leaf
- *  reads no socket that a command doesn't name. */
+/** What a command of the Leaf running this one prints, run in `env` and `cwd` and given `stdin`
+ *  through `cat`: Bun hands it over as a socket on macOS, and Leaf reads a command's words
+ *  only from a pipe or a file. */
 export const leaf = (
   args: readonly string[],
   {
     env = process.env,
     ...given
   }: Readonly<{ env?: Environment; cwd?: string; stdin?: string }> = {},
-): string =>
-  succeeded(
+): string => {
+  const command = [process.env["LEAF_BIN"]!, ...args] as const;
+  return succeeded(
     `leaf ${args[0]} ${args[1]}`,
-    run([process.env["LEAF_BIN"]!, ...args], env, given),
+    run(
+      given.stdin === undefined
+        ? command
+        : ["sh", "-c", 'cat | "$@"', "sh", ...command],
+      env,
+      given,
+    ),
   ).stdout;
+};
 
 /** The directory Claude Code keeps its records in. */
 export const claudeHome = (): string =>
@@ -161,14 +169,14 @@ export const claudeHome = (): string =>
 
 /** Store `json` as the value of the page's data source. */
 export function setData(page: string, source: string, json: string): void {
-  leaf(["data", "set", page, source, "--file", "-"], { stdin: json });
+  leaf(["data", "set", page, source], { stdin: json });
 }
 
 /** A page as `leaf page list` lists it, in the fields Fleet's commands read. */
 export type ListedPage = Readonly<{
   page: string;
   page_key: string;
-  url: string | null;
+  local_url: string | null;
   harness: string | null;
   claim_session: string | null;
   session_alive: boolean;

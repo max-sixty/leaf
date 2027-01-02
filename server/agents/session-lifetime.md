@@ -16,6 +16,13 @@ again").
 The owner is what keeps the session alive: a process, or something that outlives one,
 such as a background job's record, a Claude Code terminal's saved conversation, a desktop
 chat, or a T3 Code thread (`ownerLives`).
+A Codex terminal's thread runs in a background process that Codex replaces as it updates.
+Codex holds a lock on a thread while any process has it loaded, and that lock is the
+owner. Codex unloads a thread a minute after both its last window has closed and its
+turn has ended, and until then it takes input. It tells each connected client when it
+has, and the session's adapter then ends the session. A process being replaced drops its
+clients without a word, so a lock let go of with no such word counts as held for 30
+seconds more (`RESTART_GRACE`).
 A conversation of Antigravity's desktop app lives until it is archived or deleted. Its
 owner names the process that last ran it, and the app opening again changes that process
 and keeps the generation, so the conversation goes on holding its pages.
@@ -26,9 +33,10 @@ owner outlives the process only has its turn closed, and it goes on holding its 
 Claude Code terminal's session does so only while it has pages to hold, and its owner then
 names no process until something runs the conversation again.
 Codex's word that a session ended can reach Leaf seconds late, after the user has
-resumed that session, so it ends nothing once a later turn has opened. In a session
-whose host starts the turns through Codex's App Server, that word does nothing, and the
-host or Codex's Stop hook closes each turn.
+resumed that session, so it ends nothing once a later turn has opened. Codex also gives
+it for every terminal thread as that background process restarts, so it does nothing to a
+session that such a thread owns. Nor does it in a session whose host starts the turns
+through Codex's App Server, where the host or Codex's Stop hook closes each turn.
 
 A turn is opened by a prompt, a claim that starts a generation, a host that drives App
 Server, or a hook or Codex transcript that names a new turn, and takes the harness's own
@@ -60,8 +68,9 @@ paints it without deciding again. It weighs the agent's own word against evidenc
 
 - **The agent's word**: a start says it has an item in hand, and a `handoff` that it
   has put everything down ("Workflows and tasks").
-- **The turn's stamps**, and whether it was cut short (`cut`), by the user's interrupt or
-  a request that failed. The hook or transcript that hears the turn end records that, and
+- **The turn's stamps**, and whether it was cut short (`cut`), by the user's interrupt, a
+  request that failed or the end of the process that ran it. The hook or transcript that
+  hears the turn end records that, as does whatever records that the process ended, and
   T3 Code, which has neither, says it of its latest run (`liveTurn`). Leaf never infers
   it. An open turn is believed for 15 minutes after its last prompt, handoff or start of
   the session's own, and on Codex after each tool call. Past that, Leaf reads the turn as
@@ -89,9 +98,8 @@ The page reads one of four states, the first that holds:
 - `running`: a session holds the page, and has an item of it in hand or has taken an
   update into its running turn.
 - `stalled`, with the session taking no step: an update's turn has gone silent; an update
-  is stopped or undelivered and nothing takes input; or the turn was cut short, by the
-  user's interrupt or a request that failed, with an update it took in unanswered or
-  something it started. Nothing goes on with that until the user says so, so the page and
+  is stopped or undelivered and nothing takes input; or the turn was cut short with an
+  update it took in unanswered or something it started. Nothing goes on with that until the user says so, so the page and
   each such item say it stopped. Where the harness shows the session still busy, as
   Claude Code does for a fork or a subagent, what the turn started stands until that
   ends. A command still running in the background doesn't count, since it may be a server
@@ -207,7 +215,10 @@ updates that the session holding the page before took and left unanswered.
   machine's Codex keeps the session's transcript, since `codex queue` reaches no other
   session. Codex Cloud keeps it elsewhere and runs no hook, so there the agent runs `leaf
   wait` in its turn, and input that arrives after the turn waits for the user's next
-  message.
+  message. In a terminal, Codex starts no queued message from the user's interrupt until
+  they write there. Until then the adapter queues nothing and the page reads the session
+  as `away`, which asks the user to write there, and their prompt's hook hands over what
+  waits.
 - **A host that drives App Server**, as the website's container does, starts each turn
   itself (`worker/server/agent.ts`).
 - **`leaf wait`**, run by the model on any harness. It prints each delivery, and
@@ -242,9 +253,13 @@ turn, it does so as well for new input that needs an answer, for each unanswered
 that the agent doesn't have in hand, and for each of the agent's own tasks that is
 waiting or stalled. On leaf.page, where nothing the agent does outlasts its turn
 (`endsWithTurn`), it does so for an unanswered update in hand too. Once Stop has kept a
-turn going, it does so again in that turn only for new input that needs an answer. Where a watch does follow, the turn ends on the
-answer it wrote, and the watch opens another turn for what it left. That answer is then
-the turn's last message, which is all that Claude Code's focus view shows.
+turn going, it does so again in that turn only for new input that needs an answer.
+Where a watch does follow, the turn ends on the answer it wrote, and the watch opens
+another turn for what it left. That answer is then the turn's last message, which is all
+that Claude Code's focus view shows. Codex's terminal prints whatever Stop hands the turn
+over the answer, so there Stop hands a pointer, and only for one the turn was given and
+never read or for input that no adapter would carry. The adapter opens another turn for
+the rest.
 
 **A reminder comes once.** It names the item and what the agent can do about it, and
 isn't given again until the item moves: a new delivery of it, a change of its status, or
@@ -290,7 +305,9 @@ record and takes nothing. The agent hears of a page the hook couldn't take.
 `/clear` on Claude Code also ends the session and starts another, in the same process,
 and the new one's start hook takes the pages the same way. Claude Code names the session
 it cleared only as that one ends, so Leaf's module passes the name on (`LEAF_CLEARED`).
-Where another terminal has since resumed the cleared session, its pages stay there.
+Where another terminal has since resumed the cleared session, its pages stay there. The
+hook also tells the new agent that the pages come from a conversation it hasn't seen,
+and where that one's transcript is, since what the user limited there still holds.
 
 A session whose page a start takes, whether after a clear, a move or a resume, lists that
 page in its own state (`movedPages`). When it's resumed, it takes back each page it
@@ -314,8 +331,8 @@ conversation keeps its model. Leaf starts it in the conversation's own folder (`
 in the session's record), the only one Claude Code finds it from, and in the permission
 mode its transcript last had. Where that folder has gone, Leaf starts nothing and the
 page reads the session as `away`. Nobody is there to approve anything, so Leaf allows the
-commands the Leaf skill's `allowed-tools` lists, and asks the agent to say on the page
-what was refused.
+commands the Leaf skill's `allowed-tools` lists, less `leaf page init`
+(`harnesses/skill-tools.ts`), and asks the agent to say on the page what was refused.
 
 One process owns a conversation's turn. While a printed run is at its turn, the hooks of
 a terminal that opens the conversation do nothing, so it takes none of the run's
@@ -338,7 +355,9 @@ when input arrives that nothing else will carry, when an interrupt or the sessio
 leaves input behind, or, on a harness with no watch whose Stop hook closes the turn,
 when a turn ends with something still owed. What a Claude Code turn took and left
 unanswered as it was cut short or its session ended waits for the user's next prompt,
-since they may have stopped it on purpose. A session that goes on with nobody at its
+since they may have stopped it on purpose: Claude Code ends the same way for a closed
+window as for a dropped SSH connection. Until then the page says that it stopped, and
+that a comment starts it again. A session that goes on with nobody at its
 prompt is woken for that too: a background job whose process ended, and the background
 session that an ended one's conversation moved to. A terminal the user closed is
 reopened only for something they did that its agent never had, so not for an error in

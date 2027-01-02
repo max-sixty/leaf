@@ -125,7 +125,7 @@ test("a sample that failed says so without pointing, and Reset still shows besid
   await sampleControl(sample, "Reset").click();
   await sampleReady(sample);
   await expect(sample.locator(".lf-sample-status")).toHaveText("");
-  await consumeBrowserErrors(page, "net::ERR_FAILED");
+  await consumeBrowserErrors(page, { chromiumOnly: true, text: "net::ERR_FAILED" });
 });
 
 test("under a finger the controls stand above the frame, always in view", async ({

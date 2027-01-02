@@ -37,6 +37,8 @@ export const CARET_KEYS = [
 // Select All under either platform's modifier. With Shift also held the key reads "A".
 export const selectsAll = (event: KeyboardEvent) =>
   latinKey(event).toLowerCase() === "a" && (event.metaKey || event.ctrlKey);
+// A recording the browser gives the user its own controls for.
+export const PLAYER = "audio[controls], video[controls]";
 export const TEXT_BOX = `textarea, ${TEXT_FIELD}`;
 // What can take typed words, which `takesWords` (focus-targets.ts) judges.
 export const WORD_FIELD = `${TEXT_BOX}, input, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="searchbox"]`;
@@ -64,12 +66,11 @@ export const TAB_STOP = `a[href], button, input, select, ${TEXT_BOX}, summary, [
 // `PRESS_SELECTORS` so hit-test and preview owners share one source of truth.
 const DIRECT_PRESS_SELECTORS = [
   "a[href]",
-  "audio[controls]",
+  PLAYER,
   "button",
   "input:not([type='hidden'])",
   "select",
   TEXT_BOX,
-  "video[controls]",
   "[role='button']",
   "[role='checkbox']",
   "[role='combobox']",
@@ -97,8 +98,8 @@ const PRESS_SELECTORS = [
 ];
 // Code-copy (`<pre>`) and zoomable images (`<img>`) claim a mechanical tab stop
 // (`lentReachStop`, base/page-paint.js). That stop does not turn its content into an authored
-// interactive region. A tab panel's stop lets the reader reach and scroll its contents;
-// the panel itself has no press to protect from a thread mark inside those contents.
+// interactive region, and neither does a tab panel's, which lets the reader reach and
+// scroll its contents.
 const TAB_STOP_REGION = `[tabindex]:not([tabindex='-1']):not([${RUNTIME_PAINT_ATTRIBUTE.lentReachStop}]):not([role='tabpanel'])`;
 const REGION_SELECTORS = [
   TAB_STOP_REGION,

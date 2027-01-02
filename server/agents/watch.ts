@@ -19,7 +19,7 @@ import {
   type HeldLock,
 } from "../platform/file-lock";
 import { writeFdLineQuiet } from "../platform/fs-ops";
-import { shellQuote } from "../platform/util";
+import { shellJoin } from "../platform/util";
 import { Leases, WAITER_LOCK } from "../platform/leases";
 import {
   type RefusedError,
@@ -131,9 +131,9 @@ export const waitAcknowledgement = (
   deliveryId: string,
   runAck: (command: string) => string,
 ): string => {
-  const rearm = harness !== null ? "leaf wait" : `leaf wait ${shellQuote(pageDir)}`;
+  const rearm = harness !== null ? "leaf wait" : shellJoin("leaf", "wait", pageDir);
   return (
-    `Before any other work, run \`leaf delivery ack ${deliveryId}\` to acknowledge ` +
+    `Before any other work, run \`${shellJoin("leaf", "delivery", "ack", deliveryId)}\` to acknowledge ` +
     `it. Once the batch is handled, ${runAck(rearm)}.`
   );
 };
@@ -651,6 +651,7 @@ export const watchBetweenTurns = Effect.fn("watch.watchBetweenTurns")(function* 
                 const woken = wakeOpening(
                   holder.session,
                   state,
+                  live,
                   DateTime.makeUnsafe(curMs),
                 );
                 if (

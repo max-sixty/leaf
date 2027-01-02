@@ -152,14 +152,14 @@ lf-suggestion:not([data-lf-state]) :is(lf-old, lf-new) > .lf-quiet {
   }
 }
 /* A widget or element failure shown in place, in the document or a `shadow` widget's
- * stage (`runtime/lib/failure.ts`). Leaf's boxes wear `lf-callout` with
- * `data-lf-tone="danger"` for the callout wash (`idioms.css`), keep only the tag/status
- * head in `--lf-danger-ink`, and set the reason and preserved drafts in body ink. */
+ * stage (`runtime/lib/failure.ts`). The user reads Leaf's sentence and their
+ * preserved drafts in body ink; the error is for whoever mends it, so it is small and
+ * muted. A package's own box can ask for the danger tone. */
 .lf-error {
   margin: 0;
   max-inline-size: none;
-  border: 1px solid color-mix(in srgb, var(--lf-danger) 28%, var(--lf-rule));
-  color: var(--lf-danger-ink);
+  border: 1px solid var(--lf-rule);
+  color: var(--lf-ink);
   border-radius: var(--lf-r);
   padding: var(--lf-sp-3) 14px;
   font: var(--lf-font-ui);
@@ -168,22 +168,20 @@ lf-suggestion:not([data-lf-state]) :is(lf-old, lf-new) > .lf-quiet {
   overflow-wrap: anywhere;
   --lf-block-frame: 1;
 }
+.lf-error[data-lf-tone="danger"] {
+  border-color: color-mix(in srgb, var(--lf-danger) 28%, var(--lf-rule));
+  color: var(--lf-danger-ink);
+}
 .lf-error:not(:first-child) {
   margin-block-start: var(--lf-sp-3);
 }
 .lf-error-head {
-  font: var(--lf-font-error);
-}
-.lf-error-tag {
-  font: var(--lf-font-small);
-  font-family: var(--lf-mono);
-  background: color-mix(in srgb, var(--lf-danger) 12%, transparent);
-  border-radius: var(--lf-r-s);
-  padding: 1px 5px;
+  display: block;
 }
 .lf-error-reason {
   margin: var(--lf-sp-1) 0 0;
-  color: var(--lf-ink);
+  color: var(--lf-muted);
+  font: var(--lf-font-small);
 }
 .lf-error > .lf-error-source {
   margin: var(--lf-sp-2) 0 0;
@@ -191,7 +189,7 @@ lf-suggestion:not([data-lf-state]) :is(lf-old, lf-new) > .lf-quiet {
   border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r-s);
   background: var(--lf-card);
-  color: var(--lf-ink);
+  color: var(--lf-muted);
   font: var(--lf-font-small);
   font-family: var(--lf-mono);
   white-space: pre-wrap;
@@ -878,15 +876,6 @@ summary {
     --lf-msg-rest-ground: var(--lf-msg-user-ground);
   }
 }
-/* A first message stands flush on what precedes it, the view's room above it or, in a
-   thread a reaction started, the working step. */
-.lf-thread-transcript
-  > :is(.lf-msg:not([data-lf-summarized]), .lf-thread-working):nth-child(
-    1 of .lf-msg,
-    .lf-thread-checkpoint
-  ):not(:first-child) {
-  padding-block-start: 0;
-}
 .lf-thread-transcript
   > :is(.lf-msg:not([data-lf-summarized]), .lf-thread-working):first-child {
   margin-block-start: calc(-1 * var(--lf-transcript-top, 0px));
@@ -1142,7 +1131,7 @@ summary {
   flex-shrink: 0;
   padding: 4px 0;
 }
-/* A step's face, the working message among them: the step, where it was said
+/* A step's face, as the working message at the thread's foot
    (records/thread/transcript.js). It takes a message's head and body faces, but its
    words stay dim, and while the work runs a sheen passes over them, as over a title
    being generated, so a step reads as work under way rather than as a reply. Its words
@@ -1502,7 +1491,9 @@ button.lf-thread-news {
    does (`quoteReading`), then where they stand (`anchorPlaceWith`, records/thread/messages.js),
    which a margin card's bracket already shows. A thread on a place with no quoted
    words draws the label alone.
-   The words stand over the thread's messages in three lines. Where three lines cut
+   The words stand over the thread's messages in three lines. A formula alone shows
+   its first row, and a row too tall for the room of three lines, as of a tall matrix, is
+   cut there. Where three lines cut
    words the page no longer shows, the label is the press that opens them whole, above
    the words it grows. The head only says what the thread is about, since the
    container's way to the words, as the panel's Show on page, goes there: it takes no
@@ -1533,6 +1524,7 @@ button.lf-thread-news {
   border-inline-start-style: solid;
   border-inline-start-color: var(--lf-rule);
   min-width: 0;
+  max-width: 100%;
   color: var(--lf-muted);
   font: var(--lf-font-compact);
   overflow-wrap: anywhere;
@@ -1541,8 +1533,13 @@ button.lf-thread-news {
   -webkit-line-clamp: 3;
   overflow: hidden;
 }
+.lf-thread-formula {
+  -webkit-line-clamp: 1;
+  max-height: calc(3lh + 4px);
+}
 .lf-thread-quote[data-lf-expanded="true"] {
   display: block;
+  max-height: none;
   overflow: visible;
 }
 /* The label as the press that opens the quote, an inline press (controls.css) in the

@@ -61,7 +61,7 @@ questions and tasks, and the lists that show them are the work lists.
 | **Start** | The agent's word that it has an item in hand | `start`, `started_by`, `task status … running`, `--running`; “On it” |
 | **Status line** | A start's text: what the agent says it is doing | `activity.detail`, `Workflow.detail`, `--text`; “Working” until there is one |
 | **Progress message** | An interim agent reply, which answers nothing | `progress`, `--progress`, `completed_by` |
-| **Working message** | The agent's current line in a thread until an answer replaces it, marked “Ended” while that answer waits behind a notice | `detail_seq`; “Ended” |
+| **Working message** | The agent's current line at the foot of a thread until an answer replaces it, marked “Ended” while that answer waits behind a notice | “Ended” |
 | **Handoff** | The agent's word that it has finished with the source it saved | `handoff`, `leaf wait` |
 
 ## Delivery
@@ -95,7 +95,7 @@ nudges, and `server/agents/agent-context.md` every path into an agent's context.
 | **Browser tab** | One tab's temporary interaction with a page: its focus, scroll and selection | `tab`, `page observations --tab`; “this tab” |
 | **Claim** | A session's record that it holds a page | `page claim`, `page release`, `page close` |
 | **Hold** | A session holds a page while its live claim names the page | `page list` |
-| **Presence** | Whether anyone is there to take input: `here`, `away` or `gone` | `activity.presence`; “Away”, “No agent”, and “Page offline — ask Claude to bring it back” once the server is gone too |
+| **Presence** | Whether anyone is there to take input: `here`, `away` or `gone` | `activity.presence`; “Away”, “No agent”, and “Page offline — Claude or your connection stopped” once the server is gone too, or “Page offline — check your connection” at another machine’s address |
 | **Harness turn** | One turn of a session's harness | `turn`, `live_turn` |
 | **Step** | What the harness shows the session doing now, on whichever of its pages: at work, at work in the background, or at a dialog in its own window | `activity.step` (`working`, `background`, `awaiting_user`); “Working”, “Waiting for you in Claude” |
 | **Worker** | A helper the agent starts | |
@@ -315,7 +315,7 @@ read by the margin beside the page and the Page Map dialog.
 | **Walk** | Stepping in order through one kind of destination, such as Questions (`q`), threads (`t`) or changes (`h`) | `records/walks.ts` |
 | **Stop** | One destination of a walk | `Stop` |
 | **Unread dot** | Marks a thread holding a reply the user hasn't read | `.lf-unread-dot`, `isNews` |
-| **Halo** | The pale light on a thread, task or session the agent is at work in, round a walk's pip and under the unread dot elsewhere | `.lf-halo`, `.lf-stop-halo`, the `activity` symbol |
+| **Halo** | The pale light on a thread, task or session the agent is at work in: a soft glow inside a walk's pip, and elsewhere round a small square, which an unread dot covers | `.lf-halo`, `.lf-stop-halo`, the `activity` symbol |
 | **Pips** | The strip at the start of the panel's field that shows a walk's stops, one mark each | `records/walk-pips.ts` |
 | **Travel** | One move to a place on the page: reveal, scroll, focus and history | `features/anchor-travel.ts` |
 | **Arrival** | Where travel lands the user: focus, caret, selection and scroll | `dom/arrival-plan.ts` |

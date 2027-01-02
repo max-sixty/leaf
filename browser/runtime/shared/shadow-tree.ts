@@ -447,6 +447,14 @@ const contentSkipper = (element: Element): Element | null => {
   const { box, top } = climb(element);
   return box && leavesUndrawn(box, top) ? box : null;
 };
+/** Whether `element` is undrawn only because a `content-visibility: auto` box skips what it
+ *  holds until the window nears it. The element still stands where it will be drawn, and
+ *  asking for its box there lays the skipped content out. A box set to `auto` skips what it
+ *  holds until the next rendering update, even on screen. */
+export const drawnWhenNear = (element: Element) => {
+  const box = contentSkipper(element);
+  return box !== null && getComputedStyle(box).contentVisibility === "auto";
+};
 export const skipper = (element: Element): Element | null => {
   if (drawn(element)) return null;
   const { box, top, undrawn } = climb(element);

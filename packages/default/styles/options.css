@@ -359,6 +359,11 @@ lf-option:not([data-lf-gen]):has(> [part~="press"][aria-disabled="false"]) {
   ) {
   cursor: auto;
 }
+/* A picture that is the whole of an answer picks it until it is picked
+ * (option-face.js, `picksByPicture`). */
+lf-option[data-lf-picture-answer] :is(figure, canvas, video, svg, img) {
+  cursor: pointer;
+}
 lf-option > [part~="press"] {
   cursor: inherit;
   &:hover {

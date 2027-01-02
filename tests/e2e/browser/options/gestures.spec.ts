@@ -574,6 +574,57 @@ test("a double press on an option is one press", BOTH, async ({ page, serve }) =
 });
 
 test(
+  "a press on a picture that is the whole of an answer picks it, and the next looks at it",
+  BOTH,
+  async ({ browser, serve }) => {
+    const pictures = ["#345", "#a53", "#3a5"].map((color) => solidSvg(300, 200, color));
+    const image = (at: number) =>
+      `<img src="${mediaPath(pictures[at]!)}" alt="Plate ${at}">`;
+    const served = await serve(
+      leafPage(
+        "Plates",
+        '<h1>Plates</h1><lf-group id="q"><h2>Which plate?</h2><lf-options id="plate" across>' +
+          `<lf-option id="bare" label="Bare">${image(0)}</lf-option>` +
+          `<lf-option id="captioned" label="Captioned"><figure>${image(1)}<figcaption>Oak, 1880</figcaption></figure></lf-option>` +
+          `<lf-option id="worded" label="Worded"><strong>Worded</strong>${image(2)}</lf-option>` +
+          "</lf-options></lf-group>",
+      ),
+      { files: Object.fromEntries(pictures.map((file) => [mediaPath(file), file])) },
+    );
+    const picked = (page: Page) => page.locator("#plate > lf-option[selected]");
+    for (const hasTouch of [false, true]) {
+      const page = await openPage(
+        await browser.newPage({ hasTouch, viewport: { width: 1100, height: 800 } }),
+        served.url,
+      );
+      const press = (selector: string) =>
+        hasTouch ? page.locator(selector).tap() : page.locator(selector).click();
+      const viewer = page.locator(".lf-media-viewer[open]");
+      for (const [target, id] of [
+        ["#bare img", "bare"],
+        ["#captioned img", "captioned"],
+        ["#bare img", "bare"],
+        ["#captioned figcaption", "captioned"],
+      ] as const) {
+        await press(target);
+        await expect(picked(page)).toHaveAttribute("id", id);
+        await expect(viewer).toHaveCount(0);
+      }
+      // The picked answer's picture opens large and stays picked, and so does one beside
+      // words, which leaves the answer as it was.
+      for (const selector of ["#captioned img", "#worded img"]) {
+        await press(selector);
+        await expect(viewer).toHaveCount(1);
+        await page.keyboard.press("Escape");
+        await expect(viewer).toHaveCount(0);
+        await expect(picked(page)).toHaveAttribute("id", "captioned");
+      }
+      await page.close();
+    }
+  },
+);
+
+test(
   "a slow double tap on an option is one press, and a later tap takes it back",
   { tag: "@webkit" },
   async ({ browser, browserName, serve }) => {

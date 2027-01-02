@@ -86,6 +86,7 @@ import {
   REMOVED,
   RemovedPick,
   ownAnswers,
+  picksByPicture,
   SECTION,
   type Face,
 } from "./option-face.js";
@@ -1020,7 +1021,8 @@ const ShowChoice = Mount.makeStream(
           if (!option || option.parentElement !== host) return;
           const mark = markOf(option);
           if (!mark || mark.ariaDisabled === "true") return;
-          const aimed = aimedAt(event, option);
+          const at = aimedAt(event, option);
+          const aimed = picksByPicture(option, at) ? option : at;
           const own = ownAnswers(host).indexOf(option);
           if (own >= 0) {
             if (aimed !== mark) return;

@@ -23,6 +23,7 @@ import {
   withKeys,
   type RenderedKeys,
   type SourceElement,
+  type SourceNode,
   type WidgetKeys,
   OpenThread,
 } from "/runtime/leaf.js";
@@ -256,6 +257,23 @@ const Reference = <Msg>(
     `${option}:${target}`,
   ).children(renderInline(h, text));
 
+// The pictures a press looks at, as `aimedAt` finds them, less those a press works.
+const PICTURE =
+  "figure, img:not([usemap]), :is(canvas, svg, video):not([controls], [tabindex])";
+const PICTURE_TAGS = new Set(["figure", "img", "canvas", "svg", "video"]);
+
+/** Whether `aimed` is a picture that is the whole of its option, whose press picks it:
+ *  an option with no words beside its pictures offers nothing else to press. Once it is
+ *  picked, a press on its picture looks at it again, as on any other, so the press that
+ *  enlarges an answer never takes it back. */
+export const picksByPicture = (option: Element, aimed: Element | null) =>
+  option.hasAttribute("data-lf-picture-answer") && aimed?.matches(PICTURE) === true;
+
+const wordsBesidePictures = (node: SourceNode): boolean =>
+  typeof node === "string"
+    ? node.trim() !== ""
+    : !PICTURE_TAGS.has(node.tag) && node.children.some(wordsBesidePictures);
+
 export const OptionItem = <Msg>(
   h: Html.H<Msg>,
   {
@@ -288,6 +306,13 @@ export const OptionItem = <Msg>(
     hidden: collapsed || filteredOut ? "until-found" : undefined,
     "data-lf-filter-hidden": filteredOut ? node.key : undefined,
     "data-lf-focus-face": pressable ? "" : undefined,
+    "data-lf-picture-answer":
+      pressable &&
+      face.available &&
+      !face.checked &&
+      !node.children.some(wordsBesidePictures)
+        ? ""
+        : undefined,
   };
   const children = [
     // The digit covers the mark while the user is in the question, so it goes once the

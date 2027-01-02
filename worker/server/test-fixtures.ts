@@ -227,7 +227,7 @@ export const initPageWithARequest = Effect.fn("test.initPageWithARequest")(funct
   yield* fs.makeDirectory(pathService.join(own, "widgets"), { recursive: true });
   yield* fs.writeFileString(
     pathService.join(own, "widgets", "lf-archive.js"),
-    "export function upgrade() {}\n",
+    "export default null;\n",
   );
   yield* fs.writeFileString(
     pathService.join(own, "registry.json"),

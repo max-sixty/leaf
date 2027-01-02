@@ -272,14 +272,14 @@ describe("source/data — JMESPath, contracts, publications & bound files", () =
           );
           yield* FILE_BINDINGS_RECORD.write(
             pathService.join(pageDir, FILE_BINDINGS_FILE),
-            { bindings: { notes: boundPath } },
+            { bindings: { notes: { path: boundPath, text: true } } },
           );
           const hostPath = yield* hostBindingsPath(pageDir);
           yield* fs.makeDirectory(pathService.dirname(hostPath), {
             recursive: true,
           });
           yield* FILE_BINDINGS_RECORD.write(hostPath, {
-            bindings: { notes: boundPath },
+            bindings: { notes: { path: boundPath, text: true } },
           });
 
           const stored = yield* readData(pageDir, registry);

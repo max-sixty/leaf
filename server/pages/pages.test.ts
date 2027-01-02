@@ -801,7 +801,7 @@ describe("server/pages/hosting", () => {
               content: "empty",
             },
           }),
-          "widgets/lf-local.js": "export function upgrade() {}\n",
+          "widgets/lf-local.js": "export default null;\n",
           "controller.js": "export const mode = 'authored';\n",
           "theme.css": ".authored { color: rebeccapurple; }\n",
           "config.json": '{"title": "Authored configuration"}\n',

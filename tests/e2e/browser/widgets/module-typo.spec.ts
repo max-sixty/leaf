@@ -1,5 +1,6 @@
-/** A syntax error in a widget's module, or in one it imports, is reported with its file,
- *  line and column, as one in the page's own script is. */
+/** A syntax error an edit leaves in the page's copy of a package, in a widget's module or
+ *  in one it imports, is reported with its file, line and column. One in the page's own
+ *  modules doesn't go live (`broken-saves.spec.ts`). */
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "../../harness/fixtures.ts";
@@ -14,25 +15,26 @@ const FILES = {
       content: "empty",
     },
   }),
-  "widgets/lf-typo.js": 'import "../part.js";\nexport default null;\n',
-  "part.js": "export {};\n",
+  "widgets/lf-typo.js": 'import "./part.js";\nexport default null;\n',
+  "widgets/part.js": "export {};\n",
 };
 
-for (const file of ["widgets/lf-typo.js", "part.js"] as const)
+for (const file of ["widgets/lf-typo.js", "widgets/part.js"] as const)
   test(
     `a syntax error in ${file} is reported where it stands`,
     { tag: "@firefox" },
     async ({ isolatedSession, page, serve }) => {
-      const pageFilesDir = path.join(isolatedSession.dir, "typo");
-      fs.mkdirSync(path.join(pageFilesDir, "widgets"), { recursive: true });
+      const pkg = path.join(isolatedSession.dir, "typo");
+      fs.mkdirSync(path.join(pkg, "widgets"), { recursive: true });
       for (const [name, text] of Object.entries(FILES))
-        fs.writeFileSync(
-          path.join(pageFilesDir, name),
-          name === file ? `${text}const = 1;\n` : text,
-        );
+        fs.writeFileSync(path.join(pkg, name), text);
       const served = await serve(
         leafPage("Typo", '<h1 id="t">Typo</h1><lf-typo id="typo"></lf-typo>'),
-        { pageFilesDir },
+        { packages: [pkg] },
+      );
+      fs.appendFileSync(
+        path.join(served.pageDir, "package-copies", "typo", file),
+        "const = 1;\n",
       );
       const line = FILES[file].split("\n").length;
       const told = Promise.all([
@@ -41,12 +43,12 @@ for (const file of ["widgets/lf-typo.js", "part.js"] as const)
           message.text().includes('<lf-typo id="typo"> failed'),
         ),
         page.waitForEvent("console", (message) =>
-          message.text().includes(`/page/${file}:${line}:`),
+          message.text().includes(`/${file}:${line}:`),
         ),
       ]);
       await page.goto(served.url);
       await told;
-      await consumeBrowserErrors(page, "<lf-typo", `/page/${file}:${line}:`, {
+      await consumeBrowserErrors(page, "<lf-typo", `/${file}:${line}:`, {
         code: "page-exception",
       });
     },

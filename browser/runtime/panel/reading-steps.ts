@@ -14,7 +14,6 @@
    there is nothing above to read, and moving a log would stop it following its newest
    entry. The page stays ahead of a region chosen this way until the user acts there. */
 import { readAtom } from "../base/state-atom.js";
-import { pageSelection } from "../annotations/composing/capture.js";
 import { focused } from "../dom/focus.js";
 import { layoutWindow } from "../dom/geometry.js";
 import { nativeModalAdmits } from "../dom/layer-stack.js";
@@ -24,7 +23,13 @@ import { scrollLimit } from "../shared/scroll-range.js";
 import { under } from "../lib/composed-tree.js";
 import { closestAcross, renderedOrder } from "../shared/shadow-tree.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
-import { blockAt, focusInPage, inPage, layoutBox } from "../readings/passages.js";
+import {
+  blockAt,
+  focusInPage,
+  inPage,
+  layoutBox,
+  pageSelection,
+} from "../readings/passages.js";
 import { readingBlock } from "../readings/reading-place.js";
 import {
   chooseReadingRegion,

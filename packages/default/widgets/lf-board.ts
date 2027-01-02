@@ -137,14 +137,20 @@ const BoardModel = Schema.Struct({
 });
 type Model = typeof BoardModel.Type;
 
-export const BoardMessage = UiSchema.TaggedEnum({
+// What a card's slot tells the board: the card's own messages, and the `choice` a card
+// with `for` currently reports.
+const SLOT_MESSAGES = {
   ...BOARD_CARD_MESSAGES,
+  CardChoice: { card: Schema.String, choice: Schema.NullOr(Choice) },
+};
+const CardSlotEvent = UiSchema.TaggedEnum(SLOT_MESSAGES);
+
+export const BoardMessage = UiSchema.TaggedEnum({
+  ...SLOT_MESSAGES,
   Dragged: { event: Sortable.Event },
   LeftGrip: {},
   // The move's record settled, admitted, refused or unrecorded (`landed`).
   CompletedRecordAction: {},
-  // A `<lf-card>` reported its current bound `choice` through `BoardCardShare`.
-  CardChoice: { card: Schema.String, choice: Schema.NullOr(Choice) },
   // The board's writing direction, read on mount when right-to-left.
   MeasuredDirection: { rtl: Schema.Boolean },
 });
@@ -351,11 +357,6 @@ const markOf = ({ card, to, placement, pointer }: Drag) => {
 
 // ---------- Per-card share scope & childMany slot ----------
 
-const CardSlotEvent = UiSchema.TaggedEnum({
-  ...BOARD_CARD_MESSAGES,
-  ChoiceChanged: { card: Schema.String, choice: Schema.NullOr(Choice) },
-});
-
 const ScopeMsg = UiSchema.TaggedEnum({
   ...BOARD_CARD_MESSAGES,
   Collected: { reports: Schema.Array(CardChoiceReport) },
@@ -386,27 +387,13 @@ const BoardCardScope = Html.component({
     if (msg._tag !== "Collected") return $.emit(msg);
     const match = msg.reports.find((r) => r.id === $.props.cardId);
     return $.emit(
-      CardSlotEvent.ChoiceChanged({
+      CardSlotEvent.CardChoice({
         card: $.props.cardId,
         choice: match?.choice ?? null,
       }),
     );
   },
-  parts: () => ({}),
 });
-
-const wrapBoardCardScope = (
-  h: Html.H<typeof CardSlotEvent.Type>,
-  cardId: string,
-  face: CardFace | null,
-  content: () => unknown,
-) =>
-  BoardCardScope(h, {
-    key: "scope",
-    props: { cardId, face },
-    onEmit: (event) => event,
-    view: content as never,
-  });
 
 const BoardCardSlot = Html.component({
   name: "BoardCardSlot",
@@ -425,16 +412,20 @@ const BoardCardSlot = Html.component({
   update: ($, msg) => $.emit(msg),
   view: (h) => {
     const { cardId, node, face, wears, hand } = h.props;
-    return wrapBoardCardScope(h, cardId, face, () =>
-      renderSource(h, node, {
-        attrs: {
-          role: "listitem",
-          class: [node.attrs.class, wears].filter(Boolean).join(" ") || false,
-          [Sortable.item]: cardId,
-          "data-lf-hand": hand,
-        },
-      }),
-    );
+    return BoardCardScope(h, {
+      key: "scope",
+      props: { cardId, face },
+      onEmit: (event) => event,
+      view: () =>
+        renderSource(h, node, {
+          attrs: {
+            role: "listitem",
+            class: [node.attrs.class, wears].filter(Boolean).join(" ") || false,
+            [Sortable.item]: cardId,
+            "data-lf-hand": hand,
+          },
+        }),
+    });
   },
 });
 
@@ -609,10 +600,7 @@ export const Board = Html.component({
           wears: wears(cardId),
           hand: hand(cardId),
         }),
-        onEmit: (event): Message =>
-          event._tag === "ChoiceChanged"
-            ? BoardMessage.CardChoice({ card: event.card, choice: event.choice })
-            : event,
+        onEmit: (event): Message => event,
       }),
     };
   },

@@ -236,10 +236,10 @@
             goes on trying while this browser tab is open. If you opened the page with
             an <code>ssh</code> command, run that again first, since a laptop that
             sleeps ends its connection. If the agent has quit, start it and ask it to
-            bring the page back. If you close the tab first, the words of your comments,
-            replies and edits come back as unsent drafts when you next open the page in
-            the same browser, for you to send again. Leaf also tells you if anything
-            else, such as a choice, wasn’t sent.
+            bring the page back. If you close the tab first, your comments and edits go
+            when you next open the page in the same browser, and so does a reply, unless
+            its thread has changed since. Leaf then keeps the reply as a draft, and
+            tells you that it or anything else, such as a choice, wasn’t sent.
           </li>
           <li>
             <em>Page offline — check your connection</em>: the page comes from another
@@ -488,7 +488,8 @@
             and how long its server runs (<code>lifetime</code>), and
             <code>leaf server stop PAGE</code> stops a page’s server. The
             <code>leaf</code> command is on the agent’s path rather than yours, so ask
-            the agent to run it.
+            the agent to run it. Inside Claude Code, <code>leaf</code> runs Leaf even if
+            you have another program of that name, so call the other by its full path.
           </p>
         </details>
         <details id="replace-key">

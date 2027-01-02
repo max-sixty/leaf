@@ -1974,13 +1974,7 @@ test("a Page Map update keeps the row the user was on", async ({ page, serve }) 
       Array.from({ length: 29 }, (_, i) => [`place-${i}`, `Action ${i}`]),
     ),
   );
-  await chromeContracts.call(
-    "offerMoving",
-    page,
-    "Moving action",
-    "place-29",
-    "place-0",
-  );
+  await chromeContracts.call("offerMoving", page, "Moving action", "place-29");
   await pressKeys(page, "g", "Shift+p");
   const dialog = page.getByRole("dialog", { name: "Page Map", exact: true });
   await expect(dialog).toBeVisible();
@@ -1997,7 +1991,7 @@ test("a Page Map update keeps the row the user was on", async ({ page, serve }) 
     );
   expect(room).toBeGreaterThan(grown);
 
-  await chromeContracts.call("move", page);
+  await chromeContracts.call("offerMoving", page, "Moving action", "place-0");
   await expect(dialog.locator(".lf-page-map-action-label-word").first()).toHaveText(
     "Moving action",
   );

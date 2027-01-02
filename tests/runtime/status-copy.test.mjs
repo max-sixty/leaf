@@ -188,6 +188,17 @@ test("work waiting in the agent's own session says where it is answered, and is 
   );
 });
 
+test("a call is named by its purpose and tool, or by its tool alone", () => {
+  const words = (call) =>
+    pageStatus(readAtom, state({ step: { ...TERMINAL.step, call } })).summary;
+  const waits = "Waiting for you in Claude to allow";
+  assert.equal(
+    words({ tool: "Bash", purpose: "Push it" }),
+    `${waits} “Push it” (Bash)`,
+  );
+  assert.equal(words({ tool: "Edit" }), `${waits} Edit`);
+});
+
 test("ready says the agent awaits, with input on its way counted after", () => {
   assert.equal(said({ ...READY, detail: "" })[0], "Claude awaits");
   assert.deepEqual(said({ ...READY, detail: "", counts: { undelivered: 1 } }), [

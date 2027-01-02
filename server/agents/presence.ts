@@ -22,6 +22,7 @@ import {
   Option,
   Path,
   type PlatformError,
+  Record,
   Schema,
 } from "effect";
 import {
@@ -42,6 +43,7 @@ import {
   takesInput,
 } from "../records/activity";
 import {
+  type CutTurns,
   OfferSchema,
   ServedCompactActivity,
   ThreadsCountSchema,
@@ -55,7 +57,6 @@ import {
   readPageLog,
   unacknowledged,
 } from "../records/events";
-import type { CutTurns } from "../records/served-readings";
 import { PageServices, type ServiceRecord, pageUrl } from "../serving/service-record";
 import {
   type LoadedRevision,
@@ -738,12 +739,11 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
               isTurnCut(session) ||
               live.live_turn?.cut === true ||
               live.failure !== null,
-            cut_turns: Object.fromEntries(
-              Object.entries(session?.cutTurns ?? {}).filter(
-                ([cut]) =>
-                  (live.live_turn?.state ?? "idle") === "idle" ||
-                  !session?.outlivedTurns?.includes(cut),
-              ),
+            cut_turns: Record.filter(
+              session?.cutTurns ?? {},
+              (_how, cut) =>
+                (live.live_turn?.state ?? "idle") === "idle" ||
+                !session?.outlivedTurns?.includes(cut),
             ),
             turn_opened: turnOpened,
             session_began:

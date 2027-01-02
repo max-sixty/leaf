@@ -21,6 +21,7 @@ body {
   --sheet: light-dark(#ffffff, #212429);
   --soft: light-dark(#5c636d, #9aa1ab);
   --line: light-dark(#dcdfe3, #2f3339);
+  --rule: light-dark(rgb(23 25 29 / 18%), rgb(255 255 255 / 20%));
   --hover: light-dark(rgb(23 25 29 / 5.5%), rgb(231 233 236 / 7%));
   --tint: light-dark(#e6ecf9, #232c42);
   --mark: light-dark(#dbe5fb, #2f3e66);
@@ -85,7 +86,7 @@ lf-triage {
   height: 100dvh;
   outline: none;
 }
-lf-triage :is(.rows, .open-mail, .pane, .say, .in) {
+lf-triage :is(.rows, .open-mail, .notes, .body, .say, .in) {
   --lf-holds-height: 1;
   scrollbar-width: thin;
   scrollbar-color: var(--line) transparent;
@@ -127,7 +128,7 @@ lf-triage .act:hover {
 }
 lf-triage .act[aria-pressed="true"] {
   color: var(--lf-ink);
-  font-weight: 600;
+  background: var(--hover);
 }
 lf-triage .send {
   min-height: 36px;
@@ -150,7 +151,7 @@ lf-triage .undo:hover {
 }
 lf-triage :is(button, summary, .row, .top input):focus-visible {
   outline: 2px solid var(--pen);
-  outline-offset: -1px;
+  outline-offset: -2px;
   border-radius: 7px;
 }
 
@@ -230,8 +231,8 @@ lf-triage .row {
   padding: 7px 8px 8px;
   border-radius: 8px;
   cursor: default;
-  /* A row brought into view stands clear of its group's header, which stays at the top. */
-  scroll-margin-block: 47px 8px;
+  /* Clear of the shade that Leaf draws where a list runs on. */
+  scroll-margin-block-end: 32px;
 }
 lf-triage .row:hover {
   background: var(--hover);
@@ -292,7 +293,9 @@ lf-triage mark {
   color: inherit;
   background: var(--mark);
   border-radius: 2px;
-  box-shadow: 0 0 0 2px var(--mark);
+  box-shadow:
+    0 2px var(--mark),
+    0 -2px var(--mark);
 }
 /* With nothing left to do, an email is one line. */
 lf-triage :is(.nothing, .done) .row {
@@ -360,7 +363,7 @@ lf-triage .asked-of .ready {
 /* What is on that day. */
 lf-triage .events li {
   display: grid;
-  grid-template-columns: 64px minmax(0, 1fr);
+  grid-template-columns: 72px minmax(0, 1fr);
   font-size: 13px;
   line-height: 21px;
 }
@@ -398,7 +401,7 @@ lf-triage summary {
   list-style: none;
 }
 lf-triage .ahead > summary {
-  margin-inline-start: 64px;
+  margin-inline-start: 72px;
   font-size: 13px;
   line-height: 20px;
 }
@@ -513,20 +516,34 @@ lf-triage .in {
   padding-inline: 24px 44px;
 }
 /* The sheet that goes out runs down to the foot of the window, so that Send and the line
- * for asking stay where the hand left them from one email to the next. */
+ * for asking stay where the hand left them from one email to the next. The note and the
+ * letter each scroll where they stand, and the letter keeps room for some six lines. */
 lf-triage .pane {
   display: flex;
   flex-direction: column;
   padding-bottom: 6px;
-}
-lf-triage .out,
-lf-triage .reply:not([hidden]) {
-  flex: 1 0 auto;
+  overflow: visible;
 }
 lf-triage .out {
   display: flex;
+  flex: 1 0 auto;
   flex-direction: column;
   min-width: 0;
+}
+lf-triage .out:has(> .reply:not([hidden])) {
+  flex-basis: min(21rem, 60%);
+  min-height: 0;
+}
+/* A rule shows at the edge that words run on past. */
+lf-triage :is(.notes, .body) {
+  --on: var(--sheet);
+  overflow: auto;
+  background:
+    linear-gradient(var(--on) 0 0) top / 100% 3px no-repeat local,
+    linear-gradient(var(--on) 0 0) bottom / 100% 3px no-repeat local,
+    linear-gradient(var(--rule) 0 0) top / 100% 1px no-repeat scroll,
+    linear-gradient(var(--rule) 0 0) bottom / 100% 1px no-repeat scroll,
+    var(--on);
 }
 lf-triage :is(.notes, .out, .letter) {
   box-sizing: border-box;
@@ -534,8 +551,9 @@ lf-triage :is(.notes, .out, .letter) {
   max-width: 38rem;
 }
 lf-triage .notes {
+  --on: var(--tint);
+  flex: 0 1 auto;
   padding: 16px var(--edge) 18px;
-  background: var(--tint);
   border-radius: 12px;
   font-size: 15px;
   line-height: 23px;
@@ -556,11 +574,13 @@ lf-triage .notes {
 
 /* ---- What goes out ---------------------------------------------------------------------- */
 
-#mail .out > :not([hidden], .todo) {
+#mail .out > :not([hidden]) {
   margin-top: 22px;
 }
-lf-triage .out > .send {
+/* What files an email away stands where what sends one does. */
+#mail .out > .send {
   align-self: start;
+  margin: auto 0 18px var(--edge);
 }
 
 lf-triage .reply {
@@ -571,8 +591,20 @@ lf-triage .reply {
 }
 lf-triage .reply:not([hidden]) {
   display: flex;
+  flex: 1 1 0;
   flex-direction: column;
+  min-height: 0;
   padding-top: 16px;
+}
+lf-triage .reply > :not(.body) {
+  flex: none;
+}
+lf-triage .body {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
+  margin-top: 6px;
 }
 /* With nobody in it, Cc stands at the end of the line before. */
 lf-triage .whom {
@@ -592,7 +624,8 @@ lf-triage .reply label:not(.text):is(:hover, :focus-within) {
   background: var(--hover);
 }
 lf-triage .whom label {
-  flex: 1 0 calc(100% - 40px);
+  box-sizing: border-box;
+  flex: 1 0 calc(100% - 2 * (var(--edge) - 8px));
 }
 lf-triage .whom:has(.cc[data-empty]:not(:focus-within)) .to {
   flex: 1 1 0;
@@ -600,10 +633,11 @@ lf-triage .whom:has(.cc[data-empty]:not(:focus-within)) .to {
 }
 lf-triage .whom .cc[data-empty]:not(:focus-within) {
   flex: none;
+  column-gap: 0;
   margin-inline-start: 0;
 }
 lf-triage .whom .cc[data-empty]:not(:focus-within) textarea {
-  width: 1.5rem;
+  width: 0;
 }
 lf-triage .reply label > span {
   grid-area: 1 / 1;
@@ -614,6 +648,7 @@ lf-triage .reply label > span {
   z-index: 1;
   grid-area: 1 / 2;
   color: var(--lf-ink);
+  font-size: max(var(--lf-input-text-min), 13px);
   pointer-events: none;
 }
 lf-triage .reply .names lf-gloss {
@@ -637,13 +672,17 @@ lf-triage .reply textarea {
   field-sizing: content;
   resize: none;
 }
+/* At rest the names stand for the addresses, in as much room as they take. */
 lf-triage .reply :is(.to, .cc):not(:focus-within) textarea {
+  height: 26px;
+  overflow: hidden;
   color: transparent;
+  field-sizing: fixed;
 }
 lf-triage .reply label.text {
   display: block;
-  flex: 1;
-  margin: 6px 0 0;
+  flex: 1 0 auto;
+  margin: 0;
   padding: 0;
 }
 lf-triage .reply .text textarea {
@@ -657,14 +696,18 @@ lf-triage .reply .text textarea {
 lf-triage .reply .text span {
   display: none;
 }
-/* The sheet is the field, so its words wear no frame of their own. */
+/* The sheet is the field, so its words wear no frame or marks of their own: a press types
+ * in them, and leaving saves. */
+lf-triage .reply .lf-draft-tools {
+  display: none;
+}
 lf-triage .reply lf-draft {
   --lf-focus-ring: 0 solid transparent;
   max-inline-size: none;
-  min-block-size: 7rem;
+  min-block-size: 0;
   flex: 1 0 auto;
   /* Leaf keeps 15px round its words, and a border. */
-  margin: 6px calc(var(--edge) - 16px) 0 calc(var(--edge) - 15px);
+  margin: 0 calc(var(--edge) - 16px) 0 calc(var(--edge) - 15px);
   background: none;
   border-color: transparent;
   border-radius: 6px;
@@ -687,26 +730,11 @@ lf-triage .sent :is(label, lf-draft) {
   color: var(--lf-ink);
   font-weight: 600;
 }
-/* Send stays in sight under a long letter. */
 lf-triage .reply footer {
-  position: sticky;
-  flex: none;
-  bottom: -6px;
-  z-index: 2;
   display: flex;
   gap: 6px;
-  margin-top: 18px;
   align-items: center;
-  padding: 10px var(--edge) 18px;
-  background: var(--sheet);
-}
-/* Words that run on under it fade, so that nobody sends a letter half read. */
-lf-triage .reply footer::before {
-  position: absolute;
-  inset: -28px 0 100%;
-  background: linear-gradient(transparent, var(--sheet));
-  pointer-events: none;
-  content: "";
+  padding: 12px var(--edge) 18px;
 }
 #mail .chase {
   flex: 1;
@@ -722,15 +750,7 @@ lf-triage .sent footer .undo {
 
 /* What they decide is asked in the note, whose heading is the question already. */
 #mail .todo {
-  margin-top: 0;
-  padding: 0 var(--edge) 24px;
-  background: var(--tint);
-  border-radius: 0 0 12px 12px;
-  font-size: 15px;
-  line-height: 23px;
-}
-lf-triage .pane:has(.todo) .notes {
-  border-radius: 12px 12px 0 0;
+  margin-block: 16px 6px;
 }
 .lf-question-bar {
   display: none;
@@ -747,16 +767,14 @@ lf-triage .todo lf-options {
   background: var(--sheet);
 }
 /* It says so in the room the choice leaves under it, which moves nothing. */
-#mail .out > .with {
+#mail .with {
   height: 0;
-  margin-top: 0;
-  padding-inline: var(--edge);
-  translate: 0 -22px;
+  translate: 0 -2px;
   color: var(--pen);
   font-size: 13px;
   line-height: 20px;
 }
-#mail .todo :is(p, ul) + * {
+#mail .todo > * + * {
   margin-top: 8px;
 }
 #mail .todo :is(ul, ol) {
@@ -787,7 +805,9 @@ lf-triage :not(.old > .line) > lf-gloss:is(:hover, :has(> :popover-open)) {
 lf-triage .background lf-gloss:has(> :popover-open) {
   background: var(--mark);
   border-radius: 2px;
-  box-shadow: 0 0 0 2px var(--mark);
+  box-shadow:
+    0 2px var(--mark),
+    0 -2px var(--mark);
 }
 lf-triage .lf-gloss-popover {
   color: var(--lf-ink);
@@ -842,6 +862,7 @@ lf-triage .mail-card > .email {
     top: anchor(--letter top, 66px);
     left: anchor(--letter left);
     width: anchor-size(--letter width);
+    min-height: min(anchor-size(--letter height), 100dvh - 90px);
     max-height: calc(100dvh - 90px);
     margin: 0;
   }
@@ -936,7 +957,7 @@ lf-triage leaf-text::part(placeholder) {
   font-weight: 600;
   line-height: 23px;
 }
-lf-triage .letter {
+lf-triage .letter:not(:empty) {
   padding: 20px var(--edge) 26px;
   background: var(--sheet);
   border-radius: 12px;
@@ -954,6 +975,7 @@ lf-triage .message {
 }
 lf-triage .message + .message,
 lf-triage .message + .between,
+lf-triage .between > summary + .message,
 lf-triage .between + .message {
   margin-top: 12px;
   padding-top: 12px;
@@ -1060,6 +1082,7 @@ lf-triage .words pre {
 }
 lf-triage .words :is(td, th) {
   padding: 3px 18px 3px 0;
+  overflow-wrap: normal;
   text-align: start;
   vertical-align: top;
 }
@@ -1142,25 +1165,30 @@ lf-triage .put-off input {
     overflow: auto;
     padding: 12px 30px 90px;
   }
-  lf-triage :is(.work, .pane, .in) {
+  lf-triage :is(.work, .pane, .in, .notes, .out, .reply:not([hidden]), .body) {
     display: block;
     overflow: visible;
+  }
+  lf-triage :is(.work, .pane, .in) {
     padding: 0;
   }
   lf-triage .in {
     margin-top: 26px;
   }
-  lf-triage .out,
-  lf-triage .reply:not([hidden]) {
-    display: block;
+  #mail .out > .send {
+    margin: 22px 0 0;
   }
-  lf-triage .reply lf-draft {
-    min-block-size: 0;
+  lf-triage .reply {
+    overflow: clip;
   }
+  /* Send stays in sight under a long letter. */
   lf-triage .reply footer {
+    position: sticky;
     bottom: -90px;
+    background: var(--sheet);
   }
-  lf-triage .say {
+  lf-triage > .open-mail .say {
+    max-width: 38rem;
     max-height: none;
     padding: 14px 0 0;
   }
@@ -1172,6 +1200,14 @@ lf-triage .put-off input {
   lf-triage {
     display: block;
     height: auto;
+  }
+  #mail,
+  lf-triage .list {
+    min-height: 100dvh;
+  }
+  /* The menu opens under its sign, inside the window. */
+  lf-triage .put-off > [popover] {
+    inset: anchor(bottom) auto auto 8px;
   }
   lf-triage .rows,
   lf-triage > .open-mail:not([hidden]) {

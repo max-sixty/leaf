@@ -556,7 +556,7 @@ for (const sig of ["SIGTERM", "SIGINT"]) process.on(sig, () => { log({ e: "stop"
       assert.include(named, "<passage>\nCost chart\n</passage>");
 
       const circled = yield* asked(
-        { element: "daily" },
+        { element: "daily", shown: { label: "Export times" } },
         {
           strokes: [
             [
@@ -570,7 +570,7 @@ for (const sig of ["SIGTERM", "SIGINT"]) process.on(sig, () => { log({ e: "stop"
           excerpt: "nightly",
         },
       );
-      assert.include(circled, "<passage>\nnightly\n</passage>");
+      assert.include(circled, "<passage>\nExport times\nnightly\n</passage>");
 
       const quote = "b = \\sigma^2 a";
       const term = yield* asked({ element: null, quote, shown: { excerpt: "σ2" } });

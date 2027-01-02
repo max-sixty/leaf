@@ -94,17 +94,19 @@ const firstWords = (thread: FoldedThread): string | null =>
     .find((text): text is string => typeof text === "string" && text !== "") ?? null;
 
 /**
- * The narrowest words the log keeps of what a thread is about: those the user's drawing
- * marks, those it quotes, what a widget's item shows, a picture's name, or those of the
- * element it stands on, as a row. Null where it is about the whole page.
+ * The narrowest words the log keeps of what a thread is about: the name of the picture,
+ * part or item the user drew on with the words their drawing marks, those it quotes, what
+ * a widget's item shows, a mark's name, or those of the element it stands on, as a row.
+ * Null where it is about the whole page.
  */
 const passageWords = (thread: FoldedThread): string | null => {
   const { shown, name } = thread.anchor ?? {};
-  const item = [shown?.label, shown?.excerpt].filter(Boolean).join("\n");
+  const marked = thread.root.drawing?.excerpt;
+  const labeled = (words?: string) => [shown?.label, words].filter(Boolean).join("\n");
   return (
-    thread.root.drawing?.excerpt ||
+    (marked && labeled(marked)) ||
     quotedWords(thread.anchor) ||
-    item ||
+    labeled(shown?.excerpt) ||
     name ||
     threadElement(thread)?.excerpt ||
     null

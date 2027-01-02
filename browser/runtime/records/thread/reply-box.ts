@@ -121,7 +121,8 @@ const sendLayer = SendReply.toLayer(
         const back = () => {
           const shown = sessions.field(ctx);
           const target = input.isConnected ? input : shown?.isConnected ? shown : null;
-          return target && landInThread(target);
+          // Words selected since the send are no part of the reply it gives back.
+          return target && landInThread(target, "");
         };
         const sent = sendMessage(
           ctx,

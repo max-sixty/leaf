@@ -134,8 +134,11 @@ export type FieldFacts = {
   writing: boolean;
   /** the newest error the field can say, with the press that recovers from it */
   error: { message: string; press: BoxPress | null } | null;
-  /** the words selected on the page, in quotes, or the name of what a finger held */
+  /** the words selected, in quotes, or the name of what a finger held */
   selected: string | null;
+  /** whether they stand in the open thread's messages, so its reply quotes them
+   * (records/thread/landing.js, `quoteSelected`) */
+  replies: boolean;
   /** a notice while it shows, its press where that can run now, whether it has a press
    * at all (`owned`), runnable or not, and whether it is news, which answers no gesture
    * of the user's */
@@ -213,7 +216,8 @@ const FIELD_READINGS: readonly FieldReading[] = Object.freeze([
   // word while its sequence waits. A press on the field comments on them
   // (annotations/composing/page-selection.ts, `selectedWords`), the one route a finger
   // has to them, so to a finger an open thread's field says them too until a reply is
-  // begun in it; the user chose that over a worded step standing in the marks' place,
+  // begun in it, as it does words of its own messages, which a press quotes in the reply;
+  // the user chose that over a worded step standing in the marks' place,
   // which took a mode's steps away while it stood, accepting that a press on the field
   // addresses selected words whenever they stand. Its end says Comment… and c, as at
   // rest, which the user chose over c alone after the quote. Where the page shows no
@@ -229,7 +233,7 @@ const FIELD_READINGS: readonly FieldReading[] = Object.freeze([
             joinInline(
               [
                 f.goTo && `${f.goTo} · `,
-                !f.keys && "Comment on ",
+                !f.keys && (f.replies ? "Reply to " : "Comment on "),
                 [{ tag: "bdi", children: [f.selected] }],
               ],
               "",

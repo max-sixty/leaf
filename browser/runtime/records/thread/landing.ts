@@ -7,9 +7,10 @@
    out is the thread it belongs to whichever of them put the user in it. A box standing
    in no drawn thread has none to hand back to.
 
-   A key that lands the user in a thread's reply, as `c` and Enter do, carries the words
-   they selected in its messages into the reply as a Markdown quote after the words it
-   holds (`quoteSelected`), so the agent reads which words they mean. The reply's text
+   A key that lands the user in a thread's reply, as `c` and Enter do, or a finger's tap
+   on the open thread's field (panel/field.js, `takeWords`), carries the words they
+   selected in its messages into the reply as a Markdown quote after the words it holds
+   (`quoteSelected`), so the agent reads which words they mean. The reply's text
    says it all: a second passage quoted adds to the first, and ⌘Z takes a quote out.
 
    Send leaves the box by that same way out, onto its thread (`landSent`), whichever
@@ -112,15 +113,15 @@ export function landSent(node: Element) {
   awaitAnswer(back.target);
 }
 
-// The words selected in the messages of the thread whose reply `box` is, as a Markdown
-// quote, or "" where none are. Code keeps its marks, which keep Markdown from reading its
-// characters. Read before the box takes focus, which takes the selection.
-function quoteSelected(box: Element) {
+/** The words selected in the messages of the thread whose reply `box` is, as a Markdown
+ *  quote, or "" where none are. Code keeps its marks, which keep Markdown from reading
+ *  its characters. Read before the box takes focus, which takes the selection. */
+export function quoteSelected(box: Element | null) {
   const selection = getSelection();
   if (!holdsRange(selection)) return "";
   const range = pageRange(selection);
   const thread = threadIn(range.startContainer) ?? threadIn(range.endContainer);
-  if (range.collapsed || !thread || threadReplyInput(thread) !== box) return "";
+  if (range.collapsed || !box || !thread || threadReplyInput(thread) !== box) return "";
   const covered = [...wholeThread(thread).querySelectorAll(MESSAGE_BODY)].map((body) =>
     lineSegmentsIn(range, body),
   );
@@ -144,14 +145,13 @@ function quoteSelected(box: Element) {
 
 // A box a presentation declares as its thread's reply may stand outside the thread
 // (selectors.js, `threadPart`), so landing in one asks for the box alone.
-export function landInThread(box: Element | null) {
+export function landInThread(box: Element | null, quote = quoteSelected(box)) {
   if (!box) return false;
   // Entering a reply is a focus move, not a navigation step to its thread or passage.
   // Reveal only the writing area: a nearest landing leaves a box already shown where
   // the reader put it (readings/landing-scroll.js, `alreadyShown`), the transcript inside a
   // margin card included.
   bringBackSurfaceOf(box);
-  const quote = quoteSelected(box);
   focusDestination(box, "move");
   beginReplyAt(box);
   if (quote) {

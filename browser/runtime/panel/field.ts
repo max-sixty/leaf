@@ -37,8 +37,9 @@ import {
 } from "../annotations/composing/long-press.js";
 import { hint } from "../records/field-frame.js";
 import { holdsDraft, writesIn } from "../records/comment-field.js";
+import { landInThread, quoteSelected } from "../records/thread/landing.js";
 import { readPageControls, registerPageControl } from "../base/page-controls.js";
-import { pressIsKeyboardActivation } from "../base/pointer.js";
+import { coarsePointer, pressIsKeyboardActivation } from "../base/pointer.js";
 import { type AtomRead, createStateAtom, readAtom, until } from "../base/state-atom.js";
 import {
   COMMENT_HINT,
@@ -52,6 +53,7 @@ import {
 } from "../base/voice.js";
 import { blurToReading } from "../readings/focus-return.js";
 import { readCaret } from "../dom/focus-targets.js";
+import { selectionAtom } from "../dom/native-selection.js";
 import { onUserInput } from "../dom/user-inputs.js";
 import { advertisesKeys } from "../dom/keyboard/bindings.js";
 import { runsIf, sameAddress } from "../dom/keyboard/key-reading.js";
@@ -299,10 +301,12 @@ export function passing(
 }
 
 // What a field says (field-readings.js, `readField`), with the walk's pips the page's
-// field draws before it (`fieldReading`), and what a press on a notice's words, or on the
-// name of what a finger held, does (`opens`).
+// field draws before it (`fieldReading`), the quote a finger's press takes into the open
+// thread's reply, and what a press on a notice's words, or on the name of what a finger
+// held, does (`opens`).
 type FieldReading = ReturnType<typeof readField> & {
   readonly pips: WalkStops | null;
+  readonly quote: string;
   readonly opens: (() => unknown) | null;
 };
 
@@ -313,6 +317,7 @@ const ABSENT: FieldReading = Object.freeze({
   end: "",
   offers: false,
   pips: null,
+  quote: "",
   opens: null,
 });
 
@@ -684,6 +689,9 @@ export const createField = Effect.fnUntraced(function* (
     // (`sayable`), with what it adds there.
     const error = fault && errorFace(fault, fault.draft !== null);
     const offers = page || !holdsDraft(get, replyContext(key));
+    get(selectionAtom);
+    const quote =
+      !page && offers && coarsePointer.matches ? quoteSelected(fieldEditor()) : "";
     const picked = offers && (page || offersToFinger(get)) ? get(offeredWords) : null;
     const held = offers && !picked ? get(longPressTarget) : null;
     const pageOffer = page ? get(heldOfferAtom) : null;
@@ -701,9 +709,12 @@ export const createField = Effect.fnUntraced(function* (
             ? pressReading(error.press, get)
             : null,
       },
-      selected: picked
-        ? `“${excerptWords(quotedWords(picked), 60)}”`
-        : (held?.label ?? null),
+      selected: quote
+        ? `“${excerptWords(quote.replace(/^> |`/gm, ""), 60)}”`
+        : picked
+          ? `“${excerptWords(quotedWords(picked), 60)}”`
+          : (held?.label ?? null),
+      replies: quote !== "",
       notice: notice && {
         message: notice.message,
         press:
@@ -729,7 +740,12 @@ export const createField = Effect.fnUntraced(function* (
       clearLongPressTarget();
       if (held) comment.commentOn(held);
     };
-    return { ...reading, pips, opens: held ? commentOnHeld : (notice?.opens ?? null) };
+    return {
+      ...reading,
+      pips,
+      quote,
+      opens: held ? commentOnHeld : (notice?.opens ?? null),
+    };
   }
 
   // What stands before an open thread's reply while the field says its turn, beside the
@@ -935,9 +951,11 @@ export const createField = Effect.fnUntraced(function* (
     const takeWords = (event: PointerEvent) => {
       taken = null;
       if (!pressedEditor(event)) return;
-      const { says, opens } = read(reading);
+      const { says, opens, quote } = read(reading);
       const quoted = says === "selection" ? read(offeredWords) : null;
-      if (quoted) taken = () => commentOnWords(comment, quoted);
+      if (says === "selection" && quote)
+        taken = () => landInThread(fieldEditor(), quote);
+      else if (quoted) taken = () => commentOnWords(comment, quoted);
       else if (
         says === "selection" ||
         (says === "notice" && pressedEditor(event, PAGE_BOX))

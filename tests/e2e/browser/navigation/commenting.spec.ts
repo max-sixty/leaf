@@ -1097,6 +1097,9 @@ test(
         body.addEventListener("keydown", ({ key }) => {
           if (key === "d") body.dataset.key = key;
         });
+        button.ownerDocument.defaultView!.addEventListener("keydown", ({ key }) => {
+          if (key === "c") body.dataset.key = key;
+        });
       });
       await first.locator("button").focus();
       await page.keyboard.press("Enter");
@@ -1118,6 +1121,7 @@ test(
       await page.frameLocator("#second").locator("input").click();
       await first.locator("button").click();
       expect(await comment("The first one")).toBe("first");
+      await expect(first.locator("body")).toHaveAttribute("data-key", "d");
     });
 
     await test.step("a frame in a declared shadow root is heard too", async () => {

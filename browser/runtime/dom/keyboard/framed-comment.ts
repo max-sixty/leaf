@@ -12,7 +12,8 @@
    Leaf listens in each frame as it loads, before the user is in it, since moving from one
    frame to another tells this document nothing. A frame's `load` stays in its tree, so
    whatever opens a shadow root for the page or a widget calls `hearFrames` on it, as it
-   does `hearLayers`. In a root a page's script attached, Leaf hears no frame. */
+   does `hearLayers`. In a root a page's script attached, and inside a frame, Leaf hears no
+   frame. */
 import { Layer } from "/vendor/effect-ui.js";
 import { handKey, pressOf } from "../../base/field-keys.js";
 import { registered } from "../../lib/effect-helpers.js";
@@ -30,7 +31,10 @@ const comments = (event: KeyboardEvent) =>
 // The browser runs the draw that `tell` queues before the next listener hears the key, so
 // the keyboard reads where the user is now.
 const arrive = (event: KeyboardEvent) => void (comments(event) && tell(event));
-const run = (event: KeyboardEvent) => void (comments(event) && handKey(event));
+// A `c` Leaf ran stops here, as it does everywhere else (base/field-keys.ts).
+const run = (event: KeyboardEvent) => {
+  if (comments(event) && handKey(event)) event.stopImmediatePropagation();
+};
 
 const loaded = ({ target }: Event) => {
   const view = frameDocument(target as Element)?.defaultView;

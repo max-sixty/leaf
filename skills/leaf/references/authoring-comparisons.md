@@ -15,9 +15,9 @@ Build screen mockups in page HTML scoped with `@scope (#its-id)` so the user can
 words and comment on any part. Words inside an `<iframe>` or custom shadow root take no
 comment in place, so frame only previews that genuinely need an isolated document. `c`
 pressed in a frame comments on the whole of it, but only where the frame shows a file
-under `page/` or a `srcdoc`, without `sandbox`: Leaf hears no key in any other. For a
-phone's width, put the mockup in a phone-width box with `container-type: inline-size` and
-use container queries.
+under `page/` or a `srcdoc`, without `sandbox`: Leaf hears no key in any other, or in a
+frame inside a frame. For a phone's width, put the mockup in a phone-width box with
+`container-type: inline-size` and use container queries.
 
 - **Take-or-keep change**: lead above the options with one before-and-after capture pair,
   or a current capture beside a sketch if unbuilt. Keep secondary variants, diagnostic

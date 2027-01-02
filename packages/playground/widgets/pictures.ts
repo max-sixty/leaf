@@ -138,11 +138,10 @@ const overlap = (a: Box, b: Box): Box => ({
 const EVERYWHERE = { left: -1e5, top: -1e5, right: 1e5, bottom: 1e5 };
 const NOWHERE = { left: 0, top: 0, right: 0, bottom: 0 };
 
-// Where the words of `text` from `start` to `end` stand.
-const boxOf = (text: Text, start = 0, end = text.length) => {
+// Where the words of `text` stand.
+const boxOf = (text: Text) => {
   const range = text.ownerDocument.createRange();
-  range.setStart(text, start);
-  range.setEnd(text, end);
+  range.selectNode(text);
   return range.getBoundingClientRect();
 };
 
@@ -209,15 +208,6 @@ type Change = Readonly<{ now: Box; then: Box }>;
 const said = ({ node, words, kids }: Look): string =>
   `${node.nodeName}\0${words}\0${kids.map(said).join("\0")}`;
 
-// How many of `a` and `b` are the same at their start, and how many more at their end.
-function alike(a: readonly string[], b: readonly string[]) {
-  const least = Math.min(a.length, b.length);
-  let [start, end] = [0, 0];
-  while (start < least && a[start] === b[start]) start++;
-  while (end < least - start && a.at(-1 - end) === b.at(-1 - end)) end++;
-  return [start, end] as const;
-}
-
 // What stands in an element, now and then: each thing with the one that says the same,
 // wherever it has gone, and of the rest, each with what took its place where the same kinds
 // of thing stand there, or else what is gone and what is new.
@@ -244,28 +234,6 @@ function paired(a: readonly Look[], b: readonly Look[]) {
   return pairs;
 }
 
-// Where the words of `of` stand that `other` doesn't say in the same place, as much as
-// shows, or the edge they are hidden past.
-function wordsApart(of: Look, other: Look): Box {
-  const text = of.node as Text;
-  const split = ({ node }: Look) => (node as Text).data.match(/\s*\S+/g) ?? [];
-  const words = split(of);
-  const trimmed = (each: string[]) => each.map((word) => word.trim());
-  const [start, end] = alike(trimmed(words), trimmed(split(other)));
-  const length = (each: string[]) => each.join("").length;
-  const from = length(words.slice(0, start));
-  const box = boxOf(text, from, from + length(words.slice(start, words.length - end)));
-  const whole = boxOf(text);
-  const { left, top, right, bottom } = standing(of);
-  const [x, y] = [of.box.left - whole.left, of.box.top - whole.top];
-  return {
-    left: clamp(box.left + x, left, right),
-    top: clamp(box.top + y, top, bottom),
-    right: clamp(box.right + x, left, right),
-    bottom: clamp(box.bottom + y, top, bottom),
-  };
-}
-
 // What shows of it, or where it is where nothing does.
 const standing = ({ box, seen }: Look) => (hasArea(seen) ? seen : box);
 
@@ -284,8 +252,8 @@ export function changesBetween(now: Look, then: Look): Change[] {
   };
   const visit = (a: Look, b: Look) => {
     const found = changes.length + moved.length;
-    if (a.words !== b.words) add(changes, wordsApart(a, b), wordsApart(b, a), a, b);
-    else if (a.paint !== b.paint) add(changes, standing(a), standing(b), a, b);
+    if (a.words !== b.words || a.paint !== b.paint)
+      add(changes, standing(a), standing(b), a, b);
     // What isn't there is shown by its place.
     const [dx, dy] = [b.box.left - a.box.left, b.box.top - a.box.top];
     for (const [x, y] of paired(a.kids, b.kids)) {

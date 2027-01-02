@@ -16,6 +16,7 @@ import { FileLockError } from "../platform/file-lock";
 import { errorCode, fileStamp, fsyncDirectories, homeDir } from "../platform/fs-ops";
 import {
   KERNEL_PROTOCOL,
+  protocolOrder,
   SERVER_LOCK,
   VIEWER_LOCK,
   WAITER_LOCK,
@@ -39,12 +40,12 @@ export const DRAFTS_LOCK = "drafts.lock";
 export const PACKAGES_DIR = "package-copies";
 export const STAGED_NAME_RE = /^\.leaf-[A-Za-z0-9._-]+$/;
 
-export { KERNEL_PROTOCOL, SERVER_LOCK, VIEWER_LOCK, WAITER_LOCK };
+export { KERNEL_PROTOCOL, protocolOrder, SERVER_LOCK, VIEWER_LOCK, WAITER_LOCK };
 
 const KernelProtocolSchema = Schema.fromJsonString(
   Schema.Struct({
     $events: Schema.Struct({
-      protocol: Schema.Int,
+      protocol: Schema.String,
     }),
   }),
 );
@@ -52,7 +53,7 @@ const decodeKernelProtocol = Schema.decodeUnknownOption(KernelProtocolSchema);
 
 const installedProtocolCache = new WeakMap<
   FileSystem.FileSystem,
-  Map<string, { readonly stamp: string; readonly protocol: number | undefined }>
+  Map<string, { readonly stamp: string; readonly protocol: string | undefined }>
 >();
 
 /**
@@ -62,7 +63,7 @@ const installedProtocolCache = new WeakMap<
  */
 export const installedProtocol = Effect.fn("files.installedProtocol")(function* (
   rootDir: string,
-): Effect.fn.Return<number | undefined, never, FileSystem.FileSystem | Path.Path> {
+): Effect.fn.Return<string | undefined, never, FileSystem.FileSystem | Path.Path> {
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
   const registryPath = pathService.join(

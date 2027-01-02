@@ -33,7 +33,7 @@ import { Presence } from "../agents/presence";
 import { Sessions } from "../agents/sessions";
 import { claimPage, eventually, hookContext } from "../agents/test-helpers";
 import { LiveLayer } from "../live-layer";
-import { KERNEL_PROTOCOL, Leases, readLeaseRecord } from "../platform/leases";
+import { Leases, readLeaseRecord } from "../platform/leases";
 import { randomHex, shellQuote } from "../platform/util";
 import { acknowledged, readEvents } from "../records/events";
 import { appendComment } from "../records/test-helpers";
@@ -943,7 +943,7 @@ describe.concurrent("integration/codex-adapter", () => {
         yield* fs.writeFileString(
           layerPath,
           JSON.stringify({
-            format: `leaf-layer/${KERNEL_PROTOCOL - 1}`,
+            format: "leaf-layer/0.1",
             packages: ["default"],
           }),
         );
@@ -958,7 +958,7 @@ describe.concurrent("integration/codex-adapter", () => {
         yield* fs.writeFileString(
           layerPath,
           `${JSON.stringify({
-            format: `leaf-layer/${KERNEL_PROTOCOL - 1}`,
+            format: "leaf-layer/0.1",
             packages: ["default"],
           })}\n`,
         );

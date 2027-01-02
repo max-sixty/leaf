@@ -40,7 +40,7 @@ import {
   Navigate,
   widgetProps,
 } from "/runtime/leaf.js";
-import { actionPress } from "/runtime/lib/controls.js";
+import { buttonView } from "/runtime/lib/controls.js";
 import { valueDigest } from "/runtime/lib/digest.js";
 import { objectRef } from "/runtime/lib/effect-helpers.js";
 import { plainClick } from "/runtime/lib/keys.js";
@@ -452,7 +452,7 @@ export const CallDiff = Html.component({
                 roots > 0 ? groupStat(h, rows) : null,
               ),
             roots > 0
-              ? actionPress(
+              ? buttonView(
                   h,
                   "symbol",
                   "lf-call-toggle",

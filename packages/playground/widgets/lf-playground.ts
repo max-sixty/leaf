@@ -2337,7 +2337,9 @@ export const Playground = Html.component({
             h.div
               .key(half)
               .children([
-                h.small.children([half === "now" ? "Now" : option && nameOf(option)]),
+                h.small
+                  .attr("data-lf-echo", "")
+                  .children([half === "now" ? "Now" : option && nameOf(option)]),
                 h.div.class("lf-playground-picture rr-block"),
               ]),
           ),

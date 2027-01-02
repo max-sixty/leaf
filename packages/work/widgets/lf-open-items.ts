@@ -644,7 +644,7 @@ const OpenItems = Html.component({
       $.run(FocusAfter.make({ target: focusNext }).pipe(Command.asNoop)),
   },
   view: (h) => {
-    const { readonly, children, state, id: widgetId } = h.props;
+    const { readonly, state, id: widgetId } = h.props;
     const { phase, decisions, recommended, waitingQuestions } = h.reads.work;
     const forLabels = h.reads.refs;
     const filter = h.reads.filter;

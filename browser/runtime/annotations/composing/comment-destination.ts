@@ -444,7 +444,9 @@ const hearPastes = (get: AtomRead, openBox: () => unknown, signal: AbortSignal) 
     "paste",
     (event) => {
       const at = eventSource(event);
-      if (!isElement(at) || !at.matches(TEXT_FIELD) || focused(get) === at) return;
+      // One a script sends a field is that field's.
+      if (!event.isTrusted || !isElement(at) || !at.matches(TEXT_FIELD)) return;
+      if (focused(get) === at) return;
       event.stopPropagation();
       if (opens()) givePaste(event);
     },

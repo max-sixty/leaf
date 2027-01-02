@@ -575,6 +575,19 @@ for (const sig of ["SIGTERM", "SIGINT"]) process.on(sig, () => { log({ e: "stop"
       const quote = "b = \\sigma^2 a";
       const term = yield* asked({ element: null, quote, shown: { excerpt: "σ2" } });
       assert.include(term, "<passage>\nσ2\n</passage>");
+
+      // A selection that stops mid-sentence brings the rest of its sentence, in whole
+      // words, and nothing of the sentences beside it.
+      const partial = yield* asked({
+        element: null,
+        quote: "and that is the",
+        prefix: "risk. Nobody tried it,",
+        suffix: "biggest risk. Next wee",
+      });
+      assert.include(
+        partial,
+        "<passage>\nNobody tried it, and that is the biggest risk.\n</passage>",
+      );
     }),
   );
 

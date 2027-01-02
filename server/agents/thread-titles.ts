@@ -93,6 +93,28 @@ const firstWords = (thread: FoldedThread): string | null =>
     .map((message) => message["text"])
     .find((text): text is string => typeof text === "string" && text !== "") ?? null;
 
+const SENTENCES = new Intl.Segmenter(undefined, { granularity: "sentence" });
+
+/**
+ * The words a thread quotes, with what the anchor keeps of the rest of their sentence, in
+ * whole words. A selection often stops mid-sentence, and a title for “and that is the”
+ * alone can only say that it is unfinished. Words of the next sentence would mislead it.
+ */
+const quotedInSentence = (anchor: FoldedThread["anchor"]): string => {
+  const quoted = quotedWords(anchor);
+  if (!quoted) return "";
+  const before = (anchor?.prefix ?? "").replace(/^\S*\s/u, "");
+  const after = (anchor?.suffix ?? "").replace(/\s\S*$/u, "");
+  const end = before.length + 1 + quoted.length;
+  return [...SENTENCES.segment(`${before} ${quoted} ${after}`)]
+    .filter(
+      ({ index, segment }) => index < end && index + segment.length > before.length + 1,
+    )
+    .map(({ segment }) => segment)
+    .join("")
+    .trim();
+};
+
 /**
  * The narrowest words the log keeps of what a thread is about: those the user's drawing
  * marks, those it quotes, what a widget's item shows, a picture's name, or those of the
@@ -103,7 +125,7 @@ const passageWords = (thread: FoldedThread): string | null => {
   const item = [shown?.label, shown?.excerpt].filter(Boolean).join("\n");
   return (
     thread.root.drawing?.excerpt ||
-    quotedWords(thread.anchor) ||
+    quotedInSentence(thread.anchor) ||
     item ||
     name ||
     threadElement(thread)?.excerpt ||

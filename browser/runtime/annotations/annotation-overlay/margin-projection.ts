@@ -526,6 +526,7 @@ export class MarginOverlay extends Context.Service<
               }).optionsOpen,
           },
           held,
+          answers: row.entry.offers.some(({ question }) => question !== null),
         };
       }
 

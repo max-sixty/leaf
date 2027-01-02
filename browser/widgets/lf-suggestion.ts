@@ -56,6 +56,7 @@ import {
 import { AdvertisesKeys } from "/runtime/dom/keyboard/shown-keys.js";
 import { alignText } from "/runtime/lib/text-alignment.js";
 import { inlineText } from "/runtime/lib/inline.js";
+import { excerptWords } from "/runtime/lib/text-format.js";
 import { readAtom, type AtomRead } from "../runtime/base/state-atom.js";
 import { isLocationWithin, focused, onLocationChange } from "../runtime/dom/focus.js";
 import { foldBlock, motionPlays } from "../runtime/dom/motion.js";
@@ -95,11 +96,19 @@ const slotIn = (children: readonly SourceNode[], tag: "lf-old" | "lf-new") =>
 // hold no words. A slot's words are those its author wrote, which name the change
 // whatever was decided: the decision in force retires a slot from what the page says,
 // not from its Source.
-const changeSubject = (children: readonly SourceNode[], id: string, get: AtomRead) => {
+// `cap` cuts each side to that many characters.
+const changeSubject = (
+  children: readonly SourceNode[],
+  id: string,
+  get: AtomRead,
+  cap = Infinity,
+) => {
   const cut = slotIn(children, "lf-old");
   const put = slotIn(children, "lf-new");
-  const before = cut ? inlineText(named(get, cut)) : "";
-  const after = put ? inlineText(named(get, put)) : "";
+  const words = (slot: SourceElement | null | undefined) =>
+    slot ? excerptWords(inlineText(named(get, slot)), cap) : "";
+  const before = words(cut);
+  const after = words(put);
   if (before && after) return `${before} → ${after}`;
   return before || after || id;
 };
@@ -310,7 +319,12 @@ const SuggestionMount = Mount.makeStream(
           return `${put ? "change" : "deletion"}: ${text.length > 48 ? text.slice(0, 48) + "…" : text}`;
         };
 
-        const subject = () => changeSubject(current.children, current.id, readAtom);
+        const subject = (cap?: number) =>
+          changeSubject(current.children, current.id, readAtom, cap);
+
+        // The change's words, which each control's tooltip says: where several changes
+        // share a line, their controls can't all stand level with their own.
+        const changed = () => subject(40);
 
         const offered = () => offeredFor(current.outcome, current.undoable);
 
@@ -340,6 +354,7 @@ const SuggestionMount = Mount.makeStream(
             action: "undo",
             label: "Undo",
             accessibleLabel: `Undo ${outcome === "accept" ? "accepting" : "rejecting"} the suggested ${change()}`,
+            title: changed(),
             rank: "primary",
             activation: "undo",
             command: commandOf("undo"),
@@ -351,6 +366,7 @@ const SuggestionMount = Mount.makeStream(
             ...FACE[kind],
             label: WORDS[kind],
             accessibleLabel: `${WORDS[kind]} the suggested ${change()}`,
+            title: changed(),
             disabled: !current.available,
             activation: kind,
             command: commandOf(kind),

@@ -85,6 +85,18 @@ test("a row that came earlier keeps its place and one that has just come moves",
   assert.deepEqual(Object.fromEntries(pushes), { first: 0, late: 46 });
 });
 
+test("a question's answers stand by their words, whatever came before them", () => {
+  const pushes = packRows(
+    [
+      { key: "comment", rect: rect(1079, 100), came: 1 },
+      { key: "lower", rect: rect(1079, 120), came: 2, answers: true },
+      { key: "upper", rect: rect(1079, 100), came: 3, answers: true },
+    ],
+    4,
+  );
+  assert.deepEqual(Object.fromEntries(pushes), { upper: 0, lower: 16, comment: 72 });
+});
+
 test("a held row is packed from where it stands, not from its home", () => {
   // Held where it was pushed to, `late` stays there, and `first` keeps its place too.
   const pushes = packRows(

@@ -34,6 +34,7 @@ export type SeatSet = {
 };
 export type Row = {
   rect: Box;
+  answers?: boolean;
   came?: number | undefined;
   held?: boolean | Box | null;
   pushed?: number | undefined;
@@ -183,15 +184,19 @@ export function arrivals<K>(
 // The order rows take their places in, each yielding to those before it. A row the user
 // holds (`held`: under the pointer, with focus in it, or with its thread card open) comes
 // first, so no row pushes it out from under the press or moves the card it opened. Then
-// by the pass each came at, the earliest first (`came`), so a row that has just come
-// takes the room those already there leave rather than moving them: news moves nothing
-// already seated. Then from the top, which is how rows that came together, as a page's
-// do at load, take their places.
+// the rows whose press answers a question (`answers`), as a suggestion's Accept and
+// Reject do, from the top whenever each came: one pushed down beside another change is
+// pressed for that change, while a comment's marker pushed down still opens on the words
+// it quotes. Then the rest by the pass each came at, the earliest first (`came`), so a
+// row that has just come takes the room those already there leave rather than moving
+// them. Then from the top, which is how rows that came together, as a page's do at load,
+// take their places.
 export const inSeatingOrder = <R extends Row>(rows: readonly R[]) =>
   [...rows].sort(
     (a, b) =>
       Number(Boolean(b.held)) - Number(Boolean(a.held)) ||
-      (a.came ?? 0) - (b.came ?? 0) ||
+      Number(Boolean(b.answers)) - Number(Boolean(a.answers)) ||
+      (a.answers ? 0 : (a.came ?? 0) - (b.came ?? 0)) ||
       a.rect.top - b.rect.top,
   );
 

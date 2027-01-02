@@ -971,3 +971,49 @@ test(
     await expect(old).toBeVisible();
   },
 );
+
+// Pressed by where it stands, an answer beside another change decides that one.
+test(
+  "a suggestion made on commented words takes the place level with them",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const post = (price: string, notice: string) =>
+      leafPage(
+        "Price",
+        `<h1>Price</h1><p id="price">The yearly price is ${price}.</p><p id="notice">We give ${notice}.</p><p>After.</p>`,
+      );
+    const change = (id: string, was: string, now: string) =>
+      `<lf-suggestion id="${id}"><lf-old>${was}</lf-old><lf-new>${now}</lf-new></lf-suggestion>`;
+    const served = await serve(post("£100", "60 days"));
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await openPage(page, served.baseUrl);
+    for (const quote of ["yearly", "price", "£100"])
+      await appendComment(served, `About ${quote}`, {
+        anchor: { element: "price", quote },
+      });
+    await told(page);
+    await expect(rowFor(page, "price")).not.toHaveCount(0);
+    await served.publish(
+      2,
+      post(change("a", "£100", "£120"), change("b", "60 days", "90 days")),
+      "Suggested",
+    );
+    await told(page);
+    await marginsLaidOut(page);
+    for (const id of ["a", "b"]) {
+      const reject = rowFor(page, id).locator('[data-lf-margin-entry-key="reject"]');
+      await expect(reject).toBeVisible();
+      const [pin, words] = [
+        await boxOf(reject),
+        await boxOf(page.locator(`#${id} lf-new`)),
+      ];
+      expectNear(pin.y + pin.height / 2, words.y + words.height / 2, 10);
+      await reject.hover();
+      await expect(
+        page.getByText(
+          id === "a" ? "Reject · £100 → £120" : "Reject · 60 days → 90 days",
+        ),
+      ).toBeVisible();
+    }
+  },
+);

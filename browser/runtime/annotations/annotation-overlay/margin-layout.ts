@@ -189,6 +189,8 @@ type RowOptions = {
   fold: Fold;
   // Whether the row's own state holds it (`HOLDS_ROW`).
   held: boolean;
+  // Whether the row holds a question's answers (`inSeatingOrder`).
+  answers: boolean;
 };
 type TargetRead = CarriedTargetRead & {
   options: RowOptions;
@@ -223,6 +225,7 @@ type PlacedRow = {
   key: HTMLElement;
   rect: Box;
   held: boolean;
+  answers: boolean;
   came: number | undefined;
   pushed: number | undefined;
   read: ShownRead;
@@ -1136,8 +1139,9 @@ function standLayout(
 
   const pushes = new Map<HTMLElement, number>();
   // The layout pass each row came at (`arrivals`). One shared order seats held rows
-  // first, then earlier arrivals, across both postures. Each row takes the room left
-  // by final rectangles already seated: news moves nothing already seated.
+  // first, then a question's answers, then earlier arrivals, across both postures. Each
+  // row takes the room left by final rectangles already seated, so news moves nothing
+  // already seated but what gives way to an answer.
   let pass = 0;
   let came = new Map<Node, number>();
 
@@ -1513,6 +1517,7 @@ function standLayout(
           key: read.row,
           rect: shifted(seating.home, dx, dy),
           held: false,
+          answers: read.options.answers,
           came: came.get(read.row),
           pushed: pushes.get(read.row),
           read,
@@ -1542,6 +1547,7 @@ function standLayout(
         ...(read.place === "pin" && held
           ? { holding: shifted(box, 0, read.top + pushes.get(read.row)! - box.top) }
           : {}),
+        answers: read.options.answers,
         came: came.get(read.row),
         pushed: pushes.get(read.row),
         read,
@@ -1559,7 +1565,7 @@ function standLayout(
     const taken = new Set(placed.map(({ key }) => key));
     for (const row of seatings.keys()) if (!taken.has(row)) seatings.delete(row);
     const occupied = new Footprints();
-    // One held-and-arrival order owns both postures. A posture solver produces its final
+    // One order (`inSeatingOrder`) owns both postures. A posture solver produces its final
     // rectangle once; later rows avoid it rather than translating an earlier clear seat.
     for (const entry of inSeatingOrder(placed)) {
       const { kept: seating, dx = 0, dy = 0 } = entry;

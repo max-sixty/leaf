@@ -35,7 +35,8 @@ import {
   pluginRoot,
 } from "../storage/files";
 import { type LockedRecordError, pageExists } from "../storage/records";
-import { sessionKey, StateHome } from "../storage/state-home";
+import { sessionKey } from "../platform/session-paths";
+import { StateHome } from "../storage/state-home";
 import { makeCodexTranscripts } from "./codex-transcript";
 import {
   LIFECYCLE_SUFFIX,

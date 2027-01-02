@@ -14,7 +14,6 @@ export const EMBEDDED_SPEC: HarnessSpec = {
   sessionVariables: [],
   identityVariables: [],
   deliveryAck: "none",
-  updatesInPlace: true,
   adapter: false,
   stopContinues: true,
   endsWithTurn: true,

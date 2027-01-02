@@ -193,7 +193,8 @@ lf-fleet {
   .lf-fleet-list {
     flex: 1 1 0;
     min-block-size: 0;
-    padding-block-end: var(--lf-sp-2);
+    --lf-rows-foot: var(--lf-sp-2);
+    padding-block-end: var(--lf-rows-foot);
     display: flex;
     flex-direction: column;
   }
@@ -215,18 +216,6 @@ lf-fleet {
   .lf-fleet-band {
     display: flex;
     flex-direction: column;
-  }
-
-  /* On the head rather than the band, so a band arriving above doesn't change an
-   * ancestor's margin and suppress scroll anchoring (controls.css, .lf-rows-group). */
-  .lf-fleet-band + .lf-fleet-band > .lf-rows-head {
-    margin-block-start: var(--lf-sp-1);
-  }
-
-  /* A folded band that ends the list takes up the list's foot padding, so it meets the
-   * rail's bottom edge once the list is scrolled to its end. */
-  .lf-fleet-band:last-child > .lf-rows-head:last-child {
-    margin-block-end: calc(-1 * var(--lf-sp-2));
   }
 
   .lf-fleet-band > .lf-rows-head,
@@ -323,8 +312,7 @@ lf-fleet {
   }
 
   /* The halo, as a page marks a thread or task its agent is at work in (Leaf's
-   * controls.css). It rests between breaths: a dozen marks that always move take Firefox
-   * a tenth of a core on an idle Fleet. */
+   * controls.css). */
   .lf-fleet-mark[data-lf-mark-kind="running"] {
     position: relative;
     display: inline-grid;

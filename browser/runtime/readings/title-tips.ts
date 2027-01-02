@@ -9,6 +9,9 @@
    shows. A finger opens none. A title can stand on a whole row or picture, so the pointer's
    tooltip stands by the part of the element near the pointer (`near`).
 
+   An answer the agent recommends says so here too, where a notch under its name stands
+   for the word (`recommends`).
+
    The browser reads the attribute as the pointer moves, and no event or style stops its
    tooltip, so while the pointer is on the element its title is held empty. Emptied rather
    than removed, it still matches a stylesheet's `[title]`, and what a script or a revision
@@ -41,11 +44,26 @@ import { accessibleName } from "./addressable-names.js";
 // `<title>`, which the browser shows.
 const ANSWERS = "[data-tooltip-trigger], [data-preview-card-trigger], :has(> title)";
 
-// The innermost element along `path` with a title, and whether the title answers there. A
-// frame's title is its accessible name, not words a tooltip shows.
+// Whether `node` is the button or the radio's label of an answer the agent recommends,
+// its name marked with a notch in place of the word (styles/components/idioms.css,
+// `.lf-recommended`).
+const recommends = (node: HTMLElement) => {
+  const mark = node.matches("button, label") && node.querySelector(".lf-recommended");
+  return (
+    !!mark && getComputedStyle(mark).getPropertyValue("--lf-recommended") === "notch"
+  );
+};
+// What `node` says: its title's words, then that the agent recommends it.
+const says = (node: HTMLElement, title: string) =>
+  [title, recommends(node) && "Recommended"].filter(Boolean).join("\n");
+
+// The innermost element along `path` with something to say, and whether it says it there.
+// A frame's title is its accessible name, not words a tooltip shows.
 const titledOn = (path: readonly EventTarget[]) => {
   const at = path.findIndex(
-    (node) => node instanceof HTMLElement && node.matches("[title]:not(iframe)"),
+    (node) =>
+      node instanceof HTMLElement &&
+      (node.matches("[title]:not(iframe)") || recommends(node)),
   );
   return {
     node: at < 0 ? null : (path[at] as HTMLElement),
@@ -136,7 +154,8 @@ const HearTitles = Subscription.make("titles", null, () =>
         at = node;
         if (node && answers)
           wait = setTimeout(() => {
-            if (held) open(node, held.words, near(node));
+            const words = says(node, held?.words ?? "");
+            if (words) open(node, words, near(node));
           }, REST);
       }
       if (node) hold(node);
@@ -166,10 +185,15 @@ const HearTitles = Subscription.make("titles", null, () =>
       if (pointerType !== "touch") hearMove();
     });
     hear("focusin", (event) => {
-      const { node, answers } = titledOn(event.composedPath().slice(0, 1));
-      const words = node?.title || (node && held?.node === node ? held.words : "");
-      if (!node || !answers || !words || !node.matches(":focus-visible")) return;
-      open(node, words, ":focus");
+      const [target] = event.composedPath();
+      if (!(target instanceof HTMLElement) || !target.matches(":focus-visible")) return;
+      const { node, answers } = titledOn([target]);
+      const title = node?.title || (node && held?.node === node ? held.words : "");
+      const label = target instanceof HTMLInputElement ? target.labels?.[0] : null;
+      const option = label && recommends(label);
+      const words = says(option ? label : target, title);
+      if (answers && words)
+        open(target, words, option ? "label:has(:focus)" : ":focus");
     });
     // Where the user is comes from its owner, which hears them leave an element that a
     // change takes away, where Firefox tells no focusout.

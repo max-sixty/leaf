@@ -3296,6 +3296,14 @@ flowchart TD
               each passage's earlier wordings, so a rewrite reads as what changed since
               the last of them the user had on screen.
             </p>
+            <p id="page-playback">
+              Playback draws the last half minute again as it happened, with the user's
+              pointer on it, over a strip of what they and Leaf did. rrweb records the
+              page as it changes (<code>browser/runtime/host/recorder.ts</code>), and
+              the recording stays in the tab until the user downloads it as an HTML file
+              that plays on its own. Playing it repeats nothing they did. A published or
+              exported page records nothing.
+            </p>
             <p id="live-revisions">
               A tab on the live URL installs each new revision, preserving reading
               position and active controls, once that won't interrupt the user (<a

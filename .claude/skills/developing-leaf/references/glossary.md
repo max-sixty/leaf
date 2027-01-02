@@ -142,6 +142,7 @@ documents each thread command.
 | **Comment** | The message that opens a thread, from either side | `comment`, `thread create` |
 | **Reply** | A later message in a thread, from either side | `reply`, `thread reply` |
 | **Options** | What a box offers beside its words, behind a ⋯ before Send; the comment box's are its *other responses* | `records/field-options.ts`; “Options”, “Other responses” |
+| **Options menu** | A quiet ⋯ on a widget's own line and the box of seldom-needed controls it opens | `optionsMenu` (`shared/controls.ts`), named for what it sets; “Image options”, “Sidebar options” |
 | **Reaction** | A comment or reply that is one emoji | `emoji`, `--emoji`; “Add reaction”, “Other responses” |
 | **Anchor** | Where a thread stands on the page: an element, one of its visual parts, or a passage | `anchor`, `--quote`, `--element`, `--part`; “§ …” |
 | **Passage** | The text a comment points at, a list of segments (`server/source/validation.md`) | `quote`, `prefix`, `suffix`, `--quote` |

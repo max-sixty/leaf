@@ -22,7 +22,7 @@ import {
   type LockTimeoutError,
 } from "../platform/file-lock";
 import { RefusedError, type StructuredFinding } from "../platform/refusals";
-import { providing } from "../platform/util";
+import { providing, shellJoin } from "../platform/util";
 import {
   activateCheckedEvent,
   withActivatedPage,
@@ -610,7 +610,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
                   return yield* new DeliveryRefusedError({
                     reason:
                       `the session this reference was delivered to no longer holds ${txn.pageDir}; ` +
-                      `\`leaf page claim ${txn.pageDir}\` takes the page, and the session that ` +
+                      `\`${shellJoin("leaf", "page", "claim", txn.pageDir)}\` takes the page, and the session that ` +
                       "holds it answers by the reference in its own delivery",
                   });
                 }
@@ -686,7 +686,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
                   const held =
                     owed !== null
                       ? `${yield* answerHere(owed, txn.pageDir)} answers the thread`
-                      : `nothing in it is owed now, and \`leaf thread reply ${txn.pageDir} ${threadId}\` posts into it`;
+                      : `nothing in it is owed now, and \`${shellJoin("leaf", "thread", "reply", txn.pageDir, threadId)}\` posts into it`;
                   return yield* refusedFromFindings([
                     agentFindings.supersededReply(respondsTarget, held),
                   ]);

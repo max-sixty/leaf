@@ -80,6 +80,41 @@ test("a reconnected settled question restores its comparison reading", async ({
   await expect(decision).not.toHaveAttribute("data-lf-tab-mark", "changed");
 });
 
+test("a settled question folds to a line in its column, whatever room its options take", async ({
+  browser,
+  serve,
+}) => {
+  const group = (id: string, attributes: string) =>
+    `<lf-group id="${id}-q"><h2>Which shape?</h2><lf-options id="${id}" settled ${attributes}>` +
+    `<lf-option id="${id}-a" selected>A switch</lf-option>` +
+    `<lf-option id="${id}-b">A new function</lf-option></lf-options></lf-group>`;
+  const served = await serve(
+    leafPage(
+      "Settled wide",
+      group("across", 'across data-width="available"') +
+        group("list", 'data-width="available"'),
+    ),
+  );
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  await openPage(page, served.url);
+  const edges = (id: string) =>
+    page.locator(`#${id}`).evaluate((el) => {
+      const row = el.querySelector(".lf-settled")!.getBoundingClientRect();
+      const heading = el.parentElement!.querySelector("h2")!.getBoundingClientRect();
+      return { start: row.left - heading.left, end: row.right - heading.right };
+    });
+  for (const id of ["across", "list"]) {
+    const { start, end } = await edges(id);
+    expect(Math.abs(start), id).toBeLessThanOrEqual(1);
+    expect(Math.abs(end), id).toBeLessThanOrEqual(1);
+  }
+  // Opened, the options take the room they asked for.
+  await page.locator("#across .lf-settled").click();
+  await expect(page.locator("#across-b")).toBeVisible();
+  const { start, end } = await edges("across");
+  expect(end - start).toBeGreaterThan(100);
+});
+
 test("settled options collapse without going out of reach", async ({ page, serve }) => {
   // Custom card spacing must return on disclosure, without spending empty space while
   // the decision is collapsed.

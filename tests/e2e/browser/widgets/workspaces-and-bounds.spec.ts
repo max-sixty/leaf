@@ -1543,7 +1543,9 @@ test("logs in a hidden tab open on their newest entries", async ({ page, serve }
       Object.defineProperty(Element.prototype, name, {
         ...read,
         get() {
-          if (inLog(this)) win.lfAsked!.push(`${name} ${(this as Element).localName}`);
+          // The page's recorder reads where a log stands a moment after it scrolls.
+          if (inLog(this) && !new Error().stack!.includes("rrweb-record"))
+            win.lfAsked!.push(`${name} ${(this as Element).localName}`);
           return read.get!.call(this) as number;
         },
       });

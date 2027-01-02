@@ -64,6 +64,7 @@ export const markdownStyles = `
   .lf-md-marker { display: inline-flex; justify-content: flex-end;
     white-space: pre; box-sizing: content-box; }
   .lf-md-item-marker { inline-size: var(--lf-list-inset); }
+  .lf-md-indent-marker { display: block; }
   .lf-md-quote-marker { inline-size: var(--lf-quote-inset);
     border-inline-start: var(--lf-quote-rule); border-inline-start-color: transparent; }
   .lf-md-listed { display: list-item; }
@@ -153,6 +154,8 @@ export const markdownStyles = `
      block, takes that padding on the code's own line instead. */
   .cm-line.lf-md-code-pad-start { padding-block-start: var(--lf-code-line); }
   .cm-line.lf-md-code-pad-end { padding-block-end: var(--lf-code-line); }
+  /* Its padding and bottom border undrawn, their room kept. */
+  .lf-md-code-unclosed { clip-path: inset(0 0 calc(var(--lf-code-line) + 1px)); }
 `;
 
 /** Headings at their levels' sizes and tables at theirs, for a draft drawn as a document

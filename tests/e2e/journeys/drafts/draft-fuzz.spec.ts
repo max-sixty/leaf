@@ -344,13 +344,7 @@ async function play(
       check(lineAt(was, at) === lineAt(was, end), "a held arrow stuck", `at ${at}`);
     } else if (gesture.startsWith("out-and-back:")) {
       const out = gesture.slice(13);
-      // Within the spaces that indent a line, which never show, the arrows pass several
-      // places at once, so start from a line's start or past them.
-      const from = rng.pick(
-        [...characterStops(was)].filter(
-          (at) => !/(?:^|\n)[ >]+$/.test(was.slice(0, at)),
-        ),
-      );
+      const from = rng.pick([...characterStops(was)]);
       const presses = rng.int(1, 5);
       gestures.push(`${gesture} ${presses} from ${from}`);
       await setCaret(editor, from);

@@ -34,10 +34,10 @@ import { Tokenizer } from "parse5";
 import { coinedClasses, leaksPackageTag } from "./eslint-css-rules.mjs";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const relPosix = (file) =>
+export const relPosix = (file) =>
   path.relative(REPO_ROOT, file).split(path.sep).join("/").replace(/\.ts$/, ".js");
 
-const unwrap = (node) => {
+export const unwrap = (node) => {
   let current = node;
   while (
     current?.type === "ParenthesizedExpression" ||
@@ -51,7 +51,7 @@ const unwrap = (node) => {
   return current;
 };
 
-function resolveVariable(name, node, sourceCode) {
+export function resolveVariable(name, node, sourceCode) {
   for (let scope = sourceCode.getScope(node); scope; scope = scope.upper) {
     const variable = scope.set.get(name);
     if (variable && variable.defs.length > 0) return variable;
@@ -97,59 +97,21 @@ function textOf(node) {
   return null;
 }
 
-function declaredNames(pattern) {
-  switch (pattern?.type) {
-    case "Identifier":
-      return [pattern.name];
-    case "ObjectPattern":
-      return pattern.properties.flatMap((p) => declaredNames(p.argument ?? p.value));
-    case "ArrayPattern":
-      return pattern.elements.flatMap(declaredNames);
-    case "RestElement":
-      return declaredNames(pattern.argument);
-    case "AssignmentPattern":
-      return declaredNames(pattern.left);
-    default:
-      return [];
-  }
+/** The function, class or single-name declarator that `name` stands for at `node`; null
+ *  for a parameter, an import or a destructured name. */
+function findDeclaration(name, node, sourceCode) {
+  const def = resolveVariable(name, node, sourceCode)?.defs[0];
+  const declares =
+    def?.type === "Variable"
+      ? def.node.id.type === "Identifier"
+      : def?.type === "FunctionName" || def?.type === "ClassName";
+  return declares ? def.node : null;
 }
 
-function findDeclaration(name, node) {
-  for (let at = node?.parent; at; at = at.parent) {
-    if (
-      /Function/.test(at.type) &&
-      at.params.some((p) => declaredNames(p).includes(name))
-    )
-      return null;
-    if (at.type === "CatchClause" && declaredNames(at.param).includes(name))
-      return null;
-    const head = at.type.startsWith("For") ? (at.init ?? at.left) : null;
-    if (head?.declarations?.some((d) => declaredNames(d.id).includes(name)))
-      return null;
-    const statements =
-      at.type === "SwitchCase" ? at.consequent : Array.isArray(at.body) ? at.body : [];
-    for (let statement of statements) {
-      if (statement.type.startsWith("Export")) statement = statement.declaration;
-      if (statement?.type === "ImportDeclaration") {
-        if (statement.specifiers.some((s) => s.local.name === name)) return null;
-      }
-      if (/^(Function|Class)Declaration$/.test(statement?.type)) {
-        if (statement.id?.name === name) return statement;
-      }
-      for (const declarator of statement?.declarations ?? []) {
-        if (declaredNames(declarator.id).includes(name)) {
-          return declarator.id.type === "Identifier" ? declarator : null;
-        }
-      }
-    }
-  }
-  return null;
-}
-
-function boundExpr(node, visitorKeys) {
+function boundExpr(node, sourceCode) {
   const n = unwrap(node);
   if (n?.type === "Identifier") {
-    const found = findDeclaration(n.name, n);
+    const found = findDeclaration(n.name, n, sourceCode);
     return found?.type === "VariableDeclarator" ? unwrap(found.init) : found;
   }
   if (n?.type !== "MemberExpression" || n.object.type !== "ThisExpression") return null;
@@ -162,7 +124,7 @@ function boundExpr(node, visitorKeys) {
   );
   if (field?.value) return unwrap(field.value);
   let assigned = null;
-  walkAst(body, visitorKeys, (inner) => {
+  walkAst(body, sourceCode.visitorKeys, (inner) => {
     if (
       inner.type === "AssignmentExpression" &&
       inner.left.type === "MemberExpression" &&
@@ -175,12 +137,12 @@ function boundExpr(node, visitorKeys) {
   return assigned;
 }
 
-function wordsOf(node, visitorKeys, seen = new Set()) {
+function wordsOf(node, sourceCode, seen = new Set()) {
   const n = unwrap(node);
   switch (n?.type) {
     case "Literal":
       return typeof n.value === "string"
-        ? joinedWords([n.value], visitorKeys, seen)
+        ? joinedWords([n.value], sourceCode, seen)
         : [];
     case "TemplateLiteral":
       return joinedWords(
@@ -188,7 +150,7 @@ function wordsOf(node, visitorKeys, seen = new Set()) {
           quasi.value.cooked ?? quasi.value.raw,
           n.expressions[i],
         ]),
-        visitorKeys,
+        sourceCode,
         seen,
       );
     case "BinaryExpression": {
@@ -198,25 +160,25 @@ function wordsOf(node, visitorKeys, seen = new Set()) {
           ? [...operands(u.left), ...operands(u.right)]
           : [u.type === "Literal" && typeof u.value === "string" ? u.value : u];
       };
-      return n.operator === "+" ? joinedWords(operands(n), visitorKeys, seen) : [];
+      return n.operator === "+" ? joinedWords(operands(n), sourceCode, seen) : [];
     }
     case "ConditionalExpression":
     case "LogicalExpression":
       return [n.consequent ?? n.left, n.alternate ?? n.right].flatMap((e) =>
-        wordsOf(e, visitorKeys, seen),
+        wordsOf(e, sourceCode, seen),
       );
     case "Identifier":
       if (seen.has(n)) return [];
       seen.add(n);
-      return wordsOf(boundExpr(n, visitorKeys), visitorKeys, seen);
+      return wordsOf(boundExpr(n, sourceCode), sourceCode, seen);
     case "CallExpression":
-      return methodOf(n) === "trim" ? wordsOf(n.callee.object, visitorKeys, seen) : [];
+      return methodOf(n) === "trim" ? wordsOf(n.callee.object, sourceCode, seen) : [];
     default:
       return [];
   }
 }
 
-function joinedWords(parts, visitorKeys, seen) {
+function joinedWords(parts, sourceCode, seen) {
   const run = parts.filter((part) => part !== undefined && part !== "");
   const open = (part, edge) =>
     part === undefined || (typeof part === "string" && edge.test(part));
@@ -224,7 +186,7 @@ function joinedWords(parts, visitorKeys, seen) {
     const [before, after] = [run[i - 1], run[i + 1]];
     if (typeof part !== "string") {
       return open(before, /\s$/) && open(after, /^\s/)
-        ? wordsOf(part, visitorKeys, seen)
+        ? wordsOf(part, sourceCode, seen)
         : [];
     }
     const list = part.split(/\s+/);
@@ -286,14 +248,17 @@ export const pressRoleRule = {
 
         const holdsOne = (binding) =>
           binding?.parent?.kind === "const" ||
-          !rebinding.some((a) => findDeclaration(a.left.name, a) === binding);
+          !rebinding.some(
+            (a) => findDeclaration(a.left.name, a, sourceCode) === binding,
+          );
 
         const dressedLater = (binding) =>
           !binding || !holdsOne(binding)
             ? []
             : dressed.filter(
                 (call) =>
-                  findDeclaration(unwrap(call.arguments[0]).name, call) === binding,
+                  findDeclaration(unwrap(call.arguments[0]).name, call, sourceCode) ===
+                  binding,
               );
 
         const bindingOf = (made) => {
@@ -312,7 +277,7 @@ export const pressRoleRule = {
             parent?.type === "AssignmentExpression" &&
             parent.left.type === "Identifier"
           ) {
-            return findDeclaration(parent.left.name, parent);
+            return findDeclaration(parent.left.name, parent, sourceCode);
           }
           return null;
         };
@@ -323,30 +288,6 @@ export const pressRoleRule = {
             if (ROLE_BUILDERS.has(calleeOf(n))) found = true;
           });
           return found;
-        };
-
-        const carriesRequest = (made) => {
-          let at = made;
-          while (
-            at.parent?.type === "TSAsExpression" ||
-            at.parent?.type === "TSNonNullExpression" ||
-            at.parent?.type === "TSSatisfiesExpression"
-          ) {
-            at = at.parent;
-          }
-          const assigned = at.parent;
-          const value =
-            assigned && methodOf(assigned) === "assign" && assigned.arguments[0] === at
-              ? assigned
-              : at;
-          const property = value.parent;
-          const event = property?.parent?.parent;
-          return (
-            property?.type === "Property" &&
-            property.key?.name === "source" &&
-            event?.type === "NewExpression" &&
-            event.callee.name === "CommandEvent"
-          );
         };
 
         // Every method on an element builder returns the builder, in any order, so a
@@ -385,51 +326,6 @@ export const pressRoleRule = {
           return calls;
         };
 
-        const mountDressesNode = (expr) => {
-          let mountCall = unwrap(expr);
-          while (
-            mountCall?.type === "CallExpression" &&
-            methodOf(mountCall) === "pipe" &&
-            mountCall.callee.object
-          ) {
-            mountCall = unwrap(mountCall.callee.object);
-          }
-          const target =
-            mountCall?.type === "CallExpression" &&
-            mountCall.callee.type === "Identifier"
-              ? boundExpr(mountCall.callee, visitorKeys)
-              : null;
-          if (
-            target?.type !== "CallExpression" ||
-            !["make", "makeStream"].includes(methodOf(target))
-          ) {
-            return false;
-          }
-          const fn = target.arguments
-            .map(unwrap)
-            .find((arg) => /Function/.test(arg?.type));
-          const firstParam = fn?.params?.[0];
-          const param =
-            firstParam?.type === "Identifier"
-              ? firstParam.name
-              : firstParam?.type === "AssignmentPattern" &&
-                  firstParam.left?.type === "Identifier"
-                ? firstParam.left.name
-                : null;
-          if (!param) return false;
-          let isDressed = false;
-          walkAst(fn.body, visitorKeys, (n) => {
-            if (
-              ["setButtonAttributes", "offerContentElement"].includes(calleeOf(n)) &&
-              unwrap(n.arguments[0])?.type === "Identifier" &&
-              unwrap(n.arguments[0]).name === param
-            ) {
-              isDressed = true;
-            }
-          });
-          return isDressed;
-        };
-
         const viewDressed = (calls) =>
           calls.some((call) => {
             const name = methodOf(call);
@@ -439,12 +335,11 @@ export const pressRoleRule = {
               if (
                 arg?.type === "CallExpression" &&
                 calleeOf(arg) === "selectableAttributes" &&
-                wordsOf(arg.arguments[2], visitorKeys).length > 0
+                wordsOf(arg.arguments[2], sourceCode).length > 0
               ) {
                 return true;
               }
             }
-            if (name === "onMount" && mountDressesNode(arg)) return true;
             return false;
           });
 
@@ -487,7 +382,7 @@ export const pressRoleRule = {
               value
                 .split(/(lfexpr\d+z)/)
                 .map((piece, i) => (i % 2 ? marked(piece)[0] : piece)),
-              visitorKeys,
+              sourceCode,
               new Set(),
             );
           const onStartTag = ({ tagName, attrs, location }) => {
@@ -587,7 +482,7 @@ export const pressRoleRule = {
           if (
             (methodOf(node) === "attr" &&
               textOf(args[0]) === "role" &&
-              wordsOf(args[1], visitorKeys).includes("button")) ||
+              wordsOf(args[1], sourceCode).includes("button")) ||
             (methodOf(node) === "attrs" &&
               unwrap(args[0])?.type === "ObjectExpression" &&
               unwrap(args[0]).properties.some(
@@ -595,7 +490,7 @@ export const pressRoleRule = {
                   p.type === "Property" &&
                   !p.computed &&
                   (p.key.name ?? p.key.value) === "role" &&
-                  wordsOf(p.value, visitorKeys).includes("button"),
+                  wordsOf(p.value, sourceCode).includes("button"),
               ))
           ) {
             let root = node;
@@ -612,11 +507,7 @@ export const pressRoleRule = {
             }
           }
 
-          if (
-            MAKERS.has(name) &&
-            wordsOf(args[0], visitorKeys).includes("button") &&
-            !carriesRequest(node)
-          ) {
+          if (MAKERS.has(name) && wordsOf(args[0], sourceCode).includes("button")) {
             let at = node;
             while (
               at.parent?.type === "TSAsExpression" ||
@@ -635,8 +526,8 @@ export const pressRoleRule = {
           }
 
           const faceAt = SELECTABLE_FACE.get(name);
-          if (faceAt && wordsOf(args[0], visitorKeys).includes("button")) {
-            if (wordsOf(args[faceAt], visitorKeys).length === 0) {
+          if (faceAt && wordsOf(args[0], sourceCode).includes("button")) {
+            if (wordsOf(args[faceAt], sourceCode).length === 0) {
               context.report({ node, message: PRESS_MESSAGE });
             }
           }
@@ -653,7 +544,7 @@ export const pressRoleRule = {
                 : null;
           const binding =
             receiver?.type === "Identifier"
-              ? findDeclaration(receiver.name, receiver)
+              ? findDeclaration(receiver.name, receiver, sourceCode)
               : null;
           const made = unwrap(binding?.init);
           if (MAKERS.has(calleeOf(made))) {
@@ -667,7 +558,7 @@ export const pressRoleRule = {
 
 // --- 2. architecture/kernel-selector-boundaries ---
 
-const DOM_QUERIES = new Set([
+export const DOM_QUERIES = new Set([
   "querySelector",
   "querySelectorAll",
   "closest",

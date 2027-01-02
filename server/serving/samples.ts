@@ -171,15 +171,7 @@ export const makeSampleRegistry = Effect.fn("samples.makeSampleRegistry")(functi
           template: matched,
           registry: executing.registry,
           supplied: new Set(Object.keys(data.sources)),
-        }).pipe(
-          Effect.catchTag("CheckRejectedError", (err) =>
-            Effect.fail(
-              new RefusedError({
-                reason: err.findings.map((f) => f.text).join("; "),
-              }),
-            ),
-          ),
-        );
+        });
         htmlBytes = textEncoder.encode(matched.document.html);
         seeded = seedResult.events.map((ev) => {
           const { seq: _seq, ...withoutSeq } = ev;

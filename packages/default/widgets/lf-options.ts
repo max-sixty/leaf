@@ -30,7 +30,7 @@ import {
 import {
   aimedAt,
   comparisonChanges,
-  labelFrom,
+  contentLabel,
   nameOf,
   phrasing,
   readWork,
@@ -225,7 +225,7 @@ const pageFactsOf = Atom.family((key: FactsKey) =>
     if (key.children) {
       for (const option of authoredOptionsOf(key.children)) {
         const id = option.attrs.id ?? "";
-        if (id && !option.attrs.label?.trim()) labels[id] = labelFrom(get, option);
+        if (id && !option.attrs.label?.trim()) labels[id] = contentLabel(get, option);
       }
     }
     return { asking, changes, refs, labels };

@@ -56,7 +56,7 @@ export { WidgetField } from "./_internal/browser/runtime/records/comment-field.j
 export { rowWalk, WalkStop } from "./_internal/browser/runtime/records/walk-position.js";
 export { scopedMediaUrl } from "./_internal/browser/runtime/records/media.js";
 export { asReadingRegion, ReadingRegions, scrollerFor, } from "./_internal/browser/runtime/readings/reading-regions.js";
-export { labelFrom, phrasing, shownText, sourceInline } from "./_internal/browser/runtime/readings/passages.js";
+export { contentLabel, phrasing, passageText, sourceInline, } from "./_internal/browser/runtime/readings/passages.js";
 export { drawnFrom } from "./_internal/browser/runtime/base/ui-marks.js";
 export { boundFile } from "./_internal/browser/runtime/host/file-api.js";
 export { backgroundFlash, motion } from "./_internal/browser/runtime/dom/motion.js";

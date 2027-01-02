@@ -62,23 +62,22 @@ export const inlineGroupKey = (drawing: string, node: string) =>
   JSON.stringify([drawing, node]);
 
 // Every widget's group, by `inlineGroupKey`: the contributions showing an entry whose target
-// stands in a Thread, each under the widget its source is, those that stand before the
+// stands in a Thread, each under the widget it is, those that stand before the
 // rest (`side`) first.
 const seatsAtom = Atom.make((get) => {
   followContributions(get);
   const grouped = new Map<string, { widget: Element; offers: ContributionSource[] }>();
   for (const offered of contributionEntries()) {
-    const target = offered.target();
-    const widget = offered.source();
-    const node = widget && drawnFrom(widget);
-    const drawing =
-      widget &&
-      closestAcross(widget, `[${MESSAGE_DRAWING}]`)?.getAttribute(MESSAGE_DRAWING);
+    const widget = offered.target;
+    const node = drawnFrom(widget);
+    const drawing = closestAcross(widget, `[${MESSAGE_DRAWING}]`)?.getAttribute(
+      MESSAGE_DRAWING,
+    );
     if (
       !node ||
       !drawing ||
-      !target?.isConnected ||
-      !inChrome(target) ||
+      !widget.isConnected ||
+      !inChrome(widget) ||
       !offered.reading.entries.some((entry) => entry.visible)
     )
       continue;

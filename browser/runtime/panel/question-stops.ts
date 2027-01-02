@@ -3,12 +3,11 @@
    the list and the walk share, so successive presses of `q` reach successive rows.
 
    Experimental: change these freely. */
-import { isTask } from "../shared/work-status.js";
+import { answeredInWords, isTask } from "../shared/work-status.js";
 import { Atom } from "/vendor/effect.js";
 import { byRenderedOrder } from "../shared/shadow-tree.js";
 import type { AtomRead } from "../base/state-atom.js";
 import { inChrome } from "../base/ui-marks.js";
-import { answeredInWords } from "../records/questions/model.js";
 import { followFiling } from "../readings/passages.js";
 import { resolveThreadPlace } from "../records/thread/placement.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";

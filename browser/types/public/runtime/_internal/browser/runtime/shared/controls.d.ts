@@ -55,7 +55,7 @@ export type PressButton<Msg, R = never> = Html.Element<Msg, R, Html.EventsOf<"bu
 type PressOptions<Msg, R = never> = TooltipOptions<Msg, R> & {
     action?: string | undefined;
 };
-export declare function buttonView<Msg, R = never>(h: Html.H<Msg>, role: LeafActionRole, className?: string, label?: string, { action, name, ...says }?: PressOptions<Msg, R>, draw?: (press: PressButton<Msg>) => PressButton<Msg, R>): View.Child<Msg, R>;
+export declare function buttonView<Msg, R = never>(h: Html.H<Msg>, role: LeafActionRole, className?: string, symbolLabel?: string, { action, name, ...says }?: PressOptions<Msg, R>, draw?: (press: PressButton<Msg>) => PressButton<Msg, R>): View.Child<Msg, R>;
 /** Leaf's quiet ⋯ as an Effect UI view: the press, called `label`, and the box that holds
  *  the controls it keeps out of sight, which hangs by it inside the window
  *  (controls.css, `.lf-options-box`). `draw` takes the box and gives it back with the

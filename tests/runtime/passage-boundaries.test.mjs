@@ -26,7 +26,7 @@ import { applicationState } from "/runtime/state/semantic-state.js";
 import {
   blockAt,
   findQuote,
-  labelFrom,
+  contentLabel,
   pageText,
   pageRuns,
   pageWords,
@@ -1141,9 +1141,9 @@ test("an authored label moved into a widget's box keeps its name", () => {
   const moved = document.getElementById("moved");
   const drawn = document.getElementById("drawn");
   const x = document.getElementById("x");
-  assert.equal(labelFrom(readAtom, moved), "Embeddings accelerator");
+  assert.equal(contentLabel(readAtom, moved), "Embeddings accelerator");
   assert.equal(generatedOver(moved, x), null);
-  assert.equal(labelFrom(readAtom, drawn), "");
+  assert.equal(contentLabel(readAtom, drawn), "");
   assert.equal(generatedOver(drawn, x), x.firstElementChild);
 });
 

@@ -998,9 +998,11 @@ const bundles = {
 
   // Share one Shiki engine between code blocks and Pierre, loading grammars only for
   // languages the page draws. Static imports share embedded grammars; the runtime's
-  // loader map (`syntaxLoaders`) names each registry language's entry point.
+  // loader map (`syntaxLoaders`) names each registry language's entry point. The npm
+  // package of grammars leaves out the licence of those it copies from VS Code.
   syntax: () => ({
     out: `${assets}/vendor/syntax.esm.js`,
+    notice: input("entries/syntax/vscode-grammars.LICENSE.txt"),
     entryPoints: {
       "syntax.esm": input("entries/syntax/entry.mjs"),
       ...Object.fromEntries(

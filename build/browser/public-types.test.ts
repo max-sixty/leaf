@@ -459,7 +459,7 @@ test("generated package types type-check lf-table verbatim and enforce state, Re
         '    const badVerb = RecordAction.make({ verb: "typo", detail: {} });',
         "    // @ts-expect-error wrong enum value in RecordAction detail",
         '    const badDetail = RecordAction.make({ verb: "mark", detail: { item: "a", verdict: "maybe" } });',
-        "    // @ts-expect-error clearing with { value: null } is rejected on non-question verbs",
+        "    // @ts-expect-error clearing with { value: null } is rejected on a verb with a detail schema",
         '    const badClear = RecordAction.make({ verb: "mark", detail: { value: null } });',
         "    void [firstTitle, delivered, finishVal, unitVerdict, badField, badState, badVerb, badDetail, badClear];",
         "    return renderHost(h, (root) => root.children(h.span.children(firstTitle ?? '')));",

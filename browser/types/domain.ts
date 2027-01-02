@@ -32,6 +32,7 @@ export type PageAnnouncement =
   | { kind: "agent_content"; thread: string; message: Message }
   | { kind: "response_failure" }
   | { kind: "user_question"; message: string | null }
+  | { kind: "question_back" }
   | { kind: "questions_empty" };
 /** A publication as `sourceReading` (server/source/data.ts) serves it, before widget
  * delivery. */

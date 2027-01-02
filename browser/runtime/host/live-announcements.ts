@@ -48,6 +48,7 @@ export type ObservedPage = {
   content: Set<string>;
   failures: Set<string>;
   questions: Set<string>;
+  lent: Set<string>;
   waiting: number;
 };
 
@@ -88,10 +89,11 @@ function unreadContent(threadView: AnnouncementReading["thread"]) {
 function userQuestions(items: AnnouncementReading["questions"]) {
   const held: Map<string, AnnouncementReading["questions"][number]> = new Map();
   for (const item of items)
-    if (item.next_actor === "user")
-      held.set(JSON.stringify([item.thread, item.id]), item);
+    if (item.next_actor === "user") held.set(questionKey(item), item);
   return held;
 }
+const questionKey = ({ thread, id }: AnnouncementReading["questions"][number]) =>
+  JSON.stringify([thread, id]);
 
 const responseFailures = (workflows: AnnouncementReading["workflows"]) =>
   new Set(
@@ -102,7 +104,9 @@ const responseFailures = (workflows: AnnouncementReading["workflows"]) =>
   );
 
 // `drawn` is Questions as the reading found it. A question already there, as one the
-// user's own undo brought back in the press, is no news.
+// user's own undo brought back in the press, is no news. One the agent had (`lent`),
+// as it does while it owes an answer to a comment on the question, is news as it comes
+// back, but no new question.
 export function observePageUpdates(
   prior: ObservedPage | null,
   reading: AnnouncementReading,
@@ -116,6 +120,11 @@ export function observePageUpdates(
     content: new Set(prior?.content),
     failures: new Set(prior?.failures),
     questions: new Set(questions.keys()),
+    lent: new Set(
+      reading.questions
+        .filter(({ next_actor }) => next_actor === "agent")
+        .map(questionKey),
+    ),
     waiting: reading.waiting,
   };
   const announcements: PageAnnouncement[] = [];
@@ -137,7 +146,11 @@ export function observePageUpdates(
   }
   for (const [key, { id, message }] of questions)
     if (prior && !prior.questions.has(key) && !asked.has(id))
-      announcements.push({ kind: "user_question", message });
+      announcements.push(
+        prior.lent.has(key)
+          ? { kind: "question_back" }
+          : { kind: "user_question", message },
+      );
   if (prior && prior.waiting > 0 && reading.waiting === 0)
     announcements.push({ kind: "questions_empty" });
   return { observed, announcements };
@@ -153,7 +166,10 @@ export function announcementMoment(
     return "questions-empty";
   if (
     announcements.some(
-      ({ kind }) => kind === "user_question" || kind === "response_failure",
+      ({ kind }) =>
+        kind === "user_question" ||
+        kind === "question_back" ||
+        kind === "response_failure",
     )
   )
     return "new-question";
@@ -171,6 +187,7 @@ const MESSAGE_WORDS = 120;
 export function announcementText(announcements: readonly PageAnnouncement[]): string {
   const content = announcements.filter((item) => item.kind === "agent_content");
   let questions = announcements.filter((item) => item.kind === "user_question");
+  const back = announcements.filter((item) => item.kind === "question_back").length;
   const clauses: string[] = [];
 
   const single = content.length === 1 ? content[0] : null;
@@ -197,6 +214,8 @@ export function announcementText(announcements: readonly PageAnnouncement[]): st
     clauses.push(
       questions.length === 1 ? "New question" : `${questions.length} new questions`,
     );
+  if (back)
+    clauses.push(`${back === 1 ? "Question" : `${back} questions`} waiting on me`);
   if (announcements.some((item) => item.kind === "questions_empty"))
     clauses.push(NO_QUESTIONS);
   return clauses.join(" · ");

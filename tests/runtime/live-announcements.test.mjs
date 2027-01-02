@@ -166,6 +166,28 @@ test("a question the page drew before the reading, as an undo does, is no news",
   ]);
 });
 
+test("a question back from the agent says that it waits, not that it is new", () => {
+  const asked = reading({ pageQuestions: [item("choice")] });
+  const first = observePageUpdates(observePageUpdates(null, reading()).observed, asked);
+  assert.equal(said(first.announcements), "New question");
+  const lent = reading({ pageQuestions: [{ ...item("choice"), next_actor: "agent" }] });
+  const withAgent = observePageUpdates(first.observed, lent);
+  const still = observePageUpdates(withAgent.observed, lent);
+  assert.deepEqual(still.announcements, []);
+  const answer = [thread("t", [message("answer")])];
+  const back = observePageUpdates(still.observed, {
+    ...asked,
+    thread: { threads: answer },
+  });
+  assert.equal(
+    said(back.announcements),
+    "Agent: Words of answer. · Question waiting on me",
+  );
+  assert.equal(announcementMoment(back.announcements), "new-question");
+  const silent = observePageUpdates(still.observed, asked);
+  assert.equal(said(silent.announcements), "Question waiting on me");
+});
+
 test("a second question in the same waiting thread has its own source version", () => {
   const firstQuestion = reading({
     threadQuestions: [replyQuestion("first")],

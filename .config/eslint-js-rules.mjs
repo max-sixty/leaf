@@ -325,30 +325,6 @@ export const pressRoleRule = {
           return found;
         };
 
-        const carriesRequest = (made) => {
-          let at = made;
-          while (
-            at.parent?.type === "TSAsExpression" ||
-            at.parent?.type === "TSNonNullExpression" ||
-            at.parent?.type === "TSSatisfiesExpression"
-          ) {
-            at = at.parent;
-          }
-          const assigned = at.parent;
-          const value =
-            assigned && methodOf(assigned) === "assign" && assigned.arguments[0] === at
-              ? assigned
-              : at;
-          const property = value.parent;
-          const event = property?.parent?.parent;
-          return (
-            property?.type === "Property" &&
-            property.key?.name === "source" &&
-            event?.type === "NewExpression" &&
-            event.callee.name === "CommandEvent"
-          );
-        };
-
         // Every method on an element builder returns the builder, in any order, so a
         // chain reads on through typed attribute methods such as `.disabled(…)`.
         const viewChainCalls = (start) => {
@@ -612,11 +588,7 @@ export const pressRoleRule = {
             }
           }
 
-          if (
-            MAKERS.has(name) &&
-            wordsOf(args[0], visitorKeys).includes("button") &&
-            !carriesRequest(node)
-          ) {
+          if (MAKERS.has(name) && wordsOf(args[0], visitorKeys).includes("button")) {
             let at = node;
             while (
               at.parent?.type === "TSAsExpression" ||

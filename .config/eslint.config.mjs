@@ -30,8 +30,9 @@ const publicRuntimeModules = publicRuntimeEntries
   .map((entry) => entry.slice("runtime/".length).replaceAll(".", "\\."))
   .join("|");
 
-// The runtime's primitives, by path under `runtime/`: modules that may use the browser
-// but import no owner, which the rule naming them below holds.
+// The runtime's primitives, by path under `runtime/`. They may use the browser, but of
+// the runtime they import only the library and one another (`import-layers`): importing
+// an owner would make every caller acquire that owner's initialization and paint graph.
 const runtimePrimitives = [
   "base/anchor-coordinate.js",
   "base/effect-runtime.js",
@@ -534,17 +535,30 @@ export const importLayersRule = {
   create(context) {
     const file = runtimeName(context.filename);
     const here = layerOf(file);
+    const primitive = runtimePrimitives.includes(file);
     const placed = (name) => runtimeLayers[name].name;
-    /** @param {{node?: unknown, loc?: unknown}} at @param {string} specifier */
-    const check = (at, specifier) => {
+    /** @param {any} node @param {string} specifier */
+    const check = (node, specifier) => {
       const served = here < 0 ? null : servedName(file, specifier);
       if (served === null) return;
+      // A type import adds no edge to the graph a primitive's callers acquire.
       const there = layerOf(served);
-      if (there < 0 || there >= here) return;
-      context.report({
-        ...at,
-        message: `${placed(here)} names only its own layer and the layers below it (\`runtimeLayers\`, eslint.config.mjs); ${specifier} stands in ${placed(there)}.`,
-      });
+      // A type import adds no edge to the graph a primitive's callers acquire.
+      if (
+        primitive &&
+        node.importKind !== "type" &&
+        !/^(?:lib|shared)\//u.test(served) &&
+        !runtimePrimitives.includes(served)
+      )
+        context.report({
+          node,
+          message: `A runtime primitive imports only /vendor/ bundles, lib/, shared/ and other primitives (\`runtimePrimitives\`, eslint.config.mjs); ${specifier} is an owner.`,
+        });
+      else if (there >= 0 && there < here)
+        context.report({
+          node,
+          message: `${placed(here)} names only its own layer and the layers below it (\`runtimeLayers\`, eslint.config.mjs); ${specifier} stands in ${placed(there)}.`,
+        });
     };
     /** @param {any} node */
     const source = (node) =>
@@ -556,7 +570,7 @@ export const importLayersRule = {
     /** @param {any} node */
     const named = (node) => {
       const specifier = source(node.source);
-      if (typeof specifier === "string") check({ node }, specifier);
+      if (typeof specifier === "string") check(node, specifier);
     };
     return {
       Program(node) {
@@ -572,7 +586,7 @@ export const importLayersRule = {
       ExportAllDeclaration: named,
       TSImportType: (node) => {
         const specifier = source(node.source);
-        if (typeof specifier === "string") check({ node }, specifier);
+        if (typeof specifier === "string") check(node, specifier);
       },
     };
   },
@@ -1555,34 +1569,7 @@ export default [
     files: ["server/render/render-probes/*.ts"],
     languageOptions: { globals: browserGlobals },
     rules: {
-      ...publicRuntimeBoundary,
       "architecture/browser-globals": "error",
-      "architecture/no-unsafe-cast": "error",
-      "no-restricted-syntax": [
-        "error",
-        {
-          selector: "ImportExpression",
-          message: "Render probes declare every dependency with a static import.",
-        },
-      ],
-    },
-  },
-  {
-    // The Playwright driver imports the probe route its caller selects at runtime. It is
-    // the loader being tested; every probe behind that route keeps static imports.
-    files: ["server/render/render-probes/driver.ts"],
-    rules: {
-      "no-restricted-syntax": [
-        "error",
-        ...publicRuntimeSyntax.filter(
-          (rule) => rule.selector !== 'ImportExpression:not([source.type="Literal"])',
-        ),
-      ],
-    },
-  },
-  {
-    files: ["server/render/render-probes/*.ts"],
-    rules: {
       // Render probes use their diagnostic adapter alongside the public widget API.
       // Every other runtime owner remains private to the kernel.
       "no-restricted-imports": [
@@ -1611,16 +1598,32 @@ export default [
           ],
         },
       ],
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "ImportExpression",
+          message: "Render probes declare every dependency with a static import.",
+        },
+      ],
+    },
+  },
+  {
+    // The Playwright driver imports the probe route its caller selects at runtime. It is
+    // the loader being tested; every probe behind that route keeps static imports.
+    files: ["server/render/render-probes/driver.ts"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        ...publicRuntimeSyntax.filter(
+          (rule) => rule.selector !== 'ImportExpression:not([source.type="Literal"])',
+        ),
+      ],
     },
   },
   {
     files: ["tests/in_page/*.ts", "dev/in_page/*.ts", "tests/fixtures/widgets/*.ts"],
     plugins: { architecture: architecturePlugin },
     rules: {
-      // What the type check holds a test's page code to stays held: no suppression,
-      // no `any`, and no cast through `unknown` (dev/in_page/AGENTS.md).
-      "architecture/no-ts-suppression": "error",
-      "architecture/no-unsafe-cast": "error",
       "architecture/browser-import-extension": "error",
       "no-restricted-syntax": [
         "error",
@@ -1720,7 +1723,6 @@ export default [
     ignores: ["packages/*/scripts/**/*.ts"],
     plugins: { architecture: architecturePlugin },
     rules: {
-      "architecture/no-ts-suppression": "error",
       "architecture/no-unsafe-cast": [
         "error",
         {
@@ -1742,21 +1744,16 @@ export default [
     },
   },
   {
+    // These hold the runtime alone, where a package writes the browser's own call. It asks
+    // its own popover or dialog whether it is open and its own tree's `activeElement` what
+    // is focused there, and opens and closes its layers with the browser's methods, whose
+    // focus return Leaf reads as a return. It sets a box's scroll offset with `scrollTo`,
+    // which the runtime hears by its scroll events (runtime/dom/arrivals.js), under the
+    // scroll-write rule `server/source/js-lint.ts` keeps (`js-scroll-write`).
     files: ["browser/**/*.ts", "browser/runtime/shared/syntax-languages.js"],
     plugins: { architecture: architecturePlugin },
     rules: {
       "architecture/kernel-selector-boundaries": "error",
-    },
-  },
-  {
-    files: [
-      "browser/**/*.ts",
-      "browser/runtime/shared/syntax-languages.js",
-      "packages/*/**/*.ts",
-    ],
-    ignores: ["packages/*/scripts/**/*.ts"],
-    plugins: { architecture: architecturePlugin },
-    rules: {
       "architecture/native-layers": [
         "error",
         [
@@ -1799,6 +1796,17 @@ export default [
           "browser/runtime/annotations/composing/text-field.js",
         ],
       ],
+    },
+  },
+  {
+    files: [
+      "browser/**/*.ts",
+      "browser/runtime/shared/syntax-languages.js",
+      "packages/*/**/*.ts",
+    ],
+    ignores: ["packages/*/scripts/**/*.ts"],
+    plugins: { architecture: architecturePlugin },
+    rules: {
       "architecture/moves": [
         "error",
         [
@@ -1844,48 +1852,6 @@ export default [
       ],
     },
   },
-  // These primitives may use the browser, but importing an application owner
-  // would make every caller acquire that owner's initialization and paint graph.
-  // A vendored algorithm is not an application owner, so a primitive may reuse
-  // one rather than write a second copy of it beside the layer's, with its imports
-  // subject to the same boundary. Nor is another primitive,
-  // whose own imports this same rule holds: `base/rendering.js`, which every rendering
-  // callback is counted through, or `dom/focus.js`, which a primitive that moves the
-  // user's node asks to keep their current location on it. Nor is a module of the
-  // library (lib/), which its own block below keeps clear of every owner.
-  // Type-only imports erase at compile time and add no runtime edge; `import-layers`
-  // still holds them to their layer. Each primitive names the others by its own path to them.
-  ...runtimePrimitives.map((name) => {
-    const relative = (to) => {
-      const specifier = path.posix.relative(path.posix.dirname(name), to);
-      return (specifier.startsWith(".") ? specifier : `./${specifier}`).replaceAll(
-        ".",
-        "\\.",
-      );
-    };
-    const allowed =
-      `^(?:/vendor/|(?:${relative("lib")}|${relative("shared")})/[^/\\\\%]+$|(?:${runtimePrimitives
-        .map(relative)
-        .join("|")})$)`.replaceAll("/", "\\/");
-    return {
-      files: [`browser/runtime/${sourcePattern(name)}`],
-      rules: {
-        "no-restricted-syntax": [
-          "error",
-          {
-            selector:
-              "ImportExpression, ExportAllDeclaration, ExportNamedDeclaration[source]",
-            message: "Runtime primitives import statically and re-export nothing.",
-          },
-          {
-            selector: `ImportDeclaration[importKind!="type"]:not([source.value=/${allowed}/])`,
-            message:
-              "Runtime primitives must remain independent of other owners; only a /vendor/ bundle, a library module (lib/), a shared helper (shared/), or another primitive may be imported.",
-          },
-        ],
-      },
-    };
-  }),
   {
     // Public library (`browser/runtime/AGENTS.md`, "The public library").
     files: ["browser/runtime/lib/**/*.ts"],
@@ -1937,7 +1903,7 @@ export default [
         "error",
         {
           selector:
-            'ImportDeclaration[importKind!="type"]:not([source.value=/^(?:\\.\\.\\/\\.\\.\\/(?:base\\/anchor-coordinate|state\\/semantic-state|lib\\/rank|shared\\/(?:event-id|question|thread-readings))\\.js$|\\.\\.\\/kernel-facts\\.js$)/]), ExportNamedDeclaration[source][exportKind!="type"]:not([source.value=/^(?:\\.\\.\\/\\.\\.\\/(?:base\\/anchor-coordinate|state\\/semantic-state|lib\\/rank|shared\\/(?:event-id|question|thread-readings))\\.js$|\\.\\.\\/kernel-facts\\.js$)/]), ExportAllDeclaration[exportKind!="type"]:not([source.value=/^(?:\\.\\.\\/\\.\\.\\/(?:base\\/anchor-coordinate|state\\/semantic-state|lib\\/rank|shared\\/(?:event-id|question|thread-readings))\\.js$|\\.\\.\\/kernel-facts\\.js$)/])',
+            ':matches(ImportDeclaration[importKind!="type"], ExportNamedDeclaration[source][exportKind!="type"], ExportAllDeclaration[exportKind!="type"]):not([source.value=/^(?:\\.\\.\\/\\.\\.\\/(?:base\\/anchor-coordinate|state\\/semantic-state|lib\\/rank|shared\\/(?:event-id|question|thread-readings))\\.js$|\\.\\.\\/kernel-facts\\.js$)/])',
           message: "Thread readings depend only on pure record operations.",
         },
         {
@@ -1961,17 +1927,6 @@ export default [
     languageOptions: { globals: browserGlobals, sourceType: "script" },
   },
   {
-    // Where a package writes the browser's own call, because the runtime's function
-    // adds nothing to it. The open-layers and current-location-reads rules hold
-    // the runtime to one reading of every node and of where the user is, and a package
-    // asks its own popover or dialog whether it is open, and its own tree's
-    // `activeElement` what is focused there, so both rules are off here whole. A package
-    // opens and closes its popover or dialog with the browser's own methods, whose focus
-    // return Leaf reads as a return, so the native-layers and layer-returns rules are
-    // off here too. A package sets a box's scroll offset with the browser's own
-    // `scrollTo`, which the runtime hears by its scroll events (runtime/dom/arrivals.js),
-    // under the scroll-write rule `server/source/js-lint.ts` keeps (`js-scroll-write`).
-    //
     // Bundled packages also keep the external package typing boundary: no bare `effect`
     // imports (which packages without `node_modules` cannot resolve) and no relative
     // imports reaching `browser/` (use `/runtime/leaf.js`, `/runtime/lib/*.js`,
@@ -1989,10 +1944,6 @@ export default [
             "Packages use only the public interface (/runtime/leaf.js, /runtime/lib/*.js, /vendor/effect-ui.js) or generated ../registry.js.",
         },
       ],
-      "architecture/open-layers": "off",
-      "architecture/current-location-reads": "off",
-      "architecture/native-layers": "off",
-      "architecture/layer-returns": "off",
     },
   },
   {

@@ -4,8 +4,9 @@
  * `cmdMedia` copies author-selected files into `<pageDir>/media/<digest16><ext>`: any
  * served media extension, and any other text, a saved web page included, as `.txt`,
  * which a browser shows without running or downloading it. Whoever has the page can read
- * the copy, and nothing else on the disk. `storeUploadedMedia` enforces the strict browser raster MIME allowlist and verifies
- * file magic signatures before writing under `withPageTransaction`.
+ * the copy, and nothing else on the disk. `storeUploadedMedia` enforces the strict
+ * browser raster MIME allowlist and verifies file magic signatures before writing under
+ * `withPageTransaction`.
  */
 import {
   Bytes,

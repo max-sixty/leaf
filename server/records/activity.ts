@@ -437,9 +437,13 @@ const resolveWorkflowStatuses = (
         handling = inTurn && turn.running;
         if (!handling && owed.has(rest.task)) {
           state = "stalled";
-          // A closed turn without an id is a process's end, which ended all its turns.
-          const ended =
-            turn.ended !== null && (inTurn || (present.turn ?? null) === null);
+          // A cut turn without an id is the end of the session's process (`takeUp`),
+          // which ended all of that session's turns and no other's.
+          const withProcess =
+            present.turn_cut === true &&
+            (present.turn ?? null) === null &&
+            rest.delivery_session === (present.claim_session ?? null);
+          const ended = turn.ended !== null && (inTurn || withProcess);
           reason = ended ? "stopped" : "quiet";
         }
       } else if (pickup === null) {

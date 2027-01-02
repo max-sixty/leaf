@@ -17,14 +17,11 @@ export function drawing(element: Element): {
 }
 
 /** What the anchor of the thread `id` resolves to on the page now
- *  (readings/anchor-resolution.ts, `resolveAnchor`): an element or a passage, whether it
- *  holds exactly what the anchor quoted, and its status; null where it resolves to
- *  nothing. */
-export function anchorReading(
-  id: string,
-): { kind: string; exact: boolean; status: string } | null {
+ *  (readings/anchor-resolution.ts, `resolveAnchor`): an element or a passage, and its
+ *  status; null where it resolves to nothing. */
+export function anchorReading(id: string): { kind: string; status: string } | null {
   const thread = readThreads(readAtom).threads.find((one) => one.id === id);
   if (!thread?.anchor) throw new Error(`the page holds no thread ${id} on an anchor`);
   const target = resolveAnchor(thread.anchor);
-  return target && { kind: target.kind, exact: target.exact, status: target.status };
+  return target && { kind: target.kind, status: target.status };
 }

@@ -290,9 +290,10 @@ reading, mount `HoldReading` from `/runtime/leaf.js`, as `lf-activity.ts` does. 
 Draw them with `renderInline` from `/runtime/lib/inline.js`.
 
 Words drawn inside a control are left out of comments and search unless the element has
-`data-lf-said`. A printed page leaves out the whole control, except a `row`. Where another
-press's words name something the reader needs on paper, such as a table in a map, give it
-`data-lf-echo`, or `data-lf-said` to keep the words in comments and search too.
+`data-lf-said`. A printed page leaves out the whole control, and an exported copy grays it,
+except a `row`. Where another press's words name something the reader needs there, such as
+a table in a map, give it `data-lf-echo`, or `data-lf-said` to keep the words in comments
+and search too.
 
 ## Keyboard commands, focus, and input
 

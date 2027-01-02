@@ -184,6 +184,11 @@ tooltip alone.
   finished work is muted (`styles/tokens.css`, "Leaf's own marks"). Where one mark
   stands for several things and one of them waits on the user (Questions), such as a
   question to answer, the mark shows that rather than unread replies.
+- **A symbol in the margin gives the user something the page isn't showing there** (the
+  maintainer's rule). A press opens it, such as a thread or a change's old words, or
+  acts, as Accept does, or the symbol itself says it, such as what the agent is working
+  on. A place where a symbol would add nothing has a margin bar alone, as a question
+  waiting on the user does, or no mark.
 - **A mark of work in progress is clear at a glance** (the maintainer's criterion). The
   user looks for a fraction of a second, too short to see a slow change. So any one
   instant of the mark, its faintest included, tells it from an idle mark and from an
@@ -210,7 +215,8 @@ tooltip alone.
   tweens the field, its box or a list it filters.
 - **The mark on a set's chosen one travels to the choice the user presses**, where the set
   opts in (`data-lf-one-mark`, experimental), as choosers, strips of tabs and Fleet's
-  list do. The press's own result draws at once, so the user doesn't wait on the mark. A
+  list do, and on a page's own segmented radios, also where the user presses a preset or
+  Reset that chooses for them. The press's own result draws at once, so the user doesn't wait on the mark. A
   choice that changes any other way, as by a stepping key, shows its mark in place.
 - An arriving message has its full height in its first frame, since the code that keeps
   the user's place measures it then (`runtime/dom/motion.js`).
@@ -218,6 +224,7 @@ tooltip alone.
   works, and stops in a page out of sight: the sheen over working words, the icon's midrib
   sap pulse, and the halo, which stands once for each thing in hand and pulses in a way
   that a list of them can carry all day (`styles/components/controls.css`, "The halo").
+  `leaf-dev bench-idle` measures what these marks cost in Fleet on a phone.
   Script plays motion through `motion` (`runtime/dom/motion.js`), which answers the
   reduced-motion setting.
 

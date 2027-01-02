@@ -1,7 +1,7 @@
 /* Where the user's keys were on the page as they went into Leaf's chrome, which the
    floating panel, the comment box and a thread's card hand them back to as they close.
    Each lands them by its own rule where `keysLeft` names nothing. */
-import { AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
+import { AtomRegistry, Effect, Layer } from "/vendor/effect.js";
 import { type AtomRead, createStateAtom } from "../base/state-atom.js";
 import { inChrome } from "../base/ui-marks.js";
 import { keysStartAt, lastPlace, onLocationChange } from "../dom/focus.js";

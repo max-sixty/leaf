@@ -452,9 +452,22 @@ type FieldEvent = (typeof CommentFieldEvents)["Type"];
 // its editor, so a step taken back in whichever field the session's history now stands
 // in changes them there (text-field.js, `record`).
 const PUT_MEDIA = Symbol("comment field pictures");
+/** What the user pasted, or dropped (`dropped`), read from the event that carried it. */
+export type Given = Readonly<{
+  dropped: boolean;
+  files: readonly File[];
+  html: string;
+  plain: string;
+}>;
+const TAKE = Symbol("comment field paste");
 type WithMedia = HTMLElement & {
   [PUT_MEDIA]?: (from: readonly string[], to: readonly string[]) => void;
+  [TAKE]?: (given: Given) => void;
 };
+/** How the box whose field is `at` takes what the user gave the page, as it takes a paste
+ *  or drop of its own, or null where `at` is no such field. What is dropped there goes in
+ *  at the caret. */
+export const takerAt = (at: Element | null) => (at as WithMedia | null)?.[TAKE] ?? null;
 
 // The pictures of `a` that `b` doesn't match one for one, each with its place in `a`.
 const unmatched = (a: readonly string[], b: readonly string[]) => {
@@ -778,10 +791,7 @@ const AttachEditor = Mount.makeStream(
             const allowFiles = (event: DragEvent) => {
               if (event.dataTransfer?.types.includes("Files")) event.preventDefault();
             };
-            const takeFiles = (event: DragEvent) => {
-              const files = [...(event.dataTransfer?.files ?? [])];
-              if (!files.length) return;
-              event.preventDefault();
+            const takeDropped = (files: readonly File[], event?: DragEvent) => {
               const take = (taken: readonly File[]) => {
                 focusDestination(editor, "return");
                 if (taken.length) send(FieldMessage.Pasted({ files: taken }));
@@ -793,6 +803,17 @@ const AttachEditor = Mount.makeStream(
                 void editor.putIn(others, event).then((left) => {
                   if (!signal.aborted) take(left);
                 });
+            };
+            const takeFiles = (event: DragEvent) => {
+              const files = [...(event.dataTransfer?.files ?? [])];
+              if (!files.length) return;
+              event.preventDefault();
+              takeDropped(files, event);
+            };
+            (editor as WithMedia)[TAKE] = ({ dropped, files, html, plain }) => {
+              if (dropped) takeDropped(files);
+              else if (files.length) send(FieldMessage.Pasted({ files }));
+              else void editor.paste(html, plain);
             };
             box.addEventListener("dragover", allowFiles, options);
             box.addEventListener("drop", takeFiles, { capture: true, signal });
@@ -825,6 +846,7 @@ const AttachEditor = Mount.makeStream(
             yield* Effect.addFinalizer(() =>
               Effect.sync(() => {
                 delete (editor as WithMedia)[PUT_MEDIA];
+                delete (editor as WithMedia)[TAKE];
                 if (current.releases) sessions.release(current.draft, editor);
                 unregister();
                 // The errors about this box itself go with the last box on its draft,

@@ -1,60 +1,128 @@
-/** What the user pastes or drops on the page with no box open goes to the box `c` opens. */
+/** What the user pastes or drops on the page with no box open goes to the box `c` opens,
+ *  as the same paste there would, unless something else on the page takes it. */
+import type { Page } from "playwright/test";
+import { panelField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { LONG_PAGE } from "../../harness/serve.ts";
 import { openPage } from "../../harness/waits.ts";
 import { SAMPLE_PNG } from "./helpers.ts";
 
-const FIELD = ".lf-compose-seat leaf-text:focus-within";
+test.use({ watchShifts: false });
 
-for (const way of ["paste", "drop"] as const)
-  test(
-    `a picture the user ${way === "paste" ? "pastes" : "drops"} on the page goes to the page's comment box`,
-    { tag: "@webkit" },
-    async ({ page, serve }) => {
-      await openPage(page, (await serve(LONG_PAGE)).url);
-      const taken = await page.evaluate(
-        ({ png, type }) => {
-          const bytes = Uint8Array.from(atob(png), (char) => char.charCodeAt(0));
-          const held = new DataTransfer();
-          held.items.add(new File([bytes], "plan.png", { type: "image/png" }));
-          const init = { bubbles: true, cancelable: true };
-          const given =
-            type === "paste"
-              ? new ClipboardEvent("paste", init)
-              : new DragEvent("drop", { ...init, dataTransfer: held });
-          if (type === "paste")
-            Object.defineProperty(given, "clipboardData", { value: held });
-          document.body.dispatchEvent(given);
-          return given.defaultPrevented;
-        },
-        { png: Buffer.from(SAMPLE_PNG).toString("base64"), type: way },
-      );
-      expect(taken).toBe(true);
-      await expect(page.locator(".lf-compose-media-item img")).toHaveCount(1);
-      await page.keyboard.type("Use this one");
-      await expect(page.locator(FIELD)).toHaveJSProperty("value", "Use this one");
-    },
-  );
+type Held = Readonly<{
+  words?: Readonly<Record<string, string>>;
+  files?: readonly (readonly [name: string, type: string, content: string | Buffer])[];
+}>;
+const PICTURE = ["plan.png", "image/png", SAMPLE_PNG] as const;
+const encoded = ({ words = {}, files = [] }: Held) => ({
+  words,
+  files: files.map(
+    ([name, type, content]) =>
+      [name, type, Buffer.from(content).toString("base64")] as const,
+  ),
+});
+
+/** Presses the paste key where the user is, with `held` on the clipboard. */
+async function paste(page: Page, held: Held) {
+  await page.evaluate(({ words, files }) => {
+    const data = new DataTransfer();
+    for (const [type, text] of Object.entries(words)) data.setData(type, text);
+    for (const [name, type, content] of files) {
+      const bytes = Uint8Array.from(atob(content), (char) => char.charCodeAt(0));
+      data.items.add(new File([bytes], name, { type }));
+    }
+    Object.defineProperty(ClipboardEvent.prototype, "clipboardData", {
+      configurable: true,
+      value: data,
+    });
+  }, encoded(held));
+  await page.keyboard.press("ControlOrMeta+v");
+}
+
+/** Drags `held` over `target` and drops it there, and says which of the two the page took. */
+const drop = (page: Page, target: string, held: Held) =>
+  page.locator(target).evaluate((node, { files }) => {
+    const dataTransfer = new DataTransfer();
+    for (const [name, type, content] of files) {
+      const bytes = Uint8Array.from(atob(content), (char) => char.charCodeAt(0));
+      dataTransfer.items.add(new File([bytes], name, { type }));
+    }
+    const init = { dataTransfer, bubbles: true, cancelable: true, composed: true };
+    return ["dragover", "drop"].map(
+      (type) => !node.dispatchEvent(new DragEvent(type, init)),
+    );
+  }, encoded(held));
+
+/** Leaves the box for the page, its words kept. */
+const leave = async (page: Page) => {
+  await page.keyboard.press("Escape");
+  await expect(panelField(page)).not.toBeFocused();
+};
 
 test(
-  "words the user pastes on the page go to the page's comment box",
+  "a paste on the page is the paste its comment box would take",
   { tag: "@webkit" },
   async ({ page, serve }) => {
     await openPage(page, (await serve(LONG_PAGE)).url);
-    await page.evaluate(() =>
-      addEventListener(
-        "paste",
-        (paste) => {
-          const held = new DataTransfer();
-          held.setData("text/plain", "From my notes");
-          Object.defineProperty(paste, "clipboardData", { value: held });
+    const field = panelField(page);
+    const seat = page.locator(".lf-fp-field");
+    const pictures = seat.getByRole("button", { name: "Remove image" });
+    const refusal = seat.locator(".lf-compose-error:visible");
+    const REFUSED = ["Files other than images can’t be attached"];
+    const cases: Record<string, [Held, string, number, string[]]> = {
+      words: [{ words: { "text/plain": "From my notes" } }, "From my notes", 0, []],
+      "formatted words": [
+        {
+          words: {
+            "text/plain": "Bold and a link",
+            "text/html": `<p><strong>Bold</strong> and <a href="https://a.example/">a link</a></p>`,
+          },
         },
-        { capture: true, once: true },
-      ),
-    );
-    await page.keyboard.press("ControlOrMeta+v");
-    await expect(page.locator(FIELD)).toHaveJSProperty("value", "From my notes");
-    await page.keyboard.type(", today");
-    await expect(page.locator(FIELD)).toHaveJSProperty("value", "From my notes, today");
+        "**Bold** and [a link](https://a.example/)",
+        0,
+        [],
+      ],
+      "a picture, and the words copied with it": [
+        { words: { "text/plain": "1\t2" }, files: [PICTURE] },
+        "",
+        1,
+        [],
+      ],
+      "a file that is no picture": [
+        { files: [["note.txt", "text/plain", "door"]] },
+        "",
+        0,
+        REFUSED,
+      ],
+    };
+    for (const [name, [held, value, count, refused]] of Object.entries(cases))
+      await test.step(name, async () => {
+        for (const place of ["the box", "the page"]) {
+          if (place === "the box") {
+            await page.keyboard.press("c");
+            await expect(field).toBeFocused();
+          }
+          await paste(page, held);
+          await expect(field).toBeFocused();
+          await expect(pictures).toHaveCount(count);
+          await expect(refusal).toHaveText(refused);
+          await expect(field).toHaveJSProperty("value", value);
+          // One step of undo takes it back.
+          if (!refused.length) await page.keyboard.press("ControlOrMeta+z");
+          await expect(pictures).toHaveCount(0);
+          await expect(field).toHaveJSProperty("value", "");
+          await leave(page);
+        }
+      });
+
+    await test.step("dropped files go in at the caret the box kept", async () => {
+      await page.keyboard.press("c");
+      await page.keyboard.type("See this: ");
+      await leave(page);
+      const note = ["note.txt", "text/plain", "door"] as const;
+      expect(await drop(page, "#p0", { files: [PICTURE, note] })).toEqual([true, true]);
+      await expect(field).toHaveJSProperty("value", "See this: door");
+      await expect(pictures).toHaveCount(1);
+    });
   },
 );

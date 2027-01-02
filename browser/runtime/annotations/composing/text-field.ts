@@ -57,8 +57,9 @@
  * That bracket bubbles across enclosing shadow stages, as a textarea's input does.
  * `lf-caret-move` says the user moved the caret or selection without editing, as an
  * arrow key does; a write to the selection triple fires nothing.
- * `putIn(files, point)` puts in the words of files dropped on it, for an owner that takes
- * the drop itself.
+ * `putIn(files, point)` puts in the words of files dropped on it, or at the caret with no
+ * point, for an owner that takes the drop itself, and `paste(html, plain)` pastes what the
+ * clipboard held, for a paste its owner heard elsewhere.
  * A box owner that takes pasted pictures intercepts paste in capture; otherwise the field pastes
  * the clipboard's text, including text carried beside a picture.
  * `naturalBlockSize` reads the field's intrinsic border-box block size in CSS pixels,
@@ -1057,22 +1058,37 @@ class LeafText extends HTMLElement {
     );
   }
 
-  /** Puts the words of `files`, dropped at a point of the window, in where they were
-   *  dropped, as one step of undo, and resolves with the files it put nothing in for. */
-  async putIn(
-    files: readonly File[],
-    { clientX: x, clientY: y }: Pick<MouseEvent, "clientX" | "clientY">,
-  ): Promise<File[]> {
-    const read = await Promise.all(files.map(wordsOf));
+  // The field's view and its module, built once they have loaded, or null where the field
+  // takes no words now.
+  async #writable() {
     if (!this.#view) {
       await loadEditor();
       if (this.isConnected) this.#build();
     }
-    const view = this.#view;
-    if (!view || this.#readOnly) return [...files];
+    const content = this.#content;
+    return content.kind === "view" && !this.#readOnly ? content : null;
+  }
+
+  /** Pastes at the caret what the clipboard held, as a paste in the field does. */
+  async paste(html: string, plain: string) {
+    const at = await this.#writable();
+    at?.module.pasteInto(at.view, html, plain);
+  }
+
+  /** Puts the words of `files` in at the point of the window they were dropped on, or at
+   *  the caret, as one step of undo, and resolves with the files it put nothing in for. */
+  async putIn(
+    files: readonly File[],
+    point?: Pick<MouseEvent, "clientX" | "clientY">,
+  ): Promise<File[]> {
+    const read = await Promise.all(files.map(wordsOf));
+    const view = (await this.#writable())?.view;
+    if (!view) return [...files];
     const words = read.filter((text) => text !== null).join("\n");
     if (words) {
-      const at = view.posAtCoords({ x, y }, false);
+      const at = point
+        ? view.posAtCoords({ x: point.clientX, y: point.clientY }, false)
+        : view.state.selection.main.head;
       const changes = view.state.changes({ from: at, insert: words });
       view.dispatch({
         changes,

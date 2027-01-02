@@ -128,16 +128,23 @@ export function pastedMarkdown(state: EditorState, html: string, plain: string) 
   return markdownOf(html, plain, alone, from >= markers && item(containers.at(-1)));
 }
 
+const put = (view: EditorView, text: string) =>
+  view.dispatch(view.state.replaceSelection(text), {
+    scrollIntoView: true,
+    userEvent: "input.paste",
+  });
+
+/** Pastes what the clipboard held at the selection, for a paste the editor didn't hear. */
+export const pasteInto = (view: EditorView, html: string, plain: string) =>
+  put(view, (html ? pastedMarkdown(view.state, html, plain) : null) ?? plain);
+
 export const pastes = EditorView.domEventHandlers({
   paste(event, view) {
     const html = event.clipboardData?.getData("text/html");
     const plain = event.clipboardData?.getData("text/plain") ?? "";
     const text = html ? pastedMarkdown(view.state, html, plain) : null;
     if (text === null) return false;
-    view.dispatch(view.state.replaceSelection(text), {
-      scrollIntoView: true,
-      userEvent: "input.paste",
-    });
+    put(view, text);
     return true;
   },
 });

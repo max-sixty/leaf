@@ -49,7 +49,12 @@ import { kindWord } from "../../readings/addressable-names.js";
 import { anchoringIsReady } from "../../readings/anchor-resolution.js";
 import { elementById } from "../../readings/passages.js";
 import { focusOutOfSight, focusPlace } from "../../readings/user-place.js";
-import { holdsDraft, publishInputHint } from "../../records/comment-field.js";
+import {
+  type Given,
+  holdsDraft,
+  publishInputHint,
+  takerAt,
+} from "../../records/comment-field.js";
 import { heldQuestion } from "../../records/current-target.js";
 import { findDraftHost } from "../../records/draft-editors.js";
 import { PAGE_DRAFT } from "../../records/drafts.js";
@@ -73,7 +78,6 @@ import {
 } from "./box.js";
 import { sameWords, selectedWords, selectsPageWords } from "./capture.js";
 import { commentTarget } from "./comment-target.js";
-import type { LeafTextElement } from "./text-field.js";
 import {
   barePassage,
   boxHoldsUser,
@@ -375,57 +379,69 @@ const lastDraft = Atom.make(
   (get): string | null =>
     get(box.atom).on?.draft ?? Option.getOrNull(get.self<string | null>()),
 );
-/** A paste on the page that no text box or code of the page's takes, and a file dropped
- *  there, go to the box `c` opens from where the user is (`openBox`): files the way its
- *  field takes its own, and words after any it holds. */
+/** A paste on the page, and a file dropped there, that no text box, file input or code of
+ *  the page's own takes, go to the box `c` opens from where the user is (`openBox`), which
+ *  takes them as it takes its own (records/comment-field.ts, `takerAt`). */
 const hearPastes = (openBox: () => unknown, signal: AbortSignal) => {
-  const take = async (event: ClipboardEvent | DragEvent, from: DataTransfer | null) => {
-    const at = eventSource(event);
-    const files = [...(from?.files ?? [])];
-    const words = event.type === "paste" ? from?.getData("text/plain") : "";
-    const claimed =
-      event.defaultPrevented ||
-      takesWords(at) ||
-      (at instanceof HTMLInputElement && at.type === "file");
-    if (claimed || (!files.length && !words)) return;
+  const left = (event: Event, at: Node | null) =>
+    !event.defaultPrevented &&
+    !takesWords(at) &&
+    !(at instanceof HTMLInputElement && at.type === "file");
+  const give = async (event: Event, given: Given) => {
+    if (!given.files.length && !given.plain) return;
     event.preventDefault();
     if (nativeLayers().some(({ kind }) => kind === "modal")) return;
     const since = inputCount();
     openBox();
-    const field = await until((get) => {
-      const on = focused(get);
-      return on?.matches(".lf-compose-seat leaf-text") ? (on as LeafTextElement) : null;
-    });
-    // The user has gone on to something else meanwhile.
-    if (inputCount() !== since) return;
-    if (!files.length)
-      return field.edit([field.value, words].filter(Boolean).join("\n\n"));
-    // The event's own store empties as the event ends.
-    const dataTransfer = new window.DataTransfer();
-    for (const file of files) dataTransfer.items.add(file);
-    const init = { dataTransfer, bubbles: true, cancelable: true };
-    field.dispatchEvent(new window.DragEvent("drop", init));
+    // Until the box stands, or the user has gone on to something else.
+    const take = await until((now) =>
+      inputCount(now) === since ? takerAt(focused(now)) : false,
+    );
+    if (take) take(given);
   };
   // A picture of the page's own, dragged, is a file to Chromium too, and no new one.
   let own = false;
-  const hear = <K extends keyof DocumentEventMap>(
-    type: K,
-    heard: (event: DocumentEventMap[K]) => void,
-  ) => document.addEventListener(type, heard, { signal });
-  hear("dragstart", () => (own = true));
-  hear("dragend", () => (own = false));
-  hear("paste", (event) => void take(event, event.clipboardData));
-  hear("drop", (event) => own || void take(event, event.dataTransfer));
+  document.addEventListener("dragstart", () => (own = true), { signal });
+  document.addEventListener("dragend", () => (own = false), { signal });
+  const givePaste = (event: ClipboardEvent) => {
+    const data = event.clipboardData;
+    void give(event, {
+      dropped: false,
+      files: [...(data?.files ?? [])],
+      html: data?.getData("text/html") ?? "",
+      plain: data?.getData("text/plain") || data?.getData("text/uri-list") || "",
+    });
+  };
+  document.addEventListener(
+    "paste",
+    (event) => {
+      if (left(event, eventSource(event))) givePaste(event);
+    },
+    { signal },
+  );
+  document.addEventListener(
+    "drop",
+    (event) => {
+      const files = [...(event.dataTransfer?.files ?? [])];
+      if (!own && left(event, eventSource(event)))
+        void give(event, { dropped: true, files, html: "", plain: "" });
+    },
+    { signal },
+  );
   // A browser drops a file only where `dragover` is cancelled, and otherwise opens it.
-  hear("dragover", (event) => {
-    if (!own && event.dataTransfer?.types.includes("Files")) event.preventDefault();
-  });
+  document.addEventListener(
+    "dragover",
+    (event) => {
+      if (!own && event.dataTransfer?.types.includes("Files")) event.preventDefault();
+    },
+    { signal },
+  );
 };
 
 /** What every page keeps for as long as the document's root stands: the last box's editing
  *  session, so its passage opened again takes up its caret and history; and what the keys
- *  of `c` and of the box, and a paste on the page, do. `openPageField` opens the page's own comment field, the
- *  floating panel's. */
+ *  of `c` and of the box, and a paste on the page, do. `openPageField` opens the page's own
+ *  comment field, the floating panel's. */
 export const commentLayer = (openPageField: () => unknown) =>
   PressComment.toLayer(
     Effect.gen(function* () {

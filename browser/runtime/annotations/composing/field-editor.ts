@@ -55,6 +55,7 @@ export type FieldConfiguration = {
 };
 
 export const LeafEditorView = leafEditorView(codemirror);
+export { pasteInto } from "./field-editor-paste.js";
 
 // A step an owner recorded in the words' history (`record`): `run` makes it happen when
 // the history reaches it, and `back` is the step the other way.

@@ -332,7 +332,10 @@ function holdStepRoom(face: HTMLElement) {
   const sizes = sizeObserver(() => {
     if (face.offsetWidth !== width) tallest = 0;
     width = face.offsetWidth;
-    tallest = Math.max(tallest, elementBorderFrame(face.lastElementChild as HTMLElement).height);
+    tallest = Math.max(
+      tallest,
+      elementBorderFrame(face.lastElementChild as HTMLElement).height,
+    );
     face.style.setProperty("--lf-step-room", layoutPx(tallest));
   });
   sizes.observe(face);

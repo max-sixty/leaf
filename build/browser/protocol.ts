@@ -4,7 +4,8 @@
  * `protocol-baseline.json` holds what a page saves as it last stood (`heldSchemas`), and
  * `build.ts` moves it forward after each build that `protocolRefusal` finds nothing in.
  * A page names what it saves: event kinds and their fields, its widgets' tags, attributes
- * and verbs, the parts and items its comments are on. So one comparison (`changes`)
+ * and verbs, the parts and items its comments are on. Its own widgets name what they call
+ * (`promised-interface.ts`). So one comparison (`changes`)
  * settles every case: a name or a looser limit that `current` adds is minor, and any
  * other difference is major, since a page already saved may hold what it took away.
  *
@@ -32,7 +33,7 @@ interface Change {
 // of the last two binds the field it is named for.
 const BINDS = new Set(["dependentRequired", "dependentSchemas"]);
 const NAMED = new Set([
-  ...["events", "widgets", "verbs", "contracts", "properties", "$defs"],
+  ...["events", "widgets", "verbs", "contracts", "interface", "properties", "$defs"],
   ...BINDS,
 ]);
 // The lists of names a page saves.

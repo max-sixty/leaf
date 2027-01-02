@@ -46,6 +46,10 @@ instructions tell you to import, such as `motion`'s `MotionClock`. Anything else
 another name in a bundled package's widget module, can change or go in any Leaf update,
 and a check may not report the import.
 
+Of the names those modules export, and of `$public-styling`, `$promised` in the same file
+lists the ones that will keep working in every update within a major version from 1.0.
+Any other can change or go in an update.
+
 ## Interface goals
 
 [SOUL.md](../SOUL.md) holds for widgets too. In a widget it means:

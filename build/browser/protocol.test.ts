@@ -5,6 +5,8 @@ import { test } from "node:test";
 import { isDeepStrictEqual } from "node:util";
 import { protocolSchemas, type SavedSchemas } from "./contract-types.ts";
 import { heldSchemas, protocolRefusal } from "./protocol.ts";
+import { promisedInterface } from "./promised-interface.ts";
+import type { JsonSchemaObject } from "../../server/source/registry-types.ts";
 
 interface Closed {
   type: "object";
@@ -66,6 +68,7 @@ const saved = () => ({
     }
   >,
   contracts: { rows: { schema: closed({}), records: { items: "rows", key: "path" } } },
+  interface: {} as Record<string, JsonSchemaObject>,
 });
 type Saved = ReturnType<typeof saved>;
 
@@ -170,7 +173,7 @@ test("a lowered version is refused", () => {
 });
 
 test("the change to 1.0 passes, and brings in the names Leaf's widgets save", async () => {
-  const { saved: now } = await protocolSchemas();
+  const now = { ...(await protocolSchemas()).saved, interface: {} };
   const before = heldSchemas({ ...now, protocol: "0.103" });
   const released = heldSchemas({ ...now, protocol: "1.0" });
   assert.equal(protocolRefusal(before, released), null);
@@ -220,4 +223,61 @@ test("a refusal names each change and how far it moves the protocol", () => {
       "widgets lf-poll verbs mark is new (minor)",
     ],
   );
+});
+
+/** The refusal when the promised `mark` goes from one declaration to another. */
+const markRefusal = (before: string, after: string): string | null => {
+  const names = { modules: { "/runtime/leaf.js": ["mark"] }, styling: [] };
+  const read = (source: string) =>
+    promisedInterface(
+      names,
+      new Map([
+        [
+          "browser/types/public/runtime/leaf.d.ts",
+          Buffer.from('export { drawn as mark } from "./_internal/mark.js";'),
+        ],
+        ["browser/types/public/runtime/_internal/mark.d.ts", Buffer.from(source)],
+      ]),
+    );
+  const at = (source: string): SavedSchemas =>
+    JSON.parse(JSON.stringify({ ...saved(), interface: read(source) }));
+  return protocolRefusal(heldSchemas(at(before)), heldSchemas(at(after)));
+};
+
+test("a call a page's own widget makes can't stop working within a major version", () => {
+  const was =
+    "export declare function drawn(key: string, at: { label: string }): void;";
+  // A new first argument, as one change gave `itemMarks`.
+  assert.match(
+    markRefusal(
+      was,
+      "export declare function drawn(element: Element, key: string, at: { label: string }): void;",
+    ) ?? "",
+    /leaf\.js mark.* \(major\)/,
+  );
+  // Renamed option, and one newly required.
+  for (const at of ["{ name: string }", "{ label: string; id: string }"])
+    assert.match(
+      markRefusal(
+        was,
+        `export declare function drawn(key: string, at: ${at}): void;`,
+      ) ?? "",
+      /\(major\)/,
+    );
+  // An option or an argument a call may leave out adds a name.
+  const wider = markRefusal(
+    was,
+    "export declare function drawn(key: string, at: { label: string; id?: string }, on?: Date): void;",
+  );
+  assert.match(wider ?? "", /\(minor\)/);
+  assert.doesNotMatch(wider ?? "", /\(major\)/);
+  // What an argument is called and where a type stands reach no call.
+  assert.equal(
+    markRefusal(
+      was,
+      "interface At { label: string }\nexport declare function drawn(id: string, at: At): void;",
+    ),
+    null,
+  );
+  assert.throws(() => markRefusal(was, "export {};"), /names mark/);
 });

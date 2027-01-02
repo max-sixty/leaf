@@ -55,7 +55,13 @@ export interface SavedSchemas {
   readonly draft: JsonSchemaObject;
   readonly widgets: ServerSchemas["widgets"];
   readonly contracts: ServerSchemas["contracts"];
+  /** What the page's own widgets call (`promised-interface.ts`). */
+  readonly interface: Readonly<Record<string, JsonSchemaObject>>;
 }
+
+/** The part of it that is read from schemas. The rest comes from the declarations a
+ * build writes. */
+export type RecordedSchemas = Omit<SavedSchemas, "interface">;
 
 /** What the baseline holds of it (`protocol.ts`, `heldSchemas`). */
 export type HeldSchemas = Pick<
@@ -65,7 +71,7 @@ export type HeldSchemas = Pick<
   Partial<SavedSchemas>;
 
 export interface ProtocolSchemas {
-  readonly saved: SavedSchemas;
+  readonly saved: RecordedSchemas;
   readonly events: EventsSection;
   readonly authored: AuthoredSection;
   readonly served: JsonSchemaObject;

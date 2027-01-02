@@ -66,7 +66,8 @@ So the change that first raises the major also has renewal refuse the pages befo
 What a page saves is its log, `layer.json`, `drafts.json` with the comment box's payload
 (`$events.draft`), and what those and its source name of Leaf's own widgets: each tag's
 attributes, its verbs and what each records, the prefixes of its parts, and the schema
-and item key of each data contract but Fleet's, since what has to last there is in the log. The
+and item key of each data contract but Fleet's, since what has to last there is in the log.
+It also saves its own widgets, so the names in `$promised` that they call count too. The
 build compares it with `build/browser/protocol-baseline.json` and refuses a lower move
 than the change needs (`build/browser/protocol.ts`). Before 1.0 it compares only event
 records, `layer.json` and `drafts.json`, and any change to them moves the minor:
@@ -89,7 +90,7 @@ These move no number:
 - **What the serving Leaf supplies**: how messages draw, how quotes resolve and the
   served state.
 - **Packages Leaf doesn't ship**: what they declare, and, while Leaf is in alpha, the
-  public package APIs they use. `page check --render` and `package check --render`
+  public package APIs they use. From 1.0 that leaves the names outside `$promised`. `page check --render` and `package check --render`
   report a module that a change breaks.
 
 ### A page at another protocol

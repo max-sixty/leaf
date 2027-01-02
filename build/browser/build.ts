@@ -31,12 +31,14 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import type { RegistryObject } from "../../server/source/registry.ts";
+import kernelRegistry from "../../browser/runtime/kernel-registry.json" with { type: "json" };
 import { generatePackageTypes } from "../../server/source/registry-types.ts";
 import {
   contractTypes,
   kernelTypes,
   protocolSchemas,
   type HeldSchemas,
+  type RecordedSchemas,
 } from "./contract-types.ts";
 import { heldSchemas, protocolRefusal } from "./protocol.ts";
 import {
@@ -47,6 +49,7 @@ import {
 } from "../dependency-outputs.mjs";
 import { styleOutputs } from "../styles.ts";
 import { serverVendorOutputs, vendorOutputs, vendorTypePaths } from "../vendor.ts";
+import { promisedInterface } from "./promised-interface.ts";
 import { publicTypeOutputs } from "./public-types.ts";
 import { sourceRoots } from "./source-roots.ts";
 import { leafIconSvg } from "../../browser/runtime/shared/svg-shapes.ts";
@@ -129,20 +132,31 @@ function layout(value: unknown, depth: number, indent = ""): string {
 async function protocolOutputs(): Promise<{
   readonly kernel: string;
   readonly contract: string;
-  readonly baseline: string;
+  readonly saved: RecordedSchemas;
 }> {
   const schemas = await protocolSchemas();
-  const baseline = JSON.parse(
-    await readFile(path.join(root, baselineName), "utf8"),
-  ) as HeldSchemas;
-  const held = heldSchemas(schemas.saved);
-  const refusal = protocolRefusal(baseline, held);
-  if (refusal !== null) throw new Error(refusal);
   return {
     kernel: kernelTypes(schemas),
     contract: contractTypes(schemas),
-    baseline: `${layout(held, 3)}\n`,
+    saved: schemas.saved,
   };
+}
+
+/** The baseline moved forward to `saved` and the interface `outputs` declare. */
+async function baselineOutput(
+  saved: RecordedSchemas,
+  outputs: ReadonlyMap<string, Buffer>,
+): Promise<Buffer> {
+  const baseline = JSON.parse(
+    await readFile(path.join(root, baselineName), "utf8"),
+  ) as HeldSchemas;
+  const held = heldSchemas({
+    ...saved,
+    interface: promisedInterface(kernelRegistry.$promised, outputs),
+  });
+  const refusal = protocolRefusal(baseline, held);
+  if (refusal !== null) throw new Error(refusal);
+  return Buffer.from(`${layout(held, 3)}\n`);
 }
 
 /** Generate fresh `registry.d.ts` bytes for the layer and each bundled package that keeps one. */
@@ -244,7 +258,7 @@ async function main(args: readonly string[]): Promise<void> {
   const check = args[0] === "--check";
 
   // The type checker reads these outputs from disk before we build the rest.
-  const { kernel, contract, baseline } = await protocolOutputs();
+  const { kernel, contract, saved } = await protocolOutputs();
   const inputs = new Map<string, Buffer>([
     [COMPILER_PATHS, await compilerPaths()],
     [`${typeRoot}/kernel.ts`, Buffer.from(kernel)],
@@ -258,7 +272,6 @@ async function main(args: readonly string[]): Promise<void> {
   }
 
   const outputs = new Map<string, Buffer>([
-    [baselineName, Buffer.from(baseline)],
     ["browser/icon.svg", Buffer.from(leafIconSvg())],
   ]);
   for (const producer of [
@@ -274,6 +287,8 @@ async function main(args: readonly string[]): Promise<void> {
         );
       outputs.set(name, bytes);
     }
+
+  outputs.set(baselineName, await baselineOutput(saved, outputs));
 
   if (check) await checkOutputs(outputs);
   else {

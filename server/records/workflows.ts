@@ -55,7 +55,7 @@ import {
 /** A user's update handed to the agent, before a session's presence says how it stands. */
 export type WorkflowEvidence = DistributiveOmit<
   ServedWorkflow,
-  "state" | "reason" | "delivered" | "thread"
+  "state" | "reason" | "delivered" | "waits_on" | "thread"
 > & {
   readonly pickup: "opened" | "queued" | null;
   readonly delivery_failed: boolean;

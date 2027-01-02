@@ -844,6 +844,7 @@ lf-triage .put-off input {
   lf-triage .hand {
     position: fixed;
     inset: auto 0 0;
+    place-self: auto;
     max-width: none;
     padding: 4px 74px 4px 16px;
     background: var(--list);

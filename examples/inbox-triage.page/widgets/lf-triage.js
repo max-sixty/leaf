@@ -173,10 +173,11 @@ const typeAtClick = (event) => {
     );
   const reply = target.closest?.(".reply:not(.sent), #principles lf-draft");
   if (!reply || target.closest("a, button, label, .files, leaf-text")) return;
-  if (!getSelection().isCollapsed) return;
   const draft = reply.matches("lf-draft") ? reply : reply.querySelector("lf-draft");
   const held = { metaKey: MAC, ctrlKey: !MAC, bubbles: true, cancelable: true };
-  if (draft?.contains(target))
+  // Words selected in it stay so, for what is typed next to replace.
+  const some = !getSelection().isCollapsed;
+  if (draft?.contains(target) && !some)
     target.dispatchEvent(new MouseEvent("mousedown", { ...held, clientX, clientY }));
   else if (draft) draft.querySelector('[data-lf-draft-action="edit"]')?.click();
   else Focus.to(reply.querySelector('[name="text"]'), "press");

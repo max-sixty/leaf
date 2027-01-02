@@ -53,13 +53,13 @@ import { pageUrl, readDocumentConfig, runtimeAtoms } from "../../state/context.j
 import { pageSourceDrawn } from "../../state/page-source.js";
 import { ViewEvents, pageServerAtom } from "./dialog.js";
 import { pageLogAtom } from "./page-history.js";
+import { DAY } from "./story.js";
 import {
   type History,
   type Line,
   type Moment,
   type Strand,
   byUser,
-  dayOf,
   lasted,
   readHistory,
   sum,
@@ -321,7 +321,7 @@ const boxAt = (h: H, name: string, left: number, width = 0, more = "") =>
 const lineView = (h: H, history: History, line: Line, index: number, shown: Moment) => {
   const { began, carried, marks, labels, alone } = line;
   const before = history.lines[index - 1];
-  const newDay = !before || dayOf(before.from) !== dayOf(line.from);
+  const newDay = !before || DAY.format(before.from) !== DAY.format(line.from);
   const at = (ms: number) =>
     (Math.min(line.to, Math.max(line.from, ms)) - line.from) / line.span;
   const isShown = (strand: Strand) => (strand === shown.strand ? "" : undefined);
@@ -373,7 +373,7 @@ const lineView = (h: H, history: History, line: Line, index: number, shown: Mome
       h.span
         .class("lf-time-when")
         .children(
-          newDay ? h.b.children(dayOf(line.from)) : null,
+          newDay ? h.b.children(DAY.format(line.from)) : null,
           `${line.continues ? "… " : ""}${timeOfDay(line.from)}`,
         ),
       h.div
@@ -445,7 +445,7 @@ const headView = (h: H, { waits, usual, sittings, agent }: History) => {
   const together = lasted(sum(sittings.map(({ from, to }) => to - from)));
   const longest = waits.length > 1 ? waits.at(-1) : undefined;
   return h.p.class("lf-time-head").children(
-    `${together} in ${counted(sittings.length, "sitting")} since ${dayOf(sittings[0].from)}. `,
+    `${together} in ${counted(sittings.length, "sitting")} since ${DAY.format(sittings[0].from)}. `,
     longest
       ? [
           `${agent} usually answers in ${lasted(usual)}. The longest wait was `,
@@ -453,7 +453,7 @@ const headView = (h: H, { waits, usual, sittings, agent }: History) => {
             .attrs(buttonAttributes("inline"))
             .on("click", TimeMessage.Picked({ key: longest.strand.moments[0]!.key }))
             .children(lasted(longest.took)),
-          ` from ${dayOf(longest.strand.from)}, ${timeOfDay(longest.strand.from)}`,
+          ` from ${DAY.format(longest.strand.from)}, ${timeOfDay(longest.strand.from)}`,
           longest.why ? `, mostly ${HALTED[longest.why]}.` : ".",
         ]
       : null,
@@ -492,8 +492,8 @@ const storyView = (
         .children(
           h.span.class("lf-row-lead").children(
             // A story over several days says each as it comes.
-            index && dayOf(moment.at) !== dayOf(strand.moments[index - 1]!.at)
-              ? h.b.children(dayOf(moment.at))
+            index && DAY.format(moment.at) !== DAY.format(strand.moments[index - 1]!.at)
+              ? h.b.children(DAY.format(moment.at))
               : null,
             timeOfDay(moment.at),
           ),
@@ -502,7 +502,7 @@ const storyView = (
     );
   return h.aside.class("lf-time-story").children(
     h.p.class("lf-time-caption").children(
-      `${dayOf(shown.at)}, ${timeOfDay(shown.at)}`,
+      `${DAY.format(shown.at)}, ${timeOfDay(shown.at)}`,
       name
         ? h.a
             .attr("href", pageUrl(`revisions/${name}.html?pin`))

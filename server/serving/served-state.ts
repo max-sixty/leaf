@@ -321,7 +321,7 @@ const ServedReading = named(
     ),
     last_visit: doc(
       Schema.NullOr(ServedRevision),
-      "The newest revision older than the live one that the user saw, from which the browser counts what changed where no version is stamped at or before it (host/since-seen.js). Null where there is none, and on a hosted copy.",
+      "The newest revision older than the live one that the user saw, which Versions offers once they have seen the live one (host/since-seen.js). Null where there is none, and on a hosted copy.",
     ),
     source_error: doc(
       NullableString,

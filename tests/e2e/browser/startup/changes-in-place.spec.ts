@@ -633,7 +633,7 @@ test("returning after working elsewhere counts unseen changes once, even during 
     await served.publish(3, revised(PAGE, BETA, DELTA), "rewrote Delta");
     await waitForRevision(page, 3);
     await attention(page, true);
-    await expect(page.locator(".lf-live")).toHaveText("1 change since v2");
+    await expect(page.locator(".lf-live")).toHaveText("1 change since your last visit");
     await pressKeys(page, "g", "Shift+V", "v");
     await expect(changeBars(page)).toHaveCount(1);
     expect(await barredIds(page)).toEqual(["d"]);
@@ -652,7 +652,7 @@ test("returning after working elsewhere counts unseen changes once, even during 
     await served.publish(2, revised(PAGE, BETA), "rewrote Beta");
     await waitForRevision(page, 2);
     await attention(page, true);
-    await page.getByRole("button", { name: "1 change since v1" }).click();
+    await page.getByRole("button", { name: "1 change since your last visit" }).click();
     await expect(changeBars(page)).toHaveCount(1);
     expect(await barredIds(page)).toEqual(["b"]);
     await page.context().clearCookies({ name: "lf-chrome-rest" });
@@ -667,7 +667,7 @@ test("returning after working elsewhere counts unseen changes once, even during 
     await waitForRevision(page, 2);
     await widgetPreparation.call("prepare", page.locator("#c"), "drawing");
     await attention(page, true);
-    await expect(page.locator(".lf-live")).toHaveText("1 change since v1");
+    await expect(page.locator(".lf-live")).toHaveText("1 change since your last visit");
     await widgetPreparation.call("finish", page, "drawing");
   });
 
@@ -689,7 +689,9 @@ test("returning after working elsewhere counts unseen changes once, even during 
       await revise(served, DELTA);
       await waitForRevision(page, 3);
       await attention(page, true);
-      await expect(page.locator(".lf-live")).toHaveText("2 changes since v1");
+      await expect(page.locator(".lf-live")).toHaveText(
+        "1 change since your last visit",
+      );
       expect(counts).toHaveLength(1);
     } finally {
       page.off("request", onReq);
@@ -722,9 +724,12 @@ test("g V v marks changes since the latest version, and takes any comparison off
   await expect(changeBar(page, "d")).toHaveCount(1);
   expect(await barredIds(page)).toEqual(["d"]);
   await rendered(page);
-  await expect(field).toHaveAttribute("placeholder", /^1 change since v2 · /);
+  await expect(field).toHaveAttribute(
+    "placeholder",
+    /^1 change since your last visit · /,
+  );
   await expect(field).toHaveAttribute("data-lf-says", "status");
-  await expect(live).toHaveText("1 change since v2");
+  await expect(live).toHaveText("1 change since your last visit");
   await page.keyboard.press("v");
   await expect(changeBars(page)).toHaveCount(0);
   await expect(live).toHaveText("Changes hidden");
@@ -735,7 +740,7 @@ test("g V v marks changes since the latest version, and takes any comparison off
   await expect(changeBars(page)).toHaveCount(0);
 });
 
-test("coming back offers the changes since the version last seen, which g V v marks", async ({
+test("coming back offers the changes since the last visit, which g V v marks", async ({
   page,
   serve,
 }) => {
@@ -743,16 +748,16 @@ test("coming back offers the changes since the version last seen, which g V v ma
   await openPage(page, served.baseUrl);
   await leaveWhileRevised(page, served);
   await attention(page, true);
-  await expect(page.locator(".lf-live")).toHaveText("2 changes since v1");
-  await expectPanelSays(page, "2 changes since v1 · Show changes g V v");
+  await expect(page.locator(".lf-live")).toHaveText("2 changes since your last visit");
+  await expectPanelSays(page, "2 changes since your last visit · Show changes g V v");
   await expect(changeBars(page)).toHaveCount(0);
   await pressKeys(page, "g", "Shift+V");
   await expect(page.locator(".lf-fp-version > .lf-fp-item:focus")).toHaveAccessibleName(
-    /^v1 \(last seen\)/,
+    /^v1 \(your last visit\)/,
   );
   // In Versions `v` compares whichever version the user is on, so the news offers no
   // press there.
-  await expectPanelSays(page, "2 changes since v1");
+  await expectPanelSays(page, "2 changes since your last visit");
   await expectPanelSays(page, "Show changes", false);
   await page.keyboard.press("v");
   await expect(changeBars(page)).toHaveCount(2);
@@ -774,9 +779,9 @@ test("the news's press leaves with its words under a resting pointer", async ({
     hasText: "Show changes",
   });
   await attention(page, true);
-  await expectPanelSays(page, "2 changes since v1");
+  await expectPanelSays(page, "2 changes since your last visit");
   await expect(show).toHaveCount(1);
-  await expectPanelSays(page, "2 changes since v1", false);
+  await expectPanelSays(page, "2 changes since your last visit", false);
   await expect(show).toHaveCount(0);
 });
 
@@ -791,17 +796,17 @@ test.describe(() => {
     await openPage(page, served.baseUrl);
     await leaveWhileRevised(page, served);
     await attention(page, true);
-    await expectPanelSays(page, "2 changes since v1");
+    await expectPanelSays(page, "2 changes since your last visit");
     await expect(page.locator(".lf-fp-field .lf-compose-press")).toHaveCount(0);
     await page.locator(".lf-fp-icon").tap();
     await (await panelTab(page, "Menu")).tap();
     await page.locator('.lf-fp-item[data-lf-row="versions"]').tap();
-    await page.getByRole("button", { name: "Compare with v1 (last seen)" }).tap();
+    await page.getByRole("button", { name: "Compare with v1 (your last visit)" }).tap();
     await expect(changeBars(page)).toHaveCount(2);
   });
 });
 
-test("a page with no version counts changes from the user's last visit", async ({
+test("an unpublished page the user saw is their last visit, which a comparison follows", async ({
   page,
   serve,
 }) => {
@@ -1559,7 +1564,7 @@ test("coming back leaves out what the user did before they left", async ({
   await served.publish(2, revised(asked, BETA), "rewrote Beta");
   await waitForRevision(page, 2);
   await attention(page, true);
-  await expect(page.locator(".lf-live")).toHaveText("1 change since v1");
+  await expect(page.locator(".lf-live")).toHaveText("1 change since your last visit");
 
   await test.step("Show changes marks what the notice counted", async () => {
     await page.locator(".lf-fp-field .lf-compose-press").click();
@@ -1569,7 +1574,7 @@ test("coming back leaves out what the user did before they left", async ({
     await expect(changeBars(page)).toHaveCount(0);
   });
 
-  await test.step("and so does Compare on the row last seen, but for what they do now", async () => {
+  await test.step("and so does Compare on the last visit, but for what they do now", async () => {
     await sending(page, "the changed answer", () => page.locator("#south").click());
     await pressKeys(page, "g", "Shift+V", "v");
     await expect(changeBars(page)).toHaveCount(2);

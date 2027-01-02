@@ -5,9 +5,9 @@
  * The picker paints its immutable reading from what it reads of the application's
  * publication and comparison signals. The picker owns the complete version list,
  * where each version older than the one shown offers a Compare that marks what
- * changed since it, and names the version the user last saw (host/since-seen.js)
- * "last seen" while the page has changed since it, or lists the unpublished revision they left as "Your
- * last visit" where no version is that old. Versions opens on the revision it
+ * changed since it, and names the revision the user last saw (host/since-seen.js)
+ * "Your last visit" while the page has changed since it, in a row of its own unless it is
+ * an older version's. Versions opens on the revision it
  * offers (`selection.offered`), whose Compare Versions' `v` presses
  * (panel/keys.ts). A lit Compare clears the comparison. The
  * picker's presentation needs no application capability, so it lives at module scope,
@@ -146,7 +146,7 @@ const shownBehind = (
 // or null.
 const seenBaseFor = (seen: BaseRevision | null, currentRevision: number | null) =>
   seen && sinceSeen(seen, currentRevision) ? seen : null;
-// What a version's name says it is after its number, as in "v3 (latest, last seen)". It is
+// What a version's name says it is after its number, as in "v3 (your last visit)". It is
 // the latest only while it is the page Open latest opens, not once an edit follows it.
 const parenthesized = (roles: (string | false)[]) => {
   const said = roles.filter(Boolean);
@@ -195,7 +195,10 @@ function menuRows(
     version: entry.version,
     name: `v${entry.version}${parenthesized([
       entry.version === latest && entry.revision === active.revision && "latest",
-      entry.revision === seen?.revision && "last seen",
+      (entry.revision !== currentRevision &&
+        entry.revision === seen?.revision &&
+        seen.visit) ||
+        false,
     ])}`,
     note: notes[entry.version] ?? null,
     ts: entry.ts,
@@ -205,7 +208,10 @@ function menuRows(
   }));
   // A last-visit row records when the user saw the revision, not when it went live
   // (`activated_at`), so leave its timestamp blank rather than showing the wrong date.
-  if (seen?.visit)
+  if (
+    seen?.visit &&
+    !entries.some((entry) => entry.comparable && entry.revision === seen.revision)
+  )
     entries.push({
       revision: seen.revision,
       version: null,

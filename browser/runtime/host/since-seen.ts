@@ -13,37 +13,33 @@
    logged fact, not browser storage, for the reason a message's read is: the page has one
    user, who reads it in more than one browser and tab (`events.md`, "Read state").
 
-   The version the user last saw is the newest stamped one at or before the newest
-   revision they saw: the higher of the server's `seen` (server/records/read-state.ts,
-   `seenRevision`), which every tab of the page's one user writes, and what this tab
-   showed itself. The user chose to count from a version, which a notice can name,
-   rather than from the revision they left, from the previous version, or from each
-   change until they looked at it. So drafts between versions add up. Where the page has
-   no version at or before what the user saw, the count starts at the revision they
-   left, which Versions lists as "Your last visit". Once they have seen the live
-   revision too, Versions lists the one they saw before it (`last_visit`) as "An earlier
-   visit". A comparison with a visit follows that row, so coming back to a newer
-   revision marks what changed since they left.
+   What changed is counted from the newest revision they saw, published or not: the
+   higher of the server's `seen` (server/records/read-state.ts, `seenRevision`), which
+   every tab of the page's one user writes, and what this tab showed itself. So only what
+   they haven't had on screen counts, however long ago a version was published. Versions
+   lists that revision as "Your last visit", or says so of the version it is. Once they
+   have seen the live revision too, Versions names the one they saw before it
+   (`last_visit`) "An earlier visit". A comparison with a visit follows that row, so
+   coming back to a newer revision marks what changed since they left.
 
    A data source moves no revision, so `seen` is posted too where one was set since the
    last, and a return to new values alone counts from that visit (`moved`). A comparison
    reads the values as that event found them (server/records/page-data.ts, `valuesAt`).
 
-   What the user did themselves is no news to them, so whichever of these the arrival
-   finds is compared as the log stood then (`through`), with their edits and answers up to
-   it. What they do after coming back is a change since it. The log doesn't say when a
-   visit ended, since a revision is `seen` once, so anything logged while they were away
-   counts as part of it too.
+   What the user did themselves is no news to them, so what they saw is compared as the
+   log stood then (`through`), with their edits and answers up to it. What they do after
+   coming back is a change since it. The log doesn't say when a visit ended, since a
+   revision is `seen` once, so anything logged while they were away counts as part of it
+   too.
 
    When the user comes back, by a load, a return to a hidden tab once its first
    refreshed reading is in, or focus returning to the window, to a revision newer than
-   any they saw, a notice says how much changed since the version they last saw ("3
-   changes since v12") and offers Show changes as its press (transport/notifications.js,
-   `press`), which marks those changes. A return to a draft they watched land says
-   nothing, though it differs from that version, since nothing in it is news. The
-   notice is news, as a revision's arrival is: it waits behind the user's own commands
-   and passes with its press after a notice's time (transport/notifications.js), and Versions
-   keeps the lasting route. A revision landing while the notice is counted starts the
+   any they saw, a notice says how much changed ("3 changes since your last visit") and
+   offers Show changes as its press (transport/notifications.js, `press`), which marks
+   those changes. A return to a revision they watched land says nothing. The notice is
+   news, as a revision's arrival is: it waits behind the user's own commands and passes
+   with its press after a notice's time (transport/notifications.js), and Versions keeps
+   the lasting route. A revision landing while the notice is counted starts the
    count again. The page arrives unmarked: the user chose to call the marks
    up with a key rather than have them waiting, and to be told on return that there is
    something to call up, in a notice that passes like the others. Rejected: holding the
@@ -56,9 +52,9 @@
    drawing. On a load, the page's arrival, its landing on the URL's fragment included,
    doesn't wait for the count.
 
-   Versions names the version the user last saw "last seen" while the page holds
-   changes since then, and opens on it, else on the newest older version (features/version-picker.js,
-   `sawLast`). `v` there presses the Compare of the version the user stands on, so
+   Versions opens on the revision the user last saw while the page holds changes since
+   then, else on the newest older version (features/version-picker.js, `sawLast`). `v`
+   there presses the Compare of the version the user stands on, so
    `g V v` marks what Show changes does, and the same keys take the marks off again,
    since Versions opens on the row compared with. Show changes names Versions'
    Compare key, so its keys read `g V v` (panel/page-keys/touch-controls.ts, `pressesOf`). The
@@ -101,7 +97,7 @@ import {
   revisionBase,
 } from "../features/version-comparison.js";
 import { counted } from "../lib/text-format.js";
-import type { ServedReading, ServedRevision } from "../../types/contract.js";
+import type { ServedRevision } from "../../types/contract.js";
 
 // The newest revision a tab showed as its page left, which the tab keeps for the page
 // that loads next in it, or the one Leaf's own reload brings a user who is there.
@@ -118,7 +114,6 @@ const seenContextAtom = Atom.make((get) => ({
   seen: get(runtimeAtoms.seen),
   dataMoved: get(runtimeAtoms.seenDataMoved),
   lastVisit: get(runtimeAtoms.lastVisit),
-  versions: get(runtimeAtoms.versions),
 }));
 
 export type SinceSeenOptions = Readonly<{
@@ -175,13 +170,6 @@ export const sinceSeenLayer = ({
       const attended = () => isUserFocused(serverClient) && readingIsContinuous();
       const newestSeen = (seen: Seen | null) =>
         !shown || (seen && seen.revision >= shown.revision) ? seen : shown;
-      const versionAt = (
-        seen: { revision: number } | null,
-        versions: ServedReading["versions"],
-      ) =>
-        seen
-          ? (versions.findLast((entry) => entry.revision <= seen.revision) ?? null)
-          : null;
       // The notice of what changed since `base`, said once the count of the revision
       // being read is in, and only while no later arrival has come, nothing is marked
       // meanwhile and the page still holds changes since it.
@@ -216,15 +204,8 @@ export const sinceSeenLayer = ({
       }
 
       function present() {
-        const {
-          hasState,
-          current,
-          active,
-          seen,
-          dataMoved,
-          lastVisit,
-          versions: versionEntries,
-        } = registry.get(seenContextAtom);
+        const { hasState, current, active, seen, dataMoved, lastVisit } =
+          registry.get(seenContextAtom);
         const showsActive = active !== null && current === active.revision;
         if (!takesPart(hasState) || current === null || !showsActive || !attended())
           return;
@@ -239,14 +220,12 @@ export const sinceSeenLayer = ({
             !newer && dataMoved && shown?.data !== read(runtimeAtoms.data).version;
           const missed = newer || moved;
           const left = missed ? latestSeen : lastVisit;
-          const last: BaseRevision | null =
-            (moved ? null : versionAt(latestSeen, versionEntries)) ??
-            (left && {
-              ...left,
-              visit: missed ? "your last visit" : "an earlier visit",
-              moved,
-            });
-          const since = last && { ...last, through: read(runtimeAtoms.seq) };
+          const since: BaseRevision | null = left && {
+            ...left,
+            visit: missed ? "your last visit" : "an earlier visit",
+            moved,
+            through: read(runtimeAtoms.seq),
+          };
           sawLast(since);
           const compared = read(selectedBaseAtom);
           if (

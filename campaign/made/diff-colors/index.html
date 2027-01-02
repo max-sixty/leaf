@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Diff colors without red/green</title>
+<meta name="description" content="Try color pairs, strength, signs and word-level marking for a code review tool that a red-green colorblind colleague can read.">
+<link rel="stylesheet" href="/page/styles.css">
+</head>
+<body>
+<svg width="0" height="0" aria-hidden="true" style="position:absolute">
+<filter id="sim-deutan" x="0" y="0" width="100%" height="100%"><feColorMatrix values="0.367322 0.860646 -0.227968 0 0  0.280085 0.672501 0.047413 0 0  -0.01182 0.04294 0.968881 0 0  0 0 0 1 0"/></filter>
+<filter id="sim-protan" x="0" y="0" width="100%" height="100%"><feColorMatrix values="0.152286 1.052583 -0.204868 0 0  0.114503 0.786281 0.099216 0 0  -0.003882 -0.048116 1.051998 0 0  0 0 0 1 0"/></filter>
+</svg>
+<main class="layout-column">
+<header data-width="available">
+<h1>Code review colors that don’t rely on red and green</h1>
+<p class="lede" id="lede">A colleague can’t tell red from green, and the code review tool marks removed and added code with exactly those two. Change the settings until Proposed reads clearly through their eyes, then send them. I’ll turn them into exact color values for the tool, in light and dark.</p>
+</header>
+
+<lf-playground id="diff-colors" label="How should the review tool mark removed and added code?" controls="rail" data-width="available">
+<form id="choices">
+<fieldset>
+<button type="button" id="preset-existing" commandfor="diff-colors" command="--set" value="colors=red-green&amp;strength=20&amp;signs=hide&amp;extent=lines">Existing</button>
+<button type="button" id="preset-safe" commandfor="diff-colors" command="--set" value="colors=orange-blue&amp;strength=30&amp;signs=show&amp;extent=lines"><span class="lf-recommended">Orange, blue and signs</span> <small>My suggestion</small></button>
+</fieldset>
+<fieldset>
+<fieldset id="colors"><legend>Colors, removed and added</legend>
+<label id="colors-red-green"><input type="radio" name="colors" value="red-green" checked> <span class="sw" aria-hidden="true"><i class="d"></i><i class="a"></i></span> Red and green <small>Nearly one tint to your colleague</small></label>
+<label id="colors-red-blue"><input type="radio" name="colors" value="red-blue"> <span class="sw" aria-hidden="true"><i class="d"></i><i class="a"></i></span> Red and blue <small>Keeps red, but weakest if red is unseen</small></label>
+<label id="colors-orange-blue"><input type="radio" name="colors" value="orange-blue"> <span class="sw" aria-hidden="true"><i class="d"></i><i class="a"></i></span> Orange and blue <small>As far apart for them as for you</small></label>
+<label id="colors-yellow-purple"><input type="radio" name="colors" value="yellow-purple"> <span class="sw" aria-hidden="true"><i class="d"></i><i class="a"></i></span> Yellow and purple <small>Widest gap, but yellow can look like a note</small></label>
+</fieldset>
+<label id="strength-field" for="strength">Strength, <output for="strength">20</output>%
+<input type="range" id="strength" name="strength" min="10" max="50" step="5" value="20"></label>
+<fieldset id="signs"><legend>Plus and minus signs</legend>
+<label id="signs-hide"><input type="radio" name="signs" value="hide" checked> Hidden <small>Only color tells removed from added</small></label>
+<label id="signs-show"><input type="radio" name="signs" value="show"> Shown <small>Readable even with no color at all</small></label>
+</fieldset>
+<fieldset id="extent"><legend>What gets colored</legend>
+<label id="extent-lines"><input type="radio" name="extent" value="lines" checked> <span class="eg" aria-hidden="true">due <b>soon</b></span> Whole lines <small>Easy to spot, but you hunt for the edit</small></label>
+<label id="extent-words"><input type="radio" name="extent" value="words"> <span class="eg" aria-hidden="true">due <b>soon</b></span> Changed words <small>Shows the exact edit, with less color</small></label>
+</fieldset>
+</fieldset>
+<footer><button>Send these settings</button><button type="reset">Reset</button></footer>
+</form>
+<form id="view">
+<fieldset>
+<fieldset id="eyes"><legend>Seen by</legend>
+<label id="eyes-full"><input type="radio" name="eyes" value="full" checked> Full color vision</label>
+<label id="eyes-deutan"><input type="radio" name="eyes" value="deutan"> Can’t see green</label>
+<label id="eyes-protan"><input type="radio" name="eyes" value="protan"> Can’t see red</label>
+</fieldset>
+<fieldset id="theme"><legend>Theme</legend>
+<label id="theme-light"><input type="radio" name="theme" value="light" checked> Light</label>
+<label id="theme-dark"><input type="radio" name="theme" value="dark"> Dark</label>
+</fieldset>
+</fieldset>
+</form>
+<div class="frame"><div class="pair" id="pair">
+<figure id="existing" style="--lf-playground-field-colors:red-green;--lf-playground-field-strength:20;--lf-playground-field-signs:hide;--lf-playground-field-extent:lines">
+<figcaption><strong>Existing</strong></figcaption>
+<div class="code" id="existing-code"><div class="file">reminders.js</div><div class="row same" id="existing-same-1"><span class="n">1</span><span class="s"></span><code class="t">export function reminderFor(loan, today) {</code></div>
+<div class="row same" id="existing-same-2"><span class="n">2</span><span class="s"></span><code class="t">  const days = daysUntil(loan.due, today);</code></div>
+<div class="row del" id="existing-del-3"><span class="n">3</span><span class="s">−</span><code class="t">  if (days &gt; <span class="w">3</span>) return null;</code></div>
+<div class="row add" id="existing-add-3"><span class="n">3</span><span class="s">+</span><code class="t">  if (days &gt; <span class="w">5</span>) return null;</code></div>
+<div class="row same" id="existing-same-4"><span class="n">4</span><span class="s"></span><code class="t">  return {</code></div>
+<div class="row same" id="existing-same-5"><span class="n">5</span><span class="s"></span><code class="t">    to: loan.member.email,</code></div>
+<div class="row del" id="existing-del-6"><span class="n">6</span><span class="s">−</span><code class="t">    <span class="w">cc: loan.branch.email,</span></code></div>
+<div class="row del" id="existing-del-7"><span class="n">7</span><span class="s">−</span><code class="t">    subject: <span class="w">"Book due soon"</span>,</code></div>
+<div class="row del" id="existing-del-8"><span class="n">8</span><span class="s">−</span><code class="t">    tone: <span class="w">"firm"</span>,</code></div>
+<div class="row add" id="existing-add-6"><span class="n">6</span><span class="s">+</span><code class="t">    subject: <span class="w">`${loan.title} is due soon`</span>,</code></div>
+<div class="row add" id="existing-add-7"><span class="n">7</span><span class="s">+</span><code class="t">    tone: <span class="w">days &lt; 0 ? "firm" : "gentle"</span>,</code></div>
+<div class="row add" id="existing-add-8"><span class="n">8</span><span class="s">+</span><code class="t">    <span class="w">canRenew: loan.renewals &lt; 2,</span></code></div>
+<div class="row same" id="existing-same-9"><span class="n">9</span><span class="s"></span><code class="t">  };</code></div>
+<div class="row same" id="existing-same-10"><span class="n">10</span><span class="s"></span><code class="t">}</code></div>
+<div class="row same" id="existing-same-11"><span class="n">11</span><span class="s"></span><code class="t"></code></div>
+<div class="row same" id="existing-same-12"><span class="n">12</span><span class="s"></span><code class="t">function daysUntil(due, today) {</code></div>
+<div class="row del" id="existing-del-13"><span class="n">13</span><span class="s">−</span><code class="t">  <span class="w">console.log(due, today);</span></code></div>
+<div class="row same" id="existing-same-13"><span class="n">13</span><span class="s"></span><code class="t">  const ms = due - today;</code></div>
+<div class="row add" id="existing-add-14"><span class="n">14</span><span class="s">+</span><code class="t">  <span class="w">if (Number.isNaN(ms)) return 0;</span></code></div>
+<div class="row same" id="existing-same-15"><span class="n">15</span><span class="s"></span><code class="t">  return Math.ceil(ms / DAY);</code></div>
+<div class="row same" id="existing-same-16"><span class="n">16</span><span class="s"></span><code class="t">}</code></div></div>
+</figure>
+<figure id="proposed">
+<figcaption><strong>Proposed</strong></figcaption>
+<div class="code" id="proposed-code"><div class="file">reminders.js</div><div class="row same" id="proposed-same-1"><span class="n">1</span><span class="s"></span><code class="t">export function reminderFor(loan, today) {</code></div>
+<div class="row same" id="proposed-same-2"><span class="n">2</span><span class="s"></span><code class="t">  const days = daysUntil(loan.due, today);</code></div>
+<div class="row del" id="proposed-del-3"><span class="n">3</span><span class="s">−</span><code class="t">  if (days &gt; <span class="w">3</span>) return null;</code></div>
+<div class="row add" id="proposed-add-3"><span class="n">3</span><span class="s">+</span><code class="t">  if (days &gt; <span class="w">5</span>) return null;</code></div>
+<div class="row same" id="proposed-same-4"><span class="n">4</span><span class="s"></span><code class="t">  return {</code></div>
+<div class="row same" id="proposed-same-5"><span class="n">5</span><span class="s"></span><code class="t">    to: loan.member.email,</code></div>
+<div class="row del" id="proposed-del-6"><span class="n">6</span><span class="s">−</span><code class="t">    <span class="w">cc: loan.branch.email,</span></code></div>
+<div class="row del" id="proposed-del-7"><span class="n">7</span><span class="s">−</span><code class="t">    subject: <span class="w">"Book due soon"</span>,</code></div>
+<div class="row del" id="proposed-del-8"><span class="n">8</span><span class="s">−</span><code class="t">    tone: <span class="w">"firm"</span>,</code></div>
+<div class="row add" id="proposed-add-6"><span class="n">6</span><span class="s">+</span><code class="t">    subject: <span class="w">`${loan.title} is due soon`</span>,</code></div>
+<div class="row add" id="proposed-add-7"><span class="n">7</span><span class="s">+</span><code class="t">    tone: <span class="w">days &lt; 0 ? "firm" : "gentle"</span>,</code></div>
+<div class="row add" id="proposed-add-8"><span class="n">8</span><span class="s">+</span><code class="t">    <span class="w">canRenew: loan.renewals &lt; 2,</span></code></div>
+<div class="row same" id="proposed-same-9"><span class="n">9</span><span class="s"></span><code class="t">  };</code></div>
+<div class="row same" id="proposed-same-10"><span class="n">10</span><span class="s"></span><code class="t">}</code></div>
+<div class="row same" id="proposed-same-11"><span class="n">11</span><span class="s"></span><code class="t"></code></div>
+<div class="row same" id="proposed-same-12"><span class="n">12</span><span class="s"></span><code class="t">function daysUntil(due, today) {</code></div>
+<div class="row del" id="proposed-del-13"><span class="n">13</span><span class="s">−</span><code class="t">  <span class="w">console.log(due, today);</span></code></div>
+<div class="row same" id="proposed-same-13"><span class="n">13</span><span class="s"></span><code class="t">  const ms = due - today;</code></div>
+<div class="row add" id="proposed-add-14"><span class="n">14</span><span class="s">+</span><code class="t">  <span class="w">if (Number.isNaN(ms)) return 0;</span></code></div>
+<div class="row same" id="proposed-same-15"><span class="n">15</span><span class="s"></span><code class="t">  return Math.ceil(ms / DAY);</code></div>
+<div class="row same" id="proposed-same-16"><span class="n">16</span><span class="s"></span><code class="t">}</code></div></div>
+</figure>
+</div></div>
+</lf-playground>
+
+<section id="notes">
+<h2>Behind this page</h2>
+<ul>
+<li id="note-suggestion"><strong>Why I suggest orange, blue and signs.</strong> Orange and blue stay about as far apart in both simulations as they do for you, where red and green at 20% nearly merge. The signs still work if color fails altogether.</li>
+<li id="note-existing"><strong>Existing is my guess.</strong> I haven’t seen your tool. I assumed a typical red and green at 20%, whole lines, and no signs. Tell me if it differs.</li>
+<li id="note-eyes"><strong>“Can’t see green” and “Can’t see red” are simulations</strong> of the two complete forms of red-green color blindness. Many people have a milder form, so let your colleague look at Proposed with “Full color vision” selected before you settle.</li>
+<li id="note-change"><strong>The change is made up:</strong> a library’s due-date reminders. It includes one line removed on its own and one added on its own (13 and 14), where no neighboring line hints at which is which.</li>
+</ul>
+</section>
+</main>
+</body>
+</html>

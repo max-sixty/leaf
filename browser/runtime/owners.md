@@ -223,7 +223,7 @@ where a package answers with the browser's own call instead.
 | The draft a widget's verb keeps the user's words in                                                        | `records/drafts.js` `widgetDraft`                                                         |
 | Which of an action's detail fields holds the words the user wrote                                          | `state/registry-contract.js` `declaredWords`                                              |
 | A draft as every view of it reads it: its words, whether this tab is sending them                          | `records/drafts.js` `draftAtom`                                                           |
-| Which message drafts hold words or a drawing, for every view of drafts                                     | `records/draft-editors.js` `draftsAtom`                                                    |
+| Which message drafts hold words or a drawing, for every view of drafts                                     | `records/draft-editors.js` `draftsAtom`                                                   |
 | The box on screen showing a draft, and the listed drafts none shows (put away)                             | `records/draft-editors.js` `shownIn`, `putAwayDraftsAtom`                                 |
 | The draft a text field holds, which an error about that draft covers                                       | `records/draft-editors.js` `draftIn`                                                      |
 | Which questions a region of the page holds                                                                 | `records/work/place.js` `readWork`                                                        |

@@ -81,7 +81,6 @@ export interface StateHomeService {
   readonly accessLockPath: string;
   readonly antigravityDir: string;
   readonly antigravityEndpointPath: (pid: number) => string;
-  readonly bridgeDir: string;
   /** How the path of each file kept for the session begins. */
   readonly sessionFiles: (sessionId: string) => string;
   readonly sessionFile: (sessionId: string, suffix: string) => string;
@@ -95,7 +94,6 @@ export interface StateHomeService {
   readonly claimPath: (canonicalPageDir: string) => string;
   readonly deliveryPath: (deliveryId: string) => string;
   readonly pageListingPath: (canonicalPageDir: string) => string;
-  readonly bridgePath: (bridgeKey: string, suffix: string) => string;
   readonly pageFiles: (kind: string, name: string, canonicalPageDir: string) => string;
 }
 
@@ -133,7 +131,6 @@ export class StateHome extends Context.Service<StateHome, StateHomeService>()(
       const accessPath = pathService.join(root, "access.json");
       const accessLockPath = pathService.join(root, "access.lock");
       const antigravityDir = pathService.join(root, "antigravity");
-      const bridgeDir = pathService.join(root, "bridge");
 
       const sessionFiles = (sessionId: string): string =>
         pathService.join(sessionsDir, sessionKey(sessionId));
@@ -153,7 +150,6 @@ export class StateHome extends Context.Service<StateHome, StateHomeService>()(
         antigravityDir,
         antigravityEndpointPath: (pid) =>
           pathService.join(antigravityDir, `${pid}.json`),
-        bridgeDir,
         sessionFiles,
         sessionFile,
         sessionLockPath: (sessionId) => sessionFile(sessionId, "delivery.lock"),
@@ -174,8 +170,6 @@ export class StateHome extends Context.Service<StateHome, StateHomeService>()(
             pageListingsDir,
             `${pageKeyOfCanonical(canonicalPageDir)}.json`,
           ),
-        bridgePath: (bridgeKey, suffix) =>
-          pathService.join(bridgeDir, `${bridgeKey}.${suffix}`),
         pageFiles: (kind, name, canonicalPageDir) =>
           pathService.join(
             root,

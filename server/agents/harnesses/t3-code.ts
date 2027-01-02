@@ -64,7 +64,6 @@ export const T3_CODE_SPEC: HarnessSpec = {
   stopContinues: false,
   hookContextBytes: null,
   inference: "t3-code",
-  sandboxBridge: false,
 };
 
 const ACTIVE_RUN_STATUSES = new Set([

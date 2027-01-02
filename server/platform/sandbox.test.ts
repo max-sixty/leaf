@@ -52,7 +52,11 @@ describe("platform/sandbox", () => {
         );
         assert.isDefined(claude);
         assert.include(claude!, "EPERM: operation not permitted");
-        assert.include(claude!, "(SANDBOX_RUNTIME=1), so rerun it outside the sandbox");
+        assert.include(
+          claude!,
+          "(SANDBOX_RUNTIME=1), so Claude Code must run it outside",
+        );
+        assert.include(claude!, "`/sandbox exclude leaf *`");
         assert.include(claude!, "skills/leaf/references/harnesses.md");
 
         // Codex sandbox on EROFS
@@ -237,7 +241,7 @@ describe("platform/sandbox", () => {
         assert.include(parsed.error, "EPERM: operation not permitted");
         assert.include(
           parsed.error,
-          "(SANDBOX_RUNTIME=1), so rerun it outside the sandbox",
+          "(SANDBOX_RUNTIME=1), so Claude Code must run it outside",
         );
         assert.strictEqual(stderr.length, 1);
         assert.include(stderr[0]!, "leaf: EPERM: operation not permitted");

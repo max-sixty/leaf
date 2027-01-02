@@ -837,7 +837,7 @@ describe("commands/package (CLI end-to-end, resultCommand help, passthrough, sta
         assert.include(claudeJson.error, "EPERM");
         assert.include(
           claudeJson.error,
-          "(SANDBOX_RUNTIME=1), so rerun it outside the sandbox",
+          "(SANDBOX_RUNTIME=1), so Claude Code must run it outside",
         );
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );

@@ -297,7 +297,7 @@ export const stdoutStderrApart: Effect.Effect<boolean> = Effect.sync(() => {
   }
 });
 
-export const stdinIsPipeOrFile: Effect.Effect<boolean> = Effect.sync(() => {
+const stdinIsPipeOrFile: Effect.Effect<boolean> = Effect.sync(() => {
   try {
     const st = fs.fstatSync(0);
     return st.isFIFO() || st.isFile();

@@ -71,7 +71,6 @@ export const ANTIGRAVITY_SPEC: HarnessSpec = {
   stopContinues: true,
   hookContextBytes: 48_000,
   inference: "antigravity",
-  sandboxBridge: false,
 };
 
 const AntigravityNotFoundSchema = Schema.Struct({

@@ -14,7 +14,7 @@ a session"). So run the journey on the harness a change touches:
   `hooks/hooks.json` or `hooks/claude-code.ts`, or in `server/agents/`, to
   `harnesses/claude-code.ts`, `hooks.ts`, `hook-transport.ts`, the watch between turns
   (`watch.ts`), what wakes it (`wakeInputs` in `delivery.ts`), `forks.ts` or
-  `instructions.ts`. Add `--sandbox` after a change to `bridge.ts`, the "Sandboxes"
+  `instructions.ts`. Add `--sandbox` after a change to the "Sandboxes"
   settings in `skills/leaf/references/harnesses.md`, or what a `leaf` command needs from
   outside its page directory.
 - `codex` (`dev/ts/commands/_journey/codex.ts`): after a change in `server/agents/` to

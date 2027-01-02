@@ -1,6 +1,6 @@
 /**
  * Canonical Effect `Schema` types and unversioned record definitions for
- * sessions, claims, deliveries, completions, and the sandbox bridge.
+ * sessions, claims, deliveries, and completions.
  *
  * State-home records (`SESSION_LIFECYCLE`, `PAGE_CLAIM`, `SESSION_CHANGES`,
  * `DELIVERY`, `COMPLETION`, `ANTIGRAVITY_ENDPOINT`) and per-session operational
@@ -264,15 +264,6 @@ const LiveTurnSchema = Schema.Struct({
   cut: Schema.optionalKey(Schema.Literal(true)),
 });
 export type LiveTurn = typeof LiveTurnSchema.Type;
-
-const BridgeSessionRecordSchema = Schema.Struct({
-  pid: Schema.Int,
-});
-
-export const BRIDGE_SESSION = defineRecord({
-  kind: "bridge-session",
-  schema: BridgeSessionRecordSchema,
-});
 
 const DeliveryEventRefSchema = Schema.Struct({
   id: Schema.NonEmptyString,

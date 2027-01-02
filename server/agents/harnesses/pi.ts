@@ -22,7 +22,6 @@ export const PI_SPEC: HarnessSpec = {
   stopContinues: true,
   hookContextBytes: null,
   inference: "pi-completion",
-  sandboxBridge: false,
 };
 
 export const makePiRuntime = (proc: ProcessInfo["Service"]): HarnessRuntime => {

@@ -82,7 +82,6 @@ export const CODEX_SPEC: HarnessSpec = {
   stopContinues: true,
   hookContextBytes: 10_000,
   inference: "app-server",
-  sandboxBridge: false,
 };
 
 const CodexIndexLineSchema = Schema.fromJsonString(

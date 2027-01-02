@@ -86,15 +86,21 @@ These settings are the user's to make. When a sandbox blocks `leaf`, tell the us
 settings below would let it run in your harness, and what each allows; don't edit these
 files yourself.
 
-**Claude Code:** Leaf's hooks module bridges sandboxed `leaf` commands over loopback, and
-Claude Code asks once a session whether to allow that connection. To allow it without
-asking, the user can add `127.0.0.1` to `~/.claude/settings.json`. Every sandboxed command
-can then reach any loopback server, and through Leaf's bridge run `leaf` commands with the
-user's access.
+**Claude Code:** The user types `/sandbox exclude leaf *` in Claude Code, once in each
+project, and it applies at once. To cover every project, they can add this to
+`~/.claude/settings.json` instead. Each `leaf` command then runs outside the sandbox with
+the user's access, under Claude Code's usual permissions.
 
 ```json
-{ "sandbox": { "network": { "allowedDomains": ["127.0.0.1"] } } }
+{ "sandbox": { "excludedCommands": ["leaf *"] } }
 ```
+
+Claude Code takes a Bash call out of the sandbox only where every command in it is `leaf`,
+called by that name. A `cd`, pipe, file redirect, heredoc, `$(…)`, loop, variable, full
+path or other command beside it keeps the whole call in the sandbox. So run `leaf` as a
+call of its own, give it absolute paths, and pass anything longer than a few plain words
+with `--file`, from a file you wrote with the Write tool: the shell runs what stands in
+backticks inside a double-quoted `--text`.
 
 **Codex:** Leaf's plugin runs a `leaf` MCP server outside the sandbox, and you run `leaf`
 commands through its `run` tool with the user's access. To approve the tool without asking,

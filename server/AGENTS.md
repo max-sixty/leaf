@@ -24,7 +24,7 @@ built with Effect v4 (pinned in `package.json`) on Bun.
   renewing it, checking and exporting it.
 - `agents/`: Codex stdio MCP server (`leaf mcp`), unified session lifecycle/state,
   flat claims, harness runtimes, presence, delivery, turn-end checks, wake, threads,
-  inference adapters, and the HTTP/NDJSON sandbox bridge.
+  and inference adapters.
 - `render/`: the Playwright browser render check, page-code gate,
   screenshots, widget quality, drawing-comment pictures, and on-demand visual reads
   (wired into `page check`, `page try`, `package check --render`, `page render-drawing`,

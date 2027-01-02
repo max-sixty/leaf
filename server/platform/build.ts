@@ -15,8 +15,7 @@
  * `build.ts executable` instead writes one program that holds Bun and Leaf's server over
  * that copy's `bin/leaf`, and the copy then runs with no Bun installed. CI compiles and
  * tries it each night; no user gets it yet. It lacks what `bin/leaf` does besides starting
- * Leaf, such as passing a sandboxed command to the bridge, and `leaf package run` can't
- * run a package's TypeScript.
+ * Leaf, and `leaf package run` can't run a package's TypeScript.
  */
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -106,7 +105,7 @@ if (cached !== undefined) dropReplacedCopies();
  * marks a replaced copy (`.orphaned_at`) and keeps it for 14 days, at about 70 MB a copy.
  * It marks a copy it is still installing too, and that one has no `.in_use/` yet, where
  * each Claude Code process that loads a copy holds a lease (`.in_use/<pid>`). A page
- * server or bridge can outlive that lease, and its arguments name its copy.
+ * server can outlive that lease, and its arguments name its copy.
  *
  * Claude Code documents none of this. The session that started this build should hold a
  * lease on this copy, so where none does, leases can't be trusted and nothing is deleted.

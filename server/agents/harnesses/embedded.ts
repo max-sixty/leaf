@@ -20,7 +20,6 @@ export const EMBEDDED_SPEC: HarnessSpec = {
   endsWithTurn: true,
   hookContextBytes: null,
   inference: null,
-  sandboxBridge: false,
 };
 
 const embeddedFromClaim = (

@@ -229,7 +229,7 @@ export const toRefusalJson = (refusal: RefusedError): RefusalJson => ({
 });
 
 /**
- * Env variable set by a relaying parent (bridge or MCP tool) to `"1"` or `"0"`:
+ * Env variable set by a relaying parent (the MCP tool) to `"1"` or `"0"`:
  * whether the caller's stderr goes somewhere its stdout doesn't.
  */
 export const STDERR_APART_ENV = "LEAF_STDERR_APART";

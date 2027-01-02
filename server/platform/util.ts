@@ -84,7 +84,7 @@ export const isLoopbackIp = (host: string): boolean => {
     : false;
 };
 
-/** Constant-time UTF-8 string comparison for bearer/bridge/key verification. */
+/** Constant-time UTF-8 string comparison for bearer/key verification. */
 export const timingSafeEqualString = (left: string, right: string): boolean => {
   const leftBuf = textEncoder.encode(left);
   const rightBuf = textEncoder.encode(right);

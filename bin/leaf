@@ -115,10 +115,6 @@ mcp | --root)
     run_bun "$@"
     ;;
 esac
-if [ -n "${SANDBOX_RUNTIME:-}" ]; then
-    unset NO_PROXY no_proxy
-    run_bun _bridge-run "$@"
-fi
 case "$*" in
 "hook "*" --pages" | session-end) ;;
 "hook "*) [ -d "${XDG_STATE_HOME:-$HOME/.local/state}/leaf" ] || exit 0 ;;

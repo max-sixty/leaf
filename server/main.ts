@@ -37,36 +37,6 @@ const main = async () => {
         Effect.provide(BunServices.layer),
       ),
     );
-  } else if (first === "_bridge-run" || first === "_bridge-serve") {
-    const [
-      { BunServices },
-      { Cause, Effect, Layer, References },
-      { runBridgeClient, runBridgeServe },
-      { LiveBridgeLayer },
-      { runMain },
-    ] = await Promise.all([
-      import("@effect/platform-bun"),
-      import("effect"),
-      import("./agents/bridge"),
-      import("./agents/live-layer"),
-      import("./platform/run-main"),
-    ]);
-
-    const args = rawArgs.slice(1);
-    runMain(
-      Effect.gen(function* () {
-        if (first === "_bridge-serve") return yield* runBridgeServe(args);
-        const exitCode = yield* runBridgeClient(args);
-        if (exitCode !== 0) process.exitCode = exitCode;
-      }).pipe(
-        Effect.tapCause((cause) =>
-          Cause.hasInterruptsOnly(cause) ? Effect.void : Effect.logError(cause),
-        ),
-        Effect.provideService(References.LogToStderr, true),
-        Effect.provide(LiveBridgeLayer.pipe(Layer.provideMerge(BunServices.layer))),
-      ),
-      { disableErrorReporting: true },
-    );
   } else {
     const [{ leafCli }, { runLeafCliMain }] = await Promise.all([
       import("./commands/leaf"),

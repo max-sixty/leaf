@@ -47,7 +47,6 @@ import { type PayloadProvenance, installProvenance } from "../source/layer";
 import { RevisionCache } from "../source/revisions";
 import { canonicalPath, EVENTS_FILE, KERNEL_PROTOCOL } from "../storage/files";
 import { StateHome } from "../storage/state-home";
-import { SandboxBridge } from "./bridge";
 import { Claims, type ClaimsService } from "./claims";
 import { Completions } from "./completions";
 import { Delivery, type DeliveryService } from "./delivery";
@@ -240,7 +239,7 @@ export const makeAgentTestLayer = (env: TestEnv, opts: AgentTestLayerOptions = {
       ).pipe(Layer.provide(Claims.layer))
     : Claims.layer;
 
-  const claimsEtc = Layer.mergeAll(claims, SandboxBridge.layer, Completions.layer).pipe(
+  const claimsEtc = Layer.mergeAll(claims, Completions.layer).pipe(
     Layer.provideMerge(harnesses),
   );
 

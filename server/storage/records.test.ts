@@ -95,8 +95,6 @@ describe("storage/state-home and storage/records", () => {
             home.antigravityEndpointPath(4242),
             pathService.join(expectedRoot, "antigravity", "4242.json"),
           );
-          assert.strictEqual(home.bridgeDir, pathService.join(expectedRoot, "bridge"));
-
           assert.strictEqual(
             home.sessionFile("sess-1", "lifecycle"),
             pathService.join(expectedRoot, "sessions", `${sKey}.lifecycle`),
@@ -124,10 +122,6 @@ describe("storage/state-home and storage/records", () => {
           assert.strictEqual(
             home.pageListingPath(canonical),
             pathService.join(expectedRoot, "page-listings", `${key}.json`),
-          );
-          assert.strictEqual(
-            home.bridgePath("abcd", "json"),
-            pathService.join(expectedRoot, "bridge", "abcd.json"),
           );
 
           // Loosening permissions is repaired when a fresh StateHome layer initializes.

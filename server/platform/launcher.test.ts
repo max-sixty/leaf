@@ -1,7 +1,7 @@
 /**
  * Launcher (`bin/leaf`) contract tests: missing-project refusal, native Windows
  * refusal, Bun discovery/floor/shim/WSL/signal handling, no-Bun hook reporting,
- * state-home fast exit, sandbox `_bridge-run` routing, and `git archive HEAD`
+ * state-home fast exit, and `git archive HEAD`
  * install execution.
  */
 import { BunServices } from "@effect/platform-bun";
@@ -355,8 +355,7 @@ describe("platform/launcher (bin/leaf)", () => {
         );
       }
 
-      // 2. Every other command goes through `_bridge-run` in the sandbox, without the
-      //    proxy exemptions, and directly to Bun outside it.
+      // 2. Every other command runs directly on Bun too.
       for (const command of [
         "page events /tmp/demo --follow --after 3",
         "page inspect /tmp/demo --revision 1",
@@ -374,14 +373,6 @@ describe("platform/launcher (bin/leaf)", () => {
         "package check /tmp/kit --render",
       ]) {
         const args = command.split(" ");
-        assert.deepStrictEqual(
-          yield* bunSaw(args, {
-            SANDBOX_RUNTIME: "1",
-            NO_PROXY: "127.0.0.1",
-            no_proxy: "localhost",
-          }),
-          [unset, ...start, "_bridge-run", ...args],
-        );
         assert.deepStrictEqual(yield* bunSaw(args), [unset, ...start, ...args]);
       }
 

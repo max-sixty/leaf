@@ -550,18 +550,6 @@
                 <td>The agent checks a page, or finishes changing one</td>
                 <td>It has checked the layout, in seconds</td>
               </tr>
-              <tr id="process-bridge">
-                <th scope="row">
-                  Sandbox bridge, in Claude Code
-                  <a
-                    class="source"
-                    href="https://github.com/max-sixty/leaf/blob/main/server/agents/bridge.ts"
-                    >bridge.ts</a
-                  >
-                </th>
-                <td>The agent runs a <code>leaf</code> command</td>
-                <td>Every Claude Code that used it has closed</td>
-              </tr>
               <tr id="process-mcp">
                 <th scope="row">
                   Tool server, in Codex
@@ -590,20 +578,20 @@
           </table>
         </div>
         <p id="machine-lifetime">
-          The bridge and the tool server run the agent’s <code>leaf</code> commands
-          outside its sandbox. Closing the browser tab ends none of these. A chat in the
-          Claude, Codex or Antigravity app keeps its page’s server until you archive or
-          delete the chat, and in the first two even after you quit the app. A Claude
-          Code background job keeps it until you delete the job. When you quit Claude
-          Code in a terminal, or Antigravity’s app, a page stays up while a tab has it
-          open and for an hour after. In a terminal, a Codex session ends about a minute
-          after you quit Codex.
+          The tool server runs the agent’s <code>leaf</code> commands outside its
+          sandbox. Closing the browser tab ends none of these. A chat in the Claude,
+          Codex or Antigravity app keeps its page’s server until you archive or delete
+          the chat, and in the first two even after you quit the app. A Claude Code
+          background job keeps it until you delete the job. When you quit Claude Code in
+          a terminal, or Antigravity’s app, a page stays up while a tab has it open and
+          for an hour after. In a terminal, a Codex session ends about a minute after
+          you quit Codex.
         </p>
         <details id="machine-more">
           <summary>Restarts, timings and the other commands Leaf runs</summary>
           <p id="machine-times">
-            A page’s server stops about ten seconds after its session ends, and the
-            bridge within 15 seconds. The agent can also serve a page with
+            A page’s server stops about ten seconds after its session ends. The agent
+            can also serve a page with
             <code>--lifetime persistent</code>, and that server runs until
             <code>leaf server stop</code>. If a page’s server is killed while its
             session is open, Leaf starts it again, in Antigravity at your next message.
@@ -658,10 +646,8 @@
             changes it. Over a network, the page and its key travel unencrypted. Leaf
             opens no public tunnel.
           </p>
-          <p id="access-bridge">
-            The sandbox bridge and Antigravity’s side panel also listen, on
-            <code>127.0.0.1</code>. The bridge runs a <code>leaf</code> command for a
-            request that carries the bridge’s own token.
+          <p id="access-panel">
+            Antigravity’s side panel also listens, on <code>127.0.0.1</code>.
           </p>
           <p id="access-grants">
             The agent can let a page edit a text file on your disk, with
@@ -770,7 +756,7 @@
                 </tr>
                 <tr>
                   <th scope="row">Before a <code>leaf</code> command</th>
-                  <td>Starts the sandbox bridge.</td>
+                  <td>In Claude Code, notes that a turn is under way.</td>
                 </tr>
                 <tr>
                   <th scope="row">Tool call, or model call in Antigravity</th>
@@ -1069,7 +1055,8 @@
         </div>
         <p id="harness-sandbox">
           If your agent sandboxes commands, it may ask your permission before running
-          Leaf’s commands outside the sandbox. Claude Code asks once a session.
+          Leaf’s commands outside the sandbox. In Claude Code, you type
+          <code>/sandbox exclude leaf *</code> once in each project.
           <a
             href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/harnesses.md#sandboxes"
             >Sandbox settings</a

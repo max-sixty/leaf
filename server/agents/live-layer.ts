@@ -16,7 +16,6 @@ import { PageServices } from "../serving/service-record";
 import { RevisionCache } from "../source/revisions";
 import { StateHome } from "../storage/state-home";
 import { tellAgent } from "./agent-queue";
-import { SandboxBridge } from "./bridge";
 import { Claims } from "./claims";
 import { Completions } from "./completions";
 import { Delivery } from "./delivery";
@@ -47,13 +46,9 @@ const BaseServicesLayer = Layer.mergeAll(
 
 export const HarnessLayer = Harnesses.layer.pipe(Layer.provideMerge(BaseServicesLayer));
 
-const ProxyBridgeLayer = SandboxBridge.layer.pipe(Layer.provide(BunHttpClient.layer));
-
-const ClaimsAndInfraLayer = Layer.mergeAll(
-  Claims.layer,
-  ProxyBridgeLayer,
-  Completions.layer,
-).pipe(Layer.provideMerge(HarnessLayer));
+const ClaimsAndInfraLayer = Layer.mergeAll(Claims.layer, Completions.layer).pipe(
+  Layer.provideMerge(HarnessLayer),
+);
 
 const PresenceAndInferenceLayer = Layer.mergeAll(
   Presence.layer,
@@ -80,14 +75,6 @@ const AdviceQueueLayer = Layer.effectDiscard(
     );
   }),
 );
-
-/**
- * What the sandbox bridge needs on either side: `_bridge-serve` outside Claude Code's
- * sandbox, and `_bridge-run` inside it. Provides default `BunHttpClient.layer` (proxy
- * enabled) specifically to `SandboxBridge` on top of the shared infra layer so
- * `HTTP_PROXY` reaches the host bridge once `bin/leaf` unsets `NO_PROXY`/`no_proxy`.
- */
-export const LiveBridgeLayer = ProxyBridgeLayer.pipe(Layer.provideMerge(InfraLayer));
 
 /**
  * Agent services + command advice queueing (without `ServingRuntime` or `ServerControl`).

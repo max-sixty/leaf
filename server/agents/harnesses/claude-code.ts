@@ -71,7 +71,6 @@ export const CLAUDE_CODE_SPEC: HarnessSpec = {
   stopContinues: false,
   hookContextBytes: 9_990,
   inference: "claude-completion",
-  sandboxBridge: true,
 };
 
 /** Extract the Claude Code `prompt_id` from a Leaf turn id (`prompt#N` -> `prompt`). */

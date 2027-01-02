@@ -1064,8 +1064,8 @@ export const register: Register = (on, options) => {
   });
 
   // A call whose text runs `leaf`, by name or by path, where a command starts: Leaf's
-  // PreToolUse hook, before the command, starts the bridge a sandboxed one needs, and
-  // where the session holds no page opens the turn a claim it makes joins (`server/agents/hooks.ts`).
+  // PreToolUse hook, before the command, opens the turn a claim it makes joins where the
+  // session holds no page (`server/agents/hooks.ts`).
   // That `leaf` ran, however it was spelled, `noticeLeaf` hears from `leaf`.
   on(
     "tool.call",

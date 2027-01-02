@@ -45,7 +45,6 @@ import {
 import type { LockedRecordError } from "../storage/records";
 import { StateHome } from "../storage/state-home";
 import { queuedAgentLines } from "./agent-queue";
-import { SandboxBridge } from "./bridge";
 import { Claims } from "./claims";
 import { Completions } from "./completions";
 import { Delivery, type DeliveryWriteError } from "./delivery";
@@ -161,7 +160,6 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
     | Harnesses
     | Claims
     | PageServices
-    | SandboxBridge
     | ServerControl
     | Presence
     | Delivery
@@ -199,7 +197,6 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
       const harnesses = yield* Harnesses;
       const claims = yield* Claims;
       const pageServices = yield* PageServices;
-      const sandboxBridge = yield* SandboxBridge;
       const presence = yield* Presence;
       const delivery = yield* Delivery;
       const wake = yield* Wake;
@@ -783,36 +780,6 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
 
         if (unclaimed && (options?.watch || options?.pages || options?.fork)) {
           return;
-        }
-
-        if (
-          !unclaimed &&
-          normalized.hook_event_name === "PreToolUse" &&
-          sid.length > 0
-        ) {
-          const hooked = yield* harnesses.fromHook(harnessName, sid);
-          if (harnesses.specFor(hooked.name).sandboxBridge) {
-            const pid = yield* harnesses.processPid(hooked);
-            if (pid !== undefined) {
-              yield* Effect.gen(function* () {
-                const needsStart = yield* sandboxBridge.ensureSession(
-                  hooked.name,
-                  hooked.session,
-                  pid,
-                );
-                if (needsStart) {
-                  yield* sandboxBridge.startDetachedServer(hooked.name);
-                }
-              }).pipe(
-                // Bridge startup on PreToolUse is opportunistic: startup races/timeouts
-                // must not block the tool call.
-                Effect.catchTag(
-                  ["StillStartingError", "DetachedStartError"],
-                  () => Effect.void,
-                ),
-              );
-            }
-          }
         }
 
         if (options?.pages) {

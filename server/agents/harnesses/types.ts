@@ -131,7 +131,6 @@ export interface HarnessSpec {
   readonly endsWithTurn?: true | undefined;
   readonly hookContextBytes: number | null;
   readonly inference: InferenceTransport | null;
-  readonly sandboxBridge: boolean;
 }
 
 export interface HarnessInstance {

@@ -77,8 +77,10 @@ export const sandboxRemedy: Effect.Effect<
     `allow the tool ("Sandboxes" in ${docsPath})`;
   const remedies: Readonly<Record<(typeof SANDBOX_ENV_VARS)[number], string>> = {
     SANDBOX_RUNTIME:
-      `rerun it outside the sandbox; "Sandboxes" in ${docsPath} says how leaf runs ` +
-      "from that sandbox without asking",
+      "Claude Code must run it outside. If the Bash call held anything besides one `leaf` " +
+      "command, such as a `cd`, pipe, file redirect, `$(…)`, variable, loop or heredoc, " +
+      "rerun `leaf` as a call of its own. If it held only `leaf`, ask the user to type " +
+      `\`/sandbox exclude leaf *\` in Claude Code, then rerun it ("Sandboxes" in ${docsPath})`,
     CODEX_SANDBOX: codexRemedy,
     CODEX_SANDBOX_NETWORK_DISABLED: codexRemedy,
   };

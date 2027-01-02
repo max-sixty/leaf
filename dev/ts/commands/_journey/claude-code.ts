@@ -1055,7 +1055,7 @@ export const answeringClaudeCode = Effect.fn("journey.claudeCode.answering")(fun
           sandbox: {
             enabled: true,
             failIfUnavailable: true,
-            network: { allowedDomains: ["127.0.0.1"] },
+            excludedCommands: ["leaf *"],
           },
         }
       : {}),

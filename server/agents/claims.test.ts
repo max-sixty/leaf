@@ -292,7 +292,6 @@ describe("agents/claims", () => {
             accessLockPath: "/state/leaf/access.lock",
             antigravityDir: "/state/leaf/antigravity",
             antigravityEndpointPath: (pid) => `/state/leaf/antigravity/${pid}.json`,
-            bridgeDir: "/state/leaf/bridge",
             sessionFiles: (sid) => `/state/leaf/sessions/${sid}`,
             sessionFile: (sid, s) => `/state/leaf/sessions/${sid}.${s}`,
             sessionLockPath: (sid) => `/state/leaf/sessions/${sid}.delivery.lock`,
@@ -306,7 +305,6 @@ describe("agents/claims", () => {
             claimPath: (p) => `/state/leaf/claims/${p}.json`,
             deliveryPath: (id) => `/state/leaf/deliveries/${id}.json`,
             pageListingPath: (p) => `/state/leaf/page-listings/${p}.json`,
-            bridgePath: (k, s) => `/state/leaf/bridge/${k}.${s}`,
             pageFiles: (kind, name, p) =>
               `/state/leaf/${kind}/${name}-${p.slice(0, 12)}`,
           }),

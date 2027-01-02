@@ -51,6 +51,12 @@ export const ServerStartResultSchema = Schema.Struct({
   source_error: Schema.optionalKey(Schema.NullOr(Schema.String)),
 });
 
+export const ServerRunLineSchema = Schema.Struct({
+  url: Schema.NonEmptyString,
+  lifetime: Schema.String,
+  stop: Schema.optionalKey(Schema.String),
+});
+
 const ServerStopResultSchema = Schema.Struct({
   stopped: Schema.Boolean,
 });
@@ -179,7 +185,7 @@ const serverRunCommand = Command.make(
             port: portVal,
             watchCaller: true,
           });
-          const line = {
+          const line: typeof ServerRunLineSchema.Type = {
             url: handle.url,
             lifetime: "temporary",
             stop: `kill ${process.pid}`,

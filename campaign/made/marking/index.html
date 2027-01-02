@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Chemistry test marking</title>
+<meta name="description" content="Try marking rules and grade boundaries for the end-of-year chemistry test on 24 invented pupils, and see who changes grade.">
+<link rel="stylesheet" href="/page/styles.css">
+<script type="module" src="/page/app.js"></script>
+</head>
+<body>
+<main>
+<header id="top">
+  <h1>Marking the end-of-year chemistry test</h1>
+  <p>Change the rules and see who changes grade. The test and its 24 pupils are invented: 16 multiple-choice questions at 1 mark and 6 calculations at 4 marks, 40 in all. Send me the scheme you settle on and I’ll write it up.</p>
+</header>
+
+<lf-playground id="scheme" label="Which marking scheme should I write up?">
+  <form id="scheme-form">
+    <div id="bar">
+      <p id="headline" role="status"></p>
+      <div class="actions"><button type="reset" class="quiet">Reset</button><button class="send">Send this scheme</button></div>
+    </div>
+
+    <div id="rules">
+      <fieldset id="method">
+        <legend>Right method, wrong number <span>marks out of 4, per calculation</span></legend>
+        <div class="seg">
+          <label id="method-0"><input type="radio" name="method-marks" value="0"><b>0</b><i data-opt="method:0"></i></label>
+          <label id="method-1"><input type="radio" name="method-marks" value="1"><b>1</b><i data-opt="method:1"></i></label>
+          <label id="method-2"><input type="radio" name="method-marks" value="2" checked><b>2</b><i data-opt="method:2"></i></label>
+          <label id="method-3"><input type="radio" name="method-marks" value="3"><b>3</b><i data-opt="method:3"></i></label>
+        </div>
+      </fieldset>
+      <fieldset id="guess">
+        <legend>Wrong multiple-choice answer <span>marks lost; a blank loses none</span></legend>
+        <div class="seg">
+          <label id="guess-none"><input type="radio" name="wrong-choice" value="none" checked><b>0</b><i data-opt="guess:none"></i></label>
+          <label id="guess-quarter"><input type="radio" name="wrong-choice" value="quarter"><b>−¼</b><i data-opt="guess:quarter"></i></label>
+          <label id="guess-third"><input type="radio" name="wrong-choice" value="third"><b>−⅓</b><i data-opt="guess:third"></i></label>
+          <label id="guess-half"><input type="radio" name="wrong-choice" value="half"><b>−½</b><i data-opt="guess:half"></i></label>
+          <label id="guess-one"><input type="radio" name="wrong-choice" value="one"><b>−1</b><i data-opt="guess:one"></i></label>
+        </div>
+      </fieldset>
+      <p class="note">Under each choice: how many pupils would change grade if you picked it.</p>
+    </div>
+
+    <section id="boundaries">
+      <h2>Grade boundaries <span>drag a handle, or use the arrow keys, to set the lowest mark for a grade</span></h2>
+      <div id="plot">
+        <div id="bands"></div>
+        <div id="tokens"></div>
+        <div id="axis"></div>
+        <div id="handles">
+          <input type="range" name="boundary-d" id="boundary-d" aria-label="Lowest mark for a D" min="0" max="40" value="14">
+          <input type="range" name="boundary-c" id="boundary-c" aria-label="Lowest mark for a C" min="0" max="40" value="20">
+          <input type="range" name="boundary-b" id="boundary-b" aria-label="Lowest mark for a B" min="0" max="40" value="26">
+          <input type="range" name="boundary-a" id="boundary-a" aria-label="Lowest mark for an A" min="0" max="40" value="32">
+          <div id="flags" aria-hidden="true"></div>
+        </div>
+      </div>
+      <p class="key"><span class="pair"><span class="dot up"></span>grade went up</span><span class="pair"><span class="dot down"></span>went down</span><span class="pair"><span class="dot"></span>same grade</span><span class="pair"><span class="dash"></span>boundary before</span></p>
+    </section>
+
+    <div id="compare-line">
+      <p id="before-words"></p>
+      <button type="button" id="pin" class="quiet">Use the current settings as “before”</button>
+      <button type="button" id="unpin" class="quiet" hidden>Compare with the first scheme again</button>
+    </div>
+
+    <div id="results">
+      <section id="counts">
+        <h2>Pupils at each grade</h2>
+        <table><thead><tr><th>Grade</th><th>Before</th><th>Now</th><th>Change</th></tr></thead><tbody id="counts-body"></tbody></table>
+      </section>
+      <section id="ups"><h2>Up a grade or more</h2><div id="ups-list"></div></section>
+      <section id="downs"><h2>Down a grade or more</h2><div id="downs-list"></div></section>
+    </div>
+
+    <details id="sending"><summary>The words that go with the scheme when you send it</summary><output name="summary" id="summary"></output></details>
+  </form>
+
+  <section id="paper">
+    <form id="view-form">
+      <h2><label for="pupil">One pupil’s marked paper</label></h2>
+      <select id="pupil" name="pupil"></select>
+      <input type="hidden" id="before" name="before" value="2|none|32|26|20|14">
+    </form>
+    <div id="paper-body"></div>
+  </section>
+
+  <section id="answers">
+    <h2>All 24 pupils’ answers</h2>
+    <p class="key"><span class="pair"><span class="cell wrong">B</span>wrong choice</span><span class="pair"><span class="cell">–</span>left blank</span><span class="pair"><span class="cell slip">8 g</span>right method, wrong number</span><span class="pair"><span class="cell wrong">22 g</span>wrong method</span></p>
+    <div class="lf-scroll"><table id="answers-table"><thead id="answers-head"></thead><tbody id="answers-body"></tbody></table></div>
+  </section>
+</lf-playground>
+
+<section id="assumptions">
+  <h2>What these results assume</h2>
+  <ul>
+    <li id="a-behaviour"><strong>The answers stay the same under every scheme.</strong> Pupils who are told that wrong answers lose marks will probably leave more blank, so the real effect of a penalty would differ from what you see here.</li>
+    <li id="a-guess"><strong>A penalty falls on every wrong choice.</strong> The paper can’t show which were guesses and which were honest mistakes. With four options, −⅓ is the value at which blind guessing gains nothing on average.</li>
+    <li id="a-start"><strong>The first “before” scheme is mine, not your school’s.</strong> Set your present rules above, then press “Use the current settings as ‘before’” to compare against them.</li>
+    <li id="a-rules"><strong>Three rules are fixed.</strong> Marks are never rounded, so 25⅔ misses a boundary of 26. The multiple-choice section can’t score below 0. A wrong method scores 0.</li>
+  </ul>
+</section>
+
+<details id="test"><summary>The invented test and its answers</summary><div id="test-body"></div></details>
+</main>
+</body>
+</html>

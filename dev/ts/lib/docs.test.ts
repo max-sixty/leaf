@@ -275,12 +275,12 @@ describe("product document composition (docs.ts)", () => {
     const match = /```json\n([\s\S]*?)\n```/.exec(rendered);
     expect(match).not.toBeNull();
     const payload = JSON.parse(match![1]!) as {
+      readonly handling: Record<string, unknown>;
       readonly batches: ReadonlyArray<Record<string, unknown>>;
     };
     expect(payload.batches).toHaveLength(1);
     const batch = payload.batches[0]!;
-    const handling = batch["handling"] as Record<string, unknown>;
-    expect(typeof handling).toBe("object");
+    const { handling } = payload;
     expect(handling).toHaveProperty("h1");
     const events = batch["events"] as ReadonlyArray<Record<string, unknown>>;
     expect(events.length).toBeGreaterThan(0);
@@ -289,8 +289,8 @@ describe("product document composition (docs.ts)", () => {
       expect(refs.length).toBeGreaterThan(0);
       for (const ref of refs) expect(handling).toHaveProperty(ref);
     }
-    const keys = Object.keys(batch);
-    expect(keys.indexOf("handling")).toBeLessThan(keys.indexOf("events"));
+    const keys = Object.keys(payload);
+    expect(keys.indexOf("handling")).toBeLessThan(keys.indexOf("batches"));
   });
 
   it("lists every declared schema on data-structures.html with valid internal links", async () => {

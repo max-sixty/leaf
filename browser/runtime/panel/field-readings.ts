@@ -58,7 +58,8 @@
  * modal clears the field end, and Send or Escape returning
  * focus restores it (`records/thread/landing.ts`). A press that acts the same wherever
  * the user stands (`anywhere`) stands even so, as its word alone: Open latest, which a
- * newer revision held out by the words in a box waits on. Key caps paint only when the surface
+ * newer revision held out by the words in a box waits on, and a walk's press until the
+ * user's next key, since a mouse's press of it can put the caret in a reply. Key caps paint only when the surface
  * advertises keys (`advertisesKeys`), so on touchscreens and unfocused windows the framed
  * control stays clickable without a key cap while focus sits between actions, and stays
  * hidden across window blur while the caret sits in a box. Self-entry strings

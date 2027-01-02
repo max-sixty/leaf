@@ -836,6 +836,67 @@ test("a chart makes room for its own words", async ({ page, serve }) => {
   expectNear(middleX, (40 + room - 20) / 2, 1);
 });
 
+test("a time written with no zone reads the same to every reader", async ({
+  browser,
+  serve,
+}) => {
+  const rows = `[{at: "2026-12-28T09:00", n: 3}, {at: "2026-12-28T15:00", n: 5}]`;
+  const served = await serve(
+    leafPage(
+      "times",
+      `<h1 id="t">Times</h1>\n${chartMarkup(
+        "c",
+        `{ariaLabel: "n by hour", x: {type: "utc", domain: ["2026-12-28T08:00", "2026-12-28T16:00"]},
+  marks: [Plot.lineY(${rows}, {x: "at", y: "n"})]}`,
+      )}\n${chartMarkup(
+        "bins",
+        `{ariaLabel: "rows by hour", marks: [Plot.rectY(${rows}, Plot.binX({y: "count"}, {x: "at", interval: "hour"}))]}`,
+      )}\n${[
+        ["auto", "utc", ""],
+        ["counted", "utc", "thresholds: 3"],
+        ["own", "time", 'interval: Plot.timeInterval("hour")'],
+        [
+          "dates",
+          "time",
+          "thresholds: [9, 10, 15, 16].map((h) => new Date(2026, 11, 28, h))",
+        ],
+      ]
+        .map(([id, type, cut]) =>
+          chartMarkup(
+            id!,
+            `{ariaLabel: "rows by hour", x: {type: "${type}"}, marks: [Plot.rectY(${rows}, Plot.binX({y: "count"}, {x: "at", ${cut}}))]}`,
+          ),
+        )
+        .join("\n")}`,
+    ),
+  );
+  for (const timezoneId of ["America/Los_Angeles", "Pacific/Auckland"]) {
+    const page = await openPage(await browser.newPage({ timezoneId }), served.url);
+    const hours = (chart: string) =>
+      page.locator(`#${chart} [data-lf-plot="x-axis tick label"] text`).first();
+    await expect(hours("c"), timezoneId).toHaveText("8 AMDec 28");
+    // A chart that asks for the reader's own clock reads in it throughout.
+    for (const [chart, start] of [
+      ["bins", "9 AMDec 28"],
+      ["auto", "6 AMDec 28"],
+      ["counted", "9 AMDec 28"],
+      ["own", "9 AMDec 28"],
+      ["dates", "9 AMDec 28"],
+    ] as const) {
+      await expect(hours(chart), `${chart} ${timezoneId}`).toHaveText(start);
+      await expect(page.locator(`#${chart} [data-lf-plot=rect] rect`)).toHaveCount(2);
+    }
+    await page.locator("#c").focus();
+    await page.keyboard.press("c");
+    await page.keyboard.type("Why?");
+    await sending(page, "a comment", () => page.keyboard.press("Enter"));
+  }
+  // Both readers' words are on one point, so the second's go on in the first's thread.
+  expect(await commentAnchors(served)).toEqual([
+    { element: "c", part: "point:line;x=2026-12-28T09:00:00Z;y=n" },
+  ]);
+});
+
 test("a chart draws into the box its data-height states", async ({ page, serve }) => {
   const body = teamBars(
     ' color: {legend: true, range: ["var(--lf-series-1)", "var(--lf-series-2)"]},',
@@ -870,6 +931,55 @@ test("a chart draws into the box its data-height states", async ({ page, serve }
     return el.getBoundingClientRect().height;
   });
   expect(narrowed).toBe(240);
+});
+
+test("a chart keeps its words apart in larger text", async ({ page, serve }) => {
+  const hours = `[..."abcdefghijkl"].map((_, i) => ({at: \`2026-06-01T\${10 + i}:00Z\`, ms: i * 50}))`;
+  const served = await serve(
+    leafPage(
+      "larger text",
+      `<h1 id="t">Latency</h1>\n${chartMarkup(
+        "c",
+        `{ariaLabel: "Latency by hour, rising from 0 to 550 ms", x: {type: "utc", label: "hour (UTC)"},
+  marks: [Plot.lineY(${hours}, {x: "at", y: "ms"})]}`,
+        'data-height="240"',
+      )}`,
+      { head: "<style>:root { font-size: 200%; }</style>" },
+    ),
+  );
+  await openPage(page, served.url);
+  const svg = page.locator("#c svg[role=img]");
+  const crossed = await svg.locator("text").evaluateAll((all) => {
+    const words = all.map((text) => ({
+      text: text.textContent,
+      box: text.getBoundingClientRect(),
+    }));
+    return words.flatMap((a, i) =>
+      words
+        .slice(i + 1)
+        .filter(
+          (b) =>
+            Math.min(a.box.right, b.box.right) - Math.max(a.box.left, b.box.left) > 1 &&
+            Math.min(a.box.bottom, b.box.bottom) - Math.max(a.box.top, b.box.top) > 1,
+        )
+        .map((b) => `${a.text} over ${b.text}`),
+    );
+  });
+  expect(crossed).toEqual([]);
+
+  // The pointer reads the point it is on, and an axis's box stands round its labels.
+  const box = await boxOf(svg);
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 3 });
+  const ring = await boxOf(page.locator("#c .lf-chart-at circle"));
+  expectNear(ring.x + ring.width / 2, box.x + box.width / 2, box.width / 10);
+  const labels = page.locator('#c [data-lf-plot="x-axis tick label"]');
+  await page.keyboard.down("Alt");
+  const last = await boxOf(labels.locator("text").last());
+  await page.mouse.move(last.x + last.width / 2, last.y + last.height / 2);
+  await expect(page.locator("#c [data-lf-aimed]")).toHaveCount(1);
+  const axis = await boxOf(labels.locator(".lf-chart-axis"));
+  await page.keyboard.up("Alt");
+  expect(axis.x + axis.width).toBeGreaterThan(last.x + last.width - 2);
 });
 
 test("a height in the page's CSS sets the chart's", async ({ page, serve }) => {

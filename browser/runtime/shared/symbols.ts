@@ -50,6 +50,24 @@ export const symbolSvg = <Msg>(h: Html.H<Msg>, symbol: string, className: string
     .attrs(symbolAttributes(symbol, className))
     .children(symbolShapes(symbol).map((shape) => drawShape(h, shape)));
 
+/** The halo of work in hand where a dot goes, with `dot` standing on it, since work and a
+ *  reply to read are separate facts. `step` is the work's newest step: each draws the
+ *  halo anew, so it breathes once (styles/components/controls.css), and names itself on
+ *  it, so the new one differs from the one it replaces. */
+export const halo = <Msg>(
+  h: Html.H<Msg>,
+  step: number,
+  dot: View.Content<Msg> | null,
+) =>
+  h.span
+    .class("lf-halo")
+    .children(
+      symbolSvg(h, "activity", "lf-halo-symbol")
+        .key(`step:${step}`)
+        .attr("data-lf-step", String(step)),
+      dot,
+    );
+
 const buildShape = (shape: SvgShape): SVGElement => {
   const node = document.createElementNS(SVG, shape[0]);
   for (const [name, value] of Object.entries(shape[1])) node.setAttribute(name, value);
@@ -89,6 +107,7 @@ const ACTIONS: Record<string, { name: string; symbol: string }> = {
   design: { name: "Design", symbol: "sliders" },
   dictate: { name: "Dictate", symbol: "microphone" },
   discard: { name: "Discard", symbol: "undo" },
+  dismiss: { name: "Dismiss", symbol: "cross" },
   draw: { name: "Draw", symbol: "scribble" },
   edit: { name: "Edit", symbol: "edit" },
   expand: { name: "Expand", symbol: "expand" },

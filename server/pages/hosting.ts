@@ -61,6 +61,7 @@ import { acceptEvent, type RunScript } from "../serving/event-endpoint";
 import { startHandoffPass } from "../serving/handoff";
 import { recordServerExit, watchServiceLifetime } from "../serving/lifetime";
 import { startListingPublisher } from "../serving/listing-publisher";
+import { IDLE_LOOK_INTERVAL } from "../serving/page-inputs";
 import { surroundingsNoter } from "../serving/surroundings";
 import {
   type PageRouteServices,
@@ -679,6 +680,7 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
     const pageServices = yield* PageServices;
     const sessions = yield* Sessions;
     const harnesses = yield* Harnesses;
+    const claims = yield* Claims;
     const delivery = yield* Delivery;
     const noteDeps = yield* Effect.context<
       | FileSystem.FileSystem
@@ -717,9 +719,6 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
               onFailure: (code, detail) => failed(`exit ${code}. ${detail}`.trim()),
             }),
           ),
-        ),
-        Effect.flatMap((started) =>
-          started ? Effect.void : failed(`${run.script} couldn't be started`),
         ),
         Effect.catch((error) => failed(errorMessage(error))),
         Effect.provideContext(pressDeps),
@@ -916,6 +915,13 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
       scope,
     );
 
+    // Starting leaves code that won't run again, which the engine otherwise keeps for as
+    // long as the server runs. Deprecated in Bun, whose `gc` doesn't free it.
+    yield* Effect.sleep(IDLE_LOOK_INTERVAL).pipe(
+      Effect.andThen(Effect.sync(() => Bun.shrink())),
+      Effect.forkIn(scope),
+    );
+
     const sigExitOpt = yield* Effect.serviceOption(SignalExit);
 
     // A start that comes while this server closes finds none running, and replaces it.
@@ -933,12 +939,7 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
       handle.awaitShutdown.pipe(Effect.as("shutdown")),
       watchServiceLifetime(canonicalDir, handle.serverId, {
         lastRequestAt: handle.lastRequestAt,
-        sessionOpen: ({ claim, session }) => {
-          const harness = harnesses.fromClaim(claim, session);
-          return harness === null
-            ? Effect.succeed(true)
-            : harnesses.sessionOpen(harness);
-        },
+        sessionOpen: claims.sessionOpen,
       }),
     ).pipe(
       Effect.tap((reason) => end(0, reason)),

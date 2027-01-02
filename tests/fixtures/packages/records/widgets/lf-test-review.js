@@ -78,15 +78,8 @@ const TestReview = Html.component({
         .children(
           cases.map(({ id, title }) => {
             const active = id === shown;
-            return h.article
-              .key(id)
+            return itemMarks(h.article, id, origin, { label: title })
               .class("test-case")
-              .attrs(
-                itemMarks(id, origin, {
-                  identity: id,
-                  label: title,
-                }),
-              )
               .attr("hidden", active ? undefined : "until-found")
               .onMount(RevealCase({}).pipe(Mount.map(() => Message.ShowCase({ id }))))
               .children(

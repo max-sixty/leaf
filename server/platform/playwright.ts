@@ -56,7 +56,6 @@ export interface NamedBrowserExecutable {
 
 export interface BrowserLaunchOptions {
   readonly engine?: "chromium" | "firefox" | undefined;
-  readonly launchOptions?: Playwright.LaunchOptions | undefined;
   readonly playwright?: PlaywrightModule | undefined;
 }
 
@@ -199,16 +198,6 @@ const endBrowser = (browser: Playwright.Browser): Effect.Effect<void> =>
     }
   }).pipe(Effect.timeoutOption("10 seconds"), Effect.asVoid);
 
-const inheritedEnvWith = (
-  extra: Readonly<Record<string, string>>,
-): Record<string, string> => {
-  const out: Record<string, string> = {};
-  for (const [key, value] of Object.entries(Bun.env)) {
-    if (typeof value === "string") out[key] = value;
-  }
-  return { ...out, ...extra };
-};
-
 class LaunchAttemptError extends Data.TaggedError("LaunchAttemptError")<{
   readonly cause: unknown;
 }> {}
@@ -224,7 +213,6 @@ const launchAttempt = (
 
 const launchChromium = Effect.fn("playwright.launchChromium")(function* (
   playwright: PlaywrightModule,
-  launchOptions: Playwright.LaunchOptions,
 ): Effect.fn.Return<
   LaunchedBrowser,
   BrowserLaunchError,
@@ -247,14 +235,12 @@ const launchChromium = Effect.fn("playwright.launchChromium")(function* (
   const named = yield* namedExecutable;
   if (named !== undefined) {
     const browser = yield* launchAttempt(playwright.chromium, {
-      ...launchOptions,
       executablePath: named.executable,
     }).pipe(Effect.catch(failWithHint));
     return { browser, name: named.executable, playwright };
   }
 
   const chromeAttempt = yield* launchAttempt(playwright.chromium, {
-    ...launchOptions,
     channel: "chrome",
   }).pipe(Effect.result);
   if (chromeAttempt._tag === "Success") {
@@ -264,7 +250,6 @@ const launchChromium = Effect.fn("playwright.launchChromium")(function* (
   const discovered = yield* discoveredExecutable;
   if (discovered !== undefined) {
     const browser = yield* launchAttempt(playwright.chromium, {
-      ...launchOptions,
       executablePath: discovered,
     }).pipe(Effect.catch(failWithHint));
     return { browser, name: discovered, playwright };
@@ -276,6 +261,11 @@ const launchChromium = Effect.fn("playwright.launchChromium")(function* (
 /**
  * Launch a host browser inside the active Effect `Scope`, guaranteeing fast
  * teardown (`endBrowser`) on normal completion, failure, or fiber interruption.
+ *
+ * Firefox is Playwright's own build, never the user's installed one: while an installed
+ * browser runs headless and the user's own copy is closed, macOS sends their clicks on it,
+ * and the links they open, to the hidden one. Chromium still runs the installed Chrome,
+ * which every check, export and picture needs; `LEAF_BROWSER_EXECUTABLE` can name another.
  */
 export const launchBrowser = Effect.fn("playwright.launchBrowser")(function* (
   options?: BrowserLaunchOptions,
@@ -285,27 +275,26 @@ export const launchBrowser = Effect.fn("playwright.launchBrowser")(function* (
   Scope.Scope | FileSystem.FileSystem | Path.Path
 > {
   const engine = options?.engine ?? "chromium";
-  const launchOptions: Playwright.LaunchOptions = options?.launchOptions ?? {};
 
   return yield* Effect.acquireRelease(
     Effect.gen(function* () {
       const playwright = options?.playwright ?? (yield* loadPlaywright());
       if (engine === "firefox") {
-        const firefoxAttempt = yield* launchAttempt(playwright.firefox, {
-          ...launchOptions,
-          channel: "moz-firefox",
-          env: inheritedEnvWith({ MOZ_DISABLE_UPDATE_PROCESSING: "1" }),
-        }).pipe(Effect.result);
+        const firefoxAttempt = yield* launchAttempt(playwright.firefox, {}).pipe(
+          Effect.result,
+        );
         if (firefoxAttempt._tag === "Success") {
           return { browser: firefoxAttempt.success, name: "Firefox", playwright };
         }
-        const fallback = yield* launchChromium(playwright, launchOptions);
+        const fallback = yield* launchChromium(playwright);
         return {
           ...fallback,
-          name: `${fallback.name}, since the reader's Firefox didn't launch: ${firstErrorLine(firefoxAttempt.failure.cause)}`,
+          name:
+            `${fallback.name}, not the reader's Firefox engine, since Playwright's Firefox ` +
+            `didn't launch: ${firstErrorLine(firefoxAttempt.failure.cause)}`,
         };
       }
-      return yield* launchChromium(playwright, launchOptions);
+      return yield* launchChromium(playwright);
     }),
     ({ browser }) => endBrowser(browser),
   );

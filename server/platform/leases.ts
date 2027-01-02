@@ -5,7 +5,7 @@
  * `supersede`) live on `FileLock` directly. This module owns the Leaf-specific
  * semantics layered on top: writing protocol or adapter provenance metadata
  * into a lease (`takeLease`, `supersede`), verifying protocol currency
- * (`leaseSpeaksHere`), and reading held adapter provenance (`readAdapterLeaf`).
+ * (`leaseSpeaksHere`), and reading the JSON a holder wrote (`readLeaseRecord`).
  */
 import {
   Context,
@@ -26,7 +26,7 @@ export const SERVER_LOCK = "server.lock";
 export const WAITER_LOCK = "waiter.lock";
 export const VIEWER_LOCK = "viewer.lock";
 
-/** Default budget for cross-process lifecycle waits (detached startup answers, bridge address discovery). */
+/** Default budget for cross-process lifecycle waits (detached startup answers). */
 export const LIFECYCLE_WAIT_TIMEOUT = Duration.seconds(30);
 
 export const KERNEL_PROTOCOL: number = kernelRegistry.$events.protocol;
@@ -56,10 +56,10 @@ const readHeldText = Effect.fnUntraced(function* (
 });
 
 /**
- * Read JSON provenance from a held lease (distinguishing a Codex adapter's
- * `.wait` lease from a plain protocol watcher's).
+ * Read the JSON object the holder of a lease wrote in it, such as a Codex adapter's
+ * provenance, which tells its `.wait` lease from a plain protocol watcher's.
  */
-export const readAdapterLeaf = Effect.fn("leases.readAdapterLeaf")(function* (
+export const readLeaseRecord = Effect.fn("leases.readLeaseRecord")(function* (
   leasePath: string,
 ): Effect.fn.Return<
   Readonly<Record<string, unknown>> | undefined,

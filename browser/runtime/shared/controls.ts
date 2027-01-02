@@ -25,9 +25,9 @@
  *   element that wears it, so structure that isn't injected UI is built without these
  *   writers. */
 import type { View } from "effect/ui";
-import { RadioGroup, type Html } from "/vendor/effect-ui.js";
+import { Mount, RadioGroup, type Html } from "/vendor/effect-ui.js";
 import { setAttrIfChanged } from "./dom-diff.js";
-import { keepsFocus } from "../lib/effect-helpers.js";
+import { keepsFocus, listenEvents } from "../lib/effect-helpers.js";
 import { composingKey } from "../lib/keys.js";
 import { actionClass } from "./control-faces.js";
 import { actionSymbol, actionName, symbolSvg } from "./symbols.js";
@@ -301,6 +301,59 @@ export function actionPress<Msg, R = never>(
     ...says,
     name: name ?? (symbol ? drawn.elementAttrs["aria-label"] : undefined),
   });
+}
+// The browser focuses a popover's `autofocus` element as it opens, so the choice that
+// stands in a radio group says so just before. Return on a choice presses the ⋯, which
+// puts the box away and focus back on it, since the arrows have picked already. It is
+// heard here because the kit's radio cancels its own Return, with no option against it.
+const KeepsOptions = Mount.makeStream("leaf/Options", {}, (box: HTMLElement) =>
+  listenEvents<never>((_send, signal) => {
+    box.addEventListener(
+      "beforetoggle",
+      () => {
+        for (const radio of box.querySelectorAll('[role="radio"]'))
+          radio.toggleAttribute("autofocus", radio.ariaChecked === "true");
+      },
+      { signal },
+    );
+    box.addEventListener(
+      "keydown",
+      ({ key, repeat, target }) => {
+        if (key !== "Enter" || repeat) return;
+        if (target instanceof Element && target.role === "radio")
+          box.parentElement?.querySelector<HTMLElement>("[popovertarget]")?.click();
+      },
+      { signal },
+    );
+  }),
+);
+/** Leaf's quiet ⋯ as an Effect UI view: the press, called `label`, and the box that holds
+ *  the controls it keeps out of sight, which hangs by it inside the window
+ *  (controls.css, `.lf-options-box`). `draw` takes the box and gives it back with the
+ *  caller's controls, and a class for laying them out. A press in it leaves the box open.
+ *  It returns the builder of the two's wrapper, for the caller to place. */
+export function optionsMenu<Msg, R = never>(
+  h: Html.H<Msg>,
+  label: string,
+  draw: (box: ReturnType<Html.H<Msg>["div"]["attrs"]>) => View.Input<Msg, R>,
+) {
+  const id = h.id("options", label);
+  return h.div.class("lf-options-menu").children(
+    actionPress(
+      h,
+      "symbol",
+      undefined,
+      label,
+      { key: "more", action: "more" },
+      (press) => press.attr("popovertarget", id),
+    ),
+    draw(
+      h.div
+        .attrs(offerAttributes("div", "lf-options-box lf-popover"))
+        .attrs({ id, popover: "auto", role: "group", "aria-label": label })
+        .onMount(KeepsOptions({})),
+    ),
+  );
 }
 /** The panel a selected tab at or around `node` shows. */
 export const selectedPanel = (node: Element | null | undefined) =>

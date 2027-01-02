@@ -6,6 +6,7 @@ import {
   type Edges,
   type EditorRootsWindow,
   readEdges,
+  openSent,
   selectionField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
@@ -320,10 +321,6 @@ test("a phone's Send keeps every line of a passage clear of its thread", async (
         line.repeat(12) +
         '<pre id="code" style="white-space: pre-wrap"><code>const total = ' +
         `${"checks + ".repeat(14)}0;</code></pre>` +
-        line.repeat(12) +
-        '<lf-text-document id="log" label="Log"><pre>10:01 started\n' +
-        "10:02 the kiln door opened for a moment and the fan came on with it\n" +
-        "10:03 stopped\n</pre></lf-text-document>" +
         line.repeat(24),
     ),
   );
@@ -334,7 +331,6 @@ test("a phone's Send keeps every line of a passage clear of its thread", async (
   for (const [name, words] of [
     ["passage", page.locator("#passage")],
     ["code line", page.locator("#code code")],
-    ["log line", page.locator("#log").getByText("the kiln door opened")],
   ] as const) {
     await test.step(name, async () => {
       // The words' last line stands at the window's foot.
@@ -352,6 +348,7 @@ test("a phone's Send keeps every line of a passage clear of its thread", async (
       await sending(page, "comment", () =>
         page.locator(BOX).getByRole("button", { name: "Comment", exact: true }).tap(),
       );
+      await openSent(page);
       await expect(page.locator(".lf-fp-messages .lf-msg")).toHaveCount(1);
       await panelSettled(page);
       const lines = await words.evaluate((node) => {

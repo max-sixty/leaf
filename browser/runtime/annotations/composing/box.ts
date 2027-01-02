@@ -38,6 +38,8 @@ import {
   type StateReading,
   until,
 } from "../../base/state-atom.js";
+import { coarsePointer } from "../../base/pointer.js";
+import { inlineWords } from "../../base/voice.js";
 import { isLocationWithin, focusDestination, focused } from "../../dom/focus.js";
 import { blurToReading } from "../../readings/focus-return.js";
 import { drawn } from "../../dom/focus-targets.js";
@@ -56,6 +58,7 @@ import { scrollToElement } from "../../features/anchor-travel.js";
 import { registered } from "../../lib/effect-helpers.js";
 import { upFrom } from "../../lib/composed-tree.js";
 import { closestAcross } from "../../shared/shadow-tree.js";
+import { joinInline, quotedInline } from "../../lib/inline.js";
 import { counted } from "../../lib/text-format.js";
 import {
   addressedFocus,
@@ -101,6 +104,7 @@ import {
   isQuoteAlone,
   loadDraft,
   noticeDraftKept,
+  PAGE_DRAFT,
   saveDraft,
 } from "../../records/drafts.js";
 import {
@@ -117,7 +121,9 @@ import {
   anchoredCommentBoxOutlet,
   type CardsOffer,
 } from "../../records/thread/outlets.js";
+import { threadName } from "../../records/thread/messages.js";
 import { THREAD } from "../../records/thread/selectors.js";
+import { threadNamed, threadStateAtom } from "../../records/thread/state.js";
 import { annotationMode, runtimeAtoms } from "../../state/context.js";
 import { reactionEmoji } from "../../state/registry.js";
 import { applicationState } from "../../state/semantic-state.js";
@@ -883,24 +889,61 @@ const make = Effect.gen(function* () {
     // beyond sending, and names the comment too, since it is the later write to the live
     // region and would otherwise be all a listener heard.
     if (holds) notifications.notice("On hold until the thread is resolved");
-    // A later draft or selection keeps its focus. The accepted comment still belongs in an
-    // open panel, including when revealing it must widen the panel's filter.
-    const available = () =>
-      !get(box.atom).on && loadDraft(ctx) === null && !pageSelection();
-    if (lands && available() && intent()) {
-      // Land where any send leaves the user (`landSent`): on the conversation's card or
-      // title, never back on its page target.
+    // Land where any send leaves the user (`landSent`): on the conversation's card or
+    // title, never back on its page target.
+    const land = async (by: UserIntent, lets: () => boolean) => {
       const destination = await threads.open(sent.id, {
         part: "thread",
         focus: true,
         travel: false,
         scroll: windowHoldsCard(),
-        intent: restrictUserIntent(intent, available),
+        intent: restrictUserIntent(by, lets),
         origin,
       });
       const thread = destination && closestAcross(destination, THREAD);
-      if (available() && intent() && thread) intent.handoff(() => landSent(thread));
-    }
+      if (lets() && by() && thread) by.handoff(() => landSent(thread));
+    };
+    // A later draft or selection keeps its focus. The accepted comment still belongs in an
+    // open panel, including when revealing it must widen the panel's filter.
+    const available = () =>
+      !get(box.atom).on && loadDraft(ctx) === null && !pageSelection();
+    const named = threadNamed(sent.id, get(threadStateAtom));
+    // On a phone the thread would open over what the user is reading, so the panel's
+    // field names the comment, and then its answer, and offers the thread instead. A field
+    // that holds a draft can name neither, so there the thread opens.
+    if (
+      lands &&
+      !holds &&
+      named &&
+      coarsePointer.matches &&
+      !windowHoldsCard() &&
+      !draftHoldsWork(PAGE_DRAFT)
+    ) {
+      // Whether the thread holds an answer not yet read, or null once it is gone.
+      const answered = (get: AtomRead) => {
+        const thread = threadNamed(sent.id, get(threadStateAtom));
+        return thread && Object.keys(thread.unread).length > 0;
+      };
+      const offer = (said: string, news: boolean) =>
+        notifications.notice(
+          inlineWords(joinInline([said, quotedInline(threadName(named), 48)], "")),
+          {
+            background: news,
+            moment: "send",
+            press: {
+              action: "open",
+              command: null,
+              anywhere: true,
+              run: () => void land(retainUserIntent(), () => true),
+              stands: (get) => answered(get) === news,
+            },
+          },
+        );
+      offer("Sent ", false);
+      void until((get) => (answered(get) === false ? null : true)).then(() =>
+        offer("Answered ", true),
+      );
+    } else if (lands && available() && intent()) await land(intent, available);
     // A send that lands the user nowhere, its conversation unshown or a later gesture
     // taking over, lets them go from the box it took down.
     const at = focused(get);

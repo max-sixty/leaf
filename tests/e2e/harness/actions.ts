@@ -121,6 +121,16 @@ export function selectionField(page: Page): Locator {
   );
 }
 
+/** Open the comment a phone just sent from the page, which its panel's field names. */
+export async function openSent(page: Page): Promise<void> {
+  const field = page.locator(".lf-fp-field");
+  await expect(field.locator('leaf-text[data-lf-says="notice"]')).toHaveAttribute(
+    "placeholder",
+    /^Sent “/,
+  );
+  await field.getByRole("button", { name: "Open", exact: true }).tap();
+}
+
 /** Replace a text field's value the way typing would, supporting `leaf-text`'s
  *  closed shadow root in both Chromium and Firefox. */
 export async function writeField(box: Locator, text: string): Promise<void> {

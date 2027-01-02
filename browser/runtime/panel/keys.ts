@@ -18,7 +18,7 @@ import { Atom, AtomRegistry, Effect, Equal } from "/vendor/effect-ui.js";
 import type { AtomRead } from "../base/state-atom.js";
 import { type Arrival, landingNode } from "../dom/arrival-plan.js";
 import { isLocationWithin, onLocationChange } from "../dom/focus.js";
-import { blurToReading } from "../readings/focus-return.js";
+import { leaveChrome } from "../readings/focus-return.js";
 import { focusElement, typesText } from "../dom/focus-targets.js";
 import {
   clippedPlace,
@@ -81,7 +81,7 @@ export const createPanelKeys = Effect.fnUntraced(function* (
       keyOnly = false,
     ): Key => [{ command, title, keys: ["Escape"], does: "runs", keyOnly }, run];
     const leaving = (run: () => unknown) => () => {
-      if (inPanel(read)) blurToReading();
+      if (inPanel(read)) leaveChrome(read);
       run();
     };
     const top = panel.top(get);

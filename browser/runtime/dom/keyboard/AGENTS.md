@@ -88,7 +88,10 @@ listeners in bubble.
 ## Escape
 
 Escape closes one step of the current interaction and lands the user on that step's
-parent. Both depend on what is open now, never on the route that opened it. There is one
+parent. Both depend on what is open now, never on the route that opened it, but for a user
+who went into Leaf's chrome from a widget that has keys: leaving the chrome lands them
+back in that widget while it is in view, so its keys go on
+(`readings/focus-return.ts`, `widgetLeft`). There is one
 order of what closes next (`key-reading.ts`): what stands over the user, then the focused
 control's own step, then steps inside the surface the user is in, then the surface,
 then the surfaces open beside it and the page's own steps, in the order of `PLACES`.
@@ -112,7 +115,8 @@ press there is no last step, so back leaves the page.
 - A surface's own state, such as Threads' search, clears before the surface closes.
   Page-side selections, targets and margin rows coexist beside a view the floating
   panel opens, and focus decides which answers first.
-- An anchored comment box returns to its element, a reply box to its thread, a find box to its panel,
+- An anchored comment box returns to its element, a reply box to its thread, unless they
+  went straight to it from a widget that has keys, a find box to its panel,
   and a layer opened from the floating panel's menu to the panel. Send leaves a box for
   its thread as Escape does (`records/thread/landing.ts`).
 - A selected destination, such as a thread, a question or a heading, steps back to the

@@ -22,9 +22,10 @@
    the page is a separate navigation gesture. */
 import { fitsWhole, scrollIntoView } from "../../readings/landing-scroll.js";
 import { seenRect } from "../../dom/geometry.js";
-import { focusDestination, focused } from "../../dom/focus.js";
+import { focusDestination } from "../../dom/focus.js";
 import type { AtomRead } from "../../base/state-atom.js";
 import { blurFocused } from "../../dom/focus-targets.js";
+import { widgetLeft } from "../../readings/focus-return.js";
 import { bringBackSurfaceOf } from "../../readings/off-flow.js";
 import { THREAD, wholeThread } from "./selectors.js";
 import { beginReplyAt, dismissReplyAt } from "./replies.js";
@@ -65,14 +66,17 @@ function goBack({ target }: ReturnRoute) {
   returnToThread(target);
 }
 
-/** Leave `box`, the box the user types in, for the thread it belongs to, keeping its
- *  words: Escape's way out of every box that stands in a thread (annotations/composing/
+/** Leave `box`, the box the user types in, keeping its words, for the widget they went
+ *  straight to it from (readings/focus-return.js, `widgetLeft`), else for the thread it
+ *  belongs to: Escape's way out of every box that stands in a thread (annotations/composing/
  *  records/field-frame.js, `frameScope`), after any nearer step, such as a rewrite's close. */
-export function leaveBox(box: Element | null = focused(readAtom)) {
+export function leaveBox(box: Element) {
+  const widget = widgetLeft(readAtom, box);
   const back = backFrom(box);
   dismissReplyAt(box);
   blurFocused();
-  if (back) goBack(back);
+  if (widget) focusDestination(widget, "return");
+  else if (back) goBack(back);
 }
 
 // Coming back out of a thread's box onto the thread, by Escape or by a send, is no

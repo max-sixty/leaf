@@ -1,6 +1,8 @@
 /** A widget's keys after a press in it, with Firefox as on a Mac, where a click focuses no
  *  button. */
 import path from "node:path";
+import type { Locator, Page } from "playwright/test";
+import { appendComment } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { addTestWidgetPackage, leafPage } from "../../harness/serve.ts";
 import { openPage, rendered, scrollSettled } from "../../harness/waits.ts";
@@ -36,32 +38,41 @@ const AROUND = {
     '<lf-tab id="two" label="Two"><p>Other words.</p></lf-tab></lf-tabs>',
 };
 
+const hostKeys = (dir: string) => {
+  const pkg = path.join(dir, "host-keys");
+  addTestWidgetPackage(pkg, "lf-host-keys", {
+    moduleFixture: "host-keys-probe.js",
+    declaration: {
+      content: "empty",
+      example: '<lf-host-keys id="probe"></lf-host-keys>',
+    },
+  });
+  return pkg;
+};
+
+const COUNTER =
+  '<h1>Counter</h1><lf-host-keys id="probe" autofocus tabindex="-1"></lf-host-keys>';
+/** Presses the counters' key, and expects what `counter` says after it. */
+const pressing = (page: Page, counter: Locator) => async (says: string) => {
+  await page.keyboard.press("y");
+  await rendered(page);
+  await expect(counter.locator("output")).toHaveText(says);
+};
+
 for (const [place, held] of Object.entries(AROUND))
   test(
     `a widget's keys work after a press in it, in ${place}, until the user leaves it`,
     { tag: place === "a focusable section" ? [] : ["@firefox", "@webkit"] },
     async ({ isolatedSession, page, serve }) => {
-      const pkg = path.join(isolatedSession.dir, "host-keys");
-      addTestWidgetPackage(pkg, "lf-host-keys", {
-        moduleFixture: "host-keys-probe.js",
-        declaration: {
-          content: "empty",
-          example: '<lf-host-keys id="probe"></lf-host-keys>',
-        },
-      });
       const served = await serve(
         leafPage("Counter", `<h1>Counter</h1>${held}<div class="tall"></div>`, {
           head: "<style>.tall { height: 300vh }</style>",
         }),
-        { packages: ["ui", pkg] },
+        { packages: ["ui", hostKeys(isolatedSession.dir)] },
       );
       await openPage(page, served.url);
       const count = page.locator("#probe output");
-      const pressed = async (says: string) => {
-        await page.keyboard.press("y");
-        await rendered(page);
-        await expect(count).toHaveText(says);
-      };
+      const pressed = pressing(page, page.locator("#probe"));
       await pressed("0");
       // The widget draws its button anew at each count.
       await page.getByRole("button", { name: "Count", exact: true }).click();
@@ -81,3 +92,76 @@ for (const [place, held] of Object.entries(AROUND))
       await pressed(focusable ? "6" : "5");
     },
   );
+
+// A person marking a page of items by keyboard types a letter and then its reason, so a
+// letter the widget misses loses the words typed after it.
+test(
+  "a widget's keys go on as Escape closes each thing opened from it",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ isolatedSession, page, serve }) => {
+    const served = await serve(leafPage("Counter", COUNTER), {
+      packages: ["ui", hostKeys(isolatedSession.dir)],
+    });
+    await openPage(page, served.url);
+    const probe = page.locator("#probe");
+    const pressed = pressing(page, probe);
+    await expect(probe).toBeFocused();
+    await pressed("1");
+    let count = 1;
+    const comesBack = (...keys: string[]) =>
+      test.step(keys.join(" "), async () => {
+        for (const key of keys) await page.keyboard.press(key);
+        await expect(probe).not.toBeFocused();
+        await page.keyboard.press("Escape");
+        await expect(probe).toBeFocused();
+        await pressed(`${++count}`);
+      });
+    await comesBack("c");
+    await comesBack("?");
+    await comesBack("/");
+    await comesBack("g", "Shift+T");
+    // With a thread about the widget, `c` opens that thread's reply box.
+    await appendComment(served, "About the counter.", {
+      anchor: { element: "probe" },
+    });
+    await expect(page.getByRole("button", { name: /^Thread, / })).toBeVisible();
+    await comesBack("c");
+    await comesBack("t");
+  },
+);
+
+// Nothing on the page shows which of them a key would reach.
+test(
+  "a page's widgets hear no key once Escape leaves the user at nothing",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ isolatedSession, page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Counters",
+        '<lf-group id="asks"><h1>Ship it?</h1><lf-options id="pick" autofocus>' +
+          '<lf-option id="yes" label="Yes">Ship it.</lf-option>' +
+          '<lf-option id="no" label="No">Wait.</lf-option></lf-options></lf-group>' +
+          '<lf-host-keys id="first" tabindex="-1"></lf-host-keys>' +
+          '<lf-host-keys id="second" tabindex="-1"></lf-host-keys>',
+      ),
+      { packages: ["ui", hostKeys(isolatedSession.dir)] },
+    );
+    await openPage(page, served.url);
+    const body = page.locator("body");
+    await expect(page.locator("#pick")).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(body).toBeFocused();
+    await page.keyboard.press("1");
+    await rendered(page);
+    await expect(page.getByRole("checkbox", { name: "Yes" })).not.toBeChecked();
+
+    const first = pressing(page, page.locator("#first"));
+    const second = pressing(page, page.locator("#second"));
+    await page.locator("#second output").click();
+    await second("1");
+    await page.keyboard.press("Escape");
+    await expect(body).toBeFocused();
+    await second("1");
+    await first("0");
+  },
+);

@@ -1,19 +1,21 @@
 /* Letting go of what the user holds (`blurToReading`), landing them where they read
    (`landAtReading`), and handing them back as a layer closes (`returnFocus`,
-   `closeNativeLayer`, `dismissPopovers`).
+   `closeNativeLayer`, `dismissPopovers`) or as they leave Leaf's chrome (`leaveChrome`).
 
    A layer waiting one frame for its return target releases a hidden focused control
    immediately; a newer input owns the page and cancels that pending return. */
 import { nextRender } from "../lib/frame-pass.js";
 import {
   isNativeLayer,
+  closestAcross,
   nativeLayerHolding,
   nativeLayerKind,
   renderedParent,
   renderedUnder,
 } from "../shared/shadow-tree.js";
-import { readAtom } from "../base/state-atom.js";
+import { createStateAtom, readAtom, type AtomRead } from "../base/state-atom.js";
 import { inSample } from "../base/sample-port.js";
+import { inChrome } from "../base/ui-marks.js";
 import {
   canPlaceFocus,
   deepFocus,
@@ -29,8 +31,11 @@ import {
   focusDestination,
   focused,
   lastPlace,
+  onLocationChange,
 } from "../dom/focus.js";
 import { landedAt, leaveFocus, letGoOf, releaseFocus } from "../dom/focus-layers.js";
+import { clippedPlace, outOfWindow, placeBox } from "../dom/geometry.js";
+import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import { isAuto, isHint, nativeLayers, settle } from "../dom/layer-stack.js";
 import { landingPlace } from "./reading-place.js";
 
@@ -95,6 +100,38 @@ export function landAtReading(from: Element | null = null, stay = false) {
 export function blurToReading(from: Element | null = focused(readAtom)) {
   landAtReading(from);
   if (from && from !== document.body) letGoOf(from);
+}
+
+// Where in a widget that has keys the user was as they went into Leaf's chrome, and where
+// that took them, until they are on the page again.
+const cameFrom = createStateAtom<{
+  at: WeakRef<Element>;
+  into: WeakRef<Element>;
+} | null>(null);
+onLocationChange((node, _cause, left) => {
+  if (!node || (left && inChrome(node) && inChrome(left))) return;
+  cameFrom.set(
+    left && inChrome(node) && closestAcross(left, `[${KEY_SCOPE}]`)
+      ? { at: new WeakRef(left), into: new WeakRef(node) }
+      : null,
+  );
+});
+/** Where the user goes back to in the widget whose keys they were using before they went
+ *  into Leaf's chrome, while the page still shows it, so those keys go on. With `into`,
+ *  only where it is what they went straight to. */
+export function widgetLeft(get: AtomRead, into: Element | null = null) {
+  const from = get(cameFrom.atom);
+  const at = from?.at.deref();
+  if (!at || (into && !renderedUnder(from?.into.deref() ?? null, into))) return null;
+  const shows = !outOfWindow(placeBox(at)) && clippedPlace(at, new Map());
+  return shows && placeable(at) ? at : null;
+}
+/** Hands a user leaving Leaf's chrome back to the widget they came from (`widgetLeft`),
+ *  else lands them where they read (`blurToReading`). */
+export function leaveChrome(get: AtomRead) {
+  const back = widgetLeft(get);
+  if (back) returnFocus(back);
+  else blurToReading();
 }
 
 // Handing the user back when a layer closes with them inside it. The closer names where,

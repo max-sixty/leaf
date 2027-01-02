@@ -1272,6 +1272,8 @@ test("playing a recording never marks it busy", async ({ page, serve }) => {
   const widget = page.locator("lf-trace");
   await press(widget, "First capture");
   await waitUntilReady(page);
+  const picture = loc(widget, "picture");
+  const first = (await picture.getAttribute("data-lf-item"))!;
   await widget.evaluate((host) => {
     const seen: string[] = ((window as Window & { lfBusy?: string[] }).lfBusy = []);
     new MutationObserver(() => seen.push(host.getAttribute("aria-busy") ?? "")).observe(
@@ -1279,11 +1281,18 @@ test("playing a recording never marks it busy", async ({ page, serve }) => {
       { attributeFilter: ["aria-busy"] },
     );
   });
-  const picture = loc(widget, "picture");
-  const first = (await picture.getAttribute("data-lf-item"))!;
+  // Paused in the page as the picture changes, since a recording that plays to its end
+  // waits there for its last picture, and says so.
+  const pause = await btn(widget, "Play").elementHandle();
+  await picture.evaluate((picture, pause) => {
+    new MutationObserver((_, watch) => {
+      watch.disconnect();
+      (pause as HTMLElement).click();
+    }).observe(picture, { attributeFilter: ["data-lf-item"] });
+  }, pause);
   await press(widget, "Play");
   await expect(picture).not.toHaveAttribute("data-lf-item", first);
-  await press(widget, "Pause");
+  await expect(btn(widget, "Play")).toBeVisible();
   expect(
     await page.evaluate(() => (window as Window & { lfBusy?: string[] }).lfBusy),
   ).toEqual([]);

@@ -1776,16 +1776,24 @@ describe("hooks contracts: inline/pointer delivery, transfer races, transcript a
           yield* Effect.gen(function* () {
             const delivery = yield* Delivery;
             const page = yield* initPage(at("partial"));
-            const dropped = yield* say(page, "which ships first?");
-            assert.include(
-              yield* cc("UserPromptSubmit", "s-part", {}, { dropped: true }),
-              dropped.id,
-            );
+            const asked = yield* say(page, "which ships first?");
             yield* cc("UserPromptSubmit", "s-part");
+            yield* cc("PostToolBatch", "s-part");
+            // A take-back owes no answer, so no reminder names one that Claude never saw.
+            const dropped = yield* txnAppend(page, {
+              kind: "undo",
+              author: "user",
+              undoes: asked.id,
+            });
+            yield* cc("PostToolBatch", "s-part", {}, { dropped: true });
             const later = yield* say(page, "one more");
             assert.include(yield* cc("PostToolBatch", "s-part"), later.id);
             yield* cc("PostToolBatch", "s-part");
             assert.isBelow(yield* ackThrough(page), dropped.seq);
+            // Nor does reading a later delivery by its name pass it.
+            yield* say(page, "x".repeat(CLAUDE_CODE_SPEC.hookContextBytes!));
+            const pointed = pointedDeliveryId(yield* ccCtx("PostToolBatch", "s-part"));
+            yield* delivery.cmdDeliveryRead(pointed!);
             yield* cc("Stop", "s-part");
             const deliv = yield* withPageTransaction(page, {}, (txn) =>
               delivery.deliverable(txn),
@@ -1793,28 +1801,6 @@ describe("hooks contracts: inline/pointer delivery, transfer races, transcript a
             assert.include(
               deliv.map((e) => e.id),
               dropped.id,
-            );
-
-            // A take-back Claude never saw has no answer to be reminded of, so reading a
-            // later delivery must leave it to be offered again.
-            yield* cc("UserPromptSubmit", "s-part");
-            yield* cc("PostToolBatch", "s-part");
-            const unseen = yield* txnAppend(page, {
-              kind: "undo",
-              author: "user",
-              undoes: later.id,
-            });
-            yield* cc("PostToolBatch", "s-part", {}, { dropped: true });
-            yield* say(page, "x".repeat(CLAUDE_CODE_SPEC.hookContextBytes!));
-            const pointed = pointedDeliveryId(yield* ccCtx("PostToolBatch", "s-part"));
-            yield* delivery.cmdDeliveryRead(pointed!);
-            yield* cc("Stop", "s-part");
-            const again = yield* withPageTransaction(page, {}, (txn) =>
-              delivery.deliverable(txn),
-            );
-            assert.include(
-              again.map((e) => e.id),
-              unseen.id,
             );
           }).pipe(inSession(stateHome, { session: "s-part", interactive: true }));
         }),

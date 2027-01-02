@@ -1624,25 +1624,10 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
           const replaced =
             `the log of ${txn.pageDir} has been replaced since this delivery; ` +
             `\`${shellJoin("leaf", "page", "state", txn.pageDir)}\` lists the answers you owe there`;
-          const expected = new Map<number, string>();
-          for (const ev of batch.events) expected.set(ev.seq, ev.id);
-          const delivered = new Map<number, EventRecord>();
-          for (const ev of txn.events) delivered.set(ev.seq, ev);
-
-          if (expected.size === 0) {
-            return yield* new DeliveryRefusedError({
-              reason: replaced,
-            });
-          }
-          const matched: Array<EventRecord> = [];
-          for (const [seq, id] of expected) {
-            const actual = delivered.get(seq);
-            if (actual === undefined || actual.id !== id) {
-              return yield* new DeliveryRefusedError({
-                reason: replaced,
-              });
-            }
-            matched.push(actual);
+          const expected = new Map(batch.events.map(({ seq, id }) => [seq, id]));
+          const matched = txn.events.filter(({ seq, id }) => expected.get(seq) === id);
+          if (matched.length === 0 || matched.length !== expected.size) {
+            return yield* new DeliveryRefusedError({ reason: replaced });
           }
 
           const result = yield* body(matched);

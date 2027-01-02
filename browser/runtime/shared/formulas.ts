@@ -63,8 +63,12 @@ code[${FORMULA_PAINT}="display"] {
 // a cell's MathML in Chromium and WebKit, where `right` aligns only its words. The
 // percentages that center the formula in the table also have Chromium and WebKit ask for
 // all the room a block may take (`layouts.css`), so the formula asks for what its cells
-// need, which WebKit doesn't heed.
+// need, which WebKit doesn't heed. Temml counts a page's numbers from its `<body>`, which
+// no shadow root holds, so each formula counts its own rows.
 const NUMBERS = `
+math {
+  counter-reset: tmlEqnNo;
+}
 mtd:has(> .tml-tag, .tml-eqn) {
   text-align: right;
   text-align: -webkit-right;

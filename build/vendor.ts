@@ -1047,7 +1047,6 @@ const bundles = {
   "stix-two-math": () => ({
     out: `${assets}/vendor/stix-two-math.woff2`,
     entryPoints: [`${assets}/vendor/stix-two-math.woff2`],
-    allowOverwrite: true,
     notice: input("entries/stix-two-math/LICENSE.txt"),
     loader: { ".woff2": "copy" },
   }),

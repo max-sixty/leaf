@@ -941,7 +941,7 @@ effectTest(
       const posted = [];
       t.mock.method(globalThis, "fetch", async (url, init) => {
         const path = new URL(url, location.href).pathname;
-        if (path === "/api/interaction") return new Response(null, { status: 204 });
+        if (path !== "/api/event") return new Response(null, { status: 204 });
         const { attempt } = JSON.parse(String(init?.body));
         posted.push(attempt);
         const event = admittedEvent(attempt);

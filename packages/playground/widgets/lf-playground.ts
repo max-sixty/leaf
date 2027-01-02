@@ -2334,7 +2334,12 @@ export const Playground = Html.component({
         // the user's page, and one that runs Leaf's modules fails when read as it loads.
         .children(
           ["now", "then"].map((half) =>
-            h.div.key(half).children(h.div.class("lf-playground-picture rr-block")),
+            h.div
+              .key(half)
+              .children([
+                h.small.children([half === "now" ? "Now" : option && nameOf(option)]),
+                h.div.class("lf-playground-picture rr-block"),
+              ]),
           ),
         );
     // What the user's press would show of an option, beside its name.

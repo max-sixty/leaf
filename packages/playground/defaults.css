@@ -1267,11 +1267,17 @@ lf-playground[controls] > .lf-playground-pictures {
     display: flex;
     flex-direction: column;
   }
-  /* The page as it stands is drawn unseen, to compare with. */
-  & > div:first-child {
-    position: absolute;
-    inline-size: calc(100% - 2 * var(--lf-sp-2));
-    visibility: hidden;
+  /* One over the other, which comes and goes. */
+  & > div {
+    grid-area: 1 / 1;
+    background: var(--lf-card);
+  }
+  & > div:last-child {
+    animation: lf-playground-blink 1.8s steps(1) infinite;
+  }
+  & small {
+    color: var(--lf-muted);
+    font: var(--lf-font-small);
   }
 }
 .lf-playground-picture {
@@ -1289,14 +1295,9 @@ lf-playground[controls] > .lf-playground-pictures {
     transform-origin: 0 0;
   }
 }
-.lf-playground-marks {
-  position: absolute;
-  inset: 0;
-
-  & svg {
-    display: block;
-  }
-  & .veil {
-    fill: color-mix(in srgb, var(--lf-card) 72%, transparent);
+@keyframes lf-playground-blink {
+  50%,
+  100% {
+    visibility: hidden;
   }
 }

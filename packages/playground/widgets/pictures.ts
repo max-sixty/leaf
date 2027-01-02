@@ -322,22 +322,8 @@ export function changesBetween(now: Look, then: Look): Change[] {
 const PAD = 14;
 const LEAST = 0.6;
 // How tall each half may be, and the least it takes.
-const TALL = 200;
+const TALL = 160;
 const LOW = 96;
-
-// Dims all but the things that changed.
-function mark(frame: HTMLElement, boxes: readonly Box[]) {
-  const over = document.createElement("div");
-  over.className = "lf-playground-marks";
-  const veil = `dim-${veils++}`;
-  const holes = boxes.map(
-    (box) =>
-      `<rect rx="4" x="${box.left - 3}" y="${box.top - 2}" width="${wideOf(box) + 6}" height="${tallOf(box) + 4}"/>`,
-  );
-  over.innerHTML = `<svg width="100%" height="100%"><mask id="${veil}"><rect width="100%" height="100%" fill="#fff"/>${holes.join("")}</mask><rect class="veil" width="100%" height="100%" mask="url(#${veil})"/></svg>`;
-  frame.append(over);
-}
-let veils = 0;
 
 /** Show in `frames` the part of each copy that holds the largest of `changes` and as many of
  *  the rest as fit at a size that can be read, both at one scale and never larger than
@@ -390,21 +376,5 @@ export function show(
     frames[at]!.style.blockSize = `${h * scale}px`;
     (page.frameElement as HTMLElement).style.transform =
       `scale(${scale}) translate(${x}px, ${y}px)`;
-    const marked = changes.flatMap((change) => {
-      const box = at ? change.then : change.now;
-      const [dx, dy] = [corner.left - left, corner.top - top];
-      return hasArea(box)
-        ? [
-            {
-              left: (box.left + dx) * scale,
-              top: (box.top + dy) * scale,
-              right: (box.right + dx) * scale,
-              bottom: (box.bottom + dy) * scale,
-            },
-          ]
-        : [];
-    });
-    frames[at]!.querySelector(".lf-playground-marks")?.remove();
-    if (marked.length) mark(frames[at]!, marked);
   }
 }

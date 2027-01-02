@@ -472,6 +472,46 @@ test("on a short phone window the settings hold its lower half, and no more", as
   expect(y + height).toBeCloseTo(620, 0);
 });
 
+test("on a phone a setting's options slide in one row, and the picked one stays in sight", async ({
+  browser,
+  serve,
+}) => {
+  const option = (n: number) =>
+    `<label id="o${n}"><input type="radio" name="look" value="${n}"${n ? "" : " checked"}> Option ${n}
+<svg width="100" height="70"></svg><small>What option ${n} changes</small></label>`;
+  const served = await serve(
+    leafPage(
+      "Looks",
+      `<h1>Looks</h1><lf-playground id="looks" label="Which look?" controls="top"><form>
+<fieldset><button id="last" commandfor="looks" command="--set" value="look=7">Last</button></fieldset>
+<fieldset><fieldset id="look"><legend>Look</legend>${rep(8, option)}</fieldset></fieldset>
+<footer><button>Use this</button></footer></form><p>The preview.</p></lf-playground>`,
+    ),
+  );
+  const page = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+  });
+  await openPage(page, served.url);
+  const look = page.locator("#look");
+  const shown = async (option: string) => {
+    const row = await boxOf(look);
+    const { x, width } = await boxOf(page.locator(option));
+    return x >= row.x && x + width <= row.x + row.width;
+  };
+  const top = (await boxOf(page.locator("#o0"))).y;
+  expect((await boxOf(page.locator("#o7"))).y).toBe(top);
+  expect(await shown("#o0")).toBe(true);
+  expect(await shown("#o7")).toBe(false);
+  await page.locator("#last").tap();
+  await expect(page.locator("#o7 input")).toBeChecked();
+  await expect.poll(() => shown("#o7")).toBe(true);
+  // The line of words stands under the row wherever it has slid to.
+  const words = await boxOf(look.getByText("What option 7 changes").last());
+  expect(words.x).toBeLessThan((await boxOf(look)).x + 10);
+  await page.close();
+});
+
 test(
   "a phone's keyboard leaves the setting typed in and the preview in sight",
   { tag: "@webkit" },

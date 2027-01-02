@@ -545,6 +545,17 @@ const reading = (
           sent: controls[0]!.form === sent,
           disabled: !controls.some(enabled),
         }));
+        // On a phone a setting's options slide, and a preset or a reload may pick one out of
+        // sight.
+        for (const { name, value } of fields) {
+          if (same(value, last[name])) continue;
+          const picked = ownIn<HTMLInputElement>(
+            host,
+            `[type="radio"][name="${CSS.escape(name)}"]:checked`,
+          )[0]?.closest("label");
+          if (picked)
+            scrollIntoView(picked, { within: picked.parentElement, kept: true });
+        }
         last = valuesOf(fields);
         say();
         markSent();
@@ -2378,6 +2389,10 @@ export const Playground = Html.component({
       const box = renderSource(h, node, {
         attrs: {
           ...attrs,
+          ...(own.some(({ node }) => picks.has(node)) && {
+            "data-lf-scroll": "options",
+            "data-lf-scroll-fade": "end",
+          }),
           // Its options' words stand in the line under it (`drawWords`).
           "data-lf-playground-worded": own.some(({ small }) => small) ? "" : undefined,
         },

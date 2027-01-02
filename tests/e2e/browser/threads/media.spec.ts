@@ -1481,55 +1481,64 @@ test(
 );
 
 test(
-  "Comment in the viewer starts a thread of its own beside a ring's",
+  "Comment in the viewer passes over the threads rings are drawn in",
   { tag: ["@firefox", "@webkit"] },
   async ({ page, serve }) => {
     const served = await serve(
       leafPage(
-        "Ringed picture",
-        `<h1>Ringed picture</h1><p><img id="wall" src="${SHOT_SRC.before}" width="300" height="150" alt="Wall"></p>`,
+        "Ringed pictures",
+        `<h1>Ringed pictures</h1><p><img id="wall" src="${SHOT_SRC.before}" width="300" height="150" alt="Wall"></p>` +
+          `<lf-shot id="pair" alt="the wall" before="${SHOT_SRC.before}" after="${SHOT_SRC.after}"></lf-shot>`,
       ),
       { files: shotFiles() },
     );
-    await served.appendEvent({
-      kind: "comment",
-      author: "user",
-      revision: 1,
-      text: "Is the frame rotten?",
-      anchor: { element: "wall" },
-      drawing: {
-        strokes: [
-          [
-            [200, 50],
-            [230, 80],
-            [200, 50],
+    const ring = (anchor: { element: string; part?: string }) =>
+      served.appendEvent({
+        kind: "comment",
+        author: "user",
+        revision: 1,
+        text: "Is this rotten?",
+        anchor,
+        drawing: {
+          strokes: [
+            [
+              [20, 20],
+              [50, 40],
+              [20, 20],
+            ],
           ],
-        ],
-        box: [300, 150],
-        viewport: [1280, 720],
-        scheme: "light",
-      },
+          box: [300, 150],
+          viewport: [1280, 720],
+          scheme: "light",
+        },
+      });
+    const whole = await appendComment(served, "Which wall is this?", {
+      anchor: { element: "wall" },
     });
+    await ring({ element: "wall" });
+    await ring({ element: "pair", part: "image:before" });
     await openPage(page, served.url);
-    const fromViewer = async (words: string) => {
-      await page.locator("#wall").click();
+    const fromViewer = async (picture: Locator, words: string) => {
+      await picture.click();
       await viewerOf(page)
         .getByRole("button", { name: "Comment on the image" })
         .click();
       await page.keyboard.type(words);
       await sending(page, words, () => page.keyboard.press("Enter"));
+      return (await served.readEvents()).at(-1)!;
     };
-    await fromViewer("And the crack?");
-    await fromViewer("How long is it?");
-    const said = (await served.readEvents()).filter(({ kind }) =>
-      ["comment", "reply"].includes(kind),
-    );
-    expect(said.map(({ kind, text }) => [kind, text])).toEqual([
-      ["comment", "Is the frame rotten?"],
-      ["comment", "And the crack?"],
-      ["reply", "How long is it?"],
+
+    // The thread on the whole picture stands behind the ring's.
+    const reply = await fromViewer(page.locator("#wall"), "The north one?");
+    expect([reply.kind, reply["parent"]]).toEqual(["reply", whole]);
+    const pair = page.locator("#pair img").first();
+    const own = await fromViewer(pair, "And the crack?");
+    expect([own.kind, own["anchor"]]).toEqual([
+      "comment",
+      expect.objectContaining({ element: "pair", part: "image:before" }),
     ]);
-    expect(said[2]?.["parent"]).toBe(said[1]?.["id"]);
+    const next = await fromViewer(pair, "How long is it?");
+    expect([next.kind, next["parent"]]).toEqual(["reply", own["id"]]);
   },
 );
 

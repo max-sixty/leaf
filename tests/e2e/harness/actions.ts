@@ -150,7 +150,10 @@ const press = (control: Locator, opts?: PressOptions) =>
 export async function openThreads(page: Page, opts?: PressOptions): Promise<void> {
   const host = page.locator(PANEL);
   if ((await host.getAttribute("data-lf-open")) === "threads") return;
-  const back = page.getByRole("button", { name: "Back to Threads" });
+  // In an open panel, since a role also finds the picture a closing one leaves.
+  const back = page
+    .locator(`${PANEL}[data-lf-open]`)
+    .getByRole("button", { name: "Back to Threads" });
   if ((await back.count()) > 0) {
     await press(back, opts);
   } else {

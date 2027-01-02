@@ -11,9 +11,10 @@
      it stands; after the draw commits it plays from there to where it stands now. A view
      arriving in another's place plays once it stands (panel-state.js, `isViewOpen`),
      fading in as the box moves to it, but for the one a send shows (`sendShows`), whose
-     turn arrives by itself. At rest the box stands at `height: auto`, so typing lands in
-     one frame, and an input ends any height motion under way while the box goes on to
-     its width and place (`settleHeight`).
+     turn arrives by itself. What the box held as it closes or folds stays drawn, inert,
+     until the box has closed over it (`readClosing`). At rest the box stands at
+     `height: auto`, so typing lands in one frame, and an input ends any height motion
+     under way while the box goes on to its width and place (`settleHeight`).
    - Cover registration (`declareCover`, `announceReach`): tells `dom/geometry.js` what
      the panel covers now and at rest, and notifies room watchers on the next frame.
    - View-height holds (`held`): keeps controls under the pointer and holds standing
@@ -195,7 +196,7 @@ const makePanelBox = Effect.gen(function* () {
 
   /** The box's motion and holds while the box stands at `nodes`: what runs around each
    *  draw of the document's root (`before`, `after`), and what takes it away. */
-  function standBox({ host, card, restBox, field }: PanelNodes) {
+  function standBox({ host, card, opened, restBox, field, editorSeat }: PanelNodes) {
     const listening = new AbortController();
     const { signal } = listening;
     // A view that arrives fades in as the box moves to it.
@@ -211,9 +212,13 @@ const makePanelBox = Effect.gen(function* () {
     let shape = shapeOf(read);
     let pending: { kind: HeightKind; opening: string } | null = null;
     let captured: ReturnType<typeof readParts> | null = null;
+    // The view the box is closing over (`readClosing`), which a motion that takes over
+    // from the close part-way goes on closing over.
+    let closing: ReturnType<typeof readClosing> = null;
     let boxAnimation: Animation | null = null;
-    // The view's contents and the row's editors held at the destination width while the
-    // box widens, which run as long as the box's own motion (`settleHeight`).
+    // The view's contents and the row's editors held at the wider of its widths while the
+    // box widens, folds or closes over them, which run as long as the box's own motion
+    // (`settleHeight`).
     const widthHolds: Animation[] = [];
     // The holds of the card's and row's heights and the row's padding.
     const innerMotions: Animation[] = [];
@@ -254,6 +259,34 @@ const makePanelBox = Effect.gen(function* () {
         row: (row && elementBorderFrame(row).height) || null,
         pad: (row && getComputedStyle(row).padding) || null,
         scroll: text?.scrollTop ?? 0,
+        editors: elementBorderFrame(editorSeat),
+        closed: null as ReturnType<typeof readClosing>,
+      };
+    };
+
+    // The view standing drawn as the panel closes it: the shade it goes on in, copies of
+    // the boxes the draw keeps, the nodes in them that it takes out, their size and room
+    // from the box's edge, and how far the view is read.
+    const readClosing = () => {
+      const shown = shownView();
+      if (!shown) return null;
+      const { width, height } = elementBorderFrame(opened);
+      const shade = document.createElement("div");
+      shade.className = "lf-fp-closing";
+      shade.inert = true;
+      return {
+        shade,
+        view: opened.cloneNode() as HTMLElement,
+        lines: [...opened.children].map(
+          (line) => [line.cloneNode() as HTMLElement, [...line.childNodes]] as const,
+        ),
+        size: {
+          flex: "none",
+          width: `${width}px`,
+          height: `${height}px`,
+          marginBlock: `${elementBorderFrame(opened.parentElement!).height - height}px`,
+        },
+        scroll: shown.scrollTop,
       };
     };
 
@@ -350,8 +383,6 @@ const makePanelBox = Effect.gen(function* () {
       const restCard =
         !playedHeight && kind === "expand" ? elementBorderFrame(card).height : 0;
       const to = readParts();
-      const editors = host.querySelector<HTMLElement>(".lf-fp-row .lf-fp-editors");
-      const editorsWidth = editors ? elementBorderFrame(editors).width : 0;
       const widthChanged = Boolean(
         from?.box &&
         to.box &&
@@ -391,6 +422,10 @@ const makePanelBox = Effect.gen(function* () {
           });
           if (anim) innerMotions.push(anim);
         };
+        const hold = (el: Element, frame: Keyframe, onEnd?: () => void) => {
+          const anim = tweenMotion(el, [frame, frame], { duration, easing }, onEnd);
+          if (anim) widthHolds.push(anim);
+        };
         // A widening shell clips the view as it opens. Lay its contents out at their
         // destination width throughout, so a card keeps the height of its answers
         // in the open panel, even when mounted inside the folded icon. Where the
@@ -403,15 +438,43 @@ const makePanelBox = Effect.gen(function* () {
         // narrower width would jump its end-aligned controls, such as Close, to
         // their destination at once.
         if (from?.box && to.box && to.box.width > from.box.width) {
-          const hold = (el: Element | null, frame: Keyframe) => {
-            const anim = el && tweenMotion(el, [frame, frame], { duration, easing });
-            if (anim) widthHolds.push(anim);
-          };
-          hold(host.querySelector(".lf-fp-opened"), { width: `${to.box.width}px` });
-          if (!playedHeight && editors && editorsWidth > 0) {
-            hold(editors, { flex: "none", width: `${editorsWidth}px` });
-            hold(editors.parentElement, { overflow: "clip" });
+          hold(opened, { width: `${to.box.width}px` });
+          if (!playedHeight && to.editors.width > 0) {
+            hold(editorSeat, { flex: "none", width: `${to.editors.width}px` });
+            hold(field, { overflow: "clip" });
           }
+        }
+        // A box that folds or closes takes what it held with it, as its opening in
+        // reverse: the field the icon stands without, and the nodes the draw took out of
+        // the view, stand where they stood until the box has closed over them. Both are
+        // inert, and the view's nodes keep no ids but those a drawing paints by.
+        if (kind === "fold" && from?.editors.width) {
+          const { width, height } = from.editors;
+          host.dataset.lfExpandMotion = "fold";
+          hold(editorSeat, {
+            flex: "none",
+            width: `${width}px`,
+            height: `${height}px`,
+            overflow: "clip",
+            background: "var(--lf-fp-surface)",
+          });
+        }
+        if (from?.closed) {
+          const over = (closing = { ...from.closed });
+          const { shade, view, lines, size, scroll } = over;
+          if (!shade.isConnected) {
+            for (const [line, held] of lines) line.append(...held);
+            view.append(...lines.map(([line]) => line));
+            for (const named of view.querySelectorAll("[id]:not(svg *)")) named.id = "";
+            shade.append(view);
+            card.prepend(shade);
+          }
+          hold(view, size, () => {
+            if (closing !== over) return;
+            shade.remove();
+            closing = null;
+          });
+          setScroll(view.querySelector(".lf-fp-view")!, { top: scroll });
         }
         if (kind === "expand") {
           // Hold equal-height expand/collapse moves (e.g. wrapped draft matching `6lh`) at
@@ -553,6 +616,9 @@ const makePanelBox = Effect.gen(function* () {
     function capture(kind: HeightKind, opening: string) {
       heightMotion.capture();
       captured ??= readParts();
+      captured.closed = shape.view
+        ? null
+        : (captured.closed ?? readClosing() ?? closing);
       pending = { kind, opening: pending?.opening ?? opening };
     }
 
@@ -772,6 +838,7 @@ const makePanelBox = Effect.gen(function* () {
       listening.abort();
       unhear();
       unselect();
+      unheed();
       uncover();
       unclip();
       unflip();
@@ -794,7 +861,7 @@ const makePanelBox = Effect.gen(function* () {
       });
     }
 
-    return {
+    const draws = {
       // Before a draw writes: where the state about to draw moves the box, the box as it
       // stands, which the motion plays from (`motionBetween`).
       before() {
@@ -831,6 +898,10 @@ const makePanelBox = Effect.gen(function* () {
       },
       release,
     };
+    // A menu row's press closes the panel in a draw already begun, so the box also looks
+    // as the panel's state changes.
+    const unheed = registry.subscribe(panel.atom, draws.before);
+    return draws;
   }
 
   return {

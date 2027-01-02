@@ -24,6 +24,7 @@ import {
 } from "../../harness/serve.ts";
 import {
   expectNear,
+  expectNearArray,
   holdMotion,
   oneFrame,
   panelMenu,
@@ -627,6 +628,114 @@ test("words typed as a folded panel unfolds land in a field that keeps going its
   await panelSettled(page, false);
   await expectRest(page, "row");
   await expectValue(page, "Who");
+});
+
+// A page whose panel takes a minute to change shape, so a step can hold it part-way.
+const SLOW_PAGE = LONG_PAGE.replace(
+  "</head>",
+  "<style>leaf-floating-panel.lf-floating-panel { --lf-motion-box-resize: 60s; --lf-motion-panel-fold: 60s; }</style></head>",
+);
+
+for (const [name, key, rest] of [
+  ["Escape closes", "Escape", "row"],
+  ["folding takes away", ".", "mark"],
+] as const)
+  test(
+    `a list ${name} stays drawn until the box has closed over it, out of reach at once`,
+    { tag: ["@firefox", "@webkit"] },
+    async ({ page, serve }) => {
+      const served = await serve(SLOW_PAGE);
+      for (const at of ["p1", "p2", "p3"])
+        await appendComment(served, `About ${at}?`, { anchor: { element: at } });
+      await floating(page, served.url);
+      const card = page.locator(".lf-fp-card");
+      const row = panel(page).getByText("About p3?");
+      const words = panel(page).locator(".lf-fp-field").getByText("No agent");
+      // The box's motions, all of one length, held as far through as `at` says, or ended.
+      const through = (at: number) =>
+        panel(page).evaluate((host, at) => {
+          for (const motion of host.getAnimations({ subtree: true })) {
+            if (motion.effect!.getComputedTiming().duration !== 60_000) continue;
+            if (at === 1) motion.finish();
+            else {
+              motion.pause();
+              motion.currentTime = at * 60_000;
+            }
+          }
+        }, at);
+      // Where a part stands from the box's near edge and foot, which folding carries.
+      const inBox = (part: Locator) =>
+        part.evaluate((node) => {
+          const box = document.querySelector(".lf-fp-card")!.getBoundingClientRect();
+          const at = node.getBoundingClientRect();
+          return [at.x - box.x, box.bottom - at.y, at.width, at.height];
+        });
+      // By its keys, since `openThreads` waits for the box to come to rest.
+      const open = async () => {
+        await fromBody(page, "g", "Shift+T");
+        await expect(viewOf(page, "threads").getByText("About p3?")).toHaveCount(1);
+      };
+
+      await open();
+      await through(1);
+      await expect(row).toBeInViewport({ ratio: 1 });
+      const whole = (await boxOf(card)).height;
+      const stood = [await inBox(row), await inBox(words)];
+
+      await pressKeys(page, key);
+      await expectRest(page, rest);
+      await through(0.02);
+      expect(await row.count()).toBe(1);
+      for (const [i, part] of [row, words].entries())
+        expectNearArray(await inBox(part), stood[i]!, 0.5);
+      const closing = (await boxOf(card)).height;
+      expect(closing).toBeLessThan(whole - 1);
+      await expect(panel(page)).not.toHaveAttribute("data-lf-open");
+      // `inert` keeps keys, pointers and assistive technology from the list, and from the
+      // field of a folded panel.
+      const reached = (part: Locator) =>
+        part.evaluate((node) => {
+          const { x, y, width, height } = node.getBoundingClientRect();
+          const under = document.elementFromPoint(x + width / 2, y + height / 2);
+          return !node.closest("[inert]") || node.contains(under);
+        });
+      expect(await reached(row)).toBe(false);
+      expect(await reached(words)).toBe(rest === "row");
+
+      // Opened again part-way, the box goes on from where it stands, with one list in it.
+      await open();
+      await through(0);
+      await expect(row).toHaveCount(1);
+      expectNear((await boxOf(card)).height, closing, 1);
+
+      // The list goes as the box comes to rest, and at once under reduced motion.
+      await pressKeys(page, key);
+      await expectRest(page, rest);
+      expect(await row.count()).toBe(1);
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await expect(row).toHaveCount(0);
+      await open();
+      await pressKeys(page, key);
+      await expectRest(page, rest);
+      expect(await row.count()).toBe(0);
+    },
+  );
+
+test("Collapse panel folds the whole Menu it is pressed in", async ({
+  page,
+  serve,
+}) => {
+  await floating(page, (await serve(LONG_PAGE)).url);
+  const menu = await panelMenu(page);
+  await panel(page).evaluate((host) => {
+    host.style.cssText = "--lf-motion-box-resize: 60s; --lf-motion-panel-fold: 60s";
+  });
+  const whole = (await boxOf(page.locator(".lf-fp-card"))).height;
+  await menu.locator(".lf-fp-item", { hasText: "Collapse panel" }).click();
+  await expectRest(page, "mark");
+  expect(await panel(page).getByText("About this page").count()).toBe(1);
+  // Well over the row's height, which the box would otherwise fold from.
+  expect((await boxOf(page.locator(".lf-fp-card"))).height).toBeGreaterThan(whole / 2);
 });
 
 test("the row folds off a covered Tab stop on that page alone, until the user writes", async ({

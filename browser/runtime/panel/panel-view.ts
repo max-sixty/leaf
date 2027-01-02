@@ -2036,6 +2036,7 @@ export const FloatingPanelView = (
                       h.div
                         .key("field")
                         .class("lf-fp-field")
+                        .attr("inert", props.rest === "mark" ? "" : undefined)
                         .attr("data-lf-focus-face", "over")
                         .attr(
                           "role",

@@ -64,16 +64,18 @@ export function panelFixtures(fixture) {
   ) {
     const { standNodes } = await import("/runtime/panel/panel-nodes.js");
     const part = () => document.createElement("div");
-    const [host, card, stage] = [part(), part(), part()];
+    const [host, card, opened, stage] = [part(), part(), part(), part()];
     const [field, editorSeat] = [part(), part()];
     view.classList.add("lf-fp-view");
     stage.append(view);
-    card.append(stage, field);
+    opened.append(stage);
+    card.append(opened, field);
     host.append(card);
     document.body.append(host);
     const nodes = {
       host,
       card,
+      opened,
       stage,
       field,
       editorSeat,

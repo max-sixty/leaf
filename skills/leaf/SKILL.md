@@ -144,11 +144,11 @@ revision; an invalid save leaves the previous revision live and reports the erro
 state and the browser. Only Leaf writes revisions and version mappings.
 
 For work that outlasts this turn, open a task and update its line whenever your phase
-changes (in the same command as the work), and end the task when its work ends:
+changes, and end the task when its work ends:
 
 ```bash
 leaf task create <page> page --title "Add a glossary" --status running --text "Drafting glossary entries"
-leaf task status <page> <task> running --text "Checking links in Firefox" && <command>
+leaf task status <page> <task> running --text "Checking links in Firefox"
 leaf task status <page> <task> done --text "<where the result is>"
 ```
 
@@ -238,6 +238,13 @@ commands to run—start there, and open any conditional reference under **Contin
 input** that applies. Continue on the existing page without re-initializing or re-handing
 over.
 
+The user is at the page, so a permission prompt in the terminal holds up the answer they
+are waiting for. Claude Code shows none for a Bash call that is a single `leaf` command
+with the page's path written out, nor for the Edit tool on the page's files. It shows one
+for a call with a variable, a `cd`, `sed` or Python, and for `leaf page try`, `media` and
+`publish`, so reply before you run those. To save time, make several calls in one step
+instead of joining them.
+
 Settle an answer the user gave in chat or another thread before starting the work it
 triggers (`references/authoring-revisions.md`, "Honor user state").
 
@@ -266,9 +273,10 @@ give a thread message to does the same.
 
 ## Commands
 
-Every command takes the page directory. If `leaf` is not on `PATH`, run `../../bin/leaf`
-from this file's directory (if missing, report an incomplete plugin). Install Bun if
-needed (`references/installing-bun.md`).
+Every command takes the page directory. In Claude Code and Pi, `leaf` is on `PATH`.
+Elsewhere, if the shell can't find it, run `../../bin/leaf` from this file's directory (if
+missing, report an incomplete plugin). Install Bun if needed
+(`references/installing-bun.md`).
 
 If Leaf itself blocks what you need to do, explain how to the user and offer to file an
 issue in the Leaf repository with the improvement.
@@ -300,6 +308,7 @@ while its full text is still in context—memories and compaction summaries drop
 - `references/page-behavior.md`: before adding scripts, non-CSS files under `page/`,
   `page/registry.json`, or external-origin assets.
 - `references/live-samples.md`: before embedding a live Leaf page inside a page or thread.
+- `references/slides.md`: for a talk or slides, before writing them.
 
 ### Continue after input
 

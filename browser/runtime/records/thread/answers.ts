@@ -45,7 +45,7 @@ import { underPointer } from "../../readings/user-place.js";
 import { scrollAxes } from "../../dom/element-axes.js";
 import { carried, showsContents, stuckBox } from "../../dom/geometry.js";
 import { motionPlays, unfoldBlock, type HeightTransition } from "../../dom/motion.js";
-import { under } from "../../lib/composed-tree.js";
+import { isWithin } from "../../lib/composed-tree.js";
 import { closestAcross, renderedUnder } from "../../shared/shadow-tree.js";
 import { MESSAGE_BODY } from "../../base/ui-marks.js";
 import { PRESSES } from "../../dom/control-selectors.js";
@@ -230,7 +230,7 @@ export function threadAnswers({
     const control = underPointer();
     return Boolean(
       control?.matches(`${PRESSES}, ${PRESS_FACE}`) &&
-      under(control, scroller) &&
+      isWithin(control, scroller) &&
       !stuckBox(control, scroller),
     );
   };

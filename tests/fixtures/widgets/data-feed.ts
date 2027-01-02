@@ -19,7 +19,7 @@ import {
   Tell,
   widgetProps,
 } from "/runtime/leaf.js";
-import { offerAttributes } from "/runtime/lib/controls.js";
+import { controlAttributes } from "/runtime/lib/controls.js";
 import { valueDigest } from "/runtime/lib/digest.js";
 
 type Row = { readonly key: string; readonly value: string };
@@ -85,7 +85,7 @@ const Feed = Html.component({
             origin ? { source: origin.source, value: valueDigest(words) } : null,
           ).children(
             words,
-            h.button.attrs(offerAttributes("button", "inspect")).children("Inspect"),
+            h.button.attrs(controlAttributes("button", "inspect")).children("Inspect"),
           ),
         ),
       ),

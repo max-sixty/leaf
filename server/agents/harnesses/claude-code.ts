@@ -512,7 +512,11 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
         if (mapped === undefined) return null;
         const instant = DateTime.make(current.statusUpdatedAt);
         if (Option.isNone(instant)) return null;
-        return { state: mapped, since: DateTime.formatIso(instant.value) };
+        return {
+          state: mapped,
+          since: DateTime.formatIso(instant.value),
+          ...(current.status === "shell" && { command: true as const }),
+        };
       });
 
     const readCalls = makeClaudeTranscripts(fs);

@@ -209,6 +209,7 @@ describe("packages/fleet/scripts/order.ts", () => {
         title: "Prose",
         why: "Reason 1",
         goal: "launch",
+        turn: null,
         waiting: { questions: ["a:w:0", "b:w:0"], unread: ["b:m0"] },
       });
 
@@ -258,7 +259,7 @@ describe("packages/fleet/scripts/order.ts", () => {
               readonly order: ReadonlyArray<Record<string, unknown>>;
             };
           }
-        ).value.order.map(({ finished }) => finished),
+        ).value.order.map(({ finished, turn }) => [finished, turn]),
       );
       yield* runOrder(fleet, "rows", [[row("a", "turn-1"), row("b", null)]]);
       const order = [
@@ -266,7 +267,10 @@ describe("packages/fleet/scripts/order.ts", () => {
         { row: 2, why: "in review" },
       ];
       yield* runOrder(fleet, "set", [], JSON.stringify({ order }));
-      assert.deepStrictEqual(yield* marks, [{ turn: "turn-1" }, undefined]);
+      assert.deepStrictEqual(yield* marks, [
+        [true, "turn-1"],
+        [undefined, null],
+      ]);
       const again = yield* runOrder(fleet, "rows", [
         [row("a", "turn-1"), row("b", null)],
       ]);
@@ -277,7 +281,11 @@ describe("packages/fleet/scripts/order.ts", () => {
       ]);
       assert.include(since, "merged (finished, but it has worked since)\n");
       yield* runOrder(fleet, "set", [], '{"order": [{"row": 1}, {"row": 2}]}');
-      assert.deepStrictEqual(yield* marks, [undefined, undefined]);
+      // A reason kept is still of the turn it was given for.
+      assert.deepStrictEqual(yield* marks, [
+        [undefined, "turn-1"],
+        [undefined, null],
+      ]);
     },
   );
 

@@ -48,16 +48,20 @@ await runCommand(async () => {
   if (!asked) misused(USAGE, `the page holds no request ${action}`);
   const { title, text, question, failed } = values;
   const url = fleetServer(page);
-  const { before, answer } = await putAnswer({ page, url }, asked, (before) => {
-    if (before !== undefined) {
-      if (title || text || question)
-        misused(USAGE, `thread ${before} holds this request's answer: reply there`);
-      return { thread: before, line, failed };
-    }
-    if (!title || !text)
-      misused(USAGE, "a request's first answer needs --title and --text");
-    return { thread: openThread(page, { title, text, question }), line, failed };
-  });
+  const { before, answer } = await putAnswer(
+    { page, url },
+    asked.detail.request,
+    (before) => {
+      if (before !== undefined) {
+        if (title || text || question)
+          misused(USAGE, `thread ${before} holds this request's answer: reply there`);
+        return { thread: before, line, failed };
+      }
+      if (!title || !text)
+        misused(USAGE, "a request's first answer needs --title and --text");
+      return { thread: openThread(page, { title, text, question }), line, failed };
+    },
+  );
   // A launch gives the agent no task: `new-session.ts` starts it.
   if (before === undefined && asked.verb !== "launch")
     leaf(["task", "status", page, action, "done"]);

@@ -123,6 +123,7 @@ export interface PresenceReading {
   readonly live_turn?: Readonly<{
     readonly state: string | null;
     readonly since: string | null;
+    readonly command?: true;
   }> | null;
   readonly doing?: ServedDoing | null;
   readonly cursor?: number;
@@ -825,6 +826,9 @@ export const canonicalActivity = (
     next_transition_at:
       nextTransition !== null ? DateTime.formatIsoOffset(nextTransition) : null,
     step: turn.step,
+    turn_ended: turn.ended !== null ? DateTime.formatIsoOffset(turn.ended) : null,
+    ...(turn.ended !== null &&
+      present.live_turn?.command && { command: true as const }),
     refused: unanswered.length > 0 ? present.held!.call : null,
     workflows: servedWorkflowsList,
     own_tasks: ownTasks,

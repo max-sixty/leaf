@@ -17,8 +17,10 @@ import {
   agentReason,
   buildPageTargetUrl,
   buildRailSections,
+  clearToEnd,
   goalsByNeed,
   dedupedUnreadThreads,
+  endedSessions,
   entryPlaceParts,
   finishedAs,
   fleetRequests,
@@ -35,6 +37,7 @@ import {
   parseRepoWorktree,
   priorityCounters,
   railEntries,
+  restReason,
   rowTooltipDetail,
   rowSubtitle,
   sectionRows,
@@ -194,6 +197,9 @@ test("normalizePages classifies standing, urgency, and terminal vs stranded band
     sessions: [],
     agent: null,
     sessionsOpen: false,
+    ending: [],
+    ended: [],
+    endedOpen: false,
   });
   assert.deepEqual(
     sections.map((s) => [s.id, s.open]),
@@ -498,6 +504,9 @@ const OPTIONS = {
   sessions: [],
   agent: null,
   sessionsOpen: false,
+  ending: [],
+  ended: [],
+  endedOpen: false,
 };
 
 function sections(pages, railOrder, order = {}, search = "") {
@@ -630,7 +639,8 @@ test("a session marked finished stands under Finished only while it has nothing 
       session,
       title: session,
       why: "your pick, merged",
-      ...(session !== "c" && { finished: { turn: "turn-1" } }),
+      finished: session !== "c",
+      turn: "turn-1",
       waiting: { questions: [], unread: [] },
     })),
   });
@@ -680,6 +690,202 @@ test("a session marked finished stands under Finished only while it has nothing 
   ]);
 });
 
+test("work in hand is marked as the harness shows it: at work, a command running, or idle", () => {
+  const ended = "2027-01-02T09:00:00Z";
+  const entry = (activity, over = {}, order = {}) =>
+    railEntries(
+      normalizePages([livePage({ page_key: "a", activity, ...over })], BASE),
+      {},
+      order,
+    )[0];
+  const drawn = ({ standing, band }) => [standing.mark, standing.idle, band];
+  const inHand = { state: "running", detail: "Waiting on CI" };
+  assert.deepEqual(drawn(entry({ ...inHand, turn_ended: null })), [
+    "running",
+    undefined,
+    "working",
+  ]);
+  const idle = entry({ ...inHand, turn_ended: ended });
+  assert.deepEqual(drawn(idle), ["idle", "Idle", "idle"]);
+  const { lead, text } = rowSubtitle(idle, "attention");
+  assert.deepEqual([lead, text, idle.standing.ts], ["Idle", "Waiting on CI", ended]);
+  const runs = entry({ ...inHand, turn_ended: ended, command: true });
+  assert.deepEqual(drawn(runs), ["command", "Command running", "working"]);
+  assert.equal(rowSubtitle(runs, "attention").lead, undefined);
+
+  // A command runs on after a turn that left nothing in hand, and keeps the session out of
+  // Quiet, unless its agent marked it finished.
+  const left = { turn_ended: ended, command: true };
+  assert.deepEqual(drawn(entry(left)), ["command", undefined, "working"]);
+  assert.equal(rowSubtitle(entry(left), "attention").text, "Command running");
+  const order = agentOrder({
+    goals: [],
+    order: [
+      {
+        session: "a",
+        title: "A",
+        why: "merged",
+        finished: true,
+        turn: "turn-1",
+        waiting: { questions: [], unread: [] },
+      },
+    ],
+  });
+  assert.equal(entry(left, {}, order).band, "finished");
+});
+
+test("a session at rest shows what its agent left, until it takes another turn", () => {
+  const order = agentOrder({
+    goals: [],
+    order: ["rests", "stopped", "works", "asks"].map((session) => ({
+      session,
+      title: session,
+      why: "pushed, not merged",
+      turn: "turn-1",
+      waiting: { questions: [], unread: [] },
+    })),
+  });
+  const inHand = { state: "running", detail: "Cutting the film" };
+  const ended = { turn_ended: "2027-01-02T09:00:00Z" };
+  const reasons = (turn) =>
+    railEntries(
+      normalizePages(
+        [
+          livePage({ page_key: "rests", turn }),
+          livePage({ page_key: "stopped", turn, activity: { ...inHand, ...ended } }),
+          livePage({
+            page_key: "works",
+            turn,
+            activity: { ...inHand, turn_ended: null },
+          }),
+          livePage({ page_key: "asks", turn, questions: [QUESTION] }),
+        ],
+        BASE,
+      ),
+      {},
+      order,
+    ).flatMap((entry) => {
+      const reason = restReason(entry, order);
+      return reason ? [[entry.key, reason]] : [];
+    });
+  assert.deepEqual(Object.fromEntries(reasons("turn-1")), {
+    rests: "pushed, not merged",
+    stopped: "pushed, not merged",
+  });
+  assert.deepEqual(reasons("turn-2"), []);
+});
+
+test("the sessions idle with work in hand stand before those at work, apart or in their goal", () => {
+  const inHand = { state: "running", detail: "Cutting the film" };
+  const page = (page_key, turn_ended) =>
+    livePage({ page_key, title: page_key, activity: { ...inHand, turn_ended } });
+  const entries = entriesOf([
+    page("works", null),
+    page("idles", "2027-01-02T09:00:00Z"),
+  ]);
+  const shown = (options) =>
+    buildRailSections(entries, { ...OPTIONS, ...options }).map((section) => [
+      section.label,
+      sectionRows(section).map(({ title }) => title),
+    ]);
+  assert.deepEqual(shown(), [
+    ["Idle", ["idles"]],
+    ["Running", ["works"]],
+  ]);
+  assert.deepEqual(shown({ group: "goal", goals: goalsByNeed(entries, {}, [], {}) }), [
+    ["Everything else", ["idles", "works"]],
+  ]);
+});
+
+test("a press on a row ends what the row showed, and what was found since stands on it", () => {
+  const asks = [
+    { asked: "2027-01-02T10:00:00Z", found: "r1", seen: [] },
+    { asked: "2027-01-02T10:05:00Z", found: "r2", seen: ["Not pushed"] },
+  ];
+  const state = (...asks) => ({
+    end: {
+      units: Object.fromEntries(
+        asks.map(({ found, asked, seen }) => [
+          found,
+          {
+            detail: {
+              asked,
+              ends: [{ page_key: "p", session: "s", title: "P", seen }],
+            },
+          },
+        ]),
+      ),
+    },
+  });
+  const line = "Not ended: not pushed";
+  const data = { answers: { "r1/p": { line, failed: false } } };
+  const lines = (state, holding) =>
+    fleetRequests(state, data, {}, holding).map((request) => request.line);
+  assert.deepEqual(lines(state(asks[0]), ["s"]), [line]);
+  assert.deepEqual(lines(state(...asks), ["s"]), [null]);
+  // The session went another way.
+  assert.deepEqual(lines(state(asks[0]), []), []);
+});
+
+test("one press ends the finished sessions that would leave nothing, and each can come back", () => {
+  const entries = entriesOf(
+    ["landed", "unpushed", "unreadable", "asked", "unlisted"].map((page_key) =>
+      livePage({ page_key }),
+    ),
+  );
+  const listed = (session, states, unreadable = false) => ({
+    harness: "claude-code",
+    session,
+    unreadable,
+    changes: states.map((state) => ({ state })),
+  });
+  const running = [
+    listed("landed", ["landed", "unchanged"]),
+    listed("unpushed", ["landed", "unpushed"]),
+    listed("unreadable", [], true),
+    listed("asked", []),
+  ];
+  const ends = ["asked", "gone"].map((page_key) => ({
+    page_key,
+    session: page_key,
+    title: page_key,
+  }));
+  const state = {
+    end: { units: { r1: { detail: { asked: "2027-01-02T10:00:00Z", ends } } } },
+  };
+  const data = {
+    answers: { "r1/gone": { failed: false, session: "gone", folder: "/work" } },
+  };
+  const requests = fleetRequests(state, data, {});
+  assert.deepEqual(
+    clearToEnd(entries, running, requests).map(({ key }) => key),
+    ["landed"],
+  );
+
+  const offered = (requests, holding = []) =>
+    endedSessions(state, data, requests, holding).map(({ id, reopening }) => [
+      id,
+      reopening,
+    ]);
+  assert.deepEqual(offered(requests), [["r1/gone", false]]);
+  const reopen = {
+    units: {
+      r2: {
+        detail: {
+          asked: "2027-01-02T10:01:00Z",
+          ended: "r1/gone",
+          page_key: "gone",
+          title: "gone",
+        },
+      },
+    },
+  };
+  assert.deepEqual(offered(fleetRequests({ ...state, reopen }, data, {})), [
+    ["r1/gone", true],
+  ]);
+  assert.deepEqual(offered(requests, ["gone"]), []);
+});
+
 test("a session that leaves the listing keeps a row in its place, with nothing to act on", () => {
   const pages = ["asks", "done", "next"].map((page_key) =>
     livePage({ page_key, questions: page_key === "asks" ? [QUESTION] : [] }),
@@ -690,7 +896,8 @@ test("a session that leaves the listing keeps a row in its place, with nothing t
       session,
       title: session,
       why: "merged",
-      ...(session !== "asks" && { finished: { turn: "turn-1" } }),
+      finished: session !== "asks",
+      turn: "turn-1",
       waiting: { questions: [], unread: [] },
     })),
   });
@@ -720,6 +927,8 @@ test("a session that leaves the listing keeps a row in its place, with nothing t
   const shown = (key) => entries.find((entry) => entry.key === key);
   assert.equal(shown("done").session, null);
   assert.equal(rowSubtitle(shown("done"), "attention", "merged").text, "Gone");
+  const [asks] = withGone([], held, [{ session: "asks", reopening: false }]);
+  assert.equal(asks.standing.text, "Ended");
   assert.equal(finishedAs(shown("done"), order), null);
   assert.equal(finishedAs(shown("next"), order), "merged");
   assert.deepEqual(shown("asks").pages[0].questions, []);
@@ -1217,7 +1426,12 @@ test("a request stands from its press until it is settled, and a launch until it
       },
     },
     end: {
-      units: { r5: unit({ title: "Old survey", page_key: "o", asked: at(13) }) },
+      units: {
+        r5: unit({
+          ends: [{ title: "Old survey", page_key: "o", session: "old" }],
+          asked: at(13),
+        }),
+      },
     },
   };
   const answer = (thread, line, failed = false) => ({ thread, line, failed });
@@ -1302,7 +1516,7 @@ test("a request stands from its press until it is settled, and a launch until it
     ...rest,
   ]);
   // Once its answer needs the user, it has one, as they leave the sidebar.
-  data.answers.r5 = answer("t5", "End it? Unpushed commits");
+  data.answers["r5/o"] = answer("t5", "End it? Unpushed commits");
   threads.t5 = thread({ userTurn: true });
   const waiting = { requests: fleetRequests(state, data, threads) };
   assert.deepEqual(sections(waiting)[1], [

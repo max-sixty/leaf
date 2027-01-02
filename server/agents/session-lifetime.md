@@ -114,6 +114,11 @@ dialog the user can answer from the page. The page says it was refused (`refused
 the end of that turn until the agent answers each update the turn took in or started, or
 another turn begins.
 
+Once the session's last turn is over, `turn_ended` says when, and `command` says that a
+command it started still runs in the background, which only Claude Code shows. Neither
+moves `state`: the command may be what the agent waits for or a server that never ends, so
+a view shows it beside the agent's words, as Fleet does, and leaves the user to tell.
+
 Beside those, `presence` says whether anyone would take input (`here`, `away` between
 turns, or `gone` when no session holds the page), and `intervention` names what else
 only the user can do: prompt an idle session (`nudge`), or ask a session to claim the

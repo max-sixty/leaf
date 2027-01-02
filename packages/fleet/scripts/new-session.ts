@@ -105,7 +105,7 @@ await runCommand(async () => {
     `${name} didn't start this session. It said:\n\n` +
     `> ${result.error.replaceAll("\n", "\n> ")}\n\n` +
     "Once you've seen to that, reply here and I'll start it.";
-  await putAnswer(fleet, asked, (before) => ({
+  await putAnswer(fleet, asked.detail.request, (before) => ({
     thread:
       before ?? openThread(page, { title: requestTitle(asked), text, question: true }),
     line: `Couldn’t start · ${name}`,

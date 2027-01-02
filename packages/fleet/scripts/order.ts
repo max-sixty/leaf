@@ -14,8 +14,8 @@
  *   source="fleet-order">` draws. N is a session's number in the last listing `rows`
  *   printed. Without `goals`, the last ones stand; a session given no goal keeps its last,
  *   and one given no reason keeps its last while what waits on the user there is what it
- *   was. `finished` stands only while each order gives it, and until the session takes
- *   another turn than the one it had last taken in that listing (`stillFinished`).
+ *   was. `finished` stands only while each order gives it, and it and the reason until the
+ *   session takes another turn than the one it had last taken in that listing (`stillFinished`).
  * - `watch PAGE` waits for a page to ask the user a question it wasn't asking at the
  *   agent's last `set` or last wake, prints what changed on every page since, under each
  *   session's name, and exits. `changedRows` says which pages don't count, and why.
@@ -86,12 +86,14 @@ For each session write "why": at most 32 characters, which the sidebar shows on 
 under the session's name, to the user, saying what waits across its pages or what
 answering unblocks, for example "merge #10230 is one click" or "FYI only; nothing to
 decide". Don't restate the name or a page's title, and leave out whether its agent is
-working now, which the row shows and which changes without a new order.
+working now, which the row shows and which changes without a new order. Of a session at
+rest with nothing waiting on the user, say what it left, such as "pushed, not merged" or
+"stopped at step 1 of 6; nudge it".
 
 Mark a session "finished": true once it has done what the user asked of it and nothing it
 started is still going: its changes are merged or dropped, and it waits on no review, check
 or other session. The sidebar gathers these under Finished, each with your "why" and a press
-that asks for the session to be ended. So go by how the session left its work, since one with
+that ends the session. So go by how the session left its work, since one with
 nothing in hand may still have a pull request in review, and look at its page where this
 listing doesn't say. The "why" of a finished session says what came of it, such as "your
 pick, merged". An order that leaves the mark out takes it away.
@@ -326,7 +328,7 @@ function orderRequest(
     if (before) {
       const mark = !before.finished
         ? ""
-        : stillFinished(before.finished, pages)
+        : stillFinished(before, pages)
           ? " (finished)"
           : " (finished, but it has worked since)";
       lines.push(`    your last reason: ${before.why}${mark}`);
@@ -405,7 +407,9 @@ async function set(page: string): Promise<void> {
         title,
         why: words(String(why ?? kept?.why ?? "")),
         ...(goals.some(({ id }) => id === serves) && { goal: String(serves) }),
-        ...(finished === true && { finished: { turn } }),
+        ...(finished === true && { finished }),
+        // The turn that the reason is of: one kept says nothing of a turn taken since.
+        turn: why === undefined && finished !== true && kept ? kept.turn : turn,
         waiting,
       },
     ];

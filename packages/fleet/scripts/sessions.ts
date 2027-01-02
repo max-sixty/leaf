@@ -39,24 +39,24 @@
  * another process unless the user's settings accept it (`crossSessionInbound`), and
  * doesn't tell the sender.
  */
-import {
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { connect } from "node:net";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import type { DataFleetSessions } from "../registry.js";
 import { dropRows, sessionsWithRows } from "./lib/answers.ts";
-import { Changes, type Place, placeKey } from "./lib/changes.ts";
+import {
+  Changes,
+  type Named,
+  namedPlaces,
+  placeKey,
+  placesOf,
+  unreadable,
+} from "./lib/changes.ts";
 import {
   canonical,
   expandHome,
   FleetError,
-  isDirectory,
   isFile,
   message,
   misused,
@@ -73,7 +73,6 @@ import {
   type Endpoint,
   type Environment,
   launchEnvironment,
-  leaf,
   ownSessions,
   queueCodex,
   run,
@@ -275,33 +274,6 @@ async function list(): Promise<void> {
   console.log(JSON.stringify({ sessions }, null, 2));
 }
 
-/** What a session's agent named with `leaf session set`, as `leaf session list` prints
- *  it. */
-type Named = Readonly<{
-  session: string;
-  worktrees: readonly string[];
-  branches: readonly Readonly<{ repository: string; branch: string }>[];
-}>;
-
-/** Where to read what a session working in `cwd` has changed, given what its agent
- *  named. */
-function placesOf(cwd: string | null, named: Named | undefined): readonly Place[] {
-  if (named)
-    return [
-      ...named.worktrees.map((directory) => ({ directory, branch: null })),
-      ...named.branches.map(({ repository, branch }) => ({
-        directory: repository,
-        branch,
-      })),
-    ];
-  // A directory that has gone isn't in the repository around it.
-  if (!cwd || !isDirectory(cwd)) return [];
-  for (let at = canonical(cwd); ; at = dirname(at)) {
-    if (existsSync(join(at, ".git"))) return [{ directory: at, branch: null }];
-    if (at === dirname(at)) return [];
-  }
-}
-
 /** Keep the Fleet page at `page`'s list of sessions until a later watcher takes over,
  *  calling `pause` between readings. */
 export async function watch(
@@ -315,7 +287,7 @@ export async function watch(
   mkdirSync(dirname(keeper), { recursive: true });
   writeFileSync(keeper, mine);
   let acted = new Map<string, Session["acted"]>();
-  let named = new Map<string, Named>();
+  let named: ReadonlyMap<string, Named> = new Map();
   const changes = new Changes();
   let held: DataFleetSessions | undefined;
   let models: Models = {};
@@ -331,8 +303,7 @@ export async function watch(
         at === "busy" || !acted.has(session) || at !== acted.get(session),
     );
     if (moved.length) {
-      const listed: readonly Named[] = JSON.parse(leaf(["session", "list"])).sessions;
-      named = new Map(listed.map((entry) => [entry.session, entry]));
+      named = namedPlaces();
     }
     const where = new Map(
       sessions.map(({ session, cwd }) => [session, placesOf(cwd, named.get(session))]),
@@ -349,6 +320,12 @@ export async function watch(
         changes: where
           .get(session.session)!
           .flatMap((place) => found.get(placeKey(place)) ?? []),
+        unreadable: unreadable(
+          session.cwd,
+          where.get(session.session)!,
+          found,
+          named.get(session.session),
+        ),
       })),
       models,
     };

@@ -306,6 +306,8 @@ if (args[0] === "page" && args[1] === "init") {
   console.log(JSON.stringify({ server: { url }, harness, session_alive, work_lists }));
 } else if (args[0] === "page" && args[1] === "events") {
   process.stdout.write(readFileSync(${JSON.stringify(eventsPath)}, "utf8"));
+} else if (args[0] === "session" && args[1] === "list") {
+  console.log(JSON.stringify({ sessions: [] }));
 } else if (args[0] === "thread" && args[1] === "create") {
   const created = () =>
     calls().filter((c) => c[0] === "thread" && c[1] === "create");

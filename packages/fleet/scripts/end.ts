@@ -1,8 +1,8 @@
 /**
- * End the agent session holding a page Fleet lists, for a row's End session request.
+ * End the agent session holding a page Fleet lists. A press of End session or × runs
+ * `end-asked.ts`, which ends the session through here once it has checked it.
  *
- * Run as `leaf package run fleet end.ts PAGE_KEY`, with the `page_key` the request's
- * detail names. It prints `{"ok", "harness", "session_id"}` with `ended`, saying what it
+ * Run as `leaf package run fleet end.ts PAGE_KEY`, with the page's `page_key`. It prints `{"ok", "harness", "session_id"}` with `ended`, saying what it
  * did and how the conversation comes back, or with `error`, exiting 1.
  *
  * Each harness's end keeps the conversation. Leaf must also read it as the session's end
@@ -23,7 +23,7 @@
  *   sessions.
  */
 import { homedir } from "node:os";
-import { FleetError, message, runCommand } from "./lib/command.ts";
+import { FleetError, isDirectory, message, runCommand } from "./lib/command.ts";
 import {
   antigravityCall,
   antigravityEndpoint,
@@ -116,15 +116,19 @@ async function endCodex(session: string, env: Environment): Promise<string> {
   return `Archived the chat; ${back}.`;
 }
 
-async function endAntigravity(session: string): Promise<string> {
-  await antigravityCall(antigravityEndpoint(), "UpdateConversation", {
+const archiveAntigravity = (session: string, archived: boolean) =>
+  antigravityCall(antigravityEndpoint(), "UpdateConversation", {
     conversationId: session,
-    annotations: { archived: true },
+    annotations: { archived },
   });
+
+async function endAntigravity(session: string): Promise<string> {
+  await archiveAntigravity(session, true);
   return "Archived the conversation, which the Antigravity app keeps among its archived ones.";
 }
 
-async function endSession(page: ListedPage): Promise<string> {
+/** End the session holding `page`, and say what that did and how it comes back. */
+export async function endSession(page: ListedPage): Promise<string> {
   const { harness, claim_session: session } = page;
   if (!session || !page.session_alive)
     return "Nothing to end: no live session holds the page.";
@@ -138,6 +142,26 @@ async function endSession(page: ListedPage): Promise<string> {
   if (harness === "codex") return endCodex(session, env);
   if (harness === "antigravity") return endAntigravity(session);
   throw new FleetError(`Fleet can't end a session of ${harness}`);
+}
+
+/** Bring back the session that last held `page`, which Fleet ended, in the folder it worked
+ *  in, or in `folder` where that has gone. Leaf serves its pages again as it starts. */
+export async function reopenSession(page: ListedPage, folder: string): Promise<void> {
+  const { harness, claim_session: session, session_cwd: cwd } = page;
+  const env = launchEnvironment();
+  if (harness === "claude-code")
+    succeeded(
+      "claude --bg --resume",
+      run(["claude", "--bg", "--resume", session!], env, {
+        cwd: cwd && isDirectory(cwd) ? cwd : folder,
+      }),
+    );
+  else if (harness === "codex")
+    await withCodex(homedir(), env, (request) =>
+      request("thread/unarchive", { threadId: session }),
+    );
+  else if (harness === "antigravity") await archiveAntigravity(session!, false);
+  else throw new FleetError(`Fleet can't reopen a session of ${harness}`);
 }
 
 /** End the session holding the page whose key is the one argument, and print how that
